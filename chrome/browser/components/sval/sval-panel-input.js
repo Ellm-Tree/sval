@@ -182,6 +182,7 @@ Object.assign(SvalPanel, {
       mediaToggle: () => this._runMediaBar(command),
       mediaNext: () => this._runMediaBar(command),
       mediaStop: () => this._runMediaBar(command),
+      mediaPictureInPicture: () => this._runMediaBar(command),
     }[command];
     if (offRow) {
       return offRow();

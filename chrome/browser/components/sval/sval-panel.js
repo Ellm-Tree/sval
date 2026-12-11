@@ -740,6 +740,8 @@ var SvalPanel = {
         DEVICE_NAMES_TOPIC:
           "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
         SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
+        SvalMediaVideo:
+          "moz-src:///browser/components/sval/SvalMediaVideo.sys.mjs",
         slide: "moz-src:///browser/components/sval/SvalSlide.sys.mjs",
         SvalPanelRowMenu:
           "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs",
@@ -1036,8 +1038,10 @@ var SvalPanel = {
     });
     // The window's now-playing card (spec §10.7), across the top of the
     // footer, drawn by `_paintMediaBar` and hidden while nothing plays
-    // elsewhere. Its tab, with a speaker on its art, goes to the tab; Stop,
-    // at the controls' end, ends the media and puts the card away.
+    // elsewhere. Its tab, with a speaker on its art, goes to the tab;
+    // Picture-in-Picture, at the controls' start, opens its video in a
+    // player of its own; Stop, at their end, ends the media and puts the
+    // card away.
     const mediaBar = make("div", {
       class: "sval-media-bar",
       role: "group",
@@ -1085,6 +1089,15 @@ var SvalPanel = {
       make("span", { class: "sval-media-time" })
     );
     const mediaControls = make("div", { class: "sval-media-controls" });
+    mediaControls.append(
+      make("button", {
+        class: "sval-media-control",
+        "data-command": "mediaPictureInPicture",
+        title: "Watch in Picture-in-Picture",
+        "aria-label": "Watch in Picture-in-Picture",
+        disabled: "",
+      })
+    );
     for (const command of ["mediaPrevious", "mediaToggle", "mediaNext"]) {
       mediaControls.append(
         make("button", { class: "sval-media-control", "data-command": command })

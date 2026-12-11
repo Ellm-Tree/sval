@@ -9,5 +9,6 @@ category browser-before-ui-startup moz-src:///browser/components/sval/SvalHeadle
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalBlocking.sys.mjs SvalBlocking.init
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalPageRules.sys.mjs SvalPageRules.init
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalPageCanvas.sys.mjs SvalPageCanvas.init
+category browser-before-ui-startup moz-src:///browser/components/sval/SvalMediaVideo.sys.mjs SvalMediaVideo.init
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalElementPicker.sys.mjs SvalElementPicker.init
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalScriptlets.sys.mjs SvalScriptlets.start

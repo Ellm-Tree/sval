@@ -769,6 +769,9 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_media_button.js"]
 
+["browser_sval_media_card_pip.js"]
+support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp4"]
+
 ["browser_sval_media_gate.js"]
 
 ["browser_sval_media_gate_tab.js"]

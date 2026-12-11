@@ -611,6 +611,7 @@
       this._mediaTab = shown ? tab : null;
       if (!shown) {
         this._stopMediaClock();
+        this._mediaVideoAsked = null;
         return;
       }
       const [tabButton, , controls] = bar.children;
@@ -642,7 +643,7 @@
         `Go to Tab: ${name}, ${place.textContent}`
       );
 
-      const [previous, toggle, next] = controls.children;
+      const [pictureInPicture, previous, toggle, next] = controls.children;
       const action = SvalFirefox.mediaActionOf([tab]);
       bar.setAttribute("data-media", action);
       toggle.title = this._mediaTooltip([tab]);
@@ -655,7 +656,35 @@
         button.setAttribute("aria-label", label);
         button.disabled = !SvalFirefox.supports(tab, key);
       }
+      this._paintMediaVideo(tab, pictureInPicture, `${name}\n${action}`);
       this._paintMediaPosition();
+    },
+
+    /**
+     * Enables the card's Picture-in-Picture button while `tab` has a video
+     * to open, as the page answers (`SvalMediaVideo.videoFrameOf`). The page
+     * is asked again when the card's tab, its media's name or whether it
+     * plays changes, which is when a video can come or go.
+     *
+     * @param {object} tab The card's tab.
+     * @param {Element} button The Picture-in-Picture button.
+     * @param {string} key What the answer holds for.
+     */
+    _paintMediaVideo(tab, button, key) {
+      const last = this._mediaVideoAsked;
+      if (last?.tab === tab && last.key === key) {
+        return;
+      }
+      if (last?.tab !== tab) {
+        button.disabled = true;
+      }
+      const asked = { tab, key };
+      this._mediaVideoAsked = asked;
+      this._modules.SvalMediaVideo.videoFrameOf(tab).then(frame => {
+        if (this._mediaVideoAsked === asked) {
+          button.disabled = !frame;
+        }
+      });
     },
 
     /**
@@ -828,6 +857,10 @@
           this._logMediaPress(command, tab, "stop");
           SvalFirefox.stopMedia(tab);
           this._paintMediaBar();
+          return undefined;
+        case "mediaPictureInPicture":
+          this._logMediaPress(command, tab, null);
+          this._modules.SvalMediaVideo.open(tab);
           return undefined;
         case "mediaPrevious":
           this._logMediaPress(command, tab, "previoustrack");

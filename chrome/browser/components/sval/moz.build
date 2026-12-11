@@ -190,6 +190,8 @@ MOZ_SRC_FILES += [
     "SvalMarkupUI.sys.mjs",
     "SvalMarkupWhen.sys.mjs",
     "SvalMediaLog.sys.mjs",
+    "SvalMediaVideo.sys.mjs",
+    "SvalMediaVideoChild.sys.mjs",
     "SvalMenu.sys.mjs",
     "SvalMenuBar.sys.mjs",
     "SvalMirror.sys.mjs",

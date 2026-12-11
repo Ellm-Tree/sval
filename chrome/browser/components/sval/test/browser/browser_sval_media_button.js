@@ -408,11 +408,12 @@ function showAnotherTab() {
 function card() {
   const bar = SvalPanel._els.mediaBar;
   const [tabButton, position, controls] = bar.children;
-  const [previous, toggle, next, stop] = controls.children;
+  const [pictureInPicture, previous, toggle, next, stop] = controls.children;
   const [time, scrubber, length] = position.children;
   return {
     bar,
     tabButton,
+    pictureInPicture,
     stop,
     art: tabButton.querySelector(".sval-media-favicon"),
     title: tabButton.querySelector(".sval-media-title"),
@@ -813,13 +814,28 @@ add_task(async function a_narrower_panel_drops_controls_in_stages() {
   try {
     at(250);
     Assert.ok(
-      [parts.tabButton, parts.position, parts.previous, parts.stop].every(
-        shown
-      ),
+      [
+        parts.tabButton,
+        parts.position,
+        parts.pictureInPicture,
+        parts.previous,
+        parts.stop,
+      ].every(shown),
       "a wide card shows all it holds"
     );
+    const pip = parts.pictureInPicture.getBoundingClientRect();
+    const stop = parts.stop.getBoundingClientRect();
+    const play = parts.toggle.getBoundingClientRect();
+    sameLength(
+      play.left + play.width / 2 - pip.left,
+      stop.right - (play.left + play.width / 2),
+      "Play/Pause stands midway between Picture-in-Picture and Stop"
+    );
     at(180);
-    Assert.ok(!shown(parts.stop), "narrower, it drops Stop");
+    Assert.ok(
+      !shown(parts.stop) && !shown(parts.pictureInPicture),
+      "narrower, it drops Picture-in-Picture and Stop"
+    );
     Assert.ok(
       shown(parts.tabButton) && shown(parts.position),
       "and keeps its tab and position"
