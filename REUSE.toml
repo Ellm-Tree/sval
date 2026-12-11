@@ -355,6 +355,18 @@ path = "chrome/browser/components/sval/sync-services/dropbox.svg"
 SPDX-FileCopyrightText = "Dropbox, Inc."
 SPDX-License-Identifier = "LicenseRef-third-party-logos"
 
+# Reddit's and Bluesky's glyphs, on the links to Sval's community there, so
+# the user knows which service each opens (nominative use). Simple Icons'
+# drawings of them are CC0, filled with `context-fill`; the marks are
+# their owners' trademarks.
+[[annotations]]
+path = [
+  "chrome/browser/components/sval/community/bluesky.svg",
+  "chrome/browser/components/sval/community/reddit.svg",
+]
+SPDX-FileCopyrightText = ["Bluesky Social, PBC", "Reddit, Inc."]
+SPDX-License-Identifier = "LicenseRef-third-party-logos"
+
 # Tailscale's icon, from its press kit (tailscale.com/press), beside the
 # Settings card that puts Sval on the user's tailnet, so the user knows which
 # service it joins (nominative use). The mark is Tailscale's trademark.

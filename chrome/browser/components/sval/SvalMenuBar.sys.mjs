@@ -1097,6 +1097,19 @@ function helpMenu(win) {
         label: "Send Feedback…",
         run: () => lazy.SvalFeedbackForm.open(win),
       }),
+      withId("sval-help-reddit", {
+        label: "Sval on Reddit",
+        run: () =>
+          win.openTrustedLinkIn("https://www.reddit.com/r/Sval/", "tab"),
+      }),
+      withId("sval-help-bluesky", {
+        label: "Sval on Bluesky",
+        run: () =>
+          win.openTrustedLinkIn(
+            "https://bsky.app/profile/sval-browser.bsky.social",
+            "tab"
+          ),
+      }),
       // Help › Record Performance, worded as the menu opens for what it does
       // next, and disabled while a private window is open
       // (`SvalProfiler.canRecord`).

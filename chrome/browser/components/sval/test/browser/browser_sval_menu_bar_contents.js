@@ -524,6 +524,27 @@ add_task(function help_shows_no_policy_link_without_a_policy() {
   );
 });
 
+add_task(function help_opens_sval_on_reddit_and_bluesky() {
+  const opened = [];
+  const real = window.openTrustedLinkIn;
+  window.openTrustedLinkIn = (url, where) => opened.push([url, where]);
+  atTaskEnd(() => (window.openTrustedLinkIn = real));
+  showing("menu_HelpPopup");
+  for (const id of ["sval-help-reddit", "sval-help-bluesky"]) {
+    const item = document.getElementById(id);
+    Assert.equal(item.parentNode.id, "menu_HelpPopup", `Help holds ${id}`);
+    item.doCommand();
+  }
+  Assert.deepEqual(
+    opened,
+    [
+      ["https://www.reddit.com/r/Sval/", "tab"],
+      ["https://bsky.app/profile/sval-browser.bsky.social", "tab"],
+    ],
+    "each opens its page in a new tab"
+  );
+});
+
 /**
  * Every macOS window holds the same bar as a browser window: the hidden
  * window, whose bar macOS shows once every window is closed, and Page Info.

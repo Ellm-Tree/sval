@@ -60,12 +60,16 @@ to name those products:
   Meta's Llama, Alibaba's Qwen, DeepSeek, Microsoft, NVIDIA, Cursor and
   GitHub Copilot, each file named for its product, as LobeHub's icon set
   draws them in one colour.
+- chrome/browser/components/sval/community/reddit.svg: Reddit, by
+  Reddit, Inc., and chrome/browser/components/sval/community/bluesky.svg:
+  Bluesky, by Bluesky Social, PBC, as Simple Icons draws them.
 
 Sval ships the search engines' logos only to show which search engine is
 which, the browsers' logos only to show which browser it imports from, the
-password managers' logos only to show which password manager is which, and
+password managers' logos only to show which password manager is which, ,
 the agents' marks only to show which app or model an agent's Workspace
-belongs to.
+belongs to, and Reddit's and Bluesky's only to show which service a link
+to Sval's community opens.
 Ellm Tree, Inc. claims no rights in them and grants no license to them. They
 are other companies' trademarks. Their owners' rights in them are
 unaffected by any license in this repository.

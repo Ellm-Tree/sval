@@ -1,0 +1,53 @@
+Sval: drop the Extended Support Release line from About
+
+The line names the Firefox channel Sval builds on, which says nothing
+about Sval to its user.
+
+diff --git a/browser/base/content/aboutDialog.css b/browser/base/content/aboutDialog.css
+index 017125bc25..82bca4110f 100644
+--- a/browser/base/content/aboutDialog.css
++++ b/browser/base/content/aboutDialog.css
+@@ -62,13 +62,6 @@
+   }
+ }
+ 
+-#release {
+-  font-weight: var(--font-weight-bold);
+-  font-size: 125%;
+-  margin-top: 10px;
+-  margin-inline-start: 0;
+-}
+-
+ #version {
+   font-weight: var(--font-weight-bold);
+   margin-inline-start: 0;
+diff --git a/browser/base/content/aboutDialog.js b/browser/base/content/aboutDialog.js
+index f6e1391baf..baf94eb8bf 100644
+--- a/browser/base/content/aboutDialog.js
++++ b/browser/base/content/aboutDialog.js
+@@ -115,10 +115,6 @@ function init() {
+     }
+   }
+ 
+-  if (AppConstants.IS_ESR) {
+-    document.getElementById("release").hidden = false;
+-  }
+-
+   document
+     .getElementById("aboutDialogEscapeKey")
+     .addEventListener("command", () => {
+diff --git a/browser/base/content/aboutDialog.xhtml b/browser/base/content/aboutDialog.xhtml
+index 57c7494221..152837e5e0 100644
+--- a/browser/base/content/aboutDialog.xhtml
++++ b/browser/base/content/aboutDialog.xhtml
+@@ -44,10 +44,6 @@
+     <hbox id="clientBox">
+       <vbox id="leftBox" flex="1"/>
+       <vbox id="rightBox">
+-        <label id="release" hidden="true">
+-        <!-- This string is explicitly not translated -->
+-          Extended Support Release
+-        </label>
+ #ifndef MOZ_UPDATER
+         <!-- This HBOX is duplicated below with class="update" -->
+         <hbox align="baseline">

@@ -747,6 +747,8 @@ export class SvalSetting extends MozLitElement {
   /**
    * A row: its words, and its children at its end. A row a press on which
    * opens something is clickable and ends in the control that opens it.
+   * Firefox's icon shows only in a row outside a box. A `logoSrc`, the logo
+   * of the service a row of Sval's leads to, shows in any row.
    *
    * @param {object} config
    * @param {object} kind How it is drawn (`KINDS`).
@@ -790,6 +792,9 @@ export class SvalSetting extends MozLitElement {
       ${start.map(childTemplate)}
       ${config.iconSrc && !box
         ? html`<img class="sval-setting-icon" src=${config.iconSrc} alt="" />`
+        : nothing}
+      ${config.logoSrc
+        ? html`<img class="sval-setting-icon" src=${config.logoSrc} alt="" />`
         : nothing}
       <div class="sval-setting-text">
         ${words.label

@@ -691,6 +691,37 @@ add_task(async function about_links_to_the_privacy_policy() {
 });
 
 /**
+ * About links to r/Sval and Sval's Bluesky beside the privacy policy, each
+ * with its service's logo.
+ */
+add_task(async function about_links_to_sval_on_reddit_and_bluesky() {
+  await panelWithFolder(null);
+  const ui = await openSettings();
+  await ui.view.show("about");
+  for (const [id, url, logo] of [
+    ["svalReddit", "https://www.reddit.com/r/Sval/", "reddit.svg"],
+    [
+      "svalBluesky",
+      "https://bsky.app/profile/sval-browser.bsky.social",
+      "bluesky.svg",
+    ],
+  ]) {
+    await TestUtils.waitForCondition(
+      () => ui.byId(id)?.checkVisibility(),
+      `About shows ${id}`
+    );
+    Assert.equal(ui.view.sectionOf(ui.byId(id)), "svalHelp", "in Help");
+    const { href, newTab } = ui.view.link(id);
+    Assert.equal(href, url, `${id} leads to its page`);
+    Assert.ok(newTab, "in a new tab");
+    Assert.ok(
+      ui.byId(id).querySelector(".sval-setting-icon")?.src.endsWith(logo),
+      `${id} shows its logo`
+    );
+  }
+});
+
+/**
  * Appearance links to no Firefox Home, and the default browser is offered
  * once in General, not again beside the home page's settings.
  */

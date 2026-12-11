@@ -1,0 +1,18 @@
+Sval: link to r/Sval and Sval's Bluesky from About
+
+The dialog's links reach Sval's community beside its documentation and
+feedback, each drawn as the service's logo.
+
+diff --git a/browser/base/content/aboutDialog.xhtml b/browser/base/content/aboutDialog.xhtml
+index 152837e5e0..56135effe5 100644
+--- a/browser/base/content/aboutDialog.xhtml
++++ b/browser/base/content/aboutDialog.xhtml
+@@ -107,6 +107,8 @@
+               <description class="text-blurb">
+                 <label id="aboutDialogHelpLink" is="text-link" data-l10n-id="about-sval-documentation"/>
+                 <label id="submit-feedback" is="text-link" data-l10n-id="about-sval-send-feedback"/>
++                <label id="svalReddit" class="sval-community" is="text-link" href="https://www.reddit.com/r/Sval/" data-l10n-id="about-sval-reddit"/>
++                <label id="svalBluesky" class="sval-community" is="text-link" href="https://bsky.app/profile/sval-browser.bsky.social" data-l10n-id="about-sval-bluesky"/>
+               </description>
+             </vbox>
+ #endif

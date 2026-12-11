@@ -12,6 +12,8 @@ sval-component-dir.patch
 about-dialog-strip-mozilla-links.patch
 about-dialog-describe-sval.patch
 about-dialog-sval-card.patch
+about-dialog-no-esr-line.patch
+about-dialog-community-links.patch
 feedback-page-opens-sval-form.patch
 remote-settings-allowlist.patch
 settings-hide-removed-features.patch

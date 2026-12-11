@@ -270,23 +270,27 @@ function itemOf(groupId, id) {
  * @param {string} id
  * @param {string} from Firefox's group.
  * @param {string} icon Its name in `SvalIcons`.
- * @param {{label?: string, description?: string, words?: object, omit?: string[], unlinked?: string[]}} [more]
+ * @param {{label?: string, description?: string, words?: object, omit?: string[], unlinked?: string[], added?: object}} [more]
  *   `omit` names rows of Firefox's the section leaves out. `unlinked` names
  *   what loses its Learn more link, the section itself by `id`: a link
  *   stays only where the page it opens explains the setting it is beside.
+ *   `added` maps a row of Firefox's that holds rows to Sval's rows after
+ *   them.
  */
 function registerAs(
   id,
   from,
   icon,
-  { label, description, words, omit = [], unlinked = [] } = {}
+  { label, description, words, omit = [], unlinked = [], added = {} } = {}
 ) {
   const group = SettingGroupManager.get(from);
   const withoutLinks = rows =>
     rows.map(row => ({
       ...row,
       ...(unlinked.includes(row.id) ? { supportPage: undefined } : {}),
-      ...(row.items ? { items: withoutLinks(row.items) } : {}),
+      ...(row.items
+        ? { items: [...withoutLinks(row.items), ...(added[row.id] ?? [])] }
+        : {}),
     }));
   const items = withoutLinks(
     group.items.filter(item => !omit.includes(item.id))
@@ -710,11 +714,36 @@ function registerFirefoxSections() {
   registerAs("svalAppUpdates", "updates", "update", {
     words: { installationFieldset: ["Installing updates"] },
   });
+  const community = [
+    [
+      "svalReddit",
+      "reddit",
+      "r/Sval on Reddit",
+      "https://www.reddit.com/r/Sval/",
+    ],
+    [
+      "svalBluesky",
+      "bluesky",
+      "Sval on Bluesky",
+      "https://bsky.app/profile/sval-browser.bsky.social",
+    ],
+  ];
+  for (const [id] of community) {
+    Preferences.addSetting({ id });
+  }
   registerAs("svalHelp", "support", "help", {
     label: "Help",
     words: {
       supportGetHelp: ["Sval's documentation"],
       supportPrivacy: ["Privacy policy"],
+    },
+    added: {
+      supportLinksGroup: community.map(([id, logo, label, href]) => ({
+        id,
+        control: "moz-box-link",
+        logoSrc: `chrome://browser/content/sval/community/${logo}.svg`,
+        controlAttrs: { label, href },
+      })),
     },
   });
   registerAs("svalImportExport", "importBrowserData", "import", {

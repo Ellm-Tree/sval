@@ -147,6 +147,8 @@ support-files = [
 
 ["browser_sval_a11y_shadow_insertion.js"]
 
+["browser_sval_about_dialog.js"]
+
 ["browser_sval_about_license.js"]
 
 ["browser_sval_accessibility_console.js"]

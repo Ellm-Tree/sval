@@ -622,6 +622,8 @@ browser.jar:
     content/browser/sval/import-brands/vivaldi.png (import-brands/vivaldi.png)
     content/browser/sval/import-brands/zen.png (import-brands/zen.png)
     content/browser/sval/sync-services/dropbox.svg (sync-services/dropbox.svg)
+    content/browser/sval/community/bluesky.svg (community/bluesky.svg)
+    content/browser/sval/community/reddit.svg (community/reddit.svg)
     content/browser/sval/tailnet/tailscale.svg (tailnet/tailscale.svg)
     content/browser/sval/password-managers/1password.png (password-managers/1password.png)
     content/browser/sval/password-managers/bitwarden.png (password-managers/bitwarden.png)
