@@ -13,6 +13,9 @@ final class MemoryFolder: SharedFolder, @unchecked Sendable {
     private(set) var reads: [String] = []
     /// Set, every call throws it, as a folder out of reach does.
     var failure: Error?
+    /// The files that are listed and do not read, as one a cloud provider
+    /// has yet to download.
+    var unreadable: Set<String> = []
 
     func list(_ directory: String) throws -> [String] {
         if let failure { throw failure }
@@ -31,6 +34,7 @@ final class MemoryFolder: SharedFolder, @unchecked Sendable {
     func read(_ path: String) throws -> Data {
         if let failure { throw failure }
         reads.append(path)
+        if unreadable.contains(path) { throw CocoaError(.fileReadNoPermission) }
         guard let bytes = data[path] else { throw CocoaError(.fileReadNoSuchFile) }
         return bytes
     }

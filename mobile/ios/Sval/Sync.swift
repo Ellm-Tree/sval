@@ -51,6 +51,18 @@ actor Syncer {
     /// The directory this device's own copy is in.
     private nonisolated let root: URL
 
+    /// Whether this copy began empty and has yet to read the shared folder
+    /// whole. Until it has, the folder may hold what this device made
+    /// before and the copy lacks, in a file not read yet: this device's
+    /// own, or a peer's. A file written there meanwhile would say the
+    /// device holds none of it, and each peer would read that as deleted
+    /// (spec §5.4). So such a copy keeps a document's write from the folder
+    /// while a file of the document is unreadable, and never sets its own
+    /// file there aside. Kept as a file in the copy, so it lasts as long as
+    /// the copy does.
+    private var unsettled: Bool
+    private static let unsettledMark = "\(topDir)/unsettled"
+
     /// This device's syncer over the own copy in `root`, under the keys
     /// `secrets` holds.
     init(ownCopy root: URL = .applicationSupportDirectory, secrets: Secrets = .keychain) throws {
@@ -60,6 +72,8 @@ actor Syncer {
         // the app is deleted and installed again. The Keychain's id outlives
         // the copy, and the phone keeps it.
         let fresh = !local.exists(topDir)
+        if fresh { try local.write(Self.unsettledMark, Data()) }
+        unsettled = local.exists(Self.unsettledMark)
         deviceId = try secrets.deviceId()
         if fresh { Diagnostics.log("sync: no own copy yet") }
         // What this device knows of the weeks goes with its own copy: a
@@ -229,7 +243,27 @@ actor Syncer {
             await clearOwnUnread(except: nil)
             throw error
         }
+        if report!.unreadable.isEmpty { await settle() }
         return report!
+    }
+
+    /// Notes that a pass read every file the folder lists, so the copy
+    /// holds what the folder does.
+    private func settle() {
+        guard unsettled, !left else { return }
+        do {
+            try local.delete(Self.unsettledMark)
+            unsettled = false
+            Diagnostics.log("sync: the fresh copy has read the folder whole")
+        } catch {
+            Diagnostics.log("sync: the fresh copy's mark was not removed: \(Diagnostics.name(error))")
+        }
+    }
+
+    /// Whether a pass that could not read `unreadable` keeps its write
+    /// from the folder (`unsettled`).
+    private func holdsWrite(unreadable: [String]) -> Bool {
+        unsettled && !unreadable.isEmpty
     }
 
     /// One document's part of a pass, its problems added to `report`.
@@ -245,7 +279,8 @@ actor Syncer {
             throw SyncError.ownFileUnreadable
         }
         var (this, write) = try await merge(name, read: read, key: syncKey)
-        let publish = await publishes(name)
+        let held = await holdsWrite(unreadable: read.unreadable)
+        let publish = await publishes(name) && !held
         if let write, publish {
             try shared.write(write.path, write.bytes)
         }
@@ -287,7 +322,8 @@ actor Syncer {
     /// Notes that document `name`'s own file is unreadable, and returns the
     /// stamp to set it aside under once it has been for `ownFileSetAside`.
     private func ownUnreadDue(_ name: String) -> Double? {
-        guard ownUnread.unreadable(name, at: .now) else { return nil }
+        // The file may be all there is of what this device made (`unsettled`).
+        guard !unsettled, ownUnread.unreadable(name, at: .now) else { return nil }
         return clock.now()
     }
 

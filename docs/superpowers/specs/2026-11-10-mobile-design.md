@@ -254,6 +254,14 @@ Measured on an iPhone 13 Pro, iOS 27.2, with iCloud Drive on 2026-11-10:
   of its own. With no copy that opens, the whole own copy is set aside as
   `sval.damaged-<time>` and a fresh one starts, which the shared folder
   fills.
+- **A copy that began empty reads the folder before it writes there.** The
+  phone keeps its id, so the folder may hold what it made before in a file
+  not read yet, and a file written meanwhile would tell every other device
+  those tabs were deleted (main spec §5.4). Until one pass has read every
+  file the folder lists, the phone keeps a document's write from the folder
+  while a file of that document is unreadable, and never sets its own file
+  there aside. A file `sval/unsettled` in the own copy marks the state. A
+  file the folder has yet to list is not covered.
 
 ### 8.4 Keys
 
