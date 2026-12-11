@@ -1,0 +1,167 @@
+Sval: a worker cancelled while its script evaluates no longer crashes
+
+Backport of Mozilla's Bug 2044428 (mozilla-central 65a52245b50f, Firefox
+162), with its test, which calls add_task in place of
+addTaskWithBothWorkerDebuggers, a helper ESR 153's dom_worker_helper.js
+lacks. ESR 153 does not carry it.
+ProcessPendingRequests() takes a request out of mLoadedRequests before it
+evaluates it, so AllScriptsExecuted() is true for the whole of
+EvaluateScript(). A worker cancelled during that time, as when JS run
+inside JS::Compile() terminates it or browser automation closes it, runs
+TryShutdown() from its StrongWorkerRef callback, which shuts the loader
+down and nulls mWorkerRef under EvaluateScript(), and the content process
+crashes dereferencing it. TryShutdown() now waits while a script is being
+evaluated.
+Drop this patch when the upstream pin reaches Firefox 162.
+
+diff --git a/dom/workers/ScriptLoader.cpp b/dom/workers/ScriptLoader.cpp
+index e1fbe0ee9f91f..d989c98652ba8 100644
+--- a/dom/workers/ScriptLoader.cpp
++++ b/dom/workers/ScriptLoader.cpp
+@@ -1166,6 +1166,14 @@ bool WorkerScriptLoader::EvaluateScript(JSContext* aCx,
+   mWorkerRef->Private()->AssertIsOnWorkerThread();
+   MOZ_ASSERT(!IsDynamicImport(aRequest));
+ 
++  // Make sure TryShutdown() bails while evaluation is in progress.
++  // ProcessPendingRequests() calls TryShutdown() once we return.
++  ++mEvaluatingScriptCount;
++  auto decrementEvaluatingScriptCount = MakeScopeExit([&] {
++    MOZ_ASSERT(mEvaluatingScriptCount > 0);
++    --mEvaluatingScriptCount;
++  });
++
+   WorkerLoadContext* loadContext = aRequest->GetWorkerLoadContext();
+ 
+   NS_ASSERTION(!loadContext->mChannel, "Should no longer have a channel!");
+diff --git a/dom/workers/ScriptLoader.h b/dom/workers/ScriptLoader.h
+index 6ea3f0a9ed4f1..764421bc771f6 100644
+--- a/dom/workers/ScriptLoader.h
++++ b/dom/workers/ScriptLoader.h
+@@ -157,6 +157,10 @@ class WorkerScriptLoader : public JS::loader::ScriptLoaderInterface,
+   bool mExecutionAborted = false;
+   bool mMutedErrorFlag = false;
+ 
++  // Number of scripts currently being evaluated by EvaluateScript().
++  // This member should be accessed on worker thread.
++  uint32_t mEvaluatingScriptCount = 0;
++
+   // Count of loading module requests. mLoadingRequests doesn't keep track of
+   // child module requests.
+   // This member should be accessed on worker thread.
+@@ -228,7 +232,8 @@ class WorkerScriptLoader : public JS::loader::ScriptLoaderInterface,
+   bool ProcessPendingRequests(JSContext* aCx);
+ 
+   bool AllScriptsExecuted() {
+-    return mLoadingRequests.isEmpty() && mLoadedRequests.isEmpty();
++    return mEvaluatingScriptCount == 0 && mLoadingRequests.isEmpty() &&
++           mLoadedRequests.isEmpty();
+   }
+ 
+   bool IsDebuggerScript() const { return mWorkerScriptType == DebuggerScript; }
+diff --git a/dom/workers/test/WorkerDebugger_terminate_in_onNewScript_debugger.js b/dom/workers/test/WorkerDebugger_terminate_in_onNewScript_debugger.js
+new file mode 100644
+index 0000000000000..63302201f1b51
+--- /dev/null
++++ b/dom/workers/test/WorkerDebugger_terminate_in_onNewScript_debugger.js
+@@ -0,0 +1,14 @@
++"use strict";
++
++var dbg = new Debugger(global);
++dbg.onNewScript = function () {
++  dbg.onNewScript = undefined;
++  // This hook runs from inside JS::Compile() of the worker's main script. Tell
++  // the test, which terminates the worker in response, and keep running until
++  // the termination arrives: it is delivered through the worker's interrupt
++  // callback, which aborts this loop with an uncatchable exception.
++  postMessage("onNewScript");
++  while (true) {
++    // Spin until the worker is terminated.
++  }
++};
+diff --git a/dom/workers/test/WorkerDebugger_terminate_in_onNewScript_worker.js b/dom/workers/test/WorkerDebugger_terminate_in_onNewScript_worker.js
+new file mode 100644
+index 0000000000000..2a6c7a5942fd3
+--- /dev/null
++++ b/dom/workers/test/WorkerDebugger_terminate_in_onNewScript_worker.js
+@@ -0,0 +1,5 @@
++"use strict";
++
++// This script is never actually run: the worker is terminated while it is
++// still being compiled.
++postMessage("worker");
+diff --git a/dom/workers/test/chrome.toml b/dom/workers/test/chrome.toml
+index 16f48257ba8d9..857d11d45b262 100644
+--- a/dom/workers/test/chrome.toml
++++ b/dom/workers/test/chrome.toml
+@@ -32,6 +32,8 @@ support-files = [
+   "WorkerDebugger_sharedWorker.js",
+   "WorkerDebugger_suspended_debugger.js",
+   "WorkerDebugger_suspended_worker.js",
++  "WorkerDebugger_terminate_in_onNewScript_debugger.js",
++  "WorkerDebugger_terminate_in_onNewScript_worker.js",
+   "WorkerDebugger_worker.js",
+   "WorkerTest.sys.mjs",
+   "WorkerTest_subworker.js",
+@@ -81,6 +83,8 @@ support-files = [
+ 
+ ["test_WorkerDebugger_suspended.xhtml"]
+ 
++["test_WorkerDebugger_terminate_in_onNewScript.xhtml"]
++
+ ["test_bug1062920.xhtml"]
+ 
+ ["test_chromeWorker.xhtml"]
+diff --git a/dom/workers/test/test_WorkerDebugger_terminate_in_onNewScript.xhtml b/dom/workers/test/test_WorkerDebugger_terminate_in_onNewScript.xhtml
+new file mode 100644
+index 0000000000000..fc252bbbc8693
+--- /dev/null
++++ b/dom/workers/test/test_WorkerDebugger_terminate_in_onNewScript.xhtml
+@@ -0,0 +1,48 @@
++<?xml version="1.0"?>
++<!--
++  Any copyright is dedicated to the Public Domain.
++  http://creativecommons.org/publicdomain/zero/1.0/
++-->
++<window title="Test for terminating a worker from a Debugger.onNewScript hook"
++        xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul">
++
++  <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js"/>
++  <script src="chrome://mochikit/content/tests/SimpleTest/EventUtils.js"/>
++  <script type="application/javascript" src="dom_worker_helper.js"/>
++
++  <script type="application/javascript">
++  <![CDATA[
++
++    const WORKER_URL = "WorkerDebugger_terminate_in_onNewScript_worker.js";
++    const DEBUGGER_URL = BASE_URL + "WorkerDebugger_terminate_in_onNewScript_debugger.js";
++
++    add_task(
++      async function () {
++        info("Create a worker, wait for its debugger to be registered, and " +
++             "initialize it.");
++        let promise = waitForRegister(WORKER_URL, DEBUGGER_URL);
++        let worker = new Worker(WORKER_URL);
++        let dbg = await promise;
++
++        info("Wait for the debugger's onNewScript hook to run from inside the " +
++             "compile of the worker's main script, then terminate the worker " +
++             "while that hook is still running (bug 2044428).");
++        await waitForDebuggerMessage(dbg, "onNewScript");
++        promise = waitForDebuggerClose(dbg);
++        worker.terminate();
++
++        info("Wait for the worker to shut down.");
++        await promise;
++      }
++    );
++
++  ]]>
++  </script>
++
++  <body xmlns="http://www.w3.org/1999/xhtml">
++    <p id="display"></p>
++    <div id="content" style="display:none;"></div>
++    <pre id="test"></pre>
++  </body>
++  <label id="test-result"/>
++</window>

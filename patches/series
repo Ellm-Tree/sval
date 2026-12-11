@@ -355,6 +355,7 @@ backport-bug-2093091-image-bridge-ready-check.patch
 backport-bug-2078628-maximized-restore-display.patch
 backport-bug-2085382-wr-error-after-overlay-failure.patch
 backport-bug-2071953-scale-change-bounds.patch
+backport-bug-2044428-worker-script-loader-shutdown.patch
 scroll-anchor-on-resize.patch
 sval-keep-links.patch
 process-names.patch

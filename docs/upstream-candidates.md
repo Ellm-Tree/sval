@@ -2634,6 +2634,7 @@ dropped on time.
 | `backport-bug-2093090-remote-texture-gone-owner.patch` | 2093090 | Firefox 162 |
 | `backport-bug-2093091-image-bridge-ready-check.patch` | 2093091 | Firefox 162 |
 | `backport-bug-2085382-wr-error-after-overlay-failure.patch` | 2085382 | Firefox 161 |
+| `backport-bug-2044428-worker-script-loader-shutdown.patch` | 2044428 | Firefox 162 |
 | `dom.event.keypress.key.allow_lone_surrogate=false` in `app-sval-prefs.js` | 1849790 | Firefox 154 |
 | `apz.axis_lock.mode=2` in `app-sval-prefs.js` | 2035075, 2046884 | Firefox 154 |
 | `security.ssl3.ecdhe_ecdsa_aes_256_sha` in `app-sval-prefs.js` | 2052302 | Firefox 154 |
