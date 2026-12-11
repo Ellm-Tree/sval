@@ -620,3 +620,4 @@ remove-stub-installer-art.patch
 remove-unrecorded-metrics.patch
 remove-unrecorded-metrics.delete
 native-messaging-missing-host.patch
+keyless-key-no-warning.patch

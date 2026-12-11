@@ -1,0 +1,24 @@
+Sval: Format a key with nothing assigned without a warning
+
+prettifyShortcut documents a bare <key/> as valid input that gives "".
+A key with nothing assigned is a real state: Sval ships keys the user
+assigns, and CustomKeys clears a key the user removes. Every menu item
+naming such a key, and every listing of the keyboard shortcuts, logged
+a warning for it.
+
+diff --git a/toolkit/modules/ShortcutUtils.sys.mjs b/toolkit/modules/ShortcutUtils.sys.mjs
+index 0a2a5ac202..60a22f5dd6 100644
+--- a/toolkit/modules/ShortcutUtils.sys.mjs
++++ b/toolkit/modules/ShortcutUtils.sys.mjs
+@@ -62,11 +62,6 @@ export var ShortcutUtils = {
+       aElemKey.getAttribute("key")
+     );
+     if (!key) {
+-      console.warn(
+-        "Key element",
+-        aElemKey,
+-        'is missing "key" and "keycode" attributes necessary to define a shortcut'
+-      );
+       return "";
+     }
+     return elemString + key;

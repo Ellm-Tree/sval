@@ -265,7 +265,33 @@ async function openKeyboardPane() {
 }
 
 add_task(async function the_pane_lists_sval_and_firefox_keys_in_sval_words() {
-  const { ui, rows } = await openKeyboardPane();
+  const storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(
+    Ci.nsIConsoleAPIStorage
+  );
+  const warnings = [];
+  const observe = message => {
+    const text = Array.from(message.arguments ?? [], String).join(" ");
+    if (message.level === "warn" && /missing "key" and "keycode"/.test(text)) {
+      warnings.push(text);
+    }
+  };
+  storage.addLogEventListener(
+    observe,
+    Cc["@mozilla.org/systemprincipal;1"].createInstance(Ci.nsIPrincipal)
+  );
+  let pane;
+  try {
+    pane = await openKeyboardPane();
+    await TestUtils.waitForTick();
+  } finally {
+    storage.removeLogEventListener(observe);
+  }
+  const { ui, rows } = pane;
+  Assert.deepEqual(
+    warnings,
+    [],
+    "listing a key with nothing assigned warns of nothing"
+  );
   Assert.ok(
     ui.view.nav().some(entry => entry.pane === "keyboard"),
     "Settings' navigation has Keyboard shortcuts"

@@ -21,6 +21,22 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A key with nothing assigned logs a warning wherever it is named
+
+- **Patch**: `patches/keyless-key-no-warning.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `ShortcutUtils.prettifyShortcut` documents a bare `<key/>`
+  as valid input that gives `""`, then logs a console warning for it. A
+  key with nothing assigned is a state Firefox makes itself: `CustomKeys`
+  clears a key the user removes, and `key_separateTabSplitView` ships
+  without one. `menu.js` formats the key of every menu item that names
+  one, and `CustomKeysParent.getKeyData` formats every key the
+  shortcuts page lists, so each logs the warning again.
+- **Evidence**: the Browser Console filled with the warning for
+  `key_separateTabSplitView`, `key_duplicateTab` and Sval's unassigned
+  keys. `browser_sval_keyboard_shortcuts.js` fails without the patch.
+- **Upstream**: drop the warning, as the patch does.
+
 ### A unit typed in the plural gets no conversion
 
 - **Patch**: `patches/unit-converter-plurals.patch`
