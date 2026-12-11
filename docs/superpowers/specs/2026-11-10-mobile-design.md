@@ -246,6 +246,14 @@ Measured on an iPhone 13 Pro, iOS 27.2, with iCloud Drive on 2026-11-10:
 - **In the background:** a background refresh task runs a pass when iOS
   allows. iOS decides when, and how often, from how much the user uses the
   app. It's a bonus, never something the design relies on.
+- **The own copy keeps a second copy of each file,** as the desktop's does
+  (`2026-10-06-local-copy-shared-folder-design.md` §4.7): a file that is
+  damaged or missing at launch opens from it, and one damaged while the app
+  runs is written again from memory. `Data.write` with `.atomic` already
+  syncs the temporary file before the rename, so the write needs no flush
+  of its own. With no copy that opens, the whole own copy is set aside as
+  `sval.damaged-<time>` and a fresh one starts, which the shared folder
+  fills.
 
 ### 8.4 Keys
 

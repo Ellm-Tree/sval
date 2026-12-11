@@ -105,7 +105,8 @@ actor Syncer {
     }
 
     /// This device's syncer. An own copy holding a file that reads and does
-    /// not open would refuse every later write to it, so changes made here
+    /// not open, with no second copy that does (`pass`), would refuse every
+    /// later write to it, so changes made here
     /// would be lost at the next launch. The whole copy is set aside under
     /// `sval.damaged-<time>`, renamed and never deleted, and a fresh copy
     /// starts and takes everything back from the shared folder (decision
@@ -385,23 +386,128 @@ actor Syncer {
         return deletedPages
     }
 
-    /// A pass against this device's own copy, on its own disk.
+    /// A pass against this device's own copy, on its own disk, which keeps
+    /// a second copy of the own file and reads it when the file is
+    /// damaged (local-copy spec §4.7).
     private func pass(_ name: String) throws -> SyncReport {
         guard !left else {
             return SyncReport(merged: 0, errors: [], schemaTooNew: [], ownWatermark: 0, refusedWrite: false)
         }
+        let own = try devicePath(key: localKey, workspace: name, deviceId: deviceId)
+        if !opened.contains(name), !local.exists(own) { try putSecondCopyBack(own, of: name) }
+        var (report, read) = try ownPass(name)
+        if report.refusesWrites, try replaceDamaged(own, of: name) {
+            (report, read) = try ownPass(name)
+        }
+        // The first pass to read the own file makes sure its copy holds the
+        // same bytes. A pass that wrote has written both.
+        if !report.refusedWrite, opened.insert(name).inserted, !report.wrote,
+           let bytes = read.files.first(where: { $0.path == own })?.bytes,
+           (try? local.read(own + Self.secondCopySuffix)) != bytes {
+            writeSecondCopy(of: own, bytes, ownWritten: true)
+        }
+        return report
+    }
+
+    /// One read, merge and write of document `name` in the own copy.
+    private func ownPass(_ name: String) throws -> (SyncReport, Read) {
         let read = try Self.read(name, in: local, key: localKey, deviceId: deviceId)
         let result = try documents[name]!.sync(
             key: localKey, deviceId: deviceId, workspace: name,
             files: read.files, now: clock.now(), shared: false)
         if let path = result.writePath, let bytes = result.writeBytes {
+            // The copy first: a write that fails here leaves the own file
+            // and its copy holding the same earlier document.
+            let copied = writeSecondCopy(of: path, bytes, ownWritten: false)
             try local.write(path, bytes)
+            if !copied { removeSecondCopy(of: path) }
         }
         var report = try JSONDecoder().decode(SyncReport.self, from: Data(result.reportJson.utf8))
         clock.atLeast(report.ownWatermark)
         report.unreadable = read.unreadable
         report.wrote = result.writePath != nil
-        return report
+        return (report, read)
+    }
+
+    /// What a second copy of an own file is named: the file's name and
+    /// this. It ends past the suffix every device file shares, so no pass
+    /// reads it as a device's file.
+    private static let secondCopySuffix = ".bak"
+
+    /// The documents whose own file a pass of this syncer has read or
+    /// written. One of these that stops opening is behind the document in
+    /// memory, which writes it again. One that is not is all this device
+    /// has of the document.
+    private var opened: Set<String> = []
+
+    /// Writes the second copy of own file `own`: the bytes the own file
+    /// takes in the same pass, so it holds nothing the own file has
+    /// dropped. A copy that cannot be written costs the pass nothing.
+    /// With the own file written already, a copy that fails is removed,
+    /// since it may hold what the user has deleted since.
+    @discardableResult
+    private func writeSecondCopy(of own: String, _ bytes: Data, ownWritten: Bool) -> Bool {
+        do {
+            try local.write(own + Self.secondCopySuffix, bytes)
+            return true
+        } catch {
+            Diagnostics.log("sync: the second copy of this device's file was not written: \(Diagnostics.name(error))")
+            if ownWritten { removeSecondCopy(of: own) }
+            return false
+        }
+    }
+
+    private func removeSecondCopy(of own: String) {
+        guard local.exists(own + Self.secondCopySuffix) else { return }
+        do {
+            try local.delete(own + Self.secondCopySuffix)
+        } catch {
+            Diagnostics.log("sync: the second copy of this device's file was not removed: \(Diagnostics.name(error))")
+        }
+    }
+
+    /// The bytes of `own`'s second copy when they open as document
+    /// `name`'s own file, asked of a fresh document so that nothing this
+    /// syncer holds changes.
+    private func secondCopyThatOpens(of own: String, document name: String) -> Data? {
+        guard let bytes = try? local.read(own + Self.secondCopySuffix),
+              let result = try? SvalDocument().sync(
+                key: localKey, deviceId: deviceId, workspace: name,
+                files: [PeerFile(path: own, bytes: bytes)], now: clock.now(), shared: false),
+              let report = try? JSONDecoder().decode(SyncReport.self, from: Data(result.reportJson.utf8)),
+              !report.refusedWrite, report.merged > 0
+        else { return nil }
+        return bytes
+    }
+
+    /// Puts `own`'s second copy in the place of an own file that is not
+    /// there, before a pass of this syncer has read or written it. A crash
+    /// between a pass's two writes leaves that state, and the engine would
+    /// read it as a device beginning with nothing.
+    private func putSecondCopyBack(_ own: String, of name: String) throws {
+        guard let bytes = secondCopyThatOpens(of: own, document: name) else { return }
+        try local.write(own, bytes)
+        Diagnostics.log("sync: this device's file was missing, and its second copy took its place")
+    }
+
+    /// Makes way for a pass to read or write `own`, which is there and
+    /// does not open, and returns whether it did. The damaged file is
+    /// renamed with `.damaged-<time>` appended, so nothing is destroyed.
+    ///
+    /// A file this syncer has read or written is behind the document in
+    /// memory, and the next pass writes it. Otherwise the second copy
+    /// takes its place. With no copy that opens nothing is moved, and the
+    /// pass's report stands.
+    private func replaceDamaged(_ own: String, of name: String) throws -> Bool {
+        let held = opened.contains(name)
+        let bytes = held ? nil : secondCopyThatOpens(of: own, document: name)
+        guard held || bytes != nil else { return false }
+        try local.move(own, to: "\(own).damaged-\(Int64(clock.now()))")
+        if let bytes { try local.write(own, bytes) }
+        Diagnostics.log(held
+            ? "sync: this device's file was damaged, and is written again"
+            : "sync: this device's file was damaged, and its second copy took its place")
+        return true
     }
 
     /// Applies one change the user made here to document `name`, all of it
