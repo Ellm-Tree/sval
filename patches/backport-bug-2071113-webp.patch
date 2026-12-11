@@ -1,0 +1,188 @@
+Sval: large WebP images shown small decode at a reduced size
+
+Backport of Mozilla's Bug 2071113 (mozilla-central 566fc83f6864, Firefox
+160), fitted to ESR 153's includes. ESR 153 does not carry it.
+An opaque still WebP displayed much smaller than its size was decoded at
+full resolution. libwebp's rescaler produces an intermediate a few times
+the target, and the DownscalingFilter finishes. Animated and transparent
+images keep the full decode. Mozilla's gtests and the reftests that need
+new images are left out.
+
+diff --git a/image/decoders/nsWebPDecoder.cpp b/image/decoders/nsWebPDecoder.cpp
+index b2cc3224c6..613d9fedda 100644
+--- a/image/decoders/nsWebPDecoder.cpp
++++ b/image/decoders/nsWebPDecoder.cpp
+@@ -3,8 +3,11 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++#include <cmath>
++
+ #include "ImageLogging.h"  // Must appear first
+ #include "gfxPlatform.h"
++#include "mozilla/StaticPrefs_image.h"
+ #include "mozilla/TelemetryHistogramEnums.h"
+ #include "nsWebPDecoder.h"
+ 
+@@ -41,7 +44,7 @@ nsWebPDecoder::~nsWebPDecoder() {
+           ("[this=%p] nsWebPDecoder::~nsWebPDecoder", this));
+   if (mDecoder) {
+     WebPIDelete(mDecoder);
+-    WebPFreeDecBuffer(&mBuffer);
++    WebPFreeDecBuffer(&mConfig.output);
+   }
+ }
+ 
+@@ -218,30 +221,63 @@ nsresult nsWebPDecoder::CreateFrame(const OrientedIntRect& aFrameRect) {
+     PostHasTransparency();
+   }
+ 
+-  if (!WebPInitDecBuffer(&mBuffer)) {
+-    MOZ_LOG(
+-        sWebPLog, LogLevel::Error,
+-        ("[this=%p] nsWebPDecoder::CreateFrame -- WebPInitDecBuffer failed\n",
+-         this));
++  if (!WebPInitDecoderConfig(&mConfig)) {
++    MOZ_LOG(sWebPLog, LogLevel::Error,
++            ("[this=%p] nsWebPDecoder::CreateFrame -- WebPInitDecoderConfig "
++             "failed\n",
++             this));
+     return NS_ERROR_FAILURE;
+   }
+ 
+   switch (SurfaceFormat::OS_RGBA) {
+     case SurfaceFormat::B8G8R8A8:
+-      mBuffer.colorspace = MODE_BGRA;
++      mConfig.output.colorspace = MODE_BGRA;
+       break;
+     case SurfaceFormat::A8R8G8B8:
+-      mBuffer.colorspace = MODE_ARGB;
++      mConfig.output.colorspace = MODE_ARGB;
+       break;
+     case SurfaceFormat::R8G8B8A8:
+-      mBuffer.colorspace = MODE_RGBA;
++      mConfig.output.colorspace = MODE_RGBA;
+       break;
+     default:
+       MOZ_ASSERT_UNREACHABLE("Unknown OS_RGBA");
+       return NS_ERROR_FAILURE;
+   }
+ 
+-  mDecoder = WebPINewDecoder(&mBuffer);
++  // Animated frames are positioned in full-size coordinates. The lossy
++  // rescaler scales colour and alpha separately before we premultiply, which
++  // bleeds the colour of transparent pixels into their neighbours.
++  OrientedIntSize inputSize = Size();
++  OrientedIntRect frameRect = aFrameRect;
++  if (ExplicitOutputSize() && !HasAnimation() &&
++      mFormat != SurfaceFormat::OS_RGBA &&
++      StaticPrefs::image_webp_scaled_decoding_enabled()) {
++    UnorientedIntSize fullSize = GetOrientation().ToUnoriented(Size());
++    UnorientedIntSize targetSize = GetOrientation().ToUnoriented(OutputSize());
++    float minFactor =
++        std::max(1.0f, StaticPrefs::image_webp_scaled_decoding_min_factor());
++
++    // Float so that an absurd pref value cannot overflow int32_t.
++    float scaledWidth = std::ceil(float(targetSize.width) * minFactor);
++    float scaledHeight = std::ceil(float(targetSize.height) * minFactor);
++
++    // The rescaler visits every source pixel whatever the output size, so it
++    // only pays off below half size.
++    if (scaledWidth >= 1.0f && scaledHeight >= 1.0f &&
++        scaledWidth * 2.0f <= float(fullSize.width) &&
++        scaledHeight * 2.0f <= float(fullSize.height)) {
++      const UnorientedIntSize scaledSize{int32_t(scaledWidth),
++                                         int32_t(scaledHeight)};
++      mConfig.options.use_scaling = 1;
++      mConfig.options.scaled_width = scaledSize.width;
++      mConfig.options.scaled_height = scaledSize.height;
++
++      inputSize = GetOrientation().ToOriented(scaledSize);
++      frameRect = OrientedIntRect(OrientedIntPoint(0, 0), inputSize);
++    }
++  }
++
++  mDecoder = WebPIDecode(nullptr, 0, &mConfig);
+   if (!mDecoder) {
+     MOZ_LOG(sWebPLog, LogLevel::Error,
+             ("[this=%p] nsWebPDecoder::CreateFrame -- create decoder error\n",
+@@ -262,12 +298,12 @@ nsresult nsWebPDecoder::CreateFrame(const OrientedIntRect& aFrameRect) {
+ 
+   Maybe<AnimationParams> animParams;
+   if (!IsFirstFrameDecode()) {
+-    animParams.emplace(aFrameRect.ToUnknownRect(), mTimeout, mCurrentFrame,
++    animParams.emplace(frameRect.ToUnknownRect(), mTimeout, mCurrentFrame,
+                        mBlend, mDisposal);
+   }
+ 
+   Maybe<SurfacePipe> pipe = SurfacePipeFactory::CreateSurfacePipe(
+-      this, Size(), OutputSize(), aFrameRect, inFormat, mFormat, animParams,
++      this, inputSize, OutputSize(), frameRect, inFormat, mFormat, animParams,
+       mTransform, pipeFlags);
+   if (!pipe) {
+     MOZ_LOG(sWebPLog, LogLevel::Error,
+@@ -275,7 +311,7 @@ nsresult nsWebPDecoder::CreateFrame(const OrientedIntRect& aFrameRect) {
+     return NS_ERROR_FAILURE;
+   }
+ 
+-  mFrameRect = aFrameRect;
++  mFrameRect = frameRect;
+   mPipe = std::move(*pipe);
+   return NS_OK;
+ }
+@@ -295,7 +331,7 @@ void nsWebPDecoder::EndFrame() {
+ 
+   PostFrameStop(opacity);
+   WebPIDelete(mDecoder);
+-  WebPFreeDecBuffer(&mBuffer);
++  WebPFreeDecBuffer(&mConfig.output);
+   mDecoder = nullptr;
+   mLastRow = 0;
+   ++mCurrentFrame;
+diff --git a/image/decoders/nsWebPDecoder.h b/image/decoders/nsWebPDecoder.h
+index a23c2fa00a..dbe11ada20 100644
+--- a/image/decoders/nsWebPDecoder.h
++++ b/image/decoders/nsWebPDecoder.h
+@@ -55,10 +55,11 @@ class nsWebPDecoder final : public Decoder {
+   /// received, if and only if the iterator is discontiguous.
+   Vector<uint8_t> mBufferedData;
+ 
+-  /// The libwebp output buffer descriptor pointing to the decoded data.
+-  WebPDecBuffer mBuffer;
++  /// The libwebp decoder configuration and output buffer descriptor. libwebp
++  /// keeps pointers into this, so it must outlive mDecoder.
++  WebPDecoderConfig mConfig;
+ 
+-  /// The libwebp incremental decoder descriptor, wraps mBuffer.
++  /// The libwebp incremental decoder descriptor, wraps mConfig.output.
+   WebPIDecoder* mDecoder;
+ 
+   /// Blend method for the current frame.
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -8782,8 +8782,24 @@
+ 
+ # Whether EXIF density metadata is sanity checked against PixelXDimension and PixelYDimension
+ - name: image.exif-density-correction.sanity-check.enabled
++  type: RelaxedAtomicBool
++  value: true
++  mirror: always
++
++# Whether to use libwebp's rescaler to produce a reduced-size intermediate
++# image before the downscaling filter.
++- name: image.webp.scaled-decoding.enabled
+   type: RelaxedAtomicBool
+   value: true
++  mirror: always
++
++# Minimum remaining scale factor to leave for the downscaling filter (Lanczos3)
++# after libwebp scaling. 1.0 means scale all the way to the target size in
++# libwebp; 2.0 means only scale in libwebp if at least 2x of downscaling
++# remains for Lanczos. Values below 1.0 are clamped.
++- name: image.webp.scaled-decoding.min-factor
++  type: AtomicFloat
++  value: 2.5f
+   mirror: always
+ 
+ # The threshold for inferring that changes to an <img> element's |src|

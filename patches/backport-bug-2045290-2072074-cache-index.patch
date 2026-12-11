@@ -1,0 +1,189 @@
+Sval: the disk cache stops redoing work on eviction and index writes
+
+Backport of Mozilla's Bugs 2045290 (mozilla-central cf5c2ae52d8a, Firefox
+158) and 2072074 (46f0efde8c1a, Firefox 158), unchanged. ESR 153 carries
+neither, and both edit CacheIndex.
+CacheIndex::GetEntryForEviction asked IsForcedValidEntry about every
+candidate, building and hashing a key string each time, though the handle
+check after it already covers every entry that test could keep. Mozilla's
+profile spent 400 ms of the cache I/O thread there. Writing the index in
+16 KB chunks walked the whole index from the start for each chunk, so a
+write cost grew with the square of the entry count. The entries to write
+are collected once when the write starts.
+
+diff --git a/netwerk/cache2/CacheIndex.cpp b/netwerk/cache2/CacheIndex.cpp
+index c78f5b41ab..379d4f6685 100644
+--- a/netwerk/cache2/CacheIndex.cpp
++++ b/netwerk/cache2/CacheIndex.cpp
+@@ -1287,7 +1287,7 @@ nsresult CacheIndex::GetEntryForEviction(EvictionSortedSnapshot& aSnapshot,
+   uint32_t skipped = 0;
+   size_t recordPosition = 0;
+ 
+-  // find first non-forced valid and unpinned entry with the lowest frecency
++  // find the first evictable entry with the lowest frecency
+   for (size_t i = 0; i < aSnapshot.Length(); ++i) {
+     if (!aSnapshot[i]) {
+       continue;  // Skip the null records
+@@ -1312,16 +1312,15 @@ nsresult CacheIndex::GetEntryForEviction(EvictionSortedSnapshot& aSnapshot,
+       continue;
+     }
+ 
+-    if (IsForcedValidEntry(&hash)) {
+-      continue;
+-    }
+-
+     // Skip entries with active (non-doomed) file handles. These are
+     // currently being read from or written to. Evicting them would doom
+     // the in-progress I/O — in particular, a newly-created entry being
+     // written always has the lowest frecency and would otherwise be
+     // selected as the first eviction candidate, preventing it from ever
+     // being stored. See bug 2031577.
++    //
++    // The previous IsForcedValidEntry check itself required a handle to
++    // return true, so this handle check already subsumes it.
+     {
+       RefPtr<CacheFileHandle> handle;
+       if (CacheFileIOManager::gInstance &&
+@@ -1361,19 +1360,6 @@ nsresult CacheIndex::GetEntryForEviction(EvictionSortedSnapshot& aSnapshot,
+   return NS_OK;
+ }
+ 
+-// static
+-bool CacheIndex::IsForcedValidEntry(const SHA1Sum::Hash* aHash) {
+-  RefPtr<CacheFileHandle> handle;
+-
+-  CacheFileIOManager::gInstance->mHandles.GetHandle(aHash,
+-                                                    getter_AddRefs(handle));
+-
+-  if (!handle) return false;
+-
+-  nsCString hashKey = handle->Key();
+-  return CacheStorageService::Self()->IsForcedValidEntry(hashKey);
+-}
+-
+ // static
+ nsresult CacheIndex::GetCacheSize(uint32_t* _retval) {
+   LOG(("CacheIndex::GetCacheSize()"));
+@@ -1723,7 +1709,17 @@ void CacheIndex::WriteIndexToDisk(const StaticMutexAutoLock& aProofOfLock) {
+ 
+   ChangeState(WRITING, aProofOfLock);
+ 
+-  mProcessEntries = mIndexStats.ActiveEntriesCount();
++  mRWEntries.Clear();
++  mRWEntries.SetCapacity(mIndexStats.ActiveEntriesCount());
++  for (auto iter = mIndex.Iter(); !iter.Done(); iter.Next()) {
++    CacheIndexEntry* entry = iter.Get();
++    if (entry->IsRemoved() || !entry->IsInitialized() || entry->IsFileEmpty()) {
++      continue;
++    }
++    mRWEntries.AppendElement(entry);
++  }
++  MOZ_ASSERT(mRWEntries.Length() == mIndexStats.ActiveEntriesCount());
++  mProcessEntries = static_cast<uint32_t>(mRWEntries.Length());
+ 
+   mIndexFileOpener = new FileOpenHelper(this);
+   rv = CacheFileIOManager::OpenFile(
+@@ -1791,37 +1787,23 @@ void CacheIndex::WriteRecords(const StaticMutexAutoLock& aProofOfLock) {
+   uint32_t hashOffset = mRWBufPos;
+ 
+   char* buf = mRWBuf + mRWBufPos;
+-  uint32_t skip = mSkipEntries;
+   uint32_t processMax = (mRWBufSize - mRWBufPos) / sizeof(CacheIndexRecord);
+   MOZ_ASSERT(processMax != 0 ||
+              mProcessEntries ==
+                  0);  // TODO make sure we can write an empty index
+   uint32_t processed = 0;
+-#ifdef DEBUG
+-  bool hasMore = false;
+-#endif
+-  for (auto iter = mIndex.Iter(); !iter.Done(); iter.Next()) {
+-    CacheIndexEntry* entry = iter.Get();
+-    if (entry->IsRemoved() || !entry->IsInitialized() || entry->IsFileEmpty()) {
+-      continue;
+-    }
+-
+-    if (skip) {
+-      skip--;
+-      continue;
+-    }
+-
++  for (uint32_t i = mSkipEntries; i < mRWEntries.Length(); ++i) {
+     if (processed == processMax) {
+-#ifdef DEBUG
+-      hasMore = true;
+-#endif
+       break;
+     }
+ 
+-    entry->WriteToBuf(buf);
++    mRWEntries[i]->WriteToBuf(buf);
+     buf += sizeof(CacheIndexRecord);
+     processed++;
+   }
++#ifdef DEBUG
++  bool hasMore = mSkipEntries + processed < mRWEntries.Length();
++#endif
+ 
+   MOZ_ASSERT(mRWBufPos != static_cast<uint32_t>(buf - mRWBuf) ||
+              mProcessEntries == 0);
+@@ -1876,6 +1858,9 @@ void CacheIndex::FinishWrite(bool aSucceeded,
+   mIndexHandle = nullptr;
+   mRWHash = nullptr;
+   ReleaseBuffer();
++  // ReleaseBuffer() keeps the buffer while a write is still pending, but the
++  // entries below are about to be removed from mIndex.
++  mRWEntries.Clear();
+ 
+   if (aSucceeded) {
+     // Opening of the file must not be in progress if writing succeeded.
+@@ -3394,6 +3379,7 @@ void CacheIndex::ReleaseBuffer() {
+   mRWBuf = nullptr;
+   mRWBufSize = 0;
+   mRWBufPos = 0;
++  mRWEntries.Clear();
+ }
+ 
+ void CacheIndex::FrecencyStorage::AppendRecord(
+diff --git a/netwerk/cache2/CacheIndex.h b/netwerk/cache2/CacheIndex.h
+index 1e96448a3a..2b94e2a7a7 100644
+--- a/netwerk/cache2/CacheIndex.h
++++ b/netwerk/cache2/CacheIndex.h
+@@ -805,9 +805,9 @@ class CacheIndex final : public CacheFileIOListener, public nsIRunnable {
+       const std::function<void(const CacheIndexEntry*)>& aCB = nullptr);
+ 
+   // Returns a hash of the least important entry that should be evicted if the
+-  // cache size is over limit and also returns a total number of all entries in
+-  // the index minus the number of forced valid entries and unpinned entries
+-  // that we encounter when searching (see below)
++  // cache size is over limit and also returns the number of entries we had to
++  // reject -- pinned, in use, or of the wrong content type -- before finding
++  // one we could evict.
+   static nsresult GetEntryForEviction(EvictionSortedSnapshot& aSnapshot,
+                                       bool aIgnoreEmptyEntries,
+                                       SHA1Sum::Hash* aHash, uint32_t* aCnt);
+@@ -815,11 +815,6 @@ class CacheIndex final : public CacheFileIOListener, public nsIRunnable {
+   // Returns a sorted snapshot of the frecency storage.
+   static EvictionSortedSnapshot GetSortedSnapshotForEviction();
+ 
+-  // Checks if a cache entry is currently forced valid. Used to prevent an entry
+-  // (that has been forced valid) from being evicted when the cache size reaches
+-  // its limit.
+-  static bool IsForcedValidEntry(const SHA1Sum::Hash* aHash);
+-
+   // Returns cache size in kB.
+   static nsresult GetCacheSize(uint32_t* _retval);
+ 
+@@ -1180,6 +1175,13 @@ class CacheIndex final : public CacheFileIOListener, public nsIRunnable {
+   // in hashtable that are initialized and are not marked as removed when
+   // writing begins.
+   uint32_t mProcessEntries MOZ_GUARDED_BY(sLock){0};
++  // The entries WriteRecords() is writing, captured when the write begins so
++  // that each buffer-sized chunk can resume where the previous one stopped
++  // instead of walking mIndex from the start again. mIndex is not mutated while
++  // mState is WRITING -- AddEntry(), RemoveEntry(), InitEntry() and
++  // UpdateEntry() all stage their changes in mPendingUpdates -- so these
++  // pointers, and the flags that selected them, stay valid for the whole write.
++  nsTArray<CacheIndexEntry*> mRWEntries MOZ_GUARDED_BY(sLock);
+   char* mRWBuf MOZ_GUARDED_BY(sLock){nullptr};
+   uint32_t mRWBufSize MOZ_GUARDED_BY(sLock){0};
+   uint32_t mRWBufPos MOZ_GUARDED_BY(sLock){0};

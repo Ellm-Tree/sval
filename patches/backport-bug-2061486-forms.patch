@@ -1,0 +1,266 @@
+Sval: form inputs skip validity updates that cannot apply
+
+Backport of Mozilla's Bug 2061486 (mozilla-central 4eb69fe69eeb, Firefox
+156), both of its commits, unchanged. ESR 153 does not carry it.
+Every change to an input recomputed validity states through virtual calls
+on its input type, even when no attribute that validity depends on was
+set. The setters return early in that case.
+
+diff --git a/dom/html/HTMLInputElement.cpp b/dom/html/HTMLInputElement.cpp
+index c3c46b33b0..b09a31a88e 100644
+--- a/dom/html/HTMLInputElement.cpp
++++ b/dom/html/HTMLInputElement.cpp
+@@ -1489,7 +1489,7 @@ void HTMLInputElement::AfterSetAttr(int32_t aNameSpaceID, nsAtom* aName,
+       // call above or else the following assert will not be valid.
+       // We don't assert the state of underflow during creation since
+       // DoneCreatingElement sanitizes.
+-      UpdateRangeOverflowValidityState();
++      UpdateRangeValidityStates();
+       needValidityUpdate = true;
+       MOZ_ASSERT(!mDoneCreating || mType != FormControlType::InputRange ||
+                      !GetValidityState(VALIDITY_STATE_RANGE_UNDERFLOW),
+@@ -1498,7 +1498,7 @@ void HTMLInputElement::AfterSetAttr(int32_t aNameSpaceID, nsAtom* aName,
+       UpdateHasRange(aNotify);
+       mInputType->MinMaxStepAttrChanged();
+       // See corresponding @max comment
+-      UpdateRangeUnderflowValidityState();
++      UpdateRangeValidityStates();
+       UpdateStepMismatchValidityState();
+       needValidityUpdate = true;
+       MOZ_ASSERT(!mDoneCreating || mType != FormControlType::InputRange ||
+@@ -4751,6 +4751,7 @@ void HTMLInputElement::HandleTypeChange(FormControlType aNewType,
+   UpdateReadOnlyState(aNotify);
+   UpdateCheckedState(aNotify);
+   UpdateIndeterminateState(aNotify);
++  UpdateHasRange(aNotify);
+   const bool isDefault = IsRadioOrCheckbox()
+                              ? DefaultChecked()
+                              : (mForm && mForm->IsDefaultSubmitElement(this));
+@@ -4838,8 +4839,6 @@ void HTMLInputElement::HandleTypeChange(FormControlType aNewType,
+     RemoveStates(ElementState::REQUIRED_STATES, aNotify);
+   }
+ 
+-  UpdateHasRange(aNotify);
+-
+   // Update validity states, but not element state.  We'll update
+   // element state later, as part of this attribute change.
+   UpdateAllValidityStatesButNotElementState();
+@@ -6794,7 +6793,7 @@ bool HTMLInputElement::DoesMinMaxApply() const {
+     case FormControlType::InputColor:
+       return false;
+     default:
+-      MOZ_ASSERT_UNREACHABLE("Unexpected input type in DoesRequiredApply()");
++      MOZ_ASSERT_UNREACHABLE("Unexpected input type in DoesMinMaxApply()");
+       return false;
+ #else   // DEBUG
+     default:
+@@ -6879,42 +6878,40 @@ void HTMLInputElement::SetCustomValidity(const nsAString& aError) {
+ }
+ 
+ bool HTMLInputElement::IsTooLong() {
+-  if (!mValueChanged || !mLastValueChangeWasInteractive) {
+-    return false;
+-  }
+-
+-  return mInputType->IsTooLong();
++  return WasValueChangedInteractively() && mInputType->IsTooLong();
+ }
+ 
+ bool HTMLInputElement::IsTooShort() {
+-  if (!mValueChanged || !mLastValueChangeWasInteractive) {
+-    return false;
+-  }
+-
+-  return mInputType->IsTooShort();
++  return WasValueChangedInteractively() && mInputType->IsTooShort();
+ }
+ 
+ bool HTMLInputElement::IsValueMissing() const {
+   // Should use UpdateValueMissingValidityStateForRadio() for type radio.
+   MOZ_ASSERT(mType != FormControlType::InputRadio);
+ 
+-  return mInputType->IsValueMissing();
++  MOZ_ASSERT_IF(!IsRequired(), !mInputType->IsValueMissing());
++  return IsRequired() && mInputType->IsValueMissing();
+ }
+ 
+ bool HTMLInputElement::HasTypeMismatch() const {
+-  return mInputType->HasTypeMismatch();
++  MOZ_ASSERT_IF(!DoesTypeMismatchApply(), !mInputType->HasTypeMismatch());
++  return DoesTypeMismatchApply() && mInputType->HasTypeMismatch();
+ }
+ 
+ Maybe<bool> HTMLInputElement::HasPatternMismatch() const {
+-  return mInputType->HasPatternMismatch();
++  MOZ_ASSERT_IF(!mHasPatternAttribute,
++                mInputType->HasPatternMismatch() == Some(false));
++  return mHasPatternAttribute ? mInputType->HasPatternMismatch() : Some(false);
+ }
+ 
+ bool HTMLInputElement::IsRangeOverflow() const {
+-  return mInputType->IsRangeOverflow();
++  MOZ_ASSERT_IF(!mHasRange, !mInputType->IsRangeOverflow());
++  return mHasRange && mInputType->IsRangeOverflow();
+ }
+ 
+ bool HTMLInputElement::IsRangeUnderflow() const {
+-  return mInputType->IsRangeUnderflow();
++  MOZ_ASSERT_IF(!mHasRange, !mInputType->IsRangeUnderflow());
++  return mHasRange && mInputType->IsRangeUnderflow();
+ }
+ 
+ bool HTMLInputElement::ValueIsStepMismatch(const Decimal& aValue) const {
+@@ -6934,10 +6931,14 @@ bool HTMLInputElement::ValueIsStepMismatch(const Decimal& aValue) const {
+ }
+ 
+ bool HTMLInputElement::HasStepMismatch() const {
+-  return mInputType->HasStepMismatch();
++  MOZ_ASSERT_IF(!DoesStepApply(), !mInputType->HasStepMismatch());
++  return DoesStepApply() && mInputType->HasStepMismatch();
+ }
+ 
+-bool HTMLInputElement::HasBadInput() const { return mInputType->HasBadInput(); }
++bool HTMLInputElement::HasBadInput() const {
++  MOZ_ASSERT_IF(!DoesBadInputApply(), !mInputType->HasBadInput());
++  return DoesBadInputApply() && mInputType->HasBadInput();
++}
+ 
+ void HTMLInputElement::UpdateTooLongValidityState() {
+   SetValidityState(VALIDITY_STATE_TOO_LONG, IsTooLong());
+@@ -7014,14 +7015,16 @@ void HTMLInputElement::UpdatePatternMismatchValidityState() {
+   }
+ }
+ 
+-void HTMLInputElement::UpdateRangeOverflowValidityState() {
++void HTMLInputElement::UpdateRangeValidityStates() {
++  const bool wasOutOfRange = GetValidityState(VALIDITY_STATE_RANGE_OVERFLOW) ||
++                             GetValidityState(VALIDITY_STATE_RANGE_UNDERFLOW);
+   SetValidityState(VALIDITY_STATE_RANGE_OVERFLOW, IsRangeOverflow());
+-  UpdateInRange(true);
+-}
+-
+-void HTMLInputElement::UpdateRangeUnderflowValidityState() {
+   SetValidityState(VALIDITY_STATE_RANGE_UNDERFLOW, IsRangeUnderflow());
+-  UpdateInRange(true);
++  const bool isOutOfRange = GetValidityState(VALIDITY_STATE_RANGE_OVERFLOW) ||
++                            GetValidityState(VALIDITY_STATE_RANGE_UNDERFLOW);
++  if (wasOutOfRange != isOutOfRange) {
++    UpdateInRange(true);
++  }
+ }
+ 
+ void HTMLInputElement::UpdateStepMismatchValidityState() {
+@@ -7046,8 +7049,7 @@ void HTMLInputElement::UpdateAllValidityStatesButNotElementState() {
+   UpdateValueMissingValidityState();
+   UpdateTypeMismatchValidityState();
+   UpdatePatternMismatchValidityState();
+-  UpdateRangeOverflowValidityState();
+-  UpdateRangeUnderflowValidityState();
++  UpdateRangeValidityStates();
+   UpdateStepMismatchValidityState();
+   UpdateBadInputValidityState();
+ }
+diff --git a/dom/html/HTMLInputElement.h b/dom/html/HTMLInputElement.h
+index c3f9a56d87..827605ae9b 100644
+--- a/dom/html/HTMLInputElement.h
++++ b/dom/html/HTMLInputElement.h
+@@ -324,8 +324,7 @@ class HTMLInputElement final : public TextControlElement,
+   void UpdateValueMissingValidityState();
+   void UpdateTypeMismatchValidityState();
+   void UpdatePatternMismatchValidityState();
+-  void UpdateRangeOverflowValidityState();
+-  void UpdateRangeUnderflowValidityState();
++  void UpdateRangeValidityStates();
+   void UpdateStepMismatchValidityState();
+   void UpdateBadInputValidityState();
+   void UpdatePlaceholderShownState();
+@@ -1079,6 +1078,34 @@ class HTMLInputElement final : public TextControlElement,
+    */
+   bool DoesStepApply() const { return DoesMinMaxApply(); }
+ 
++  /**
++   * Returns whether the current type can suffer from a type mismatch, that is,
++   * whether its InputType overrides HasTypeMismatch().
++   */
++  bool DoesTypeMismatchApply() const {
++    return mType == FormControlType::InputEmail ||
++           mType == FormControlType::InputUrl;
++  }
++
++  /**
++   * Returns whether the current type can suffer from bad input, that is,
++   * whether its InputType overrides HasBadInput().
++   */
++  bool DoesBadInputApply() const {
++    switch (mType) {
++      case FormControlType::InputEmail:
++      case FormControlType::InputNumber:
++      case FormControlType::InputDate:
++      case FormControlType::InputTime:
++      case FormControlType::InputMonth:
++      case FormControlType::InputWeek:
++      case FormControlType::InputDatetimeLocal:
++        return true;
++      default:
++        return false;
++    }
++  }
++
+   /**
+    * Returns if stepDown and stepUp methods apply for the current type.
+    */
+@@ -1094,6 +1121,10 @@ class HTMLInputElement final : public TextControlElement,
+    */
+   bool DoesAutocompleteApply() const;
+ 
++  bool WasValueChangedInteractively() const {
++    return mValueChanged && mLastValueChangeWasInteractive;
++  }
++
+   enum class TextControlStateDisposition : bool {
+     Destroy,
+     Reuse,
+diff --git a/dom/html/nsIConstraintValidation.cpp b/dom/html/nsIConstraintValidation.cpp
+index a48b0d9f23..8caa2ccc84 100644
+--- a/dom/html/nsIConstraintValidation.cpp
++++ b/dom/html/nsIConstraintValidation.cpp
+@@ -84,8 +84,9 @@ bool nsIConstraintValidation::ReportValidity() {
+   return false;
+ }
+ 
+-void nsIConstraintValidation::SetValidityState(ValidityStateType aState,
+-                                               bool aValue) {
++void nsIConstraintValidation::DoSetValidityState(ValidityStateType aState,
++                                                 bool aValue) {
++  MOZ_ASSERT(GetValidityState(aState) != aValue);
+   bool previousValidity = IsValid();
+ 
+   if (aValue) {
+diff --git a/dom/html/nsIConstraintValidation.h b/dom/html/nsIConstraintValidation.h
+index 11ca855a8f..516e9707f1 100644
+--- a/dom/html/nsIConstraintValidation.h
++++ b/dom/html/nsIConstraintValidation.h
+@@ -52,7 +52,12 @@ class nsIConstraintValidation : public nsISupports {
+     VALIDITY_STATE_CUSTOM_ERROR = 0x1 << 9,
+   };
+ 
+-  void SetValidityState(ValidityStateType aState, bool aValue);
++  void SetValidityState(ValidityStateType aState, bool aValue) {
++    if (GetValidityState(aState) == aValue) {
++      return;
++    }
++    DoSetValidityState(aState, aValue);
++  }
+ 
+   /**
+    * Check the validity of this object. If it is not valid, file a "invalid"
+@@ -87,6 +92,9 @@ class nsIConstraintValidation : public nsISupports {
+   RefPtr<mozilla::dom::ValidityState> mValidity;
+ 
+  private:
++  // Internal, possibly not-inlined version to call if the new state differs.
++  void DoSetValidityState(ValidityStateType aState, bool aValue);
++
+   /**
+    * A bitfield representing the current validity state of the element.
+    * Each bit represent an error. All bits to zero means the element is valid.

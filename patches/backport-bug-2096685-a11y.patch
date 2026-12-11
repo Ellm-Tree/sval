@@ -1,0 +1,25 @@
+Sval: a shut-down accessibility service stops handling listener changes
+
+Backport of Mozilla's Bug 2096685 (mozilla-central f05bdd567430, Firefox
+163), unchanged. ESR 153 does not carry it.
+nsAccessibilityService::Init registered the service as a listener change
+listener and Shutdown never unregistered it, so every service that was
+shut down stayed alive and kept handling ListenersChanged. Each time
+accessibility started again, as a password manager or screen reader turns
+it on, later DOM listener changes cost more.
+
+diff --git a/accessible/base/nsAccessibilityService.cpp b/accessible/base/nsAccessibilityService.cpp
+index 44a9ac10eb..b9f5ca75a0 100644
+--- a/accessible/base/nsAccessibilityService.cpp
++++ b/accessible/base/nsAccessibilityService.cpp
+@@ -1804,6 +1804,10 @@ void nsAccessibilityService::Shutdown() {
+     observerService->RemoveObserver(this, NS_XPCOM_SHUTDOWN_OBSERVER_ID);
+   }
+ 
++  nsCOMPtr<nsIEventListenerService> eventListenerService =
++      do_GetService("@mozilla.org/eventlistenerservice;1");
++  eventListenerService->RemoveListenerChangeListener(this);
++
+   // Stop accessible document loader.
+   DocManager::Shutdown();
+ 

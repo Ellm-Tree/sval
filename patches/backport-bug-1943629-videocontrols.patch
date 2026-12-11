@@ -1,0 +1,362 @@
+Sval: pages with many videos set up their controls without restyling each time
+
+Backport of Mozilla's Bug 1943629 (mozilla-central 425617fb5779, Firefox
+161), unchanged. ESR 153 does not carry it.
+Setting up each media element's controls read computed styles between DOM
+writes and parsed the same widget markup again, so a page that added
+thousands of <video> elements spent tens of seconds in style flushes. The
+widths and the parsed templates are cached per document.
+
+diff --git a/toolkit/content/tests/widgets/mochitest.toml b/toolkit/content/tests/widgets/mochitest.toml
+index 38b7af104e..42d6233832 100644
+--- a/toolkit/content/tests/widgets/mochitest.toml
++++ b/toolkit/content/tests/widgets/mochitest.toml
+@@ -98,6 +98,8 @@ skip-if = [
+ 
+ ["test_videocontrols_scrubber_position_nopreload.html"]
+ 
++["test_videocontrols_setup_restyles.html"]
++
+ ["test_videocontrols_size.html"]
+ 
+ ["test_videocontrols_src_change.html"]
+diff --git a/toolkit/content/tests/widgets/test_videocontrols_setup_restyles.html b/toolkit/content/tests/widgets/test_videocontrols_setup_restyles.html
+new file mode 100644
+index 0000000000..ee338aae2c
+--- /dev/null
++++ b/toolkit/content/tests/widgets/test_videocontrols_setup_restyles.html
+@@ -0,0 +1,72 @@
++<!doctype html>
++<html>
++  <head>
++    <title>
++      Video controls test - Setting up many media elements should not restyle
++      once per element
++    </title>
++    <script src="/tests/SimpleTest/SimpleTest.js"></script>
++    <script type="text/javascript" src="head.js"></script>
++    <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
++  </head>
++  <body>
++    <p id="display"></p>
++    <div id="content"></div>
++
++    <pre id="test">
++<script class="testbody" type="text/javascript">
++  "use strict";
++
++  const COUNT = 20;
++  const utils = SpecialPowers.DOMWindowUtils;
++
++  async function insertMediaElements(tagName) {
++    const content = document.getElementById("content");
++    content.textContent = "";
++    // Make sure there's no pending restyle before starting to count.
++    content.getBoundingClientRect();
++
++    const restyleGenerationBefore = utils.restyleGeneration;
++    const elements = [];
++    for (let i = 0; i < COUNT; i++) {
++      const container = document.createElement("div");
++      const element = document.createElement(tagName);
++      element.controls = true;
++      container.appendChild(element);
++      content.appendChild(container);
++      elements.push(element);
++    }
++
++    await SimpleTest.promiseWaitForCondition(
++      () => elements.every(el => getElementWithinVideo(el, "controlBar")),
++      "Waiting for the controls to be set up"
++    );
++    // Let layout and the resulting resizevideocontrols events settle.
++    content.getBoundingClientRect();
++    await new Promise(resolve => requestAnimationFrame(resolve));
++    content.getBoundingClientRect();
++
++    return utils.restyleGeneration - restyleGenerationBefore;
++  }
++
++  add_task(async function test_video() {
++    const restyles = await insertMediaElements("video");
++    info(`${restyles} restyles for ${COUNT} <video> elements`);
++    ok(
++      restyles < COUNT,
++      `Setting up <video> controls should not restyle once per element (got ${restyles})`
++    );
++  });
++
++  add_task(async function test_audio() {
++    const restyles = await insertMediaElements("audio");
++    info(`${restyles} restyles for ${COUNT} <audio> elements`);
++    ok(
++      restyles < COUNT,
++      `Setting up <audio> controls should not restyle once per element (got ${restyles})`
++    );
++  });
++</script>
++</pre>
++  </body>
++</html>
+diff --git a/toolkit/content/widgets/videocontrols.js b/toolkit/content/widgets/videocontrols.js
+index 51f175297d..a17cb71b1a 100644
+--- a/toolkit/content/widgets/videocontrols.js
++++ b/toolkit/content/widgets/videocontrols.js
+@@ -109,6 +109,57 @@ this.VideoControlsWidget = class {
+   // If you change this, also change SEEK_TIME_SECS in PictureInPictureChild.sys.mjs
+   static SEEK_TIME_SECS = 5;
+ 
++  /**
++   * Cache of the control widths defined as CSS custom properties in
++   * videocontrols.css, shared across all instances.
++   *
++   * @type {Map<string, number>}
++   */
++  static controlWidthCache = new Map();
++
++  /**
++   * Parsed markup of each widget, per document, keyed by an identifier of
++   * the markup.
++   *
++   * @type {WeakMap<Document, Map<string, Element>>}
++   */
++  static templateCache = new WeakMap();
++
++  /**
++   * Returns the root element of the parsed `markup`, cached per document, to
++   * be imported into a shadow root with importNodeAndAppendChildAt(). Callers
++   * must not modify the returned element, other than from `fixup`, which runs
++   * once after parsing.
++   *
++   * @param {Document} document
++   *   Document whose widgets share the cached templates.
++   * @param {string} key
++   *   Cache key identifying the markup and any fixup variant.
++   * @param {string} markup
++   *   XML markup to parse when the template is not cached.
++   * @param {function(Element): void} [fixup]
++   *   Optional function that modifies the root element before it is cached.
++   * @returns {Element} The cached template's root element.
++   */
++  static parseTemplate(document, key, markup, fixup) {
++    let templates = this.templateCache.get(document);
++    if (!templates) {
++      templates = new Map();
++      this.templateCache.set(document, templates);
++    }
++    let template = templates.get(key);
++    if (!template) {
++      const parser = new document.defaultView.DOMParser();
++      template = parser.parseFromSafeString(
++        markup,
++        "application/xml"
++      ).documentElement;
++      fixup?.(template);
++      templates.set(key, template);
++    }
++    return template;
++  }
++
+   static isPictureInPictureVideo(someVideo) {
+     return someVideo.isCloningElementVisually;
+   }
+@@ -504,6 +555,16 @@ this.VideoControlsImplWidget = class {
+               if (control.modifier) {
+                 propertyName += "-" + control.modifier;
+               }
++
++              // These only depend on videocontrols.css and on touch mode, so
++              // they're cached and shared across all instances.
++              let cacheKey = `${this.isTouchControls}:${propertyName}`;
++              let cachedWidths = VideoControlsWidget.controlWidthCache;
++              let width = cachedWidths.get(cacheKey);
++              if (width !== undefined) {
++                return width;
++              }
++
+               let preDefinedSize =
+                 this.controlBarComputedStyles.getPropertyValue(propertyName);
+ 
+@@ -516,7 +577,9 @@ this.VideoControlsImplWidget = class {
+                 return 0;
+               }
+ 
+-              return parseInt(preDefinedSize, 10);
++              width = parseInt(preDefinedSize, 10);
++              cachedWidths.set(cacheKey, width);
++              return width;
+             },
+           },
+           offsetLeft: throwOnGet,
+@@ -1544,8 +1607,10 @@ this.VideoControlsImplWidget = class {
+           );
+         }
+ 
++        // Creating the animation is not free, so avoid doing it for immediate
++        // fades (e.g. during setup) when there's nothing to cancel.
+         let animation = this.animationMap.get(element);
+-        if (!animation) {
++        if (!animation && !immediate) {
+           animation = new this.window.Animation(
+             new this.window.KeyframeEffect(
+               element,
+@@ -1636,7 +1701,7 @@ this.VideoControlsImplWidget = class {
+           }
+         } else {
+           // immediate
+-          animation.cancel();
++          animation?.cancel();
+           finishedPromise = Promise.resolve();
+         }
+         finishedPromise.then(
+@@ -2260,10 +2325,9 @@ this.VideoControlsImplWidget = class {
+         videoWidth: 300,
+ 
+         // <audio> takes this width to grow/shrink controls.
+-        // The initial value has to be smaller than the calculated minRequiredWidth
+-        // so that we don't run into bug 1495821 (see comment on adjustControlSize()
+-        // below)
+-        videocontrolsWidth: 0,
++        // Match Layout's kFallbackIntrinsicWidthInPixels (300px), which gives
++        // <audio controls> its intrinsic width regardless of the controls' size.
++        videocontrolsWidth: 300,
+ 
+         // Used to decide if updating the scrubber progress will make a visible
+         // change (ie. make it move by at least one pixel).
+@@ -2753,8 +2817,11 @@ this.VideoControlsImplWidget = class {
+   }
+ 
+   generateContent() {
+-    const parser = new this.window.DOMParser();
+-    let parserDoc = parser.parseFromSafeString(
++    const tabToAllControls =
++      this.prefs["media.videocontrols.keyboard-tab-to-all-controls"];
++    let template = VideoControlsWidget.parseTemplate(
++      this.document,
++      tabToAllControls ? "controls-tab-to-all" : "controls",
+       `<div class="videocontrols" xmlns="http://www.w3.org/1999/xhtml" role="none">
+         <link rel="stylesheet" href="chrome://global/skin/media/videocontrols.css" />
+         <link rel="stylesheet" href="chrome://global/skin/media/pipToggle.css" />
+@@ -2836,26 +2903,21 @@ this.VideoControlsImplWidget = class {
+           </div>
+         </div>
+       </div>`,
+-      "application/xml"
++      template => {
++        if (tabToAllControls) {
++          // Make all of the individual controls tabbable.
++          for (const el of template.querySelectorAll('[tabindex="-1"]')) {
++            el.removeAttribute("tabindex");
++          }
++        }
++      }
+     );
+     this.l10n = new this.window.DOMLocalization(
+       ["branding/brand.ftl", "toolkit/global/videocontrols.ftl"],
+       true
+     );
+     this.l10n.connectRoot(this.shadowRoot);
+-    if (this.prefs["media.videocontrols.keyboard-tab-to-all-controls"]) {
+-      // Make all of the individual controls tabbable.
+-      for (const el of parserDoc.documentElement.querySelectorAll(
+-        '[tabindex="-1"]'
+-      )) {
+-        el.removeAttribute("tabindex");
+-      }
+-    }
+-    this.shadowRoot.importNodeAndAppendChildAt(
+-      this.shadowRoot,
+-      parserDoc.documentElement,
+-      true
+-    );
++    this.shadowRoot.importNodeAndAppendChildAt(this.shadowRoot, template, true);
+     this.l10n.translateRoots();
+   }
+ 
+@@ -3032,8 +3094,9 @@ this.NoControlsMobileImplWidget = class {
+   }
+ 
+   generateContent() {
+-    const parser = new this.window.DOMParser();
+-    let parserDoc = parser.parseFromSafeString(
++    let template = VideoControlsWidget.parseTemplate(
++      this.document,
++      "nocontrols-mobile",
+       `<div class="videocontrols" xmlns="http://www.w3.org/1999/xhtml" role="none">
+         <link rel="stylesheet" href="chrome://global/skin/media/videocontrols.css" />
+         <div id="controlsContainer" class="controlsContainer" role="none" hidden="true">
+@@ -3043,14 +3106,9 @@ this.NoControlsMobileImplWidget = class {
+             </div>
+           </div>
+         </div>
+-      </div>`,
+-      "application/xml"
+-    );
+-    this.shadowRoot.importNodeAndAppendChildAt(
+-      this.shadowRoot,
+-      parserDoc.documentElement,
+-      true
++      </div>`
+     );
++    this.shadowRoot.importNodeAndAppendChildAt(this.shadowRoot, template, true);
+   }
+ };
+ 
+@@ -3078,8 +3136,9 @@ this.NoControlsPictureInPictureImplWidget = class {
+   }
+ 
+   generateContent() {
+-    const parser = new this.window.DOMParser();
+-    let parserDoc = parser.parseFromSafeString(
++    let template = VideoControlsWidget.parseTemplate(
++      this.document,
++      "nocontrols-pip",
+       `<div class="videocontrols" xmlns="http://www.w3.org/1999/xhtml" role="none">
+         <link rel="stylesheet" href="chrome://global/skin/media/videocontrols.css" />
+         <div id="controlsContainer" class="controlsContainer" role="none">
+@@ -3089,14 +3148,9 @@ this.NoControlsPictureInPictureImplWidget = class {
+           </div>
+           <div class="controlsOverlay stackItem"></div>
+         </div>
+-      </div>`,
+-      "application/xml"
+-    );
+-    this.shadowRoot.importNodeAndAppendChildAt(
+-      this.shadowRoot,
+-      parserDoc.documentElement,
+-      true
++      </div>`
+     );
++    this.shadowRoot.importNodeAndAppendChildAt(this.shadowRoot, template, true);
+     this.l10n = new this.window.DOMLocalization([
+       "branding/brand.ftl",
+       "toolkit/global/videocontrols.ftl",
+@@ -3261,8 +3315,9 @@ this.NoControlsDesktopImplWidget = class {
+   }
+ 
+   generateContent() {
+-    const parser = new this.window.DOMParser();
+-    let parserDoc = parser.parseFromSafeString(
++    let template = VideoControlsWidget.parseTemplate(
++      this.document,
++      "nocontrols-desktop",
+       `<div class="videocontrols" xmlns="http://www.w3.org/1999/xhtml" role="none">
+         <link rel="stylesheet" href="chrome://global/skin/media/videocontrols.css" />
+         <link rel="stylesheet" href="chrome://global/skin/media/pipToggle.css" />
+@@ -3282,14 +3337,9 @@ this.NoControlsDesktopImplWidget = class {
+             </button>
+           </div>
+         </div>
+-      </div>`,
+-      "application/xml"
+-    );
+-    this.shadowRoot.importNodeAndAppendChildAt(
+-      this.shadowRoot,
+-      parserDoc.documentElement,
+-      true
++      </div>`
+     );
++    this.shadowRoot.importNodeAndAppendChildAt(this.shadowRoot, template, true);
+     this.l10n = new this.window.DOMLocalization([
+       "branding/brand.ftl",
+       "toolkit/global/videocontrols.ftl",

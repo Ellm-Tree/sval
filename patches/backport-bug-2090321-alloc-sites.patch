@@ -1,0 +1,76 @@
+Sval: large scripts stop slowing as they attach allocation ICs
+
+Backport of Mozilla's Bug 2090321 (mozilla-central cf53d8ffedb3, Firefox
+162), unchanged. ESR 153 does not carry it.
+ICScript looked up an allocation site with a linear scan of every site the
+script had, so a large run-once function, as on YouTube's page load,
+attached thousands of allocation ICs at quadratic cost. The sites are kept
+sorted and found by binary search.
+
+diff --git a/js/src/jit/JitScript.cpp b/js/src/jit/JitScript.cpp
+index a6e6640bc3..c5f5ade9bd 100644
+--- a/js/src/jit/JitScript.cpp
++++ b/js/src/jit/JitScript.cpp
+@@ -861,13 +861,19 @@ gc::AllocSite* ICScript::getOrCreateAllocSite(JSScript* outerScript,
+   MOZ_ASSERT_IF(pcOffset != gc::AllocSite::EnvSitePCOffset,
+                 pcOffset < bytecodeSize());
+ 
+-  for (gc::AllocSite* site : allocSites_) {
+-    if (site->pcOffset() == pcOffset) {
+-      MOZ_ASSERT(site->isNormal());
+-      MOZ_ASSERT(site->script() == outerScript);
+-      MOZ_ASSERT(site->traceKind() == JS::TraceKind::Object);
+-      return site;
+-    }
++  size_t index;
++  if (mozilla::BinarySearchIf(
++          allocSites_, 0, allocSites_.length(),
++          [pcOffset](gc::AllocSite* site) {
++            uint32_t offset = site->pcOffset();
++            return pcOffset == offset ? 0 : (pcOffset < offset ? -1 : 1);
++          },
++          &index)) {
++    gc::AllocSite* site = allocSites_[index];
++    MOZ_ASSERT(site->isNormal());
++    MOZ_ASSERT(site->script() == outerScript);
++    MOZ_ASSERT(site->traceKind() == JS::TraceKind::Object);
++    return site;
+   }
+ 
+   Zone* zone = outerScript->zone();
+@@ -888,7 +894,20 @@ gc::AllocSite* ICScript::getOrCreateAllocSite(JSScript* outerScript,
+     return nullptr;
+   }
+ 
+-  allocSites_.infallibleAppend(site);
++  MOZ_ALWAYS_TRUE(allocSites_.insert(allocSites_.begin() + index, site));
++
++#ifdef DEBUG
++  static constexpr size_t MaxSitesToCheck = 16;
++  size_t begin = 0;
++  size_t end = allocSites_.length();
++  if (end > MaxSitesToCheck) {
++    begin = index > 0 ? index - 1 : 0;
++    end = std::min(index + 2, end);
++  }
++  for (size_t i = begin + 1; i < end; i++) {
++    MOZ_ASSERT(allocSites_[i - 1]->pcOffset() < allocSites_[i]->pcOffset());
++  }
++#endif
+ 
+   nursery.noteAllocSiteCreated();
+ 
+diff --git a/js/src/jit/JitScript.h b/js/src/jit/JitScript.h
+index 694e4f6f72..d56439a96d 100644
+--- a/js/src/jit/JitScript.h
++++ b/js/src/jit/JitScript.h
+@@ -241,7 +241,8 @@ class alignas(uintptr_t) ICScript final : public TrailingArray<ICScript> {
+   // ICScripts that have been inlined into this ICScript.
+   js::UniquePtr<Vector<CallSite>> inlinedChildren_;
+ 
+-  // List of allocation sites referred to by ICs in this script.
++  // List of allocation sites referred to by ICs in this script, sorted by
++  // pcOffset.
+   static constexpr size_t AllocSiteChunkSize = 256;
+   LifoAlloc allocSitesSpace_{AllocSiteChunkSize, js::BackgroundMallocArena};
+   Vector<gc::AllocSite*, 0, SystemAllocPolicy> allocSites_;

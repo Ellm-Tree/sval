@@ -1,0 +1,90 @@
+Sval: partial tile updates keep their framebuffers bound
+
+Backport of Mozilla's Bug 2060537 (mozilla-central ef2ff706dbda, Firefox
+155), the relanded commit, unchanged. ESR 153 does not carry it.
+NativeLayerCA and NativeLayerWayland copied each region of a picture cache
+tile with GLBlitHelper::BlitFramebufferToFramebuffer, which binds the read
+and draw framebuffers and restores the previous bindings around every
+rectangle. Both bind them once and blit every region.
+
+diff --git a/gfx/layers/NativeLayerMacSurfaceHandler.mm b/gfx/layers/NativeLayerMacSurfaceHandler.mm
+index 46f6d78ef8..333b372f2d 100644
+--- a/gfx/layers/NativeLayerMacSurfaceHandler.mm
++++ b/gfx/layers/NativeLayerMacSurfaceHandler.mm
+@@ -231,13 +231,19 @@ Maybe<GLuint> NativeLayerMacSurfaceHandler::NextSurfaceAsFramebuffer(
+         MOZ_RELEASE_ASSERT(
+             sourceFBO,
+             "GetFramebufferForSurface failed during HandlePartialUpdate.");
++
++        mSurfacePoolHandle->gl()->fBindFramebuffer(LOCAL_GL_READ_FRAMEBUFFER,
++                                                   *sourceFBO);
++        mSurfacePoolHandle->gl()->fBindFramebuffer(LOCAL_GL_DRAW_FRAMEBUFFER,
++                                                   *fbo);
++
+         for (auto iter = copyRegion.RectIter(); !iter.Done(); iter.Next()) {
+           gfx::IntRect r = iter.Get();
+           if (mSurfaceIsFlipped) {
+             r.y = mSize.height - r.YMost();
+           }
+-          mSurfacePoolHandle->gl()->BlitHelper()->BlitFramebufferToFramebuffer(
+-              *sourceFBO, *fbo, r, r, LOCAL_GL_NEAREST);
++          mSurfacePoolHandle->gl()->BlitHelper()->BlitFramebuffer(
++              r, r, LOCAL_GL_NEAREST);
+         }
+       });
+ 
+diff --git a/gfx/layers/NativeLayerWayland.cpp b/gfx/layers/NativeLayerWayland.cpp
+index b6530d29ba..c4101a8b66 100644
+--- a/gfx/layers/NativeLayerWayland.cpp
++++ b/gfx/layers/NativeLayerWayland.cpp
+@@ -1330,26 +1330,32 @@ void NativeLayerWaylandRender::ReadBackFrontBuffer(
+   if (!copyRegion.IsEmpty()) {
+     if (mSurfacePoolHandle->gl()) {
+       mSurfacePoolHandle->gl()->MakeCurrent();
++      Maybe<GLuint> sourceFB =
++          mSurfacePoolHandle->GetFramebufferForBuffer(mFrontBuffer, false);
++      MOZ_DIAGNOSTIC_ASSERT(sourceFB,
++                            "NativeLayerWaylandRender: Failed to get "
++                            "mFrontBuffer framebuffer!");
++      if (!sourceFB) {
++        return;
++      }
++      Maybe<GLuint> destFB =
++          mSurfacePoolHandle->GetFramebufferForBuffer(mInProgressBuffer, false);
++      MOZ_DIAGNOSTIC_ASSERT(destFB,
++                            "NativeLayerWaylandRender: Failed to get "
++                            "mInProgressBuffer framebuffer!");
++      if (!destFB) {
++        return;
++      }
++
++      mSurfacePoolHandle->gl()->fBindFramebuffer(LOCAL_GL_READ_FRAMEBUFFER,
++                                                 sourceFB.value());
++      mSurfacePoolHandle->gl()->fBindFramebuffer(LOCAL_GL_DRAW_FRAMEBUFFER,
++                                                 destFB.value());
++
+       for (auto iter = copyRegion.RectIter(); !iter.Done(); iter.Next()) {
+         gfx::IntRect r = iter.Get();
+-        Maybe<GLuint> sourceFB =
+-            mSurfacePoolHandle->GetFramebufferForBuffer(mFrontBuffer, false);
+-        MOZ_DIAGNOSTIC_ASSERT(sourceFB,
+-                              "NativeLayerWaylandRender: Failed to get "
+-                              "mFrontBuffer framebuffer!");
+-        if (!sourceFB) {
+-          return;
+-        }
+-        Maybe<GLuint> destFB = mSurfacePoolHandle->GetFramebufferForBuffer(
+-            mInProgressBuffer, false);
+-        MOZ_DIAGNOSTIC_ASSERT(destFB,
+-                              "NativeLayerWaylandRender: Failed to get "
+-                              "mInProgressBuffer framebuffer!");
+-        if (!destFB) {
+-          return;
+-        }
+-        mSurfacePoolHandle->gl()->BlitHelper()->BlitFramebufferToFramebuffer(
+-            sourceFB.value(), destFB.value(), r, r, LOCAL_GL_NEAREST);
++        mSurfacePoolHandle->gl()->BlitHelper()->BlitFramebuffer(
++            r, r, LOCAL_GL_NEAREST);
+       }
+     } else {
+       RefPtr<gfx::DataSourceSurface> dataSourceSurface =

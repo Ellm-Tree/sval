@@ -1,0 +1,121 @@
+Sval: JSON.stringify's fast path caches its toJSON lookups
+
+Backport of Mozilla's Bug 2081481 (mozilla-central 5c941bc94cb2, Firefox
+160), unchanged. ESR 153 does not carry it.
+PreprocessFastValue looked up toJSON on every object it serialized, walking
+the object's shape and its whole prototype chain each time. The lookup goes
+through the megamorphic property cache.
+
+diff --git a/js/src/builtin/JSON.cpp b/js/src/builtin/JSON.cpp
+index 214d2600c2..9826a68986 100644
+--- a/js/src/builtin/JSON.cpp
++++ b/js/src/builtin/JSON.cpp
+@@ -29,6 +29,7 @@
+ #include "js/Value.h"
+ #include "util/StringBuilder.h"
+ #include "vm/BooleanObject.h"       // js::BooleanObject
++#include "vm/Caches.h"              // js::MegamorphicCache
+ #include "vm/EqualityOperations.h"  // js::SameValue
+ #include "vm/Interpreter.h"
+ #include "vm/Iteration.h"
+@@ -1116,19 +1117,39 @@ static bool PreprocessFastValue(JSContext* cx, Value* vp, StringifyContext* scx,
+   }
+ 
+   // Step 2: lookup a .toJSON property (and bail if found).
++  // Use megamorphic property cache because we are likely to
++  // see many objects with the same shape.
+   NativeObject* obj = &vp->toObject().as<NativeObject>();
+-  PropertyResult toJSON;
+-  NativeObject* holder;
+   PropertyKey id = NameToId(cx->names().toJSON);
+-  if (!NativeLookupPropertyInline<NoGC, LookupResolveMode::CheckMayResolve>(
+-          cx, obj, id, &holder, &toJSON)) {
+-    // Looking up this property would require a side effect.
+-    *whySlow = BailReason::IMPURE_LOOKUP;
+-    return true;
++  MegamorphicCache& cache = cx->caches().megamorphicCache;
++  MegamorphicCacheEntry* entry;
++  Shape* receiverShape = obj->shape();
++  bool definitelyMissing = false;
++  if (cache.lookup(receiverShape, id, &entry)) {
++    if (entry->isMissingProperty()) {
++      definitelyMissing = true;
++    } else if (entry->isDataProperty() || entry->isAccessorProperty()) {
++      // We definitely have a toJSON property.
++      *whySlow = BailReason::HAVE_TOJSON;
++      return true;
++    } else {
++      MOZ_ASSERT(entry->isMissingOwnProperty());
++    }
+   }
+-  if (toJSON.isFound()) {
+-    *whySlow = BailReason::HAVE_TOJSON;
+-    return true;
++  if (!definitelyMissing) {
++    PropertyResult toJSON;
++    NativeObject* holder;
++    if (!NativeLookupPropertyInline<NoGC, LookupResolveMode::CheckMayResolve>(
++            cx, obj, id, &holder, &toJSON)) {
++      // Looking up this property would require a side effect.
++      *whySlow = BailReason::IMPURE_LOOKUP;
++      return true;
++    }
++    if (toJSON.isFound()) {
++      *whySlow = BailReason::HAVE_TOJSON;
++      return true;
++    }
++    cache.initEntryForMissingProperty(entry, receiverShape, id);
+   }
+ 
+   // Step 4: convert primitive wrapper objects to primitives. Disallowed for
+diff --git a/js/src/jit-test/tests/JSON/stringify-toJSON-cache.js b/js/src/jit-test/tests/JSON/stringify-toJSON-cache.js
+new file mode 100644
+index 0000000000..a201aa4e11
+--- /dev/null
++++ b/js/src/jit-test/tests/JSON/stringify-toJSON-cache.js
+@@ -0,0 +1,30 @@
++// Adding toJSON to a prototype must invalidate cached missing-toJSON lookups.
++
++function testImpl(objStr, protoStr, expected, mutation) {
++  let g = newGlobal({sameCompartmentAs: this});
++  g.eval(`
++    let obj = ${objStr};
++    let proto = ${protoStr};
++    for (var i = 0; i < 100; i++) {
++      assertEq(JSONStringify(obj, "FastOnly"), '${expected}');
++    }
++    ${mutation}
++    assertEq(JSON.stringify(obj), '"called"');
++`)
++}
++
++function test(objStr, protoStr, expected) {
++  let defineDataProp = "proto.toJSON = () => 'called';";
++  let defineGetter = "Object.defineProperty(proto, 'toJSON', { get() { return () => 'called'; }});";
++  testImpl(objStr, protoStr, expected, defineDataProp);
++  testImpl(objStr, protoStr, expected, defineGetter);
++}
++
++
++test("{a: 1}", "Object.prototype", '{"a":1}');
++
++test("[1, 2]", "Array.prototype", '[1,2]');
++
++let objStr = "Object.create({}, {a: {value: 1, enumerable: true}})";
++let protoStr = "obj.__proto__";
++test(objStr, protoStr, '{"a":1}');
+diff --git a/js/src/vm/Caches.h b/js/src/vm/Caches.h
+index 88012d36c0..06fbbbb555 100644
+--- a/js/src/vm/Caches.h
++++ b/js/src/vm/Caches.h
+@@ -153,8 +153,8 @@ class MegamorphicCacheEntry {
+ // [SMDOC] Megamorphic Property Lookup Cache (MegamorphicCache)
+ //
+ // MegamorphicCache is a data structure used to speed up megamorphic property
+-// lookups from JIT code. The same cache is currently used for both GetProp and
+-// HasProp (in, hasOwnProperty) operations.
++// lookups (primarily but not exclusively from JIT code). The same cache is
++// currently used for both GetProp and HasProp (in, hasOwnProperty) operations.
+ //
+ // This is implemented as a fixed-size array of entries. Lookups are performed
+ // based on the receiver object's Shape + PropertyKey. If found in the cache,

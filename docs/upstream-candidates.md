@@ -2223,8 +2223,8 @@ Each entry gives:
 ### Accessibility re-checks a shadow host's children for every node of its shadow tree
 
 - **Patch**: `patches/a11y-shadow-host-prune.patch`
-- **Mozilla bug**: none filed. mozilla-central's `DocAccessible.cpp` still
-  has the loop.
+- **Mozilla bug**: Bug 2096683 fixed it in Firefox 163, checking the host's
+  children where the walk enters a shadow tree, slots included.
 - **Defect**: `DocAccessible::PruneOrInsertSubtree` takes the containing
   shadow host and calls `ContentRemoved` on each of its frameless explicit
   children on every call, and the function recurses through the whole
@@ -2237,8 +2237,8 @@ Each entry gives:
   per walk.
 - **Evidence**: `browser_sval_a11y_shadow_insertion.js` counts the calls through Gecko's
   PerfStats and fails without the patch.
-- **Upstream**: file a bug against Core :: Disability Access APIs with the
-  patch and the test, as an accessible/tests/browser test. Not submitted.
+- **Upstream**: fixed by Mozilla. Drop the patch when the pin reaches
+  Firefox 163.
 
 ### Accessibility keeps a closed dialog's document in its parent's child list
 
@@ -2656,6 +2656,27 @@ dropped on time.
 | `backport-bug-2090212-swapchain-pool-cspace.patch` | 2090212 | Firefox 162 |
 | `backport-bug-2093090-remote-texture-gone-owner.patch` | 2093090 | Firefox 162 |
 | `backport-bug-2093091-image-bridge-ready-check.patch` | 2093091 | Firefox 162 |
+| `backport-bug-2045290-2072074-cache-index.patch` | 2045290, 2072074 | Firefox 158 |
+| `backport-bug-2101624-css-priority.patch` | 2101624 | Firefox 164 |
+| `backport-bug-2046878-nodelay.patch` | 2046878 | Firefox 159 |
+| `backport-bug-2090321-alloc-sites.patch` | 2090321 | Firefox 162 |
+| `backport-bug-2093892-megamorphic.patch` | 2093892 | Firefox 162 |
+| `backport-bug-2081481-tojson.patch` | 2081481 | Firefox 160 |
+| `backport-bug-2092636-frames.patch` | 2092636 | Firefox 162 |
+| `backport-bug-2061486-forms.patch` | 2061486 | Firefox 156 |
+| `backport-bug-1943629-videocontrols.patch` | 1943629 | Firefox 161 |
+| `backport-bug-2096685-a11y.patch` | 2096685 | Firefox 163 |
+| `backport-bug-2033250-jpeg.patch` (with Bug 2064153's default) | 2033250 | Firefox 156 |
+| `backport-bug-2071113-webp.patch` | 2071113 | Firefox 160 |
+| `backport-bug-2076450-upload.patch` (with Bug 1939152's default) | 2076450 | Firefox 161 |
+| `backport-bug-2072646-dns.patch` | 2072646 | Firefox 158 |
+| `backport-bug-2060453-gpu-buffer.patch` | 2060453 | Firefox 155 |
+| `backport-bug-2060537-blit.patch` | 2060537 | Firefox 155 |
+| `backport-bug-2098185-condvar.patch` | 2098185 | Firefox 163 |
+| `backport-bug-2092627-2092763-favicon-expiration.patch` | 2092627, 2092763 | Firefox 163 |
+| `backport-bug-2093978-favicon-redirect.patch` | 2093978 | Firefox 163 |
+| `backport-bug-2055967-2086893-2041762-frecency.patch` | 2055967, 2086893, 2041762 | Firefox 162 |
+| `backport-bug-2094048-page-info.patch` | 2094048 | Firefox 163 |
 | `backport-bug-2101045-http3-timer-microseconds.patch` | 2101045 | Firefox 164 |
 | `backport-bug-2085911-console-leak-content.patch` | 2085911 | Firefox 161 |
 | `backport-bug-2030982-counter-text-unchanged.patch` | 2030982 | Firefox 163 |

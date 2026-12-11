@@ -1,0 +1,87 @@
+Sval: uploads from a page copy in 64 KB segments
+
+Backport of Mozilla's Bug 2076450 (mozilla-central b633f81f5d6f, Firefox
+159), with Bug 1939152's default (Firefox 161), which sets the segment size
+on every channel. ESR 153 carries neither.
+NormalizeUploadStream copied a stream that was not already cloneable in
+4 KB segments, and each segment was a DataPipe round trip between the
+content and parent processes, so large uploads ran slower than in
+Chromium. The copy is sized to the upload, up to
+network.http.upload_copy_max_segment_size.
+
+diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
+index b79b2d4d3f..990d99bacc 100644
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -22,6 +22,7 @@
+ #include "mozilla/ConsoleReportCollector.h"
+ #include "mozilla/DebugOnly.h"
+ #include "mozilla/InputStreamLengthHelper.h"
++#include "mozilla/MathAlgorithms.h"
+ #include "mozilla/Mutex.h"
+ #include "mozilla/NullPrincipal.h"
+ #include "mozilla/PermissionManager.h"
+@@ -1153,9 +1154,23 @@ static nsresult NormalizeUploadStream(nsIInputStream* aUploadStream,
+ 
+   NS_WARNING("Upload Stream is being copied into StorageStream");
+ 
++  // nsStorageStream requires a power-of-two segment size.
++  static constexpr uint32_t kMinCopySegmentSize = 4 * 1024;
++  static constexpr uint32_t kMaxCopySegmentSize = 1u << 31;
++  const uint32_t maxCopySegmentSize = RoundUpPow2(
++      std::clamp(StaticPrefs::network_http_upload_copy_max_segment_size(),
++                 kMinCopySegmentSize, kMaxCopySegmentSize));
++  uint32_t segmentSize = maxCopySegmentSize;
++  int64_t length;
++  if (InputStreamLengthHelper::GetSyncLength(aUploadStream, &length) &&
++      length >= 0) {
++    segmentSize = RoundUpPow2(
++        std::clamp<int64_t>(length, kMinCopySegmentSize, maxCopySegmentSize));
++  }
++
+   nsCOMPtr<nsIStorageStream> storageStream;
+-  nsresult rv =
+-      NS_NewStorageStream(4096, UINT32_MAX, getter_AddRefs(storageStream));
++  nsresult rv = NS_NewStorageStream(segmentSize, UINT32_MAX,
++                                    getter_AddRefs(storageStream));
+   NS_ENSURE_SUCCESS(rv, rv);
+ 
+   nsCOMPtr<nsIOutputStream> sink;
+@@ -1172,7 +1187,7 @@ static nsresult NormalizeUploadStream(nsIInputStream* aUploadStream,
+   if (!NS_InputStreamIsBuffered(aUploadStream)) {
+     nsCOMPtr<nsIInputStream> bufferedSource;
+     rv = NS_NewBufferedInputStream(getter_AddRefs(bufferedSource),
+-                                   source.forget(), 4096);
++                                   source.forget(), segmentSize);
+     NS_ENSURE_SUCCESS(rv, rv);
+     source = bufferedSource.forget();
+   }
+@@ -1181,8 +1196,9 @@ static nsresult NormalizeUploadStream(nsIInputStream* aUploadStream,
+   nsCOMPtr<nsIEventTarget> target =
+       do_GetService(NS_STREAMTRANSPORTSERVICE_CONTRACTID);
+   RefPtr<GenericPromise::Private> ready = new GenericPromise::Private(__func__);
+-  rv = NS_AsyncCopy(source, sink, target, NS_ASYNCCOPY_VIA_READSEGMENTS, 4096,
+-                    NormalizeCopyComplete, do_AddRef(ready).take());
++  rv =
++      NS_AsyncCopy(source, sink, target, NS_ASYNCCOPY_VIA_READSEGMENTS,
++                   segmentSize, NormalizeCopyComplete, do_AddRef(ready).take());
+   if (NS_WARN_IF(NS_FAILED(rv))) {
+     ready.get()->Release();
+     return rv;
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -14688,6 +14688,13 @@
+   value: 393216
+   mirror: always
+ 
++# Max segment size, in bytes, used when copying an upload stream into a
++# replayable buffer. Clamped to [4096, 2^31] and rounded up to a power of two.
++- name: network.http.upload_copy_max_segment_size
++  type: RelaxedAtomicUint32
++  value: 65536
++  mirror: always
++
+ # When true (default), decode Content-Encoding (e.g. gzip) when saving to disk
+ # even if the URL extension matches the encoding (.gz, .tgz, .zip, .z, .svgz),
+ # avoiding double-compressed files. When false, restore the legacy behavior of

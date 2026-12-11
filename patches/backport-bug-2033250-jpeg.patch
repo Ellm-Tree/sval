@@ -1,0 +1,143 @@
+Sval: large JPEGs shown small decode at a reduced size
+
+Backport of Mozilla's Bug 2033250 (mozilla-central 4b22885afbab, Firefox
+156), with Bug 2064153's default (Firefox 156), which turns it on. ESR 153
+carries neither.
+A JPEG displayed much smaller than its size was decoded at full resolution
+and most of the result thrown away by the DownscalingFilter. libjpeg-turbo
+decodes it at 1/2, 1/4 or 1/8 scale, and the filter finishes, cutting the
+decode's memory and CPU. Images that are not a whole number of MCUs keep
+the full decode, since their padding would smear into visible pixels.
+Upstream moved CMYK conversion into the SurfacePipe before this change, and
+ESR 153 converts CMYK in nsJPEGDecoder through mCMSLine. That buffer is
+allocated once the output dimensions are known, at output_width, for
+grayscale and CMYK alike. Mozilla's gtests and the reftest that needs new
+images are left out.
+
+diff --git a/image/decoders/nsJPEGDecoder.cpp b/image/decoders/nsJPEGDecoder.cpp
+index e178a4476c..877817a622 100644
+--- a/image/decoders/nsJPEGDecoder.cpp
++++ b/image/decoders/nsJPEGDecoder.cpp
+@@ -17,6 +17,7 @@
+ #include "nspr.h"
+ #include "nsCRT.h"
+ #include "gfxColor.h"
++#include "mozilla/StaticPrefs_image.h"
+ 
+ #include "jerror.h"
+ 
+@@ -360,16 +361,43 @@ LexerTransition<nsJPEGDecoder::State> nsJPEGDecoder::ReadJPEGData(
+         }
+       }
+ 
+-      // We don't want to use the pipe buffers directly because we don't want
+-      // any reads on non-BGRA formatted data.
+-      if (mInfo.out_color_space == JCS_GRAYSCALE ||
+-          mInfo.out_color_space == JCS_CMYK) {
+-        mCMSLine = new (std::nothrow) uint32_t[mInfo.image_width];
+-        if (!mCMSLine) {
+-          mState = JPEG_ERROR;
+-          MOZ_LOG(sJPEGDecoderAccountingLog, LogLevel::Debug,
+-                  ("} (could allocate buffer for color conversion)"));
+-          return Transition::TerminateFailure();
++      // Use libjpeg-turbo DCT scaling to produce a reduced-size intermediate
++      // image when we're downscaling significantly. This avoids decoding at
++      // full resolution only to discard most of the data in the
++      // DownscalingFilter. We restrict to SIMD-accelerated factors (1/2, 1/4,
++      // 1/8) for performance.
++      //
++      // Skip IDCT scaling when the image has a non-whole number of MCUs in
++      // either dimension: the encoder may have filled the trailing MCU
++      // row/column with padding data that is harmless at full-size decode
++      // (it's cropped) but can smear into visible pixels when downscaled.
++      // See https://crbug.com/890745 and
++      // https://github.com/libjpeg-turbo/libjpeg-turbo/issues/297.
++      JDIMENSION mcuWidth = mInfo.max_h_samp_factor * DCTSIZE;
++      JDIMENSION mcuHeight = mInfo.max_v_samp_factor * DCTSIZE;
++      bool mcuAligned = mcuWidth != 0 && mcuHeight != 0 &&
++                        mInfo.image_width % mcuWidth == 0 &&
++                        mInfo.image_height % mcuHeight == 0;
++      if (ExplicitOutputSize() && mcuAligned &&
++          StaticPrefs::image_jpeg_dct_scaling_enabled()) {
++        UnorientedIntSize targetSize =
++            GetOrientation().ToUnoriented(OutputSize());
++        float widthRatio = float(mInfo.image_width) / float(targetSize.width);
++        float heightRatio =
++            float(mInfo.image_height) / float(targetSize.height);
++        float minRatio = std::min(widthRatio, heightRatio);
++        float minFactor =
++            std::max(1.0f, StaticPrefs::image_jpeg_dct_scaling_min_factor());
++
++        if (minRatio >= 8.0f * minFactor) {
++          mInfo.scale_num = 1;
++          mInfo.scale_denom = 8;
++        } else if (minRatio >= 4.0f * minFactor) {
++          mInfo.scale_num = 1;
++          mInfo.scale_denom = 4;
++        } else if (minRatio >= 2.0f * minFactor) {
++          mInfo.scale_num = 1;
++          mInfo.scale_denom = 2;
+         }
+       }
+ 
+@@ -381,6 +409,20 @@ LexerTransition<nsJPEGDecoder::State> nsJPEGDecoder::ReadJPEGData(
+       /* Used to set up image size so arrays can be allocated */
+       jpeg_calc_output_dimensions(&mInfo);
+ 
++      // We don't want to use the pipe buffers directly because we don't want
++      // any reads on non-BGRA formatted data. The rows are output_width long,
++      // which DCT scaling makes smaller than image_width.
++      if (mInfo.out_color_space == JCS_GRAYSCALE ||
++          mInfo.out_color_space == JCS_CMYK) {
++        mCMSLine = new (std::nothrow) uint32_t[mInfo.output_width];
++        if (!mCMSLine) {
++          mState = JPEG_ERROR;
++          MOZ_LOG(sJPEGDecoderAccountingLog, LogLevel::Debug,
++                  ("} (could allocate buffer for color conversion)"));
++          return Transition::TerminateFailure();
++        }
++      }
++
+       // We handle the transform outside the pipeline if we are outputting in
+       // grayscale, because the pipeline wants BGRA pixels, particularly the
+       // downscaling filter, so we can't handle it after downscaling as would
+@@ -388,8 +430,10 @@ LexerTransition<nsJPEGDecoder::State> nsJPEGDecoder::ReadJPEGData(
+       qcms_transform* pipeTransform =
+           mInfo.out_color_space != JCS_GRAYSCALE ? mTransform : nullptr;
+ 
++      OrientedIntSize pipeInputSize = GetOrientation().ToOriented(
++          UnorientedIntSize(mInfo.output_width, mInfo.output_height));
+       Maybe<SurfacePipe> pipe = SurfacePipeFactory::CreateReorientSurfacePipe(
+-          this, Size(), OutputSize(), SurfaceFormat::OS_RGBX,
++          this, pipeInputSize, OutputSize(), SurfaceFormat::OS_RGBX,
+           SurfaceFormat::OS_RGBX, pipeTransform, GetOrientation(),
+           SurfacePipeFlags());
+       if (!pipe) {
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -8760,8 +8760,24 @@
+ 
+ # Whether we attempt to downscale images during decoding.
+ - name: image.downscale-during-decode.enabled
++  type: RelaxedAtomicBool
++  value: true
++  mirror: always
++
++# Whether to use libjpeg-turbo DCT scaling to produce a reduced-size
++# intermediate image before the downscaling filter.
++- name: image.jpeg.dct-scaling.enabled
+   type: RelaxedAtomicBool
+   value: true
++  mirror: always
++
++# Minimum remaining scale factor to leave for the downscaling filter (Lanczos3)
++# after IDCT scaling. 1.0 means scale as close to the target as the discrete
++# IDCT factors allow; 2.0 means only take an IDCT step if at least 2x of
++# downscaling remains for Lanczos. Values below 1.0 are clamped.
++- name: image.jpeg.dct-scaling.min-factor
++  type: AtomicFloat
++  value: 2.5f
+   mirror: always
+ 
+ # Whether EXIF density metadata is sanity checked against PixelXDimension and PixelYDimension

@@ -1,0 +1,500 @@
+Sval: frecency recalculation costs less for pages with long histories
+
+Backport of Mozilla's Bugs 2055967 (mozilla-central 9ba93b4907, Firefox
+157), 2086893 (fc6c0e60f844, Firefox 161) and 2041762 (adc9182986a8,
+Firefox 162), in that order, fitted to ESR 153's includes. ESR 153 carries
+none of them, and each later one is written against the one before.
+CalculateFrecencyFunction compiled its statements on every call, sorted
+three times in each query, and scanned all of a page's interaction rows
+because the view time filters have no index. The statements are cached,
+two of the sorts are gone, and interactions too old to affect the score
+are skipped.
+
+diff --git a/toolkit/components/places/SQLFunctions.cpp b/toolkit/components/places/SQLFunctions.cpp
+index bca0023cde..4a1ea38e62 100644
+--- a/toolkit/components/places/SQLFunctions.cpp
++++ b/toolkit/components/places/SQLFunctions.cpp
+@@ -552,34 +552,13 @@ nsresult CalculateFrecencyFunction::create(mozIStorageConnection* aDBConn) {
+   return NS_OK;
+ }
+ 
+-NS_IMPL_ISUPPORTS(CalculateFrecencyFunction, mozIStorageFunction)
+-
+-NS_IMETHODIMP
+-CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+-                                          nsIVariant** _result) {
+-  // Fetch arguments.  Use default values if they were omitted.
+-  uint32_t numEntries;
+-  nsresult rv = aArguments->GetNumEntries(&numEntries);
+-  NS_ENSURE_SUCCESS(rv, rv);
+-  MOZ_ASSERT(numEntries <= 2, "unexpected number of arguments");
+-
+-  int64_t pageId = aArguments->AsInt64(0);
+-  MOZ_ASSERT(pageId > 0, "Should always pass a valid page id");
+-  if (pageId <= 0) {
+-    *_result = MakeAndAddRef<IntegerVariant>(0).take();
+-    return NS_OK;
+-  }
+-
+-  int32_t isRedirect = 0;
+-  if (numEntries > 1) {
+-    isRedirect = aArguments->AsInt32(1);
+-  }
+-  // This is a const version of the history object for thread-safety.
+-  const nsNavHistory* history = nsNavHistory::GetConstHistoryService();
+-  NS_ENSURE_STATE(history);
+-  RefPtr<Database> DB = Database::GetDatabase();
+-  NS_ENSURE_STATE(DB);
++CalculateFrecencyFunction::CalculateFrecencyFunction()
++    : mSQL(BuildFrecencySQL(
++          StaticPrefs::places_frecency_pages_numSampledVisits_AtStartup())) {}
+ 
++/* static */
++nsCString CalculateFrecencyFunction::BuildFrecencySQL(
++    uint32_t aNumSampledVisits) {
+   /*
+     Exponentially decay each visit with an half-life of halfLifeDays.
+     Score per each visit is a weight exponentially decayed depending on how
+@@ -595,7 +574,15 @@ CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+ 
+     TODO: Add reference link to source docs here.
+   */
+-  nsCOMPtr<mozIStorageStatement> stmt = DB->GetStatement(
++  // The LIMIT is inlined rather than bound: SQLite recompiles a statement
++  // whenever a parameter used as a LIMIT is rebound or cleared, which would
++  // happen on every call. The pref is fixed at startup, so the SQL string
++  // and the cached statement stay valid.
++  nsCString sql(
++      // No index can order the union of the moz_historyvisits and
++      // moz_places_metadata rows that visit_interaction samples, so that merge
++      // is sorted at run time, over a set bounded by numSampledVisits.
++      "/* do not warn (bug 2055967) */ "
+       "WITH "
+       "lambda (lambda) AS ( "
+       "  SELECT ln(2) / :halfLifeDays "
+@@ -608,13 +595,22 @@ CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "    moz_places_metadata "
+       "  WHERE "
+       "    place_id = :pageId "
++      // Interactions older than the oldest sampled visit, by more than the
++      // visit gap, can't be sampled nor make a sampled visit interesting.
++      // Skipping them bounds the scan for pages with many interactions.
++      "      AND created_at >= IFNULL(( "
++      "        SELECT visit_date FROM moz_historyvisits "
++      "        WHERE place_id = :pageId AND visit_type NOT IN (7, 8, 9) "
++      "        ORDER BY visit_date DESC "
++      "        LIMIT 1 OFFSET {numSampledVisits} - 1 "
++      "      ) / 1000 - :maxVisitGapSeconds * 1000, 0) "
+       // The view time preferences are in seconds while the total view time is
+       // in milliseconds.
+       "      AND (total_view_time >= :viewTimeSeconds * 1000 "
+       "        OR (total_view_time >= :viewTimeIfManyKeypressesSeconds * 1000 "
+       "          AND key_presses >= :manyKeypresses)) "
+       "  ORDER BY created_at DESC "
+-      "  LIMIT :numSampledVisits "
++      "  LIMIT {numSampledVisits} "
+       "), "
+       "sampled_visits AS ( "
+       "  SELECT "
+@@ -638,8 +634,9 @@ CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "  WHERE place_id = :pageId "
+       // Ignore Downloads, Framed Links, and Reloads.
+       "    AND vs.visit_type NOT IN (7, 8, 9) "
+-      "  ORDER BY visit_date DESC "
+-      "  LIMIT :numSampledVisits "
++      // No limit is necessary here as visit_interaction keeps only
++      // numSampledVisits most recent rows, and a visit outside the most recent
++      // ones here could not survive that.
+       "), "
+       "virtual_visits AS ( "
+       "  SELECT "
+@@ -664,7 +661,7 @@ CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "  UNION ALL "
+       "  SELECT * FROM virtual_visits "
+       "  ORDER BY visit_date DESC "
+-      "  LIMIT :numSampledVisits "
++      "  LIMIT {numSampledVisits} "
+       "), "
+       "visits (days, weight) AS ( "
+       "  SELECT "
+@@ -705,11 +702,11 @@ CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "                               AND t.visit_type IN (5,6) "
+       "), "
+       "bookmark (days, weight) AS ( "
+-      "  SELECT dateAdded / 86400000000, :highWeight "
++      // Use max() to avoid materializing a btree for an ORDER BY 1 LIMIT 1.
++      "  SELECT max(dateAdded) / 86400000000, :highWeight "
+       "  FROM moz_bookmarks "
+       "  WHERE fk = :pageId "
+-      "  ORDER BY dateAdded DESC "
+-      "  LIMIT 1 "
++      "  HAVING count(*) > 0 "
+       "), "
+       "samples (days, weight) AS ( "
+       "  SELECT * FROM bookmark WHERE (SELECT count(*) FROM visits) = 0 "
+@@ -734,6 +731,40 @@ CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "END "
+       "FROM moz_places h, reference, lambda, scores "
+       "WHERE h.id = :pageId");
++  sql.ReplaceSubstring("{numSampledVisits}"_ns,
++                       IntToCString(aNumSampledVisits));
++  return sql;
++}
++
++NS_IMPL_ISUPPORTS(CalculateFrecencyFunction, mozIStorageFunction)
++
++NS_IMETHODIMP
++CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
++                                          nsIVariant** _result) {
++  // Fetch arguments.  Use default values if they were omitted.
++  uint32_t numEntries;
++  nsresult rv = aArguments->GetNumEntries(&numEntries);
++  NS_ENSURE_SUCCESS(rv, rv);
++  MOZ_ASSERT(numEntries <= 2, "unexpected number of arguments");
++
++  int64_t pageId = aArguments->AsInt64(0);
++  MOZ_ASSERT(pageId > 0, "Should always pass a valid page id");
++  if (pageId <= 0) {
++    *_result = MakeAndAddRef<IntegerVariant>(0).take();
++    return NS_OK;
++  }
++
++  int32_t isRedirect = 0;
++  if (numEntries > 1) {
++    isRedirect = aArguments->AsInt32(1);
++  }
++  // This is a const version of the history object for thread-safety.
++  const nsNavHistory* history = nsNavHistory::GetConstHistoryService();
++  NS_ENSURE_STATE(history);
++  RefPtr<Database> DB = Database::GetDatabase();
++  NS_ENSURE_STATE(DB);
++
++  nsCOMPtr<mozIStorageStatement> stmt = DB->GetStatement(mSQL);
+   NS_ENSURE_STATE(stmt);
+   mozStorageStatementScoper infoScoper(stmt);
+ 
+@@ -745,10 +776,6 @@ CalculateFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "halfLifeDays"_ns,
+       StaticPrefs::places_frecency_pages_halfLifeDays_AtStartup());
+   NS_ENSURE_SUCCESS(rv, rv);
+-  rv = stmt->BindInt64ByName(
+-      "numSampledVisits"_ns,
+-      StaticPrefs::places_frecency_pages_numSampledVisits_AtStartup());
+-  NS_ENSURE_SUCCESS(rv, rv);
+   rv = stmt->BindInt64ByName(
+       "lowWeight"_ns, StaticPrefs::places_frecency_pages_lowWeight_AtStartup());
+   NS_ENSURE_SUCCESS(rv, rv);
+@@ -816,34 +843,15 @@ nsresult CalculateAltFrecencyFunction::create(mozIStorageConnection* aDBConn) {
+   return NS_OK;
+ }
+ 
+-NS_IMPL_ISUPPORTS(CalculateAltFrecencyFunction, mozIStorageFunction)
+-
+-NS_IMETHODIMP
+-CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+-                                             nsIVariant** _result) {
+-  // Fetch arguments.  Use default values if they were omitted.
+-  uint32_t numEntries;
+-  nsresult rv = aArguments->GetNumEntries(&numEntries);
+-  NS_ENSURE_SUCCESS(rv, rv);
+-  MOZ_ASSERT(numEntries <= 2, "unexpected number of arguments");
+-
+-  int64_t pageId = aArguments->AsInt64(0);
+-  MOZ_ASSERT(pageId > 0, "Should always pass a valid page id");
+-  if (pageId <= 0) {
+-    *_result = MakeAndAddRef<IntegerVariant>(0).take();
+-    return NS_OK;
+-  }
+-
+-  int32_t isRedirect = 0;
+-  if (numEntries > 1) {
+-    isRedirect = aArguments->AsInt32(1);
+-  }
+-  // This is a const version of the history object for thread-safety.
+-  const nsNavHistory* history = nsNavHistory::GetConstHistoryService();
+-  NS_ENSURE_STATE(history);
+-  RefPtr<Database> DB = Database::GetDatabase();
+-  NS_ENSURE_STATE(DB);
++CalculateAltFrecencyFunction::CalculateAltFrecencyFunction()
++    : mSQL(BuildFrecencySQL(
++          StaticPrefs::
++              places_frecency_pages_alternative_numSampledVisits_AtStartup())) {
++}
+ 
++/* static */
++nsCString CalculateAltFrecencyFunction::BuildFrecencySQL(
++    uint32_t aNumSampledVisits) {
+   /*
+     Exponentially decay each visit with an half-life of halfLifeDays.
+     Score per each visit is a weight exponentially decayed depending on how
+@@ -859,7 +867,13 @@ CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+ 
+     TODO: Add reference link to source docs here.
+   */
+-  nsCOMPtr<mozIStorageStatement> stmt = DB->GetStatement(
++  // See CalculateFrecencyFunction::BuildFrecencySQL for why the LIMIT is
++  // inlined.
++  nsCString sql(
++      // No index can order the union of the moz_historyvisits and
++      // moz_places_metadata rows that visit_interaction samples, so that merge
++      // is sorted at run time, over a set bounded by numSampledVisits.
++      "/* do not warn (bug 2055967) */ "
+       "WITH "
+       "lambda (lambda) AS ( "
+       "  SELECT ln(2) / :halfLifeDays "
+@@ -872,13 +886,22 @@ CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "    moz_places_metadata "
+       "  WHERE "
+       "    place_id = :pageId "
++      // Interactions older than the oldest sampled visit, by more than the
++      // visit gap, can't be sampled nor make a sampled visit interesting.
++      // Skipping them bounds the scan for pages with many interactions.
++      "      AND created_at >= IFNULL(( "
++      "        SELECT visit_date FROM moz_historyvisits "
++      "        WHERE place_id = :pageId "
++      "        ORDER BY visit_date DESC "
++      "        LIMIT 1 OFFSET {numSampledVisits} - 1 "
++      "      ) / 1000 - :maxVisitGapSeconds * 1000, 0) "
+       // The view time preferences are in seconds while the total view time is
+       // in milliseconds.
+       "      AND (total_view_time >= :viewTimeSeconds * 1000 "
+       "        OR (total_view_time >= :viewTimeIfManyKeypressesSeconds * 1000 "
+       "          AND key_presses >= :manyKeypresses)) "
+       "  ORDER BY created_at DESC "
+-      "  LIMIT :numSampledVisits "
++      "  LIMIT {numSampledVisits} "
+       "), "
+       "sampled_visits AS ( "
+       "  SELECT "
+@@ -900,8 +923,9 @@ CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "    ) AS is_interesting "
+       "  FROM moz_historyvisits vs "
+       "  WHERE place_id = :pageId "
+-      "  ORDER BY visit_date DESC "
+-      "  LIMIT :numSampledVisits "
++      // No limit is necessary here as visit_interaction keeps only
++      // numSampledVisits most recent rows, and a visit outside the most recent
++      // ones here could not survive that.
+       "), "
+       "virtual_visits AS ( "
+       "  SELECT "
+@@ -926,7 +950,7 @@ CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "  UNION ALL "
+       "  SELECT * FROM virtual_visits "
+       "  ORDER BY visit_date DESC "
+-      "  LIMIT :numSampledVisits "
++      "  LIMIT {numSampledVisits} "
+       "), "
+       "visits (days, weight) AS ( "
+       "  SELECT "
+@@ -966,11 +990,11 @@ CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "                               AND t.visit_type IN (5,6) "
+       "), "
+       "bookmark (days, weight) AS ( "
+-      "  SELECT dateAdded / 86400000000, 100 "
++      // Use max() to avoid materializing a btree for an ORDER BY 1 LIMIT 1.
++      "  SELECT max(dateAdded) / 86400000000, 100 "
+       "  FROM moz_bookmarks "
+       "  WHERE fk = :pageId "
+-      "  ORDER BY dateAdded DESC "
+-      "  LIMIT 1 "
++      "  HAVING count(*) > 0 "
+       "), "
+       "samples (days, weight) AS ( "
+       "  SELECT * FROM bookmark WHERE (SELECT count(*) FROM visits) = 0 "
+@@ -995,6 +1019,40 @@ CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "END "
+       "FROM moz_places h, reference, lambda, scores "
+       "WHERE h.id = :pageId");
++  sql.ReplaceSubstring("{numSampledVisits}"_ns,
++                       IntToCString(aNumSampledVisits));
++  return sql;
++}
++
++NS_IMPL_ISUPPORTS(CalculateAltFrecencyFunction, mozIStorageFunction)
++
++NS_IMETHODIMP
++CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
++                                             nsIVariant** _result) {
++  // Fetch arguments.  Use default values if they were omitted.
++  uint32_t numEntries;
++  nsresult rv = aArguments->GetNumEntries(&numEntries);
++  NS_ENSURE_SUCCESS(rv, rv);
++  MOZ_ASSERT(numEntries <= 2, "unexpected number of arguments");
++
++  int64_t pageId = aArguments->AsInt64(0);
++  MOZ_ASSERT(pageId > 0, "Should always pass a valid page id");
++  if (pageId <= 0) {
++    *_result = MakeAndAddRef<IntegerVariant>(0).take();
++    return NS_OK;
++  }
++
++  int32_t isRedirect = 0;
++  if (numEntries > 1) {
++    isRedirect = aArguments->AsInt32(1);
++  }
++  // This is a const version of the history object for thread-safety.
++  const nsNavHistory* history = nsNavHistory::GetConstHistoryService();
++  NS_ENSURE_STATE(history);
++  RefPtr<Database> DB = Database::GetDatabase();
++  NS_ENSURE_STATE(DB);
++
++  nsCOMPtr<mozIStorageStatement> stmt = DB->GetStatement(mSQL);
+   NS_ENSURE_STATE(stmt);
+   mozStorageStatementScoper infoScoper(stmt);
+ 
+@@ -1006,11 +1064,6 @@ CalculateAltFrecencyFunction::OnFunctionCall(mozIStorageValueArray* aArguments,
+       "halfLifeDays"_ns,
+       StaticPrefs::places_frecency_pages_alternative_halfLifeDays_AtStartup());
+   NS_ENSURE_SUCCESS(rv, rv);
+-  rv = stmt->BindInt64ByName(
+-      "numSampledVisits"_ns,
+-      StaticPrefs::
+-          places_frecency_pages_alternative_numSampledVisits_AtStartup());
+-  NS_ENSURE_SUCCESS(rv, rv);
+   rv = stmt->BindInt64ByName(
+       "lowWeight"_ns,
+       StaticPrefs::places_frecency_pages_alternative_lowWeight_AtStartup());
+diff --git a/toolkit/components/places/SQLFunctions.h b/toolkit/components/places/SQLFunctions.h
+index 5e43360c87..5ca981156d 100644
+--- a/toolkit/components/places/SQLFunctions.h
++++ b/toolkit/components/places/SQLFunctions.h
+@@ -14,6 +14,7 @@
+  */
+ 
+ #include "mozIStorageFunction.h"
++#include "nsString.h"
+ 
+ class mozIStorageConnection;
+ 
+@@ -203,6 +204,8 @@ class MatchAutoCompleteFunction final : public mozIStorageFunction {
+  */
+ class CalculateFrecencyFunction final : public mozIStorageFunction {
+  public:
++  CalculateFrecencyFunction();
++
+   NS_DECL_THREADSAFE_ISUPPORTS
+   NS_DECL_MOZISTORAGEFUNCTION
+ 
+@@ -216,6 +219,21 @@ class CalculateFrecencyFunction final : public mozIStorageFunction {
+ 
+  private:
+   ~CalculateFrecencyFunction() = default;
++
++  /**
++   * Builds the SQL used to calculate frecency, with the number of sampled
++   * visits inlined as the LIMIT.
++   *
++   * @param aNumSampledVisits
++   *        The maximum number of visits to sample.
++   */
++  static nsCString BuildFrecencySQL(uint32_t aNumSampledVisits);
++
++  /**
++   * The SQL used to calculate frecency. It only depends on prefs fixed at
++   * startup, so it's built once.
++   */
++  const nsCString mSQL;
+ };
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+@@ -237,6 +255,8 @@ class CalculateFrecencyFunction final : public mozIStorageFunction {
+  */
+ class CalculateAltFrecencyFunction final : public mozIStorageFunction {
+  public:
++  CalculateAltFrecencyFunction();
++
+   NS_DECL_THREADSAFE_ISUPPORTS
+   NS_DECL_MOZISTORAGEFUNCTION
+ 
+@@ -250,6 +270,21 @@ class CalculateAltFrecencyFunction final : public mozIStorageFunction {
+ 
+  private:
+   ~CalculateAltFrecencyFunction() = default;
++
++  /**
++   * Builds the SQL used to calculate frecency, with the number of sampled
++   * visits inlined as the LIMIT.
++   *
++   * @param aNumSampledVisits
++   *        The maximum number of visits to sample.
++   */
++  static nsCString BuildFrecencySQL(uint32_t aNumSampledVisits);
++
++  /**
++   * The SQL used to calculate frecency. It only depends on prefs fixed at
++   * startup, so it's built once.
++   */
++  const nsCString mSQL;
+ };
+ 
+ /**
+diff --git a/toolkit/components/places/tests/unit/test_frecency_interactions.js b/toolkit/components/places/tests/unit/test_frecency_interactions.js
+index 8720762b02..b7dfeba2f1 100644
+--- a/toolkit/components/places/tests/unit/test_frecency_interactions.js
++++ b/toolkit/components/places/tests/unit/test_frecency_interactions.js
+@@ -387,8 +387,10 @@ add_task(async function max_samples_threshold() {
+   const today = new Date();
+   const yesterday = new Date();
+   const twoDaysAgo = new Date();
++  const longAgo = new Date();
+   yesterday.setDate(today.getDate() - 1);
+   twoDaysAgo.setDate(today.getDate() - 2);
++  longAgo.setDate(today.getDate() - 400);
+   const TESTS = [
+     {
+       title: "Interactions are beyond sample threshold",
+@@ -406,6 +408,32 @@ add_task(async function max_samples_threshold() {
+       },
+       expectIncrease: true,
+     },
++    {
++      title: "Interactions are at the visit gap from the oldest sampled visit",
++      interactionData: {
++        total_view_time: VIEWTIME_THRESHOLD,
++        created_at: yesterday.getTime() - MAX_VISIT_GAP * 1000,
++      },
++      expectIncrease: true,
++    },
++    {
++      title: "Interactions are at sampled visits older than reloads",
++      reloadDate: today,
++      interactionData: {
++        total_view_time: VIEWTIME_THRESHOLD,
++        created_at: yesterday.getTime(),
++      },
++      expectIncrease: true,
++    },
++    {
++      title: "Interactions are at old sampled visits",
++      visitDate: longAgo,
++      interactionData: {
++        total_view_time: VIEWTIME_THRESHOLD,
++        created_at: longAgo.getTime(),
++      },
++      expectIncrease: true,
++    },
+   ];
+ 
+   for (let test of TESTS) {
+@@ -415,9 +443,19 @@ add_task(async function max_samples_threshold() {
+       await PlacesTestUtils.addVisits([
+         {
+           url,
+-          visitDate: yesterday.getTime() * 1000,
++          visitDate: (test.visitDate ?? yesterday).getTime() * 1000,
+         },
+       ]);
++      if (test.reloadDate) {
++        // Reloads are not sampled.
++        await PlacesTestUtils.addVisits([
++          {
++            url,
++            visitDate: test.reloadDate.getTime() * 1000,
++            transition: PlacesUtils.history.TRANSITION_RELOAD,
++          },
++        ]);
++      }
+     }
+ 
+     let page = await getPageWithUrl(url);

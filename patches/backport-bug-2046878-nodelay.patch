@@ -1,0 +1,31 @@
+Sval: accepted sockets send small writes without waiting
+
+Backport of Mozilla's Bug 2046878 (mozilla-central ce200e865b28, Firefox
+159), unchanged. ESR 153 does not carry it.
+nsSocketTransport::InitWithConnectedSocket made an accepted socket
+non-blocking but left Nagle's algorithm on, as outgoing sockets never had
+it. The second of two small writes in a row then waited for the peer's
+delayed ACK, 40 ms per pair on Linux. Sval's agent listener accepts its
+connections through nsServerSocket.
+
+diff --git a/netwerk/base/nsSocketTransport2.cpp b/netwerk/base/nsSocketTransport2.cpp
+index f2a8cc3cf4..ee9565c59a 100644
+--- a/netwerk/base/nsSocketTransport2.cpp
++++ b/netwerk/base/nsSocketTransport2.cpp
+@@ -904,6 +904,16 @@ nsresult nsSocketTransport::InitWithConnectedSocket(PRFileDesc* fd,
+   opt.value.non_blocking = true;
+   PR_SetSocketOption(fd, &opt);
+ 
++  // disable the nagle algorithm like InitiateSocket() does for outgoing
++  // connections - otherwise the second of two small writes in a row (e.g. a
++  // WebSocket event followed by a response) is held back until the peer's
++  // delayed ACK arrives, which costs 40ms per pair on Linux
++  if (addr->raw.family == AF_INET || addr->raw.family == AF_INET6) {
++    opt.option = PR_SockOpt_NoDelay;
++    opt.value.no_delay = true;
++    PR_SetSocketOption(fd, &opt);
++  }
++
+   SOCKET_LOG(
+       ("nsSocketTransport::InitWithConnectedSocket [this=%p addr=%s:%hu]\n",
+        this, mHost.get(), mPort));

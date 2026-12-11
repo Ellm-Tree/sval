@@ -1,0 +1,50 @@
+Sval: destroying a frame skips bookkeeping it has nothing to remove from
+
+Backport of Mozilla's Bug 2092636 (mozilla-central aa26cef6e7cf, Firefox
+162), without its OverflowChangedTracker hunk: ESR 153's RemoveFrame
+already returns when the tracker is empty. ESR 153 does not carry the rest.
+Removing a frame from the approximately visible list and from the retained
+display list data did a lookup, or an ancestor walk, even when the frame
+had no entry in either.
+
+diff --git a/layout/base/PresShell.cpp b/layout/base/PresShell.cpp
+index dae8432a4d..08b8525ed8 100644
+--- a/layout/base/PresShell.cpp
++++ b/layout/base/PresShell.cpp
+@@ -6508,6 +6508,10 @@ void PresShell::RemoveFrameFromApproximatelyVisibleList(nsIFrame* aFrame) {
+   }
+ #endif
+ 
++  if (mApproximatelyVisibleFrames.IsEmpty()) {
++    return;
++  }
++
+   if (AssumeAllFramesVisible()) {
+     MOZ_ASSERT(mApproximatelyVisibleFrames.Count() == 0,
+                "Shouldn't have any frames in the table");
+diff --git a/layout/generic/nsIFrame.cpp b/layout/generic/nsIFrame.cpp
+index 5001228fa8..3f7b78cee7 100644
+--- a/layout/generic/nsIFrame.cpp
++++ b/layout/generic/nsIFrame.cpp
+@@ -1155,6 +1155,21 @@ void nsIFrame::RemoveDisplayItemDataForDeletion() {
+     delete userDataTable;
+   }
+ 
++  // A frame only has an entry in the retained display list data while it is
++  // modified or has an override dirty region, so without those and without
++  // display items there is nothing to remove.
++  if (!IsFrameModified() && !HasOverrideDirtyRegion() &&
++      DisplayItems().IsEmpty()) {
++#ifdef DEBUG
++    if (auto* builder = nsLayoutUtils::GetRetainedDisplayListBuilder(this)) {
++      MOZ_ASSERT(builder->Data()->GetFlags(this).isEmpty(),
++                 "Frame has retained display list data without being modified "
++                 "or having an override dirty region");
++    }
++#endif
++    return;
++  }
++
+   auto* builder = nsLayoutUtils::GetRetainedDisplayListBuilder(this);
+   if (!builder) {
+     MOZ_ASSERT(DisplayItems().IsEmpty());
