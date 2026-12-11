@@ -2551,6 +2551,34 @@ Each entry gives:
   certificate case expecting the warning on both visits, as the patch
   changes it.
 
+### A worker's importScripts hangs when its service worker asks about it
+
+- **Patch**: `patches/worker-client-state-in-parent.patch`
+- **Mozilla bug**: Bug 2092452, assigned, no patch attached. Its comments
+  trace the hang to Bug 2005002, which made a blob URL worker's script loads
+  come from the worker itself.
+- **Defect**: `ClientManagerService` answers `clients.get` and
+  `clients.matchAll` by sending a `PClientSourceOp` to the client's own
+  thread. A dedicated worker blocked in `importScripts` runs a sync loop
+  (`WorkerPrivate::CreateNewSyncLoop` pushes an event queue), and the op
+  waits in the queue it holds back. A service worker that awaits
+  `clients.get(event.clientId)` before it responds to the import then
+  waits on the worker, which waits on it, until the service worker is
+  stopped as idle. The import fails with a `NetworkError` after about a
+  minute.
+- **Evidence**: Slack's video player, whose hls.js loads its transmuxer
+  this way, showed a frozen first frame for over a minute, then played
+  after hls.js fell back to the main thread. A profile shows the parent's
+  `PClientSourceOpConstructor` sent to the worker and never received.
+  `browser_sval_worker_import_service_worker.js` fails without the patch:
+  the worker's import gets no answer, through `clients.get` or
+  `clients.matchAll`.
+- **Upstream**: the patch, on Bug 2092452. Nika Layzell's comment there
+  proposes running these ops inside the worker's sync loops. They arrive on
+  the thread's ordered PBackground channel, so that needs them taken ahead
+  of earlier messages, and this patch answers for the worker from the
+  parent instead.
+
 ## Backports carried until the pin reaches them
 
 Mozilla has fixed these upstream. They stay listed only so the patch or pref is

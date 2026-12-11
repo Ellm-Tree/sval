@@ -1,0 +1,62 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Worker import</title>
+    <script>
+      "use strict";
+
+      /** Resolves once the page's service worker controls it. */
+      async function controlled() {
+        await navigator.serviceWorker.register("sval_worker_import_sw.js", {
+          scope: location.pathname,
+        });
+        if (!navigator.serviceWorker.controller) {
+          await new Promise(resolve =>
+            navigator.serviceWorker.addEventListener(
+              "controllerchange",
+              resolve,
+              {
+                once: true,
+              }
+            )
+          );
+        }
+      }
+
+      /**
+       * Starts a dedicated worker from a blob URL, as hls.js does, which loads a
+       * script through importScripts. The service worker answers that load with
+       * the client type it found behind it, asking the way `how` names.
+       *
+       * @param {"get"|"matchAll"} how
+       * @returns {Promise<string>} The client type the service worker found.
+       */
+      function importThrough(how) {
+        const script = new URL(
+          `sval_worker_import_script.js?${how}`,
+          location.href
+        );
+        const source = `importScripts(${JSON.stringify(script.href)});
+postMessage(self.foundClient);`;
+        const worker = new Worker(
+          URL.createObjectURL(new Blob([source], { type: "text/javascript" }))
+        );
+        return new Promise((resolve, reject) => {
+          worker.onmessage = event => {
+            worker.terminate();
+            resolve(event.data);
+          };
+          worker.onerror = event => {
+            worker.terminate();
+            reject(new Error(event.message));
+          };
+        });
+      }
+    </script>
+  </head>
+  <body></body>
+</html>

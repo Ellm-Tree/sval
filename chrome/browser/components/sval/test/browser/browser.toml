@@ -139,6 +139,8 @@ support-files = [
   "sval_switcher_helpers.js",
   "sval_take_control_helpers.js",
   "sval_user_agent.sjs",
+  "sval_worker_import_page.html",
+  "sval_worker_import_sw.js",
   "sval_workspace_windows_helpers.js",
   "head.js",
 ]
@@ -1266,6 +1268,8 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 
 ["browser_sval_windows_gdi.js"]
 run-if = ["os == 'win'"]
+
+["browser_sval_worker_import_service_worker.js"]
 
 ["browser_sval_workspace_windows_closing.js"]
 

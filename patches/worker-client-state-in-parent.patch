@@ -1,0 +1,200 @@
+Sval: the parent answers clients.get and clients.matchAll for a worker
+
+ClientManagerService answered both by sending a PClientSourceOp to the
+client's own thread (ClientSourceParent::StartOp), which ClientSource ran
+there. A dedicated worker in a sync loop, as importScripts runs, processes
+none of the events its thread receives, and PClientSourceOp arrives as one
+of them. When the worker's script load goes through a service worker that
+asks about the worker before it responds (respondWith awaiting
+clients.get(event.clientId) or clients.matchAll), each waits on the other
+until the service worker is stopped as idle and the load fails with a
+NetworkError. hls.js loads its transmuxer this way from a blob URL worker,
+as Slack's video player does.
+
+A worker's state is only its StorageAccess. The worker sends it to its
+ClientSourceParent before ExecutionReady and again when a storage access
+grant reaches it (PropagateStorageAccessPermissionGrantedInternal), and
+the parent answers for the worker from that and the ClientInfo it holds.
+A window's state still comes from its own thread, since its focus and
+visibility live there.
+
+diff --git a/dom/clients/manager/ClientManagerService.cpp b/dom/clients/manager/ClientManagerService.cpp
+index 0d2fde5a2d..b8aecd691e 100644
+--- a/dom/clients/manager/ClientManagerService.cpp
++++ b/dom/clients/manager/ClientManagerService.cpp
+@@ -560,8 +560,7 @@ RefPtr<ClientOpPromise> ClientManagerService::MatchAll(
+       }
+     }
+ 
+-    promiseList->AddPromise(source->StartOp(ClientGetInfoAndStateArgs(
+-        source->Info().Id(), source->Info().PrincipalInfo())));
++    promiseList->AddPromise(source->GetInfoAndState());
+   }
+ 
+   // Maybe finish the promise now in case we didn't find any matching clients.
+@@ -697,11 +696,11 @@ RefPtr<ClientOpPromise> ClientManagerService::GetInfoAndState(
+             return ClientOpPromise::CreateAndReject(rv, __func__);
+           }
+ 
+-          return source->StartOp(aArgs);
++          return source->GetInfoAndState();
+         });
+   }
+ 
+-  return source->StartOp(aArgs);
++  return source->GetInfoAndState();
+ }
+ 
+ RefPtr<ClientOpPromise> ClientManagerService::OpenWindow(
+diff --git a/dom/clients/manager/ClientSource.cpp b/dom/clients/manager/ClientSource.cpp
+index cd99a976e0..c14b9a1edc 100644
+--- a/dom/clients/manager/ClientSource.cpp
++++ b/dom/clients/manager/ClientSource.cpp
+@@ -242,9 +242,20 @@ void ClientSource::WorkerExecutionReady(WorkerPrivate* aWorkerPrivate) {
+   ClientSourceExecutionReadyArgs args(aWorkerPrivate->GetLocationInfo().mHref,
+                                       FrameType::None);
+ 
++  WorkerStateChanged(aWorkerPrivate);
+   ExecutionReady(args);
+ }
+ 
++void ClientSource::WorkerStateChanged(WorkerPrivate* aWorkerPrivate) {
++  MOZ_DIAGNOSTIC_ASSERT(aWorkerPrivate);
++  aWorkerPrivate->AssertIsOnWorkerThread();
++
++  IPCClientWorkerState state(aWorkerPrivate->StorageAccess());
++  MaybeExecute([state](PClientSourceChild* aActor) {
++    aActor->SendWorkerState(state);
++  });
++}
++
+ nsresult ClientSource::WindowExecutionReady(nsPIDOMWindowInner* aInnerWindow) {
+   MOZ_ASSERT(NS_IsMainThread());
+   MOZ_DIAGNOSTIC_ASSERT(aInnerWindow);
+diff --git a/dom/clients/manager/ClientSource.h b/dom/clients/manager/ClientSource.h
+index e9d044b610..e973c1f8bf 100644
+--- a/dom/clients/manager/ClientSource.h
++++ b/dom/clients/manager/ClientSource.h
+@@ -95,6 +95,9 @@ class ClientSource final : public ClientThing<ClientSourceChild> {
+ 
+   void WorkerExecutionReady(WorkerPrivate* aWorkerPrivate);
+ 
++  // Sends the worker's state to the parent, which answers for the worker.
++  void WorkerStateChanged(WorkerPrivate* aWorkerPrivate);
++
+   nsresult WindowExecutionReady(nsPIDOMWindowInner* aInnerWindow);
+ 
+   nsresult DocShellExecutionReady(nsIDocShell* aDocShell);
+diff --git a/dom/clients/manager/ClientSourceParent.cpp b/dom/clients/manager/ClientSourceParent.cpp
+index a87ebb08df..3bfe4e1732 100644
+--- a/dom/clients/manager/ClientSourceParent.cpp
++++ b/dom/clients/manager/ClientSourceParent.cpp
+@@ -45,6 +45,10 @@ IPCResult ClientSourceParent::RecvExecutionReady(
+     return IPC_FAIL(this, "Invalid creation URL!");
+   }
+ 
++  if (mClientInfo.Type() != ClientType::Window && mWorkerState.isNothing()) {
++    return IPC_FAIL(this, "Worker ready before its state!");
++  }
++
+   mClientInfo.SetURL(aArgs.url());
+   mClientInfo.SetFrameType(aArgs.frameType());
+   mExecutionReady = true;
+@@ -58,6 +62,15 @@ IPCResult ClientSourceParent::RecvExecutionReady(
+   return IPC_OK();
+ };
+ 
++IPCResult ClientSourceParent::RecvWorkerState(
++    const IPCClientWorkerState& aState) {
++  if (mClientInfo.Type() == ClientType::Window) {
++    return IPC_FAIL(this, "Worker state from a window!");
++  }
++  mWorkerState = Some(aState);
++  return IPC_OK();
++}
++
+ IPCResult ClientSourceParent::RecvFreeze() {
+ #ifdef FUZZING_SNAPSHOT
+   if (mFrozen) {
+@@ -224,6 +237,17 @@ void ClientSourceParent::DetachHandle(ClientHandleParent* aClientHandle) {
+   mHandleList.RemoveElement(aClientHandle);
+ }
+ 
++RefPtr<ClientOpPromise> ClientSourceParent::GetInfoAndState() {
++  if (mWorkerState.isSome()) {
++    return ClientOpPromise::CreateAndResolve(
++        ClientInfoAndState(mClientInfo.ToIPC(),
++                           IPCClientState(mWorkerState.ref())),
++        __func__);
++  }
++  return StartOp(
++      ClientGetInfoAndStateArgs(mClientInfo.Id(), mClientInfo.PrincipalInfo()));
++}
++
+ RefPtr<ClientOpPromise> ClientSourceParent::StartOp(
+     ClientOpConstructorArgs&& aArgs) {
+   RefPtr<ClientOpPromise::Private> promise =
+diff --git a/dom/clients/manager/ClientSourceParent.h b/dom/clients/manager/ClientSourceParent.h
+index e01592096a..2cee3efd1e 100644
+--- a/dom/clients/manager/ClientSourceParent.h
++++ b/dom/clients/manager/ClientSourceParent.h
+@@ -24,6 +24,9 @@ class ClientSourceParent final : public PClientSourceParent {
+   RefPtr<ClientManagerService> mService;
+   nsTArray<ClientHandleParent*> mHandleList;
+   MozPromiseHolder<GenericNonExclusivePromise> mExecutionReadyPromise;
++  // Sval: a worker's state as it last reported it. A worker sends it before
++  // ExecutionReady, so every execution-ready worker has one.
++  Maybe<IPCClientWorkerState> mWorkerState;
+   bool mExecutionReady;
+   bool mFrozen;
+ 
+@@ -37,6 +40,9 @@ class ClientSourceParent final : public PClientSourceParent {
+   mozilla::ipc::IPCResult RecvExecutionReady(
+       const ClientSourceExecutionReadyArgs& aArgs) override;
+ 
++  mozilla::ipc::IPCResult RecvWorkerState(
++      const IPCClientWorkerState& aState) override;
++
+   mozilla::ipc::IPCResult RecvFreeze() override;
+ 
+   mozilla::ipc::IPCResult RecvThaw() override;
+@@ -84,6 +90,11 @@ class ClientSourceParent final : public PClientSourceParent {
+   void DetachHandle(ClientHandleParent* aClientSource);
+ 
+   RefPtr<ClientOpPromise> StartOp(ClientOpConstructorArgs&& aArgs);
++
++  // Sval: the client's info and state. A worker's comes from this actor: the
++  // worker's thread can be held in a sync loop, such as importScripts, that
++  // waits on the service worker asking, and would never run the op.
++  RefPtr<ClientOpPromise> GetInfoAndState();
+ };
+ 
+ }  // namespace mozilla::dom
+diff --git a/dom/clients/manager/PClientSource.ipdl b/dom/clients/manager/PClientSource.ipdl
+index 74997e26b3..45b7c32759 100644
+--- a/dom/clients/manager/PClientSource.ipdl
++++ b/dom/clients/manager/PClientSource.ipdl
+@@ -20,6 +20,11 @@ parent:
+   sync WorkerSyncPing();
+   async Teardown();
+   async ExecutionReady(ClientSourceExecutionReadyArgs aArgs);
++  // Sval: a worker's state, sent before its ExecutionReady and again when it
++  // changes, so the parent answers clients.get and clients.matchAll for the
++  // worker without a round trip to the worker's thread, which a sync loop
++  // such as importScripts holds.
++  async WorkerState(IPCClientWorkerState aState);
+   async Freeze();
+   async Thaw();
+   async InheritController(ClientControlledArgs aArgs);
+diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
+index b38e38969c..f2e882719b 100644
+--- a/dom/workers/WorkerPrivate.cpp
++++ b/dom/workers/WorkerPrivate.cpp
+@@ -5033,6 +5033,7 @@ void WorkerPrivate::PropagateStorageAccessPermissionGrantedInternal() {
+   WorkerGlobalScope* globalScope = GlobalScope();
+   if (globalScope) {
+     globalScope->StorageAccessPermissionGranted();
++    globalScope->MutableClientSourceRef().WorkerStateChanged(this);
+   }
+ 
+   for (uint32_t index = 0; index < data->mChildWorkers.Length(); index++) {
