@@ -1085,8 +1085,9 @@
    on the panel's side, the window's buttons and the panel's toggle, then the
    live chip; and the loading line along the page's top, which Zero-G's pill
    draws along its foot instead. The panel slid in over the page stands in
-   their place. In Zero-G, where the system draws the window's buttons, the
-   corner has nothing to show. */
+   their place. In Zero-G the corner holds the window's buttons alone, so it
+   has nothing to show where the system draws them, or where a menu bar that
+   stays shown holds them (`browser-shared.css`, `.titlebar-buttonbox-container`). */
 #sval-panel-corner,
 #sval-page-load-line {
   display: none;
@@ -1095,7 +1096,9 @@
 :root[sval-toolbar-in-panel]:not([inDOMFullscreen], [sval-zero-g])
   #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"]))
   > #sval-page-load-line,
-:root[sval-toolbar-in-panel]:not([inDOMFullscreen]):not([sval-zero-g]:not([customtitlebar]))
+:root[sval-toolbar-in-panel]:not([inDOMFullscreen]):not([sval-zero-g]:not([customtitlebar])):not(
+    [sval-zero-g]:not([chromehidden~="menubar"], [inFullscreen]):has(#toolbar-menubar:not([autohide], [collapsed]))
+  )
   #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"], [sval-moving]))
   > #sval-panel-corner {
   display: flex;

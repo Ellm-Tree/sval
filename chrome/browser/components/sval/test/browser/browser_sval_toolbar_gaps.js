@@ -225,10 +225,13 @@ add_task(async function zero_gs_corner_spaces_its_items() {
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await toolbarFitted(window);
   const box = document.getElementById("sval-panel-container");
-  // Where the system draws the window's buttons, Zero-G's corner has
-  // nothing to show (`sval-toolbar.css`, hidden panel).
+  // Where the system draws the window's buttons, or the menu bar Sval keeps
+  // shown holds them, Zero-G's corner has nothing to show (`sval-toolbar.css`,
+  // hidden panel).
   const corner = document.getElementById("sval-panel-corner");
-  const shows = document.documentElement.hasAttribute("customtitlebar");
+  const shows =
+    document.documentElement.hasAttribute("customtitlebar") &&
+    Services.appinfo.nativeMenubar;
   await TestUtils.waitForCondition(
     () =>
       box.hasAttribute("sval-collapsed") &&

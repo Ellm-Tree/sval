@@ -67,13 +67,18 @@ async function enterZeroG() {
 }
 
 /**
- * Whether the system draws the window's buttons in its own title bar, where
- * Zero-G's corner has nothing to show (`sval-toolbar.css`, hidden panel).
+ * Whether the window's buttons stand outside Zero-G's corner, which then has
+ * nothing to show (`sval-toolbar.css`, hidden panel): in the system's own
+ * title bar, or in the menu bar Sval keeps shown where the menu bar is drawn
+ * in the window (`SvalHeader.showMenuBar`).
  *
  * @returns {boolean}
  */
-function systemDrawsButtons() {
-  return !document.documentElement.hasAttribute("customtitlebar");
+function buttonsOutsideCorner() {
+  return (
+    !document.documentElement.hasAttribute("customtitlebar") ||
+    !Services.appinfo.nativeMenubar
+  );
 }
 
 /**
@@ -140,8 +145,8 @@ add_task(
 add_task(async function corner_pads_the_window_buttons_evenly() {
   await enterZeroG();
   const corner = document.getElementById("sval-panel-corner");
-  if (systemDrawsButtons()) {
-    Assert.ok(!corner.checkVisibility(), "Zero-G shows no corner");
+  if (buttonsOutsideCorner()) {
+    Assert.ok(!corner.checkVisibility(), "Zero-G shows no empty corner");
     return;
   }
   await TestUtils.waitForCondition(
