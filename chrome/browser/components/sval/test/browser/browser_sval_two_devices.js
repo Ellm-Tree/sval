@@ -163,7 +163,10 @@ add_task(
     // that wrote: it had A's nodes to incorporate, and a changed document is
     // what makes a device publish (spec §6.5).
     Assert.notEqual(report.wrote, null, "B published its own file");
-    const children = await IOUtils.getChildren(directoryOf(root, report.wrote));
+    // The second copy each device keeps beside its file is left out.
+    const children = (
+      await IOUtils.getChildren(directoryOf(root, report.wrote))
+    ).filter(path => path.endsWith(".json"));
     Assert.equal(
       children.length,
       2,

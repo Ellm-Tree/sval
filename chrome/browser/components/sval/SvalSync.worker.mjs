@@ -56,6 +56,22 @@ const { childrenByParent, isUntouchedWorkspace, workspaceIds } =
   );
 
 /**
+ * A console at `level`, with the main thread's `SvalLog.errorName`: an
+ * error's name, or "Error" for a rejection that has none.
+ *
+ * @param {string} level A `ConsoleLogLevel` name.
+ * @returns {ConsoleInstance}
+ */
+function logAt(level) {
+  const log = console.createInstance({ prefix: "sval", maxLogLevel: level });
+  log.errorName = err => {
+    const kind = err?.name;
+    return typeof kind === "string" && kind ? kind : "Error";
+  };
+  return log;
+}
+
+/**
  * This worker's own console, with Sval's prefix and a level handed in rather
  * than read.
  *
@@ -68,7 +84,7 @@ const { childrenByParent, isUntouchedWorkspace, workspaceIds } =
  *
  * Reassigned, because a `ConsoleInstance`'s level is fixed at construction.
  */
-let SvalLog = console.createInstance({ prefix: "sval", maxLogLevel: "Warn" });
+let SvalLog = logAt("Warn");
 
 /**
  * `syncPrefix` and every path in a `SyncOutcome` are engine-relative and
@@ -193,6 +209,114 @@ function mergeScratch({
 }
 
 /**
+ * What a second copy of this device's own file is named: the file's name and
+ * this. It ends past the suffix every device file shares, so no pass lists it.
+ */
+const SECOND_COPY = ".bak";
+
+/**
+ * Whether `report` says this device's own file is there and holds nothing
+ * the engine can read. A file a newer build wrote is intact and that build's
+ * to read, so it is left out.
+ *
+ * @param {object} report A pass's report.
+ * @returns {boolean}
+ */
+function ownFileDamaged(report) {
+  return !!report.refusedWrite && !report.schemaTooNew?.some(file => file.own);
+}
+
+/**
+ * Whether `bytes` open as this device's own file of `workspace`. Asked of a
+ * fresh document, so the answer changes nothing the worker holds.
+ *
+ * @param {object} options
+ * @param {Uint8Array} options.bytes What the file would hold.
+ * @param {string} options.relative The own file's engine-relative path.
+ * @param {string} options.workspace The document name.
+ * @param {Uint8Array} options.keyBytes The 32-byte document key.
+ * @param {Uint8Array} options.deviceId This device's 16 bytes.
+ * @param {number} options.now Milliseconds since the epoch.
+ * @returns {boolean}
+ */
+function opensAsOwnFile({
+  bytes,
+  relative,
+  workspace,
+  keyBytes,
+  deviceId,
+  now,
+}) {
+  const scratch = new SvalDocument();
+  try {
+    const outcome = scratch.sync(
+      keyBytes,
+      deviceId,
+      workspace,
+      [relative],
+      [bytes],
+      now
+    );
+    try {
+      const report = JSON.parse(outcome.reportJson);
+      return !report.refusedWrite && report.merged > 0;
+    } finally {
+      outcome.free();
+    }
+  } catch {
+    return false;
+  } finally {
+    scratch.free();
+  }
+}
+
+/**
+ * Writes the second copy of this device's own file. It is the same bytes the
+ * own file takes in the same pass, so it holds nothing the own file has
+ * dropped. A copy that cannot be written costs the pass nothing.
+ *
+ * @param {string} path The copy's absolute path.
+ * @param {Uint8Array} bytes What the own file holds.
+ * @returns {Promise<boolean>} whether the copy holds `bytes`.
+ */
+async function writeSecondCopy(path, bytes) {
+  try {
+    await IOUtils.write(path, bytes, { tmpPath: `${path}.tmp` });
+    return true;
+  } catch (err) {
+    SvalLog.warn(
+      `could not write the second copy of this device's file: ${SvalLog.errorName(err)}`
+    );
+    return false;
+  }
+}
+
+/**
+ * Removes a second copy that is behind the own file it copies: it may hold
+ * what the user has since deleted.
+ *
+ * @param {string} path The copy's absolute path.
+ */
+async function removeSecondCopy(path) {
+  try {
+    await IOUtils.remove(path, { ignoreAbsent: true });
+  } catch (err) {
+    SvalLog.warn(
+      `could not remove the second copy of this device's file: ${SvalLog.errorName(err)}`
+    );
+  }
+}
+
+/**
+ * @param {Uint8Array} a
+ * @param {Uint8Array} b
+ * @returns {boolean} whether the two hold the same bytes.
+ */
+function sameBytes(a, b) {
+  return a.length === b.length && a.every((byte, at) => byte === b[at]);
+}
+
+/**
  * Holds the wasm module, the one document it owns, and the only filesystem
  * access in Sval.
  */
@@ -219,6 +343,14 @@ class SvalSyncWorker {
    * names a file this worker holds, and the helper then sends no copy of it.
    */
   #sharedCopies = new Map();
+
+  /**
+   * The absolute path of each own file in the profile that a pass of this
+   * session has read or written. A file on this list that stops opening is
+   * behind the document in memory, which writes it again. One that is not is
+   * all this device has of the document.
+   */
+  #opened = new Set();
 
   /**
    * Extra documents registered and then removed. A pass for one is refused:
@@ -595,7 +727,7 @@ class SvalSyncWorker {
    */
   setLogLevel(level) {
     try {
-      SvalLog = console.createInstance({ prefix: "sval", maxLogLevel: level });
+      SvalLog = logAt(level);
     } catch (err) {
       SvalLog.warn(`ignoring an unusable log level: ${SvalLog.errorName(err)}`);
     }
@@ -882,31 +1014,218 @@ class SvalSyncWorker {
     clampFrom,
     doc,
   }) {
-    const snapshot = await this.#collect({
-      root,
-      workspace,
-      keyBytes,
-      deviceId,
-      ownOnly,
-    });
-    const report = await this.#merge({
-      snapshot,
-      workspace,
-      keyBytes,
-      deviceId,
-      now,
-      archiveRetention,
-      clampFrom,
-      doc,
-      write: async (relative, bytes) => {
-        const target = toAbsolute(root, relative);
-        await IOUtils.makeDirectory(PathUtils.parent(target));
-        // `tmpPath` makes this a write-then-rename, so a reader never sees a
-        // half-written file (spec §6.3).
-        await IOUtils.write(target, bytes, { tmpPath: `${target}.tmp` });
-      },
-    });
+    const from = { root, workspace, keyBytes, deviceId, ownOnly };
+    const own = this.#ownFile({ root, workspace, keyBytes, deviceId, now });
+    const pass = snapshot =>
+      this.#merge({
+        snapshot,
+        workspace,
+        keyBytes,
+        deviceId,
+        now,
+        archiveRetention,
+        clampFrom,
+        doc,
+        write: async (relative, bytes) => {
+          const target = toAbsolute(root, relative);
+          const copy = `${target}${SECOND_COPY}`;
+          await IOUtils.makeDirectory(PathUtils.parent(target));
+          // The copy first: a write that fails here leaves the own file and
+          // its copy holding the same earlier document.
+          const copied = await writeSecondCopy(copy, bytes);
+          // `tmpPath` makes this a write-then-rename, so a reader never sees a
+          // half-written file (spec §6.3). `flush` has the bytes on disk
+          // before the rename: without it a power cut can leave the new name
+          // on a file of zeros.
+          await IOUtils.write(target, bytes, {
+            tmpPath: `${target}.tmp`,
+            flush: true,
+          });
+          if (!copied) {
+            await removeSecondCopy(copy);
+          }
+        },
+      });
+
+    let snapshot = await this.#collect(from);
+    if (!snapshot.hasMine && (await this.#putSecondCopyBack(own))) {
+      snapshot = await this.#collect(from);
+    }
+    let report = await pass(snapshot);
+    if (ownFileDamaged(report)) {
+      await this.#replaceDamaged(own);
+      snapshot = await this.#collect(from);
+      report = await pass(snapshot);
+    }
+    if (!report.refusedWrite) {
+      await this.#noteOpened(own, snapshot, report);
+    }
     return { ...report, hadLocalCopy: snapshot.hasMine };
+  }
+
+  /**
+   * This device's own file of a document in the profile, for the steps that
+   * keep its second copy.
+   *
+   * @param {object} options
+   * @param {string} options.root The profile.
+   * @param {string} options.workspace The document name.
+   * @param {Uint8Array} options.keyBytes The 32-byte document key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {number} options.now The pass's time, in milliseconds.
+   * @returns {object} `{ path, relative, now, opens }`: the absolute path,
+   *   the engine-relative one, the pass's time, and a function saying whether
+   *   bytes open as it.
+   */
+  #ownFile({ root, workspace, keyBytes, deviceId, now }) {
+    let relative;
+    try {
+      relative = devicePath(keyBytes, workspace, deviceId);
+    } catch (err) {
+      throw new SvalError(`sval: ${describe(err)}`, err);
+    }
+    return {
+      path: toAbsolute(root, relative),
+      relative,
+      now,
+      opens: bytes =>
+        opensAsOwnFile({ bytes, relative, workspace, keyBytes, deviceId, now }),
+    };
+  }
+
+  /**
+   * The bytes of `own`'s second copy when they open, or null.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @returns {Promise<Uint8Array|null>}
+   */
+  async #secondCopyOf(own) {
+    let bytes;
+    try {
+      bytes = await IOUtils.read(`${own.path}${SECOND_COPY}`);
+    } catch {
+      return null;
+    }
+    return own.opens(bytes) ? bytes : null;
+  }
+
+  /**
+   * Puts `own`'s second copy in the place of an own file that is not there,
+   * before a pass of this session has read or written it. A crash between a
+   * pass's two writes leaves that state, and the engine would read it as a
+   * device beginning with nothing.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @returns {Promise<boolean>} whether the own file is there again.
+   */
+  async #putSecondCopyBack(own) {
+    if (this.#opened.has(own.path)) {
+      return false;
+    }
+    const bytes = await this.#secondCopyOf(own);
+    if (!bytes) {
+      return false;
+    }
+    await this.#writeOwnFile(own, bytes);
+    SvalLog.warn(
+      "this device's file was missing, and its second copy took its place"
+    );
+    return true;
+  }
+
+  /**
+   * Makes way for a pass to read or write `own`, which is there and does not
+   * open. The damaged file is renamed with `.damaged-<now>` appended, the
+   * time being the pass's, so nothing is destroyed.
+   *
+   * A file this session has read or written is behind the document in
+   * memory, and the next pass writes it. Otherwise the second copy takes its
+   * place. With no copy that opens the pass stops and nothing is moved: the
+   * files may be all there is of the user's work, and a pass that went on
+   * would begin a document with nothing in it.
+   *
+   * @param {object} own From {@link #ownFile}.
+   */
+  async #replaceDamaged(own) {
+    const held = this.#opened.has(own.path);
+    const bytes = held ? null : await this.#secondCopyOf(own);
+    if (!held && !bytes) {
+      throw new SvalError(
+        "sval: this device's own file does not open, nor does its second " +
+          "copy, so nothing was published or overwritten",
+        { reason: "own_file_damaged" }
+      );
+    }
+    try {
+      await IOUtils.move(own.path, `${own.path}.damaged-${own.now}`, {
+        noOverwrite: true,
+      });
+    } catch (err) {
+      throw new SvalError(
+        `sval: cannot set this device's damaged file aside: ${describe(err)}`,
+        causeNamed(err)
+      );
+    }
+    if (bytes) {
+      await this.#writeOwnFile(own, bytes);
+    }
+    SvalLog.warn(
+      held
+        ? "this device's file was damaged, and is written again"
+        : "this device's file was damaged, and its second copy took its place"
+    );
+  }
+
+  /**
+   * Writes `bytes`, a second copy that opens, as `own`.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {Uint8Array} bytes
+   */
+  async #writeOwnFile(own, bytes) {
+    try {
+      await IOUtils.write(own.path, bytes, {
+        tmpPath: `${own.path}.tmp`,
+        flush: true,
+      });
+    } catch (err) {
+      throw new SvalError(
+        `sval: cannot put the second copy of this device's file in its place: ${describe(err)}`,
+        causeNamed(err)
+      );
+    }
+  }
+
+  /**
+   * Notes that a pass read or wrote `own`, and on the first such pass of the
+   * session makes sure its second copy holds the same bytes. A pass that
+   * wrote has written both.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {object} snapshot What the pass read.
+   * @param {object} report The pass's report.
+   */
+  async #noteOpened(own, snapshot, report) {
+    if (this.#opened.has(own.path)) {
+      return;
+    }
+    this.#opened.add(own.path);
+    const bytes = snapshot.files[snapshot.paths.indexOf(own.relative)];
+    if (report.wrote || !bytes) {
+      return;
+    }
+    const copy = `${own.path}${SECOND_COPY}`;
+    let held = null;
+    try {
+      held = await IOUtils.read(copy);
+    } catch {
+      // No copy yet, or one that does not read: written below.
+    }
+    if (!held || !sameBytes(held, bytes)) {
+      if (!(await writeSecondCopy(copy, bytes))) {
+        await removeSecondCopy(copy);
+      }
+    }
   }
 
   /**

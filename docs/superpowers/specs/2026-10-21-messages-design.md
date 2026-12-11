@@ -148,7 +148,10 @@ The first dialog appears when two passes in a row have failed to save; one
 failure is a blip, and a pass that saves starts the count again. A minute of
 failures would hide a fault that loses every change made in it. The second
 appears when startup
-throws. Both have a ✕, and Esc closes them; dismissing hands the state to
+throws, or at the first pass that finds this device's own file does not open
+and has no second copy that does
+(`2026-10-06-local-copy-shared-folder-design.md` §4.7). Both have a ✕, and Esc
+closes them; dismissing hands the state to
 the footer's critical line, and clicking that reopens the dialog.
 
 **Send Report…** opens the feedback form with the dialog's title and cause

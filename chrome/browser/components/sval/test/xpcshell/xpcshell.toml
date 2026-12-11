@@ -252,6 +252,9 @@ run-if = [
 
 ["test_sval_no_crash_ping.js"]
 
+["test_sval_own_copy_damaged.js"]
+head = "shared_folder_head.js"
+
 ["test_sval_pairing.js"]
 head = "pairing_head.js"
 requesttimeoutfactor = 2

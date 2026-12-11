@@ -32,6 +32,9 @@ const SvalPanelModel = ChromeUtils.importESModule(
 const SvalTree = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
 );
+const { SvalCritical } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalCritical.sys.mjs"
+);
 const { SvalTestDeny } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestDeny.sys.mjs"
 );
@@ -160,6 +163,75 @@ add_task(async function a_failed_startup_pass_is_tried_again_backing_off() {
     null,
     "with the wait back where it started, so a launch that reads its " +
       "folder once does not carry a minute's patience into the next failure"
+  );
+});
+
+/**
+ * A fresh profile whose own copy holds bytes that do not open, as a file
+ * the disk damaged does, and a window opened on it.
+ *
+ * @param {object} options
+ * @param {boolean} options.secondCopy Whether the second copy Sval keeps
+ *   beside the file is left as it was saved.
+ * @returns {Promise<object>} `{ win, planted }`.
+ */
+async function aLaunchWhoseOwnCopyIsDamaged({ secondCopy }) {
+  let planted = null;
+  const profile = await freshProfile({
+    async publish(fixture) {
+      planted = await publishOwnCopy(fixture);
+      const damaged = crypto.getRandomValues(
+        new Uint8Array((await IOUtils.read(planted.file)).length)
+      );
+      const beside = await IOUtils.getChildren(PathUtils.parent(planted.file));
+      for (const path of secondCopy ? [planted.file] : beside) {
+        await IOUtils.write(path, damaged);
+      }
+    },
+  });
+  const win = await profile.open();
+  atTaskEnd(() => SvalCritical.clear(win));
+  return { win, planted };
+}
+
+/**
+ * With no sync folder the profile's copy is all there is of the user's
+ * Workspaces, so a launch that finds it damaged opens them from the second
+ * copy, and says nothing.
+ */
+add_task(async function a_launch_whose_own_copy_is_damaged_shows_it() {
+  const { win, planted } = await aLaunchWhoseOwnCopyIsDamaged({
+    secondCopy: true,
+  });
+  Assert.equal(
+    SvalWindowWorkspace.of(win).id,
+    planted.ws,
+    "the window shows the workspace this device kept"
+  );
+  Assert.ok(planted.tab in win.SvalPanel.nodes, "with its tab");
+  Assert.strictEqual(SvalCritical.current(win), null, "and nothing is wrong");
+});
+
+/**
+ * A launch with no copy that opens says that Sval cannot open the user's
+ * Workspaces. Starting on a new one would show an empty Sval that never
+ * saves, with nothing said.
+ */
+add_task(async function a_launch_with_no_copy_that_opens_says_so() {
+  const { win } = await aLaunchWhoseOwnCopyIsDamaged({ secondCopy: false });
+  await TestUtils.waitForCondition(
+    () => SvalCritical.current(win),
+    "the critical dialog says the copy does not open"
+  );
+  Assert.equal(
+    SvalCritical.current(win).kind,
+    "open",
+    "as a copy that cannot be opened, at the first failed pass"
+  );
+  Assert.strictEqual(
+    SvalWindowWorkspace.of(win).id,
+    null,
+    "and no workspace was created in its place"
   );
 });
 

@@ -444,7 +444,10 @@ add_task(async function two_devices_converge_on_one_folder() {
     // One file per device, per workspace: the guarantee that keeps a cloud
     // client from ever seeing two writers race on one path (spec §6.2).
     const prefix = PathUtils.parent(resolve(root, alicePublished.wrote));
-    const children = await IOUtils.getChildren(prefix);
+    // The second copy each device keeps beside its file is its own too.
+    const children = (await IOUtils.getChildren(prefix)).filter(path =>
+      path.endsWith(".json")
+    );
     Assert.equal(children.length, 2, "exactly two files, one per device");
   } finally {
     alice.terminate();
@@ -735,6 +738,25 @@ add_task(async function the_write_goes_through_the_temp_path() {
 });
 
 /**
+ * A log level the pref holds that is no level is passed over, so a mistyped
+ * pref costs the log's level and never a pass.
+ */
+add_task(async function a_log_level_that_is_none_fails_no_call() {
+  const engine = new SvalEngine({
+    root: await makeTempDir("sval-log-level"),
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  try {
+    await engine.post("setLogLevel", ["no such level"]);
+    const report = await engine.sync(WORKSPACE);
+    Assert.notEqual(report.wrote, null, "the device still saves");
+  } finally {
+    engine.terminate();
+  }
+});
+
+/**
  * A pass that cannot save this device's file rejects with the name of what
  * failed, because the panel words the cause from it.
  */
@@ -881,9 +903,9 @@ add_task(async function overlapping_passes_are_serialised() {
     );
 
     const dir = PathUtils.parent(resolve(root, wrote[0].wrote));
-    Assert.equal(
-      (await IOUtils.getChildren(dir)).length,
-      1,
+    Assert.deepEqual(
+      (await IOUtils.getChildren(dir)).filter(path => path.endsWith(".tmp")),
+      [],
       "no temp file was left behind"
     );
   } finally {

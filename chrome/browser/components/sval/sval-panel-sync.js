@@ -29,6 +29,12 @@ Object.assign(SvalPanel, {
   _shownIndicatorActions: null,
 
   /**
+   * Whether the critical dialog is saying that this device's copy does not
+   * open (`_saveFailed`), which a pass that reads it ends.
+   */
+  _ownCopyDamaged: false,
+
+  /**
    * Hears what the profile's engine does for every window: shared steps,
    * passes and failed passes. A method so a test can attach a window to a
    * fixture's engine as `_start` attaches it to the profile's.
@@ -79,24 +85,34 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * A pass saved this device's copy, so a save failure the critical dialog
-   * reports is over.
+   * A pass read and saved this device's copy, so a failure of either that
+   * the critical dialog reports is over.
    */
   _savedAgain() {
     const { SvalCritical } = this._modules;
-    if (SvalCritical.current(window)?.kind === "save") {
+    if (SvalCritical.current(window)?.kind === "save" || this._ownCopyDamaged) {
+      this._ownCopyDamaged = false;
       SvalCritical.clear(window);
     }
   },
 
   /**
-   * A pass could not save this device's copy. The dialog waits until
+   * A pass could not save this device's copy, or could not open it.
+   *
+   * A copy that cannot be saved waits until
    * `SvalPanelModel.SAVE_FAILURES_SHOWN` passes in a row have failed, and a
-   * pass that saves in between starts the count again.
+   * pass that saves in between starts the count again. A copy that does not
+   * open, with no second copy that does, is said at once: the next pass
+   * finds the same file.
    *
    * @param {Error} err What the pass rejected with.
    */
   _saveFailed(err) {
+    if (err?.reason === "own_file_damaged") {
+      this._ownCopyDamaged = true;
+      this._modules.SvalCritical.show(window, { kind: "open" });
+      return;
+    }
     if (
       this._modules.SvalPanelModel.saveFailureDue(this.syncState.saveFailures)
     ) {

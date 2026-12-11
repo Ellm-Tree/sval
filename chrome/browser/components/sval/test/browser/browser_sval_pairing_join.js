@@ -81,7 +81,7 @@ add_task(async function adopting_a_key_keeps_this_devices_workspaces() {
     "and neither workspace is out of reach"
   );
 
-  const children = await IOUtils.getChildren(them.directory);
+  const children = await deviceFiles(them.directory);
   Assert.equal(
     children.length,
     2,
@@ -139,7 +139,7 @@ add_task(async function a_wrong_code_changes_nothing_at_all() {
   const ours = await nodes(us.engine);
   Assert.ok(!(them.id in ours), "this device holds nothing of theirs");
   Assert.equal(
-    (await IOUtils.getChildren(them.directory)).length,
+    (await deviceFiles(them.directory)).length,
     1,
     "and has published nothing into the other device's directory"
   );
@@ -186,7 +186,7 @@ add_task(async function adopting_twice_is_harmless() {
     "the tree is what it was"
   );
   Assert.equal(
-    (await IOUtils.getChildren(them.directory)).length,
+    (await deviceFiles(them.directory)).length,
     2,
     "still one file per device, with no third file minted"
   );
@@ -277,7 +277,7 @@ add_task(async function a_failed_join_changes_nothing_and_can_be_retried() {
   Assert.ok(us.workspace in seenByPeer, "this device's peers see its tree");
   Assert.ok(!(them.id in seenByPeer), "and nothing of the other document");
   Assert.equal(
-    (await IOUtils.getChildren(them.directory)).length,
+    (await deviceFiles(them.directory)).length,
     1,
     "nothing of this device's is in the other document's folder"
   );
@@ -297,6 +297,19 @@ add_task(async function a_failed_join_changes_nothing_and_can_be_retried() {
   await within(SvalSharedFolder._whenIdle(), 20_000, "the withdrawal");
   Assert.ok(!(await IOUtils.exists(path)), "and only now is the offer gone");
 });
+
+/**
+ * The device files in `dir`, one for each device that has published there.
+ * The second copy a device keeps beside its own file is left out.
+ *
+ * @param {string} dir A document's directory.
+ * @returns {Promise<string[]>}
+ */
+async function deviceFiles(dir) {
+  return (await IOUtils.getChildren(dir)).filter(path =>
+    path.endsWith(".json")
+  );
+}
 
 /**
  * The store's file, which holds the profile's sync key

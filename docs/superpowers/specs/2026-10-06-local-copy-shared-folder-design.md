@@ -183,6 +183,48 @@ Decision 0039 holds the rule.
   rather than failing, and goes through the helper (decision 0031).
 - **Per-file problems** (cannot decrypt, newer build) are reported per file.
 
+### 4.7 A second copy of the own file
+
+The profile's own file is the copy Sval works from, and with no shared folder
+it is the only one. A power cut, a failing disk or another program can leave it
+holding bytes that do not open.
+
+- **The write is flushed.** The local pass writes to a temp file with
+  `flush: true`, then renames, so the bytes are on disk before the file has its
+  name. Without the flush, a power cut after the rename can leave the name on a
+  file of zeros (`IOUtils::WriteSync` syncs only when asked). The device-local
+  settings file, which holds the shared folder's path, is written the same way.
+- **Each write is made twice.** The pass writes the same bytes to
+  `<device>.json.bak` first, unflushed, and then to the own file. The copy
+  ends past the suffix every device file shares, so no pass lists it. The first
+  pass of a session that reads the own file writes the copy again if the two
+  differ.
+- **The copy holds nothing the own file has dropped.** It always holds the
+  own file's bytes, so a tab the user closed or a site they forgot is gone
+  from it in the same pass. A copy that could not be written is
+  removed once the own file has been, so it cannot fall behind. Keeping an
+  earlier generation instead is rejected: it would hold what the user deleted
+  until the next write.
+- **An own file that does not open at launch** is renamed
+  `<device>.json.damaged-<time>`, the time being the pass's, and the second
+  copy is written in its place. The pass then runs as usual. The user is told
+  nothing.
+- **An own file that is missing at launch while its copy is there** is a
+  crash between the two writes. The copy is written in its place. Read as a
+  first run, the device would begin again with nothing.
+- **With no copy that opens, the pass fails** with the reason
+  `own_file_damaged` and nothing on disk changes. The panel shows "Sval can't
+  open your Workspaces" (`2026-10-21-messages-design.md` §4) and creates no
+  Workspace. Going on would show an empty Sval that never saves, because the
+  engine writes nothing over an own file it could not read.
+- **An own file that stops opening while Sval runs** is behind the document in
+  memory. It is set aside the same way and the pass writes a fresh one.
+- **A file a newer build wrote** (`schemaTooNew`) is intact. It is never moved
+  or replaced, and the device is told to update.
+
+Whether an own file opens is asked of the engine: a pass over that one file
+into a fresh document, which reports `refusedWrite`.
+
 ## 5. Components
 
 - **`tools/sval-folder`:** the helper. It checks the folder, reads a
@@ -242,6 +284,13 @@ Browser-chrome and xpcshell, all against real folders:
 10. **Choosing an empty folder** publishes there on the next pass; **choosing one
    that holds a peer's files** merges; **choosing "none"** keeps every workspace.
 11. **Two idle devices write nothing** to either location.
+12. **A damaged own file** (other bytes, zeros, or empty) opens from its
+   second copy at the next launch, and the device saves again. A missing own
+   file does the same. What the user deleted before the damage stays deleted.
+13. **With no copy that opens,** the pass fails, the files are untouched, no
+   Workspace is created and the critical dialog shows.
+14. **An own file damaged while Sval runs** is written again from memory, and
+   the damaged file is kept beside it.
 
 ## 7. Out of scope
 

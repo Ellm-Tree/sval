@@ -289,7 +289,10 @@ add_task(async function a_failed_open_settles_its_waiters() {
     await within(earlier.whenIdle(), 10_000, "the first store going idle");
     await before.sync(TREE);
     earlier.stop();
-    ownCopy = (await filesUnder(root)).filter(path => !treeFiles.has(path));
+    // The second copy Sval keeps beside each own file is left out.
+    ownCopy = (await filesUnder(root)).filter(
+      path => !treeFiles.has(path) && path.endsWith(".json")
+    );
     Assert.equal(ownCopy.length, 1, "the device wrote its own Favorites copy");
   } finally {
     before.terminate();

@@ -627,7 +627,9 @@ class SvalLocalSettingsStore {
 
   /**
    * `tmpPath` makes the write atomic, so a crash mid-write leaves the
-   * previous file intact.
+   * previous file intact. `flush` has the bytes on disk before the rename:
+   * without it a power cut can leave the name on a file of zeros, which
+   * loses the sync folder this device was told to use.
    */
   async #write() {
     await IOUtils.writeJSON(
@@ -656,7 +658,7 @@ class SvalLocalSettingsStore {
           ? this._leftWebDriverWorkspaces
           : undefined,
       },
-      { tmpPath: `${this.path}.tmp` }
+      { tmpPath: `${this.path}.tmp`, flush: true }
     );
   }
 }

@@ -1056,6 +1056,10 @@ helper's in `2026-10-26-native-shared-folder-helper-design.md`.
 replaces a whole file, so this is what prevents a crash mid-write from leaving a
 truncated file for other devices to read.
 
+**The profile's own file is flushed before the rename and kept twice,** so a
+power cut or a damaged file does not cost the device its only copy
+(`2026-10-06-local-copy-shared-folder-design.md` §4.7).
+
 ### 6.4 v1 scope: a folder
 
 **v1 ships the provider interface with one implementation: a folder.** The user
