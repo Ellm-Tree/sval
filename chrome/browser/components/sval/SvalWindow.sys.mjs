@@ -34,6 +34,7 @@ import { SvalCtrlTab } from "moz-src:///browser/components/sval/SvalCtrlTab.sys.
 import { SvalTabHoverPreview } from "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs";
 import {
   SPLIT_MAX_PANES,
+  isHandedToAgent,
   pendingHandOffs,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import { SvalWindowEdges } from "moz-src:///browser/components/sval/SvalWindowEdges.sys.mjs";
@@ -44,6 +45,20 @@ const ROLES_CSS = "chrome://browser/content/sval/sval-roles.css";
 const ELEMENTS_URL = "chrome://browser/content/sval/elements/sval-elements.mjs";
 /** The panel's side on its container, which `sval-panel.css` places it by. */
 const PLACEMENT_ATTR = "sval-placement";
+/**
+ * The window class an agent's window and a Peek carry on Linux. Gecko gives
+ * a window's `windowclass` to Wayland as its app id and to X11 as its
+ * `WM_CLASS` (`nsWindow::SetWindowClass`), reading it as the window's first
+ * layout starts (`AppWindow::BeforeStartLayout`), before it shows. A tiling window
+ * manager such as Hyprland places a window by its class as it maps, so a
+ * user's rule can send agents' windows to a desktop of their own and float
+ * Peeks. Each class has a hidden desktop entry of its name in the Linux
+ * packages, which docks match to give the window Sval's icon.
+ */
+export const WINDOW_CLASSES = Object.freeze({
+  agent: "sval-agent",
+  peek: "sval-peek",
+});
 /**
  * The panel's scripts. `sval-panel.js` declares `SvalPanel`, and each of the
  * others adds the methods of one part of the panel to it, so it comes first.
@@ -397,8 +412,12 @@ export const SvalWindow = {
 
     const quick = SvalPeek.isOpening(win);
     if (quick) {
+      doc.documentElement.setAttribute("windowclass", WINDOW_CLASSES.peek);
       SvalPeek.mount(win);
     } else {
+      if (isHandedToAgent(win)) {
+        doc.documentElement.setAttribute("windowclass", WINDOW_CLASSES.agent);
+      }
       // Before the window's first tab exists, so every tab opened after it is
       // told from the one it was created with.
       SvalRestore.watchWindow(win);

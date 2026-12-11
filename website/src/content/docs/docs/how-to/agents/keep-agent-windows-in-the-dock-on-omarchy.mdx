@@ -1,0 +1,47 @@
+---
+title: Keep agent windows in the dock on Omarchy
+description: Have AI agents' Sval windows open minimized in Omarchy's dock, so a new agent window never splits your screen or takes your keyboard.
+since: 0.1.0-rc.13
+---
+
+On Omarchy, an agent's Sval window can open minimized in the dock, where
+the window waits until you choose to watch the agent. Sval gives each
+agent's window the window class `sval-agent`, so one Hyprland rule sends
+every agent window to the dock.
+
+Claude Code is researching flights in Sval while you write in an editor.
+Each time the agent starts a task, a new Sval tile halves your editor and
+takes your keyboard. You'd rather keep agent windows in the dock and open an
+agent's window when you want to see what the agent is doing.
+
+## Keep agent windows in the dock
+
+1. Open `~/.config/hypr/hyprland.lua` in a text editor.
+2. At the end of the file, add this line:
+
+   ```lua
+   o.window("sval-agent", { workspace = "special:minimized silent" })
+   ```
+
+3. Save the file.
+4. In a terminal, run `hyprctl reload`.
+
+   The next agent window Sval opens goes straight to the dock, and your
+   focus stays where it was.
+
+5. In the dock, select the agent window's icon to watch the agent, and the
+   agent's window tiles on the desktop you're using. If the dock is hidden,
+   move the pointer to the edge of the screen the dock is on.
+
+## Details
+
+- The rule places an agent's window as the window opens, so agent windows
+  that were open before you added the rule stay put.
+- Sval gives each Peek the window class `sval-peek`, so a second rule can
+  place Peeks too. In a terminal, `hyprctl clients` lists every open
+  window's class.
+
+## Related pages
+
+- [Watch and stop an agent](/docs/how-to/agents/watch-and-stop-an-agent/)
+- [Let agents on your tailnet use Sval](/docs/how-to/agents/let-agents-on-your-tailnet-use-sval/)

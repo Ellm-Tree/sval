@@ -34,6 +34,8 @@ Source{{ loop.index + 2 }}:        {{ metadata.extension_id }}.xpi
 %{__install} -m 0644 %{SOURCE1} %{buildroot}%{_datadir}/applications/app.sval.sval.desktop
 %{__install} -m 0644 %{SOURCE2} %{buildroot}%{_mandir}/man1/%{name}.1
 %{__install} -D -m 0644 %{_sourcedir}/app.sval.sval.xml %{buildroot}%{_datadir}/mime/packages/app.sval.sval.xml
+%{__install} -m 0644 %{_sourcedir}/sval-agent.desktop %{buildroot}%{appdir}/sval-agent.desktop
+%{__install} -m 0644 %{_sourcedir}/sval-peek.desktop %{buildroot}%{appdir}/sval-peek.desktop
 %{__ln_s} %{mozappdir}/sval %{buildroot}%{_bindir}/%{name}
 %{__mkdir_p} %{buildroot}/%{mozappdir}/distribution/extensions
 %{__install} -m 0644 %{_sourcedir}/sval/distribution/distribution.ini %{buildroot}%{mozappdir}/distribution/distribution.ini
@@ -68,6 +70,8 @@ Supplements:   (%{name} = %{version}-%{release} and langpacks-{{ codename }})
 %exclude %dir %{mozappdir}/distribution/extensions
 %exclude %{mozappdir}/distribution/extensions/*.xpi
 %{appdir}/app.sval.sval.desktop
+%{appdir}/sval-agent.desktop
+%{appdir}/sval-peek.desktop
 %{_datadir}/mime/packages/app.sval.sval.xml
 %{_bindir}/%{name}
 %{_mandir}/man1/%{name}.1*

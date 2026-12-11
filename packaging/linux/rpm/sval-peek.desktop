@@ -1,0 +1,15 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Hidden: it names the window class Sval gives its sval-peek windows, so a
+# dock shows them with Sval's icon.
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Sval
+Exec=sval %u
+Terminal=false
+Icon=sval
+StartupWMClass=sval-peek
+NoDisplay=true
