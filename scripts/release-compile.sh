@@ -28,8 +28,9 @@
 #   SVAL_PGO_PROFRAW           win64's raw PGO profiles and jar log, as
 #                              scripts/release-build.sh is given them
 #
-# OUT gets target.tar.xz, sval.deb, sval.rpm and target.complete.mar for
-# linux64; target.zip, target.installer.exe and target.complete.mar for win64.
+# OUT gets target.tar.xz, sval.deb, sval.rpm, sval.pkg.tar.zst and
+# target.complete.mar for linux64; target.zip, target.installer.exe and
+# target.complete.mar for win64.
 set -euo pipefail
 
 usage="usage: $0 build|symbols|sign|stage linux64|win64 OUT"
@@ -167,11 +168,28 @@ stage() {
   # them as apt and dnf compare them.
   if [[ "$PLATFORM" == linux64 ]]; then
     apt-get update -qq
-    apt-get install -y -qq --no-install-recommends build-essential debhelper dpkg-dev rpm
+    apt-get install -y -qq --no-install-recommends build-essential debhelper dpkg-dev rpm \
+      makepkg pacman-package-manager fakeroot libarchive-tools zstd
     ./scripts/package-linux.sh "$DIST/target.tar.xz" \
       "${SVAL_RELEASE_VERSION%%-*}" "$SVAL_BUILD_NUMBER" "$OUT"
+    package_arch
   fi
   ls -la "$OUT"
+}
+
+# The Arch Linux package, from the tarball as the release ships it. makepkg
+# refuses to run as root, as the build image does, and Debian's makepkg.conf
+# compresses packages as .pkg.tar.gz where Arch's uses zstd.
+package_arch() {
+  local dir
+  dir="$(mktemp -d)"
+  ./scripts/package-arch.sh "$SVAL_RELEASE_VERSION" "$dir" "$DIST/target.tar.xz"
+  id -u sval-makepkg > /dev/null 2>&1 || useradd --system --no-create-home sval-makepkg
+  chown -R sval-makepkg "$dir"
+  (cd "$dir" && runuser -u sval-makepkg -- env PKGEXT=.pkg.tar.zst PACKAGER="Ellm Tree, Inc." \
+    makepkg --nodeps --noconfirm)
+  cp "$dir"/sval-bin-*-x86_64.pkg.tar.zst "$OUT/sval.pkg.tar.zst"
+  rm -rf "$dir"
 }
 
 case "$STEP" in

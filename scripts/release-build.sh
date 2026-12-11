@@ -167,11 +167,15 @@ if [[ "$PLATFORM" == win64 ]]; then
 fi
 
 # Each Linux package on a clean system of its kind: the package manager
-# resolves its dependencies, and the browser has to start.
-echo "==> Checking the .deb and .rpm install and start"
+# resolves its dependencies, and the browser has to start. pacman's
+# download sandbox switches to its own user, which a container can refuse.
+echo "==> Checking the .deb, .rpm and Arch package install and start"
 start='sval --version && timeout 120 sval --headless --screenshot /tmp/s.png about:blank && test -s /tmp/s.png'
 (cd "$OUT/linux64" && tar -c sval.deb) | docker run --rm -i debian:bookworm sh -c "mkdir /p && tar -x -C /p &&
   apt-get update -qq && apt-get install -y -qq /p/sval.deb > /dev/null && $start"
 (cd "$OUT/linux64" && tar -c sval.rpm) | docker run --rm -i fedora:latest sh -c "mkdir /p && tar -x -C /p &&
   dnf install -y -q /p/sval.rpm > /dev/null && $start"
+(cd "$OUT/linux64" && tar -c sval.pkg.tar.zst) | docker run --rm -i archlinux:latest sh -c "mkdir /p && tar -x -C /p &&
+  pacman -Sy --noconfirm --disable-sandbox > /dev/null &&
+  pacman -U --noconfirm --disable-sandbox /p/sval.pkg.tar.zst > /dev/null && $start"
 echo "==> $OUT holds the release's Linux packages"

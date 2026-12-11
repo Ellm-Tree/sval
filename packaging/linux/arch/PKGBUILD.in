@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+#
+# scripts/package-arch.sh fills in the version and the tarball's checksum
+# from the release's signed SHA256SUMS, and copies the files the sources
+# name beside this PKGBUILD.
+
+pkgname=sval-bin
+_srcver=@SRCVER@
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Web browser built on Firefox ESR that keeps your tabs in Workspaces"
+arch=('x86_64')
+url="https://sval.app"
+license=('MPL-2.0 AND AGPL-3.0-only WITH AdditionRef-sval-app-store')
+depends=('gtk3' 'libxt' 'mime-types' 'dbus-glib' 'nss' 'ttf-font' 'ffmpeg')
+optdepends=('libnotify: notifications'
+            'pulse-native-provider: audio'
+            'networkmanager: network status')
+provides=('sval')
+conflicts=('sval')
+options=('!strip' '!debug')
+source=("sval-${_srcver}-linux-x86_64.tar.xz::https://download.sval.app/releases/${_srcver}/sval-${_srcver}-linux-x86_64.tar.xz"
+        'app.sval.sval.desktop'
+        'sval-agent.desktop'
+        'sval-peek.desktop'
+        'app.sval.sval.xml'
+        'distribution.ini'
+        'package-prefs.js'
+        'AdditionRef-sval-app-store.txt')
+sha256sums=(@SHA256SUMS@)
+
+package() {
+  install -d "$pkgdir/opt"
+  cp -a sval "$pkgdir/opt/sval"
+
+  # Marks the install as managed by a package manager, so Sval's own updater
+  # stands aside for pacman, as it does in the .deb and .rpm.
+  touch "$pkgdir/opt/sval/is-packaged-app"
+  install -Dm644 distribution.ini "$pkgdir/opt/sval/distribution/distribution.ini"
+  install -Dm644 package-prefs.js "$pkgdir/opt/sval/defaults/pref/package-prefs.js"
+
+  install -d "$pkgdir/usr/bin"
+  ln -s /opt/sval/sval "$pkgdir/usr/bin/sval"
+
+  install -Dm644 -t "$pkgdir/usr/share/applications" \
+    app.sval.sval.desktop sval-agent.desktop sval-peek.desktop
+  install -Dm644 app.sval.sval.xml "$pkgdir/usr/share/mime/packages/app.sval.sval.xml"
+
+  local size
+  for size in 16 32 48 64 128 256; do
+    install -d "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps"
+    ln -s "/opt/sval/browser/chrome/icons/default/default${size}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/sval.png"
+  done
+  install -d "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  ln -s /opt/sval/browser/chrome/icons/default/default.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/sval.svg"
+
+  install -Dm644 AdditionRef-sval-app-store.txt \
+    "$pkgdir/usr/share/licenses/$pkgname/AdditionRef-sval-app-store.txt"
+}

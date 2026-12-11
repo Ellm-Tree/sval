@@ -1,0 +1,94 @@
+---
+title: Install Sval with pacman
+description: Add Sval's repository on Arch Linux or Omarchy, so pacman installs Sval and keeps Sval up to date.
+since: 0.1.0-rc.13
+---
+
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+Add Sval's repository on Arch Linux or an Arch-based system such as
+Omarchy, and pacman installs Sval and updates Sval along with the rest of
+your system. The Arch Linux package on the [Download page](/download/)
+doesn't add the repository, so Sval installed from the Arch Linux package
+never updates by itself.
+
+You use Omarchy, and you want Sval's updates to arrive when you run
+`sudo pacman -Syu`.
+
+<Until v="0.1.0">
+
+Sval's first regular release isn't out yet, so only the release candidate
+repository has Sval to install.
+
+</Until>
+
+<Since v="0.1.0">
+
+## Install Sval
+
+1. Open a terminal.
+2. Download Sval's release key:
+   `curl -fsSLo /tmp/sval-archive-keyring.asc https://download.sval.app/sval-archive-keyring.asc`
+3. Add Sval's release key to pacman:
+   `sudo pacman-key --add /tmp/sval-archive-keyring.asc`
+4. Trust Sval's release key:
+   `sudo pacman-key --lsign-key 294F1F3783E6A345616DF757007BAE8150D98CEE`
+5. Add Sval's repository:
+   `curl -fsSL https://download.sval.app/arch/sval.conf | sudo tee -a /etc/pacman.conf`
+6. Run `sudo pacman -Sy sval-bin`.
+
+</Since>
+
+## Get release candidates
+
+A release candidate is a version of Sval that's ready to ship, and goes
+first to people who want to try it. The release candidate repository has
+each candidate and each regular release.
+
+1. Open a terminal.
+2. Download Sval's release key:
+   `curl -fsSLo /tmp/sval-archive-keyring.asc https://download.sval.app/sval-archive-keyring.asc`
+3. Add Sval's release key to pacman:
+   `sudo pacman-key --add /tmp/sval-archive-keyring.asc`
+4. Trust Sval's release key:
+   `sudo pacman-key --lsign-key 294F1F3783E6A345616DF757007BAE8150D98CEE`
+5. Add the release candidate repository:
+   `curl -fsSL https://download.sval.app/arch/sval-beta.conf | sudo tee -a /etc/pacman.conf`
+6. Run `sudo pacman -Sy sval-bin`.
+
+## Details
+
+- Sval updates when your system does, through `sudo pacman -Syu`.
+- Before installing anything, pacman checks every Sval package and the list
+  of packages in Sval's repository against Sval's release key.
+- If you installed Sval from the Arch Linux package on the Download page,
+  follow the same steps, and pacman updates the copy of Sval you have.
+- Sval installed with pacman leaves updates to pacman, so Sval's own
+  updater stays off.
+- On Omarchy, Sval doesn't appear under Setup › Defaults › Browser. In
+  Sval, go to Settings › General and select **Make default** to make Sval
+  your default browser.
+
+<Since v="0.1.0">
+
+- To stop getting release candidates, run `sudoedit /etc/pacman.conf`,
+  delete the three lines of the `[sval-beta]` section, and save. Then follow step 5 of Install Sval. pacman keeps the
+  version you have until a newer regular release is out.
+
+</Since>
+
+## If something goes wrong
+
+- **pacman says a signature is from an unknown key.** Sval's release key
+  isn't trusted on your computer yet. Run steps 2 to 4 again, then run
+  `sudo pacman -Sy sval-bin`.
+- **pacman says `sval-bin` isn't found.** Sval's repository is missing from
+  `/etc/pacman.conf`. Run the step that adds the repository, then run
+  `sudo pacman -Sy sval-bin` again.
+
+## Related pages
+
+- [Install Sval with apt or dnf](/docs/how-to/updates/install-with-apt-or-dnf/)
+- [Get release candidates](/docs/how-to/updates/get-release-candidates/)
+- [Check a download](/docs/how-to/updates/check-a-download/)
