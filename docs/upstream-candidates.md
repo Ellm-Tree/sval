@@ -2546,6 +2546,7 @@ dropped on time.
 | `content-classifier-skips-url-classifier.patch` (the `privacy.trackingprotection.urlclassifier.disable_for_channel_classifier` pref and its check) | 2049982 | the first ESR after Firefox 154; Sval's narrowing and the classifiers' order stay |
 | `timer-thread-wakeup-window.patch` | 2074584 | Firefox 159 |
 | `backport-bug-1705365-nested-cocoa-loop-wakeup.patch` | 1705365 | Firefox 161 |
+| `backport-bug-2078628-maximized-restore-display.patch` | 2078628 | Firefox 159 |
 | `backport-bug-2078831-classifier-generation-under-lock.patch` | 2078831 | Firefox 161 |
 | `backport-bug-2056174-unregister-process-actor-in-shutdown.patch` | 2056174 | Firefox 154 |
 | `backport-bug-2064718-tab-permission-removal-every-process.patch` | 2064718 | Firefox 156 |

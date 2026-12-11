@@ -1,0 +1,79 @@
+Sval: a window maximized by the user restores to the display it is on
+
+Backport of Mozilla's Bug 2078628 (mozilla-central 09ec854e2809, Firefox
+159), unchanged. ESR 153 does not carry it.
+nsCocoaWindow saved a window's size and position before maximizing only
+when Gecko started the zoom. A title bar double-click, the zoom button or
+the "Fill" tiling action maximized the window without saving them, so the
+session kept the bounds from an earlier maximize, and after a restart the
+window came back maximized on that earlier display. The fix saves the
+bounds before every zoom and when a live resize starts.
+Drop this patch when the upstream pin reaches Firefox 159.
+
+diff --git a/widget/cocoa/nsCocoaWindow.h b/widget/cocoa/nsCocoaWindow.h
+index b850495322..edb5c67dcf 100644
+--- a/widget/cocoa/nsCocoaWindow.h
++++ b/widget/cocoa/nsCocoaWindow.h
+@@ -500,6 +500,7 @@ class nsCocoaWindow final : public nsIWidget {
+   void CocoaWindowWillEnterFullscreen(bool aFullscreen);
+   void CocoaWindowDidEnterFullscreen(bool aFullscreen);
+   void CocoaWindowDidResize();
++  void SaveRestoredBounds();
+   void CocoaSendToplevelActivateEvents();
+   void CocoaSendToplevelDeactivateEvents();
+ 
+diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
+index 1f86b5890f..4c2c40cc24 100644
+--- a/widget/cocoa/nsCocoaWindow.mm
++++ b/widget/cocoa/nsCocoaWindow.mm
+@@ -6703,11 +6703,6 @@ void nsCocoaWindow::ProcessTransitions() {
+ 
+       case TransitionType::Zoom:
+         if (!mWindow.zoomed) {
+-          // Snapshot pre-zoom bounds for GetRestoredBounds() before the
+-          // zoom resizes the window to fill the screen.
+-          if (mSizeMode == nsSizeMode_Normal) {
+-            mRestoredBounds = Some(mBounds);
+-          }
+           [mWindow zoom:nil];
+         }
+         break;
+@@ -7726,6 +7721,15 @@ void nsCocoaWindow::CocoaSendToplevelDeactivateEvents() {
+   }
+ }
+ 
++// Called before every zoom, whether we start it or the user does with a title
++// bar double-click or the zoom button, and when a live resize starts. The
++// "Fill" tiling action only reaches us through the latter.
++void nsCocoaWindow::SaveRestoredBounds() {
++  if (mSizeMode == nsSizeMode_Normal) {
++    mRestoredBounds = Some(mBounds);
++  }
++}
++
+ void nsCocoaWindow::CocoaWindowDidResize() {
+   // It's important to update our bounds before we trigger any listeners. This
+   // ensures that our bounds are correct when GetScreenBounds is called.
+@@ -8033,6 +8037,12 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+   RollUpPopups();
+ }
+ 
++- (void)windowWillStartLiveResize:(NSNotification*)aNotification {
++  if (mGeckoWindow) {
++    mGeckoWindow->SaveRestoredBounds();
++  }
++}
++
+ - (void)windowDidMove:(NSNotification*)aNotification {
+   if (mGeckoWindow) mGeckoWindow->ReportMoveEvent();
+ }
+@@ -8080,6 +8090,9 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+     return NO;  // See bug 429954.
+   }
+   mHasEverBeenZoomed = YES;
++  if (mGeckoWindow) {
++    mGeckoWindow->SaveRestoredBounds();
++  }
+   return YES;
+ }
+ 
