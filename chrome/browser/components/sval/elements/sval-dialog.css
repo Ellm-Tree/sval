@@ -262,7 +262,7 @@
 
 :host([tone="danger"]) {
   --sval-button-primary-fill: var(--sval-dialog-danger, var(--sval-problem));
-  --sval-button-primary-ink: var(--sval-inverse);
+  --sval-button-primary-ink: #ffffff;
   --sval-button-primary-border: transparent;
   --sval-button-primary-shadow: none;
   --sval-button-primary-hover-fill: var(--sval-dialog-danger-hover, var(--sval-problem));

@@ -13,6 +13,9 @@
 const { openSvalDialog } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDialog.sys.mjs"
 );
+const { contrast } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalColor.sys.mjs"
+);
 
 registerCleanupFunction(closeLeftoverDialog);
 
@@ -156,6 +159,50 @@ add_task(async function danger_reddens_the_primary_and_focuses_cancel() {
     { ok: false },
     "a stray Enter answers Cancel"
   );
+});
+
+/**
+ * A danger dialog's red button keeps its label readable in either scheme.
+ */
+add_task(async function the_danger_buttons_label_reads_in_each_scheme() {
+  const unit = color => {
+    const { r, g, b } = InspectorUtils.colorToRGBA(color);
+    return [r / 255, g / 255, b / 255];
+  };
+  for (const dark of [0, 1]) {
+    await SpecialPowers.pushPrefEnv({
+      set: [["ui.systemUsesDarkTheme", dark]],
+    });
+    const { answer, doc } = await opened({
+      tone: "danger",
+      icon: "trash",
+      title: "Delete this Workspace?",
+      primary: "Delete",
+    });
+    const view = doc.defaultView;
+    const scheme = dark ? "dark" : "light";
+    Assert.equal(
+      view.matchMedia("(prefers-color-scheme: dark)").matches,
+      !!dark,
+      `the dialog is in the ${scheme} scheme`
+    );
+    const look = view.getComputedStyle(
+      doc.querySelector('[data-button="ok"]').shadowRoot.querySelector("button")
+    );
+    const { w } = contrast(unit(look.color), unit(look.backgroundColor));
+    Assert.greaterOrEqual(
+      w,
+      4.5,
+      `the label reads on its red in the ${scheme} scheme`
+    );
+    await keyOn(
+      doc.querySelector('[data-button="cancel"]'),
+      "KEY_Escape",
+      "the danger dialog's Cancel"
+    );
+    await answerOf(answer);
+    await SpecialPowers.popPrefEnv();
+  }
 });
 
 add_task(async function critical_draws_a_red_scrim_and_stays_solid() {

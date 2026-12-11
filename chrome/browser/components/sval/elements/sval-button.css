@@ -116,11 +116,11 @@ button {
 }
 
 :host([type="danger"]) button {
-  --_fill: var(--sval-button-danger-fill, var(--sval-problem));
-  --_ink: var(--sval-button-danger-ink, var(--sval-inverse));
+  --_fill: var(--sval-button-danger-fill, var(--sval-danger));
+  --_ink: var(--sval-button-danger-ink, var(--sval-danger-ink));
   --_border: var(--sval-button-danger-border, transparent);
   --_shadow: var(--sval-button-danger-shadow, none);
-  --_hover-fill: var(--sval-button-danger-hover-fill, color-mix(in srgb, var(--sval-problem) 86%, var(--sval-ink)));
+  --_hover-fill: var(--sval-button-danger-hover-fill, var(--sval-danger-hover));
   --_hover-ink: var(--sval-button-danger-hover-ink, var(--_ink));
   --_hover-border: var(--sval-button-danger-hover-border, transparent);
   --_press-fill: var(--sval-button-danger-press-fill, var(--_hover-fill));

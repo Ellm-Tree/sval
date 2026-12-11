@@ -43,6 +43,11 @@
   --sval-hover-tint: rgba(31, 107, 255, 0.1);
   --sval-problem: #c8321f;
   --sval-problem-tint: rgba(200, 50, 31, 0.1);
+  /* A destructive button's fill. It stays a deep red in both schemes, so
+     its white text keeps 4.5:1. */
+  --sval-danger: var(--sval-problem);
+  --sval-danger-hover: color-mix(in srgb, var(--sval-danger) 86%, #000000);
+  --sval-danger-ink: #ffffff;
   /* A result line's glyph (messages spec §9.6). */
   --sval-result-success: #1a7f3c;
   --sval-result-error: var(--sval-palette-red);
@@ -97,6 +102,7 @@
     --sval-hover-tint: rgba(92, 242, 255, 0.12);
     --sval-problem: #ff7a6b;
     --sval-problem-tint: rgba(255, 122, 107, 0.14);
+    --sval-danger: var(--sval-palette-red);
     --sval-result-success: #5ee08a;
     --sval-result-error: var(--sval-palette-red-invert);
     --sval-result-error-tint: rgba(255, 138, 144, 0.12);

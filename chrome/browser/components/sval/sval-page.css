@@ -84,11 +84,11 @@ menupopup {
     --button-border-color-primary-hover: var(--sval-action-hover);
     --button-border-color-primary-active: var(--sval-action-press);
     --button-text-color-primary: var(--sval-action-text);
-    --button-background-color-destructive: var(--sval-problem);
-    --button-background-color-destructive-hover: color-mix(in srgb, var(--sval-problem) 86%, var(--sval-ink));
-    --button-background-color-destructive-active: color-mix(in srgb, var(--sval-problem) 86%, var(--sval-ink));
+    --button-background-color-destructive: var(--sval-danger);
+    --button-background-color-destructive-hover: var(--sval-danger-hover);
+    --button-background-color-destructive-active: var(--sval-danger-hover);
     --button-border-color-destructive: transparent;
-    --button-text-color-destructive: var(--sval-inverse);
+    --button-text-color-destructive: var(--sval-danger-ink);
     --button-background-color-ghost-hover: var(--sval-hover-tint);
     --button-background-color-ghost-active: var(--sval-hover-tint);
 

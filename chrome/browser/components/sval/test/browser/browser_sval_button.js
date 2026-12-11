@@ -228,7 +228,7 @@ add_task(async function each_type_draws_from_the_roles() {
   const types = {
     secondary: { ink: "ink", border: "border-strong" },
     primary: { fill: "action", ink: "action-text", border: "action" },
-    danger: { fill: "problem", ink: "inverse" },
+    danger: { fill: "danger", ink: "danger-ink" },
     quiet: { ink: "ink-muted" },
   };
   const els = {};
