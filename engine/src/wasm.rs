@@ -462,8 +462,8 @@ impl SvalDocument {
     /// Deletes `id` and everything beneath it ([`Document::remove`]). This is
     /// closing a tab, and deleting a group, a workspace or a Favorites folder
     /// with its contents: the records go, with no tombstone (spec §5.4), so
-    /// there is nothing to stamp. Sval keeps no history of closed tabs;
-    /// Firefox's own recently-closed list does, locally.
+    /// there is nothing to stamp. The engine keeps no history of closed
+    /// tabs; Firefox's own recently-closed list does, locally.
     pub fn remove(&mut self, id: &str) -> Result<(), JsValue> {
         remove(&mut self.0, id).map_err(to_js_err)
     }
@@ -545,6 +545,21 @@ impl SvalDocument {
             write_path: write.as_ref().map(|(path, _)| path.clone()),
             write_bytes: write.map(|(_, bytes)| bytes),
         })
+    }
+
+    /// Puts this document's tree back as `earlier` holds it, stamped with
+    /// `device_id` and `now` ([`Document::revert_to`]): restoring a backup.
+    #[wasm_bindgen(js_name = revertTo)]
+    pub fn revert_to(
+        &mut self,
+        earlier: &SvalDocument,
+        device_id: &[u8],
+        now: f64,
+    ) -> Result<(), JsValue> {
+        let device = parse_device_id(device_id).map_err(to_js_err)?;
+        let now = parse_timestamp(now).map_err(to_js_err)?;
+        self.0.revert_to(&earlier.0, device, now);
+        Ok(())
     }
 
     /// Plaintext JSON export, independent of the encrypted sync path: the
@@ -725,6 +740,22 @@ mod binding_tests {
             4.0,
         );
         assert!(!node(&doc, 2).unwrap().content.local);
+    }
+
+    #[test]
+    fn revert_to_puts_the_tree_back_through_the_binding() {
+        let mut doc = one_workspace();
+        add_tab(&mut doc, 2, 2.0);
+        let earlier = SvalDocument::load_json(&doc.to_json().unwrap()).unwrap();
+
+        doc.remove(&id(2)).unwrap();
+        add_tab(&mut doc, 3, 3.0);
+        doc.revert_to(&earlier, &DEVICE, 9.0).unwrap();
+
+        assert!(node(&doc, 3).is_none(), "the tab made since is gone");
+        let back = node(&doc, 2).expect("the tab removed since is back");
+        assert_eq!(back.content_at, 9, "stamped at the restore");
+        assert_eq!(back.content_by, Some(DeviceId::from_bytes(DEVICE)));
     }
 
     #[test]

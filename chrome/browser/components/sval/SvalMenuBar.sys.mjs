@@ -82,6 +82,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   SharingUtils: "resource:///modules/SharingUtils.sys.mjs",
+  SvalBackups: "moz-src:///browser/components/sval/SvalBackups.sys.mjs",
   SvalBatterySaver:
     "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
@@ -150,6 +151,9 @@ export const ARCHIVE_MENU_ITEM_ID = "sval-history-archive";
 
 /** Help's Send Feedback… item. */
 export const FEEDBACK_MENU_ITEM_ID = "sval-help-send-feedback";
+
+/** File's Restore Workspaces from Backup…. */
+export const RESTORE_BACKUP_MENU_ITEM_ID = "sval-file-restore-backup";
 
 /** Help's Record Performance item. */
 export const RECORD_MENU_ITEM_ID = "sval-help-record-performance";
@@ -339,6 +343,11 @@ function fileMenu(win) {
         "menu-file-import-from-another-browser",
         { attributes: { command: "cmd_file_importFromAnotherBrowser" } }
       ),
+      withId(RESTORE_BACKUP_MENU_ITEM_ID, {
+        label: "Restore Workspaces from Backup…",
+        needs: "browser",
+        run: () => lazy.SvalBackups.open(win),
+      }),
       line("menu_FileQuitSeparator"),
       worded("menu_FileQuitItem", IS_MAC ? "menu-quit-mac" : "menu-quit", {
         attributes: {

@@ -27,6 +27,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
+  SvalBackups: "moz-src:///browser/components/sval/SvalBackups.sys.mjs",
   SvalBlocking: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
@@ -922,6 +923,13 @@ export const SvalForgetSite = {
       );
     }
     const failed = new Set();
+    // A backup of the Workspaces holds the tabs of its day, and a tab of the
+    // site closed since is among them. Either part says the user wants no
+    // trace of where the site's tabs went.
+    const tabs = ["archive", "history"].find(part => parts.includes(part));
+    if (tabs && !(await lazy.SvalBackups.forget())) {
+      failed.add(tabs);
+    }
     // Sval's parts go first: the choices part takes the stored rule that
     // Gecko's permissions for the site are applied from, and clearing those
     // permissions first could leave the rule without them.

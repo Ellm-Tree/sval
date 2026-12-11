@@ -1363,6 +1363,29 @@ impl Document {
         }
     }
 
+    /// Puts the tree back as `earlier` holds it: every node `earlier` has,
+    /// with the values it has there, and no other node.
+    ///
+    /// Every fact group of every node is stamped `now` by `by`, so the
+    /// values of `earlier` win over each edit made up to `now`, and a node
+    /// peers have deleted since is news to them and comes back (spec §5.4).
+    /// A node `earlier` lacks leaves this document, which each peer reads as
+    /// a deletion. The watermarks and the document's `extra` stay as they
+    /// are: this is an edit of this copy, which has seen what it has seen.
+    pub fn revert_to(&mut self, earlier: &Document, by: crate::store::DeviceId, now: Timestamp) {
+        self.nodes = earlier.nodes.clone();
+        for node in self.nodes.values_mut() {
+            node.content_at = now;
+            node.content_by = Some(by);
+            node.placement_at = now;
+            node.placement_by = Some(by);
+            node.lifecycle_at = now;
+            node.lifecycle_by = Some(by);
+            node.appearance_at = now;
+            node.appearance_by = Some(by);
+        }
+    }
+
     /// Sets whether workspace, tab or pin `id` is isolated, stamping `lifecycle_at` and
     /// `lifecycle_by` and nothing else.
     ///

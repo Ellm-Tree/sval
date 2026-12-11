@@ -239,3 +239,53 @@ add_task(async function settings_clear_data_opens_it() {
   );
   dialog.close();
 });
+
+/**
+ * Leaves the profile with one backup of the Workspaces: a save takes one of
+ * the file it replaces when the profile has none.
+ *
+ * @returns {Promise<Function>} answers how many backups Sval offers.
+ */
+async function aBackupOfTheWorkspaces() {
+  await within(SvalPanel.started, 10_000, "the panel's startup");
+  const { engine } = SvalPanel;
+  const name = SvalPanel._modules.SvalTree.SYNC_DOCUMENT;
+  const change = () =>
+    engine.mutate({
+      kind: "addWorkspace",
+      name: "Backed up",
+      id: crypto.randomUUID(),
+      now: Date.now(),
+    });
+  // Deleting the backups saves the Workspaces, and the next save backs up
+  // that file.
+  await engine.removeBackups(name);
+  atTaskEnd(() => engine.removeBackups(name));
+  await change();
+  Assert.ok((await SvalPanel.syncNow())?.wrote, "a pass saves the Workspaces");
+  const offered = async () => (await engine.backups(name)).length;
+  Assert.equal(await offered(), 1, "one backup to begin with");
+  return offered;
+}
+
+add_task(async function clearing_browsing_history_deletes_the_backups() {
+  const offered = await aBackupOfTheWorkspaces();
+  const doc = await openClearHistory();
+  for (const item of ITEMS) {
+    const box = boxOf(doc, item);
+    if (box.checked !== (item === ITEMS[0])) {
+      await clickOn(box, item);
+    }
+  }
+  const closed = TestUtils.waitForCondition(
+    () => !gDialogBox.isOpen,
+    "the dialog closing once it has cleared"
+  );
+  await clickOn(doc.getElementById("sval-ch-ok"), "Clear");
+  await within(closed, 20_000, "the dialog closing");
+  Assert.equal(
+    await offered(),
+    0,
+    "a backup holds the tabs of its day, so none is left"
+  );
+});

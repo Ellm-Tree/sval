@@ -28,10 +28,11 @@ numbered and written as `docs/decisions/README.md` describes.
    desktop platform.
 5. **Closing a tab deletes the node.** `Document::remove` removes the record:
    no closed state, no tombstone, no retention window, no marker. Visibility
-   is presence in `nodes`. Sval keeps no history of closed tabs: Firefox's own
-   recently-closed list does, locally. A closed record kept forever was
-   rejected (spec §5.4); do not reintroduce one, nor `retention`, in the tree
-   document. Auto-archived tabs go to the separate `archive` document, which
+   is presence in `nodes`. The engine keeps no history of closed tabs:
+   Firefox's own recently-closed list does, locally, and so do the host's
+   backups of the Workspaces, for a week (local-copy spec §4.8). A closed
+   record kept forever was rejected (spec §5.4); do not reintroduce one, nor
+   `retention`, in the tree document. Auto-archived tabs go to the separate `archive` document, which
    only adds entries and expires them itself (decision 0136); nothing in it
    becomes a tree node by merging. The host deletes a forgotten site's
    entries from it, as it closes a tab (decision 2376).

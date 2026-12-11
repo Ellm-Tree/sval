@@ -21,6 +21,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
   SEND_REPORT_LABEL:
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
+  SvalBackups: "moz-src:///browser/components/sval/SvalBackups.sys.mjs",
   SvalFeedbackForm:
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
 });
@@ -38,6 +39,9 @@ const KINDS = {
     primary: "Restart",
   },
 };
+
+/** What the dialog for a copy that does not open offers beside Restart. */
+export const RESTORE_LABEL = "Restore from Backup…";
 
 /**
  * Each window's state: `{ kind, cause, retry, report, open, page }`, where
@@ -123,6 +127,7 @@ export const SvalCritical = {
         closeButton: true,
         primary: KINDS[state.kind].primary,
         secondary: null,
+        alternative: state.kind === "open" ? RESTORE_LABEL : undefined,
         extra:
           state.report === "sent"
             ? lazy.REPORT_SENT_LABEL
@@ -144,8 +149,9 @@ export const SvalCritical = {
         },
         onButton: (id, page) => {
           // Send Report… answers, which closes the dialog: the form takes
-          // its place (feedback spec §2).
-          if (id === "extra") {
+          // its place (feedback spec §2). So does Restore from Backup…, for
+          // the dialog that asks which backup.
+          if (id === "extra" || id === "alternative") {
             return false;
           }
           this._act(state, page);
@@ -155,6 +161,8 @@ export const SvalCritical = {
       .then(answer => {
         if (answer?.extra) {
           this._report(win, state);
+        } else if (answer?.alternative) {
+          lazy.SvalBackups.open(win, { thenRestart: true });
         }
       })
       .finally(() => {
@@ -171,7 +179,7 @@ export const SvalCritical = {
    */
   async _act(state, page) {
     if (state.kind === "open") {
-      this._restart();
+      this.restart();
       return;
     }
     page.setButton("ok", { disabled: true });
@@ -187,7 +195,7 @@ export const SvalCritical = {
    * (`gAppUpdater.buttonRestartAfterDownload`): an observer of
    * `quit-application-requested` may veto it first.
    */
-  _restart() {
+  restart() {
     const cancel = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
       Ci.nsISupportsPRBool
     );

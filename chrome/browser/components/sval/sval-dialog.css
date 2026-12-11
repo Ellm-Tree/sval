@@ -266,6 +266,7 @@ sval-dialog [hidden] {
   --sval-choice-font-family: var(--sval-font);
   --sval-choice-font-size: 14px;
   --sval-choice-option-gap: 10px;
+  --sval-choice-description-ink: var(--sval-dialog-muted);
   --sval-choice-mark-size: 20px;
   --sval-choice-mark-border: var(--sval-dialog-field-border);
   --sval-choice-mark-fill: var(--sval-dialog-field);

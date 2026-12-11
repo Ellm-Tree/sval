@@ -202,9 +202,8 @@ holding bytes that do not open.
 - **The copy holds nothing the own file has dropped.** It always holds the
   own file's bytes, so a tab the user closed or a site they forgot is gone
   from it in the same pass. A copy that could not be written is
-  removed once the own file has been, so it cannot fall behind. Keeping an
-  earlier generation instead is rejected: it would hold what the user deleted
-  until the next write.
+  removed once the own file has been, so it cannot fall behind. Earlier
+  states of the Workspaces are the backups' to keep (§4.8).
 - **An own file that does not open at launch** is renamed
   `<device>.json.damaged-<time>`, the time being the pass's, and the second
   copy is written in its place. The pass then runs as usual. The user is told
@@ -225,6 +224,86 @@ holding bytes that do not open.
 Whether an own file opens is asked of the engine: a pass over that one file
 into a fresh document, which reports `refusedWrite`.
 
+### 4.8 Backups of the Workspaces
+
+The second copy covers a file that stops opening. It cannot undo a state that
+was saved as written: a merge that removed tabs, or a mistake made by hand.
+A backup is an earlier state the user can go back to.
+
+- **A save takes a backup of the file it replaces** when the newest backup is
+  more than a day old, or there is none. The check is on the save, so a Sval
+  left running for weeks still takes one a day, and a day with no change takes
+  none. The file copied is one a pass of the session read or wrote, so a
+  backup always opens.
+- **Each session keeps one more: the file as it first read it,**
+  `<device>.json.session-<time>`, in place of the last session's. A daily
+  backup can be a day behind, and this one is the Workspaces as they were
+  when Sval opened. The dialog lists it with the others and says which it
+  is.
+- **A file that holds no Workspace is never backed up,** and a backup that
+  holds none is neither listed nor restored. A first run saves before it
+  has made a Workspace, and restoring that would leave nothing to show.
+- **A backup is `<device>.json.backup-<time>`** beside the own file, sealed
+  as the own file is. The name ends past the suffix every device file shares,
+  so no pass lists it. Only the Workspaces document has backups. They never
+  leave the device.
+- **The profile keeps the newest seven, and none more than seven days old.**
+  A save that takes a backup deletes the rest, and so does listing them. The
+  age bounds how long a closed tab stays in a backup.
+- **Restore Workspaces from Backup…** is in the File menu, next to Import
+  from Another Browser…. It lists the backups by when each was taken, with how many
+  Workspaces and tabs each holds, and restores the one chosen.
+- **Restoring puts the tree back as the backup holds it**
+  (`Document::revert_to`): every node the backup has, with the backup's
+  values, and no other node. Every fact group is stamped at the restore, so
+  the backup's values win over each edit made since, and a tab every device
+  had dropped is news to each of them and comes back (main spec §5.4). A node
+  the backup lacks leaves the tree, which each device reads as a deletion. So
+  every synced device follows the restore, with no change to what a file
+  holds.
+- **The Workspaces as they were are backed up first,** whatever the newest
+  backup's age, so restoring that backup undoes the restore. A save runs
+  before it, so the backup holds an edit made a moment earlier, and a restore
+  whose backup cannot be written is refused with the tree unchanged.
+- **"Sval can't open your Workspaces" offers the same** (§4.7,
+  `2026-10-21-messages-design.md` §4). No backup is taken first, since no
+  copy opens. The damaged own file is renamed
+  `<device>.json.damaged-<time>`, the backup is restored into an empty
+  document and saved, and Sval restarts, so every window starts from it as at
+  any launch.
+- **Forget and deleting history delete every backup.** A backup holds the
+  tabs of its day, a tab of the forgotten site among them. Forget deletes
+  them with the site's archived tabs or its history. Clear Recent History
+  and Settings' Clear Data delete them when they clear browsing history,
+  whatever the range and whether or not history held a page in it. A page
+  deleted from history any other way, heard from Places
+  (`SvalBackups.watchHistory`), deletes each backup that holds the page as a
+  tab's address or in its trail, fragments aside: Delete Page, a clear on shutdown, a policy,
+  another device's clear arriving. A clear of all history deletes every
+  backup. A page that expires deletes none, and neither does a page no backup
+  holds, such as a download's.
+- **What else may hold a forgotten tab goes the same way.** Deleting backups
+  for what they hold also deletes the damaged files set aside from the own
+  file (§4.7), which are deleted once seven days old in any case. The own
+  file on disk may hold a tab closed since its last save, so the tree is
+  saved at once, with no backup of the file that save replaces. A crash
+  then leaves no file from before the request. If that save fails, nothing
+  copies the file until a save replaces it, a restore's own backup and a
+  session's included. A request no engine was running to meet stays owed,
+  in the pref `browser.sval.backups.owed`: the next request, the next page
+  deleted from history, the dialog and the profile's engine before its first
+  pass each meet it first, so a backup owed a deleting is never offered and
+  does not outlast a restart. A backup is
+  written in place, never through a temp file, whose name no listing would
+  know. Until then a closed tab stays in the
+  backups for their seven days, as an archived tab stays in the Archive for
+  its retention.
+  Rewriting each backup without the forgotten tabs is rejected: a backup would
+  then be a file no pass ever wrote.
+- **Restoring a backup under another name, as a copy beside the present
+  Workspaces, is rejected.** What a person restoring wants is their
+  Workspaces back as they were, and a second set to sort through is not that.
+
 ## 5. Components
 
 - **`tools/sval-folder`:** the helper. It checks the folder, reads a
@@ -236,6 +315,9 @@ into a fresh document, which reports `refusedWrite`.
   `IOUtils` on a shared-folder path.
 - **`SvalSync.worker.mjs`:** the local pass, and a merge entry point that takes a
   snapshot the browser hands it. It never touches the shared folder.
+- **`SvalBackups.sys.mjs`:** Restore from Backup…: the dialog that offers the
+  backups, and the restore (§4.8). The worker takes, lists, restores and
+  deletes the backups.
 - **`SvalEngine.sys.mjs`:** carries both locations; `sync()` runs the local pass,
   the shared step through `SvalSharedFolder` on its 30-second clock, and the
   second local pass, and reports whether the shared folder was reached.
@@ -291,6 +373,19 @@ Browser-chrome and xpcshell, all against real folders:
    Workspace is created and the critical dialog shows.
 14. **An own file damaged while Sval runs** is written again from memory, and
    the damaged file is kept beside it.
+15. **Backups:** the save after a first one backs up the file it replaces, saves
+   within a day of a backup take none, a device left running takes one a day,
+   the two oldest of nine are gone, and one a week old is deleted. A session
+   keeps the file it opened, in place of the last session's. A file with no
+   Workspace is never backed up.
+16. **Restoring a backup** brings back what was deleted since and removes what
+   was made since, in an open window and after a restart, and restoring the
+   backup the restore took undoes it, an edit no save had reached included. A
+   restore that cannot take that backup changes nothing. A second device
+   follows (engine tests).
+17. **With no copy that opens,** restoring a backup saves again and keeps the
+   damaged file. **A backup that does not open** is not offered.
+18. **Forget and Clear Recent History** leave no backup.
 
 ## 7. Out of scope
 

@@ -1,0 +1,50 @@
+---
+title: Restore your Workspaces from a backup
+description: Return your Workspaces, groups, and tabs to an earlier day.
+since: 0.1.0-rc.13
+---
+
+Restoring a backup returns every Workspace, group, and tab to an earlier day.
+Sval backs up your Workspaces once a day while you use Sval, and keeps the
+last seven backups on your computer. Sval also keeps a backup of your
+Workspaces as Sval found them each time you open Sval.
+
+You open Sval and half the tabs in a Workspace you rely on are missing. A
+backup from yesterday still has the tabs.
+
+## Restore a backup
+
+1. In the menu bar, choose **File** › **Restore Workspaces from Backup…**.
+2. In the list, select the backup you want.
+3. Choose **Restore**.
+
+Your Workspaces go back to the backup you chose, on this computer and on
+every device you sync. Tabs you opened after the backup close.
+
+## Undo a restore
+
+Sval backs up your Workspaces right before each restore, and restoring the
+backup Sval made then undoes the restore.
+
+1. Choose **File** › **Restore Workspaces from Backup…** again.
+2. Choose the backup with the time of your restore.
+3. Choose **Restore**.
+
+## Details
+
+- A backup holds your Workspaces, groups, Splits, and tabs. Favorites and
+  History aren't part of a backup.
+- Sval keeps backups on your computer and never syncs a backup to another
+  device.
+- Sval deletes a backup once the backup is seven days old, so a tab you
+  close stays in the backups for about a week.
+- Forgetting a site with Archived tabs selected deletes every backup, and so
+  does Clear Recent History with Browsing and download history selected.
+- The message "Sval can't open your Workspaces" has a
+  **Restore from Backup…** button, and Sval restarts after the restore.
+- Sval on iPhone has no backups yet.
+
+## Related pages
+
+- [Get an archived tab back](/docs/how-to/workspaces/get-an-archived-tab-back/)
+- [Forget a site](/docs/how-to/privacy/forget-a-site/)

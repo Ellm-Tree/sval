@@ -253,10 +253,13 @@ const SvalDialogPage = {
   _choices({ label, options, value }) {
     const group = document.querySelector(".sval-dialog-choices");
     group.setAttribute("aria-label", String(label ?? ""));
-    for (const { id, label: text } of options ?? []) {
+    for (const { id, label: text, description } of options ?? []) {
       const option = document.createElement("sval-choice-option");
       option.value = String(id);
       option.textContent = String(text ?? "");
+      if (description) {
+        option.description = String(description);
+      }
       group.append(option);
     }
     group.value = String(value ?? "");

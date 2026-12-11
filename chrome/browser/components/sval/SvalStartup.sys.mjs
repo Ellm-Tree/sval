@@ -19,6 +19,7 @@ import { SvalCalculatorProvider } from "moz-src:///browser/components/sval/SvalC
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
 import { start as startFingerprinting } from "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs";
 import { SvalFavoritesProvider } from "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs";
+import { SvalBackups } from "moz-src:///browser/components/sval/SvalBackups.sys.mjs";
 import { SvalHistorySync } from "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs";
 import { SvalHomePage } from "moz-src:///browser/components/sval/SvalHomePage.sys.mjs";
 import { SvalJavascript } from "moz-src:///browser/components/sval/SvalJavascript.sys.mjs";
@@ -64,6 +65,7 @@ export const SvalStartup = {
     SvalHomePage.watchNewTabs();
     SvalHomePage.watchNewTabAddress();
     SvalHistorySync.watchClears();
+    SvalBackups.watchHistory();
     // Before any window's address bar or home page field queries.
     SvalFavoritesProvider.register();
     SvalLauncherTabs.register();

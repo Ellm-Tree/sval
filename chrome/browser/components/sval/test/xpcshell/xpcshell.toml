@@ -64,6 +64,9 @@ requesttimeoutfactor = 2
 
 ["test_sval_archive.js"]
 
+["test_sval_backups.js"]
+head = "shared_folder_head.js"
+
 ["test_sval_blocking.js"]
 
 ["test_sval_calculator.js"]

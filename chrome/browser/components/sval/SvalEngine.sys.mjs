@@ -297,6 +297,12 @@ function checkedKey(value, consequence) {
 }
 
 /**
+ * Set while a request to delete the backups of the Workspaces is unmet
+ * (`SvalBackups.forget`), so it outlasts the session that could not meet it.
+ */
+export const BACKUPS_OWED_PREF = "browser.sval.backups.owed";
+
+/**
  * One instance drives one worker, which holds one document for one device.
  */
 export class SvalEngine extends SvalWorkerClient {
@@ -1473,6 +1479,12 @@ export class SvalEngine extends SvalWorkerClient {
     if (typeof workspace !== "string" || !workspace) {
       throw new Error("sval: sync needs the name of the document to sync");
     }
+    // Awaited only when there is something owed: a pass counts the changes
+    // made before it began, and an await here would let later ones in.
+    const owed = this.#meetOwedForgetting(workspace);
+    if (owed) {
+      await owed;
+    }
     // A little short of the interval, so two windows whose timers fire a few
     // milliseconds apart do not skip each other's turn. A `now` before the last
     // pass is a clock set back, and polls on.
@@ -2487,6 +2499,122 @@ export class SvalEngine extends SvalWorkerClient {
         deviceId: this.#deviceId,
       },
     ]);
+  }
+
+  /**
+   * The backups of the Workspaces this profile holds, newest first
+   * (local-copy spec §4.8). A save takes one of the file it replaces when the
+   * newest is more than a day old, and each session keeps one of the file
+   * as it first read it.
+   *
+   * @param {string} workspace The tree's document name.
+   * @param {number} [now] Milliseconds since the epoch.
+   * @returns {Promise<Array<{at: number, session: boolean,
+   *   workspaces: number, tabs: number}>>} `at` is when the backup was
+   *   taken, in milliseconds, and `session` marks the one taken as the
+   *   session first read the Workspaces.
+   */
+  async backups(workspace, now = SvalClock.now()) {
+    return this.post("backups", [this.#ownTree(workspace, now)]);
+  }
+
+  /**
+   * Puts the Workspaces back as the backup taken at `at` holds them. The
+   * tree changes in memory, and the caller's next pass saves and publishes
+   * it, so every device follows.
+   *
+   * @param {string} workspace The tree's document name.
+   * @param {number} at A backup's time, as {@link backups} gives it.
+   * @param {number} [now] Milliseconds since the epoch.
+   */
+  async restoreBackup(workspace, at, now = SvalClock.now()) {
+    // The restore backs up the file on disk first, and an edit reaches that
+    // file only with the pass that follows it. A copy that does not open
+    // refuses the save, and has nothing unsaved to keep.
+    try {
+      await this.sync(workspace, now, { shared: "skip" });
+    } catch (err) {
+      SvalLog.warn(
+        `backups: no save before the restore: ${SvalLog.errorName(err)}`
+      );
+    }
+    this.#changed();
+    return this.post("restoreBackup", [
+      { ...this.#ownTree(workspace, now), at },
+    ]);
+  }
+
+  /**
+   * Deletes every backup of the Workspaces: what the user asks Sval to
+   * forget must not stay in one.
+   *
+   * @param {string} workspace The tree's document name.
+   */
+  async removeBackups(workspace) {
+    return this.post("removeBackups", [
+      this.#ownTree(workspace, SvalClock.now()),
+    ]);
+  }
+
+  /**
+   * Deletes each backup of the Workspaces that holds one of `urls`: pages
+   * the user deleted from history.
+   *
+   * @param {string} workspace The tree's document name.
+   * @param {string[]} urls The pages' addresses.
+   */
+  async removeBackupsNaming(workspace, urls) {
+    return this.post("removeBackupsNaming", [
+      { ...this.#ownTree(workspace, SvalClock.now()), urls },
+    ]);
+  }
+
+  /** Whether {@link #meetOwedForgetting} has looked. */
+  #owedLooked = false;
+
+  /**
+   * Deletes the backups when a request to was left unmet
+   * (`BACKUPS_OWED_PREF`), before this engine's first pass: no engine was
+   * running then, or the profile closed first. The profile's engine alone
+   * answers for the profile's pref.
+   *
+   * @param {string} workspace The tree's document name.
+   * @returns {Promise<void>|null} null when nothing is owed.
+   */
+  #meetOwedForgetting(workspace) {
+    if (this.#owedLooked || SvalEngine.sharedInstance !== this) {
+      return null;
+    }
+    this.#owedLooked = true;
+    if (!Services.prefs.getBoolPref(BACKUPS_OWED_PREF, false)) {
+      return null;
+    }
+    return this.removeBackups(workspace).then(
+      () => Services.prefs.clearUserPref(BACKUPS_OWED_PREF),
+      err => {
+        this.#owedLooked = false;
+        SvalLog.warn(
+          `the backups owed a deleting were not deleted: ${describeError(err)}`
+        );
+      }
+    );
+  }
+
+  /**
+   * What names this device's own file of the tree to the worker.
+   *
+   * @param {string} workspace The tree's document name.
+   * @param {number} now Milliseconds since the epoch.
+   * @returns {object}
+   */
+  #ownTree(workspace, now) {
+    return {
+      root: this.#root,
+      now,
+      workspace,
+      keyBytes: this.#localKey,
+      deviceId: this.#deviceId,
+    };
   }
 
   /**

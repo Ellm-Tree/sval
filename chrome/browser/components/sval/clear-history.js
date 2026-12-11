@@ -29,6 +29,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
   SiteDataManager: "resource:///modules/SiteDataManager.sys.mjs",
+  SvalBackups: "moz-src:///browser/components/sval/SvalBackups.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
 });
@@ -349,6 +350,13 @@ const SvalClearHistory = {
     const range = Sanitizer.getClearRange(this.timespan);
     try {
       await Sanitizer.sanitize(items, { ignoreTimespan: !range, range });
+      if (items.includes("browsingHistoryAndDownloads")) {
+        // A backup of the Workspaces holds the tabs of its day, whatever
+        // the range cleared and whether or not history held a page of it.
+        if (!(await lazy.SvalBackups.forget())) {
+          lazy.SvalLog.warn("clear history: the backups stay owed a deleting");
+        }
+      }
       if (!this.args.inBrowserWindow) {
         // Settings shows each site's data, which the clear changed.
         lazy.SiteDataManager.updateSites();

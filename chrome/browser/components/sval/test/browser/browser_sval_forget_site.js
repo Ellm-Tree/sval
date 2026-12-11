@@ -377,3 +377,48 @@ add_task(async function forget_counts_and_removes_the_sites_host_rules() {
     "another site's line stays"
   );
 });
+
+/**
+ * Leaves the profile with one backup of the Workspaces: a save takes one of
+ * the file it replaces when the profile has none.
+ *
+ * @returns {Promise<Function>} answers how many backups Sval offers.
+ */
+async function aBackupOfTheWorkspaces() {
+  await within(SvalPanel.started, 10_000, "the panel's startup");
+  const { engine } = SvalPanel;
+  const name = SvalPanel._modules.SvalTree.SYNC_DOCUMENT;
+  const change = () =>
+    engine.mutate({
+      kind: "addWorkspace",
+      name: "Backed up",
+      id: crypto.randomUUID(),
+      now: Date.now(),
+    });
+  // Deleting the backups saves the Workspaces, and the next save backs up
+  // that file.
+  await engine.removeBackups(name);
+  atTaskEnd(() => engine.removeBackups(name));
+  await change();
+  Assert.ok((await SvalPanel.syncNow())?.wrote, "a pass saves the Workspaces");
+  const offered = async () => (await engine.backups(name)).length;
+  Assert.equal(await offered(), 1, "one backup to begin with");
+  return offered;
+}
+
+add_task(async function forgetting_tabs_or_history_deletes_the_backups() {
+  for (const part of ["archive", "history"]) {
+    const offered = await aBackupOfTheWorkspaces();
+    const { failed } = await within(
+      SvalForgetSite.retry(SITE, [part]),
+      20_000,
+      `the site's ${part} forgetting`
+    );
+    Assert.deepEqual(failed, [], `${part} is forgotten`);
+    Assert.equal(
+      await offered(),
+      0,
+      `${part}: a backup holds the tabs of its day, so none is left`
+    );
+  }
+});

@@ -133,7 +133,7 @@ write it is the one fault that loses work.
 | Title | Body | Buttons |
 |---|---|---|
 | Sval can't save your changes | The cause, then "Changes you make won't be kept." | Try Again · Send Report |
-| Sval can't open your workspaces | The cause | Restart · Send Report |
+| Sval can't open your workspaces | The cause | Restart · Restore from Backup… · Send Report |
 
 The cause:
 
@@ -156,6 +156,10 @@ the footer's critical line, and clicking that reopens the dialog.
 
 **Send Report…** opens the feedback form with the dialog's title and cause
 as its context (`2026-10-22-feedback-design.md`), and closes the dialog.
+
+**Restore from Backup…** closes the dialog and asks which backup of the
+Workspaces to restore (`2026-10-06-local-copy-shared-folder-design.md` §4.8).
+Sval restarts once one is restored. Cancelling leaves the state in the footer.
 
 ## 5. The notices button
 

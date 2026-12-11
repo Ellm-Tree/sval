@@ -64,6 +64,7 @@ MOZ_SRC_FILES += [
     "SvalAutoDownloads.sys.mjs",
     "SvalBackToOpener.sys.mjs",
     "SvalBackupKey.sys.mjs",
+    "SvalBackups.sys.mjs",
     "SvalBatterySaver.sys.mjs",
     "SvalBlocking.sys.mjs",
     "SvalBlockingLists.sys.mjs",

@@ -153,7 +153,9 @@ The sections below are the project's working rules. Code comments cite them as
 - **What the user deletes is gone** from every copy Sval holds, the
   engine's state included. Sval never stores a deleted item, such as a list
   of deleted addresses, to keep the item from coming back. Sval purges the
-  copy that brings it back.
+  copy that brings it back. The backups of the Workspaces are the one copy
+  that keeps a closed tab: on the device alone, deleted once seven days old,
+  and deleted by Forget and Clear Recent History.
 - **The same input gives the same UI.** A control or gesture behaves the
   same way every time, and never shows, hides or swaps what it does on a
   condition the user can't see, such as a tab count. A branch like that in

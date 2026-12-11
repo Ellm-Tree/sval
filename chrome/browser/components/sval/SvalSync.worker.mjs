@@ -215,6 +215,107 @@ function mergeScratch({
 const SECOND_COPY = ".bak";
 
 /**
+ * What a backup of this device's own file of the tree is named: the file's
+ * name, this, and the time it was taken, in milliseconds. It ends past the
+ * suffix every device file shares, so no pass lists it.
+ */
+const BACKUP = ".backup-";
+
+/** How long after a backup the next save takes another. */
+const BACKUP_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** How many backups a profile keeps: the newest ones. */
+const BACKUPS_KEPT = 7;
+
+/**
+ * How old a backup gets before it is deleted. A backup holds tabs the user
+ * has since closed, and this bounds how long.
+ */
+const BACKUP_KEPT_MS = 7 * BACKUP_EVERY_MS;
+
+/**
+ * What a damaged own file is renamed with, before the time it was set aside.
+ */
+const SET_ASIDE = ".damaged-";
+
+/**
+ * What the backup of the own file as a session first read it is named: the
+ * file's name, this, and the time. A profile keeps the one of its last
+ * start.
+ */
+const SESSION_BACKUP = ".session-";
+
+/**
+ * The backups of the own file at `path`, newest first, or with `mark` its
+ * session's backup or the damaged files set aside from it.
+ *
+ * @param {string} path The own file's absolute path.
+ * @param {string} [mark] `BACKUP`, `SESSION_BACKUP` or `SET_ASIDE`.
+ * @returns {Promise<Array<{at: number, path: string}>>}
+ */
+async function backupsOf(path, mark = BACKUP) {
+  const prefix = `${PathUtils.filename(path)}${mark}`;
+  const children = await IOUtils.getChildren(PathUtils.parent(path), {
+    ignoreAbsent: true,
+  });
+  return children
+    .map(child => {
+      const filename = PathUtils.filename(child);
+      const at = filename.startsWith(prefix)
+        ? filename.slice(prefix.length)
+        : "";
+      return /^[0-9]+$/.test(at) ? { at: Number(at), path: child } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.at - a.at);
+}
+
+/**
+ * How many workspaces and tabs `doc` holds.
+ *
+ * @param {SvalDocument} doc
+ * @returns {{workspaces: number, tabs: number}}
+ */
+function holdingsOf(doc) {
+  const kinds = Object.values(JSON.parse(doc.toJson()).nodes).map(
+    node => node.kind
+  );
+  return {
+    workspaces: kinds.filter(kind => kind === "workspace").length,
+    tabs: kinds.filter(kind => kind === "tab").length,
+  };
+}
+
+/**
+ * @param {string} url An address.
+ * @returns {string} the address without its fragment: a tab partway down a
+ *   page is on the page history names without one.
+ */
+function pageOf(url) {
+  const hash = url.indexOf("#");
+  return hash < 0 ? url : url.slice(0, hash);
+}
+
+/**
+ * Every string `value` holds, at any depth, each as {@link pageOf} gives
+ * it: a document's addresses are among them, wherever a build keeps them.
+ *
+ * @param {*} value Parsed JSON.
+ * @param {Set<string>} [into]
+ * @returns {Set<string>}
+ */
+function stringsIn(value, into = new Set()) {
+  if (typeof value === "string") {
+    into.add(pageOf(value));
+  } else if (value && typeof value === "object") {
+    for (const inner of Object.values(value)) {
+      stringsIn(inner, into);
+    }
+  }
+  return into;
+}
+
+/**
  * Whether `report` says this device's own file is there and holds nothing
  * the engine can read. A file a newer build wrote is intact and that build's
  * to read, so it is left out.
@@ -351,6 +452,20 @@ class SvalSyncWorker {
    * all this device has of the document.
    */
   #opened = new Set();
+
+  /**
+   * When the newest backup of each own file was taken, by the file's absolute
+   * path, so a save lists the directory once a session.
+   */
+  #backedUpAt = new Map();
+
+  /**
+   * The own files whose backups were deleted and which could not be saved
+   * again then ({@link #saveAfterForgetting}): the file on disk may hold
+   * what the user asked Sval to forget, so nothing copies it, and the save
+   * that replaces it takes no backup of it.
+   */
+  #forgotten = new Set();
 
   /**
    * Extra documents registered and then removed. A pass for one is refused:
@@ -1016,6 +1131,9 @@ class SvalSyncWorker {
   }) {
     const from = { root, workspace, keyBytes, deviceId, ownOnly };
     const own = this.#ownFile({ root, workspace, keyBytes, deviceId, now });
+    // Read before the pass: a write in it clears the mark, and the bytes the
+    // pass read are still the file from before.
+    const fromBefore = this.#forgotten.has(own.path);
     const pass = snapshot =>
       this.#merge({
         snapshot,
@@ -1030,6 +1148,9 @@ class SvalSyncWorker {
           const target = toAbsolute(root, relative);
           const copy = `${target}${SECOND_COPY}`;
           await IOUtils.makeDirectory(PathUtils.parent(target));
+          if (this.#docFor(doc) === this.#doc) {
+            await this.#backUpIfDue(own, { workspace, keyBytes, deviceId });
+          }
           // The copy first: a write that fails here leaves the own file and
           // its copy holding the same earlier document.
           const copied = await writeSecondCopy(copy, bytes);
@@ -1044,6 +1165,8 @@ class SvalSyncWorker {
           if (!copied) {
             await removeSecondCopy(copy);
           }
+          // The file from before a request to forget is replaced.
+          this.#forgotten.delete(target);
         },
       });
 
@@ -1058,6 +1181,18 @@ class SvalSyncWorker {
       report = await pass(snapshot);
     }
     if (!report.refusedWrite) {
+      // A file marked as from before a request to forget is never copied.
+      if (
+        !this.#opened.has(own.path) &&
+        !fromBefore &&
+        this.#docFor(doc) === this.#doc
+      ) {
+        await this.#backUpSession(
+          own,
+          snapshot.files[snapshot.paths.indexOf(own.relative)],
+          { workspace, keyBytes, deviceId }
+        );
+      }
       await this.#noteOpened(own, snapshot, report);
     }
     return { ...report, hadLocalCopy: snapshot.hasMine };
@@ -1157,7 +1292,7 @@ class SvalSyncWorker {
       );
     }
     try {
-      await IOUtils.move(own.path, `${own.path}.damaged-${own.now}`, {
+      await IOUtils.move(own.path, `${own.path}${SET_ASIDE}${own.now}`, {
         noOverwrite: true,
       });
     } catch (err) {
@@ -1191,6 +1326,411 @@ class SvalSyncWorker {
     } catch (err) {
       throw new SvalError(
         `sval: cannot put the second copy of this device's file in its place: ${describe(err)}`,
+        causeNamed(err)
+      );
+    }
+  }
+
+  /**
+   * Copies `own` as it stands to a backup, before a save replaces it, when
+   * the newest backup is older than `BACKUP_EVERY_MS`, and deletes the
+   * backups past their keeping ({@link #pruneBackups}). The file is one a
+   * pass of this session read or wrote, so a backup always opens. A backup
+   * that cannot be taken costs the save nothing.
+   *
+   * A file that holds no workspace is never backed up: restoring it would
+   * leave nothing to show, and it would hold the day's backup against the
+   * first file worth one.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {object} from `{ workspace, keyBytes, deviceId }`, as
+   *   {@link #ownFile} takes them.
+   * @param {object} [options]
+   * @param {boolean} [options.always] Take one whatever the newest's age.
+   * @param {number} [options.keep] A backup's time, never pruned.
+   * @param {boolean} [options.must] Throw when the backup cannot be written,
+   *   for a caller that goes no further without it.
+   */
+  async #backUpIfDue(
+    own,
+    from,
+    { always = false, keep = null, must = false } = {}
+  ) {
+    try {
+      // Marked until a save has replaced it: the write this runs before
+      // may fail.
+      if (this.#forgotten.has(own.path)) {
+        return;
+      }
+      if (!this.#backedUpAt.has(own.path)) {
+        const [newest] = await backupsOf(own.path);
+        this.#backedUpAt.set(own.path, newest?.at ?? null);
+      }
+      const last = this.#backedUpAt.get(own.path);
+      if (!always && last !== null && own.now - last < BACKUP_EVERY_MS) {
+        return;
+      }
+      if (!(await IOUtils.exists(own.path))) {
+        return;
+      }
+      const bytes = await IOUtils.read(own.path);
+      const held = this.#openAs(own, bytes, from);
+      if (!held) {
+        return;
+      }
+      try {
+        if (!holdingsOf(held).workspaces) {
+          return;
+        }
+      } finally {
+        held.free();
+      }
+      // A clock set back since the last backup must not write over it.
+      const at = last === null ? own.now : Math.max(own.now, last + 1);
+      // Written in place, as the session's backup is and for its reason.
+      await IOUtils.write(`${own.path}${BACKUP}${at}`, bytes);
+      this.#backedUpAt.set(own.path, at);
+      await this.#pruneBackups(own, keep);
+    } catch (err) {
+      SvalLog.warn(
+        `could not back up this device's file: ${SvalLog.errorName(err)}`
+      );
+      if (must) {
+        throw err;
+      }
+    }
+  }
+
+  /**
+   * Deletes the backups of `own` past the newest `BACKUPS_KEPT`, and each
+   * one older than `BACKUP_KEPT_MS`, with the damaged files set aside from
+   * `own` that long ago: each holds tabs closed since.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {number|null} [keep] A backup's time, never deleted: the one
+   *   being restored.
+   * @returns {Promise<Array<{at: number, path: string, session?: boolean}>>}
+   *   the backups left, the session's among them, newest first.
+   */
+  async #pruneBackups(own, keep = null) {
+    const left = [];
+    for (const backup of await backupsOf(own.path)) {
+      const stale =
+        left.length >= BACKUPS_KEPT || own.now - backup.at > BACKUP_KEPT_MS;
+      if (stale && backup.at !== keep) {
+        await IOUtils.remove(backup.path, { ignoreAbsent: true });
+      } else {
+        left.push(backup);
+      }
+    }
+    for (const mark of [SESSION_BACKUP, SET_ASIDE]) {
+      for (const file of await backupsOf(own.path, mark)) {
+        if (own.now - file.at > BACKUP_KEPT_MS && file.at !== keep) {
+          await IOUtils.remove(file.path, { ignoreAbsent: true });
+        } else if (mark === SESSION_BACKUP) {
+          left.push({ ...file, session: true });
+        }
+      }
+    }
+    return left.sort((a, b) => b.at - a.at);
+  }
+
+  /**
+   * Keeps `bytes`, the own file as the session's first pass read it, as the
+   * session's backup, in place of the last session's: what the Workspaces
+   * were when Sval opened. Bytes that hold no workspace are not kept. A
+   * backup that cannot be taken costs the pass nothing.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {Uint8Array|undefined} bytes What the pass read, when the file
+   *   was there.
+   * @param {object} from `{ workspace, keyBytes, deviceId }`, as
+   *   {@link #ownFile} takes them.
+   */
+  async #backUpSession(own, bytes, from) {
+    if (!bytes) {
+      return;
+    }
+    try {
+      const held = this.#openAs(own, bytes, from);
+      if (!held) {
+        return;
+      }
+      try {
+        if (!holdingsOf(held).workspaces) {
+          return;
+        }
+      } finally {
+        held.free();
+      }
+      for (const last of await backupsOf(own.path, SESSION_BACKUP)) {
+        await IOUtils.remove(last.path, { ignoreAbsent: true });
+      }
+      // Written in place: a temp file left by a crash would carry a name no
+      // listing knows, and so outlast every request to forget. A backup cut
+      // short does not open, and goes as any other that does not.
+      await IOUtils.write(`${own.path}${SESSION_BACKUP}${own.now}`, bytes);
+    } catch (err) {
+      SvalLog.warn(
+        `could not back up this device's file as the session began: ${SvalLog.errorName(err)}`
+      );
+    }
+  }
+
+  /**
+   * The backups of the tree this profile holds that open, newest first, each
+   * with what it holds.
+   *
+   * @param {object} options
+   * @param {string} options.root The profile.
+   * @param {string} options.workspace The tree's document name.
+   * @param {Uint8Array} options.keyBytes The 32-byte local key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {number} options.now Milliseconds since the epoch.
+   * @returns {Promise<Array<{at: number, session: boolean,
+   *   workspaces: number, tabs: number}>>} `session` marks the backup of
+   *   the Workspaces as this session, or the last, first read them.
+   */
+  async backups(options) {
+    return this.#enqueue(async () => {
+      const own = this.#ownFile(options);
+      const found = [];
+      for (const backup of await this.#pruneBackups(own)) {
+        const earlier = await this.#openBackup(own, backup.path, options);
+        if (!earlier) {
+          continue;
+        }
+        try {
+          const holdings = holdingsOf(earlier);
+          if (holdings.workspaces) {
+            found.push({
+              at: backup.at,
+              session: !!backup.session,
+              ...holdings,
+            });
+          }
+        } finally {
+          earlier.free();
+        }
+      }
+      return found;
+    });
+  }
+
+  /**
+   * The document the backup of `own` at `path` holds, or null when it does
+   * not read or open. The caller frees it.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {string} path The backup's absolute path.
+   * @param {object} options
+   * @param {string} options.workspace The tree's document name.
+   * @param {Uint8Array} options.keyBytes The 32-byte local key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @returns {Promise<SvalDocument|null>}
+   */
+  async #openBackup(own, path, options) {
+    let bytes;
+    try {
+      bytes = await IOUtils.read(path);
+    } catch {
+      return null;
+    }
+    return this.#openAs(own, bytes, options);
+  }
+
+  /**
+   * The document `bytes` hold when they open as `own`, or null. The caller
+   * frees it.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {Uint8Array} bytes
+   * @param {object} options
+   * @param {string} options.workspace The tree's document name.
+   * @param {Uint8Array} options.keyBytes The 32-byte local key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @returns {SvalDocument|null}
+   */
+  #openAs(own, bytes, { workspace, keyBytes, deviceId }) {
+    const earlier = new SvalDocument();
+    try {
+      const outcome = earlier.sync(
+        keyBytes,
+        deviceId,
+        workspace,
+        [own.relative],
+        [bytes],
+        own.now
+      );
+      try {
+        const report = JSON.parse(outcome.reportJson);
+        if (!report.refusedWrite && report.merged > 0) {
+          return earlier;
+        }
+      } finally {
+        outcome.free();
+      }
+    } catch {
+      // Falls through: the backup does not open.
+    }
+    earlier.free();
+    return null;
+  }
+
+  /**
+   * Puts the tree back as the backup taken at `at` holds it
+   * (`SvalDocument.revertTo`), in the document this worker holds. The next
+   * pass saves it and publishes it.
+   *
+   * The own file as it stands is backed up first, so restoring that backup
+   * undoes this. An own file that does not open, with no second copy that
+   * does, is renamed with `.damaged-<now>` appended, and its second copy
+   * goes: the next pass writes both from the restored document.
+   *
+   * @param {object} options
+   * @param {string} options.root The profile.
+   * @param {string} options.workspace The tree's document name.
+   * @param {Uint8Array} options.keyBytes The 32-byte local key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {number} options.now Milliseconds since the epoch.
+   * @param {number} options.at The backup's time, as `backups` gives it.
+   */
+  async restoreBackup(options) {
+    return this.#enqueue(async () => {
+      const own = this.#ownFile(options);
+      const chosen = (await this.#pruneBackups(own, options.at)).find(
+        backup => backup.at === options.at
+      );
+      const earlier =
+        chosen && (await this.#openBackup(own, chosen.path, options));
+      if (!earlier || !holdingsOf(earlier).workspaces) {
+        earlier?.free();
+        throw new SvalError("sval: the backup does not open", {
+          reason: "backup_unreadable",
+        });
+      }
+      try {
+        if (this.#opened.has(own.path)) {
+          // The restore is undone from this backup, so without it there
+          // is no restore.
+          await this.#backUpIfDue(own, options, {
+            always: true,
+            keep: options.at,
+            must: true,
+          });
+        } else if (await IOUtils.exists(own.path)) {
+          const bytes = await IOUtils.read(own.path);
+          if (!own.opens(bytes)) {
+            await IOUtils.move(own.path, `${own.path}${SET_ASIDE}${own.now}`, {
+              noOverwrite: true,
+            });
+            await removeSecondCopy(`${own.path}${SECOND_COPY}`);
+          }
+        }
+        this.#doc.revertTo(earlier, options.deviceId, options.now);
+      } catch (err) {
+        throw new SvalError(
+          `sval: could not restore the backup: ${describe(err)}`,
+          causeNamed(err)
+        );
+      } finally {
+        earlier.free();
+      }
+    });
+  }
+
+  /**
+   * Deletes every backup of the tree, and every damaged file set aside from
+   * its own file: each may hold what the user has since asked Sval to
+   * forget. The tree is then saved ({@link #saveAfterForgetting}).
+   *
+   * @param {object} options `{ root, workspace, keyBytes, deviceId, now }`,
+   *   as {@link #ownFile} takes them.
+   */
+  async removeBackups(options) {
+    return this.#enqueue(async () => {
+      const own = this.#ownFile(options);
+      for (const mark of [BACKUP, SESSION_BACKUP, SET_ASIDE]) {
+        for (const file of await backupsOf(own.path, mark)) {
+          await IOUtils.remove(file.path, { ignoreAbsent: true });
+        }
+      }
+      this.#backedUpAt.set(own.path, null);
+      await this.#saveAfterForgetting(own, options);
+    });
+  }
+
+  /**
+   * Deletes each backup of the tree that holds one of `urls`, as a tab's
+   * address or a page in its trail: the user deleted those pages from
+   * history. A backup that does not open goes too, since nothing says what
+   * it holds, and so does every damaged file set aside from the own file.
+   * The tree is then saved ({@link #saveAfterForgetting}).
+   *
+   * @param {object} options `{ root, workspace, keyBytes, deviceId, now }`,
+   *   as {@link #ownFile} takes them, and `urls`, the pages' addresses.
+   */
+  async removeBackupsNaming(options) {
+    return this.#enqueue(async () => {
+      const own = this.#ownFile(options);
+      for (const backup of await this.#pruneBackups(own)) {
+        const earlier = await this.#openBackup(own, backup.path, options);
+        let names = true;
+        if (earlier) {
+          try {
+            const held = stringsIn(JSON.parse(earlier.toJson()));
+            names = options.urls.some(url => held.has(pageOf(url)));
+          } finally {
+            earlier.free();
+          }
+        }
+        if (names) {
+          await IOUtils.remove(backup.path, { ignoreAbsent: true });
+          this.#backedUpAt.delete(own.path);
+        }
+      }
+      for (const aside of await backupsOf(own.path, SET_ASIDE)) {
+        await IOUtils.remove(aside.path, { ignoreAbsent: true });
+      }
+      await this.#saveAfterForgetting(own, options);
+    });
+  }
+
+  /**
+   * Saves the tree as this worker holds it, after backups were deleted for
+   * what they held. The own file on disk may hold the same, as a tab closed
+   * since its last save, and a file from before must not outlast the
+   * request: a crash would leave it for the next session to back up. The
+   * save takes no backup of the file it replaces. If it fails, the file
+   * stays marked ({@link #forgotten}) and the call rejects, so the request
+   * is not taken as met.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {object} options
+   * @param {string} options.root The profile.
+   * @param {string} options.workspace The tree's document name.
+   * @param {Uint8Array} options.keyBytes The 32-byte local key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {number} options.now Milliseconds since the epoch.
+   */
+  async #saveAfterForgetting(
+    own,
+    { root, workspace, keyBytes, deviceId, now }
+  ) {
+    this.#forgotten.add(own.path);
+    try {
+      await this.#syncOnce({
+        root,
+        workspace,
+        keyBytes,
+        deviceId,
+        now,
+        ownOnly: true,
+      });
+      this.#forgotten.delete(own.path);
+    } catch (err) {
+      throw new SvalError(
+        `sval: could not save after deleting the backups: ${describe(err)}`,
         causeNamed(err)
       );
     }

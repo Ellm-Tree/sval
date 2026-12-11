@@ -2936,6 +2936,156 @@ mod tests {
         );
     }
 
+    /// Restoring a backup: the tree goes back to an earlier state on the
+    /// device that asks, and every other device follows. A tab everyone had
+    /// deleted since comes back, and a tab made since goes.
+    #[test]
+    fn reverting_to_an_earlier_tree_reaches_every_device() {
+        let store = MemoryStore::new();
+        let key = crate::types::test_support::test_key();
+        let (dev_a, dev_b) = (DeviceId::new(), DeviceId::new());
+
+        let mut a = base_doc();
+        let kept = a.add_tab(
+            ws_of(&a),
+            "in the backup",
+            "https://kept.example",
+            Uuid::from_u128(31),
+            dev_a,
+            100,
+        );
+        sync(&store, &key, dev_a, "ws-1", &mut a, 110).unwrap();
+        let backup = a.clone();
+
+        let mut b = base_doc();
+        sync(&store, &key, dev_b, "ws-1", &mut b, 120).unwrap();
+        assert!(b.node(kept).is_some());
+
+        // B deletes the tab and makes another, and A follows both.
+        b.remove(kept);
+        let later = b.add_tab(
+            ws_of(&b),
+            "after the backup",
+            "https://later.example",
+            Uuid::from_u128(32),
+            dev_b,
+            200,
+        );
+        sync(&store, &key, dev_b, "ws-1", &mut b, 210).unwrap();
+        sync(&store, &key, dev_a, "ws-1", &mut a, 220).unwrap();
+        assert!(a.node(kept).is_none());
+        assert!(a.node(later).is_some());
+
+        a.revert_to(&backup, dev_a, 300);
+        assert!(a.node(kept).is_some(), "the backup's tab is back on A");
+        assert!(a.node(later).is_none(), "the later tab is gone from A");
+
+        // Reading B's file, which lacks the first and holds the second,
+        // changes neither.
+        sync(&store, &key, dev_a, "ws-1", &mut a, 310).unwrap();
+        assert!(a.node(kept).is_some(), "B's file took the tab away again");
+        assert!(
+            a.node(later).is_none(),
+            "B's file brought the later tab back"
+        );
+
+        sync(&store, &key, dev_b, "ws-1", &mut b, 320).unwrap();
+        assert!(b.node(kept).is_some(), "the backup's tab reaches B");
+        assert!(b.node(later).is_none(), "the later tab goes from B");
+
+        // And both stay that way.
+        sync(&store, &key, dev_a, "ws-1", &mut a, 330).unwrap();
+        sync(&store, &key, dev_b, "ws-1", &mut b, 340).unwrap();
+        assert_eq!(
+            a.shared_state_json().unwrap(),
+            b.shared_state_json().unwrap()
+        );
+        assert!(a.node(kept).is_some());
+        assert!(a.node(later).is_none());
+    }
+
+    /// A value changed after the backup goes back to the backup's, on every
+    /// device, whichever device changed it.
+    #[test]
+    fn reverting_wins_over_every_edit_made_since() {
+        let store = MemoryStore::new();
+        let key = crate::types::test_support::test_key();
+        let (dev_a, dev_b) = (DeviceId::new(), DeviceId::new());
+
+        let mut a = base_doc();
+        let tab = a.add_tab(
+            ws_of(&a),
+            "as backed up",
+            "https://t.example",
+            Uuid::from_u128(33),
+            dev_a,
+            100,
+        );
+        sync(&store, &key, dev_a, "ws-1", &mut a, 110).unwrap();
+        let backup = a.clone();
+
+        let mut b = base_doc();
+        sync(&store, &key, dev_b, "ws-1", &mut b, 120).unwrap();
+        b.set_content(
+            tab,
+            "renamed since",
+            Some("https://t.example".into()),
+            None,
+            None,
+            false,
+            dev_b,
+            200,
+        );
+        sync(&store, &key, dev_b, "ws-1", &mut b, 210).unwrap();
+        sync(&store, &key, dev_a, "ws-1", &mut a, 220).unwrap();
+        assert_eq!(a.node(tab).unwrap().content.name, "renamed since");
+
+        a.revert_to(&backup, dev_a, 300);
+        sync(&store, &key, dev_a, "ws-1", &mut a, 310).unwrap();
+        sync(&store, &key, dev_b, "ws-1", &mut b, 320).unwrap();
+        assert_eq!(a.node(tab).unwrap().content.name, "as backed up");
+        assert_eq!(b.node(tab).unwrap().content.name, "as backed up");
+    }
+
+    /// A copy that begins again, as after its own file would not open, takes
+    /// a backup the same way: an empty document reverted to it.
+    #[test]
+    fn a_copy_begun_again_reverts_to_a_backup() {
+        let store = MemoryStore::new();
+        let key = crate::types::test_support::test_key();
+        let dev = DeviceId::new();
+
+        let mut first = base_doc();
+        let tab = first.add_tab(
+            ws_of(&first),
+            "in the backup",
+            "https://kept.example",
+            Uuid::from_u128(34),
+            dev,
+            100,
+        );
+        let backup = first.clone();
+
+        let mut again = Document::new();
+        again.revert_to(&backup, dev, 300);
+        sync(&store, &key, dev, "ws-1", &mut again, 310).unwrap();
+        let node = again.node(tab).expect("the backup's tab");
+        assert_eq!(node.content.name, "in the backup");
+        assert_eq!(
+            (
+                node.content_at,
+                node.placement_at,
+                node.lifecycle_at,
+                node.appearance_at
+            ),
+            (300, 300, 300, 300)
+        );
+        assert_eq!(node.content_by, Some(dev));
+        assert_eq!(node.placement_by, Some(dev));
+        assert_eq!(node.lifecycle_by, Some(dev));
+        assert_eq!(node.appearance_by, Some(dev));
+    }
+
     /// A pass is stamped with the time it began, and the host may add a node
     /// during it, stamped later. The file the pass writes must still claim
     /// everything this device put in it, or that node reads as news to the

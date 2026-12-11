@@ -1015,6 +1015,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_restore.js"]
 
+["browser_sval_restore_backup.js"]
+
 ["browser_sval_row_activation.js"]
 
 ["browser_sval_row_menu_extension_items.js"]

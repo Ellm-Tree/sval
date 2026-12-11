@@ -82,14 +82,18 @@ export function openSvalDialogPage(win, url, args = {}) {
  *   shown when there is no field.
  * @param {Array<{id: string, label: string, checked?: boolean}>}
  *   [options.checkboxes] Checkboxes under the text, in order.
- * @param {{label: string, options: Array<{id: string, label: string}>,
- *   value: string}} [options.choices] One choice among a few, as radios
- *   under the text, named by `label`, with the option `value` chosen.
+ * @param {{label: string, options: Array<{id: string, label: string,
+ *   description?: string}>, value: string}} [options.choices] One choice
+ *   among a few, as radios under the text, named by `label`, with the option
+ *   `value` chosen. An option's `description` is a muted line under its
+ *   label.
  * @param {string} options.primary The primary button's label: a verb.
  * @param {string|null} [options.secondary] The cancelling button's label,
  *   or null for none.
  * @param {string} [options.extra] A third answer's label, set apart at the
  *   start of the row.
+ * @param {string} [options.alternative] The label of another thing to do in
+ *   place of the primary, next to it.
  * @param {(page: object) => void} [options.onOpen] Called once the dialog
  *   shows, with the page's handle: `update({ title, body, warning, state })`,
  *   `setButton(id, { label, disabled })`, `value()` for the field's untrimmed
@@ -102,7 +106,7 @@ export function openSvalDialogPage(win, url, args = {}) {
  *   choice?: string, checked?: {[id: string]: boolean}}>} `ok` for the
  *   primary button, with the field's untrimmed value when there is one and
  *   the chosen option's id when there are choices. `extra` for the third
- *   answer. Anything else, Escape included, and a window with no dialog
+ *   answer and `alternative` for that button. Anything else, Escape included, and a window with no dialog
  *   box, is `{ok: false}`. Every answer, Escape included, carries each
  *   checkbox's state by its id when there are any, because a "Don't ask
  *   again" holds whatever the answer.
@@ -125,6 +129,7 @@ export async function openSvalDialog(
     primary,
     secondary = "Cancel",
     extra,
+    alternative,
     onOpen,
     onButton,
   }
@@ -135,6 +140,9 @@ export async function openSvalDialog(
   }
   if (secondary !== null) {
     buttons.push({ id: "cancel", label: secondary });
+  }
+  if (alternative) {
+    buttons.push({ id: "alternative", label: alternative });
   }
   buttons.push({ id: "ok", label: primary, primary: true });
   const args = {
@@ -170,6 +178,8 @@ export async function openSvalDialog(
       };
     case "extra":
       return { ok: false, extra: true, ...checked };
+    case "alternative":
+      return { ok: false, alternative: true, ...checked };
     default:
       return { ok: false, ...checked };
   }
