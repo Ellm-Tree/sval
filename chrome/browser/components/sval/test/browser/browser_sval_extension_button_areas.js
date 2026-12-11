@@ -193,3 +193,30 @@ add_task(async function a_pinned_button_comes_back_as_the_window_widens() {
     "the extensions menu lists it once"
   );
 });
+
+add_task(async function an_old_layout_keeps_pinned_buttons_in_new_windows() {
+  // A saved layout may place Back in the navigation toolbar, and Sval's
+  // header holds it outside every toolbar.
+  const widgetId = await loadExtensionAskingFor("navbar", "old-layout");
+  const placements = CustomizableUI.getTestOnlyInternalProp("gPlacements").get(
+    CustomizableUI.AREA_NAVBAR
+  );
+  placements.splice(placements.indexOf(widgetId), 0, "back-button");
+  atTaskEnd(() => placements.splice(placements.indexOf("back-button"), 1));
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    10_000,
+    "the new window opening"
+  );
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(win), 10_000, "the new window closing")
+  );
+  await TestUtils.waitForCondition(
+    () => shownInHeader(win, widgetId),
+    "the pinned button showing in the new window"
+  );
+  Assert.ok(
+    inHeader(win, win.document.getElementById("back-button")),
+    "and Back where the header puts it"
+  );
+});

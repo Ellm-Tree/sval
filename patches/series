@@ -622,3 +622,4 @@ remove-unrecorded-metrics.delete
 native-messaging-missing-host.patch
 keyless-key-no-warning.patch
 worker-client-state-in-parent.patch
+widget-outside-toolbar.patch

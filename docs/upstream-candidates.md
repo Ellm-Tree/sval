@@ -36,6 +36,20 @@ Each entry gives:
   `key_separateTabSplitView`, `key_duplicateTab` and Sval's unassigned
   keys. `browser_sval_keyboard_shortcuts.js` fails without the patch.
 - **Upstream**: drop the warning, as the patch does.
+### A placed widget outside every toolbar stops a window's toolbar setup
+
+- **Patch**: `patches/widget-outside-toolbar.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `CustomizableUIInternal.findXULWidgetInWindow` walks up from
+  the node with a placed id until it meets a customization target or the
+  palette. A node outside both walks past the root to the document, where
+  `getCustomizationTarget` calls `hasAttribute` and throws. The throw ends
+  `buildArea`, so the new window gets none of that area's later widgets.
+- **Evidence**: every new window logged `aElement.hasAttribute is not a
+  function` from `handleNewBrowserWindow`, and a pinned extension button
+  placed after the stale id was missing from new windows.
+  `browser_sval_extension_button_areas.js` fails without the patch.
+- **Upstream**: stop the walk at the root element, as the patch does.
 
 ### A unit typed in the plural gets no conversion
 

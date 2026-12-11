@@ -1,0 +1,33 @@
+Sval: Skip a placed widget that sits outside every toolbar
+
+findXULWidgetInWindow walks up from a node with the placed id until it
+finds a customization target or the palette. A node outside both walks
+past the root to the document, and getCustomizationTarget calls
+hasAttribute on it and throws. The throw ends buildArea for the area, so
+the window gets none of the area's later widgets, pinned extension
+buttons among them. A profile Sval saved before its own header replaced
+the navigation toolbar places the header's buttons there. The walk stops
+at the root, and such an id is skipped as an unknown widget.
+
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index 3028636770..a87732f5b1 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -2241,7 +2241,7 @@ var CustomizableUIInternal = {
+     if (node) {
+       let parent = node.parentNode;
+       while (
+-        parent &&
++        aWindow.Element.isInstance(parent) &&
+         !(
+           this.getCustomizationTarget(parent) ||
+           parent == aWindow.gNavToolbox.palette
+@@ -2250,7 +2250,7 @@ var CustomizableUIInternal = {
+         parent = parent.parentNode;
+       }
+ 
+-      if (parent) {
++      if (aWindow.Element.isInstance(parent)) {
+         let nodeInArea =
+           node.parentNode.localName == "toolbarpaletteitem"
+             ? node.parentNode
