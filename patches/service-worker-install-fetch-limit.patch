@@ -1,0 +1,370 @@
+Sval: an installing service worker fetches 3 at a time, for up to 5 minutes
+
+A service worker's install event that caches thousands of files starts
+every fetch at once. They fill the HTTP/2 connection, and the page's own
+loads queue behind them, so a site such as economia.gov.br takes minutes to
+show. FetchChild keeps an installing worker to
+dom.serviceWorkers.installingFetchLimit fetches in flight, 3 as Chrome's
+kInstallingServiceWorkerOutstandingThrottledLimit, and queues the rest on
+the worker's thread.
+
+At 3 at a time such a worker needs longer than the 60 seconds an event gets
+(idle_timeout plus idle_extended_timeout). Chrome gives every event 5
+minutes (ServiceWorkerVersion::kRequestTimeout) whether or not the site is
+open. An install event here gets up to 5 minutes only while a window or
+frame shows a document of the worker's storage principal:
+TerminateWorkerCallback looks again after each grace period while the
+install runs, so a worker whose site was closed stops within one grace
+period. Every other event keeps the 60 seconds, which keeps a site from
+running in the background long after it was closed.
+
+The fetch limit is a port of Mozilla's work in progress on Bug 1531511
+(D349363), and the longer install follows Bug 2086212's plan to grant it
+only while a window of the site is open.
+
+diff --git a/dom/fetch/FetchChild.cpp b/dom/fetch/FetchChild.cpp
+index 25afa5e92d..e32dce46ed 100644
+--- a/dom/fetch/FetchChild.cpp
++++ b/dom/fetch/FetchChild.cpp
+@@ -12,6 +12,8 @@
+ #include "Response.h"
+ #include "mozilla/ConsoleReportCollector.h"
+ #include "mozilla/SchedulerGroup.h"
++#include "mozilla/StaticPrefs_dom.h"
++#include "mozilla/ThreadLocal.h"
+ #include "mozilla/dom/PerformanceStorage.h"
+ #include "mozilla/dom/PerformanceTiming.h"
+ #include "mozilla/dom/Promise.h"
+@@ -32,10 +34,89 @@
+ 
+ namespace mozilla::dom {
+ 
++namespace {
++
++// Sval: a worker thread runs one worker at a time, so this per-thread state
++// is the installing service worker's own.
++struct InstallingFetchThrottle {
++  uint32_t mInFlight = 0;
++  nsTArray<RefPtr<FetchChild>> mPending;
++};
++
++MOZ_THREAD_LOCAL(InstallingFetchThrottle*) sInstallingFetchThrottle;
++
++InstallingFetchThrottle* GetInstallingFetchThrottle() {
++  static const bool sInitialized = sInstallingFetchThrottle.init();
++  MOZ_RELEASE_ASSERT(sInitialized);
++  if (!sInstallingFetchThrottle.get()) {
++    sInstallingFetchThrottle.set(new InstallingFetchThrottle());
++  }
++  return sInstallingFetchThrottle.get();
++}
++
++}  // namespace
++
+ NS_IMPL_ISUPPORTS0(FetchChild)
+ 
++bool FetchChild::IsThrottledInstallingFetch() const {
++  if (!mWorkerRef || mIsShutdown ||
++      !StaticPrefs::dom_serviceWorkers_installingFetchLimit()) {
++    return false;
++  }
++  WorkerPrivate* worker = mWorkerRef->Private();
++  if (!worker->IsServiceWorker()) {
++    return false;
++  }
++  ServiceWorkerState state = worker->GetServiceWorkerDescriptor().State();
++  return state == ServiceWorkerState::Parsed ||
++         state == ServiceWorkerState::Installing;
++}
++
++// static
++void FetchChild::DispatchQueuedInstallingFetches() {
++  InstallingFetchThrottle* throttle = GetInstallingFetchThrottle();
++  const uint32_t limit = StaticPrefs::dom_serviceWorkers_installingFetchLimit();
++  while (!throttle->mPending.IsEmpty()) {
++    RefPtr<FetchChild> next = throttle->mPending[0];
++    const bool throttled = next->IsThrottledInstallingFetch();
++    if (throttled && throttle->mInFlight >= limit) {
++      return;
++    }
++    throttle->mPending.RemoveElementAt(0);
++    if (next->mIsShutdown || next->mDeferredFetchOpArgs.isNothing()) {
++      continue;
++    }
++    if (throttled) {
++      throttle->mInFlight++;
++      next->mHoldsInstallingFetchSlot = true;
++    }
++    FetchOpArgs args = next->mDeferredFetchOpArgs.extract();
++    (void)next->SendFetchOp(args);
++  }
++}
++
++void FetchChild::ReleaseInstallingFetchSlot() {
++  if (mDeferredFetchOpArgs.isNothing() && !mHoldsInstallingFetchSlot) {
++    return;
++  }
++  RefPtr<FetchChild> kungFuDeathGrip = this;
++  InstallingFetchThrottle* throttle = GetInstallingFetchThrottle();
++  if (mDeferredFetchOpArgs.isSome()) {
++    mDeferredFetchOpArgs.reset();
++    throttle->mPending.RemoveElement(this);
++  }
++  if (!mHoldsInstallingFetchSlot) {
++    return;
++  }
++  mHoldsInstallingFetchSlot = false;
++  MOZ_ASSERT(throttle->mInFlight);
++  throttle->mInFlight--;
++  DispatchQueuedInstallingFetches();
++}
++
+ mozilla::ipc::IPCResult FetchChild::Recv__delete__(const nsresult&& aResult) {
+   FETCH_LOG(("FetchChild::Recv__delete__ [%p]", this));
++  ReleaseInstallingFetchSlot();
+   if (mIsShutdown) {
+     return IPC_OK();
+   }
+@@ -125,6 +206,7 @@ mozilla::ipc::IPCResult FetchChild::RecvOnResponseAvailableInternal(
+ 
+ mozilla::ipc::IPCResult FetchChild::RecvOnResponseEnd(ResponseEndArgs&& aArgs) {
+   FETCH_LOG(("FetchChild::RecvOnResponseEnd [%p]", this));
++  ReleaseInstallingFetchSlot();
+   if (mIsShutdown) {
+     return IPC_OK();
+   }
+@@ -441,6 +523,17 @@ void FetchChild::RunAbortAlgorithm() {
+   if (mIsShutdown) {
+     return;
+   }
++  if (mDeferredFetchOpArgs.isSome()) {
++    // Sval: the parent never saw this fetch, so it can't settle the promise.
++    ReleaseInstallingFetchSlot();
++    Unfollow();
++    if (mFetchObserver) {
++      mFetchObserver->SetState(FetchState::Errored);
++    }
++    if (mPromise) {
++      mPromise->MaybeReject(NS_ERROR_DOM_ABORT_ERR);
++    }
++  }
+   if (mWorkerRef || mIsKeepAliveRequest) {
+     (void)SendAbortFetchOp(true);
+   }
+@@ -462,6 +555,18 @@ void FetchChild::DoFetchOp(const FetchOpArgs& aArgs) {
+     }
+     Follow(mSignalImpl);
+   }
++  if (IsThrottledInstallingFetch()) {
++    InstallingFetchThrottle* throttle = GetInstallingFetchThrottle();
++    if (throttle->mInFlight >=
++            StaticPrefs::dom_serviceWorkers_installingFetchLimit() ||
++        !throttle->mPending.IsEmpty()) {
++      mDeferredFetchOpArgs.emplace(aArgs);
++      throttle->mPending.AppendElement(this);
++      return;
++    }
++    throttle->mInFlight++;
++    mHoldsInstallingFetchSlot = true;
++  }
+   (void)SendFetchOp(aArgs);
+ }
+ 
+@@ -475,6 +580,7 @@ void FetchChild::Shutdown() {
+     return;
+   }
+   mIsShutdown.Flip();
++  ReleaseInstallingFetchSlot();
+ 
+   // If mWorkerRef is nullptr here, that means Recv__delete__() must be called
+   if (!mWorkerRef) {
+@@ -492,6 +598,7 @@ void FetchChild::Shutdown() {
+ 
+ void FetchChild::ActorDestroy(ActorDestroyReason aReason) {
+   FETCH_LOG(("FetchChild::ActorDestroy [%p]", this));
++  ReleaseInstallingFetchSlot();
+   // for keepalive request decrement the pending keepalive count
+   if (mIsKeepAliveRequest) {
+     // For workers we do not have limit per load group rather we have limit
+diff --git a/dom/fetch/FetchChild.h b/dom/fetch/FetchChild.h
+index 6cefd70999..327839117e 100644
+--- a/dom/fetch/FetchChild.h
++++ b/dom/fetch/FetchChild.h
+@@ -81,6 +81,16 @@ class FetchChild final : public PFetchChild, public AbortFollower {
+   void Shutdown();
+   void ActorDestroy(ActorDestroyReason aReason) override;
+ 
++  // Sval: an installing service worker keeps at most
++  // dom.serviceWorkers.installingFetchLimit fetches in flight; the rest wait
++  // in a per-thread queue with their FetchOpArgs.
++  bool IsThrottledInstallingFetch() const;
++  void ReleaseInstallingFetchSlot();
++  static void DispatchQueuedInstallingFetches();
++
++  Maybe<FetchOpArgs> mDeferredFetchOpArgs;
++  bool mHoldsInstallingFetchSlot{false};
++
+   RefPtr<ThreadSafeWorkerRef> mWorkerRef;
+   bool mIsKeepAliveRequest{false};
+   uint64_t mKeepaliveRequestSize{0};
+diff --git a/dom/serviceworkers/ServiceWorkerPrivate.cpp b/dom/serviceworkers/ServiceWorkerPrivate.cpp
+index f7268fd8a0..899dfca2a0 100644
+--- a/dom/serviceworkers/ServiceWorkerPrivate.cpp
++++ b/dom/serviceworkers/ServiceWorkerPrivate.cpp
+@@ -5,6 +5,7 @@
+ #include "ServiceWorkerPrivate.h"
+ #include "xpcpublic.h"
+ 
++#include <algorithm>
+ #include <utility>
+ 
+ #include "MainThreadUtils.h"
+@@ -28,6 +29,9 @@
+ #include "mozilla/StaticPrefs_dom.h"
+ #include "mozilla/StaticPrefs_privacy.h"
+ #include "mozilla/StoragePrincipalHelper.h"
++#include "mozilla/dom/BrowsingContextGroup.h"
++#include "mozilla/dom/CanonicalBrowsingContext.h"
++#include "mozilla/dom/WindowGlobalParent.h"
+ #include "mozilla/dom/Client.h"
+ #include "mozilla/dom/ClientIPCTypes.h"
+ #include "mozilla/dom/ClientManager.h"
+@@ -967,16 +971,28 @@ nsresult ServiceWorkerPrivate::SendLifeCycleEvent(
+   AssertIsOnMainThread();
+   MOZ_ASSERT(aCallback);
+ 
++  // Sval: an install event may keep its worker alive for Chrome's
++  // kRequestTimeout of 5 minutes while a window of its origin is open, so a
++  // worker that caches many files, a few at a time
++  // (dom.serviceWorkers.installingFetchLimit), finishes installing. With no
++  // window open it gets the idle and grace timeouts every event gets.
++  if (aEventType.EqualsLiteral("install")) {
++    mInstallDeadline = TimeStamp::Now() + TimeDuration::FromSeconds(300);
++  }
++
++  RefPtr<ServiceWorkerPrivate> self = this;
+   return ExecServiceWorkerOp(
+       ServiceWorkerLifeCycleEventOpArgs(nsString(aEventType)),
+       aLifetimeExtension,
+-      [callback = aCallback](ServiceWorkerOpResult&& aResult) {
++      [self, callback = aCallback](ServiceWorkerOpResult&& aResult) {
+         MOZ_ASSERT(aResult.type() == ServiceWorkerOpResult::Tnsresult);
+ 
++        self->mInstallDeadline = TimeStamp();
+         callback->SetResult(NS_SUCCEEDED(aResult.get_nsresult()));
+         callback->Run();
+       },
+-      [callback = aCallback] {
++      [self, callback = aCallback] {
++        self->mInstallDeadline = TimeStamp();
+         callback->SetResult(false);
+         callback->Run();
+       });
+@@ -1640,6 +1656,24 @@ void ServiceWorkerPrivate::TerminateWorkerCallback(nsITimer* aTimer) {
+ 
+   MOZ_ASSERT(aTimer == this->mIdleWorkerTimer, "Invalid timer!");
+ 
++  TimeStamp now = TimeStamp::Now();
++  TimeDuration grace = TimeDuration::FromMilliseconds(
++      Preferences::GetInt("dom.serviceWorkers.idle_extended_timeout"));
++  // Sval: a grace period of zero asks for the worker to end at once, and
++  // would look again without a pause until the deadline.
++  if (grace > TimeDuration() && !mInstallDeadline.IsNull() &&
++      now < mInstallDeadline && HasWindowOfOrigin()) {
++    // Sval: look again after another grace period, or at the deadline, so
++    // closing the origin's last window ends the extension within one.
++    TimeDuration wait = std::min(grace, mInstallDeadline - now);
++    nsCOMPtr<nsITimerCallback> cb = new ServiceWorkerPrivateTimerCallback(
++        this, &ServiceWorkerPrivate::TerminateWorkerCallback);
++    DebugOnly<nsresult> rv = mIdleWorkerTimer->InitHighResolutionWithCallback(
++        cb, wait, nsITimer::TYPE_ONE_SHOT);
++    MOZ_ASSERT(NS_SUCCEEDED(rv));
++    return;
++  }
++
+   // mInfo must be non-null at this point because NoteDeadServiceWorkerInfo
+   // which zeroes it calls TerminateWorker which cancels our timer which will
+   // ensure we don't get invoked even if the nsTimerEvent is in the event queue.
+@@ -1652,6 +1686,35 @@ void ServiceWorkerPrivate::TerminateWorkerCallback(nsITimer* aTimer) {
+   TerminateWorker();
+ }
+ 
++bool ServiceWorkerPrivate::HasWindowOfOrigin() const {
++  MOZ_ASSERT(NS_IsMainThread());
++  if (!mInfo) {
++    return false;
++  }
++  nsIPrincipal* principal = mInfo->Principal();
++  AutoTArray<RefPtr<BrowsingContextGroup>, 32> groups;
++  BrowsingContextGroup::GetAllGroups(groups);
++  for (auto& group : groups) {
++    for (auto& toplevel : group->Toplevels()) {
++      bool found = false;
++      toplevel->PreOrderWalk([&](BrowsingContext* aContext) {
++        WindowGlobalParent* window =
++            aContext->Canonical()->GetCurrentWindowGlobal();
++        if (window && window->DocumentStoragePrincipal() &&
++            window->DocumentStoragePrincipal()->Equals(principal)) {
++          found = true;
++          return BrowsingContext::WalkFlag::Stop;
++        }
++        return BrowsingContext::WalkFlag::Next;
++      });
++      if (found) {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ void ServiceWorkerPrivate::RenewKeepAliveToken(
+     const ServiceWorkerLifetimeExtension& aLifetimeExtension) {
+   // We should have an active worker if we're renewing the keep alive token.
+diff --git a/dom/serviceworkers/ServiceWorkerPrivate.h b/dom/serviceworkers/ServiceWorkerPrivate.h
+index c96e1bfaf4..54e07270c0 100644
+--- a/dom/serviceworkers/ServiceWorkerPrivate.h
++++ b/dom/serviceworkers/ServiceWorkerPrivate.h
+@@ -199,6 +199,10 @@ class ServiceWorkerPrivate final : public RemoteWorkerObserver {
+ 
+   void TerminateWorkerCallback(nsITimer* aTimer);
+ 
++  // Sval: whether a window or frame shows a document of this worker's
++  // storage principal.
++  bool HasWindowOfOrigin() const;
++
+   void RenewKeepAliveToken(
+       const ServiceWorkerLifetimeExtension& aLifetimeExtension);
+ 
+@@ -419,6 +423,10 @@ class ServiceWorkerPrivate final : public RemoteWorkerObserver {
+   // first expires.
+   TimeStamp mIdleDeadline;
+ 
++  // Sval: while an install event runs, the time its worker may last until,
++  // as long as a window of its origin is open. Null otherwise.
++  TimeStamp mInstallDeadline;
++
+   // We keep a token for |dom.serviceWorkers.idle_timeout| seconds to give the
+   // worker a grace period after each event.
+   RefPtr<KeepAliveToken> mIdleKeepAliveToken;
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 02de767c9e..9d001257ec 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -5029,6 +5029,16 @@
+   value: true
+   mirror: always
+ 
++# Sval: the most fetches a service worker that hasn't finished installing
++# keeps in flight, 0 for no limit. Chrome's
++# kInstallingServiceWorkerOutstandingThrottledLimit is the same 3. Without
++# it, a worker that caches thousands of files at install fills the HTTP/2
++# connection, and the page's own loads wait behind them.
++- name: dom.serviceWorkers.installingFetchLimit
++  type: RelaxedAtomicUint32
++  value: 3
++  mirror: always
++
+ # Mitigates ServiceWorker navigation faults by bypassing the ServiceWorker on
+ # navigation faults.  This is more extensive than just resetting interception
+ # because we also mark the page as uncontrolled so that subresources will not

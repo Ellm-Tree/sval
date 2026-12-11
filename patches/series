@@ -622,6 +622,7 @@ remove-data-collection-strings.patch
 remove-stub-installer-art.patch
 remove-unrecorded-metrics.patch
 remove-unrecorded-metrics.delete
+service-worker-install-fetch-limit.patch
 native-messaging-missing-host.patch
 keyless-key-no-warning.patch
 worker-client-state-in-parent.patch

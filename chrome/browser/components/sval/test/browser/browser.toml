@@ -137,6 +137,10 @@ support-files = [
   "sval_site_styles.html",
   "sval_site_styles_helpers.js",
   "sval_switcher_helpers.js",
+  "sval_sw_install_cache_sw.js",
+  "sval_sw_install_long_sw.js",
+  "sval_sw_install_page.html",
+  "sval_sw_install_slow.sjs",
   "sval_take_control_helpers.js",
   "sval_user_agent.sjs",
   "sval_worker_import_page.html",
@@ -1158,6 +1162,12 @@ run-if = ["os == 'mac'"]
 ["browser_sval_status_panel.js"]
 
 ["browser_sval_surrogate_pair_keys.js"]
+
+["browser_sval_sw_install_fetch_limit.js"]
+
+["browser_sval_sw_install_page_loads.js"]
+
+["browser_sval_sw_install_while_open.js"]
 
 ["browser_sval_switch.js"]
 

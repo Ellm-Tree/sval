@@ -2592,6 +2592,29 @@ Each entry gives:
   the thread's ordered PBackground channel, so that needs them taken ahead
   of earlier messages, and this patch answers for the worker from the
   parent instead.
+### An installing service worker's fetches crowd out the page
+
+- **Patch**: `patches/service-worker-install-fetch-limit.patch`
+- **Mozilla bug**: Bug 1531511, with Andrew Creskey's work-in-progress
+  D349363, and its site report Bug 1921737 (economia.gov.br). The longer
+  install follows Bug 2086212, assigned.
+- **Defect**: an installing service worker starts every fetch its install
+  makes at once. One that caches thousands of files fills the HTTP/2
+  connection, and the page's own loads wait behind them. Chrome keeps an
+  installing worker to 3 fetches in flight. At 3, a long precache list
+  needs longer than the 60 seconds an event gets.
+- **Evidence**: on a build without the patch,
+  `browser_sval_sw_install_fetch_limit.js` sees 6 fetches in flight at
+  once, the server's connection limit,
+  `browser_sval_sw_install_page_loads.js` sees the page's own load wait
+  behind the install's held files, and
+  `browser_sval_sw_install_while_open.js` sees the install killed before 65
+  seconds with its site's tab open.
+- **Upstream**: the fetch limit is D349363 ported to ESR 153. The install
+  grant is Sval's own reading of Bug 2086212's plan: up to 5 minutes, only
+  while a window or frame shows the worker's storage principal, checked
+  after each grace period. Mozilla's plan keeps a keep-alive per window
+  global instead, which a contribution would follow.
 
 ## Backports carried until the pin reaches them
 
