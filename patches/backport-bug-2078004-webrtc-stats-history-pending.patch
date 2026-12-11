@@ -1,0 +1,94 @@
+Sval: WebRTC stats history waits for each process's previous reply
+
+Backport of Mozilla's Bug 2078004 (mozilla-central 1bc3ef9fb160, Firefox
+159), fitted to ESR 153's stats copy. ESR 153 does not carry it, and
+Mozilla left it out of the ESR line.
+While a call runs, the parent asks every process for WebRTC stats history on
+a timer. When a process answered slower than the timer, requests and their
+pending promises piled up in the parent and slowed its main thread. A
+process gets a new request only once its previous reply is handled.
+
+diff --git a/dom/media/webrtc/jsapi/WebrtcGlobalInformation.cpp b/dom/media/webrtc/jsapi/WebrtcGlobalInformation.cpp
+index d984a72da4..f633f3de02 100644
+--- a/dom/media/webrtc/jsapi/WebrtcGlobalInformation.cpp
++++ b/dom/media/webrtc/jsapi/WebrtcGlobalInformation.cpp
+@@ -267,23 +267,42 @@ void WebrtcGlobalInformation::GatherHistory() {
+ 
+   MOZ_ASSERT(XRE_IsParentProcess());
+   using StatsPromise = PWebrtcGlobalParent::GetStatsPromise;
+-  auto resolveThenAppendStatsHistory = [](RefPtr<StatsPromise>&& promise) {
+-    auto AppendStatsHistory = [](StatsPromise::ResolveOrRejectValue&& result) {
+-      if (result.IsReject()) {
+-        return;
+-      }
+-      for (const auto& report : result.ResolveValue()) {
+-        WebrtcGlobalStatsHistory::Record(
+-            MakeUnique<RTCStatsReportInternal>(report));
+-      }
+-    };
+-    promise->Then(GetMainThreadSerialEventTarget(), __func__,
+-                  std::move(AppendStatsHistory));
++  auto appendStatsHistory = [](StatsPromise::ResolveOrRejectValue&& aResult) {
++    if (aResult.IsReject()) {
++      return;
++    }
++    for (const auto& report : aResult.ResolveValue()) {
++      WebrtcGlobalStatsHistory::Record(
++          MakeUnique<RTCStatsReportInternal>(report));
++    }
+   };
++  // Each process gets a new request only once the reply to its previous one
++  // has been handled, so a process that does not reply only loses its own
++  // history.
+   for (const auto& cp : WebrtcContentParents::GetAll()) {
+-    resolveThenAppendStatsHistory(cp->SendGetStats(emptyFilter));
++    if (cp->mHistoryRequestPending) {
++      continue;
++    }
++    cp->mHistoryRequestPending = true;
++    cp->SendGetStats(emptyFilter)
++        ->Then(GetMainThreadSerialEventTarget(), __func__,
++               [cp, appendStatsHistory](
++                   StatsPromise::ResolveOrRejectValue&& aResult) {
++                 cp->mHistoryRequestPending = false;
++                 appendStatsHistory(std::move(aResult));
++               });
++  }
++  static bool sHistoryRequestPending = false;
++  if (!sHistoryRequestPending) {
++    sHistoryRequestPending = true;
++    GetStatsPromiseForThisProcess(emptyFilter)
++        ->Then(
++            GetMainThreadSerialEventTarget(), __func__,
++            [appendStatsHistory](StatsPromise::ResolveOrRejectValue&& aResult) {
++              sHistoryRequestPending = false;
++              appendStatsHistory(std::move(aResult));
++            });
+   }
+-  resolveThenAppendStatsHistory(GetStatsPromiseForThisProcess(emptyFilter));
+ }
+ 
+ void WebrtcGlobalInformation::GetAllStats(
+@@ -696,7 +715,8 @@ mozilla::ipc::IPCResult WebrtcGlobalParent::RecvPeerConnectionFinalStats(
+   return IPC_OK();
+ }
+ 
+-MOZ_IMPLICIT WebrtcGlobalParent::WebrtcGlobalParent() : mShutdown(false) {
++MOZ_IMPLICIT WebrtcGlobalParent::WebrtcGlobalParent()
++    : mShutdown(false), mHistoryRequestPending(false) {
+   MOZ_COUNT_CTOR(WebrtcGlobalParent);
+ }
+ 
+diff --git a/dom/media/webrtc/jsapi/WebrtcGlobalParent.h b/dom/media/webrtc/jsapi/WebrtcGlobalParent.h
+index 03daf2c115..8491b9aebf 100644
+--- a/dom/media/webrtc/jsapi/WebrtcGlobalParent.h
++++ b/dom/media/webrtc/jsapi/WebrtcGlobalParent.h
+@@ -18,6 +18,8 @@ class WebrtcGlobalParent : public PWebrtcGlobalParent {
+   friend class WebrtcContentParents;
+ 
+   bool mShutdown;
++  // Whether a stats history request to this process awaits its reply.
++  bool mHistoryRequestPending;
+   nsTHashSet<nsString> mPcids;
+ 
+   MOZ_IMPLICIT WebrtcGlobalParent();

@@ -1,0 +1,114 @@
+Sval: content processes drop console events of a destroyed window
+
+Backport of Mozilla's Bug 2085911 (mozilla-central 1e310260624, Firefox
+161), fitted to ESR 153's process check. ESR 153 does not carry it, and
+Mozilla left it out of the ESR line.
+ConsoleAPIStorage cached an event that arrived after its inner window was
+destroyed when it ran in a content process, relying on nuking to cut the
+window's references. Nuking cuts only the wrappers that exist when it
+runs, so a late event's arguments kept the whole window alive until the
+process exited. Content processes check WindowGlobalChild as the parent
+checks WindowGlobalParent.
+
+diff --git a/dom/console/ConsoleAPIStorage.sys.mjs b/dom/console/ConsoleAPIStorage.sys.mjs
+index 64e530a03f..bfef8d8d83 100644
+--- a/dom/console/ConsoleAPIStorage.sys.mjs
++++ b/dom/console/ConsoleAPIStorage.sys.mjs
+@@ -12,19 +12,18 @@ var _consoleStorage = new Map();
+  * @param string aId
+  *        The inner window ID to check.
+  * @returns boolean
+- *          true if aId identifies a destroyed inner window. Always returns
+- *          false in content processes.
++ *          true if aId identifies a destroyed inner window.
+  */
+ function _isDestroyedInnerWindow(aId) {
+-  // Content processes rely on Nuking to sever references to destroyed-window
+-  // globals, so this check is only meaningful in the parent process.
+-  if (Services.appinfo.processType !== Services.appinfo.PROCESS_TYPE_DEFAULT) {
++  // Inner window IDs are positive; "" (a chrome call without a stack frame)
++  // would otherwise read as 0.
++  let innerId = Number(aId);
++  if (!Number.isInteger(innerId) || innerId <= 0) {
+     return false;
+   }
+-  let innerId = Number(aId);
+-  return (
+-    Number.isInteger(innerId) && !WindowGlobalParent.getByInnerWindowId(innerId)
+-  );
++  return Services.appinfo.processType === Services.appinfo.PROCESS_TYPE_DEFAULT
++    ? !WindowGlobalParent.getByInnerWindowId(innerId)
++    : !WindowGlobalChild.getByInnerWindowId(innerId);
+ }
+ 
+ // NOTE: these listeners used to just be added as observers and notified via
+diff --git a/dom/console/tests/browser.toml b/dom/console/tests/browser.toml
+index fd0c0c11e0..14abfa3b09 100644
+--- a/dom/console/tests/browser.toml
++++ b/dom/console/tests/browser.toml
+@@ -3,6 +3,7 @@
+ ["browser_console_storage_window_leak.js"]
+ support-files = [
+   "ConsoleStorageLeakHelper.sys.mjs",
++  "file_empty.html",
+ ]
+ 
+ ["browser_console_to_mozlog.js"]
+diff --git a/dom/console/tests/browser_console_storage_window_leak.js b/dom/console/tests/browser_console_storage_window_leak.js
+index 2a8eadba45..9a9b25a0f6 100644
+--- a/dom/console/tests/browser_console_storage_window_leak.js
++++ b/dom/console/tests/browser_console_storage_window_leak.js
+@@ -110,6 +110,53 @@ add_task(async function test_late_event_for_destroyed_window() {
+   );
+ });
+ 
++// The same as test_late_event_for_destroyed_window, in a content process.
++add_task(async function test_late_event_for_destroyed_window_in_content() {
++  await BrowserTestUtils.withNewTab(
++    "https://example.com/browser/dom/console/tests/file_empty.html",
++    async browser => {
++      let counts = await SpecialPowers.spawn(browser, [], async () => {
++        let storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(
++          Ci.nsIConsoleAPIStorage
++        );
++        let iframe = content.document.createElement("iframe");
++        content.document.body.appendChild(iframe);
++        let id = String(iframe.contentWindow.windowGlobalChild.innerWindowId);
++        let recordEvent = text =>
++          storage.recordEvent(id, {
++            level: "warn",
++            arguments: [text],
++            timeStamp: Date.now(),
++            wrappedJSObject: null,
++          });
++
++        recordEvent("early event");
++        let early = storage.getEvents(id).length;
++
++        let destroyed = new Promise(resolve => {
++          let observer = subject => {
++            if (subject.QueryInterface(Ci.nsISupportsPRUint64).data == id) {
++              Services.obs.removeObserver(observer, "inner-window-destroyed");
++              resolve();
++            }
++          };
++          Services.obs.addObserver(observer, "inner-window-destroyed");
++        });
++        iframe.remove();
++        await destroyed;
++        let cleared = storage.getEvents(id).length;
++
++        recordEvent("late event");
++        let late = storage.getEvents(id).length;
++        return { early, cleared, late };
++      });
++      is(counts.early, 1, "Event recorded while window is alive is cached");
++      is(counts.cleared, 0, "Cached events cleared on window destruction");
++      is(counts.late, 0, "Late event for destroyed window was not cached");
++    }
++  );
++});
++
+ // When a system module logs an error created inside a Sandbox whose
+ // prototype is a window, the message should still be keyed by that
+ // window's ID.

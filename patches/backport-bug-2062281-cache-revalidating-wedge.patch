@@ -1,0 +1,240 @@
+Sval: a cache entry stuck revalidating recovers for the next load
+
+Backport of Mozilla's Bug 2062281 (mozilla-central 034b14931fca, Firefox
+158), unchanged but for context. ESR 153 does not carry it.
+When the request that put a cache entry into REVALIDATING was cancelled
+without settling it, the entry stayed there, and every later load of the
+same URL waited out network.cache.entry_wait_timeout_ms before going to the
+network. An entry stuck longer than that timeout returns to READY the next
+time a callback runs, so later loads are served at once.
+
+diff --git a/netwerk/cache2/CacheEntry.cpp b/netwerk/cache2/CacheEntry.cpp
+index 8c477be772..d29eab59b5 100644
+--- a/netwerk/cache2/CacheEntry.cpp
++++ b/netwerk/cache2/CacheEntry.cpp
+@@ -709,11 +709,31 @@ bool CacheEntry::InvokeCallbacks(bool aReadOnly) MOZ_REQUIRES(mLock) {
+     }
+     if (!mIsDoomed && (mState == WRITING || (!mCallbacks[i].mReadAlways &&
+                                              mState == REVALIDATING))) {
+-      if (!mBypassWriterLock) {
++      uint32_t timeout = StaticPrefs::network_cache_entry_wait_timeout_ms();
++      TimeDuration elapsed = mRevalidatingSince.IsNull()
++                                 ? TimeDuration()
++                                 : TimeStamp::NowLoRes() - mRevalidatingSince;
++      if (mState == REVALIDATING && timeout && !mRevalidatingSince.IsNull() &&
++          elapsed >= TimeDuration::FromMilliseconds(timeout)) {
++        // The revalidating writer has been gone long enough that it is never
++        // coming back to call OnHandleClosed/SetValid (e.g. it was cancelled
++        // or crashed without releasing its handle). Self-heal so callbacks
++        // queued behind it (and future ones) don't each have to wait out
++        // their own backstop timer to notice the same thing.
++        LOG(
++            ("  revalidation wedged for %.0fms (timeout %ums), reverting to "
++             "state READY",
++             elapsed.ToMilliseconds(), timeout));
++        mState = READY;
++        mRevalidatingSince = TimeStamp();
++      } else if (!mBypassWriterLock) {
+         LOG(("  entry is being written/revalidated"));
+         return false;
++      } else {
++        LOG(
++            ("  entry is being written/revalidated but bypassing writer "
++             "lock"));
+       }
+-      LOG(("  entry is being written/revalidated but bypassing writer lock"));
+     }
+ 
+     bool recreate;
+@@ -863,6 +883,7 @@ bool CacheEntry::InvokeCallback(Callback& aCallback) MOZ_REQUIRES(mLock) {
+           case ENTRY_NEEDS_REVALIDATION:
+             LOG(("  will be holding callbacks until entry is revalidated"));
+             mState = REVALIDATING;
++            mRevalidatingSince = TimeStamp::NowLoRes();
+             break;
+ 
+           case ENTRY_NOT_WANTED:
+@@ -1087,6 +1108,7 @@ void CacheEntry::OnHandleClosed(CacheEntryHandle const* aHandle) {
+   } else if (mState == REVALIDATING) {
+     LOG(("  reverting to state READY - reval failed"));
+     mState = READY;
++    mRevalidatingSince = TimeStamp();
+   }
+ 
+   if (mState == READY && !mHasData) {
+@@ -1619,6 +1641,7 @@ nsresult CacheEntry::SetValid() {
+ 
+     mState = READY;
+     mHasData = true;
++    mRevalidatingSince = TimeStamp();
+ 
+     // Reset bypass flag when transitioning to READY state
+     if (mBypassWriterLock) {
+diff --git a/netwerk/cache2/CacheEntry.h b/netwerk/cache2/CacheEntry.h
+index ed917004c0..0c3cd029c8 100644
+--- a/netwerk/cache2/CacheEntry.h
++++ b/netwerk/cache2/CacheEntry.h
+@@ -444,6 +444,10 @@ class CacheEntry final : public nsIRunnable,
+ 
+   nsCOMPtr<nsITransportSecurityInfo> mSecurityInfo;
+   mozilla::TimeStamp mLoadStart;
++  // Set when mState transitions to REVALIDATING, cleared when it leaves that
++  // state.  Used to self-heal an entry whose revalidating writer went away
++  // without ever calling OnHandleClosed (see bug 2062281).
++  mozilla::TimeStamp mRevalidatingSince MOZ_GUARDED_BY(mLock);
+   uint32_t mUseCount{0};
+ 
+   RefPtr<DictionaryCacheEntry> mDict;
+diff --git a/netwerk/test/unit/test_cache2-44-no_cache_revalidating_hang.js b/netwerk/test/unit/test_cache2-44-no_cache_revalidating_hang.js
+new file mode 100644
+index 0000000000..582ee990b2
+--- /dev/null
++++ b/netwerk/test/unit/test_cache2-44-no_cache_revalidating_hang.js
+@@ -0,0 +1,134 @@
++/* Any copyright is dedicated to the Public Domain.
++ * http://creativecommons.org/publicdomain/zero/1.0/ */
++
++// Regression test for bug 2062281.
++//
++// If the consumer that puts a cache entry into REVALIDATING never calls
++// setValid()/setInvalid() on its handle -- e.g. it is cancelled or crashes
++// without releasing it, as opposed to just closing normally, which would
++// hit CacheEntry::OnHandleClosed() and revert the state -- the entry must
++// not stay wedged in REVALIDATING forever. Every later same-URL consumer
++// would otherwise park indefinitely (in production, each such consumer is
++// only rescued by nsHttpChannel's independent per-channel
++// network.cache.entry_wait_timeout_ms backstop, so every single one of them
++// pays that wait). Here we simulate the stranded revalidator by holding its
++// handle alive without ever calling setValid(), and verify a later consumer
++// completes once the entry has been wedged for longer than
++// network.cache.entry_wait_timeout_ms, without needing its own extra wait.
++//
++// A second scenario below covers the non-wedged success path: if the
++// revalidator calls setValid() well within network.cache.entry_wait_timeout_ms,
++// a consumer that arrives while the entry is REVALIDATING must be released by
++// that setValid() call, not by the self-heal timeout.
++
++function run_test() {
++  do_get_profile();
++
++  Services.prefs.setIntPref("network.cache.entry_wait_timeout_ms", 300);
++  registerCleanupFunction(() => {
++    Services.prefs.clearUserPref("network.cache.entry_wait_timeout_ms");
++  });
++
++  asyncOpenCacheEntry(
++    "http://revalidating-hang/",
++    "disk",
++    Ci.nsICacheStorage.OPEN_NORMALLY,
++    null,
++    new OpenCallback(NEW, "m1", "d1", function () {
++      // Strand a revalidator: it gets ENTRY_NEEDS_REVALIDATION (entry
++      // transitions to REVALIDATING) and then just holds onto its handle
++      // without ever calling setValid()/setInvalid(), simulating a consumer
++      // that was cancelled or crashed before finishing revalidation.
++      let strandedHandle = null;
++      asyncOpenCacheEntry(
++        "http://revalidating-hang/",
++        "disk",
++        Ci.nsICacheStorage.OPEN_NORMALLY,
++        null,
++        {
++          QueryInterface: ChromeUtils.generateQI(["nsICacheEntryOpenCallback"]),
++          onCacheEntryCheck() {
++            return Ci.nsICacheEntryOpenCallback.ENTRY_NEEDS_REVALIDATION;
++          },
++          onCacheEntryAvailable(entry, isNew, status) {
++            Assert.equal(Cr.NS_OK, status);
++            strandedHandle = entry;
++
++            // Wait past the wedge timeout, then verify a later consumer for
++            // the same URL is serviced right away, instead of parking
++            // forever behind the stranded revalidator.
++            do_timeout(500, function () {
++              asyncOpenCacheEntry(
++                "http://revalidating-hang/",
++                "disk",
++                Ci.nsICacheStorage.OPEN_NORMALLY,
++                null,
++                {
++                  QueryInterface: ChromeUtils.generateQI([
++                    "nsICacheEntryOpenCallback",
++                  ]),
++                  onCacheEntryCheck() {
++                    return Ci.nsICacheEntryOpenCallback.ENTRY_WANTED;
++                  },
++                  onCacheEntryAvailable(laterEntry, laterIsNew, laterStatus) {
++                    Assert.equal(Cr.NS_OK, laterStatus);
++                    Assert.ok(
++                      !!strandedHandle,
++                      "keep the stranded handle alive until here"
++                    );
++                    run_setvalid_scenario();
++                  },
++                }
++              );
++            });
++          },
++        }
++      );
++    })
++  );
++
++  do_test_pending();
++}
++
++// The revalidator calls setValid() long before the wedge timeout elapses, so
++// a consumer waiting behind it must be released by that setValid() call
++// rather than by the self-heal timeout.
++function run_setvalid_scenario() {
++  asyncOpenCacheEntry(
++    "http://revalidating-recovers/",
++    "disk",
++    Ci.nsICacheStorage.OPEN_NORMALLY,
++    null,
++    new OpenCallback(NEW, "m2", "d2", function () {
++      let startTime = Date.now();
++
++      asyncOpenCacheEntry(
++        "http://revalidating-recovers/",
++        "disk",
++        Ci.nsICacheStorage.OPEN_NORMALLY,
++        null,
++        new OpenCallback(REVAL, "m2", "d2", function (entry) {
++          // Validate well before network.cache.entry_wait_timeout_ms (300ms).
++          do_timeout(50, function () {
++            entry.setValid();
++          });
++        })
++      );
++
++      asyncOpenCacheEntry(
++        "http://revalidating-recovers/",
++        "disk",
++        Ci.nsICacheStorage.OPEN_NORMALLY,
++        null,
++        new OpenCallback(NORMAL, "m2", "d2", function () {
++          Assert.less(
++            Date.now() - startTime,
++            300,
++            "consumer released by setValid(), not by the wedge self-heal timeout"
++          );
++          finish_cache2_test();
++        })
++      );
++    })
++  );
++}
+diff --git a/netwerk/test/unit/xpcshell.toml b/netwerk/test/unit/xpcshell.toml
+index 036ffa131d..04cd64bc54 100644
+--- a/netwerk/test/unit/xpcshell.toml
++++ b/netwerk/test/unit/xpcshell.toml
+@@ -494,6 +494,8 @@ prefs = ["browser.cache.disk.encryption.enabled=true"]
+ 
+ ["test_cache2-42-no_cache_writer_hang.js"]
+ 
++["test_cache2-44-no_cache_revalidating_hang.js"]
++
+ ["test_cache2_clear_with_principal.js"]
+ run-sequentially = ["true"] # httpd server
+ 

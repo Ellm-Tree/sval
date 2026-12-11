@@ -1,0 +1,27 @@
+Sval: list counters leave unchanged marker text alone
+
+Backport of Mozilla's Bug 2030982 (mozilla-central 236e3be3ba7d, Firefox
+163), unchanged. ESR 153 does not carry it, and Mozilla left it out of the
+ESR line.
+nsCounterList::RecalcAll recomputes every counter in the list, and setting a
+marker's text notified mutation observers on all its ancestors and dirtied
+its frame even when the text was the same. A change near the top of a page
+with tens of thousands of numbered items, such as a long spec's table of
+contents, then janked every frame. nsQuoteList::RecalcAll already updates
+only the quotes whose text changed.
+
+diff --git a/layout/base/nsCounterManager.cpp b/layout/base/nsCounterManager.cpp
+index ff378ca5c2..065826a4b7 100644
+--- a/layout/base/nsCounterManager.cpp
++++ b/layout/base/nsCounterManager.cpp
+@@ -56,7 +56,9 @@ void nsCounterUseNode::Calc(nsCounterList* aList, bool aNotify) {
+   if (mText) {
+     nsAutoString contentString;
+     GetText(contentString);
+-    mText->SetText(contentString, aNotify);
++    if (!mText->DataBuffer().Equals(contentString)) {
++      mText->SetText(contentString, aNotify);
++    }
+   }
+ }
+ 

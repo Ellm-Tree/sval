@@ -2633,6 +2633,11 @@ dropped on time.
 | `backport-bug-2090212-swapchain-pool-cspace.patch` | 2090212 | Firefox 162 |
 | `backport-bug-2093090-remote-texture-gone-owner.patch` | 2093090 | Firefox 162 |
 | `backport-bug-2093091-image-bridge-ready-check.patch` | 2093091 | Firefox 162 |
+| `backport-bug-2101045-http3-timer-microseconds.patch` | 2101045 | Firefox 164 |
+| `backport-bug-2085911-console-leak-content.patch` | 2085911 | Firefox 161 |
+| `backport-bug-2030982-counter-text-unchanged.patch` | 2030982 | Firefox 163 |
+| `backport-bug-2078004-webrtc-stats-history-pending.patch` | 2078004 | Firefox 159 |
+| `backport-bug-2062281-cache-revalidating-wedge.patch` | 2062281 | Firefox 158 |
 | `backport-bug-2085382-wr-error-after-overlay-failure.patch` | 2085382 | Firefox 161 |
 | `backport-bug-2044428-worker-script-loader-shutdown.patch` | 2044428 | Firefox 162 |
 | `dom.event.keypress.key.allow_lone_surrogate=false` in `app-sval-prefs.js` | 1849790 | Firefox 154 |

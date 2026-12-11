@@ -1,0 +1,195 @@
+Sval: an HTTP/3 connection's timer waits until its QUIC deadline
+
+Backport of Mozilla's Bug 2101045 (mozilla-central 6cfe69dde0de, Firefox
+164), fitted to ESR 153's neqo_glue. ESR 153 does not carry it, and Mozilla
+left it out of the ESR line.
+neqo_glue handed Http3Session its timer delay in whole milliseconds, rounded
+down, so a deadline less than a millisecond away became a zero delay. The
+timer fired before the deadline, neqo had nothing to do yet and asked for
+the same timer again, and the socket thread spun through dozens of wakeups
+in a row. The delay crosses in microseconds, rounded up, and the timer is
+armed at high resolution past the timer thread's early-firing allowance.
+
+diff --git a/netwerk/protocol/http/Http3Session.cpp b/netwerk/protocol/http/Http3Session.cpp
+index f1abcbb04e..ca8bd5b1a3 100644
+--- a/netwerk/protocol/http/Http3Session.cpp
++++ b/netwerk/protocol/http/Http3Session.cpp
+@@ -1210,21 +1210,14 @@ nsresult Http3Session::ProcessOutput(nsIUDPSocket* socket) {
+           self->mLastWriteTime = PR_IntervalNow();
+           return NS_OK;
+         },
+-        [](void* aContext, uint64_t timeout) {
+-          Http3Session* self = (Http3Session*)aContext;
+-          self->SetupTimer(timeout);
+-        });
++        SetupTimerCallback);
+     mSocket = nullptr;
+     return rv;
+   }
+ 
+   // Not using NSPR.
+ 
+-  auto rv = mHttp3Connection->ProcessOutputAndSend(
+-      this, [](void* aContext, uint64_t timeout) {
+-        Http3Session* self = (Http3Session*)aContext;
+-        self->SetupTimer(timeout);
+-      });
++  auto rv = mHttp3Connection->ProcessOutputAndSend(this, SetupTimerCallback);
+   if (rv.result == NS_BASE_STREAM_WOULD_BLOCK) {
+     // The OS buffer was full. Tell the UDP socket to poll for
+     // write-availability.
+@@ -1308,39 +1301,47 @@ Http3Session::OnQuicTimeout::GetName(nsACString& aName) {
+   return NS_OK;
+ }
+ 
+-void Http3Session::SetupTimer(uint64_t aTimeout) {
++// static
++void Http3Session::SetupTimerCallback(void* aContext, uint64_t aTimeoutUs) {
++  static_cast<Http3Session*>(aContext)->SetupTimer(aTimeoutUs);
++}
++
++void Http3Session::SetupTimer(uint64_t aTimeoutUs) {
+   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+   // UINT64_MAX indicated a no-op from neqo, which only happens when a
+   // connection is in or going to be Closed state.
+-  if (aTimeout == UINT64_MAX) {
++  if (aTimeoutUs == UINT64_MAX) {
+     return;
+   }
+ 
++  TimeStamp now = TimeStamp::Now();
++  TimeDuration timeout =
++      TimeDuration::FromMicroseconds(static_cast<double>(aTimeoutUs));
++
+   // If we're in ZERORTT state, ensure the timeout doesn't exceed the
+   // 0-RTT timeout to prevent the session from being closed later than expected.
+   if (mState == ZERORTT) {
+     MOZ_ASSERT(mZeroRttStarted);
+     uint32_t zeroRttTimeout = StaticPrefs::network_http_http3_0rtt_timeout();
+     if (zeroRttTimeout > 0) {
+-      TimeDuration elapsed = TimeStamp::Now() - mZeroRttStarted;
+-      uint64_t remainingMs =
+-          static_cast<uint64_t>(zeroRttTimeout - elapsed.ToMilliseconds());
+-
+-      if (elapsed.ToMilliseconds() < zeroRttTimeout && aTimeout > remainingMs) {
+-        LOG3(("Http3Session::SetupTimer capping timeout from %" PRIu64
+-              "ms to %" PRIu64 "ms (0-RTT timeout remaining) [this=%p].",
+-              aTimeout, remainingMs, this));
+-        aTimeout = remainingMs;
++      TimeDuration remaining = TimeDuration::FromMilliseconds(zeroRttTimeout) -
++                               (now - mZeroRttStarted);
++
++      if (remaining > TimeDuration() && timeout > remaining) {
++        LOG3(
++            ("Http3Session::SetupTimer capping timeout from %.0fus to %.0fus "
++             "(0-RTT timeout remaining) [this=%p].",
++             timeout.ToMicroseconds(), remaining.ToMicroseconds(), this));
++        timeout = remaining;
+       }
+     }
+   }
+ 
+-  LOG3(
+-      ("Http3Session::SetupTimer to %" PRIu64 "ms [this=%p].", aTimeout, this));
++  LOG3(("Http3Session::SetupTimer to %.0fus [this=%p].",
++        timeout.ToMicroseconds(), this));
+ 
+   // Remember the time when the timer should trigger.
+-  mTimerShouldTrigger =
+-      TimeStamp::Now() + TimeDuration::FromMilliseconds(aTimeout);
++  mTimerShouldTrigger = now + timeout;
+ 
+   if (!mTimerCallback) {
+     // We can keep the same callback object for all our lifetime.
+@@ -1352,8 +1353,13 @@ void Http3Session::SetupTimer(uint64_t aTimeout) {
+     mTimer = NS_NewTimer();
+   }
+ 
+-  DebugOnly<nsresult> rv = mTimer->InitWithCallback(mTimerCallback, aTimeout,
+-                                                    nsITimer::TYPE_ONE_SHOT);
++  // The timer thread fires timers up to this early.
++  uint32_t earlyUs = 0;
++  (void)mTimer->GetAllowedEarlyFiringMicroseconds(&earlyUs);
++
++  DebugOnly<nsresult> rv = mTimer->InitHighResolutionWithCallback(
++      mTimerCallback, timeout + TimeDuration::FromMicroseconds(earlyUs),
++      nsITimer::TYPE_ONE_SHOT);
+   // There is no meaningful error handling we can do here. But an error here
+   // should only be possible if the timer thread did already shut down.
+   MOZ_ASSERT(NS_SUCCEEDED(rv));
+diff --git a/netwerk/protocol/http/Http3Session.h b/netwerk/protocol/http/Http3Session.h
+index 7e2095b383..a9c2b994c4 100644
+--- a/netwerk/protocol/http/Http3Session.h
++++ b/netwerk/protocol/http/Http3Session.h
+@@ -325,7 +325,8 @@ class Http3Session final : public Http3SessionBase,
+   nsresult ProcessTransactionRead(Http3StreamBase* stream);
+   nsresult ProcessSlowConsumers();
+ 
+-  void SetupTimer(uint64_t aTimeout);
++  void SetupTimer(uint64_t aTimeoutUs);
++  static void SetupTimerCallback(void* aContext, uint64_t aTimeoutUs);
+ 
+   enum ResetType {
+     RESET,
+diff --git a/netwerk/socket/neqo_glue/src/lib.rs b/netwerk/socket/neqo_glue/src/lib.rs
+index 58a198f345..cac22f416a 100644
+--- a/netwerk/socket/neqo_glue/src/lib.rs
++++ b/netwerk/socket/neqo_glue/src/lib.rs
+@@ -345,7 +345,17 @@ type SendFunc = extern "C" fn(
+     size: u32,
+ ) -> nsresult;
+ 
+-type SetTimerFunc = extern "C" fn(context: *mut c_void, timeout: u64);
++type SetTimerFunc = extern "C" fn(context: *mut c_void, timeout_us: u64);
++
++/// Rounds up so the timer never fires before the deadline.
++fn callback_timeout_us(to: Duration) -> Option<u64> {
++    let to = if to.is_zero() {
++        Duration::from_millis(1)
++    } else {
++        to
++    };
++    u64::try_from(to.as_nanos().div_ceil(1_000)).ok()
++}
+ 
+ #[cfg(unix)]
+ type BorrowedSocket = std::os::fd::BorrowedFd<'static>;
+@@ -1250,15 +1260,10 @@ pub extern "C" fn neqo_http3conn_process_output_and_send_use_nspr_for_io(
+                 }
+             }
+             Output::Callback(to) => {
+-                let timeout = if to.is_zero() {
+-                    Duration::from_millis(1)
+-                } else {
+-                    to
+-                };
+-                let Ok(timeout) = u64::try_from(timeout.as_millis()) else {
++                let Some(timeout_us) = callback_timeout_us(to) else {
+                     return NS_ERROR_UNEXPECTED;
+                 };
+-                set_timer_func(context, timeout);
++                set_timer_func(context, timeout_us);
+                 break;
+             }
+             Output::None => {
+@@ -1385,18 +1390,13 @@ pub extern "C" fn neqo_http3conn_process_output_and_send(
+                 );
+             }
+             OutputBatch::Callback(to) => {
+-                let timeout = if to.is_zero() {
+-                    Duration::from_millis(1)
+-                } else {
+-                    to
+-                };
+-                let Ok(timeout) = u64::try_from(timeout.as_millis()) else {
++                let Some(timeout_us) = callback_timeout_us(to) else {
+                     return ProcessOutputAndSendResult {
+                         result: NS_ERROR_UNEXPECTED,
+                         bytes_written: 0,
+                     };
+                 };
+-                set_timer_func(context, timeout);
++                set_timer_func(context, timeout_us);
+                 break;
+             }
+             OutputBatch::None => {

@@ -626,3 +626,8 @@ native-messaging-missing-host.patch
 keyless-key-no-warning.patch
 worker-client-state-in-parent.patch
 widget-outside-toolbar.patch
+backport-bug-2101045-http3-timer-microseconds.patch
+backport-bug-2085911-console-leak-content.patch
+backport-bug-2030982-counter-text-unchanged.patch
+backport-bug-2078004-webrtc-stats-history-pending.patch
+backport-bug-2062281-cache-revalidating-wedge.patch
