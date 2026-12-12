@@ -91,6 +91,27 @@ function extensionsOf(nodes) {
 }
 
 /**
+ * @param {string[]} outgoing The bridge's BSOs, as JSON.
+ * @param {Map} extensions The document's extensions, as
+ *   {@link extensionsOf} reads them.
+ * @returns {Set<string>} the extensions whose record `outgoing` deletes. A
+ *   deletion carries only the record's id (`OutgoingBso::new_tombstone`).
+ */
+function clearedHere(outgoing, extensions) {
+  const deleted = new Set(
+    outgoing
+      .map(json => JSON.parse(json))
+      .filter(bso => JSON.parse(bso.payload).deleted)
+      .map(bso => bso.id)
+  );
+  return new Set(
+    [...extensions]
+      .filter(([, extension]) => deleted.has(extension.guid))
+      .map(([extId]) => extId)
+  );
+}
+
+/**
  * Of `extIds`, the extensions the user still has whose copy this device
  * lacks: an entry stands for each (extension sync spec §3) and no add-on
  * here answers it. Their data is the other devices' to keep.
@@ -183,6 +204,16 @@ export class SvalExtensionStorageSync {
    * because the exchange failed. Offered again by the next.
    */
   #retry = new Set();
+
+  /**
+   * Whether an exchange this session has handed the bridge every record the
+   * document holds. Until one has, the store may lack what the document
+   * holds: a pass that landed before the last quit and was never exchanged,
+   * or a store Gecko made again after finding its file damaged
+   * (`open_database.rs`). An upload from such a store would write the keys
+   * it lacks as removed.
+   */
+  #caughtUp = false;
 
   /**
    * @param {object} options
@@ -280,7 +311,12 @@ export class SvalExtensionStorageSync {
    *
    * Only records a pass brought in are stored: the bridge takes a record it
    * is handed as news from another device, and a record it has already seen
-   * handed again would undo a `clear()` made here since.
+   * handed again would undo a `clear()` made here since (`plan_incoming`:
+   * "Incoming data, removed locally. Server wins."). A session's first
+   * exchange stores every record ({@link #caughtUp}) but those of an
+   * extension cleared here, which the bridge names before anything is
+   * stored. Handed again, a record the store has seen merges against the
+   * store's own copy of it and changes nothing.
    *
    * @param {string[]} changed Node ids the pass brought in.
    */
@@ -307,27 +343,42 @@ export class SvalExtensionStorageSync {
           touched.add(parsed.extId);
         }
       }
-      const refused = await this.#notSyncing([...touched]);
-      const incoming = [];
-      for (const extId of touched) {
-        if (refused.has(extId)) {
-          continue;
-        }
-        const { guid, data } = extensions.get(extId);
-        if (guid) {
-          const record = { id: guid, extId, data: JSON.stringify(data) };
-          incoming.push(
-            JSON.stringify({ id: guid, payload: JSON.stringify(record) })
-          );
-        }
-      }
       await bridge.syncStarted();
       try {
+        if (!this.#caughtUp) {
+          // With nothing stored yet, the bridge answers what this device
+          // has to upload, a deletion for each extension cleared here.
+          const cleared = clearedHere(await bridge.apply(), extensions);
+          for (const extId of extensions.keys()) {
+            if (!cleared.has(extId)) {
+              touched.add(extId);
+            }
+          }
+          // The answer is staged in the bridge's temporary tables
+          // (`stage_outgoing`), and a second `apply` staging it again is
+          // refused. Starting again empties them.
+          await bridge.syncStarted();
+        }
+        const refused = await this.#notSyncing([...touched]);
+        const incoming = [];
+        for (const extId of touched) {
+          if (refused.has(extId)) {
+            continue;
+          }
+          const { guid, data } = extensions.get(extId);
+          if (guid) {
+            const record = { id: guid, extId, data: JSON.stringify(data) };
+            incoming.push(
+              JSON.stringify({ id: guid, payload: JSON.stringify(record) })
+            );
+          }
+        }
         if (incoming.length) {
           await bridge.storeIncoming(incoming);
         }
         this.#retry.clear();
         await this.#upload(bridge, await bridge.apply(), extensions, kept);
+        this.#caughtUp = true;
         await this.#tellExtensions(store);
       } finally {
         await bridge.syncFinished();

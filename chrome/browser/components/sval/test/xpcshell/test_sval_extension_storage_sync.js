@@ -33,11 +33,20 @@ const EXT = "notes@sval.test";
 
 do_get_profile();
 
-/** Two devices on one folder, each with its own storage.sync store. */
-async function twoDevices() {
+/**
+ * Two devices on one folder, each with its own storage.sync store.
+ *
+ * @param {object} [options]
+ * @param {number} [options.from] Where the devices' clock starts. A device
+ *   that starts again opens its documents at the real time
+ *   (`SvalEngine.openDocument`), so a task that restarts one starts the
+ *   clock there, and what the device writes afterwards is later than what
+ *   it has seen.
+ */
+async function twoDevices({ from = 10_000 } = {}) {
   const root = await makeTempDir("sval-extension-storage");
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
-  let tick = 10_000;
+  let tick = from;
   const now = () => (tick += 1000);
   const made = [];
   registerCleanupFunction(async () => {
@@ -47,14 +56,17 @@ async function twoDevices() {
       await device.store.close();
     }
   });
-  const make = async () => {
+  const make = async ({
+    deviceId = crypto.getRandomValues(new Uint8Array(16)),
+    store = null,
+  } = {}) => {
     const engine = new SvalEngine({
       root,
       sharedRoot: root,
       keyBytes,
-      deviceId: crypto.getRandomValues(new Uint8Array(16)),
+      deviceId,
     });
-    const store = await WebExtStorageStore.init(
+    store ??= await WebExtStorageStore.init(
       tempPath("sval-storage-sync", ".sqlite")
     );
     // The extensions the user keeps on other devices and removed here.
@@ -80,6 +92,7 @@ async function twoDevices() {
       kept,
       refused,
       settle: () => within(sync.whenIdle(), 10_000, "the exchange ending"),
+      now,
       async pass() {
         await device.settle();
         await engine.sync(TREE, now());
@@ -97,6 +110,23 @@ async function twoDevices() {
       },
       async data() {
         return JSON.parse(await store.get(EXT, "null"));
+      },
+      /**
+       * This device quit and started again, over its own files.
+       *
+       * @param {object} [options]
+       * @param {boolean} [options.newStore] With a store made again, as
+       *   Gecko makes one whose file it finds damaged.
+       * @returns {Promise<object>} the device as started.
+       */
+      async restarted({ newStore = false } = {}) {
+        sync.stop();
+        await engine.terminate();
+        made.splice(made.indexOf(device), 1);
+        if (newStore) {
+          await store.close();
+        }
+        return make({ deviceId, store: newStore ? null : store });
       },
     };
     made.push(device);
@@ -197,6 +227,69 @@ add_task(async function a_cleared_extension_is_cleared_on_the_other_device() {
   await b.pass();
 
   Assert.deepEqual(await b.data(), {}, "nothing is left on the other device");
+});
+
+add_task(async function a_store_made_again_keeps_what_the_others_hold() {
+  let { a, b } = await twoDevices({ from: Date.now() });
+  await a.set({ theme: "dark", font: "large" });
+  await a.pass();
+  await b.pass();
+
+  b = await b.restarted({ newStore: true });
+  await b.set({ lang: "fr" });
+  await b.pass();
+  await a.pass();
+
+  const all = { theme: "dark", font: "large", lang: "fr" };
+  Assert.deepEqual(
+    await a.data(),
+    all,
+    "the other device keeps its keys and gains the new one"
+  );
+  Assert.deepEqual(await b.data(), all, "and the new store has them all");
+});
+
+add_task(async function a_pass_never_exchanged_is_not_undone_after_a_restart() {
+  let { a, b } = await twoDevices({ from: Date.now() });
+  await a.set({ theme: "dark" });
+  await a.pass();
+  await b.pass();
+  await a.set({ theme: "light", font: "large" });
+  await a.pass();
+  // The pass lands in this device's document, and it quits before the
+  // exchange hands the store what the pass brought.
+  b.sync.stop();
+  await b.engine.sync(TREE, b.now());
+
+  b = await b.restarted();
+  await b.set({ lang: "fr" });
+  await b.pass();
+  await a.pass();
+
+  const all = { theme: "light", font: "large", lang: "fr" };
+  Assert.deepEqual(
+    await a.data(),
+    all,
+    "the other device's change stands, with the key it added"
+  );
+  Assert.deepEqual(await b.data(), all, "and this device has caught up");
+});
+
+add_task(async function a_clear_made_before_a_restart_still_clears() {
+  let { a, b } = await twoDevices({ from: Date.now() });
+  await a.set({ theme: "dark" });
+  await a.pass();
+  await b.pass();
+  // Cleared with no exchange after it, as a clear made as Sval quits.
+  b.sync.stop();
+  await b.store.clear(EXT);
+
+  b = await b.restarted();
+  await b.pass();
+  await a.pass();
+
+  Assert.deepEqual(await b.data(), {}, "the extension stays cleared here");
+  Assert.deepEqual(await a.data(), {}, "and is cleared on the other device");
 });
 
 add_task(async function a_pass_with_nothing_new_changes_nothing_here() {

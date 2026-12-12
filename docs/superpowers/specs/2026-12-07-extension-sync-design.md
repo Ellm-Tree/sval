@@ -116,6 +116,15 @@ off, and the filters the extension keeps in `storage.sync` arrive with it.
   handed as another device's news; a record handed again after a local
   `clear()` would bring the cleared data back. A failed exchange offers its
   nodes again at the next pass.
+- **A session's first exchange stores every record.** The store may lack
+  what the document holds: a pass that landed before the last quit and was
+  never exchanged, or a store Gecko made again after finding its file
+  damaged. An upload from such a store writes the keys it lacks as removed,
+  on every device. So the first exchange asks the bridge what it has to
+  upload, with nothing stored, and then stores the record of every
+  extension but those the answer deletes, which were cleared here. A record
+  the store has seen merges against the store's own copy and changes
+  nothing.
 - **An extension removed from this device alone keeps its data.** Firefox
   clears an extension's `storage.sync` as it uninstalls
   (`clearOnUninstall`). While the extension's entry stands and no add-on
@@ -181,7 +190,10 @@ off, and the filters the extension keeps in `storage.sync` arrive with it.
 - xpcshell `test_sval_extension_storage_sync.js`: two devices on one folder,
   each with its own Rust store: a value arriving with `storage.onChanged`;
   changes to different keys on two devices merging; a removed key and a
-  cleared extension reaching the other device; a local clear standing; an
+  cleared extension reaching the other device; a local clear standing; a
+  device started again with a store made again, or after a pass it never
+  exchanged, keeping what the others hold, and a clear made before the
+  restart still clearing; an
   extension removed from one device keeping its data on the other, and
   removed from every device losing it.
 - browser-chrome `browser_sval_extension_sync.js`: Add installs through the
