@@ -234,26 +234,26 @@
     border-bottom-left-radius: 0 !important;
   }
 
-  /* A face that spans its popover's content is the box's foot, its far
-     corners the content's head's (`SvalStem.place`). */
-  [sval-stem-anchor="bottom"][sval-stem-foot] {
-    border-top-left-radius: var(--sval-stem-foot-radius) !important;
-    border-top-right-radius: var(--sval-stem-foot-radius) !important;
+  /* A pill with words, and a face that spans its popover's content, round
+     their far corners as the content's head does (`SvalStem.place`). */
+  [sval-stem-anchor="bottom"][sval-stem-content-corners] {
+    border-top-left-radius: var(--sval-stem-content-radius) !important;
+    border-top-right-radius: var(--sval-stem-content-radius) !important;
   }
 
-  [sval-stem-anchor="top"][sval-stem-foot] {
-    border-bottom-left-radius: var(--sval-stem-foot-radius) !important;
-    border-bottom-right-radius: var(--sval-stem-foot-radius) !important;
+  [sval-stem-anchor="top"][sval-stem-content-corners] {
+    border-bottom-left-radius: var(--sval-stem-content-radius) !important;
+    border-bottom-right-radius: var(--sval-stem-content-radius) !important;
   }
 
-  [sval-stem-anchor="right"][sval-stem-foot] {
-    border-top-left-radius: var(--sval-stem-foot-radius) !important;
-    border-bottom-left-radius: var(--sval-stem-foot-radius) !important;
+  [sval-stem-anchor="right"][sval-stem-content-corners] {
+    border-top-left-radius: var(--sval-stem-content-radius) !important;
+    border-bottom-left-radius: var(--sval-stem-content-radius) !important;
   }
 
-  [sval-stem-anchor="left"][sval-stem-foot] {
-    border-top-right-radius: var(--sval-stem-foot-radius) !important;
-    border-bottom-right-radius: var(--sval-stem-foot-radius) !important;
+  [sval-stem-anchor="left"][sval-stem-content-corners] {
+    border-top-right-radius: var(--sval-stem-content-radius) !important;
+    border-bottom-right-radius: var(--sval-stem-content-radius) !important;
   }
 
   /* `:not(#sval-stem-weight)` weighs each host rule as an id does, so it

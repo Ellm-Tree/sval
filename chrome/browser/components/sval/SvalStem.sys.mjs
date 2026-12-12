@@ -606,7 +606,7 @@ function unplace(popup) {
     path.removeAttribute("d");
   }
   popup._svalStemFace?.removeAttribute("sval-stem-anchor");
-  popup._svalStemFace?.removeAttribute("sval-stem-foot");
+  popup._svalStemFace?.removeAttribute("sval-stem-content-corners");
   popup.setAttribute("sval-stem", "");
   popup.removeAttribute("sval-stem-pending");
   clearShape(popup);
@@ -619,7 +619,7 @@ function detach(popup) {
   const button = popup._svalStemButton;
   popup._svalStemButton = null;
   popup._svalStemFace?.removeAttribute("sval-stem-anchor");
-  popup._svalStemFace?.removeAttribute("sval-stem-foot");
+  popup._svalStemFace?.removeAttribute("sval-stem-content-corners");
   popup._svalStemFace = null;
   popup._svalStemMargins = null;
   popup._svalStemTab = null;
@@ -1310,18 +1310,22 @@ function place(popup, traceOnly = false) {
   }
   // The content's near corners follow the corners just set.
   const contentRadii = cornerRadii(part, content);
-  // A face that spans the content, with no fillet's room past it on either
-  // side, is the box's foot: its far corners round as the content's head
-  // does. Its near corners are square, which leaves a pill's far corners
-  // free to round across its whole height.
-  const footing = !layout.fillets.left && !layout.fillets.right;
-  faceEl.toggleAttribute("sval-stem-foot", footing);
-  if (footing) {
+  // A face's near corners are square while it is open, which leaves a
+  // pill's far corners free to round across its whole height. A face wider
+  // than it is tall, such as a pill with words, and a face that spans the
+  // content, with no fillet's room past it on either side, round their far
+  // corners as the content's head does. A circle keeps its own.
+  const { face: faceShape } = layout;
+  const roundsAsContent =
+    (!layout.fillets.left && !layout.fillets.right) ||
+    faceShape.right - faceShape.left > faceShape.bottom - faceShape.top + 1;
+  faceEl.toggleAttribute("sval-stem-content-corners", roundsAsContent);
+  if (roundsAsContent) {
     // The shape stands the face at its top, so the content's head is its
     // foot in the shape.
     const head = radiiToShape(contentRadii, side);
     faceEl.style.setProperty(
-      "--sval-stem-foot-radius",
+      "--sval-stem-content-radius",
       px(Math.max(head.bl, head.br))
     );
   }

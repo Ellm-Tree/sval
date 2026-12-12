@@ -181,6 +181,37 @@ add_task(async function a_page_with_no_encryption_says_not_secure() {
   });
 });
 
+add_task(async function the_buttons_word_keeps_the_panels_corners_open() {
+  // With its word the button is a pill. Open, its near corners go square
+  // and the panel grows from it: its far corners round as the panel's head
+  // does, never across the button's whole height.
+  await BrowserTestUtils.withNewTab(PLAIN_PAGE, async () => {
+    Assert.ok(buttonIn().hasAttribute("sval-label"), "the word shows");
+    await openPanel();
+    try {
+      await TestUtils.waitForCondition(
+        () => panelIn().getAttribute("sval-stem") === "placed",
+        "the panel joined to its button"
+      );
+      const head = Math.max(
+        ...panelIn()
+          .style.getPropertyValue("--sval-stem-body-radius")
+          .split(/\s+/)
+          .map(value => parseFloat(value) || 0)
+      );
+      const style = getComputedStyle(buttonIn());
+      sameLength(
+        parseFloat(style.borderTopLeftRadius),
+        head,
+        "the button's far corners round as the panel's head"
+      );
+      sameLength(parseFloat(style.borderTopRightRadius), head, "at both ends");
+    } finally {
+      await closePanel();
+    }
+  });
+});
+
 add_task(async function a_certificate_error_shows_only_the_connection() {
   const tab = await openErrorPage(EXPIRED_PAGE);
   try {
