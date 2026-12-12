@@ -59,6 +59,7 @@ fi
 # expands only when it has elements.
 (cd "$OBJDIR" &&
   LLVM_PROFDATA="$LLVM_PROFDATA" JARLOG_FILE="$PGO/en-US.log" \
+    "$REPO_ROOT/scripts/pgo-profile-run.py" "$SRC/build/pgo/index.html" \
     ${display[@]+"${display[@]}"} "$SRC/mach" python "$SRC/build/pgo/profileserver.py")
 mv "$OBJDIR/merged.profdata" "$PGO/merged.profdata"
 # The packager reads the jar log only if it exists (packager.mk), so a
