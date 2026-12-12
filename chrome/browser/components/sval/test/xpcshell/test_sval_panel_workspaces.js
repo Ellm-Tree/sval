@@ -502,7 +502,7 @@ add_task(function a_new_workspace_needs_only_a_name() {
       name: "Errands",
       color: null,
       emoji: "",
-      transparency: 0.3,
+      transparency: 0.25,
     }),
     { name: "Errands", color: null, emoji: null, transparency: null },
     "no colour at Sval's default transparency holds none"

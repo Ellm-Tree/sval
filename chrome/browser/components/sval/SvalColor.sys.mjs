@@ -1043,7 +1043,7 @@ const MAX_TRANSPARENCY = 0.65;
  * is this see-through. A transparency the user chose, 0
  * included, is kept as chosen.
  */
-export const DEFAULT_TRANSPARENCY = 0.3;
+export const DEFAULT_TRANSPARENCY = 0.25;
 
 /**
  * A Workspace's transparency as its window shows it.
