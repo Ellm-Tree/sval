@@ -6,20 +6,20 @@
 ## Context
 
 A feed is a group that fills itself with a tab for each item a service
-lists: RSS and Atom, GitHub, Forgejo. Every device that shows the feed must
-read the service, and the service answers with the user's own sign-in on
-that device. If items were synced nodes, every refresh on every device
+lists: RSS and Atom, GitHub, Forgejo, GitLab. Every device that shows the
+feed must read the service, and the service answers with the user's own
+sign-in on that device. If items were synced nodes, every refresh on every device
 would write to the shared folder, and two devices polling a minute apart
 would delete and recreate each other's tabs.
 
-Some services need a secret: GitHub's OAuth token, a Forgejo access token,
-an RSS feed's HTTP Basic password. Decision 0078 turns Firefox's login store
+Some services need a secret: a GitHub, Forgejo or GitLab access token, an
+RSS feed's HTTP Basic password. Decision 0078 turns Firefox's login store
 off, and decision 0083 keeps Sval's own secrets in the system store.
 
 ## Decision
 
 - **The feed's definition syncs** as a fact group of its own, `source`, on
-  the group node: service, host, query, refresh interval and item limit. A
+  the group node: service, host, query and refresh interval. A
   rename and a query edit made on two devices both survive.
 - **Items are `local` tab nodes,** fetched by each device for itself. They
   never reach the shared folder.

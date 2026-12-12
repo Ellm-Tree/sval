@@ -95,6 +95,30 @@ extension OutlineIndex {
     /// `makesGroups` is whether `over`'s Workspace takes groups.
     func dropIntent(_ id: String, over: DropOver, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat,
                     makesGroups: Bool) -> DropKind {
+        let kind = placeIntent(id, over: over, x: x, y: y, w: w, h: h, makesGroups: makesGroups)
+        // The service decides what is in a Satellite Feed: nothing lands in
+        // one, and its item leaves only as a copy beside it, never in a new
+        // group or a split (feeds spec §1.3).
+        switch kind {
+        case .noop, .refused, .end:
+            return kind
+        case .firstChild, .into:
+            return row(over.id)?.source != nil || inFeed(over.id) ? .refused(full: false) : kind
+        case .before, .after:
+            return inFeed(over.id) ? .refused(full: false) : kind
+        case .newGroup, .split, .join, .merge:
+            return inFeed(over.id) || inFeed(id) ? .refused(full: false) : kind
+        }
+    }
+
+    /// Whether `id` is in a Satellite Feed.
+    func inFeed(_ id: String) -> Bool {
+        row(id)?.parentId.flatMap(row)?.source != nil
+    }
+
+    /// `dropIntent`'s answer before the Satellite Feed rules.
+    private func placeIntent(_ id: String, over: DropOver, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat,
+                             makesGroups: Bool) -> DropKind {
         let kind = dragKind(id)
         let top = y < h / 2
         if kind == "group", isInside(over.id, id) {
@@ -134,7 +158,18 @@ extension OutlineIndex {
         case .merge:
             return mergeSplitsOps(over.id, id).map(DropPlan.ops)
         case .before, .after, .firstChild, .into, .end:
-            guard let dragged = row(id), let move = dropMove(id, over: over.id, kind) else { return nil }
+            guard let dragged = row(id), let move = dropMove(id, over: over.id, kind),
+                  let parent = move["newParent"] as? String, row(parent)?.source == nil else { return nil }
+            if inFeed(id) {
+                // A feed's item dragged out opens an ordinary tab at its
+                // address there, the item left in its feed.
+                guard let url = dragged.url else { return nil }
+                var add: [String: Any] = ["kind": "addTab", "parent": parent, "name": dragged.name, "url": url,
+                                          "id": UUID().uuidString.lowercased()]
+                add["before"] = move["before"]
+                add["after"] = move["after"]
+                return .ops([add])
+            }
             let leaves = dragged.parentId != move["newParent"] as? String
             return .ops([move] + (leaves ? splitShapeOps(leaving: dragged) : []))
         }
@@ -349,7 +384,7 @@ extension AppModel {
     func splitCandidates(for target: OutlineRow) -> [OutlineRow] {
         guard let home = workspace(of: target.id) else { return [] }
         return rows.filter { row in
-            (row.kind == .split || (row.kind == .tab && !isPane(row.id) && !row.awaitsPick))
+            (row.kind == .split || (row.kind == .tab && !isPane(row.id) && !row.awaitsPick && !tree.inFeed(row.id)))
                 && workspace(of: row.id) == home && tree.splitWithOps(target.id, row.id) != nil
         }
     }
@@ -357,11 +392,11 @@ extension AppModel {
     /// Whether Split With… has anything to offer `target`, by counting
     /// pages alone, so a menu can ask it for every row it draws.
     func offersSplit(for target: OutlineRow) -> Bool {
-        guard target.kind == .split || (target.kind == .tab && !isPane(target.id)),
+        guard target.kind == .split || (target.kind == .tab && !isPane(target.id) && !tree.inFeed(target.id)),
               let home = workspace(of: target.id) else { return false }
         let own = tree.pageCount(target.id)
         return tabs(in: home).contains { tab in
-            guard !tab.awaitsPick else { return false }
+            guard !tab.awaitsPick, !tree.inFeed(tab.id) else { return false }
             let other = isPane(tab.id) ? tab.parentId ?? tab.id : tab.id
             guard other != target.id else { return false }
             // A tab joins a split, and a split joins a tab or a split.

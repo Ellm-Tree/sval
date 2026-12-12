@@ -10,6 +10,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
+  SvalFeeds: "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",
   SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
   SvalFolderUpkeep:
@@ -222,6 +223,13 @@ export const SvalSession = {
     lazy.SvalArchive.startFor(engine).catch(err =>
       lazy.SvalLog.warn(
         `the archive did not start: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
+    // Each device fetches the Satellite Feeds it holds while Sval runs
+    // (feeds spec §3).
+    lazy.SvalFeeds.startFor(engine).catch(err =>
+      lazy.SvalLog.warn(
+        `Satellite Feeds did not start: ${lazy.SvalLog.errorName(err)}`
       )
     );
     lazy.SvalDeviceNames.startFor(engine).catch(err =>

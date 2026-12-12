@@ -16,6 +16,7 @@ extension WorkspaceSheet {
     /// A tab's long-press menu, in the list and the grid. `rename` opens
     /// its Rename Tab alert.
     func tabMenu(_ row: OutlineRow, rename: @escaping () -> Void) -> [[MenuItem]] {
+        if let feed = model.feeds?.feed(of: row.id) { return feedItemMenu(row, feed: feed) }
         var items = [MenuItem(title: "Rename…", symbol: "pencil", action: rename)]
         // Pins and Favorites sync, so a private tab offers neither.
         if row.agent == nil, !model.isPrivate(row.id), !model.isPane(row), let url = Browser.openable(row) {
@@ -27,6 +28,47 @@ extension WorkspaceSheet {
         items.append(MenuItem(title: "Move to…", symbol: "folder") { moving = row })
         return [items, orderItems(row),
                 [MenuItem(title: "Close Tab", symbol: "xmark", destructive: true) { close(row) }]]
+    }
+
+    /// A Satellite Feed's item's menu, as the desktop's (feeds spec §1.3):
+    /// the service decides what is in a feed, so an item is never renamed,
+    /// pinned, moved or split. Open in New Tab opens an ordinary tab at its
+    /// address, and Go to Original Page shows while its tab is elsewhere.
+    private func feedItemMenu(_ row: OutlineRow, feed: String) -> [[MenuItem]] {
+        guard let feeds = model.feeds else { return [] }
+        var items: [MenuItem] = []
+        if let original = feeds.originalPage(of: row.id) {
+            items.append(MenuItem(title: "Go to Original Page", symbol: "arrow.clockwise") {
+                Task { await browser.goToOriginal(row.id, url: original) }
+            })
+        }
+        items.append(MenuItem(title: "Open in New Tab", symbol: "plus.square.on.square") {
+            Task { await browser.openItemInNewTab(row) }
+            close()
+        })
+        items.append(MenuItem(title: "Mark as Unread", symbol: "circlebadge") { feeds.markUnread(feed, tab: row.id) })
+        if !model.isPrivate(row.id), let url = Browser.openable(row) {
+            items.append(favoriteItem(url, title: row.title))
+        }
+        return [items, [MenuItem(title: "Close Tab", symbol: "xmark", destructive: true) { close(row) }]]
+    }
+
+    /// A Satellite Feed's menu. The iPhone reads feeds alone: making,
+    /// editing or deleting one is the desktop's (feeds spec §6).
+    private func feedMenu(_ row: OutlineRow, feeds: SatelliteFeeds) -> [[MenuItem]] {
+        var items = [
+            MenuItem(title: "Refresh", symbol: "arrow.clockwise") { feeds.refresh(row.id, asked: true) },
+            MenuItem(title: "Show Hidden Items", symbol: "eye", checked: feeds.showsHidden(row.id)) {
+                feeds.setShowHidden(row.id, !feeds.showsHidden(row.id))
+            },
+        ]
+        if let site = feeds.site(of: row.id), let workspace = model.workspace(of: row.id) {
+            items.append(MenuItem(title: "Open Website", symbol: "safari") {
+                Task { await browser.openNewTab(site, in: workspace) }
+                close()
+            })
+        }
+        return [items, [MenuItem(title: "Move to…", symbol: "folder") { moving = row }], orderItems(row)]
     }
 
     /// Add to Favorites, or Remove from Favorites for a page already in
@@ -153,6 +195,7 @@ extension WorkspaceSheet {
 
     /// A group's long-press menu, in the list and the grid.
     func groupMenu(_ row: OutlineRow) -> [[MenuItem]] {
+        if row.source != nil, let feeds = model.feeds { return feedMenu(row, feeds: feeds) }
         let edit = row.kind == .group
             ? MenuItem(title: "Edit Group…", symbol: "pencil") { editLook(of: row.id) }
             : MenuItem(title: "Rename…", symbol: "pencil") { renameCard(row) }

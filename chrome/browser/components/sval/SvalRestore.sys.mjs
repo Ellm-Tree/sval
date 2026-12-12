@@ -592,6 +592,21 @@ export const SvalRestore = {
   },
 
   /**
+   * Points a tab with no page at its node's address, as restoration does
+   * (`chromeRestoreAdapter.matchNode`).
+   *
+   * @param {DOMWindow} window The tab's window.
+   * @param {object} tab A tab carrying `id`.
+   * @param {object} node The node, as the document holds it.
+   * @param {string} id The node's id.
+   * @param {number} userContextId The jar of the node's workspace.
+   * @returns {boolean} whether the tab was pointed at the node's address.
+   */
+  matchNode(window, tab, node, id, userContextId) {
+    return chromeRestoreAdapter.matchNode(window, tab, node, id, userContextId);
+  },
+
+  /**
    * Opens a tab for one node, lazily, and shows it.
    *
    * This is §10.4's materialisation, the same call restoration makes: a node

@@ -746,6 +746,14 @@ var SvalPanel = {
         SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
         SvalMediaVideo:
           "moz-src:///browser/components/sval/SvalMediaVideo.sys.mjs",
+        SvalFeeds: "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",
+        SvalFeedLinks:
+          "moz-src:///browser/components/sval/SvalFeedLinks.sys.mjs",
+        FEEDS_CHANGED_TOPIC:
+          "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",
+        HIDE_READ_PREF: "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",
+        signInPageFor:
+          "moz-src:///browser/components/sval/SvalFeedServices.sys.mjs",
         slide: "moz-src:///browser/components/sval/SvalSlide.sys.mjs",
         SvalPanelRowMenu:
           "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs",
@@ -819,6 +827,7 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
         SvalPrivateSession:
           "moz-src:///browser/components/sval/SvalPrivateSession.sys.mjs",
+        SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
         SvalPush: "moz-src:///browser/components/sval/SvalPush.sys.mjs",
         SvalRegion: "moz-src:///browser/components/sval/SvalRegion.sys.mjs",
         SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",

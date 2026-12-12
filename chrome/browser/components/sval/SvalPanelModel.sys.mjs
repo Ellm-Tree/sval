@@ -1202,6 +1202,13 @@ export function rows(
         ...(sibling.inSplit ? { inSplit: sibling.inSplit } : {}),
         // A tab with a cookie jar of its own (isolated tabs spec §5).
         ...(kind === TAB && node.lifecycle?.isolated ? { isolated: true } : {}),
+        // A Satellite Feed's row names its service, and each of its tabs
+        // names the feed, whose state on this device it shows (feeds spec
+        // §4).
+        ...(kind === GROUP && node.source ? { feed: node.source.service } : {}),
+        ...(kind === TAB && nodes[node.placement?.parent]?.source
+          ? { feedItem: node.placement.parent }
+          : {}),
       });
       firstShown = false;
       if (showsSelection) {
@@ -1947,6 +1954,9 @@ function canMoveInto(nodes, id, parent) {
   return (
     !!nodes[id] &&
     CONTAINER_KINDS.has(nodes[parent]?.kind) &&
+    // A Satellite Feed holds the items its service lists alone (feeds spec
+    // §1.3).
+    !nodes[parent].source &&
     (nodes[id].placement?.parent ?? null) !== parent &&
     !isWithin(nodes, parent, id)
   );
@@ -2415,6 +2425,56 @@ function isInPlace(nodes, move) {
  * @returns {object|null} `{ id, newParent, before, after }`, or null.
  */
 export function dropTarget(nodes, id, overId, intent, root = null) {
+  const move = placeTarget(nodes, id, overId, intent, root);
+  return move && !nodes[move.newParent]?.source ? move : null;
+}
+
+/**
+ * The tab a Satellite Feed's item dragged out of its feed opens where it
+ * is dropped: an ordinary tab at the item's address, the item left in its
+ * feed (feeds spec §1.3). Null for a node that is not an item, and for a
+ * drop into a feed or one that would leave it where it is.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {string} id The dragged item.
+ * @param {string|null} overId The row it was dropped on.
+ * @param {string} intent before, after, firstChild, into or end.
+ * @param {string|null} root The workspace the window shows.
+ * @param {string} newId The new tab's id.
+ * @returns {object|null} An `addTab` operation.
+ */
+export function feedItemCopy(nodes, id, overId, intent, root, newId) {
+  const node = nodes[id];
+  if (!nodes[node?.placement?.parent]?.source || !node.content?.url) {
+    return null;
+  }
+  const move = placeTarget(nodes, id, overId, intent, root);
+  if (!move || nodes[move.newParent]?.source) {
+    return null;
+  }
+  return {
+    kind: "addTab",
+    parent: move.newParent,
+    name: node.content.name,
+    url: node.content.url,
+    id: newId,
+    before: move.before,
+    after: move.after,
+  };
+}
+
+/**
+ * Where a drop puts `id`, before the rule that nothing goes into a
+ * Satellite Feed: {@link dropTarget}'s answer, with that rule left out.
+ *
+ * @param {object} nodes
+ * @param {string} id
+ * @param {string|null} overId
+ * @param {string} intent
+ * @param {string|null} root
+ * @returns {object|null}
+ */
+function placeTarget(nodes, id, overId, intent, root) {
   if (!nodes[id]) {
     return null;
   }
@@ -2510,7 +2570,13 @@ export function dropTarget(nodes, id, overId, intent, root = null) {
  */
 export function dropTargets(nodes, ids, overId, intent, root = null) {
   const moving = ids.filter(id => nodes[id]);
-  if (!moving.length) {
+  if (
+    !moving.length ||
+    // A feed's item leaves it only as a copy (`feedItemCopy`).
+    moving.some(
+      id => nodes[id].kind === TAB && nodes[nodes[id].placement?.parent]?.source
+    )
+  ) {
     return null;
   }
   let parent;
@@ -2555,6 +2621,9 @@ export function dropTargets(nodes, ids, overId, intent, root = null) {
       default:
         return null;
     }
+  }
+  if (nodes[parent]?.source) {
+    return null;
   }
   const siblings = childrenByParent(nodes).get(parent) ?? [];
   const set = new Set(moving);
@@ -2794,15 +2863,43 @@ export function mergeTarget(nodes, id, overId) {
  * @param {boolean} [options.several] Whether the menu is for a selection.
  * @param {boolean} [options.agent] Whether the row is in an agent's
  *   workspace.
+ * @param {boolean} [options.feed] Whether the row is a Satellite Feed.
+ * @param {boolean} [options.feedItem] Whether the row is a Satellite Feed's
+ *   item.
  * @returns {string[]} command names, each already handled by
  *   `SvalPanel.run`; the separators are named too, so the panel shows them
  *   by the same list.
  */
 export function contextMenuItems(
   kind,
-  { temporary = false, pane = false, several = false, agent = false } = {}
+  {
+    temporary = false,
+    pane = false,
+    several = false,
+    agent = false,
+    feed = false,
+    feedItem = false,
+  } = {}
 ) {
   const offered = new Set(baseContextMenuItems(kind));
+  // The service decides what is in a Satellite Feed, so nothing is added to
+  // one, and its items are never moved, renamed, pinned or split: Open in
+  // New Tab opens an ordinary tab at an item's address (feeds spec §1.3).
+  if (feed) {
+    offered.delete("addTab");
+    offered.delete("addGroup");
+    offered.add("refresh");
+    offered.add("showHidden");
+    offered.add("openFeedSite");
+  }
+  if (feedItem) {
+    for (const command of FEED_ITEM_FIXED) {
+      offered.delete(command);
+    }
+    offered.add("backToItem");
+    offered.add("openInNewTab");
+    offered.add("markUnread");
+  }
   if (several && offered.has("moveToGroup")) {
     offered.add("groupSelection");
   }
@@ -2877,7 +2974,20 @@ export function contextMenuItems(
  * one.
  */
 const CONTEXT_MENU_BLOCKS = [
-  [null, ["addTab", "duplicate", "addGroup"]],
+  [
+    null,
+    [
+      "refresh",
+      "showHidden",
+      "openFeedSite",
+      "backToItem",
+      "openInNewTab",
+      "markUnread",
+      "addTab",
+      "duplicate",
+      "addGroup",
+    ],
+  ],
   ["nameSeparator", ["rename", "clearLabel", "edit"]],
   [
     "moveSeparator",
@@ -2909,6 +3019,27 @@ const CONTEXT_MENU_BLOCKS = [
     ],
   ],
   ["closeSplitSeparator", ["closeSplit"]],
+];
+
+/** What a Satellite Feed's item does not offer, since the service places it. */
+const FEED_ITEM_FIXED = [
+  "addTab",
+  "duplicate",
+  "rename",
+  "clearLabel",
+  "moveBefore",
+  "moveAfter",
+  "moveToGroup",
+  "groupSelection",
+  "moveToWorkspace",
+  "pin",
+  "pinHere",
+  "createSplit",
+  "addToSplit",
+  "isolateTab",
+  "shareTab",
+  "archive",
+  "neverArchive",
 ];
 
 function baseContextMenuItems(kind) {

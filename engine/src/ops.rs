@@ -295,6 +295,42 @@ fn parse_transparency(kind: &NodeKind, transparency: Option<f64>) -> Result<Opti
     Ok(Some(t))
 }
 
+/// Checks a Satellite Feed's source. A feed with no service or host could
+/// never fetch, and one refreshed every zero minutes would fetch without
+/// end. What the query holds is the service's to judge.
+fn parse_source(
+    service: String,
+    host: String,
+    query: String,
+    every_minutes: u32,
+    hide_read: bool,
+    by: DeviceId,
+    now: Timestamp,
+) -> Result<crate::types::Source, Invalid> {
+    if service.is_empty() || host.is_empty() {
+        return Err(Invalid::new(
+            Reason::BadSource,
+            "a source needs a service and a host",
+        ));
+    }
+    if every_minutes == 0 {
+        return Err(Invalid::new(
+            Reason::BadSource,
+            "a source's refresh interval is a whole number of minutes, 1 or more: got 0",
+        ));
+    }
+    Ok(crate::types::Source {
+        at: now,
+        by,
+        service,
+        host,
+        query,
+        every_minutes,
+        hide_read,
+        extra: std::collections::BTreeMap::new(),
+    })
+}
+
 /// Parses a host-supplied device id: exactly the 16 bytes the host generated
 /// once and persists (`docs/host-contract.md` §3). Any other length is
 /// rejected.
@@ -667,6 +703,18 @@ pub(crate) enum Op {
         emoji: Option<String>,
         transparency: Option<f64>,
     },
+    /// What a Satellite Feed reads: the whole source group, on a group (feeds
+    /// spec §1.1). A host makes a feed as `addGroup` then `setSource` in one
+    /// batch, so no device ever holds the group without its source.
+    SetSource {
+        id: String,
+        service: String,
+        host: String,
+        query: String,
+        every_minutes: u32,
+        #[serde(default, deserialize_with = "null_as_default")]
+        hide_read: bool,
+    },
     /// The label a tab shows in place of its page's title, or none. It sits
     /// in the appearance group, so a navigation on another device, which
     /// rewrites the content group, never competes with it (spec §5.1).
@@ -1028,6 +1076,26 @@ pub(crate) fn apply_op(
             let color = parse_color(kind, color)?;
             let transparency = parse_transparency(kind, transparency)?;
             doc.set_appearance(id, color, emoji, transparency, by, now);
+            Ok(Applied::default())
+        }
+        Op::SetSource {
+            id,
+            service,
+            host,
+            query,
+            every_minutes,
+            hide_read,
+        } => {
+            let id = parse_id(&id)?;
+            if *node_kind(doc, id)? != NodeKind::Group {
+                return Err(Invalid::new(
+                    Reason::NotAGroup,
+                    format!("only a group takes a source: {id}"),
+                )
+                .into());
+            }
+            let source = parse_source(service, host, query, every_minutes, hide_read, by, now)?;
+            doc.set_source(id, source);
             Ok(Applied::default())
         }
         Op::SetLabel { id, label } => {
@@ -1518,6 +1586,162 @@ mod tests {
         ]);
         apply_batch(&mut doc, &ops.to_string(), &ALICE, 1.0).unwrap();
         doc
+    }
+
+    // --- source: a Satellite Feed's definition ------------------------------
+
+    fn source_op(id: NodeId, service: &str, host: &str, every_minutes: u32) -> serde_json::Value {
+        json!({
+            "kind": "setSource", "id": id, "service": service, "host": host,
+            "query": "is:pr is:open review-requested:@me", "everyMinutes": every_minutes,
+        })
+    }
+
+    #[test]
+    fn a_group_takes_a_source_stamped_by_its_writer() {
+        let mut doc = painted_tree();
+        let op = source_op(uid(2), "github", "github.com", 30);
+        apply_batch(&mut doc, &json!([op]).to_string(), &BOB, 4.0).unwrap();
+        let node = doc.node(uid(2)).unwrap();
+        let source = node.source.as_ref().unwrap();
+        assert_eq!(
+            (
+                source.service.as_str(),
+                source.host.as_str(),
+                source.every_minutes
+            ),
+            ("github", "github.com", 30)
+        );
+        assert_eq!(source.query, "is:pr is:open review-requested:@me");
+        assert_eq!(source.at, 4);
+        assert_eq!(source.by, StoreDeviceId::from_bytes(BOB));
+        assert_eq!(node.content_at, 1, "no other group is stamped");
+        assert_eq!(node.appearance_at, 1, "no other group is stamped");
+    }
+
+    #[test]
+    fn a_group_and_its_source_are_added_in_one_batch() {
+        let mut doc = Document::new();
+        let ops = json!([
+            { "kind": "addWorkspace", "name": "W", "id": uid(1) },
+            { "kind": "addGroup", "parent": uid(1), "name": "Review requests", "id": uid(2) },
+            source_op(uid(2), "github", "github.com", 30),
+        ]);
+        apply_batch(&mut doc, &ops.to_string(), &ALICE, 1.0).unwrap();
+        assert!(doc.node(uid(2)).unwrap().source.is_some());
+    }
+
+    #[test]
+    fn only_a_group_takes_a_source() {
+        for id in [uid(1), uid(3)] {
+            let mut doc = painted_tree();
+            let before = doc.to_json().unwrap();
+            let op = source_op(id, "rss", "example.com", 30);
+            let err = apply_batch(&mut doc, &json!([op]).to_string(), &ALICE, 2.0).unwrap_err();
+            assert_eq!(
+                (err.code, err.reason),
+                ("invalid_argument", Some(Reason::NotAGroup))
+            );
+            assert_eq!(doc.to_json().unwrap(), before);
+        }
+    }
+
+    #[test]
+    fn a_source_with_no_service_host_or_interval_is_refused() {
+        for op in [
+            source_op(uid(2), "", "github.com", 30),
+            source_op(uid(2), "github", "", 30),
+            source_op(uid(2), "github", "github.com", 0),
+        ] {
+            let mut doc = painted_tree();
+            let before = doc.to_json().unwrap();
+            let err = apply_batch(&mut doc, &json!([op]).to_string(), &ALICE, 2.0).unwrap_err();
+            assert_eq!(
+                (err.code, err.reason),
+                ("invalid_argument", Some(Reason::BadSource)),
+                "{op}"
+            );
+            assert_eq!(doc.to_json().unwrap(), before, "{op}");
+        }
+    }
+
+    #[test]
+    fn a_feed_that_hides_read_posts_says_so_and_one_that_keeps_them_writes_no_key() {
+        let mut doc = painted_tree();
+        let mut op = source_op(uid(2), "rss", "example.com", 30);
+        apply_batch(&mut doc, &json!([op.clone()]).to_string(), &ALICE, 2.0).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&doc.to_json().unwrap()).unwrap();
+        assert!(
+            json["nodes"][uid(2).to_string()]["source"]
+                .get("hide_read")
+                .is_none()
+        );
+        op["hideRead"] = json!(true);
+        apply_batch(&mut doc, &json!([op]).to_string(), &ALICE, 3.0).unwrap();
+        assert!(doc.node(uid(2)).unwrap().source.as_ref().unwrap().hide_read);
+    }
+
+    #[test]
+    fn a_source_on_an_unknown_node_is_refused() {
+        let mut doc = painted_tree();
+        let op = source_op(uid(9), "rss", "example.com", 30);
+        let err = apply_batch(&mut doc, &json!([op]).to_string(), &ALICE, 2.0).unwrap_err();
+        assert_eq!(err.code, "no_such_node");
+    }
+
+    #[test]
+    fn a_query_edit_on_one_device_survives_a_rename_on_another() {
+        let mut alice = painted_tree();
+        let op = source_op(uid(2), "github", "github.com", 30);
+        apply_batch(&mut alice, &json!([op]).to_string(), &ALICE, 2.0).unwrap();
+        let mut bob = alice.clone();
+
+        let edit = source_op(uid(2), "github", "github.com", 60);
+        apply_batch(&mut alice, &json!([edit]).to_string(), &ALICE, 3.0).unwrap();
+        let rename = json!({ "kind": "rename", "id": uid(2), "name": "Reviews" });
+        apply_batch(&mut bob, &json!([rename]).to_string(), &BOB, 4.0).unwrap();
+
+        let mut ab = alice.clone();
+        crate::merge::merge(&mut ab, &bob);
+        let mut ba = bob.clone();
+        crate::merge::merge(&mut ba, &alice);
+        for doc in [&ab, &ba] {
+            let node = doc.node(uid(2)).unwrap();
+            assert_eq!(node.content.name, "Reviews");
+            assert_eq!(node.source.as_ref().unwrap().every_minutes, 60);
+        }
+        assert_eq!(
+            ab.shared_state_json().unwrap(),
+            ba.shared_state_json().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_node_with_no_source_writes_no_source_key() {
+        let doc = painted_tree();
+        let json: serde_json::Value = serde_json::from_str(&doc.to_json().unwrap()).unwrap();
+        for node in json["nodes"].as_object().unwrap().values() {
+            let node = node.as_object().unwrap();
+            assert!(
+                !node.keys().any(|key| key.starts_with("source")),
+                "{node:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_source_round_trips_with_a_field_this_build_does_not_know() {
+        let mut doc = painted_tree();
+        let op = source_op(uid(2), "forgejo", "git.example", 15);
+        apply_batch(&mut doc, &json!([op]).to_string(), &ALICE, 2.0).unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&doc.to_json().unwrap()).unwrap();
+        json["nodes"][uid(2).to_string()]["source"]["later"] = json!(true);
+        let back = Document::from_json(&json.to_string()).unwrap();
+        let source = back.node(uid(2)).unwrap().source.clone().unwrap();
+        assert_eq!(source.extra.get("later"), Some(&json!(true)));
+        assert_eq!(source.every_minutes, 15);
+        let again: serde_json::Value = serde_json::from_str(&back.to_json().unwrap()).unwrap();
+        assert_eq!(again, json);
     }
 
     /// Applies one `setAppearance` to `doc` at time `now` from `device`.

@@ -21,10 +21,28 @@
   const ROW_FADE_MS = 150;
 
   /**
+   * How long a read post takes to fade, then fold away. Matches the
+   * `sval-read-post-fade` and `sval-read-post-fold` animations in
+   * `sval-panel.css`.
+   */
+  const READ_POST_FOLD_MS = 300;
+
+  /**
    * The page a pane waiting for a pick shows: Firefox's split-view picker
    * (`opentabs-splitview.mjs`, split-view spec §5.1).
    */
   const PICKER_URL = "about:opentabs";
+
+  /**
+   * Whether a Satellite Feed's item tab shows a page other than its item's,
+   * where the user went from it or a site sent it.
+   *
+   * @param {object} row
+   * @param {?object} item `SvalFeeds.itemOf`'s answer.
+   * @returns {boolean}
+   */
+  const isOffItem = (row, item) =>
+    !!item?.url && !!row.url && row.url !== item.url;
 
   /**
    * A media time as a player shows it: "1:05", or "1:02:05" past an hour.
@@ -47,6 +65,51 @@
    * (`SvalRestore.opensHere`), in its tooltip and its description.
    */
   const UNOPENABLE_TEXT = "Can't open on this device";
+
+  /**
+   * What keeps a Satellite Feed from filling, by its status: the status
+   * line's label, its one fix, and the command the fix runs (feeds spec §4).
+   */
+  const FEED_STATUS_TEXT = {
+    "signed-out": {
+      label: "Signed out",
+      fix: "Sign In",
+      command: "feedSignIn",
+    },
+    offline: { label: "Can't connect", fix: "Try Again", command: "refresh" },
+    "service-error": {
+      label: "Service error",
+      fix: "Try Again",
+      command: "refresh",
+    },
+  };
+
+  const UPDATED_UNITS = [
+    ["day", 24 * 60 * 60 * 1000],
+    ["hour", 60 * 60 * 1000],
+    ["minute", 60 * 1000],
+  ];
+
+  /**
+   * When a Satellite Feed last filled, as its status line says it:
+   * "Updated 40 minutes ago."
+   *
+   * @param {number} at Milliseconds since the epoch.
+   * @returns {string}
+   */
+  function updatedText(at) {
+    const ago = Math.max(0, Date.now() - at);
+    if (ago < 60 * 1000) {
+      return "Updated less than a minute ago.";
+    }
+    const say = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+    for (const [unit, ms] of UPDATED_UNITS) {
+      if (ago >= ms || unit === "minute") {
+        return `Updated ${say.format(-Math.floor(ago / ms), unit)}.`;
+      }
+    }
+    return "";
+  }
 
   /** What an isolated tab's mark means, in its tooltip. */
   const ISOLATED_TAB_TEXT =
@@ -488,11 +551,128 @@
       );
       el.setAttribute("tabindex", row.id === this._focusedId ? "0" : "-1");
       this._paintRowSound(el, row);
+      if (row.feed || row.feedItem) {
+        this._paintFeedState(el, row);
+      }
       if (row.kind === this._modules.SvalTree.TAB) {
         this._setTabLoaded(el, row.id, row);
       } else {
         this._describeRow(el, row);
       }
+    },
+
+    /**
+     * Paints what this device holds of a Satellite Feed or one of its items,
+     * which changes with each fetch and never with the document: the feed's
+     * status, its loader, its unread count and its status or empty line,
+     * and an item's second line and unread dot (feeds spec §4).
+     *
+     * @param {Element} el A `.sval-row`.
+     * @param {object} row A row from `SvalPanelModel.rows`.
+     */
+    /**
+     * A refresh turns the feed's glyph. Most refreshes answer in a moment,
+     * so the glyph finishes the turn it is on, at least one whole turn, or
+     * the refresh would show nothing.
+     *
+     * @param {Element} el The feed's row.
+     * @param {string} id The feed's node.
+     * @param {boolean} busy Whether the feed is fetching.
+     */
+    _paintFeedBusy(el, id, busy) {
+      if (busy) {
+        el.setAttribute("data-busy", "");
+        return;
+      }
+      const glyph = el.querySelector(":scope > .sval-row-feed");
+      if (
+        !el.hasAttribute("data-busy") ||
+        el.hasAttribute("data-busy-ending")
+      ) {
+        return;
+      }
+      if (!glyph?.getAnimations().length) {
+        el.removeAttribute("data-busy");
+        return;
+      }
+      el.setAttribute("data-busy-ending", "");
+      glyph.addEventListener(
+        "animationiteration",
+        () => {
+          el.removeAttribute("data-busy-ending");
+          if (!this._modules.SvalFeeds.current?.statusOf(id).busy) {
+            el.removeAttribute("data-busy");
+          }
+        },
+        { once: true }
+      );
+    },
+
+    _paintFeedState(el, row) {
+      const feeds = this._modules.SvalFeeds.current;
+      if (row.feedItem) {
+        const item = feeds?.itemOf(row.feedItem, row.id);
+        el.querySelector(":scope > .sval-row-detail").textContent =
+          item?.detail ?? "";
+        el.toggleAttribute("data-unread", !!item?.unread);
+        el.toggleAttribute("data-read-leaving", !!this._readPosts?.has(row.id));
+        el.toggleAttribute("data-off-item", isOffItem(row, item));
+        return;
+      }
+      const { status, updatedAt, busy, signInItem } =
+        feeds?.statusOf(row.id) ?? {};
+      const problem = status && status !== "ok" ? status : null;
+      this._paintFeedBusy(el, row.id, !!busy);
+      if (problem) {
+        el.setAttribute("data-feed-status", problem);
+      } else {
+        el.removeAttribute("data-feed-status");
+      }
+      const unread = Object.entries(this._nodes).filter(
+        ([id, node]) =>
+          node.placement?.parent === row.id && feeds?.itemOf(row.id, id)?.unread
+      ).length;
+      el.setAttribute("data-unread-count", String(unread));
+      const count = el.querySelector(":scope > .sval-row-count");
+      if (count) {
+        count.textContent = String(unread);
+        count.hidden = !unread;
+      }
+      const mark = el.querySelector(":scope > .sval-row-feed-mark");
+      mark.hidden = !problem;
+      if (problem) {
+        mark.title = FEED_STATUS_TEXT[problem].label;
+      }
+      const line = el.querySelector(":scope > .sval-row-feed-line");
+      const empty = !problem && status === "ok" && !row.hasChildren;
+      // The feed fills, but its service turned away an item's page.
+      const signIn = !problem && !empty && !!signInItem;
+      line.hidden = !problem && !empty && !signIn;
+      const label = line.querySelector(".sval-row-feed-label");
+      const text = line.querySelector(".sval-row-feed-text");
+      const fix = line.querySelector(".sval-row-feed-fix");
+      if (signIn) {
+        label.textContent = "";
+        text.textContent = "Sign in to this website to open its items.";
+        fix.hidden = false;
+        fix.textContent = "Sign In";
+        fix.setAttribute("data-command", "feedSiteSignIn");
+        return;
+      }
+      if (empty) {
+        label.textContent = "";
+        text.textContent = row.feed === "rss" ? "No posts" : "All clear";
+        fix.hidden = true;
+        return;
+      }
+      if (!problem) {
+        return;
+      }
+      label.textContent = FEED_STATUS_TEXT[problem].label;
+      text.textContent = updatedAt ? updatedText(updatedAt) : "";
+      fix.hidden = false;
+      fix.textContent = FEED_STATUS_TEXT[problem].fix;
+      fix.setAttribute("data-command", FEED_STATUS_TEXT[problem].command);
     },
 
     /**
@@ -913,6 +1093,9 @@
         if (row.isolated) {
           parts.push("isolated");
         }
+        if (el.hasAttribute("data-unread")) {
+          parts.push("unread");
+        }
         if (this._agentLabel) {
           parts.push(
             this._modules.SvalAgentControl.isWorkspaceHeld(this._workspace.id)
@@ -921,13 +1104,22 @@
           );
         }
       } else if (row.kind === GROUP) {
-        parts.push("group");
+        parts.push(row.feed ? "Satellite Feed" : "group");
+        const problem = el.getAttribute("data-feed-status");
+        if (problem) {
+          parts.push(FEED_STATUS_TEXT[problem].label.toLowerCase());
+        }
         if (row.color) {
           parts.push(
             this._modules.SvalColor.colorName(row.color).toLowerCase()
           );
         }
-        if (row.hasChildren && !row.expanded) {
+        if (row.feed) {
+          const unread = Number(el.getAttribute("data-unread-count") || 0);
+          if (unread) {
+            parts.push(`${unread} unread`);
+          }
+        } else if (row.hasChildren && !row.expanded) {
           parts.push(row.count === 1 ? "1 tab" : `${row.count} tabs`);
         }
         if (row.showsSelection) {
@@ -1004,10 +1196,15 @@
         element.classList.add("sval-row-leaving");
         const leaving = { element, after, since: now };
         this._leavingRows.push(leaving);
-        setTimeout(() => {
-          element.remove();
-          this._leavingRows = this._leavingRows.filter(l => l !== leaving);
-        }, ROW_FADE_MS);
+        setTimeout(
+          () => {
+            element.remove();
+            this._leavingRows = this._leavingRows.filter(l => l !== leaving);
+          },
+          element.hasAttribute("data-read-leaving")
+            ? READ_POST_FOLD_MS
+            : ROW_FADE_MS
+        );
       }
       return now;
     },
@@ -1076,7 +1273,20 @@
       // Before the name, and only when there is one: spec §10.7 shows the emoji
       // wherever the place is named, and an empty element in its slot would
       // indent every nameless row differently from its siblings.
-      if (row.emoji) {
+      if (row.feed) {
+        // A Satellite Feed has no emoji: its service's glyph stands in the
+        // emoji's slot, so it sits among groups as one (feeds spec §4).
+        el.setAttribute("data-feed", row.feed);
+        // Pointed at or focused, the glyph turns into Refresh. The row
+        // menu's Refresh is the keyboard's way to the same command.
+        const glyph = this._html("button");
+        glyph.className = "sval-row-feed";
+        glyph.setAttribute("tabindex", "-1");
+        glyph.setAttribute("aria-hidden", "true");
+        glyph.setAttribute("data-command", "refresh");
+        glyph.title = "Refresh";
+        el.append(glyph);
+      } else if (row.emoji) {
         el.append(this._emojiElement(row.emoji, "sval-row-emoji"));
       } else if (row.kind === this._modules.SvalTree.GROUP) {
         // A group with no emoji of its own still has to read as a container, so
@@ -1106,6 +1316,28 @@
       name.className = "sval-row-name";
       this._paintRowText(name, row);
       el.append(name);
+
+      // A Satellite Feed's item: the service's second line under its name,
+      // and a dot until it is opened on this device (feeds spec §4).
+      if (row.feedItem) {
+        el.setAttribute("data-feed-item", "");
+        const detail = this._html("span");
+        detail.className = "sval-row-detail";
+        el.append(detail);
+        const unread = this._html("span");
+        unread.className = "sval-row-unread";
+        unread.setAttribute("aria-hidden", "true");
+        el.append(unread);
+        // As a pin's refresh button (pins spec §5): Go to Original Page in the
+        // row's menu is the keyboard's way.
+        const back = this._html("button");
+        back.className = "sval-row-item-back";
+        back.setAttribute("tabindex", "-1");
+        back.setAttribute("aria-hidden", "true");
+        back.setAttribute("data-command", "backToItem");
+        back.title = "Go to Original Page";
+        el.append(back);
+      }
 
       // An isolated tab's mark, the isolated Workspace's box with no name
       // (isolated tabs spec §5). The description says what it means
@@ -1142,6 +1374,29 @@
         count.setAttribute("aria-hidden", "true");
         count.textContent = String(row.count);
         el.append(count);
+      }
+
+      // What keeps a Satellite Feed from filling, and under the row, the
+      // status line holding its one fix, or the line saying it is empty
+      // (feeds spec §4). `_paintFeedState` fills both.
+      if (row.feed) {
+        const mark = this._html("button");
+        mark.className = "sval-row-feed-mark";
+        mark.setAttribute("tabindex", "-1");
+        mark.setAttribute("aria-hidden", "true");
+        mark.setAttribute("data-command", "expand");
+        el.append(mark);
+        const line = this._html("div");
+        line.className = "sval-row-feed-line";
+        const label = this._html("span");
+        label.className = "sval-row-feed-label";
+        const text = this._html("span");
+        text.className = "sval-row-feed-text";
+        const fix = this._html("button");
+        fix.className = "sval-row-feed-fix";
+        fix.setAttribute("tabindex", "-1");
+        line.append(label, text, fix);
+        el.append(line);
       }
 
       // Only a tab closes. A group toggles, and is deleted from its menu
@@ -1623,10 +1878,52 @@
         // while the lookup was out.
         if (favicon && img.isConnected && !img.hasAttribute("src")) {
           img.setAttribute("src", favicon.dataURI.spec);
+          return;
         }
       } catch (err) {
         // No cached favicon, or an address the service refuses: the slot stays
         // empty.
+      }
+      await this._fillFeedItemIcon(img, id);
+    },
+
+    /**
+     * Fills a Satellite Feed item's empty icon slot with its site's icon, as
+     * this device already holds it: the feed's website's (feeds spec §4), or
+     * the icon of another of the feed's items. A post nobody has opened has
+     * none of its own, and the lookups are local.
+     *
+     * @param {Element} img
+     * @param {string} id The item's node id.
+     */
+    async _fillFeedItemIcon(img, id) {
+      const feed = this._nodes?.[id]?.placement?.parent;
+      if (!this._nodes?.[feed]?.source) {
+        return;
+      }
+      const { PlacesUtils } = this._modules;
+      const pages = [
+        this._modules.SvalFeeds.current?.siteOf(feed),
+        ...Object.values(this._nodes)
+          .filter(n => n.placement?.parent === feed && n.content?.url)
+          .map(n => n.content.url),
+      ].filter(url => url && /^https?:/i.test(url));
+      for (const page of pages) {
+        let favicon = null;
+        try {
+          favicon = await PlacesUtils.favicons.getFaviconForPage(
+            Services.io.newURI(page)
+          );
+        } catch (err) {
+          // An address the service refuses has no icon to give.
+        }
+        if (!img.isConnected || img.hasAttribute("src")) {
+          return;
+        }
+        if (favicon) {
+          img.setAttribute("src", favicon.dataURI.spec);
+          return;
+        }
       }
     },
 
@@ -1638,13 +1935,28 @@
      */
     _onFaviconsChanged(events) {
       const urls = new Set(events.map(event => event.url));
+      // A feed whose item just got its icon lends it to its items with none.
+      const feeds = new Set(
+        Object.values(this._nodes ?? {})
+          .filter(node => urls.has(node.content?.url))
+          .map(node => node.placement?.parent)
+          .filter(parent => this._nodes[parent]?.source)
+      );
       this._withTabLookups(() => {
         for (const [id, { element }] of this._rowEls) {
-          const url = this._nodes?.[id]?.content?.url;
-          const img =
-            url && urls.has(url) && element.querySelector(".sval-row-icon");
-          if (img) {
+          const node = this._nodes?.[id];
+          const url = node?.content?.url;
+          const img = element.querySelector(".sval-row-icon");
+          if (!url || !img) {
+            continue;
+          }
+          if (urls.has(url)) {
             this.fillTabIcon(img, id, url);
+          } else if (
+            feeds.has(node.placement?.parent) &&
+            !img.hasAttribute("src")
+          ) {
+            this._fillFeedItemIcon(img, id);
           }
         }
       });

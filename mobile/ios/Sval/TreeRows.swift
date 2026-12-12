@@ -301,6 +301,11 @@ struct TreeTabRow: View {
         let muted = browser.mutedTabs.contains(row.id)
         let place = RowPlace(line)
         let ink = place.ink(theme)
+        // A Satellite Feed's item: the service's second line, and a dot until
+        // it is opened on this device (feeds spec §4).
+        let item = model.feeds.flatMap { feeds in
+            row.parentId.flatMap { feeds.item(of: $0, tab: row.id) }
+        }
         HStack(spacing: Space.rowGap) {
             if editing {
                 SelectionTick(ticked: ticked, tick: theme.action, off: ink.muted)
@@ -316,8 +321,8 @@ struct TreeTabRow: View {
                     .foregroundStyle(elsewhere ? ink.muted : ink.text)
                     .titleLines()
                     .backed(ink.backing)
-                if let site = row.site {
-                    Text(site)
+                if let second = item.map({ $0.detail.isEmpty ? nil : $0.detail }) ?? row.site {
+                    Text(second)
                         .font(.system(.footnote))
                         .foregroundStyle(ink.muted)
                         .lineLimit(1)
@@ -334,6 +339,12 @@ struct TreeTabRow: View {
                     .backed(ink.backing)
                     .frame(width: 36, height: 36)
                     .accessibilityLabel("Can't open on \(UIDevice.current.model)")
+            }
+            if item?.unread == true {
+                Circle()
+                    .fill(theme.accent)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
             }
             // Every row closes from its ×, which a playing tab's speaker
             // takes the place of (14b1).
@@ -357,7 +368,7 @@ struct TreeTabRow: View {
         // One element, as a grid card is: the title, the site, then any
         // state, with × and the speaker as actions.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spokenLabel(elsewhere: elsewhere, playing: playing))
+        .accessibilityLabel(row.spokenLabel(elsewhere: elsewhere, playing: playing) + (item?.unread == true ? ", unread" : ""))
         .accessibilityAddTraits(front || (editing && ticked) ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Close", onClose)
         .accessibilityActions {
@@ -379,6 +390,8 @@ struct TreeGroupRow: View {
     let marked: Bool
     let dimmed: Bool
     let dropState: TreeDropState
+    /// The feeds this device fetches, for a Satellite Feed's row.
+    var feeds: SatelliteFeeds?
 
     var body: some View {
         let row = box.row
@@ -390,18 +403,27 @@ struct TreeGroupRow: View {
                 .frame(width: 14)
             GroupMark(row: row, open: header.open, theme: theme)
                 .backed(ink.backing)
-            Text(row.displayTitle)
-                .font(.system(.body, weight: .semibold))
-                .foregroundStyle(ink.text)
-                .titleLines()
-                .backed(ink.backing)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(header.count)")
+            VStack(alignment: .leading, spacing: Space.lines) {
+                Text(row.displayTitle)
+                    .font(.system(.body, weight: .semibold))
+                    .foregroundStyle(ink.text)
+                    .titleLines()
+                    .backed(ink.backing)
+                if let feeds, row.source != nil {
+                    FeedLine(feed: row.id, feeds: feeds, ink: ink, accent: theme.accent)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A Satellite Feed counts its unread items, as its row on the
+            // desktop does; any other group its tabs.
+            let count = feeds.flatMap { row.source != nil ? $0.unreadCount(of: row.id) : nil } ?? header.count
+            Text("\(count)")
                 .font(.system(.subheadline))
                 .monospacedDigit()
                 .foregroundStyle(ink.muted)
                 .backed(ink.backing)
                 .padding(.trailing, 10)
+                .accessibilityLabel(row.source != nil ? "\(count) unread" : "\(count)")
         }
         .padding(.leading, Space.rowInset + place.indent)
         .rowHeight(RowMetrics.group)
@@ -468,7 +490,18 @@ struct GroupMark: View {
 
     var body: some View {
         let tint = row.color.flatMap(WorkspaceTint.init(rawValue:))
-        if let emoji = row.emoji, !emoji.isEmpty {
+        if let glyph = row.feedGlyph {
+            // A Satellite Feed has no emoji: its service's glyph takes the
+            // emoji's place, in the folder's ink (feeds spec §4).
+            let own = tint.flatMap { DesktopColor.ownBlock($0.rawValue) }.map { Color(hex: $0.mark) }
+            Image(glyph)
+                .resizable()
+                .renderingMode(.template)
+                .scaledToFit()
+                .frame(width: 20, height: 20)
+                .foregroundStyle(own ?? tint?.swatch(dark: theme.dark) ?? theme.body)
+                .frame(width: Tile.row)
+        } else if let emoji = row.emoji, !emoji.isEmpty {
             Text(emoji).font(.system(size: 20)).accessibilityIgnoresInvertColors().frame(width: Tile.row)
         } else {
             // A block of its own lightness draws its folder in the ink
@@ -483,6 +516,13 @@ struct GroupMark: View {
 }
 
 extension OutlineRow {
+    /// The glyph a Satellite Feed shows in its emoji's place, or nil for any
+    /// other node.
+    var feedGlyph: String? {
+        guard let service = source?.service, ["rss", "github", "forgejo", "gitlab"].contains(service) else { return nil }
+        return "feed-\(service)"
+    }
+
     /// A tab's site, as the bar shows the page in front's.
     var site: String? {
         guard let host = url.flatMap(URL.init(string:))?.host() else { return nil }

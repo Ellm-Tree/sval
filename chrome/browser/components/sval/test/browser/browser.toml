@@ -70,6 +70,8 @@ support-files = [
   "sval_capture_page.html",
   "sval_call_page.html",
   "sval_ctrl_tab_helpers.js",
+  "sval_feed.sjs",
+  "sval_feed_page.html",
   "sval_icon_audit_collect.js",
   "sval_markup.html",
   "sval_pip_video_page.html",
@@ -562,6 +564,10 @@ run-if = ["os == 'mac'"]
 ["browser_sval_favorites_menu_pins.js"]
 
 ["browser_sval_favorites_urlbar.js"]
+
+["browser_sval_feed_dialog.js"]
+
+["browser_sval_feed_rows.js"]
 
 ["browser_sval_feedback_collector.js"]
 

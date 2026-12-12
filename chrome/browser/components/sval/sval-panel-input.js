@@ -147,6 +147,26 @@ Object.assign(SvalPanel, {
       favorite: () => this._toggleFavorite(row),
       copyMarkdownLink: () => this._copyMarkdownLink(row),
       duplicate: () => this._duplicateTab(row),
+      refresh: () =>
+        this._modules.SvalFeeds.current?.refresh(row.id, { asked: true }),
+      showHidden: () => {
+        const feeds = this._modules.SvalFeeds.current;
+        feeds?.setShowHidden(row.id, !feeds.showsHidden(row.id));
+      },
+      openFeedSite: () => {
+        const url = this._modules.SvalFeeds.current?.siteOf(row.id);
+        if (url) {
+          window.BrowserCommands.openTab({ url });
+        }
+      },
+      markUnread: () => {
+        this._keepReadPost(row.id);
+        this._modules.SvalFeeds.current?.markUnread(row.feedItem, row.id);
+      },
+      backToItem: () => this._backToItem(row),
+      openInNewTab: () => this._openFeedItem(row),
+      feedSignIn: () => this.edit(row),
+      feedSiteSignIn: () => this._signInToFeedSite(row),
       styleSite: () => this._styleSite(row),
       markup: () => this._markup(row),
       unload: () => this._modules.unloadTabs(window, this._tabsUnder(row)),
@@ -305,6 +325,128 @@ Object.assign(SvalPanel, {
     if (tab) {
       window.duplicateTabIn(tab, "tab");
     }
+  },
+
+  /**
+   * Sign In on a Satellite Feed whose service turned an item's page away:
+   * the service's sign-in page in a window of its own, as Kagi's sign-in
+   * opens, which brings the browser back to the item once signed in. The
+   * item's page loading there is the sign-in done (`SvalFeeds` clears the
+   * feed's `signInItem`), so the window closes and the item's tab loads
+   * its item again. A feed's item tab shows its item alone, so the sign-in
+   * page never opens there (feeds spec §4).
+   *
+   * @param {object} row The feed's row.
+   */
+  async _signInToFeedSite(row) {
+    const { SvalFeeds, SvalWorkspaceJar, FEEDS_CHANGED_TOPIC, signInPageFor } =
+      this._modules;
+    const feeds = SvalFeeds.current;
+    const item = feeds?.statusOf(row.id).signInItem;
+    const url = this._nodes[item]?.content?.url;
+    const source = this._nodes[row.id]?.source;
+    const page = url && source && signInPageFor(source, url);
+    if (!page) {
+      return;
+    }
+    // One sign-in window for each feed.
+    this._feedSignIns ??= new Map();
+    const open = this._feedSignIns.get(row.id);
+    if (open && !open.closed) {
+      open.focus();
+      return;
+    }
+    const popup = await this._openSignInWindow(page, {
+      userContextId: SvalWorkspaceJar.userContextIdFor(
+        this._nodes,
+        this._workspace.id
+      ),
+    });
+    this._feedSignIns.set(row.id, popup);
+    const finish = () => {
+      Services.obs.removeObserver(onFeeds, FEEDS_CHANGED_TOPIC);
+      popup.removeEventListener("unload", finish);
+      if (this._feedSignIns.get(row.id) === popup) {
+        this._feedSignIns.delete(row.id);
+      }
+    };
+    const onFeeds = (subject, topic, feedId) => {
+      if (feedId !== row.id || feeds.statusOf(row.id).signInItem) {
+        return;
+      }
+      finish();
+      popup.close();
+      this._loadItemPage(item, url);
+    };
+    Services.obs.addObserver(onFeeds, FEEDS_CHANGED_TOPIC);
+    popup.addEventListener("unload", finish);
+  },
+
+  /**
+   * Go to Original Page on a Satellite Feed's item: its tab loads the item's page
+   * again, wherever the user or a site took it.
+   *
+   * @param {object} row
+   */
+  _backToItem(row) {
+    const url = this._modules.SvalFeeds.current?.itemOf(
+      row.feedItem,
+      row.id
+    )?.url;
+    if (url) {
+      this._loadItemPage(row.id, url);
+    }
+  },
+
+  /**
+   * Loads an item's page in its tab. The address comes from the feed's
+   * service, so it loads only as a web page, with no principal of the
+   * browser's own: an address of any other scheme is never loaded.
+   *
+   * @param {string} id The item's tab node.
+   * @param {string} url
+   */
+  _loadItemPage(id, url) {
+    const tab = this._observer?.tabFor(id);
+    const parsed = URL.parse(url);
+    if (!tab || !["https:", "http:"].includes(parsed?.protocol)) {
+      return;
+    }
+    tab.linkedBrowser.loadURI(Services.io.newURI(parsed.href), {
+      triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({
+        userContextId: tab.userContextId,
+      }),
+    });
+  },
+
+  /**
+   * Open in New Tab on a Satellite Feed's item: an ordinary tab at the
+   * item's address, right after the feed, selected. The item stays in the
+   * feed, and the new tab syncs as any tab does (feeds spec §1.3).
+   *
+   * @param {object} row An item's row.
+   */
+  async _openFeedItem(row) {
+    const { SvalTree, SvalClock } = this._modules;
+    const node = this._nodes[row.id];
+    const parent = this._nodes[row.feedItem]?.placement?.parent;
+    if (!node?.content?.url || !parent) {
+      return;
+    }
+    const siblings = SvalTree.childrenByParent(this._nodes).get(parent) ?? [];
+    const id = crypto.randomUUID();
+    await this._engine.mutate({
+      kind: "addTab",
+      parent,
+      name: node.content.name,
+      url: node.content.url,
+      id,
+      before: row.feedItem,
+      after: siblings[siblings.indexOf(row.feedItem) + 1] ?? null,
+      now: SvalClock.now(),
+    });
+    await this.refresh();
+    await this.activate({ id, kind: SvalTree.TAB });
   },
 
   /**

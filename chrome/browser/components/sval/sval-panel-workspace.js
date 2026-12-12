@@ -81,17 +81,21 @@ Object.assign(SvalPanel, {
     const nodes = this.undo.viewOf(this._nodes);
     const selected = this.selection.selectedId();
     const node = selected ? nodes[selected] : null;
+    let parent;
     if (node && (node.kind === WORKSPACE || node.kind === GROUP)) {
-      return selected;
+      parent = selected;
+    } else {
+      parent = node?.placement?.parent;
+      if (isPane(nodes, selected)) {
+        parent = nodes[parent].placement?.parent;
+      }
     }
-    let parent = node?.placement?.parent;
-    if (isPane(nodes, selected)) {
+    // A Satellite Feed holds its own items alone, so what is added beside
+    // one of them goes beside the feed (feeds spec §1.3).
+    while (nodes[parent]?.source) {
       parent = nodes[parent].placement?.parent;
     }
-    if (parent && nodes[parent]) {
-      return parent;
-    }
-    return current;
+    return parent && nodes[parent] ? parent : current;
   },
 
   /**

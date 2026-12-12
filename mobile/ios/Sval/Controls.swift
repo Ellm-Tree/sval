@@ -55,6 +55,8 @@ struct MenuItem {
     let symbol: String
     var destructive = false
     var disabled = false
+    /// A choice that is on or off, marked while it's on; nil for an action.
+    var checked: Bool?
     let action: () -> Void
 }
 
@@ -68,8 +70,13 @@ struct MenuItems: View {
             if index > 0 { Divider() }
             ForEach(sections[index].indices, id: \.self) { at in
                 let item = sections[index][at]
-                Button(item.title, systemImage: item.symbol, role: item.destructive ? .destructive : nil, action: item.action)
-                    .disabled(item.disabled)
+                if let checked = item.checked {
+                    Toggle(item.title, systemImage: item.symbol, isOn: Binding(get: { checked }, set: { _ in item.action() }))
+                        .disabled(item.disabled)
+                } else {
+                    Button(item.title, systemImage: item.symbol, role: item.destructive ? .destructive : nil, action: item.action)
+                        .disabled(item.disabled)
+                }
             }
         }
     }
@@ -83,7 +90,8 @@ extension UIMenu {
                 var attributes: UIMenuElement.Attributes = []
                 if item.destructive { attributes.insert(.destructive) }
                 if item.disabled { attributes.insert(.disabled) }
-                return UIAction(title: item.title, image: UIImage(systemName: item.symbol), attributes: attributes) { _ in
+                return UIAction(title: item.title, image: UIImage(systemName: item.symbol), attributes: attributes,
+                                state: item.checked == true ? .on : .off) { _ in
                     item.action()
                 }
             })

@@ -163,6 +163,14 @@
   --sval-icon-link: url("chrome://browser/content/sval/icons/link.svg");
   --sval-icon-group-by: url("chrome://browser/content/sval/icons/list-tree.svg");
   --sval-icon-archived: url("chrome://browser/content/sval/icons/archive.svg");
+  --sval-icon-satellite-feed: url("chrome://browser/content/sval/icons/satellite.svg");
+  --sval-icon-feed-rss: url("chrome://browser/content/sval/icons/rss.svg");
+  --sval-icon-feed-github: url("chrome://browser/content/sval/icons/github.svg");
+  --sval-icon-feed-forgejo: url("chrome://browser/content/sval/icons/forgejo.svg");
+  --sval-icon-feed-gitlab: url("chrome://browser/content/sval/icons/gitlab.svg");
+  --sval-icon-feed-signed-out: url("chrome://browser/content/sval/icons/key-round.svg");
+  --sval-icon-feed-offline: url("chrome://browser/content/sval/icons/cloud-off.svg");
+  --sval-icon-feed-error: url("chrome://browser/content/sval/icons/circle-alert.svg");
   --sval-icon-light: url("chrome://browser/content/sval/icons/sun.svg");
   --sval-icon-dark: url("chrome://browser/content/sval/icons/moon.svg");
   --sval-icon-theme-auto: url("chrome://browser/content/sval/icons/sun-moon.svg");

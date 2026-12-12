@@ -277,15 +277,16 @@ add_task(async function a_group_row_and_a_switched_off_preview_show_nothing() {
 });
 
 /**
- * Rests the pointer on `row`'s name and waits for the tooltip Gecko gives
- * it to start showing. An HTML element's tooltip is the document's default
+ * Rests the pointer on `row`'s name, or on the part `selector` names, and
+ * waits for the tooltip Gecko gives it to start showing. An HTML element's tooltip is the document's default
  * one, native anonymous content, so only `originalTarget` names it.
  *
  * @param {Element} row
+ * @param {string} [selector]
  * @returns {Promise<Event>} the tooltip's `popupshowing`, once every
  *   listener has had it.
  */
-async function tooltipOf(row) {
+async function tooltipOf(row, selector = ".sval-row-name") {
   const win = row.documentGlobal;
   const showing = new Promise(resolve => {
     const listener = event => {
@@ -298,7 +299,7 @@ async function tooltipOf(row) {
     win.addEventListener("popupshowing", listener, true);
   });
   EventUtils.synthesizeMouseAtCenter(
-    row.querySelector(".sval-row-name"),
+    row.querySelector(selector),
     { type: "mousemove" },
     win
   );
@@ -313,6 +314,34 @@ add_task(async function the_row_tooltip_shows_only_with_previews_off() {
   await pointAway();
   const withPreviews = await tooltipOf(row);
   Assert.ok(withPreviews.defaultPrevented, "previews on: no tooltip");
+  await pointAway();
+  // The close button shows once the pointer is on the row.
+  EventUtils.synthesizeMouseAtCenter(
+    row.querySelector(".sval-row-icon"),
+    { type: "mousemove" },
+    window
+  );
+  const close = row.querySelector(".sval-row-close");
+  await TestUtils.waitForCondition(
+    () => getComputedStyle(close).visibility === "visible",
+    "the row's close button showing"
+  );
+  const onClose = await tooltipOf(row, ".sval-row-close");
+  Assert.ok(
+    !onClose.defaultPrevented,
+    "previews on: a button on the row still says what it does"
+  );
+  const closeTip = onClose.originalTarget;
+  if (closeTip.state !== "open") {
+    await within(
+      BrowserTestUtils.waitForPopupEvent(closeTip, "shown"),
+      10_000,
+      "the button's tooltip showing"
+    );
+  }
+  const closeHidden = BrowserTestUtils.waitForPopupEvent(closeTip, "hidden");
+  closeTip.hidePopup();
+  await within(closeHidden, 10_000, "the button's tooltip hiding");
   await pointAway();
 
   await SpecialPowers.pushPrefEnv({

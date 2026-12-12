@@ -151,20 +151,78 @@ Object.assign(SvalPanel, {
    *   null>} what to create, or null if the user cancelled.
    */
   async _promptForNewGroup() {
+    const offered = await this._feedOfPage();
     const answer = await this._promptForContainer({
-      title: "New group",
+      title: offered ? "New Satellite Feed" : "New group",
       purpose: "new-group",
       submitLabel: "Create",
       tintsWindow: false,
       name: "",
       color: null,
       emoji: "",
+      feed: {
+        on: !!offered,
+        source: offered,
+        hideRead: Services.prefs.getBoolPref(
+          this._modules.HIDE_READ_PREF,
+          false
+        ),
+        openPage: url => this._openInPeek(url),
+      },
     });
-    return this._modules.SvalPanelModel.chosenContainer(
+    const made = this._modules.SvalPanelModel.chosenContainer(
       !!answer,
       answer,
       "group"
     );
+    return made && { ...made, feed: answer.feed ?? null };
+  },
+
+  /**
+   * The Satellite Feed the page this window shows offers: the first RSS or
+   * Atom feed the page names, or null (feeds spec §4).
+   *
+   * @returns {Promise<?object>} A source, as the tree holds one.
+   */
+  async _feedOfPage() {
+    // New group opens at once whatever the page does: a page too busy to
+    // answer in time offers no feed.
+    const feed = await Promise.race([
+      this._modules.SvalFeedLinks.firstFeed(
+        this._modules.SvalTabs.selectedBrowser(window)
+      ),
+      new Promise(resolve => window.setTimeout(() => resolve(null), 500)),
+    ]);
+    return feed
+      ? {
+          service: "rss",
+          host: new URL(feed).host,
+          query: feed,
+          every_minutes: 30,
+        }
+      : null;
+  },
+
+  /**
+   * Opens `url` in a new tab of the Workspace this window shows, beside the
+   * dialog that asked for it, as Forgejo's token page opens.
+   *
+   * @param {string} url
+   */
+  /**
+   * Opens a page the Satellite Feed dialog links to in a Peek, a window of
+   * its own, since a tab would open behind the dialog. It loads in this
+   * Workspace's jar, where the user is signed in to the service.
+   *
+   * @param {string} url
+   */
+  _openInPeek(url) {
+    this._modules.SvalPeek.open(Services.io.newURI(url), {
+      userContextId: this._modules.SvalWorkspaceJar.userContextIdFor(
+        this._nodes,
+        this._workspace.id
+      ),
+    });
   },
 
   /**
@@ -257,12 +315,35 @@ Object.assign(SvalPanel, {
       return;
     }
     const id = crypto.randomUUID();
+    // The token stays on this device, in the system store, and is kept
+    // before the feed is written, which starts its first fetch (feeds spec
+    // §1).
+    if (made.feed?.secret) {
+      await this._modules.SvalFeeds.current?.keepSecret(id, made.feed.secret, {
+        service: made.feed.service,
+        host: made.feed.host,
+        query: made.feed.query,
+      });
+    }
     const nodes = (await this._engine.tree()).nodes ?? {};
     const slot = defaultSlot({ ...nodes, [id]: { kind: GROUP } }, parent, id);
     await this._engine.mutate({
       kind: "batch",
       ops: [
         { kind: "addGroup", parent, name: made.name, id },
+        ...(made.feed
+          ? [
+              {
+                kind: "setSource",
+                id,
+                service: made.feed.service,
+                host: made.feed.host,
+                query: made.feed.query,
+                everyMinutes: made.feed.everyMinutes,
+                hideRead: made.feed.hideRead,
+              },
+            ]
+          : []),
         ...this._chosenAppearanceOps(id, made),
         ...(slot.after === null
           ? []
@@ -419,10 +500,58 @@ Object.assign(SvalPanel, {
     const kind = node.kind === WORKSPACE ? "workspace" : "group";
     const { SvalColor } = this._modules;
     const { sameColor } = SvalColor;
+    const source = node.source ?? null;
     const save = async fields => {
       const made = chosenContainer(true, fields, kind);
       if (made === null) {
         return { ok: true };
+      }
+      // Source, name, archiving and look are one batch, so a refusal leaves
+      // the node as it was. The secret is kept first, so the fetch a changed
+      // source starts signs in.
+      const ops = [];
+      const next = source && fields.feed;
+      const signIn = next && (next.secret || next.forgetSignIn);
+      if (
+        next &&
+        (next.host !== source.host ||
+          next.query !== source.query ||
+          next.everyMinutes !== source.every_minutes ||
+          next.hideRead !== !!source.hide_read)
+      ) {
+        // The source is a fact group of its own, so it never competes with
+        // the rename or the look (feeds spec §1.1).
+        ops.push({
+          kind: "setSource",
+          id: row.id,
+          service: source.service,
+          host: next.host,
+          query: next.query,
+          everyMinutes: next.everyMinutes,
+          hideRead: next.hideRead,
+        });
+      }
+      if (signIn) {
+        await this._modules.SvalFeeds.current?.keepSecret(row.id, next.secret, {
+          service: source.service,
+          host: next.host,
+          query: next.query,
+        });
+      }
+      if (made.name !== held.name) {
+        ops.push({ kind: "rename", id: row.id, name: made.name });
+      }
+      const archiving =
+        ownArchive &&
+        typeof fields.autoArchive === "string" &&
+        fields.autoArchive !== archived;
+      if (archiving) {
+        // Lifecycle only, so it never competes with the rename or the look.
+        ops.push({
+          kind: "setAutoArchive",
+          id: row.id,
+          choice: fields.autoArchive || null,
+        });
       }
       const keep = sameColor(fields.color, held.color);
       const color = keep ? held.color : made.color;
@@ -445,56 +574,50 @@ Object.assign(SvalPanel, {
         wrote = true;
         this._keepDesktopStart(row.id, fields.desktopStart);
       }
-      if (made.name !== held.name) {
-        wrote = true;
-        await this._engine.mutate({
-          kind: "rename",
-          id: row.id,
-          name: made.name,
-          now: this._modules.SvalClock.now(),
-        });
-        held.name = made.name;
-      }
-      if (
-        ownArchive &&
-        typeof fields.autoArchive === "string" &&
-        fields.autoArchive !== archived
-      ) {
-        // Lifecycle only, so it never competes with the rename or the look.
-        wrote = true;
-        await this._engine.mutate({
-          kind: "setAutoArchive",
-          id: row.id,
-          choice: fields.autoArchive || null,
-          now: this._modules.SvalClock.now(),
-        });
-        archived = fields.autoArchive;
-      }
-      if (
+      const look =
         !keep ||
         transparency !== held.transparency ||
-        made.emoji !== held.emoji
-      ) {
+        made.emoji !== held.emoji;
+      if (look) {
+        ops.push({
+          kind: "setAppearance",
+          id: row.id,
+          color,
+          emoji: made.emoji,
+          transparency,
+        });
+      }
+      if (ops.length) {
         // Set first: a cancel while this is in flight still follows its write.
         wrote = true;
         try {
           await this._engine.mutate({
-            kind: "setAppearance",
-            id: row.id,
-            color,
-            emoji: made.emoji,
-            transparency,
+            kind: "batch",
+            ops,
             now: this._modules.SvalClock.now(),
           });
         } catch (err) {
+          if (!look) {
+            throw err;
+          }
           this._modules.SvalLog.warn(
             `edit: the look was not written: ${this._modules.SvalLog.errorName(err)}`
           );
           return { ok: false, field: "look" };
         }
-        held.color = color;
-        held.emoji = made.emoji;
-        held.transparency = transparency;
+        held.name = made.name;
+        if (archiving) {
+          archived = fields.autoArchive;
+        }
+        if (look) {
+          held.color = color;
+          held.emoji = made.emoji;
+          held.transparency = transparency;
+        }
+      }
+      // A sign-in alone changes no source, so nothing else fetches it.
+      if (signIn && !ops.some(op => op.kind === "setSource")) {
+        await this._modules.SvalFeeds.current?.refresh(row.id);
       }
       return { ok: true };
     };
@@ -532,7 +655,9 @@ Object.assign(SvalPanel, {
     let answer;
     try {
       answer = await this._promptForContainer({
-        title: `Edit ${this._kindNoun(node.kind)}`,
+        title: source
+          ? "Edit Satellite Feed"
+          : `Edit ${this._kindNoun(node.kind)}`,
         purpose: `edit-${node.kind}`,
         submitLabel: "Save",
         tintsWindow: node.kind === WORKSPACE,
@@ -549,6 +674,19 @@ Object.assign(SvalPanel, {
             desktopStart: this._settings.desktopStart(row.id),
           }),
         ...(ownArchive && { autoArchive: ownArchive }),
+        // Edit… on a Satellite Feed shows its kind and service fixed; a
+        // group of tabs never becomes one, so its Edit shows no switch.
+        ...(source && {
+          feed: {
+            on: !!source,
+            locked: true,
+            source,
+            signedIn:
+              !!source &&
+              !!(await this._modules.SvalFeeds.current?.hasSecret(row.id)),
+            openPage: url => this._openInPeek(url),
+          },
+        }),
         overriddenBy: this._overriddenBy(row.id),
         save,
         preview,

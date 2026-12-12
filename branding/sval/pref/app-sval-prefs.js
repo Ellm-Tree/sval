@@ -558,6 +558,9 @@ pref("browser.sval.appearance.desktopTheme", true);
 pref("browser.sval.tabs.autoArchive", "never");
 pref("browser.sval.tabs.archiveRetentionDays", 30);
 pref("browser.sval.tabs.archiveGroupsAndSplits", false);
+// Whether a new RSS Satellite Feed hides each post once it has been read
+// (SvalFeeds), synced. Each feed keeps its own choice, which starts here.
+pref("browser.sval.feeds.hideRead", false);
 // Whether a click on a link in a page opens it in a Quick Peek over the tab
 // (SvalQuickPeek), synced, and the click's modifiers, kept on the device as the
 // user's keys are: "alt", "accel,alt" or "alt,shift".

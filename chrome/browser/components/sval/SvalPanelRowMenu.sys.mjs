@@ -47,6 +47,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalFeeds: "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
@@ -134,6 +135,12 @@ function rowItems(labels = {}) {
   return [
     // Accel+T opens a new tab too, at the top of the Workspace
     // (`SvalTabs`), as the header's New tab button names it.
+    item("refresh", "Refresh"),
+    checkItem("showHidden", "Show Hidden Items"),
+    item("openFeedSite", "Open Website"),
+    item("backToItem", "Go to Original Page"),
+    item("openInNewTab", "Open in New Tab"),
+    item("markUnread", "Mark as Unread"),
     item("addTab", "New tab", { id: "key_newNavigatorTab" }),
     item("duplicate", "Duplicate"),
     item("addGroup", "New group"),
@@ -390,6 +397,8 @@ export class SvalPanelRowMenu {
             pane: !!row.split,
             several: !!several,
             agent: !!agentLabelOf(this.#view.nodes, this.#view.workspace.id),
+            feed: !!row.feed,
+            feedItem: !!row.feedItem,
           })
         : []
     );
@@ -411,6 +420,21 @@ export class SvalPanelRowMenu {
       clearLabel.hidden = !this.#view.nodes[row?.id]?.appearance?.label;
     }
     this.#syncArchive(menu, row, several);
+    // Offered while the item's tab is off its item's page, as a pin's Back
+    // to saved page is.
+    const backToItem = item("backToItem");
+    if (backToItem && !backToItem.hidden) {
+      const url = lazy.SvalFeeds.current?.itemOf(row.feedItem, row.id)?.url;
+      const at = this.#view.nodes[row.id]?.content?.url;
+      backToItem.hidden = !url || !at || url === at;
+    }
+    const showHidden = item("showHidden");
+    if (showHidden && !showHidden.hidden) {
+      showHidden.toggleAttribute(
+        "checked",
+        !!lazy.SvalFeeds.current?.showsHidden(row.id)
+      );
+    }
     if (row) {
       this.#syncIsolation(menu, row);
     }

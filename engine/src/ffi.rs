@@ -116,6 +116,22 @@ pub struct OutlineRow {
     /// A tab's Forward list, as `back` is.
     #[uniffi(default)]
     pub forward: Vec<TrailStep>,
+    /// What a group that is a Satellite Feed reads (feeds spec §1.1); absent
+    /// for every other node.
+    #[uniffi(default)]
+    pub source: Option<FeedSource>,
+}
+
+/// A Satellite Feed's source group, which each device fetches for itself.
+#[derive(Clone, uniffi::Record)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
+pub struct FeedSource {
+    pub service: String,
+    pub host: String,
+    pub query: String,
+    pub every_minutes: u32,
+    /// Whether a read item leaves the feed.
+    pub hide_read: bool,
 }
 
 /// One page of a tab's Back or Forward list.
@@ -705,6 +721,13 @@ fn outline_row(
         shares: node.content.shares.clone(),
         back: trail_steps(node, |trail| &trail.back),
         forward: trail_steps(node, |trail| &trail.forward),
+        source: node.source.as_ref().map(|source| FeedSource {
+            service: source.service.clone(),
+            host: source.host.clone(),
+            query: source.query.clone(),
+            every_minutes: source.every_minutes,
+            hide_read: source.hide_read,
+        }),
     }
 }
 
@@ -1462,6 +1485,7 @@ mod tests {
                {{"kind":"addGroup","parent":"{WORKSPACE}","name":"Docs","id":"{GROUP}"}},
                {{"kind":"addTab","parent":"{GROUP}","name":"Example","url":"https://example.com/","id":"{TAB}"}},
                {{"kind":"setAppearance","id":"{WORKSPACE}","color":"blue","emoji":"💼"}},
+               {{"kind":"setSource","id":"{GROUP}","service":"rss","host":"example.com","query":"https://example.com/feed.xml","everyMinutes":30}},
                {{"kind":"setLabel","id":"{TAB}","label":"Mine"}}]"#
         );
         desktop.apply_batch(ops, DESKTOP.to_vec(), 1_000.0).unwrap();
@@ -1634,6 +1658,22 @@ mod tests {
         assert_eq!(workspace.color.as_deref(), Some("blue"));
         assert_eq!(workspace.emoji.as_deref(), Some("💼"));
         assert!(workspace.agent.is_none() && !workspace.isolated);
+        assert_eq!(workspace.source, None);
+        let group = phone
+            .outline()
+            .into_iter()
+            .find(|row| row.id == GROUP)
+            .unwrap();
+        assert_eq!(
+            group.source,
+            Some(FeedSource {
+                service: "rss".into(),
+                host: "example.com".into(),
+                query: "https://example.com/feed.xml".into(),
+                every_minutes: 30,
+                hide_read: false,
+            })
+        );
         let tab = phone
             .outline()
             .into_iter()

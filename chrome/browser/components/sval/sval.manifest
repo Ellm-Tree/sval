@@ -11,4 +11,5 @@ category browser-before-ui-startup moz-src:///browser/components/sval/SvalPageRu
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalPageCanvas.sys.mjs SvalPageCanvas.init
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalMediaVideo.sys.mjs SvalMediaVideo.init
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalElementPicker.sys.mjs SvalElementPicker.init
+category browser-before-ui-startup moz-src:///browser/components/sval/SvalFeedLinks.sys.mjs SvalFeedLinks.init
 category browser-before-ui-startup moz-src:///browser/components/sval/SvalScriptlets.sys.mjs SvalScriptlets.start

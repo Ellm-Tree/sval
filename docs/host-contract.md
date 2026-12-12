@@ -294,6 +294,18 @@ A tab's `content.name` is its page's title. The name a user gives a tab is
 emoji and transparency, and `setAppearance` keeps the label, so following a tab as it navigates
 never clobbers its label (decision 2210).
 
+A Satellite Feed is a group with a `source` group:
+`{ kind: "setSource", id, service, host, query, everyMinutes, hideRead? }`,
+where `hideRead` says whether a read item leaves the feed. The
+group carries its own stamp and writer, `at` and `by`, and no other group
+is stamped, so a query edited on one device and a rename made on another
+both survive (feeds spec §1.1). `service` and `host`
+must be non-empty and `everyMinutes` at least 1, or the call is refused as
+`bad_source`; any node but a group is refused as `not_a_group`. A host
+makes a feed as `addGroup` then `setSource` in one batch. The items are
+`local` tabs each device files for itself, so the source is all that syncs
+(decision 2138).
+
 `shares` is a split's pane widths: one percentage per pane, in pane order,
 each above 0, summing to 100 (within 0.1, for rounding). It is stored as
 `content.shares`, and absent means equal widths. A host writes the whole list
@@ -429,7 +441,7 @@ each spelled as it is alone, and every one is stamped with the call's
 The kinds are `addWorkspace`, `addAgentWorkspace`, `addDeviceWorkspace`,
 `setIsolation`, `addGroup`, `addSplit`, `addTab`, `moveNode`,
 `moveWorkspace`, `rename`, `setContent`, `setLocal`, `setAppearance`,
-`setLabel`, `touch`, `setSetting`, `seedSetting`, `addFavorite`,
+`setLabel`, `setSource`, `touch`, `setSetting`, `seedSetting`, `addFavorite`,
 `setPinScope`, `movePinsToRoot`, `removeKeepingChildren`, `addVisit`,
 `setVisitTitle`, `touchShard`, `setAutoArchive`, `setNeverArchive`,
 `markUsed` and `remove`, each alone or in a batch. An add names its own
@@ -678,6 +690,7 @@ the message. Every other code carries no `reason`. The reasons:
 | `paths_files_mismatch`, `file_not_bytes` | `sync`'s `paths` and `files` of different lengths, or a file that is not a `Uint8Array` |
 | `bad_auto_archive_choice`, `not_a_tab`, `not_archivable`, `agent_workspace`, `not_an_entry`, `peek_entry`, `wrong_id_count` | an idle-tab archive call the Archive refuses (§10), or a trail on a node that is not a tab (§3) |
 | `no_tokens_requested` | a Kagi Privacy Pass token request for zero tokens (§12) |
+| `not_a_group`, `bad_source` | a source on a node that is not a group, or one with no service or host, or refreshed every 0 minutes (§3) |
 
 This holds for a
 malformed key or device id length, an invalid UUID string, a `paths`/`files`

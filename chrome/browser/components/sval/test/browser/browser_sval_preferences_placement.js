@@ -169,7 +169,7 @@ add_task(async function each_group_is_in_its_category_alone() {
  * home page's Pins switch in New tabs; Appearance has the rows of pins in
  * the Workspace panel's card, the address bar buttons after the address
  * bar's cards, and an Accessibility heading over Firefox's accessibility
- * groups; Tabs has idle tabs, then switching; About Sval has import and
+ * groups; Tabs has idle tabs, Satellite Feeds, then switching; About Sval has import and
  * export with the complete export; Links has the pins' Quick Peek switch;
  * Search and Launcher has the Launcher's sections.
  */
@@ -205,8 +205,8 @@ add_task(async function moved_settings_sit_where_people_look() {
   await ui.view.show("tabs");
   Assert.deepEqual(
     ui.view.sectionIds("tabs"),
-    ["svalTabArchive", "svalTabSwitching"],
-    "Tabs has idle tabs, then switching"
+    ["svalTabArchive", "svalFeeds", "svalTabSwitching"],
+    "Tabs has idle tabs, Satellite Feeds, then switching"
   );
 
   const exportAll = await shownIn("about", "#data-export-all");

@@ -129,6 +129,9 @@ prefs = ["dom.security.https_first=false"]
 
 ["test_sval_favorites_store.js"]
 
+["test_sval_feeds.js"]
+head = "shared_folder_head.js"
+
 ["test_sval_fingerprinting_choices.js"]
 
 ["test_sval_firefox_assets.js"]
@@ -289,6 +292,9 @@ head = "panel_model_head.js"
 head = "panel_model_head.js"
 
 ["test_sval_panel_emoji.js"]
+head = "panel_model_head.js"
+
+["test_sval_panel_feeds.js"]
 head = "panel_model_head.js"
 
 ["test_sval_panel_keyboard.js"]

@@ -411,20 +411,16 @@ export class SvalColorPicker {
     this._labelId = labelId;
     this._root.classList.add("sval-cp");
     this._root.dataset.kind = this._kind;
-    this._name = el("span", {
-      class: "sval-nw-color-name",
-      "aria-hidden": "true",
-    });
-    const head = el(
-      "div",
-      { class: "sval-nw-color-head" },
-      el("span", { class: "sval-dialog-label", id: labelId }, "Color"),
-      this._name
-    );
+    // The section is a well with no visible heading or colour name: the
+    // well is a group named Color, and each swatch keeps its own name, so a
+    // screen reader still hears both (feeds spec §4).
+    this._root.setAttribute("role", "group");
+    this._root.setAttribute("aria-label", "Color");
     this._swatches = el("div", {
       class: "sval-nw-colors",
       role: "radiogroup",
-      "aria-labelledby": labelId,
+      "aria-label": "Color",
+      id: labelId,
     });
     for (const { slot, label, row, col } of this._slots()) {
       const swatch = el("button", {
@@ -539,10 +535,11 @@ export class SvalColorPicker {
         },
         step: () => 0.05,
       });
-      this._side.append(this._transparencyRow.row);
     }
-    // A group's sample stands under the section's label, above the
-    // swatches, for every colour.
+    // A group's sample stands above the swatches, for every colour. The
+    // custom controls follow the swatches while Custom is chosen, and a
+    // Workspace's Transparency is a row of its own under them, for any
+    // colour.
     // On a desktop with a theme, whether the window starts from it: the
     // swatches and the wheel then pick the colour it runs to.
     this._desktopSwitch = null;
@@ -556,11 +553,11 @@ export class SvalColorPicker {
       );
     }
     this._root.append(
-      head,
       ...(this._sample ? [this._sample.frame] : []),
       this._swatches,
       ...(this._desktopSwitch ? [this._desktopSwitch] : []),
-      this._customBlock
+      this._customBlock,
+      ...(this._transparencyRow ? [this._transparencyRow.row] : [])
     );
   }
 
@@ -648,6 +645,7 @@ export class SvalColorPicker {
       },
       el("span", { class: "sval-twisty" }),
       el("span", { class: "sval-row-folder" }),
+      el("span", { class: "sval-row-feed", hidden: "hidden" }),
       name
     );
     header.style.setProperty("--sval-row-depth", "0");
@@ -918,16 +916,6 @@ export class SvalColorPicker {
    * @returns {string}
    */
   _chosenSlot() {
-    // A swatch picks its colour at Sval's default transparency, so any
-    // other is a custom colour.
-    if (
-      this._kind === "workspace" &&
-      this._ctx().seeThrough &&
-      Math.abs(this._storedTransparency() - SvalColor.DEFAULT_TRANSPARENCY) >
-        1e-9
-    ) {
-      return "custom";
-    }
     if (!this.color) {
       return "";
     }
@@ -1139,9 +1127,9 @@ export class SvalColorPicker {
     }
     const color = this._slotColor(slot);
     if (slot !== "custom") {
-      // The wheel, and a Workspace's Shade and Transparency, move to the
-      // swatch's colour, at Sval's default transparency, for the person to
-      // tweak from there.
+      // The wheel, and a Workspace's Shade, move to the swatch's colour, for
+      // the person to tweak from there. Transparency is its own value and
+      // stays as it is.
       if (workspace) {
         const { scheme, more } = this._ctx();
         this._custom = SvalColor.customFrom(color, scheme, more);
@@ -1152,16 +1140,8 @@ export class SvalColorPicker {
       this._shade = null;
     }
     this._slot = slot;
-    let changed = !SvalColor.sameColor(color, this.color);
+    const changed = !SvalColor.sameColor(color, this.color);
     this.color = color;
-    if (
-      workspace &&
-      slot !== "custom" &&
-      this.transparency !== SvalColor.DEFAULT_TRANSPARENCY
-    ) {
-      this.transparency = SvalColor.DEFAULT_TRANSPARENCY;
-      changed = true;
-    }
     if (changed) {
       this._changed(true);
     } else {
@@ -1438,13 +1418,8 @@ export class SvalColorPicker {
   }
 
   _setTransparency(x, done) {
+    // Transparency is its own value, so a preset stays chosen at any.
     this.transparency = SvalColor.round(x * this._max(), 2);
-    // A swatch's colour at another transparency is a custom colour.
-    if (this._slot !== "custom" && this._chosenSlot() === "custom") {
-      this._editable();
-      this.color = this._custom;
-      this._slot = "custom";
-    }
     this._changed(done);
   }
 
@@ -1476,15 +1451,8 @@ export class SvalColorPicker {
         swatch.style.setProperty("--sval-nw-fill", fillOf(color));
       }
     }
-    if (chosen === "") {
-      this._name.textContent = "Sval Default";
-    } else if (chosen === "custom") {
-      this._name.textContent = "Custom";
-    } else {
-      this._name.textContent = this._swatches
-        .querySelector(`[data-slot="${chosen}"]`)
-        .getAttribute("aria-label");
-    }
+    // The wheel, Gradient and Shade show only while Custom is chosen.
+    this._customBlock.hidden = chosen !== "custom";
     this._drawWheel();
     if (this._transparencyRow) {
       this._drawTransparency();
@@ -1555,6 +1523,27 @@ export class SvalColorPicker {
    * group's name as it stands; the host calls it again when the name
    * changes.
    */
+  /**
+   * Draws the sample's group as a Satellite Feed of `service`, with the
+   * service's glyph where a group shows its folder, or as a group with
+   * null, as the row will be drawn once it is made.
+   *
+   * @param {?string} service
+   */
+  sampleFeed(service) {
+    if (!this._sample) {
+      return;
+    }
+    const [header] = this._sample.rows;
+    if (service) {
+      header.setAttribute("data-feed", service);
+    } else {
+      header.removeAttribute("data-feed");
+    }
+    header.querySelector(".sval-row-folder").hidden = !!service;
+    header.querySelector(".sval-row-feed").hidden = !service;
+  }
+
   refreshSample() {
     if (!this._sample) {
       return;
@@ -1741,11 +1730,12 @@ export class SvalColorPicker {
 
   _drawTransparency() {
     const row = this._transparencyRow;
-    // Only a window that can show what is behind it offers transparency.
-    row.row.hidden = !this._ctx().seeThrough;
-    if (row.row.hidden) {
-      return;
-    }
+    // Only a window that can show what is behind it takes transparency.
+    // Elsewhere the row keeps its place, turned off, so the dialog looks
+    // the same wherever it opens.
+    const off = !this._ctx().seeThrough;
+    row.row.inert = off;
+    row.row.toggleAttribute("data-off", off);
     const { scheme, more } = this._ctx();
     const max = this._max();
     const t = this._storedTransparency();

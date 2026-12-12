@@ -647,6 +647,48 @@ pub struct Appearance {
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 
+/// The source fact group: what a Satellite Feed reads, on the group it fills
+/// (feeds spec §1.1). Timestamped independently, so a query edited on one
+/// device survives a rename made on another, as `Appearance` survives one.
+///
+/// Its stamp `at` and writer `by` sit inside it, so the whole group is one
+/// key of the node. A 2.0 build keeps that key in `Node::extra` and merges it
+/// whole, taking the greater canonical bytes (`merge_untimestamped_extra`).
+/// `at` sorts first among the keys, and a millisecond stamp has thirteen
+/// digits until the year 2286, so those bytes put the later write first.
+/// This build merges the group by the same bytes, so both builds keep the
+/// same definition, ties included. Kept as separate keys, a 2.0 build would
+/// pick each one on its own and could pair an old query with a new stamp.
+///
+/// Only the definition syncs. Each device fetches the items itself and files
+/// them as `local` tabs, so no item and no sign-in is ever written here.
+///
+/// `service` is a string so that a service a later build adds passes through
+/// this one unchanged. `query` is the feed's whole address for RSS, and may
+/// hold a secret the user put in it, which travels only to the user's own
+/// devices through the encrypted shared folder.
+///
+/// `extra` is this group's own unrecognised-field bucket (see [`Content::extra`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    /// When the group was written.
+    pub at: Timestamp,
+    /// The device that wrote it.
+    pub by: crate::store::DeviceId,
+    pub service: String,
+    pub host: String,
+    pub query: String,
+    /// How often each device fetches the feed while Sval runs.
+    pub every_minutes: u32,
+    /// Whether an item leaves the feed once the user has read it, on an RSS
+    /// feed, where a post read is done with (feeds spec §1.3). Skipped while
+    /// false, so a feed that keeps its items writes no key.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_read: bool,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
 /// Marks a workspace as a local agent's (agent-control spec §3.5).
 ///
 /// Set when the workspace is created and never changed afterwards, so it is
@@ -707,6 +749,13 @@ pub struct Node {
     pub appearance_at: Timestamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance_by: Option<crate::store::DeviceId>,
+
+    /// Present only on a group that is a Satellite Feed. Defaulted and
+    /// skipped while unwritten, so every other node writes no key, and the
+    /// absence rule skips the group there as it skips any unwritten group
+    /// (spec §5.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
 
     /// When and by whom work inside this node was last done, which is an edit
     /// to the node itself. It holds no value, so it competes
@@ -774,6 +823,7 @@ impl Node {
             appearance: Appearance::default(),
             appearance_at: now,
             appearance_by: Some(by),
+            source: None,
             touched_at: 0,
             touched_by: None,
             agent: None,
@@ -788,7 +838,7 @@ impl Node {
     ///
     /// The destructure names every field and has no `..`, so adding a field
     /// to `Node` stops this compiling until it is classed as a group or not.
-    pub fn attributions(&self) -> [(Option<crate::store::DeviceId>, Timestamp); 5] {
+    pub fn attributions(&self) -> [(Option<crate::store::DeviceId>, Timestamp); 6] {
         let Node {
             kind: _,
             content: _,
@@ -803,6 +853,7 @@ impl Node {
             appearance: _,
             appearance_at,
             appearance_by,
+            source,
             touched_at,
             touched_by,
             agent: _,
@@ -814,6 +865,9 @@ impl Node {
             (*placement_by, *placement_at),
             (*lifecycle_by, *lifecycle_at),
             (*appearance_by, *appearance_at),
+            source
+                .as_ref()
+                .map_or((None, 0), |source| (Some(source.by), source.at)),
             (*touched_by, *touched_at),
         ]
     }
@@ -942,6 +996,9 @@ impl Document {
             pull(&node.placement_by, &mut node.placement_at);
             pull(&node.lifecycle_by, &mut node.lifecycle_at);
             pull(&node.appearance_by, &mut node.appearance_at);
+            if let Some(source) = node.source.as_mut() {
+                pull(&Some(source.by), &mut source.at);
+            }
             pull(&node.touched_by, &mut node.touched_at);
             if let Some(archived) = node.content.archived.as_mut() {
                 pull(&Some(archived.device), &mut archived.closed_at);
@@ -1317,6 +1374,18 @@ impl Document {
             node.appearance.transparency = transparency;
             node.appearance_at = now;
             node.appearance_by = Some(by);
+        }
+    }
+
+    /// Replaces the source group of a Satellite Feed, which carries its own
+    /// stamp, and nothing else, so a query edited here survives a rename made
+    /// on another device (feeds spec §1.1).
+    ///
+    /// A no-op if `id` isn't a node here; the op boundary refuses an unknown
+    /// id, and any node but a group, first.
+    pub fn set_source(&mut self, id: NodeId, source: Source) {
+        if let Some(node) = self.node_mut(id) {
+            node.source = Some(source);
         }
     }
 
@@ -1896,6 +1965,7 @@ pub(crate) mod test_support {
             appearance: Appearance::default(),
             appearance_at: 0,
             appearance_by: Some(test_device()),
+            source: None,
             touched_at: 0,
             touched_by: None,
             agent: None,
@@ -2060,6 +2130,7 @@ pub(crate) mod test_support {
                 appearance: Appearance::default(),
                 appearance_at: 0,
                 appearance_by: Some(peer_device(0)),
+                source: None,
                 touched_at: 0,
                 touched_by: None,
                 agent: None,
@@ -2127,6 +2198,7 @@ pub(crate) mod test_support {
                     } else {
                         Some(peer_device(0))
                     },
+                    source: None,
                     touched_at: 0,
                     touched_by: None,
                     agent: None,
@@ -2305,6 +2377,7 @@ pub(crate) mod test_support {
                         appearance: Appearance::default(),
                         appearance_at: PUBLISHED_AT + 1,
                         appearance_by: Some(peer_device(i)),
+                        source: None,
                         touched_at: 0,
                         touched_by: None,
                         agent: None,
@@ -3573,6 +3646,7 @@ mod tests {
                 (Some(device), 0),
                 (Some(device), 0),
                 (Some(device), 0),
+                (None, 0),
                 (None, 0)
             ]
         );

@@ -181,7 +181,6 @@ const SvalWorkspaceForm = (() => {
             : null,
       });
       this.els.colors = root.querySelector(".sval-nw-colors");
-      this.els.colorName = root.querySelector(".sval-nw-color-name");
       // The swatches and the wheel are drawn for the appearance, so they
       // follow it.
       for (const query of [

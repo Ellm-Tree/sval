@@ -84,6 +84,30 @@ struct Secrets: Sendable {
         store.delete(account: "kagi-privacy-pass")
     }
 
+    /// The sign-in this device keeps for Satellite Feed `feed`, for the
+    /// server `origin` alone: a token or password entered for one server
+    /// never goes to another, however the feed's source changes (feeds spec
+    /// §1.2). Each device signs in for itself, so it never syncs.
+    func feedSecret(_ feed: String, origin: String) -> String? {
+        guard let data = read(account: "feed-token:\(feed)"),
+              let kept = try? JSONDecoder().decode(FeedSecret.self, from: data),
+              kept.origin == origin else { return nil }
+        return kept.secret
+    }
+
+    func storeFeedSecret(_ secret: String, feed: String, origin: String) throws {
+        try store.store(JSONEncoder().encode(FeedSecret(origin: origin, secret: secret)), account: "feed-token:\(feed)")
+    }
+
+    func forgetFeedSecret(_ feed: String) {
+        store.delete(account: "feed-token:\(feed)")
+    }
+
+    private struct FeedSecret: Codable {
+        let origin: String
+        let secret: String
+    }
+
     /// The item, or a new random one when the Keychain has none. Only a
     /// missing item makes a new one: a read that fails for another reason
     /// throws, since a new device id over a live own copy, or a new local

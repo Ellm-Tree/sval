@@ -23,7 +23,10 @@ import WebKit
 @Observable
 final class Browser {
     private(set) var currentTabId: String? {
-        didSet { refreshBar() }
+        didSet {
+            refreshBar()
+            if currentTabId != oldValue { model.feeds?.noteShown(currentTabId) }
+        }
     }
     /// The workspace the tab list shows. It follows the tab in front.
     private(set) var workspaceId: String? {
@@ -630,6 +633,7 @@ final class Browser {
             held[id] = nil
             stopped.remove(id)
             released += 1
+            await wakeAtOriginal(id)
         }
         Diagnostics.log("tabs: \(why), let go of \(released) of \(ids.count) page(s)")
         makeShownPages()
@@ -883,6 +887,48 @@ final class Browser {
             if split != nil { carriedMarkup[id] = url }
             visitTransition[id] = transition
             Diagnostics.log("tabs: a new tab at the end of its Workspace, \(model.children(of: workspace).count) at the top level")
+            select(id)
+        }
+    }
+
+    /// Go to Original Page: tab `id` loads `url`, the address its feed lists
+    /// it at. A page let go forgets the state it was let go in, so the tab
+    /// makes its page afresh at `url` (feeds spec §1.3).
+    func goToOriginal(_ id: String, url: URL) async {
+        guard AppModel.opensHere(url.absoluteString), let row = model.row(id) else { return }
+        if let page = pages[id] {
+            visitTransition[id] = HistoryPage.link
+            page.load(url)
+            return
+        }
+        offloaded.forget(id)
+        await model.edit(Self.originalPageOp(id, name: row.name, url: url))
+    }
+
+    /// What puts item tab `id` back at the address its feed lists it at: a
+    /// `local` tab, as the feed files it, with no history of the other
+    /// pages, which a page let go no longer holds.
+    nonisolated static func originalPageOp(_ id: String, name: String, url: URL) -> [String: Any] {
+        ["kind": "setContent", "id": id, "name": name, "url": url.absoluteString, "local": true]
+    }
+
+    /// A feed's item whose page was let go while it showed another page
+    /// loads its own page the next time it's shown, as on the desktop
+    /// (feeds spec §1.3).
+    func wakeAtOriginal(_ id: String) async {
+        guard pages[id] == nil, let original = model.feeds?.originalPage(of: id) else { return }
+        await goToOriginal(id, url: original)
+    }
+
+    /// Open in New Tab on a feed's item: an ordinary tab at the item's
+    /// address right after the feed, in front, the item left in its feed
+    /// (feeds spec §1.3).
+    func openItemInNewTab(_ item: OutlineRow) async {
+        guard let feed = item.parentId.flatMap(model.row), let parent = feed.parentId,
+              let url = item.url.flatMap(URL.init(string:)) else { return }
+        let siblings = model.children(of: parent)
+        let next = siblings.firstIndex { $0.id == feed.id }.flatMap { siblings.indices.contains($0 + 1) ? siblings[$0 + 1].id : nil }
+        if let id = await model.addTab(to: parent, url: url, after: feed.id, before: next, name: item.name) {
             select(id)
         }
     }

@@ -378,9 +378,12 @@ struct TreeView: UIViewRepresentable {
                 bottom: room + (closes > 0 ? GridMetrics.rowGap : 0) - gap, trailing: 0)
             if section.header != nil {
                 let nested = section.layers.count > 1
+                let height = (nested ? GridMetrics.nestedHeader : GridMetrics.header) + GridMetrics.boxTop
+                // A Satellite Feed's header grows to hold its status line.
+                let feed = section.header.flatMap { parent.model.row($0.id) }?.source != nil
                 let size = NSCollectionLayoutSize(
                     widthDimension: .fractionalWidth(1),
-                    heightDimension: .absolute((nested ? GridMetrics.nestedHeader : GridMetrics.header) + GridMetrics.boxTop))
+                    heightDimension: feed ? .estimated(height) : .absolute(height))
                 let header = NSCollectionLayoutBoundarySupplementaryItem(
                     layoutSize: size, elementKind: UICollectionView.elementKindSectionHeader, alignment: .top)
                 let inset = GridMetrics.edge + CGFloat(section.layers.count - 1) * GridMetrics.nest
@@ -449,7 +452,8 @@ struct TreeView: UIViewRepresentable {
             cell.contentConfiguration = UIHostingConfiguration {
                 GridGroupHeader(box: box, header: header, icons: icons, theme: theme,
                                 onToggle: { [weak self] in self?.act(on: header.id) { $0.toggle($1) } },
-                                menu: { [weak self] in self?.parent.actions.groupMenu($0) ?? [] })
+                                menu: { [weak self] in self?.parent.actions.groupMenu($0) ?? [] },
+                                feeds: parent.model.feeds)
             }
             .margins(.all, 0)
         }
@@ -1005,7 +1009,7 @@ extension TreeView.Coordinator {
         if let header = line.group {
             cell.contentConfiguration = UIHostingConfiguration {
                 TreeGroupRow(box: box, line: line, header: header, theme: theme, marked: marked, dimmed: dimmed,
-                             dropState: dropState)
+                             dropState: dropState, feeds: model.feeds)
                     .treeCell(model, scheme: scheme, token: token)
             }
             .margins(.leading, ListMetrics.inset)
@@ -1102,7 +1106,9 @@ extension TreeView.Coordinator {
                 done(true)
             }
             close.image = Self.swipeImage("xmark", named: "Close")
-            return UISwipeActionsConfiguration(actions: [close, move])
+            // A Satellite Feed's item stays in its feed (feeds spec §1.3).
+            let inFeed = parent.model.feeds?.feed(of: row.id) != nil
+            return UISwipeActionsConfiguration(actions: inFeed ? [close] : [close, move])
         }
         let paneRows = panes.compactMap(parent.model.row)
         let close = UIContextualAction(style: .destructive, title: nil) { _, _, done in

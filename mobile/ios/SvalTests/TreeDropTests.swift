@@ -412,3 +412,61 @@ final class SplitShapeTests: XCTestCase {
         XCTAssertEqual(leaving(["s"], tree(shares: [30, 30, 40])), [])
     }
 }
+
+/// A Satellite Feed on the phone takes drops as the desktop's panel does
+/// (`dropTarget`, `feedItemCopy`): nothing lands in it, and its item leaves
+/// only as a copy (feeds spec §1.3).
+final class FeedDropTests: XCTestCase {
+    /// In `ws`: tab t, feed f (posts p1, p2), group g.
+    private let tree: OutlineIndex = {
+        var feed = row("f", "ws", .group)
+        feed.source = FeedSource(service: "rss", host: "", query: "https://n.example/feed", everyMinutes: 30, hideRead: false)
+        var p1 = row("p1", "f", .tab)
+        p1.url = "https://n.example/1"
+        p1.local = true
+        var p2 = row("p2", "f", .tab)
+        p2.url = "https://n.example/2"
+        p2.local = true
+        var t = row("t", "ws", .tab)
+        t.url = "https://t.example/"
+        return OutlineIndex([row("ws", nil, .workspace), t, feed, p1, p2, row("g", "ws", .group)])
+    }()
+
+    private func kind(_ id: String, _ over: DropOver, x: CGFloat = 10, y: CGFloat) -> DropKind {
+        tree.dropIntent(id, over: over, x: x, y: y, w: 224, h: 32, makesGroups: true)
+    }
+
+    func testNothingLandsInAFeed() {
+        XCTAssertEqual(kind("t", DropOver(id: "f", kind: .group, expanded: false), y: 16), .refused(full: false),
+                       "a closed feed takes nothing into it")
+        XCTAssertEqual(kind("t", DropOver(id: "f", kind: .group, expanded: true), y: 24), .refused(full: false),
+                       "an open feed takes nothing as its first row")
+        XCTAssertEqual(kind("t", DropOver(id: "p1", kind: .tab, expanded: false), y: 2), .refused(full: false),
+                       "beside a post is inside the feed")
+        XCTAssertEqual(kind("t", DropOver(id: "p1", kind: .tab, expanded: false), y: 16), .refused(full: false),
+                       "a tab onto a post makes no group or split in the feed")
+        XCTAssertEqual(kind("t", DropOver(id: "f", kind: .group, expanded: false), y: 2), .before,
+                       "beside the feed itself is outside it")
+    }
+
+    func testAPostMakesNoGroupOrSplit() {
+        XCTAssertEqual(kind("p1", DropOver(id: "t", kind: .tab, expanded: false), y: 16), .refused(full: false))
+        XCTAssertEqual(kind("p1", DropOver(id: "t", kind: .tab, expanded: false), x: 220, y: 16), .refused(full: false))
+    }
+
+    func testAPostDraggedOutOpensACopy() throws {
+        let over = DropOver(id: "t", kind: .tab, expanded: false)
+        guard case .ops(let ops) = tree.dropPlan("p1", over: over, .before) else { return XCTFail("the drop writes") }
+        XCTAssertEqual(ops.count, 1)
+        let add = try XCTUnwrap(ops.first)
+        XCTAssertEqual(add["kind"] as? String, "addTab", "the post stays in its feed")
+        XCTAssertEqual(add["parent"] as? String, "ws")
+        XCTAssertEqual(add["url"] as? String, "https://n.example/1")
+        XCTAssertEqual(add["after"] as? String, "t", "the copy lands where the post was dropped")
+        XCTAssertNotEqual(add["id"] as? String, "p1")
+        guard case .ops(let into) = tree.dropPlan("p1", over: DropOver(id: "g", kind: .group, expanded: false), .into)
+        else { return XCTFail("a drop into a group writes") }
+        XCTAssertEqual(into.map { $0["kind"] as? String }, ["addTab"], "a post is never moved")
+        XCTAssertEqual(into.first?["parent"] as? String, "g")
+    }
+}

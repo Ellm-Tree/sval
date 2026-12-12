@@ -234,8 +234,14 @@ pub const SCHEMA_MAJOR: u32 = 2;
 /// (pins-root spec §4). A 1.12 build reads it as a stranded
 /// folder and files it under Favorites.
 ///
-/// Major 2 starts again at minor `0`.
-pub const SCHEMA_MINOR: u32 = 0;
+/// Major 2 starts again at minor `0`. Its minors:
+///
+/// `1`: the `source` fact group, carrying its own stamp and writer, on a
+/// group that is a Satellite Feed (feeds spec §1.1). Additive both ways:
+/// written only on a feed, and a 2.0 build keeps the one key in `Node::extra`,
+/// merges it whole by the bytes this build merges it by (`types::Source`),
+/// and writes it back verbatim, showing the feed as a group of no tabs.
+pub const SCHEMA_MINOR: u32 = 1;
 
 /// The engine code this build was compiled from, as `engineVersion()`
 /// reports it across the wasm boundary (`docs/host-contract.md` §11).

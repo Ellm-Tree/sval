@@ -239,6 +239,30 @@ add_task(function move_to_group_lists_every_group_it_could_join() {
 });
 
 /**
+ * A Satellite Feed holds the items its service lists alone, so Move to group
+ * never offers one and nothing moves into one.
+ */
+add_task(function nothing_moves_into_a_satellite_feed() {
+  const { moveToGroupChoices, moveIntoTargets } = SvalPanelModel;
+  const nodes = mixedDocument();
+  nodes["g-c"].source = {
+    service: "rss",
+    host: "example.com",
+    query: "https://example.com/feed.xml",
+    every_minutes: 30,
+  };
+  Assert.ok(
+    !moveToGroupChoices(nodes, "t-1", "ws").some(choice => choice.id === "g-c"),
+    "Move to group leaves the feed out"
+  );
+  Assert.deepEqual(
+    moveIntoTargets(nodes, ["t-1"], "g-c"),
+    [],
+    "and a move into it makes nothing"
+  );
+});
+
+/**
  * A pointer's place on a row picks the drop: the edges go beside it, the
  * middle joins a group, or makes one once the pointer has rested.
  */

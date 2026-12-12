@@ -1437,6 +1437,32 @@ fn record_of(archive: &Document, n: u128) -> crate::types::Archived {
 }
 
 #[test]
+fn a_satellite_feeds_items_are_never_archived() {
+    // A feed's items are its service's to list, and an item the sweep took
+    // would read as one the user closed (feeds spec §1.3).
+    let mut tree = tree_with_groups();
+    tree.set_source(
+        uid(20),
+        crate::types::Source {
+            at: 1,
+            by: dev_a(),
+            service: "rss".into(),
+            host: "example.com".into(),
+            query: "https://example.com/feed.xml".into(),
+            every_minutes: 30,
+            hide_read: false,
+            extra: Default::default(),
+        },
+    );
+    let mut archive = Document::new();
+    let swept = sweep_all(&mut tree, &mut archive, "7d", 30 * DAY);
+    assert_eq!(swept, [10, 51, 52, 11].map(uid).to_vec());
+    for kept in [21, 22, 24, 26, 27] {
+        assert!(tree.node(uid(kept)).is_some(), "{kept} must stay");
+    }
+}
+
+#[test]
 fn without_groups_and_splits_only_loose_tabs_are_archived() {
     let (mut tree, mut archive) = (tree_with_groups(), Document::new());
     let swept = sweep(&mut tree, &mut archive, "7d", 30 * DAY);

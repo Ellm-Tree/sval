@@ -328,7 +328,7 @@ add_task(async function a_chosen_colour_is_in_the_workspace() {
     "the same colour as its swatch"
   );
   Assert.equal(
-    view.getComputedStyle(doc.querySelector(".sval-nw-color-name")).color,
+    view.getComputedStyle(doc.querySelector(".sval-cp-label")).color,
     painted(palette.pink.body),
     "with the text the palette solves for it"
   );
@@ -836,23 +836,22 @@ add_task(async function a_deletion_starts_on_cancel() {
 });
 
 /**
- * The chosen colour is named in words beside its label, so telling it apart
- * does not rest on seeing the colour.
+ * The colour section is a well with no visible heading: assistive
+ * technology hears a group named Color and the chosen swatch's own name,
+ * so telling the colours apart does not rest on seeing them.
  */
-add_task(async function the_chosen_colour_is_named_in_words() {
+add_task(async function the_chosen_colour_is_named_to_assistive_technology() {
   const { doc, none } = await openDialog();
-  const named = () => doc.querySelector(".sval-nw-color-name").textContent;
-  Assert.ok(named(), "no colour is named");
+  const well = doc.querySelector(".sval-nw-color");
+  Assert.equal(well.getAttribute("role"), "group");
+  Assert.ok(well.getAttribute("aria-label"), "the well is named");
   clickSwatch(doc, "green");
-  Assert.equal(
-    named(),
-    swatch(doc, "green").getAttribute("aria-label"),
-    "a chosen colour by its swatch's name"
-  );
+  const chosen = doc.querySelector('.sval-nw-swatch[aria-checked="true"]');
+  Assert.equal(chosen, swatch(doc, "green"));
+  Assert.ok(chosen.getAttribute("aria-label"), "the swatch keeps its name");
   doc.querySelector(".sval-nw-cancel").click();
   await none("Cancel");
 });
-
 /**
  * @param {Document} doc
  * @param {string} color Any CSS colour the document resolves.

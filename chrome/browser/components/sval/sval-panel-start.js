@@ -298,6 +298,11 @@ Object.assign(SvalPanel, {
     const { GROUP_COLORS_TOPIC } = this._modules;
     const onGroupColors = () => this.render();
     Services.obs.addObserver(onGroupColors, GROUP_COLORS_TOPIC);
+    // A Satellite Feed fetched, failed, or had an item opened: what this
+    // device holds of it changed while the document did not.
+    const { FEEDS_CHANGED_TOPIC } = this._modules;
+    const onFeeds = () => this.render();
+    Services.obs.addObserver(onFeeds, FEEDS_CHANGED_TOPIC);
     // The desktop switched its theme, or Settings' switch for it changed.
     const { DESKTOP_THEME_TOPIC } = this._modules;
     const onDesktopTheme = () => this.render();
@@ -306,6 +311,7 @@ Object.assign(SvalPanel, {
       Services.obs.removeObserver(onControl, SvalAgentControl.CONTROL_TOPIC);
       Services.obs.removeObserver(onDevices, DEVICE_NAMES_TOPIC);
       Services.obs.removeObserver(onGroupColors, GROUP_COLORS_TOPIC);
+      Services.obs.removeObserver(onFeeds, FEEDS_CHANGED_TOPIC);
       Services.obs.removeObserver(onDesktopTheme, DESKTOP_THEME_TOPIC);
     };
 
@@ -738,7 +744,10 @@ Object.assign(SvalPanel, {
           this._paintMediaBar();
         },
         onTabIconChanged: id => this._paintTabIcon(id),
-        onTabLoadChanged: id => this._paintTabLoaded(id),
+        onTabLoadChanged: id => {
+          this._paintTabLoaded(id);
+          this._resetUnloadedFeedTab(id);
+        },
         onTitleHeld: id => this._paintTabName(id),
         onTabHiddenChanged: () => this.render(),
         onTabSoundChanged: () => this._paintSound(),
@@ -780,11 +789,15 @@ Object.assign(SvalPanel, {
         this.selection.select(id);
         // The now-playing card hides while its tab is the one shown.
         this._paintMediaBar();
+        this._noteFeedReading(id);
       },
       // A favicon arrives after the page does, and redrawing every row for it
       // would take focus from whichever one the user is on.
       onTabIconChanged: id => this._paintTabIcon(id),
-      onTabLoadChanged: id => this._paintTabLoaded(id),
+      onTabLoadChanged: id => {
+        this._paintTabLoaded(id);
+        this._resetUnloadedFeedTab(id);
+      },
       onTitleHeld: id => this._paintTabName(id),
       // A tab an extension hid has no row, as in Firefox's tab strip, and
       // comes back when it is shown.

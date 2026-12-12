@@ -150,6 +150,18 @@ struct WorkspaceSheet: View {
         }
         // The grid draws from the same groups as the list.
         .onAppear { revealFront() }
+        .sheet(item: Binding(get: { model.feeds?.signingIn }, set: { model.feeds?.signingIn = $0 })) { target in
+            FeedSignInSheet(feed: target.id, title: model.row(target.id)?.displayTitle ?? "") { page in
+                // As Settings' links do (`LicensesView`): the page opens as
+                // a tab of the feed's own Workspace, and the sheets give way.
+                model.feeds?.signingIn = nil
+                if let workspace = model.workspace(of: target.id) {
+                    Task { await model.browser.openNewTab(page, in: workspace) }
+                }
+                close()
+            }
+            .tintedSheet(model.tint(of: workspace))
+        }
         .sheet(item: $moving) { row in
             MoveSheet(row: row)
                 .tintedSheet(model.tint(of: workspace))

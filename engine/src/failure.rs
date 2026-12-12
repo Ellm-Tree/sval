@@ -79,6 +79,8 @@ pub(crate) enum Reason {
     BadMarkupPage,
     BadAnnotation,
     NotAMarkupNote,
+    NotAGroup,
+    BadSource,
 }
 
 impl Reason {
@@ -129,6 +131,8 @@ impl Reason {
             Reason::BadMarkupPage => "bad_markup_page",
             Reason::BadAnnotation => "bad_annotation",
             Reason::NotAMarkupNote => "not_a_markup_note",
+            Reason::NotAGroup => "not_a_group",
+            Reason::BadSource => "bad_source",
         }
     }
 }
@@ -257,6 +261,8 @@ mod tests {
             PeekEntry,
             WrongIdCount,
             NoTokensRequested,
+            NotAGroup,
+            BadSource,
         ] {
             let mut snake = String::new();
             for (i, c) in format!("{reason:?}").chars().enumerate() {

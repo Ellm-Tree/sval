@@ -56,7 +56,8 @@ chrome="$here/../../chrome/browser/components/sval"
 for pair in markup:icons/highlighter markup-comment:icons/message-square-text markup-todo:icons/list-todo \
     markup-open:icons/square markup-done:icons/square-check markup-page:icons/file-text \
     markup-element:icons/mouse-pointer-2 markup-person:icons/user-round markup-lost:icons/link-2-off \
-    markup-hidden:icons/eye-off markup-closed:icons/message-square close:icons/x delete:dialog-icons/trash-2; do
+    markup-hidden:icons/eye-off markup-closed:icons/message-square close:icons/x delete:dialog-icons/trash-2 \
+    feed-rss:icons/rss feed-github:icons/github feed-forgejo:icons/forgejo feed-gitlab:icons/gitlab; do
   name=${pair%%:*}
   path="$chrome/${pair#*:}.svg"
   set="$out/$name.imageset"

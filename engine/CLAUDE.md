@@ -14,8 +14,9 @@ numbered and written as `docs/decisions/README.md` describes.
 
 ## Hard rules
 
-1. **No CRDT.** Each node carries four independently-timestamped facts:
-   content, placement, lifecycle and appearance. Merge is a last-writer-wins
+1. **No CRDT.** Each node carries independently-timestamped fact groups:
+   content, placement, lifecycle and appearance, and on a Satellite Feed's
+   group, source. Merge is a last-writer-wins
    max over each group separately (decision 0008, spec §5.3). Do not
    reintroduce a history-bearing format, and do not add compaction: file size
    is bounded by the tree, never by edit count.
@@ -37,7 +38,7 @@ numbered and written as `docs/decisions/README.md` describes.
    becomes a tree node by merging. The host deletes a forgotten site's
    entries from it, as it closes a tab (decision 2376).
 
-   `Lifecycle` stays one of the four fact groups because a node's state
+   `Lifecycle` stays one of the fact groups because a node's state
    (`pinned`, and whatever a later build adds beside it) lives there. The
    groups never compete: renaming, moving, pinning and recolouring are
    unrelated acts, and one shared timestamp would lose a rename to an

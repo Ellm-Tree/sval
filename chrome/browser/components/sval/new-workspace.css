@@ -108,3 +108,70 @@
   inset: 0;
   cursor: not-allowed;
 }
+
+/* Group or Satellite Feed, and a Satellite Feed's service: the segmented
+ * switch History uses for History and Archived Tabs (feeds spec §4). */
+.sval-nw-kind,
+.sval-nw-service {
+  --sval-choice-track-width: 100%;
+  --sval-choice-track-padding: 2px;
+  --sval-choice-track-fill: light-dark(rgb(var(--sval-palette-wash-light) / 0.06), rgb(var(--sval-palette-wash-dark) / 0.08));
+  --sval-choice-track-edge-width: 0;
+  --sval-choice-segment-gap: 2px;
+  --sval-choice-segment-height: 28px;
+  --sval-choice-segment-padding-inline: 8px;
+  --sval-choice-segment-font-size: 13px;
+  --sval-choice-segment-font-weight: 500;
+  --sval-choice-segment-on-fill: light-dark(#ffffff, rgb(var(--sval-palette-wash-dark) / 0.16));
+  --sval-choice-segment-on-ink: var(--sval-dialog-text);
+  --sval-choice-segment-on-shadow: light-dark(0 1px 2px rgb(var(--sval-palette-wash-light) / 0.16), 0 0 0 1px rgb(var(--sval-palette-wash-light) / 0.08));
+  --sval-choice-segment-on-weight: 600;
+}
+
+.sval-nw-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  &[hidden],
+  > [hidden] {
+    display: none;
+  }
+}
+
+/* The card is as wide as its widest control, and the line wraps to that
+ * width instead of setting it. */
+.sval-nw-feed-about {
+  contain: inline-size;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sval-dialog-muted);
+}
+
+.sval-nw-feed-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > summary {
+    cursor: pointer;
+  }
+}
+
+.sval-nw-feed-search-note,
+.sval-nw-feed-note {
+  margin: -8px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sval-dialog-muted);
+}
+
+.sval-nw-feed-forget,
+.sval-nw-feed-token-page {
+  align-self: flex-start;
+}

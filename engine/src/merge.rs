@@ -216,7 +216,8 @@ fn merge_untimestamped_extra(
 /// sides normally agree. When one side lacks it, the mark is adopted. When
 /// both carry different marks, the greater canonical bytes win, the same
 /// `max` over a total order as `merge_untimestamped_extra`, so both devices
-/// land on one value.
+/// land on one value. A Satellite Feed's source merges the same way, its
+/// stamp leading its bytes (`Source`).
 fn merge_mark<T: Clone + serde::Serialize>(local: &mut Option<T>, remote: &Option<T>) {
     let Some(remote_mark) = remote else { return };
     let take = match local {
@@ -355,6 +356,7 @@ pub fn merge_unheld(
                     appearance,
                     appearance_at,
                     appearance_by,
+                    source,
                     touched_at,
                     touched_by,
                     agent,
@@ -393,6 +395,9 @@ pub fn merge_unheld(
                         remote_node.appearance_by,
                     ),
                 );
+                // The source group carries its stamp and merges by its
+                // canonical bytes, as a 2.0 build merges it (`Source`).
+                merge_mark(source, &remote_node.source);
 
                 // The touch stamp holds no value, so it merges as a group
                 // whose content is always equal: the later stamp wins, and a
@@ -1805,6 +1810,74 @@ mod tests {
             tree::children(&a, ws).contains(&t),
             "a node whose parent was deleted must be reachable again after the read-time repair"
         );
+    }
+
+    fn feed_source(query: &str, at: Timestamp, by: DeviceId) -> crate::types::Source {
+        crate::types::Source {
+            at,
+            by,
+            service: "rss".into(),
+            host: "example.com".into(),
+            query: query.into(),
+            every_minutes: 30,
+            hide_read: false,
+            extra: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_feeds_newer_definition_wins_here_and_on_a_build_without_feeds() {
+        // A 2.0 build holds the source as one unknown key and keeps the
+        // greater canonical bytes (`merge_untimestamped_extra`). The older
+        // query is the greater string, so only the stamp leading the bytes
+        // makes the newer definition win there.
+        let (a_dev, b_dev) = (device(0xa), device(0xb));
+        let older = feed_source("https://zzz.example/feed", 1_700_000_000_000, b_dev);
+        let newer = feed_source("https://aaa.example/feed", 1_700_000_000_001, a_dev);
+        let as_unknown = |source: &crate::types::Source| {
+            std::collections::BTreeMap::from([(
+                "source".to_string(),
+                serde_json::to_value(source).unwrap(),
+            )])
+        };
+        for (mut kept, other) in [
+            (as_unknown(&older), as_unknown(&newer)),
+            (as_unknown(&newer), as_unknown(&older)),
+        ] {
+            super::merge_untimestamped_extra(&mut kept, &other);
+            assert_eq!(
+                kept["source"],
+                serde_json::to_value(&newer).unwrap(),
+                "a build without feeds keeps the newer definition whole"
+            );
+        }
+
+        let mut a = base_doc();
+        let ws = ws_of(&a);
+        let mut b = a.clone();
+        a.set_source(ws, newer.clone());
+        b.set_source(ws, older);
+        let mut forward = a.clone();
+        merge(&mut forward, &b);
+        let mut backward = b.clone();
+        merge(&mut backward, &a);
+        assert_eq!(forward.node(ws).unwrap().source, Some(newer.clone()));
+        assert_eq!(backward.node(ws).unwrap().source, Some(newer));
+    }
+
+    #[test]
+    fn a_feed_definition_tie_lands_on_one_value_both_ways() {
+        let (a_dev, b_dev) = (device(0xa), device(0xb));
+        let mut a = base_doc();
+        let ws = ws_of(&a);
+        let mut b = a.clone();
+        a.set_source(ws, feed_source("https://one.example/feed", 500, a_dev));
+        b.set_source(ws, feed_source("https://two.example/feed", 500, b_dev));
+        let mut forward = a.clone();
+        merge(&mut forward, &b);
+        let mut backward = b.clone();
+        merge(&mut backward, &a);
+        assert_eq!(shared_state(&forward), shared_state(&backward));
     }
 
     #[test]

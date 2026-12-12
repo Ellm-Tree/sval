@@ -129,7 +129,7 @@ export default {
     "bare-key": 13,
   },
   "browser/components/sval/test/browser/browser_sval_color_picker.js": {
-    "bare-key": 25,
+    "bare-key": 22,
   },
   "browser/components/sval/test/browser/browser_sval_console_origin.js": {
     "bare-key": 2,

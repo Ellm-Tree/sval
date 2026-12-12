@@ -1,0 +1,175 @@
+---
+title: Follow a feed in a Satellite Feed
+description: Make a group that fills itself with a tab for each post of a blog, or for each GitHub, Forgejo or GitLab pull request or issue a search finds.
+since: 0.1.0-rc.13
+---
+
+A Satellite Feed is a group that fills itself. It shows a tab for each post
+of an RSS or Atom feed, or for each pull request or issue a GitHub, Forgejo
+or GitLab search finds. GitLab calls a pull request a merge request. When an item leaves the feed, its tab leaves the
+Satellite Feed.
+
+You review pull requests on GitHub. A Satellite Feed of your review requests
+shows a tab for each pull request waiting on you, and each tab goes away
+once the pull request is merged or closed.
+
+## Make a Satellite Feed
+
+1. At the top of the Workspace panel, select **New group**.
+2. At the top of the dialog, choose **Satellite Feed**.
+3. Choose a service: **RSS**, **GitHub**, **Forgejo**, or **GitLab**.
+4. Fill in the service's fields:
+   - **RSS:** paste the feed's address in **Feed address**. If the feed
+     asks you to sign in, open **User name and password** at the bottom
+     of the dialog and type your **User name** and **Password**.
+   - **GitHub:** pick what to show in **Show**, or pick **Custom search**
+     and type a GitHub search in **Search**, such as
+     `is:issue is:open label:bug`. Then paste a token from **Open the token
+     page** in **Access token**.
+   - **Forgejo:** type the server's name in **Server**, for example
+     `codeberg.org`, and pick what to show in **Show**. To search for
+     yourself, pick **Custom search**, then choose the kind of item in
+     **Type** and the words to look for in **Search**. Then paste a token
+     from **Open the token page** in **Access token**.
+   - **GitLab:** keep `gitlab.com` in **Server** or type your own server's
+     name, and pick what to show in **Show**. To search for yourself, pick
+     **Custom search**, then choose the kind of item in **Type** and the
+     words to look for in **Search**. Then paste a token with the
+     `read_api` scope from **Open the token page** in **Access token**.
+5. Optional: change the **Name** and pick a **Color**.
+6. Select **Create**.
+
+On a page that names an RSS or Atom feed, New group opens on **Satellite
+Feed** with the feed's address filled in.
+
+## Read a Satellite Feed
+
+- A dot at the end of an item's row means you haven't opened the item on
+  this device. A folded Satellite Feed shows how many items you haven't
+  opened.
+- The line under an item's name shows a post's author. For a pull request
+  or issue, it shows the repository and number, and who opened it.
+- An empty Satellite Feed says **No posts** for RSS, or **All clear** for
+  GitHub, Forgejo and GitLab.
+- Sval refreshes each Satellite Feed when the computer wakes, when the
+  network comes back, and every 30 minutes unless you change **Refresh
+  every**. To refresh a Satellite Feed now, point at the Satellite Feed's
+  icon and select **Refresh**, or right-click the Satellite Feed and choose
+  **Refresh**.
+- To bring back a dot, right-click the item and choose **Mark as Unread**.
+
+A Satellite Feed shows at most 25 items, newest first.
+
+## Hide posts you've read
+
+An RSS Satellite Feed can hide each post once you've read it. A post counts
+as read when you go to another tab after opening the post.
+
+1. Right-click the Satellite Feed and choose **Edit…**.
+2. Turn on **Hide posts after you read them**.
+3. Select **Save**.
+
+To hide read posts in every new RSS Satellite Feed, go to Settings › Tabs and
+turn on **Hide RSS posts after you read them**.
+
+## Find a hidden item
+
+Sval hides an item when you close the item's tab, or when you read a post in
+a Satellite Feed that hides posts. The item stays hidden for as long as the
+service lists the item.
+
+- To see hidden items again, right-click the Satellite Feed and choose
+  **Show Hidden Items**. Choose **Show Hidden Items** again to hide the items.
+- To find an item the Satellite Feed no longer shows, right-click the
+  Satellite Feed and choose **Open Website**. Sval opens the blog's site in a
+  new tab, a GitHub search for the Satellite Feed's query, or the Forgejo
+  or GitLab server's list of pull requests or issues.
+
+## Keep an item
+
+To keep an item as an ordinary tab, right-click the item and choose
+**Open in New Tab**, or drag the item out of the Satellite Feed. The new tab
+stays when the item leaves the Satellite Feed.
+
+## Go back to an item's page
+
+When an item's tab shows another page, such as a website's home page after you
+sign out, right-click the item and choose **Go to Original Page**. With the
+item selected, you can also click the refresh button on the item's row. When
+the item's tab goes to sleep, Sval loads the item's page the next time you
+select the item.
+
+## Fix a Satellite Feed that doesn't fill
+
+A mark at the end of the Satellite Feed's row means Sval couldn't read the
+feed. Select the mark to open the Satellite Feed. The line under the row says
+what happened and when the Satellite Feed last updated:
+
+- **Signed out:** select **Sign In**. Paste a new token in **Access
+  token**, or for an RSS feed type your **User name** and **Password**, then
+  select **Save**.
+- **Can't connect** or **Service error:** select **Try Again**.
+
+A GitHub, Forgejo, or GitLab Satellite Feed reads the feed's items with your
+token, and an item's page opens only while you're signed in to the website.
+When an item's page opens signed out, the line under the Satellite Feed's row
+reads "Sign in to this website to open its items." Select **Sign In**, and
+Sval opens the website's sign-in page in a small window, then closes the
+window and opens the item again once you sign in.
+
+## Change a Satellite Feed
+
+1. Right-click the Satellite Feed.
+2. Choose **Edit…**.
+3. Change the fields, or pick how often Sval refreshes the Satellite Feed
+   in **Refresh every**.
+4. Select **Save**.
+
+To delete an RSS feed's saved user name and password, right-click the
+Satellite Feed, choose **Edit…**, select **Delete saved sign-in**, then
+select **Save**.
+
+**Edit…** can't turn a Satellite Feed into a group or a group into a
+Satellite Feed.
+
+## On your other devices
+
+The Satellite Feed syncs to your other devices, and each device reads the
+feed for itself, so the items never sync. A token stays on the device where
+you pasted the token, so sign in on each device the first time the device
+shows the Satellite Feed.
+
+Sval reads the feed with the sign-ins of the Satellite Feed's Workspace. A
+feed that needs you signed in works once you sign in to the feed's site in
+that Workspace.
+
+<Since v="ios-0.2.0">
+
+## On your iPhone
+
+Sval for iPhone shows the Satellite Feeds you make on your computer, and it
+fetches each feed's posts itself. So you sign in to a feed's service on your
+iPhone as well. You make a Satellite Feed on your computer, and only your
+computer can change the feed's service, search, or refresh interval.
+
+To sign in to a Satellite Feed on your iPhone:
+
+1. In the Workspace, find the Satellite Feed's row and tap **Sign In**.
+2. For GitHub, Forgejo or GitLab, paste a token in **Access token**. For an
+   RSS feed, type your **User name** and **Password**.
+3. Tap **Save**.
+
+To make a token, tap **Open the token page** under **Access token**, and Sval
+opens the service's token page in a new tab of the Satellite Feed's Workspace.
+Make and copy the token in the new tab, then tap **Sign In** again and paste
+the token.
+
+Touch and hold a Satellite Feed to refresh the feed, show the feed's hidden
+posts, or open the feed's website. Touch and hold a post to open the post in a
+new tab or mark the post as unread. Once you've left the post's page, choose
+**Go to Original Page** to return. When the post's tab goes to sleep, Sval
+loads the post's page the next time you open the post. To keep a copy of a
+post as an ordinary tab, drag the post out of the Satellite Feed and into the
+Workspace.
+
+</Since>

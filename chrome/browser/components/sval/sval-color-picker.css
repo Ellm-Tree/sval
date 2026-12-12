@@ -28,17 +28,16 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  /* A well of its own, as the list picker's (feeds spec §4). */
+  padding: 14px;
+  border: 1px solid var(--sval-dialog-well-border);
+  border-radius: 12px;
+  background-color: var(--sval-dialog-well);
 }
 
-.sval-nw-color-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.sval-nw-color-name {
-  font-size: 13px;
-  color: var(--sval-cp-body);
+/* A window that can't show what is behind it keeps the row, turned off. */
+.sval-cp-row[data-off] {
+  opacity: 0.4;
 }
 
 /* A group's swatches in one row of twelve. A Workspace's light row sits

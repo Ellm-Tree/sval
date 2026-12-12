@@ -204,12 +204,16 @@ facts:
   lifecycle   pinned, isolated, auto_archive, ...     -> lifecycle_at, lifecycle_by
   appearance  color, emoji, label                     -> appearance_at, appearance_by
 
+a group that is a Satellite Feed carries a fifth (feeds spec §1.1):
+
+  source      service, host, query, every_minutes     -> source_at, source_by
+
 and one stamp that holds no value:
 
   touched     (nothing)                               -> touched_at, touched_by
 
 Workspace  id, kind, + the four fact groups
-Group      id, kind, + the four fact groups
+Group      id, kind, + the four fact groups, + source on a Satellite Feed
 Split      id, kind, + the four fact groups; its children are its panes
 Tab        id, kind, + the four fact groups
 ```
@@ -248,7 +252,7 @@ later build adds beside `pinned` must merge without competing with a rename.
 **The touch stamp records work inside a node, and holds nothing.** Filing a
 tab under a workspace is not an edit to the workspace's own facts, but it is
 work in it, and a peer deleting the workspace without having seen that work
-must lose its delete (§5.4, decision 0106). A stamp in any of the four groups
+must lose its delete (§5.4, decision 0106). A stamp in any of the fact groups
 would replace that group's value, and so could lose an edit made elsewhere that
 the stamping device had not seen yet. A stamp with no value competes with
 nothing: it merges like a group whose content is always equal, so the later
@@ -293,7 +297,7 @@ buckets inherit their group's timestamp and are compared as part of it.
 fact group added by a later build is not an unrecognised *field* of any existing
 group — it is an unrecognised key at the node's own level, so no group-scoped
 bucket can hold it, and a build that predates the group would delete it on
-rewrite. The node therefore has a single catch-all beside its four groups. This
+rewrite. The node therefore has a single catch-all beside its fact groups. This
 is not the ambiguity described above: that comes from *sibling* catch-alls at
 one JSON level, and each group's bucket sits inside that group's own nested
 object, leaving the node's as the only catch-all at the node's level — the

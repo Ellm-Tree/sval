@@ -72,7 +72,7 @@ export const PANES = [
     title: "Tabs",
     icon: "workspaces",
     names: ["workspaces", "svalWorkspaces", "tabsBrowsing"],
-    sections: ["svalTabArchive", "svalTabSwitching"],
+    sections: ["svalTabArchive", "svalFeeds", "svalTabSwitching"],
   },
   {
     id: "links",

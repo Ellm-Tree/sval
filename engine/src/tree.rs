@@ -1055,6 +1055,7 @@ mod tests {
             appearance: Appearance::default(),
             appearance_at: 0,
             appearance_by: Some(test_device()),
+            source: None,
             touched_at: 0,
             touched_by: None,
             agent: None,

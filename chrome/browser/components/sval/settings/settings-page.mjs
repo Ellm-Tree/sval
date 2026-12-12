@@ -129,6 +129,7 @@ const PANE_SCRIPTS = [
   ["settings-cookies.js", "SvalCookiesSettings"],
   ["settings-site-defaults.js", "SvalSiteDefaultsSettings"],
   ["settings-archive.js", "SvalArchiveSettings"],
+  ["settings-feeds.js", "SvalFeedsSettings"],
   ["settings-battery-saver.js", "SvalBatterySaverSettings"],
   ["settings-keyboard.js", "SvalKeyboardSettings"],
   ["settings-extensions.js", "SvalExtensionsSettings"],

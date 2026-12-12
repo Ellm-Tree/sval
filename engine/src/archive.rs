@@ -305,7 +305,10 @@ fn units_in(
                     });
                 }
             }
-            NodeKind::Group if groups_and_splits => {
+            // A Satellite Feed's items are its service's to list, and one
+            // the sweep took would read as one the user closed (feeds spec
+            // §1.3).
+            NodeKind::Group if groups_and_splits && node.source.is_none() => {
                 units_in(tree, index, ws, *id, groups_and_splits, found);
             }
             _ => {}

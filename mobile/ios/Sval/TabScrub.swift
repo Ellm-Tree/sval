@@ -391,7 +391,14 @@ struct TabScrubStrip: View {
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
             } else if let group {
-                if let emoji = group.emoji, !emoji.isEmpty {
+                if let glyph = group.feedGlyph {
+                    Image(glyph)
+                        .resizable()
+                        .renderingMode(.template)
+                        .scaledToFit()
+                        .frame(width: 24, height: 24)
+                        .foregroundStyle(bandTint ?? theme.text)
+                } else if let emoji = group.emoji, !emoji.isEmpty {
                     Text(emoji).accessibilityIgnoresInvertColors()
                 } else {
                     Image(systemName: "folder.fill")

@@ -407,7 +407,7 @@ extension AppModel {
     /// Moves a tab to the end of `parent`, a workspace or a group.
     @discardableResult
     func move(_ row: OutlineRow, to parent: String) async -> Bool {
-        guard row.parentId != parent else { return false }
+        guard row.parentId != parent, self.row(parent)?.source == nil, !tree.inFeed(row.id) else { return false }
         let last = rows.last { $0.parentId == parent && $0.id != row.id }
         return await move(row.id, to: Place(parent: parent, previous: last?.id))
     }
@@ -418,7 +418,10 @@ extension AppModel {
     /// stays where it is, and one inside another of `rows` goes with it.
     /// Returns what puts them back where they were.
     func move(_ rows: [OutlineRow], to parent: String) async -> [[String: Any]]? {
-        let moving = outermost(rows).filter { $0.parentId != parent && !isInside(parent, $0.id) }
+        // The service decides what is in a Satellite Feed: nothing moves
+        // into one, and its items stay in it (feeds spec §1.3).
+        guard row(parent)?.source == nil else { return nil }
+        let moving = outermost(rows).filter { $0.parentId != parent && !isInside(parent, $0.id) && !tree.inFeed($0.id) }
         guard !moving.isEmpty else { return nil }
         let ids = Set(moving.map(\.id))
         let staying = children(of: parent).filter { !ids.contains($0.id) }

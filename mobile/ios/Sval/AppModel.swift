@@ -126,6 +126,9 @@ final class AppModel {
     var message: String?
     /// The live pages. Made at the end of `init`, since it holds this model.
     @ObservationIgnored private(set) var browser: Browser!
+    /// The Satellite Feeds this device fetches. Made with `browser`, whose
+    /// stores hold each feed's Workspace cookies.
+    @ObservationIgnored private(set) var feeds: SatelliteFeeds!
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     var syncer: Syncer? {
@@ -238,6 +241,7 @@ final class AppModel {
         settingUp = stage == .chooseFolder && !UserDefaults.standard.bool(forKey: Self.offeredSetupKey)
         offeringDefaultBrowser = LaunchOption.given("-svalOfferDefaultBrowser")
         browser = Browser(model: self, blocker: edges.blocker(), states: PageStates(directory: edges.pageStates))
+        feeds = SatelliteFeeds(model: self)
         KagiPrivacyPass.shared.start()
         observers.append(NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main

@@ -238,6 +238,7 @@ extension AppModel {
         if treeChange != .none {
             reindexLauncher()
             browser.refreshBar()
+            feeds.noteTree()
         }
         Signposts.outline.endInterval("rows", assigning, "\(self.rows.count) rows")
         let reading = Signposts.refresh.beginInterval("settings")

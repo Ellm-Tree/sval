@@ -87,16 +87,19 @@ const lazy = {};
 /**
  * Where a tab filed beside the children of `parent` goes: `parent`, unless it
  * is a split, which a tab joins only by the user splitting it (split-view
- * spec §6.1), and then the split's own parent.
+ * spec §6.1), or a Satellite Feed, which holds the items its service lists
+ * alone (feeds spec §1.3). Then it goes where the split or feed is.
  *
  * @param {object} nodes The document's nodes, by id.
  * @param {string|null|undefined} parent A node id.
  * @returns {string|null|undefined}
  */
 function placeBeside(nodes, parent) {
-  return nodes[parent]?.kind === SPLIT
-    ? (nodes[parent].placement?.parent ?? null)
-    : parent;
+  let place = parent;
+  while (nodes[place]?.kind === SPLIT || nodes[place]?.source) {
+    place = nodes[place].placement?.parent ?? null;
+  }
+  return place;
 }
 
 /**
@@ -3629,7 +3632,8 @@ class SvalTabObserver {
    * Publishes again every tab a call kept on this device when the last
    * session ended, as no call outlives its session. A local node whose
    * address `syncableAddress` accepts was marked for a call alone: the
-   * writer marks local only an address it refuses.
+   * writer marks local only an address it refuses, and a Satellite Feed's
+   * items, which stay on each device that fetched them (feeds spec §1.2).
    */
   async #endCallsOfLastSession() {
     const nodes = await this.#readTree();
@@ -3638,7 +3642,8 @@ class SvalTabObserver {
         ([, node]) =>
           node.content?.local === true &&
           node.content.url &&
-          syncableAddress(node.content.url)
+          syncableAddress(node.content.url) &&
+          !nodes[node.placement?.parent]?.source
       )
       .map(([id]) => ({ kind: "setLocal", id, local: false }));
     if (!ops.length) {
@@ -3665,8 +3670,9 @@ class SvalTabObserver {
    * it again once the call ends. Firefox reports a change
    * of what a tab shares as its `sharing` attribute (`updateBrowserSharing`).
    *
-   * Only an address `syncableAddress` accepts is moved either way. One it
-   * refuses keeps its `local` mark: marking one a peer wrote
+   * Only an address `syncableAddress` accepts is moved either way, and
+   * never a Satellite Feed's item, which is local whether or not it is in a
+   * call. One it refuses keeps its `local` mark: marking one a peer wrote
    * would let it open with this device's trust, and clearing one of this
    * device's would publish it.
    *
@@ -3681,9 +3687,11 @@ class SvalTabObserver {
       if (this.#gone(tab)) {
         return;
       }
-      const content = (await this.#readTree())[id]?.content;
+      const nodes = await this.#readTree();
+      const content = nodes[id]?.content;
       const local = this.#adapter.isInCall?.(tab) === true;
       if (
+        nodes[nodes[id]?.placement?.parent]?.source ||
         !content?.url ||
         !syncableAddress(content.url) ||
         (content.local === true) === local

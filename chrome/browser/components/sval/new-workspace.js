@@ -26,6 +26,7 @@
  */
 
 /* import-globals-from workspace-form.js */
+/* import-globals-from feed-form.js */
 
 "use strict";
 
@@ -98,6 +99,22 @@ const SvalNewWorkspace = {
     }
     const title = document.getElementById("sval-nw-title");
     title.after(...SvalWorkspaceForm.fields(document));
+    // A group's dialog opens with Group or Satellite Feed at its top, and a
+    // Satellite Feed's service and fields between Name and Color (feeds
+    // spec §4).
+    const feedArgs = this._args.feed;
+    if (feedArgs) {
+      title.after(
+        SvalFeedForm.about(document),
+        SvalFeedForm.kindSwitch(document)
+      );
+      const color = document.querySelector(".sval-nw-color");
+      color.before(SvalFeedForm.fields(document));
+      color.after(
+        SvalFeedForm.hideReadToggle(document),
+        SvalFeedForm.signInSection(document)
+      );
+    }
     this._noteOverride();
     this._els = {
       form: document.querySelector(".sval-nw"),
@@ -167,6 +184,17 @@ const SvalNewWorkspace = {
     if (this._args.colorLocked) {
       this._lockColor(this._args.colorLocked);
     }
+    if (feedArgs) {
+      this._namedByUser = !!this._args.name;
+      this._form.els.name.addEventListener("input", () => {
+        this._namedByUser = true;
+      });
+      this._feed = new SvalFeedForm(this._els.form, {
+        ...feedArgs,
+        onChange: () => this._feed && this._syncFeed(),
+      });
+      this._syncFeed();
+    }
     // The card reads the window's colour as it fits the box (`fitFrame`),
     // and the choice is painted over that.
     Promise.resolve(document.mozSubdialogReady).then(() => this._syncTint());
@@ -181,6 +209,25 @@ const SvalNewWorkspace = {
     card.defaultFocus =
       this._args.focus === "emoji" ? this._form.els.emoji : this._form.els.name;
     card.focusDefault();
+  },
+
+  /**
+   * Follows the Group or Satellite Feed switch: the title, the emoji field,
+   * which a Satellite Feed has none of since its row shows the service's
+   * glyph, and the name a preset gives the feed until the user types one.
+   */
+  _syncFeed() {
+    const feed = this._feed.isFeed;
+    const editing = this._args.purpose?.startsWith("edit-");
+    const title = `${editing ? "Edit" : "New"} ${feed ? "Satellite Feed" : "group"}`;
+    document.title = title;
+    document.getElementById("sval-nw-title").textContent = title;
+    this._form.els.emoji.closest(".sval-dialog-field").hidden = feed;
+    this._form.picker.sampleFeed(feed ? this._feed.service : null);
+    const suggested = this._feed.suggestedName;
+    if (suggested && !this._namedByUser) {
+      this._form.els.name.value = suggested;
+    }
   },
 
   /**
@@ -269,13 +316,14 @@ const SvalNewWorkspace = {
       color: this._form.color,
       desktopStart: this._form.desktopStart,
       transparency: this._form.transparency,
-      emoji: this._form.emoji,
+      emoji: this._feed?.isFeed ? "" : this._form.emoji,
       isolated: this._els.isolated.hidden
         ? undefined
         : this._els.isolated.querySelector("sval-checkbox").checked,
       autoArchive: this._els.archive.hidden
         ? undefined
         : this._els.archiveChoice.value,
+      feed: this._feed?.feed ?? null,
     };
   },
 
@@ -304,7 +352,7 @@ const SvalNewWorkspace = {
     }
     // Create stays enabled, so a keyboard user can reach it and hear why it
     // did not answer.
-    if (!this._form.checkName()) {
+    if (!this._form.checkName() || (this._feed && !this._feed.check())) {
       return;
     }
     if (!this._args.save) {

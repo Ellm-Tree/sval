@@ -260,7 +260,7 @@ SPDX-License-Identifier = "MIT"
 
 # The icons that Lucide derives from Feather (arrow-left, check,
 # chevron-down, chevron-right, chevron-up, alert-circle, help-circle,
-# more-horizontal, sidebar, plus, search, download,
+# more-horizontal, sidebar, plus, search, download, cloud-off, github, rss,
 # external-link, link, maximize, minimize, moon, square and x, as Feather
 # names them), which Lucide's license puts under Feather's MIT license. Each
 # stroke is set to `context-fill`.
@@ -274,15 +274,18 @@ path = [
   "chrome/browser/components/sval/icons/arrow-up.svg",
   "chrome/browser/components/sval/icons/circle-alert.svg",
   "chrome/browser/components/sval/icons/circle-help.svg",
+  "chrome/browser/components/sval/icons/cloud-off.svg",
   "chrome/browser/components/sval/icons/download.svg",
   "chrome/browser/components/sval/icons/ellipsis.svg",
   "chrome/browser/components/sval/icons/external-link.svg",
+  "chrome/browser/components/sval/icons/github.svg",
   "chrome/browser/components/sval/icons/link.svg",
   "chrome/browser/components/sval/icons/maximize.svg",
   "chrome/browser/components/sval/icons/minimize.svg",
   "chrome/browser/components/sval/icons/moon.svg",
   "chrome/browser/components/sval/icons/panel-left.svg",
   "chrome/browser/components/sval/icons/plus.svg",
+  "chrome/browser/components/sval/icons/rss.svg",
   "chrome/browser/components/sval/icons/search.svg",
   "chrome/browser/components/sval/icons/square.svg",
   "chrome/browser/components/sval/icons/x.svg",
@@ -511,3 +514,10 @@ SPDX-FileCopyrightText = [
   "2024 Xaver Hugl",
 ]
 SPDX-License-Identifier = "MIT"
+
+# Forgejo's logo, redrawn as a stroke a Satellite Feed's row masks in its
+# group's ink. Forgejo publishes the logo under CC BY-SA 4.0.
+[[annotations]]
+path = "chrome/browser/components/sval/icons/forgejo.svg"
+SPDX-FileCopyrightText = "2022 Caesar Schinas"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

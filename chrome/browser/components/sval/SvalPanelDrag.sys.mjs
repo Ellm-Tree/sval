@@ -35,6 +35,7 @@ import {
   dropIntent,
   dropTarget,
   dropTargets,
+  feedItemCopy,
   joinSplitOps,
   mergeSplitsOps,
   mergeTarget,
@@ -628,6 +629,26 @@ export class SvalPanelDrag {
   #plan(id, over, intent, carried = null) {
     const nodes = this.#nodes;
     const overId = over?.split ?? over?.id ?? null;
+    // A Satellite Feed's item is never moved, merged or split: dragged out
+    // of its feed, it opens an ordinary tab where it lands (feeds spec §1.3).
+    if (
+      !carried &&
+      nodes[id]?.kind === TAB &&
+      nodes[nodes[id].placement?.parent]?.source
+    ) {
+      if (intent.kind === "noop") {
+        return { noop: true };
+      }
+      const copy = feedItemCopy(
+        nodes,
+        id,
+        overId,
+        intent.kind,
+        this.#view.workspace.id,
+        this.#window.crypto.randomUUID()
+      );
+      return copy && { ops: [copy], flash: [copy.id] };
+    }
     if (carried && intent.kind !== "noop" && intent.kind !== "refused") {
       const moves = dropTargets(
         nodes,
@@ -752,7 +773,7 @@ export class SvalPanelDrag {
     }
     const into = drag.intent?.kind === "into" ? drag.over : null;
     this.end();
-    if (drag.from) {
+    if (drag.from && plan.move) {
       this.#view.guard("adopt", () => this.#adopt(drag.from, plan.move[0]));
     } else if (plan.merge) {
       this.#view.guard("merge", () => this.#view.merge(plan.merge));

@@ -215,7 +215,8 @@ export const SvalTabHoverPreview = {
     // native anonymous content whose events reach the window retargeted to
     // the root element: only `originalTarget` is the tooltip. The `title`
     // stays on the name either way, so assistive technology reads the same
-    // row whichever is shown.
+    // row whichever is shown. A button's tooltip says what the button does,
+    // which the preview doesn't, so it still shows.
     win.addEventListener(
       "popupshowing",
       event => {
@@ -224,6 +225,7 @@ export const SvalTabHoverPreview = {
           tooltip.localName === "tooltip" &&
           enabled() &&
           tooltip.triggerNode?.closest?.(TAB_ROW) &&
+          !tooltip.triggerNode.closest("button") &&
           container.contains(tooltip.triggerNode)
         ) {
           event.preventDefault();

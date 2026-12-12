@@ -192,6 +192,7 @@ export const SvalSettingsRegistry = Object.freeze({
       "browser.sval.card",
       "browser.sval.extensions.updateWaitDays",
       "browser.sval.home.favorites",
+      "browser.sval.feeds.hideRead",
       "browser.sval.newTab.url",
       "browser.sval.launcher.limit.commands",
       "browser.sval.launcher.limit.favorites",

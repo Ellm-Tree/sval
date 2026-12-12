@@ -175,7 +175,8 @@ struct MoveSheet: View {
                 excluded.insert(candidate.id)
                 return false
             }
-            return candidate.kind == .group && !excluded.contains(candidate.id)
+            // Nothing moves into a Satellite Feed (feeds spec §1.3).
+            return candidate.kind == .group && candidate.source == nil && !excluded.contains(candidate.id)
         }
     }
 

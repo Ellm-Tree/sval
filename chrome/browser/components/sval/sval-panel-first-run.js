@@ -836,7 +836,7 @@ Object.assign(SvalPanel, {
       return { signedIn: true };
     }
     this._closeKagiWindow();
-    const popup = await this._openKagiWindow(url);
+    const popup = await this._openSignInWindow(url);
     // The page that asked may have gone while the window started.
     if (!stillAsked()) {
       popup.close();
@@ -868,14 +868,19 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Opens `url` in a small normal window without the toolbar: a popup, which
-   * the panel leaves to the one page it shows (`_startFromSync`). Never
-   * private, so its sign-in lands in the cookie store SvalKagi reads.
+   * Opens a service's sign-in page `url` in a small normal window without
+   * the toolbar: a popup, which the panel leaves to the one page it shows
+   * (`_startFromSync`). Never private, so the sign-in lands in a cookie
+   * store the normal windows read: Kagi's in the shared jar SvalKagi
+   * reads, a Satellite Feed's in its Workspace's jar.
    *
    * @param {string} url
+   * @param {object} [options]
+   * @param {number} [options.userContextId] The jar it loads in, the
+   *   shared one unless given.
    * @returns {Promise<Window>} once its page's browser exists.
    */
-  _openKagiWindow(url) {
+  _openSignInWindow(url, { userContextId } = {}) {
     return new Promise(resolve => {
       window.openLinkIn(url, "window", {
         triggeringPrincipal:
@@ -884,6 +889,7 @@ Object.assign(SvalPanel, {
         chromeless: true,
         width: 520,
         height: 720,
+        ...(userContextId ? { userContextId } : {}),
         resolveOnContentBrowserCreated: browser =>
           resolve(browser.documentGlobal),
       });

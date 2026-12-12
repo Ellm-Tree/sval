@@ -297,6 +297,7 @@ extension Browser {
         page.close()
         media[id] = nil
         mediaLog("tab \(Self.tag(id)) slept: \(why)")
+        await wakeAtOriginal(id)
     }
 
     /// Ends a tab's media by loading its page again, which ends the page's

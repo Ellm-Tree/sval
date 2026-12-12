@@ -313,6 +313,11 @@ const BOX_GAP = 16;
  * `min-height` is set to that frame and its edges, and a card taller than
  * that scrolls inside the frame. The window's own resize asks again.
  *
+ * A scrollbar that takes room, as macOS draws with Show scroll bars set to
+ * Always, narrows the page by its width. A card as wide as its content would
+ * then run past the frame and scroll sideways, so the frame and the box
+ * widen by the scrollbar's width while it shows.
+ *
  * @param {Element} card
  */
 function track(card) {
@@ -321,6 +326,7 @@ function track(card) {
   const outer = frame.documentGlobal;
   const box = frame.closest(".dialogBox");
   const overlay = frame.closest(".dialogOverlay");
+  let widened = 0;
   const fit = () => {
     const kept =
       parseFloat(overlay?.style.getPropertyValue("--subdialog-inner-height")) ||
@@ -339,8 +345,18 @@ function track(card) {
       win.resizeBy(0, delta);
     }
     box.style.minHeight = `${height + edges}px`;
+    const bar = win.innerWidth - card.ownerDocument.documentElement.clientWidth;
+    if (bar !== widened) {
+      const grow = bar - widened;
+      widened = bar;
+      frame.style.width = `${frame.getBoundingClientRect().width + grow}px`;
+      box.style.minWidth = `${box.getBoundingClientRect().width + grow}px`;
+    }
   };
-  new win.ResizeObserver(fit).observe(card);
+  const observer = new win.ResizeObserver(fit);
+  observer.observe(card);
+  // The page's root narrows as a scrollbar appears, where the card does not.
+  observer.observe(card.ownerDocument.documentElement);
   const stop = new win.AbortController();
   outer.addEventListener("resize", fit, { signal: stop.signal });
   win.addEventListener("unload", () => stop.abort(), { once: true });

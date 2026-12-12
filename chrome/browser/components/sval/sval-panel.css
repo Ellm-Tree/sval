@@ -1558,6 +1558,21 @@
   border-end-end-radius: var(--border-radius-medium);
 }
 
+/* A block's last row that is closing keeps the block's end until it is gone,
+   so the row above it, the block's new end, joins it with no gap. */
+.sval-row[data-sval-group-end]:has(+ .sval-row-leaving[data-sval-group-end]) {
+  margin-bottom: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  --sval-rail-end: calc(var(--space-small) * 0);
+}
+
+.sval-row[data-sval-group-end]:has(+ .sval-row-leaving[data-sval-group-end])::after,
+.sval-row[data-sval-group-end]:has(+ .sval-row-leaving[data-sval-group-end]) > .sval-row-base-rail {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
 .sval-row[data-sval-fill="own"] > :is(.sval-row-count, .sval-row-folder) {
   color: inherit;
   opacity: 1;
@@ -1839,6 +1854,280 @@
   background: currentColor;
   opacity: var(--opacity-deemphasized);
   mask: var(--sval-i-folder) center / contain no-repeat;
+}
+
+/* A Satellite Feed: its service's glyph in the slot a group's emoji takes,
+ * in the group's ink, turning while it fetches as a loading tab's favicon
+ * does (feeds spec §4). */
+.sval-row-feed {
+  flex: none;
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background-image: var(--sval-feed-glyph);
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  -moz-context-properties: fill, stroke;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+/* Pointed at or focused, a Satellite Feed's glyph is its Refresh. */
+.sval-row[data-feed]:is(:hover, :focus-visible) > .sval-row-feed {
+  --sval-feed-glyph: var(--sval-icon-reload);
+}
+
+.sval-row[data-feed="rss"] {
+  --sval-feed-glyph: var(--sval-icon-feed-rss);
+}
+
+.sval-row[data-feed="github"] {
+  --sval-feed-glyph: var(--sval-icon-feed-github);
+}
+
+.sval-row[data-feed="forgejo"] {
+  --sval-feed-glyph: var(--sval-icon-feed-forgejo);
+}
+
+.sval-row[data-feed="gitlab"] {
+  --sval-feed-glyph: var(--sval-icon-feed-gitlab);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sval-row[data-feed][data-busy] > .sval-row-feed {
+    --sval-feed-glyph: var(--sval-icon-reload);
+    animation: sval-busy-turn 1s linear infinite;
+  }
+}
+
+/* A Satellite Feed's row wraps, so its status or empty line sits under it,
+ * above its items. */
+.sval-row[data-feed] {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--sval-row-h);
+  row-gap: 0;
+}
+
+/* Its first line keeps a row's height when the line under it shows, so the
+ * glyph and name sit where every other row's do. */
+.sval-row[data-feed] > .sval-row-name {
+  line-height: var(--sval-row-h);
+}
+
+/* The unread count of a folded feed: a pill, where a group shows its tabs'. */
+.sval-row[data-feed] > .sval-row-count {
+  min-width: var(--size-item-small);
+  padding-inline: var(--space-xsmall);
+  border-radius: var(--border-radius-circle);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+}
+
+.sval-row[data-feed] > .sval-row-count[hidden] {
+  display: none;
+}
+
+/* What keeps a feed from filling: a circle at the row's end, its glyph in
+ * the problem's colour. */
+.sval-row-feed-mark {
+  flex: none;
+  width: var(--size-item-medium);
+  height: var(--size-item-medium);
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-circle);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  background: color-mix(in srgb, var(--sval-feed-problem) 16%, transparent);
+
+  &::before {
+    content: "";
+    display: block;
+    width: var(--size-item-xsmall);
+    height: var(--size-item-xsmall);
+    margin: auto;
+    /* Drawn as an image: the icons stroke in `context-fill`, which a mask
+     * leaves empty. */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--sval-feed-problem-glyph) center / contain no-repeat;
+    -moz-context-properties: fill, stroke;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    fill: var(--sval-feed-problem);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    stroke: var(--sval-feed-problem);
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-row[data-feed-status="signed-out"] {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  --sval-feed-problem: light-dark(#a65f00, #ffc266);
+  --sval-feed-problem-glyph: var(--sval-icon-feed-signed-out);
+}
+
+.sval-row[data-feed-status="offline"] {
+  --sval-feed-problem: var(--text-color-deemphasized);
+  --sval-feed-problem-glyph: var(--sval-icon-feed-offline);
+}
+
+.sval-row[data-feed-status="service-error"] {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  --sval-feed-problem: light-dark(#c8321f, #ff7a6b);
+  --sval-feed-problem-glyph: var(--sval-icon-feed-error);
+}
+
+.sval-row-feed-line {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xxsmall) var(--space-small);
+  padding-block: var(--space-xxsmall) var(--space-small);
+  padding-inline-start: calc(var(--size-item-small) + var(--space-small));
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  font-size: var(--sval-small);
+  color: var(--text-color-deemphasized);
+  white-space: normal;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sval-row-feed-label:not(:empty) {
+  flex-basis: 100%;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-color);
+}
+
+.sval-row-feed-fix {
+  height: var(--size-item-medium);
+  padding-inline: var(--space-medium);
+  border: var(--border-width) solid var(--button-border-color);
+  border-radius: var(--border-radius-circle);
+  background: var(--button-background-color);
+  color: var(--button-text-color);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+
+  &:hover {
+    background: var(--button-background-color-hover);
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* A feed's item: its name over the service's second line, and a dot at the
+ * row's end until it is opened on this device. */
+.sval-row[data-feed-item] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    "icon name dot audio close"
+    "icon detail dot audio close";
+  align-content: center;
+  height: auto;
+  min-height: calc(var(--sval-row-h) * 1.4);
+  row-gap: 0;
+
+  > .sval-row-icon {
+    grid-area: icon;
+  }
+
+  > .sval-row-name {
+    grid-area: name;
+  }
+
+  > .sval-row-detail {
+    grid-area: detail;
+  }
+
+  > .sval-row-unread {
+    grid-area: dot;
+  }
+
+  > .sval-row-audio {
+    grid-area: audio;
+  }
+
+  > .sval-row-close {
+    grid-area: close;
+  }
+
+  > .sval-row-item-back {
+    grid-area: back;
+  }
+
+  > .sval-twisty {
+    display: none;
+  }
+}
+
+/* An item tab off its item's page, selected: the pin's refresh button
+ * (`.sval-pin-refresh`) before the dot. A first click from another row only
+ * selects it. */
+.sval-row[data-feed-item][data-off-item][aria-selected="true"] {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas:
+    "icon name dot audio back close"
+    "icon detail dot audio back close";
+}
+
+.sval-row-item-back {
+  display: none;
+  align-self: center;
+  width: var(--size-item-medium);
+  height: var(--size-item-medium);
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-circle);
+  background-color: transparent;
+  background-image: var(--sval-icon-reload);
+  background-position: center;
+  background-size: var(--size-item-xsmall);
+  background-repeat: no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  color: inherit;
+
+  .sval-row[data-off-item][aria-selected="true"] > & {
+    display: block;
+  }
+
+  &:hover {
+    background-color: var(--background-color-dimmed);
+  }
+}
+
+.sval-row-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  font-size: var(--sval-small);
+  color: var(--text-color-deemphasized);
+}
+
+.sval-row-unread {
+  width: var(--space-small);
+  height: var(--space-small);
+  border-radius: var(--border-radius-circle);
+  background: var(--sval-accent);
+  visibility: hidden;
+}
+
+.sval-row[data-unread] > .sval-row-unread {
+  visibility: visible;
 }
 
 .sval-row-name {
@@ -3236,6 +3525,46 @@ browser[sval-agent-layer] {
   }
 }
 
+/* A read post about to leave its feed: dimmed and grey, so the user sees
+   which post is going (feeds spec §4). */
+.sval-row[data-read-leaving] > * {
+  opacity: var(--opacity-deemphasized-strong);
+  filter: grayscale(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sval-row[data-read-leaving] > * {
+    transition:
+      opacity 200ms ease-out,
+      filter 200ms ease-out;
+  }
+
+  /* Its contents fade out, then the row folds, so the rows below close the
+     gap once it is gone. The row itself stays opaque: it carries its
+     group's color, and fading it would show the window through. */
+  .sval-row.sval-row-leaving[data-read-leaving] {
+    animation: sval-read-post-fold 180ms 120ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .sval-row.sval-row-leaving[data-read-leaving] > * {
+    animation: sval-read-post-fade 120ms ease-out forwards;
+  }
+}
+
+@keyframes sval-read-post-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sval-read-post-fold {
+  to {
+    height: 0;
+    min-height: 0;
+    padding-block: 0;
+  }
+}
+
 /* A closed tab's row while it fades: it folds away as it goes, so the rows
    below close the gap instead of jumping into it. */
 .sval-row.sval-row-leaving {
@@ -4109,6 +4438,40 @@ browser[sval-agent-layer] {
   .sval-row[data-media] > .sval-row-audio,
   .sval-row[aria-expanded] > .sval-row-count {
     display: none;
+  }
+
+  /* At 48px a Satellite Feed is its glyph alone and an item its favicon,
+   * with a corner dot where the panel shows a count, a problem or an
+   * unread item. */
+  .sval-row > :is(.sval-row-detail, .sval-row-feed-line, .sval-row-feed-mark) {
+    display: none;
+  }
+
+  .sval-row[data-feed-item] {
+    display: flex;
+    min-height: var(--sval-row-h);
+  }
+
+  .sval-row:is([data-unread], [data-feed-status]) > :is(.sval-row-unread, .sval-row-feed-mark:not([hidden])),
+  .sval-row[data-feed]:not([data-feed-status], [data-unread-count="0"]) > .sval-row-count {
+    display: block;
+    position: absolute;
+    inset-block-start: var(--space-xxsmall);
+    inset-inline-end: var(--space-xxsmall);
+    width: var(--space-small);
+    min-width: 0;
+    height: var(--space-small);
+    padding: 0;
+    border-radius: var(--border-radius-circle);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    background: var(--sval-feed-problem, var(--sval-accent));
+    overflow: hidden;
+    text-indent: 100%;
+    visibility: visible;
+
+    &::before {
+      display: none;
+    }
   }
 
   /* Out of sight but still the accessible names of their rows and buttons,

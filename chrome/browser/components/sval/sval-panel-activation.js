@@ -12,6 +12,12 @@
 
 /* import-globals-from sval-panel.js */
 
+/** How long a read post shows dimmed before it closes. */
+const READ_POST_WAIT_MS = 1000;
+
+/** How long a post stays shown before it counts as opened (feeds spec §1.3). */
+const POST_OPENED_MS = 3000;
+
 Object.assign(SvalPanel, {
   /**
    * Records a collapse and redraws. Collapse is device-local (spec §5.6), so
@@ -87,6 +93,169 @@ Object.assign(SvalPanel, {
    *
    * @param {object} row A row.
    */
+  /**
+   * Points an unloaded Satellite Feed tab back at its item's address, so it
+   * loads the item when it loads again, as an unloaded pin loads its saved
+   * page (feeds spec §1.3). The tree is written first, and the tab follows
+   * it (`SvalRestore.matchNode`, which acts only on a tab with no page).
+   *
+   * @param {string} id A tab node whose loaded state changed.
+   */
+  _resetUnloadedFeedTab(id) {
+    const node = this._nodes[id];
+    const feed = node?.placement?.parent;
+    const tab = this._observer?.tabFor(id);
+    if (!this._nodes[feed]?.source || !tab) {
+      return;
+    }
+    const item = this._modules.SvalFeeds.current?.itemOf(feed, id);
+    if (
+      !item?.url ||
+      node.content?.url === item.url ||
+      !this._modules.SvalFirefox.isLazy(tab)
+    ) {
+      return;
+    }
+    const content = {
+      ...node.content,
+      name: item.title,
+      url: item.url,
+      icon: null,
+      back: [],
+      forward: [],
+    };
+    this._engine
+      .mutate({
+        kind: "setContent",
+        id,
+        name: content.name,
+        url: content.url,
+        icon: null,
+        local: true,
+        back: [],
+        forward: [],
+        now: this._modules.SvalClock.now(),
+      })
+      .then(() => {
+        if (this._observer?.tabFor(id) === tab) {
+          this._modules.SvalRestore.matchNode(
+            window,
+            tab,
+            { ...node, content },
+            id,
+            tab.userContextId
+          );
+        }
+        return this.refresh();
+      })
+      .catch(err =>
+        this._modules.SvalLog.warn(
+          `feeds: an unloaded tab kept its page: ${this._modules.SvalLog.errorName(err)}`
+        )
+      );
+  },
+
+  /**
+   * Follows the tab shown for a Satellite Feed's items: an item shown for
+   * `POST_OPENED_MS` is opened, which clears its dot, and an opened item
+   * the window leaves for another tab has been read (feeds spec §1.3). The
+   * wait keeps a post Firefox shows on its own, as after the shown tab
+   * closes, from counting as read.
+   *
+   * @param {?string} id The node of the tab now shown.
+   */
+  _noteFeedReading(id) {
+    const feeds = this._modules.SvalFeeds.current;
+    if (!feeds) {
+      return;
+    }
+    const feedOf = node =>
+      this._nodes[this._nodes[node]?.placement?.parent]?.source
+        ? this._nodes[node].placement.parent
+        : null;
+    const reading = this._readingItem;
+    this._readingItem = null;
+    this._keepReadPost(id);
+    if (reading && reading.id !== id && feeds.hidesRead(reading.feed)) {
+      this._leaveReadPost(reading);
+    }
+    clearTimeout(this._openingItem);
+    this._openingItem = null;
+    const feed = id ? feedOf(id) : null;
+    if (feed) {
+      this._openingItem = setTimeout(() => {
+        this._openingItem = null;
+        feeds.markOpened(feed, id);
+        this._readingItem = { id, feed };
+      }, POST_OPENED_MS);
+    }
+  },
+
+  /**
+   * A read post on a feed that hides read posts dims and greys for a
+   * moment, so the user sees which post is going, then closes as its
+   * Close button would (feeds spec §4).
+   *
+   * @param {{id: string, feed: string}} post
+   */
+  _leaveReadPost({ id, feed }) {
+    // Read posts waiting to close, to their timers.
+    this._readPosts ??= new Map();
+    this._rowElementFor(id)?.setAttribute("data-read-leaving", "");
+    this._readPosts.set(
+      id,
+      setTimeout(() => this._closeReadPost(id, feed), READ_POST_WAIT_MS)
+    );
+  },
+
+  /**
+   * Closes read post `id`, unless the user went back to it. A post under
+   * the pointer waits for the pointer to leave it, so no row moves under
+   * the pointer.
+   *
+   * @param {string} id
+   * @param {string} feed
+   */
+  _closeReadPost(id, feed) {
+    if (!this._readPosts?.get(id)) {
+      return;
+    }
+    const row = this._rowElementFor(id);
+    if (row?.matches(":hover")) {
+      row.addEventListener("mouseleave", () => this._closeReadPost(id, feed), {
+        once: true,
+      });
+      return;
+    }
+    // The post stays dimmed through its close: a repaint before then would
+    // show it in full color for a moment.
+    if (
+      this._modules.SvalFeeds.current?.markRead(feed, id) &&
+      this._nodes[id]
+    ) {
+      // Closing: no timer left, and no second close.
+      this._readPosts.set(id, null);
+      this._close(id).finally(() => this._readPosts.delete(id));
+    } else {
+      this._keepReadPost(id);
+    }
+  },
+
+  /**
+   * Keeps post `id` in its feed: the user went back to it, or marked it
+   * unread.
+   *
+   * @param {?string} id
+   */
+  _keepReadPost(id) {
+    if (!this._readPosts?.has(id)) {
+      return;
+    }
+    clearTimeout(this._readPosts.get(id));
+    this._readPosts.delete(id);
+    this._rowElementFor(id)?.removeAttribute("data-read-leaving");
+  },
+
   async activate(row) {
     const { TAB } = this._modules.SvalTree;
     if (row.kind !== TAB) {

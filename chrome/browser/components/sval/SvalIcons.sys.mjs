@@ -195,6 +195,16 @@ export const ICONS = Object.freeze({
   "group-by": "icons/list-tree.svg",
   // The Archive's tabs, as History's list beside them names them.
   archived: "icons/archive.svg",
+  // Satellite Feeds: the kind on New group's switch, each service on a
+  // feed's row, and what keeps a feed from filling.
+  "satellite-feed": "icons/satellite.svg",
+  "feed-rss": "icons/rss.svg",
+  "feed-github": "icons/github.svg",
+  "feed-forgejo": "icons/forgejo.svg",
+  "feed-gitlab": "icons/gitlab.svg",
+  "feed-signed-out": "icons/key-round.svg",
+  "feed-offline": "icons/cloud-off.svg",
+  "feed-error": "icons/circle-alert.svg",
   light: "icons/sun.svg",
   dark: "icons/moon.svg",
   // Light or dark as the system is.

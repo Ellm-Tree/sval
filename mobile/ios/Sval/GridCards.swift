@@ -28,10 +28,13 @@ struct GridCard: View {
         let elsewhere = Browser.openable(row) == nil && row.url != nil
         let playing = browser.playingTabs.contains(row.id)
         let muted = browser.mutedTabs.contains(row.id)
+        // A Satellite Feed's item keeps a dot until it is opened on this
+        // device, as its row in the list does (feeds spec §4).
+        let unread = row.parentId.flatMap { model.feeds?.item(of: $0, tab: row.id) }?.unread == true
         CardPicture(row: row, height: height, elsewhere: elsewhere, theme: theme, top: GridMetrics.bar)
             .overlay { GridHalves(id: row.id, dropState: dropState, theme: theme) }
             .overlay(alignment: .top) {
-                CardBar(theme: theme, title: row.displayTitle, bold: front, dim: elsewhere,
+                CardBar(theme: theme, title: row.displayTitle, bold: front, dim: elsewhere, unread: unread,
                         closeLabel: "Close \(row.displayTitle)", onClose: onClose) {
                     SiteTile(row: row, size: Tile.strip).opacity(elsewhere ? Dim.elsewhere : 1)
                 }
@@ -62,7 +65,7 @@ struct GridCard: View {
             // VoiceOver reads the title, the site, then any state; the tab in
             // front says so through the selected trait, and × is an action.
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label(elsewhere: elsewhere, playing: playing))
+            .accessibilityLabel(label(elsewhere: elsewhere, playing: playing) + (unread ? ", unread" : ""))
             .accessibilityAddTraits(front || (editing && ticked) ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction(named: "Close", onClose)
             .accessibilityActions {
@@ -104,6 +107,7 @@ struct CardBar<Icon: View>: View {
     let title: String
     let bold: Bool
     var dim = false
+    var unread = false
     let closeLabel: String
     let onClose: () -> Void
     @ViewBuilder let icon: Icon
@@ -116,6 +120,12 @@ struct CardBar<Icon: View>: View {
                 .foregroundStyle(dim ? theme.muted : theme.text)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if unread {
+                Circle()
+                    .fill(theme.accent)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+            }
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(Glyph.mark)
@@ -214,6 +224,8 @@ struct GridGroupHeader: View {
     let theme: Theme
     let onToggle: () -> Void
     let menu: (OutlineRow) -> [[MenuItem]]
+    /// The feeds this device fetches, for a Satellite Feed's header.
+    var feeds: SatelliteFeeds?
 
     private var group: OutlineRow { box.row }
 
@@ -223,24 +235,34 @@ struct GridGroupHeader: View {
         Button(action: onToggle) {
             HStack(spacing: nested ? 9 : 10) {
                 tile(tint, size: nested ? 24 : 28)
-                Text(group.displayTitle)
-                    .font(.system(nested ? .subheadline : .body, weight: .semibold))
-                    .foregroundStyle(theme.text)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: Space.lines) {
+                    Text(group.displayTitle)
+                        .font(.system(nested ? .subheadline : .body, weight: .semibold))
+                        .foregroundStyle(theme.text)
+                        .lineLimit(1)
+                    // A Satellite Feed's line, as its row in the list shows it.
+                    if let feeds, group.source != nil {
+                        FeedLine(feed: group.id, feeds: feeds, ink: (theme.text, theme.muted, nil), accent: theme.accent)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if !open {
                     HStack(spacing: -6) {
                         ForEach(icons.map(\.row), id: \.id) { tab in SiteTile(row: tab, size: Tile.pane) }
                     }
                     .padding(.trailing, 6)
                 }
-                Text("\(header.count)")
+                // A Satellite Feed counts its unread items, as in the list.
+                let count = feeds.flatMap { group.source != nil ? $0.unreadCount(of: group.id) : nil } ?? header.count
+                Text("\(count)")
                     .font(.system(.subheadline))
                     .monospacedDigit()
                     .foregroundStyle(theme.muted)
+                    .accessibilityLabel(group.source != nil ? "\(count) unread" : "\(count)")
                 Chevron(open: open, color: theme.muted)
             }
             .padding(.horizontal, Space.rowInset)
+            .padding(.vertical, group.source != nil ? 8 : 0)
             .frame(maxHeight: .infinity)
             .contentShape(.rect)
         }
@@ -254,7 +276,14 @@ struct GridGroupHeader: View {
     private func tile(_ tint: WorkspaceTint?, size: CGFloat) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: Radius.tile(size)).fill(theme.cell)
-            if let emoji = group.emoji, !emoji.isEmpty {
+            if let glyph = group.feedGlyph {
+                Image(glyph)
+                    .resizable()
+                    .renderingMode(.template)
+                    .scaledToFit()
+                    .frame(width: size * 0.55, height: size * 0.55)
+                    .foregroundStyle(tint?.swatch(dark: theme.dark) ?? theme.body)
+            } else if let emoji = group.emoji, !emoji.isEmpty {
                 Text(emoji).font(.system(size: size * 0.57)).accessibilityIgnoresInvertColors()
             } else {
                 Image(systemName: "folder")
