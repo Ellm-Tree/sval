@@ -510,6 +510,19 @@
   }
 }
 
+/* The margin above the page moves the window, as the row would. The
+   window's edges and the hidden panel's corner stand over its ends and
+   take their presses (`nsDisplayListBuilder::GetWindowDraggingRegion`
+   subtracts each `no-drag` box). */
+:root[sval-toolbar-in-panel]:not([inDOMFullscreen]) #browser:has(> #sval-panel-container > #sval-toolbar) > #tabbrowser-tabbox > #tabbrowser-tabpanels::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  height: var(--sval-frame-top);
+  -moz-window-dragging: drag;
+}
+
 /* The toolbar stands above `.sval-panel`, which paints the panel's fill, so
    the box paints it too while it is lifted over the page
    (`sval-header.css`, panel slide and panel reveal). */
@@ -1418,8 +1431,16 @@
   --sval-zero-g-room: calc(var(--sval-control-h) + 12px + 8px);
 }
 
+/* The band moves the window, beside the pill and below it, as the margin
+   above it does. The stack's own box is the band and the page; what it
+   holds takes the page's place back. */
 :root[sval-zero-g]:not([inDOMFullscreen]) .browserContainer[sval-zero-g-room] > .browserStack {
   border-top: var(--sval-zero-g-room) solid var(--sval-zero-g-page-bg, var(--toolbar-background-color));
+  -moz-window-dragging: drag;
+
+  > * {
+    -moz-window-dragging: no-drag;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

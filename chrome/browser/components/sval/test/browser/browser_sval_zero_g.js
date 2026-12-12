@@ -205,6 +205,68 @@ add_task(async function page_slides_into_room_when_scrolled_up_at_top() {
   );
 });
 
+/**
+ * The box's `-moz-window-dragging`, which computed style leaves out: the
+ * value its last matching rule declares, as `getMatchingCSSRules` lists them
+ * in cascade order.
+ *
+ * @param {Element} el
+ * @param {string} [pseudo] A pseudo-element of `el`, such as `::before`.
+ * @returns {string}
+ */
+function dragging(el, pseudo = "") {
+  let value = "default";
+  for (const rule of InspectorUtils.getMatchingCSSRules(el, pseudo)) {
+    const declared = /-moz-window-dragging:\s*([\w-]+)/.exec(
+      rule.style?.cssText ?? ""
+    );
+    value = declared?.[1] ?? value;
+  }
+  return value;
+}
+
+add_task(async function margin_and_band_above_the_page_move_the_window() {
+  await enterZeroG();
+  const panels = document.getElementById("tabbrowser-tabpanels");
+  is(dragging(panels, "::before"), "drag", "the margin above the page drags");
+  const strip = getComputedStyle(panels, "::before");
+  const page = gBrowser.selectedBrowser
+    .closest(".browserSidebarContainer")
+    .getBoundingClientRect();
+  sameLength(
+    parseFloat(strip.height),
+    page.top - panels.getBoundingClientRect().top,
+    "the strip spans the margin down to the page"
+  );
+
+  const tab = await openPage(TALL_PAGE);
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  const browser = tab.linkedBrowser;
+  await EventUtils.synthesizeWheel(
+    browser,
+    100,
+    100,
+    { deltaY: -120, deltaMode: WheelEvent.DOM_DELTA_PIXEL },
+    window
+  );
+  const container = browser.closest(".browserContainer");
+  await TestUtils.waitForCondition(
+    () => container.hasAttribute(ROOM_ATTR),
+    "the page taking the room above it"
+  );
+  is(
+    dragging(browser.closest(".browserStack")),
+    "drag",
+    "the band above the page drags"
+  );
+  is(dragging(browser), "no-drag", "the page itself takes its presses");
+  is(
+    dragging(document.getElementById("sval-zero-g-pill")),
+    "no-drag",
+    "the pill takes its presses"
+  );
+});
+
 add_task(async function escape_slides_the_momentary_panel_out() {
   await enterZeroG();
   const container = document.getElementById("sval-panel-container");
