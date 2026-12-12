@@ -1956,7 +1956,8 @@ export class SvalEngine extends SvalWorkerClient {
    *   each document whose files this step merged from the folder and
    *   published there, the change count its merge held every change up to.
    *   `sharedRead` names every document whose files it merged from the
-   *   folder, published or not.
+   *   folder, published or not, and `sharedPeers` gives, for each, the names
+   *   of the other devices' files it read ({@link fileOf}).
    */
   async #runSharedStep(step, now) {
     const { workspace, names, generation } = step;
@@ -2129,6 +2130,9 @@ export class SvalEngine extends SvalWorkerClient {
           .map(([name, { saw }]) => [name, saw])
       ),
       sharedRead: [...outcomes.keys()],
+      sharedPeers: Object.fromEntries(
+        [...outcomes].map(([name, { peers }]) => [name, peers])
+      ),
     };
   }
 
@@ -2185,9 +2189,10 @@ export class SvalEngine extends SvalWorkerClient {
     );
     this.#heardPeerRemovals(merged.removedIds);
     SvalClock.atLeast(merged.ownWatermark ?? 0);
-    const peersMerged = listed.entries.filter(
-      entry => entry.name !== layout.mine
-    ).length;
+    const peers = listed.entries
+      .map(entry => entry.name)
+      .filter(file => file !== layout.mine);
+    const peersMerged = peers.length;
     // Kept as soon as the worker has merged, since the document holds the
     // merge from then on: a step that stops before it publishes, out of reach
     // or moved to another folder, still hands these on with the profile pass
@@ -2217,6 +2222,7 @@ export class SvalEngine extends SvalWorkerClient {
       return {
         merged: { ...merged, write: null, refusedWrite: true },
         peersMerged,
+        peers,
         saw: null,
         ownUnread,
       };
@@ -2232,6 +2238,7 @@ export class SvalEngine extends SvalWorkerClient {
       return {
         merged: { ...merged, write: null },
         peersMerged,
+        peers,
         saw: null,
         ownUnread,
       };
@@ -2242,11 +2249,12 @@ export class SvalEngine extends SvalWorkerClient {
       return {
         merged: { ...merged, write: null },
         peersMerged,
+        peers,
         saw: null,
         ownUnread,
       };
     }
-    return { merged, peersMerged, saw, ownUnread };
+    return { merged, peersMerged, peers, saw, ownUnread };
   }
 
   /**
@@ -3206,6 +3214,27 @@ export class SvalEngine extends SvalWorkerClient {
    */
   async markupPageId(page) {
     return this.post("markupPageId", [page]);
+  }
+
+  /**
+   * What device `deviceHex`'s file for document `name` is called in the
+   * shared folder, as a step's `sharedPeers` names the files it read.
+   *
+   * @param {string} name The document name.
+   * @param {string} deviceHex The device's id, as hex.
+   * @returns {Promise<string>}
+   */
+  async fileOf(name, deviceHex) {
+    const { mine } = await this.post("layout", [
+      {
+        workspace: name,
+        keyBytes: this.#syncKey,
+        deviceId: Uint8Array.from(deviceHex.match(/../g) ?? [], byte =>
+          parseInt(byte, 16)
+        ),
+      },
+    ]);
+    return mine;
   }
 
   /** This device's id as the engine spells it: 32 lowercase hex digits. */

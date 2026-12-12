@@ -134,6 +134,19 @@ document of its own.
   has not merged a shard yet treats it as changed, so a new device works
   through every week. One pass takes at most four cold shards
   (`COLD_SHARDS_PER_PASS`), newest first, so a pass keeps its deadline.
+- **A shard announced before its file arrives is not yet merged.** A device
+  touches the index after it publishes a shard, but a cloud client can
+  deliver the index first. So a shard counts as merged only once a step has
+  read the file of each device that announced it. The index entry names the
+  newest announcer (`changedBy`), a step reports the files it read
+  (`sharedPeers`), and the state file keeps each announcer still waited for
+  (`awaited`), since this device's own announcement replaces another's in
+  the index. Until then the shard stays loaded, each step looks again, and
+  it takes none of a pass's cold places. What this device wrote to the shard
+  is announced meanwhile, so a delete it carried in reaches the others. A
+  file that has not come after a week is taken for one that will not. Not
+  covered: a file that is there and older than the write the index
+  announces, which would need the entry to carry the file's own stamp.
 - **How often the current week is published.** A shared step merges the
   current week every time, and writes this device's file of it to the folder
   at most every 10 minutes (`CURRENT_WEEK_PUBLISH_MS`). The first step after

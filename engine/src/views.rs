@@ -54,6 +54,9 @@ struct JsShard {
     /// When any device last wrote to the shard: the later of the entry's
     /// creation and its touch.
     changed_at: Timestamp,
+    /// The device that wrote at `changed_at`, or null when the entry names
+    /// none.
+    changed_by: Option<String>,
 }
 
 /// Every shard the history index lists, newest first.
@@ -65,6 +68,12 @@ pub(crate) fn shards_json(doc: &Document) -> Result<String, Failure> {
         .map(|n| JsShard {
             name: n.content.name.clone(),
             changed_at: n.content_at.max(n.touched_at),
+            changed_by: if n.touched_at > n.content_at {
+                n.touched_by
+            } else {
+                n.content_by
+            }
+            .map(|device| device.to_string()),
         })
         .collect();
     rows.sort_by(|a, b| b.name.cmp(&a.name));
@@ -330,8 +339,24 @@ mod tests {
         let shards: serde_json::Value = serde_json::from_str(&shards_json(&doc).unwrap()).unwrap();
         assert_eq!(shards[0]["name"], "history-2026-W42");
         assert_eq!(shards[0]["changedAt"], 6);
+        assert_eq!(shards[0]["changedBy"], by.to_string());
         assert_eq!(shards[1]["changedAt"], 30);
         assert_eq!(shards.as_array().unwrap().len(), 2);
+
+        // The device named is the one whose write `changedAt` is.
+        let other = StoreDeviceId::from_bytes([2; 16]);
+        doc.touch_shard("history-2026-W42", other, 40);
+        let shards: serde_json::Value = serde_json::from_str(&shards_json(&doc).unwrap()).unwrap();
+        assert_eq!(shards[0]["changedAt"], 40);
+        assert_eq!(shards[0]["changedBy"], other.to_string());
+
+        // A touch at the entry's own time leaves the entry's writer named.
+        doc.touch_shard("history-2026-W43", by, 50);
+        doc.touch_shard("history-2026-W43", other, 50);
+        let shards: serde_json::Value = serde_json::from_str(&shards_json(&doc).unwrap()).unwrap();
+        assert_eq!(shards[0]["name"], "history-2026-W43");
+        assert_eq!(shards[0]["changedAt"], 50);
+        assert_eq!(shards[0]["changedBy"], by.to_string());
     }
 
     #[test]

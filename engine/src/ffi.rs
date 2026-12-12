@@ -470,8 +470,8 @@ impl SvalDocument {
         markup_pages_json(&self.doc()).map_err(EngineError::from)
     }
 
-    /// Every week the history index lists, as `{ name, changedAt }`,
-    /// newest first.
+    /// Every week the history index lists, as `{ name, changedAt,
+    /// changedBy }`, newest first.
     pub fn shards_json(&self) -> Result<String, EngineError> {
         shards_json(&self.doc()).map_err(EngineError::from)
     }

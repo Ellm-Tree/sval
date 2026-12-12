@@ -46,6 +46,13 @@ const STATE_FILE = "sval-history-sync.json";
  */
 export const CURRENT_WEEK_PUBLISH_MS = 10 * 60 * 1000;
 
+/**
+ * How long a week waits for the file of the device that announced it
+ * ({@link SvalHistorySync}'s `#awaitsItsFile`): a week, long past the time a
+ * cloud client takes to deliver a file it has listed.
+ */
+const AWAITED_FILE_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** How many weeks other than the current one a pass takes, newest first. */
 const COLD_SHARDS_PER_PASS = 4;
 
@@ -375,7 +382,11 @@ export class SvalHistorySync {
    * that did not reach the week's document, which the week takes from Places
    * once it loads ({@link #catchUp}); `unremoved`, `{ url, at }` of visits
    * deleted elsewhere that Places still holds, removed at the next pass
-   * ({@link #removeFromPlaces}).
+   * ({@link #removeFromPlaces}); `awaited`, week -> device -> when the wait
+   * began, for each device that announced the week and whose file for it no
+   * step has read yet ({@link #awaitsItsFile}). It is kept because the
+   * index holds the newest announcement alone, which this device's own
+   * replaces.
    */
   #state = {
     merged: {},
@@ -384,6 +395,7 @@ export class SvalHistorySync {
     deletions: [],
     unwritten: {},
     unremoved: [],
+    awaited: {},
   };
 
   /** Saves `#state` soon after it changes. */
@@ -391,7 +403,7 @@ export class SvalHistorySync {
 
   /**
    * The weeks loaded, by name: `{ visits, waiting, announced,
-   * changedAt, openedAt }`. `visits` maps each visit's id to `{ url, at,
+   * changedAt, changedBy, awaiting, openedAt }`. `visits` maps each visit's id to `{ url, at,
    * device }` as last read, so a removal a pass reports can be found in
    * Places. `waiting` is the engine's change count when the week was loaded
    * to merge or last written to: a shared step that exchanged the week
@@ -400,8 +412,11 @@ export class SvalHistorySync {
    * was told of the week, and null when no announcement waits: the week
    * stays in `unpublished` until a step has exchanged the index holding it,
    * so a quit before then announces it again at the next start. `changedAt`
-   * is the index's, for a week loaded because another device changed it;
-   * `openedAt` is when it was loaded.
+   * is the index's, for a week loaded because another device changed it,
+   * and `changedBy` the hex id of that device. `awaiting` is whether the last
+   * step read the week without that device's file, so the week is not yet
+   * merged, and `told` the `waiting` this device has announced while the
+   * week waited. `openedAt` is when it was loaded.
    */
   #open = new Map();
 
@@ -1152,22 +1167,45 @@ export class SvalHistorySync {
     const behind = Object.keys(this.#state.unwritten).filter(
       name => name !== this.#current && !this.#triedBehind.has(name)
     );
+    // A week another device changed since this one merged it, by its name.
+    const changed = new Map(
+      shards
+        .filter(
+          ({ name, changedAt }) => (this.#state.merged[name] ?? 0) < changedAt
+        )
+        .map(shard => [shard.name, shard])
+    );
+    // This device's own reasons to load a week come first: what it has not
+    // published, what Places holds that the week lacks, and a week still
+    // waiting for another device's file.
+    const own = [
+      ...new Set([
+        ...this.#state.unpublished,
+        ...behind,
+        ...Object.keys(this.#state.awaited),
+      ]),
+    ]
+      .sort()
+      .reverse();
     const wanted = [
-      ...[...new Set([...this.#state.unpublished, ...behind])]
-        .sort()
-        .reverse()
-        .map(name => ({ name })),
-      ...shards.filter(
-        ({ name, changedAt }) => (this.#state.merged[name] ?? 0) < changedAt
-      ),
+      ...own.map(name => ({ name, ...changed.get(name) })),
+      ...[...changed.values()].filter(({ name }) => !own.includes(name)),
     ];
-    let cold = [...this.#open.keys()].filter(w => w !== this.#current).length;
-    for (const { name, changedAt } of wanted) {
+    // A week waiting for a file stays loaded until a step reads the file,
+    // and takes no place from the weeks a pass loads.
+    let cold = [...this.#open].filter(
+      ([week, entry]) => week !== this.#current && !entry.awaiting
+    ).length;
+    for (const { name, changedAt, changedBy } of wanted) {
+      const open = this.#open.get(name);
+      if (open) {
+        // Loaded for another reason, or still waiting: the next step that
+        // advances it looks for this announcer's file too.
+        open.changedBy = changedBy ?? open.changedBy;
+        continue;
+      }
       if (cold >= COLD_SHARDS_PER_PASS) {
         break;
-      }
-      if (this.#open.has(name)) {
-        continue;
       }
       if (name in this.#state.unwritten) {
         this.#triedBehind.add(name);
@@ -1179,6 +1217,7 @@ export class SvalHistorySync {
         // holds this device's writes.
         entry.waiting = this.#engine.changeCount;
         entry.changedAt = changedAt ?? null;
+        entry.changedBy = changedBy ?? null;
         cold++;
       } catch (err) {
         SvalLog.warn(`history: a week did not load: ${SvalLog.errorName(err)}`);
@@ -1205,6 +1244,7 @@ export class SvalHistorySync {
         (await this.#advance(name, {
           saw: report.exchanged?.[name],
           at: report.sharedAt ?? null,
+          peers: report.sharedPeers?.[name] ?? [],
         })) || touched;
     }
     if (touched) {
@@ -1255,9 +1295,12 @@ export class SvalHistorySync {
    * @param {number|undefined} exchange.saw The merge's change count, or
    *   undefined when the step did not exchange the week.
    * @param {number|null} exchange.at When the step began, or null.
+   * @param {string[]|null} [exchange.peers] The names of the other devices'
+   *   files the step read for the week, or null when no step read the
+   *   folder.
    * @returns {Promise<boolean>} whether the index was written.
    */
-  async #advance(name, { saw, at }) {
+  async #advance(name, { saw, at, peers = null }) {
     const entry = this.#open.get(name);
     if (
       !entry ||
@@ -1267,8 +1310,8 @@ export class SvalHistorySync {
     ) {
       return false;
     }
+    const awaiting = await this.#awaitsItsFile(name, entry, peers);
     const waited = entry.waiting;
-    entry.waiting = null;
     // Merged as of when the step began, or the week was loaded: a write
     // another device announces later than that may have landed after this
     // device read the week, and is merged the next time. This device's own
@@ -1281,27 +1324,84 @@ export class SvalHistorySync {
       at ?? entry.openedAt
     );
     let touched = false;
-    if (this.#state.unpublished.includes(name)) {
+    // What this device wrote is announced whether or not the week still
+    // waits for another device's file: a delete carried into the week must
+    // reach the others either way. A week that waits is advanced at every
+    // step, so the write it has announced is remembered.
+    if (this.#state.unpublished.includes(name) && entry.told !== waited) {
       try {
         await this.#mutate(HISTORY_INDEX, { kind: "touchShard", name });
       } catch (err) {
         SvalLog.warn(
           `history: the index did not record a week: ${SvalLog.errorName(err)}`
         );
-        entry.waiting = waited;
         return false;
       }
       // Still unpublished, and loaded, until a step exchanges the index
       // holding this ({@link #indexPublished}).
       entry.announced = this.#engine.changeCount;
+      entry.told = waited;
       touched = true;
     }
+    entry.awaiting = awaiting;
+    if (awaiting) {
+      return touched;
+    }
+    entry.waiting = null;
+    entry.told = null;
     this.#state.merged[name] = merged;
     this.#save.saveSoon();
-    if (!touched) {
+    if (entry.announced === null) {
       await this.#closeWeek(name);
     }
     return touched;
+  }
+
+  /**
+   * Whether week `name` still waits for the file of a device that announced
+   * it. A device touches the index after it publishes a week, but a folder a
+   * cloud client fills can hold the index before the week's file. Merged
+   * without that file, the week would count as merged up to the
+   * announcement and never be read again. So each announcer whose file no
+   * step has read is kept in `awaited`, and the week stays loaded and is
+   * looked at again by each step until every one of those files has been
+   * read. A file that has not come after {@link AWAITED_FILE_MS} is taken
+   * for one that will not.
+   *
+   * @param {string} name
+   * @param {object} entry The week's entry in `#open`.
+   * @param {string[]|null} peers The names of the other devices' files the
+   *   step read for the week, or null when no step read the folder.
+   * @returns {Promise<boolean>}
+   */
+  async #awaitsItsFile(name, entry, peers) {
+    if (peers === null) {
+      return false;
+    }
+    const now = this.#now();
+    const before = JSON.stringify(this.#state.awaited[name] ?? {});
+    const waits = { ...this.#state.awaited[name] };
+    const by = entry.changedBy;
+    if (by && by !== this.#engine.deviceIdHex && !(by in waits)) {
+      waits[by] = now;
+    }
+    for (const [device, since] of Object.entries(waits)) {
+      if (
+        now - since >= AWAITED_FILE_MS ||
+        peers.includes(await this.#engine.fileOf(name, device))
+      ) {
+        delete waits[device];
+      }
+    }
+    if (Object.keys(waits).length) {
+      this.#state.awaited[name] = waits;
+    } else {
+      delete this.#state.awaited[name];
+    }
+    if (JSON.stringify(this.#state.awaited[name] ?? {}) !== before) {
+      this.#save.saveSoon();
+    }
+    return name in this.#state.awaited;
   }
 
   /**

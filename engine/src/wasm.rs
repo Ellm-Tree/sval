@@ -454,7 +454,8 @@ impl SvalDocument {
     }
 
     /// Every shard the history index lists as a JSON array of `{ name,
-    /// changedAt }`, newest week first.
+    /// changedAt, changedBy }`, newest week first. `changedBy` is the hex id
+    /// of the device that wrote at `changedAt`.
     pub fn shards(&self) -> Result<String, JsValue> {
         shards_json(&self.0).map_err(to_js_err)
     }
