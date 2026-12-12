@@ -34,6 +34,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
+  SvalFolderUpkeep:
+    "moz-src:///browser/components/sval/SvalFolderUpkeep.sys.mjs",
   SvalIdentity: "moz-src:///browser/components/sval/SvalIdentity.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -273,6 +275,19 @@ async function joinOnce(engine, keyBytes, { offerPath, retiring }) {
   // key can land between the two (`SvalIdentity.useStoredSyncKey`), and
   // nothing from the store on may stop it: a restart is on the new key
   // whatever happens next.
+  // The directories of the key being joined, should a Set Up Sync Again
+  // whose removal never reached the folder have left them listed as an old
+  // key's. Read before the swap, which takes them off the list in the turn
+  // that moves the engine onto the key.
+  const upkeep = lazy.SvalFolderUpkeep.of(engine);
+  const joinedDirs = upkeep
+    ? await upkeep.dirsOf(keyBytes).catch(err => {
+        lazy.SvalLog.warn(
+          `could not name the joined key's directories: ${lazy.describeError(err)}`
+        );
+        return [];
+      })
+    : [];
   const swap = async () => {
     if (retiring) {
       // Set Up Sync Again's list of what the replaced key could read, recorded
@@ -308,7 +323,9 @@ async function joinOnce(engine, keyBytes, { offerPath, retiring }) {
           )
         );
     }
+    const delisted = upkeep?.delist(joinedDirs);
     engine.useSyncKey(keyBytes);
+    await delisted;
   };
   let storeError = null;
   for (let attempt = 0; attempt < 2; attempt++) {

@@ -269,6 +269,45 @@ export class SvalFolderUpkeep {
   }
 
   /**
+   * @param {Uint8Array} keyBytes A sync key.
+   * @returns {Promise<string[]>} the directories `keyBytes` names in the
+   *   folder for every document this profile publishes.
+   */
+  async dirsOf(keyBytes) {
+    return this.#engine.workspaceDirsOf(
+      keyBytes,
+      await this.publishedDocumentNames()
+    );
+  }
+
+  /**
+   * Takes `dirs` off the list of old keys' directories, for a join onto the
+   * key that names them: a key this device is on is no old key, and its
+   * directories hold what every device on it publishes. The list changes
+   * before this returns, so a caller that moves the engine onto the key in
+   * the same turn leaves no moment when a removal sees the two disagree.
+   *
+   * @param {string[]} dirs
+   * @returns {Promise<void>} once the list is saved.
+   */
+  delist(dirs) {
+    const settings = this.#settings;
+    const listed = settings.oldKeyDirs;
+    const left = listed.filter(dir => !dirs.includes(dir));
+    if (left.length === listed.length) {
+      return Promise.resolve();
+    }
+    settings.oldKeyDirs = left;
+    return settings
+      .flush()
+      .catch(err =>
+        lazy.SvalLog.warn(
+          `writing device-local panel state failed: ${lazy.describeError(err)}`
+        )
+      );
+  }
+
+  /**
    * Removes the directories a replaced sync key could read, and keeps
    * trying on later steps, across restarts, until they are gone: setting up
    * sync again is what shuts a lost device out, so its files must not
@@ -286,8 +325,11 @@ export class SvalFolderUpkeep {
         return;
       }
       const left = await this.#engine.removeWorkspaceDirs(dirs);
-      const added = settings.oldKeyDirs.filter(dir => !dirs.includes(dir));
-      settings.oldKeyDirs = [...left, ...added];
+      // Read again: a join made while this ran may have taken directories
+      // off the list ({@link delist}), and those stay off it.
+      settings.oldKeyDirs = settings.oldKeyDirs.filter(
+        dir => !dirs.includes(dir) || left.includes(dir)
+      );
       await settings
         .flush()
         .catch(err =>

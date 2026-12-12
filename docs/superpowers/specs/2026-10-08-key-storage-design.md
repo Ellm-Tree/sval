@@ -189,6 +189,10 @@ is missing. It:
    and only from this device. A missing old key leaves the old directory in
    place, because Sval cannot name it; Settings then lists it as "Old Sval files
    this device cannot read", with Remove.
+   A removal that has not reached the folder is tried again on later
+   passes. If the device joins the old key again before it has, that key's
+   directory is no longer an old one: the join takes it off the list in the
+   step that moves the device onto the key, and it stays in the folder.
 5. Offers the backup, as for a first key.
 
 Other devices see their key stop matching anything that is written and fall

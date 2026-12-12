@@ -584,6 +584,55 @@ add_task(async function a_setup_whose_key_did_not_save_removes_nothing() {
 });
 
 /**
+ * A key this device joins keeps its files. A Set Up Sync Again whose removal
+ * never reached the folder leaves the old key's directories listed, and a
+ * device that then joins that key again publishes into them.
+ */
+add_task(async function a_key_joined_again_keeps_its_files() {
+  const us = await thisDevice("key-joined-again");
+  await publishAPastWeek(us.engine);
+  const { SvalFolderUpkeep } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFolderUpkeep.sys.mjs"
+  );
+  const upkeep = SvalFolderUpkeep.of(us.engine);
+  // The list as that removal left it: the directories of a key this device
+  // is not on.
+  const again = randomBytes(32);
+  const listed = await upkeep.dirsOf(again);
+  us.settings.oldKeyDirs = listed;
+  atTaskEnd(async () => {
+    us.settings.oldKeyDirs = [];
+    await SvalIdentity.adoptSyncKey(us.ourKey);
+  });
+
+  const result = await within(
+    SvalPanel.adoptKey(again),
+    45_000,
+    "joining the key"
+  );
+  Assert.ok(result.adopted, `it joined the key: ${result.failure}`);
+  Assert.deepEqual(
+    us.settings.oldKeyDirs,
+    [],
+    "the list names none of the key's directories"
+  );
+  const published = (await workspaceDirs(us.root))
+    .filter(dir => listed.includes(dir))
+    .sort();
+  Assert.greater(published.length, 0, "the join published under the key");
+
+  Assert.ok(
+    await within(upkeep.removeOldKeysFiles(), 45_000, "the removal"),
+    "nothing is left to remove"
+  );
+  Assert.deepEqual(
+    (await workspaceDirs(us.root)).filter(dir => listed.includes(dir)).sort(),
+    published,
+    "and every directory the join published stays in the folder"
+  );
+});
+
+/**
  * A typed backup restores the sync key only when it opens the workspaces in
  * this device's folder.
  */
