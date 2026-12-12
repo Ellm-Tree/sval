@@ -317,6 +317,8 @@ head = "panel_model_head.js"
 
 ["test_sval_password_manager.js"]
 
+["test_sval_peek_before_a_window.js"]
+
 ["test_sval_pins_model.js"]
 
 ["test_sval_private.js"]

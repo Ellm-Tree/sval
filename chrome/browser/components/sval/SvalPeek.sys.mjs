@@ -457,15 +457,30 @@ function normalWindows() {
  * @returns {{left: number, top: number, width: number, height: number}}
  */
 function availableArea(near) {
-  const { screen } =
-    near ??
-    Services.wm.getMostRecentWindow("navigator:browser") ??
-    Services.appShell.hiddenDOMWindow;
+  const win = near ?? Services.wm.getMostRecentWindow("navigator:browser");
+  if (win) {
+    const { screen } = win;
+    return {
+      left: screen.availLeft,
+      top: screen.availTop,
+      width: screen.availWidth,
+      height: screen.availHeight,
+    };
+  }
+  // A link from another app can start Sval, before it has a window to
+  // measure, and only macOS keeps a hidden window. The screen manager
+  // reports desktop pixels, scaled to CSS pixels as `SessionStore` does.
+  const screen = Cc["@mozilla.org/gfx/screenmanager;1"].getService(
+    Ci.nsIScreenManager
+  ).primaryScreen;
+  const scale = screen.defaultCSSScaleFactor / screen.contentsScaleFactor;
+  const [left, top, width, height] = [{}, {}, {}, {}];
+  screen.GetAvailRectDisplayPix(left, top, width, height);
   return {
-    left: screen.availLeft,
-    top: screen.availTop,
-    width: screen.availWidth,
-    height: screen.availHeight,
+    left: left.value / scale,
+    top: top.value / scale,
+    width: width.value / scale,
+    height: height.value / scale,
   };
 }
 
@@ -664,7 +679,9 @@ function openPeek({
  */
 function quitAfterLastPeek(win) {
   Services.tm.dispatchToMainThread(() => {
-    const hidden = Services.appShell.hiddenDOMWindow;
+    const hidden = Services.appShell.hasHiddenWindow
+      ? Services.appShell.hiddenDOMWindow
+      : null;
     for (const other of Services.wm.getEnumerator(null)) {
       if (other !== win && other !== hidden && !other.closed) {
         return;
@@ -1758,6 +1775,17 @@ export const SvalPeek = {
    */
   _checkIdle(win) {
     return checkIdle(win);
+  },
+
+  /**
+   * Where a Peek may open, for a test of one opened before Sval has a
+   * window.
+   *
+   * @param {Window|null} near
+   * @returns {{left: number, top: number, width: number, height: number}}
+   */
+  _availableArea(near) {
+    return availableArea(near);
   },
 
   /**
