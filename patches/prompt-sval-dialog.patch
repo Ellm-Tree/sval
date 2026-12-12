@@ -7,6 +7,9 @@ openers load Sval's prompt page there, which drives the common dialog's
 own CommonDialog and answers through the same property bag. A prompt
 with no box keeps the common dialog's window.
 
+A tab's dialog box reads the box that lets a site's prompts take the
+user to its tab from the page that closed, by the id both pages give it.
+
 diff --git a/browser/actors/PromptParent.sys.mjs b/browser/actors/PromptParent.sys.mjs
 index c9ec2ad810..2fea679179 100644
 --- a/browser/actors/PromptParent.sys.mjs
@@ -22,6 +25,20 @@ index c9ec2ad810..2fea679179 100644
      const SELECT_DIALOG = "chrome://global/content/selectDialog.xhtml";
      let uri = args.promptType == "select" ? SELECT_DIALOG : COMMON_DIALOG;
  
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -3866,7 +3866,9 @@ class TabDialogBox {
+    * Sets the "focus-tab-by-prompt" permission for the dialog.
+    */
+   maybeSetAllowTabSwitchPermission(dialog) {
+-    let checkbox = dialog.querySelector("checkbox");
++    // Sval: Sval's prompt page draws its own checkbox, which keeps the
++    // common dialog's id.
++    let checkbox = dialog.querySelector("#checkbox");
+ 
+     if (checkbox.checked) {
+       Services.perms.addFromPrincipal(
 diff --git a/toolkit/components/prompts/src/Prompter.sys.mjs b/toolkit/components/prompts/src/Prompter.sys.mjs
 index 195acf5578..a5fc87da04 100644
 --- a/toolkit/components/prompts/src/Prompter.sys.mjs

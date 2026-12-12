@@ -235,8 +235,19 @@
 
     const Dialog = new CommonDialog(args, ui);
     window.Dialog = Dialog;
+    // The dialog announces its close as the XUL dialog does
+    // (`_doButtonCommand`): `SubDialog` hands this event to its opener's
+    // closing callback, and `TabDialogBox` reads the checkbox from its
+    // target. A close with no such event reaches the opener as one aimed at
+    // the window.
     const press = n => {
       Dialog[`onButton${n}`]();
+      dialog.dispatchEvent(
+        new CustomEvent("dialogclosing", {
+          bubbles: true,
+          detail: { button: TYPES[n] },
+        })
+      );
       window.close();
     };
     buttons.forEach((button, n) =>

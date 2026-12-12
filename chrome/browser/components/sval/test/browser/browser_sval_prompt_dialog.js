@@ -332,6 +332,57 @@ add_task(async function a_question_with_a_box_ticks_it_with_sval_checkbox() {
 });
 
 /**
+ * A prompt from a tab in the background offers a box that lets the site's
+ * later prompts take the user to its tab. Ticked and answered, the site's
+ * next prompt selects its tab.
+ */
+add_task(
+  async function ticking_the_box_lets_a_sites_next_prompt_take_its_tab() {
+    const front = await openPage("https://example.com/");
+    const tab = await openPage("https://example.org/");
+    const browser = tab.linkedBrowser;
+    const principal = browser.contentPrincipal;
+    atTaskEnd(() =>
+      Services.perms.removeFromPrincipal(principal, "focus-tab-by-prompt")
+    );
+    await selectTab(front);
+
+    let shown = pagePrompt(browser, "alert");
+    let answer = inPage(browser, "alert", "Back here?");
+    let { doc } = await shown;
+    Assert.equal(gBrowser.selectedTab, front, "the prompt waits in its tab");
+    // Answered as a person does, in the tab it waits in.
+    await selectTab(tab);
+    const box = doc.getElementById("checkbox");
+    Assert.ok(
+      BrowserTestUtils.isVisible(doc.getElementById("checkboxContainer")),
+      "a background tab's prompt offers the box"
+    );
+    clickLabel(doc.getElementById("checkboxLabel"));
+    await TestUtils.waitForCondition(() => box.checked, "its label ticks it");
+    doc.querySelector("dialog").getButton("accept").click();
+    await within(answer, 10_000, "the alert closing");
+    Assert.equal(
+      Services.perms.testPermissionFromPrincipal(
+        principal,
+        "focus-tab-by-prompt"
+      ),
+      Services.perms.ALLOW_ACTION,
+      "ticking the box gives the site leave"
+    );
+
+    await selectTab(front);
+    shown = pagePrompt(browser, "alert");
+    answer = inPage(browser, "alert", "Back here?");
+    ({ doc } = await shown);
+    Assert.equal(gBrowser.selectedTab, tab, "the site's next prompt takes it");
+    await switchDone();
+    doc.querySelector("dialog").getButton("accept").click();
+    await within(answer, 10_000, "the alert closing");
+  }
+);
+
+/**
  * Opens a window-modal confirm and waits for its card.
  *
  * @returns {Promise<{answer: Promise, doc: Document, card: Element,
