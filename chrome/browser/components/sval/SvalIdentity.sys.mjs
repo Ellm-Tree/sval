@@ -501,6 +501,7 @@ export const SvalIdentity = {
     await this._updateIdentity({
       deviceId: toHex(bytes),
       devices: machine === null ? null : { [machine]: toHex(bytes) },
+      places: machine === null ? null : { [machine]: path },
     });
     return bytes;
   },
@@ -522,6 +523,15 @@ export const SvalIdentity = {
    * computer for the id it holds, and a computer whose id cannot be read
    * carries on with the last id; neither is asked.
    *
+   * `places` maps each computer's fingerprint to where the identity file was
+   * when the profile last ran there. A profile copied to another place on
+   * one computer holds the id of the profile it was copied from, and the two
+   * would write one file. So a profile that finds itself somewhere else
+   * looks where it was: with a profile still there under the same id, this
+   * one is the copy and takes a new id, as a new device does. With nothing
+   * there, the profile moved and keeps its id. Nobody is asked, since the
+   * answer can be read.
+   *
    * @param {object} stored The identity file's contents.
    * @param {Uint8Array} bytes The device id it used last.
    * @param {string|null} machine This computer's fingerprint, or null.
@@ -535,10 +545,14 @@ export const SvalIdentity = {
     if (typeof devices !== "object" || devices === null) {
       await this._updateIdentity({
         devices: { [machine]: stored.deviceId },
+        places: { [machine]: this._identityPath() },
         machineFingerprint: null,
       });
       return bytes;
     }
+    const here = this._identityPath();
+    const was = stored.places?.[machine];
+    const places = { ...(stored.places ?? {}), [machine]: here };
     const known = devices[machine];
     if (known !== undefined) {
       const mine = fromHex(known, DEVICE_ID_BYTES);
@@ -549,8 +563,15 @@ export const SvalIdentity = {
             `a 16-byte device id for this computer, so none was generated`
         );
       }
-      if (known !== stored.deviceId) {
-        await this._updateIdentity({ deviceId: known });
+      if (
+        was !== undefined &&
+        was !== here &&
+        (await this._stillAt(was, machine, known))
+      ) {
+        return this._newDeviceHere(devices, places, machine, mine);
+      }
+      if (known !== stored.deviceId || was !== here) {
+        await this._updateIdentity({ deviceId: known, places });
       }
       return mine;
     }
@@ -559,10 +580,49 @@ export const SvalIdentity = {
         Object.entries(devices).filter(([, id]) => id !== stored.deviceId)
       );
       moved[machine] = stored.deviceId;
-      await this._updateIdentity({ devices: moved });
+      await this._updateIdentity({ devices: moved, places });
       lazy.SvalLog.info(`the profile moved here and keeps ${toHex(bytes)}`);
       return bytes;
     }
+    return this._newDeviceHere(devices, places, machine, bytes);
+  },
+
+  /**
+   * Whether the profile this one was copied from is still where it was: an
+   * identity file at `was`, other than this profile's own, that holds `id`
+   * for this computer. This profile's file is marked for the read, so the
+   * same file reached by another path, such as through a link, is told
+   * from a second profile.
+   *
+   * @param {string} was Where the identity file was when it last ran here.
+   * @param {string} machine This computer's fingerprint.
+   * @param {string} id The device id the profile holds for it, as hex.
+   * @returns {Promise<boolean>}
+   */
+  async _stillAt(was, machine, id) {
+    const mark = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    await this._updateIdentity({ mark });
+    try {
+      const there = await IOUtils.readJSON(was);
+      return there?.mark !== mark && there?.devices?.[machine] === id;
+    } catch {
+      // Nothing that reads is there.
+      return false;
+    } finally {
+      await this._updateIdentity({ mark: null });
+    }
+  },
+
+  /**
+   * A new device id for this profile on this computer.
+   *
+   * @param {object} devices The identity file's map of computers.
+   * @param {object} places Its map of places, with this one in it.
+   * @param {string} machine This computer's fingerprint.
+   * @param {Uint8Array} bytes The id the profile held.
+   * @returns {Promise<Uint8Array>} the new id.
+   */
+  async _newDeviceHere(devices, places, machine, bytes) {
     // The workspaces stay: this device's copy in the profile and the shared
     // folder both still hold the old id's file, which the new id reads as a
     // peer's.
@@ -571,6 +631,7 @@ export const SvalIdentity = {
     await this._updateIdentity({
       deviceId: toHex(fresh),
       devices: { ...devices, [machine]: toHex(fresh) },
+      places,
     });
     lazy.SvalLog.info(
       `a new device on this computer: ${toHex(fresh)}, after ${toHex(bytes)}`

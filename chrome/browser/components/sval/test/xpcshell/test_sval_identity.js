@@ -274,6 +274,81 @@ add_task(async function a_profile_back_from_the_other_computer_keeps_its_id() {
 });
 
 /**
+ * A profile copied to another place on this computer, with the profile it
+ * was copied from still in its place, is a second device: the copy takes a
+ * new id and the first keeps its own. With one id they would write one file.
+ */
+add_task(async function a_copy_of_a_profile_still_in_place_is_a_new_device() {
+  await withIdentityFile("copied", async path => {
+    const first = await SvalIdentity.deviceId();
+    const copy = PathUtils.join(
+      await makeTempDir("sval-identity-copy"),
+      "sval-identity.json"
+    );
+    await IOUtils.copy(path, copy);
+
+    SvalIdentity.path = copy;
+    const second = await restart();
+    Assert.ok(!same(second, first), "the copy takes a new id");
+    Assert.ok(same(await restart(), second), "and keeps it");
+
+    SvalIdentity.path = path;
+    Assert.ok(
+      same(await restart(), first),
+      "the profile it was copied from keeps its own"
+    );
+  });
+});
+
+/**
+ * A profile moved to another place on this computer keeps its id, since
+ * nothing is left where it was, and a copy made of it afterwards is told
+ * from it.
+ */
+add_task(async function a_profile_moved_on_this_computer_keeps_its_id() {
+  await withIdentityFile("moved", async path => {
+    const first = await SvalIdentity.deviceId();
+    const moved = PathUtils.join(
+      await makeTempDir("sval-identity-moved"),
+      "sval-identity.json"
+    );
+    await IOUtils.move(path, moved);
+
+    SvalIdentity.path = moved;
+    Assert.ok(same(await restart(), first), "the id is kept");
+
+    await IOUtils.copy(moved, path);
+    SvalIdentity.path = path;
+    Assert.ok(
+      !same(await restart(), first),
+      "a copy made after the move is a new device"
+    );
+  });
+});
+
+/**
+ * The same profile reached by another spelling of its path, as through a
+ * link, is no copy. macOS spells its temporary directory both ways.
+ */
+add_task(async function a_profile_reached_by_another_path_keeps_its_id() {
+  await withIdentityFile("linked", async path => {
+    const first = await SvalIdentity.deviceId();
+    let other = null;
+    if (path.startsWith("/private/")) {
+      other = path.slice("/private".length);
+    } else if (path.startsWith("/var/") || path.startsWith("/tmp/")) {
+      other = `/private${path}`;
+    }
+    if (!other || !(await IOUtils.exists(other))) {
+      Assert.ok(true, "this path has no second spelling on this computer");
+      return;
+    }
+    SvalIdentity.path = other;
+    Assert.ok(same(await restart(), first), "the id is kept");
+  });
+});
+
+/**
  * The local key is raw key material, so its file is readable by its owner
  * alone, and stays so in a copy of the profile made by a tool that keeps
  * modes. Windows has no such mode; the profile's DACL covers it there.

@@ -482,6 +482,13 @@ takes back what the id wrote before the copy began, so none of it reads as
 deleted. The id never moves to another device: two devices that shared one
 would write the same path.
 
+**A copy of the host's data takes a new id.** The desktop keeps, beside the
+id, the computer the profile ran on and where its identity file was. A
+profile that starts on a computer it has not run on asks whether it moved.
+A profile that starts somewhere else on the same computer looks where it
+was: with a profile still there under the same id, this one is a copy and
+takes a new id, and with nothing there it moved and keeps its id.
+
 Pass the **same** bytes to the mutators and to `sync`. They are not two
 identities: a group attributed to one id while the file is written under another
 means no peer can match the two up, so those groups are read as news forever and
