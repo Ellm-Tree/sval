@@ -161,9 +161,12 @@ let done = arguments[0];
     for await (const file of files(root)) {
       const bytes = await IOUtils.read(file);
       if (bytes.length < 16 || !header.every((b, i) => bytes[i] === b)) continue;
-      // A device file's second copy holds the file's own bytes, sealed to
-      // the file's name (`SECOND_COPY`, `SvalSync.worker.mjs`).
-      const path = file.slice(root.length + 1).replaceAll("\\", "/").replace(/\.bak$/, "");
+      // A device file's second copy, its backups and a damaged copy set
+      // aside each hold the file's own bytes, sealed to the file's name
+      // (`SECOND_COPY`, `BACKUP`, `SESSION_BACKUP`, `DELETE_BACKUP` and
+      // `SET_ASIDE`, `SvalSync.worker.mjs`).
+      const path = file.slice(root.length + 1).replaceAll("\\", "/")
+        .replace(/\.bak$|\.(?:backup|session|delete|damaged)-[0-9]+$/, "");
       const aad = new Uint8Array([...header, ...new TextEncoder().encode(path)]);
       let plain = null;
       for (const key of keys) {
