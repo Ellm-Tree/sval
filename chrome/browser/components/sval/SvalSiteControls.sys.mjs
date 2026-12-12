@@ -129,6 +129,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
   ZoomUI: "resource:///modules/ZoomUI.sys.mjs",
+  isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
 });
 
 export const LIVE_ID = "sval-live-devices";
@@ -1198,6 +1199,15 @@ class SiteControls {
     browser.reload();
   }
 
+  /**
+   * @returns {string[]} the buttons this window's site controls show
+   *   pinned. A Peek shows none: its row keeps every site control in the
+   *   site menu.
+   */
+  pins() {
+    return lazy.isPeek(this.win) ? [] : pinsOf();
+  }
+
   /** Draws the media button, the live cells and an open site menu. */
   update() {
     const { doc, win } = this;
@@ -1244,7 +1254,7 @@ class SiteControls {
       return;
     }
     const styled =
-      !pinsOf().includes("colorshift") &&
+      !this.pins().includes("colorshift") &&
       !!lookFor(lazy.SvalTabs.selectedBrowser(this.win).currentURI);
     menu.toggleAttribute("sval-styled", styled);
     const name = styled ? `Site settings. ${HAS_COLORSHIFT}` : "Site settings";
@@ -1282,7 +1292,7 @@ class SiteControls {
   drawPins(recount = true) {
     const { doc, win } = this;
     const browser = lazy.SvalTabs.selectedBrowser(win);
-    const pins = pinsOf();
+    const pins = this.pins();
     const active = SvalElementPicker.active(browser);
     const offers = SvalElementPicker.offers(browser);
     const page = browser.browsingContext?.currentWindowGlobal;
@@ -2167,7 +2177,7 @@ class SiteControls {
           main,
           words
         ),
-        this.pinButton("colorshift", pinsOf().includes("colorshift"))
+        this.pinButton("colorshift", this.pins().includes("colorshift"))
       )
     );
   }
@@ -2230,7 +2240,7 @@ class SiteControls {
           main,
           words
         ),
-        this.pinButton("clean-address", pinsOf().includes("clean-address"))
+        this.pinButton("clean-address", this.pins().includes("clean-address"))
       )
     );
   }
@@ -2292,7 +2302,7 @@ class SiteControls {
           main,
           words
         ),
-        this.pinButton("markup", pinsOf().includes("markup"))
+        this.pinButton("markup", this.pins().includes("markup"))
       )
     );
   }
@@ -2315,7 +2325,7 @@ class SiteControls {
       },
       this.heading("Elements")
     );
-    const pins = pinsOf();
+    const pins = this.pins();
     for (const row of MODE_ROWS) {
       // The picker's card picks its own scope on a host with a choice.
       const shown =
@@ -2388,9 +2398,12 @@ class SiteControls {
    *
    * @param {"javascript"|"remove"|"snip"|"colorshift"|"clean-address"} id
    * @param {boolean} pinned
-   * @returns {Element}
+   * @returns {?Element} Null in a Peek, which shows no pinned buttons.
    */
   pinButton(id, pinned) {
+    if (lazy.isPeek(this.win)) {
+      return null;
+    }
     const title = pinned
       ? "Unpin from the address bar"
       : "Pin to the address bar";
@@ -2896,7 +2909,7 @@ class SiteControls {
           )
         ),
         toggle,
-        this.pinButton("javascript", pinsOf().includes("javascript"))
+        this.pinButton("javascript", this.pins().includes("javascript"))
       ),
       htmlElement(
         doc,

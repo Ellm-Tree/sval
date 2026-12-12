@@ -1174,17 +1174,16 @@ function renderPrivateOpenButton(win) {
 }
 
 /**
- * The open button's words, one element that ellipsises as a whole. The
- * words around the name are their own spans so a narrow window can drop
- * them (`sval-peek.css`), and each carries its own space so a dropped one
- * leaves none behind.
+ * The open button's words, one element that ellipsises as a whole. "Open
+ * in" is its own span so a narrow window can drop it (`sval-peek.css`), and
+ * carries its own space so dropping it leaves none behind. The words leave
+ * out "Workspace", which the tile and the button's name say.
  *
  * @param {Document} doc
  * @param {string} name The destination's name.
- * @param {boolean} [tail] Whether "Workspace" follows the name.
  * @returns {Element}
  */
-function openLabel(doc, name, tail = false) {
+function openLabel(doc, name) {
   const label = htmlElement(doc, "span", {
     className: "sval-peek-open-label",
   });
@@ -1195,13 +1194,6 @@ function openLabel(doc, name, tail = false) {
   });
   nameEl.textContent = name;
   label.append(lead, nameEl);
-  if (tail) {
-    const tailEl = htmlElement(doc, "span", {
-      className: "sval-peek-open-tail",
-    });
-    tailEl.textContent = " Workspace";
-    label.append(tailEl);
-  }
   return label;
 }
 
@@ -1265,14 +1257,11 @@ async function renderOpenButton(win) {
   const title = workspaceTitle(choice.name);
   main.dataset.workspace = choice.id;
   main.title = `Open in ${title}`;
-  // The words around the name give way in a narrow window
-  // (`sval-peek.css`); the whole sentence stays its name.
+  // The words shown are shorter than the button's name, which keeps the
+  // whole sentence (`openLabel`).
   main.setAttribute("aria-label", `Open in ${title}`);
   main.textContent = "";
-  main.append(
-    tile(doc, choice),
-    openLabel(doc, choice.name, title !== choice.name)
-  );
+  main.append(tile(doc, choice), openLabel(doc, choice.name));
   if (choice.isolated) {
     main.append(htmlElement(doc, "span", { className: "sval-peek-isolated" }));
   }
@@ -2196,6 +2185,10 @@ export const SvalPeek = {
     const root = win.document.documentElement;
     const options = win.arguments[1].QueryInterface(Ci.nsIPropertyBag2);
     root.setAttribute(PEEK_ATTRIBUTE, "true");
+    // Close is a Peek's one window button: opening the page in a Workspace
+    // is the way to keep it. `sval-peek.css` hides the others where Sval
+    // draws them, and macOS draws its own.
+    root.setAttribute("closebuttononly", "true");
     root.removeAttribute("persist");
     root.removeAttribute("sizemode");
     for (const [key, attribute] of [

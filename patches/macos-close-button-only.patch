@@ -1,0 +1,137 @@
+Sval: let a window show Close as its only macOS window button
+
+A Peek holds one page for a glance, and its one way to keep the page is
+to open it in a Workspace, so minimizing or zooming it has no use. A
+`closebuttononly` attribute on a window's root hides Minimize and Zoom,
+as `hidetitlebarseparator` reaches the native window through
+ChromeObserver, and the window-button box sizes itself to the buttons
+still shown.
+
+diff --git a/dom/xul/ChromeObserver.cpp b/dom/xul/ChromeObserver.cpp
+index 3b380b5530..bec5812d2c 100644
+--- a/dom/xul/ChromeObserver.cpp
++++ b/dom/xul/ChromeObserver.cpp
+@@ -65,6 +65,12 @@ void ChromeObserver::SetHideTitlebarSeparator(bool aState) {
+   }
+ }
+ 
++void ChromeObserver::SetCloseButtonOnly(bool aState) {
++  if (nsIWidget* mainWidget = GetWindowWidget()) {
++    mainWidget->SetCloseButtonOnly(aState);
++  }
++}
++
+ void ChromeObserver::AttributeChanged(dom::Element* aElement,
+                                       int32_t aNamespaceID, nsAtom* aName,
+                                       AttrModType aModType,
+@@ -82,6 +88,8 @@ void ChromeObserver::AttributeChanged(dom::Element* aElement,
+       SetCustomTitlebar(added);
+     } else if (aName == nsGkAtoms::hidetitlebarseparator) {
+       SetHideTitlebarSeparator(added);
++    } else if (aName == nsGkAtoms::closebuttononly) {
++      SetCloseButtonOnly(added);
+     } else if (aName == nsGkAtoms::windowsmica) {
+       SetMica(added);
+     }
+diff --git a/dom/xul/ChromeObserver.h b/dom/xul/ChromeObserver.h
+index 5f8c3bfb1f..582a5aad94 100644
+--- a/dom/xul/ChromeObserver.h
++++ b/dom/xul/ChromeObserver.h
+@@ -25,6 +25,7 @@ class ChromeObserver final : public nsStubMutationObserver {
+  protected:
+   nsIWidget* GetWindowWidget();
+   void SetHideTitlebarSeparator(bool);
++  void SetCloseButtonOnly(bool);
+   void HideWindowChrome(bool aShouldHide);
+   void SetCustomTitlebar(bool);
+   void SetMica(bool);
+diff --git a/widget/cocoa/nsCocoaWindow.h b/widget/cocoa/nsCocoaWindow.h
+index edb5c67dcf..206b88c4de 100644
+--- a/widget/cocoa/nsCocoaWindow.h
++++ b/widget/cocoa/nsCocoaWindow.h
+@@ -462,6 +462,7 @@ class nsCocoaWindow final : public nsIWidget {
+   void SetSupportsNativeFullscreen(bool aShow) override;
+   void SetWindowAnimationType(WindowAnimationType aType) override;
+   void SetHideTitlebarSeparator(bool) override;
++  void SetCloseButtonOnly(bool) override;
+   bool IsMacTitlebarDirectionRTL() override;
+   void SetCustomTitlebar(bool) override;
+   void UpdateThemeGeometries(
+diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
+index bb2ba8939b..4720e9da7c 100644
+--- a/widget/cocoa/nsCocoaWindow.mm
++++ b/widget/cocoa/nsCocoaWindow.mm
+@@ -7539,6 +7539,17 @@ void nsCocoaWindow::SetHideTitlebarSeparator(bool aHide) {
+   NS_OBJC_END_TRY_IGNORE_BLOCK;
+ }
+ 
++void nsCocoaWindow::SetCloseButtonOnly(bool aState) {
++  NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
++
++  // A hidden button leaves WindowButtonsSize, so the window-button box
++  // holds Close alone.
++  [[mWindow standardWindowButton:NSWindowMiniaturizeButton] setHidden:aState];
++  [[mWindow standardWindowButton:NSWindowZoomButton] setHidden:aState];
++
++  NS_OBJC_END_TRY_IGNORE_BLOCK;
++}
++
+ bool nsCocoaWindow::IsMacTitlebarDirectionRTL() {
+   return mWindow && mWindow.windowTitlebarLayoutDirection ==
+                         NSUserInterfaceLayoutDirectionRightToLeft;
+diff --git a/widget/cocoa/nsNativeThemeCocoa.mm b/widget/cocoa/nsNativeThemeCocoa.mm
+index d85a142921..79552c38a0 100644
+--- a/widget/cocoa/nsNativeThemeCocoa.mm
++++ b/widget/cocoa/nsNativeThemeCocoa.mm
+@@ -220,18 +220,19 @@ static NSSize WindowButtonsSize(nsIFrame* aFrame) {
+     return WindowButtonsBoxSize(aFrame, NSSize{54, 16});
+   }
+ 
++  // A hidden button takes no room (nsCocoaWindow::SetCloseButtonOnly).
+   NSRect buttonBox = NSZeroRect;
+   NSButton* closeButton = [window standardWindowButton:NSWindowCloseButton];
+-  if (closeButton) {
++  if (closeButton && !closeButton.hidden) {
+     buttonBox = NSUnionRect(buttonBox, [closeButton frame]);
+   }
+   NSButton* minimizeButton =
+       [window standardWindowButton:NSWindowMiniaturizeButton];
+-  if (minimizeButton) {
++  if (minimizeButton && !minimizeButton.hidden) {
+     buttonBox = NSUnionRect(buttonBox, [minimizeButton frame]);
+   }
+   NSButton* zoomButton = [window standardWindowButton:NSWindowZoomButton];
+-  if (zoomButton) {
++  if (zoomButton && !zoomButton.hidden) {
+     buttonBox = NSUnionRect(buttonBox, [zoomButton frame]);
+   }
+   return WindowButtonsBoxSize(aFrame, buttonBox.size);
+diff --git a/widget/nsIWidget.h b/widget/nsIWidget.h
+index b0e0c36ab0..e05298e266 100644
+--- a/widget/nsIWidget.h
++++ b/widget/nsIWidget.h
+@@ -1145,6 +1145,12 @@ class nsIWidget : public nsSupportsWeakReference {
+    */
+   virtual void SetHideTitlebarSeparator(bool) {}
+ 
++  /**
++   * Specifies whether the window's buttons are Close alone, without
++   * Minimize and Zoom. Only implemented on macOS.
++   */
++  virtual void SetCloseButtonOnly(bool) {}
++
+   // Returns whether the macOS titlebar direction is RTL instead of LTR.
+   // TODO(emilio): Maybe generalize to other OSes?
+   virtual bool IsMacTitlebarDirectionRTL() { return false; }
+diff --git a/xpcom/ds/StaticAtoms.py b/xpcom/ds/StaticAtoms.py
+index aaf3710710..c884ee8544 100644
+--- a/xpcom/ds/StaticAtoms.py
++++ b/xpcom/ds/StaticAtoms.py
+@@ -261,6 +261,7 @@ STATIC_ATOMS = [
+     Atom("movetoclick", "movetoclick"),
+     Atom("clip", "clip"),
+     Atom("close", "close"),
++    Atom("closebuttononly", "closebuttononly"),
+     Atom("closed", "closed"),
+     Atom("closedby", "closedby"),
+     Atom("closemenu", "closemenu"),

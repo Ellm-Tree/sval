@@ -272,16 +272,6 @@ export const ROW_LEAVE = Object.freeze([
 ]);
 
 /**
- * A Peek's row order. A Peek has no » (`sval-peek.css`), so its Markup
- * button leaves first, out of sight, where the site menu's Create Markup
- * reaches it, and the row then gives way as any window's does.
- */
-const PEEK_ROW_LEAVE = Object.freeze([
-  MARKUP_BUTTON_ID,
-  ...ROW_LEAVE.filter(id => id !== MARKUP_BUTTON_ID),
-]);
-
-/**
  * What each set gives up in the panel as it runs out of room (panel
  * toolbar widths spec, §2): `leave` names the controls that may leave in
  * rows, first to leave first, and `column` those that may leave in the
@@ -1705,14 +1695,15 @@ class Toolbar {
    * The row: the address shrinks to its narrowest first, then the pinned
    * extension buttons leave (`sval-toolbar.css` gives `#nav-bar` the
    * smaller share to shrink by), then the controls in {@link ROW_LEAVE}'s
-   * order, or a Peek's in {@link PEEK_ROW_LEAVE}'s. A control comes back, the last in that order first, once the room
-   * the address and the extension buttons could give up holds it. A fit
-   * that finds the row as it should be moves nothing.
+   * order. A control comes back, the last in that order first, once the
+   * room the address and the extension buttons could give up holds it. A
+   * fit that finds the row as it should be moves nothing. A Peek has no »
+   * (`sval-peek.css`), so a control that leaves its row goes out of sight,
+   * where the site menu reaches it.
    */
   fitRow() {
-    const peek = this.doc.documentElement.hasAttribute("svalpeek");
-    const order = peek ? PEEK_ROW_LEAVE : ROW_LEAVE;
-    const hides = id => peek && id === MARKUP_BUTTON_ID;
+    const order = ROW_LEAVE;
+    const hides = this.doc.documentElement.hasAttribute("svalpeek");
     this.measureShown();
     // What has left is the start of the order. A control that shows after
     // controls behind it left, as a Peek's Downloads button does once it
@@ -1724,7 +1715,7 @@ class Toolbar {
     for (const id of order.slice(0, last)) {
       const node = this.doc.getElementById(id);
       if (node && !this.left.has(id) && this.isShown(node)) {
-        this.leave(id, hides(id));
+        this.leave(id, hides);
       }
     }
     if (!this.rowOverflows()) {
@@ -1766,7 +1757,7 @@ class Toolbar {
       }
       const node = this.doc.getElementById(id);
       if (node && !this.left.has(id) && this.isShown(node)) {
-        this.leave(id, hides(id));
+        this.leave(id, hides);
         this.drawOverflow();
       }
     }

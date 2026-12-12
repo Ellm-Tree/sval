@@ -427,6 +427,7 @@ remove-newtab.delete
 back-to-opener.patch
 panel-toolbar-events.patch
 macos-stacked-window-buttons.patch
+macos-close-button-only.patch
 search-icon-retry.patch
 mac-battery-on-ac-charging.patch
 extension-workspaces.patch

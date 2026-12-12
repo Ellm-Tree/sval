@@ -57,9 +57,13 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
 });
 
 const HEADER_CSS = "chrome://browser/content/sval/sval-header.css";
+
+/** Whether Alt opens the menu bar (`nsMenuBarListener`). */
+const MENU_ACCESS_KEY_PREF = "ui.key.menuAccessKeyFocuses";
 
 /**
  * The popovers that grow from the button that opened them (messages spec
@@ -174,10 +178,20 @@ export const SvalHeader = {
    * show.
    *
    * It is shown at every startup without persisting, over any `autohide` a
-   * profile stored. Its name goes, as the bookmarks toolbar's does
-   * (`SvalWindow`), so the toolbar context menu and View › Toolbars offer no
-   * toggle to hide it: they list only toolbars carrying `toolbarname`, which
-   * Fluent would set from the `data-l10n-id` `gBrowserInit` gives it.
+   * profile stored. A Peek keeps its one row: its menu bar hides, and Alt
+   * shows it until it closes (`AutoHideMenubar`, which the
+   * `toolbarvisibilitychange` event tells). Its name goes, as the bookmarks
+   * toolbar's does (`SvalWindow`), so the toolbar context menu and View ›
+   * Toolbars offer no toggle to hide it: they list only toolbars carrying
+   * `toolbarname`, which Fluent would set from the `data-l10n-id`
+   * `gBrowserInit` gives it.
+   *
+   * Firefox's `setToolbarVisibility` would also set
+   * `ui.key.menuAccessKeyFocuses` on Linux, for every window, from this
+   * window's menu bar, so the last window opened would decide whether Alt
+   * shows a Peek's menu bar. Sval sets the attribute itself and keeps the
+   * pref at Firefox's default, under which Alt opens the menu bar on Windows
+   * and Linux; nothing in Sval offers to change it.
    *
    * @param {Document} doc A browser window's document.
    */
@@ -192,7 +206,16 @@ export const SvalHeader = {
     for (const name of ["data-l10n-id", "data-l10n-attrs", "toolbarname"]) {
       menubar.removeAttribute(name);
     }
-    doc.defaultView.setToolbarVisibility(menubar, true, false);
+    Services.prefs.clearUserPref(MENU_ACCESS_KEY_PREF);
+    const win = doc.defaultView;
+    const visible = !lazy.isPeek(win);
+    menubar.toggleAttribute("autohide", !visible);
+    menubar.dispatchEvent(
+      new win.CustomEvent("toolbarvisibilitychange", {
+        detail: { visible },
+        bubbles: true,
+      })
+    );
   },
 
   /**

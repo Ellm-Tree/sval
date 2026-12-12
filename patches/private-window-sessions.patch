@@ -24,21 +24,14 @@ diff --git a/browser/actors/LinkHandlerParent.sys.mjs b/browser/actors/LinkHandl
 index 31922042e9..bf476819bf 100644
 --- a/browser/actors/LinkHandlerParent.sys.mjs
 +++ b/browser/actors/LinkHandlerParent.sys.mjs
-@@ -13,6 +13,7 @@ const lazy = {};
- 
- ChromeUtils.defineESModuleGetters(lazy, {
-   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-   OpenSearchManager:
-     "moz-src:///browser/components/search/OpenSearchManager.sys.mjs",
- });
-@@ -243,7 +244,8 @@ export class LinkHandlerParent extends JSWindowActorParent {
+@@ -243,7 +243,9 @@ export class LinkHandlerParent extends JSWindowActorParent {
          return;
        }
      }
 -    if (canStoreIcon) {
-+    // Sval: nothing a private window shows is written to the profile.
-+    if (canStoreIcon && !lazy.PrivateBrowsingUtils.isBrowserPrivate(browser)) {
++    // Sval: nothing a private window shows is written to the profile. A
++    // browser whose window has closed has no browsing context to ask.
++    if (canStoreIcon && browser.browsingContext?.usePrivateBrowsing === false) {
        try {
          lazy.PlacesUtils.favicons
            .setFaviconForPage(

@@ -49,6 +49,18 @@ async function linkFromAnotherApp(url) {
   return win;
 }
 
+/**
+ * @param {Window} win
+ * @returns {boolean} whether the window's menu bar takes room, which an
+ *   inactive `autohide` menu bar does not (`browser-shared.css`).
+ */
+function menuBarShows(win) {
+  return (
+    win.document.getElementById("toolbar-menubar").getBoundingClientRect()
+      .height > 0
+  );
+}
+
 /** @returns {string} the name the window's workspace is shown with. */
 function currentName() {
   const id = SvalWindowWorkspace.of(window).id;
@@ -723,12 +735,6 @@ add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
       [],
       `at ${width}px nothing moves to the overflow menu`
     );
-    // Markup's button gives way first, out of sight, where the site menu
-    // reaches it, so it shows only while the row has room for it.
-    const markup = doc.getElementById("sval-markup-button");
-    if (width === widths[0]) {
-      Assert.ok(markup.checkVisibility(), `at ${width}px Markup shows`);
-    }
     const main = doc.getElementById("sval-peek-open-main");
     Assert.lessOrEqual(
       main.scrollWidth,
@@ -743,6 +749,137 @@ add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
       `at ${width}px the open button is inside the window`
     );
   }
+});
+
+add_task(async function the_row_holds_only_what_a_glance_at_a_page_needs() {
+  const { PINS_PREF, SITE_MENU_BUTTON_ID, MEDIA_BUTTON_ID } =
+    ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs"
+    );
+  const { BUTTON_ID: BATTERY_SAVER_BUTTON_ID } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs"
+  );
+  const pinnable = [
+    "javascript",
+    "remove",
+    "snip",
+    "markup",
+    "colorshift",
+    "clean-address",
+  ];
+  const pinnedIds = pinnable.map(id => `sval-${id}-button`);
+  // Every site control pinned, which a main window shows in its row.
+  await SpecialPowers.pushPrefEnv({
+    set: [[PINS_PREF, JSON.stringify(pinnable)]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  for (const id of pinnedIds) {
+    await TestUtils.waitForCondition(
+      () => document.getElementById(id) && !document.getElementById(id).hidden,
+      `the main window shows ${id} pinned`
+    );
+  }
+
+  const win = await linkFromAnotherApp(QUICK_PAGE);
+  const doc = win.document;
+  await within(SvalToolbar.fitted(win), 10_000, "the row fitting");
+  for (const id of [
+    "home-button",
+    "sval-favorite-button",
+    BATTERY_SAVER_BUTTON_ID,
+    MEDIA_BUTTON_ID,
+    ...pinnedIds,
+  ]) {
+    Assert.ok(
+      !doc.getElementById(id)?.checkVisibility(),
+      `the Peek's row leaves out ${id}`
+    );
+  }
+  for (const id of [
+    "back-button",
+    "forward-button",
+    "stop-reload-button",
+    SITE_MENU_BUTTON_ID,
+  ]) {
+    Assert.ok(
+      doc.getElementById(id).checkVisibility(),
+      `the Peek's row shows ${id}`
+    );
+  }
+
+  const menu = doc.getElementById("sval-site-menu");
+  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  await clickOn(doc.getElementById(SITE_MENU_BUTTON_ID), "Site settings");
+  await within(shown, 10_000, "the site menu showing");
+  Assert.ok(
+    doc.getElementById("sval-site-element-remove"),
+    "the site menu holds the site's controls"
+  );
+  Assert.equal(
+    menu.querySelectorAll(".sval-site-pin").length,
+    0,
+    "and offers no pins, which a Peek's row would not show"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+  menu.hidePopup();
+  await within(hidden, 10_000, "the site menu hiding");
+
+  Assert.ok(
+    doc
+      .querySelector("#sval-peek-open-main .sval-peek-open-label")
+      .lastElementChild.classList.contains("sval-peek-open-name"),
+    "the open button's words end on the Workspace's name"
+  );
+
+  if (AppConstants.platform !== "macosx") {
+    Assert.ok(menuBarShows(window), "a main window shows its menu bar");
+    Assert.ok(!menuBarShows(win), "a Peek keeps its menu bar out of its row");
+    for (const button of doc.querySelectorAll(
+      "#sval-toolbar .titlebar-buttonbox-container :is(.titlebar-min, .titlebar-max, .titlebar-restore)"
+    )) {
+      Assert.ok(
+        !button.checkVisibility(),
+        `the Peek leaves out ${button.className}`
+      );
+    }
+    // Under the system's titlebar, the window manager draws the buttons.
+    if (doc.documentElement.hasAttribute("customtitlebar")) {
+      Assert.ok(
+        doc
+          .querySelector(
+            "#sval-toolbar .titlebar-buttonbox-container .titlebar-close"
+          )
+          ?.checkVisibility(),
+        "and keeps Close"
+      );
+    }
+  }
+});
+
+add_task(async function alt_shows_a_peeks_menu_bar_until_it_closes() {
+  if (AppConstants.platform === "macosx") {
+    Assert.ok(true, "macOS draws its menu bar natively");
+    return;
+  }
+  const win = await linkFromAnotherApp(QUICK_PAGE);
+  // A main window opened after the Peek leaves Alt as it was.
+  await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    20_000,
+    "a main window opening"
+  );
+  Assert.ok(!menuBarShows(win), "the Peek starts with no menu bar");
+  win.focus();
+  await keyOn(win, "KEY_Alt", "the Peek");
+  await TestUtils.waitForCondition(
+    () => menuBarShows(win),
+    "Alt showing the menu bar"
+  );
+  await keyOn(win, "KEY_Escape", "the Peek");
+  await TestUtils.waitForCondition(
+    () => !menuBarShows(win),
+    "Escape hiding the menu bar again"
+  );
 });
 
 add_task(async function the_window_buttons_stand_where_macos_apps_put_them() {
