@@ -89,8 +89,7 @@ Object.assign(SvalPanel, {
    * session's tree and settings, which hold everything in memory and cannot
    * write. Nothing of the profile's saved, synced state starts here: no
    * engine, no identity, no restore, no sync, no agents, no settings sync, no
-   * push, and no record of which workspace the window shows. The tab strip
-   * is hidden without persisting, so xulStore is not written either.
+   * push, and no record of which workspace the window shows.
    *
    * @param {object} session `SvalPrivateSession`, or what
    *   `SvalWebDriver.sessionFor` answers.
@@ -101,7 +100,6 @@ Object.assign(SvalPanel, {
     this._inMemory = true;
     this._workspace.inMemory = true;
     this._isPrivate = isPrivate;
-    this._hideTabStrip({ persist: false });
     // The same browser as any other window: the region says nothing about
     // what is browsed here.
     this._applyRegion();

@@ -83,6 +83,11 @@ export const SvalFirstRun = {
     return firstRunRun !== null;
   },
 
+  /** @returns {boolean} Whether first run has started and not yet ended. */
+  get running() {
+    return firstRunRun !== null && !firstRunRun.settled;
+  },
+
   /** @returns {?{stopped: boolean}} See {@link pairing}. */
   get pairing() {
     return pairing;

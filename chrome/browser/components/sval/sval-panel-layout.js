@@ -18,6 +18,9 @@
   const { buildEdge } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalEdge.sys.mjs"
   );
+  const { PANEL_WIDTH_KEY } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalWindow.sys.mjs"
+  );
 
   Object.assign(SvalPanel, {
     /**
@@ -118,6 +121,16 @@
         container.style.width = `${this._snapWidth(width, null)}px`;
       } else {
         container.style.removeProperty("width");
+      }
+      // Kept for the next window's first paint (`SvalWindow`), as the side
+      // is.
+      if (!this._inMemory) {
+        Services.xulStore.setValue(
+          document.documentURI,
+          container.id,
+          PANEL_WIDTH_KEY,
+          container.style.width
+        );
       }
     },
 

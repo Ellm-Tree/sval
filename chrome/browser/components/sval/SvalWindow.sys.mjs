@@ -47,6 +47,12 @@ const ELEMENTS_URL = "chrome://browser/content/sval/elements/sval-elements.mjs";
 /** The panel's side on its container, which `sval-panel.css` places it by. */
 const PLACEMENT_ATTR = "sval-placement";
 /**
+ * The xulStore key of the panel's width as the last window drew it
+ * (`SvalPanel._applyPanelWidth`), a `style.width` value or empty for the
+ * stylesheet's default.
+ */
+export const PANEL_WIDTH_KEY = "sval-width";
+/**
  * The window class an agent's window and a Peek carry on Linux. Gecko gives
  * a window's `windowclass` to Wayland as its app id and to X11 as its
  * `WM_CLASS` (`nsWindow::SetWindowClass`), reading it as the window's first
@@ -391,6 +397,49 @@ function addPanelToF6(win) {
 }
 
 /**
+ * The root attribute of a window kept hidden until its panel has drawn,
+ * which `gBrowserInit.onLoad` reads to start the window without waiting for
+ * a paint that a hidden window never makes.
+ */
+const HELD_ATTRIBUTE = "svalheld";
+
+/**
+ * Keeps `win` from showing when its document has loaded: `AppWindow`
+ * shows a window at chrome load only when nothing has set its visibility
+ * before then (`AppWindow::SetVisibility`, `mShowAfterLoad`).
+ *
+ * @param {Window} win A window being mounted.
+ */
+function holdWindow(win) {
+  win.document.documentElement.setAttribute(HELD_ATTRIBUTE, "");
+  win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).visibility = false;
+}
+
+/**
+ * Shows a window {@link holdWindow} kept hidden: once its panel's start has
+ * ended, or as that start comes to wait on the user (`SvalPanel`'s first
+ * run). A window that is not held is left as it is.
+ *
+ * @param {Window} win
+ */
+export function showHeldWindow(win) {
+  if (
+    win.closed ||
+    !win.document.documentElement.hasAttribute(HELD_ATTRIBUTE)
+  ) {
+    return;
+  }
+  win.document.documentElement.removeAttribute(HELD_ATTRIBUTE);
+  // Raising a window shows it (`nsFocusManager::WindowRaised`). Showing one
+  // again would put it back on top of the window order
+  // (`nsIWindowMediator.updateWindowTimeStamp`) after the user went to
+  // another.
+  if (!win.windowUtils.isParentWindowMainWidgetVisible) {
+    win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).visibility = true;
+  }
+}
+
+/**
  * @param {Window} win A window being mounted.
  * @returns {boolean} whether another of the user's own windows is open: a
  *   full browser window, neither private nor a Peek.
@@ -446,6 +495,9 @@ export const SvalWindow = {
     // Through the window's own `ChromeUtils`, so "current" is the window and
     // the tags register in its `customElements`.
     win.ChromeUtils.importESModule(ELEMENTS_URL, { global: "current" });
+    // Every window shows its tabs in Sval's panel or holds one page, as a
+    // Peek does, so none draws Firefox's strip.
+    SvalFirefox.hideTabStrip(win);
 
     const quick = SvalPeek.isOpening(win);
     if (quick) {
@@ -466,8 +518,9 @@ export const SvalWindow = {
 
       const container = doc.createXULElement("vbox");
       container.id = "sval-panel-container";
-      // The side the panel stood on last, kept for the window's first paint:
-      // this device's settings arrive later (`SvalPanel._applyPlacement`).
+      // The side the panel stood on last and its width, kept for the
+      // window's first paint: this device's settings arrive later
+      // (`SvalPanel._applyPlacement`, `SvalPanel._applyPanelWidth`).
       const side = Services.xulStore.getValue(
         doc.documentURI,
         container.id,
@@ -476,20 +529,41 @@ export const SvalWindow = {
       if (side) {
         container.setAttribute(PLACEMENT_ATTR, side);
       }
+      const width = Services.xulStore.getValue(
+        doc.documentURI,
+        container.id,
+        PANEL_WIDTH_KEY
+      );
+      if (width) {
+        container.style.width = width;
+      }
       doc.getElementById("browser").prepend(container);
 
       for (const url of PANEL_SCRIPTS) {
         Services.scriptloader.loadSubScript(url, win);
       }
       // A launch's window paints the look the user's last window wore, as its
-      // panel's side above, until its panel draws its own Workspace's. A
-      // window opened beside another, or for a Workspace, waits for its own.
+      // panel's side above, until its panel draws its own Workspace's: its
+      // panel waits on the launch's first read of the Workspaces. Any other
+      // window stays hidden until its panel has drawn, and first shows
+      // whole.
       if (
         !PrivateBrowsingUtils.isWindowPrivate(win) &&
         !pendingHandOffs().some(([handed]) => handed === win) &&
         !usersWindowOpen(win)
       ) {
         win.SvalPanel.paintKeptLook();
+      } else if (
+        !win.gBrowserInit.isAdoptingTab() &&
+        AppConstants.platform != "linux"
+      ) {
+        // A window opened with a tab to adopt swaps that tab's remote browser
+        // in on its first paint (`gBrowserInit.onLoad`), which its panel
+        // files, so it shows as it opens. On Linux, GTK drops a request to
+        // raise a window that is not shown yet (`nsWindow::SetFocus` asks
+        // for activation only of a shown window), so a window asked to come
+        // forward while held would show behind the others.
+        holdWindow(win);
       }
       SvalTabHoverPreview.mount(win);
     }
@@ -549,9 +623,12 @@ export const SvalWindow = {
       if (SvalPeek.isPeek(win)) {
         SvalPeek.startWindow(win);
       } else {
-        win.SvalPanel.init();
+        // However the panel's start ends, drawn or failed, a held window
+        // shows then.
+        win.SvalPanel.init().finally(() => showHeldWindow(win));
         win.SvalPanel.started.then(() => SvalToolbar.startPanel(win));
       }
+      SvalFirefox.announceTabStripHidden(win);
       SvalHeader.startWindow(win);
       SvalPagePopup.startWindow(win);
       SvalMarkupUI.initWindow(win);

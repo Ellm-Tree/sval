@@ -515,7 +515,6 @@ var SvalPanel = {
     // `_start` reads the profile's keys before it can make the engine, and the
     // worker's start does not need them, so it runs alongside those reads.
     this._modules.SvalEngine.prestart();
-    this._hideTabStrip();
     this._applyRegion();
     this._startPush();
     // A colour resolves to a value of each theme's own (yellow's tint), so
@@ -588,21 +587,9 @@ var SvalPanel = {
   },
 
   /**
-   * Takes Firefox's tab strip out of this window
-   * (`SvalFirefox.hideTabStrip`).
-   *
-   * @param {object} [options]
-   * @param {boolean} [options.persist] Whether the collapse is written to
-   *   xulStore for later windows. A private window's is not.
-   */
-  _hideTabStrip({ persist = true } = {}) {
-    this._modules.SvalFirefox.hideTabStrip(window, { persist });
-  },
-
-  /**
    * Puts Firefox's tab strip back in a private window whose panel failed to
-   * start, so the window still shows its tabs. Not persisted, so Sval's other
-   * windows keep theirs hidden.
+   * start, so the window still shows its tabs. Sval's other windows keep
+   * theirs hidden.
    */
   _showTabStripAfterFailure() {
     this._modules.SvalFirefox.showTabStrip(window);
@@ -772,6 +759,7 @@ var SvalPanel = {
         SvalPanelReveal:
           "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
         SvalFirstRun: "moz-src:///browser/components/sval/SvalFirstRun.sys.mjs",
+        showHeldWindow: "moz-src:///browser/components/sval/SvalWindow.sys.mjs",
         SvalFirstRunModel:
           "moz-src:///browser/components/sval/SvalFirstRunModel.sys.mjs",
         SvalIdentity: "moz-src:///browser/components/sval/SvalIdentity.sys.mjs",

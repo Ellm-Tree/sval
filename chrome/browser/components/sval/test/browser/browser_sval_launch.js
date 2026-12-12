@@ -341,3 +341,269 @@ add_task(async function a_fresh_profile_gets_a_workspace_unasked() {
     "the relaunch shows the same workspace, by its id"
   );
 });
+
+/**
+ * What a window draws where its page will be: `.browserContainer` paints
+ * `--tabpanel-background-color` (`content-area.css`) unless Sval's rule
+ * moves it to the box's `::before` (`sval-header.css`).
+ *
+ * @param {Window} win
+ * @returns {{image: string, color: object}}
+ */
+function pageAreaPaint(win) {
+  const box = win.gBrowser.selectedBrowser.closest(".browserContainer");
+  let style = win.getComputedStyle(box);
+  if (
+    style.backgroundImage === "none" &&
+    InspectorUtils.colorToRGBA(style.backgroundColor).a === 0
+  ) {
+    style = win.getComputedStyle(box, "::before");
+  }
+  return {
+    image: style.backgroundImage,
+    color: InspectorUtils.colorToRGBA(style.backgroundColor),
+  };
+}
+
+/**
+ * What a window shows of its frame and its panel: whether Firefox's tab
+ * strip is drawn, whether the toolbar is the titlebar row, the panel's
+ * width and what it holds, the window's colour, and what is drawn where the
+ * page will be.
+ *
+ * @param {Window} win
+ * @returns {object}
+ */
+function windowFrame(win) {
+  const doc = win.document;
+  const root = doc.documentElement;
+  const container = doc.getElementById("sval-panel-container");
+  return {
+    // A collapsed XUL toolbar is `visibility: collapse`.
+    strip: doc
+      .getElementById("TabsToolbar")
+      .checkVisibility({ visibilityProperty: true }),
+    titlebar: win.gNavToolbox.hasAttribute("tabs-hidden"),
+    panelWidth: container.getBoundingClientRect().width,
+    panel: {
+      drawn: !!win.SvalPanel._els,
+      rows: container.querySelectorAll(".sval-row").length,
+      switcher: win.SvalPanel._els?.switcher.textContent ?? null,
+      tint: root.getAttribute("data-sval-tint"),
+    },
+    page: pageAreaPaint(win),
+    windowColor: InspectorUtils.colorToRGBA(
+      win.getComputedStyle(root).getPropertyValue("--sval-window-color")
+    ),
+  };
+}
+
+/**
+ * Whether the private page a `MozAfterPaint` in it painted had its typeface
+ * and its mark. Run in the page's process, so it stands alone.
+ *
+ * @param {Event} event
+ * @returns {?boolean} null for a paint of another page, or before the
+ *   page's body.
+ */
+function privatePageWhole(event) {
+  const doc = event.target.document ?? event.target;
+  if (doc.documentURI !== "about:privatebrowsing" || !doc.body) {
+    return null;
+  }
+  const font = [...doc.fonts].some(
+    face =>
+      face.family.replace(/"/g, "") === "Outfit" && face.status === "loaded"
+  );
+  const mark = [...doc.querySelectorAll(".mark img")].find(img =>
+    img.checkVisibility()
+  );
+  return font && !!mark && mark.complete && mark.naturalWidth > 0;
+}
+
+/**
+ * A check for `BrowserTestUtils.addContentEventListener`, which runs a
+ * check from its source alone in the page's process: true for a paint of
+ * the private page whole, or for one lacking a part.
+ *
+ * @param {boolean} whole
+ * @returns {Function}
+ */
+function privatePagePaint(whole) {
+  const check = () => {};
+  check.toSource = () =>
+    `event => (${privatePageWhole.toSource()})(event) === ${whole}`;
+  return check;
+}
+
+/**
+ * Opens a browser window and reads it at its first paint. A private
+ * window's page is watched from its first paint too.
+ *
+ * @param {object} options As `BrowserTestUtils.openNewBrowserWindow` takes.
+ * @returns {Promise<{win: Window, first: object, page: ?object}>} `page`,
+ *   for a private window, counts the paints of its page that lacked its
+ *   typeface or mark, and settles on the first that had both.
+ */
+async function openReadingFirstPaint(options) {
+  let paint;
+  const painted = new Promise(resolve => (paint = resolve));
+  let page = null;
+  // The window as its document starts, so its startup is told apart however
+  // early that comes.
+  let opening = null;
+  let watching = true;
+  const stopWatching = () => {
+    if (watching) {
+      watching = false;
+      Services.obs.removeObserver(inserted, "document-element-inserted");
+    }
+  };
+  const inserted = doc => {
+    if (doc.documentURI !== AppConstants.BROWSER_CHROME_URL) {
+      return;
+    }
+    stopWatching();
+    const win = (opening = doc.defaultView);
+    win.addEventListener("MozAfterPaint", () => paint(windowFrame(win)), {
+      once: true,
+    });
+    if (!options.private) {
+      return;
+    }
+    // Before `gBrowserInit` loads the page, which its delayed startup does.
+    win.addEventListener(
+      "load",
+      () => {
+        const browser = win.gBrowser.selectedBrowser;
+        page = { lacking: 0 };
+        const stops = [
+          BrowserTestUtils.addContentEventListener(
+            browser,
+            "MozAfterPaint",
+            () => page.lacking++,
+            {},
+            privatePagePaint(false)
+          ),
+        ];
+        page.whole = new Promise(resolve =>
+          stops.push(
+            BrowserTestUtils.addContentEventListener(
+              browser,
+              "MozAfterPaint",
+              resolve,
+              {},
+              privatePagePaint(true)
+            )
+          )
+        );
+        atTaskEnd(() => stops.forEach(stop => stop()));
+      },
+      { once: true }
+    );
+  };
+  Services.obs.addObserver(inserted, "document-element-inserted");
+  let win;
+  try {
+    // Opened as File › New Window opens one. `openNewBrowserWindow` raises
+    // the window once its startup has finished, and a raised window shows
+    // (`nsFocusManager::WindowRaised`) before its panel has drawn.
+    const opened = BrowserTestUtils.domWindowOpenedAndLoaded();
+    const started = TestUtils.topicObserved(
+      "browser-delayed-startup-finished",
+      subject => subject === opening
+    );
+    OpenBrowserWindow(options);
+    win = await within(opened, 20_000, "the window's opening");
+    await within(started, 20_000, "the window's startup");
+  } finally {
+    stopWatching();
+  }
+  const first = await within(painted, 20_000, "the window's first paint");
+  return { win, first, page };
+}
+
+/**
+ * A window is first drawn as it stays: no tab strip, the toolbar as its
+ * titlebar row, the panel at the width the user gave it and, but on Linux,
+ * holding its Workspace, and the window's own colour where its page will
+ * be, never Firefox's new tab gray or private gradient. A private window's
+ * page is first drawn with its typeface and its mark. Each change after the
+ * first paint shows on screen as a jump.
+ */
+add_task(async function a_window_is_first_drawn_in_its_own_frame() {
+  await within(SvalPanel.started, 20_000, "this window's panel");
+  // A width the user dragged to, away from the stylesheet's default, which
+  // the private window reads from this device's settings file.
+  const panelWidth = 360;
+  SvalPanel._setPanelWidth(panelWidth);
+  await within(SvalPanel.settings.flush(), 10_000, "the width's write");
+  atTaskEnd(async () => {
+    SvalPanel._setPanelWidth(null);
+    await within(SvalPanel.settings.flush(), 10_000, "the width's reset");
+  });
+  // Gecko tells a page of its paints only with this set; the page is the
+  // same with it.
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.send_after_paint_to_content", true]],
+  });
+
+  for (const [kind, options] of [
+    ["a new window", {}],
+    ["a private window", { private: true }],
+  ]) {
+    const { win, first, page } = await openReadingFirstPaint(options);
+    try {
+      await within(win.SvalPanel.started, 20_000, `${kind}'s panel`);
+      const last = windowFrame(win);
+      Assert.ok(!last.strip, `${kind} shows no tab strip`);
+      Assert.ok(!first.strip, `${kind} is first drawn without the strip`);
+      Assert.ok(last.titlebar, `${kind}'s toolbar is its titlebar row`);
+      Assert.ok(first.titlebar, `${kind} is first drawn with it there`);
+      sameLength(
+        last.panelWidth,
+        panelWidth,
+        `${kind}'s panel is at its width`
+      );
+      sameLength(
+        first.panelWidth,
+        last.panelWidth,
+        `${kind} is first drawn with its panel at its width`
+      );
+      Assert.ok(last.panel.drawn, `${kind}'s panel is drawn`);
+      // On Linux a window shows as it loads, before its panel has drawn
+      // (`SvalWindow.mount`).
+      if (AppConstants.platform != "linux") {
+        Assert.deepEqual(
+          first.panel,
+          last.panel,
+          `${kind} is first drawn with its panel holding its Workspace`
+        );
+      }
+      Assert.equal(
+        first.page.image,
+        "none",
+        `${kind} is first drawn with no gradient where its page will be`
+      );
+      Assert.deepEqual(
+        first.page.color,
+        first.windowColor,
+        `${kind} is first drawn in its own colour where its page will be`
+      );
+      if (page) {
+        await within(page.whole, 10_000, `${kind}'s page drawn whole`);
+        Assert.equal(
+          page.lacking,
+          0,
+          `${kind}'s page is first drawn with its typeface and its mark`
+        );
+      }
+    } finally {
+      await within(
+        BrowserTestUtils.closeWindow(win),
+        10_000,
+        `${kind} closing`
+      );
+    }
+  }
+});

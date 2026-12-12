@@ -143,6 +143,18 @@
   --focus-outline-color: var(--sval-focus);
 }
 
+/* Where a page will be, until it paints (`.browserContainer`,
+   `content-area.css`), as a new window's first frames show it: the
+   window's own colour, where Firefox gives its new tab page's gray and a
+   private window its own violet gradient, marked important. */
+:root {
+  --tabpanel-background-color: var(--sval-window-color);
+}
+
+:root[privatebrowsingmode="temporary"] {
+  --tabpanel-background-color: var(--sval-window-color) !important;
+}
+
 /* The address bar's minimum is Firefox's narrowest (`urlbar-searchbar.css`,
    with its trust panel's gate on, since Sval removes the identity and trust
    icons that gate makes room for) at every window width. The window's

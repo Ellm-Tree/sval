@@ -1090,15 +1090,15 @@ export const SvalFirefox = {
   },
 
   /**
-   * Takes Firefox's tab strip out of `win`.
-   *
-   * The window-level `setToolbarVisibility` (`browser.js`) persists the
-   * collapse through `Services.xulStore.persist`, which
-   * `XULPersist::ApplyPersistentAttributes` replays on every later window, so
-   * on the second launch the strip is collapsed before this runs and never
-   * flashes. It acts on this window only, where
-   * `CustomizableUI.setToolbarVisibility` would act on every open one: a
-   * private window keeps its strip (`SvalPanel.init`).
+   * Takes Firefox's tab strip out of `win`, before its first layout
+   * (`SvalWindow.mount`), so the window is first drawn with its toolbar as
+   * the titlebar row. `gBrowserInit.onBeforeInitialXULLayout` runs
+   * `TabBarVisibility.update` just before it calls the window's mount hooks,
+   * and that update shows an ordinary window's strip, whatever xulStore
+   * kept, so nothing earlier can hold the strip collapsed. The
+   * window-level `setToolbarVisibility` (`browser.js`) acts on this window
+   * only, where `CustomizableUI.setToolbarVisibility` would act on every
+   * open one, and writes nothing to xulStore.
    *
    * The elements stay in the DOM because gBrowser's `<tab>` children are its
    * records of open browsers, and `tabbrowser.js` binds `tabContainer`
@@ -1121,23 +1121,38 @@ export const SvalFirefox = {
    * for a window with the attribute, as for one whose strip it hides itself.
    *
    * @param {Window} win A browser window.
-   * @param {object} [options]
-   * @param {boolean} [options.persist] Whether the collapse is written to
-   *   xulStore for later windows. A private window's is not.
    */
-  hideTabStrip(win, { persist = true } = {}) {
+  hideTabStrip(win) {
     const doc = win.document;
     const toolbar = doc.getElementById("TabsToolbar");
     if (toolbar) {
-      win.setToolbarVisibility(toolbar, false, persist);
+      win.setToolbarVisibility(toolbar, false, false);
     }
     doc.documentElement.setAttribute(TAB_STRIP_HIDDEN_ATTRIBUTE, "true");
     win.TabBarVisibility.update(true);
   },
 
   /**
-   * Puts Firefox's tab strip back in `win`, for this window only: the
-   * collapse other windows replay from xulStore stays.
+   * Tells `win`'s own listeners that its tab strip is hidden, once they are
+   * listening. {@link hideTabStrip} hides it before any of them has
+   * started, and `setToolbarVisibility` (`browser.js`) dispatches nothing
+   * for a toolbar already collapsed. `gUnifiedExtensions` hears the
+   * strip's `toolbarvisibilitychange` and moves extension buttons placed in
+   * the strip to the extensions menu.
+   *
+   * @param {Window} win A browser window whose delayed startup has finished.
+   */
+  announceTabStripHidden(win) {
+    win.document.getElementById("TabsToolbar")?.dispatchEvent(
+      new win.CustomEvent("toolbarvisibilitychange", {
+        bubbles: true,
+        detail: { visible: false },
+      })
+    );
+  },
+
+  /**
+   * Puts Firefox's tab strip back in `win`, for this window only.
    *
    * @param {Window} win A browser window.
    */

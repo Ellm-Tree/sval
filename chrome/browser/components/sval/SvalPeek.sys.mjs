@@ -2206,9 +2206,6 @@ export const SvalPeek = {
       STYLESHEET,
       win.windowUtils.AUTHOR_SHEET
     );
-    // Before the first layout, so the window is first drawn as one row, with
-    // no tab strip above it.
-    lazy.SvalFirefox.hideTabStrip(win, { persist: false });
     buildHeader(win);
     win.addEventListener("SSWindowClosing", () => keepClosedPage(win), {
       once: true,
