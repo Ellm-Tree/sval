@@ -54,6 +54,12 @@
      it: the page's frame, the panel's content, the sidebar's. On macOS a
      press anywhere in it resizes the window (window edges, below). */
   --sval-window-margin: 12px;
+  /* The room before the window's buttons on macOS, in place of Firefox's
+     12px (`browser.css`, `.titlebar-buttonbox`). The window row's sets
+     start 2px inside the window's margin, and macOS starts a toolbar
+     window's Close button 19px from the window's edge, as Finder and Mail
+     do. */
+  --sval-lights-lead: calc(19px - var(--sval-window-margin) - 2px);
   /* Between the page's frame and the panel or sidebar beside it. */
   --sval-frame-gap: 6px;
 

@@ -745,6 +745,29 @@ add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
   }
 });
 
+add_task(async function the_window_buttons_stand_where_macos_apps_put_them() {
+  if (AppConstants.platform !== "macosx") {
+    Assert.ok(true, "macOS alone places its window buttons in Sval's row");
+    return;
+  }
+  const peek = await linkFromAnotherApp(QUICK_PAGE);
+  // macOS starts a toolbar window's Close button 19px from the window's
+  // edge, as Finder and Mail do, and the buttons' box starts with it.
+  for (const [what, win] of [
+    ["a main window", window],
+    ["a Peek", peek],
+  ]) {
+    const box = win.document
+      .querySelector("#sval-toolbar .titlebar-buttonbox")
+      .getBoundingClientRect();
+    sameLength(
+      box.left,
+      19,
+      `${what} starts its window buttons where macOS apps do (${box.left})`
+    );
+  }
+});
+
 add_task(async function a_second_peek_shows_the_switcher_in_the_tag() {
   const first = await linkFromAnotherApp(QUICK_PAGE);
   const doc = first.document;

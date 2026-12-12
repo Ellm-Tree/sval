@@ -645,9 +645,17 @@
 
 /* ---------------------------------------------------------------- window row */
 
-/* The window's buttons start the window row on macOS, 4px further in than
-   the row's pills, where a pill's 1px border and 3px padding put its
-   circle; elsewhere they end it. */
+/* Over Firefox's own rule, and under the layouts that place the buttons
+   their own way: Zero-G's corner and the panel's column. */
+@media (-moz-platform: macos) {
+  :where(#sval-toolbar, #sval-panel-corner) :is(.sval-set, .sval-corner-pill) > .titlebar-buttonbox-container > .titlebar-buttonbox {
+    margin-inline-start: var(--sval-lights-lead);
+  }
+}
+
+/* The window's buttons start the window row on macOS, their box 4px
+   further in than the row's pills, where a pill's 1px border and 3px
+   padding put its circle; elsewhere they end it. */
 :where(#sval-panel-container) .sval-set[data-set="window"] {
   padding-inline-start: calc(var(--sval-window-row-start) + 4px - 8px);
 
@@ -683,10 +691,10 @@
     margin-inline-end: 0;
   }
 
-  /* The toggle's circle starts where the buttons do, past the 12px Firefox
-     puts before them (`browser.css`, osx) less its pill's 4px edge. */
+  /* The toggle's circle starts where the buttons do, past the room before
+     them (`--sval-lights-lead`) less its pill's 4px edge. */
   > .sval-set-target {
-    margin-inline-start: 8px;
+    margin-inline-start: calc(var(--sval-lights-lead) - 4px);
   }
 }
 
@@ -1315,15 +1323,14 @@
 
   /* macOS's 16px buttons alone, as far from each of the pill's sides as
      from its top and foot: the 36px pill less their height, halved.
-     Firefox's own space before them (`browser.css`, `.titlebar-buttonbox`)
-     goes from inside the pill, and the corner stands that much further
-     out, so the buttons keep their place: the corner's 8px from the
-     window's edge, its 1px border and 3px padding, and Firefox's 12px,
-     less the pill's 10px. A corner on the window's right keeps its edge's
-     place there. */
+     The room before them (`--sval-lights-lead`) goes from inside the
+     pill, and the corner stands that much further out, so the buttons keep
+     their place: the corner's 8px from the window's edge, its 1px border
+     and 3px padding, and the room before them, less the pill's 10px. A
+     corner on the window's right keeps its edge's place there. */
   @media (-moz-platform: macos) {
     #sval-panel-corner {
-      inset-inline-start: calc(8px + 1px + 3px + 12px - (36px - 16px) / 2);
+      inset-inline-start: calc(8px + 1px + 3px + var(--sval-lights-lead) - (36px - 16px) / 2);
     }
 
     .sval-corner-pill {
