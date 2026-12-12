@@ -97,15 +97,28 @@ async function downloadsOnAClick(tab, name) {
  * @returns {Promise<?object>} The download of `name`, once it has finished.
  */
 async function finished(name) {
-  let download;
-  await TestUtils.waitForCondition(async () => {
-    const list = await Downloads.getList(Downloads.ALL);
-    download = (await list.getAll()).find(
-      d => PathUtils.filename(d.target.path ?? "") === name && d.succeeded
-    );
-    return download;
-  }, `${name} is downloaded`);
-  return download;
+  const all = async () => (await Downloads.getList(Downloads.ALL)).getAll();
+  const { SvalAutoDownloads } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAutoDownloads.sys.mjs"
+  );
+  return explained(
+    TestUtils.waitForCondition(
+      async () =>
+        (await all()).find(
+          d => PathUtils.filename(d.target.path ?? "") === name && d.succeeded
+        ),
+      `${name} is downloaded`
+    ),
+    async () => ({
+      downloads: (await all()).map(d => ({
+        name: PathUtils.filename(d.target.path ?? ""),
+        succeeded: d.succeeded,
+        stopped: d.stopped,
+        error: d.error?.message,
+      })),
+      stopped: SvalAutoDownloads.stopped(window),
+    })
+  );
 }
 
 /**

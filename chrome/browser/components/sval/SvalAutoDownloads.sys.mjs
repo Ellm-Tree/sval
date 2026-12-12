@@ -40,6 +40,7 @@ import {
   addressForURI,
   siteForURI,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -250,6 +251,9 @@ function downloadAgain(file) {
   channel.asyncOpen({
     onStartRequest(request) {
       if (!Components.isSuccessCode(request.status)) {
+        SvalLog.warn(
+          `downloads: one the user allowed did not start: ${ChromeUtils.getXPCOMErrorName(request.status)}`
+        );
         return;
       }
       handler = Cc["@mozilla.org/uriloader/external-helper-app-service;1"]
