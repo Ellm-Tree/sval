@@ -575,6 +575,7 @@ theme-colours-drawn-by-sval.patch
 extension-disable-menu-item.patch
 extension-row-menu-page-action-items.patch
 ext-menus-test-awaits-bookmark-menu.patch
+menulist-keynav-test-waits-for-focus.patch
 own-ctrl-tab.patch
 own-ctrl-tab.delete
 popup-notification-hidden-access-keys.patch

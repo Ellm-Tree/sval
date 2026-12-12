@@ -63,7 +63,7 @@ async function smallWindow() {
   // the window's workspace and lands on a tab of it, which can load with
   // Stop in Reload's place.
   await within(win.SvalPanel.started, 40_000, "its panel's startup");
-  await shrinkWindow(win, WIDTH, HEIGHT);
+  await resizeWindow(win, WIDTH, HEIGHT);
   // Sval's default window is see-through where the system allows it: each
   // task checks a solid window, and makes it see-through where it checks
   // that look.

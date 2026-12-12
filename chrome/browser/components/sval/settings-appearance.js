@@ -885,6 +885,8 @@
       );
       const keys = [...shown, ...left];
       // A section's name is its heading in the Launcher.
+      const attributeOf = (message, name) =>
+        message?.attributes?.find(a => a.name === name)?.value ?? "";
       const [headings, [suggestionsNote, commandsNote, privately]] =
         await Promise.all([
           document.l10n.formatMessages(
@@ -896,16 +898,22 @@
             { id: "launcher-settings-private" },
           ]),
         ]);
+      const names = new Map(
+        keys.map((key, i) => [key, attributeOf(headings[i], "label")])
+      );
+      // Read before the rows are drawn: a control Fluent names after it is
+      // drawn has no name for a screen reader until then, and each redraw
+      // makes the controls again.
+      const limitLabels = await document.l10n.formatMessages(
+        keys.map(key => ({
+          id: "launcher-settings-rows",
+          args: { section: names.get(key) },
+        }))
+      );
       // A draw that started later has the newer order and switches.
       if (turn !== this._launcherDraw) {
         return;
       }
-      const names = new Map(
-        keys.map((key, i) => [
-          key,
-          headings[i]?.attributes?.find(a => a.name === "label")?.value ?? "",
-        ])
-      );
       const notes = { suggestions: suggestionsNote, commands: commandsNote };
       const limitOf = key => lazy.launcherLimit(lazy.SECTION_LIMIT_PREFS[key]);
       const sourced = key =>
@@ -929,6 +937,7 @@
         const limit = ui._el("sval-select", {
           slot: "end",
           hidden: !listed,
+          ariaLabel: attributeOf(limitLabels[keys.indexOf(key)], "aria-label"),
           dataset: { key, role: "limit", svalKey: `${key}-limit` },
         });
         limit.options = Array.from(
@@ -936,9 +945,6 @@
           (_, n) => [String(n + 1), String(n + 1)]
         );
         limit.value = String(limitOf(key));
-        document.l10n.setAttributes(limit, "launcher-settings-rows", {
-          section: name,
-        });
         limit.addEventListener("change", () =>
           Services.prefs.setIntPref(
             lazy.SECTION_LIMIT_PREFS[key],

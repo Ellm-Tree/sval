@@ -685,6 +685,14 @@ let topLevelListenerClass = null;
  * it, and a frame's failure during a load of the whole page still cannot
  * end that load.
  *
+ * A step back to a page the back-forward cache kept puts that page's
+ * browsing context back under the same web progress. Its process then still
+ * owes the end of the load that took the tab away from it, stopped with
+ * `NS_BINDING_ABORTED` as the tab changed process, and on a slow computer
+ * that end comes once the page is back. It names the address the tab left
+ * for, so during a step, which `frames` marks, an aborted stop for another
+ * address than the step's own is that earlier load's, and ends nothing.
+ *
  * @returns {Function} The class, made once Navigate.sys.mjs has loaded. Its
  *   constructor takes Navigate.sys.mjs's arguments, and `frames` among the
  *   options.
@@ -706,9 +714,30 @@ function topLevelProgressListener() {
       );
     }
 
-    onStateChange(progress, ...rest) {
-      if (this.#counts(progress)) {
-        super.onStateChange(progress, ...rest);
+    /**
+     * @param {nsIRequest} request
+     * @param {number} flags
+     * @param {nsresult} status
+     * @returns {boolean} Whether this ends the load that took the tab away
+     *   from the page a step through history brought back.
+     */
+    #endsEarlierLoad(request, flags, status) {
+      return (
+        this.#frames &&
+        !!(flags & Ci.nsIWebProgressListener.STATE_STOP) &&
+        status === Cr.NS_BINDING_ABORTED &&
+        request instanceof Ci.nsIChannel &&
+        !!this.targetURI &&
+        !request.originalURI.equals(this.targetURI)
+      );
+    }
+
+    onStateChange(progress, request, flags, status) {
+      if (
+        this.#counts(progress) &&
+        !this.#endsEarlierLoad(request, flags, status)
+      ) {
+        super.onStateChange(progress, request, flags, status);
       }
     }
 

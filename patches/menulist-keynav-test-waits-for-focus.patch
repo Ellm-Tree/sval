@@ -1,0 +1,54 @@
+Sval: test_menulist_keynav.xhtml waits for the focus before each timed key
+
+The test presses a letter, waits 1.2 s for the menulist's incremental search
+to time out, and presses the next. A closed menulist takes a key only with
+the focus, in an active window, and nothing checks for either after the
+wait. On CI's Linux display every key after the first wait can go unheard
+while the list is closed, though the same keys reach the open list, whose
+popup takes keys wherever the focus is. The test brings its window to the
+front as each wait ends, and asserts that the list has the focus, so a list
+that lost it fails there by name.
+
+diff --git a/toolkit/content/tests/chrome/test_menulist_keynav.xhtml b/toolkit/content/tests/chrome/test_menulist_keynav.xhtml
+index e5b913524b..1bc38890ff 100644
+--- a/toolkit/content/tests/chrome/test_menulist_keynav.xhtml
++++ b/toolkit/content/tests/chrome/test_menulist_keynav.xhtml
+@@ -87,6 +87,20 @@ function runTests()
+   pressLetter();
+ }
+ 
++// Runs next once the incremental search has timed out and the menulist takes
++// keys. A closed menulist takes them only with the focus in an active window,
++// which the window manager can take away meanwhile.
++function afterSearchTimeout(next)
++{
++  setTimeout(async () => {
++    if (!gOpenPhase) {
++      await SimpleTest.promiseFocus(window);
++      is(document.activeElement, list, "the menulist has the focus");
++    }
++    next();
++  }, 1200);
++}
++
+ function pressLetter()
+ {
+   // A command event should be fired only if the menulist is closed.
+@@ -97,7 +111,7 @@ function pressLetter()
+ 
+   keyCheck(list, "T", 2, 1, "letter pressed");
+ 
+-  setTimeout(pressedAgain, 1200);
++  afterSearchTimeout(pressedAgain);
+ }
+ 
+ function pressedAgain()
+@@ -106,7 +120,7 @@ function pressedAgain()
+   SpecialPowers.setIntPref("ui.menu.incremental_search.timeout", 0); // prevent to timeout
+   keyCheck(list, "W", 2, 1, "second letter pressed");
+   SpecialPowers.clearUserPref("ui.menu.incremental_search.timeout");
+-  setTimeout(differentPressed, 1200);
++  afterSearchTimeout(differentPressed);
+ }
+ 
+ function differentPressed()

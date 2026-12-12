@@ -254,7 +254,7 @@ add_task(async function every_glyph_draws_whole_in_overflow() {
     () => document.getElementById("reader-mode-button").checkVisibility(),
     "the reader button on an article"
   );
-  await shrinkWindow(window, 560, window.outerHeight);
+  await resizeWindow(window, 560, window.outerHeight);
   await toolbarFitted(window);
   Assert.ok(
     hasLeft(window, "reader-mode-button"),

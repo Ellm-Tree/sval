@@ -1800,6 +1800,12 @@ async function keyOn(target, key, what, options = {}) {
  * wait that says nothing of the click. This fails at the click, naming what
  * stood in its way.
  *
+ * A control that slides stands where its last frame put it until the next,
+ * so two looks in one frame find it at one place while it moves. One with an
+ * animation running on it, or on a box around it, stands still only once a
+ * frame has passed between two looks. A click sent as it slides can miss it:
+ * the event goes to a whole pixel, which can be past its neighbour's edge.
+ *
  * A popup is a window of its own, which the document's hit test does not
  * see, so a control in one is clickable once its popup is open.
  *
@@ -1815,13 +1821,26 @@ async function untilClickable(el, what) {
     }
     return null;
   };
+  const animated = () => {
+    for (let at = el; at; at = at.parentNode ?? at.host) {
+      if (at.getAnimations?.().some(a => a.playState === "running")) {
+        return true;
+      }
+    }
+    return false;
+  };
   let stood = null;
+  let drawnAt = null;
   let inTheWay = null;
   const clickable = () => {
     const rect = el.getBoundingClientRect();
     const stands = [rect.left, rect.top, rect.width, rect.height].join();
-    const still = stands === stood;
-    stood = stands;
+    const frame = el.ownerDocument.timeline.currentTime;
+    const still = stands === stood && (frame !== drawnAt || !animated());
+    if (!still) {
+      stood = stands;
+      drawnAt = frame;
+    }
     if (!el.isConnected || !BrowserTestUtils.isVisible(el)) {
       inTheWay = "it is not drawn";
     } else if (el.disabled) {
@@ -4100,14 +4119,14 @@ function minOuterWidth(win) {
  * @param {number} width
  * @param {number} height
  */
-async function shrinkWindow(win, width, height) {
+async function resizeWindow(win, width, height) {
   const target = Math.max(width, minOuterWidth(win));
   win.resizeTo(target, height);
   await TestUtils.waitForCondition(
     () =>
       lengthsMatch(win.outerWidth, target) &&
       lengthsMatch(win.outerHeight, height),
-    `the window shrinking to ${target} by ${height}`
+    `the window taking ${target} by ${height}`
   );
   await windowStill(win);
 }

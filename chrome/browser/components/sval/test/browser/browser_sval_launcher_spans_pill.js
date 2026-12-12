@@ -78,13 +78,10 @@ add_task(async function the_list_spans_the_pill_in_a_small_window() {
   await moveWindowOnScreen(window);
   const { outerWidth, outerHeight } = window;
   atTaskEnd(async () => {
-    window.resizeTo(outerWidth, outerHeight);
-    await windowStill(window);
+    await resizeWindow(window, outerWidth, outerHeight);
     await toolbarFitted(window);
   });
-  window.resizeTo(560, 520);
-  await windowStill(window);
+  await resizeWindow(window, 560, 520);
   await toolbarFitted(window);
-  Assert.lessOrEqual(window.outerWidth, 600, "the window is small");
   await listSpansThePill("a small window");
 });

@@ -398,6 +398,9 @@ add_task(function view_sidebar_shows_only_for_an_extensions_sidebar() {
 add_task(async function history_lists_this_workspaces_pages() {
   const { work } = pinsFixture;
   const here = SvalWindowWorkspace.of(window).id;
+  // The menu lists the newest pages of the whole profile, and the files
+  // before this one leave their own there.
+  await PlacesUtils.history.clear();
   const at = Date.now() - 10_000;
   const pages = {
     here: "https://example.com/menu-here",
