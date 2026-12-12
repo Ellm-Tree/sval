@@ -145,20 +145,16 @@ add_task(async function a_step_back_outlasts_the_load_it_undoes() {
     "open_tab"
   );
   const { browser } = await tabs.tabIn(agent, tab);
-  const first = browser.browsingContext;
   await within(
     call("navigate_tab", { tab, to: ORG_PAGE }),
     10_000,
     "navigate_tab to another site"
   );
-  Assert.notEqual(
-    browser.browsingContext,
-    first,
-    "the other site has a context of its own"
-  );
 
-  // The late end, as a slow process sends it: after the step has started
-  // and the first page's context is the tab's again.
+  // The late end, as a slow process sends it: after the step has started.
+  // Gecko keeps the first page only if its requests had all ended when the
+  // agent left it (`CanonicalBrowsingContext::AllowedInBFCache`). Kept or
+  // loaded again, the step ends with that page.
   const { webProgress } = browser;
   const { STATE_START, STATE_STOP, STATE_IS_WINDOW, STATE_IS_NETWORK } =
     Ci.nsIWebProgressListener;
@@ -172,7 +168,6 @@ add_task(async function a_step_back_outlasts_the_load_it_undoes() {
       onStateChange(progress, _request, flags) {
         if (progress.isTopLevel && flags & STATE_START) {
           Services.tm.dispatchToMainThread(() => {
-            const back = browser.browsingContext === first;
             webProgress
               .QueryInterface(Ci.nsIWebProgressListener)
               .onStateChange(
@@ -181,7 +176,7 @@ add_task(async function a_step_back_outlasts_the_load_it_undoes() {
                 STATE_STOP | STATE_IS_WINDOW | STATE_IS_NETWORK,
                 Cr.NS_BINDING_ABORTED
               );
-            resolve(back);
+            resolve();
           });
         }
       },
@@ -199,10 +194,7 @@ add_task(async function a_step_back_outlasts_the_load_it_undoes() {
 
   const going = call("navigate_tab", { tab, to: "back" });
   going.catch(() => {});
-  Assert.ok(
-    await within(late, 10_000, "the earlier load's end"),
-    "the first page is back when the earlier load's end comes"
-  );
+  await within(late, 10_000, "the earlier load's end");
   const moved = await within(going, 10_000, "navigate_tab back");
   Assert.equal(moved.url, PAGE, "navigate_tab goes back to the page");
 });

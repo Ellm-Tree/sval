@@ -405,18 +405,17 @@ add_task(async function a_tab_taken_while_the_call_asks_is_left_alone() {
 /**
  * A page the back-forward cache brings back has its own top context: it
  * shows the agent's scheme and scale while they last, and its own once the
- * user takes control, as the page the agent left does.
+ * user takes control, as the page the agent left does. Gecko can load the
+ * page again instead (`CanonicalBrowsingContext::AllowedInBFCache` decides
+ * which), and then it looks the same.
  */
 add_task(async function pages_in_the_back_forward_cache_end_with_the_rest() {
   const { call, tab, win, browser } = await layerSetup({
     sites: { "example.com": "allow", "example.org": "allow" },
     changes: { "example.com": "allow", "example.org": "allow" },
   });
-  const first = browser.browsingContext;
   const before = await looks(browser);
   await call("navigate_tab", { tab, to: ORG_PAGE });
-  const second = browser.browsingContext;
-  Assert.notEqual(second, first, "the other site has a context of its own");
   await call("emulate", {
     tab,
     viewport: { width: 400, height: 300, device_scale_factor: 2 },
@@ -424,7 +423,6 @@ add_task(async function pages_in_the_back_forward_cache_end_with_the_rest() {
   });
 
   await call("navigate_tab", { tab, to: "back" });
-  Assert.equal(browser.browsingContext, first, "the first page came back");
   let shown = await looks(browser);
   Assert.deepEqual(
     [shown.ratio, shown.dark],
@@ -446,7 +444,6 @@ add_task(async function pages_in_the_back_forward_cache_end_with_the_rest() {
   browser.goForward();
   await within(forward, 10_000, "the user going forward");
   await pageReady(browser, ORG_PAGE);
-  Assert.equal(browser.browsingContext, second, "from the cache");
   shown = await looks(browser);
   Assert.deepEqual(
     [shown.ratio, shown.dark],
