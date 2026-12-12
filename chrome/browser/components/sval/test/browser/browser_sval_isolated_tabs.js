@@ -361,6 +361,40 @@ add_task(async function tabs_opened_from_an_isolated_tab_take_the_shared_jar() {
 });
 
 /**
+ * Links dropped together on an isolated tab load the first in the tab and
+ * open the rest as new tabs, which take the Workspace's jar.
+ */
+add_task(async function links_dropped_on_an_isolated_tab_take_the_shared_jar() {
+  const { tab, jar } = await isolatedTab(OTHER_PAGE);
+  const browser = tab.linkedBrowser;
+  const first = OTHER_PAGE + "?first";
+  const second = OTHER_PAGE + "?second";
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  const loaded = pageReady(browser, first);
+  browser.dropLinks([first, "", "", second, "", ""], browser.contentPrincipal);
+  const secondTab = expectOpened(
+    (await within(opened, 10_000, "the second link's tab")).target
+  );
+  Assert.equal(
+    secondTab.userContextId,
+    0,
+    "the second link opens in the shared jar"
+  );
+  await within(loaded, 10_000, "the first link loading in the tab");
+  Assert.equal(tab.userContextId, jar, "the isolated tab keeps its own jar");
+  await pageReady(secondTab.linkedBrowser, second);
+  Assert.equal(
+    secondTab.linkedBrowser.browsingContext.originAttributes.userContextId,
+    0,
+    "and loads in it"
+  );
+  await settle();
+});
+
+/**
  * Clicks `button` in the isolated tab's page, which opens a window with a
  * live opener, and checks the window is a popup on the tab's island.
  *

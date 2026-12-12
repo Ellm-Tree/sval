@@ -5,10 +5,11 @@ opens with a live opener, which Gecko keeps in the opener's origin
 attributes, shares that jar. Firefox gives every tab opened from a link
 its opener's jar: tabbrowser's addTab inherits openerTab's, and the
 chrome's link paths pass the jar they read off the page
-(ClickHandlerParent, nsContextMenu). addTab asks SvalIsolatedTabs for the
-jar, which hands such a tab its window's jar. A caller that keeps the jar
-it asked for, as a Quick Peek of the tab's link does, says so with
-svalKeepJar.
+(ClickHandlerParent, nsContextMenu, the links dropped on a page). addTab
+asks SvalIsolatedTabs for the jar, which hands such a tab its window's
+jar, and so does a drop, whose tabs open from the tab dropped on. A
+caller that keeps the jar it asked for, as a Quick Peek of the tab's
+link does, says so with svalKeepJar.
 
 A page's tab is made in the page's own process with the page's origin
 attributes before the chrome is asked (ContentChild::ProvideWindowCommon),
@@ -21,6 +22,22 @@ diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/compo
 index edf80af76f..2f068e86fd 100644
 --- a/browser/components/tabbrowser/content/tabbrowser.js
 +++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -122,7 +122,14 @@
+ 
+     let lastLocationChange = browser.lastLocationChange;
+ 
+-    let userContextId = browser.getAttribute("usercontextid");
++    // Sval: the links after the first open as tabs opened from this one,
++    // which leaves an isolated tab's own jar to it.
++    let openerTab = tabbrowser.getTabForBrowser(browser);
++    let userContextId = tabbrowser.SvalIsolatedTabs.jarOfNewTab(
++      tabbrowser,
++      openerTab.userContextId,
++      { openerTab }
++    );
+ 
+     // event is null if links are dropped in content process.
+     // inBackground should be false, as it's loading into current browser.
 @@ -146,6 +146,8 @@
          // Sval: a private window's session (SvalPrivateJars).
          SvalPrivateJars:
