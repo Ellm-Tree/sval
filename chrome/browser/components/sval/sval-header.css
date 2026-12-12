@@ -1304,6 +1304,7 @@
 :is(
   #sval-notices-button[badged],
   #unified-extensions-button:is([sval-notice], [attention], [sval-page-action]),
+  #nav-bar-customization-target > .unified-extensions-item[sval-page-action] .unified-extensions-item-action-button,
   #sval-media-button[sval-media="asked"],
   #sval-downloads-button[attention]
 ) {
@@ -1707,6 +1708,62 @@ button.sval-notice-row {
 #unified-extensions-panel .unified-extensions-item {
   border-radius: 14px;
   min-height: 40px;
+}
+
+/* The menu lists every extension in its one list, by name
+   (`SvalExtensionsMenu.listAll`). Firefox's buttons it holds while unpinned
+   or overflowed stay in the menu to open their popups there, out of sight. */
+#unified-extensions-panel :is(#unified-extensions-area, #overflowed-extensions-list) {
+  display: none;
+}
+
+/* An extension's badge on its row's icon (`SvalExtensionsMenu`, `drawRow`),
+   in the colours the extension sets, drawn as the site panel's count
+   (`sval-protection.css`). */
+.unified-extensions-list > .unified-extensions-item .unified-extensions-item-action-button {
+  position: relative;
+}
+
+/* The dot on the row's icon of an extension that offers its page action
+   while the toolbar shows no button of its own (`sval-page-actions.js`),
+   as the header's dot sits on a button's icon and cuts the icon beneath. */
+.unified-extensions-list > .unified-extensions-item[sval-page-action] .unified-extensions-item-action-button {
+  &::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - var(--uei-icon-size) / 2 - 2px);
+    inset-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--uei-icon-size) - 6px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--sval-dot, var(--sval-accent));
+    pointer-events: none;
+  }
+
+  > .unified-extensions-item-icon {
+    mask-image: radial-gradient(circle at calc(100% - 2px) 2px, transparent 6px, #000 6.5px);
+  }
+
+  &:dir(rtl) > .unified-extensions-item-icon {
+    mask-image: radial-gradient(circle at 2px 2px, transparent 6px, #000 6.5px);
+  }
+}
+
+.sval-extension-badge {
+  position: absolute;
+  top: calc(50% - var(--uei-icon-size) / 2 - 4px);
+  inset-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--uei-icon-size) - 8px);
+  box-sizing: border-box;
+  min-width: 13px;
+  height: 13px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 /* An extension notice in the extensions panel (`SvalExtensionNotices`),

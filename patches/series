@@ -654,3 +654,4 @@ backport-bug-2085911-console-leak-content.patch
 backport-bug-2030982-counter-text-unchanged.patch
 backport-bug-2078004-webrtc-stats-history-pending.patch
 backport-bug-2062281-cache-revalidating-wedge.patch
+extensions-menu-rows-follow-buttons.patch

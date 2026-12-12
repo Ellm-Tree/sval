@@ -148,10 +148,11 @@ async function openRowMenu(id) {
   gUnifiedExtensions.openPanel();
   await within(panelShown, 10_000, "the extensions menu opening");
   atTaskEnd(() => closeMenu(panel));
-  const row = [...panel.querySelectorAll(".unified-extensions-item")].find(
-    each =>
-      each.checkVisibility() && each.querySelector(`[data-extensionid="${id}"]`)
-  );
+  const row = [
+    ...panel.querySelectorAll(
+      ".unified-extensions-list > .unified-extensions-item"
+    ),
+  ].find(each => each.getAttribute("extension-id") === id);
   Assert.ok(row, "the extensions menu shows the extension's row");
   const menu = rowMenu();
   atTaskEnd(() => closeMenu(menu));

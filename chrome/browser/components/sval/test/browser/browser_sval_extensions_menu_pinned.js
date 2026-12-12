@@ -4,9 +4,9 @@
 "use strict";
 
 /**
- * The toolbar's extensions menu lists every extension, a pinned one too, and
- * a pinned one unpins from its row's menu (`SvalExtensionsMenu`,
- * extensions-menu-lists-pinned.patch).
+ * The toolbar's extensions menu lists every extension, a pinned one too, in
+ * one list by name that a pin leaves in place, and a pinned one unpins from
+ * its row's menu (`SvalExtensionsMenu`, extensions-menu-lists-pinned.patch).
  */
 
 const ID = "pinned@sval.invalid";
@@ -56,19 +56,40 @@ async function closeMenu(panel) {
 }
 
 /**
- * The extension's rows in the menu: its button where the menu holds it, or a
- * row of the list.
+ * @param {Element} panel
+ * @returns {Element[]} The rows the menu shows, which leave out the buttons
+ *   it holds out of sight.
+ */
+function shownRows(panel) {
+  return [...panel.querySelectorAll(".unified-extensions-item")].filter(
+    row => !row.closest("#unified-extensions-area, #overflowed-extensions-list")
+  );
+}
+
+/**
+ * The extension's rows the menu shows.
  *
  * @param {Element} panel
  * @returns {Element[]}
  */
 function rowsOf(panel) {
   const widgetId = widgetIdOf();
-  return [...panel.querySelectorAll(".unified-extensions-item")].filter(
+  return shownRows(panel).filter(
     row =>
       row.id === widgetId ||
       row.dataset.widgetId === widgetId ||
       row.getAttribute("extension-id") === ID
+  );
+}
+
+/**
+ * @param {Element} panel
+ * @returns {string[]} The names of the extensions the menu shows, in its
+ *   order.
+ */
+function shownNames(panel) {
+  return shownRows(panel).map(
+    row => row.querySelector(".unified-extensions-item-name")?.textContent ?? ""
   );
 }
 
@@ -111,6 +132,10 @@ add_task(async function test_unpin_from_menu() {
       CustomizableUI.AREA_ADDONS,
     "the extension is unpinned"
   );
+  if (panel.state !== "closed") {
+    await closeMenu(panel);
+  }
+  await openMenu();
   Assert.equal(rowsOf(panel).length, 1, "and still listed once");
 });
 
@@ -314,5 +339,172 @@ add_task(async function a_rows_menu_button_is_a_circle_as_its_pin_is() {
     parseFloat(getComputedStyle(icon).borderTopLeftRadius),
     iconBox.height / 2,
     "and as round"
+  );
+});
+
+add_task(async function test_a_pin_keeps_the_order_by_name() {
+  await loadExtension();
+  const other = ExtensionTestUtils.loadExtension({
+    manifest: {
+      name: "Another pinned test extension",
+      browser_specific_settings: { gecko: { id: "other@sval.invalid" } },
+      browser_action: { default_area: "menupanel" },
+    },
+    useAddonManager: "temporary",
+  });
+  await other.startup();
+  const otherWidget = gUnifiedExtensions.browserActionFor(
+    WebExtensionPolicy.getByID("other@sval.invalid")
+  ).widget.id;
+  atTaskEnd(async () => {
+    gUnifiedExtensions.pinToToolbar(otherWidget, false);
+    await other.unload();
+  });
+  const panel = await openMenu();
+  const before = shownNames(panel);
+  Assert.ok(
+    before.includes("Pinned test extension") &&
+      before.includes("Another pinned test extension"),
+    "the menu shows both"
+  );
+  Assert.deepEqual(
+    before,
+    [...before].sort((a, b) => a.localeCompare(b)),
+    "by name"
+  );
+  rowsOf(panel)[0].querySelector(".sval-extension-pin").click();
+  await TestUtils.waitForCondition(
+    () =>
+      rowsOf(panel)[0]
+        ?.querySelector(".sval-extension-pin")
+        ?.getAttribute("aria-pressed") === "true",
+    "its row showing it pinned"
+  );
+  Assert.deepEqual(shownNames(panel), before, "the pin moves no row");
+});
+
+add_task(async function test_unpinned_row_opens_its_popup() {
+  const id = "unpinned-popup@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      name: "Unpinned popup test extension",
+      browser_specific_settings: { gecko: { id } },
+      browser_action: {
+        default_area: "menupanel",
+        default_popup: "popup.html",
+      },
+    },
+    files: {
+      "popup.html": `<!DOCTYPE html><meta charset="utf-8"><script src="popup.js"></script>`,
+      "popup.js": () => {
+        // eslint-disable-next-line no-undef -- the extension page's API
+        browser.test.sendMessage("popup-opened");
+      },
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  const widgetId = gUnifiedExtensions.browserActionFor(
+    WebExtensionPolicy.getByID(id)
+  ).widget.id;
+  atTaskEnd(() => extension.unload());
+  const panel = await openMenu();
+  const row = panel.querySelector(`[data-widget-id="${widgetId}"]`);
+  Assert.ok(
+    shownRows(panel).includes(row),
+    "the unpinned extension's row shows"
+  );
+  await clickOn(
+    row.querySelector(".unified-extensions-item-action-button"),
+    "the row"
+  );
+  await within(
+    extension.awaitMessage("popup-opened"),
+    10_000,
+    "the extension's popup opening"
+  );
+});
+
+add_task(async function test_row_shows_what_the_button_shows() {
+  const id = "row-state@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      name: "Row state test extension",
+      browser_specific_settings: { gecko: { id } },
+      browser_action: { default_area: "menupanel" },
+    },
+    background() {
+      /* eslint-disable no-undef -- the extension page's API */
+      browser.test.onMessage.addListener(async kind => {
+        if (kind === "badge") {
+          await browser.browserAction.setBadgeText({ text: "3" });
+        } else {
+          await browser.browserAction.disable();
+        }
+        browser.test.sendMessage("done");
+      });
+      /* eslint-enable no-undef */
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  atTaskEnd(() => extension.unload());
+  const panel = await openMenu();
+  const row = panel.querySelector(
+    `.unified-extensions-list > [extension-id="${id}"]`
+  );
+  const button = row.querySelector(".unified-extensions-item-action-button");
+  Assert.ok(!button.disabled, "the row's button works");
+  Assert.ok(!row.querySelector(".sval-extension-badge"), "with no badge");
+
+  extension.sendMessage("badge");
+  await within(extension.awaitMessage("done"), 10_000, "the badge set");
+  await TestUtils.waitForCondition(
+    () => row.querySelector(".sval-extension-badge")?.textContent === "3",
+    "the row showing the badge"
+  );
+  // The badge sits on the icon's top corner, wherever the row's height puts
+  // the icon.
+  const badge = row
+    .querySelector(".sval-extension-badge")
+    .getBoundingClientRect();
+  const icon = row
+    .querySelector(".unified-extensions-item-icon")
+    .getBoundingClientRect();
+  Assert.ok(
+    badge.bottom > icon.top && badge.top < icon.top + icon.height / 2,
+    "the badge on the icon's top half"
+  );
+  extension.sendMessage("disable");
+  await within(extension.awaitMessage("done"), 10_000, "the button turned off");
+  await TestUtils.waitForCondition(
+    () => button.disabled,
+    "the row's button turned off with it"
+  );
+});
+
+add_task(async function test_row_shows_the_actions_icon() {
+  const id = "row-icon@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      name: "Row icon test extension",
+      browser_specific_settings: { gecko: { id } },
+      icons: { 32: "addon.png" },
+      browser_action: { default_area: "menupanel", default_icon: "action.png" },
+    },
+    files: { "addon.png": "", "action.png": "" },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  atTaskEnd(() => extension.unload());
+  const panel = await openMenu();
+  const icon = panel.querySelector(
+    `.unified-extensions-list > [extension-id="${id}"] .unified-extensions-item-icon`
+  );
+  // A row draws its add-on's own icon once the add-on is read.
+  await within(AddonManager.getAddonByID(id), 10_000, "the add-on read");
+  Assert.ok(
+    icon.getAttribute("src").endsWith("action.png"),
+    "the row shows the action's icon"
   );
 });

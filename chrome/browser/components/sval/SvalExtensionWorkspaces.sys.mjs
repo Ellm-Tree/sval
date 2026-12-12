@@ -225,6 +225,9 @@ export const SvalExtensionWorkspaces = {
         : this.isAvailableIn(policy.id, ws);
       node.toggleAttribute("sval-workspace-hidden", !shows);
     }
+    // A button the toolbar shows carries its extension's page action mark,
+    // and one it hides passes the mark to the extensions button.
+    win.BrowserPageActions?.markButton();
     // A button shown, hidden, pinned or unpinned beside the extensions
     // button changes the pill its open menu's stem grows from.
     const panel = extensions._panel;

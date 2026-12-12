@@ -320,6 +320,25 @@ export const SvalExtensionSites = {
   },
 
   /**
+   * What an extension's toolbar button and its row of the extensions menu
+   * say while the extension is off for `tab`'s page, which its tab wrapper
+   * answers (`svalBlocked` in ext-tabs-base.js).
+   *
+   * @param {object} extension The extension's `Extension`.
+   * @param {object} tab A tab of a browser window.
+   * @returns {string|null} The words, or null while it is on there.
+   */
+  offText(extension, tab) {
+    const wrapper = extension.tabManager?.getWrapper(tab);
+    if (!wrapper?.svalBlocked) {
+      return null;
+    }
+    return wrapper.svalWorkspaceBlocked
+      ? `${extension.name} isn't available in this Workspace`
+      : `${extension.name} is turned off on ${wrapper.svalBlockedHost}`;
+  },
+
+  /**
    * @param {string} id
    * @param {object} browser A tab's `<browser>`.
    * @returns {boolean} Whether `id` reaches nothing in the tab's web page:

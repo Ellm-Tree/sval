@@ -95,14 +95,11 @@ async function openRowMenu({ onPageAction = false } = {}) {
       }
     });
   }
-  // A row with a browser action is its button's widget, which names the
-  // extension on the button alone.
-  const row = [...panel.querySelectorAll(".unified-extensions-item")].find(
-    each =>
-      each.checkVisibility() &&
-      (each.getAttribute("extension-id") === ID ||
-        each.querySelector(`[data-extensionid="${ID}"]`))
-  );
+  const row = [
+    ...panel.querySelectorAll(
+      ".unified-extensions-list > .unified-extensions-item"
+    ),
+  ].find(each => each.getAttribute("extension-id") === ID);
   Assert.ok(row, "the extension has its row");
   const menu = document.getElementById("unified-extensions-context-menu");
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");

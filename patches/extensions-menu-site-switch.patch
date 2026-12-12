@@ -13,10 +13,10 @@ index 270f2bb3e3..2b0e09d357 100644
        item.setExtension(policy.extension);
        list.appendChild(item);
      }
--    // Sval: pinned extensions stay listed.
-+    // Sval: pinned extensions stay listed, and each row has a switch for
+-    // Sval: every extension is listed, by name.
++    // Sval: every extension is listed, by name, and each row has a switch for
 +    // the selected tab's site.
-     lazy.SvalExtensionsMenu.listPinned(window, list);
+     lazy.SvalExtensionsMenu.listAll(window, list);
 +    lazy.SvalExtensionsMenu.addSwitches(window, panelview);
  
      const emptyStateBox = panelview.querySelector(
@@ -34,7 +34,7 @@ index 270f2bb3e3..2b0e09d357 100644
 @@ -2989,6 +2992,7 @@ var gUnifiedExtensions = {
      );
      if (list && this._panel?.state === "open") {
-       lazy.SvalExtensionsMenu.listPinned(window, list);
+       lazy.SvalExtensionsMenu.listAll(window, list);
 +      lazy.SvalExtensionsMenu.addSwitches(window, this._panel);
      }
    },

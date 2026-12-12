@@ -5,8 +5,9 @@
 
 /**
  * An extension's page action shows on its row of the extensions menu while
- * the selected tab's page has it, and the extensions button carries the dot
- * then (`sval-page-actions.js`, `SvalExtensionsMenu.addPageActions`). The
+ * the selected tab's page has it, and the extension carries the dot then:
+ * its pinned button, else the extensions button and its row's icon
+ * (`sval-page-actions.js`, `SvalExtensionsMenu.addPageActions`). The
  * address field holds none.
  */
 
@@ -91,6 +92,12 @@ add_task(async function a_page_with_the_action_marks_the_extensions_button() {
     const panel = await openMenu();
     const control = actionIn(panel);
     Assert.ok(control, "the extension's row shows its action");
+    Assert.ok(
+      control
+        .closest(".unified-extensions-item")
+        .hasAttribute("sval-page-action"),
+      "and its row's icon the dot"
+    );
     Assert.equal(
       control.getAttribute("aria-label"),
       "Page action test",
@@ -160,5 +167,75 @@ add_task(async function the_action_opens_its_popup_on_the_extensions_button() {
     const popupHidden = BrowserTestUtils.waitForPopupEvent(popup, "hidden");
     PanelMultiView.hidePopup(popup);
     await within(popupHidden, 10_000, "the action's popup closing");
+  });
+});
+
+add_task(async function a_pinned_extension_takes_the_dot_on_its_button() {
+  const id = "pinned-page-action@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      name: "Pinned page action test extension",
+      browser_specific_settings: { gecko: { id } },
+      browser_action: { default_area: "navbar" },
+      page_action: {
+        default_title: "Pinned page action test",
+        show_matches: ["https://example.com/*"],
+      },
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  const widgetId = gUnifiedExtensions.browserActionFor(
+    WebExtensionPolicy.getByID(id)
+  ).widget.id;
+  atTaskEnd(async () => {
+    gUnifiedExtensions.pinToToolbar(widgetId, false);
+    await extension.unload();
+  });
+  const node = () => CustomizableUI.getWidget(widgetId).forWindow(window).node;
+  await BrowserTestUtils.withNewTab("https://example.com/", async () => {
+    await within(
+      TestUtils.waitForCondition(() => node().hasAttribute("sval-page-action")),
+      10_000,
+      "the pinned button taking the dot"
+    );
+    const action = node().querySelector(
+      ".unified-extensions-item-action-button"
+    );
+    Assert.notEqual(
+      getComputedStyle(action, "::after").content,
+      "none",
+      "the button draws the dot"
+    );
+    Assert.ok(
+      !extensionsButton().hasAttribute("sval-page-action"),
+      "and the extensions button none"
+    );
+
+    gUnifiedExtensions.pinToToolbar(widgetId, false);
+    await within(
+      TestUtils.waitForCondition(() =>
+        extensionsButton().hasAttribute("sval-page-action")
+      ),
+      10_000,
+      "the unpinned extension's dot going to the extensions button"
+    );
+    Assert.ok(
+      !node().hasAttribute("sval-page-action"),
+      "off the button the menu holds"
+    );
+    const panel = await openMenu();
+    const row = panel.querySelector(
+      `.unified-extensions-list > [extension-id="${id}"]`
+    );
+    Assert.ok(row.hasAttribute("sval-page-action"), "and to its row's icon");
+    Assert.notEqual(
+      getComputedStyle(
+        row.querySelector(".unified-extensions-item-action-button"),
+        "::after"
+      ).content,
+      "none",
+      "which draws the dot"
+    );
   });
 });

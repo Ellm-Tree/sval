@@ -334,8 +334,8 @@ add_task(async function test_ticking_a_workspace_keeps_the_menus_open() {
       await within(hidden, 10_000, "the extensions menu closing");
     }
   });
-  const row = [...panel.querySelectorAll(".unified-extensions-item")].find(
-    each => each.id === widgetIdOf() || each.dataset.widgetId === widgetIdOf()
+  const row = panel.querySelector(
+    `.unified-extensions-list > [data-widget-id="${widgetIdOf()}"]`
   );
   const menu = document.getElementById("unified-extensions-context-menu");
   shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");

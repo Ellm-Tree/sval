@@ -212,12 +212,11 @@ add_task(async function an_overflowed_button_keeps_its_rows_menu() {
   gUnifiedExtensions.togglePanel();
   await within(panelShown, 10_000, "the extensions menu opening");
   atTaskEnd(() => closeMenu(panel));
-  const row = [...panel.querySelectorAll(".unified-extensions-item")].find(
-    each =>
-      each.checkVisibility() &&
-      (each.getAttribute("extension-id") === id ||
-        each.querySelector(`[data-extensionid="${id}"]`))
-  );
+  const row = [
+    ...panel.querySelectorAll(
+      ".unified-extensions-list > .unified-extensions-item"
+    ),
+  ].find(each => each.getAttribute("extension-id") === id);
   Assert.ok(row, "the extensions menu shows the button's row");
   const rowsMenu = document.getElementById("unified-extensions-context-menu");
   atTaskEnd(() => closeMenu(rowsMenu));

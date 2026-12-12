@@ -1,0 +1,100 @@
+Sval: the extensions menu's rows follow their extensions' buttons
+
+SvalExtensionsMenu draws every extension's row of the extensions menu
+itself, from the browser action's data for the selected tab. Every change
+to what a button shows goes through updateWindow, so the open menu's row
+is drawn again there. Such a row names its button, and the add-on's own
+icon, which a row draws once its add-on is read, would cover the icon the
+action shows for the tab. Firefox's tests reach an extension the
+menu holds through its row.
+
+diff --git a/browser/base/content/browser-unified-extensions.js b/browser/base/content/browser-unified-extensions.js
+index 6b9ad28f82..5a17816939 100644
+--- a/browser/base/content/browser-unified-extensions.js
++++ b/browser/base/content/browser-unified-extensions.js
+@@ -171,15 +171,19 @@ customElements.define(
+       this.querySelector(".unified-extensions-item-name").textContent =
+         this.extension.name;
+ 
+-      AddonManager.getAddonByID(this.extension.id).then(addon => {
+-        const iconURL = AddonManager.getPreferredIconURL(addon, 32, window);
+-        if (iconURL) {
+-          this.querySelector(".unified-extensions-item-icon").setAttribute(
+-            "src",
+-            iconURL
+-          );
+-        }
+-      });
++      // Sval: a row naming a toolbar button draws the button's own icon for
++      // the selected tab (SvalExtensionsMenu).
++      if (!this.dataset.widgetId) {
++        AddonManager.getAddonByID(this.extension.id).then(addon => {
++          const iconURL = AddonManager.getPreferredIconURL(addon, 32, window);
++          if (iconURL) {
++            this.querySelector(".unified-extensions-item-icon").setAttribute(
++              "src",
++              iconURL
++            );
++          }
++        });
++      }
+ 
+       this._actionButton.disabled = !this.#hasAction();
+ 
+diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
+index 2ca799916c..c2314b4b69 100644
+--- a/browser/components/extensions/parent/ext-browserAction.js
++++ b/browser/components/extensions/parent/ext-browserAction.js
+@@ -904,6 +904,11 @@ this.browserAction = class extends ExtensionAPIPersistent {
+         quarantined
+       );
+     }
++    // Sval: the extensions menu's row for the extension shows what its
++    // button shows.
++    ChromeUtils.importESModule(
++      "moz-src:///browser/components/sval/SvalExtensionsMenu.sys.mjs"
++    ).SvalExtensionsMenu.drawRow(window, this.extension.id);
+   }
+ 
+   PERSISTENT_EVENTS = {
+diff --git a/browser/components/extensions/test/AppUiTestDelegate.sys.mjs b/browser/components/extensions/test/AppUiTestDelegate.sys.mjs
+index a4e11f518c..a7047e027b 100644
+--- a/browser/components/extensions/test/AppUiTestDelegate.sys.mjs
++++ b/browser/components/extensions/test/AppUiTestDelegate.sys.mjs
+@@ -97,8 +97,14 @@ async function clickBrowserAction(window, extensionId, modifiers) {
+ 
+   if (modifiers) {
+     let widgetId = getBrowserActionWidgetId(extensionId);
++    // Sval: the extensions menu shows its own row for a button it holds.
++    let target =
++      getBrowserActionWidget(extensionId).areaType ==
++      lazy.CustomizableUI.TYPE_PANEL
++        ? `.unified-extensions-list > [data-widget-id="${widgetId}"] .unified-extensions-item-action-button`
++        : `#${widgetId}`;
+     BrowserTestUtils.synthesizeMouseAtCenter(
+-      `#${widgetId}`,
++      target,
+       modifiers,
+       window.browsingContext
+     );
+diff --git a/browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js b/browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js
+index 5881ccf9a8..1112f534fb 100644
+--- a/browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js
++++ b/browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js
+@@ -28,7 +28,15 @@ const assertExtensionMessagebar = ({
+     let widget =
+       AppUiTestInternals.getBrowserActionWidget(addonId)?.forWindow(window);
+     ok(widget, `Found CUI widget for ${addonId}`);
+-    messagebar = widget.node.querySelector("moz-message-bar");
++    // Sval: the extensions menu shows its own row for a button it holds.
++    const row = getListView().querySelector(
++      `.unified-extensions-list > [extension-id="${addonId}"]`
++    );
++    const inMenu =
++      expectInArea == CustomizableUI.AREA_ADDONS || expectOverflowedWidget;
++    messagebar = (inMenu && row ? row : widget.node).querySelector(
++      "moz-message-bar"
++    );
+     ok(messagebar, `Found messagebar for ${addonId} CUI widget`);
+     const placement = CustomizableUI.getPlacementOfWidget(widget.id);
+     Assert.equal(

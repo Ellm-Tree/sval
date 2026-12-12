@@ -14,7 +14,7 @@ index c6096268bf..5ca49b0fa8 100644
 +++ b/browser/base/content/browser-addons.js
 @@ -2446,6 +2446,7 @@ var gUnifiedExtensions = {
      // the selected tab's site.
-     lazy.SvalExtensionsMenu.listPinned(window, list);
+     lazy.SvalExtensionsMenu.listAll(window, list);
      lazy.SvalExtensionsMenu.addSwitches(window, panelview);
 +    lazy.SvalExtensionsMenu.addPageActions(window, panelview);
  
@@ -22,7 +22,7 @@ index c6096268bf..5ca49b0fa8 100644
        "#unified-extensions-empty-state"
 @@ -2980,6 +2981,7 @@ var gUnifiedExtensions = {
      if (list && this._panel?.state === "open") {
-       lazy.SvalExtensionsMenu.listPinned(window, list);
+       lazy.SvalExtensionsMenu.listAll(window, list);
        lazy.SvalExtensionsMenu.addSwitches(window, this._panel);
 +      lazy.SvalExtensionsMenu.addPageActions(window, this._panel);
      }

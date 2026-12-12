@@ -3,10 +3,12 @@
 
 /**
  * The toolbar's extensions menu (Firefox's unified extensions panel) as Sval
- * shows it. Firefox lists an extension with a toolbar button only while the
- * button sits in the menu (`gUnifiedExtensions.onPanelViewShowing`), so a
- * pinned extension leaves the menu and its controls; Sval lists it there too,
- * as a row of the menu's list (extensions-menu-lists-pinned.patch).
+ * shows it. Firefox lists an extension with a toolbar button as the button
+ * itself, in the menu while it is unpinned or overflowed and gone from it
+ * while pinned (`gUnifiedExtensions.onPanelViewShowing`), so a pin moves its
+ * row. Sval gives every extension a row of its own in the menu's one list,
+ * by name, and the menu hides Firefox's buttons
+ * (extensions-menu-lists-pinned.patch, `sval-header.css`).
  */
 
 import { CustomizableUI } from "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs";
@@ -32,6 +34,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
   keepsLine: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
   scopeChoices: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
 });
+
+/**
+ * The menu's rows, in its one list (`listAll`). Firefox's own buttons in the
+ * menu are hidden and get none of a row's controls.
+ */
+const ROWS = ".unified-extensions-list > .unified-extensions-item";
 
 /** The boxes of a "Show in" submenu (`showInItems`). */
 const SHOW_IN_BOXES = '[data-sval-menu-id^="showIn:"]';
@@ -272,7 +280,7 @@ function showCapabilities(row, keys, site) {
  * @param {Element} row
  */
 function addPin(win, list, row) {
-  const widgetId = row.dataset.widgetId || row.id;
+  const widgetId = row.dataset.widgetId;
   const placement = widgetId && CustomizableUI.getPlacementOfWidget(widgetId);
   const menuButton = row.querySelector(".unified-extensions-item-menu-button");
   const id = idOf(row);
@@ -307,7 +315,7 @@ function addPin(win, list, row) {
       gUnifiedExtensions.pinToToolbar(widgetId, !pinned);
     }
     const view = list.closest("panelview") ?? list;
-    SvalExtensionsMenu.listPinned(win, list);
+    SvalExtensionsMenu.listAll(win, list);
     SvalExtensionsMenu.addSwitches(win, view);
     SvalExtensionsMenu.addPageActions(win, view);
   });
@@ -447,11 +455,55 @@ function sidebarOf(win, id) {
 }
 
 /**
+ * Draws `row` as the extension's toolbar button shows for the selected tab
+ * (`updateButton` in ext-browserAction.js): the action's icon, title and
+ * badge for the tab, and its button disabled while the action is off there
+ * or the extension is (`SvalExtensionSites.offText`).
+ *
+ * @param {Window} win A browser window.
+ * @param {Element} row A row of the menu's list (`listAll`).
+ * @param {object} action The extension's browser action.
+ */
+function drawRow(win, row, action) {
+  const { extension } = action;
+  const tab = lazy.SvalTabs.selectedTab(win);
+  const data = action.action.getContextData(tab);
+  const offText = lazy.SvalExtensionSites.offText(extension, tab);
+  const button = row.querySelector(".unified-extensions-item-action-button");
+  button.disabled = !data.enabled || !!offText;
+  button.setAttribute("tooltiptext", offText ?? data.title ?? extension.name);
+  const { icon } = lazy.ExtensionParent.IconDetails.getPreferredIcon(
+    data.icon,
+    extension,
+    32 * win.devicePixelRatio
+  );
+  const dark = win.matchMedia("(prefers-color-scheme: dark)").matches;
+  const src = typeof icon === "object" ? icon[dark ? "dark" : "light"] : icon;
+  if (src) {
+    row.querySelector(".unified-extensions-item-icon").setAttribute("src", src);
+  }
+  const doc = win.document;
+  let badge = row.querySelector(".sval-extension-badge");
+  if (!data.badgeText) {
+    badge?.remove();
+    return;
+  }
+  if (!badge) {
+    badge = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+    badge.className = "sval-extension-badge";
+    row.querySelector(".unified-extensions-item-icon").after(badge);
+  }
+  badge.textContent = data.badgeText;
+  const color = ([r, g, b, a]) => `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+  badge.style.backgroundColor = color(data.badgeBackgroundColor);
+  badge.style.color = color(action.action.getTextColor(data));
+}
+
+/**
  * Shows `row` off, or on again: an extension off for the selected tab's page
- * shows greyed, and its row's button does nothing. A pinned extension's row
- * is Sval's own (`listPinned`), so its button is disabled here; a row
- * Firefox draws takes its state from the browser action
- * (`updateButton`, extension-off-shows-off.patch).
+ * shows greyed, and its row's button does nothing. The row of an extension
+ * with a toolbar button is Sval's own (`listAll`), so its button is
+ * disabled here.
  *
  * @param {Element} row
  * @param {boolean} off
@@ -669,6 +721,29 @@ export const SvalExtensionsMenu = {
   },
 
   /**
+   * Draws the open menu's row for extension `id` in `win` again, as its
+   * toolbar button changes (`updateWindow` in ext-browserAction.js).
+   *
+   * @param {Window} win A browser window.
+   * @param {string} id The extension's id.
+   */
+  drawRow(win, id) {
+    const panel = win.gUnifiedExtensions?._panel;
+    const policy = WebExtensionPolicy.getByID(id);
+    const action = policy && win.gUnifiedExtensions.browserActionFor(policy);
+    const widgetId = action?.widget?.id;
+    if (panel?.state !== "open" || !widgetId) {
+      return;
+    }
+    const row = panel.querySelector(
+      `.unified-extensions-list > [data-widget-id="${widgetId}"]`
+    );
+    if (row) {
+      drawRow(win, row, action);
+    }
+  },
+
+  /**
    * Lists the open menu's extensions again after a pin or an unpin moved a
    * button out of the menu's list or into it, as the row's own Pin to
    * Toolbar does (`gUnifiedExtensions.onPinToToolbarChange`).
@@ -681,38 +756,36 @@ export const SvalExtensionsMenu = {
       "#unified-extensions-view .unified-extensions-list"
     );
     if (list && gUnifiedExtensions._panel?.state === "open") {
-      this.listPinned(win, list);
+      this.listAll(win, list);
       this.addSwitches(win, gUnifiedExtensions._panel);
       this.addPageActions(win, gUnifiedExtensions._panel);
     }
   },
 
   /**
-   * Gives `list` a row for each extension of `win` whose toolbar button is
-   * outside the menu, among the rows already there by name. A row names its
-   * button in `data-widget-id`, which the row's menu pins and unpins by.
-   * Rows from an earlier call go first, so a call after a pin or an unpin
-   * leaves the list as a fresh one would be. Clicking a row opens its
-   * extension as its toolbar button does. Every row of the menu gets a pin
-   * button (`addPin`).
+   * Gives `list` a row for each extension of `win` with a toolbar button,
+   * among the rows Firefox drew for those without one, by name, so a pin
+   * or an unpin moves no row. A row names its button in `data-widget-id`,
+   * which the row's menu pins and unpins by. Rows from an earlier call go
+   * first, so a call after a pin or an unpin leaves the list as a fresh one
+   * would be. Clicking a row opens its extension as its button does. Every
+   * row with a button gets a pin button (`addPin`).
    *
    * @param {Window} win A browser window.
    * @param {Element} list The menu's `.unified-extensions-list`.
    */
-  listPinned(win, list) {
+  listAll(win, list) {
     for (const row of list.querySelectorAll(":scope > [data-widget-id]")) {
       row.remove();
     }
     const { gUnifiedExtensions } = win;
-    const view = list.closest("panelview") ?? list;
-    for (const pin of view.querySelectorAll(".sval-extension-pin")) {
+    for (const pin of list.querySelectorAll(".sval-extension-pin")) {
       pin.remove();
     }
     for (const policy of gUnifiedExtensions.getActivePolicies()) {
-      const widgetId = gUnifiedExtensions.browserActionFor(policy)?.widget?.id;
-      const area =
-        widgetId && CustomizableUI.getPlacementOfWidget(widgetId)?.area;
-      if (!area || area === CustomizableUI.AREA_ADDONS) {
+      const action = gUnifiedExtensions.browserActionFor(policy);
+      const widgetId = action?.widget?.id;
+      if (!widgetId || !CustomizableUI.getPlacementOfWidget(widgetId)) {
         continue;
       }
       const row = win.document.createElement("unified-extensions-item");
@@ -724,25 +797,16 @@ export const SvalExtensionsMenu = {
           other.extension.name.localeCompare(policy.extension.name) > 0
       );
       list.insertBefore(row, before ?? null);
-      // Firefox's row disables its button where a click would do nothing
-      // (`#hasAction`, browser-unified-extensions.js). A pinned extension's
-      // row does what its toolbar button does, through the browser action's
-      // own `triggerAction`, once the menu has closed.
-      const action = row.querySelector(
+      // A row does what the extension's button does, through the browser
+      // action's own `triggerAction`, once the menu has closed: the action
+      // opens its popup on its button, the menu included for a button the
+      // menu holds, and refuses while the menu is open.
+      const button = row.querySelector(
         ".unified-extensions-item-action-button"
       );
-      action.disabled = false;
-      action.addEventListener("command", event => {
+      button.addEventListener("command", event => {
         event.stopPropagation();
-        if (
-          lazy.SvalExtensionSites.blockedInTab(
-            policy.id,
-            lazy.SvalTabs.selectedBrowser(win)
-          )
-        ) {
-          return;
-        }
-        const panel = action.closest("panel");
+        const panel = button.closest("panel");
         const trigger = () =>
           gUnifiedExtensions.browserActionFor(policy)?.triggerAction(win);
         if (panel?.state === "open") {
@@ -752,8 +816,14 @@ export const SvalExtensionsMenu = {
           trigger();
         }
       });
-    }
-    for (const row of view.querySelectorAll(".unified-extensions-item")) {
+      // A middle click goes to the extension as one on its button does,
+      // through the browser action's own handler.
+      button.addEventListener("auxclick", event => {
+        if (event.button === 1) {
+          action.handleEvent(event);
+        }
+      });
+      drawRow(win, row, action);
       addPin(win, list, row);
     }
   },
@@ -774,7 +844,7 @@ export const SvalExtensionsMenu = {
     const scope = scopeOfSelectedTab(win);
     const picked = pickedSites.get(win);
     const tab = lazy.SvalTabs.selectedTab(win);
-    for (const row of view.querySelectorAll(".unified-extensions-item")) {
+    for (const row of view.querySelectorAll(ROWS)) {
       row.querySelector(":scope > .sval-site-line")?.remove();
       row.querySelector(".sval-site-message")?.remove();
       row.removeAttribute("data-sval-site-off");
@@ -830,6 +900,8 @@ export const SvalExtensionsMenu = {
    * button with the action's icon and title before the row's pin. A click
    * closes the menu, then runs the action as Firefox's address field button
    * did, and an action with a popup opens it on the extensions button.
+   * The row's icon carries the dot while the toolbar shows no button of the
+   * extension's (`BrowserPageActions.offeredInMenu`).
    *
    * @param {Window} win A browser window.
    * @param {Element} view The menu's panelview.
@@ -837,9 +909,11 @@ export const SvalExtensionsMenu = {
   addPageActions(win, view) {
     const doc = win.document;
     const shown = win.BrowserPageActions.shownExtensionActions();
-    for (const row of view.querySelectorAll(".unified-extensions-item")) {
+    const inMenu = win.BrowserPageActions.offeredInMenu();
+    for (const row of view.querySelectorAll(ROWS)) {
       row.querySelector(".sval-page-action")?.remove();
       const id = idOf(row);
+      row.toggleAttribute("sval-page-action", inMenu.has(id));
       const action = id && shown.find(each => each.extensionID === id);
       const before =
         row.querySelector(".sval-extension-pin") ??

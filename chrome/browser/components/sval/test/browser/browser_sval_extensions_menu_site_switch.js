@@ -89,11 +89,11 @@ async function openMenu(win = window) {
  * @returns {Element|null} The extension's row in the open menu.
  */
 function rowOf(panel) {
-  return [...panel.querySelectorAll(".unified-extensions-item")].find(
-    row =>
-      row.getAttribute("extension-id") === ID ||
-      row.querySelector(`[data-extensionid="${ID}"]`)
-  );
+  return [
+    ...panel.querySelectorAll(
+      ".unified-extensions-list > .unified-extensions-item"
+    ),
+  ].find(row => row.getAttribute("extension-id") === ID);
 }
 
 function switchOf(panel) {
@@ -214,15 +214,13 @@ add_task(async function test_message_stays_when_the_button_changes() {
   const panel = await openMenu();
   extension.sendMessage("badge");
   await within(extension.awaitMessage("badged"), 10_000, "the badge set");
-  // The row redraws its button on a later frame (updateButton in
-  // ext-browserAction.js), so the badge reaching it is the redraw done.
-  const action = rowOf(panel).querySelector(
-    ".unified-extensions-item-action-button"
-  );
+  // The badge reaching the row is the row's redraw done.
   await within(
     TestUtils.waitForCondition(
-      () => action.getAttribute("badge") === "7",
-      "the row's button redrawn with the badge"
+      () =>
+        rowOf(panel).querySelector(".sval-extension-badge")?.textContent ===
+        "7",
+      "the row redrawn with the badge"
     ),
     10_000,
     "the row's redraw"

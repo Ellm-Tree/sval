@@ -10,27 +10,25 @@ diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser
 index b8cd2c219d..4249388997 100644
 --- a/browser/components/extensions/parent/ext-browserAction.js
 +++ b/browser/components/extensions/parent/ext-browserAction.js
-@@ -847,6 +847,19 @@ this.browserAction = class extends ExtensionAPIPersistent {
+@@ -847,6 +847,17 @@ this.browserAction = class extends ExtensionAPIPersistent {
        hasPopup: !!tabData.popup,
      });
  
 +    // Sval: off for the selected tab's page, the button shows off, says so
-+    // and does nothing.
-+    let svalTab = this.extension.tabManager.getWrapper(
++    // and does nothing. Read before the frame: the extension can shut down
++    // before it comes.
++    let svalOffText = ChromeUtils.importESModule(
++      "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs"
++    ).SvalExtensionSites.offText(
++      this.extension,
 +      node.documentGlobal.gBrowser.selectedTab
 +    );
-+    let svalOff = !!svalTab?.svalBlocked;
-+    // Read before the frame: the extension can shut down before it comes.
-+    let svalOffText =
-+      svalOff &&
-+      (svalTab.svalWorkspaceBlocked
-+        ? `${this.extension.name} isn't available in this Workspace`
-+        : `${this.extension.name} is turned off on ${svalTab.svalBlockedHost}`);
++    let svalOff = !!svalOffText;
 +
      let callback = () => {
        // This is set on the node so that it looks good in the toolbar.
        node.toggleAttribute("attention", attention);
-@@ -857,7 +870,17 @@ this.browserAction = class extends ExtensionAPIPersistent {
+@@ -857,7 +868,17 @@ this.browserAction = class extends ExtensionAPIPersistent {
            ? "origin-controls-toolbar-button-quarantined"
            : "origin-controls-toolbar-button-permission-needed";
        }
@@ -49,7 +47,7 @@ index b8cd2c219d..4249388997 100644
  
        button.querySelector(".unified-extensions-item-name").textContent =
          this.extension?.name;
-@@ -886,7 +909,8 @@ this.browserAction = class extends ExtensionAPIPersistent {
+@@ -886,7 +907,8 @@ this.browserAction = class extends ExtensionAPIPersistent {
          button.removeAttribute("badge");
        }
  

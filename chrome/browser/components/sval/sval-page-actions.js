@@ -5,6 +5,9 @@
 
 // browser.js defines both as lazy getters on the window.
 /* globals PageActions, PanelMultiView */
+// browser.js imports CustomizableUI, and browser-addons.js defines
+// gUnifiedExtensions.
+/* globals CustomizableUI, gUnifiedExtensions */
 
 /**
  * A window's page actions (`PageActions.sys.mjs`), in place of Firefox's
@@ -12,8 +15,9 @@
  * Firefox draws a page action as a button in the address field and lists it
  * in its own panel. Sval draws an extension's page action on the extension's
  * row of the extensions menu (`SvalExtensionsMenu.addPageActions`) and marks
- * the extensions button with `sval-page-action` while one shows for the
- * selected tab.
+ * the extension with `sval-page-action` while its action shows for the
+ * selected tab: its button where the toolbar shows it, else the extensions
+ * button and its row of the menu (header signals spec, the dot).
  *
  * `PageActions` calls the methods below by name in every window, and
  * `ext-pageAction.js` opens an extension's popup through
@@ -22,9 +26,26 @@
  * each tab its `show_matches` and `pageAction.show` leave it off.
  */
 var BrowserPageActions = {
-  /** Marks the extensions button once the window has loaded. */
+  /**
+   * Marks the extensions once the window has loaded, and again as a button
+   * comes to the toolbar or leaves it, which moves its mark.
+   */
   init() {
     this.placeAllActionsInUrlbar();
+    const mark = () => this.markButton();
+    const listener = {
+      onWidgetAfterCreation: mark,
+      onWidgetAdded: mark,
+      onWidgetRemoved: mark,
+      onWidgetOverflow: mark,
+      onWidgetUnderflow: mark,
+    };
+    CustomizableUI.addListener(listener);
+    window.addEventListener(
+      "unload",
+      () => CustomizableUI.removeListener(listener),
+      { once: true }
+    );
   },
 
   placeAllActionsInUrlbar() {
@@ -111,12 +132,61 @@ var BrowserPageActions = {
     );
   },
 
+  /**
+   * @returns {Set<string>} The extensions whose action shows for the
+   *   selected tab while the toolbar shows no button of theirs: unpinned,
+   *   sent to the menu for room, hidden in this Workspace or with none.
+   */
+  offeredInMenu() {
+    const offered = new Set();
+    for (const action of this.shownExtensionActions()) {
+      const policy = WebExtensionPolicy.getByID(action.extensionID);
+      const node =
+        policy &&
+        gUnifiedExtensions.browserActionFor(policy)?.widget?.forWindow(window)
+          ?.node;
+      if (!node || !this.onToolbar(node)) {
+        offered.add(action.extensionID);
+      }
+    }
+    return offered;
+  },
+
+  /**
+   * @param {Element} node An extension's toolbar button.
+   * @returns {boolean} Whether the toolbar shows it.
+   */
+  onToolbar(node) {
+    return (
+      node.parentNode?.id === "nav-bar-customization-target" &&
+      !node.hasAttribute("sval-workspace-hidden")
+    );
+  },
+
   markButton() {
+    const shown = new Set(
+      this.shownExtensionActions().map(action => action.extensionID)
+    );
+    for (const policy of WebExtensionPolicy.getActiveExtensions()) {
+      const node = gUnifiedExtensions
+        .browserActionFor(policy)
+        ?.widget?.forWindow(window)?.node;
+      node?.toggleAttribute(
+        "sval-page-action",
+        shown.has(policy.id) && this.onToolbar(node)
+      );
+    }
+    const inMenu = this.offeredInMenu();
     document
       .getElementById("unified-extensions-button")
-      ?.toggleAttribute(
+      ?.toggleAttribute("sval-page-action", !!inMenu.size);
+    for (const row of document.querySelectorAll(
+      "#unified-extensions-view .unified-extensions-list > .unified-extensions-item"
+    )) {
+      row.toggleAttribute(
         "sval-page-action",
-        !!this.shownExtensionActions().length
+        inMenu.has(row.getAttribute("extension-id"))
       );
+    }
   },
 };
