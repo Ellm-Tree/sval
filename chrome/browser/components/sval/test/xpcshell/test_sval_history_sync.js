@@ -84,11 +84,15 @@ function devices({ clock = () => NOW } = {}) {
       d.engine.terminate();
     })
   );
-  const make = async ({ history = new FakeHistory(), titleHoldMs } = {}) => {
+  const make = async ({
+    history = new FakeHistory(),
+    titleHoldMs,
+    deviceId = crypto.getRandomValues(new Uint8Array(16)),
+  } = {}) => {
     const engine = new SvalEngine({
       root: await root,
       keyBytes,
-      deviceId: crypto.getRandomValues(new Uint8Array(16)),
+      deviceId,
     });
     const sessions = new FakeSessions();
     const sync = new SvalHistorySync({
@@ -1578,6 +1582,48 @@ add_task(async function a_saved_key_no_code_reads_is_dropped() {
   const saved = await storage.read();
   Assert.ok(!("stale" in saved), "the next save leaves the key out");
   Assert.ok(Array.isArray(saved.unpublished), "and keeps the state's own");
+});
+
+/**
+ * A device whose state file is lost seeds again, from a Places that holds
+ * other devices' visits too. It claims none of them as its own: a visit its
+ * copy of the week holds is another device's, or one it has published.
+ */
+add_task(async function a_lost_state_file_claims_no_other_devices_visits() {
+  const { make } = devices();
+  const a = await make();
+  const deviceId = crypto.getRandomValues(new Uint8Array(16));
+  let b = await make({ deviceId });
+  await a.sync.start();
+  await b.sync.start();
+  const theirs = NOW - 2000;
+  const mine = NOW - 1000;
+  a.history.visit("https://theirs.example/", theirs);
+  await a.settle();
+  b.history.visit("https://mine.example/", mine);
+  await b.settle();
+  await exchange(2, a, b);
+  Assert.ok(
+    b.history.has("https://theirs.example/", theirs),
+    "the other device's visit is in this one's history"
+  );
+
+  // Started again with Places as it was and no state.
+  b.sync.stop();
+  await b.engine.terminate();
+  b = await make({ deviceId, history: b.history });
+  await b.sync.start();
+  await exchange(2, a, b);
+
+  const rows = await a.engine.visits(weekOf(theirs));
+  Assert.deepEqual(
+    rows.map(row => [row.url, row.device]).sort(),
+    [
+      ["https://mine.example/", b.engine.deviceIdHex],
+      ["https://theirs.example/", a.engine.deviceIdHex],
+    ],
+    "each visit is in the week once, as the device's that made it"
+  );
 });
 
 /**

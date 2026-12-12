@@ -1336,17 +1336,24 @@ export class SvalHistorySync {
       for (const [week, weekVisits] of Map.groupBy(visits, v =>
         weekOf(v.visitedAt)
       )) {
-        await this.#engine.writeLocally(
-          week,
-          weekVisits.map(visit => ({
-            kind: "addVisit",
-            url: visit.url,
-            title: visit.title ?? "",
-            transition: visit.transition,
-            visitedAt: visit.visitedAt,
-            workspace: visit.workspace ?? null,
-          }))
-        );
+        // Places holds other devices' visits once a week has been merged,
+        // and a seed made again, after the state file was lost, would write
+        // them as this device's. The profile's copy of the week holds each
+        // one it took in, so a visit the copy holds is left out.
+        await this.#engine.writeLocally(week, held => {
+          const at = visit => `${visit.visitedAt} ${visit.url}`;
+          const have = new Set(held.map(at));
+          return weekVisits
+            .filter(visit => !have.has(at(visit)))
+            .map(visit => ({
+              kind: "addVisit",
+              url: visit.url,
+              title: visit.title ?? "",
+              transition: visit.transition,
+              visitedAt: visit.visitedAt,
+              workspace: visit.workspace ?? null,
+            }));
+        });
         if (!this.#state.unpublished.includes(week)) {
           this.#state.unpublished.push(week);
         }
@@ -1635,8 +1642,14 @@ export class SvalHistorySync {
       read() {
         return readJSONOrDiscard(path, "history sync's state file");
       },
+      // Flushed, so a power cut after the rename cannot leave the name on a
+      // file of zeros (`IOUtils::WriteSync` syncs only when asked): a file
+      // that does not read is removed, and the seed is made again.
       write(state) {
-        return IOUtils.writeJSON(path, state, { tmpPath: `${path}.tmp` });
+        return IOUtils.writeJSON(path, state, {
+          tmpPath: `${path}.tmp`,
+          flush: true,
+        });
       },
       saver(get) {
         return new SvalSaver({

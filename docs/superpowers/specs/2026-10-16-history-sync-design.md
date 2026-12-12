@@ -166,6 +166,13 @@ document of its own.
   newest 20 visits. Each goes to its week's document, newest week first, a
   bounded number of weeks per pass. An interrupted seed resumes on the next
   pass.
+  The seed leaves out a visit the profile's copy of its week holds. How far
+  the seed has got is kept in the state file, and a state file that does not
+  read is removed, so the seed is made again over a Places that by then
+  holds other devices' visits too. Each of those is in the profile's copy of
+  its week, as is every visit this device has published. Without the rule
+  the device wrote them again as its own. The state file's write is flushed,
+  so a power cut does not leave it unreadable.
 - **Logging.** Ids and counts only, never a URL or a title (CONTRIBUTING.md
   rule 10).
 

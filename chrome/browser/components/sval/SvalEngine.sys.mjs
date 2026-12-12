@@ -2723,22 +2723,33 @@ export class SvalEngine extends SvalWorkerClient {
    * and its passes write it.
    *
    * @param {string} name The document name.
-   * @param {object[]} ops Operations for one batch.
+   * @param {object[]|Function} ops Operations for one batch, or a function
+   *   that answers them from the visits the loaded copy holds, as
+   *   {@link visits} lists them. No operations write nothing.
    */
   writeLocally(name, ops) {
     return this.#documentTurn(name, () => this.#writeLocally(name, ops));
   }
 
   async #writeLocally(name, ops) {
+    const batch = async () => {
+      const made =
+        typeof ops === "function"
+          ? await ops(await this.post("visits", [name]))
+          : ops;
+      if (made.length) {
+        await this.mutate({ kind: "batch", document: name, ops: made });
+      }
+    };
     if (this.#extraDocuments.has(name)) {
-      await this.mutate({ kind: "batch", document: name, ops });
+      await batch();
       return;
     }
     await this.post("addDocument", [name]);
     try {
       const own = { ownOnly: true };
       await this.#localPass(name, SvalClock.now(), own);
-      await this.mutate({ kind: "batch", document: name, ops });
+      await batch();
       await this.#localPass(name, SvalClock.now(), own);
     } finally {
       if (!this.#extraDocuments.has(name)) {
