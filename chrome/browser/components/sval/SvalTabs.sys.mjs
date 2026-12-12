@@ -5678,6 +5678,26 @@ export const SvalTabs = {
   },
 
   /**
+   * Calls `then` once the window's tab switch has finished, at once when none
+   * is under way. A switch to a tab whose page is not yet shown ends after
+   * the call that started it, and moves focus as it ends
+   * (`AsyncTabSwitcher.updateDisplay`, `_adjustFocusAfterTabSwitch`), so a
+   * caller that keeps focus elsewhere puts it back from here.
+   *
+   * @param {Window} window A browser window.
+   * @param {Function} then
+   */
+  afterTabSwitch(window, then) {
+    if (!window.gBrowser._switcher) {
+      then();
+      return;
+    }
+    window.gBrowser.addEventListener("TabSwitchDone", () => then(), {
+      once: true,
+    });
+  },
+
+  /**
    * @param {Window} window A browser window.
    * @returns {Element} the selected tab's browser (`gBrowser.selectedBrowser`).
    */

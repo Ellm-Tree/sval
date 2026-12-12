@@ -177,8 +177,8 @@ struct WorkspaceSheet: View {
         ) { group in
             let inside = model.tree.inside(group.id)
             let text = Self.deleteGroupText(tabs: inside.tabs, groups: inside.groups)
-            Button(text.keep) { Task { await model.deleteGroup(group, keepingContents: true) } }
-            Button(text.delete, role: .destructive) { Task { await model.deleteGroup(group, keepingContents: false) } }
+            Button(text.keep) { deleteGroup(group, keepingContents: true) }
+            Button(text.delete) { deleteGroup(group, keepingContents: false) }
         } message: { group in
             let inside = model.tree.inside(group.id)
             Text(Self.deleteGroupText(tabs: inside.tabs, groups: inside.groups).message)

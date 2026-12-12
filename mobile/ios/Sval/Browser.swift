@@ -933,10 +933,11 @@ final class Browser {
     /// first, as many as `recentlyClosedLimit`.
     @ObservationIgnored private var closedSplits: [ClosedSplit] = []
 
-    /// Forgets each closed tab and closed split whose history, or the page
-    /// it showed, holds a page `holds` accepts, as the desktop forgets the
-    /// closed tabs that hold a page deleted from history. An Undo still
-    /// showing reopens the tab with no history. Returns how many went.
+    /// Forgets each closed tab, closed split and deleted group whose
+    /// history, or the page it showed, holds a page `holds` accepts, as the
+    /// desktop forgets the closed tabs that hold a page deleted from
+    /// history. An Undo still showing reopens the tab with no history.
+    /// Returns how many went.
     func forgetClosed(holding holds: ([String]) -> Bool) -> Int {
         let held = recentlyClosed.filter { $0.history.forget(holding: holds, current: $0.row.url) }
         recentlyClosed.removeAll { entry in held.contains { $0.id == entry.id } }
@@ -945,7 +946,57 @@ final class Browser {
             let forgot = zip(split.histories, split.panes).map { $0.forget(holding: holds, current: $1.url) }
             if forgot.contains(true) { splits += 1 }
         }
-        return held.count + splits
+        var groups = 0
+        for group in deletedGroups {
+            let forgot = group.deleted.contents.map { row in
+                group.histories[row.id]?.forget(holding: holds, current: row.url) == true
+            }
+            if forgot.contains(true) { groups += 1 }
+        }
+        return held.count + splits + groups
+    }
+
+    /// A group deleted on this phone: what puts it back, and the history
+    /// of each tab deleted with it, by the tab's id.
+    struct DeletedGroup {
+        let deleted: AppModel.DeletedGroup
+        let histories: [String: ClosedHistory]
+    }
+
+    /// The groups deleted here whose Undo may still put them back, newest
+    /// first, as many as `recentlyClosedLimit`.
+    @ObservationIgnored private var deletedGroups: [DeletedGroup] = []
+
+    /// Deletes a group, its contents with it or kept, and returns what puts
+    /// it back, or nil when it wasn't deleted. A private tab keeps no
+    /// history, as `close` keeps none.
+    func deleteGroup(_ group: OutlineRow, keepingContents: Bool) async -> DeletedGroup? {
+        let tabs = keepingContents || model.isPrivate(group.id) ? []
+            : model.rows.filter { $0.kind == .tab && model.isInside($0.id, group.id) }
+        let histories = Dictionary(tabs.map { ($0.id, ClosedHistory(keptHistory($0.id))) },
+                                   uniquingKeysWith: { first, _ in first })
+        guard let deleted = await model.deleteGroup(group, keepingContents: keepingContents) else { return nil }
+        let entry = DeletedGroup(deleted: deleted, histories: histories)
+        if deleted.undoable {
+            deletedGroups.insert(entry, at: 0)
+            deletedGroups = Array(deletedGroups.prefix(Self.recentlyClosedLimit))
+        }
+        return entry
+    }
+
+    /// Puts a deleted group back where it was, each tab deleted with it
+    /// with its page's history.
+    func restore(_ entry: DeletedGroup) async {
+        deletedGroups.removeAll { $0.deleted.group.id == entry.deleted.group.id }
+        guard await model.restore(entry.deleted) else {
+            Diagnostics.log("groups: a deleted group could not come back")
+            return
+        }
+        for row in entry.deleted.contents {
+            guard let history = entry.histories[row.id], let state = history.state else { continue }
+            keepOffloaded(row.id, state: state, address: row.url, pages: history.pages, jar: history.jar)
+        }
+        Diagnostics.log("groups: a deleted group came back with \(entry.deleted.contents.count) rows")
     }
 
     /// Closes a tab, keeping what reopens it. Returns the entry, or nil when

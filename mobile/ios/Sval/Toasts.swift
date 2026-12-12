@@ -61,6 +61,8 @@ enum ToastPlace: Hashable {
 final class Toasts {
     /// The toast showing.
     private(set) var current: Toast?
+    /// Whether the toast showing goes by itself once its seconds are up.
+    private(set) var timed = false
     /// What covers the main screen.
     private(set) var cover: ToastCover = .none
     /// The bar's height, which changes as the bar folds and turns sideways.
@@ -71,6 +73,12 @@ final class Toasts {
     var dark = false
 
     var place: ToastPlace { Self.place(cover: cover, barHeight: barHeight) }
+
+    /// Whether `toast` shows the time it has left: one that offers an
+    /// action and goes by itself, with motion allowed.
+    static func countsDown(_ toast: Toast, timed: Bool, reduceMotion: Bool) -> Bool {
+        toast.undo != nil && !toast.notice && timed && !reduceMotion
+    }
 
     /// Above the bar with nothing over the main screen, and at the top
     /// over any sheet, which would cover the screen's foot.
@@ -109,9 +117,13 @@ final class Toasts {
         if windowed { attach() }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         let animation = toast.notice ? (reduceMotion ? Motion.overlay : .spring(duration: 0.35)) : Motion.overlay
-        withAnimation(animation) { current = toast }
+        let timed = toast.undo == nil || !assistive()
+        withAnimation(animation) {
+            current = toast
+            self.timed = timed
+        }
         AccessibilityNotification.Announcement(toast.text).post()
-        if toast.undo != nil, assistive() { return }
+        guard timed else { return }
         let wait = wait
         timer = Task { [weak self] in
             await wait(toast.seconds)
@@ -177,7 +189,8 @@ private struct ToastStage: View {
         let lift = if case .bottom(let lift) = place { lift } else { CGFloat(0) }
         VStack {
             if let toast = toasts.current {
-                ToastView(toast: toast, colors: BarColors(token: toasts.tint, dark: toasts.dark)) {
+                ToastView(toast: toast, colors: BarColors(token: toasts.tint, dark: toasts.dark),
+                          countsDown: Toasts.countsDown(toast, timed: toasts.timed, reduceMotion: reduceMotion)) {
                     toasts.dismiss(toast.id)
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { toasts.frame = $0 }
@@ -197,6 +210,7 @@ private struct ToastStage: View {
 struct ToastView: View {
     let toast: Toast
     let colors: BarColors
+    var countsDown = false
     let onDone: () -> Void
 
     var body: some View {
@@ -226,8 +240,38 @@ struct ToastView: View {
         .frame(minHeight: 48)
         .padding(.horizontal, Space.glassInset)
         .workspaceGlass(colors, interactive: !toast.notice, in: .capsule)
+        .overlay {
+            if countsDown {
+                // At the foot one view shows each toast in turn, so the
+                // bar's identity is the toast's, and each starts full.
+                ToastCountdown(seconds: toast.seconds, color: colors.muted)
+                    .id(toast.id)
+                    .clipShape(.capsule)
+            }
+        }
         .padding(.horizontal, BarShape.side)
         .modifier(ToastAccess(notice: toast.notice, onDone: onDone))
+    }
+}
+
+/// The time a toast has left: a bar along its foot that empties over its
+/// seconds, without a label.
+private struct ToastCountdown: View {
+    let seconds: Double
+    let color: Color
+    @State private var start = Date.now
+
+    var body: some View {
+        ProgressView(timerInterval: start...start.addingTimeInterval(seconds), countsDown: true) {
+            EmptyView()
+        } currentValueLabel: {
+            EmptyView()
+        }
+        .progressViewStyle(.linear)
+        .tint(color)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

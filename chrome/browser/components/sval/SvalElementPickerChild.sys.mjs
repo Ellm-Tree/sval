@@ -44,7 +44,13 @@ import {
   ScopeDropdown,
   scopeChoices,
 } from "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs";
-import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  UndoCountdown,
+  buildUndoMessage,
+  focusTypesIn,
+  isUndoKey,
+} from "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs";
+import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
 const STYLESHEET = "chrome://browser/content/sval/sval-element-picker.css";
 
@@ -81,8 +87,6 @@ const NOT_CANCELLED = new Set(["pointerdown", "contextmenu"]);
 // The most selectors one count asks about.
 const MAX_COUNTED = 12;
 
-// How long the toast stays, unless the pointer or focus is on it.
-const TOAST_MS = 8000;
 // The fade of hidden elements and of the overlay's surfaces.
 const FADE_MS = 160;
 const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
@@ -221,12 +225,12 @@ class PickerOverlay {
   #sheet = null;
   #lines = null;
   #fading = [];
-  #toastTimer = null;
-  #toastHovered = false;
+  /** The toast's time (`UndoCountdown`), while it shows. */
+  #toastCountdown = null;
   #toastFocused = false;
-  #toastFocusPauses = false;
   #focusingToast = false;
   #reducedMotion;
+  #undoKey;
   #scheme;
   #parts = {};
   #windowRoot = null;
@@ -251,8 +255,10 @@ class PickerOverlay {
    *   motion. A page's own media query reports no preference under
    *   fingerprinting resistance (`RFPTarget::CSSPrefersReducedMotion`), so
    *   the chrome's answer is used.
+   * @param {{label: string, aria: string}} [look.undoKey] The undo key, as
+   *   `undoShortcut` gives it.
    */
-  constructor(actor, { mode, site, host, scheme, reducedMotion }) {
+  constructor(actor, { mode, site, host, scheme, reducedMotion, undoKey }) {
     this.#mode = mode;
     this.#actor = actor;
     this.#window = actor.contentWindow;
@@ -262,6 +268,7 @@ class PickerOverlay {
     this.#at = this.#host;
     this.#scheme = scheme == "light" ? "light" : "dark";
     this.#reducedMotion = !!reducedMotion;
+    this.#undoKey = undoKey ?? null;
   }
 
   /** @returns {string} "remove" or "snip". */
@@ -472,8 +479,10 @@ class PickerOverlay {
             event.type == "focusin" && !!this.#inside(event, this.#toast);
           // Only focus the person moves pauses the timer: the toast takes
           // focus itself when it shows.
-          this.#toastFocusPauses = this.#toastFocused && !this.#focusingToast;
-          this.#armToast();
+          this.#toastCountdown?.hold(
+            "focus",
+            this.#toastFocused && !this.#focusingToast
+          );
         }
         return;
     }
@@ -1255,78 +1264,51 @@ class PickerOverlay {
   }
 
   /**
+   * Shows the Undo message (`SvalUndoMessage`) over the page.
+   *
    * @param {string} [refusal] Why a save was refused, a key of
    *   `SAVE_REFUSED`: the toast has no Undo, and focus starts on its Dismiss.
    */
   #showToast(refusal) {
     const doc = this.#document;
-    let glyph = this.#snip ? "scissors" : "check";
     let text = this.#snip ? SNIPPED : `Removed from ${this.#at}`;
-    const buttons = [];
+    let glyph = this.#snip ? "snip" : "check";
     if (refusal) {
-      glyph = "eraser";
       text = SAVE_REFUSED[refusal];
-    } else {
-      buttons.push(
-        h(
-          doc,
-          "button",
-          { id: "undo", class: "button secondary undo" },
-          icon(doc, "undo"),
-          "Undo"
-        )
-      );
+      glyph = "remove-element";
     }
-    this.#toast = h(
-      doc,
-      "div",
-      {
-        id: "toast",
-        class: refusal ? "surface toast refused" : "surface toast",
-        role: "status",
-        "data-refused": refusal ?? "",
-      },
-      icon(doc, glyph),
-      h(doc, "span", { id: "toast-text" }, text),
-      ...buttons,
-      h(
-        doc,
-        "button",
-        {
-          id: "dismiss",
-          class: "button secondary dismiss",
-          title: "Dismiss",
-          "aria-label": "Dismiss",
-        },
-        icon(doc, "x")
-      )
-    );
+    const parts = buildUndoMessage((tag, attrs) => h(doc, tag, attrs), {
+      text,
+      icon: glyph,
+      undo: !refusal,
+      shortcut: this.#undoKey,
+    });
+    this.#toast = parts.el;
+    this.#toast.id = "toast";
+    this.#toast.classList.add("surface", "toast");
+    this.#toast.classList.toggle("refused", !!refusal);
+    this.#toast.setAttribute("role", "status");
+    this.#toast.dataset.refused = refusal ?? "";
+    this.#toast.querySelector(".sval-undo-text").id = "toast-text";
+    parts.dismissButton.id = "dismiss";
+    if (parts.undoButton) {
+      parts.undoButton.id = "undo";
+    }
     this.#overlay.append(this.#toast);
     this.#state = "toast";
+    this.#toastCountdown = new UndoCountdown({
+      bar: parts.bar,
+      reducedMotion: this.#reducedMotion,
+      onEnd: () => this.#closeToast(),
+    });
     // Tab from the page does not reliably reach anonymous content, so a
     // keyboard user starts on the toast's first button. Focus goes back when
     // the toast closes.
     this.#focusingToast = true;
     try {
-      this.#root
-        .getElementById(refusal ? "dismiss" : "undo")
-        .focus({ focusVisible: true });
+      (parts.undoButton ?? parts.dismissButton).focus({ focusVisible: true });
     } finally {
       this.#focusingToast = false;
-    }
-    this.#armToast();
-  }
-
-  /** Runs the toast's timer, paused while it is hovered or focused. */
-  #armToast() {
-    clearTimeout(this.#toastTimer);
-    this.#toastTimer = null;
-    if (
-      this.#state == "toast" &&
-      !this.#toastHovered &&
-      !this.#toastFocusPauses
-    ) {
-      this.#toastTimer = setTimeout(() => this.#closeToast(), TOAST_MS);
     }
   }
 
@@ -1340,22 +1322,37 @@ class PickerOverlay {
       return;
     }
     if (event.type == "pointermove") {
-      const hovered = !!this.#inside(event, this.#toast);
-      if (hovered != this.#toastHovered) {
-        this.#toastHovered = hovered;
-        this.#armToast();
-      }
+      this.#toastCountdown?.hold("hover", !!this.#inside(event, this.#toast));
       return;
     }
     if (event.type.startsWith("key")) {
-      // The page keeps its keys unless focus is in the toast.
+      // The page keeps its keys unless focus is in the toast, but for the
+      // undo key, which is the toast's Undo while focus is anywhere outside
+      // a field the person types in (`focusTypesIn`).
       if (!this.#toastFocused) {
+        if (
+          event.type == "keydown" &&
+          isUndoKey(event) &&
+          this.#toast.querySelector("#undo") &&
+          !focusTypesIn(this.#document)
+        ) {
+          event.stopImmediatePropagation();
+          event.preventDefault();
+          this.#undo();
+        }
         return;
       }
       event.stopImmediatePropagation();
       if (event.type == "keydown" && event.key == "Escape") {
         event.preventDefault();
         this.#closeToast();
+      } else if (
+        event.type == "keydown" &&
+        isUndoKey(event) &&
+        this.#toast.querySelector("#undo")
+      ) {
+        event.preventDefault();
+        this.#undo();
       }
       return;
     }
@@ -1383,7 +1380,7 @@ class PickerOverlay {
       return;
     }
     this.#state = "undoing";
-    clearTimeout(this.#toastTimer);
+    this.#toastCountdown?.stop();
     this.#settle = null;
     this.#stopFading();
     if (this.#snip) {
@@ -1426,7 +1423,7 @@ class PickerOverlay {
       return;
     }
     this.#state = "closing";
-    clearTimeout(this.#toastTimer);
+    this.#toastCountdown?.stop();
     if (!this.#reducedMotion) {
       const fade = this.#toast.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: FADE_MS,
@@ -1462,7 +1459,7 @@ class PickerOverlay {
     this.#settle?.();
     const giveFocusBack = this.picking || !!this.#focused;
     this.#state = null;
-    clearTimeout(this.#toastTimer);
+    this.#toastCountdown?.stop();
     this.#stopFading();
     for (const type of [...TAKEN, ...WATCHED]) {
       this.#windowRoot?.removeEventListener(type, this, true);
@@ -1522,7 +1519,7 @@ export class SvalElementPickerChild extends JSWindowActorChild {
     });
   }
 
-  async #start({ mode, site, host, scheme, reducedMotion } = {}) {
+  async #start({ mode, site, host, scheme, reducedMotion, undoKey } = {}) {
     this.#overlay?.destroy();
     this.#overlay = null;
     if (!["remove", "snip"].includes(mode) || !site) {
@@ -1545,6 +1542,7 @@ export class SvalElementPickerChild extends JSWindowActorChild {
       host,
       scheme,
       reducedMotion,
+      undoKey,
     });
     this.#overlay = overlay;
     overlay.show();

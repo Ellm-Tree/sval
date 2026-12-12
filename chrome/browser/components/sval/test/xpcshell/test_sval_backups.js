@@ -264,6 +264,54 @@ add_task(async function a_session_keeps_the_file_it_opened() {
   }
 });
 
+add_task(async function a_delete_takes_a_backup_of_its_own() {
+  const { engine } = await savedDevice("delete");
+  try {
+    await addAndSave(engine, "Second", START + 1000);
+    // Not saved: the backup holds it all the same.
+    await engine.mutate({
+      kind: "addWorkspace",
+      name: "Unsaved",
+      now: START + 2000,
+    });
+    await engine.backUpBeforeDelete(WORKSPACE, START + 3000);
+    const backups = await engine.backups(WORKSPACE, START + 3500);
+    Assert.deepEqual(
+      backups.map(backup => [backup.workspaces, backup.beforeDelete]),
+      [
+        [3, true],
+        [1, false],
+      ],
+      "the Workspaces as they stood before the delete, beside the day's"
+    );
+  } finally {
+    engine.terminate();
+  }
+});
+
+add_task(async function deletes_never_push_out_the_days() {
+  const { engine } = await savedDevice("deletes");
+  try {
+    await addAndSave(engine, "Second", START + 1000);
+    for (let n = 1; n <= 5; n++) {
+      await engine.backUpBeforeDelete(WORKSPACE, START + 2000 + n * 1000);
+    }
+    const backups = await engine.backups(WORKSPACE, START + 9000);
+    Assert.equal(
+      backups.filter(backup => backup.beforeDelete).length,
+      3,
+      "the newest three taken before a delete are kept"
+    );
+    Assert.equal(
+      backups.filter(backup => !backup.beforeDelete && !backup.session).length,
+      1,
+      "and the day's is kept beside them"
+    );
+  } finally {
+    engine.terminate();
+  }
+});
+
 add_task(async function restoring_puts_the_workspaces_back() {
   const { engine, make, kept } = await savedDevice("restore");
   let restarted;
@@ -597,6 +645,11 @@ add_task(function the_dialog_names_a_backup_by_its_day() {
     named(at(11, 0, 1), { session: true }).label,
     today.label,
     "the one taken as Sval opened says so"
+  );
+  Assert.notEqual(
+    named(at(11, 0, 1), { beforeDelete: true }).label,
+    today.label,
+    "and so does one taken before a delete"
   );
   Assert.ok(
     today.description.includes("2") && today.description.includes("14"),

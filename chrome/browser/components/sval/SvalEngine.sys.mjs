@@ -2510,12 +2510,26 @@ export class SvalEngine extends SvalWorkerClient {
    * @param {string} workspace The tree's document name.
    * @param {number} [now] Milliseconds since the epoch.
    * @returns {Promise<Array<{at: number, session: boolean,
-   *   workspaces: number, tabs: number}>>} `at` is when the backup was
-   *   taken, in milliseconds, and `session` marks the one taken as the
-   *   session first read the Workspaces.
+   *   beforeDelete: boolean, workspaces: number, tabs: number}>>} `at` is
+   *   when the backup was taken, in milliseconds, `session` marks the one
+   *   taken as the session first read the Workspaces, and `beforeDelete` one
+   *   taken before a delete ({@link backUpBeforeDelete}).
    */
   async backups(workspace, now = SvalClock.now()) {
     return this.post("backups", [this.#ownTree(workspace, now)]);
+  }
+
+  /**
+   * Backs up the Workspaces as they stand, before a delete of a group or a
+   * Workspace with something in it is made, so Restore Workspaces from
+   * Backup… can bring it back once its Undo has gone. The worker takes the
+   * backup before any change posted after this call.
+   *
+   * @param {string} workspace The tree's document name.
+   * @param {number} [now] Milliseconds since the epoch.
+   */
+  async backUpBeforeDelete(workspace, now = SvalClock.now()) {
+    return this.post("backUpBeforeDelete", [this.#ownTree(workspace, now)]);
   }
 
   /**

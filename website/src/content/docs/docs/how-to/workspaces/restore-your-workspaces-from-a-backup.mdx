@@ -1,13 +1,14 @@
 ---
 title: Restore your Workspaces from a backup
-description: Return your Workspaces, groups, and tabs to an earlier day.
+description: Return your Workspaces, groups, and tabs to an earlier time.
 since: 0.1.0-rc.13
 ---
 
-Restoring a backup returns every Workspace, group, and tab to an earlier day.
-Sval backs up your Workspaces once a day while you use Sval, and keeps the
-last seven backups on your computer. Sval also keeps a backup of your
-Workspaces as Sval found them each time you open Sval.
+Restoring a backup returns every Workspace, group, and tab to an earlier
+time. Sval backs up your Workspaces once a day while you use Sval, and keeps
+the last seven backups on your computer. Sval also takes a backup each time
+you open Sval, and each time you delete a group or a Workspace along with
+everything inside.
 
 You open Sval and half the tabs in a Workspace you rely on are missing. A
 backup from yesterday still has the tabs.
@@ -38,6 +39,9 @@ backup Sval made then undoes the restore.
   device.
 - Sval deletes a backup once the backup is seven days old, so a tab you
   close stays in the backups for about a week.
+- In the list, a backup Sval took before a delete reads "before you
+  deleted a group or Workspace." Sval keeps the three newest backups taken
+  before a delete, on top of the seven daily backups.
 - Forgetting a site with Archived tabs selected deletes every backup, and so
   does Clear Recent History with Browsing and download history selected.
 - The message "Sval can't open your Workspaces" has a

@@ -20,6 +20,7 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  undoShortcut: "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
 });
 
 /** Notified with the browser as subject and the tab's mode, "" when it ends. */
@@ -110,10 +111,12 @@ function watchNavigation(browser) {
 
 /**
  * The chrome's colour scheme and motion preference, which the overlay takes
- * in place of the page's media queries.
+ * in place of the page's media queries, and the undo key as the chrome's
+ * menus show it, which the overlay's Undo message names.
  *
  * @param {Element} browser
- * @returns {{scheme: string, reducedMotion: boolean}}
+ * @returns {{scheme: string, reducedMotion: boolean,
+ *   undoKey: {label: string, aria: string}}}
  */
 function lookOf(browser) {
   const win = browser.documentGlobal;
@@ -122,6 +125,7 @@ function lookOf(browser) {
       ? "light"
       : "dark",
     reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    undoKey: lazy.undoShortcut(win),
   };
 }
 

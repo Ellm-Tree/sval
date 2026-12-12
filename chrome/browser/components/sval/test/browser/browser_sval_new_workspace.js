@@ -780,19 +780,20 @@ add_task(async function a_blank_tab_rename_leaves_the_page_title() {
 });
 
 /**
- * A deletion is a danger dialog: Cancel has focus, so a stray Enter deletes
- * nothing. "Delete group" offers its third answer, which moves the group's
- * tabs out, apart from the primary, which deletes them with it.
+ * "Delete group" can be undone, so its question is not drawn as a danger,
+ * and Cancel has focus, so a stray Enter deletes nothing. It offers a third
+ * answer, which moves the group's tabs out, apart from the primary, which
+ * deletes them with it.
  */
 add_task(async function a_deletion_starts_on_cancel() {
   const { engine, ids } = await withFreshPanel();
   const before = Object.keys((await engine.tree()).nodes).sort();
   await chooseOnRow(ids.groupA, "deleteGroup");
   let doc = await dialogDocument("sval-dialog sval-button");
-  Assert.equal(
+  Assert.notEqual(
     doc.querySelector("sval-dialog").tone,
     "danger",
-    "the dialog is drawn as a danger"
+    "the dialog is not drawn as a danger"
   );
   await TestUtils.waitForCondition(
     () => doc.activeElement === doc.querySelector('[data-button="cancel"]'),

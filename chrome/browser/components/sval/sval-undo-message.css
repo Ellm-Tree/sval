@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/* The Undo message (`SvalUndoMessage.sys.mjs`), wherever it shows. A host
+ * sets the colours below from its own tokens. The text, with its icon and
+ * dismiss button, is the first line, and Undo starts the second, under the
+ * text. The bar along the foot empties as the message's time runs out. */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+.sval-undo {
+  --sval-undo-surface: Canvas;
+  --sval-undo-edge: CanvasText;
+  --sval-undo-shadow: none;
+  --sval-undo-ink: CanvasText;
+  --sval-undo-muted: GrayText;
+  --sval-undo-done: CanvasText;
+  --sval-undo-button: transparent;
+  --sval-undo-button-hover: transparent;
+  --sval-undo-button-ink: ButtonText;
+  --sval-undo-focus: Highlight;
+  --sval-undo-track: transparent;
+  --sval-undo-fill: CanvasText;
+  --sval-undo-font: system-ui, sans-serif;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 28px;
+  grid-template-areas:
+    "icon text dismiss"
+    ". undo .";
+  align-items: center;
+  justify-items: start;
+  gap: 8px 10px;
+  padding: 10px 8px 12px 14px;
+  overflow: hidden;
+  border: 1px solid var(--sval-undo-edge);
+  border-radius: 14px;
+  background: var(--sval-undo-surface);
+  box-shadow: var(--sval-undo-shadow);
+  color: var(--sval-undo-ink);
+  font-family: var(--sval-undo-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.sval-undo:not(:has(.sval-undo-button)) {
+  grid-template-areas: "icon text dismiss";
+}
+
+.sval-undo-icon,
+.sval-undo-glyph,
+.sval-undo-dismiss::before {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+.sval-undo-icon {
+  grid-area: icon;
+  color: var(--sval-undo-done);
+
+  &[data-icon="check"] {
+    mask-image: var(--sval-icon-check);
+  }
+
+  &[data-icon="snip"] {
+    mask-image: var(--sval-icon-snip);
+  }
+
+  &[data-icon="remove-element"] {
+    mask-image: var(--sval-icon-remove-element);
+  }
+}
+
+.sval-undo-text {
+  grid-area: text;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.sval-undo-button,
+.sval-undo-dismiss {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--sval-undo-button);
+  color: var(--sval-undo-button-ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: default;
+
+  &:hover {
+    background: var(--sval-undo-button-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-undo-focus);
+    outline-offset: 2px;
+  }
+}
+
+.sval-undo-button {
+  grid-area: undo;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+}
+
+.sval-undo-glyph {
+  width: 14px;
+  height: 14px;
+  mask-image: var(--sval-icon-undo);
+}
+
+.sval-undo-key {
+  margin-inline-start: 2px;
+  color: var(--sval-undo-muted);
+  font: inherit;
+  font-weight: 500;
+}
+
+.sval-undo-dismiss {
+  grid-area: dismiss;
+  justify-self: end;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--sval-undo-muted);
+
+  &::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    mask-image: var(--sval-icon-close);
+  }
+
+  &:hover {
+    color: var(--sval-undo-ink);
+  }
+}
+
+.sval-undo-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--sval-undo-fill);
+  transform-origin: left;
+
+  &:dir(rtl) {
+    transform-origin: right;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@media (forced-colors) {
+  .sval-undo {
+    --sval-undo-surface: Canvas;
+    --sval-undo-edge: CanvasText;
+    --sval-undo-shadow: none;
+    --sval-undo-ink: CanvasText;
+    --sval-undo-muted: CanvasText;
+    --sval-undo-done: CanvasText;
+    --sval-undo-button: ButtonFace;
+    --sval-undo-button-hover: ButtonFace;
+    --sval-undo-button-ink: ButtonText;
+    --sval-undo-focus: Highlight;
+    --sval-undo-fill: Highlight;
+  }
+
+  .sval-undo-button {
+    border-color: ButtonText;
+  }
+}

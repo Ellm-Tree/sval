@@ -25,9 +25,21 @@ The tabs, group, pin, or Workspace come back where they were.
 
 ## Details
 
+<Until v="0.1.0-rc.13">
+
 - <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> on Windows and Linux) also undoes while the message shows,
   unless the page or a text field has the focus. The page and text fields
   keep <kbd>⌘Z</kbd> for their own undo.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> on Windows and Linux) also undoes while the message shows.
+  While you're typing in a text field, <kbd>⌘Z</kbd> undoes your typing,
+  and a page that uses <kbd>⌘Z</kbd> itself keeps the key too.
+
+</Since>
 - The message stays while the pointer is on the message, or while the
   message has the focus.
 - To close the message and make the change for good, select **Dismiss**
@@ -36,6 +48,15 @@ The tabs, group, pin, or Workspace come back where they were.
   message, and the change before it is made for good.
 - If you close the window or quit Sval while the message shows, the change
   is made for good.
+
+<Since v="0.1.0-rc.13">
+
+- When you delete a group or a Workspace along with everything inside,
+  Sval backs up your Workspaces first. That backup still has the group or
+  Workspace after the message goes. See
+  [Restore your Workspaces from a backup](/docs/how-to/workspaces/restore-your-workspaces-from-a-backup/).
+
+</Since>
 - Your other devices hear about the change only once the message goes.
 
 <Until v="0.1.0-rc.13">

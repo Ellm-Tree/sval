@@ -32,6 +32,7 @@ import { SvalPins } from "moz-src:///browser/components/sval/SvalPins.sys.mjs";
 import { SvalReleaseCandidates } from "moz-src:///browser/components/sval/SvalReleaseCandidates.sys.mjs";
 import { SvalSession } from "moz-src:///browser/components/sval/SvalSession.sys.mjs";
 import { SvalSiteProtections } from "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs";
+import { SvalPanelUndo } from "moz-src:///browser/components/sval/SvalPanelUndo.sys.mjs";
 import { SvalZeroGRoom } from "moz-src:///browser/components/sval/SvalZeroGRoom.sys.mjs";
 import { startConsoleCapture } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
@@ -63,6 +64,7 @@ export const SvalStartup = {
     // Before any page loads, so a page shown in Zero-G can take the room
     // above it.
     SvalZeroGRoom.registerActor();
+    SvalPanelUndo.registerActor();
     // Before any page loads, so a page with markup shows them from its
     // first paint.
     SvalMarkupUI.registerActor();

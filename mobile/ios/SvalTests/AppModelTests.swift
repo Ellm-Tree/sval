@@ -51,6 +51,41 @@ final class AppModelTests: AppModelTestCase {
         try assertShowsWhole(model, "after the rename")
     }
 
+    /// Undo of Delete Group, either way it was deleted, gives back the
+    /// tree as it was: the group in its place with its look, and its
+    /// groups, split and tabs at every depth under their own ids.
+    func testADeletedGroupComesBackAsItWas() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let (group, inner, split) = (AppHarness.id(), AppHarness.id(), AppHarness.id())
+        let tabs = [AppHarness.id(), AppHarness.id(), AppHarness.id(), AppHarness.id()]
+        let made = await model.editTree([
+            ["kind": "addGroup", "parent": desk.workspace, "name": "Work", "id": group],
+            ["kind": "setAppearance", "id": group, "emoji": "📁", "color": "blue"],
+            ["kind": "moveNode", "id": group, "newParent": desk.workspace, "before": desk.tabs[0], "after": desk.tabs[1]],
+            ["kind": "addTab", "parent": group, "name": "One", "url": blank, "id": tabs[0]],
+            ["kind": "setLabel", "id": tabs[0], "label": "Mine"],
+            ["kind": "addGroup", "parent": group, "name": "Inner", "id": inner],
+            ["kind": "addTab", "parent": inner, "name": "Two", "url": blank, "id": tabs[1]],
+            ["kind": "addSplit", "parent": group, "name": "", "id": split],
+            ["kind": "addTab", "parent": split, "name": "Left", "url": blank, "id": tabs[2]],
+            ["kind": "addTab", "parent": split, "name": "Right", "url": blank, "id": tabs[3], "before": tabs[2]],
+            ["kind": "setContent", "id": split, "name": "", "shares": [30.0, 70.0]],
+        ])
+        XCTAssertTrue(made)
+        let before = model.rows
+        for keeping in [false, true] {
+            let row = try XCTUnwrap(model.row(group))
+            let deleted = await model.browser.deleteGroup(row, keepingContents: keeping)
+            let entry = try XCTUnwrap(deleted)
+            XCTAssertNil(model.row(group))
+            XCTAssertEqual(model.row(tabs[0]) != nil, keeping, "the contents went or stayed")
+            await model.browser.restore(entry)
+            XCTAssertEqual(model.rows, before, keeping ? "kept contents went back in" : "the contents came back")
+            try assertShowsWhole(model, "after the undo")
+        }
+    }
+
     /// What another device does to the tree shows on the phone after one
     /// pass: its renames, new tabs, closes and moves.
     func testAnotherDevicesChangesArriveWithAPass() async throws {

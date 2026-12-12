@@ -455,6 +455,19 @@ async function noOtherBrowsers() {
     }
   };
 
+  // A task ends an Undo message as closing its window would: the change it
+  // holds is made. The message's countdown animates while it shows, and the
+  // harness fails a file that ends with an animation still running
+  // (`ensureVsyncDisabled`).
+  const settleUndoMessages = async () => {
+    for (const win of windowsNow()) {
+      const undo = win.SvalPanel?.undo;
+      if (undo?.held) {
+        await within(undo.commit(), 10_000, "making what Undo held");
+      }
+    }
+  };
+
   const addTask = add_task.bind(this);
   this.add_task = (properties, func = properties) => {
     const settled = async function () {
@@ -463,6 +476,9 @@ async function noOtherBrowsers() {
       try {
         return await func.call(this);
       } finally {
+        // Before the task's own teardown, which may stop the engine the
+        // change goes to.
+        await settleUndoMessages();
         // Before the task's own teardown, which may delete what it filed.
         await restoreFixtureFavorites();
         while (taskTeardown.length) {

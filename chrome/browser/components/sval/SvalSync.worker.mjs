@@ -246,11 +246,22 @@ const SET_ASIDE = ".damaged-";
 const SESSION_BACKUP = ".session-";
 
 /**
+ * What a backup taken before a large delete is named: the file's name, this,
+ * and the time. A profile keeps the newest `DELETE_BACKUPS_KEPT`, apart from
+ * the daily ones, so a day of deletes never pushes out a week of days.
+ */
+const DELETE_BACKUP = ".delete-";
+
+/** How many backups taken before a delete a profile keeps. */
+const DELETE_BACKUPS_KEPT = 3;
+
+/**
  * The backups of the own file at `path`, newest first, or with `mark` its
  * session's backup or the damaged files set aside from it.
  *
  * @param {string} path The own file's absolute path.
- * @param {string} [mark] `BACKUP`, `SESSION_BACKUP` or `SET_ASIDE`.
+ * @param {string} [mark] `BACKUP`, `SESSION_BACKUP`, `DELETE_BACKUP` or
+ *   `SET_ASIDE`.
  * @returns {Promise<Array<{at: number, path: string}>>}
  */
 async function backupsOf(path, mark = BACKUP) {
@@ -1402,15 +1413,17 @@ class SvalSyncWorker {
   }
 
   /**
-   * Deletes the backups of `own` past the newest `BACKUPS_KEPT`, and each
-   * one older than `BACKUP_KEPT_MS`, with the damaged files set aside from
+   * Deletes the backups of `own` past the newest `BACKUPS_KEPT`, those taken
+   * before a delete past the newest `DELETE_BACKUPS_KEPT`, and each one older
+   * than `BACKUP_KEPT_MS`, with the damaged files set aside from
    * `own` that long ago: each holds tabs closed since.
    *
    * @param {object} own From {@link #ownFile}.
    * @param {number|null} [keep] A backup's time, never deleted: the one
    *   being restored.
-   * @returns {Promise<Array<{at: number, path: string, session?: boolean}>>}
-   *   the backups left, the session's among them, newest first.
+   * @returns {Promise<Array<{at: number, path: string, session?: boolean,
+   *   beforeDelete?: boolean}>>} the backups left, the session's and those
+   *   taken before a delete among them, newest first.
    */
   async #pruneBackups(own, keep = null) {
     const left = [];
@@ -1423,6 +1436,18 @@ class SvalSyncWorker {
         left.push(backup);
       }
     }
+    const beforeDelete = [];
+    for (const backup of await backupsOf(own.path, DELETE_BACKUP)) {
+      const stale =
+        beforeDelete.length >= DELETE_BACKUPS_KEPT ||
+        own.now - backup.at > BACKUP_KEPT_MS;
+      if (stale && backup.at !== keep) {
+        await IOUtils.remove(backup.path, { ignoreAbsent: true });
+      } else {
+        beforeDelete.push({ ...backup, beforeDelete: true });
+      }
+    }
+    left.push(...beforeDelete);
     for (const mark of [SESSION_BACKUP, SET_ASIDE]) {
       for (const file of await backupsOf(own.path, mark)) {
         if (own.now - file.at > BACKUP_KEPT_MS && file.at !== keep) {
@@ -1488,8 +1513,9 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now Milliseconds since the epoch.
    * @returns {Promise<Array<{at: number, session: boolean,
-   *   workspaces: number, tabs: number}>>} `session` marks the backup of
-   *   the Workspaces as this session, or the last, first read them.
+   *   beforeDelete: boolean, workspaces: number, tabs: number}>>} `session`
+   *   marks the backup of the Workspaces as this session, or the last, first
+   *   read them, and `beforeDelete` one taken before a large delete.
    */
   async backups(options) {
     return this.#enqueue(async () => {
@@ -1506,6 +1532,7 @@ class SvalSyncWorker {
             found.push({
               at: backup.at,
               session: !!backup.session,
+              beforeDelete: !!backup.beforeDelete,
               ...holdings,
             });
           }
@@ -1575,6 +1602,60 @@ class SvalSyncWorker {
     }
     earlier.free();
     return null;
+  }
+
+  /**
+   * Backs up the tree as this worker holds it, before a large delete is
+   * made: the own file is saved first, so the backup holds every change
+   * made before the delete, then copied. The delete posted after this call
+   * reaches the file only with a later pass. A backup that cannot be taken
+   * costs the delete nothing.
+   *
+   * @param {object} options `{ root, workspace, keyBytes, deviceId, now }`,
+   *   as {@link #ownFile} takes them.
+   */
+  async backUpBeforeDelete(options) {
+    return this.#enqueue(async () => {
+      const own = this.#ownFile(options);
+      if (this.#forgotten.has(own.path)) {
+        return;
+      }
+      try {
+        await this.#syncOnce({
+          root: options.root,
+          workspace: options.workspace,
+          keyBytes: options.keyBytes,
+          deviceId: options.deviceId,
+          now: options.now,
+          ownOnly: true,
+        });
+        if (!(await IOUtils.exists(own.path))) {
+          return;
+        }
+        const bytes = await IOUtils.read(own.path);
+        const held = this.#openAs(own, bytes, options);
+        if (!held) {
+          return;
+        }
+        try {
+          if (!holdingsOf(held).workspaces) {
+            return;
+          }
+        } finally {
+          held.free();
+        }
+        const [newest] = await backupsOf(own.path, DELETE_BACKUP);
+        // A clock set back since the last one must not write over it.
+        const at = newest ? Math.max(own.now, newest.at + 1) : own.now;
+        // Written in place, as the session's backup is and for its reason.
+        await IOUtils.write(`${own.path}${DELETE_BACKUP}${at}`, bytes);
+        await this.#pruneBackups(own);
+      } catch (err) {
+        SvalLog.warn(
+          `could not back up this device's file before a delete: ${SvalLog.errorName(err)}`
+        );
+      }
+    });
   }
 
   /**
@@ -1650,7 +1731,7 @@ class SvalSyncWorker {
   async removeBackups(options) {
     return this.#enqueue(async () => {
       const own = this.#ownFile(options);
-      for (const mark of [BACKUP, SESSION_BACKUP, SET_ASIDE]) {
+      for (const mark of [BACKUP, SESSION_BACKUP, DELETE_BACKUP, SET_ASIDE]) {
         for (const file of await backupsOf(own.path, mark)) {
           await IOUtils.remove(file.path, { ignoreAbsent: true });
         }

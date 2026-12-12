@@ -17,6 +17,7 @@
 
 @import url("chrome://browser/content/sval/sval-scope.css");
 @import url("chrome://browser/content/sval/sval-icons.css");
+@import url("chrome://browser/content/sval/sval-undo-message.css");
 
 /* Each tool that picks an element has its own colour and line, so a page
    with Markup Notes on it never reads as picked: Remove from this site is
@@ -333,8 +334,8 @@
   color: var(--text-strong);
 }
 
-/* The bar and the toast keep 16px from each side of the page area and wrap
-   their parts onto more lines where one line does not fit. Auto margins
+/* The bar and the toast keep 16px from each side of the page area. The bar
+   wraps its parts onto more lines where one line does not fit. Auto margins
    between the two insets centre a box narrower than the page. */
 .bar,
 .toast {
@@ -343,6 +344,10 @@
   bottom: 16px;
   width: fit-content;
   margin-inline: auto;
+  animation: sval-picker-bar-in var(--dur-fast) var(--ease-orbit);
+}
+
+.bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -351,10 +356,7 @@
   min-height: 48px;
   padding: 5px 6px 5px 16px;
   border-radius: 24px;
-  animation: sval-picker-bar-in var(--dur-fast) var(--ease-orbit);
-}
 
-.bar {
   &[at-top] {
     top: 16px;
     bottom: auto;
@@ -736,32 +738,39 @@
   }
 }
 
-/* Toast */
+/* Toast: the Undo message (`sval-undo-message.css`) on the overlay's
+   tokens. */
 
 .toast {
-  font-size: 14px;
-  font-weight: 600;
+  min-width: min(300px, 100% - 32px);
+  max-width: 420px;
 
-  > .icon {
-    color: var(--done-icon);
-  }
+  @media not (forced-colors) {
+    --sval-undo-surface: var(--overlay-surface);
+    --sval-undo-edge: var(--overlay-border);
+    --sval-undo-shadow: var(--overlay-shadow);
+    --sval-undo-ink: var(--text-strong);
+    --sval-undo-muted: var(--text-muted);
+    --sval-undo-done: var(--done-icon);
+    --sval-undo-button: var(--secondary);
+    --sval-undo-button-hover: var(--secondary-hover);
+    --sval-undo-button-ink: var(--secondary-ink);
+    --sval-undo-focus: var(--focus-ring);
+    --sval-undo-fill: var(--accent);
+    --sval-undo-font: var(--font);
 
-  .overlay[mode="snip"] & > .icon {
-    color: var(--snip-icon);
-  }
+    .overlay[mode="snip"] & {
+      --sval-undo-done: var(--snip-icon);
+    }
 
-  &.refused > .icon {
-    color: var(--text-muted);
+    &.refused {
+      --sval-undo-done: var(--text-muted);
+    }
   }
+}
 
-  > .undo {
-    padding: 0 14px 0 11px;
-  }
-
-  > .dismiss {
-    width: 36px;
-    padding: 0;
-  }
+.overlay[reduced-motion] .sval-undo-bar {
+  display: none;
 }
 
 @keyframes sval-picker-fade-in {

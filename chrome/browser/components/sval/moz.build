@@ -293,6 +293,8 @@ MOZ_SRC_FILES += [
     "SvalTrackingSettings.sys.mjs",
     "SvalTree.sys.mjs",
     "SvalTreeSnapshot.sys.mjs",
+    "SvalUndoKeyChild.sys.mjs",
+    "SvalUndoMessage.sys.mjs",
     "SvalUpdateDelay.sys.mjs",
     "SvalVisitWorkspaces.sys.mjs",
     "SvalWebDriver.sys.mjs",

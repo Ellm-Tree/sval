@@ -8,7 +8,8 @@
  * critical dialog for a copy that does not open (`SvalCritical`).
  *
  * The backups are the engine's: a save takes one of the file it replaces
- * when the newest is more than a day old (`SvalSync.worker.mjs`).
+ * when the newest is more than a day old, and deleting a group or a
+ * Workspace with something in it takes one first (`SvalSync.worker.mjs`).
  *
  * **Addresses and titles are never logged** (Sval `CONTRIBUTING.md` rule 10).
  */
@@ -94,20 +95,27 @@ function saidWhen(at, now) {
 
 /**
  * How the dialog names a backup: when it was taken, and under that what it
- * holds. The one taken as Sval opened says so.
+ * holds. The one taken as Sval opened says so, and so does one taken before
+ * a delete.
  *
- * @param {{at: number, session?: boolean, workspaces: number,
- *   tabs: number}} backup
+ * @param {{at: number, session?: boolean, beforeDelete?: boolean,
+ *   workspaces: number, tabs: number}} backup
  * @param {number} [now]
  * @returns {{label: string, description: string}}
  */
 export function backupLabel(
-  { at, session, workspaces, tabs },
+  { at, session, beforeDelete, workspaces, tabs },
   now = Date.now()
 ) {
   const when = saidWhen(at, now);
+  let label = when;
+  if (session) {
+    label = `${when}, when Sval opened`;
+  } else if (beforeDelete) {
+    label = `${when}, before you deleted a group or Workspace`;
+  }
   return {
-    label: session ? `${when}, when Sval opened` : when,
+    label,
     description: `${counted(workspaces, "Workspace")}, ${counted(tabs, "tab")}`,
   };
 }

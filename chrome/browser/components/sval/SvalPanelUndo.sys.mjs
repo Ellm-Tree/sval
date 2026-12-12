@@ -4,9 +4,8 @@
 /**
  * The Workspace panel's Undo message: after closing several tabs, deleting a
  * group, a pin or a Workspace, or unpinning a pin, a message with Undo shows
- * at the panel's foot for a few seconds. It is the element picker's toast
- * (`SvalElementPickerChild`'s `#showToast`) drawn in the chrome: the same
- * parts, timer and keys.
+ * at the panel's foot for a few seconds. It is the Undo message every timed
+ * Undo shows (`SvalUndoMessage`).
  *
  * **The delete waits on the message.** What the user deleted leaves the
  * panel at once, but the document and the Favorites store keep it until the
@@ -33,6 +32,13 @@ import {
   describeError,
 } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { descendantIds } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+import {
+  UNDO_MESSAGE_MS,
+  UndoCountdown,
+  buildUndoMessage,
+  isUndoKey,
+  undoShortcut,
+} from "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -81,6 +87,28 @@ function heldEverywhere() {
   return all;
 }
 
+/** The actor that says whether a page's focus is in a field. */
+const UNDO_KEY_ACTOR = "SvalUndoKey";
+
+/**
+ * @returns {Promise<boolean>} whether the element with focus in the focused
+ *   page is one a person types in (`SvalUndoKeyChild`). A page that cannot
+ *   answer, such as one going away, keeps the key.
+ */
+async function pageIsTyping() {
+  const context = Services.focus.focusedContentBrowsingContext;
+  try {
+    return !!(await context?.currentWindowGlobal
+      ?.getActor(UNDO_KEY_ACTOR)
+      .sendQuery("SvalUndoKey:Typing"));
+  } catch {
+    return true;
+  }
+}
+
+/** The parent of `SvalUndoKeyChild`, which asks and keeps nothing. */
+export class SvalUndoKeyParent extends JSWindowActorParent {}
+
 /**
  * Logs a failure to make a held delete.
  *
@@ -92,15 +120,30 @@ function logCommitFailure(err) {
 
 /** One window's Undo message, and the delete waiting on it. */
 export class SvalPanelUndo {
+  /** Registers the actor that tells whether a page's focus is in a field. */
+  static registerActor() {
+    ChromeUtils.registerWindowActor(UNDO_KEY_ACTOR, {
+      parent: {
+        esModuleURI: "moz-src:///browser/components/sval/SvalPanelUndo.sys.mjs",
+      },
+      child: {
+        esModuleURI:
+          "moz-src:///browser/components/sval/SvalUndoKeyChild.sys.mjs",
+      },
+      allFrames: true,
+      messageManagerGroups: ["browsers"],
+    });
+  }
+
   /** How long the message stays, unless the pointer or focus is on it. */
-  messageMs = 8000;
+  messageMs = UNDO_MESSAGE_MS;
 
   #window;
 
   /** @type {PanelView} */
   #view;
 
-  /** The message showing, as `{ el, timer, hovered, focused }`, or null. */
+  /** The message showing, as `{ el, countdown }`, or null. */
   #offer = null;
 
   /** @type {HeldDelete|null} */
@@ -342,31 +385,46 @@ export class SvalPanelUndo {
   }
 
   /**
-   * The platform's undo key, Z with the accel key alone, as Gecko's editor
-   * reads it (`ShortcutKeyDefinitions`' `cmd_undo`), is the message's Undo
-   * while focus is in this window's chrome and nothing there would undo:
-   * no command dispatcher controller takes `cmd_undo`, which a text field's
-   * editor does. A page holding focus keeps the key, whether its browser
-   * (`<browser>`) or an in-process page's document holds it.
+   * The platform's undo key (`isUndoKey`) is the message's Undo while it
+   * shows, unless what has focus undoes something of its own.
+   *
+   * - A page holding focus answers first. Its reply
+   *   (`requestReplyFromRemoteContent`, as tabbrowser's
+   *   `_maybeRequestReplyFromRemoteContent` asks for one) says whether the
+   *   page's own script took the key. A page whose focus is in a field it
+   *   types in keeps the key too: its editor undoes the typing on keypress,
+   *   which no reply reports, so the field's page is asked
+   *   (`SvalUndoKeyChild`).
+   * - In the chrome, a text field's editor keeps the key: a command
+   *   dispatcher controller takes `cmd_undo`.
+   * - An in-process page keeps the key, since its document sends no reply.
    *
    * @param {KeyboardEvent} event
    */
   #onKey(event) {
     const held = this.#held;
-    if (
-      !held ||
-      held.settled ||
-      event.defaultPrevented ||
-      event.key.toLowerCase() !== "z" ||
-      !event.getModifierState("Accel") ||
-      event.shiftKey ||
-      event.altKey
-    ) {
+    if (!held || held.settled || event.defaultPrevented || !isUndoKey(event)) {
       return;
     }
     const { commandDispatcher } = this.#window.document;
+    if (commandDispatcher.focusedWindow !== this.#window) {
+      return;
+    }
+    if (event.target?.isRemoteBrowser) {
+      if (!event.isReplyEventFromRemoteContent) {
+        if (!event.isWaitingReplyFromRemoteContent) {
+          event.requestReplyFromRemoteContent();
+        }
+        return;
+      }
+      pageIsTyping().then(typing => {
+        if (!typing && this.#held === held) {
+          this.#take();
+        }
+      });
+      return;
+    }
     if (
-      commandDispatcher.focusedWindow !== this.#window ||
       commandDispatcher.focusedElement?.localName === "browser" ||
       commandDispatcher.getControllerForCommand("cmd_undo")
     ) {
@@ -374,6 +432,10 @@ export class SvalPanelUndo {
     }
     event.preventDefault();
     event.stopPropagation();
+    this.#take();
+  }
+
+  #take() {
     this.take().catch(err =>
       SvalLog.error(`undoing a held delete failed: ${describeError(err)}`)
     );
@@ -387,63 +449,35 @@ export class SvalPanelUndo {
   #show(text) {
     const { region } = this.#view;
     this.#remove();
+    const win = this.#window;
     const make = (tag, attrs = {}) => {
-      const el = this.#window.document.createElementNS(XHTML, tag);
+      const el = win.document.createElementNS(XHTML, tag);
       for (const [name, value] of Object.entries(attrs)) {
         el.setAttribute(name, value);
       }
       return el;
     };
-    const el = make("div", { class: "sval-undo" });
-    const label = make("span", { class: "sval-undo-text" });
-    label.textContent = text;
-    const button = make("button", {
-      class: "sval-undo-button",
-      "data-command": "undo",
-      "aria-label": "Undo",
+    const { el, undoButton, dismissButton, bar } = buildUndoMessage(make, {
+      text,
+      shortcut: undoShortcut(win),
     });
-    const buttonLabel = make("span");
-    buttonLabel.textContent = "Undo";
-    button.append(
-      make("span", { class: "sval-undo-glyph", "aria-hidden": "true" }),
-      buttonLabel
-    );
-    const dismiss = make("button", {
-      class: "sval-undo-dismiss",
-      "data-command": "dismissUndo",
-      title: "Dismiss",
-      "aria-label": "Dismiss",
-    });
-    el.append(
-      make("span", { class: "sval-undo-icon", "aria-hidden": "true" }),
-      label,
-      button,
-      dismiss
-    );
-    const offer = { el, timer: null, hovered: false, focused: false };
-    const pause = () => this.#arm(offer);
+    undoButton.dataset.command = "undo";
+    dismissButton.dataset.command = "dismissUndo";
+    const offer = { el, countdown: null };
     // Gecko logs mouseenter and mouseleave in chrome as slower than
     // mouseover and mouseout (`EventListenerManager`, `SlowChromeEvent`).
-    el.addEventListener("mouseover", () => {
-      if (!offer.hovered) {
-        offer.hovered = true;
-        pause();
-      }
-    });
+    el.addEventListener("mouseover", () =>
+      offer.countdown?.hold("hover", true)
+    );
     el.addEventListener("mouseout", event => {
       if (!el.contains(event.relatedTarget)) {
-        offer.hovered = false;
-        pause();
+        offer.countdown?.hold("hover", false);
       }
     });
-    el.addEventListener("focusin", () => {
-      offer.focused = true;
-      pause();
-    });
-    el.addEventListener("focusout", event => {
-      offer.focused = el.contains(event.relatedTarget);
-      pause();
-    });
+    el.addEventListener("focusin", () => offer.countdown?.hold("focus", true));
+    el.addEventListener("focusout", event =>
+      offer.countdown?.hold("focus", el.contains(event.relatedTarget))
+    );
     el.addEventListener("keydown", event => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -453,25 +487,16 @@ export class SvalPanelUndo {
     });
     this.#offer = offer;
     region.append(el);
-    this.#arm(offer);
-  }
-
-  /**
-   * Runs the message's timer, paused while it is hovered or focused.
-   *
-   * @param {object} offer The message, as `#offer` holds it.
-   */
-  #arm(offer) {
-    const win = this.#window;
-    win.clearTimeout(offer.timer);
-    offer.timer = null;
-    if (this.#offer === offer && !offer.hovered && !offer.focused) {
-      offer.timer = win.setTimeout(() => {
+    offer.countdown = new UndoCountdown({
+      bar,
+      reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      ms: this.messageMs,
+      onEnd: () => {
         if (this.#offer === offer) {
           this.dismiss();
         }
-      }, this.messageMs);
-    }
+      },
+    });
   }
 
   /**
@@ -488,7 +513,7 @@ export class SvalPanelUndo {
       return false;
     }
     this.#offer = null;
-    this.#window.clearTimeout(offer.timer);
+    offer.countdown?.stop();
     const had = offer.el.contains(this.#window.document.activeElement);
     offer.el.remove();
     if (refocus || had) {

@@ -39,6 +39,7 @@
 @import url("chrome://browser/content/sval/sval-iso-pill.css");
 @import url("chrome://browser/content/sval/sval-feedback.css");
 @import url("chrome://browser/content/sval/sval-icons.css");
+@import url("chrome://browser/content/sval/sval-undo-message.css");
 
 #sval-panel-container {
   /* `SvalPanel._applyPanelWidth` sets this device's width inline; the
@@ -3935,10 +3936,9 @@ browser[sval-agent-layer] {
 
 /* ------------------------------------------------------------ undo */
 
-/* The Undo message (`sval-panel-undo.js`): the element picker's toast
- * (`sval-element-picker.css`, Toast) drawn on the chrome's tokens, which the
- * picker's overlay copies. It sits above the footer in the panel's column,
- * so it covers no row, and wraps where one line does not fit. */
+/* The Undo message (`SvalUndoMessage.sys.mjs`, `sval-undo-message.css`) on
+ * the chrome's tokens. It sits above the footer in the panel's column, so it
+ * covers no row. */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 .sval-undo-region {
   flex: none;
@@ -3948,108 +3948,22 @@ browser[sval-agent-layer] {
   }
 }
 
-.sval-undo {
-  --sval-undo-done: #4fcf6a;
-
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px 12px;
-  min-height: 48px;
-  margin-block: var(--space-small);
-  margin-inline: var(--sval-panel-start) var(--sval-panel-end);
-  padding: 5px 6px 5px 16px;
-  border: 1px solid var(--sval-popup-edge, var(--sval-cluster-border));
-  border-radius: 24px;
-  background: var(--sval-popup-bg, var(--sval-surface));
-  box-shadow: var(--sval-popup-shadow);
-  color: var(--sval-text);
-  font-family: var(--sval-font);
-  font-size: 14px;
-  font-weight: 600;
-  animation: sval-undo-rise 160ms cubic-bezier(0.22, 0.8, 0.24, 1);
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-@keyframes sval-undo-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-.sval-undo-icon,
-.sval-undo-glyph,
-.sval-undo-dismiss::before {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  background-color: currentColor;
-  mask-size: 100% 100%;
-  mask-repeat: no-repeat;
-}
-
-.sval-undo-icon {
-  color: var(--sval-undo-done);
-  mask-image: var(--sval-icon-check);
-}
-
-.sval-undo-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sval-undo-button,
-.sval-undo-dismiss {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--sval-prot-secondary);
-  color: var(--sval-prot-secondary-ink);
-  font: inherit;
-  white-space: nowrap;
-
-  &:hover {
-    background: var(--sval-prot-secondary-hover);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--sval-focus);
-    outline-offset: 2px;
-  }
-}
-
-.sval-undo-button {
-  padding: 0 14px 0 11px;
-}
-
-.sval-undo-glyph {
-  mask-image: var(--sval-icon-undo);
-}
-
-.sval-undo-dismiss {
-  width: 36px;
-  padding: 0;
-
-  &::before {
-    content: "";
-    mask-image: var(--sval-icon-close);
-  }
-}
-
 @media not (forced-colors) {
+  .sval-undo {
+    --sval-undo-surface: var(--sval-popup-bg, var(--sval-surface));
+    --sval-undo-edge: var(--sval-popup-edge, var(--sval-cluster-border));
+    --sval-undo-shadow: var(--sval-popup-shadow);
+    --sval-undo-ink: var(--sval-text);
+    --sval-undo-muted: var(--sval-muted);
+    --sval-undo-done: #4fcf6a;
+    --sval-undo-button: var(--sval-prot-secondary);
+    --sval-undo-button-hover: var(--sval-prot-secondary-hover);
+    --sval-undo-button-ink: var(--sval-prot-secondary-ink);
+    --sval-undo-focus: var(--sval-focus);
+    --sval-undo-fill: var(--sval-accent);
+    --sval-undo-font: var(--sval-font);
+  }
+
   @media (prefers-color-scheme: light) {
     :root:not([privatebrowsingmode="temporary"], [data-sval-agent], [data-sval-tint]) .sval-undo {
       --sval-undo-done: #1e8c3a;
@@ -4061,16 +3975,20 @@ browser[sval-agent-layer] {
   }
 }
 
-@media (forced-colors) {
-  .sval-undo {
-    --sval-undo-done: CanvasText;
-    border-color: CanvasText;
-    box-shadow: none;
-  }
+.sval-undo {
+  margin-block: var(--space-small);
+  margin-inline: var(--sval-panel-start) var(--sval-panel-end);
+  animation: sval-undo-rise 160ms cubic-bezier(0.22, 0.8, 0.24, 1);
 
-  .sval-undo-button,
-  .sval-undo-dismiss {
-    border-color: ButtonText;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes sval-undo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
@@ -4091,7 +4009,8 @@ browser[sval-agent-layer] {
   }
 
   .sval-undo-icon,
-  .sval-undo-button > span:not(.sval-undo-glyph),
+  .sval-undo-label,
+  .sval-undo-key,
   .sval-undo-dismiss,
   .sval-switcher::after,
   .sval-favorites::after,
@@ -4103,7 +4022,10 @@ browser[sval-agent-layer] {
   /* The Undo message keeps its button, and its text for a screen reader. */
   /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
   .sval-undo {
-    padding: 5px;
+    grid-template-columns: auto;
+    grid-template-areas: "undo";
+    justify-items: center;
+    padding: 5px 5px 8px;
     margin-inline: var(--space-xsmall);
   }
 
@@ -4116,7 +4038,7 @@ browser[sval-agent-layer] {
   }
 
   .sval-undo-button {
-    width: 36px;
+    width: 30px;
     padding: 0;
   }
   /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */

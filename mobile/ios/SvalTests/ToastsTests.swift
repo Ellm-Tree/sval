@@ -73,6 +73,23 @@ final class ToastsTests: XCTestCase {
         XCTAssertNil(toasts.current)
     }
 
+    /// The bar that shows the time left: on a toast with Undo while it is
+    /// timed and motion is allowed, and on no other.
+    func testTheCountdownShowsOnATimedUndo() {
+        let undoable = Toast(text: "Deleted the “Work” group", undo: {})
+        XCTAssertTrue(Toasts.countsDown(undoable, timed: true, reduceMotion: false))
+        XCTAssertFalse(Toasts.countsDown(undoable, timed: false, reduceMotion: false), "no timer, no bar")
+        XCTAssertFalse(Toasts.countsDown(undoable, timed: true, reduceMotion: true), "none with Reduce Motion")
+        XCTAssertFalse(Toasts.countsDown(Toast(text: "Closed 1 tab"), timed: true, reduceMotion: false),
+                       "nothing to act on")
+        XCTAssertFalse(Toasts.countsDown(.privateClosed, timed: true, reduceMotion: false), "a notice")
+
+        XCTAssertTrue(presenter().showing(undoable).timed)
+        XCTAssertFalse(presenter(assistive: true).showing(undoable).timed,
+                       "a toast with Undo that waits for VoiceOver has no timer")
+        XCTAssertTrue(presenter(assistive: true).showing(Toast(text: "Closed 1 tab")).timed)
+    }
+
     func testUndoStaysWhileVoiceOverRuns() async {
         let toasts = presenter(assistive: true)
         let undoable = Toast(text: "Closed 1 tab", undo: {})
@@ -86,5 +103,12 @@ final class ToastsTests: XCTestCase {
         await toasts.timer?.value
         XCTAssertEqual(waits, [5], "one with nothing to undo goes as usual")
         XCTAssertNil(toasts.current)
+    }
+}
+
+private extension Toasts {
+    func showing(_ toast: Toast) -> Toasts {
+        show(toast)
+        return self
     }
 }

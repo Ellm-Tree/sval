@@ -834,21 +834,140 @@ add_task(async function the_undo_key_undoes_with_focus_in_the_panel() {
   assertShownAgain(tabs, ids);
 });
 
-add_task(async function the_undo_key_stays_the_pages_and_the_fields() {
+/**
+ * The message names the undo key on its Undo button, starts Undo under its
+ * text, keeps Dismiss at the end of the text's line, and counts its time
+ * down along its foot.
+ */
+add_task(async function the_message_lays_out_its_parts() {
+  messageLasts();
+  const { ids } = await openTabs(2);
+  await closeRows(ids);
+  const el = message();
+  const key = el.querySelector(".sval-undo-key");
+  Assert.equal(
+    key?.textContent,
+    ShortcutUtils.prettifyShortcut(document.getElementById("key_undo")),
+    "Undo names the undo key as the menus do"
+  );
+  Assert.ok(
+    el.querySelector(".sval-undo-button").getAttribute("aria-keyshortcuts"),
+    "and tells a screen reader"
+  );
+  const text = el.querySelector(".sval-undo-text").getBoundingClientRect();
+  const undo = el.querySelector(".sval-undo-button").getBoundingClientRect();
+  const dismiss = el
+    .querySelector(".sval-undo-dismiss")
+    .getBoundingClientRect();
+  const bar = el.querySelector(".sval-undo-bar").getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  const border = parseFloat(getComputedStyle(el).borderBottomWidth);
+  sameLength(undo.left, text.left, "Undo starts where the text starts");
+  Assert.greaterOrEqual(undo.top, text.bottom, "under the text");
+  Assert.greaterOrEqual(dismiss.left, text.right, "Dismiss ends the line");
+  Assert.less(dismiss.top, undo.top, "above Undo");
+  sameLength(bar.bottom, box.bottom - border, "the bar runs along the foot");
+});
+
+/**
+ * A delete that moves off the tab on screen starts a tab switch, which can
+ * end after the delete and give the page focus. The panel keeps it, so the
+ * undo key reaches the message each time.
+ */
+add_task(async function the_undo_key_undoes_each_delete_in_turn() {
+  messageLasts();
+  const { tabs, ids } = await openTabs(2);
+  const group = await aGroupOf(tabs);
+  for (const round of ["first", "second"]) {
+    Assert.ok(tabs.includes(gBrowser.selectedTab), "a tab of the group shows");
+    gBrowser.selectedBrowser.focus();
+    await deleteGroup(group, "ok");
+    Assert.ok(!tabs.includes(gBrowser.selectedTab), "another tab shows");
+    await switchDone(window);
+    await TestUtils.waitForCondition(
+      () => SvalPanel._els.tree.contains(document.activeElement),
+      `the panel has the focus once the tab switch ends, the ${round} time`
+    );
+    await keyOn(window, "z", `the undo key, the ${round} time`, {
+      accelKey: true,
+    });
+    Assert.ok(!message(), `the ${round} message goes`);
+    await TestUtils.waitForCondition(
+      () => SvalPanel._rowFor(group),
+      `the undo key brings the group back the ${round} time`
+    );
+    assertShownAgain(tabs, ids);
+  }
+});
+
+/**
+ * With a page holding focus, as it does after a person clicks in the panel,
+ * the page answers the undo key first. A page that does nothing with it
+ * leaves it to the message.
+ */
+add_task(async function the_undo_key_undoes_with_focus_in_a_page() {
   messageLasts();
   const { tabs, ids } = await openTabs(3);
   await closeRows(ids.slice(0, 2));
-  const held = tabs.slice(0, 2);
-
   gBrowser.selectedBrowser.focus();
   await TestUtils.waitForCondition(
     () =>
       document.commandDispatcher.focusedElement === gBrowser.selectedBrowser,
     "the page has focus"
   );
-  EventUtils.synthesizeKey("z", { accelKey: true }, window);
-  Assert.ok(message(), "with focus in a page the message stays");
-  await assertHeldBack(held, ids.slice(0, 2));
+  await keyOn(gBrowser.selectedBrowser, "z", "the undo key", {
+    accelKey: true,
+  });
+  await TestUtils.waitForCondition(() => !message(), "the message goes");
+  await TestUtils.waitForCondition(
+    () => SvalPanel._rowFor(ids[1]),
+    "the undo key brings the rows back"
+  );
+  assertShownAgain(tabs.slice(0, 2), ids.slice(0, 2));
+});
+
+/**
+ * A text field, in a page or in the chrome, keeps the undo key for its own
+ * typing, and the message stays.
+ */
+add_task(async function the_undo_key_stays_the_fields() {
+  messageLasts();
+  const { tabs, ids } = await openTabs(2);
+  const page = await within(
+    BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      ROOT + "sval_agent_input.html"
+    ),
+    10_000,
+    "the page with a field opening"
+  );
+  await closeRows(ids);
+
+  const browser = page.linkedBrowser;
+  browser.focus();
+  await SpecialPowers.spawn(browser, [], () =>
+    content.document.getElementById("field").focus()
+  );
+  EventUtils.sendString("abc", window);
+  const typed = () =>
+    SpecialPowers.spawn(
+      browser,
+      [],
+      () => content.document.getElementById("field").value
+    );
+  await TestUtils.waitForCondition(
+    async () => (await typed()) === "abc",
+    "the page's field holds what was typed"
+  );
+  await keyOn(browser, "z", "the undo key in the page's field", {
+    accelKey: true,
+  });
+  await TestUtils.waitForCondition(
+    async () => (await typed()) !== "abc",
+    "the key undoes the typing in the page"
+  );
+  Assert.ok(message(), "and leaves the message");
+  await assertHeldBack(tabs, ids);
 
   gURLBar.focus();
   gURLBar.select();
@@ -857,6 +976,6 @@ add_task(async function the_undo_key_stays_the_pages_and_the_fields() {
   EventUtils.synthesizeKey("z", { accelKey: true }, window);
   Assert.notEqual(gURLBar.value, "abc", "the key undoes the typing");
   Assert.ok(message(), "and leaves the message");
-  await assertHeldBack(held, ids.slice(0, 2));
+  await assertHeldBack(tabs, ids);
   EventUtils.synthesizeKey("KEY_Escape", {}, window);
 });

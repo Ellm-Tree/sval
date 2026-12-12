@@ -4,6 +4,7 @@ description: Remove a group from its Workspace, and keep its tabs or close them 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 Deleting a group removes the group from its Workspace. Sval asks whether the
 group's tabs move out of the group or go with it.
@@ -43,6 +44,15 @@ panel offers **Undo** for 8 seconds.
 You deleted the wrong group. Select **Undo** in the message at the bottom of
 the Workspace panel before the message goes. See
 [Undo closing tabs or deleting a group](/docs/how-to/tabs/undo-closing-tabs-or-deleting-a-group/).
+
+<Since v="0.1.0-rc.13">
+
+The message went before you could undo. Sval backs up your Workspaces
+before it deletes a group along with everything inside, so you can restore
+the group from that backup. See
+[Restore your Workspaces from a backup](/docs/how-to/workspaces/restore-your-workspaces-from-a-backup/).
+
+</Since>
 
 ## Related pages
 

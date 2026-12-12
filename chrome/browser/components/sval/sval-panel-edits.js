@@ -1718,9 +1718,10 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Asks what "Delete group" does with the group's contents. Cancel has
-   * focus, and Escape answers it, so no key press deletes anything by
-   * accident.
+   * Asks what "Delete group" does with the group's contents. Either answer
+   * can be undone from the Undo message, so the question is not drawn as a
+   * warning. Cancel has focus, and Escape answers it, so no key press
+   * deletes anything unasked.
    *
    * @param {{title: string, body: string, keep: string, remove: string}} text
    *   {@link SvalPanelModel.deleteGroupText}'s result.
@@ -1729,7 +1730,7 @@ Object.assign(SvalPanel, {
   async _askDeleteGroup({ title, body, keep, remove }) {
     const answer = await this._modules.openSvalDialog(window, {
       icon: "trash",
-      tone: "danger",
+      focus: "cancel",
       title,
       body,
       extra: keep,

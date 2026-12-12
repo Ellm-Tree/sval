@@ -82,6 +82,20 @@ Object.assign(SvalPanel, {
       if (index >= 0 && !workspace) {
         const landing = this._rows[Math.min(index, this._rows.length - 1)];
         this._focusRow(landing?.id);
+        // The tab switch the delete started can end after this and give the
+        // page focus, which keeps the undo key from the message. The tree
+        // takes it back while the message shows.
+        if (pending.selected) {
+          this._modules.SvalTabs.afterTabSwitch(window, () => {
+            const { focusedElement } = document.commandDispatcher;
+            if (
+              this.undo.held === pending &&
+              focusedElement?.localName === "browser"
+            ) {
+              this._focusRow(landing?.id);
+            }
+          });
+        }
       }
       if (workspace) {
         this._refreshOtherWindows();
@@ -260,6 +274,24 @@ Object.assign(SvalPanel, {
         this._observer?.closeNodes(going, nodes);
       }
     };
+    // A group or a Workspace deleted with what is in it is backed up first,
+    // so Restore Workspaces from Backup… brings it back once Undo has gone.
+    // The worker takes the backup before the delete posted after it.
+    const backUp = () => {
+      const { ids, keepContents } = pending.tree;
+      if (this._inMemory || keepContents || going.length <= ids.length) {
+        return [];
+      }
+      return [
+        this._engine
+          .backUpBeforeDelete(this._modules.SvalTree.SYNC_DOCUMENT)
+          .catch(err =>
+            this._modules.SvalLog.warn(
+              `no backup before a delete: ${this._modules.describeError(err)}`
+            )
+          ),
+      ];
+    };
     const after = () => {
       this._settings.saveSoon();
       if (pending.tree.workspace) {
@@ -271,17 +303,19 @@ Object.assign(SvalPanel, {
     };
     if (closing) {
       const nodes = this._treeNodes;
+      const backedUp = backUp();
       // Posted before the closes, so each close's own delete finds its node
       // gone (`SvalTabObserver.#remove` reads the document first).
       const removed = remove(nodes);
       if (!inUnload) {
         closeTabs(nodes);
       }
-      return [...removed, after];
+      return [...backedUp, ...removed, after];
     }
     return (async () => {
       await this._observer?.settled();
       const nodes = (await this._engine.tree()).nodes ?? {};
+      backUp();
       const [removed, then] = remove(nodes);
       await removed;
       then?.();

@@ -111,21 +111,27 @@ extension WorkspaceSheet {
         UserDefaults.standard.set(Array(collapsed.filter { !model.isPrivate($0) }), forKey: Self.collapsedKey)
     }
 
-    /// Delete Group: an empty group goes at once, with Undo, as on the
-    /// desktop; a group with something in it asks what becomes of that.
+    /// Delete Group: an empty group goes at once, as on the desktop; a
+    /// group with something in it asks what becomes of that.
     func deleteGroup(_ row: OutlineRow) {
         let inside = model.tree.inside(row.id)
         guard inside.tabs == 0, inside.groups == 0 else {
             deletingGroup = row
             return
         }
-        let place = model.place(of: row)
+        deleteGroup(row, keepingContents: false)
+    }
+
+    /// Deletes a group and offers Undo, which puts it back as it was.
+    func deleteGroup(_ row: OutlineRow, keepingContents: Bool) {
+        let text = "Deleted the “\(name(row))” group"
         Task {
-            await model.deleteGroup(row, keepingContents: false)
-            toasts.show(Toast(text: "Deleted the “\(name(row))” group") {
-                guard let place else { return }
-                Task { await model.reopenGroup(row, at: place) }
-            })
+            guard let entry = await browser.deleteGroup(row, keepingContents: keepingContents) else { return }
+            guard entry.deleted.undoable else {
+                toasts.show(Toast(text: text))
+                return
+            }
+            toasts.show(Toast(text: text) { Task { await browser.restore(entry) } })
         }
     }
 

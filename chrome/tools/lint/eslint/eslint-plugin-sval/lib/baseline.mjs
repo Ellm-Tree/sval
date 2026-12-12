@@ -429,7 +429,7 @@ export default {
     "bare-key": 3,
   },
   "browser/components/sval/test/browser/browser_sval_panel_undo.js": {
-    "bare-key": 5,
+    "bare-key": 4,
   },
   "browser/components/sval/test/browser/browser_sval_peek.js": {
     "bare-key": 7,

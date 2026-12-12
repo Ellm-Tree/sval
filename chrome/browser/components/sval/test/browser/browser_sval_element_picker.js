@@ -1058,6 +1058,33 @@ add_task(async function dismissing_during_the_fade_keeps_the_element_hidden() {
   });
 });
 
+/**
+ * The undo key is the toast's Undo, with focus on the toast and with focus
+ * left in the page outside a field.
+ */
+add_task(async function the_undo_key_undoes_from_anywhere_in_the_page() {
+  await clearingFilters(async () => {
+    await BrowserTestUtils.withNewTab(PICKER_PAGE, async browser => {
+      await hideTheBox(browser);
+      await keyOn(browser, "z", "the undo key on the toast", {
+        accelKey: true,
+      });
+      await overlayUntil(browser, s => !s, "the toast going");
+      is(filters(), "", "the undo key on the toast takes the rule out");
+
+      await hideTheBox(browser);
+      await SpecialPowers.spawn(browser, [], () =>
+        Services.focus.clearFocus(content)
+      );
+      await keyOn(browser, "z", "the undo key in the page", {
+        accelKey: true,
+      });
+      await overlayUntil(browser, s => !s, "the toast going");
+      is(filters(), "", "and so does the undo key with focus in the page");
+    });
+  });
+});
+
 add_task(async function the_toast_takes_focus_on_undo() {
   await clearingFilters(async () => {
     await BrowserTestUtils.withNewTab(PICKER_PAGE, async browser => {

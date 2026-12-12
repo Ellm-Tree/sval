@@ -240,6 +240,12 @@ A backup is an earlier state the user can go back to.
   backup can be a day behind, and this one is the Workspaces as they were
   when Sval opened. The dialog lists it with the others and says which it
   is.
+- **Deleting a group or a Workspace with what is inside it takes one more,**
+  `<device>.json.delete-<time>`, when the delete is made once its Undo has
+  gone. A save runs first, so the backup holds every edit before the delete.
+  The profile keeps the newest three of these apart from the daily ones, so
+  a day of deletes never pushes out the week's days, and none more than
+  seven days old. The dialog lists each one as taken before a delete.
 - **A file that holds no Workspace is never backed up,** and a backup that
   holds none is neither listed nor restored. A first run saves before it
   has made a Workspace, and restoring that would leave nothing to show.

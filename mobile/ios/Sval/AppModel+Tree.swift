@@ -270,13 +270,26 @@ extension AppModel {
         } else {
             return nil
         }
-        let id = row.id
-        var add: [String: Any] = ["kind": "addTab", "parent": parent, "name": row.name, "url": url.absoluteString, "id": id]
+        let ops = Self.tabOps(row, url: url.absoluteString, parent: parent, previous: previous, next: next)
+        return await edit(ops) ? row.id : nil
+    }
+
+    /// The ops that add tab `row` again under its own id, at `url`, with
+    /// its name, its label and the marks it was made with, between
+    /// `previous` and `next` in `parent`, or after `parent`'s last child
+    /// with neither.
+    static func tabOps(_ row: OutlineRow, url: String, parent: String, previous: String?,
+                       next: String?) -> [[String: Any]] {
+        var add: [String: Any] = ["kind": "addTab", "parent": parent, "name": row.name, "url": url, "id": row.id]
         add["before"] = previous
         add["after"] = next
+        // An address that stays on its device keeps the mark, or the
+        // re-added tab would sync it.
+        if row.local { add["local"] = true }
+        if row.isolated { add["isolated"] = true }
         var ops = [add]
-        if let label = row.label { ops.append(["kind": "setLabel", "id": id, "label": label]) }
-        return await edit(ops) ? id : nil
+        if let label = row.label { ops.append(["kind": "setLabel", "id": row.id, "label": label]) }
+        return ops
     }
 
     /// Makes a workspace, last in the order, isolated or shared, and
@@ -487,29 +500,132 @@ extension AppModel {
         return await edit(op)
     }
 
-    /// Deletes a group, its contents with it or moved up to its parent in
-    /// their order (spec §5.4).
-    func deleteGroup(_ row: OutlineRow, keepingContents: Bool) async {
-        guard row.kind == .group else { return }
-        await edit(["kind": keepingContents ? "removeKeepingChildren" : "remove", "id": row.id])
+    /// What puts a deleted group back where it was, as the rows it held
+    /// before the delete.
+    struct DeletedGroup {
+        let group: OutlineRow
+        let place: Place
+        let keptContents: Bool
+        /// With its contents deleted, every row inside it at any depth,
+        /// each after its parent, in tree order. With them kept, the rows
+        /// that moved up out of it, in their order.
+        let contents: [OutlineRow]
+        let wasPrivate: Bool
+
+        /// Whether Undo may put it back. A private tab deleted with it
+        /// keeps nothing to undo, as a private tab's close keeps nothing:
+        /// undoing would mean keeping the tab.
+        var undoable: Bool {
+            keptContents || !wasPrivate || !contents.contains { $0.kind == .tab }
+        }
     }
 
-    /// Makes deleted empty group `row` again where it was, under its own
-    /// id, with its name and look: Undo of deleting it, which asks nothing.
-    func reopenGroup(_ row: OutlineRow, at place: Place) async {
-        guard self.row(place.parent) != nil else { return }
-        var ops: [[String: Any]] = [["kind": "addGroup", "parent": place.parent, "name": row.name, "id": row.id]]
+    /// What deleting group `row` from `tree` takes away, read before the
+    /// delete.
+    static func deletedGroup(_ row: OutlineRow, keepingContents: Bool, in tree: OutlineIndex,
+                             wasPrivate: Bool) -> DeletedGroup? {
+        guard row.kind == .group, let place = place(of: row, in: tree) else { return nil }
+        func below(_ id: String) -> [OutlineRow] {
+            tree.children(of: id).flatMap { [$0] + below($0.id) }
+        }
+        return DeletedGroup(group: row, place: place, keptContents: keepingContents,
+                            contents: keepingContents ? tree.children(of: row.id) : below(row.id),
+                            wasPrivate: wasPrivate)
+    }
+
+    /// Deletes a group, its contents with it or moved up to its parent in
+    /// their order (spec §5.4), and returns what puts it back.
+    func deleteGroup(_ row: OutlineRow, keepingContents: Bool) async -> DeletedGroup? {
+        guard let deleted = Self.deletedGroup(row, keepingContents: keepingContents, in: tree,
+                                              wasPrivate: isPrivate(row.id)) else { return nil }
+        return await edit(["kind": keepingContents ? "removeKeepingChildren" : "remove", "id": row.id])
+            ? deleted : nil
+    }
+
+    /// Undo of deleting a group: puts it back, as one write.
+    @discardableResult
+    func restore(_ deleted: DeletedGroup) async -> Bool {
+        guard let ops = Self.restoreOps(deleted, in: tree) else { return false }
+        return await edit(ops)
+    }
+
+    /// The ops that put `deleted` back into `tree` as it was, or nil when
+    /// the place it was in has gone. Each deleted row is added again under
+    /// its own id, as `reopen` adds a closed tab: the group at its place,
+    /// with its name and look, and then what it held. Contents it kept go back into it
+    /// from where they moved up to, those another device has since moved
+    /// elsewhere left there.
+    static func restoreOps(_ deleted: DeletedGroup, in tree: OutlineIndex) -> [[String: Any]]? {
+        let parent = deleted.place.parent, group = deleted.group
+        guard tree.row(parent) != nil else { return nil }
+        let inParent = { (id: String?) in id.flatMap { tree.row($0)?.parentId == parent ? $0 : nil } }
+        var ops = groupOps(group, parent: parent)
+        var move: [String: Any] = ["kind": "moveNode", "id": group.id, "newParent": parent]
+        move["before"] = inParent(deleted.place.previous)
+        guard deleted.keptContents else {
+            move["after"] = inParent(deleted.place.next)
+            return ops + [move] + contentOps(deleted.contents, under: group.id)
+        }
+        let kept = deleted.contents.filter { tree.row($0.id)?.parentId == parent }
+        // The contents sit where the group was, so it goes back ahead of
+        // the first of them.
+        move["after"] = kept.first?.id ?? inParent(deleted.place.next)
+        ops.append(move)
+        for (index, row) in kept.enumerated() {
+            var back: [String: Any] = ["kind": "moveNode", "id": row.id, "newParent": group.id]
+            back["before"] = index > 0 ? kept[index - 1].id : nil
+            ops.append(back)
+        }
+        return ops
+    }
+
+    /// The ops that add `rows`, each after its parent in tree order, under
+    /// their own ids inside `top`, a group added in the same batch. Each
+    /// goes after its parent's last child, which in a container the batch
+    /// fills is the row before it. A row whose parent isn't added, or of a
+    /// kind the phone can't add, is left out.
+    private static func contentOps(_ rows: [OutlineRow], under top: String) -> [[String: Any]] {
+        var added: Set<String> = [top]
+        var ops: [[String: Any]] = []
+        var widths: [[String: Any]] = []
+        for row in rows {
+            guard let parent = row.parentId, added.contains(parent) else { continue }
+            switch row.kind {
+            case .group:
+                ops += groupOps(row, parent: parent)
+            case .split:
+                ops.append(["kind": "addSplit", "parent": parent, "name": row.name, "id": row.id])
+                // A split's widths fit only once its panes are in.
+                let panes = rows.filter { $0.parentId == row.id && $0.kind == .tab && $0.url != nil }
+                if let shares = row.shares, shares.count == panes.count {
+                    var content: [String: Any] = ["kind": "setContent", "id": row.id, "name": row.name, "shares": shares]
+                    content["url"] = row.url
+                    widths.append(content)
+                }
+            case .tab:
+                guard let url = row.url else { continue }
+                ops += tabOps(row, url: url, parent: parent, previous: nil, next: nil)
+            default:
+                continue
+            }
+            added.insert(row.id)
+        }
+        return ops + widths
+    }
+
+    /// The ops that add group `row` again under its own id, with its name
+    /// and look, after `parent`'s last child.
+    private static func groupOps(_ row: OutlineRow, parent: String) -> [[String: Any]] {
+        var add: [String: Any] = ["kind": "addGroup", "parent": parent, "name": row.name, "id": row.id]
+        add["icon"] = row.icon
+        var ops = [add]
         if row.emoji != nil || row.color != nil {
             var look: [String: Any] = ["kind": "setAppearance", "id": row.id]
             look["emoji"] = row.emoji
-            look["color"] = Self.appearanceColor(row.color)
+            look["color"] = appearanceColor(row.color)
             ops.append(look)
         }
-        var move: [String: Any] = ["kind": "moveNode", "id": row.id, "newParent": place.parent]
-        move["before"] = sibling(place.previous, in: place.parent)
-        move["after"] = sibling(place.next, in: place.parent)
-        ops.append(move)
-        await edit(ops)
+        return ops
     }
 
     /// Deletes a workspace and everything in it, and shows

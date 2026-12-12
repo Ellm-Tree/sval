@@ -214,6 +214,7 @@ browser.jar:
     content/browser/sval/sval-tab-drag.css     (sval-tab-drag.css)
     content/browser/sval/sval-pins.css         (sval-pins.css)
     content/browser/sval/sval-element-picker.css (sval-element-picker.css)
+    content/browser/sval/sval-undo-message.css (sval-undo-message.css)
     content/browser/sval/sval-markup.css (sval-markup.css)
     content/browser/sval/markup-sidebar.html (markup-sidebar.html)
     content/browser/sval/markup-sidebar.mjs (markup-sidebar.mjs)
