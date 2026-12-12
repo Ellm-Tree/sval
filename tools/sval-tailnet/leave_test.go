@@ -42,7 +42,11 @@ func TestAGoneConfigEndsTheRun(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	left := make(chan struct{})
-	go n.watchConfig(ctx, stamp(path), func() { close(left) })
+	last, err := stamp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go n.watchConfig(ctx, last, func() { close(left) })
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}

@@ -120,7 +120,10 @@ func TestStampSeesSameSizeRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := stamp(path)
+	before, err := stamp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(`{"allowed":[{"kind":"tag","tag":"tag:bb"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +131,11 @@ func TestStampSeesSameSizeRewrite(t *testing.T) {
 	if err := os.Chtimes(path, fi.ModTime(), fi.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if stamp(path) == before {
+	after, err := stamp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after == before {
 		t.Fatal("a same-size rewrite within one tick went unseen")
 	}
 }

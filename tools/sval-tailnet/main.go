@@ -133,7 +133,7 @@ func run(profile string) error {
 
 	// The stamp is taken before the load, so a rewrite between the two is
 	// seen as a change.
-	configStamp := stamp(n.configPath)
+	configStamp, _ := stamp(n.configPath)
 	c, err := LoadConfig(n.configPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		// Turning Tailscale access off deletes config.json before the login
@@ -427,12 +427,15 @@ func (n *node) watchConfig(ctx context.Context, last fileStamp, leave func()) {
 			return
 		case <-t.C:
 		}
-		if _, err := os.Stat(n.configPath); errors.Is(err, fs.ErrNotExist) {
+		// stamp reads through readFile, which waits out the moment a rewrite
+		// leaves the file without its name on Windows. Leaving logs the node
+		// out, so a file only being replaced must never read as gone.
+		now, err := stamp(n.configPath)
+		if errors.Is(err, fs.ErrNotExist) {
 			log.Print("sval-tailnet: config.json is gone, so access was turned off")
 			leave()
 			return
 		}
-		now := stamp(n.configPath)
 		if now == last {
 			continue
 		}
@@ -469,13 +472,13 @@ func (n *node) reload() {
 // its mtime and size alike. config.json is small enough to hash each poll.
 type fileStamp [sha256.Size]byte
 
-// stamp is the zero stamp for a file it cannot read.
-func stamp(path string) fileStamp {
+// stamp is the zero stamp and the error for a file it cannot read.
+func stamp(path string) (fileStamp, error) {
 	data, err := readFile(path)
 	if err != nil {
-		return fileStamp{}
+		return fileStamp{}, err
 	}
-	return sha256.Sum256(data)
+	return sha256.Sum256(data), nil
 }
 
 func logConfigError(err error) {
