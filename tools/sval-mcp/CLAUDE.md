@@ -13,8 +13,12 @@ install starts on (`src/install.rs`). A shim staged into a macOS dev build
 uses that worktree's `build/dev-profile`, the profile `run.sh` starts it on,
 and starts it with `run.sh`'s data directories. A tool call that finds Sval
 closed starts the Sval the shim came with in the background and waits for its
-port (`src/launch.rs`), as a tool list does in `--tailnet` mode alone; one
-that finds Sval holding the profile with no port file answers `access_off`.
+port (`src/launch.rs`); one that finds Sval holding the profile with no port
+file answers `access_off`. A session with a secret starts Sval silently,
+with none of the user's windows, and one that must pair starts it with them,
+where the pairing question shows. A tool list never starts Sval, except a
+first one in `--tailnet` mode: tailnet sessions save the last list Sval gave
+in the helper's directory and answer from it while Sval is closed.
 
 An MCP client runs that command itself. CI tests it in the `sval-mcp` job,
 and `browser_sval_mcp_end_to_end.js` runs the shim against a real Sval on

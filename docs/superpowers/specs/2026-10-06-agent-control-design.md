@@ -1413,7 +1413,19 @@ passes the environment it is given to the app it starts, so `sval-mcp` gives `op
 Remote Agent and the DevTools server start only from command-line flags,
 which `sval-mcp` does not pass.
 
-Sval still restores the user's own session windows when it starts.
+**An agent with a secret starts Sval silently.** `sval-mcp` adds
+`MOZ_APP_SILENT_START`, which Gecko reads as a start with no window of its
+own (`nsAppStartup::GetWasSilentlyStarted`, `BrowserContentHandler`): Sval
+opens none at launch and runs until one opens, and the agent's first call
+that needs a window opens the agent's own. SessionStore holds the user's
+session back while that window is the first, as it does after a private
+window, and restores it into the first window of the user's. The user
+reaches it as they open Sval: on macOS a click on the Dock icon looks past
+agents' windows, and on Windows and Linux an agent's window has a taskbar
+group or a window class of its own, so Sval's icon starts Sval again, which
+opens a window in the Sval running. **An agent that must pair starts Sval
+with the user's windows**, since the pairing question shows in one of them
+(§5.1).
 
 ### 7.2 The switch
 

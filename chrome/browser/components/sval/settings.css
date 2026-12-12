@@ -1908,6 +1908,17 @@ dialog.sval-tailnet-dialog {
   }
 }
 
+#sval-tailnet-top {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-small);
+
+  &:empty {
+    display: none;
+  }
+}
+
 #sval-tailnet-body {
   display: flex;
   flex-direction: column;

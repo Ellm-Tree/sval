@@ -153,11 +153,32 @@ fn dir_for_handshake(dir: &Path) -> String {
 
 const AGENT_DIR: &str = "sval-agents";
 const PORT_FILE: &str = "port.json";
+const TAILNET_DIR: &str = "tailnet";
+const TOOLS_FILE: &str = "tools.json";
 
 /// The directory in `profile` that only its owner can open, where Sval keeps the
 /// port file and `sval-mcp` keeps each agent's secret.
 pub fn agent_dir(profile: &Path) -> PathBuf {
     profile.join(AGENT_DIR)
+}
+
+/// Where tailnet sessions keep the last tool list Sval gave: the helper's
+/// directory, which Sval makes, keeps to its owner and empties when Tailscale
+/// access is turned off. A session that starts while Sval is closed answers
+/// the agent's list from it, so connecting never starts Sval.
+fn tools_path(profile: &Path) -> PathBuf {
+    agent_dir(profile).join(TAILNET_DIR).join(TOOLS_FILE)
+}
+
+/// The tool list a tailnet session last saved, when there is one to read.
+fn saved_tools(profile: &Path) -> Option<Value> {
+    let text = std::fs::read_to_string(tools_path(profile)).ok()?;
+    let list: Value = serde_json::from_str(&text).ok()?;
+    list["tools"].is_array().then_some(list)
+}
+
+fn save_tools(profile: &Path, list: &Value) -> std::io::Result<()> {
+    crate::secrets::write_private(&tools_path(profile), list.to_string().as_bytes())
 }
 
 /// What Sval wrote beside its port: the token it must present before this
@@ -924,11 +945,14 @@ impl<W: Write> Bridge<W> {
                 )),
             };
         };
-        // A call starts a closed Sval. Over Tailscale a tool list does too:
-        // the agent there reads its tools once, at connect, and nobody is at
-        // the host to start Sval for it. A local app's list never opens the
-        // browser just because the app started.
-        if method == "tools/call" || (method == "tools/list" && self.launch.tailnet.is_some()) {
+        // A call starts a closed Sval, and a list never opens the browser
+        // just because an agent connected. An agent over Tailscale reads its
+        // tools once, at connect, so it gets the list a session last saved,
+        // and only a first list, with none saved, starts Sval for one.
+        let unlisted = method == "tools/list"
+            && self.launch.tailnet.is_some()
+            && saved_tools(&self.profile).is_none();
+        if method == "tools/call" || unlisted {
             self.start_if_closed();
         }
         if let Some(starting) = self.starting.as_mut() {
@@ -1014,6 +1038,16 @@ impl<W: Write> Bridge<W> {
         let now = Instant::now();
         self.started = Some(now);
         self.start_serial += 1;
+        // A session with a secret to connect with starts Sval with none of
+        // the user's windows: its calls open the agent's own. One that
+        // pairs starts it with them, where the pairing question shows.
+        let silent = self.launch.tailnet.is_some()
+            || self.remembered.is_some()
+            || self
+                .session
+                .account
+                .as_deref()
+                .is_some_and(|account| self.store.load(account).is_some());
         let (serial, starter, profile, events) = (
             self.start_serial,
             self.starter.clone(),
@@ -1021,7 +1055,7 @@ impl<W: Write> Bridge<W> {
             self.events.clone(),
         );
         thread::spawn(move || {
-            let _ = events.send(Event::Launched(serial, starter(&profile)));
+            let _ = events.send(Event::Launched(serial, starter(&profile, silent)));
         });
         self.starting = Some(Starting {
             serial,
@@ -1070,7 +1104,8 @@ impl<W: Write> Bridge<W> {
 
     /// Answers a request Sval cannot. A tool list is the last one Sval gave, so
     /// the agent keeps its tools across a restart and a call on one gets a
-    /// clear error. When Sval has given none yet, the list is empty until Sval
+    /// clear error. A tailnet session Sval has given none yet answers with the
+    /// one a session last saved. Otherwise the list is empty until Sval
     /// appears, and `watch_port_file` then tells the agent to list again.
     fn answer_without_sval(&mut self, asked: &Asked, id: Value) -> Result<(), BridgeError> {
         let why = if self.tailnet_off() {
@@ -1091,6 +1126,12 @@ impl<W: Write> Bridge<W> {
                     .session
                     .tools
                     .clone()
+                    .or_else(|| {
+                        self.launch
+                            .tailnet
+                            .as_ref()
+                            .and_then(|_| saved_tools(&self.profile))
+                    })
                     .unwrap_or_else(|| json!({ "tools": [] }));
                 self.answer(asked, id, tools)
             }
@@ -1196,6 +1237,11 @@ impl<W: Write> Bridge<W> {
             };
             if asked.method == "tools/list" {
                 self.session.tools = Some(value.clone());
+                if self.launch.tailnet.is_some() {
+                    if let Err(err) = save_tools(&self.profile, value) {
+                        eprintln!("sval-mcp: could not save the tool list: {err}");
+                    }
+                }
             }
             self.answer(&asked, id, value.clone())?;
         } else if let Some(paired) = frame["ctl"].get("paired") {
@@ -1318,8 +1364,9 @@ where
     )
 }
 
-/// Starts Sval on a profile, returning once it is launched.
-pub type Starter = Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
+/// Starts Sval on a profile, returning once it is launched, silently or
+/// with the user's windows (`launch::start`).
+pub type Starter = Arc<dyn Fn(&Path, bool) -> std::io::Result<()> + Send + Sync>;
 
 /// How long a started Sval has to write its port file, and how often the
 /// shim looks for it meanwhile.
@@ -1731,7 +1778,7 @@ mod tests {
             &temp.0,
             Launch::current(),
             Arc::new(MemoryStore::default()),
-            Arc::new(|_: &std::path::Path| Ok(())),
+            Arc::new(|_: &std::path::Path, _| Ok(())),
             events.clone(),
         );
         bridge.update = Some(crate::update::SelfUpdate::watching(exe));

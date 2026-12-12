@@ -1,0 +1,86 @@
+Sval: a click on the Dock icon looks past agents' windows on macOS
+
+An agent's window holds the agent's Workspace and opens behind the
+user's, and a Sval an agent started silently can have it as its only
+window. nsNativeAppSupportCocoa::ReOpen counts every window, so with only
+an agent's window open a click on the Dock icon would bring that window
+forward and open none of the user's. It skips windows of the
+"sval-agent" window class: with no window of the user's it opens one,
+which SessionStore fills with the user's session, and with only
+minimized ones it brings the user's back.
+
+diff --git a/toolkit/xre/nsNativeAppSupportCocoa.mm b/toolkit/xre/nsNativeAppSupportCocoa.mm
+index 34233c1693..64d309dcdc 100644
+--- a/toolkit/xre/nsNativeAppSupportCocoa.mm
++++ b/toolkit/xre/nsNativeAppSupportCocoa.mm
+@@ -19,6 +19,10 @@
+ #include "nsIWindowMediator.h"
+ #include "nsPIDOMWindow.h"
+ #include "WidgetUtils.h"
++#include "nsIAppWindow.h"
++#include "nsIDocShell.h"
++#include "mozilla/dom/Document.h"
++#include "mozilla/dom/Element.h"
+ 
+ // This must be included last:
+ #include "nsObjCExceptions.h"
+@@ -80,6 +84,20 @@ NS_IMETHODIMP nsNativeAppSupportCocoa::Start(bool* _retval) {
+   NS_OBJC_END_TRY_BLOCK_RETURN(NS_ERROR_FAILURE);
+ }
+ 
++// Sval: an agent's window holds the agent's Workspace and opens behind the
++// user's, so a click on the Dock icon looks past it to the user's windows,
++// and opens one when the user has none.
++static bool IsAgentWindow(nsPIDOMWindowOuter* aWindow) {
++  mozilla::dom::Document* doc = aWindow ? aWindow->GetExtantDoc() : nullptr;
++  mozilla::dom::Element* root = doc ? doc->GetRootElement() : nullptr;
++  if (!root) {
++    return false;
++  }
++  nsAutoString windowClass;
++  root->GetAttribute(u"windowclass"_ns, windowClass);
++  return windowClass.EqualsLiteral("sval-agent");
++}
++
+ NS_IMETHODIMP
+ nsNativeAppSupportCocoa::ReOpen() {
+   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
+@@ -89,6 +107,7 @@ nsNativeAppSupportCocoa::ReOpen() {
+   bool haveNonMiniaturized = false;
+   bool haveOpenWindows = false;
+   bool done = false;
++  nsCOMPtr<nsIDocShell> userWindow;
+ 
+   nsCOMPtr<nsIWindowMediator> wm(do_GetService(NS_WINDOWMEDIATOR_CONTRACTID));
+   if (!wm) {
+@@ -106,11 +125,18 @@ nsNativeAppSupportCocoa::ReOpen() {
+       nsCOMPtr<nsISupports> nextWindow = nullptr;
+       windowList->GetNext(getter_AddRefs(nextWindow));
+       nsCOMPtr<nsIBaseWindow> baseWindow(do_QueryInterface(nextWindow));
+-      if (!baseWindow) {
++      nsCOMPtr<nsIAppWindow> appWindow(do_QueryInterface(nextWindow));
++      nsCOMPtr<nsIDocShell> docShell;
++      if (appWindow) {
++        appWindow->GetDocShell(getter_AddRefs(docShell));
++      }
++      if (!baseWindow ||
++          IsAgentWindow(docShell ? docShell->GetWindow() : nullptr)) {
+         windowList->HasMoreElements(&more);
+         continue;
+       } else {
+         haveOpenWindows = true;
++        userWindow = docShell;
+       }
+ 
+       nsCOMPtr<nsIWidget> widget = baseWindow->GetMainWidget();
+@@ -137,6 +163,10 @@ nsNativeAppSupportCocoa::ReOpen() {
+         wm->GetMostRecentWindow(nullptr, getter_AddRefs(mru));
+       }
+ 
++      if (mru && IsAgentWindow(nsPIDOMWindowOuter::From(mru))) {
++        mru = userWindow ? userWindow->GetWindow() : nullptr;
++      }
++
+       if (mru) {
+         NSWindow* cocoaMru = nil;
+         GetNativeWindowPointerFromDOMWindow(mru, &cocoaMru);

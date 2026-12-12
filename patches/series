@@ -145,6 +145,9 @@ sessionstore-abandoned-restore.patch
 jsonview-sniffer-cancelled-load.patch
 peek-not-top-window.patch
 peek-defers-session-restore.patch
+agent-window-defers-session-restore.patch
+dock-click-looks-past-agent-windows.patch
+silent-start-waits-for-the-window.patch
 skeleton-ui-skips-links.patch
 default-browser-prompt-sval-dialog.patch
 remote-settings-quiet-at-shutdown.patch

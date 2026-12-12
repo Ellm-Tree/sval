@@ -1489,7 +1489,7 @@ fn counting_starter(
 ) -> (Starter, Arc<Mutex<Vec<PathBuf>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let seen = calls.clone();
-    let starter: Starter = Arc::new(move |profile: &std::path::Path| {
+    let starter: Starter = Arc::new(move |profile: &std::path::Path, _silent| {
         seen.lock().unwrap().push(profile.to_owned());
         start(profile)
     });
@@ -2303,12 +2303,22 @@ fn tailnet_mode_answers_tailnet_off_without_secret() {
     assert_tool_error(&lines[3], "tailnet_off");
 }
 
-/// Over Tailscale, a tool list while Sval is closed starts Sval, as a call
-/// does, and is answered with Sval's own list: the agent reads its tools
-/// once, at connect, and nobody is at the host to start Sval.
+/// The helper's directory, which Sval makes when Tailscale access is turned
+/// on, and the tool list tailnet sessions keep in it.
+fn tailnet_tools(profile: &std::path::Path) -> PathBuf {
+    let dir = profile.join("sval-agents").join("tailnet");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join("tools.json")
+}
+
+/// Over Tailscale, a first tool list while Sval is closed, with none saved,
+/// starts Sval, as a call does, and is answered with Sval's own list, which
+/// is saved for the sessions after: the agent reads its tools once, at
+/// connect, and nobody may be at the host to start Sval.
 #[test]
 fn a_tailnet_tool_list_starts_sval_when_it_is_closed() {
     let profile = closed_profile("tailnet-list-starts");
+    let saved = tailnet_tools(&profile);
     let (port, _) = fake_sval(|_, _| vec![json!({ "ctl": { "ready": "paired" } })]);
     let (starter, calls) = counting_starter(move |profile| {
         let profile = profile.to_owned();
@@ -2339,6 +2349,122 @@ fn a_tailnet_tool_list_starts_sval_when_it_is_closed() {
         lines[1]["result"]["echo"], "tools/list",
         "the list comes from the sval that started: {:?}",
         lines[1]
+    );
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&saved).unwrap()).unwrap();
+    assert_eq!(
+        kept,
+        json!({ "echo": "tools/list" }),
+        "Sval's list is saved"
+    );
+}
+
+/// Over Tailscale, a tool list while Sval is closed is answered with the
+/// list a session saved, and starts nothing: an agent connecting never opens
+/// the browser. Its first call starts Sval, and the agent is told its tools
+/// changed once Sval is there.
+#[test]
+fn a_tailnet_tool_list_with_one_saved_starts_nothing() {
+    let profile = closed_profile("tailnet-list-saved");
+    let list = json!({ "tools": [{ "name": "list_tabs" }] });
+    std::fs::write(tailnet_tools(&profile), list.to_string()).unwrap();
+    let (port, _) = fake_sval(|_, _| vec![json!({ "ctl": { "ready": "paired" } })]);
+    let (starter, calls) = counting_starter(move |profile| {
+        let profile = profile.to_owned();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            write_port_file(&profile, port, TOKEN);
+        });
+        Ok(())
+    });
+    let store = Arc::new(MemoryStore::default());
+    store
+        .save(&tailnet_account(&profile), &tailnet_credentials())
+        .unwrap();
+    let out = Captured::default();
+    run_with(
+        Cursor::new(format!("{INIT}\n{LIST}\n{CALL}\n")),
+        out.clone(),
+        &profile,
+        tailnet_launch(),
+        store,
+        starter,
+    )
+    .unwrap();
+    let lines = out.lines();
+    assert_eq!(lines[1]["id"], 3);
+    assert_eq!(
+        lines[1]["result"], list,
+        "the saved list answers, where a Sval the list started would have"
+    );
+    let called = lines.iter().find(|line| line["id"] == 2).unwrap();
+    assert_eq!(called["result"]["echo"], "tools/call", "{called:?}");
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![profile.to_path_buf()],
+        "the call started Sval"
+    );
+    assert!(
+        lines.iter().any(is_list_changed),
+        "the agent is told to list again once Sval is there: {lines:?}"
+    );
+}
+
+/// How each start a call makes was asked for, silently or not, for a session
+/// launched as `launch` whose store `secret` fills for the profile.
+fn silent_starts(
+    name: &str,
+    launch: Launch,
+    secret: impl Fn(&std::path::Path, &MemoryStore),
+) -> Vec<bool> {
+    let profile = closed_profile(name);
+    let store = Arc::new(MemoryStore::default());
+    secret(&profile, &store);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let starter: Starter = Arc::new(move |_: &std::path::Path, silent| {
+        seen.lock().unwrap().push(silent);
+        Err(std::io::Error::other("no sval beside the test"))
+    });
+    run_with(
+        Cursor::new(format!("{INIT}\n{CALL}\n")),
+        Captured::default(),
+        &profile,
+        launch,
+        store,
+        starter,
+    )
+    .unwrap();
+    let asked = asked.lock().unwrap().clone();
+    asked
+}
+
+/// A session holding a secret to connect with starts Sval with none of the
+/// user's windows, and one that must pair starts it with them, where the
+/// user is asked.
+#[test]
+fn only_a_session_that_must_pair_starts_sval_with_the_users_windows() {
+    assert_eq!(
+        silent_starts("start-pairs", Launch::current(), |_, _| {}),
+        [false],
+        "an app with no secret pairs, so the user's windows open"
+    );
+    assert_eq!(
+        silent_starts("start-paired", Launch::current(), |profile, store| {
+            store
+                .save(&account(profile, "Test Agent"), &stored_secret())
+                .unwrap();
+        }),
+        [true],
+        "a paired app starts it silently"
+    );
+    assert_eq!(
+        silent_starts("start-tailnet", tailnet_launch(), |profile, store| {
+            store
+                .save(&tailnet_account(profile), &tailnet_credentials())
+                .unwrap();
+        }),
+        [true],
+        "a tailnet session starts it silently"
     );
 }
 

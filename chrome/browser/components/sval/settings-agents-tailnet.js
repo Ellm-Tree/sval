@@ -358,6 +358,49 @@
       }
     },
 
+    /** Whether the switch shows Tailscale access on. */
+    _tailnetShown: false,
+
+    /**
+     * Declares the switch, which shows whether Tailscale access is on. A
+     * flip asks Tailscale access to change (`_flipTailnet`), and the switch
+     * moves once the change lands. Nested under agent access, it can be
+     * changed only while access is on.
+     */
+    _addTailnetSetting() {
+      const { Preferences } = window;
+      if (Preferences.getSetting("svalTailnet")) {
+        return;
+      }
+      Preferences.addSetting({
+        id: "svalTailnet",
+        deps: ["svalAgentsEnabled"],
+        get: () => this._tailnetShown,
+        set: on => {
+          this._flipTailnet(on);
+          return this._tailnetShown;
+        },
+        disabled: () => this._tailnetBusy,
+        getControlConfig: (config, { svalAgentsEnabled }) =>
+          svalAgentsEnabled.value
+            ? config
+            : {
+                ...config,
+                controlAttrs: {
+                  ...config.controlAttrs,
+                  description: this._tailnetShown
+                    ? "Sval keeps your Tailscale sign-in and settings. Turn on agent access to change this setting."
+                    : "Turn on agent access to change this setting.",
+                },
+              },
+      });
+    },
+
+    /** Has the switch read Tailscale access again. */
+    _showTailnetSwitch() {
+      window.Preferences.getSetting("svalTailnet")?.onChange();
+    },
+
     /**
      * Wires the card once the page has drawn.
      *
@@ -366,16 +409,17 @@
     _initTailnet(lifetime) {
       const byId = id => document.getElementById(id);
       Object.assign(this._els, {
-        tailnetSwitch: byId("sval-tailnet-switch"),
+        tailnetTop: byId("sval-tailnet-top"),
+        tailnetDetails: byId("sval-tailnet-details"),
         tailnetBody: byId("sval-tailnet-body"),
         tailnetMessage: this._statusLine({ id: "sval-tailnet-message" }),
         tailnetConnected: this._agentsStatusLine("sval-tailnet-connected"),
       });
-      this._els.tailnetBody.before(this._els.tailnetMessage);
       this._els.tailnetConnected.hidden = true;
-      byId("sval-agents-tailnet-heading").after(this._els.tailnetConnected);
-      this._els.tailnetSwitch.addEventListener("change", () =>
-        this._flipTailnet()
+      this._els.tailnetDetails.hidden = true;
+      this._els.tailnetTop.before(
+        this._els.tailnetConnected,
+        this._els.tailnetMessage
       );
       const redraw = () => this._drawTailnet();
       lifetime.add(lazy.SvalAgents.addChangeListener(redraw));
@@ -443,9 +487,9 @@
       const store = lazy.SvalAgents.store;
       const tailnet = lazy.SvalTailnet;
       if (!store) {
-        // The helper keeps the node on the tailnet while agent access is
-        // off, so the switch still turns Tailscale access off. Before agent
-        // access has started there is no store to ask.
+        // While agent access is off Tailscale access is paused with its
+        // settings kept, so the switch still turns it off and erases them.
+        // Before agent access has started there is no store to ask.
         return { store: false, on: await tailnet.isOn().catch(() => false) };
       }
       const on = await tailnet.isOn();
@@ -560,32 +604,30 @@
       }
       this._tailnetDrawn = drawn;
       const els = this._els;
-      const toggle = els.tailnetSwitch;
-      toggle.checked = !!seen.on;
-      // Turning Tailscale access on needs agent access, and turning it off
-      // never does.
-      toggle.disabled = this._tailnetBusy || (!seen.store && !seen.on);
+      this._tailnetShown = !!seen.on;
+      this._showTailnetSwitch();
       const body = els.tailnetBody;
-      let state = "no-store";
+      let state = seen.on ? "paused" : "no-store";
       if (seen.store) {
         state = seen.on ? (seen.status?.state ?? "off") : "off";
       }
       body.dataset.state = state;
       this._drawTailnetConnected(seen);
-      let parts;
-      if (!seen.store) {
-        parts = [
-          this._el(
-            "p",
-            { className: "sval-note" },
-            "Agent access is off. Turn on “Let AI agents on this computer use Sval” first."
-          ),
-        ];
-      } else if (!seen.on) {
-        parts = [];
-      } else if (seen.status.state === "running" && seen.settings) {
-        parts = [
-          ...this._tailnetStatus(seen.status, seen.signedIn),
+      // Under the switch: the status and, until the node signs in, the
+      // sign-in. In Tailscale details: the rest.
+      let top = [];
+      let details = [];
+      if (seen.store && seen.on) {
+        ({ top, details } = this._tailnetStatus(seen.status, seen.signedIn));
+      }
+      if (
+        seen.store &&
+        seen.on &&
+        seen.status.state === "running" &&
+        seen.settings
+      ) {
+        details = [
+          ...details,
           ...this._tailnetWho(seen.status, seen.settings.allowed),
           ...this._tailnetRules(seen.settings.rules),
           ...this._tailnetEntriesList(seen.entries),
@@ -599,16 +641,18 @@
             ...this._tailnetSites(seen.settings.rules)
           ),
         ];
-      } else {
-        parts = this._tailnetStatus(seen.status, seen.signedIn);
       }
+      els.tailnetDetails.hidden = !details.length;
       // Each disclosure stays as the owner left it across a redraw.
       const disclosures = ["sval-tailnet-advanced", "sval-tailnet-apps"];
       const open = new Set(
         disclosures.filter(id => body.querySelector(`#${id}`)?.open)
       );
+      this._keepFocus(els.tailnetTop, () =>
+        els.tailnetTop.replaceChildren(...top)
+      );
       this._keepFocus(body, () => {
-        body.replaceChildren(...parts);
+        body.replaceChildren(...details);
         for (const id of disclosures) {
           const disclosure = body.querySelector(`#${id}`);
           if (disclosure) {
@@ -650,7 +694,9 @@
      * @param {object} status As `SvalTailnet.status()` gives it.
      * @param {boolean} signedIn Whether the node has signed in before, so
      *   the helper will connect without a sign-in.
-     * @returns {Element[]}
+     * @returns {{top: Element[], details: Element[]}} What goes under the
+     *   switch: the state and the sign-in; and what goes in Tailscale
+     *   details.
      */
     _tailnetStatus(status, signedIn) {
       const say = words =>
@@ -691,25 +737,29 @@
       };
       switch (status.state) {
         case "needs_login":
-          return [signIn(), keyInAdvanced()];
+          return { top: [signIn()], details: [keyInAdvanced()] };
         case "running":
           break;
         case "failed":
-          return [
-            say("Sval's Tailscale helper couldn't connect to your tailnet."),
-            status.authURL ? signIn() : null,
-            keyInAdvanced(),
-          ].filter(Boolean);
+          return {
+            top: [
+              say("Sval's Tailscale helper couldn't connect to your tailnet."),
+              status.authURL ? signIn() : null,
+            ].filter(Boolean),
+            details: [keyInAdvanced()],
+          };
         default:
           // A node that has never signed in needs a sign-in, whatever the
           // helper says while it starts.
-          return signedIn ? [connecting()] : [signIn(), keyInAdvanced()];
+          return signedIn
+            ? { top: [connecting()], details: [] }
+            : { top: [signIn()], details: [keyInAdvanced()] };
       }
       if (!status.dnsName) {
-        return [connecting()];
+        return { top: [connecting()], details: [] };
       }
       const url = addressOf(status.dnsName);
-      return [
+      const details = [
         say("Agents on your tailnet can reach Sval at this address:"),
         this._copyRow("sval-tailnet-address", url, "Sval's tailnet address"),
         this._advanced(
@@ -738,6 +788,7 @@
           ])
         ),
       ];
+      return { top: [], details };
     },
 
     /**
@@ -1690,12 +1741,12 @@
     /**
      * The switch: on turns access on at once with the default rules and
      * list, and off turns access off.
+     *
+     * @param {boolean} turningOn
      */
-    async _flipTailnet() {
-      const toggle = this._els.tailnetSwitch;
-      const turningOn = toggle.checked;
+    async _flipTailnet(turningOn) {
       // The switch shows whether access is on until the change lands.
-      toggle.checked = !turningOn;
+      this._showTailnetSwitch();
       if (this._tailnetBusy) {
         return;
       }
@@ -1746,7 +1797,7 @@
     async _confirmTailnetOff() {
       const { ok } = await this._confirm({
         title: "Turn off agent access through Tailscale?",
-        body: "Sval leaves your tailnet and erases the sign-in and every setting under Agent access through Tailscale: who can connect, what agents can do on sites, the sites in Advanced, and the apps that have connected.",
+        body: "Sval leaves your tailnet and erases the sign-in and every setting in Tailscale details: who can connect, what agents can do on sites, the sites in Advanced, and the apps that have connected.",
         ok: "Turn Off and Erase",
         tone: "danger",
         state: "tailnet-off",

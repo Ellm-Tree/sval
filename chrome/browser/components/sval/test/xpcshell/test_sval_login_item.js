@@ -402,6 +402,31 @@ add_task(async function test_each_profile_has_its_own_entry() {
   await SvalLoginItem.remove(ID);
 });
 
+/**
+ * An entry is current only while it runs this copy's helper with these
+ * arguments, so a Sval that moved finds the entry an earlier copy wrote.
+ */
+add_task(async function test_an_entry_is_current_for_its_own_helper() {
+  respond = healthy;
+  Assert.ok(!(await SvalLoginItem.current(helper())), "no entry yet");
+  await SvalLoginItem.install(helper());
+  Assert.ok(await SvalLoginItem.current(helper()), "the entry just written");
+  Assert.ok(
+    !(await SvalLoginItem.current(helper("sval-tailnet-moved"))),
+    "another copy's helper"
+  );
+  Assert.ok(
+    !(await SvalLoginItem.current({ ...helper(), args: ["--profile", home] })),
+    "other arguments"
+  );
+  Assert.ok(
+    !(await SvalLoginItem.current(helper("sval-tailnet", OTHER_ID))),
+    "another profile's entry"
+  );
+  await SvalLoginItem.remove(ID);
+  Assert.ok(!(await SvalLoginItem.current(helper())), "a removed entry");
+});
+
 add_task(async function test_an_id_is_hex() {
   for (const id of [undefined, "", "../x", "ABC", "a b"]) {
     await Assert.rejects(

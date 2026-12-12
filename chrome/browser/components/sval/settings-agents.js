@@ -225,6 +225,7 @@
                 },
               },
       });
+      this._addTailnetSetting();
       addPoliteRate();
       intChoice("svalAgentsWait", lazy.APPROVAL_WAIT_PREF, () =>
         Math.round(lazy.approvalWaitMs() / 1000)
@@ -239,7 +240,8 @@
 
       SettingGroupManager.registerGroups({
         // Agent-control spec §7.2: off by default, and while it is off
-        // nothing listens.
+        // nothing listens, here or through Tailscale (tailnet agents spec
+        // §6).
         svalAgentAccess: {
           headingLevel: 2,
           icon: "agents",
@@ -252,7 +254,7 @@
               id: "svalAgentsEnabled",
               controlAttrs: {
                 id: "sval-agents-enabled",
-                label: "Let AI agents on this computer use Sval",
+                label: "Let AI agents use Sval",
               },
               items: [
                 // Whether access is on and how many agents are paired, or why
@@ -268,6 +270,24 @@
                     label: "Let sites offer tools to agents",
                     description: PAGE_TOOLS_WORDS,
                   },
+                },
+                // Tailscale access (tailnet agents spec §6): its status and
+                // sign-in under the switch, and the rest in its details.
+                {
+                  id: "svalTailnet",
+                  logoSrc:
+                    "chrome://browser/content/sval/tailnet/tailscale.svg",
+                  controlAttrs: {
+                    id: "sval-tailnet-switch",
+                    label: "Let AI agents on your tailnet use Sval",
+                    searchkeywords: "tailscale tailnet remote server",
+                  },
+                  items: [
+                    SvalSettingsPage.partItem(
+                      "svalTailnetPart",
+                      "svalAgentsTailnet"
+                    ),
+                  ],
                 },
               ],
             },

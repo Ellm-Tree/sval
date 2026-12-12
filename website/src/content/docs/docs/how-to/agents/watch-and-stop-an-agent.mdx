@@ -4,6 +4,8 @@ description: Find an agent's window to see what it's doing, and stop it until yo
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Each session of an AI app works in its own Workspace, in a window of its
 own. You can bring that window forward to watch the agent. You can also
@@ -51,8 +53,20 @@ on. Sval tells the agent that you stopped it.
 - **Be polite.** The box on the card limits the agent to a set number of
   actions a second on each site. The box starts checked. You set the number
   in Settings › Agents, and the number starts at 1.
+
+<Until v="0.1.0-rc.13">
+
 - To stop every app at once, turn off **Let AI agents on this computer use
   Sval** in Settings › Agents.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- To stop every app at once, turn off **Let AI agents use Sval** in
+  Settings › Agents.
+
+</Since>
 
 ## Related pages
 

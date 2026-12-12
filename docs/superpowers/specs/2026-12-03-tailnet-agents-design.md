@@ -38,7 +38,10 @@ host.
 | **The helper relays to `sval-mcp`**, one process per MCP session (§3). | `sval-mcp` already speaks MCP's versions, performs the port-file handshake, starts a closed Sval and replaces itself on update. |
 | **Tailscale access is itself one paired agent.** It pairs when the owner turns it on, and its secret is a file only the owner can read. | A local process that merely claimed to relay a tailnet caller would otherwise reach Sval under the tailnet rules with no alert. |
 | **Agents connect over MCP's HTTP transport. Sval ships no bridge.** | Claude Code, Cursor and Codex speak HTTP. A stdio-only client uses an existing stdio-to-HTTP bridge, which needs no Sval code on the remote machine. |
-| **The helper runs as a login item while Tailscale access is on**, and starts Sval when a call finds it closed. | An unattended host reboots and Sval quits. The address must answer anyway. |
+| **The helper runs as a login item while Tailscale access is on and agent access is on**, and a call that finds Sval closed starts it silently, with none of the owner's windows. | An unattended host reboots and Sval quits. The address must answer anyway. On a computer the owner uses, an agent's work opens only the agent's own window. |
+| **Agent access off pauses Tailscale access.** The login item goes and the helper stops, and the pairing, its rules and the node's sign-in stay for when agent access is on again. | One switch says whether any agent can reach Sval, and with agent access off no session could reach Sval's listener anyway. |
+| **A connection never starts Sval.** Each tailnet session saves the last tool list Sval gave, and a session that starts while Sval is closed answers the agent's list from it. Only a first list, with none saved, starts Sval. | An agent lists its tools when it connects, and a client that connects at its own start would otherwise open Sval every time it starts. |
+| **Each launch writes the login item again when it names another copy's helper.** | A Sval moved or reinstalled elsewhere, such as a tarball replaced by a package, would otherwise go on starting the old copy's helper at every login. |
 | **Off by default.** | Main spec principle 3. |
 
 ### 2.1 Rejected approaches
@@ -82,6 +85,15 @@ remote agent ──HTTPS over the tailnet──▶ sval-tailnet ──stdio─�
    a client that exits without DELETE never says it has gone.
 4. Sval gives the connection the tailnet rules (§5) in place of the usual
    asks, and a Workspace of its own, labelled with the app and device.
+
+An agent's session that finds Sval closed starts it silently
+(`MOZ_APP_SILENT_START`): Sval opens no window at launch, and the agent's
+first call that needs one opens the agent's own window. SessionStore holds
+the owner's session back while that window is the first, and restores it
+into the first window of the owner's, which opens when the owner opens
+Sval: from the Dock on macOS, which looks past agents' windows, or from
+Sval's icon on Windows and Linux, where an agent's window has a taskbar
+group or a window class of its own.
 
 `sval-mcp` changes only by gaining the tailnet mode. The handshake gains an
 optional `caller` field. Only the Tailscale access pairing's connections send
@@ -172,12 +184,15 @@ the agent can tell its person what to change. Nothing waits for an answer.
 
 ## 6. What the owner sees
 
-- **Settings › Agents › Agent access through Tailscale**, under Paired
-  agents, with Tailscale's mark before its heading: the switch alone while
-  access is off. Until the node is signed in, a Sign In to Tailscale
-  button, and in Advanced, Sign In with an Auth Key File, which restarts
-  the helper with the key. A helper that failed to connect offers the
-  same.
+- **Settings › Agents › Agent access**: "Let AI agents on your tailnet use
+  Sval" is a second switch under the agent access switch, below "Let sites
+  offer tools to agents", with Tailscale's mark. Directly under it are only
+  the status line and, until the node is signed in, a Sign In to Tailscale
+  button. Everything else is in a disclosure, "Tailscale details", closed
+  until the user opens it, which Settings search opens when it finds what
+  is in it. Until the node is signed in, the details hold Sign In with an
+  Auth Key File in Advanced, which restarts the helper with the key. A
+  helper that failed to connect offers the same.
 - **A node that never signed in** shows Sign In to Tailscale as soon as
   the switch is on, with no "Connecting" first. Settings knows it from the
   node's state: tsnet keeps it in `state/tailscaled.state`, and the login
@@ -212,7 +227,7 @@ the agent can tell its person what to change. Nothing waits for an answer.
   seconds; then `state/` goes. So it starts from the defaults and a new
   sign-in even after a turn-off that failed partway, and the old key is
   expired wherever the control server answered.
-- **Once it is signed in:** the node's address with a Copy button; Setup
+- **Once it is signed in**, Tailscale details hold the node's address with a Copy button; Setup
   instructions for AI apps, collapsed, its summary showing the Claude
   Code, Cursor and Codex marks, holding the config line for each supported
   app and the `mcp-remote` line for other apps, each after its app's mark
@@ -228,6 +243,12 @@ the agent can tell its person what to change. Nothing waits for an answer.
   block the app; taking its device off the allowed list does.
 - **The switcher** lists each entry's Workspaces as it lists a local agent's.
 - **The login item** is named in Settings while it runs.
+- **While agent access is off**, the Tailscale switch is disabled in its
+  place, as the switch for sites' tools is, and Tailscale details are
+  hidden. With Tailscale access on, its description reads "Sval keeps your
+  Tailscale sign-in and settings. Turn on agent access to change this
+  setting." Turning agent access on writes the login item again and
+  starts the helper on the same sign-in.
 
 ## 7. Network contact (main spec §10.9)
 

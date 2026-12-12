@@ -25,10 +25,25 @@ you set for that app.
 
 </Since>
 
+<Until v="0.1.0-rc.13">
+
 - **Let AI agents on this computer use Sval.** This switch turns agent
   access on or off, and agent access stays off until you turn it on here
   or when you first set up Sval. While agent access is off, no app can
   connect. Each device has its own setting.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Let AI agents use Sval.** This switch turns agent access on or off,
+  and agent access stays off until you turn the switch on here or when you
+  first set up Sval. While agent access is off, no app can connect to Sval
+  from this computer or through Tailscale. Each device keeps a separate
+  setting.
+
+</Since>
+
 - The line under the switch says whether access is on and how many agents
   are paired. If access couldn't start, the line says why.
 - **Let sites offer tools to agents.** A website can offer agents actions

@@ -1,0 +1,39 @@
+Sval: a silent start keeps running as its first window opens
+
+A silent start (MOZ_APP_SILENT_START) holds a LastWindowClosingSurvivalArea
+until a window opens, and BrowserContentHandler leaves it on
+domwindowopened. nsAppShellService::RegisterTopLevelWindow notifies
+domwindowopened before xul-window-registered, which is when nsAppStartup
+counts the window, so leaving the area there drops the count to zero, and
+nsAppStartup::ExitLastWindowClosingSurvivalArea quits and closes the
+window that is opening. macOS holds a survival area of its own in
+nsAppStartup::Run, and so does Windows under MOZ_APP_ALLOW_WINDOWLESS;
+elsewhere a Sval an agent started quits as the user's or the agent's
+first window opens. The area is left on a turn after
+xul-window-registered, once the window counts.
+
+diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
+index f3f2db69f1..deb9334951 100644
+--- a/browser/components/BrowserContentHandler.sys.mjs
++++ b/browser/components/BrowserContentHandler.sys.mjs
+@@ -1494,10 +1494,17 @@ nsDefaultCommandLineHandler.prototype = {
+       // to make sure that the application doesn't immediately exit, so stay in
+       // a LastWindowClosingSurvivalArea until a window opens.
+       Services.startup.enterLastWindowClosingSurvivalArea();
++      // Sval: nsAppShellService::RegisterTopLevelWindow notifies
++      // domwindowopened before xul-window-registered, which is when
++      // nsAppStartup counts the window. Leaving the area at domwindowopened
++      // would leave nothing counted, and Gecko would quit as the first window
++      // opens, so the area is left on a later turn, once the window counts.
+       Services.obs.addObserver(function windowOpenObserver() {
+-        Services.startup.exitLastWindowClosingSurvivalArea();
+-        Services.obs.removeObserver(windowOpenObserver, "domwindowopened");
+-      }, "domwindowopened");
++        Services.obs.removeObserver(windowOpenObserver, "xul-window-registered");
++        Services.tm.dispatchToMainThread(() =>
++          Services.startup.exitLastWindowClosingSurvivalArea()
++        );
++      }, "xul-window-registered");
+       return;
+     }
+ 

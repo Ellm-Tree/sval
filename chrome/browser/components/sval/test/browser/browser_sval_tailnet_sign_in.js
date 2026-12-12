@@ -87,31 +87,29 @@ async function openCard() {
   return { view, page, byId: id => page.document.getElementById(id) };
 }
 
-add_task(async function the_card_is_named_with_tailscales_mark() {
-  standIn({ status: { state: "off", peers: [] }, signedIn: true });
-  const { view, byId } = await openCard();
-  const ids = view.sectionIds("agents");
-  Assert.less(
-    ids.indexOf("svalAgentsPaired"),
-    ids.indexOf("svalAgentsTailnet"),
-    "Paired agents comes before the Tailscale card"
-  );
-  const heading = byId("sval-agents-tailnet-heading");
-  const mark = heading.querySelector("img");
-  Assert.equal(mark.getAttribute("alt"), "", "the mark is decorative");
-  Assert.strictEqual(heading.firstElementChild, mark, "before the words");
-  await TestUtils.waitForCondition(
-    () => mark.complete && mark.naturalWidth > 0,
-    "Tailscale's mark loads"
-  );
-  const box = mark.getBoundingClientRect();
-  const line = heading.getBoundingClientRect();
-  sameLength(
-    box.top + box.height / 2,
-    line.top + line.height / 2,
-    "the mark is centred on the heading's line"
-  );
-});
+add_task(
+  async function the_switch_is_under_agent_access_with_tailscales_mark() {
+    standIn({ status: { state: "off", peers: [] }, signedIn: true });
+    const { byId } = await openCard();
+    const row = byId("sval-tailnet-switch").closest("sval-setting");
+    const access = byId("sval-agents-enabled").closest("sval-setting");
+    Assert.ok(
+      access.contains(row) && access !== row,
+      "nested under the agent access switch"
+    );
+    const tools = byId("sval-page-tools-enabled").closest("sval-setting");
+    Assert.ok(
+      tools.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "after the switch for sites' tools"
+    );
+    const mark = row.querySelector("img.sval-setting-icon");
+    Assert.equal(mark.getAttribute("alt"), "", "the mark is decorative");
+    await TestUtils.waitForCondition(
+      () => mark.complete && mark.naturalWidth > 0,
+      "Tailscale's mark loads"
+    );
+  }
+);
 
 add_task(async function a_node_that_never_signed_in_offers_sign_in_at_once() {
   const stand = standIn({

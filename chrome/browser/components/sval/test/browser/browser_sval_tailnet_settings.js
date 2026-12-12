@@ -142,6 +142,12 @@ function standIn({
     async signInWithKey(path) {
       this.calls.push(["signInWithKey", path]);
     },
+    // What agent access asked of Tailscale access as it went on or off.
+    follows: [],
+    async follow(accessOn) {
+      this.follows.push(accessOn);
+      this.helperRunning = this.on && accessOn;
+    },
   };
   SvalTailnet.setForTests(stand);
   atTaskEnd(() => SvalTailnet.setForTests(null));
@@ -166,6 +172,8 @@ async function openTailnetCard(win) {
     () => !toggle.disabled,
     "the Tailscale switch can be used"
   );
+  // Most of what a task reaches is in Tailscale details.
+  doc.getElementById("sval-tailnet-details").open = true;
   return { doc, page, byId: id => doc.getElementById(id) };
 }
 
@@ -979,6 +987,10 @@ add_task(async function the_blocked_site_dialog_stays_inside_a_small_window() {
   await siteDialogFitsSmallWindow("sval-tailnet-add-blocked");
 });
 
+/**
+ * With agent access off the Tailscale switch can't be changed, keeps its
+ * place, and says why, and Tailscale details are hidden.
+ */
 add_task(async function with_agent_access_off_the_switch_waits_for_it() {
   standIn();
   const view = await SvalSettingsTestUtils.open({});
@@ -988,43 +1000,87 @@ add_task(async function with_agent_access_off_the_switch_waits_for_it() {
   const body = doc.getElementById("sval-tailnet-body");
   await TestUtils.waitForCondition(
     () => body.dataset.state === "no-store",
-    "the card says agent access is off"
+    "the card knows agent access is off"
   );
+  const toggle = doc.getElementById("sval-tailnet-switch");
+  Assert.ok(toggle.disabled, "the Tailscale switch can't be turned on");
+  Assert.ok(BrowserTestUtils.isVisible(toggle), "and keeps its place");
   Assert.ok(
-    doc.getElementById("sval-tailnet-switch").disabled,
-    "the Tailscale switch can't be turned on"
+    !BrowserTestUtils.isVisible(doc.getElementById("sval-tailnet-details")),
+    "Tailscale details are hidden"
   );
-  Assert.ok(BrowserTestUtils.isVisible(body.querySelector(".sval-note")));
 });
 
-/** Tailscale access left on while agent access is off can be turned off. */
-add_task(async function with_agent_access_off_access_still_turns_off() {
-  const stand = standIn({ on: true });
+/**
+ * Tailscale access left on while agent access is off shows on, and can't
+ * be turned off until agent access is on.
+ */
+add_task(async function with_agent_access_off_access_shows_paused() {
+  const stand = standIn({ on: true, status: RUNNING });
   const view = await SvalSettingsTestUtils.open({});
   atTaskEnd(() => view.close());
   await view.show("agents");
   const doc = view.window.document;
   const toggle = doc.getElementById("sval-tailnet-switch");
   await TestUtils.waitForCondition(
-    () => toggle.checked && !toggle.disabled,
-    "the switch shows access on and can be turned off"
+    () => toggle.checked && toggle.disabled,
+    "the switch shows access on, and can't be changed"
   );
   Assert.equal(
     doc.getElementById("sval-tailnet-body").dataset.state,
-    "no-store",
-    "the card says agent access is off"
+    "paused",
+    "the card knows Tailscale access waits for agent access"
   );
-  toggle.scrollIntoView({ block: "center" });
-  toggle.inputEl.click();
-  await answerTurnOff(doc, "ok");
-  await TestUtils.waitForCondition(
-    () => !stand.helperRunning,
-    "turning the switch off stops the helper"
+  Assert.ok(
+    !BrowserTestUtils.isVisible(doc.getElementById("sval-tailnet-details")),
+    "Tailscale details are hidden"
   );
-  Assert.deepEqual(stand.calls, [["turnOff", undefined]]);
+  Assert.ok(
+    !BrowserTestUtils.isVisible(doc.getElementById("sval-tailnet-connected")),
+    "with no status line"
+  );
+  Assert.deepEqual(stand.calls, [], "nothing is turned off");
+});
+
+/**
+ * Under the switch, a signed-in node shows its status alone; everything
+ * else is in Tailscale details, closed until the user opens it, and Settings
+ * search finds what is in it.
+ */
+add_task(async function tailscale_details_hold_the_rest_closed() {
+  standIn({ on: true, status: RUNNING });
+  await agentAccessForTask();
+  const view = await SvalSettingsTestUtils.open({});
+  atTaskEnd(() => view.close());
+  await view.show("agents");
+  const doc = view.window.document;
+  const byId = id => doc.getElementById(id);
   await TestUtils.waitForCondition(
-    () => !toggle.checked && toggle.disabled,
-    "the switch shows access off, and waits for agent access to turn on"
+    () => byId("sval-tailnet-who"),
+    "the card lists who can connect"
+  );
+  const details = byId("sval-tailnet-details");
+  Assert.ok(BrowserTestUtils.isVisible(details), "Tailscale details show");
+  Assert.ok(!details.open, "closed to begin with");
+  Assert.ok(
+    BrowserTestUtils.isVisible(byId("sval-tailnet-connected")),
+    "the status line is under the switch"
+  );
+  for (const id of [
+    "sval-tailnet-address",
+    "sval-tailnet-apps",
+    "sval-tailnet-who",
+    "sval-tailnet-access",
+    "sval-tailnet-advanced",
+  ]) {
+    Assert.ok(details.contains(byId(id)), `${id} is in Tailscale details`);
+  }
+  Assert.equal(byId("sval-tailnet-top").children.length, 0, "and nothing else");
+
+  await view.search("Who can connect");
+  await TestUtils.waitForCondition(
+    () => details.open,
+    "a search for what is in it opens it"
   );
 });
 
@@ -1146,10 +1202,9 @@ add_task(async function a_signed_in_node_says_which_tailnet_it_is_on() {
   Assert.equal(line.dataset.state, "on");
   Assert.stringContains(line.textContent, "example.ts.net", "the tailnet");
   Assert.stringContains(line.textContent, RUNNING.login, "and the login");
-  Assert.equal(
-    line.previousElementSibling,
-    byId("sval-agents-tailnet-heading"),
-    "under the heading"
+  Assert.ok(
+    !byId("sval-tailnet-details").contains(line),
+    "under the switch, outside Tailscale details"
   );
 });
 
@@ -1249,4 +1304,41 @@ add_task(async function a_turn_on_after_a_failed_turn_off_offers_sign_in() {
     "turning on again offers Sign In"
   );
   Assert.ok(!byId("sval-tailnet-state"), "with no Connecting line");
+});
+
+/**
+ * Agent access going off pauses Tailscale access, with its settings kept,
+ * and coming on brings it back, whether Settings is open or not.
+ */
+add_task(async function agent_access_pauses_and_resumes_tailscale_access() {
+  const stand = standIn({ on: true });
+  const { doc } = await openTailnetCard();
+  await TestUtils.waitForCondition(
+    () => stand.follows.at(-1) === true,
+    "agent access on lets Tailscale access run"
+  );
+  const toggle = doc.getElementById("sval-agents-enabled");
+  toggle.scrollIntoView({ block: "center" });
+  toggle.click();
+  await TestUtils.waitForCondition(
+    () => stand.follows.at(-1) === false && !stand.helperRunning,
+    "agent access off stops the helper"
+  );
+  const body = doc.getElementById("sval-tailnet-body");
+  await TestUtils.waitForCondition(
+    () => body.dataset.state === "paused",
+    "the card says Tailscale access waits for agent access"
+  );
+  Assert.ok(stand.on, "Tailscale access stays on");
+  Assert.deepEqual(stand.calls, [], "nothing of it is turned off or erased");
+
+  toggle.click();
+  await TestUtils.waitForCondition(
+    () => stand.follows.at(-1) === true && stand.helperRunning,
+    "agent access on starts the helper again"
+  );
+  await TestUtils.waitForCondition(
+    () => body.dataset.state !== "paused",
+    "the card shows Tailscale access again"
+  );
 });

@@ -120,11 +120,14 @@ async function setUp({ starts = false, stopWaitMs = 300 } = {}) {
     removedIds: [],
     refuse: false,
     failsRemoval: false,
+    // The entry the platform holds, as `install` last wrote it.
+    entry: null,
     async install(entry) {
       if (this.refuse) {
         throw new Error("the user turned the login item off");
       }
       this.installed.push(entry);
+      this.entry = entry;
     },
     async remove(id) {
       this.removed++;
@@ -132,6 +135,10 @@ async function setUp({ starts = false, stopWaitMs = 300 } = {}) {
       if (this.failsRemoval) {
         throw new Error("the login item could not be removed");
       }
+      this.entry = null;
+    },
+    async current(entry) {
+      return JSON.stringify(this.entry) == JSON.stringify(entry);
     },
   };
   // The helper's image is spelled in another case, as Windows may report
@@ -224,6 +231,7 @@ async function setUp({ starts = false, stopWaitMs = 300 } = {}) {
     configPath: PathUtils.join(tailnetDir, "config.json"),
     authKeyPath: PathUtils.join(tailnetDir, "authkey"),
     statusPath: PathUtils.join(tailnetDir, "status.json"),
+    toolsPath: PathUtils.join(tailnetDir, "tools.json"),
   };
 }
 
@@ -466,6 +474,7 @@ add_task(async function turn_off_removes_secret_and_pairing() {
   );
   await IOUtils.makeDirectory(PathUtils.parent(nodeState));
   await IOUtils.writeJSON(nodeState, { "_current-profile": "cHJvZmlsZS0x" });
+  await IOUtils.writeJSON(f.toolsPath, { tools: [] });
   Assert.ok(await f.tailnet.hasSignedIn(), "signed in");
   f.helper.logoutLeavesPid = true;
 
@@ -498,6 +507,7 @@ add_task(async function turn_off_removes_secret_and_pairing() {
     f.configPath,
     f.authKeyPath,
     f.statusPath,
+    f.toolsPath,
   ]) {
     Assert.ok(
       !(await IOUtils.exists(path)),
@@ -505,6 +515,105 @@ add_task(async function turn_off_removes_secret_and_pairing() {
     );
   }
   Assert.deepEqual(await f.tailnet.status(), { state: "off", peers: [] });
+});
+
+/**
+ * With agent access off, nothing can reach Sval through the helper, so the
+ * helper stops and its login item goes, and the node is off the tailnet.
+ * The pairing, its rules and the sign-in stay, and agent access coming on
+ * again brings the helper back with no new sign-in.
+ */
+add_task(async function agent_access_off_pauses_tailscale_access() {
+  const f = await setUp();
+  await f.tailnet.turnOn({ rules: OPEN_RULES, allowed: DEFAULT_ALLOWED });
+  const settings = await f.tailnet.settings();
+  const secret = await IOUtils.readJSON(f.secretPath);
+  const nodeState = PathUtils.join(
+    PathUtils.parent(f.statusPath),
+    "state",
+    "tailscaled.state"
+  );
+  await IOUtils.makeDirectory(PathUtils.parent(nodeState));
+  await IOUtils.writeJSON(nodeState, { "_current-profile": "cHJvZmlsZS0x" });
+  await IOUtils.writeJSON(f.statusPath, { state: "running" });
+  const entry = {
+    id: await profileDigest(f.profile),
+    program: PROGRAM,
+    args: ["--profile", f.profile],
+  };
+
+  await f.tailnet.follow(false);
+
+  Assert.equal(f.loginItem.entry, null, "the login item is gone");
+  Assert.deepEqual(
+    await f.tailnet.status(),
+    { state: "off", peers: [] },
+    "the helper's old status goes with it"
+  );
+  Assert.ok(await f.tailnet.isOn(), "Tailscale access stays on");
+  Assert.deepEqual(await f.tailnet.settings(), settings, "with its rules");
+  Assert.deepEqual(
+    await IOUtils.readJSON(f.secretPath),
+    secret,
+    "and the secret sessions connect with"
+  );
+  Assert.ok(await f.tailnet.hasSignedIn(), "the sign-in stays");
+  Assert.deepEqual(f.helper.logoutRuns, [], "the node is not logged out");
+
+  await f.tailnet.follow(true);
+
+  Assert.deepEqual(f.loginItem.entry, entry, "the login item is back");
+  Assert.ok(await f.tailnet.hasSignedIn(), "on the same sign-in");
+});
+
+/**
+ * Each launch finds the login item as another copy of Sval may have left
+ * it, and writes it again for its own helper only when it differs.
+ */
+add_task(async function the_login_item_follows_the_running_sval() {
+  const f = await setUp();
+  await f.tailnet.turnOn({ rules: DEFAULT_RULES, allowed: DEFAULT_ALLOWED });
+  const entry = f.loginItem.entry;
+  f.loginItem.installed = [];
+
+  await f.tailnet.follow(true);
+  Assert.deepEqual(f.loginItem.installed, [], "a current entry is kept");
+
+  f.loginItem.entry = { ...entry, program: "/old/copy/sval-tailnet" };
+  await f.tailnet.follow(true);
+  Assert.deepEqual(
+    f.loginItem.installed,
+    [entry],
+    "an entry naming another copy's helper is written for this one"
+  );
+});
+
+add_task(async function following_with_tailscale_access_off_does_nothing() {
+  const f = await setUp({ starts: true });
+  await f.tailnet.follow(true);
+  await f.tailnet.follow(false);
+  Assert.deepEqual(f.loginItem.installed, [], "nothing is installed");
+  Assert.equal(f.loginItem.removed, 0, "nothing is removed");
+  Assert.deepEqual(f.helper.starts, [], "no helper starts");
+});
+
+/**
+ * Where Sval starts the helper itself, agent access going off ends it, and
+ * coming on starts it again.
+ */
+add_task(async function where_sval_starts_the_helper_pausing_ends_it() {
+  const f = await setUp({ starts: true });
+  await f.tailnet.turnOn({ rules: DEFAULT_RULES, allowed: DEFAULT_ALLOWED });
+  Assert.equal(f.helper.starts.length, 1);
+
+  await f.tailnet.follow(false);
+  Assert.deepEqual(f.helper.terminated, [HELPER_PID], "it is ended by pid");
+  Assert.ok(!(await IOUtils.exists(f.pidPath)), "its pid file goes");
+
+  await f.tailnet.follow(true);
+  Assert.equal(f.helper.starts.length, 2, "it starts again");
+  await f.tailnet.follow(true);
+  Assert.equal(f.helper.starts.length, 2, "a running helper is left alone");
 });
 
 add_task(async function a_refused_login_item_leaves_tailscale_access_off() {

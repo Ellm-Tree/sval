@@ -1082,29 +1082,15 @@
       </section>
     </section>
 
-    <!-- Agent access through Tailscale (tailnet agents spec §6): the
-         switch, and what `settings-agents-tailnet.js` draws under it while
-         access is on. Tailscale's mark is decorative, since the heading
-         names the service. -->
-    <section data-sval-pane="svalAgentsTailnet" class="sval-settings">
-      <section
-        id="sval-agents-tailnet"
-        class="sval-card"
-        aria-labelledby="sval-agents-tailnet-heading"
-      >
-        <h2 id="sval-agents-tailnet-heading" class="sval-heading-brand">
-          <img
-            src="chrome://browser/content/sval/tailnet/tailscale.svg"
-            alt=""
-          />
-          Agent access through Tailscale
-        </h2>
-        <sval-switch
-          id="sval-tailnet-switch"
-          label="Let AI agents on your tailnet use Sval"
-        ></sval-switch>
+    <!-- Agent access through Tailscale (tailnet agents spec §6), under its
+         switch in Agent access (`svalTailnet`): the status line and the
+         sign-in that `settings-agents-tailnet.js` draws at the top, and the
+         rest in Tailscale details. -->
+    <div data-sval-part="svalAgentsTailnet">
+      <div id="sval-tailnet-top"></div>
+      <sval-advanced id="sval-tailnet-details" label="Tailscale details">
         <div id="sval-tailnet-body"></div>
-      </section>
-    </section>
+      </sval-advanced>
+    </div>
   </body>
 </html>

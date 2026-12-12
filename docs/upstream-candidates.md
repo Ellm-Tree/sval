@@ -2632,6 +2632,28 @@ Each entry gives:
   after each grace period. Mozilla's plan keeps a keep-alive per window
   global instead, which a contribution would follow.
 
+### A silent start quits as its first window opens
+
+- **Patch**: `patches/silent-start-waits-for-the-window.patch`
+- **Mozilla bug**: none found.
+- **Defect**: `BrowserContentHandler` holds a LastWindowClosingSurvivalArea
+  for a silent start (`MOZ_APP_SILENT_START`) and leaves it on
+  `domwindowopened`. `nsAppShellService::RegisterTopLevelWindow` notifies
+  `domwindowopened` before `xul-window-registered`, which is when
+  `nsAppStartup` counts the window, so the count falls to zero and
+  `nsAppStartup::ExitLastWindowClosingSurvivalArea` quits. The window
+  that was opening closes with it. macOS's own survival area in
+  `nsAppStartup::Run`, and Windows' under `MOZ_APP_ALLOW_WINDOWLESS`, hide
+  it.
+- **Evidence**: on Linux (Omarchy, Wayland), a Sval started with
+  `MOZ_APP_SILENT_START=1` and then opened from the launcher logged
+  `quit-application-granted` ahead of the new window's `domwindowopened`,
+  then the window's `xul-window-registered`, `domwindowclosed` and
+  `quit-application`. With the patch the window stayed open and the
+  session came back into it.
+- **Upstream**: leave the area once the window counts, on a turn after
+  `xul-window-registered`, as the patch does.
+
 ## Backports carried until the pin reaches them
 
 Mozilla has fixed these upstream. They stay listed only so the patch or pref is

@@ -50,10 +50,11 @@ fn in_use(profile: &Path) -> bool {
 }
 
 /// Starts the Sval this shim came with on `profile`, without taking focus from
-/// the app the user is in. It returns once Sval is launched, and the caller
-/// waits for the port file.
-pub fn start(profile: &Path) -> io::Result<()> {
-    start_from(&crate::install::install_dir()?, profile)
+/// the app the user is in, and with none of the user's windows when
+/// `silent` ([`SILENT_START`]). It returns once Sval is launched, and the
+/// caller waits for the port file.
+pub fn start(profile: &Path, silent: bool) -> io::Result<()> {
+    start_from(&crate::install::install_dir()?, profile, silent)
 }
 
 /// Whether the Sval sval-mcp starts gets the agent's variable `name`. Gecko,
@@ -116,9 +117,33 @@ fn child_env(vars: impl IntoIterator<Item = (OsString, OsString)>) -> Vec<(OsStr
         .collect()
 }
 
-fn start_from(dir: &Path, profile: &Path) -> io::Result<()> {
-    let mut env = child_env(std::env::vars_os());
+/// The variable that starts Gecko with no window of its own: a silent start
+/// opens none at launch and keeps running until one opens
+/// (`nsAppStartup::GetWasSilentlyStarted`, as `BrowserContentHandler` reads
+/// it), and Gecko clears it, so a restart opens windows again. The agent's
+/// call opens the agent's own window, and the user's windows come back
+/// when the user opens Sval.
+const SILENT_START: (&str, &str) = ("MOZ_APP_SILENT_START", "1");
+
+/// The environment the Sval in `dir` is started with: the agent's own as
+/// [`child_env`] lets it pass, a dev build's directories ([`dev_env`]), and
+/// [`SILENT_START`] when `silent`. The agent's own `MOZ_APP_SILENT_START`
+/// never passes ([`passes_on`]).
+fn launch_env(
+    dir: &Path,
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+    silent: bool,
+) -> Vec<(OsString, OsString)> {
+    let mut env = child_env(vars);
     env.extend(dev_env(dir));
+    if silent {
+        env.push((SILENT_START.0.into(), SILENT_START.1.into()));
+    }
+    env
+}
+
+fn start_from(dir: &Path, profile: &Path, silent: bool) -> io::Result<()> {
+    let env = launch_env(dir, std::env::vars_os(), silent);
     #[cfg(target_os = "macos")]
     {
         let app = bundle_of(dir)?;
@@ -595,6 +620,35 @@ mod tests {
         assert!(entries.contains(&"SVAL_MCP_TEST_PASSED_ON=1"), "{block}");
     }
 
+    /// Sval started silently opens no window of its own, and one started
+    /// otherwise opens the user's, whatever the agent's environment says.
+    #[test]
+    fn the_started_sval_starts_silently() {
+        let temp = TempDir::new("silent");
+        let mut vars = agent_env();
+        vars.push(("MOZ_APP_SILENT_START".into(), String::new().into()));
+        let silent_of = |env: &[(OsString, OsString)]| -> Vec<String> {
+            env.iter()
+                .filter(|(name, _)| name == "MOZ_APP_SILENT_START")
+                .map(|(_, value)| value.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(
+            silent_of(&launch_env(&temp.0, vars.clone(), false)),
+            Vec::<String>::new(),
+            "a start that is not silent opens the user's windows"
+        );
+        let env = launch_env(&temp.0, vars, true);
+        assert_eq!(silent_of(&env), ["1"], "{env:?}");
+        assert!(
+            env.iter().all(|(name, _)| {
+                let name = name.to_string_lossy();
+                !is_switch(&name) || name == "MOZ_ENABLE_WAYLAND"
+            }),
+            "{env:?}"
+        );
+    }
+
     #[test]
     fn a_profile_with_no_lock_file_is_not_in_use() {
         let temp = TempDir::new("nolock");
@@ -762,6 +816,6 @@ mod tests {
     fn starting_from_a_directory_with_no_sval_fails() {
         let temp = TempDir::new("nosval");
         let dir = temp.0.as_path();
-        assert!(start_from(dir, dir).is_err());
+        assert!(start_from(dir, dir, true).is_err());
     }
 }

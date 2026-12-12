@@ -1,0 +1,45 @@
+Sval: SessionStore waits for the user's window after an agent's
+
+An agent that calls Sval while it is closed starts it silently, with no
+window, and the agent's own window, marked with the "sval-agent" window
+class, is the first one to load. SessionStore restores the previous
+session into the first window that loads, which would put the user's
+windows and tabs in the agent's. It already holds the session back for a
+private window, a taskbar tab and a Peek, and restores it into the first
+regular window that opens after; an agent's window joins those, and is
+not a regular window for that restore.
+
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+index dcbea335e3..2f4f764d8b 100644
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -2088,9 +2088,19 @@ var SessionStoreInternal = {
+     // Sval: a Peek holds one page from another app, so the session waits for
+     // the user's first window, as it does after a private one.
+     let isPeek = aWindow.document.documentElement.hasAttribute("svalpeek");
++    // Sval: an agent's window holds the agent's Workspace, and a Sval an
++    // agent started opens it first, so the session waits for the user's
++    // first window there too.
++    let isAgentWindow =
++      aWindow.document.documentElement.getAttribute("windowclass") ==
++      "sval-agent";
+     // A regular window is not a private window, taskbar tab window, or popup window
+     let isRegularWindow =
+-      !isPrivateWindow && !isTaskbarTab && !isPeek && aWindow.toolbar.visible;
++      !isPrivateWindow &&
++      !isTaskbarTab &&
++      !isPeek &&
++      !isAgentWindow &&
++      aWindow.toolbar.visible;
+ 
+     // perform additional initialization when the first window is loading
+     if (lazy.RunState.isStopped) {
+@@ -2102,7 +2112,7 @@ var SessionStoreInternal = {
+         // to disk to NOW() to enforce a full interval before the next write.
+         lazy.SessionSaver.updateLastSaveTime();
+ 
+-        if (isPrivateWindow || isTaskbarTab || isPeek) {
++        if (isPrivateWindow || isTaskbarTab || isPeek || isAgentWindow) {
+           this._log.debug(
+             "initializeWindow, the window is private or a web app. Saving SessionStartup.state for possibly restoring later"
+           );

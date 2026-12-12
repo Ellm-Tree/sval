@@ -30,6 +30,30 @@ add_task(async function an_agents_window_carries_the_agent_class() {
   Assert.equal(classOf(window), null, "the user's window");
 });
 
+/**
+ * On Windows an agent's window has a taskbar group of its own, so Sval's
+ * pinned icon stands for the user's windows alone.
+ */
+add_task(
+  { skip_if: () => AppConstants.platform != "win" },
+  async function an_agents_window_has_a_taskbar_group_of_its_own() {
+    const { win } = await agentSetup();
+    const taskbar = Cc["@mozilla.org/windows-taskbar;1"].getService(
+      Ci.nsIWinTaskbar
+    );
+    const agentGroup = taskbar.getGroupIdForWindow(win);
+    Assert.notEqual(
+      agentGroup,
+      taskbar.getGroupIdForWindow(window),
+      "the agent's window is apart from the user's"
+    );
+    Assert.ok(
+      agentGroup.startsWith(taskbar.defaultGroupId),
+      "in a group of Sval's own"
+    );
+  }
+);
+
 add_task(async function a_peek_carries_the_peek_class() {
   const opened = BrowserTestUtils.waitForNewWindow({
     url: BROWSER_NEW_TAB_URL,

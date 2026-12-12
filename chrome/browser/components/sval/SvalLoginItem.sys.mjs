@@ -195,6 +195,10 @@ ${strings}
     return localFile(this.path(id)).exists();
   },
 
+  async current(id, argv) {
+    return (await readOrNull(this.path(id))) === this.plist(id, argv);
+  },
+
   async install(id, argv) {
     const path = this.path(id);
     await IOUtils.makeDirectory(PathUtils.parent(path), {
@@ -274,6 +278,10 @@ WantedBy=default.target
     return localFile(this.path(id)).exists();
   },
 
+  async current(id, argv) {
+    return (await readOrNull(this.path(id))) === this.unit(argv);
+  },
+
   async systemctl(args, check = true) {
     if (check) {
       await runOrThrow("systemctl", ["--user", ...args]);
@@ -323,6 +331,20 @@ const win = {
     );
   },
 
+  async current(id, argv) {
+    return (
+      lazy.WindowsRegistry.readRegKey(
+        Ci.nsIWindowsRegKey.ROOT_KEY_CURRENT_USER,
+        runKey,
+        runValue(id)
+      ) === this.command(argv)
+    );
+  },
+
+  command(argv) {
+    return argv.map(windowsQuote).join(" ");
+  },
+
   async install(id, argv) {
     const key = Cc["@mozilla.org/windows-registry-key;1"].createInstance(
       Ci.nsIWindowsRegKey
@@ -333,7 +355,7 @@ const win = {
       Ci.nsIWindowsRegKey.ACCESS_WRITE
     );
     try {
-      key.writeStringValue(runValue(id), argv.map(windowsQuote).join(" "));
+      key.writeStringValue(runValue(id), this.command(argv));
     } finally {
       key.close();
     }
@@ -347,6 +369,22 @@ const win = {
     );
   },
 };
+
+/**
+ * @param {string} path
+ * @returns {Promise<string|null>} The file's text, or null when it is not
+ *   there.
+ */
+async function readOrNull(path) {
+  try {
+    return await IOUtils.readUTF8(path);
+  } catch (err) {
+    if (err.name == "NotFoundError") {
+      return null;
+    }
+    throw err;
+  }
+}
 
 function localFile(path) {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
@@ -402,6 +440,21 @@ export const SvalLoginItem = {
    */
   installed(id) {
     return platform().installed(checked(id));
+  },
+
+  /**
+   * Whether the entry for `id` is there and holds what `install` would
+   * write for `program` and `args`. An entry another copy of Sval wrote
+   * names that copy's helper, and is not current for this one.
+   *
+   * @param {object} options
+   * @param {string} options.id The entry's id, lowercase hex.
+   * @param {string} options.program An absolute path.
+   * @param {string[]} options.args
+   * @returns {Promise<boolean>}
+   */
+  async current({ id, program, args }) {
+    return platform().current(checked(id), [program, ...args]);
   },
 
   /**

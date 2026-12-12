@@ -26,7 +26,7 @@ the site and check the fix while you watch.
 
 <Since v="0.1.0-rc.13">
 
-2. Under Agent access, turn on **Let AI agents on this computer use Sval**.
+2. Under Agent access, turn on **Let AI agents use Sval**.
 
 </Since>
 
@@ -103,8 +103,22 @@ The app gets its own Workspace, in a window that opens behind yours.
 
 </Since>
 
+<Until v="0.1.0-rc.13">
+
 - When the app needs Sval and Sval is closed, the app starts Sval in the
   background.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- When a paired app needs Sval while Sval is closed, the app starts Sval
+  with only the app's window, and your windows come back when you open Sval.
+- An app you haven't paired yet starts Sval with your windows, so you can
+  answer the app's pairing alert.
+
+</Since>
+
 - Agent access is a setting of this device. It doesn't sync.
 - To remove Sval from the app's settings, select **Disconnect**, then
   restart the app.
@@ -140,8 +154,19 @@ the file path shown under Other apps. To copy that path, select **Copy**.
   why. Either Sval can't read its list of paired agents, or Sval can't make
   its agents folder private.
 
+<Until v="0.1.0-rc.13">
+
 - **No AI agent can connect to Sval.** Agent access is off, so the app
   can't reach Sval. Turn on **Let AI agents on this computer use Sval**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **No AI agent can connect to Sval.** Agent access is off, so the app
+  can't reach Sval. Turn on **Let AI agents use Sval**.
+
+</Since>
 
 ## Related pages
 

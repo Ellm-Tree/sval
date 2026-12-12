@@ -21,7 +21,7 @@ use sval_mcp::secrets::SecretStore;
 /// fake Sval holds no lock, so every bridge a test runs gets this unless the
 /// test is about starting Sval.
 pub fn no_sval_beside() -> Starter {
-    Arc::new(|_: &std::path::Path| Err(std::io::Error::other("no sval beside the test")))
+    Arc::new(|_: &std::path::Path, _| Err(std::io::Error::other("no sval beside the test")))
 }
 
 /// `bridge::run_launched`, with [`no_sval_beside`].

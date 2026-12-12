@@ -154,7 +154,7 @@ fn make_private_dir(dir: &Path) -> std::io::Result<()> {
 /// A reader sees the old file or the new one, never part of either. The
 /// temporary name is unique per write, so two `sval-mcp` processes pairing at
 /// once cannot write into one file.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut suffix = [0u8; 8];
     getrandom::fill(&mut suffix).map_err(std::io::Error::other)?;
     let mut tmp = path.as_os_str().to_owned();

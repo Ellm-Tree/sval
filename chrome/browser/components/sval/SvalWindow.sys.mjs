@@ -19,6 +19,7 @@ import { SvalFullScreen } from "moz-src:///browser/components/sval/SvalFullScree
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import { SvalHeader } from "moz-src:///browser/components/sval/SvalHeader.sys.mjs";
+import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalLauncher } from "moz-src:///browser/components/sval/SvalLauncher.sys.mjs";
 import { LAUNCHER_FTL } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPanelReveal } from "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs";
@@ -59,6 +60,42 @@ export const WINDOW_CLASSES = Object.freeze({
   agent: "sval-agent",
   peek: "sval-peek",
 });
+
+/**
+ * What an agent's window adds to Sval's AppUserModelID for its taskbar
+ * group on Windows, as Firefox adds `;PrivateBrowsingAUMID` for a private
+ * window's (`WinTaskbar::GetAppUserModelID`).
+ */
+const AGENT_TASKBAR_SUFFIX = ";SvalAgentAUMID";
+
+/**
+ * Gives an agent's window a taskbar group of its own on Windows, so Sval's
+ * pinned icon stands for the user's windows alone: with only an agent's
+ * window open, a click on it starts Sval again, which opens one of the
+ * user's in the Sval already running. The window's handle exists before its
+ * first layout, as `setGroupIdForWindow` needs (`WinTaskbar::
+ * SetWindowAppUserModelProp`).
+ *
+ * @param {Window} win An agent's window.
+ */
+export function groupAgentWindow(win) {
+  if (AppConstants.platform != "win") {
+    return;
+  }
+  try {
+    const taskbar = Cc["@mozilla.org/windows-taskbar;1"].getService(
+      Ci.nsIWinTaskbar
+    );
+    taskbar.setGroupIdForWindow(
+      win,
+      `${taskbar.defaultGroupId}${AGENT_TASKBAR_SUFFIX}`
+    );
+  } catch (err) {
+    SvalLog.warn(
+      `an agent's window kept Sval's taskbar group: ${SvalLog.errorName(err)}`
+    );
+  }
+}
 /**
  * The panel's scripts. `sval-panel.js` declares `SvalPanel`, and each of the
  * others adds the methods of one part of the panel to it, so it comes first.
@@ -417,6 +454,7 @@ export const SvalWindow = {
     } else {
       if (isHandedToAgent(win)) {
         doc.documentElement.setAttribute("windowclass", WINDOW_CLASSES.agent);
+        groupAgentWindow(win);
       }
       // Before the window's first tab exists, so every tab opened after it is
       // told from the one it was created with.

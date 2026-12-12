@@ -1121,6 +1121,9 @@ export class SvalSetting extends MozLitElement {
     const controlId = attrs.id ?? config.id;
     return html`${this.extensionTemplate()}
       <div class="sval-setting-row" data-place=${kind.place}>
+        ${config.logoSrc && !drawsOwnWords
+          ? html`<img class="sval-setting-icon" src=${config.logoSrc} alt="" />`
+          : nothing}
         ${drawsOwnWords
           ? nothing
           : this.wordsTemplate(config, {

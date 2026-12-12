@@ -6,8 +6,11 @@
  *
  * Sval and the helper, `sval-tailnet`, share only files in
  * `<profile>/sval-agents/tailnet/`, a directory only the owner can open:
- * Sval writes `config.json` and an optional `authkey`, and the helper writes
- * `status.json` and, while it holds `helper.lock`, its pid in `helper.pid`.
+ * Sval writes `config.json` and an optional `authkey`, the helper writes
+ * `status.json` and, while it holds `helper.lock`, its pid in `helper.pid`,
+ * and the helper's `sval-mcp` sessions keep the last tool list Sval gave in
+ * `tools.json`, so an agent that connects while Sval is closed gets its
+ * tools without starting Sval.
  * The pairing the helper's `sval-mcp` sessions connect
  * through is an unattended agent in the agents' store, and its secret is the
  * file `sval-mcp`'s `FileStore` reads for the account `tailnet_account`
@@ -15,7 +18,9 @@
  *
  * Tailscale access is either fully on or fully off. `turnOn` pairs first, so
  * a session that reads the secret file always finds its pairing, and a step
- * that fails undoes the steps before it.
+ * that fails undoes the steps before it. While agent access is off,
+ * Tailscale access is paused: the helper and its login item are gone, and
+ * the pairing, its rules and the node's sign-in stay (`follow`).
  *
  * Log lines carry error names alone: never a login, device, tag, auth URL,
  * key or secret (CONTRIBUTING.md rule 10).
@@ -31,6 +36,7 @@ import { makePrivateDirectory } from "moz-src:///browser/components/sval/SvalAge
 import { sha256Hex } from "moz-src:///browser/components/sval/SvalBytes.sys.mjs";
 import { readJSONOrNull } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 import {
   writePrivateFile,
   writePrivateJSON,
@@ -54,6 +60,7 @@ const AUTH_KEY_FILE = "authkey";
 const STATUS_FILE = "status.json";
 const LOCK_FILE = "helper.lock";
 const PID_FILE = "helper.pid";
+const TOOLS_FILE = "tools.json";
 
 /**
  * The node's state, under the helper's state directory: `tsnet.Server`
@@ -951,8 +958,8 @@ export class ConfigNotWrittenError extends Error {
  *   the agents' store, as `SvalAgents.withStore` does.
  * @param {(agentId: string, options: object) => Promise<boolean>}
  *   parts.unpair As `SvalAgents.unpair`.
- * @param {{install: Function, remove: Function}} parts.loginItem As
- *   `SvalLoginItem`.
+ * @param {{install: Function, remove: Function, current: Function}}
+ *   parts.loginItem As `SvalLoginItem`.
  * @param {string} parts.program The helper's path.
  * @param {string} parts.hostName This computer's name.
  * @param {{start: Function, open: Function}|null} parts.helperProcess
@@ -988,6 +995,7 @@ export function createTailnet({
   const statusPath = PathUtils.join(dir, STATUS_FILE);
   const lockPath = PathUtils.join(dir, LOCK_FILE);
   const pidPath = PathUtils.join(dir, PID_FILE);
+  const toolsPath = PathUtils.join(dir, TOOLS_FILE);
   const nodeStateDir = PathUtils.join(dir, STATE_DIR);
   const nodeStatePath = PathUtils.join(nodeStateDir, NODE_STATE_FILE);
   const args = ["--profile", profile];
@@ -1168,6 +1176,7 @@ export function createTailnet({
     );
     await step(() => IOUtils.remove(configPath, { ignoreAbsent: true }));
     await step(() => IOUtils.remove(authKeyPath, { ignoreAbsent: true }));
+    await step(() => IOUtils.remove(toolsPath, { ignoreAbsent: true }));
     // A helper that finds its config gone logs the node out and leaves on
     // its own, within `STOP_WAIT_MS`. Stopping it before then would leave
     // the node's key valid.
@@ -1298,6 +1307,42 @@ export function createTailnet({
         throw new Error("the Tailscale helper did not stop in time");
       }
       await helperProcess.start(program, args);
+    },
+
+    /**
+     * Brings the helper in line with agent access while Tailscale access is
+     * on (spec §6). With agent access off nothing can reach Sval's listener,
+     * so the login item goes and the helper stops, and the node leaves the
+     * tailnet until agent access is on again; the pairing, its rules and the
+     * node's sign-in stay. With it on, the login item is written again when
+     * it is missing or names another copy's helper, such as the one a Sval
+     * since moved or reinstalled wrote, and the helper starts.
+     *
+     * @param {boolean} accessOn Whether agent access is on.
+     */
+    async follow(accessOn) {
+      if (!(await inStore(store => store.unattendedAgent()))) {
+        return;
+      }
+      const entry = { id: await profileDigest(profile), program, args };
+      if (!accessOn) {
+        await loginItem.remove(entry.id);
+        if (helperProcess) {
+          await terminateHelper();
+        }
+        // An old status would say the node is still on the tailnet.
+        if (await helperStopped()) {
+          await IOUtils.remove(statusPath, { ignoreAbsent: true });
+          await IOUtils.remove(pidPath, { ignoreAbsent: true });
+        }
+        return;
+      }
+      if (!(await loginItem.current(entry))) {
+        await loginItem.install(entry);
+      }
+      if (helperProcess && helperGone()) {
+        await helperProcess.start(program, args);
+      }
     },
 
     /**
@@ -1470,8 +1515,45 @@ function tailnet() {
   return instance;
 }
 
+/** Each run of `follow`, one at a time, so each acts on the last switch. */
+const following = new SvalSerialQueue("following agent access");
+
+/** Whether `SvalTailnet.start` has run. */
+let started = false;
+
+/**
+ * Brings Tailscale access in line with agent access as it stands
+ * (`createTailnet`'s `follow`). A failure is logged, and the next change of
+ * agent access, or the next launch, tries again.
+ */
+function followAccess() {
+  following.post(() =>
+    tailnet().follow?.(Services.prefs.getBoolPref(lazy.SvalAgents.PREF, false))
+  );
+}
+
+const accessObserver = {
+  QueryInterface: ChromeUtils.generateQI(["nsIObserver"]),
+  observe: () => followAccess(),
+};
+
 /** Tailscale access for this profile, as `createTailnet` describes it. */
 export const SvalTailnet = {
+  /**
+   * Follows agent access from now on, starting with the state it is in, so
+   * a launch writes again a login item another copy of Sval left. Called
+   * once agent access has started (`SvalAgents.start`); later calls do
+   * nothing.
+   */
+  start() {
+    if (started) {
+      return;
+    }
+    started = true;
+    Services.prefs.addObserver(lazy.SvalAgents.PREF, accessObserver);
+    followAccess();
+  },
+
   turnOn: options => tailnet().turnOn(options),
   turnOff: options => tailnet().turnOff(options),
   isOn: () => tailnet().isOn(),

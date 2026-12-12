@@ -31,9 +31,16 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalSettingsSync:
     "moz-src:///browser/components/sval/SvalSettingsSync.sys.mjs",
   SvalSyncState: "moz-src:///browser/components/sval/SvalSyncState.sys.mjs",
+  SvalTailnet: "moz-src:///browser/components/sval/SvalTailnet.sys.mjs",
   SYNC_DOCUMENT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
+// The module exports its functions alone, so it is taken whole.
+ChromeUtils.defineLazyGetter(lazy, "SvalAgentControl", () =>
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
+  )
+);
 
 /** {@link SvalSession.launch}'s run, once for the process. */
 let launched = null;
@@ -170,12 +177,19 @@ export const SvalSession = {
     // Extensions hear of containers made, changed and deleted from the tree.
     lazy.SvalContainers.start();
 
-    // Agent access (agent-control spec §3.2). One listener per process.
+    // Agent access (agent-control spec §3.2). One listener per process. The
+    // user's takes are kept in the profile's settings, which agent control
+    // reads before any Workspace is an agent's: a Sval an agent started
+    // silently has no window whose panel would hand them over.
+    lazy.SvalAgentControl.useSettings(settings);
     lazy.SvalAgents.start({
       profileDir: PathUtils.profileDir,
       engine,
       askToPair: lazy.askToPair,
     });
+    // Tailscale access runs only while agent access is on (tailnet agents
+    // spec §6).
+    lazy.SvalTailnet.start();
 
     try {
       await this.startSettingsSync(engine, settings);

@@ -83,8 +83,9 @@ const taken = new Set();
 
 /**
  * The device's local settings, where takes are kept by workspace node id.
- * Handed over by the first window's panel (`useSettings`); every window
- * shares the one store (`SvalLocalSettings.open`).
+ * Handed over as the profile's session starts (`SvalSession.start`), with no
+ * window open in a Sval an agent started silently; every window shares the
+ * one store (`SvalLocalSettings.open`).
  *
  * @type {object|null}
  */
