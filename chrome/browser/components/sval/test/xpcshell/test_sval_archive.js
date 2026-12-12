@@ -666,6 +666,87 @@ add_task(async function an_import_waits_for_the_archive_to_open() {
   );
 });
 
+add_task(async function nothing_leaves_before_the_time_is_corrected() {
+  archiveAfterSevenDays();
+  const engine = new SvalEngine({
+    root: await makeTempDir("sval-archive-no-reading"),
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  await engine.sync(TREE, Date.now());
+  // Entries expire only once a pass has merged the settings.
+  await engine.openDocument(SvalSettingsRegistry.SETTINGS_DOCUMENT, () => {});
+  let corrected = false;
+  const archive = new SvalArchive({
+    engine,
+    settings: await SvalLocalSettings.open(
+      tempPath("sval-archive-settings", ".json")
+    ),
+    exempt: async () => [],
+    hasReading: () => corrected,
+    requestPass: () => {},
+  });
+  registerCleanupFunction(async () => {
+    archive.stop();
+    await engine.terminate();
+  });
+  await archive.start();
+  const pass = async () => {
+    await engine.sync(TREE, Date.now());
+    await within(archive.whenIdle(), 10_000, "archive going idle");
+  };
+  const add = (op, now = Date.now()) =>
+    engine.mutate({ ...op, id: crypto.randomUUID(), now });
+
+  const home = await add({ kind: "addWorkspace", name: "Home" });
+  const idle = await add(
+    {
+      kind: "addTab",
+      parent: home,
+      name: "Idle page",
+      url: "https://idle.example/",
+    },
+    LONG_AGO
+  );
+  await archive.importEntries([
+    {
+      title: "Closed last year",
+      url: "https://old.example/",
+      workspace: home,
+      workspaceName: "Home",
+      closedAt: Date.now() - 400 * DAY_MS,
+    },
+  ]);
+  const listed = async () => (await archive.entries()).map(e => e.url);
+
+  // More passes than the settings take to count as merged.
+  await pass();
+  await pass();
+  await pass();
+  Assert.ok(
+    idle in ((await engine.tree()).nodes ?? {}),
+    "the idle tab stays while the time is the computer's clock alone"
+  );
+  Assert.deepEqual(
+    await listed(),
+    ["https://old.example/"],
+    "and the entry past its period stays"
+  );
+
+  corrected = true;
+  await pass();
+  await pass();
+  Assert.ok(
+    !(idle in ((await engine.tree()).nodes ?? {})),
+    "with the time corrected, the idle tab is archived"
+  );
+  Assert.deepEqual(
+    await listed(),
+    ["https://idle.example/"],
+    "and the entry past its period is gone"
+  );
+});
+
 add_task(async function groups_and_splits_on_takes_idle_tabs_at_any_depth() {
   archiveAfterSevenDays();
   archiveGroupsAndSplits();

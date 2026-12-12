@@ -365,6 +365,13 @@ worker runs it as §6.3 says, through `archiveIdle` on `SvalEngine` and the
 worker. Any Firefox tab whose node the sweep removed is then closed, as §4.2
 says.
 
+No sweep runs and no entry expires until the device's clock has a reading
+(`SvalClock.hasReading`, main spec §5.3). Until then the time is the
+computer's clock as set, and a clock set ahead makes every tab idle and
+every entry past its period. The pass after the reading arrives starts the
+first sweep. A device that never gets a reading archives nothing by itself
+and expires nothing. Archive Tab still works there.
+
 The Archive is an extra document registered like `settings`. Every call that
 syncs it passes the retention period as `archiveRetention`: the profile
 pass, `mergeSnapshot` and the shared step. Expiry waits for the first pass
@@ -491,6 +498,10 @@ closed time, so §3.3's expiry counts from it.
   into the current one when no tree holds that workspace, and expires by its
   own closed time. An import naming a tab already held, or one twice, adds
   nothing.
+
+**Host:** before the clock has a reading, an idle tab stays in the tree and
+an entry past its period stays listed. Once it has one, the tab is archived
+and the entry is gone.
 
 **Browser:** a tab idle past the period on one profile is gone from both
 profiles' trees and listed in both Archives. Exempt tabs stay. Clicking an

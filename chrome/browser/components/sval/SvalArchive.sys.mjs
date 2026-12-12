@@ -192,6 +192,7 @@ export class SvalArchive {
   #exempt;
   #prefs;
   #now;
+  #hasReading;
   #requestPass;
 
   #started = false;
@@ -230,6 +231,10 @@ export class SvalArchive {
    *   keep; {@link liveExemptions} by default.
    * @param {object} [options.prefs] Where the two settings are read.
    * @param {() => number} [options.now] Milliseconds since the epoch.
+   * @param {() => boolean} [options.hasReading] Whether `now` is corrected
+   *   time. Until it is, `now` is the computer's clock as set, and one set
+   *   ahead makes every tab idle and every entry due to expire, so nothing
+   *   is archived or expired on the clock alone.
    * @param {Function} [options.requestPass] Asks for a pass soon.
    */
   constructor({
@@ -239,6 +244,7 @@ export class SvalArchive {
     exempt = liveExemptions,
     prefs = Services.prefs,
     now = () => SvalClock.now(),
+    hasReading = () => SvalClock.hasReading,
     requestPass = () => engine.requestPass(),
   }) {
     this.#engine = engine;
@@ -247,6 +253,7 @@ export class SvalArchive {
     this.#exempt = exempt;
     this.#prefs = prefs;
     this.#now = now;
+    this.#hasReading = hasReading;
     this.#requestPass = requestPass;
   }
 
@@ -700,9 +707,13 @@ export class SvalArchive {
     this.#sweepIfDue();
   }
 
-  /** Sweeps if none has begun in the last 30 minutes, or the clock went back. */
+  /**
+   * Sweeps if none has begun in the last 30 minutes, or the clock went back.
+   * No sweep runs before the time is corrected: the pass after the reading
+   * arrives starts the first.
+   */
   #sweepIfDue() {
-    if (!this.#started) {
+    if (!this.#started || !this.#hasReading()) {
       return;
     }
     const now = this.#now();
@@ -721,10 +732,11 @@ export class SvalArchive {
 
   /**
    * @returns {number|undefined} how long a pass keeps entries, or undefined
-   *   until a pass this session has merged the settings document.
+   *   until a pass this session has merged the settings document and the
+   *   time is corrected.
    */
   #retention() {
-    if (!this.#settingsMerged) {
+    if (!this.#settingsMerged || !this.#hasReading()) {
       return undefined;
     }
     // A value only about:config can give, such as 0, would expire the
