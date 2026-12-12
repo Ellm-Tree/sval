@@ -137,6 +137,10 @@ final class AppModel {
     /// each document's own copy run off the main thread, and what needs
     /// the engine waits for it (`loadedSyncer`).
     @ObservationIgnored var loadingSyncer: Task<Syncer, Error>?
+    /// Whether the engine's last load failed. The next thing that needs the
+    /// engine then loads it again (`loadedSyncer`), so a failure that has
+    /// passed does not last until the app is launched again.
+    @ObservationIgnored var syncerLoadFailed = false
     /// The launch's steps up to showing this phone's own Workspace. What
     /// another app or the Home Screen asks for at a cold launch waits for
     /// them, so the launch's own Workspace doesn't replace what it showed.
@@ -224,9 +228,7 @@ final class AppModel {
     init(edges: Edges) {
         self.edges = edges
         DesktopColor.warm()
-        loadingSyncer = Task.detached(priority: .userInitiated) { [ownCopy = edges.ownCopy, secrets = edges.secrets] in
-            try Syncer.make(ownCopy: ownCopy, secrets: secrets)
-        }
+        loadingSyncer = Self.load(edges)
         source = edges.source()
         if case .files(let url) = source, secrets.syncKey() == nil || keyUnconfirmed {
             stage = stage(holdsSval: Folder(shared: url).exists(topDir))
@@ -311,18 +313,35 @@ final class AppModel {
         browser.stopObserving()
     }
 
-    /// The engine, once its load at launch is done; nil when it failed.
+    /// The engine's load, off the main thread.
+    private static func load(_ edges: Edges) -> Task<Syncer, Error> {
+        Task.detached(priority: .userInitiated) { [ownCopy = edges.ownCopy, secrets = edges.secrets] in
+            try Syncer.make(ownCopy: ownCopy, secrets: secrets)
+        }
+    }
+
+    /// The engine, once its load is done; nil when it failed. A load that
+    /// failed is made again by the next call, and only the first failure in
+    /// a row is shown.
     func loadedSyncer() async -> Syncer? {
         if let syncer { return syncer }
+        if loadingSyncer == nil, syncerLoadFailed {
+            loadingSyncer = Self.load(edges)
+        }
         guard let loading = loadingSyncer else { return nil }
         do {
             let loaded = try await loading.value
             // Leaving the folder meanwhile made a new one.
             if syncer == nil { syncer = loaded }
+            syncerLoadFailed = false
         } catch {
-            if syncer == nil { message = error.localizedDescription }
+            if syncer == nil {
+                if !syncerLoadFailed { message = error.localizedDescription }
+                syncerLoadFailed = true
+            }
         }
-        loadingSyncer = nil
+        // Another call may have begun the next load while this one waited.
+        if loadingSyncer == loading { loadingSyncer = nil }
         return syncer
     }
 

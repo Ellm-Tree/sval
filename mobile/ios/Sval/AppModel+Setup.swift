@@ -55,6 +55,8 @@ extension AppModel {
         let loading = loadingSyncer
         syncer = nil
         loadingSyncer = nil
+        // The load below is this one's alone: nothing loads beside it.
+        syncerLoadFailed = false
         treeStore.reset()
         reindexLauncher()
         browser.refreshBar()

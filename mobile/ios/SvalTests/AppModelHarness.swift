@@ -9,9 +9,22 @@ import XCTest
 final class MemoryKeys: KeyStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: Data] = [:]
+    private var refuses = false
+
+    struct Refused: Error {}
+
+    /// Whether every read fails, as the Keychain's do while it will not
+    /// answer.
+    var refusing: Bool {
+        get { lock.withLock { refuses } }
+        set { lock.withLock { refuses = newValue } }
+    }
 
     func find(account: String) throws -> Data? {
-        lock.withLock { items[account] }
+        try lock.withLock {
+            if refuses { throw Refused() }
+            return items[account]
+        }
     }
 
     func store(_ data: Data, account: String) throws {
