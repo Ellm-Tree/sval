@@ -105,7 +105,7 @@ Object.assign(SvalPanel, {
   _lookArgsOf(id) {
     const { SvalColor, SvalTree } = this._modules;
     return [
-      this.workspaceColor(id),
+      this.workspaceWindowColor(id),
       SvalColor.transparencyOf(
         SvalTree.appearanceOf(this._nodes, id).transparency
       ),

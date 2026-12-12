@@ -1352,6 +1352,95 @@ add_task(function a_gradients_inks_hold_at_every_angle() {
 });
 
 /**
+ * A window that starts from the desktop's colour shows that colour exactly
+ * at its start and runs to the Workspace's own window, which keeps the
+ * start's ink side: Tokyo Night's dark background takes light ink, so dark
+ * Yellow, a light surface, is drawn deep enough for it.
+ */
+add_task(function a_desktop_start_runs_to_the_workspace_window() {
+  const night = [0x1a / 255, 0x1b / 255, 0x26 / 255];
+  const R = SvalColor.requirements(false);
+  for (const to of [
+    "blue",
+    "yellow",
+    { h: 150, c: 0.1, l: 0.3, mode: "dark" },
+  ]) {
+    const what = JSON.stringify(to);
+    const [start, end] = SvalColor.windowTints(
+      { rgb: night, to },
+      "dark",
+      false
+    );
+    Assert.deepEqual(start, night, `${what}: the desktop's colour as it is`);
+    Assert.ok(
+      testing.meets(
+        [1, 1, 1],
+        end.map(v => Math.round(v * 255) / 255),
+        R.body
+      ),
+      `${what}: the start's light ink reads on the end`
+    );
+  }
+  const [, blue] = SvalColor.windowTints(
+    { rgb: night, to: "blue" },
+    "dark",
+    false
+  );
+  Assert.equal(
+    SvalColor.css(blue),
+    SvalColor.css(SvalColor.windowTint("blue", "dark", false)),
+    "a preset that takes the start's ink is drawn as it is alone"
+  );
+  const [, yellow] = SvalColor.windowTints(
+    { rgb: night, to: "yellow" },
+    "dark",
+    false
+  );
+  Assert.notEqual(
+    SvalColor.css(yellow),
+    SvalColor.css(SvalColor.windowTint("yellow", "dark", false)),
+    "a preset that takes the other ink moves to the start's side"
+  );
+  const look = SvalColor.windowLook(
+    { color: { rgb: night, to: "blue" } },
+    { scheme: "dark" }
+  );
+  Assert.ok(look.fade, "the window runs from one colour to the other");
+});
+
+/** A desktop start's key and sameness follow its end and its angle. */
+add_task(function a_desktop_start_is_keyed_by_its_end_and_angle() {
+  const night = [0x1a / 255, 0x1b / 255, 0x26 / 255];
+  const keys = new Set(
+    [
+      { rgb: night },
+      { rgb: night, to: "blue" },
+      { rgb: night, to: "red" },
+      { rgb: night, to: "blue", a: 90 },
+    ].map(SvalColor.colorKey)
+  );
+  Assert.equal(keys.size, 4, "each one keyed apart");
+  Assert.ok(
+    SvalColor.sameColor(
+      { rgb: night, to: "blue" },
+      { rgb: [...night], to: "blue" }
+    ),
+    "the same start and end are the same choice"
+  );
+  Assert.ok(
+    !SvalColor.sameColor({ rgb: night, to: "blue" }, "blue"),
+    "a start from the desktop differs from the Workspace's colour alone"
+  );
+  Assert.ok(
+    SvalColor.turnedOnly(
+      { rgb: night, to: "blue" },
+      { rgb: night, to: "blue", a: 90 }
+    ),
+    "an angle alone turns it"
+  );
+});
+
+/**
  * An extension's frame is the window's colour exactly, in both appearances,
  * and a text colour of the extension's that would not read on it is
  * replaced by one solved for it.

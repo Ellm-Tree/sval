@@ -441,6 +441,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_deleted_page_leaves_tabs.js"]
 
+["browser_sval_desktop_theme.js"]
+
 ["browser_sval_device_workspaces.js"]
 
 ["browser_sval_devtools_close.js"]

@@ -208,6 +208,56 @@ add_task(async function the_last_pin_of_each_workspace_survives_a_reload() {
 });
 
 /**
+ * How each Workspace's window takes the desktop's theme is kept on this
+ * device across a restart: its own colour alone, or the angle its gradient
+ * starts from, and the default once it is cleared.
+ */
+add_task(async function each_workspace_desktop_start_survives_a_reload() {
+  const path = settingsFile("desktop-start");
+  const settings = await SvalLocalSettings.open(path);
+  Assert.equal(settings.desktopStart("w1"), null, "the default at first");
+  settings.setDesktopStart("w1", { own: true });
+  settings.setDesktopStart("w2", { a: 90 });
+  settings.setDesktopStart("w3", { a: 45 });
+  settings.setDesktopStart("w3", null);
+  Assert.throws(
+    () => settings.setDesktopStart("w4", { a: 400 }),
+    /not a desktop start/,
+    "an angle past 359 is refused"
+  );
+  await settings.flush();
+
+  SvalLocalSettings.forgetCachedValues();
+  const reopened = await SvalLocalSettings.open(path);
+  Assert.deepEqual(
+    reopened.desktopStart("w1"),
+    { own: true },
+    "its own colour"
+  );
+  Assert.deepEqual(reopened.desktopStart("w2"), { a: 90 }, "an angle");
+  Assert.equal(
+    reopened.desktopStart("w3"),
+    null,
+    "a cleared one is the default"
+  );
+
+  await IOUtils.writeJSON(path, {
+    desktopStarts: { w1: { a: 30 }, w2: { a: 1.5 }, w3: { own: "yes" } },
+  });
+  SvalLocalSettings.forgetCachedValues();
+  const damaged = await SvalLocalSettings.open(path);
+  Assert.deepEqual(damaged.desktopStart("w1"), { a: 30 }, "loads");
+  Assert.equal(
+    damaged.desktopStart("w2"),
+    null,
+    "a malformed angle is dropped"
+  );
+  Assert.equal(damaged.desktopStart("w3"), null, "and a malformed own");
+
+  await IOUtils.remove(path, { ignoreAbsent: true });
+});
+
+/**
  * A Stop is kept by workspace node id with the takes, so it holds across a
  * restart until the user presses Resume (agent-control spec §6).
  */
@@ -262,7 +312,7 @@ add_task(async function takes_of_gone_tabs_are_dropped() {
 /**
  * What this device kept for a node that is gone, such as one another device
  * deleted, is dropped: whether it was expanded, when it was last active, and
- * a gone Workspace's selection and last pin.
+ * a gone Workspace's selection, last pin and desktop start.
  */
 add_task(async function records_of_gone_nodes_are_dropped() {
   const path = settingsFile("gone-nodes");
@@ -270,6 +320,7 @@ add_task(async function records_of_gone_nodes_are_dropped() {
   for (const id of ["ws", "gone-ws"]) {
     settings.setSelection(id, "tab");
     settings.setLastPin(id, "pin", 1000);
+    settings.setDesktopStart(id, { own: true });
   }
   for (const id of ["group", "gone-group"]) {
     settings.setCollapsed(id, false);
@@ -293,6 +344,7 @@ add_task(async function records_of_gone_nodes_are_dropped() {
     "a kept Workspace's selection stays"
   );
   Assert.deepEqual(reopened.lastPin("ws"), { guid: "pin", when: 1000 });
+  Assert.deepEqual(reopened.desktopStart("ws"), { own: true });
   Assert.ok(
     reopened.isCollapsed("gone-group"),
     "a gone group's expansion is dropped"
@@ -304,6 +356,7 @@ add_task(async function records_of_gone_nodes_are_dropped() {
     "and a gone Workspace's selection"
   );
   Assert.equal(reopened.lastPin("gone-ws"), null, "and its last pin");
+  Assert.equal(reopened.desktopStart("gone-ws"), null, "and its desktop start");
 
   await IOUtils.remove(path, { ignoreAbsent: true });
 });

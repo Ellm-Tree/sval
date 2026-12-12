@@ -118,6 +118,10 @@ const SvalWorkspaceForm = (() => {
      * @param {object} [options.panel] For a group, the `SvalPanel` of the
      *   window it is in, whose rows draw the colour section's sample of the
      *   group's block; no sample without it.
+     * @param {number[]} [options.desktop] The desktop theme's background a
+     *   Workspace's window may start from (`SvalColorPicker`).
+     * @param {object} [options.desktopStart] The Workspace's desktop start
+     *   on this device (`SvalLocalSettings.desktopStart`).
      */
     constructor(
       root,
@@ -131,6 +135,8 @@ const SvalWorkspaceForm = (() => {
         onChange = () => {},
         onPickEmoji = () => {},
         panel = null,
+        desktop = null,
+        desktopStart = null,
       } = {}
     ) {
       this._onChange = onChange;
@@ -160,6 +166,8 @@ const SvalWorkspaceForm = (() => {
           ),
         }),
         onChange: ({ done }) => this._onChange("color", done),
+        desktop,
+        desktopStart,
         preview:
           panel && !tintsWindow
             ? {
@@ -203,6 +211,19 @@ const SvalWorkspaceForm = (() => {
     /** @returns {string|object|null} the chosen colour. */
     get color() {
       return this.picker.color;
+    }
+
+    /**
+     * @returns {string|object|null} the colour the window is drawn in with
+     *   the choice made (`SvalColorPicker.windowColor`).
+     */
+    get windowColor() {
+      return this.picker.windowColor;
+    }
+
+    /** @returns {object|null} how the window takes the desktop's theme. */
+    get desktopStart() {
+      return this.picker.desktopStart;
     }
 
     /** @returns {number} the chosen transparency, as a save stores it. */

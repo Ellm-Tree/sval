@@ -336,6 +336,7 @@ macos-window-material.patch
 macos-see-through-window-presses.patch
 windows-backdrop-on-request.patch
 gtk-wayland-background-blur.patch
+gtk-omarchy-theme-watch.patch
 gtk-wayland-commit-toplevel-opaque-region.patch
 https-only-error-plain-words.patch
 private-browsing-no-crash-dump.patch

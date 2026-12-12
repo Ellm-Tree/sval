@@ -17,6 +17,7 @@ import { SvalAddonsNav } from "moz-src:///browser/components/sval/SvalAddonsNav.
 import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
 import { SvalCalculatorProvider } from "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs";
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
+import { SvalDesktopTheme } from "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs";
 import { start as startFingerprinting } from "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs";
 import { SvalFavoritesProvider } from "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs";
 import { SvalBackups } from "moz-src:///browser/components/sval/SvalBackups.sys.mjs";
@@ -48,6 +49,9 @@ export const SvalStartup = {
     // reading, so it asks for one now.
     SvalClock.start();
     SvalAddonsNav.start();
+    // Before any window opens, so the first draws the desktop theme's
+    // colours as soon as the palette is read.
+    SvalDesktopTheme.start();
     SvalHomePage.registerSearchActor();
     SvalHomePage.registerFavoritesActor();
     SvalHomePage.registerWorkspaceActor();

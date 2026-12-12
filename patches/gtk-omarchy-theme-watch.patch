@@ -1,0 +1,78 @@
+Sval: Linux tells the front end when Omarchy switches its theme
+
+Omarchy writes each theme's palette to colors.toml in
+~/.local/state/omarchy/current/theme, and Sval's windows take their colours
+from it. Omarchy changes nothing GTK reports when it switches between two
+themes of the same mode, so the parent process watches the theme.name file
+Omarchy writes once the new palette is in place, with a GFileMonitor as
+nsLookAndFeel already watches KDE's colours, and notifies
+sval-desktop-colors-changed. The watch is made only where Omarchy's state
+directory exists.
+
+diff --git a/widget/gtk/nsLookAndFeel.cpp b/widget/gtk/nsLookAndFeel.cpp
+index d3e76340be..f5dae75e2a 100644
+--- a/widget/gtk/nsLookAndFeel.cpp
++++ b/widget/gtk/nsLookAndFeel.cpp
+@@ -34,6 +34,9 @@
+ #include "ScreenHelperGTK.h"
+ #include "ScrollbarDrawing.h"
+ #include "nsAppShell.h"
++#include "nsIObserverService.h"
++#include "nsXULAppAPI.h"
++#include "mozilla/Services.h"
+ 
+ #include "GtkWidgets.h"
+ #include "nsString.h"
+@@ -115,6 +118,18 @@ static void kde_colors_changed(GFileMonitor* self, void*, void*,
+   OnSettingsChange(lnf, NativeChangeKind::GtkTheme);
+ }
+ 
++// Omarchy writes its current/theme.name once a theme switch has put the new
++// palette in place. The front end reads the palette again on this topic.
++static void omarchy_theme_changed(GFileMonitor*, GFile*, GFile*,
++                                  GFileMonitorEvent aEvent, gpointer) {
++  if (aEvent != G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT) {
++    return;
++  }
++  if (nsCOMPtr<nsIObserverService> obs = services::GetObserverService()) {
++    obs->NotifyObservers(nullptr, "sval-desktop-colors-changed", nullptr);
++  }
++}
++
+ static float GetGtkTextScaleFactor() {
+   GdkScreen* s = gdk_screen_get_default();
+   if (!s) {
+@@ -405,6 +420,21 @@ nsLookAndFeel::nsLookAndFeel() {
+                        G_CALLBACK(kde_colors_changed), NULL);
+     }
+   }
++  // Omarchy keeps its state under $HOME whatever XDG_STATE_HOME says.
++  GUniquePtr<gchar> omarchy(
++      g_build_filename(g_get_home_dir(), ".local", "state", "omarchy", NULL));
++  if (XRE_IsParentProcess() &&
++      g_file_test(omarchy.get(), G_FILE_TEST_IS_DIR)) {
++    GUniquePtr<gchar> path(
++        g_build_filename(omarchy.get(), "current", "theme.name", NULL));
++    RefPtr<GFile> file = dont_AddRef(g_file_new_for_path(path.get()));
++    mOmarchyThemeMonitor = dont_AddRef(
++        g_file_monitor_file(file, G_FILE_MONITOR_NONE, nullptr, nullptr));
++    if (mOmarchyThemeMonitor) {
++      g_signal_connect(mOmarchyThemeMonitor.get(), "changed",
++                       G_CALLBACK(omarchy_theme_changed), nullptr);
++    }
++  }
+ 
+   FcInit();
+ }
+diff --git a/widget/gtk/nsLookAndFeel.h b/widget/gtk/nsLookAndFeel.h
+index d06ad4828c..216874536f 100644
+--- a/widget/gtk/nsLookAndFeel.h
++++ b/widget/gtk/nsLookAndFeel.h
+@@ -216,6 +216,7 @@ class nsLookAndFeel final : public nsXPLookAndFeel {
+   uint32_t mDBusID = 0;
+   RefPtr<GFile> mKdeColors;
+   RefPtr<GFileMonitor> mKdeColorsMonitor;
++  RefPtr<GFileMonitor> mOmarchyThemeMonitor;
+ 
+   mozilla::Maybe<ColorScheme> mColorSchemePreference;
+   RefPtr<GDBusProxy> mDBusSettingsProxy;

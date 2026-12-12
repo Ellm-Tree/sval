@@ -13,6 +13,10 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+  DESKTOP_THEME_PREF:
+    "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs",
+  SvalDesktopTheme:
+    "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs",
   capsOf: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   HOME_FAVORITES_PREF:
     "moz-src:///browser/components/sval/SvalHomePage.sys.mjs",
@@ -756,12 +760,20 @@ function registerFirefoxSections() {
 /**
  * Appearance's Theme: Firefox's light or dark choice, with a way to the
  * theme add-ons, which Extensions lists. Firefox's own way to them is a
- * section of its own that names Firefox and opens the add-ons page.
+ * section of its own that names Firefox and opens the add-ons page. On a
+ * desktop with a theme of its own, Omarchy's, a switch for whether Sval's
+ * windows take its colours (`SvalDesktopTheme`).
  */
 function registerAppearance() {
   Preferences.addSetting({
     id: "svalManageThemes",
     onUserClick: () => window.SvalSettingsPage.open("extensions", "themes"),
+  });
+  addPrefs([{ id: lazy.DESKTOP_THEME_PREF, type: "bool" }]);
+  Preferences.addSetting({
+    id: "svalDesktopTheme",
+    pref: lazy.DESKTOP_THEME_PREF,
+    visible: () => lazy.SvalDesktopTheme.available,
   });
   const group = SettingGroupManager.get("appearance");
   SettingGroupManager.registerGroup("svalAppearance", {
@@ -776,6 +788,15 @@ function registerAppearance() {
     },
     items: [
       ...reworded(group.items, { auto: ["Follow system"] }),
+      {
+        id: "svalDesktopTheme",
+        controlAttrs: {
+          id: "sval-desktop-theme",
+          label: "Use Omarchy's theme colors",
+          description:
+            "Sval's windows start from your Omarchy theme's background and fade into each Workspace's color.",
+        },
+      },
       {
         id: "svalManageThemes",
         control: "moz-box-button",

@@ -646,6 +646,9 @@ export function sameColor(a, b) {
   if (!a || !b || typeof a !== "object" || typeof b !== "object") {
     return false;
   }
+  if (a.rgb || b.rgb) {
+    return colorKey(a) === colorKey(b);
+  }
   const same = (x, y) =>
     x === y || (!!x && !!y && x.h === y.h && x.c === y.c && x.l === y.l);
   return same(a, b) && a.mode === b.mode && same(a.to, b.to) && a.a === b.a;
@@ -683,7 +686,8 @@ export function colorKey(color) {
     return color;
   }
   if (color.rgb) {
-    return `rgb:${color.rgb.join(",")}`;
+    const key = `rgb:${color.rgb.join(",")}`;
+    return color.to ? `${key}>${colorKey(color.to)}@${color.a ?? ""}` : key;
   }
   const key = [color.h, color.c, color.l, color.mode].join("|");
   return color.to
@@ -847,11 +851,12 @@ const UNTINTED = { dark: hexToRgb("#0a1140"), light: hexToRgb("#eef2fc") };
  * appearance stays the same in both. No colour is Sval's own window: its
  * navy in dark and its blue white in light (`sval-tokens.css`).
  *
- * An extension's colour, `{rgb}` (`SvalExtensionTheme`), is shown exactly in
- * both appearances: the extension chose it for the window as it stands.
+ * An extension's colour, `{rgb}` (`SvalExtensionTheme`), and the desktop
+ * theme's (`SvalDesktopTheme`) are shown exactly in both appearances: the
+ * extension or the desktop chose it for the window as it stands.
  *
  * @param {string|object|null} color A preset, a Workspace's custom colour,
- *   an extension's `{rgb}`, or null for none.
+ *   an extension's or the desktop's `{rgb}`, or null for none.
  * @param {"dark"|"light"} scheme
  * @param {boolean} more
  * @returns {number[]} gamma sRGB.
@@ -896,6 +901,10 @@ export function windowTint(color, scheme, more) {
  * ({@link windowTint}), and then the nearest lightness on which the start's
  * ink meets the body target, so one ink side serves the whole window.
  *
+ * A window that starts from the desktop's colour is `{rgb, to}`: the
+ * desktop's colour as it is, running to a Workspace colour, a preset or a
+ * custom one of a single colour, which takes its window as it would alone.
+ *
  * @param {string|object|null} color
  * @param {"dark"|"light"} scheme
  * @param {boolean} more
@@ -907,7 +916,11 @@ export function windowTints(color, scheme, more) {
     return [start];
   }
   const side = sideFor(solid(quantize(start)), requirements(more).body);
-  const end = windowTint({ ...color.to, mode: color.mode }, scheme, more);
+  const end = windowTint(
+    color.rgb ? color.to : { ...color.to, mode: color.mode },
+    scheme,
+    more
+  );
   const [L, C, h] = toOklch(end);
   return [start, oklch(lightnessOnSide(L, h, C, more, side), C, h)];
 }

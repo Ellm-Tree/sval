@@ -71,7 +71,7 @@ Object.assign(SvalPanel, {
       return this._shownLook;
     }
     return {
-      color: this.workspaceColor(id),
+      color: this.workspaceWindowColor(id),
       transparency: this.workspaceTransparency(id),
     };
   },
@@ -187,6 +187,26 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * The colour workspace `id`'s window is drawn in on this device: its own
+   * ({@link workspaceColor}), or with the desktop's theme on, from the
+   * theme's background to its own (`SvalDesktopTheme.windowColor`). None
+   * for an agent's, which wears the agent's hue.
+   *
+   * @param {string|null} id A workspace id.
+   * @returns {string|object|null}
+   */
+  workspaceWindowColor(id) {
+    const { agentLabelOf } = this._modules.SvalPanelModel;
+    if (!id || agentLabelOf(this._nodes, id, this.switcher.devices())) {
+      return null;
+    }
+    return this._modules.SvalDesktopTheme.windowColor(
+      this.workspaceColor(id),
+      this._settings.desktopStart(id)
+    );
+  },
+
+  /**
    * How see-through a workspace asks its window to be, as stored or Sval's
    * default when it holds none (`SvalColor.transparencyOf`), with no colour
    * too, since no colour is Sval's own (`SvalColor.windowLook`): 0 for an
@@ -287,16 +307,21 @@ Object.assign(SvalPanel, {
     const frame = theme?.colors.frame;
     const base = frame ? { rgb: frame.rgb } : color;
     const look = SvalColor.windowLook({ color: base, transparency }, context);
-    if (!theme) {
+    // A window in the desktop theme's background alone takes the theme's
+    // text and accent as an extension's theme would give them.
+    const laying = theme
+      ? theme.colors
+      : this._modules.SvalDesktopTheme.lookColors(color);
+    if (!laying) {
       return { look, color: look ? base : null, properties: {} };
     }
     const key = `${SvalColor.colorKey(base)}|${transparency}|${context.scheme}|${context.more}|${context.seeThrough}`;
-    if (this._extensionLooks?.theme !== theme) {
-      this._extensionLooks = { theme, byKey: new Map() };
+    if (this._extensionLooks?.theme !== laying) {
+      this._extensionLooks = { theme: laying, byKey: new Map() };
     }
     let answer = this._extensionLooks.byKey.get(key);
     if (!answer) {
-      const laid = SvalColor.extensionLook(look, theme.colors, context);
+      const laid = SvalColor.extensionLook(look, laying, context);
       answer = { ...laid, color: laid.look ? base : null };
       this._extensionLooks.byKey.set(key, answer);
     }

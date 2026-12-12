@@ -17,7 +17,10 @@
  * colour is picked on the same wheel and Shade, as a block of its own
  * lightness. It may run to a second colour: the Gradient row's Start and
  * End segments, over Shade beside the wheel, say which of the two the
- * wheel and Shade edit. A live sample of the group's block on its window stands above the
+ * wheel and Shade edit. On a desktop whose theme Sval takes, a Workspace's
+ * section has a switch for whether its window starts from the theme's
+ * background, and the colour picked is then the one the window runs to.
+ * A live sample of the group's block on its window stands above the
  * swatches for every colour, drawn by the panel's own rows
  * (`SvalPanel.applyAccent`), since the dialog keeps the window's look.
  *
@@ -26,6 +29,7 @@
  */
 
 import { SvalColor } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
+import { windowColor } from "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -289,6 +293,12 @@ export class SvalColorPicker {
    *   `tab` a tab's, and `window` `{alpha, on}` the window the block is
    *   drawn for: the share of its colour a block lets through, and its
    *   block surface (`SvalPanel.blockWindow`). No sample without it.
+   * @param {number[]} [options.desktop] For a Workspace on a desktop whose
+   *   theme Sval takes, the theme's background (`SvalDesktopTheme`): the
+   *   section then has a switch for whether the window starts from it.
+   * @param {{own: true}|{a: number}|null} [options.desktopStart] The
+   *   Workspace's desktop start on this device
+   *   (`SvalLocalSettings.desktopStart`).
    */
   constructor(
     root,
@@ -300,6 +310,8 @@ export class SvalColorPicker {
       labelId = "sval-nw-color-label",
       onChange = () => {},
       preview = null,
+      desktop = null,
+      desktopStart = null,
     }
   ) {
     this._root = root;
@@ -308,6 +320,13 @@ export class SvalColorPicker {
     this._context = context;
     this._onChange = onChange;
     this._preview = kind === "group" ? preview : null;
+    /** The desktop theme's background a Workspace's window may start from. */
+    this._desktop = kind === "workspace" ? desktop : null;
+    /**
+     * @type {{own: true}|{a: number}|null} How the window takes the desktop
+     *   theme, as a save keeps it on this device.
+     */
+    this.desktopStart = desktopStart;
     /** Which of the colour's two ends the wheel and Shade edit. */
     this._well = "start";
     /** @type {string|object|null} The chosen colour. */
@@ -505,7 +524,8 @@ export class SvalColorPicker {
       );
     } else {
       // Gradient over Shade, as a group's, with Transparency under them.
-      this._side.append(this._buildWells(), this._shadeRow.row);
+      this._gradientRow = this._buildWells();
+      this._side.append(this._gradientRow, this._shadeRow.row);
       this._customBlock.append(this._dial, this._side);
     }
 
@@ -523,12 +543,75 @@ export class SvalColorPicker {
     }
     // A group's sample stands under the section's label, above the
     // swatches, for every colour.
+    // On a desktop with a theme, whether the window starts from it: the
+    // swatches and the wheel then pick the colour it runs to.
+    this._desktopSwitch = null;
+    if (this._desktop) {
+      this._desktopSwitch = el("sval-switch", {
+        class: "sval-cp-desktop",
+        label: "Start from your Omarchy theme",
+      });
+      this._desktopSwitch.addEventListener("change", () =>
+        this._setFromDesktop(this._desktopSwitch.checked)
+      );
+    }
     this._root.append(
       head,
       ...(this._sample ? [this._sample.frame] : []),
       this._swatches,
+      ...(this._desktopSwitch ? [this._desktopSwitch] : []),
       this._customBlock
     );
+  }
+
+  /**
+   * Whether the window starts from the desktop theme's background.
+   *
+   * @returns {boolean}
+   */
+  _fromDesktop() {
+    return !!this._desktop && !this.desktopStart?.own && !this.color?.to;
+  }
+
+  /**
+   * The colour the Workspace's window is drawn in with the choice made:
+   * from the desktop theme's background to the chosen colour while the
+   * window starts from it (`SvalDesktopTheme.windowColor`).
+   *
+   * @type {string|object|null}
+   */
+  get windowColor() {
+    return this._desktop
+      ? windowColor(this.color, this.desktopStart, {
+          background: this._desktop,
+        })
+      : this.color;
+  }
+
+  /**
+   * Starts the window from the desktop theme's background, or from the
+   * chosen colour alone. A window that starts from the theme runs to one
+   * colour, so a gradient of the Workspace's own keeps its start.
+   *
+   * @param {boolean} on
+   */
+  _setFromDesktop(on) {
+    if (on) {
+      this.desktopStart = null;
+      const startOf = ({ h, c, l, mode }) => ({ h, c, l, mode });
+      if (this._custom?.to) {
+        this._custom = startOf(this._custom);
+      }
+      if (this.color?.to) {
+        this.color = this._custom;
+        this._slot = "custom";
+      }
+    } else {
+      this.desktopStart = { own: true };
+    }
+    this._well = "start";
+    this._shade = null;
+    this._changed(true);
   }
 
   /**
@@ -1164,7 +1247,8 @@ export class SvalColorPicker {
    * @returns {number}
    */
   _angle() {
-    return this._custom?.a ?? (this._root.matches(":dir(rtl)") ? 45 : 315);
+    const a = this._fromDesktop() ? this.desktopStart?.a : this._custom?.a;
+    return a ?? (this._root.matches(":dir(rtl)") ? 45 : 315);
   }
 
   /**
@@ -1176,12 +1260,18 @@ export class SvalColorPicker {
    */
   _setAngle(a, done) {
     a = ((Math.round(a) % 360) + 360) % 360;
-    if (a === this._custom.a && !done) {
+    const fromDesktop = this._fromDesktop();
+    if (a === (fromDesktop ? this.desktopStart?.a : this._custom.a) && !done) {
       return;
     }
-    this._custom = { ...this._custom, a };
-    this.color = this._custom;
-    this._slot = "custom";
+    if (fromDesktop) {
+      // The angle is this device's, kept with the start; the colour stays.
+      this.desktopStart = { a };
+    } else {
+      this._custom = { ...this._custom, a };
+      this.color = this._custom;
+      this._slot = "custom";
+    }
     if (done) {
       this._changed(true);
       return;
@@ -1399,6 +1489,9 @@ export class SvalColorPicker {
     if (this._transparencyRow) {
       this._drawTransparency();
     }
+    if (this._desktopSwitch) {
+      this._desktopSwitch.checked = this._fromDesktop();
+    }
     this._drawWells();
     this._drawRing();
     if (this._kind === "group") {
@@ -1423,15 +1516,21 @@ export class SvalColorPicker {
     }
     this._addEnd.hidden = !!to;
     this._removeEnd.hidden = !to;
+    // From the desktop's theme the window has one colour of its own.
+    if (this._gradientRow) {
+      this._gradientRow.hidden = this._fromDesktop();
+    }
   }
 
   /**
-   * Draws the ring while the colour has an end, its knob where the
-   * gradient starts, in the start's colour. Without an end the wheel
-   * takes the ring's room.
+   * Draws the ring while the window runs from one colour to another, the
+   * colour's own end or the chosen colour from the desktop theme's
+   * background, its knob where the gradient starts, in the start's colour.
+   * Without an end the wheel takes the ring's room.
    */
   _drawRing() {
-    const ended = !!this._custom?.to;
+    const fromDesktop = this._fromDesktop() && !!this.color;
+    const ended = fromDesktop || !!this._custom?.to;
     this._ring.hidden = !ended;
     this._dial.toggleAttribute("data-ring", ended);
     if (!ended) {
@@ -1445,7 +1544,7 @@ export class SvalColorPicker {
     this._ringKnob.style.top = `calc(50% - ${r} * ${Math.cos(turn).toFixed(4)})`;
     this._ringKnob.style.setProperty("--sval-cp-angle", String(a));
     this._ringKnob.style.background = SvalColor.css(
-      this._swatchRgb(this._custom)
+      fromDesktop ? this._desktop : this._swatchRgb(this._custom)
     );
     this._ring.setAttribute("aria-valuenow", String(a));
     this._ring.setAttribute("aria-valuetext", `${a}°`);

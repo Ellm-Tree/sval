@@ -271,6 +271,14 @@ class SvalMemorySettings {
 
   setLastPin() {}
 
+  // A private window wears Sval's private colours, never the desktop
+  // theme's, so no start from it is kept.
+  desktopStart() {
+    return null;
+  }
+
+  setDesktopStart() {}
+
   lastActiveTimes() {
     return Object.fromEntries(this.#lastActive);
   }

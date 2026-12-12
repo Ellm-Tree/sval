@@ -55,8 +55,11 @@ Object.assign(SvalPanel, {
       : { mark: null, emoji: stored.emoji };
     this._agentLabel = agent;
     const color = current
-      ? this.workspaceColor(current)
-      : SvalColor.colorOf(stored.color, "workspace");
+      ? this.workspaceWindowColor(current)
+      : this._modules.SvalDesktopTheme.windowColor(
+          SvalColor.colorOf(stored.color, "workspace"),
+          null
+        );
     // The Edit Workspace dialog's choice, drawn while it is open.
     // No colour is Sval's own, see-through like any other; an agent's
     // window wears the agent's hue, solid.

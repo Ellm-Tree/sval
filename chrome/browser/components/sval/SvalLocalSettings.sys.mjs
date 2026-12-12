@@ -41,6 +41,19 @@ function stringsOf(values) {
   return values.filter(value => typeof value === "string");
 }
 
+/**
+ * @param {*} start
+ * @returns {boolean} Whether `start` is a Workspace's desktop start other
+ *   than the default: its own colour alone, or a whole number of degrees,
+ *   0 to 359, its gradient starts from.
+ */
+function isDesktopStart(start) {
+  return (
+    start?.own === true ||
+    (Number.isInteger(start?.a) && start.a >= 0 && start.a <= 359)
+  );
+}
+
 /** Every store `open` has made, so `forgetCachedValues` can write theirs. */
 const openStores = new Set();
 
@@ -90,6 +103,13 @@ class SvalLocalSettingsStore {
     // `_lastActive`: a pin is no node, and its page is left out of Firefox's
     // session (`SvalPinTab`), so this is all a launch has of it.
     this._lastPins = new Map();
+    // How each Workspace's window takes the desktop's theme on this device,
+    // where it differs from starting from the theme's colour at the
+    // default angle: `{own: true}` for a window of its own colour alone, or
+    // `{a}` for the angle its gradient starts from. The desktop's theme is
+    // this device's alone, and a Workspace's synced colour holds no angle
+    // without an end of its own (`SvalDesktopTheme.windowColor`).
+    this._desktopStarts = new Map();
     // The agent workspaces the user has taken control of, by node id
     // (agent-control spec §6). Kept here, and not with the tabs in Firefox's
     // session, because the take has to outlive every tab's browser: a
@@ -312,6 +332,7 @@ class SvalLocalSettingsStore {
       this._lastActive,
       this._selections,
       this._lastPins,
+      this._desktopStarts,
       this._extensionValues,
     ]) {
       for (const id of kept.keys()) {
@@ -377,6 +398,39 @@ class SvalLocalSettingsStore {
       );
     }
     this._lastPins.set(workspaceId, { guid, when });
+  }
+
+  /**
+   * @param {string|null} workspaceId
+   * @returns {{own: true}|{a: number}|null} How that Workspace's window
+   *   takes the desktop's theme here, or null for from the theme's colour
+   *   at the default angle.
+   */
+  desktopStart(workspaceId) {
+    return this._desktopStarts.get(workspaceId) ?? null;
+  }
+
+  /**
+   * @param {string} workspaceId
+   * @param {{own: true}|{a: number}|null} start Null for the default.
+   */
+  setDesktopStart(workspaceId, start) {
+    if (typeof workspaceId !== "string") {
+      throw new TypeError("sval: a desktop start needs its workspace");
+    }
+    if (start === null) {
+      this._desktopStarts.delete(workspaceId);
+      return;
+    }
+    if (!isDesktopStart(start)) {
+      throw new TypeError(
+        `sval: not a desktop start: ${JSON.stringify(start)}`
+      );
+    }
+    this._desktopStarts.set(
+      workspaceId,
+      start.own ? { own: true } : { a: start.a }
+    );
   }
 
   get placement() {
@@ -646,6 +700,7 @@ class SvalLocalSettingsStore {
         extensionValues: Object.fromEntries(this._extensionValues),
         selections: Object.fromEntries(this._selections),
         lastPins: Object.fromEntries(this._lastPins),
+        desktopStarts: Object.fromEntries(this._desktopStarts),
         userHeld: Array.from(this._userHeld),
         agentStopped: Array.from(this._agentStopped),
         userHistory: Array.from(this._userHistory),
@@ -818,6 +873,13 @@ export const SvalLocalSettings = {
           Object.entries(stored.lastPins).filter(
             ([, pin]) =>
               typeof pin?.guid === "string" && Number.isFinite(pin?.when)
+          )
+        );
+      }
+      if (stored.desktopStarts && typeof stored.desktopStarts === "object") {
+        store._desktopStarts = new Map(
+          Object.entries(stored.desktopStarts).filter(([, start]) =>
+            isDesktopStart(start)
           )
         );
       }

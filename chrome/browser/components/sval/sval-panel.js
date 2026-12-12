@@ -733,6 +733,10 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs",
         SvalExtensionTheme:
           "moz-src:///browser/components/sval/SvalExtensionTheme.sys.mjs",
+        SvalDesktopTheme:
+          "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs",
+        DESKTOP_THEME_TOPIC:
+          "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs",
         SvalDeviceNames:
           "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
         SvalDownloadWorkspaces:

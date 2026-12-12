@@ -46,6 +46,7 @@ Object.assign(SvalPanel, {
       ],
       now: this._modules.SvalClock.now(),
     });
+    this._keepDesktopStart(id, made.desktopStart);
     this._settings.setCollapsed(id, false);
     await this.refresh();
     // Before the switch. A window that had no workspace yet (one whose sync
@@ -112,9 +113,33 @@ Object.assign(SvalPanel, {
       emoji:
         randomWorkspaceEmoji(drawableEmojiGroups(EMOJI_GROUPS, document)) ?? "",
       isolated: false,
+      desktop: this._modules.SvalDesktopTheme.colors?.background ?? null,
+      desktopStart: null,
     });
     const made = this._modules.SvalPanelModel.chosenContainer(!!answer, answer);
-    return made && { ...made, isolated: answer.isolated === true };
+    return (
+      made && {
+        ...made,
+        isolated: answer.isolated === true,
+        desktopStart: answer.desktopStart ?? null,
+      }
+    );
+  },
+
+  /**
+   * Keeps how Workspace `id`'s window takes the desktop's theme on this
+   * device, as its dialog chose (`SvalLocalSettings.desktopStart`).
+   *
+   * @param {string} id
+   * @param {{own: true}|{a: number}|null|undefined} start Undefined where
+   *   the dialog offered no choice.
+   */
+  _keepDesktopStart(id, start) {
+    if (start === undefined) {
+      return;
+    }
+    this._settings.setDesktopStart(id, start);
+    this._settings.saveSoon();
   },
 
   /**
@@ -173,6 +198,8 @@ Object.assign(SvalPanel, {
         transparency: answer.transparency ?? 0,
         emoji: answer.emoji ?? "",
         isolated: answer.isolated,
+        desktopStart:
+          "desktopStart" in answer ? answer.desktopStart : start.desktopStart,
         ...(answer.lookError && { lookError: true }),
         ...(start.autoArchive && {
           autoArchive: {
@@ -408,6 +435,16 @@ Object.assign(SvalPanel, {
           : held.transparency;
       const transparency =
         fields.transparency === shown ? held.transparency : made.transparency;
+      if (
+        kind === "workspace" &&
+        !agents &&
+        "desktopStart" in fields &&
+        JSON.stringify(fields.desktopStart) !==
+          JSON.stringify(this._settings.desktopStart(row.id))
+      ) {
+        wrote = true;
+        this._keepDesktopStart(row.id, fields.desktopStart);
+      }
       if (made.name !== held.name) {
         wrote = true;
         await this._engine.mutate({
@@ -477,7 +514,10 @@ Object.assign(SvalPanel, {
       preview = (fields, done) =>
         this.previewColor(
           {
-            color: SvalColor.colorOf(fields.color, "workspace"),
+            color: this._modules.SvalDesktopTheme.windowColor(
+              SvalColor.colorOf(fields.color, "workspace"),
+              fields.desktopStart
+            ),
             transparency: fields.transparency ?? 0,
           },
           done
@@ -503,6 +543,11 @@ Object.assign(SvalPanel, {
         ...(agents && {
           colorLocked: "Agent Workspaces keep their own color.",
         }),
+        ...(node.kind === WORKSPACE &&
+          !agents && {
+            desktop: this._modules.SvalDesktopTheme.colors?.background ?? null,
+            desktopStart: this._settings.desktopStart(row.id),
+          }),
         ...(ownArchive && { autoArchive: ownArchive }),
         overriddenBy: this._overriddenBy(row.id),
         save,
@@ -1029,6 +1074,8 @@ Object.assign(SvalPanel, {
     let targets;
     let first = [];
     let handOver = null;
+    let made = null;
+    let destination = null;
     if (workspaceId) {
       const agent = this._modules.SvalPanelModel.agentLabelOf(
         this._nodes,
@@ -1045,7 +1092,7 @@ Object.assign(SvalPanel, {
       }
       targets = moveIntoTargets(this._nodes, ids, workspaceId);
     } else {
-      const made = await this._promptForNewWorkspace({ name });
+      made = await this._promptForNewWorkspace({ name });
       if (made === null) {
         return;
       }
@@ -1054,7 +1101,7 @@ Object.assign(SvalPanel, {
       }
       // Made in the batch that moves the node into it, so no device is sent
       // an empty workspace and a refused move leaves none behind.
-      const destination = crypto.randomUUID();
+      destination = crypto.randomUUID();
       first = [
         {
           kind: "addWorkspace",
@@ -1081,6 +1128,9 @@ Object.assign(SvalPanel, {
     }
     if (!targets.length || !(await this._applyMove(targets, { first }))) {
       return;
+    }
+    if (destination) {
+      this._keepDesktopStart(destination, made.desktopStart);
     }
     if (first.length) {
       // `_applyMove` opens only a parent the panel already knew of.

@@ -7,8 +7,8 @@
  * button's label. Creating one and editing one are the same dialog.
  *
  * It answers through `window.arguments[0].result`, which the opener reads once
- * the dialog has closed: `{ action, name, color, transparency, emoji, isolated,
- * autoArchive, lookError }` where `action` is `create`, `pickEmoji` or
+ * the dialog has closed: `{ action, name, color, desktopStart, transparency,
+ * emoji, isolated, autoArchive, lookError }` where `action` is `create`, `pickEmoji` or
  * `cancel`; `create` is the submit button, whatever its label says. A dialog
  * closed any other way leaves `result` null, which the opener reads as a
  * cancel.
@@ -61,7 +61,10 @@ const SvalNewWorkspace = {
    * picker with the colour and emoji not saved. `overriddenBy`, for an edit,
    * is the name of the extension whose colours the window or the group
    * shows in place of its own (`SvalExtensionTheme`,
-   * `SvalExtensionGroupColors`).
+   * `SvalExtensionGroupColors`). `desktop`, for a Workspace on a desktop
+   * whose theme Sval takes, is the theme's background, and
+   * `desktopStart` the Workspace's start from it on this device; the
+   * answer carries `desktopStart` as chosen.
    */
   _args: null,
 
@@ -139,6 +142,8 @@ const SvalNewWorkspace = {
       color: this._args.color ?? null,
       transparency: this._args.transparency ?? 0,
       emoji: this._args.emoji ?? "",
+      desktop: this._args.desktop ?? null,
+      desktopStart: this._args.desktopStart ?? null,
       onChange: (field, done = true) => {
         if (field === "color") {
           // The refusal was of the look chosen before.
@@ -226,7 +231,7 @@ const SvalNewWorkspace = {
     if (!this._args.tintsWindow) {
       return;
     }
-    const { color, transparency } = this._form;
+    const { windowColor: color, transparency } = this._form;
     const painted = this._painted;
     // While a drag on the ring goes on, only the gradient's angle changes.
     const turning =
@@ -262,6 +267,7 @@ const SvalNewWorkspace = {
     return {
       name: this._form.name,
       color: this._form.color,
+      desktopStart: this._form.desktopStart,
       transparency: this._form.transparency,
       emoji: this._form.emoji,
       isolated: this._els.isolated.hidden

@@ -298,10 +298,15 @@ Object.assign(SvalPanel, {
     const { GROUP_COLORS_TOPIC } = this._modules;
     const onGroupColors = () => this.render();
     Services.obs.addObserver(onGroupColors, GROUP_COLORS_TOPIC);
+    // The desktop switched its theme, or Settings' switch for it changed.
+    const { DESKTOP_THEME_TOPIC } = this._modules;
+    const onDesktopTheme = () => this.render();
+    Services.obs.addObserver(onDesktopTheme, DESKTOP_THEME_TOPIC);
     this._forgetControlListener = () => {
       Services.obs.removeObserver(onControl, SvalAgentControl.CONTROL_TOPIC);
       Services.obs.removeObserver(onDevices, DEVICE_NAMES_TOPIC);
       Services.obs.removeObserver(onGroupColors, GROUP_COLORS_TOPIC);
+      Services.obs.removeObserver(onDesktopTheme, DESKTOP_THEME_TOPIC);
     };
 
     await this._startFromSync(remembered);

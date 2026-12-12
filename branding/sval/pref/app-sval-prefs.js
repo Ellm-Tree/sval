@@ -547,6 +547,10 @@ pref("browser.sval.toolbar.inPanel", false);
 // It stands over inPanel, which keeps the place to go back to. Device-local,
 // as inPanel is.
 pref("browser.sval.toolbar.zeroG", false);
+// Windows take the desktop theme's colours where the desktop has one, as
+// Omarchy's own apps follow its theme (SvalDesktopTheme). Device-local,
+// since the theme is this device's.
+pref("browser.sval.appearance.desktopTheme", true);
 // Archiving idle tabs (idle-tab archive spec §5), all synced: how long a
 // tab goes unused before Sval archives it, one of 12h, 24h, 7d, 30d and
 // never; how many days the Archive keeps it, 7, 30 or 90; and whether the

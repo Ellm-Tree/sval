@@ -82,6 +82,7 @@ MOZ_SRC_FILES += [
     "SvalContainers.sys.mjs",
     "SvalCritical.sys.mjs",
     "SvalCtrlTab.sys.mjs",
+    "SvalDesktopTheme.sys.mjs",
     "SvalDeviceNames.sys.mjs",
     "SvalDialog.sys.mjs",
     "SvalDialogBox.sys.mjs",
