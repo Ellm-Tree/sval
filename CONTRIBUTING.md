@@ -243,18 +243,30 @@ knows what changed in Sval:
 - None of them names a class, a view, a layer, a pass, a draw call or other
   internals, and none puts a vague word where the technical term would go.
 
+A title is a sentence you would say aloud to a colleague, so it keeps its
+articles and nouns, gives each thing its usual name, and uses each verb in
+its everyday sense. A fix can open on "Stop" or "Fix" and name the bug. A
+title fails when it needs a second read, even when it's accurate: stacked
+possessives ("an open button with words its popover's corners"), a noun
+dropped to save room ("agents' and isolated Workspaces"), or "as" for
+"because" or "while" ("as iCloud lags").
+
 | Instead of | Write |
 |---|---|
 | perf(ios): Build the tree's group boxes from layers | perf(ios): Cut the Workspace sheet's memory for large groups |
 | perf(sync): Reuse each peer's file a pass last read | perf(sync): Use less CPU on each sync while other devices are idle |
 | fix(read-profile): Read a marker's name stored as a string index | fix(read-profile): Show marker names from every profile |
+| fix(sync): Keep orphaned tabs out of agents' and isolated Workspaces | fix(sync): Keep a tab whose Workspace was deleted out of an agent's Workspace |
+| fix(history): Keep other devices' visits theirs after a power cut | fix(history): Stop marking other devices' visits as this device's after a power cut |
+| fix(popovers): Give an open button with words its popover's corners | fix(popovers): Stop text buttons from getting huge rounded corners while open |
 
-A commit inside a merge request may leave the type out, or name only
-its area (`ci-image.sh: prune ...`). `scripts/check-commit-msg.py` checks the
-type, the verb, the 72-character limit and the trailing period, as the
-`commit-msg` hook and in CI, and fails a `feat`, `improve`, `fix` or `perf`
-title that opens on a verb naming what code does, such as "Redraw" or
-"Read". A real imperative verb missing from its `VERBS` list belongs there.
+A commit inside a merge request may leave the type out, or name only its
+area (`ci-image.sh: prune ...`). `scripts/check-commit-msg.py` runs as the
+`commit-msg` hook and in CI. It checks the type, the verb and the trailing
+period, and holds the sentence after the prefix to 72 characters. It also
+fails a `feat`, `improve`, `fix` or `perf` title that opens on a verb
+naming what code does, such as "Redraw" or "Read". A real imperative verb
+missing from the script's `VERBS` list belongs there.
 
 ### License notices
 

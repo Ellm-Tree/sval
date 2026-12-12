@@ -75,6 +75,7 @@ class Subjects(unittest.TestCase):
             "perf(ios): Redraw only the bar's fold while a page scrolls",
             "fix(read-profile): Read a marker's name stored as a string index",
             "improve(ios): Draw the sheet's list in the grid's collection view",
+            "fix(sync): " + "Stop " + "x" * (check.MAX_LENGTH - 4),
         ]:
             with self.subTest(subject=subject):
                 self.assertTrue(check.problems(subject, title=True))
@@ -90,6 +91,7 @@ class Subjects(unittest.TestCase):
             "security(deps): update dependency mozilla-firefox/firefox",
             'Revert "fix: Keep pinned tabs in their group"',
             "refactor(ios): Draw the grid from one list of lines",
+            "fix(private-browsing): " + "Stop " + "x" * (check.MAX_LENGTH - 5),
             "test(peek): Read the reopened Peek's page before loading another",
         ]:
             with self.subTest(subject=subject):

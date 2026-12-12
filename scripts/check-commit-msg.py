@@ -4,8 +4,9 @@
 """Fails on a commit subject or pull request title CONTRIBUTING.md's "Commit
 messages" section rules out.
 
-A subject is an optional prefix, then an imperative verb from VERBS, at most
-MAX_LENGTH characters, with no trailing period and no em dash. The prefix is a
+A subject is an optional prefix, then a sentence of at most MAX_LENGTH
+characters that opens on an imperative verb from VERBS, with no trailing
+period and no em dash. The prefix is a
 type from TYPES with an optional scope ("fix(sync): ", "ci: "), or an area
 ("Settings: "). A pull request title must carry a type, because its merge
 commit's type sorts the change in scripts/release-notes-draft.py. A subject
@@ -31,6 +32,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# The limit counts the sentence alone, after any prefix: counting a long
+# type and scope pushed writers to drop words until the sentence no longer
+# read as English.
 MAX_LENGTH = 72
 
 # Git writes these subjects itself, or a tool does from another subject.
@@ -100,8 +104,6 @@ def problems(subject, title=False):
     if EXEMPT.match(subject):
         return []
     found = []
-    if len(subject) > MAX_LENGTH:
-        found.append(f"it is {len(subject)} characters; the limit is {MAX_LENGTH}")
     if subject.endswith("."):
         found.append("it ends with a period")
     if "—" in subject:
@@ -116,6 +118,11 @@ def problems(subject, title=False):
                 + ", as in \"fix(sync): Keep pinned tabs in their group\""
             )
         rest = AREA.sub("", subject, count=1)
+    if len(rest) > MAX_LENGTH:
+        found.append(
+            f"its sentence after the prefix is {len(rest)} characters; "
+            f"the limit is {MAX_LENGTH}"
+        )
     word = re.split(r"[\s,:;]", rest, maxsplit=1)[0]
     if word.lower() not in VERBS:
         found.append(
