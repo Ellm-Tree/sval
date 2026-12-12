@@ -194,6 +194,12 @@ holding bytes that do not open.
   name. Without the flush, a power cut after the rename can leave the name on a
   file of zeros (`IOUtils::WriteSync` syncs only when asked). The device-local
   settings file, which holds the shared folder's path, is written the same way.
+- **The device-local settings file has a second copy too,**
+  `sval-local-settings.json.bak`, written after every write of the file, so
+  the two hold the same state and nothing removed from one stays in the
+  other. A settings file that is missing or does not read is set aside as
+  `.corrupt` and read from the copy. Without it the device forgot its shared
+  folder, which is asked for once, and stopped syncing with nothing said.
 - **Each write is made twice.** The pass writes the same bytes to
   `<device>.json.bak` first, unflushed, and then to the own file. The copy
   ends past the suffix every device file shares, so no pass lists it. The first
@@ -379,6 +385,9 @@ Browser-chrome and xpcshell, all against real folders:
    Workspace is created and the critical dialog shows.
 14. **An own file damaged while Sval runs** is written again from memory, and
    the damaged file is kept beside it.
+   **A device-local settings file** that is zeros, empty, cut short or gone
+   is read from its second copy, shared folder included, and a folder the
+   device stopped using is in neither copy.
 15. **Backups:** the save after a first one backs up the file it replaces, saves
    within a day of a backup take none, a device left running takes one a day,
    the two oldest of nine are gone, and one a week old is deleted. A session

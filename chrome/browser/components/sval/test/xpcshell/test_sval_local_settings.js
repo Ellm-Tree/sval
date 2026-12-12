@@ -559,6 +559,78 @@ add_task(async function a_damaged_settings_file_falls_back_to_defaults() {
 });
 
 /**
+ * The file names the sync folder, which is asked for once. A file that is
+ * damaged or gone is read from the second copy every write keeps, in each
+ * shape a power cut or a failing disk leaves.
+ */
+add_task(async function a_damaged_settings_file_reads_from_its_second_copy() {
+  const folder = "/Users/example/sval-workspace";
+  const shapes = {
+    "all zeros": bytes => new Uint8Array(bytes.length),
+    empty: () => new Uint8Array(0),
+    "cut short": bytes => bytes.slice(0, Math.floor(bytes.length / 2)),
+    gone: () => null,
+  };
+  for (const [shape, damaged] of Object.entries(shapes)) {
+    const path = PathUtils.join(
+      await makeTempDir("sval-local-settings-second-copy"),
+      "sval-local-settings.json"
+    );
+    const settings = await SvalLocalSettings.open(path);
+    settings.placement = "right";
+    settings.sharedFolder = folder;
+    settings.setCollapsed("g1", false);
+    await settings.flush();
+
+    const bytes = damaged(await IOUtils.read(path));
+    if (bytes) {
+      await IOUtils.write(path, bytes);
+    } else {
+      await IOUtils.remove(path);
+    }
+    SvalLocalSettings.forgetCachedValues();
+    const reopened = await SvalLocalSettings.open(path);
+    Assert.equal(reopened.sharedFolder, folder, `${shape}: the sync folder`);
+    Assert.equal(reopened.placement, "right", `${shape}: the placement`);
+    Assert.ok(!reopened.isCollapsed("g1"), `${shape}: what was expanded`);
+
+    await reopened.flush();
+    Assert.equal(
+      (await IOUtils.readJSON(path)).sharedFolder,
+      folder,
+      `${shape}: and the next write puts the file back`
+    );
+    SvalLocalSettings.forgetCachedValues();
+  }
+});
+
+/**
+ * The second copy holds what the file holds after every write, so nothing
+ * taken out of one stays in the other.
+ */
+add_task(async function the_second_copy_follows_every_write() {
+  const path = PathUtils.join(
+    await makeTempDir("sval-local-settings-follows"),
+    "sval-local-settings.json"
+  );
+  const settings = await SvalLocalSettings.open(path);
+  settings.sharedFolder = "/Users/example/sval-workspace";
+  await settings.flush();
+  settings.sharedFolder = null;
+  await settings.flush();
+
+  await IOUtils.remove(path);
+  SvalLocalSettings.forgetCachedValues();
+  const reopened = await SvalLocalSettings.open(path);
+  Assert.equal(
+    reopened.sharedFolder,
+    null,
+    "a folder the device stopped using is in neither copy"
+  );
+  SvalLocalSettings.forgetCachedValues();
+});
+
+/**
  * Two overlapping `open()` calls for the same path must share one store.
  * Each reading the file, mutating independently and writing would let
  * whichever wrote last discard the other's change.

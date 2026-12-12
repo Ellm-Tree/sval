@@ -34,6 +34,12 @@ const DEFAULT_PLACEMENT = "left";
 const SAVE_DELAY_MS = 750;
 
 /**
+ * What the second copy of the file is named after it: the state as last
+ * written, for a file that is missing or does not read.
+ */
+const SECOND_COPY = ".bak";
+
+/**
  * @param {Array} values
  * @returns {string[]} the strings among `values`.
  */
@@ -684,36 +690,48 @@ class SvalLocalSettingsStore {
    * previous file intact. `flush` has the bytes on disk before the rename:
    * without it a power cut can leave the name on a file of zeros, which
    * loses the sync folder this device was told to use.
+   *
+   * The second copy is written after every write, so the two hold the same
+   * state and nothing removed from one stays in the other. It is what
+   * {@link SvalLocalSettings._load} reads when the file itself does not
+   * read. A second copy that cannot be written costs the write nothing.
    */
   async #write() {
-    await IOUtils.writeJSON(
-      this.path,
-      {
-        placement: this._placement,
-        panelWidth: this._panelWidth,
-        sharedFolder: this._sharedFolder,
-        seededSettings: Array.from(this._seededSettings),
-        firstRunStarted: this._firstRunStarted,
-        firstRunDone: this._firstRunDone,
-        expanded: Array.from(this._expanded),
-        lastActive: Object.fromEntries(this._lastActive),
-        extensionValues: Object.fromEntries(this._extensionValues),
-        selections: Object.fromEntries(this._selections),
-        lastPins: Object.fromEntries(this._lastPins),
-        desktopStarts: Object.fromEntries(this._desktopStarts),
-        userHeld: Array.from(this._userHeld),
-        agentStopped: Array.from(this._agentStopped),
-        userHistory: Array.from(this._userHistory),
-        dismissedOtherWorkspaces: Array.from(this._dismissedOtherWorkspaces),
-        backupSaved: this._backupSaved,
-        lastSync: this._lastSync ?? undefined,
-        oldKeyDirs: this._oldKeyDirs,
-        // Kept until its workspaces are deleted, and then gone from the file.
-        webDriverWorkspaces: this._leftWebDriverWorkspaces.length
-          ? this._leftWebDriverWorkspaces
-          : undefined,
-      },
-      { tmpPath: `${this.path}.tmp`, flush: true }
+    const state = {
+      placement: this._placement,
+      panelWidth: this._panelWidth,
+      sharedFolder: this._sharedFolder,
+      seededSettings: Array.from(this._seededSettings),
+      firstRunStarted: this._firstRunStarted,
+      firstRunDone: this._firstRunDone,
+      expanded: Array.from(this._expanded),
+      lastActive: Object.fromEntries(this._lastActive),
+      extensionValues: Object.fromEntries(this._extensionValues),
+      selections: Object.fromEntries(this._selections),
+      lastPins: Object.fromEntries(this._lastPins),
+      desktopStarts: Object.fromEntries(this._desktopStarts),
+      userHeld: Array.from(this._userHeld),
+      agentStopped: Array.from(this._agentStopped),
+      userHistory: Array.from(this._userHistory),
+      dismissedOtherWorkspaces: Array.from(this._dismissedOtherWorkspaces),
+      backupSaved: this._backupSaved,
+      lastSync: this._lastSync ?? undefined,
+      oldKeyDirs: this._oldKeyDirs,
+      // Kept until its workspaces are deleted, and then gone from the file.
+      webDriverWorkspaces: this._leftWebDriverWorkspaces.length
+        ? this._leftWebDriverWorkspaces
+        : undefined,
+    };
+    await IOUtils.writeJSON(this.path, state, {
+      tmpPath: `${this.path}.tmp`,
+      flush: true,
+    });
+    const second = `${this.path}${SECOND_COPY}`;
+    await IOUtils.writeJSON(second, state, { tmpPath: `${second}.tmp` }).catch(
+      err =>
+        SvalLog.warn(
+          `the local settings' second copy was not written: ${SvalLog.errorName(err)}`
+        )
     );
   }
 }
@@ -837,11 +855,23 @@ export const SvalLocalSettings = {
    * `readJSONOrSetAside` logs why and moves the damaged file aside as
    * `<name>.corrupt`, so the next `flush()` cannot destroy what it held.
    *
+   * The file also names the sync folder, which is asked for once. So a file
+   * that is missing or does not read is read from its second copy, which
+   * every write keeps beside it, before anything starts over.
+   *
    * @param {string} path
    * @returns {Promise<SvalLocalSettingsStore>}
    */
   async _load(path) {
-    const stored = await readJSONOrSetAside(path, "the local settings file");
+    const stored =
+      (await readJSONOrSetAside(path, "the local settings file")) ??
+      (await IOUtils.readJSON(`${path}${SECOND_COPY}`).then(
+        kept => {
+          SvalLog.warn("the local settings were read from their second copy");
+          return kept;
+        },
+        () => null
+      ));
     const store = new SvalLocalSettingsStore(path);
     openStores.add(store);
     if (stored && typeof stored === "object") {
