@@ -177,13 +177,28 @@ add_task(async function a_tab_dropped_on_the_empty_row_is_pinned() {
   send("dragstart", source);
   Assert.ok(!block.hidden, "a drag shows where to drop");
   const zone = block.querySelector(".sval-pins-drop");
+  const card = () =>
+    document.querySelector("panel.sval-drag-popup .sval-drag-card");
+  Assert.equal(card().dataset.look, "row", "the dragged tab shows as its row");
   Assert.ok(send("dragover", zone).defaultPrevented, "the zone takes the tab");
+  Assert.equal(card().dataset.look, "pin", "and over the zone, as a pin");
+  Assert.ok(block.hasAttribute("data-drop-over"), "which the zone marks");
+  const landing = () =>
+    document.querySelector(
+      ".sval-drag-landing > .sval-drag-card[data-look='pin']"
+    );
+  const landed = BrowserTestUtils.waitForMutationCondition(
+    document.documentElement,
+    { childList: true },
+    landing
+  );
   send("drop", zone);
   send("dragend", source);
   await TestUtils.waitForCondition(
     () => rowGuids().length === 1,
     "it is pinned"
   );
+  await within(landed, 10_000, "the pin flying into its place");
   Assert.ok(
     !(await tabNodes()).some(node => node.content?.url === LINKS_PAGE),
     "and left the tab list"

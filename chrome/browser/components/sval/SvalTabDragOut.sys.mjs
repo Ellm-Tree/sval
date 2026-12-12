@@ -12,10 +12,12 @@
  * - **One card.** The drag's image is a drag popup (`<panel type="drag">`,
  *   `nsBaseDragSession::DrawDrag`), which Gecko keeps at the pointer on
  *   every platform, outside the window too (`nsBaseDragSession::DragMoved`),
- *   draws opaque, and lets change during the drag. Over the panel it looks
- *   like the row it left. Off the panel it pops open into a card: the
- *   page above its title. The popup takes no pointer events, so the drag's
- *   events reach what is under it.
+ *   and lets change during the drag. Over the panel it looks like the row
+ *   it left, or a pin over the pins row. Off the panel it pops open into a
+ *   card: its title, then the page below it. The popup reaches only a
+ *   little above the pointer, since macOS keeps a window below the menu
+ *   bar, and a popup held there stops following the pointer. The popup
+ *   takes no pointer events, so the drag's events reach what is under it.
  * - **Where the pointer is** comes from each `dragover`'s screen point and
  *   the window's own geometry, whatever element the event went to.
  * - **The page.** A layer covers the pages on screen while the drag lasts,
@@ -57,20 +59,29 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const STYLESHEET = "chrome://browser/content/sval/sval-tab-drag.css";
 
-/** The card's size in CSS pixels: a picture above a title strip. */
+/** The card's size in CSS pixels: a title strip above a picture. */
 export const CARD = Object.freeze({ width: 260, picture: 146, title: 36 });
 
 /** The room around the card in its popup, for its shadow and its pop. */
 const MARGIN = 24;
 
 /**
+ * How far into the row the pointer holds it, from its start. The row sits
+ * beside the pointer so the row under the pointer, and the drop line's
+ * start, stay in sight; a group's drag image is held the same way
+ * (`SvalPanelDrag`).
+ */
+const ROW_GRIP = 12;
+
+/**
  * Where the pointer holds the card, in its popup: on its title strip, in
- * the middle. The card grows up from its title, so the title stays at the
- * pointer in both looks.
+ * the middle. The card grows down from its title, so the title stays at
+ * the pointer in every look. The popup reaches far enough past the pointer
+ * to hold the row's look too, the widest row starting `ROW_GRIP` before it.
  */
 const GRIP = Object.freeze({
-  x: MARGIN + CARD.width / 2,
-  y: MARGIN + CARD.picture + CARD.title / 2,
+  x: MARGIN + CARD.width - ROW_GRIP,
+  y: MARGIN + CARD.title / 2,
 });
 
 /** The gap between a split's panes and around them (`sval-header.css`). */
@@ -152,6 +163,7 @@ export function openDroppedPage(win, page, event) {
  * @property {(viewed: string, at: number, event: DragEvent) =>
  *   Promise<boolean>} openBeside Writes the Split, from the `drop`.
  * @property {() => boolean} canPeek Whether a Peek can take it now.
+ * @property {() => boolean} canPin Whether the pins row takes it.
  * @property {(place: object) => Promise<?Window>} openInPeek Opens it in a
  *   Peek at `place` (`SvalPeek.dropPlace`).
  */
@@ -179,6 +191,7 @@ export function tabSubject(win, id) {
     openBeside: (viewed, at) => panel.splitBeside(viewed, id, { at }),
     canPeek: () =>
       !!panel.observer && !tab.closing && tab.documentGlobal === win,
+    canPin: () => !!panel.pins?.canPin(id),
     async openInPeek(where) {
       const { observer } = panel;
       // A window keeps a tab to show: the Workspace's last tab leaving
@@ -248,6 +261,8 @@ export function pageSubject(win, page) {
       return !!id && panel.splitBeside(viewed, id, { at });
     },
     canPeek: () => true,
+    // The pins row takes only the panel's own drags.
+    canPin: () => false,
     async openInPeek(where) {
       if (page.entry) {
         return (
@@ -625,6 +640,8 @@ export class SvalTabDragOut {
     popup.setAttribute("flip", "none");
     popup.className = "sval-drag-popup";
     popup.style.setProperty("--sval-drag-margin", `${MARGIN}px`);
+    popup.style.setProperty("--sval-drag-width", `${2 * GRIP.x}px`);
+    popup.style.setProperty("--sval-drag-row-grip", `${ROW_GRIP}px`);
     const width = this.#subject.rowRect()?.width;
     if (width) {
       popup.style.setProperty(
@@ -678,14 +695,13 @@ export class SvalTabDragOut {
   }
 
   /**
-   * Shows the card in the row's look over the Workspace panel, and as a card
-   * everywhere else.
+   * Shows the card as a pin over the pins row that takes it, in the row's
+   * look elsewhere over the Workspace panel, and as a card everywhere else.
    *
-   * @param {boolean} overPanel
+   * @param {"pin"|"row"|"card"} look
    */
-  #setLook(overPanel) {
+  #setLook(look) {
     const card = this.#popup.firstElementChild;
-    const look = overPanel ? "row" : "card";
     if (card.dataset.look !== look) {
       card.dataset.look = look;
     }
@@ -701,7 +717,11 @@ export class SvalTabDragOut {
     this.#outside = false;
     const at = this.#pointer(event);
     const panel = this.#panel._els?.container?.getBoundingClientRect();
-    this.#setLook(inside(at, panel));
+    let look = inside(at, panel) ? "row" : "card";
+    if (event.target?.closest?.(".sval-pins") && this.#subject.canPin()) {
+      look = "pin";
+    }
+    this.#setLook(look);
     const index = this.#indexAt(at);
     if (index !== null) {
       event.preventDefault();
@@ -736,7 +756,7 @@ export class SvalTabDragOut {
       return;
     }
     this.#outside = true;
-    this.#setLook(false);
+    this.#setLook("card");
     this.#at = null;
     this.#showRoom(null);
     if (!this.#still) {
@@ -953,7 +973,7 @@ export class SvalTabDragOut {
    */
   #cardAt(at, origin) {
     return {
-      left: at.x - origin.left - (GRIP.x - MARGIN),
+      left: at.x - origin.left - CARD.width / 2,
       top: at.y - origin.top - (GRIP.y - MARGIN),
       width: CARD.width,
       height: CARD.picture + CARD.title,
@@ -965,8 +985,9 @@ export class SvalTabDragOut {
   /**
    * The drag has ended. Let go outside every window, it opens in a Peek at
    * the pointer, whatever is under it: another app's window may take the
-   * drag's data, and it means nothing there. Anywhere else but the page,
-   * the card goes back into the row it left.
+   * drag's data, and it means nothing there. Taken by the pins row, the
+   * card flies into the pin it made. Anywhere else but the page, it goes
+   * back into the row it left.
    *
    * @param {DragEvent} [event] The `dragend`, when it came.
    */
@@ -983,8 +1004,11 @@ export class SvalTabDragOut {
         !!dt &&
         !dt.mozUserCancelled &&
         outsideEveryWindow(x, y);
+      const pinned = peek ? null : this.#panel.pins?.takeDropped();
       if (peek) {
         this.#openPeek(x, y);
+      } else if (pinned) {
+        this.#toPin(this.#pointer(event), pinned);
       } else {
         this.#backToRow(this.#pointer(event));
       }
@@ -1017,6 +1041,41 @@ export class SvalTabDragOut {
   }
 
   /**
+   * Flies the pin the card shows from the pointer into the pin it made,
+   * once the pins row draws it.
+   *
+   * @param {{x: number, y: number}} at
+   * @param {Promise<?Element>} pinned The new pin's tile, or null for none.
+   */
+  async #toPin(at, pinned) {
+    const win = this.#win;
+    if (this.#still || !this.#popup.firstElementChild) {
+      return;
+    }
+    const from = this.#popup.firstElementChild.getBoundingClientRect();
+    const tile = await pinned;
+    const rect = tile?.isConnected ? tile.getBoundingClientRect() : null;
+    if (!rect?.width || win.closed) {
+      return;
+    }
+    const doc = win.document;
+    const box = doc.createElementNS(HTML_NS, "div");
+    box.className = "sval-drag-landing";
+    const card = this.#buildCard("pin");
+    card.classList.add("sval-drag-card-flying");
+    place(card, rect);
+    box.append(card);
+    doc.documentElement.append(box);
+    const start = {
+      left: at.x - from.width / 2,
+      top: at.y - from.height / 2,
+      width: from.width,
+      height: from.height,
+    };
+    flyFrom(card, start, rect).then(() => fadeOut(card, () => box.remove()));
+  }
+
+  /**
    * Shrinks the card from the pointer back into the row it left, laid out
    * again once the tree has drawn what the drag wrote.
    *
@@ -1044,7 +1103,7 @@ export class SvalTabDragOut {
       const from = wasCard
         ? this.#cardAt(at, { left: 0, top: 0 })
         : {
-            left: at.x - rect.width / 2,
+            left: at.x - ROW_GRIP,
             top: at.y - rect.height / 2,
             width: rect.width,
             height: rect.height,

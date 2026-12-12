@@ -437,6 +437,13 @@
   .sval-pins[data-empty] > & {
     display: grid;
   }
+
+  /* The pointer is over it and a drop pins the tab. */
+  .sval-pins[data-drop-over] > & {
+    border-style: solid;
+    background:
+      linear-gradient(color-mix(in srgb, var(--sval-accent) 22%, transparent), color-mix(in srgb, var(--sval-accent) 22%, transparent)), var(--sval-pin-panel);
+  }
 }
 
 .sval-pins[data-empty] > :is(.sval-pins-lines, .sval-pins-hairline) {

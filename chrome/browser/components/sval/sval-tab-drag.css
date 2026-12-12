@@ -27,8 +27,8 @@
   &::part(content) {
     flex-direction: column;
     align-items: center;
-    justify-content: flex-end;
-    width: calc(260px + 2 * var(--sval-drag-margin, 24px));
+    justify-content: flex-start;
+    width: var(--sval-drag-width);
     height: calc(182px + 2 * var(--sval-drag-margin, 24px));
     overflow: visible;
   }
@@ -51,23 +51,65 @@
   pointer-events: none;
   transition:
     width 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    translate 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 160ms ease-out,
     border-radius 200ms ease-out;
 
-  /* Over the panel it is the row it came from. */
+  /* Over the panel it is the row it came from, beside the pointer and see
+     through, so the rows under it and the drop line show. The popup centres
+     the card on the pointer; the translate brings its start to the
+     pointer, less the grip. */
   &[data-look="row"] {
     width: var(--sval-drag-row-width, 220px);
     border-radius: 8px;
-    box-shadow: 0 6px 18px rgb(3 5 26 / 0.35);
+    /* An accent edge keeps the see-through row distinct from the rows
+       under it. */
+    box-shadow:
+      inset 0 0 0 var(--focus-outline-width) var(--sval-accent),
+      0 2px 8px rgb(3 5 26 / 0.2);
+    opacity: 0.6;
+    translate: calc(var(--sval-drag-row-width, 220px) / 2 - var(--sval-drag-row-grip, 12px)) 0;
 
     > .sval-drag-card-picture {
       height: 0;
     }
   }
 
-  /* Off the panel it pops open, up from its title, to show the page. */
-  &[data-look="card"] {
+  /* Over the pins row that takes it, it pops into a pin at the pointer:
+     the pin's height and shape, its icon alone, see through as the row
+     look is, so the drop line between pins shows. */
+  &[data-look="pin"] {
+    width: 56px;
+    border-radius: 999px;
+    box-shadow:
+      inset 0 0 0 var(--focus-outline-width) var(--sval-accent),
+      0 2px 8px rgb(3 5 26 / 0.2);
+    opacity: 0.6;
     animation: sval-drag-card-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
-    transform-origin: 50% 100%;
+    transform-origin: 50% 50%;
+
+    > .sval-drag-card-picture {
+      height: 0;
+    }
+
+    > .sval-drag-card-title {
+      height: 40px;
+      justify-content: center;
+      padding-inline: 0;
+
+      > span {
+        display: none;
+      }
+    }
+  }
+
+  /* Off the panel it pops open, down from its title, to show the page. */
+  &[data-look="card"] {
+    box-shadow:
+      inset 0 0 0 var(--focus-outline-width) var(--sval-accent),
+      0 14px 36px rgb(3 5 26 / 0.45);
+    animation: sval-drag-card-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform-origin: 50% 0;
 
     > .sval-drag-card-picture {
       height: 146px;
@@ -143,6 +185,7 @@
 }
 
 .sval-drag-card-title {
+  order: -1;
   display: flex;
   flex: none;
   align-items: center;

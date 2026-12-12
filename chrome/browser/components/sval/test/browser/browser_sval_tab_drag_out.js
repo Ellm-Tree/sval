@@ -204,6 +204,10 @@ add_task(async function the_card_is_a_row_until_it_leaves_the_panel() {
   Assert.ok(popup, "the drag shows its card");
   const look = () => popup.querySelector(".sval-drag-card").dataset.look;
   Assert.equal(look(), "row", "as the tab's row to start");
+  // The row under the pointer and the drop line must show past the card.
+  const style = getComputedStyle(popup.querySelector(".sval-drag-card"));
+  Assert.less(Number(style.opacity), 1, "which the rows show through");
+  Assert.notEqual(style.translate, "none", "and which sits beside the pointer");
 
   const panel = SvalPanel._els.container.getBoundingClientRect();
   const page = gBrowser.selectedBrowser.getBoundingClientRect();

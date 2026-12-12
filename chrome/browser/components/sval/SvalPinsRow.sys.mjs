@@ -336,6 +336,9 @@ export class SvalPinsRow {
   #block;
   #linesEl;
   #dropZone;
+
+  /** The pin a tab's drop is making, until the drag's end takes it. */
+  #dropped = null;
   #dropLine;
 
   /** `home()` as last read, and whether it has been. */
@@ -2207,9 +2210,28 @@ export class SvalPinsRow {
     }
     popover?.querySelector(".sval-pins-drop-line")?.setAttribute("hidden", "");
     this.#drag = null;
+    this.#dropped = null;
     this.#dropLine.hidden = true;
     this.#block.removeAttribute("data-drop-over");
     this.render();
+  }
+
+  /**
+   * The tile of the pin the ending drag's drop made, for the dragged card
+   * to land in, or null when no drop here made one. Called from the drag's
+   * end, before {@link dragEnded}.
+   *
+   * @returns {?Promise<?Element>} the tile once drawn, or null in the end
+   *   for a pin the row does not show, as one in a pin folder.
+   */
+  takeDropped() {
+    const dropped = this.#dropped;
+    this.#dropped = null;
+    return (
+      dropped?.then(
+        guid => this.#els.get(`pin:${guid}`)?.querySelector(".sval-pin") ?? null
+      ) ?? null
+    );
   }
 
   /**
@@ -2281,12 +2303,14 @@ export class SvalPinsRow {
         await this.#dropPin(pinGuid, place, neighbours(place.index, pinGuid));
         return;
       }
-      await this.pinTab(
+      const pinned = this.pinTab(
         tabId,
         place.folder
           ? { folderGuid: place.folder.guid }
           : neighbours(place.index, null)
       );
+      this.#dropped = pinned.catch(() => null);
+      await pinned;
     } catch (err) {
       SvalLog.warn(`pins: a drop was not pinned: ${SvalLog.errorName(err)}`);
     } finally {
