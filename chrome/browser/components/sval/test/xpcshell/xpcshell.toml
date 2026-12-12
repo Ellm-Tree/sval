@@ -97,6 +97,8 @@ requesttimeoutfactor = 2
 
 ["test_sval_desktop_theme.js"]
 
+["test_sval_download_history_note.js"]
+
 ["test_sval_dropbox.js"]
 
 ["test_sval_element_candidates.js"]

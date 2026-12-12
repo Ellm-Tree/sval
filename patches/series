@@ -568,6 +568,7 @@ extension-remove-asks-where.patch
 amo-remove-asks-where.patch
 downloads-from-history.patch
 downloads-history-addresses.patch
+download-history-note-waits.patch
 remove-about-downloads.patch
 remove-about-downloads.delete
 history-without-downloads.patch

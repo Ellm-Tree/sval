@@ -1,0 +1,56 @@
+Sval: a download's details wait for its record in history
+
+A finished download's state, size and Workspace are kept as an annotation on
+its page in Places, and Places drops an annotation for a page it doesn't hold
+without an error. A download that finishes at once, such as one from a blob:
+address, could write it before its own page was inserted, and lost all three
+at the next start. The annotation waits for the insert.
+
+diff --git a/toolkit/components/downloads/DownloadHistory.sys.mjs b/toolkit/components/downloads/DownloadHistory.sys.mjs
+index 51460a80b1..b791641516 100644
+--- a/toolkit/components/downloads/DownloadHistory.sys.mjs
++++ b/toolkit/components/downloads/DownloadHistory.sys.mjs
+@@ -248,6 +248,13 @@ let DownloadCache = {
+   _data: new Map(),
+   _initializePromise: null,
+ 
++  /**
++   * Sval: the writes of downloads' records still under way, by url.
++   *
++   * @type {Map<string, Promise>}
++   */
++  _adding: new Map(),
++
+   /**
+    * Initializes the cache, loading the data from the places database.
+    *
+@@ -332,6 +339,18 @@ let DownloadCache = {
+     // the start of a new download.
+     this._data.set(url, { targetFileSpec: targetUri.spec });
+ 
++    let added = this._insertDownload(download, url, targetFile, targetUri);
++    this._adding.set(url, added);
++    try {
++      await added;
++    } finally {
++      if (this._adding.get(url) === added) {
++        this._adding.delete(url);
++      }
++    }
++  },
++
++  async _insertDownload(download, url, targetFile, targetUri) {
+     let originalPageInfo = await lazy.PlacesUtils.history.fetch(url);
+ 
+     let pageInfo = await lazy.PlacesUtils.history.insert({
+@@ -383,6 +402,10 @@ let DownloadCache = {
+     }
+     this._data.set(url, newData);
+ 
++    // Sval: a download can finish before its record is in the database, where
++    // an update of a page not there yet does nothing and reports nothing.
++    await this._adding.get(url)?.catch(() => {});
++
+     try {
+       await lazy.PlacesUtils.history.update({
+         annotations: new Map([[METADATA_ANNO, JSON.stringify(metadata)]]),

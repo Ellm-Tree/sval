@@ -21,6 +21,22 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A download that finishes at once loses its details after a restart
+
+- **Patch**: `patches/download-history-note-waits.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `DownloadCache.addDownload` reads the page from Places before
+  it inserts the download's visit, and `DownloadCache.setMetadata` writes the
+  `downloads/metaData` annotation without waiting for that insert.
+  `History.update` does nothing for a page that is not there and reports
+  nothing, so a download that finishes first, such as one from a `blob:`
+  address, never gets the annotation. After a restart Firefox doesn't know
+  its state, its size or when it ended.
+- **Evidence**: `browser_sval_downloads_start_paths.js` failed in CI waiting
+  for the annotation. `test_sval_download_history_note.js` writes the two
+  without waiting between them.
+- **Upstream**: make `setMetadata` wait for the insert, as the patch does.
+
 ### A key with nothing assigned logs a warning wherever it is named
 
 - **Patch**: `patches/keyless-key-no-warning.patch`
