@@ -499,7 +499,8 @@ impl KnownPlaces {
 /// outranks both.
 ///
 /// **Reparent target: a workspace**, the lowest `NodeId` whose ancestry does
-/// not lead back to the node being repaired. Every device computes it
+/// not lead back to the node being repaired, an agent's workspace or an
+/// isolated one only when there is no other. Every device computes it
 /// identically from the merged document, whichever node broke or device
 /// repaired first, and `children()` can surface it. This document alone does
 /// not record where a deleted parent stood; [`repair_unreachable_ancestry_knowing`]
@@ -802,6 +803,11 @@ fn walks_into(doc: &Document, start: NodeId, avoid: NodeId) -> bool {
 /// make `for_node` its own ancestor, so it is skipped, and every workspace is
 /// tried, lowest `NodeId` first.
 ///
+/// An agent's workspace and an isolated one are tried after every other: a
+/// stranded tab filed in the first is handed to the agent, and one filed in
+/// the second is opened in that workspace's own cookie jar. Either takes the
+/// node only when no other workspace can.
+///
 /// If every workspace fails that check, the lowest-id one is cut loose: its
 /// parent is set to `None` (recorded in `repaired`), the ordinary shape of a
 /// workspace, and a node with no parent leads back to nothing. When that
@@ -816,9 +822,13 @@ fn pick_target(doc: &mut Document, for_node: NodeId, repaired: &mut Vec<NodeId>)
         return pick_favorite_target(doc, for_node);
     }
     let workspaces: Vec<NodeId> = doc.workspaces().map(|(id, _)| *id).collect();
-    if let Some(target) = workspaces
-        .iter()
-        .copied()
+    let (plain, marked): (Vec<NodeId>, Vec<NodeId>) = workspaces.iter().copied().partition(|id| {
+        doc.node(*id)
+            .is_some_and(|node| node.agent.is_none() && !node.lifecycle.isolated)
+    });
+    if let Some(target) = plain
+        .into_iter()
+        .chain(marked)
         .find(|&candidate| !walks_into(doc, candidate, for_node))
     {
         return Some(target);
@@ -1310,6 +1320,62 @@ mod tests {
 
         assert_eq!(repaired, vec![tab]);
         assert_eq!(doc.node(tab).unwrap().placement.parent, Some(ws_low));
+    }
+
+    /// A workspace an agent drives.
+    fn agents_workspace() -> Node {
+        let mut node = node_at(NodeKind::Workspace, None);
+        node.agent = Some(crate::types::AgentMark {
+            label: "agent".into(),
+            device: test_device(),
+        });
+        node
+    }
+
+    /// A workspace with a cookie jar of its own.
+    fn isolated_workspace() -> Node {
+        let mut node = node_at(NodeKind::Workspace, None);
+        node.lifecycle.isolated = true;
+        node
+    }
+
+    #[test]
+    fn a_stranded_child_passes_over_an_agents_and_an_isolated_workspace() {
+        // Both sort before the ordinary workspace, and neither takes the tab:
+        // the agent would be handed it, and the isolated workspace would
+        // open it in its own jar.
+        let [agents, isolated, plain, later, g, tab] = [1, 2, 3, 4, 5, 6].map(NodeId::from_u128);
+        let mut doc = Document::new();
+        doc.nodes.insert(agents, agents_workspace());
+        doc.nodes.insert(isolated, isolated_workspace());
+        doc.nodes.insert(plain, node_at(NodeKind::Workspace, None));
+        doc.nodes.insert(later, node_at(NodeKind::Workspace, None));
+        doc.nodes.insert(g, node_at(NodeKind::Group, Some(later)));
+        doc.nodes.insert(tab, node_at(NodeKind::Tab, Some(g)));
+
+        doc.nodes.remove(&g);
+        let repaired = repair_unreachable_ancestry(&mut doc);
+
+        assert_eq!(repaired, vec![tab]);
+        assert_eq!(doc.node(tab).unwrap().placement.parent, Some(plain));
+    }
+
+    #[test]
+    fn a_stranded_child_lands_on_a_marked_workspace_when_no_other_is_left() {
+        // With an agent's workspace and an isolated one alone, the node still
+        // has to be reachable, and the lowest id takes it as before.
+        let [isolated, agents, g, tab] = [1, 2, 3, 4].map(NodeId::from_u128);
+        let mut doc = Document::new();
+        doc.nodes.insert(isolated, isolated_workspace());
+        doc.nodes.insert(agents, agents_workspace());
+        doc.nodes.insert(g, node_at(NodeKind::Group, Some(agents)));
+        doc.nodes.insert(tab, node_at(NodeKind::Tab, Some(g)));
+
+        doc.nodes.remove(&g);
+        let repaired = repair_unreachable_ancestry(&mut doc);
+
+        assert_eq!(repaired, vec![tab]);
+        assert_eq!(doc.node(tab).unwrap().placement.parent, Some(isolated));
     }
 
     /// `n` sibling orders, ascending, for nodes built with `node_at`.

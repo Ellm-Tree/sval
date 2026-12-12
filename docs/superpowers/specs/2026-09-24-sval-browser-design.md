@@ -427,7 +427,10 @@ document and every file it merges, and passes them to
 Otherwise, in the first three shapes, which leave no known place, the node
 directly beneath the break is reparented to the lowest-`NodeId` workspace in the
 whole document, skipping any candidate whose own ancestry already leads back to
-the node being repaired. That covers a cycle, a parentless group or tab, a
+the node being repaired. An agent's workspace and an isolated one take
+the node only when no other workspace can: a tab filed in the first is handed
+to the agent, and one filed in the second opens in that workspace's own cookie
+jar. That covers a cycle, a parentless group or tab, a
 deleted workspace, and a missing parent no file read in the pass places. The
 pass returns the ids it changed as a `Vec<NodeId>` — that return value **is**
 the repair log; there is no separate logging mechanism.
