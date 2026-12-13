@@ -8,7 +8,8 @@
  * window the tab paints no colour of its own, and the page, its backdrop and
  * the frame's edge are cut away in the tab's shape, on whichever corner the
  * tab stands. Screenshots' buttons, which hang from the page's top corner as
- * a tab of the same kind, are cut the same way.
+ * a tab of the same kind, are cut the same way. Over a split pane's footer the
+ * tab wears the footer's fill, and nothing is cut for it.
  */
 
 const panel = document.getElementById("statuspanel");
@@ -69,7 +70,7 @@ function labelCut() {
 
 add_setup(solidWindows);
 
-add_task(async function a_plain_window_paints_the_tab_over_the_page() {
+add_task(async function a_plain_kindpaints_the_tab_over_the_page() {
   await showLink();
   try {
     Assert.notEqual(
@@ -83,7 +84,7 @@ add_task(async function a_plain_window_paints_the_tab_over_the_page() {
   }
 });
 
-add_task(async function a_see_through_window_shows_itself_through_the_tab() {
+add_task(async function a_see_through_kindshows_itself_through_the_tab() {
   seeThrough();
   await showLink();
   try {
@@ -120,6 +121,88 @@ add_task(async function a_see_through_window_shows_itself_through_the_tab() {
     await hideLink();
   }
   Assert.deepEqual(cuts(), [0, 0, 0], "a hidden tab leaves the page whole");
+});
+
+add_task(async function a_split_pane_s_tab_is_part_of_its_footer() {
+  const { SvalFirefox } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
+  );
+  // Firefox notes the first split in a pref.
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed")
+  );
+  const other = await openPage(PAGE);
+  const tab = await openPage(PAGE);
+  SvalFirefox.showSplit(window, [tab, other]);
+  const footer = gBrowser
+    .getPanel(tab.linkedBrowser)
+    .querySelector("split-view-footer");
+  await TestUtils.waitForCondition(
+    () => BrowserTestUtils.isVisible(footer),
+    "the pane shows its footer"
+  );
+  const look = element => {
+    const { backgroundColor, backgroundImage, color } =
+      getComputedStyle(element);
+    return { backgroundColor, backgroundImage, color };
+  };
+  const { documentElement: root } = document;
+  for (const seen of [false, true]) {
+    root.toggleAttribute("data-sval-tint", seen);
+    root.toggleAttribute("data-sval-see-through", seen);
+    const kind = seen ? "a see-through window" : "a plain window";
+    await showLink();
+    try {
+      Assert.ok(
+        footer.parentNode.contains(panel),
+        "the tab stands in the viewed pane"
+      );
+      Assert.deepEqual(
+        look(label),
+        look(footer),
+        `in ${kind} the tab wears the footer's fill and ink`
+      );
+      Assert.equal(
+        getComputedStyle(panel, "::before").content,
+        "none",
+        "with no curve above it"
+      );
+      Assert.deepEqual(cuts(), [0, 0, 0], "and nothing is cut from the page");
+      sameLength(
+        panel.getBoundingClientRect().bottom,
+        footer.getBoundingClientRect().top,
+        "it stands on the footer"
+      );
+    } finally {
+      await hideLink();
+    }
+  }
+
+  tab.splitview.unsplitTabs();
+  await TestUtils.waitForCondition(
+    () => !tab.splitview && BrowserTestUtils.isHidden(footer),
+    "the tab is separated"
+  );
+  await showLink();
+  try {
+    Assert.deepEqual(
+      cuts(),
+      [16, 16, 16],
+      "separated, the page is cut in the tab's shape again"
+    );
+    Assert.equal(labelCut(), "0px 100%", "in the page's near corner");
+    sameLength(
+      panel.getBoundingClientRect().bottom,
+      tab.linkedBrowser.getBoundingClientRect().bottom,
+      "where the tab stands"
+    );
+  } finally {
+    await hideLink();
+  }
+  root.removeAttribute("data-sval-tint");
+  root.removeAttribute("data-sval-see-through");
+  BrowserTestUtils.removeTab(other);
+  BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function screenshots_buttons_show_a_see_through_window() {

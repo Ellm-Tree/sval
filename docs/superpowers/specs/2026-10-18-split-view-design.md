@@ -385,6 +385,12 @@ menu a Close for its own pane; `split-view-footer-reconnect.patch` keeps a
 footer following its tab after the footer is moved. Each user act through
 them reaches the tree through §6.1.
 
+A pane's page ends where its footer starts, so the footer hides none of it,
+and a page in full screen shows without the footer. The address of a hovered
+link and the Markup tab stand on the footer in its own colors, in a
+see-through window too, where a page outside a split is cut out around them.
+The picker's search field and list narrow with their pane.
+
 ## 7. Import
 
 - **Arc** (`StorableSidebar.json`) stores a split as an item with

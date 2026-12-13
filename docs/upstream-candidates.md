@@ -52,6 +52,19 @@ Each entry gives:
   `key_separateTabSplitView`, `key_duplicateTab` and Sval's unassigned
   keys. `browser_sval_keyboard_shortcuts.js` fails without the patch.
 - **Upstream**: drop the warning, as the patch does.
+
+### The split view's tab picker is cut off in a narrow pane
+
+- **Patch**: none. `pages/opentabs.css` sets the width Sval uses.
+- **Mozilla bug**: none filed.
+- **Defect**: `opentabs.css` fixes `--splitview-opentabs-card-width` at
+  358px, and a split view's pane can be as narrow as 140px
+  (`--panel-min-width`). The search field and the list are centered, so a
+  narrower pane cuts off both ends, the tabs' icons included.
+- **Evidence**: `the_picker_fits_the_narrowest_pane` in
+  `browser_sval_split_row.js` fails without Sval's width.
+- **Upstream**: cap the width at the pane's, as Sval's sheet does.
+
 ### A placed widget outside every toolbar stops a window's toolbar setup
 
 - **Patch**: `patches/widget-outside-toolbar.patch`

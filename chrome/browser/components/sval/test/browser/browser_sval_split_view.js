@@ -360,6 +360,13 @@ add_task(async function every_pane_shows_its_footer() {
       BrowserTestUtils.isVisible(footerOf(tab)),
       `the ${tab.selected ? "active" : "other"} pane shows its footer`
     );
+    Assert.ok(
+      edgesMeet(
+        tab.linkedBrowser.getBoundingClientRect().bottom,
+        footerOf(tab).getBoundingClientRect().top
+      ),
+      "and its page ends where the footer starts"
+    );
   }
   const [active, other] = tabs[0].selected ? tabs : tabs.toReversed();
   const bar = tab => getComputedStyle(footerOf(tab), "::before").content;
@@ -750,4 +757,55 @@ add_task(async function a_private_window_splits_and_writes_nothing() {
     "nor a page the private window opened"
   );
   await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");
+});
+
+add_task(async function a_pane_in_full_screen_shows_no_footer() {
+  const { tabs, ids } = await openTabs(2);
+  await splitInTree(ids);
+  await untilSplits([ids], "the split is shown");
+  const browser = gBrowser.selectedBrowser;
+  Assert.ok(
+    tabs.some(tab => tab.linkedBrowser === browser),
+    "a pane of the split is viewed"
+  );
+  const footer = gBrowser.getPanel(browser).querySelector("split-view-footer");
+  await waitForCondition(
+    () => BrowserTestUtils.isVisible(footer),
+    "the pane shows its footer"
+  );
+  const entered = BrowserTestUtils.waitForEvent(
+    window,
+    "MozDOMFullscreen:Entered"
+  );
+  await within(
+    SpecialPowers.spawn(browser, [], () => {
+      content.document.notifyUserGestureActivation();
+      content.document.documentElement.requestFullscreen();
+    }),
+    10_000,
+    "the page asking for full screen"
+  );
+  await within(entered, 10_000, "the page going full screen");
+  try {
+    Assert.ok(
+      BrowserTestUtils.isHidden(footer),
+      "full screen hides the footer"
+    );
+    sameLength(
+      browser.getBoundingClientRect().height,
+      window.innerHeight,
+      "the page fills the window's height"
+    );
+  } finally {
+    const exited = BrowserTestUtils.waitForEvent(
+      window,
+      "MozDOMFullscreen:Exited"
+    );
+    document.exitFullscreen();
+    await within(exited, 10_000, "full screen ending");
+  }
+  await waitForCondition(
+    () => BrowserTestUtils.isVisible(footer),
+    "the footer comes back after it"
+  );
 });

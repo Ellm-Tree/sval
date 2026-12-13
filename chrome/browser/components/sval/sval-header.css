@@ -2587,14 +2587,34 @@ button.sval-notice-row {
 
 #tabbrowser-tabpanels {
   --sval-split-footer-h: 28px;
+
+  /* A footer's fill and ink, which the tabs standing on it wear too. */
+  > .split-view-panel {
+    --sval-footer-fill: var(--sval-window-color);
+    --sval-footer-ink: var(--sval-pane-text);
+  }
+
+  > .split-view-panel.deck-selected {
+    --sval-footer-fill: linear-gradient(var(--sval-tint-secondary, var(--sval-wash)), var(--sval-tint-secondary, var(--sval-wash))), var(--sval-window-color);
+    --sval-footer-ink: var(--sval-tint-secondary-ink, var(--sval-pane-text));
+  }
 }
 
 /* A pane's footer: a bar along its foot in the chrome's colour, with the
    page's favicon and domain, a "Not secure" chip on an http page, and the
    split menu at its end. Every pane shows one, the active pane's included,
-   where Firefox shows it on the others alone (`content-area.css`). */
-#tabbrowser-tabpanels[splitview] > .split-view-panel > .browserContainer > .browserStack > split-view-footer:not([hidden]) {
-  display: flex;
+   where Firefox shows it on the others alone (`content-area.css`). A page
+   in full screen shows without it. */
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels[splitview] > .split-view-panel > .browserContainer > .browserStack {
+  > split-view-footer:not([hidden]) {
+    display: flex;
+  }
+
+  /* The page ends where its footer starts, so the footer hides nothing at
+     the page's end, nor a bar the page fixes to its foot. */
+  &:has(> split-view-footer:not([hidden])) > browser {
+    margin-block-end: var(--sval-split-footer-h);
+  }
 }
 
 /* The active pane's footer wears the Workspace's secondary colour, a step
@@ -2602,8 +2622,7 @@ button.sval-notice-row {
    (`sval-panel.css`, split view): the selected bar at its start, and an
    underline under its favicon and address. */
 .split-view-panel.deck-selected > .browserContainer > .browserStack > split-view-footer {
-  background: linear-gradient(var(--sval-tint-secondary, var(--sval-wash)), var(--sval-tint-secondary, var(--sval-wash))), var(--sval-window-color);
-  color: var(--sval-tint-secondary-ink, var(--sval-pane-text));
+  color: var(--sval-footer-ink);
 
   &::before {
     content: "";
@@ -2632,12 +2651,6 @@ button.sval-notice-row {
   }
 }
 
-/* The status panel's tab rises from the footer's top, so it covers neither
-   the footer nor the page's address in it. */
-.split-view-panel:has(> .browserContainer > .browserStack > split-view-footer:not([hidden])) #statuspanel:not([hidden]) {
-  bottom: var(--sval-split-footer-h);
-}
-
 split-view-footer {
   inset-inline: 0;
   max-width: none;
@@ -2649,7 +2662,7 @@ split-view-footer {
   border: none;
   border-top: 1px solid var(--sval-pane-edge);
   border-radius: 0;
-  background: var(--sval-window-color);
+  background: var(--sval-footer-fill);
   font-size: 12px;
   fill: currentColor;
 
@@ -2899,7 +2912,10 @@ split-view-footer {
  * `SvalMarkupUI.initWindow` writes its label's width (`--sval-markup-w`), and
  * a pane carries its rise (`--sval-markup-hole-drop`). Each cut is a tab's
  * height and a fillet below the frame's edge while its tab is out of sight,
- * so the two never meet.
+ * so the two never meet. Over a split pane's footer the tabs wear the
+ * footer's fill (below), so there nothing is cut for them. Firefox leaves
+ * the footer, undrawn, in a tab taken out of a split, and takes only
+ * `.split-view-panel` off its panel.
  *
  * Screenshots' buttons hang from the page's top corner as a tab of the same
  * kind (screenshots, below), cut the same way in the same mask, which a
@@ -2930,9 +2946,8 @@ split-view-footer {
 
   #tabbrowser-tabpanels > .browserSidebarContainer {
     /* Hidden, the tab stands its height and a fillet below the frame's
-       edge, as `#statuspanel[inactive]` places it, and below a split pane's
-       footer, which it rises from. */
-    --sval-status-hole-drop: calc(32px + var(--sval-status-foot, 0px));
+       edge, as `#statuspanel[inactive]` places it. */
+    --sval-status-hole-drop: 32px;
     --sval-markup-hole-drop: 32px;
     transition:
       --sval-status-hole-drop 160ms var(--sval-ease),
@@ -2945,22 +2960,20 @@ split-view-footer {
     &:has(> .browserContainer > .browserStack > #sval-markup-tab:not([inactive], [hidden])) {
       --sval-markup-hole-drop: 0px;
     }
-
-    &:has(> .browserContainer > .browserStack > split-view-footer:not([hidden])) {
-      --sval-status-foot: var(--sval-split-footer-h);
-    }
   }
 
   #tabbrowser-tabpanels
     > .browserSidebarContainer:is(
-      :has(> .browserContainer > .browserStack > :is(#statuspanel, #sval-markup-tab):not([hidden])),
+      :has(> .browserContainer > .browserStack > :is(#statuspanel, #sval-markup-tab):not([hidden])):not(
+        .split-view-panel:has(> .browserContainer > .browserStack > split-view-footer:not([hidden]))
+      ),
       :has(> .screenshotsPagePanel:not([hidden]))
     ) {
     --sval-hole-r: 8px;
     --sval-hole-h: 24px;
     --sval-hole-ring: 7px;
     --sval-hole-w: var(--sval-status-w, 0px);
-    --sval-hole-d: calc(var(--sval-status-hole-drop) - var(--sval-status-foot, 0px));
+    --sval-hole-d: var(--sval-status-hole-drop);
     --sval-hole-side: left;
     --sval-hole-far: right;
     --sval-hole-corner: 0 100%;
@@ -2980,6 +2993,11 @@ split-view-footer {
 
     &:not(:has(> .browserContainer > .browserStack > #statuspanel:not([hidden]))) {
       --sval-hole-d: 40px;
+    }
+
+    &.split-view-panel:has(> .browserContainer > .browserStack > split-view-footer:not([hidden])) {
+      --sval-hole-d: 40px;
+      --sval-mark-d: 40px;
     }
 
     &:has(> .screenshotsPagePanel:not([hidden])) {
@@ -3166,6 +3184,45 @@ split-view-footer {
 
   &[hidden] {
     display: none;
+  }
+}
+
+/*
+ * Over a split pane's footer the two tabs are part of the footer: its fill,
+ * ink and line, in a see-through window too, with no fillet above, where the
+ * pane's edge runs on past them. They stand under that edge and over the
+ * line along the footer's top, which the fillet beside them turns into their
+ * side.
+ */
+:root:not([inDOMFullscreen])
+  #tabbrowser-tabpanels
+  > .split-view-panel:has(> .browserContainer > .browserStack > split-view-footer:not([hidden]))
+  :is(#statuspanel, #sval-markup-tab):not([hidden]) {
+  --sval-status-edge: var(--sval-pane-edge);
+  bottom: calc(var(--sval-split-footer-h) - 1px);
+  z-index: 1;
+
+  &::before {
+    content: none;
+  }
+
+  &::after {
+    background:
+      radial-gradient(
+        circle at var(--sval-status-ring-x) 0,
+        transparent var(--sval-status-ring),
+        var(--sval-status-edge) var(--sval-status-ring),
+        var(--sval-status-edge) calc(var(--sval-status-ring) + 1px),
+        transparent calc(var(--sval-status-ring) + 1px)
+      ),
+      var(--sval-footer-fill);
+    mask-image: radial-gradient(circle at var(--sval-status-ring-x) 0, transparent var(--sval-status-ring), #000 var(--sval-status-ring));
+  }
+
+  > :is(#statuspanel-label, #sval-markup-tab-label) {
+    background: var(--sval-footer-fill);
+    color: var(--sval-footer-ink);
+    mask-image: none;
   }
 }
 

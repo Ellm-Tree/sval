@@ -16,4 +16,7 @@ h3 {
   color: var(--sval-ink) !important;
   font-size: 18px !important;
   font-weight: 600 !important;
+  /* The title wraps in a narrow pane. */
+  padding-inline: var(--space-large) !important;
+  text-align: center !important;
 }

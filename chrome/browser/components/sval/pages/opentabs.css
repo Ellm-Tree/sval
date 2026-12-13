@@ -8,4 +8,9 @@
 
 :root {
   background: var(--background-color-canvas);
+
+  /* Firefox fixes the picker's search field and list at 358px, wider than a
+     pane can be. The percentage resolves where the field and the list each
+     read it, against boxes as wide as the pane. */
+  --splitview-opentabs-card-width: min(358px, 100% - 2 * var(--space-large));
 }

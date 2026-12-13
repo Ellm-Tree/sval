@@ -411,6 +411,52 @@ add_task(async function a_note_on_a_hidden_element_stacks_with_page_notes() {
   await removeAll();
 });
 
+add_task(async function the_markup_tab_stands_on_a_split_pane_s_footer() {
+  const { SvalFirefox } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
+  );
+  await removeAll();
+  await store().add(MARKUP_PAGE, { text: "on the page" });
+  const other = await openPage("https://example.org/");
+  const tab = await openPage(MARKUP_PAGE);
+  // Firefox notes the first split in a pref.
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed")
+  );
+  SvalFirefox.showSplit(window, [tab, other]);
+  const corner = document.getElementById("sval-markup-tab");
+  const footer = gBrowser
+    .getPanel(tab.linkedBrowser)
+    .querySelector("split-view-footer");
+  await BrowserTestUtils.waitForCondition(
+    () =>
+      !corner.hidden &&
+      !corner.hasAttribute("inactive") &&
+      footer.parentNode.contains(corner) &&
+      BrowserTestUtils.isVisible(footer),
+    "the pane shows its footer and the Markup tab"
+  );
+  // Over the line along the footer's top, and no further.
+  sameLength(
+    corner.getBoundingClientRect().bottom,
+    footer.getBoundingClientRect().top,
+    "the Markup tab leaves the footer's menu clear"
+  );
+  const look = element => {
+    const { backgroundColor, backgroundImage, color } =
+      getComputedStyle(element);
+    return { backgroundColor, backgroundImage, color };
+  };
+  Assert.deepEqual(
+    look(corner.querySelector("#sval-markup-tab-label")),
+    look(footer),
+    "the tab wears the footer's fill and ink"
+  );
+  BrowserTestUtils.removeTab(other);
+  BrowserTestUtils.removeTab(tab);
+  await removeAll();
+});
+
 add_task(async function the_markup_tab_counts_a_page_s_markup() {
   await removeAll();
   await store().add(MARKUP_PAGE, { text: "on the page" });

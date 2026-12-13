@@ -781,6 +781,72 @@ add_task(async function add_tab_to_split_adds_a_picker_pane_at_its_end() {
   );
 });
 
+add_task(async function the_picker_fits_the_narrowest_pane() {
+  const { tabs, ids } = await shownSplit(3);
+  // A tab in no split, for the picker to list.
+  await openTabs(1);
+  await within(
+    BrowserTestUtils.switchTab(gBrowser, tabs[0]),
+    10_000,
+    "the tab switch"
+  );
+  await choose(await paneMenu(ids[0]), "addTabToSplit");
+  const picker = await addedPicker(tabs[0], 4);
+  const boxes = await SpecialPowers.spawn(
+    picker.linkedBrowser,
+    [],
+    async () => {
+      const root = await ContentTaskUtils.waitForCondition(() => {
+        const shadow =
+          content.document.querySelector("splitview-opentabs")?.shadowRoot;
+        return (
+          shadow
+            ?.querySelector("sidebar-tab-list")
+            ?.shadowRoot?.querySelector("sidebar-tab-row") && shadow
+        );
+      }, "the picker lists a tab");
+      const box = element => {
+        const { left, right } = element.getBoundingClientRect();
+        return { left, right };
+      };
+      return {
+        pane: { left: 0, right: content.document.documentElement.clientWidth },
+        title: box(root.querySelector("h3")),
+        search: box(root.querySelector("moz-input-search")),
+        list: box(root.querySelector("moz-card")),
+        row: box(
+          root
+            .querySelector("sidebar-tab-list")
+            .shadowRoot.querySelector("sidebar-tab-row")
+        ),
+      };
+    }
+  );
+  const { pane, title, search, list, row } = boxes;
+  for (const [what, box] of Object.entries({ title, search, list })) {
+    Assert.greaterOrEqual(
+      box.left,
+      pane.left,
+      `the ${what} starts in the pane`
+    );
+    Assert.lessOrEqual(box.right, pane.right, `the ${what} ends in the pane`);
+  }
+  for (const [what, box] of Object.entries({ search, list })) {
+    sameLength(
+      box.left - pane.left,
+      pane.right - box.right,
+      `the ${what} has the same room on both sides`
+    );
+  }
+  Assert.greater(
+    list.left,
+    pane.left,
+    "with room between the list and the edge"
+  );
+  Assert.greaterOrEqual(row.left, list.left, "a tab's row starts in the list");
+  Assert.lessOrEqual(row.right, list.right, "and ends in it");
+});
+
 add_task(async function add_tab_to_split_is_disabled_on_a_full_split() {
   const { ids } = await shownSplit(4);
   const menu = await paneMenu(ids[0]);
