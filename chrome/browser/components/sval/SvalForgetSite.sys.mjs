@@ -131,9 +131,20 @@ async function countArchived(site) {
 
 /**
  * @param {string} site
- * @returns {Promise<number>} The visits to the site's pages, its subdomains'
- *   included, as `History.removeByFilter` matches a `.host` filter, which
- *   is how Forget About This Site clears history.
+ * @returns {boolean} Whether the site is a host that is itself a public
+ *   suffix, such as `github.io`. Each name under it is another site, so its
+ *   history is its own host's alone.
+ */
+function isSuffixSite(site) {
+  return !!lazy.siteOfEntry(site).suffix;
+}
+
+/**
+ * @param {string} site
+ * @returns {Promise<number>} The visits `clearData` removes: those to the
+ *   site's pages, its subdomains' included, as `History.removeByFilter`
+ *   matches a `.host` filter, or those to the one host of a site that is a
+ *   public suffix, as it matches a `host` one.
  */
 async function countVisits(site) {
   const [uri] = lazy.siteOrigins(site, ["https"]);
@@ -141,11 +152,14 @@ async function countVisits(site) {
     return 0;
   }
   const revHost = lazy.PlacesUtils.getReversedHost(uri).slice(0, -1);
+  const hosts = isSuffixSite(site)
+    ? "h.rev_host = :revHost || '.'"
+    : "h.rev_host BETWEEN :revHost || '.' AND :revHost || '/'";
   const db = await lazy.PlacesUtils.promiseDBConnection();
   const rows = await db.executeCached(
     `SELECT count(*) AS visits FROM moz_historyvisits v
      JOIN moz_places h ON h.id = v.place_id
-     WHERE h.rev_host BETWEEN :revHost || '.' AND :revHost || '/'`,
+     WHERE ${hosts}`,
     { revHost }
   );
   return rows[0].getResultByName("visits");
@@ -238,16 +252,37 @@ function countCertExceptions(site) {
  * @param {number} flags
  * @returns {Promise<number>} The flags that failed to clear.
  */
-function clearData(site, flags) {
-  return new Promise(resolve => {
-    Services.clearData.deleteDataFromSite(
-      Services.eTLD.getSchemelessSiteFromHost(site),
-      {},
-      true,
-      flags,
-      resolve
-    );
-  });
+async function clearData(site, flags) {
+  // `HistoryCleaner.deleteBySite` removes the visits of every host under the
+  // site, and the hosts under a public suffix are other sites.
+  // `HistoryCleaner.deleteByPrincipal` removes those of the principal's host
+  // alone.
+  const [uri] = lazy.siteOrigins(site, ["https"]);
+  const history =
+    uri && isSuffixSite(site)
+      ? flags & Ci.nsIClearDataService.CLEAR_HISTORY
+      : 0;
+  const left = await Promise.all([
+    new Promise(resolve => {
+      Services.clearData.deleteDataFromSite(
+        Services.eTLD.getSchemelessSiteFromHost(site),
+        {},
+        true,
+        flags & ~history,
+        resolve
+      );
+    }),
+    history &&
+      new Promise(resolve => {
+        Services.clearData.deleteDataFromPrincipal(
+          Services.scriptSecurityManager.createContentPrincipal(uri, {}),
+          true,
+          history,
+          resolve
+        );
+      }),
+  ]);
+  return left[0] | left[1];
 }
 
 /**

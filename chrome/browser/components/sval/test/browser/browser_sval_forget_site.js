@@ -284,6 +284,47 @@ add_task(async function forget_counts_then_clears_every_part() {
   );
 });
 
+add_task(async function forget_on_a_public_suffix_keeps_the_sites_under_it() {
+  // `github.io` is on the Public Suffix List and serves a page itself, so
+  // it is a site, and each name under it is another site.
+  const suffix = "github.io";
+  const under = `https://someone.${suffix}/project`;
+  await PlacesTestUtils.addVisits([
+    `https://${suffix}/a`,
+    `https://${suffix}/b`,
+    under,
+  ]);
+  atTaskEnd(() =>
+    PlacesUtils.history.remove([
+      `https://${suffix}/a`,
+      `https://${suffix}/b`,
+      under,
+    ])
+  );
+
+  const counts = await SvalForgetSite.countsFor(suffix);
+  Assert.equal(counts.history, 2, "the visits counted are the site's own");
+
+  Assert.deepEqual(
+    await within(
+      SvalForgetSite.retry(suffix, ["history"]),
+      30_000,
+      "the suffix site's history forgetting"
+    ),
+    { failed: [] },
+    "the history is forgotten"
+  );
+  Assert.ok(
+    !(await PlacesTestUtils.isPageInDB(`https://${suffix}/a`)) &&
+      !(await PlacesTestUtils.isPageInDB(`https://${suffix}/b`)),
+    "the site's own visits are gone"
+  );
+  Assert.ok(
+    await PlacesTestUtils.isPageInDB(under),
+    "a visit to a site under the suffix stays"
+  );
+});
+
 add_task(async function retry_refuses_a_part_it_does_not_know() {
   await Assert.rejects(
     SvalForgetSite.retry(SITE, ["passwords"]),
