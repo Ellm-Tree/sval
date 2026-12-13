@@ -332,6 +332,21 @@
   }
 }
 
+/* The key cap on the blue pill, as far from its end as the pill is high
+   around it: a lighter wash of the pill's own white. */
+#sval-peek-open-main:has(> .sval-open-key) {
+  padding-inline-end: 8px;
+}
+
+#sval-peek-open-main > .sval-open-key {
+  height: 20px;
+  margin-inline-start: 2px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+  color: inherit;
+}
+
 .sval-peek-open-label {
   flex: 0 1 auto;
   min-width: 0;
@@ -355,7 +370,9 @@
 }
 
 @media (max-width: 760px) {
-  .sval-peek-open-label {
+  /* The key cap goes with the words, and the tooltip still names the key. */
+  .sval-peek-open-label,
+  #sval-peek-open-main > .sval-open-key {
     display: none;
   }
 

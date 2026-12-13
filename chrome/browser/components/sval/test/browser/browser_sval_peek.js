@@ -368,6 +368,63 @@ add_task(async function opening_in_the_workspace_moves_the_page_as_it_is() {
   );
 });
 
+/**
+ * Counts the file pickers Open File would show, which a key the Peek or
+ * the Quick Peek takes must not.
+ *
+ * @returns {{shown: number}}
+ */
+function countFilePickers() {
+  const { MockFilePicker } = SpecialPowers;
+  MockFilePicker.init(window.browsingContext);
+  MockFilePicker.returnValue = MockFilePicker.returnCancel;
+  const count = { shown: 0 };
+  MockFilePicker.showCallback = () => {
+    count.shown++;
+  };
+  atTaskEnd(() => MockFilePicker.cleanup());
+  return count;
+}
+
+add_task(async function accel_o_opens_the_page_in_the_workspace() {
+  const pickers = countFilePickers();
+  // At its default size, where the button has room for its words and key.
+  forgetPlace();
+  const win = await linkFromAnotherApp(QUICK_PAGE);
+  const main = win.document.getElementById("sval-peek-open-main");
+  const cap = main.querySelector(".sval-open-key");
+  Assert.ok(cap?.checkVisibility(), "the open button shows its key");
+  Assert.equal(
+    cap.textContent,
+    ShortcutUtils.prettifyShortcut(document.getElementById("openFileKb")),
+    "the key is Open File's, spelled for the platform"
+  );
+  Assert.equal(
+    main.getAttribute("aria-keyshortcuts"),
+    AppConstants.platform === "macosx" ? "Meta+O" : "Control+O",
+    "and names it to assistive technology"
+  );
+  await inFront(win);
+  const closed = BrowserTestUtils.domWindowClosed(win);
+  await keyOn(win, "o", "the Peek", { accelKey: true });
+  await within(closed, 10_000, "the Peek closing");
+
+  const tab = gBrowser.selectedTab;
+  expectOpened(tab);
+  Assert.equal(
+    tab.linkedBrowser.currentURI.spec,
+    QUICK_PAGE,
+    "the page moved in"
+  );
+  Assert.equal(pickers.shown, 0, "and Open File stayed shut");
+  BrowserTestUtils.removeTab(tab);
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+});
+
 add_task(async function a_page_opened_in_the_workspace_joins_no_group() {
   const { workspace } = await viewingAGroupedTab();
   const win = await linkFromAnotherApp(QUICK_PAGE);

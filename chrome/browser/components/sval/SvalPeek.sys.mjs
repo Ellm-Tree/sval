@@ -71,6 +71,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+  describeOpenKey: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+  isOpenFileKeyCommand: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   isWorkspaceHeld:
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   displayDomain:
@@ -1167,10 +1169,29 @@ function renderPrivateOpenButton(win) {
   doc.querySelector(".sval-peek-open-divider").hidden = true;
   main.dataset.workspace = "";
   main.dataset.private = "true";
-  main.title = PRIVATE_OPEN_TEXT;
   main.setAttribute("aria-label", PRIVATE_OPEN_TEXT);
   main.textContent = "";
   main.append(tile(doc, {}), openLabel(doc, "Private Window"));
+  lazy.describeOpenKey(main, PRIVATE_OPEN_TEXT);
+}
+
+/**
+ * Open File's key presses the open button in a Peek, whether or not the
+ * button shows. Open File from the File menu still opens a file.
+ *
+ * @param {Window} win A Peek.
+ * @param {Event} event A `command` event.
+ */
+function onOpenKey(win, event) {
+  if (!lazy.isOpenFileKeyCommand(event)) {
+    return;
+  }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const doc = win.document;
+  if (!doc.getElementById("sval-peek-open")?.hidden) {
+    doc.getElementById("sval-peek-open-main").click();
+  }
 }
 
 /**
@@ -1256,7 +1277,6 @@ async function renderOpenButton(win) {
   const main = doc.getElementById("sval-peek-open-main");
   const title = workspaceTitle(choice.name);
   main.dataset.workspace = choice.id;
-  main.title = `Open in ${title}`;
   // The words shown are shorter than the button's name, which keeps the
   // whole sentence (`openLabel`).
   main.setAttribute("aria-label", `Open in ${title}`);
@@ -1265,6 +1285,7 @@ async function renderOpenButton(win) {
   if (choice.isolated) {
     main.append(htmlElement(doc, "span", { className: "sval-peek-isolated" }));
   }
+  lazy.describeOpenKey(main, `Open in ${title}`);
   doc.getElementById("sval-peek-open-more").hidden = found.choices.length < 2;
 }
 
@@ -2207,6 +2228,7 @@ export const SvalPeek = {
       win.windowUtils.AUTHOR_SHEET
     );
     buildHeader(win);
+    win.addEventListener("command", event => onOpenKey(win, event), true);
     win.addEventListener("SSWindowClosing", () => keepClosedPage(win), {
       once: true,
     });

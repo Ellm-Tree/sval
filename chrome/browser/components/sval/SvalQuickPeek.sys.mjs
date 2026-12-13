@@ -49,6 +49,8 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 import { PageAddress } from "moz-src:///browser/components/sval/SvalPageAddress.sys.mjs";
 import {
   ariaShortcut,
+  describeOpenKey,
+  isOpenFileKeyCommand,
   keycap,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 
@@ -327,6 +329,7 @@ class QuickPeek {
       className: "sval-quick-peek-tab",
     });
     asTab.textContent = "Open as tab";
+    describeOpenKey(asTab, "Open as tab");
     asTab.addEventListener("click", () => this.keep({ split: false }));
 
     const close = htmlElement(doc, "button", {
@@ -530,16 +533,23 @@ class QuickPeek {
    * Close Tab closes the Quick Peek in place of the tab under it, which the user
    * sees as the page in front. The command reaches `mainCommandSet`'s
    * listener in browser-sets.js from its key and its menu item alike.
+   * Open File's key keeps the page as a tab, as Open as tab does, and Open
+   * File from the File menu still opens a file.
    *
    * @param {Event} event A `command` event.
    */
   onCommand(event) {
-    if (event.target?.id !== "cmd_close") {
+    const openKey = isOpenFileKeyCommand(event);
+    if (event.target?.id !== "cmd_close" && !openKey) {
       return;
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    this.close();
+    if (openKey) {
+      this.keep({ split: false });
+    } else {
+      this.close();
+    }
   }
 
   /**

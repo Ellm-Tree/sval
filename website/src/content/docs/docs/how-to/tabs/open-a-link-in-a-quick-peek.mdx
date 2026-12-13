@@ -4,6 +4,7 @@ description: Open a link in a Quick Peek on top of the page, then close it, or k
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 A Quick Peek opens a link on top of the page you're reading, without adding
 a tab. Close the Quick Peek to go back, or keep the page if you want it.
@@ -36,6 +37,13 @@ In the bar at the top of the Quick Peek:
 - **Open in Split.** The page shows next to the tab it came from, in a
   Split. If that tab is already in a Split, the page joins that Split. A
   Split of four pages has no room, and the button says so.
+
+<Since v="0.1.0-rc.13">
+
+To keep the page as a tab from the keyboard, press <kbd>⌘O</kbd>
+(<kbd>Ctrl+O</kbd> on Windows and Linux).
+
+</Since>
 
 ## Details
 

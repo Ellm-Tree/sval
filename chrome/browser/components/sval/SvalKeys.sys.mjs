@@ -59,6 +59,53 @@ export const ZERO_G_KEY = "sval-key-zero-g";
 /** The View menu's item for Zero-G, after full screen's. */
 export const ZERO_G_MENU_ITEM_ID = "sval-menu-zero-g";
 
+/**
+ * Firefox's Open File `<key>`, which a Peek gives to its open button and a
+ * Quick Peek to Open as tab.
+ */
+export const OPEN_FILE_KEY = "openFileKb";
+
+/**
+ * Whether a `command` event is Open File's, sent by its key. Gecko sends a
+ * `<key>`'s command on to the `<command>` it names, as a new event whose
+ * `sourceEvent` is the one sent to the key (`nsXULElement::
+ * DispatchXULCommand`). A menu item's command has the item there instead.
+ * Gecko runs the key once the page has had the keypress and left it alone
+ * (`GlobalKeyListener::HandleEventOnCaptureInSystemEventGroup`).
+ *
+ * @param {Event} event A `command` event.
+ * @returns {boolean}
+ */
+export function isOpenFileKeyCommand(event) {
+  return (
+    event.target?.id === "Browser:OpenFile" &&
+    event.sourceEvent?.target?.id === OPEN_FILE_KEY
+  );
+}
+
+/**
+ * Names Open File's key on the button that takes it in a Peek or a Quick
+ * Peek, as {@link describeKey} does, and in a key cap at the button's end.
+ * A key the user cleared names nothing.
+ *
+ * @param {Element} button An HTML button.
+ * @param {string} label What the button does.
+ */
+export function describeOpenKey(button, label) {
+  describeKey(button, OPEN_FILE_KEY, label);
+  const doc = button.ownerDocument;
+  button.querySelector(":scope > .sval-open-key")?.remove();
+  const key = doc.getElementById(OPEN_FILE_KEY);
+  if (!(key?.getAttribute("key") || key?.getAttribute("keycode"))) {
+    return;
+  }
+  const cap = doc.createElementNS("http://www.w3.org/1999/xhtml", "kbd");
+  cap.className = "sval-keycap sval-open-key";
+  cap.setAttribute("aria-hidden", "true");
+  cap.textContent = ShortcutUtils.prettifyShortcut(key);
+  button.append(cap);
+}
+
 const XUL_NS = "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
 
 /**

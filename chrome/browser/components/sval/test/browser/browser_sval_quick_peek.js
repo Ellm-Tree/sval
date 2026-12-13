@@ -546,6 +546,60 @@ add_task(async function open_as_tab_keeps_the_page_right_after_the_tab() {
   );
 });
 
+add_task(async function accel_o_keeps_the_page_as_a_tab() {
+  const { MockFilePicker } = SpecialPowers;
+  MockFilePicker.init(window.browsingContext);
+  MockFilePicker.returnValue = MockFilePicker.returnCancel;
+  let pickers = 0;
+  MockFilePicker.showCallback = () => {
+    pickers++;
+  };
+  atTaskEnd(() => MockFilePicker.cleanup());
+
+  const first = await openLinks();
+  const quickPeek = await quickPeekAt(first.tab.linkedBrowser);
+  expectOpened(quickPeek);
+  const asTab = buttonOf(quickPeek, "tab");
+  const cap = asTab.querySelector(".sval-open-key");
+  Assert.ok(cap?.checkVisibility(), "Open as tab shows its key");
+  Assert.equal(
+    cap.textContent,
+    ShortcutUtils.prettifyShortcut(document.getElementById("openFileKb")),
+    "the key is Open File's, spelled for the platform"
+  );
+  Assert.equal(
+    asTab.getAttribute("aria-keyshortcuts"),
+    AppConstants.platform === "macosx" ? "Meta+O" : "Control+O",
+    "and names it to assistive technology"
+  );
+
+  document.getElementById("menu_openFile").doCommand();
+  await TestUtils.waitForCondition(
+    () => pickers === 1,
+    "Open File from the File menu opens a file"
+  );
+  Assert.equal(
+    SvalQuickPeek.tabOf(window),
+    quickPeek,
+    "with the Quick Peek open"
+  );
+
+  await keyOn(quickPeek.linkedBrowser, "o", "the Quick Peek's page", {
+    accelKey: true,
+  });
+  await TestUtils.waitForCondition(
+    () =>
+      gBrowser.selectedTab === quickPeek &&
+      SvalPanel.observer.nodeIdFor(quickPeek),
+    "the page is a tab of its own, in front"
+  );
+  const id = SvalPanel.observer.nodeIdFor(quickPeek);
+  forgetAtTaskEnd(() => [id]);
+  await settledNodes();
+  Assert.ok(!SvalQuickPeek.tabOf(window), "no Quick Peek is left open");
+  Assert.equal(pickers, 1, "and the key opened no file");
+});
+
 add_task(
   async function a_kept_quick_peek_follows_its_tab_not_the_selected_group() {
     const first = await openLinks();

@@ -168,6 +168,7 @@
 }
 
 .sval-quick-peek-bar > .sval-quick-peek-tab {
+  gap: 8px;
   padding: 0 16px;
   border: 0;
   background: var(--sval-action);
@@ -176,6 +177,20 @@
   &:hover {
     background: var(--sval-palette-blue-400);
   }
+}
+
+/* The key cap on the blue pill, as far from its end as the pill is high
+   around it: a lighter wash of the pill's own white. */
+.sval-quick-peek-bar > .sval-quick-peek-tab:has(> .sval-open-key) {
+  padding-inline-end: 6px;
+}
+
+.sval-quick-peek-tab > .sval-open-key {
+  height: 20px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+  color: inherit;
 }
 
 /* Beside the address, with the bar's other buttons at its end. */
