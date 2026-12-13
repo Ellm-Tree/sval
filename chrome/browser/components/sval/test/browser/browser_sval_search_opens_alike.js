@@ -10,8 +10,8 @@
 /**
  * The address bar in the toolbar, the floating Launcher and the home page's
  * field open the same pick in the same place for the same key or click
- * (launcher spec §3): this tab, a new tab in front or behind, or a new
- * window, and a new tab in the workspace the window shows.
+ * (launcher spec §3): this tab, a new tab in front or behind, a new window
+ * or a Peek, and a new tab in the workspace the window shows.
  */
 
 Services.scriptloader.loadSubScript(
@@ -25,6 +25,9 @@ const { SvalLauncherTestUtils } = ChromeUtils.importESModule(
 SvalLauncherTestUtils.init(this);
 const { ancestorIds } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
+);
+const { SvalPeek } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
 );
 
 add_setup(failOnConsoleErrors);
@@ -65,7 +68,7 @@ const PICKS = [
     click: { accelKey: true, shiftKey: true },
     lands: "a new tab behind",
   },
-  { name: "Shift+click", click: { shiftKey: true }, lands: "a new window" },
+  { name: "Shift+click", click: { shiftKey: true }, lands: "a Peek" },
 ];
 
 /**
@@ -216,12 +219,16 @@ async function whereItLands(surface, pick) {
     const win = opened.win;
     expectOpened(win);
     await TestUtils.waitForCondition(
-      () => win.SvalPanel?.initialized,
-      "the new window's panel starts"
+      () => win.gBrowserInit?.delayedStartupFinished,
+      "the new window starts"
     );
-    await within(win.SvalPanel.started, 10_000, "its first pass");
+    if (SvalPeek.isPeek(win)) {
+      lands = "a Peek";
+    } else {
+      await within(win.SvalPanel.started, 10_000, "its first pass");
+      lands = "a new window";
+    }
     await pageReady(win.gBrowser.selectedBrowser, PAGE);
-    lands = "a new window";
     await within(
       BrowserTestUtils.closeWindow(win),
       10_000,

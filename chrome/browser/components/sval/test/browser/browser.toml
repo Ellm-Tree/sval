@@ -135,6 +135,7 @@ support-files = [
   "sval_mixed_active.html",
   "sval_reader_article.html",
   "sval_scriptlets.html",
+  "sval_shift_peek.html",
   "sval_site_page_helpers.js",
   "sval_site_styles.html",
   "sval_site_styles_helpers.js",
@@ -283,6 +284,8 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 ["browser_sval_agent_settings_hosts.js"]
 
 ["browser_sval_agent_settings_tools.js"]
+
+["browser_sval_agent_shift_click.js"]
 
 # LSFileQuarantineEnabled and the quarantine attribute are macOS's.
 
@@ -1105,6 +1108,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_settings_sync_key.js"]
 
 ["browser_sval_settings_sync_now.js"]
+
+["browser_sval_shift_click_peek.js"]
 
 ["browser_sval_shortcut_hints.js"]
 

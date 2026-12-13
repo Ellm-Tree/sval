@@ -1,0 +1,38 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Shift links</title>
+  </head>
+  <body>
+    <h1>Links</h1>
+    <p><a id="link" href="sval_agent_page2.html">A page</a></p>
+    <p>
+      <a id="blank" href="sval_agent_page2.html?blank" target="_blank"
+        >A page in a new tab</a
+      >
+    </p>
+    <p><button id="open">A page the page opens</button></p>
+    <p><button id="popup">These links in a popup</button></p>
+    <p>
+      <img
+        id="image"
+        src="sval_element_picker_image.sjs?same"
+        width="40"
+        height="40"
+        alt="A square"
+      />
+    </p>
+    <script>
+      document.getElementById("open").addEventListener("click", () => {
+        window.open("sval_agent_page2.html?opened");
+      });
+      document.getElementById("popup").addEventListener("click", () => {
+        window.open(location.href, "", "width=500,height=400");
+      });
+    </script>
+  </body>
+</html>

@@ -492,8 +492,8 @@
 
     /**
      * Why a click cannot be the Quick Peek's, or null when it can: "middle", "menu",
-     * "tab", "window" or "other". Firefox answers which clicks open a tab or
-     * a window (`BrowserUtils.whereToOpenLink`); the Quick Peek's click takes
+     * "tab", "peek" or "other". `BrowserUtils.whereToOpenLink` answers which
+     * clicks open a tab or a Peek; the Quick Peek's click takes
      * Firefox's place only for the ones `QUICK_PEEK_CLICKS` lists.
      *
      * @param {MouseEvent|KeyboardEvent} event
@@ -519,8 +519,8 @@
         case "tab":
         case "tabshifted":
           return "tab";
-        case "window":
-          return "window";
+        case "peek":
+          return "peek";
       }
       return "other";
     },
@@ -541,8 +541,8 @@
           return `${click} opens the context menu`;
         case "tab":
           return `${click} opens a new tab`;
-        case "window":
-          return `${click} opens a new window`;
+        case "peek":
+          return `${click} opens a Peek`;
       }
       return `${click} can’t open a Quick Peek`;
     },

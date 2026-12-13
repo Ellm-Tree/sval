@@ -50,6 +50,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+  SvalAgentRouting:
+    "moz-src:///browser/components/sval/SvalAgentRouting.sys.mjs",
   SvalEmailMenu: "moz-src:///browser/components/sval/SvalEmailMenu.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
@@ -77,6 +79,7 @@ const ROLES_CSS = "chrome://browser/content/sval/sval-roles.css";
 
 /** Sval's items, by id. */
 export const QUICK_PEEK_LINK_ITEM_ID = "sval-context-quick-peek-link";
+export const PEEK_LINK_ITEM_ID = "sval-context-peek-link";
 export const LINK_WORKSPACE_MENU_ID = "sval-context-open-link-workspace";
 export const LINK_ISOLATED_ITEM_ID = "sval-context-open-link-isolated";
 export const FAVORITE_LINK_ITEM_ID = "sval-context-favorite-link";
@@ -520,6 +523,22 @@ function linkItems(win, menu, ctx) {
         }
       },
     }),
+    // A Peek is in no Workspace, so a link in an agent's tab, which stays
+    // in the agent's Workspace, has none (`SvalAgentRouting`).
+    entry(PEEK_LINK_ITEM_ID, {
+      hidden: !opens || lazy.SvalAgentRouting.routesLinks(menu.browser),
+      label: "Open Link in Peek",
+      run: m =>
+        win.openLinkIn(
+          m.linkURL,
+          "peek",
+          m._openLinkInParameters({
+            userContextId: m.contentData.userContextId,
+            openerBrowser: m.browser,
+            ...m._getGlobalHistoryOptions(),
+          })
+        ),
+    }),
     // The user's own Workspaces, each with its isolated mark
     // (`SvalPanelSwitcher.openLinkItems`), and the link as a new tab with
     // a jar of its own (isolated tabs spec §5).
@@ -537,11 +556,6 @@ function linkItems(win, menu, ctx) {
       hidden: !elsewhere,
       label: "Open Link in Isolated Tab",
       run: m => lazy.SvalIsolatedTabs.openLinkIsolated(win, m),
-    }),
-    entry("context-openlink", {
-      hidden: !opens || ctx.isPrivate,
-      l10n: { id: "main-context-menu-open-link-new-window" },
-      run: m => m.openLink(),
     }),
     entry("context-openlinkprivate", {
       hidden: !opens || !lazy.PrivateBrowsingUtils.enabled,

@@ -31,7 +31,12 @@ const NEW_TAB = new Set([
   Ci.nsIBrowserDOMWindow.OPEN_NEWWINDOW,
 ]);
 
-const LINK_TABS = new Set(["tab", "tabshifted"]);
+/**
+ * The places `openLinkIn` opens a link the user opens from a page in: a new
+ * tab, and the Peek Shift asks for, which would take the page out of the
+ * agent's workspace.
+ */
+const LINK_TABS = new Set(["tab", "tabshifted", "peek"]);
 
 /** Marks the `openLinkIn` params of a link open this module routed. */
 const ROUTED = Symbol("routed");
@@ -138,17 +143,18 @@ export function routeNewTab(asked, uri, params, where, flags, name) {
 }
 
 /**
- * Asked first by `URILoadingHelper.openLinkIn`. The tabs the user opens from
- * a link in a page, by a middle or modified click or the context menu, are
- * the chrome's own (`ClickHandlerParent`, `nsContextMenu`), and reach it with
- * the page's `<browser>` as `openerBrowser`, which makes it the new tab's
- * opener (`gBrowser.addTab`). From a popup, Firefox opens the tab in the
- * frontmost full window (`getTargetWindow`), which is usually the user's.
+ * Asked first by `URILoadingHelper.openLinkIn`. The tabs and Peeks the user
+ * opens from a link in a page, by a middle or modified click or the context
+ * menu, are the chrome's own (`ClickHandlerParent`, `nsContextMenu`), and
+ * reach it with the page's `<browser>` as `openerBrowser`, which makes it the
+ * new tab's opener (`gBrowser.addTab`). From a popup, Firefox opens the tab
+ * in the frontmost full window (`getTargetWindow`), which is usually the
+ * user's.
  *
- * A tab opened from an agent's page opens in the background of the agent's
- * own window, asked of `openLinkIn` again, which raises that window. While
- * the agent has no full window, its window opens first and the tab opens
- * there.
+ * A tab or Peek opened from an agent's page opens as a tab in the background
+ * of the agent's own window, asked of `openLinkIn` again, which raises that
+ * window. While the agent has no full window, its window opens first and the
+ * tab opens there.
  *
  * @param {Window} window The window `openLinkIn` was asked of.
  * @param {string} url
@@ -233,5 +239,26 @@ export function endPdfSave(message) {
   Services.obs.notifyObservers(null, "pdfjs:saveComplete");
 }
 
+/**
+ * @param {Element} browser A tab's browser.
+ * @returns {boolean} whether a link opened from its page goes to an agent's
+ *   window ({@link routeLinkOpen}).
+ */
+export function routesLinks(browser) {
+  try {
+    return !!browser && !!routeOf(browser);
+  } catch (err) {
+    lazy.SvalLog.warn(
+      `the gate could not tell whose tab this is: ${lazy.SvalLog.errorName(err)}`
+    );
+    return false;
+  }
+}
+
 /** What Firefox's patched files ask (`sval-agent-routing.patch`). */
-export const SvalAgentRouting = { routeLinkOpen, routeNewTab, takePdfSave };
+export const SvalAgentRouting = {
+  routeLinkOpen,
+  routeNewTab,
+  routesLinks,
+  takePdfSave,
+};

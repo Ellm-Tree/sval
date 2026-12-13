@@ -1,0 +1,112 @@
+Sval: open a page asked for with Shift in a Peek
+
+Firefox opens a link Shift-clicked, and a page Shift-chosen from a list,
+the History menu or the Home button, in a new window. In Sval a new window
+shows a Workspace, the first one no window shows or a new unnamed one, so
+the page would land in that Workspace with its sign-ins. A Peek is the window
+for one page in no Workspace, signed in as the page it came from.
+
+BrowserUtils.whereToOpenLink answers "peek" where it answered "window" for
+a click's modifiers, and URILoadingHelper.openLinkIn hands "peek" to
+SvalPeek.openLink, after SvalAgentRouting has kept a page of an agent's
+tab in the agent's Workspace. BrowserCommands.home opens the first home
+page there. duplicateTabIn, which Shift on Back, Forward and their menus
+reaches, copies the tab into a new window for "peek" as for "window". An
+explicit "window", such as Open in New Window, stays a window.
+
+diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
+index 18122bad45..710f0c4357 100644
+--- a/browser/base/content/browser-commands.js
++++ b/browser/base/content/browser-commands.js
+@@ -221,6 +221,11 @@ var BrowserCommands = {
+         OpenBrowserWindow();
+         aEvent?.preventDefault();
+         break;
++      // Sval: a Peek holds one page, the first home page.
++      case "peek":
++        openTrustedLinkIn(homePage.split("|")[0], where);
++        aEvent?.preventDefault();
++        break;
+     }
+ 
+     if (notifyObservers) {
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index d2542b59dd..c22a054831 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -3444,6 +3444,9 @@ function safeModeRestart() {
+  */
+ function duplicateTabIn(aTab, where, delta) {
+   switch (where) {
++    // Sval: Shift on Back, Forward or their menus copies the tab into a new
++    // window, as it does in Firefox (BrowserUtils.whereToOpenLink).
++    case "peek":
+     case "window": {
+       let otherWin = OpenBrowserWindow({
+         private: PrivateBrowsingUtils.isBrowserPrivate(aTab.linkedBrowser),
+diff --git a/browser/modules/URILoadingHelper.sys.mjs b/browser/modules/URILoadingHelper.sys.mjs
+index 18e1acde5b..addb169ba1 100644
+--- a/browser/modules/URILoadingHelper.sys.mjs
++++ b/browser/modules/URILoadingHelper.sys.mjs
+@@ -13,6 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
+   SvalAgentRouting:
+     "moz-src:///browser/components/sval/SvalAgentRouting.sys.mjs",
++  SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+ });
+ 
+@@ -362,6 +363,7 @@ export const URILoadingHelper = {
+    *    "tab"         new tab                (if there aren't any browser windows, then in a new window instead)
+    *    "tabshifted"  same as "tab" but in background if default is to select new tabs, and vice versa
+    *    "window"      new window
++   *    "peek"        Sval: a Peek, a window of its own in no Workspace
+    *    "chromeless"  new minimal window     (no browser navigation UI)
+    *    "save"        save to disk (with no filename hint!)
+    *
+@@ -471,6 +473,11 @@ export const URILoadingHelper = {
+     if (lazy.SvalAgentRouting.routeLinkOpen(window, url, where, params)) {
+       return;
+     }
++    // Sval: a page opened with Shift opens in a Peek.
++    if (where == "peek") {
++      lazy.SvalPeek.openLink(window, url, params);
++      return;
++    }
+ 
+     let {
+       allowThirdPartyFixup,
+diff --git a/toolkit/modules/BrowserUtils.sys.mjs b/toolkit/modules/BrowserUtils.sys.mjs
+index b7a64c0abe..30472aa786 100644
+--- a/toolkit/modules/BrowserUtils.sys.mjs
++++ b/toolkit/modules/BrowserUtils.sys.mjs
+@@ -605,7 +605,7 @@ export var BrowserUtils = {
+    *
+    * On Windows, the modifiers are:
+    * Ctrl        new tab, selected
+-   * Shift       new window
++   * Shift       Peek (Sval: a window of its own in no Workspace)
+    * Ctrl+Shift  new tab, in background
+    * Alt         save
+    *
+@@ -622,7 +622,7 @@ export var BrowserUtils = {
+    *   Event or JSON Object
+    * @param {boolean} ignoreButton
+    * @param {boolean} ignoreAlt
+-   * @returns {"current" | "tabshifted" | "tab" | "save" | "window"}
++   * @returns {"current" | "tabshifted" | "tab" | "save" | "peek"}
+    */
+   whereToOpenLink(e, ignoreButton, ignoreAlt) {
+     // This method must treat a null event like a left click without modifier keys (i.e.
+@@ -664,8 +664,10 @@ export var BrowserUtils = {
+       return "save";
+     }
+ 
++    // Sval: a click that asks for a new window opens the page in a Peek, a
++    // window of its own in no Workspace (URILoadingHelper.openLinkIn).
+     if (shift || (middle && !middleUsesTabs && middleUsesNewWindow)) {
+-      return "window";
++      return "peek";
+     }
+ 
+     return "current";

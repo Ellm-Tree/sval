@@ -283,7 +283,7 @@ add_task(async function a_click_firefox_opens_links_with_is_refused() {
   await startChange(pane);
   const refusals = [
     [{ accelKey: true }, "tab"],
-    [{ shiftKey: true }, "window"],
+    [{ shiftKey: true }, "peek"],
     [{ accelKey: true, shiftKey: true }, "tab"],
     [{ button: 1 }, "middle"],
   ];

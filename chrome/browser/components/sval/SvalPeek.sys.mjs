@@ -4,8 +4,9 @@
 /**
  * The Peek (link routing spec §4): a small browser window of its own for one
  * page, in no workspace, which the user reads and closes or opens in a
- * workspace. A link from another app opens one, and so does New Peek, empty,
- * from a window of Sval's. It is a separate thing from a Quick Peek
+ * workspace. A link from another app opens one, and so does a page the user
+ * opens with Shift ({@link SvalPeek.openLink}) and New Peek, empty, from a
+ * window of Sval's. It is a separate thing from a Quick Peek
  * (`SvalQuickPeek`), which shows a link over a tab inside a window.
  *
  * It is a full browser window, so it carries the main window's address bar,
@@ -16,7 +17,8 @@
  *   in the shared jar, the default one ordinary workspaces use
  *   (`SvalWorkspaceJar`), or in the jar of the workspace a Link Docking rule
  *   docked it in; New Peek's is in the jar of the window it was
- *   opened from, so the page is signed in as that window's workspace.
+ *   opened from, so the page is signed in as that window's workspace, and
+ *   a page opened with Shift is in the jar of the page it came from.
  * - **No session.** It is marked unsaved (`sessionstore-unsaved-windows.patch`),
  *   so no restart, crash or Restore Previous Session brings it back, and its
  *   closed page goes with it rather than into another window's undo-close
@@ -24,7 +26,8 @@
  * - **Never the frontmost window** for Firefox's "open this in the top
  *   window" (`peek-not-top-window.patch`).
  *
- * **A private Peek** is New Peek's from a private window. A private window's
+ * **A private Peek** is New Peek's, or a page's opened with Shift, from a
+ * private window. A private window's
  * session is what a Workspace is to a normal Peek, and the Peek is inside
  * it: a private window in that session's jar
  * (`SvalPrivateJars.joinSession`), which opens into the window it came from
@@ -66,6 +69,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalMacWindowOrder.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalIsolatedTabs:
+    "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
+  URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
   workspaceIcon:
     "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
   SvalWorkspaceJar:
@@ -217,9 +223,19 @@ function dockedOf(win) {
  * the user clears their history. A private Peek's goes when its session's
  * data is cleared, which names its jar.
  *
- * @type {Array<{session: ?number, workspace: ?string, state: object}>}
+ * @type {Array<{session: ?number, workspace: ?string, homeJar: ?number,
+ *   state: object}>}
  */
 const closedPages = [];
+
+/**
+ * The jar of the window each Peek whose page is an isolated tab's came
+ * from: the jar the tabs opened in that Peek take, since an isolated tab's
+ * sign-ins stay with its own page (`SvalIsolatedTabs.jarOfNewTab`).
+ *
+ * @type {WeakMap<Window, number>}
+ */
+const homeJars = new WeakMap();
 
 /**
  * Peeks closing because their page went on to a workspace or a
@@ -380,6 +396,17 @@ export function workspaceTitle(name) {
 }
 
 /**
+ * @param {Window} win
+ * @returns {boolean} whether `win` shows an agent's workspace.
+ */
+function showsAgent(win) {
+  const id = win.SvalPanel ? lazy.SvalWindowWorkspace.of(win).id : null;
+  return (
+    !!id && lazy.model.agentLabelOf(win.SvalPanel.nodes ?? {}, id) !== null
+  );
+}
+
+/**
  * @returns {Window[]} the Peeks open, oldest first.
  */
 function openPeeks() {
@@ -413,7 +440,16 @@ function peersOf(win) {
  *   session it is in, while that window is open.
  */
 function hostOf(win) {
-  const host = lazy.SvalPrivateJars.windowOf(sessionOf(win));
+  return sessionHost(sessionOf(win));
+}
+
+/**
+ * @param {number} session A private session, as its jar.
+ * @returns {?Window} the private window the session is, while it is open:
+ *   the one place a private Peek of the session opens its page.
+ */
+function sessionHost(session) {
+  const host = lazy.SvalPrivateJars.windowOf(session);
   return host && !isPeek(host) ? host : null;
 }
 
@@ -559,6 +595,7 @@ function keepClosedPage(win) {
   closedPages.push({
     session: sessionOf(win),
     workspace: dockedIn.get(win) ?? null,
+    homeJar: homeJars.get(win) ?? null,
     state: { ...state, entries, index },
   });
   const max = Services.prefs.getIntPref("browser.sessionstore.max_tabs_undo");
@@ -577,11 +614,13 @@ function filterClosedPages(keep) {
 
 /**
  * Opens a Peek, in front and focused, for a page from another app,
- * a tab a Peek's page opened, New Peek's page, or a tab dragged out of a
- * window.
+ * a tab a Peek's page opened, New Peek's page, a page opened with Shift, or
+ * a tab dragged out of a window.
  *
  * @param {object} what
  * @param {nsIURI} [what.uri] The page to load, none for a reopened page.
+ * @param {string} [what.url] The page to load as an address, which the
+ *   window fixes up as `openLinkIn` does, in place of `uri`.
  * @param {nsIPrincipal} [what.triggeringPrincipal]
  * @param {Element} [what.tab] A tab to move into the new window as it is.
  * @param {number} [what.userContextId] The jar `uri` loads in, the shared
@@ -594,10 +633,19 @@ function filterClosedPages(keep) {
  *   place in the cascade.
  * @param {?string} [what.workspace] The workspace the page is docked in
  *   ({@link dockedIn}), none unless a rule docked it.
+ * @param {?number} [what.homeJar] For an isolated tab's page, the jar of
+ *   the window it came from ({@link homeJars}).
+ * @param {object} [what.load] The rest of an `openLinkIn` load, which the
+ *   window's first load takes as a new window's does (`openInWindow`):
+ *   `referrerInfo`, `postData`, `allowThirdPartyFixup`, `originPrincipal`,
+ *   `originStoragePrincipal`, `policyContainer`, `forceAllowDataURI`,
+ *   `hasValidUserGestureActivation`, `textDirectiveUserActivation` and
+ *   `triggeringRemoteType`.
  * @returns {Window}
  */
 function openPeek({
   uri,
+  url: address = uri?.spec,
   triggeringPrincipal,
   tab,
   userContextId = Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID,
@@ -605,16 +653,10 @@ function openPeek({
   session = null,
   place: given = null,
   workspace = null,
+  homeJar = null,
+  load = {},
 }) {
-  const all = openPeeks();
-  const newest = all.at(-1) ?? null;
-  const place =
-    given ??
-    nextPlace(
-      availableArea(newest),
-      newest && asked.get(newest),
-      rememberedPlace()
-    );
+  const place = given ?? cascadePlace();
   const options = Cc["@mozilla.org/hash-property-bag;1"].createInstance(
     Ci.nsIWritablePropertyBag2
   );
@@ -622,6 +664,21 @@ function openPeek({
   options.setPropertyAsBool("fromExternal", fromExternal);
   for (const [key, value] of Object.entries(place)) {
     options.setPropertyAsInt32(`${PEEK_ATTRIBUTE}.${key}`, Math.round(value));
+  }
+  for (const key of [
+    "forceAllowDataURI",
+    "hasValidUserGestureActivation",
+    "textDirectiveUserActivation",
+  ]) {
+    if (load[key] !== undefined) {
+      options.setPropertyAsBool(key, load[key]);
+    }
+  }
+  if (load.triggeringRemoteType) {
+    options.setPropertyAsACString(
+      "triggeringRemoteType",
+      load.triggeringRemoteType
+    );
   }
   const args = Cc["@mozilla.org/array;1"].createInstance(Ci.nsIMutableArray);
   if (tab) {
@@ -631,31 +688,85 @@ function openPeek({
     // With no page, the window loads none (`gBrowserInit.uriToLoadPromise`),
     // so nothing lands over the session store's restore of a reopened page.
     let url = null;
-    if (uri) {
+    if (address) {
       url = Cc["@mozilla.org/supports-string;1"].createInstance(
         Ci.nsISupportsString
       );
-      url.data = uri.spec;
+      url.data = address;
     }
     const jar = Cc["@mozilla.org/supports-PRUint32;1"].createInstance(
       Ci.nsISupportsPRUint32
     );
     jar.data = userContextId;
-    for (const arg of [url, options, null, null, null, jar, null, null]) {
+    let fixup = null;
+    if (load.allowThirdPartyFixup) {
+      fixup = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
+        Ci.nsISupportsPRBool
+      );
+      fixup.data = true;
+    }
+    // In the order `gBrowserInit._handleURIToLoad` reads them.
+    for (const arg of [
+      url,
+      options,
+      load.referrerInfo ?? null,
+      load.postData ?? null,
+      fixup,
+      jar,
+      load.originPrincipal ?? null,
+      load.originStoragePrincipal ?? null,
+      triggeringPrincipal ??
+        Services.scriptSecurityManager.getSystemPrincipal(),
+      null,
+      load.policyContainer ?? null,
+    ]) {
       args.appendElement(arg);
     }
-    args.appendElement(
-      triggeringPrincipal ?? Services.scriptSecurityManager.getSystemPrincipal()
-    );
   }
   const win = lazy.BrowserWindowTracker.openWindow({
     args,
     private: session !== null,
   });
   if (session !== null) {
-    sessions.set(win, session);
     // Before the window makes its first tab, which takes the session's jar.
     lazy.SvalPrivateJars.joinSession(win, session);
+  }
+  track(win, { place, session, workspace, homeJar });
+  return win;
+}
+
+/**
+ * @returns {object} the next place in the cascade, as {@link nextPlace}
+ *   gives it, from the newest Peek open or the one closed last.
+ */
+function cascadePlace() {
+  const newest = openPeeks().at(-1) ?? null;
+  return nextPlace(
+    availableArea(newest),
+    newest && asked.get(newest),
+    rememberedPlace()
+  );
+}
+
+/**
+ * Counts `win` among the Peeks, from the moment it opens: where it was asked
+ * to open, the private session it is in, which it closes with, the
+ * workspace its page is docked in, and for an isolated tab's page the jar
+ * of the window it came from.
+ *
+ * @param {Window} win A Peek, opening.
+ * @param {object} what
+ * @param {object} what.place
+ * @param {?number} what.session
+ * @param {?string} what.workspace
+ * @param {?number} [what.homeJar]
+ */
+function track(win, { place, session, workspace, homeJar = null }) {
+  if (homeJar !== null) {
+    homeJars.set(win, homeJar);
+  }
+  if (session !== null) {
+    sessions.set(win, session);
     lazy.SvalPrivateJars.windowOf(session)?.addEventListener(
       "unload",
       () => closeSession(session),
@@ -668,7 +779,83 @@ function openPeek({
   opened.push(win);
   asked.set(win, place);
   lastFocused.set(win, SvalPeek._now());
-  return win;
+}
+
+/**
+ * The window Gecko opened for a page's `window.open` without window
+ * features. With `browser.link.open_newwindow` locked to tabs, Gecko opens
+ * one in place of a tab for a click with Shift held
+ * (`nsWindowWatcher::IsWindowOpenLocationModified`), or under
+ * `browser.link.open_newwindow.restriction` 1. Such a window is a Peek, as
+ * a link opened with Shift is. A popup, which a page asks for with window
+ * features, shows no toolbar and stays Firefox's own window, and a window
+ * an agent's page opens is the agent's (`SvalAgentTabRegistry`).
+ *
+ * @param {Window} win A browser window, before its first layout.
+ * @returns {?nsIOpenWindowInfo} how the page opened it, or null for any
+ *   other window.
+ */
+function pageWindowInfo(win) {
+  if (!win.toolbar.visible) {
+    return null;
+  }
+  const info = win.docShell?.treeOwner
+    ?.QueryInterface(Ci.nsIInterfaceRequestor)
+    .getInterface(Ci.nsIAppWindow).initialOpenWindowInfo;
+  if (!info || info.isForPrinting || info.parent?.top?.svalAgentTab) {
+    return null;
+  }
+  // A private Peek opens its page into its private window alone, so a page
+  // whose private window has closed, as a popup's can, keeps the window
+  // Gecko opened for it.
+  const session = lazy.SvalPrivateJars.sessionOf(info.originAttributes);
+  if (session !== null && !sessionHost(session)) {
+    return null;
+  }
+  return info;
+}
+
+/**
+ * @param {*} arg A browser window's second argument.
+ * @returns {?nsIPropertyBag2} it, when it asks for a Peek ({@link openPeek}).
+ */
+function asPeekOptions(arg) {
+  return arg instanceof Ci.nsIPropertyBag2 && arg.hasKey(PEEK_ATTRIBUTE)
+    ? arg
+    : null;
+}
+
+/**
+ * Counts a window a page opened with Shift ({@link pageWindowInfo}) among
+ * the Peeks, as {@link openPeek} counts one it opens: at the next place in
+ * the cascade, and for a private window's page in that window's session.
+ * Its page keeps the jar Gecko gave it as it opened, the opener's, which
+ * the page reports back to; the tabs opened after it take the jar of the
+ * opener's window ({@link homeJars}).
+ *
+ * @param {Window} win A browser window {@link pageWindowInfo} answers for.
+ * @returns {nsIPropertyBag2} the place, as {@link openPeek} passes it.
+ */
+function adoptPageWindow(win) {
+  SvalPeek.init();
+  const place = cascadePlace();
+  const info = pageWindowInfo(win);
+  const from = info.parent?.top?.embedderElement?.documentGlobal;
+  track(win, {
+    place,
+    session: lazy.SvalPrivateJars.sessionOf(info.originAttributes),
+    workspace: null,
+    homeJar: lazy.SvalTabs.hasTabStrip(from)
+      ? lazy.SvalTabs.defaultUserContextId(from)
+      : null,
+  });
+  const options = Cc["@mozilla.org/hash-property-bag;1"].createInstance(
+    Ci.nsIWritablePropertyBag2
+  );
+  for (const [key, value] of Object.entries(place)) {
+    options.setPropertyAsInt32(`${PEEK_ATTRIBUTE}.${key}`, Math.round(value));
+  }
+  return options;
 }
 
 /**
@@ -1073,9 +1260,12 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
     lazy.SvalWorkspaceJar.userContextIdFor(found.nodes, workspaceId);
   if (reload) {
     const title = workspaceTitle(choice.name);
-    const why = choice.isolated
-      ? `${title} is isolated`
-      : "This Peek is signed in as another Workspace";
+    let why = "This Peek is signed in as another Workspace";
+    if (choice.isolated) {
+      why = `${title} is isolated`;
+    } else if (lazy.SvalIsolatedTabs.onIsland(tab.userContextId)) {
+      why = "This Peek's page has sign-ins of its own";
+    }
     if (!unshown && !mayReopen(tab)) {
       await lazy.openSvalDialog(win, {
         title: `This page can't open in ${title}`,
@@ -1880,13 +2070,14 @@ export const SvalPeek = {
     if (at < 0) {
       return false;
     }
-    const [{ state, workspace }] = closedPages.splice(at, 1);
+    const [{ state, workspace, homeJar }] = closedPages.splice(at, 1);
     const reopened = openPeek({
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
       userContextId: state.userContextId ?? 0,
       fromExternal: false,
       session,
       workspace,
+      homeJar,
     });
     reopening.set(reopened, state);
     return true;
@@ -2010,6 +2201,7 @@ export const SvalPeek = {
     this.init();
     return openPeek({
       tab,
+      homeJar: lazy.SvalTabs.defaultUserContextId(win) ?? null,
       session: lazy.PrivateBrowsingUtils.isWindowPrivate(win)
         ? lazy.SvalTabs.defaultUserContextId(win)
         : null,
@@ -2040,6 +2232,93 @@ export const SvalPeek = {
       fromExternal: false,
       session: lazy.PrivateBrowsingUtils.isWindowPrivate(win) ? jar : null,
     });
+  },
+
+  /**
+   * A page opened with Shift, from a link, a page's menu, a list of pages or
+   * the Home button, in a Peek of its own (`BrowserUtils.whereToOpenLink`):
+   * a new window would show whatever workspace it took, with that
+   * workspace's sign-ins. It loads as `openLinkIn` loads a page in a new
+   * window, in the jar a new tab opened from the same place takes: the
+   * page's, or the jar of the window it was opened from, for a page of an
+   * isolated tab ({@link SvalIsolatedTabs.jarOfNewTab}) or for one opened
+   * from no page. So a Peek from an isolated workspace is signed in as that
+   * workspace, and one from a private window is a private Peek in that
+   * window's session.
+   *
+   * A link in a page of a window showing an agent's workspace stays in that
+   * workspace, as a new tab there, as `SvalAgentRouting.routeLinkOpen` keeps
+   * a link in an agent's tab: a Peek is in no workspace. A page the user
+   * opens there from Sval's own controls, such as Home or History, is the
+   * user's, and opens in a Peek in the shared jar, never the agent's.
+   *
+   * A private page whose private window has closed, as a popup's can, opens
+   * in a new private window, as Firefox opens it: a private Peek opens its
+   * page into its window alone, and has none.
+   *
+   * @param {Window} from The window it was opened from, or a page of
+   *   Sval's inside one, such as the History sidebar's.
+   * @param {string} url
+   * @param {object} params `openLinkIn`'s.
+   * @returns {Window|null} the Peek, or null for a page opened as a tab.
+   */
+  openLink(from, url, params) {
+    this.init();
+    if (!params.triggeringPrincipal) {
+      throw new Error("Must load with a triggering Principal");
+    }
+    const win = from.browsingContext?.topChromeWindow ?? from;
+    const openerWin = params.openerBrowser?.documentGlobal;
+    if (openerWin && showsAgent(openerWin)) {
+      lazy.URILoadingHelper.openLinkIn(openerWin, url, "tab", params);
+      return null;
+    }
+    const shared = Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID;
+    const own =
+      lazy.SvalTabs.hasTabStrip(win) && !showsAgent(win)
+        ? (lazy.SvalTabs.defaultUserContextId(win) ?? shared)
+        : shared;
+    const pages = showsAgent(win) ? shared : (params.userContextId ?? own);
+    const jar = lazy.SvalIsolatedTabs.onIsland(pages) ? own : pages;
+    const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+    if (isPrivate && !sessionHost(jar)) {
+      lazy.URILoadingHelper.openLinkIn(win, url, "window", params);
+      return null;
+    }
+    const inJar = principal =>
+      principal?.isContentPrincipal
+        ? Services.scriptSecurityManager.principalWithOA(principal, {
+            userContextId: jar,
+            privateBrowsingId: isPrivate ? 1 : 0,
+            firstPartyDomain: principal.originAttributes.firstPartyDomain,
+          })
+        : principal;
+    const peek = openPeek({
+      url,
+      triggeringPrincipal: inJar(params.triggeringPrincipal),
+      userContextId: jar,
+      fromExternal: false,
+      session: isPrivate ? jar : null,
+      load: {
+        ...params,
+        originPrincipal: inJar(params.originPrincipal),
+        originStoragePrincipal: inJar(params.originStoragePrincipal),
+      },
+    });
+    const { resolveOnContentBrowserCreated } = params;
+    if (resolveOnContentBrowserCreated) {
+      const started = subject => {
+        if (subject === peek) {
+          Services.obs.removeObserver(
+            started,
+            "browser-delayed-startup-finished"
+          );
+          resolveOnContentBrowserCreated(lazy.SvalTabs.selectedBrowser(peek));
+        }
+      };
+      Services.obs.addObserver(started, "browser-delayed-startup-finished");
+    }
+    return peek;
   },
 
   /**
@@ -2181,17 +2460,15 @@ export const SvalPeek = {
   },
 
   /**
-   * Whether `win` is being opened as a Peek, from its arguments,
-   * which `SvalWindow.mount` asks before the window's first layout.
+   * Whether `win` is being opened as a Peek, from its arguments or as a
+   * window a page opened with Shift ({@link pageWindowInfo}), which
+   * `SvalWindow.mount` asks before the window's first layout.
    *
    * @param {Window} win A browser window.
    * @returns {boolean}
    */
   isOpening(win) {
-    const options = win.arguments?.[1];
-    return (
-      options instanceof Ci.nsIPropertyBag2 && options.hasKey(PEEK_ATTRIBUTE)
-    );
+    return !!asPeekOptions(win.arguments?.[1]) || !!pageWindowInfo(win);
   },
 
   /**
@@ -2204,7 +2481,7 @@ export const SvalPeek = {
    */
   mount(win) {
     const root = win.document.documentElement;
-    const options = win.arguments[1].QueryInterface(Ci.nsIPropertyBag2);
+    const options = asPeekOptions(win.arguments?.[1]) ?? adoptPageWindow(win);
     root.setAttribute(PEEK_ATTRIBUTE, "true");
     // Close is a Peek's one window button: opening the page in a Workspace
     // is the way to keep it. `sval-peek.css` hides the others where Sval
@@ -2272,10 +2549,16 @@ export const SvalPeek = {
     }
     // A tab opened here with no opener, by Cmd+T or the File menu, takes the
     // window's default jar (`workspace-jar-for-new-tabs.patch`), and goes on
-    // to a Peek of its own in that jar: the page's.
+    // to a Peek of its own in that jar: the page's, or for an isolated tab's
+    // page the jar of the window it came from ({@link homeJars}). An
+    // isolated tab's jar is never a Peek's default, so it stays that page's.
+    const pageJar = lazy.SvalTabs.selectedTab(win).userContextId;
     lazy.SvalTabs.setDefaultUserContextId(
       win,
-      lazy.SvalTabs.selectedTab(win).userContextId
+      lazy.SvalIsolatedTabs.onIsland(pageJar)
+        ? (homeJars.get(win) ??
+            Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID)
+        : pageJar
     );
     // The jar the window took: the session's it was opened into, or its own
     // where that session had ended (`SvalPrivateJars.jarForWindow`).
@@ -2302,7 +2585,12 @@ export const SvalPeek = {
             return;
           }
         }
-        openPeek({ tab, session, workspace: dockedIn.get(win) });
+        openPeek({
+          tab,
+          session,
+          workspace: dockedIn.get(win),
+          homeJar: homeJars.get(win) ?? null,
+        });
       });
     });
     win.addEventListener("activate", () => {

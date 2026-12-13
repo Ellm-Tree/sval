@@ -29,7 +29,6 @@ accessible/tests/browser/tree/browser_shadowdom.js  # covers a11y-shadow-host-pr
 accessible/tests/mochitest/treeupdate/test_shadow_slots.html  # covers a11y-shadow-host-prune
 browser/base/content/test/contextMenu/browser_contextmenu_add_search_engine.js  # covers own-page-menu
 browser/base/content/test/contextMenu/browser_contextmenu_contenteditable.js  # covers own-page-menu
-browser/base/content/test/contextMenu/browser_contextmenu_linkopen.js  # covers own-page-menu
 browser/base/content/test/contextMenu/browser_contextmenu_plaintextlinks.js  # covers own-page-menu
 browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js  # covers own-page-menu
 browser/base/content/test/contextMenu/browser_strip_on_share_link.js  # covers own-page-menu

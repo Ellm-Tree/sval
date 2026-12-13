@@ -308,8 +308,10 @@ export const SvalLauncherEnter = {
    * has no Firefox tab here until it is gone to, and the window shows only
    * the panes it holds (`SvalSplits.splitsToShow`). At `window`, its
    * workspace's own window shows it, a new one where no window shows that
-   * workspace. A Shift-click comes here at `window` too, as
-   * `BrowserUtils.whereToOpenLink` answers it.
+   * workspace. A Shift-click comes here at `peek`, as
+   * `BrowserUtils.whereToOpenLink` answers it, and opens the workspace's
+   * window too: a Peek holds a page in no workspace, and an open tab is in
+   * one.
    *
    * @param {Window} win
    * @param {UrlbarResult} result
@@ -319,7 +321,8 @@ export const SvalLauncherEnter = {
   pickTab(win, result, from, where) {
     if (where !== "split") {
       lazy.SvalLauncherTabs.pick(win, result, from, {
-        newWindow: where === "window" && !result.payload.svalHere,
+        newWindow:
+          (where === "window" || where === "peek") && !result.payload.svalHere,
       });
       return;
     }
