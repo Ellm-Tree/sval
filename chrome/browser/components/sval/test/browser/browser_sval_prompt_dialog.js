@@ -621,3 +621,33 @@ add_task(async function every_prompt_stands_inside_the_area_it_opens_over() {
   windowDoc.querySelector("dialog").acceptDialog();
   await within(windowAsked, 10_000, "the window's prompt closing");
 });
+
+add_task(async function a_window_prompt_opens_as_a_card_over_the_window() {
+  await openPage("https://example.com/");
+  const loaded = TestUtils.topicObserved("common-dialog-loaded");
+  const asked = Services.prompt.asyncAlert(
+    window.browsingContext,
+    Services.prompt.MODAL_TYPE_WINDOW,
+    "Dialog title",
+    "A window dialog over the page."
+  );
+  const [promptWin] = await within(loaded, 10_000, "the prompt's page");
+  const modal = document.getElementById("window-modal-dialog");
+  Assert.ok(
+    modal.contains(promptWin.frameElement),
+    "the prompt opens in the window's modal box"
+  );
+
+  const { doc, dialog: card } = await openedSvalDialog();
+  Assert.ok(modal.matches(":modal"), "the window behind takes the scrim");
+  Assert.greaterOrEqual(
+    Math.ceil(card.getBoundingClientRect().width),
+    parseFloat(getComputedStyle(card).getPropertyValue("--sval-dialog-width")),
+    "the card keeps its own width"
+  );
+  const title = doc.createRange();
+  title.selectNodeContents(doc.getElementById("infoTitle"));
+  Assert.equal(title.getClientRects().length, 1, "the title takes one line");
+  doc.querySelector("dialog").acceptDialog();
+  await within(asked, 10_000, "the window's prompt closing");
+});

@@ -4,8 +4,10 @@ A page's alert, confirm and prompt, a site's sign-in and the question
 before a page is left all open toolkit's common dialog in a tab's or a
 window's modal box. Sval draws every dialog as its own card, so both
 openers load Sval's prompt page there, which drives the common dialog's
-own CommonDialog and answers through the same property bag. A prompt
-with no box keeps the common dialog's window.
+own CommonDialog and answers through the same property bag. A window's
+prompt opens in its browser window's modal box, since the prompt page
+takes its size from a box. A prompt with no box keeps the common
+dialog's window.
 
 A tab's dialog box reads the box that lets a site's prompts take the
 user to its tab from the page that closed, by the id both pages give it.
@@ -14,7 +16,7 @@ diff --git a/browser/actors/PromptParent.sys.mjs b/browser/actors/PromptParent.s
 index c9ec2ad810..2fea679179 100644
 --- a/browser/actors/PromptParent.sys.mjs
 +++ b/browser/actors/PromptParent.sys.mjs
-@@ -137,7 +137,9 @@ export class PromptParent extends JSWindowActorParent {
+@@ -137,7 +137,9 @@
     *         Resolves with the arguments returned from the modal prompt.
     */
    async openPromptWithTabDialogBox(args) {
@@ -25,6 +27,36 @@ index c9ec2ad810..2fea679179 100644
      const SELECT_DIALOG = "chrome://global/content/selectDialog.xhtml";
      let uri = args.promptType == "select" ? SELECT_DIALOG : COMMON_DIALOG;
  
+@@ -278,6 +280,16 @@
+           }
+           this.unregisterPrompt(promptID);
+         }
++      } else if (win?.gDialogBox) {
++        // Sval: a window's prompt shows in the window's own modal box, as
++        // `ModalPrompter.openInternalWindowPrompt` shows one. Sval's prompt
++        // page takes its size from that box and has none as a window of its
++        // own.
++        args.modalType = Services.prompt.MODAL_TYPE_WINDOW;
++        bag = lazy.PromptUtils.objectToPropBag(args);
++        bag.setProperty("async", true);
++        await win.gDialogBox.open(uri, bag);
++        bag.deleteProperty("async");
+       } else {
+         // Ensure we set the correct modal type at this point.
+         // If we use window prompts as a fallback it may not be set.
+@@ -286,7 +298,11 @@
+         bag = lazy.PromptUtils.objectToPropBag(args);
+         Services.ww.openWindow(
+           win,
+-          uri,
++          // Sval: a window of its own keeps the common dialog, which sizes
++          // the window to itself.
++          args.promptType == "select"
++            ? SELECT_DIALOG
++            : "chrome://global/content/commonDialog.xhtml",
+           "_blank",
+           "centerscreen,chrome,modal,titlebar",
+           bag
 diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
 --- a/browser/base/content/browser.js
 +++ b/browser/base/content/browser.js
