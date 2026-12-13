@@ -1,0 +1,96 @@
+Sval: Give the crash reporter client the build's own names to fall back on
+
+The client compiles in names for when it cannot read the installation's:
+Firefox's official brand.ftl, the vendor "Mozilla" and product "Firefox"
+for a crash whose extra file names neither, and the title "Firefox Crash
+Reporter" for its error window. A Sval whose omni.ja cannot be read
+crashed with a dialog that said Firefox had crashed and offered to tell
+Mozilla.
+
+The fallback brand.ftl is the one in the branding directory the build was
+configured with, which the mozbuild crate names through branding_path!.
+The vendor and product are MOZ_APP_VENDOR and MOZ_APP_BASENAME, the values
+the application writes to a crash's extra file, and the title takes
+MOZ_APP_BASENAME.
+
+diff --git a/build/rust/mozbuild/generate_buildconfig.py b/build/rust/mozbuild/generate_buildconfig.py
+index 89a29a1541..81be5b0512 100644
+--- a/build/rust/mozbuild/generate_buildconfig.py
++++ b/build/rust/mozbuild/generate_buildconfig.py
+@@ -79,6 +79,23 @@ def generate(output):
+         )
+     )
+ 
++    # Sval: the crash reporter client compiles in the branding's names.
++    branding_dir = buildconfig.substs.get("MOZ_BRANDING_DIRECTORY")
++    if branding_dir:
++        output.write(
++            textwrap.dedent(
++                f"""
++                /// Macro used to name a path in the branding directory for use with macros like `include!`
++                #[macro_export]
++                macro_rules! branding_path {{
++                    ($path:expr) => {{
++                        concat!({escape_rust_string(buildconfig.topsrcdir + "/" + branding_dir + "/")}, $path)
++                    }}
++                }}
++                """
++            )
++        )
++
+     windows_rs_dir = buildconfig.substs.get("MOZ_WINDOWS_RS_DIR")
+     if windows_rs_dir:
+         output.write(
+diff --git a/toolkit/crashreporter/client/app/src/config.rs b/toolkit/crashreporter/client/app/src/config.rs
+index 00eafd1d51..67e006ecfb 100644
+--- a/toolkit/crashreporter/client/app/src/config.rs
++++ b/toolkit/crashreporter/client/app/src/config.rs
+@@ -114,8 +114,11 @@ mod buildid_section {
+ 
+ const VENDOR_KEY: &str = "Vendor";
+ const PRODUCT_KEY: &str = "ProductName";
+-const DEFAULT_VENDOR: &str = "Mozilla";
+-const DEFAULT_PRODUCT: &str = "Firefox";
++// Sval: a crash whose extra file names neither gets this build's own. The
++// application records application.ini's Vendor and Name there, which the
++// build fills from these two.
++const DEFAULT_VENDOR: &str = mozbuild::config::MOZ_APP_VENDOR;
++const DEFAULT_PRODUCT: &str = mozbuild::config::MOZ_APP_BASENAME;
+ 
+ #[derive(Default)]
+ pub struct Config {
+diff --git a/toolkit/crashreporter/client/app/src/lang/language_info.rs b/toolkit/crashreporter/client/app/src/lang/language_info.rs
+index 565172b4f9..f6ba532123 100644
+--- a/toolkit/crashreporter/client/app/src/lang/language_info.rs
++++ b/toolkit/crashreporter/client/app/src/lang/language_info.rs
+@@ -10,9 +10,10 @@ use unic_langid::LanguageIdentifier;
+ const FALLBACK_FTL_FILE: &str = include_str!(mozbuild::srcdir_path!(
+     "/toolkit/locales/en-US/crashreporter/crashreporter.ftl"
+ ));
+-const FALLBACK_BRANDING_FILE: &str = include_str!(mozbuild::srcdir_path!(
+-    "/browser/branding/official/locales/en-US/brand.ftl"
+-));
++// Sval: the names shown when the installation's own strings can't be read are
++// those of the branding this build was configured with.
++const FALLBACK_BRANDING_FILE: &str =
++    include_str!(mozbuild::branding_path!("locales/en-US/brand.ftl"));
+ 
+ /// Localization language information.
+ #[derive(Debug, Clone)]
+diff --git a/toolkit/crashreporter/client/app/src/ui/mod.rs b/toolkit/crashreporter/client/app/src/ui/mod.rs
+index 32865d7c7f..7ee2d000d3 100644
+--- a/toolkit/crashreporter/client/app/src/ui/mod.rs
++++ b/toolkit/crashreporter/client/app/src/ui/mod.rs
+@@ -81,8 +81,11 @@ pub fn error_dialog<M: std::fmt::Debug>(config: Arc<Config>, message: M) {
+         }
+     };
+ 
++    // Sval: with no strings to take the name from, the title carries the
++    // build's own.
++    let fallback_title = format!("{} Crash Reporter", mozbuild::config::MOZ_APP_BASENAME);
+     let window = ui! {
+-        Window title(string_or("crashreporter-branded-title", "Firefox Crash Reporter")) hsize(600) vsize(400)
++        Window title(string_or("crashreporter-branded-title", &fallback_title)) hsize(600) vsize(400)
+             close_when(&close) halign(Alignment::Fill) valign(Alignment::Fill) {
+             VBox margin(10) spacing(10) halign(Alignment::Fill) valign(Alignment::Fill) {
+                 Label text(string_or(

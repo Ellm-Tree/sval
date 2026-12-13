@@ -1,19 +1,54 @@
-Sval: Install each changed artifact file as a new file
+Sval: Write artifact files beside their names and rename them into place
 
-install_from_file wrote a changed file through FileAvoidWrite, which
-rewrites it in place. macOS keeps the signature of an executable that
-has run with the file's vnode, so after the rewrite it rejected the
-file's pages for any process that mapped it and killed the process. An
-artifact build that installed a new Gecko over an xpcshell a test run
-had used failed as the browser/app repackage step's rsync read it.
-Writing the new bytes beside the old file and renaming them over it
-gives them a new vnode.
+install_from_file wrote two kinds of file in place.
+
+It wrote a changed file through FileAvoidWrite, which rewrites it in
+place. macOS keeps the signature of an executable that has run with the
+file's vnode, so after the rewrite it rejected the file's pages for any
+process that mapped it and killed the process. An artifact build that
+installed a new Gecko over an xpcshell a test run had used failed as the
+browser/app repackage step's rsync read it. Writing the new bytes beside
+the old file and renaming them over it gives them a new vnode.
+
+It wrote the processed jar under its final name in the artifact cache,
+after checking that the name was absent. Sval's builds share one cache
+directory per Gecko, so two builds that started together both found the
+name absent, and one read the jar the other was still writing. Each
+build writes the jar under a name of its own and renames it into place.
 
 diff --git a/python/mozbuild/mozbuild/artifacts.py b/python/mozbuild/mozbuild/artifacts.py
-index 4bab85f952..ab36b71364 100644
+index e14a2a641a..e0c5e71408 100644
 --- a/python/mozbuild/mozbuild/artifacts.py
 +++ b/python/mozbuild/mozbuild/artifacts.py
-@@ -1723,9 +1723,21 @@ https://firefox-source-docs.mozilla.org/contributing/vcs/mercurial_bundles.html
+@@ -1688,12 +1688,25 @@ https://firefox-source-docs.mozilla.org/contributing/vcs/mercurial_bundles.html
+                 {"processed_filename": processed_filename},
+                 "Writing processed {processed_filename}",
+             )
++            # Sval: the jar is written beside its name and renamed into
++            # place. Two builds that share a cache directory can both find
++            # the name absent, and a jar one of them writes under the name is
++            # read by the other before it is whole.
++            fresh = f"{processed_filename}.{os.getpid()}.artifact-tmp"
+             try:
+-                self._artifact_job.process_artifact(filename, processed_filename)
++                self._artifact_job.process_artifact(filename, fresh)
++                try:
++                    os.replace(fresh, processed_filename)
++                except PermissionError:
++                    # Windows refuses to replace a file that is open. The
++                    # jar another build is reading is of the same package.
++                    if not os.path.exists(processed_filename):
++                        raise
++                    os.remove(fresh)
+             except Exception as e:
+                 # Delete the partial output of failed processing.
+                 try:
+-                    os.remove(processed_filename)
++                    os.remove(fresh)
+                 except FileNotFoundError:
+                     pass
+                 raise e
+@@ -1721,9 +1734,21 @@ https://firefox-source-docs.mozilla.org/contributing/vcs/mercurial_bundles.html
          with zipfile.ZipFile(processed_filename) as zf:
              for info in zf.infolist():
                  n = mozpath.join(distdir, info.filename)

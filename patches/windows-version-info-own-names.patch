@@ -1,0 +1,44 @@
+Sval: Name Sval's publisher in each Windows binary's version information
+
+A file's Properties in Windows show its version resource. Every binary
+the build makes named Mozilla Foundation or Mozilla Corporation as its
+company and carried a Mozilla or Firefox trademark line, and the
+copyright line of sval.exe and private_browsing.exe credited "Firefox
+and Mozilla Developers". Sval's binaries are published by Ellm Tree,
+Inc., which claims none of Mozilla's marks.
+
+create_rc.py sets the company and an empty trademark line for every
+binary, whatever its module.ver says, and keeps the copyright line's
+wording and licence while naming Sval's contributors beside Mozilla's.
+The module.ver files stay as they are: they are Latin-1 with a copyright
+sign, and a patch holding that byte breaks apply-patches.sh's sed and
+gecko-key.sh's awk.
+
+diff --git a/config/create_rc.py b/config/create_rc.py
+index a3cabd5064..179128157a 100644
+--- a/config/create_rc.py
++++ b/config/create_rc.py
+@@ -299,13 +299,20 @@ def generate_module_rc():
+         ),
+         fileflags=" | ".join(flags),
+         comment=overrides.get("WIN32_MODULE_COMMENT", ""),
+-        copyright=overrides.get("WIN32_MODULE_COPYRIGHT", "License: MPL 2"),
+-        company=overrides.get("WIN32_MODULE_COMPANYNAME", "Mozilla Foundation"),
++        # Sval: the module.ver files name Mozilla as the company, claim
++        # Firefox's trademark and credit the copyright to Firefox's
++        # developers. They are Latin-1, which Sval's patch scripts cannot
++        # carry, so those three values are set here for every binary.
++        copyright=overrides.get("WIN32_MODULE_COPYRIGHT", "License: MPL 2").replace(
++            "Firefox and Mozilla Developers",
++            "Sval contributors and Mozilla contributors",
++        ),
++        company="Ellm Tree, Inc.",
+         description=overrides.get("WIN32_MODULE_DESCRIPTION", ""),
+         mfversion=overrides.get("WIN32_MODULE_FILEVERSION_STRING", milestone_string),
+         mpversion=overrides.get("WIN32_MODULE_PRODUCTVERSION_STRING", milestone_string),
+         module=overrides.get("WIN32_MODULE_NAME", ""),
+-        trademarks=overrides.get("WIN32_MODULE_TRADEMARKS", "Mozilla"),
++        trademarks="",
+         binary=overrides.get("WIN32_MODULE_ORIGINAL_FILENAME", binary),
+         productname=overrides.get("WIN32_MODULE_PRODUCTNAME", display_name),
+         buildid=buildid,

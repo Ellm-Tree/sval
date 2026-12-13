@@ -7,7 +7,10 @@
 # no credential at all. A refused credential that fell back would build every
 # tree on Mozilla's Gecko, where Sval's front end calls native methods that do
 # not exist. This runs fetch-gecko.sh against a local registry that refuses
-# every request.
+# every request for a version it does not hold.
+#
+# It also checks that a fetch never writes a package under its final name: the
+# directory is shared, and a build may be reading the file that is there.
 #
 # Needs bash, curl and python3. It runs from scripts/lint.sh.
 set -euo pipefail
@@ -28,10 +31,20 @@ trap cleanup EXIT
 # The registry records each request's credential, so a check can tell a
 # refusal from a failure that never reached it, which also exits 1.
 python3 -I -c '
-import base64, http.server, sys
+import base64, http.server, os, sys
 
 class Refuse(http.server.BaseHTTPRequestHandler):
-    def refuse(self):
+    def answer(self):
+        held = os.path.join(sys.argv[3], *self.path.split("/generic/")[1].split("/"))
+        if os.path.isfile(held):
+            with open(held, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(body)
+            return
         sent = self.headers.get("Authorization", "")
         if sent.startswith("Basic "):
             with open(sys.argv[2], "a") as f:
@@ -40,7 +53,7 @@ class Refuse(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    do_GET = do_HEAD = refuse
+    do_GET = do_HEAD = answer
 
     def log_message(self, *args):
         pass
@@ -49,7 +62,7 @@ httpd = http.server.HTTPServer(("127.0.0.1", 0), Refuse)
 with open(sys.argv[1], "w") as f:
     f.write(str(httpd.server_port))
 httpd.serve_forever()
-' "$work/port" "$work/sent" &
+' "$work/port" "$work/sent" "$work/registry" &
 server=$!
 for _ in $(seq 100); do
   [[ -s "$work/port" ]] && break
@@ -87,6 +100,54 @@ expect() {
 expect 3 "no credential" - -u SVAL_PACKAGES_TOKEN HOME="$work/bare"
 expect 1 "a refused ~/.netrc entry" "sval:refused" -u SVAL_PACKAGES_TOKEN HOME="$work/netrc"
 expect 1 "a refused SVAL_PACKAGES_TOKEN" "sval:refused" SVAL_PACKAGES_TOKEN=refused HOME="$work/bare"
+
+# shellcheck source=scripts/lib/registry.sh
+source "$(dirname "$FETCH")/lib/registry.sh"
+
+# publish <key> <bytes>: a version of gecko-linux64 whose one package holds
+# "published" and whose SHA256SUMS is the checksum of <bytes>.
+publish() {
+  local dir="$work/registry/gecko-linux64/$1"
+  mkdir -p "$dir"
+  printf '%s' "$2" > "$dir/target.tar.xz"
+  (cd "$dir" && sha256 target.tar.xz) > "$dir/SHA256SUMS"
+  printf 'published' > "$dir/target.tar.xz"
+  printf '{}' > "$dir/meta.json"
+}
+publish whole published
+publish damaged other
+
+# fetched <key> <exit status> <the package's bytes afterwards>. The directory
+# starts with a package another fetch left and no meta.json. `open` is a
+# second link to that file, so it holds what a build that had the package open
+# goes on reading.
+fetched() {
+  local key="$1" want="$2" bytes="$3" dir="$work/dir-$1" got=0
+  mkdir -p "$dir"
+  printf 'earlier' > "$dir/target.tar.xz"
+  ln "$dir/target.tar.xz" "$work/open-$key"
+  env SVAL_PACKAGES_TOKEN=any HOME="$work/bare" "$FETCH" linux64 "$key" "$dir" >/dev/null 2>&1 || got=$?
+  if [[ "$got" != "$want" ]]; then
+    echo "fetch-gecko-test: fetching the $key version exited $got, expected $want" >&2
+    failed=1
+  fi
+  if [[ "$(cat "$dir/target.tar.xz")" != "$bytes" ]]; then
+    echo "fetch-gecko-test: fetching the $key version left a package holding '$(cat "$dir/target.tar.xz")', expected '$bytes'" >&2
+    failed=1
+  fi
+  if [[ "$(cat "$work/open-$key")" != earlier ]]; then
+    echo "fetch-gecko-test: fetching the $key version wrote over a package a build could be reading" >&2
+    failed=1
+  fi
+  if [[ -n "$(find "$dir" -name '.part.*')" ]]; then
+    echo "fetch-gecko-test: fetching the $key version left its downloads behind" >&2
+    failed=1
+  fi
+}
+fetched whole 0 published
+[[ -f "$work/dir-whole/meta.json" ]] || { echo "fetch-gecko-test: a fetched version has no meta.json" >&2; failed=1; }
+fetched damaged 1 earlier
+[[ ! -e "$work/dir-damaged/meta.json" ]] || { echo "fetch-gecko-test: a version that failed its checksums has a meta.json" >&2; failed=1; }
 
 [[ "$failed" == 0 ]] && echo "fetch-gecko-test: ok"
 exit "$failed"

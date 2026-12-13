@@ -666,3 +666,6 @@ window-held-until-drawn.patch
 agent-window-not-top-window.patch
 webrender-capture-publishes-frame.patch
 page-scrollbar-clears-pane-corners.patch
+windows-start-error-own-name.patch
+crash-reporter-fallback-own-names.patch
+windows-version-info-own-names.patch

@@ -1,0 +1,33 @@
+Sval: Title the Windows start error box with the application's name
+
+When the browser cannot start, as when xul.dll is missing, Output in
+nsBrowserApp.cpp shows the reason in a message box titled "Firefox",
+whatever the build is called. The title takes MOZ_APP_DISPLAYNAME, which
+browser/app/moz.build defines for it as browser/app/winlauncher's does.
+
+diff --git a/browser/app/moz.build b/browser/app/moz.build
+index 7330553504..182ea714ea 100644
+--- a/browser/app/moz.build
++++ b/browser/app/moz.build
+@@ -79,6 +79,8 @@ if CONFIG["CC_TYPE"] == "clang-cl":
+ 
+ if CONFIG["OS_ARCH"] == "WINNT":
+     RCINCLUDE = "splash.rc"
++    # Sval: nsBrowserApp.cpp titles its error box with the application's name.
++    DEFINES["MOZ_APP_DISPLAYNAME"] = '"%s"' % CONFIG["MOZ_APP_DISPLAYNAME"]
+     DIRS += [
+         "installation_dir_layout",
+         "pbproxy",
+diff --git a/browser/app/nsBrowserApp.cpp b/browser/app/nsBrowserApp.cpp
+index 4c5982c056..efad483468 100644
+--- a/browser/app/nsBrowserApp.cpp
++++ b/browser/app/nsBrowserApp.cpp
+@@ -142,7 +142,7 @@ static MOZ_FORMAT_PRINTF(1, 2) void Output(const char* fmt, ...) {
+       decltype(MessageBoxW)* messageBoxW =
+           (decltype(MessageBoxW)*)GetProcAddress(user32, "MessageBoxW");
+       if (messageBoxW) {
+-        messageBoxW(nullptr, wide_msg, L"Firefox",
++        messageBoxW(nullptr, wide_msg, L"" MOZ_APP_DISPLAYNAME,
+                     MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+       } else {
+         showMessageBox = false;

@@ -101,20 +101,30 @@ if [[ -f "$DIR/meta.json" ]] && (cd "$DIR" && sha256_check SHA256SUMS) 2>/dev/nu
   exit 0
 fi
 
+# Every worktree's build shares one directory per key, and a build reads its
+# packages while another build may be fetching them. So a fetch downloads into
+# a directory of its own inside <dir>, checks the files there, and renames
+# each into place, meta.json last. A name in <dir> only ever holds a whole,
+# checked file, and a reader keeps the file it opened when a second fetch
+# renames the same bytes over it. The downloads stay out of REGISTRY_TMP
+# because a rename is atomic only within one filesystem, so this trap replaces
+# registry_open's and removes both.
 mkdir -p "$DIR"
-rm -f "$DIR/meta.json"
-code="$(get meta.json "$DIR/meta.json.part")" || unreachable
-if [[ "$code" != 200 ]]; then
-  rm -f "$DIR/meta.json.part"
-  absent_or_refused "$code"
-fi
+part="$(mktemp -d "$DIR/.part.XXXXXX")"
+trap 'rm -rf "$part" "$REGISTRY_TMP"' EXIT
+code="$(get meta.json "$part/meta.json")" || unreachable
+[[ "$code" == 200 ]] || absent_or_refused "$code"
 
-code="$(get SHA256SUMS "$DIR/SHA256SUMS")" || unreachable
+code="$(get SHA256SUMS "$part/SHA256SUMS")" || unreachable
 [[ "$code" == 200 ]] || { echo "error: SHA256SUMS answered $code" >&2; exit 1; }
 while read -r _ f; do
   echo "==> Downloading $NAME $f"
-  code="$(get "$f" "$DIR/$f")" || unreachable
+  code="$(get "$f" "$part/$f")" || unreachable
   [[ "$code" == 200 ]] || { echo "error: $f answered $code" >&2; exit 1; }
-done < "$DIR/SHA256SUMS"
-(cd "$DIR" && sha256_check SHA256SUMS) || { echo "error: $NAME $KEY failed its checksums" >&2; exit 1; }
-mv "$DIR/meta.json.part" "$DIR/meta.json"
+done < "$part/SHA256SUMS"
+(cd "$part" && sha256_check SHA256SUMS) || { echo "error: $NAME $KEY failed its checksums" >&2; exit 1; }
+while read -r _ f; do
+  mv -f "$part/$f" "$DIR/$f"
+done < "$part/SHA256SUMS"
+mv -f "$part/SHA256SUMS" "$DIR/SHA256SUMS"
+mv -f "$part/meta.json" "$DIR/meta.json"

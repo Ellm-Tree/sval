@@ -2594,6 +2594,23 @@ Each entry gives:
 - **Upstream**: write a changed file beside the old one and rename it
   over, as the patch does.
 
+### Two artifact builds at once can leave a corrupt processed jar in the cache
+
+- **Patch**: `artifact-install-new-inode.patch`.
+- **Mozilla bug**: none filed.
+- **Defect**: `Artifacts.install_from_file` checks that the processed jar
+  is absent, then has `process_artifact` write it under its final name.
+  The artifact cache, `~/.mozbuild/package-frontend`, is shared by every
+  checkout, and nothing locks it. Two builds that start together both find
+  the name absent and write the one file, and a build that starts later
+  finds the name present and installs from a jar still being written.
+- **Evidence**: a build found `target.dmg.processed.jar` in a cache
+  directory two worktrees shared failing with `Bad CRC-32` on one entry,
+  while the downloaded packages matched their checksums. Deleting the jar
+  and building again cleared it. No test covers it.
+- **Upstream**: write the jar under a temporary name beside the final one
+  and `os.replace` it into place, as the patch does.
+
 ### A failed HTTPS-Only upgrade leaves the secure address in session history
 
 - **Patch**: `patches/https-only-failure-keeps-http-history.patch`

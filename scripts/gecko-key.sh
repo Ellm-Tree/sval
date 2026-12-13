@@ -27,9 +27,10 @@
 # nsWindowsShellService.cpp and splash.rc), and the .ico files the Windows
 # executables compile in as resources: browser/app/moz.build's *_ICO defines,
 # browser/app/pbproxy's PBMODE_ICO and browser/app/desktop-launcher's
-# FIREFOX_ICO. An artifact build takes only binaries from a Gecko package
-# (python/mozbuild/mozbuild/artifacts.py), and packages the rest of the
-# branding directory from source: its jar.mn content, the images moz.build
+# FIREFOX_ICO. The crash reporter client compiles in locales/en-US/brand.ftl,
+# for when it cannot read the installation's. An artifact build takes only
+# binaries from a Gecko package (python/mozbuild/mozbuild/artifacts.py), and
+# packages the rest of the branding directory from source: its jar.mn content, the images moz.build
 # lists, the macOS .icns that browser/app/Makefile.in copies into the bundle,
 # and the installer art.
 #
@@ -90,7 +91,7 @@ while IFS= read -r line; do
     inputs+=("patches/$line")
   fi
 done < patches/series
-inputs+=(branding/sval/configure.sh)
+inputs+=(branding/sval/configure.sh branding/sval/locales/en-US/brand.ftl)
 for icon in document document_pdf firefox newtab newwindow pbmode; do
   inputs+=("branding/sval/$icon.ico")
 done

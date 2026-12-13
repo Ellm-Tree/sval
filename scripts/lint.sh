@@ -104,8 +104,8 @@ runner_status=0
 identity_status=0
 "$REPO_ROOT/scripts/dev-identity-test.sh" || identity_status=$?
 
-# A refused registry credential must stop the build (scripts/fetch-gecko.sh
-# says why).
+# A refused registry credential must stop the build, and a fetch must never
+# write a package under its final name (scripts/fetch-gecko.sh says why).
 fetch_status=0
 "$REPO_ROOT/scripts/fetch-gecko-test.sh" || fetch_status=$?
 
@@ -271,7 +271,7 @@ if [[ "$checker_status" -ne 0 ]]; then
   exit "$checker_status"
 fi
 if [[ "$fetch_status" -ne 0 ]]; then
-  echo "error: scripts/fetch-gecko-test.sh found fetch-gecko.sh falling back on a refused credential" >&2
+  echo "error: scripts/fetch-gecko-test.sh found fetch-gecko.sh falling back on a refused credential, or writing a package in place" >&2
   exit "$fetch_status"
 fi
 if [[ "$identity_status" -ne 0 ]]; then
