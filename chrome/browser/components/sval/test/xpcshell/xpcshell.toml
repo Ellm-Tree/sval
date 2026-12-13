@@ -75,6 +75,8 @@ head = "shared_folder_head.js"
 
 ["test_sval_card.js"]
 
+["test_sval_clear_cache_on_quit.js"]
+
 ["test_sval_clear_site_per_jar.js"]
 
 ["test_sval_client_auth_jar.js"]

@@ -333,6 +333,7 @@ them. Where the two disagree, the catalogue wins.
 | Privacy signals | GPC on in all windows (`privacy.globalprivacycontrol.enabled`). DNT off. |
 | Screen | `+ScreenAvailToResolution`, `+ScreenPixelDepth`, `+WindowScreenXY`, `+WindowInnerScreenXY`, `+MouseEventScreenPoint`, `+CSSColorInfo`, `+CSSVideoDynamicRange`, `+CSSPrefersReducedTransparency`, `+CSSInvertedColors`, `+TouchEvents` |
 | Network | `media.peerconnection.ice.proxy_only_if_behind_proxy=true`. Partition proxied connections. |
+| Storage | The cache empties at quit (`privacy.sanitize.sanitizeOnShutdown` with only `privacy.clearOnShutdown_v2.cache`), so an ID in a cached file doesn't survive a restart. Cookies, site data and history stay. The old dialog's prefs are marked migrated, since `Sanitizer.maybeMigratePrefs` would copy their defaults, which clear cookies and history. |
 
 `NetworkConnection` stays off: it also pins `navigator.onLine` to true, which
 the catalogue keeps truthful. `DiskStorageLimit` stays off: it enforces its

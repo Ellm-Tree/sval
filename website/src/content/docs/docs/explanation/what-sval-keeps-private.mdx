@@ -187,6 +187,15 @@ reveal the address outside the proxy.
 The cookie setting starts on Keep each site's cookies to that site, so a
 company's cookie on one site can't follow you to another.
 
+<Since v="0.1.0-rc.13">
+
+When you quit, Sval empties its cache so a site can't hide an ID in a
+cached file to recognize you after you reopen Sval. Your cookies and
+history stay, and each site loads a little slower on your first visit
+afterward.
+
+</Since>
+
 Global Privacy Control is on. It tells sites not to sell or share your
 data. In some places, the law requires sites to honor that request.
 

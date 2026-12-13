@@ -92,6 +92,21 @@ pref("privacy.fingerprintingProtection.remoteOverrides.enabled", false);
 // first request with a 403 error page.
 pref("security.ssl3.ecdhe_ecdsa_aes_256_sha", false); // upstream: true
 pref("privacy.globalprivacycontrol.enabled", true);
+// Sval empties its cache as it closes, so a site can't recognize you across
+// a restart from an ID stored in a cached file. Cookies and site data stay,
+// and so do sign-ins. Sanitizer reads each item named in this branch; an item
+// with no pref there is kept.
+pref("privacy.sanitize.sanitizeOnShutdown", true); // upstream: false
+pref("privacy.clearOnShutdown_v2.cache", true);
+pref("privacy.clearOnShutdown_v2.cookiesAndStorage", false); // upstream: true
+pref("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads", false); // upstream: true
+pref("privacy.clearOnShutdown_v2.historyFormDataAndDownloads", false); // upstream: true
+pref("privacy.clearOnShutdown_v2.formdata", false);
+pref("privacy.clearOnShutdown_v2.siteSettings", false);
+// Sanitizer.maybeMigratePrefs copies the old dialog's clearOnShutdown prefs
+// into the branch above on the first quit unless this says it ran, and those
+// old defaults clear cookies and history.
+pref("privacy.sanitize.clearOnShutdown.hasMigratedToNewPrefs3", true); // upstream: false
 // A site with no secure version opens only after the person chooses to,
 // from the warning page, in every window. Local and loopback addresses are
 // exempt (nsHTTPSOnlyUtils::LoopbackOrLocalException).
