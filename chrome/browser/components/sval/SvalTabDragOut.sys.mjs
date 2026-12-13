@@ -41,6 +41,7 @@
  * `prefers-reduced-motion` nothing moves.
  */
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { keptPreview } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 
 const lazy = {};
@@ -1196,6 +1197,16 @@ export class SvalTabDragOut {
     if (!subject.canPeek()) {
       this.#closeGrow();
       return;
+    }
+    // Another app can take the front while the drag hovers over its window,
+    // and a window Sval opens then stays behind that app's: Gecko shows a
+    // new window with `makeKeyAndOrderFront:` alone (`nsCocoaWindow::Show`),
+    // which activates no app. The drop is the user's own act in Sval, so
+    // Sval asks to be the active app again before the Peek opens.
+    if (AppConstants.platform == "macosx" && !Services.focus.activeWindow) {
+      Cc["@mozilla.org/widget/macdocksupport;1"]
+        .getService(Ci.nsIMacDockSupport)
+        .activateApplication(true);
     }
     const peekPlace = lazy.SvalPeek.dropPlace(win, x, y);
     const landed = this.#growInto(peekPlace, x, y);
