@@ -21,6 +21,22 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A window opened to take a tab throws when the tab has closed
+
+- **Patch**: `patches/adopt-closed-tab-closes-window.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `gBrowserInit.onLoad` takes the tab a new window was opened
+  for (`getTabToAdopt`) once the window has loaded. A tab that closes before
+  then has no `linkedBrowser`, so reading `isRemoteBrowser` throws, and the
+  window stays open on its blank startup tab. `replaceTabWithWindow` opens
+  such a window in Firefox.
+- **Evidence**: in Sval, a popup a page opens and closes at once from a
+  Peek moves to a Peek of its own and hits it; Sval's PGO profile run logs
+  the error. `browser_sval_peek.js`'s
+  `a_popup_closed_as_it_moves_leaves_no_empty_peek` fails without the fix.
+- **Upstream**: the patch and a browser test that closes the tab between
+  `replaceTabWithWindow` and the new window's load. Not submitted.
+
 ### A download that finishes at once loses its details after a restart
 
 - **Patch**: `patches/download-history-note-waits.patch`

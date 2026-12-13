@@ -672,3 +672,4 @@ windows-start-error-own-name.patch
 crash-reporter-fallback-own-names.patch
 windows-version-info-own-names.patch
 site-settings-clear-choices.patch
+adopt-closed-tab-closes-window.patch

@@ -325,6 +325,23 @@ add_task(async function a_new_tab_from_a_peek_opens_another() {
   );
 });
 
+add_task(async function a_popup_closed_as_it_moves_leaves_no_empty_peek() {
+  const win = await linkFromAnotherApp(QUICK_PAGE);
+  const opened = BrowserTestUtils.domWindowOpened();
+  // What a page's `window.open` does, before the page closes the popup.
+  win.openTrustedLinkIn(QUICK_OTHER, "tab");
+  const tab = win.gBrowser.tabs.at(-1);
+  const other = await within(opened, 20_000, "the Peek the tab moves to");
+  // The page closes its popup before the new Peek has taken the tab.
+  win.gBrowser.removeTab(tab, { animate: false });
+  await within(
+    BrowserTestUtils.domWindowClosed(other),
+    20_000,
+    "the Peek with no page closing"
+  );
+  Assert.equal(win.gBrowser.tabs.length, 1, "the first keeps its one page");
+});
+
 add_task(async function opening_in_the_workspace_moves_the_page_as_it_is() {
   const win = await linkFromAnotherApp(QUICK_PAGE);
   const browser = win.gBrowser.selectedBrowser;

@@ -1,0 +1,35 @@
+Sval: a window whose tab to adopt has closed closes itself
+
+A window opened to take a tab (window.arguments[0]) takes it in
+gBrowserInit.onLoad, after the window has loaded. A tab that closes in
+between, such as a popup its page opens and closes at once, has no
+linkedBrowser, and reading its isRemoteBrowser threw. The window then stayed
+open on its blank startup tab. It closes, since it has nothing to show.
+
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 68e04468c7..0fc998d417 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -381,6 +381,13 @@ var gBrowserInit = {
+       gURLBar.removeAttribute("focused");
+ 
+       let swapBrowsers = () => {
++        // A tab that closed before this window took it, such as a popup its
++        // page closed at once, leaves the window nothing to show.
++        if (gBrowser.isTab(tabToAdopt) && !tabToAdopt.linkedBrowser) {
++          this._clearTabToAdopt();
++          window.close();
++          return;
++        }
+         if (gBrowser.isTabGroupLabel(tabToAdopt)) {
+           // TODO bug 1967937: Merge this case with the tab group case below.
+           gBrowser.adoptTabGroup(tabToAdopt.group, { elementIndex: 0 });
+@@ -413,7 +420,7 @@ var gBrowserInit = {
+       };
+       if (
+         gBrowser.isTab(tabToAdopt) &&
+-        !tabToAdopt.linkedBrowser.isRemoteBrowser
++        !tabToAdopt.linkedBrowser?.isRemoteBrowser
+       ) {
+         swapBrowsers();
+       } else {
