@@ -77,6 +77,10 @@ native_source='\.(c|cc|cpp|cxx|h|hh|hpp|mm|m|rs|idl|webidl|ipdl|ipdlh|S|s|asm|de
 inputs=(scripts/build.sh scripts/apply-patches.sh scripts/sync-files.sh mozconfig mozconfig.gecko .forgejo/docker/Dockerfile rust-toolchain.toml)
 while IFS= read -r line; do
   [[ -z "${line// }" || "$line" == \#* ]] && continue
+  if [[ ! -f "patches/$line" ]]; then
+    echo "error: $line listed in patches/series but not found at patches/$line" >&2
+    exit 1
+  fi
   if [[ "$line" == *.delete ]]; then
     paths="$(grep -v '^#' "patches/$line")"
   else
