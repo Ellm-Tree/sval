@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
 # Copyright 2026 Ellm Tree, Inc.
 #
-# Delete the registry's Gecko packages (gecko-<platform>) created over 14 days
+# Delete the registry's Gecko packages (gecko-<platform>) created over 4 days
 # ago, except the checkout's own key. A Gecko package is a cache an artifact
-# build fetches by key: a key nobody has used for two weeks belongs to a branch
-# no run is likely to re-run, and a run that needs it again compiles and
-# publishes it. No release reads one, because a release compiles its own
+# build fetches by key, and the registry shares the NAS's fast pool with
+# Forgejo's database. A run whose key was pruned compiles and publishes it
+# again. No release reads one, because a release compiles its own
 # Gecko. sval-symbols is never touched: it holds released builds' crash
 # symbols.
 #
@@ -39,7 +39,7 @@ printf 'header = "Authorization: token %s"\n' "$SVAL_PACKAGES_TOKEN" > "$tmp/aut
 api() { curl -fsS -K "$tmp/auth" "$@"; }
 
 keep="$(./scripts/gecko-key.sh)"
-cutoff="$(jq -n 'now - 14 * 86400')"
+cutoff="$(jq -n 'now - 4 * 86400')"
 
 # Collect every page before deleting, so a deletion never shifts a later page.
 page=1
@@ -60,7 +60,7 @@ while :; do
   page=$((page + 1))
 done
 
-echo "keeping key $keep; $(wc -l < "$tmp/versions" | tr -d ' ') versions are over 14 days old"
+echo "keeping key $keep; $(wc -l < "$tmp/versions" | tr -d ' ') versions are over 4 days old"
 while read -r name version; do
   if ((dry_run)); then
     echo "would delete $name $version"
