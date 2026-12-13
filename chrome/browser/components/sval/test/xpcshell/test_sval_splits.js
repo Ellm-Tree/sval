@@ -442,22 +442,31 @@ add_task(function a_panes_keys_and_menu_are_its_splits() {
 
   const items = SvalPanelModel.contextMenuItems("tab", { pane: true });
   Assert.deepEqual(
-    items.slice(items.indexOf("close")),
+    items.slice(items.indexOf("markup")),
     [
-      "close",
-      "archiveSeparator",
-      "archive",
-      "neverArchive",
+      "markup",
       "splitSeparator",
       "addTabToSplit",
       "separate",
       "movePaneLeft",
       "movePaneRight",
       "renameSplit",
+      "isolateSeparator",
+      "isolateTab",
+      "shareTab",
+      "loadSeparator",
+      "unload",
+      "keepLoaded",
+      "media",
+      "closeSeparator",
+      "close",
+      "archiveSeparator",
+      "archive",
+      "neverArchive",
       "closeSplitSeparator",
       "closeSplit",
     ],
-    "a pane's menu is its tab's, Archive, then its split's, then Close All"
+    "a pane's menu is its tab's, with its split's entries where a tab has Create Split…, and Close All at the end"
   );
   Assert.ok(
     !items.includes("createSplit") && !items.includes("addToSplit"),
@@ -466,7 +475,7 @@ add_task(function a_panes_keys_and_menu_are_its_splits() {
   Assert.ok(
     SvalPanelModel.contextMenuItems("tab").includes("createSplit") &&
       SvalPanelModel.contextMenuItems("tab").includes("addToSplit"),
-    "a tab's menu offers Create Split and Add to Split"
+    "a tab's menu offers Create Split… and Add to Split"
   );
 
   Assert.equal(SvalPanelModel.chosenOverName(false, "x"), null);

@@ -22,6 +22,11 @@ import { SvalHeader } from "moz-src:///browser/components/sval/SvalHeader.sys.mj
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalLauncher } from "moz-src:///browser/components/sval/SvalLauncher.sys.mjs";
 import { LAUNCHER_FTL } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
+import {
+  MENU_ID_ATTR,
+  SvalMenu,
+} from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
+import { splitMenuItems } from "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs";
 import { SvalPanelReveal } from "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs";
 import { SvalToolbar } from "moz-src:///browser/components/sval/SvalToolbar.sys.mjs";
 import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.mjs";
@@ -241,28 +246,53 @@ function addPaneToSplitOnCommand(doc) {
 }
 
 /**
- * Fits Firefox's split-view menu, which the address bar's split button and
- * each pane's footer open, to splits of more than two: Close reads "Close
- * Both Tabs" for two and "Close All Tabs" for more, and from a footer it
- * closes that pane alone, leaving the others split (split-view spec §6.4).
- * Firefox's own Close closes the whole split
- * (`MozTabSplitViewWrapper.close`), so the footer's is Sval's.
+ * Fills Firefox's split-view menu, which the toolbar's split button and each
+ * pane's footer open, with the entries a pane's row menu has for its split,
+ * and Reverse Tabs (split-view spec §6.4). From a footer they act on that
+ * pane, and Close closes it alone, leaving the others split. The toolbar's
+ * button is no one pane's, so its menu moves no pane, and its Close reads
+ * "Close Both Tabs" for two and "Close All Tabs" for more.
  *
  * @param {Document} doc A browser window's document.
  */
 function fitSplitViewMenu(doc) {
   const menu = doc.getElementById("split-view-menu");
-  const closeAll = menu?.querySelector('[command="splitViewCmd_closeTabs"]');
-  if (!closeAll) {
+  if (!menu) {
     return;
   }
-  const closeOne = doc.createXULElement("menuitem");
-  closeOne.id = "sval-split-view-close-tab";
-  doc.l10n.setAttributes(closeOne, "split-view-menuitem-close-tab");
-  closeAll.after(closeOne);
+  const items = splitMenuItems();
+  SvalMenu.fill(
+    menu,
+    [
+      items.addTabToSplit,
+      items.separate,
+      items.movePaneLeft,
+      items.movePaneRight,
+      {
+        id: "reverseTabs",
+        l10n: { id: "split-view-menuitem-reverse-tabs" },
+        attributes: { command: "splitViewCmd_reverseTabs" },
+      },
+      items.renameSplit,
+      "separator",
+      {
+        id: "closeTabs",
+        l10n: { id: "split-view-menuitem-close-both-tabs" },
+        attributes: { command: "splitViewCmd_closeTabs" },
+      },
+      {
+        id: "closeTab",
+        l10n: { id: "split-view-menuitem-close-tab" },
+        attributes: { id: "sval-split-view-close-tab" },
+      },
+    ],
+    { look: null }
+  );
+  const itemOf = id => menu.querySelector(`[${MENU_ID_ATTR}="${id}"]`);
+  const closeAll = itemOf("closeTabs");
 
   const win = doc.defaultView;
-  // The pane whose footer opened the menu, or null for the address bar's
+  // The pane whose footer opened the menu, or null for the toolbar's
   // button, as the menu shows.
   let pane = null;
   menu.addEventListener("popupshowing", event => {
@@ -276,8 +306,15 @@ function fitSplitViewMenu(doc) {
           doc.getElementById(tab.linkedPanel)?.contains(anchorNode)
         ) ?? null)
       : null;
+    win.SvalPanel?.rowMenu.syncSplitMenu(
+      menu,
+      pane ?? SvalTabs.selectedTab(win)
+    );
+    for (const id of ["movePaneLeft", "movePaneRight"]) {
+      itemOf(id).hidden = !pane;
+    }
     closeAll.hidden = !!pane;
-    closeOne.hidden = !pane;
+    itemOf("closeTab").hidden = !pane;
     doc.l10n.setAttributes(
       closeAll,
       (split?.tabs.length ?? 0) > 2
@@ -285,9 +322,17 @@ function fitSplitViewMenu(doc) {
         : "split-view-menuitem-close-both-tabs"
     );
   });
-  closeOne.addEventListener("command", () => {
-    if (pane && !pane.closing) {
-      SvalTabs.removeTab(win, pane);
+  menu.addEventListener("command", event => {
+    const id = event.target.getAttribute(MENU_ID_ATTR);
+    if (id === "closeTab") {
+      if (pane && !pane.closing) {
+        SvalTabs.removeTab(win, pane);
+      }
+    } else if (id in items) {
+      win.SvalPanel?.rowMenu.runSplitCommand(
+        id,
+        pane ?? SvalTabs.selectedTab(win)
+      );
     }
   });
 }

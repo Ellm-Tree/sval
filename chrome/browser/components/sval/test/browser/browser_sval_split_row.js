@@ -506,7 +506,7 @@ add_task(async function create_split_on_a_tab_opens_the_picker_beside_it() {
     ShortcutUtils.prettifyShortcut(
       document.getElementById("key_addTabSplitView")
     ),
-    "Create Split shows the add-split key"
+    "Create Split… shows the add-split key"
   );
   await choose(menu, "createSplit");
 
@@ -1520,6 +1520,81 @@ add_task(async function a_footers_close_closes_its_pane_alone() {
 
   await untilSplits([[ids[0], ids[1]]], "the other two stay split");
   Assert.ok(!(await settledNodes())[ids[2]], "and the pane is closed");
+});
+
+/**
+ * Opens the split menu from `tab`'s footer, as a click on its "…" does.
+ *
+ * @param {object} tab A pane's tab.
+ * @returns {Promise<Element>} the menu, shown.
+ */
+async function footerMenu(tab) {
+  const menu = document.getElementById("split-view-menu");
+  const footer = document
+    .getElementById(tab.linkedPanel)
+    .querySelector("split-view-footer");
+  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  await clickOn(footer.menuButtonElement, "the menu button element");
+  AccessibilityUtils.resetEnv();
+  await within(shown, 10_000, "the footer's split menu");
+  return menu;
+}
+
+add_task(async function a_footers_menu_acts_on_its_own_pane() {
+  const { tabs, ids } = await shownSplit(3);
+  let menu = await footerMenu(tabs[2]);
+  const disabled = command =>
+    menuItem({ popup: menu }, command).hasAttribute("disabled");
+  Assert.ok(disabled("movePaneRight"), "the last pane cannot move right");
+  Assert.ok(!disabled("movePaneLeft"), "and can move left");
+  await choose(menu, "movePaneLeft");
+  await untilSplits(
+    [[ids[0], ids[2], ids[1]]],
+    "the footer's own pane moved, while another is in view"
+  );
+
+  menu = await footerMenu(tabs[1]);
+  await choose(menu, "addTabToSplit");
+  const picker = await addedPicker(tabs[0], 4);
+  await untilSplits(
+    [[ids[0], ids[2], ids[1], SvalPanel.observer.nodeIdFor(picker)]],
+    "Add Tab to Split… adds a pane to choose a tab in"
+  );
+
+  menu = await footerMenu(tabs[0]);
+  Assert.ok(disabled("addTabToSplit"), "a full split takes no more");
+  Assert.ok(disabled("movePaneLeft"), "the first pane cannot move left");
+  await choose(menu, "separate");
+  await untilSplits([], "Separate leaves no split");
+});
+
+add_task(async function the_toolbars_split_menu_moves_no_pane() {
+  await shownSplit(2);
+  const button = document.getElementById("split-view-button");
+  await TestUtils.waitForCondition(
+    () => BrowserTestUtils.isVisible(button),
+    "the split button shows"
+  );
+  const menu = document.getElementById("split-view-menu");
+  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  button.click();
+  await within(shown, 10_000, "the toolbar's split menu");
+  for (const command of ["addTabToSplit", "separate", "renameSplit"]) {
+    const item = menuItem({ popup: menu }, command);
+    Assert.ok(
+      !item.hidden && !item.hasAttribute("disabled"),
+      `it offers ${command}`
+    );
+  }
+  for (const command of ["movePaneLeft", "movePaneRight"]) {
+    Assert.ok(
+      menuItem({ popup: menu }, command).hidden,
+      `but not ${command}, since it is no one pane's`
+    );
+  }
+  await choose(menu, "separate");
+  await untilSplits([], "Separate leaves no split");
 });
 
 add_task(async function a_pane_waiting_for_a_pick_says_so_in_its_footer() {

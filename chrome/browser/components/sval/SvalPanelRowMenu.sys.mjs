@@ -3,7 +3,8 @@
 
 /**
  * The Workspace panel's row menu: the context menu of a row of the tree,
- * whose entries also fill the menu bar's Tab menu (`SvalMenuBar`). It is
+ * whose entries also fill the menu bar's Tab menu (`SvalMenuBar`) and the
+ * menu of a split's footers and toolbar button (`SvalWindow`). It is
  * built once, shows the entries that fit what it was opened on, and runs
  * them through the panel's `run`, as a key does.
  *
@@ -32,10 +33,12 @@ import {
   archiveTakes,
   contextMenuItems,
   groupSelectionTarget,
+  isPane,
   moveTarget,
   moveToGroupChoices,
   neverArchived,
   splitHasRoom,
+  splitPanes,
   splitTabs,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import {
@@ -87,9 +90,9 @@ const TAB_MENU_LABELS = {
   unload: "Put Tab to Sleep",
   keepLoaded: "Keep Tab Awake",
   splitSeparator: "",
-  createSplit: "Create Split",
+  createSplit: "Create Split…",
   addToSplit: "Add to Split",
-  addTabToSplit: "Add Tab to Split",
+  addTabToSplit: "Add Tab to Split…",
   separate: "Separate",
   movePaneLeft: "Move Pane Left",
   movePaneRight: "Move Pane Right",
@@ -173,10 +176,15 @@ function rowItems(labels = {}) {
     // Labelled for the row's tab, and shown where its page takes notes,
     // on every `popupshowing` (`#syncMarkup`).
     item("markup", "Create Markup", { id: MARKUP_KEY }),
-    separator("createSplitSeparator"),
-    item("createSplit", "Create Split", splitKey),
+    separator("splitSeparator"),
+    item("createSplit", "Create Split…", splitKey),
     // Filled each time the menu opens, with the splits that have room.
     submenu("addToSplit", "Add to Split"),
+    item("addTabToSplit", "Add Tab to Split…", splitKey),
+    item("separate", "Separate", { id: "key_separateTabSplitView" }),
+    item("movePaneLeft", "Move Pane Left", keys.movePaneLeft),
+    item("movePaneRight", "Move Pane Right", keys.movePaneRight),
+    item("renameSplit", "Rename Split…"),
     separator("isolateSeparator"),
     // One of the two shows, for whether the tab has a jar of its own
     // (`#syncIsolation`).
@@ -196,12 +204,6 @@ function rowItems(labels = {}) {
     // Labelled for what it takes on every `popupshowing` (`#syncArchive`).
     item("archive", ARCHIVE_LABELS.tab),
     checkItem("neverArchive", "Never archive"),
-    separator("splitSeparator"),
-    item("addTabToSplit", "Add Tab to Split", splitKey),
-    item("separate", "Separate", { id: "key_separateTabSplitView" }),
-    item("movePaneLeft", "Move Pane Left", keys.movePaneLeft),
-    item("movePaneRight", "Move Pane Right", keys.movePaneRight),
-    item("renameSplit", "Rename Split…"),
     separator("closeSplitSeparator"),
     item("closeSplit", "Close All"),
   ];
@@ -221,6 +223,30 @@ export function tabMenuItems() {
   return Object.keys(TAB_MENU_LABELS).map(
     command =>
       items.get(command) ?? { id: command, label: TAB_MENU_LABELS[command] }
+  );
+}
+
+/** The row menu's commands that act on a split from any of its panes. */
+const SPLIT_COMMANDS = [
+  "addTabToSplit",
+  "separate",
+  "movePaneLeft",
+  "movePaneRight",
+  "renameSplit",
+];
+
+/**
+ * The row menu's entries that act on a split, for the menu a pane's footer
+ * and the toolbar's split button open (`SvalWindow`), which
+ * `SvalPanelRowMenu.syncSplitMenu` fits to a pane.
+ *
+ * @returns {{[command: string]: object}} each entry by its command.
+ */
+export function splitMenuItems() {
+  return Object.fromEntries(
+    rowItems()
+      .filter(item => SPLIT_COMMANDS.includes(item.id))
+      .map(item => [item.id, item])
   );
 }
 
@@ -643,7 +669,7 @@ export class SvalPanelRowMenu {
   }
 
   /**
-   * Fits a pane's split entries to its place: Add Tab to Split is disabled
+   * Fits a pane's split entries to its place: Add Tab to Split… is disabled
    * on a full split, Move Pane Left on the first pane and Move Pane Right on
    * the last, and Close All reads Close Both when there are two (split-view
    * spec §6.3).
@@ -871,7 +897,7 @@ export class SvalPanelRowMenu {
       pinItem.hidden = false;
       itemOf(menu, "pinHere").hidden = true;
     }
-    // A tab's row offers Create Split and a pane's the split's entries
+    // A tab's row offers Create Split… and a pane's the split's entries
     // (`SvalPanelModel.contextMenuItems`), so a row always has a block here.
     itemOf(menu, "splitSeparator").hidden = !row;
     tidySeparators(menu);
@@ -897,6 +923,61 @@ export class SvalPanelRowMenu {
       return;
     }
     this.#run(event, this.#selectedTabRow());
+  }
+
+  /**
+   * Fits a menu holding {@link splitMenuItems} to the split `tab` is in. Its
+   * entries are dimmed until the tree holds the split.
+   *
+   * @param {Element} menu
+   * @param {object|null} tab A tab in a split.
+   */
+  syncSplitMenu(menu, tab) {
+    const pane = this.#paneOf(tab);
+    for (const command of SPLIT_COMMANDS) {
+      itemOf(menu, command).toggleAttribute("disabled", !pane);
+    }
+    if (pane) {
+      this.#syncSplit(menu, pane);
+    }
+  }
+
+  /**
+   * Runs one of {@link splitMenuItems} on the split `tab` is in.
+   *
+   * @param {string} command
+   * @param {object|null} tab A tab in a split.
+   */
+  runSplitCommand(command, tab) {
+    const pane = this.#paneOf(tab);
+    if (pane) {
+      this.#view.run(command, pane);
+    }
+  }
+
+  /**
+   * What a pane's row tells its split's commands, read from the tree: a
+   * split on screen has no row while a group around it is collapsed.
+   *
+   * @param {object|null} tab
+   * @returns {object|null} null when the tree holds `tab` in no split.
+   */
+  #paneOf(tab) {
+    const id =
+      tab && this.#view.built ? this.#view.observer?.nodeIdFor(tab) : null;
+    const { nodes } = this.#view;
+    if (!id || !isPane(nodes, id)) {
+      return null;
+    }
+    const split = nodes[id].placement.parent;
+    const run = splitPanes(nodes, split).find(panes => panes.includes(id));
+    return {
+      id,
+      kind: TAB,
+      split,
+      posinset: run.indexOf(id) + 1,
+      setsize: run.length,
+    };
   }
 
   /** @returns {object|null} the selected tab's row, while the tree shows it. */

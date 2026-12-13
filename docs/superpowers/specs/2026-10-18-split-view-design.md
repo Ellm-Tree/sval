@@ -342,15 +342,15 @@ where the split node sits, and the tab counts include every pane.
 The rest of this section holds:
 
 - **Clicking a pane selects that tab.** Firefox then activates the split.
-- **Row context menu.** A tab row has "Split View" and a split row has
-  "Separate", "Move Pane Left", "Move Pane Right", "Rename Split" and
-  "Close All". Move Pane Left and Right act on the clicked pane and are
+- **Row context menu.** A tab row has "Create Split…", and a split row has
+  "Add Tab to Split…" in the same place, then "Separate", "Move Pane Left", "Move Pane Right" and "Rename Split…",
+  with "Close All" at the menu's end. Move Pane Left and Right act on the clicked pane and are
   hidden at the ends. "Close All" is "Close Both" when there are two. Rename Split sets
   the split's name, and clearing it shows the pages' titles again. Move Pane
   Left and Right also have keys, Alt+Left and Alt+Right. Rename, Move to group, Move to
   workspace and Close act on the clicked pane, except that a move moves the
   split. The menu is `_buildContextMenu`'s fixed set, toggled on
-  `popupshowing`. "Split View" on one tab opens the picker as Firefox's
+  `popupshowing`. "Create Split…" on one tab opens the picker as Firefox's
   `TabContextMenu.moveTabsToSplitView` does, so the user picks the other
   pane.
 - **Alt-click a second tab** splits the selected tab with it, placed beside
@@ -384,6 +384,11 @@ activate the pane, names a pane waiting for a pick, and gives the footer's
 menu a Close for its own pane; `split-view-footer-reconnect.patch` keeps a
 footer following its tab after the footer is moved. Each user act through
 them reaches the tree through §6.1.
+
+The footer and the split button open one menu. It holds the split's entries
+of a pane's row menu (§6.3) and Reverse Tabs, then Close. From a footer they
+act on that pane. The button is no one pane's, so there Move Pane Left and
+Right are left out, and Close closes every tab in the split.
 
 A pane's page ends where its footer starts, so the footer hides none of it,
 and a page in full screen shows without the footer. The address of a hovered

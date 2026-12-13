@@ -13,7 +13,7 @@
 
 Object.assign(SvalPanel, {
   /**
-   * "Create Split" on a tab's row: shows the tab, then runs the add-split
+   * "Create Split…" on a tab's row: shows the tab, then runs the add-split
    * command on it, which opens Firefox's picker beside it as the second pane
    * (`BrowserCommands.addTabSplitView`, split-view spec §6.3). Firefox makes
    * the split, and the window's tab observer writes it (§6.1).
@@ -159,7 +159,7 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * "Add Tab to Split" on a pane: shows the pane, then adds a pane showing
+   * "Add Tab to Split…" on a pane: shows the pane, then adds a pane showing
    * Firefox's picker to its split, as the add-split shortcut does in a split
    * (`SvalFirefox.addPickerPane`, split-view spec §6.3).
    *

@@ -2853,9 +2853,10 @@ export function mergeTarget(nodes, id, overId) {
  * (archive controls spec §6). Neither is offered where nothing is archived:
  * an agent's workspace and a window with one temporary workspace.
  *
- * A tab offers "Split View", which opens Firefox's picker beside it. A pane
- * of a split (split-view spec §6.3) offers its tab's entries, whose moves
- * move the whole split, then the split's own, and Close All.
+ * A tab offers "Create Split…", which opens Firefox's picker beside it. A
+ * pane of a split (split-view spec §6.3) offers its tab's entries, whose
+ * moves move the whole split, with the split's own where a tab has Create
+ * Split…, and Close All at the end.
  *
  * Like commands are drawn together, each block after a separator
  * ({@link CONTEXT_MENU_BLOCKS}), and a block the row offers nothing from is
@@ -3013,14 +3014,11 @@ const CONTEXT_MENU_BLOCKS = [
     "keepSeparator",
     ["pin", "pinHere", "favorite", "copyMarkdownLink", "styleSite", "markup"],
   ],
-  ["createSplitSeparator", ["createSplit", "addToSplit"]],
-  ["isolateSeparator", ["isolateTab", "shareTab"]],
-  ["loadSeparator", ["unload", "keepLoaded", "media"]],
-  ["closeSeparator", ["close", "deleteGroup", "deleteWorkspace"]],
-  ["archiveSeparator", ["archive", "neverArchive"]],
   [
     "splitSeparator",
     [
+      "createSplit",
+      "addToSplit",
       "addTabToSplit",
       "separate",
       "movePaneLeft",
@@ -3028,6 +3026,10 @@ const CONTEXT_MENU_BLOCKS = [
       "renameSplit",
     ],
   ],
+  ["isolateSeparator", ["isolateTab", "shareTab"]],
+  ["loadSeparator", ["unload", "keepLoaded", "media"]],
+  ["closeSeparator", ["close", "deleteGroup", "deleteWorkspace"]],
+  ["archiveSeparator", ["archive", "neverArchive"]],
   ["closeSplitSeparator", ["closeSplit"]],
 ];
 
