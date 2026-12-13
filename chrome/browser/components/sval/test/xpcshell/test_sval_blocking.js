@@ -822,6 +822,9 @@ add_task(function removeparam_rules_keep_what_query_stripping_applies() {
       "*$removeparam=MC_EID",
       "$removeparam=__cft__[0]",
       "$removeparam=igshid,domain=instagram.com",
+      "$doc,removeparam=s_cid",
+      "$removeparam=Vero_ID,document",
+      "$xhr,removeparam=xhr_only",
       "||example.com^$removeparam=scoped",
       "$removeparam=/^utm_/",
       "||reddit.com^$doc,removeparam=/web_only=/",
@@ -833,8 +836,8 @@ add_task(function removeparam_rules_keep_what_query_stripping_applies() {
   );
   Assert.deepEqual(
     rules.params.sort(),
-    ["__cft__[0]", "gclid", "mc_eid"],
-    "a rule naming one parameter with no option, lower-cased"
+    ["__cft__[0]", "gclid", "mc_eid", "s_cid", "vero_id"],
+    "a rule naming one parameter with no option but doc, lower-cased"
   );
   Assert.deepEqual(
     rules.sites.sort(),

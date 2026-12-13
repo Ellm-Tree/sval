@@ -329,8 +329,13 @@ export function normalizeDomain(text) {
   return host;
 }
 
-/** A rule that strips one named parameter on every site and in every request. */
-const REMOVEPARAM_RULE = /^\*?\$removeparam=([\w.%[\]-]+)$/;
+/**
+ * A rule that strips one named parameter on every site, in every request or
+ * in top-level documents (`doc`), which are the loads Gecko strips
+ * (`nsDocShellLoadState::MaybeStripTrackerQueryStrings`).
+ */
+const REMOVEPARAM_RULE =
+  /^\*?\$(?:(?:doc|document),)?removeparam=([\w.%[\]-]+)(?:,(?:doc|document))?$/;
 /** An exception to `$removeparam`: its pattern, then its options. */
 const REMOVEPARAM_EXCEPTION = /^@@(?:\|\|)?([^$]*)\$(.*removeparam.*)$/;
 
@@ -354,8 +359,9 @@ function ruleSite(host) {
 /**
  * The part of a list's `$removeparam` rules Firefox's query stripping can
  * apply. Its strip list is parameter names stripped on every
- * site, so only a rule naming one parameter with no other option counts; a
- * rule scoped to sites, request types or a pattern is left out.
+ * site, so only a rule naming one parameter with no other option but `doc`
+ * counts; a rule scoped to sites, other request types or a pattern is left
+ * out.
  *
  * An exception lifts stripping for every parameter on the sites it names, its
  * pattern's host and its `to=` and `domain=` sites, because the allow list
