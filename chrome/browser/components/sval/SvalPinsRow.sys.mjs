@@ -100,8 +100,8 @@ const PIN_DRAG_TYPE = "application/x-sval-pin";
 /** The name a pin folder made in the row takes (pins-root spec §5). */
 const NEW_PIN_FOLDER_NAME = "Untitled pin folder";
 
-/** How long ⌘ is held before the slots show their numbers (§12.3). */
-const NUMBERS_AFTER_MS = 400;
+/** How long ⌘ is held before the slots show their shortcuts (§12.3). */
+const SHORTCUTS_AFTER_MS = 400;
 
 const STYLESHEET = "chrome://browser/content/sval/sval-pins.css";
 
@@ -366,7 +366,7 @@ export class SvalPinsRow {
   /** The pin the pointer pressed on was already selected. */
   #pressedSelected = false;
 
-  #numbersTimer = null;
+  #shortcutsTimer = null;
   /** The pin menu and the row's menu, as `SvalMenu.create` gave them. */
   #menu = null;
   #rowMenu = null;
@@ -854,11 +854,6 @@ export class SvalPinsRow {
     el.toggleAttribute("data-selected", selected);
     el.toggleAttribute("data-wide", wide);
     el.toggleAttribute("data-open", openKey === key);
-    if (index >= 0 && index < 9) {
-      el.dataset.number = String(index + 1);
-    } else {
-      delete el.dataset.number;
-    }
 
     if (!slot) {
       const n = more.hidden.length;
@@ -946,8 +941,15 @@ export class SvalPinsRow {
           )
         : null;
     if (numberKey?.hasAttribute("key") || numberKey?.hasAttribute("keycode")) {
-      tile.title += ` (${shortcutText(keyOf(numberKey))})`;
+      const shortcut = shortcutText(keyOf(numberKey));
+      tile.title += ` (${shortcut})`;
       tile.setAttribute("aria-keyshortcuts", ariaShortcut(keyOf(numberKey)));
+      const cap = htmlElement(doc, "kbd", {
+        className: "sval-keycap sval-pin-shortcut",
+      });
+      cap.setAttribute("aria-hidden", "true");
+      cap.textContent = shortcut;
+      el.append(cap);
     }
     if (pin?.local) {
       tile.title += `\n${lazy.LOCAL_TOOLTIP}`;
@@ -1167,7 +1169,7 @@ export class SvalPinsRow {
         break;
       case "keyup":
       case "blur":
-        this.#hideNumbers();
+        this.#hideShortcuts();
         break;
       case "command":
         this.#onCommand(event);
@@ -1218,7 +1220,7 @@ export class SvalPinsRow {
   }
 
   /**
-   * ⌘ held shows the slots' numbers (§12.3).
+   * ⌘ held shows the slots' shortcuts (§12.3).
    *
    * @param {KeyboardEvent} event
    */
@@ -1226,20 +1228,20 @@ export class SvalPinsRow {
     const held = numberModifierKey(this.#window.document);
     if (event.key !== held || event.repeat) {
       if (event.key !== held) {
-        this.#hideNumbers();
+        this.#hideShortcuts();
       }
       return;
     }
-    lazy.clearTimeout(this.#numbersTimer);
-    this.#numbersTimer = lazy.setTimeout(() => {
-      this.#block.setAttribute("data-numbers", "true");
-    }, NUMBERS_AFTER_MS);
+    lazy.clearTimeout(this.#shortcutsTimer);
+    this.#shortcutsTimer = lazy.setTimeout(() => {
+      this.#block.setAttribute("data-shortcuts", "true");
+    }, SHORTCUTS_AFTER_MS);
   }
 
-  #hideNumbers() {
-    lazy.clearTimeout(this.#numbersTimer);
-    this.#numbersTimer = null;
-    this.#block.removeAttribute("data-numbers");
+  #hideShortcuts() {
+    lazy.clearTimeout(this.#shortcutsTimer);
+    this.#shortcutsTimer = null;
+    this.#block.removeAttribute("data-shortcuts");
   }
 
   // -------------------------------------------------------------- keyboard

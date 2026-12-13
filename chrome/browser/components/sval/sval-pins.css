@@ -319,24 +319,28 @@
   box-shadow: 0 0 0 2px var(--sval-pin-panel);
 }
 
-/* ⌘ held: the first nine slots' numbers, top left, in the panel's text and
-   background colours swapped. Those are the one pair every tint and theme
-   keeps legible; the panel's `--sval-accent` is a row's accent slot. */
-.sval-pins[data-numbers] .sval-pin-slot[data-number]::before {
-  content: attr(data-number);
+/* ⌘ held: the first nine slots' shortcuts, top left, on the shared key cap
+   (`sval-launcher-rows.css`) as a pill in the panel's text and background colours
+   swapped. Those are the one pair every tint and theme keeps legible, and
+   the fill is solid over the pin's icon. The narrow padding keeps "Ctrl+2"
+   off the next pin when the tiles are 40px wide. */
+.sval-pin-slot > .sval-pin-shortcut {
+  display: none;
   position: absolute;
   z-index: 1;
   top: -3px;
   inset-inline-start: -3px;
-  min-width: 14px;
-  height: 14px;
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  font: 600 10px/1 var(--sval-font);
-  background: var(--sidebar-text-color);
+  padding: 0 4px;
+  border-radius: 999px;
+  background-color: var(--sidebar-text-color);
+  box-shadow: none;
   color: var(--sval-pin-panel);
+  letter-spacing: 0;
   pointer-events: none;
+
+  .sval-pins[data-shortcuts] & {
+    display: inline-flex;
+  }
 }
 
 .sval-pin-more {

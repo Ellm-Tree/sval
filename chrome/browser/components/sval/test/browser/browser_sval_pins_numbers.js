@@ -9,8 +9,8 @@
 
 /**
  * The marks drawn on the pins (pins spec §12) read in every workspace colour
- * and in both themes: the number a held modifier shows, on its badge at AA
- * for text (WCAG 1.4.3), and the badge and the attention dot on what they sit
+ * and in both themes: the shortcut a held modifier shows, on its key cap at AA
+ * for text (WCAG 1.4.3), and the cap and the attention dot on what they sit
  * on at AA for a graphic (WCAG 1.4.11).
  */
 
@@ -69,12 +69,12 @@ async function inEveryColourAndTheme(check) {
   }
 }
 
-add_task(async function a_pins_number_reads_in_every_colour_and_theme() {
+add_task(async function a_pins_shortcut_reads_in_every_colour_and_theme() {
   const guid = await pinFavorite("https://example.com/numbered", "Numbered");
   await untilPinShows(guid);
-  const block = document.querySelector(".sval-pins");
   const slot = tileOf(guid).closest(".sval-pin-slot");
-  Assert.equal(slot.dataset.number, "1", "the first pin is numbered 1");
+  const cap = slot.querySelector(".sval-pin-shortcut");
+  Assert.ok(BrowserTestUtils.isHidden(cap), "the shortcut starts hidden");
   // The key `SvalPinsRow` takes as the held modifier: `key_selectTab1`'s.
   const modifiers = document
     .getElementById("key_selectTab1")
@@ -86,26 +86,41 @@ add_task(async function a_pins_number_reads_in_every_colour_and_theme() {
   EventUtils.synthesizeKey(held, { type: "keydown" });
   atTaskEnd(() => EventUtils.synthesizeKey(held, { type: "keyup" }));
   await TestUtils.waitForCondition(
-    () => block.hasAttribute("data-numbers"),
-    "holding the modifier shows the numbers"
+    () => BrowserTestUtils.isVisible(cap),
+    "holding the modifier shows the shortcut"
+  );
+  const spelled = { macosx: "⌘1", win: "Ctrl+1", linux: "Alt+1" };
+  Assert.equal(
+    cap.textContent,
+    spelled[AppConstants.platform],
+    "the first pin shows the whole shortcut"
+  );
+  // The widest spelling, on the narrowest tile the panel draws (40px).
+  cap.textContent = "Ctrl+9";
+  Assert.lessOrEqual(
+    cap.getBoundingClientRect().right - slot.getBoundingClientRect().left,
+    40,
+    "the cap ends on its own tile"
   );
 
   const failing = [];
   await inEveryColourAndTheme(where => {
-    const badge = getComputedStyle(slot, "::before");
-    const panel = drawnBehind(slot);
+    // A tint draws the row again, with a cap of its own.
+    const current = tileOf(guid).closest(".sval-pin-slot");
+    const badge = getComputedStyle(current.querySelector(".sval-pin-shortcut"));
+    const panel = drawnBehind(current);
     const fill = paintedOver(rgbaOf(badge.backgroundColor), panel);
     const ink = paintedOver(rgbaOf(badge.color), fill);
     const text = contrastRatio(ink, fill);
     const shape = contrastRatio(fill, panel);
     if (text < 4.5) {
-      failing.push(`${where}: the number at ${text.toFixed(2)}:1`);
+      failing.push(`${where}: the shortcut at ${text.toFixed(2)}:1`);
     }
     if (shape < 3) {
-      failing.push(`${where}: the badge at ${shape.toFixed(2)}:1`);
+      failing.push(`${where}: the cap at ${shape.toFixed(2)}:1`);
     }
   });
-  Assert.deepEqual(failing, [], "every number reads");
+  Assert.deepEqual(failing, [], "every shortcut reads");
 });
 
 add_task(async function a_pins_attention_dot_shows_in_every_colour_and_theme() {

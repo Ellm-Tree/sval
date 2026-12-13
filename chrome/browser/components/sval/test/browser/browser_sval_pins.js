@@ -152,7 +152,8 @@ add_task(async function a_pin_off_its_page_goes_back_by_its_button() {
   const { keyOf, shortcutText } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
   );
-  const number = slot().dataset.number;
+  const slots = [...document.querySelectorAll(".sval-pins .sval-pin-slot")];
+  const number = slots.indexOf(slot()) + 1;
   Assert.equal(
     tileOf(guid).title,
     `Links / Second page (${shortcutText(
