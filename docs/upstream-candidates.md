@@ -1532,6 +1532,27 @@ Each entry gives:
 - **Upstream**: `_permissions?.updateFromBrowserState`, with a test that
   shares the camera from an extension's sidebar. Not submitted.
 
+### A WebRender capture can crash the software compositor
+
+- **Patch**: `patches/webrender-capture-publishes-frame.patch`
+- **Mozilla bug**: none filed. Bug 1600501 moved native surface updates
+  into the resource cache, so they reach the renderer without a frame.
+- **Defect**: `RenderBackend::save_capture` builds a frame for each
+  document, sends the native surface updates that build made in
+  `ResultMsg::UpdateResources`, discards the frame and wakes the renderer
+  with a composite. The renderer applies the updates and composites the
+  last frame it was published. When the capture's build destroyed a surface
+  that frame names, `SwCompositor::add_surface` panics with "bug: unknown
+  surface". The fix publishes the capture's frame, untracked, with the
+  updates it made.
+- **Evidence**: `browser_sval_dialog_frosted_layers.js`, which counts
+  picture cache slices from `nsIDOMWindowUtils.wrCapture`, crashed the GPU
+  process with that panic on the software compositor, once in macOS CI and
+  once on a Windows runner, each within a second of the capture. It fails
+  rarely, so no test fails reliably without the patch.
+- **Upstream**: one bug, with the patch and a wrench capture test that
+  changes the slices before capturing. Not submitted.
+
 ## Worked around in Sval's code, Mozilla's code unchanged
 
 ### A page asking to stay is discarded when it answers late

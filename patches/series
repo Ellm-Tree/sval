@@ -663,3 +663,4 @@ backport-bug-2062281-cache-revalidating-wedge.patch
 extensions-menu-rows-follow-buttons.patch
 window-held-until-drawn.patch
 agent-window-not-top-window.patch
+webrender-capture-publishes-frame.patch
