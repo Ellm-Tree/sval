@@ -106,7 +106,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   untilStopped: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   refuseIfWorkspaceHeld:
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
-  isWorkspaceHeld:
+  isWorkspacePaused:
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
   clearInterval: "resource://gre/modules/Timer.sys.mjs",
@@ -584,7 +584,8 @@ async function deleteAgentWorkspace(engine, id) {
 /**
  * Deletes every agent workspace that no session has held for longer than
  * `workspaceRetentionDays`, an unpaired agent's included, except one a
- * session holds now and one the user has taken control of. The agents file is this device's alone, so only the
+ * session holds now and one whose agent is paused for the user, who has
+ * taken control of it or been handed it. The agents file is this device's alone, so only the
  * device whose sessions used a workspace ever deletes it.
  *
  * @param {number} now
@@ -608,7 +609,7 @@ async function sweepIdleWorkspaces(now) {
       used === null ||
       used > before ||
       current.holders.has(workspaceId) ||
-      lazy.isWorkspaceHeld(workspaceId)
+      lazy.isWorkspacePaused(workspaceId)
     ) {
       continue;
     }

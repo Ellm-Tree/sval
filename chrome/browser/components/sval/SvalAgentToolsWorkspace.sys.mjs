@@ -258,8 +258,8 @@ export const handToUser = {
     }
     const givenBack = lazy.untilGivenBack(workspaceId);
     try {
-      // A wait that runs out leaves the workspace the user's, with what
-      // the agent asked still above the page.
+      // A wait that runs out leaves the agent paused for the user, with
+      // what the agent asked still showing.
       await wait.until(Promise.race([givenBack.promise, stop.promise]), () => {
         throw lazy.userInControl();
       });

@@ -13,9 +13,9 @@
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
   CONTROL_TOPIC,
+  isAgentPaused,
   isAgentStopped,
   isStopAnswered,
-  isUserInControl,
   stoppedByUser,
   untilTaken,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
@@ -205,7 +205,7 @@ function tellPagesWhoHolds() {
   Services.obs.addObserver((_subject, _topic, data) => {
     const id = Number(data);
     const top = BrowsingContext.getCurrentTopByBrowserId(id);
-    const held = isUserInControl(id) || isAgentStopped(id);
+    const held = isAgentPaused(id) || isAgentStopped(id);
     for (const bc of top?.getAllBrowsingContextsInSubtree() ?? []) {
       try {
         bc.currentWindowGlobal
@@ -232,11 +232,12 @@ export class SvalAgentPageParent extends JSWindowActorParent {
    * @returns {Promise<object>} the child's answer, unless it is an error.
    */
   async #ask(name, data, waitMs = 0, until = Infinity) {
-    // A tab the user takes is theirs from that moment, and an agent the user
-    // stops acts no more: a query already on its way is given up, and none
-    // starts, a call's that Stop answered included after a Resume.
+    // A tab the user takes is theirs from that moment, and an agent that
+    // handed its workspace to the user or that the user stops acts no more:
+    // a query already on its way is given up, and none starts, a call's
+    // that Stop answered included after a Resume.
     const id = this.browsingContext.top.browserId;
-    if (isUserInControl(id)) {
+    if (isAgentPaused(id)) {
       throw new ToolError("user_in_control");
     }
     if (isAgentStopped(id) || isStopAnswered(id)) {

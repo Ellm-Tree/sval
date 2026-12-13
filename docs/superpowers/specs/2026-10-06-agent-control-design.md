@@ -1287,14 +1287,34 @@ at a glance and without reading, whether an agent is working in it.
   the user takes control.
 - **Handed to the user.** An agent whose next step is the user's, such as
   reviewing its Markup Notes or signing in, calls `hand_to_user` with what it
-  needs, in at most 120 characters. The workspace becomes the user's as after
-  Take control, and the bar above the page reads "<agent> is waiting for you:
-  <message>", tinted apart from the bar Take control shows. Sval raises the
-  window and asks the system for the user's attention, as an alert does
-  (§5.6). The call waits as long as an alert does for the user to give the
-  workspace back, and answers `given_back`. Stop answers the call with
-  `stopped_by_user`, and a wait that runs out answers `user_in_control` and
-  leaves the bar as it is.
+  needs, in at most 120 characters. The call pauses the agent and takes
+  nothing from the gates:
+  - **The agent is paused.** Every tool that acts in the workspace fails with
+    `user_in_control`, what the agent has under way ends as at a take, and
+    `list_tabs` lists every tab as for a take. A load of the agent's that
+    waits on a site alert is cancelled.
+  - **The workspace stays the agent's until the user presses Take control.**
+    The overlay stays up, and the card reads "<agent> is waiting for you:
+    <message>", on as many lines as the message takes, with Take control and
+    Stop agent. The agent's own call never makes a tab the user's: site
+    policy (§5.2), the write gate (§5.3) and the refusals of the clipboard
+    and the file picker go on answering for the agent's tabs. A page the
+    agent acted on can delay a write or a load past the hand-over, and that
+    write or load is held, refused or asked about as before it.
+  - **Take control makes the take,** as from a working agent. The bar above
+    the page then reads "<agent> is waiting for you: <message>", tinted apart
+    from the bar a take of a working agent shows.
+  - Sval raises the window and asks the system for the user's attention, as
+    an alert does (§5.6). The call waits as long as an alert does for the
+    user to give the workspace back, and answers `given_back`. Stop answers
+    the call with `stopped_by_user`, and the card says the agent is stopped
+    until Resume. A wait that runs out answers `user_in_control` and leaves
+    the card or the bar as it is, with the agent paused until the user has
+    taken the workspace and given it back.
+  - **A hand-over the user has not taken is not kept across a restart.** The
+    waiting call ends with its session, and the workspace is the agent's
+    under the overlay, with every gate up. A take the user made is kept as
+    any take is.
 - **Activity.** While a tool call runs, the overlay's card says what the agent
   is doing ("Clicking · example.com"). Once the call succeeds it says what the
   agent did ("Clicked · example.com"), until the agent's next call there,

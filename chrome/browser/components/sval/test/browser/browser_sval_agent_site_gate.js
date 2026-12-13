@@ -6,6 +6,7 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 /* import-globals-from sval_agent_sites_helpers.js */
+/* import-globals-from sval_take_control_helpers.js */
 
 /**
  * Site policy (agent-control spec §5.2), enforced: every top-level load in an
@@ -20,6 +21,10 @@
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_agent_sites_helpers.js",
+  this
+);
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_take_control_helpers.js",
   this
 );
 const { politeRules } = ChromeUtils.importESModule(
@@ -178,6 +183,29 @@ add_task(async function a_load_after_the_call_returned_is_checked() {
   await goOn(browser);
   await refused(stops, browser, ORG_PAGE);
   await blockedPage(browser);
+});
+
+/**
+ * An agent that hands its workspace to the user is paused, and its tabs are
+ * still the agent's until the user presses Take control: a load the page
+ * starts after the hand-over is checked against the agent's sites.
+ */
+add_task(async function a_load_after_a_hand_over_is_checked() {
+  const { tabs, agent, call, win, ws } = await agentSetup({
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
+  });
+  const stops = stopsIn(win);
+  const { tab } = await call("open_tab", { url: LINKS });
+  const shot = await call("get_snapshot", { tab });
+  const late = shot.snapshot.match(/button "Blocked site later" \[(e\d+)\]/)[1];
+  await call("click_element", { tab, ref: late });
+  const found = await tabs.tabIn(agent, tab);
+  const { handing } = await handOver(call, ws);
+  await goOn(found.browser);
+  await refused(stops, found.browser, ORG_PAGE);
+  await blockedPage(found.browser);
+  await endHandOver(win, found.tab, handing);
 });
 
 /**

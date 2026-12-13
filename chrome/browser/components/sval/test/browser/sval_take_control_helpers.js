@@ -15,9 +15,9 @@
 /* exported INPUT, isUserInControl, USER_IN_CONTROL_MESSAGE, layerSetup,
             partsOf, pageState, settle, inputReaches, inputBlocked,
             takeControlOf, giveBackFrom, pressTakeControl, showTab,
-            ORG_PAGE, pageActor, noLoadStarts */
+            ORG_PAGE, pageActor, noLoadStarts, handOver, endHandOver */
 
-const { isUserInControl } = ChromeUtils.importESModule(
+const { isUserInControl, handedOverMessage } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
 );
 const USER_IN_CONTROL_MESSAGE = ChromeUtils.importESModule(
@@ -312,6 +312,59 @@ async function giveBackFrom(win, browser) {
 function pressTakeControl(browser) {
   partsOf(browser).card.querySelector(".sval-agent-take").click();
   Assert.ok(isUserInControl(browser.browsingContext.browserId), "taken");
+}
+
+/**
+ * The agent hands its workspace to the user, and the hand-over has landed.
+ *
+ * @param {Function} call `agentSetup`'s.
+ * @param {string} workspaceId The agent's workspace.
+ * @param {string} [message] What the agent asks of the user.
+ * @returns {Promise<{handing: Promise<object>}>} The call, which waits for
+ *   the user to give the workspace back.
+ */
+async function handOver(call, workspaceId, message = "Check what I did.") {
+  const handing = call("hand_to_user", { message });
+  // A call that fails before it hands anything over fails the wait with its
+  // own error.
+  await Promise.race([
+    TestUtils.waitForCondition(
+      () => handedOverMessage(workspaceId) === message,
+      "the agent has handed its workspace over"
+    ),
+    handing.then(() => {
+      throw new Error("the call ended before the user gave anything back");
+    }),
+  ]);
+  handing.catch(() => {});
+  return { handing };
+}
+
+/**
+ * The user takes the workspace an agent handed them, then gives it back,
+ * which ends the agent's call.
+ *
+ * @param {Window} win The agent's window.
+ * @param {object} tab The Firefox tab of the agent's to do it from.
+ * @param {Promise<object>} handing The `hand_to_user` call.
+ */
+async function endHandOver(win, tab, handing) {
+  await showTab(win, tab);
+  await within(SimpleTest.promiseFocus(win), 10_000, "the window's focus");
+  const browser = tab.linkedBrowser;
+  await clickOn(
+    partsOf(browser).card.querySelector(".sval-agent-take"),
+    "Take control"
+  );
+  await clickOn(
+    partsOf(browser).bar.querySelector(".sval-agent-give"),
+    "Give Workspace back"
+  );
+  Assert.deepEqual(
+    await within(handing, 10_000, "the call's answer"),
+    { given_back: true },
+    "giving the workspace back ends the agent's call"
+  );
 }
 
 const { pageActor } = ChromeUtils.importESModule(

@@ -142,6 +142,72 @@ add_task(function a_take_holds_the_whole_workspace() {
 });
 
 /**
+ * An agent that hands its workspace to the user is paused, and takes
+ * nothing: every tool in the workspace is refused with `user_in_control`,
+ * and the workspace is the user's only once they take it themselves. The
+ * agent's wait ends when the user gives the workspace back (agent-control
+ * spec §6).
+ */
+add_task(async function a_hand_over_pauses_the_agent_and_takes_nothing() {
+  const {
+    CONTROL_TOPIC,
+    handedOverMessage,
+    handToUser,
+    holdWorkspace,
+    isWorkspaceHeld,
+    isWorkspacePaused,
+    refuseIfWorkspaceHeld,
+    untilGivenBack,
+    useSettings,
+  } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
+  );
+  const held = new Set();
+  const settings = {
+    isUserHeld: id => held.has(id),
+    setUserHeld: (id, on) => (on ? held.add(id) : held.delete(id)),
+    isAgentStopped: () => false,
+    flush: () => Promise.resolve(),
+  };
+  const heard = [];
+  const observer = (_s, _t, data) => heard.push(data);
+  Services.obs.addObserver(observer, CONTROL_TOPIC);
+  try {
+    useSettings(settings);
+    handToUser("ws", "Sign in for me.");
+    Assert.ok(!isWorkspaceHeld("ws"), "the workspace is not the user's");
+    Assert.ok(!held.has("ws"), "and no take is kept");
+    Assert.ok(isWorkspacePaused("ws"), "its agent is paused");
+    Assert.ok(!isWorkspacePaused("other"), "another workspace's is not");
+    Assert.equal(handedOverMessage("ws"), "Sign in for me.");
+    Assert.throws(
+      () => refuseIfWorkspaceHeld("ws"),
+      e => e.code === "user_in_control" && e.message === ERRORS.user_in_control,
+      "every tool in it is refused"
+    );
+    Assert.deepEqual(heard, ["0"], "and every window hears of it");
+
+    let givenBack = false;
+    const wait = untilGivenBack("ws");
+    wait.promise.then(() => (givenBack = true));
+    holdWorkspace("ws", true);
+    Assert.ok(isWorkspaceHeld("ws"), "the user's own take makes it theirs");
+    Assert.equal(handedOverMessage("ws"), "Sign in for me.", "still asked");
+    await Promise.resolve();
+    Assert.ok(!givenBack, "the agent still waits");
+
+    holdWorkspace("ws", false);
+    await wait.promise;
+    Assert.ok(!isWorkspacePaused("ws"), "given back, the agent goes on");
+    Assert.equal(handedOverMessage("ws"), null, "and asks nothing");
+    refuseIfWorkspaceHeld("ws");
+  } finally {
+    Services.obs.removeObserver(observer, CONTROL_TOPIC);
+    useSettings(null);
+  }
+});
+
+/**
  * Stop refuses every call of the agent's until Resume, and ends a call
  * already waiting on it at once (agent-control spec §6).
  */

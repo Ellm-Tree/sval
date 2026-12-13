@@ -9,9 +9,10 @@
 
 /**
  * An agent hands its workspace to the user with what it needs from them
- * (agent-control spec §6): the workspace is the user's as after Take
- * control, the bar above the page says what the agent asked, and the call
- * waits until the user gives the workspace back.
+ * (agent-control spec §6): the agent is paused, the card on the overlay says
+ * what the agent asked, and the workspace stays the agent's, under the
+ * overlay, until the user presses Take control. The call waits until the
+ * user gives the workspace back.
  */
 
 Services.scriptloader.loadSubScript(
@@ -36,43 +37,156 @@ add_setup(async function () {
   SvalAgents.registerPageActorForTests();
 });
 
-add_task(async function the_user_holds_the_workspace_until_they_give_it_back() {
-  const { call, browser } = await layerSetup();
+/**
+ * @param {object} browser
+ * @returns {Element} The line on the overlay's card that says who has the
+ *   workspace.
+ */
+const cardText = browser =>
+  partsOf(browser).card.querySelector(".sval-agent-text");
+
+add_task(async function a_hand_over_waits_for_take_control() {
+  const { call, browser, win, tab, tabs, agent, ws } = await layerSetup();
   const id = browser.browsingContext.browserId;
-  const { overlay, bar } = partsOf(browser);
+  const { overlay, card, bar } = partsOf(browser);
   let answered = false;
-  const handing = call("hand_to_user", { message: ASKED }).then(result => {
-    answered = true;
-    return result;
-  });
+  const { handing } = await handOver(call, ws, ASKED);
+  handing.then(() => (answered = true));
   await BrowserTestUtils.waitForCondition(
-    () => isUserInControl(id) && !bar.hidden,
-    "the workspace is the user's"
+    () => cardText(browser).dataset.state === "handed",
+    "the card says the agent is waiting for the user"
   );
+  Assert.ok(cardText(browser).textContent.includes(ASKED), "and what it asked");
+  Assert.ok(!overlay.hidden, "the overlay stays up");
+  Assert.ok(bar.hidden, "with no bar above the page");
+  Assert.ok(!isUserInControl(id), "the workspace is not the user's");
+  await inputBlocked(win, browser, "before the user takes control");
+  Assert.deepEqual(
+    (await tabs.listTabsFor(agent)).filter(t => t.tab === tab),
+    [{ tab, title: null, url: null, user_in_control: true }],
+    "list_tabs says the agent is paused for the user"
+  );
+  Assert.ok(!answered, "the call waits for the user");
+
+  await clickOn(card.querySelector(".sval-agent-take"), "Take control");
+  Assert.ok(isUserInControl(id), "Take control makes the workspace the user's");
   Assert.ok(overlay.hidden, "the overlay goes");
+  Assert.ok(!bar.hidden, "the bar shows above the page");
   Assert.ok(bar.hasAttribute("data-handed"), "the bar says the agent asked");
   Assert.ok(
     bar.querySelector(".sval-agent-text").textContent.includes(ASKED),
     "and what it asked"
   );
-  Assert.ok(!answered, "the call waits for the user");
+  await inputReaches(win, browser, "once the user has taken control");
+  Assert.ok(!answered, "the call still waits for the user");
 
   await clickOn(bar.querySelector(".sval-agent-give"), "Give Workspace back");
   const result = await within(handing, 10_000, "the call's answer");
   Assert.deepEqual(result, { given_back: true });
   Assert.ok(!isUserInControl(id), "the workspace is the agent's again");
+  Assert.notEqual(
+    cardText(browser).dataset.state,
+    "handed",
+    "the card no longer says the agent is waiting"
+  );
+  Assert.ok(
+    !cardText(browser).textContent.includes(ASKED),
+    "nor what it asked"
+  );
+  Assert.ok(
+    (await call("get_snapshot", { tab })).snapshot,
+    "and the agent works in its tab again"
+  );
 
   // Taken again with Take control, the bar asks nothing.
-  await clickOn(
-    partsOf(browser).card.querySelector(".sval-agent-take"),
-    "Take control"
-  );
+  await clickOn(card.querySelector(".sval-agent-take"), "Take control");
   Assert.ok(!bar.hasAttribute("data-handed"), "a take asks nothing");
   Assert.ok(
     !bar.querySelector(".sval-agent-text").textContent.includes(ASKED),
     "nor says what the agent asked before"
   );
   await clickOn(bar.querySelector(".sval-agent-give"), "Give Workspace back");
+});
+
+/**
+ * The agent that handed its workspace over is paused before the user takes
+ * control: every tool that acts there fails as in a workspace the user has
+ * taken, and the page is not acted on.
+ */
+add_task(async function every_tool_fails_after_a_hand_over() {
+  const { call, tab, win, browser, tabEl, ws } = await layerSetup();
+  const { tab: other } = await call("open_tab", { url: PAGE });
+  await showTab(win, tabEl);
+  const { handing } = await handOver(call, ws, ASKED);
+  const calls = [
+    ["navigate_tab", { tab, to: PAGE }],
+    ["get_snapshot", { tab }],
+    ["get_page_text", { tab }],
+    ["click_element", { tab, ref: "e1" }],
+    ["type_text", { tab, ref: "e1", text: "x" }],
+    ["press_keys", { tab, keys: ["a"] }],
+    ["scroll_page", { tab, direction: "down" }],
+    ["wait_for_text", { tab, text: "x", timeout_ms: 10 }],
+    ["close_tab", { tab }],
+    ["get_snapshot", { tab: other }],
+    ["open_tab", { url: PAGE2 }],
+  ];
+  for (const [name, args] of calls) {
+    await Assert.rejects(
+      call(name, args),
+      e =>
+        e.code === "user_in_control" && e.message === USER_IN_CONTROL_MESSAGE,
+      `${name} fails with user_in_control`
+    );
+  }
+  Assert.equal(browser.currentURI.spec, INPUT, "the tab did not move");
+  Assert.equal(
+    (await pageState(browser)).value,
+    "",
+    "and the page was not typed in"
+  );
+  Assert.ok(
+    !isUserInControl(browser.browsingContext.browserId),
+    "the workspace is still not the user's"
+  );
+  await endHandOver(win, tabEl, handing);
+});
+
+/**
+ * Stop ends the call of an agent waiting for the user, and the workspace
+ * stays the agent's.
+ */
+add_task(async function stop_ends_a_hand_over_not_yet_taken() {
+  const { call, win, browser, tabEl, ws } = await layerSetup();
+  atTaskEnd(() => stopWorkspace(ws, false));
+  const { handing } = await handOver(call, ws, ASKED);
+  await clickOn(
+    partsOf(browser).card.querySelector(".sval-agent-stop"),
+    "Stop"
+  );
+  await Assert.rejects(
+    handing,
+    e => e.code === "stopped_by_user",
+    "the call answers stopped_by_user"
+  );
+  Assert.ok(
+    !isUserInControl(browser.browsingContext.browserId),
+    "the workspace stays the agent's"
+  );
+  Assert.ok(!partsOf(browser).overlay.hidden, "under the overlay");
+  await clickOn(
+    partsOf(browser).card.querySelector(".sval-agent-resume"),
+    "Resume"
+  );
+  await showTab(win, tabEl);
+  await clickOn(
+    partsOf(browser).card.querySelector(".sval-agent-take"),
+    "Take control"
+  );
+  await clickOn(
+    partsOf(browser).bar.querySelector(".sval-agent-give"),
+    "Give Workspace back"
+  );
 });
 
 add_task(async function a_stopped_agent_hands_nothing() {
@@ -93,21 +207,46 @@ add_task(async function a_stopped_agent_hands_nothing() {
 });
 
 /**
- * A message longer than the bar ends in an ellipsis, with the whole of it in
- * the bar's tooltip, and never widens the page past its panel.
+ * A long message shows whole on the card, which stays inside the window.
+ * Once the user takes control, the bar cuts the message with an ellipsis,
+ * with the whole of it in the bar's tooltip, and never widens the page past
+ * its panel.
  */
-add_task(async function a_long_message_keeps_the_page_in_its_panel() {
-  const { call, browser } = await layerSetup();
-  const { bar } = partsOf(browser);
+add_task(async function a_long_message_fits_the_card_and_the_bar() {
+  const { call, browser, win, ws } = await layerSetup();
+  const { card, bar } = partsOf(browser);
   const long =
     `${"Check each figure in the report against its source. ".repeat(3)}`
       .slice(0, MAX_HAND_MESSAGE_CHARS)
       .trim();
-  const handing = call("hand_to_user", { message: long });
+  const { handing } = await handOver(call, ws, long);
   await BrowserTestUtils.waitForCondition(
-    () => bar.hasAttribute("data-handed"),
-    "the bar says the agent asked"
+    () => cardText(browser).dataset.state === "handed",
+    "the card says the agent is waiting for the user"
   );
+  const said = cardText(browser);
+  Assert.ok(said.textContent.includes(long), "the card holds the message");
+  const [line, around, page] = [said, card, win.document.documentElement].map(
+    el => el.getBoundingClientRect()
+  );
+  Assert.lessOrEqual(
+    said.scrollWidth,
+    said.clientWidth,
+    "the message is not cut on the card"
+  );
+  Assert.ok(
+    around.left >= page.left &&
+      around.right <= page.right &&
+      around.top >= page.top &&
+      around.bottom <= page.bottom,
+    "the card lies inside the window"
+  );
+  Assert.ok(
+    line.left >= around.left && line.right <= around.right,
+    "and the message inside the card"
+  );
+
+  await clickOn(card.querySelector(".sval-agent-take"), "Take control");
   const text = bar.querySelector(".sval-agent-text");
   const container = browser.closest(".browserContainer");
   const panel = container.parentElement;

@@ -35,7 +35,7 @@ import {
   beginAgentNavigation,
   recordAgentEntry,
   isUserEntry,
-  isWorkspaceHeld,
+  isWorkspacePaused,
   refuseIfUserHolds,
   refuseIfWorkspaceHeld,
   untilTaken,
@@ -1544,7 +1544,7 @@ export function createAgentTabs({ engine, gate }) {
     };
     const listedTabs = await listTabs(agent.workspaceId);
     // Read after the wait: the user can take the workspace during it.
-    const held = isWorkspaceHeld(agent.workspaceId);
+    const held = isWorkspacePaused(agent.workspaceId);
     const listedAs = t => {
       if (held) {
         return { tab: t.tab, title: null, url: null, user_in_control: true };

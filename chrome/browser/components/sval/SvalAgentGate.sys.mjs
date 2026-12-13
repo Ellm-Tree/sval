@@ -193,6 +193,7 @@ import {
 import {
   CONTROL_TOPIC,
   isAgentNavigating,
+  isAgentPaused,
   isAgentStopped,
   isUserInControl,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
@@ -1093,9 +1094,10 @@ export function createAgentGate({
    * let through and is cancelled here: a navigation of the agent's was also
    * stopped by its tool the moment the tab was taken
    * (`SvalAgentTabs.navigate`), but that stop reaches the channel only once
-   * the page's process has passed it on. Stopping the tab's agent cancels
-   * the agent's loads the same way, and leaves the page's own held, since
-   * the tab stays the agent's.
+   * the page's process has passed it on. Stopping the tab's agent, and the
+   * agent handing its workspace to the user, cancel the agent's loads the
+   * same way, and leave the page's own held, since the tab stays the
+   * agent's.
    *
    * A give back hands the agent a tab whose history holds pages the user
    * loaded unchecked, so its cached pages are dropped. "0" names a
@@ -1110,7 +1112,7 @@ export function createAgentGate({
       const users = isUserInControl(id);
       if (!users) {
         forgetCachedPages(browser => !id || browserIdOf(browser) === id);
-        if (!isAgentStopped(id)) {
+        if (!isAgentStopped(id) && !isAgentPaused(id)) {
           return;
         }
       }

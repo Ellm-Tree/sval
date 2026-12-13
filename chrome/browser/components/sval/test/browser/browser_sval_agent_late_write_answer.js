@@ -5,6 +5,7 @@
 
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
+/* import-globals-from sval_take_control_helpers.js */
 
 /**
  * What the user's answer about an agent's writes covers (agent-control spec
@@ -13,6 +14,11 @@
  * allow" and "Always deny" set the site's Make changes, which decides every
  * later write without an alert.
  */
+
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_take_control_helpers.js",
+  this
+);
 
 const { SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
@@ -99,6 +105,33 @@ add_task(async function allow_sends_only_the_late_writes_it_lists() {
   await choose(again, "deny");
   await stopped(autosave);
   Assert.deepEqual(autosave.stopped, [Cr.NS_ERROR_ABORT]);
+});
+
+/**
+ * An agent that hands its workspace to the user is paused, and the page it
+ * acted on is still the agent's until the user presses Take control: a write
+ * the page sends after the hand-over is held and asked about.
+ */
+add_task(async function a_late_write_after_a_hand_over_is_asked_about() {
+  const setup = await writesSetup();
+  const { call, tab, tabs, agent, ws, win, browser, ref } = setup;
+  const { tab: tabEl } = await tabs.tabIn(agent, tab);
+  const late = requestsTo("/sval-late");
+  const result = await call("click_element", { tab, ref: ref(LATER) });
+  Assert.equal(result.writes, "none", "nothing was written during the click");
+  const { handing } = await handOver(call, ws);
+  await sendLate(browser);
+  const doc = await alertIn();
+  Assert.equal(
+    doc.dataset.kind,
+    "late-writes",
+    "the alert asks about the write sent after the hand-over"
+  );
+  Assert.deepEqual(late.stopped, [], "which waits for the answer");
+  await choose(doc, "deny");
+  await stopped(late);
+  Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT], "Deny cancelled it");
+  await endHandOver(win, tabEl, handing);
 });
 
 add_task(async function deny_refuses_only_the_late_writes_it_lists() {

@@ -94,6 +94,12 @@
  *   `svalAgentInControl` (`SvalAgentTabRegistry`). An input method's
  *   composition and dictation go where the keyboard is, on the card.
  *
+ * An agent that hands the user its workspace (`hand_to_user`) is paused, and
+ * the overlay stays up: the card says "<agent> is waiting for you:" with
+ * what the agent asked, and Take control makes the take as from a working
+ * agent. The bar then says the same above each page until the user gives
+ * the workspace back.
+ *
  * While the selected tab's page asks for human verification
  * (`SvalAgentChallenge`), the card says so under its label and asks the user
  * to take control and complete it: the agent may not, and the user should
@@ -919,6 +925,16 @@ export class AgentWindowMarking {
   }
 
   /**
+   * @returns {?string} What the card and the bar say for an agent that
+   *   handed the user the workspace this window shows: that it waits for
+   *   them, and what it needs.
+   */
+  #asked() {
+    const asked = handedOverMessage(this.#workspaceId());
+    return asked ? `${this.#label} is waiting for you: ${asked}` : null;
+  }
+
+  /**
    * Answers navigation the window asked of a tab under the overlay: the
    * address bar goes back to what the tab shows, and the card pulses when
    * the tab is the one it covers.
@@ -1104,15 +1120,9 @@ export class AgentWindowMarking {
       bar.querySelector(".sval-agent-give-text"),
       `Give Workspace back to ${this.#label}`
     );
-    // An agent that handed the user its workspace says what it needs.
-    const asked = handedOverMessage(workspace);
+    const asked = this.#asked();
     const said = bar.querySelector(".sval-agent-text");
-    this.#setText(
-      said,
-      asked
-        ? `${this.#label} is waiting for you: ${asked}`
-        : "You control this Workspace."
-    );
+    this.#setText(said, asked ?? "You control this Workspace.");
     said.title = asked ? said.textContent : "";
     bar.toggleAttribute("data-handed", !!asked);
 
@@ -1151,14 +1161,22 @@ export class AgentWindowMarking {
       this.#overlay ??= this.#makeOverlay();
       const text = this.#overlay.querySelector(".sval-agent-text");
       const stopped = this.#stopped();
+      // A stopped agent waits for no one until the user lets it go on.
+      const asked = stopped ? null : this.#asked();
       this.#setText(
         text,
         stopped
           ? `You stopped ${this.#label}`
-          : `${this.#label} is controlling this Workspace`
+          : (asked ?? `${this.#label} is controlling this Workspace`)
       );
       if (stopped) {
         text.dataset.state = "stopped";
+      } else if (asked) {
+        // Focus stays on the card, whose name a screen reader has read.
+        if (text.dataset.state !== "handed") {
+          this.#announce(asked, "handed");
+        }
+        text.dataset.state = "handed";
       } else {
         delete text.dataset.state;
       }
@@ -1590,7 +1608,7 @@ export class AgentWindowMarking {
    * that control changed hands even though focus moves on to the page.
    *
    * @param {string} text
-   * @param {"user"|"agent"|"challenge"|"stopped"} state What it says,
+   * @param {"user"|"agent"|"challenge"|"stopped"|"handed"} state What it says,
    *   set on the region as `data-state`.
    */
   #announce(text, state) {

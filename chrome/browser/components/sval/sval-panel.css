@@ -2994,6 +2994,14 @@ browser[sval-agent-layer] {
   line-height: 1.25;
 }
 
+/* What an agent waiting for the user needs from them is read whole, on as
+   many lines as it takes. */
+.sval-agent-card .sval-agent-text[data-state="handed"] {
+  max-width: 420px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .sval-agent-status,
 .sval-agent-challenge {
   max-width: 420px;

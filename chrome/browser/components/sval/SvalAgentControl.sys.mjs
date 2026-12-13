@@ -39,6 +39,15 @@
  * just before it is dispatched (`refuseIfUserHolds`), however long the tool
  * waited before it.
  *
+ * An agent pauses itself by handing its workspace to the user with what it
+ * needs from them (`handToUser`). Its tools are refused as in a taken
+ * workspace, and what it has under way ends the same way, but the workspace
+ * stays the agent's: only the user's own press of Take control makes a tab
+ * theirs for the gates (`isUserInControl`), so what a page the agent acted
+ * on does after the hand-over is still held, checked and asked about. The
+ * agent stays paused until the user has taken the workspace and given it
+ * back (`isWorkspacePaused`).
+ *
  * Stop is the user's other way to halt an agent (spec §6): it refuses every
  * call the agent makes with `stopped_by_user` until the user presses Resume,
  * and leaves the workspace the agent's. It is kept by workspace node id in
@@ -471,14 +480,15 @@ function contentIdOf(browser) {
 }
 
 /**
- * Refuses an agent's input or load in `browser` the user has taken control
- * of. Called just before the input or load is dispatched.
+ * Refuses an agent's input or load in `browser` while the agent is paused
+ * for the user or stopped. Called just before the input or load is
+ * dispatched.
  *
  * @param {Element} browser A `<browser>`.
  */
 export function refuseIfUserHolds(browser) {
   const id = contentIdOf(browser);
-  if (isUserInControl(id)) {
+  if (isAgentPaused(id)) {
     throw userInControl();
   }
   if (isAgentStopped(id)) {
@@ -489,39 +499,76 @@ export function refuseIfUserHolds(browser) {
 /**
  * What each agent asked of the user as it handed its workspace to them
  * (`handToUser`), by workspace id, kept until the user gives the workspace
- * back. Only a waiting call reads it, so a restart has none to keep.
+ * back. An entry for a workspace the user does not hold is the one record
+ * that its agent waits for them to take it. A restart keeps none: the call
+ * that waited is gone with its session, and the workspace is the agent's,
+ * behind every gate.
  *
  * @type {Map<string, string>}
  */
 const handedOver = new Map();
 
 /**
- * An agent hands its workspace to the user with what it needs from them:
- * the workspace is the user's as after Take control, and every window
- * showing it says what the agent asked (`CONTROL_TOPIC`).
+ * An agent hands its workspace to the user with what it needs from them. The
+ * agent is paused from here on (`isWorkspacePaused`), what it has under way
+ * in its tabs ends as at a take (`untilTaken`), and every window showing the
+ * workspace says what the agent asked (`CONTROL_TOPIC`). The workspace is
+ * the user's only once they press Take control (`holdWorkspace`).
  *
  * @param {string} workspaceId
  * @param {string} message
- * @throws {Error} When there are no settings to keep the take in.
  */
 export function handToUser(workspaceId, message) {
-  holdWorkspace(workspaceId, true);
   handedOver.set(workspaceId, message);
+  SvalLog.info("an agent handed its workspace to the user");
+  const ids = contentIdsIn(workspaceId);
+  for (const id of ids) {
+    endWaits(id, userInControl());
+  }
+  for (const id of ids) {
+    Services.obs.notifyObservers(null, CONTROL_TOPIC, String(id));
+  }
   Services.obs.notifyObservers(null, CONTROL_TOPIC, "0");
 }
 
 /**
  * @param {string} workspaceId
  * @returns {?string} What the agent asked of the user as it handed them the
- *   workspace, while they hold it.
+ *   workspace, until they give it back.
  */
 export function handedOverMessage(workspaceId) {
   return handedOver.get(workspaceId) ?? null;
 }
 
 /**
+ * @param {string} workspaceId An agent's workspace node id.
+ * @returns {boolean} Whether the agent is paused there for the user, so
+ *   every tool that acts there answers `user_in_control`: the user has taken
+ *   the workspace, or the agent handed it to them and they have not given it
+ *   back.
+ */
+export function isWorkspacePaused(workspaceId) {
+  return isWorkspaceHeld(workspaceId) || handedOver.has(workspaceId);
+}
+
+/**
+ * @param {number} browserId
+ * @returns {boolean} Whether the agent is paused for the user in the tab
+ *   whose content is `browserId`: the tab is in the user's control, or it is
+ *   filed under a workspace its agent handed to the user. Only the first
+ *   makes the tab the user's for the gates (`isUserInControl`).
+ */
+export function isAgentPaused(browserId) {
+  return (
+    !!browserId &&
+    (isUserInControl(browserId) ||
+      handedOver.has(lazy.agentHomeOfId(browserId)))
+  );
+}
+
+/**
  * A promise that settles once the user gives back `workspaceId`, at once if
- * they don't hold it. `done` stops the wait.
+ * its agent is not paused for them. `done` stops the wait.
  *
  * @param {string} workspaceId
  * @returns {{promise: Promise<void>, done: Function}}
@@ -536,7 +583,7 @@ export function untilGivenBack(workspaceId) {
     }
   };
   const check = () => {
-    if (!isWorkspaceHeld(workspaceId)) {
+    if (!isWorkspacePaused(workspaceId)) {
       done();
       resolve();
     }
@@ -580,7 +627,7 @@ export function isGivingBack(workspaceId) {
  * @param {string} workspaceId
  */
 export function refuseIfWorkspaceHeld(workspaceId) {
-  if (isWorkspaceHeld(workspaceId)) {
+  if (isWorkspacePaused(workspaceId)) {
     throw userInControl();
   }
   if (isWorkspaceStopped(workspaceId) || stoppedCalls.has(workspaceId)) {
@@ -590,8 +637,9 @@ export function refuseIfWorkspaceHeld(workspaceId) {
 
 /**
  * A promise that rejects with `user_in_control` once the user takes control
- * of the tab whose content is `browserId`, or with `stopped_by_user` once
- * they stop its agent, and never settles otherwise. `done` stops the wait.
+ * of the tab whose content is `browserId` or its agent hands its workspace
+ * to them, or with `stopped_by_user` once they stop its agent, and never
+ * settles otherwise. `done` stops the wait.
  *
  * @param {number} browserId
  * @param {Function} [onTaken] Called the moment the tab is taken or its
@@ -607,7 +655,7 @@ export function untilTaken(browserId, onTaken) {
     onTaken?.();
     rejectWith(err);
   };
-  if (isUserInControl(browserId)) {
+  if (isAgentPaused(browserId)) {
     reject(userInControl());
     return { promise, done() {} };
   }
@@ -759,8 +807,8 @@ export function forgetControl(browserId) {
 onTabGone(forgetControl);
 
 /**
- * @returns {ToolError} The refusal every tool in a workspace the user has
- *   taken answers.
+ * @returns {ToolError} The refusal every tool answers in a workspace whose
+ *   agent is paused for the user.
  */
 export function userInControl() {
   return new ToolError("user_in_control");
