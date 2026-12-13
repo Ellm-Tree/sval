@@ -4129,6 +4129,7 @@ const FOOTER_LABELS = {
   "key-unreadable": "Sync stopped",
   "newer-schema": "Sync stopped",
   "too-large": "Sync stopped",
+  "waiting-for-time": "Sync stopped",
   "folder-missing": "Can't reach sync folder",
   "folder-gone": "Can't reach sync folder",
   "folder-denied": "Can't reach sync folder",
@@ -4139,6 +4140,12 @@ const FOOTER_LABELS = {
   "unpaired-device": "Check your devices",
   "clock-harm": "Check your devices",
 };
+
+/**
+ * The host whose answer gives this device its first time reading, named so
+ * the user can tell what a firewall or filter must let through.
+ */
+const TIME_HOST = "firefox.settings.services.mozilla.com";
 
 /** The footer's button that puts away another key's Workspaces. */
 const DISMISS_OTHERS = Object.freeze({
@@ -4196,6 +4203,9 @@ const HELPER_CAUSES = new Set(["helper-failed", "busy"]);
  * @param {boolean} [state.hasReading] Whether this device has a time
  *   reading. Without one, its own clock may be the wrong one, so no device
  *   is blamed.
+ * @param {number|null} [state.heldSince] Since when shared steps have kept
+ *   back this device's own changes for want of a time reading, as
+ *   `SvalSyncState.heldSince`.
  * @param {{ title: string }|null} state.critical
  * @param {number} state.now Milliseconds since the epoch.
  * @returns {object|null} `{ state, severity, icon, label, title, tooltip,
@@ -4247,6 +4257,7 @@ function decideIndicator(input) {
     newerSchemaOwn = false,
     harmedByClock = [],
     hasReading = true,
+    heldSince = null,
     critical,
     now,
   } = input;
@@ -4339,6 +4350,17 @@ function decideIndicator(input) {
   }
   if (keyState === "unreadable") {
     return shown("key-unreadable", "warning", "Sync needs access");
+  }
+  // A device asks for its first time reading at startup and keeps asking
+  // (`SvalClock.start`), and every change waits safely on this device
+  // meanwhile, so the wait shows once it has lasted as long as an unreached
+  // folder's.
+  if (heldSince !== null && now - heldSince >= FOLDER_NOTICE_AFTER_MS) {
+    return shown(
+      "waiting-for-time",
+      "warning",
+      `${capitalized(computer)}'s changes aren't syncing yet`
+    );
   }
   if (problem === "offline" && waited) {
     let state = lastSynced === null ? "offline-never-synced" : "offline";
@@ -4689,6 +4711,18 @@ function pageFor(input) {
         detail: `${Computer} needs the sync key for ${name}.`,
         primary: enterCode,
         secondary: [restore],
+      });
+      break;
+    case "waiting-for-time":
+      Object.assign(page, {
+        tone: "waiting",
+        title: shown.title,
+        detail:
+          `Sval needs the correct time from ${TIME_HOST} before sending ` +
+          `${computer}'s changes to your other devices. Sval hasn't reached ` +
+          `that server yet. ${capitalized(computer)} can still get changes ` +
+          `from your other devices. Check that ${computer} is online and ` +
+          `that no firewall or filter blocks ${TIME_HOST}.`,
       });
       break;
     case "unpaired-device":

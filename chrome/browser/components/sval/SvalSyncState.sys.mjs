@@ -10,7 +10,8 @@ const states = new WeakMap();
 /**
  * What an engine's passes have found: the last report, what the shared
  * folder answered and since when it has not answered, when it last synced,
- * what devices' clocks set ahead have cost it, whether this device's copy is saving,
+ * what devices' clocks set ahead have cost it, since when this device's
+ * changes have waited for a time reading, whether this device's copy is saving,
  * the state of the sync key the engine shares under, and another key's
  * workspaces found in the folder.
  *
@@ -49,6 +50,14 @@ export class SvalSyncState {
    * folder answers.
    */
   unreachableSince = null;
+
+  /**
+   * When this state first heard of the run of shared steps that reached the
+   * folder and kept back this device's own changes for want of a time
+   * reading (`heldForClock`), in milliseconds since the epoch, or null when
+   * the last step kept none back.
+   */
+  heldSince = null;
 
   /**
    * The shared steps in which devices' clocks set ahead cost this device
@@ -251,6 +260,7 @@ export class SvalSyncState {
     this.unreachableSince = null;
     this.failureAsked = false;
     this.clockHarm = null;
+    this.heldSince = null;
   }
 
   /**
@@ -292,6 +302,8 @@ export class SvalSyncState {
     }
     this.#took(report, now);
     this.#costs(report.harmedByClock ?? [], now);
+    const held = report.shared === "reached" && !!report.heldForClock;
+    this.heldSince = held ? (this.heldSince ?? now) : null;
     if (report.shared === "unreachable") {
       // A pass that could not read this device's own file heard from the
       // folder, and Sval recovers that file (messages spec §8.2).
@@ -303,6 +315,10 @@ export class SvalSyncState {
     this.failureAsked = false;
     // The folder answered, and nothing in it was synced.
     if (report.shared === "too-large") {
+      return;
+    }
+    // The folder answered, and none of this device's changes went to it.
+    if (held) {
       return;
     }
     this.lastSynced = now;

@@ -1460,7 +1460,9 @@ export class SvalEngine extends SvalWorkerClient {
    *   folder, `sharedCause` the helper's own reason, and `sharedFailures` how
    *   many steps in a row have not reached it. `sharedRan` is whether this
    *   report carries a shared step's outcome. `sharedWrote` is the engine-relative
-   *   path written to the shared folder, or null. `unreadable` names files
+   *   path written to the shared folder, or null. `heldForClock` is whether
+   *   that step kept back a file of this device's for want of a time
+   *   reading (`SvalClock.hasReading`). `unreadable` names files
    *   that could not be read at all, which never abort a pass; it,
    *   `errors` and `schemaTooNew` include the last shared step's per-file
    *   problems until the next shared step replaces them, as `harmedByClock`
@@ -1957,7 +1959,9 @@ export class SvalEngine extends SvalWorkerClient {
    *   published there, the change count its merge held every change up to.
    *   `sharedRead` names every document whose files it merged from the
    *   folder, published or not, and `sharedPeers` gives, for each, the names
-   *   of the other devices' files it read ({@link fileOf}).
+   *   of the other devices' files it read ({@link fileOf}). `heldForClock`
+   *   is whether the step kept back a file of this device's that it would
+   *   have published with a time reading.
    */
   async #runSharedStep(step, now) {
     const { workspace, names, generation } = step;
@@ -2124,6 +2128,9 @@ export class SvalEngine extends SvalWorkerClient {
       sharedRan: true,
       sharedWrote: own.merged.write?.path ?? null,
       sharedAt: now,
+      heldForClock: [...outcomes.values()].some(
+        ({ heldForClock }) => heldForClock
+      ),
       exchanged: Object.fromEntries(
         [...outcomes]
           .filter(([, { saw }]) => saw !== null)
@@ -2148,12 +2155,13 @@ export class SvalEngine extends SvalWorkerClient {
    * @param {object} step The step this is part of; `step.saw` is set as the
    *   first merge is asked for.
    * @param {number} now Milliseconds since the epoch.
-   * @returns {Promise<object>} `{ merged, peersMerged, saw, ownUnread }`:
-   *   the worker's merge report, how many other devices' files it was
-   *   handed, the change count it holds every change up to, or null when
-   *   this device's own file there did not read and nothing is published,
-   *   and whether that file is one to set aside once it has stayed so
-   *   (`#ownFileUnread`).
+   * @returns {Promise<object>} `{ merged, peersMerged, saw, ownUnread,
+   *   heldForClock }`: the worker's merge report, how many other devices'
+   *   files it was handed, the change count it holds every change up to, or
+   *   null when this device's own file there did not read and nothing is
+   *   published, whether that file is one to set aside once it has stayed so
+   *   (`#ownFileUnread`), and, where set, that the merge named a file to
+   *   publish which waits for this device's time reading.
    */
   async #mergeOne(name, layout, listed, step, now) {
     // The worker answers in order, so this merge, and the file it names,
@@ -2241,6 +2249,7 @@ export class SvalEngine extends SvalWorkerClient {
         peers,
         saw: null,
         ownUnread,
+        heldForClock: !!merged.write,
       };
     }
     if (merged.write && this.#publishHeld(name, now)) {

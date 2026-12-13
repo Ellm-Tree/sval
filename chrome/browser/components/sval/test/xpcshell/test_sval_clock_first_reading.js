@@ -29,6 +29,9 @@ const { SvalSecretStore, MemoryKeyStore } = ChromeUtils.importESModule(
 const { SYNC_DOCUMENT } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
 );
+const { SvalSyncState } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSyncState.sys.mjs"
+);
 
 registerCleanupFunction(() => Services.prefs.setIntPref(SKEW_PREF, 0));
 
@@ -64,6 +67,7 @@ add_task(async function a_clock_ahead_publishes_nothing_until_a_reading() {
   Services.prefs.clearUserPref(SKEW_PREF);
   const me = await device("first-reading");
   const engine = me.make();
+  const state = SvalSyncState.of(engine);
   // A wall clock an hour ahead, which the device stamps with until it has a
   // reading.
   const ahead = Date.now() + 3_600_000;
@@ -89,12 +93,22 @@ add_task(async function a_clock_ahead_publishes_nothing_until_a_reading() {
     {},
     "the folder holds nothing from this device"
   );
+  Assert.ok(held.heldForClock, "the step says it held this device's changes");
+  Assert.equal(state.lastSynced, null, "so this device has not synced");
+  const since = state.heldSince;
+  Assert.notEqual(since, null, "and the state says since when");
+  await engine.sync(WORKSPACE, ahead + 3);
+  Assert.equal(state.lastSynced, null, "nor has it after a second step");
+  Assert.equal(state.heldSince, since, "which is part of the same wait");
 
   // Remote Settings measures no difference: corrected time is the real time.
   Services.prefs.setIntPref(SKEW_PREF, 0);
   const report = await engine.sync(WORKSPACE);
   const after = Date.now();
   Assert.ok(report.sharedWrote, "the next step publishes");
+  Assert.ok(!report.heldForClock, "and holds nothing");
+  Assert.equal(state.heldSince, null, "so the wait is over");
+  Assert.notEqual(state.lastSynced, null, "and this device has synced");
   const published = await readBack(me.shared, me.keyBytes);
   Assert.ok(published[tab], "the tab with it");
   const stamps = stampsOf(published);

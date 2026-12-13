@@ -538,7 +538,10 @@ published, so no peer sees a difference. The engine records which documents it h
 back in its own folder, so a restart in between changes nothing. Joining
 another device's key does not wait for the reading: the join stores the key
 and merges the folder, and the gate holds this device's own changes until
-the reading arrives.
+the reading arrives. A step that held them back does not count as a sync, so
+the last-synced time stays where it was. Once such steps have run for thirty
+minutes, the sync indicator shows "Sync stopped" and Settings › Sync says
+that this device's changes are waiting for the time from the internet.
 
 A peer file whose `written_at` is more than ten minutes past corrected time
 comes from a device stamping with an uncorrected clock. Sval keeps everything

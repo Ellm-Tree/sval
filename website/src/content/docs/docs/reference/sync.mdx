@@ -99,6 +99,17 @@ clock has been set ahead for 30 minutes, the Sync card says the device's
 clock is ahead and offers **Sync now**. When more than one device's clock is
 ahead, the Sync card says **Check your devices' clocks**.
 
+<Since v="0.1.0-rc.13">
+
+Sval checks the time with `firefox.settings.services.mozilla.com` before
+sending this computer's changes to your other devices. When Sval hasn't
+reached that server for 30 minutes, the Sync card says this computer's
+changes aren't syncing yet. This computer can still get changes from your
+other devices, and this computer's changes sync once Sval reaches the
+server.
+
+</Since>
+
 - **Set up folder again.** Sval makes Sval's files in the folder again.
 - **Start over with a new sync key…** After you confirm, Sval makes a new
   sync key. Other devices stop syncing until you add each device again.
@@ -191,6 +202,13 @@ something needs you, the indicator says one of these:
   another device's clock is set ahead and the device's changes have been
   replacing this computer's for 30 minutes. **✕** puts away the note about
   the other sync key.
+
+<Since v="0.1.0-rc.13">
+
+The indicator also says **Sync stopped** when this computer's changes have
+waited 30 minutes for Sval to check the time.
+
+</Since>
 
 In a private window, pointing at the indicator shows that tabs in private
 windows aren't saved or synced.

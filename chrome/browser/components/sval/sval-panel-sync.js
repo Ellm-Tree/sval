@@ -444,6 +444,7 @@ Object.assign(SvalPanel, {
           )
         : [],
       hasReading: this._modules.SvalClock.hasReading,
+      heldSince: sync.heldSince,
       critical: this._modules.SvalCritical.current(window),
       now,
     };

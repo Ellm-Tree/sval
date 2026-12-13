@@ -265,6 +265,68 @@ add_task(async function sync_now_answers_with_a_gone_folder() {
 });
 
 /**
+ * A device with no time reading reaches the folder and publishes nothing of
+ * its own, so it has not synced. Once its changes have waited as long as the
+ * indicator waits on an unreached folder, the footer shows a label that
+ * opens Settings, where the Sync card says why. The first step with a
+ * reading puts the moon back.
+ */
+add_task(async function changes_held_for_a_time_reading_are_said_in_settings() {
+  await within(SvalPanel.started, 40_000, "the panel's startup");
+  const { SKEW_PREF } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalClock.sys.mjs"
+  );
+  // A device that Remote Settings has never answered has no reading.
+  await SpecialPowers.pushPrefEnv({ clear: [[SKEW_PREF]] });
+  await panelOnAFolder("no-reading", { shared: true });
+  const ui = await openSvalSettings();
+  const state = SvalPanel.syncState;
+  Assert.equal(await SvalPanel.syncWithFolder(), "reached", "a step reaches");
+  Assert.strictEqual(state.lastSynced, null, "and this device has not synced");
+  Assert.notEqual(state.heldSince, null, "its changes are waiting");
+  const { indicator, syncLabel, syncActions } = SvalPanel._els;
+  Assert.equal(indicator.dataset.state, "synced", "and nothing shows yet");
+  Assert.equal(ui.state, "synced", "in Settings either");
+
+  // The changes have waited for as long as the indicator waits.
+  const { FOLDER_NOTICE_AFTER_MS } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
+  );
+  state.heldSince -= FOLDER_NOTICE_AFTER_MS;
+  SvalPanel._drawSyncState();
+  Assert.equal(indicator.dataset.state, "waiting-for-time", "the footer's");
+  Assert.equal(indicator.dataset.severity, "warning", "a warning");
+  Assert.ok(syncLabel.textContent, "with a label");
+  Assert.equal(
+    syncActions.querySelectorAll(".sval-sync-action").length,
+    0,
+    "and no button of its own"
+  );
+  Assert.equal(
+    indicator.dataset.command,
+    "openSyncSettings",
+    "the indicator opens Settings › Sync"
+  );
+  await TestUtils.waitForCondition(
+    () => ui.state === "waiting-for-time",
+    "the Sync card is in the footer's state"
+  );
+  Assert.equal(ui.els.syncState.dataset.state, "waiting", "as a wait");
+  Assert.ok(ui.els.syncStatus.textContent, "with a title");
+  Assert.ok(ui.els.syncLast.textContent, "and the reason under it");
+
+  await SpecialPowers.popPrefEnv();
+  Assert.equal(await SvalPanel.syncWithFolder(), "reached", "the next step");
+  Assert.equal(state.heldSince, null, "holds nothing");
+  Assert.notEqual(state.lastSynced, null, "so this device has synced");
+  Assert.equal(indicator.dataset.state, "synced", "the moon is back");
+  await TestUtils.waitForCondition(
+    () => ui.state === "synced",
+    "and the Sync card says so"
+  );
+});
+
+/**
  * The sentence about a folder Sval could not reach goes when the folder
  * answers, without the page being reloaded.
  */
