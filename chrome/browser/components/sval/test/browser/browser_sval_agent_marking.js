@@ -303,6 +303,65 @@ add_task(async function screen_readers_hear_who_controls_the_window() {
 });
 
 /**
+ * While the agent controls its window, the window is left out of the next
+ * launch's session and is never the user's top window, even when it is in
+ * front: a link from another app, Settings or a notice goes to a window the
+ * user controls. Once the user takes the Workspace, the window is theirs.
+ */
+add_task(
+  async function an_agent_window_is_neither_restored_nor_the_top_window() {
+    const { AGENT_WINDOW_KEY } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
+    );
+    const { win, call, tabs, agent } = await agentSetup({
+      sites: { "example.com": "allow" },
+    });
+    const { tab } = await call("open_tab", { url: PAGE });
+    const { tab: tabEl } = await tabs.tabIn(agent, tab);
+    await selectTab(tabEl);
+    await SimpleTest.promiseFocus(win);
+    await TestUtils.waitForCondition(
+      () => BrowserWindowTracker.orderedWindows[0] === win,
+      "the agent's window is in front"
+    );
+
+    Assert.equal(
+      SessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY),
+      "1",
+      "the agent's window is marked to be left out of the next launch"
+    );
+    Assert.equal(
+      SessionStore.getCustomWindowValue(window, AGENT_WINDOW_KEY),
+      "",
+      "the user's window is not"
+    );
+    Assert.equal(
+      BrowserWindowTracker.getTopWindow({ private: false }),
+      window,
+      "the user's window is the top window"
+    );
+
+    win.document.querySelector(".sval-agent-take").click();
+    await TestUtils.waitForCondition(
+      () => SessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY) === "",
+      "the window the user took is restored like their own"
+    );
+    Assert.equal(
+      BrowserWindowTracker.getTopWindow({ private: false }),
+      win,
+      "and is the top window"
+    );
+
+    win.document.querySelector(".sval-agent-give").click();
+    await TestUtils.waitForCondition(
+      () => SessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY) === "1",
+      "given back, the window is the agent's again"
+    );
+    await SimpleTest.promiseFocus(window);
+  }
+);
+
+/**
  * A window opened for an agent's workspace that the document does not hold
  * ends up on the user's, and keeps none of the agent's marking.
  */

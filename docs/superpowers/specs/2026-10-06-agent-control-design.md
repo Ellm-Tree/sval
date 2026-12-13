@@ -1128,8 +1128,8 @@ tool asks for the user's tabs: an agent reads and acts only where it works.
   files the node under its own workspace when a tab from an agent's workspace
   arrives there, and records that the tab is the user's. Without that, a tab dragged
   out while access was off would stay filed under the agent, the agent's tab list
-  would show what the user reads in it, and the next restore of the agent's window
-  would hand it back. A tab taken back is released for good: nothing it opens is
+  would show what the user reads in it, and the agent's window would take it
+  back the next time it opens. A tab taken back is released for good: nothing it opens is
   gated or adopted through it, and its dialogs and file pickers are the user's.
   A move into another agent's window is not a take.
 
@@ -1423,7 +1423,22 @@ window, and restores it into the first window of the user's. The user
 reaches it as they open Sval: on macOS a click on the Dock icon looks past
 agents' windows, and on Windows and Linux an agent's window has a taskbar
 group or a window class of its own, so Sval's icon starts Sval again, which
-opens a window in the Sval running. **An agent that must pair starts Sval
+opens a window in the Sval running.
+
+**A launch leaves out every window an agent controlled at quit.** The
+agent's session ended with the process, so the window would come back
+holding the user's input under its overlay with nobody behind it. The
+window carries a session mark while the agent controls it
+(`SvalPanelModel.AGENT_WINDOW_KEY`), and `SvalRestore` drops marked windows
+from the session SessionStartup reads (`sessionstore-state-read`). The
+Workspace and its tabs stay in the tree and the switcher, and the agent's
+next call opens its window again. A window whose Workspace the user took
+holds no mark and comes back with the user's windows. While the agent
+controls a window, `BrowserWindowTracker.getTopWindow` passes over it, so
+a link from another app or a notice goes to a window the user controls;
+an agent's request line still shows in the agent's window in front.
+
+**An agent that must pair starts Sval
 with the user's windows**, since the pairing question shows in one of them
 (§5.1).
 

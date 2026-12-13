@@ -67,6 +67,16 @@ export const CURRENT_WORKSPACE_KEY = "sval-current-workspace";
 export const MADE_WORKSPACE_KEY = "sval-made-workspace";
 
 /**
+ * Set in the same store while an agent controls the workspace the window
+ * shows (`SvalAgentMarking`), and absent once the user takes it. The session
+ * read at launch leaves such a window out (`SvalRestore`): the agent that
+ * held it has no session after a restart, and its next call opens the
+ * window again. The tree can't answer which workspaces are an agent's that
+ * early, so the window carries the answer it showed.
+ */
+export const AGENT_WINDOW_KEY = "sval-agent-window";
+
+/**
  * The notification a browser window raises, with itself as the subject,
  * whenever the workspace it shows or that workspace's colour changes. The
  * home page redraws on it (pins spec §9).

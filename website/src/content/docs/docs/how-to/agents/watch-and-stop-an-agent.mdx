@@ -50,6 +50,17 @@ on. Sval tells the agent that you stopped it.
 - A stopped agent stays stopped after you restart Sval.
 - A stopped agent can't make a new Workspace or move to another one until
   you select **Resume**.
+
+<Since v="0.1.0-rc.13">
+
+- Sval leaves an agent's window closed when you start Sval again after
+  quitting. The agent's Workspace stays in the Workspace switcher, and the
+  agent's window opens again once the agent opens or uses a tab in the
+  Workspace. If you were in control of the Workspace when you quit, the
+  window comes back with your other windows.
+
+</Since>
+
 - **Be polite.** The box on the card limits the agent to a set number of
   actions a second on each site. The box starts checked. You set the number
   in Settings › Agents, and the number starts at 1.

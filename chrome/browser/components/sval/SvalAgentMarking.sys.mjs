@@ -151,6 +151,8 @@ import {
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  AGENT_WINDOW_KEY: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
@@ -1172,6 +1174,7 @@ export class AgentWindowMarking {
       }
       this.#holdBreakout(up);
       this.#holdPopups(up);
+      this.#keepOutOfRestore(up);
       if (up) {
         this.#fitOverlay();
         this.#resizeObserver ??= new this.#win.ResizeObserver(() =>
@@ -1188,6 +1191,34 @@ export class AgentWindowMarking {
       if (!this.#card().contains(active)) {
         this.#focusCard();
       }
+    }
+  }
+
+  /**
+   * Marks the window in the session while the agent controls it, so the
+   * next launch leaves it out (`AGENT_WINDOW_KEY`).
+   *
+   * @param {boolean} agents
+   */
+  #keepOutOfRestore(agents) {
+    try {
+      if (agents) {
+        lazy.SessionStore.setCustomWindowValue(
+          this.#win,
+          lazy.AGENT_WINDOW_KEY,
+          "1"
+        );
+      } else {
+        lazy.SessionStore.deleteCustomWindowValue(
+          this.#win,
+          lazy.AGENT_WINDOW_KEY
+        );
+      }
+    } catch (err) {
+      // SessionStore refuses a window it hasn't taken in yet, or one closing.
+      SvalLog.debug(
+        `the agent window's session mark was not kept: ${SvalLog.errorName(err)}`
+      );
     }
   }
 

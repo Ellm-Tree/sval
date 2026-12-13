@@ -28,6 +28,7 @@ import { SvalKeepLinks } from "moz-src:///browser/components/sval/SvalKeepLinks.
 import { SvalLauncherCommands } from "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs";
 import { SvalLauncherTabs } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPageStyle } from "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs";
+import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.mjs";
 import { SvalPins } from "moz-src:///browser/components/sval/SvalPins.sys.mjs";
 import { SvalReleaseCandidates } from "moz-src:///browser/components/sval/SvalReleaseCandidates.sys.mjs";
 import { SvalSession } from "moz-src:///browser/components/sval/SvalSession.sys.mjs";
@@ -50,6 +51,8 @@ export const SvalStartup = {
     // reading, so it asks for one now.
     SvalClock.start();
     SvalAddonsNav.start();
+    // Before SessionStartup's read of the session resolves.
+    SvalRestore.start();
     // Before any window opens, so the first draws the desktop theme's
     // colours as soon as the palette is read.
     SvalDesktopTheme.start();

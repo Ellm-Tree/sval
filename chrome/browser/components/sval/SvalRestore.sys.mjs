@@ -31,11 +31,15 @@
  *    comes back already tagged and `SvalTabs` recognises it instead of filing
  *    it as a stray.
  *
+ * A window an agent controlled at quit is left out of the session before
+ * Firefox reads it ({@link leaveOutAgentWindows}).
+ *
  * Nothing here reads a clock or mints an id: restoration creates no nodes.
  */
 
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { AGENT_WINDOW_KEY } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import {
   TAB,
@@ -537,7 +541,76 @@ const chromeRestoreAdapter = {
   },
 };
 
+/**
+ * Leaves out of `state`, a session as SessionStore writes it, every window
+ * marked as an agent's ({@link AGENT_WINDOW_KEY}). The agent had a session
+ * that a restart ended, so its window would come back holding the user's
+ * input under its overlay with no agent behind it. Its Workspace and tabs
+ * stay in the tree, and the agent's next call opens the window again.
+ * `selectedWindow` keeps pointing at the window it named, as
+ * `SessionStore._prepDataForDeferredRestore` keeps it when it drops a window.
+ *
+ * @param {object} state
+ * @returns {boolean} Whether a window was left out.
+ */
+export function leaveOutAgentWindows(state) {
+  const windows = state?.windows;
+  if (!Array.isArray(windows)) {
+    return false;
+  }
+  let left = false;
+  for (let i = windows.length - 1; i >= 0; i--) {
+    if (!windows[i].extData?.[AGENT_WINDOW_KEY]) {
+      continue;
+    }
+    windows.splice(i, 1);
+    left = true;
+    if (state.selectedWindow > i + 1) {
+      state.selectedWindow--;
+    }
+  }
+  if (left) {
+    state.selectedWindow = Math.min(
+      Math.max(state.selectedWindow ?? 1, 1),
+      Math.max(windows.length, 1)
+    );
+  }
+  return left;
+}
+
+/**
+ * Rewrites the session SessionStartup read before SessionStore uses it,
+ * through the notification it raises for that (`sessionstore-state-read`,
+ * `SessionStartup._onSessionFileRead`), which reparses the string when an
+ * observer changed it.
+ *
+ * @param {nsISupportsString} subject
+ */
+function onSessionRead(subject) {
+  const text = subject.QueryInterface(Ci.nsISupportsString);
+  let state;
+  try {
+    state = JSON.parse(text.data);
+  } catch {
+    // SessionStartup reports a session it can't parse itself.
+    return;
+  }
+  if (leaveOutAgentWindows(state)) {
+    text.data = JSON.stringify(state);
+  }
+}
+
 export const SvalRestore = {
+  /**
+   * Leaves agents' windows out of the session the launch restores. Called
+   * from `browser-before-ui-startup`, which `BrowserGlue._beforeUIStartup`
+   * raises after it has started SessionStartup's read and before that read
+   * resolves.
+   */
+  start() {
+    Services.obs.addObserver(onSessionRead, "sessionstore-state-read");
+  },
+
   /**
    * Starts recording which of `window`'s tabs were opened (`announced`), from
    * before its first tab exists, so that the tab it was created with is the

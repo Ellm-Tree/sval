@@ -385,7 +385,12 @@ function raise(kind, args, tiedTo) {
  * @returns {Window|null}
  */
 function topWindow() {
-  const win = lazy.BrowserWindowTracker.getTopWindow({ private: false });
+  // An agent's window in front is where the user is watching the agent, and
+  // its line shows above the overlay.
+  const win = lazy.BrowserWindowTracker.getTopWindow({
+    private: false,
+    allowAgentWindows: true,
+  });
   return win && !lazy.PrivateBrowsingUtils.isWindowPrivate(win) ? win : null;
 }
 
