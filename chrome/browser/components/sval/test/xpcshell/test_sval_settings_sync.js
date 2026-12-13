@@ -1234,6 +1234,128 @@ add_task(async function a_removal_on_one_device_stands_on_the_other() {
   }
 });
 
+/** One entry of each branch whose prefs are named for a site. */
+const SITE_ENTRIES = ENTRY_CHOICES.map(([entry]) => entry).filter(([name]) =>
+  SvalSettingsRegistry.SITE_BRANCHES.some(branch => name.startsWith(branch))
+);
+
+/**
+ * @param {object} device
+ * @returns {Promise<string[]>} the names of `SITE_ENTRIES` the device's
+ *   copy of the settings document has a key for, with a value or without.
+ */
+async function siteKeysHeld(device) {
+  const synced = await device.engine.settings("settings");
+  return SITE_ENTRIES.map(([name]) => name).filter(name => name in synced);
+}
+
+/**
+ * A site's entry the user removes is deleted from the settings document, as
+ * a closed tab is from the tree: no copy keeps a key naming the site, and a
+ * device that still holds the old choice drops it.
+ */
+add_task(async function a_removed_sites_entry_leaves_no_key_in_any_copy() {
+  Assert.equal(
+    SITE_ENTRIES.length,
+    SvalSettingsRegistry.SITE_BRANCHES.length,
+    "an entry for every branch named for a site"
+  );
+  const { make } = await twoDevices();
+  const a = await make();
+  const b = await make();
+  const stale = await make();
+  await a.sync.start();
+  await b.sync.start();
+  await stale.sync.start();
+  for (const [name, value] of SITE_ENTRIES) {
+    setPref(a.prefs, name, value);
+  }
+  setPref(a.prefs, "test.int", 7);
+  await a.settle();
+  await a.pass();
+  await b.pass();
+  // This device reads the choices and is then away while they are removed.
+  await stale.pass();
+  Assert.equal(
+    (await siteKeysHeld(stale)).length,
+    SITE_ENTRIES.length,
+    "every device holds the choices"
+  );
+
+  for (const [name] of SITE_ENTRIES) {
+    a.prefs.clearUserPref(name);
+  }
+  a.prefs.clearUserPref("test.int");
+  await a.settle();
+  Assert.deepEqual(
+    await siteKeysHeld(a),
+    [],
+    "the document of the device that removed them has no key for a site"
+  );
+  await a.pass();
+  await b.pass();
+  await a.pass();
+  await stale.pass();
+  await a.pass();
+  await b.pass();
+
+  for (const [device, which] of [
+    [a, "the device that removed them"],
+    [b, "another device"],
+    [stale, "a device that was away"],
+  ]) {
+    Assert.deepEqual(
+      await siteKeysHeld(device),
+      [],
+      `${which} has no key for a site in its document`
+    );
+    for (const [name] of SITE_ENTRIES) {
+      Assert.strictEqual(
+        held(device.prefs, name),
+        undefined,
+        `${which} holds no choice for ${name}`
+      );
+    }
+  }
+  const synced = await a.engine.settings("settings");
+  Assert.ok(
+    "test.int" in synced && synced["test.int"] === null,
+    "a setting named for no site is reset and keeps its key"
+  );
+});
+
+/**
+ * A document written before a site's removed entry was deleted holds the
+ * entry's key with no value. The next pass deletes it, on every device.
+ */
+add_task(async function a_sites_key_left_without_a_value_is_deleted() {
+  const { make } = await twoDevices();
+  const a = await make();
+  const b = await make();
+  await a.sync.start();
+  await b.sync.start();
+  await a.engine.mutate({
+    kind: "batch",
+    document: "settings",
+    ops: SITE_ENTRIES.map(([name]) => ({
+      kind: "setSetting",
+      key: name,
+      valueJson: null,
+    })),
+  });
+  Assert.equal(
+    (await siteKeysHeld(a)).length,
+    SITE_ENTRIES.length,
+    "the document holds each key with no value"
+  );
+  await a.pass();
+  await b.pass();
+  await a.pass();
+  await b.pass();
+  Assert.deepEqual(await siteKeysHeld(a), [], "the device deletes them");
+  Assert.deepEqual(await siteKeysHeld(b), [], "and so does the other");
+});
+
 /**
  * Entries a device holds before settings sync starts reach the other
  * devices, and one another device chose already is taken from there rather

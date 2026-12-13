@@ -471,12 +471,15 @@ export const SvalSiteProtections = {
     Services.prefs.addObserver(REMOTE_OVERRIDES_PREF, this);
     Services.obs.addObserver(this, "last-pb-context-exited");
     Services.obs.addObserver(this, "clear-origin-attributes-data");
+    Services.obs.addObserver(this, "perm-changed");
     this._followRemote();
   },
 
   observe(subject, topic, data) {
     if (topic === REQUEST_TOPIC) {
       this._coverRedirect(subject.QueryInterface(Ci.nsIChannel));
+    } else if (topic === "perm-changed") {
+      this._writeAgain(subject, data);
     } else if (data === REMOTE_OVERRIDES_PREF) {
       this._writeFingerprinting();
     } else if (topic === "last-pb-context-exited") {
@@ -766,6 +769,49 @@ export const SvalSiteProtections = {
     this._writeFingerprinting();
     this._followRedirects();
     Services.obs.notifyObservers(null, APPLIED_TOPIC);
+  },
+
+  /**
+   * Writes a choice's permissions again when something else removed them:
+   * Clear Recent History's Site settings and Forget this site remove every
+   * permission in their reach, session permissions included
+   * (`PermissionManager::RemovePermissionEntries`), and leave the choices.
+   * A permission this module removes answers to no choice by then, so
+   * nothing is written for it. A private session's choices are gone before
+   * Gecko removes its permissions: the observer service calls the newest
+   * observer first, and `ClearDataService` notifies
+   * `clear-origin-attributes-data` before it clears.
+   *
+   * @param {nsIPermission|null} subject The permission removed, or null
+   *   when all were.
+   * @param {string} change `perm-changed`'s data.
+   */
+  _writeAgain(subject, change) {
+    if (change === "cleared") {
+      for (const [name, rule] of this._applied) {
+        this._applyName(name, {}, rule, null);
+      }
+      for (const [session, rules] of this._private) {
+        for (const [name, rule] of rules) {
+          this._applyName(name, {}, rule, session);
+        }
+      }
+      return;
+    }
+    if (change !== "deleted") {
+      return;
+    }
+    const { type, principal } = subject.QueryInterface(Ci.nsIPermission);
+    if (
+      (!APPLIED_PERMISSIONS.includes(type) && type !== HTTPS_ONLY_PERMISSION) ||
+      !siteOfPrincipal(principal)
+    ) {
+      return;
+    }
+    const session = sessionOfPrincipal(principal);
+    for (const name of scopeChain(principal.hostPort)) {
+      this._applyName(name, {}, this.ruleFor(name, session), session);
+    }
   },
 
   _followingRedirects: false,

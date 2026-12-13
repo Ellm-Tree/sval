@@ -32,6 +32,11 @@ sync carries every pref under a listed branch as its own setting, keyed by
 the pref's name.
 A removed entry is a cleared pref, so it syncs as a reset and stands.
 
+An entry of a branch whose prefs are named for sites is deleted from the
+document when it is removed, as a closed tab is. A reset would keep a node
+whose key names the site in every copy, and what the user deletes is gone
+from every copy Sval holds.
+
 A branch is seeded once, by its name, as decision 0113 seeds a pref: every
 entry it holds that the document lacks is seeded together, and from then on
 the observer writes each change, an entry added later included.
@@ -51,5 +56,7 @@ The engine does not change.
 
 - Entries changed on different devices between passes all hold everywhere,
   and a removal reaches every device.
+- A site's entry removed on one device and changed on another before the two
+  sync comes back, since the change is news to the device that removed it.
 - A new list-shaped setting is a branch added to `SYNCED_BRANCHES`, not a JSON
   pref in `SYNCED_PREFS`.

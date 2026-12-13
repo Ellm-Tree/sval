@@ -159,8 +159,8 @@ export const SvalSettingsRegistry = Object.freeze({
   /**
    * Pref branches each of whose prefs syncs as a setting of its own, named by
    * the pref: a choice per site or per list entry, so two devices that change
-   * different entries both keep their change, and a removal is a reset that
-   * stands (spec §2, one node per setting).
+   * different entries both keep their change, and a removal reaches every
+   * device (spec §2, one node per setting).
    */
   SYNCED_BRANCHES: Object.freeze([
     ALLOWED_DOMAIN_BRANCH,
@@ -175,6 +175,20 @@ export const SvalSettingsRegistry = Object.freeze({
     EXTENSIONS_INSTALLED_BRANCH,
     KEEP_LINKS_BRANCH,
     MY_FILTER_BRANCH,
+  ]),
+
+  /**
+   * The synced branches whose prefs are each named for a site or a domain.
+   * An entry removed from one is deleted from the settings document, as a
+   * closed tab is from the tree, so no copy keeps the name (settings-sync
+   * spec §4.4).
+   */
+  SITE_BRANCHES: Object.freeze([
+    ALLOWED_DOMAIN_BRANCH,
+    JAVASCRIPT_BRANCH,
+    PROTECTION_BRANCH,
+    EXTENSION_SITE_BRANCH,
+    KEEP_LINKS_BRANCH,
   ]),
 
   SYNCED_PREFS: Object.freeze([

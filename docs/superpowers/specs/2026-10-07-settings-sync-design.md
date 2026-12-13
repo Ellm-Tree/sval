@@ -164,8 +164,8 @@ service that fails at start is logged and skipped; prefs still seed.
 ### 4.4 Settings with an entry each
 
 A setting that holds many entries syncs one setting per entry, so two devices
-that change different entries both keep their change, and a removed entry is a
-reset that stands (decision 0117). Each entry is a pref of its own under a
+that change different entries both keep their change, and a removed entry is
+removed on every device (decision 0117). Each entry is a pref of its own under a
 branch, and `SvalSettingsRegistry.SYNCED_BRANCHES` lists the branches:
 
 | Branch | One pref per | Value |
@@ -185,6 +185,24 @@ branch, and `SvalSettingsRegistry.SYNCED_BRANCHES` lists the branches:
   pref: the observer watches the branch, and each pass applies every key in the
   document under a listed branch. A removed entry is a cleared pref, written as
   `null`.
+- **A removed entry of a branch named for sites leaves no node.** The
+  protection, JavaScript, keep-links, extension-switch and allowed-domain
+  branches (`SvalSettingsRegistry.SITE_BRANCHES`) name each pref for a site,
+  and a node written as `null` would keep that name in every copy. The
+  observer writes the cleared pref as the engine's `remove` of the node at
+  `setting_id`, as a closed tab is removed, with no tombstone. The absence
+  rule (design spec §5.4) makes every other device drop its copy at its next
+  pass, and the mirror clears the pref of each node a pass deleted. A device
+  that changed the entry after the removing device last read it keeps its
+  change, as a tab edited elsewhere survives a close.
+- **A site's node with no value is deleted at the next pass.** The iPhone
+  app writes a removal as `null`, and so did desktop builds before the rule
+  above. After each pass the mirror deletes every such node the document
+  holds.
+- **Site settings cleared for all time delete the document's entries
+  first.** `SvalSiteChoices.resetAll` deletes every node under the choice
+  branches and writes the profile's copy, then clears the prefs. A clear cut
+  short leaves prefs, which its next run clears.
 - **Seeding** is per branch name (decision 0113): the first time a branch is
   seeded, every unlocked entry the document lacks is written, and from then on
   the observer writes each change, an entry added later included.

@@ -1,0 +1,38 @@
+Sval: clearing all site settings resets each site's choices
+
+Sval keeps a person's choices for a site (protections off, video and audio,
+the HTTPS-Only exception, JavaScript and the rest of SvalSiteChoices) in
+prefs of its own, and writes the permissions that apply them. The
+Sanitizer's siteSettings item cleared the permissions and left the choices,
+so Clear Recent History and Clear When Sval Closes said they put sites back
+to the defaults and did not. A clear with no range, which is Everything in
+the dialog, the clear as Sval closes and one left over from a crash, resets
+the choices through SvalSiteChoices. A clear of a range leaves them: a
+synced choice carries no time.
+
+No chrome API changes what the item clears.
+
+diff --git a/browser/modules/Sanitizer.sys.mjs b/browser/modules/Sanitizer.sys.mjs
+index f92f6d0359..1d3a74dc36 100644
+--- a/browser/modules/Sanitizer.sys.mjs
++++ b/browser/modules/Sanitizer.sys.mjs
+@@ -13,6 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+   PrincipalsCollector: "resource://gre/modules/PrincipalsCollector.sys.mjs",
+   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
++  SvalSiteChoices: "moz-src:///browser/components/sval/SvalSiteChoices.sys.mjs",
+ });
+ 
+ var logConsole;
+@@ -678,6 +679,11 @@ export var Sanitizer = {
+             Ci.nsIClearDataService.CLEAR_CREDENTIAL_MANAGER_STATE |
+             Ci.nsIClearDataService.CLEAR_FINGERPRINTING_PROTECTION_STATE
+         );
++        // Sval: a clear of all time resets each site's choices too, which
++        // Sval keeps in stores of its own (SvalSiteChoices.resetAll).
++        if (!range) {
++          await lazy.SvalSiteChoices.resetAll();
++        }
+       },
+     },
+ 

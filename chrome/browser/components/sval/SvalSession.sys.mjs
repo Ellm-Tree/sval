@@ -110,6 +110,15 @@ export const SvalSession = {
   },
 
   /**
+   * @returns {Promise<void>|null} `launch`'s promise, or null in a process
+   *   that launched no session, for what must wait for settings sync
+   *   without starting an engine.
+   */
+  get launched() {
+    return launched;
+  },
+
+  /**
    * The report of the pass {@link SvalSession.launch} ran, for the one
    * window that counts it as its own startup pass. First run decides on that
    * window's pass alone, and a later pass finds the file this one wrote.

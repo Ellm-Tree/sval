@@ -53,6 +53,9 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalBlocking: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
+  SvalSession: "moz-src:///browser/components/sval/SvalSession.sys.mjs",
+  SvalSettingsSync:
+    "moz-src:///browser/components/sval/SvalSettingsSync.sys.mjs",
   permissionsBySite:
     "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs",
 });
@@ -453,7 +456,45 @@ export const SvalSiteChoices = {
    * @returns {{name: string, taken: object}} What `restore` needs.
    */
   reset(name, session = null) {
-    const own = this.read(session).at(name);
+    return this._take(name, this.read(session).at(name), session);
+  },
+
+  /**
+   * Puts every site's and host's stored choices back to the defaults, as
+   * `reset` puts each: Site settings cleared for all time, by Clear Recent
+   * History or as Sval closes (`Sanitizer.items.siteSettings`). The choices
+   * sync, so they go on every device.
+   *
+   * Every choice is a pref settings sync carries. The settings document
+   * loses its entries first, then the prefs go, so a clear cut short
+   * leaves prefs for its next run to start from. This waits for a session
+   * that is starting, which a clear left over from a crash runs ahead of,
+   * and settles once the profile's copy of the document holds the change.
+   * The shared folder gets it at the next pass that reaches it.
+   *
+   * @returns {Promise<void>}
+   * @throws What the pass that writes the document throws.
+   */
+  async resetAll() {
+    await lazy.SvalSession.launched;
+    const settings = lazy.SvalSettingsSync.shared;
+    await settings?.sync?.deleteEntries(this.SITE_BRANCHES);
+    await settings?.engine.publishPending();
+    const reading = this.read();
+    for (const name of reading.names()) {
+      this._take(name, reading.at(name), null);
+    }
+    await settings?.sync?.whenIdle();
+    await settings?.engine.publishPending();
+  },
+
+  /**
+   * @param {string} name
+   * @param {object} own From `SiteChoiceReading.at`.
+   * @param {?number} session
+   * @returns {{name: string, taken: object}} As `reset` answers.
+   */
+  _take(name, own, session) {
     const taken = {};
     for (const choice of CHOICES) {
       if (!choice.restore || !(choice.id in own) || !changes(choice, session)) {

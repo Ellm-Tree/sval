@@ -59,6 +59,7 @@ export class SvalSettingsSync {
   #requestPass;
   #keys;
   #branches;
+  #siteBranches;
   #rules;
   #now;
 
@@ -88,6 +89,7 @@ export class SvalSettingsSync {
     requestPass = () => engine.requestPass(),
     keys = SvalSettingsRegistry.SYNCED_PREFS,
     branches = SvalSettingsRegistry.SYNCED_BRANCHES,
+    siteBranches = SvalSettingsRegistry.SITE_BRANCHES,
     rules = SvalSettingsRegistry.VALUE_RULES,
     now = () => SvalClock.now(),
   }) {
@@ -101,6 +103,7 @@ export class SvalSettingsSync {
     this.#keys = keys;
     this.#synced = new Set(keys);
     this.#branches = branches;
+    this.#siteBranches = siteBranches;
     this.#rules = rules;
     this.#now = now;
     this.#mirror = new SvalMirror({
@@ -150,11 +153,18 @@ export class SvalSettingsSync {
       observe: on => this.#observe(on),
       isEcho: (change, applied) => this.#isEcho(change, applied),
       toMutations: changes => this.#toMutations(changes),
-      write: (doc, upserts) => this.#write(upserts),
+      write: (doc, upserts, removed) => this.#write(upserts, removed),
       afterApply: async (report, doc) => {
         const synced = doc
           ? Object.fromEntries([...doc.values()].map(r => [r.key, r.value]))
           : await this.#engine.settings(SETTINGS_DOCUMENT);
+        try {
+          await this.#deleteEmptySiteEntries(synced);
+        } catch (err) {
+          SvalLog.warn(
+            `could not delete a removed entry: ${SvalLog.errorName(err)}`
+          );
+        }
         try {
           await this.#seed(synced, report);
         } catch (err) {
@@ -236,16 +246,108 @@ export class SvalSettingsSync {
   }
 
   /**
-   * The user's changes as `setSetting` operations. A search engine is the one
-   * its notification named, and one equal to the synced engine has nothing
-   * to write.
+   * @param {string} key A setting's key.
+   * @returns {boolean} Whether the key names a site
+   *   (`SvalSettingsRegistry.SITE_BRANCHES`).
+   */
+  #namesSite(key) {
+    return this.#siteBranches.some(branch => key.startsWith(branch));
+  }
+
+  /**
+   * The operations that delete `keys`' nodes. `remove` refuses a node the
+   * document lacks, and a batch is all or nothing, so only a key the
+   * document holds gets one.
+   *
+   * @param {Iterable<string>} keys
+   * @returns {Promise<object[]>}
+   */
+  async #removals(keys) {
+    const held = await this.#engine.settings(SETTINGS_DOCUMENT);
+    const ops = [];
+    for (const key of new Set(keys)) {
+      if (key in held) {
+        ops.push({ kind: "remove", id: await this.#idOf(key) });
+      }
+    }
+    return ops;
+  }
+
+  /**
+   * Deletes the document's nodes for `keys`, where it holds them.
+   *
+   * @param {string[]} keys
+   * @returns {Promise<boolean>} Whether it held any.
+   */
+  async #deleteEntries(keys) {
+    const ops = keys.length ? await this.#removals(keys) : [];
+    if (ops.length) {
+      await this.#engine.mutate({
+        kind: "batch",
+        document: SETTINGS_DOCUMENT,
+        ops,
+        now: this.#now(),
+      });
+    }
+    return !!ops.length;
+  }
+
+  /**
+   * Deletes each site's entry the document holds with no value: one a build
+   * that wrote a removal as a reset left, or the iPhone app did. The device
+   * that wrote it drops it at its next pass, as it drops a closed tab.
+   *
+   * @param {object} synced The document's settings.
+   */
+  async #deleteEmptySiteEntries(synced) {
+    const empty = Object.keys(synced).filter(
+      key => synced[key] === null && this.#namesSite(key)
+    );
+    if (await this.#deleteEntries(empty)) {
+      this.#requestPass();
+    }
+  }
+
+  /**
+   * Deletes from the document every entry under `branches`, ahead of the
+   * prefs that hold them: Clear Recent History's Site settings
+   * (`SvalSiteChoices.resetAll`). The document goes first so that a clear
+   * cut short leaves the prefs, from which the clear's next run starts
+   * over, and never a document holding choices no pref names.
+   *
+   * @param {string[]} branches Some of `SvalSettingsRegistry.SITE_BRANCHES`.
+   * @returns {Promise<void>} once the engine holds the change.
+   */
+  async deleteEntries(branches) {
+    await this.whenIdle();
+    const held = await this.#engine.settings(SETTINGS_DOCUMENT);
+    await this.#deleteEntries(
+      Object.keys(held).filter(key =>
+        branches.some(branch => key.startsWith(branch))
+      )
+    );
+  }
+
+  /**
+   * The user's changes as operations: `setSetting` for each, and `remove`
+   * for a site's entry the user removed, which leaves no node to name the
+   * site. A search engine is the one its notification named, and one equal
+   * to the synced engine has nothing to write.
    *
    * @param {object[]} changes
    * @returns {Promise<object[]>}
    */
   async #toMutations(changes) {
-    const ops = [];
+    const removed = changes.filter(
+      change => change.value === null && this.#namesSite(change.key)
+    );
+    const ops = removed.length
+      ? await this.#removals(removed.map(change => change.key))
+      : [];
     for (const change of changes) {
+      if (removed.includes(change)) {
+        continue;
+      }
       if (change.key !== SEARCH_ENGINE_KEY) {
         ops.push({
           kind: "setSetting",
@@ -275,13 +377,30 @@ export class SvalSettingsSync {
   }
 
   /**
-   * Applies every synced setting a pass changed that this build syncs.
+   * Applies every synced setting a pass changed that this build syncs, and
+   * clears the pref of each site's entry the pass deleted. A deleted node
+   * carries no key, so the prefs under the site branches are matched to the
+   * ids.
    *
    * @param {object[]} rows `{ key, value }`.
+   * @param {string[]} removed The ids of the nodes the pass deleted.
    * @returns {Promise<string[]>} ids not written: none, since a value this
    *   build cannot apply is skipped for good.
    */
-  async #write(rows) {
+  async #write(rows, removed) {
+    if (removed.length) {
+      const gone = new Set(removed);
+      for (const branch of this.#siteBranches) {
+        for (const pref of this.#prefs.getChildList(branch)) {
+          if (
+            this.#prefs.prefHasUserValue(pref) &&
+            gone.has(await this.#idOf(pref))
+          ) {
+            this.#applyPref(pref, null);
+          }
+        }
+      }
+    }
     for (const { key, value } of rows) {
       if (key === SEARCH_ENGINE_KEY) {
         if (this.#searchUsable) {

@@ -59,6 +59,8 @@ const MODES = {
 /**
  * What can be cleared, each by its `Sanitizer` item name, which is its pref
  * in each mode's branch. `size` names a kind whose size the dialog shows.
+ * `rangeNote` takes the note's place over a range shorter than Everything,
+ * for a kind that leaves part of itself to a clear of Everything.
  */
 const ITEMS = [
   {
@@ -87,6 +89,10 @@ const ITEMS = [
     id: "siteSettings",
     title: "Site settings",
     note: "Sval puts the permissions and settings you changed for sites back to the defaults.",
+    // A site's choices sync and carry no time, so only a clear of
+    // Everything resets them (`Sanitizer.items.siteSettings`).
+    rangeNote:
+      "Sval puts the permissions and zoom you changed for sites in this time range back to the defaults. Your other site settings stay unless you choose Everything.",
   },
 ];
 
@@ -214,7 +220,7 @@ const SvalClearHistory = {
       words.append(title, note);
       row.append(box, words);
       list.append(row);
-      this.boxes.set(item.id, { box, title, item });
+      this.boxes.set(item.id, { box, title, note, row, item });
       if (item.id === "browsingHistoryAndDownloads" && this.mode.clears) {
         list.append(this.drawScope());
       }
@@ -283,6 +289,13 @@ const SvalClearHistory = {
     warning.hidden = !everything;
     warning.textContent =
       "Sval clears everything you checked, and you can't undo the clear.";
+    for (const { note, row, item } of this.boxes.values()) {
+      if (item.rangeNote) {
+        const ranged = this.mode.clears && !everything;
+        note.textContent = ranged ? item.rangeNote : item.note;
+        row.dataset.note = ranged ? "range" : "all";
+      }
+    }
     this.showSizes();
   },
 
