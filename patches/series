@@ -341,6 +341,7 @@ windows-backdrop-on-request.patch
 gtk-wayland-background-blur.patch
 gtk-omarchy-theme-watch.patch
 gtk-wayland-commit-toplevel-opaque-region.patch
+gtk-wayland-blur-translucent-only.patch
 https-only-error-plain-words.patch
 private-browsing-no-crash-dump.patch
 client-auth-choice-cleared-with-jar.patch

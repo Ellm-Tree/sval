@@ -1,0 +1,97 @@
+Sval: a see-through window on Wayland asks for blur only where it is translucent
+
+A toplevel asked the compositor to blur behind its whole surface, opaque
+content included, and on Hyprland a see-through window doubled the
+compositor's GPU time. The blur region is the surface less the opaque region Gecko
+already reports (nsWindow::UpdateOpaqueRegion), rounded to whole logical
+pixels as the opaque region is, and follows it whenever it changes. A
+popup's region stays the shape SetWindowShape gave it.
+
+diff --git a/widget/gtk/WaylandSurface.cpp b/widget/gtk/WaylandSurface.cpp
+index 7702261bac..9b1c33783c 100644
+--- a/widget/gtk/WaylandSurface.cpp
++++ b/widget/gtk/WaylandSurface.cpp
+@@ -663,7 +663,7 @@ bool WaylandSurface::DisableUserInputLocked(
+ 
+ void WaylandSurface::SetBackgroundBlurLocked(
+     const WaylandSurfaceLock& aProofOfLock, bool aBlur,
+-    const nsTArray<gfx::IntRect>* aRects) {
++    const nsTArray<gfx::IntRect>* aRects, const gfx::IntRegion& aOpaque) {
+   MOZ_DIAGNOSTIC_ASSERT(&aProofOfLock == mSurfaceLock);
+   auto* manager = WaylandDisplayGet()->GetBackgroundEffectManager();
+   if (!manager || (!aBlur && !mBackgroundEffect)) {
+@@ -686,6 +686,14 @@ void WaylandSurface::SetBackgroundBlurLocked(
+       // the surface at every size.
+       wl_region_add(region, 0, 0, INT32_MAX, INT32_MAX);
+     }
++    // No one sees the blur behind opaque content. Only whole logical pixels
++    // are opaque, as SetOpaqueRegionLocked rounds them, so a partly covered
++    // edge pixel stays blurred.
++    UnknownScaleFactor scale(GetScale());
++    for (auto iter = aOpaque.RectIter(); !iter.Done(); iter.Next()) {
++      const auto& rect = gfx::RoundedIn(iter.Get().ToUnknownRect() / scale);
++      wl_region_subtract(region, rect.x, rect.y, rect.Width(), rect.Height());
++    }
+   }
+   ext_background_effect_surface_v1_set_blur_region(mBackgroundEffect, region);
+   if (region) {
+diff --git a/widget/gtk/WaylandSurface.h b/widget/gtk/WaylandSurface.h
+index f9a12e0c00..2dfd81aa14 100644
+--- a/widget/gtk/WaylandSurface.h
++++ b/widget/gtk/WaylandSurface.h
+@@ -340,11 +340,13 @@ class WaylandSurface final {
+                        RefPtr<WaylandSurface> aParent);
+ 
+   // Asks the compositor to blur what is behind the whole surface, or only
+-  // what is behind aRects, in the surface's coordinates, or to stop. The
++  // what is behind aRects, in the surface's coordinates, less aOpaque, in
++  // buffer pixels as SetOpaqueRegionLocked takes it, or to stop. The
+   // request lasts as long as the wl_surface, across unmap and map.
+   void SetBackgroundBlurLocked(
+       const WaylandSurfaceLock& aProofOfLock, bool aBlur,
+-      const nsTArray<mozilla::gfx::IntRect>* aRects = nullptr);
++      const nsTArray<mozilla::gfx::IntRect>* aRects = nullptr,
++      const mozilla::gfx::IntRegion& aOpaque = mozilla::gfx::IntRegion());
+ 
+   bool EnableColorManagementLocked(const WaylandSurfaceLock& aProofOfLock,
+                                    mozilla::gfx::YUVColorSpace aColorSpace,
+diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
+index 0d680c0e7c..0490f1254c 100644
+--- a/widget/gtk/nsWindow.cpp
++++ b/widget/gtk/nsWindow.cpp
+@@ -4977,8 +4977,9 @@ void nsWindow::SetMicaBackdrop(bool aEnabled) {
+     return;
+   }
+   mBlurBackdrop = aEnabled;
++  const auto opaque = GetOpaqueRegion().ToUnknownRegion();
+   WaylandSurfaceLock lock(mSurface);
+-  mSurface->SetBackgroundBlurLocked(lock, aEnabled, &mBlurRects);
++  mSurface->SetBackgroundBlurLocked(lock, aEnabled, &mBlurRects, opaque);
+ #endif
+ }
+ 
+@@ -5025,8 +5026,9 @@ void nsWindow::SetWindowShape(const WindowShape& aShape) {
+   if (!mSurface || !(mWindowType == WindowType::TopLevel || IsPopup())) {
+     return;
+   }
++  const auto opaque = GetOpaqueRegion().ToUnknownRegion();
+   WaylandSurfaceLock lock(mSurface);
+-  mSurface->SetBackgroundBlurLocked(lock, mBlurBackdrop, &mBlurRects);
++  mSurface->SetBackgroundBlurLocked(lock, mBlurBackdrop, &mBlurRects, opaque);
+ #endif
+ }
+ 
+@@ -5164,6 +5166,13 @@ void nsWindow::UpdateOpaqueRegionInternal() {
+ #ifdef MOZ_WAYLAND
+     if (GdkIsWaylandDisplay()) {
+       mSurface->SetOpaqueRegion(mOpaqueRegion.ToUnknownRegion());
++      // The blur region leaves out the opaque region, which changes as the
++      // window lays out, a split view's panes included.
++      if (mBlurBackdrop) {
++        WaylandSurfaceLock surfaceLock(mSurface);
++        mSurface->SetBackgroundBlurLocked(surfaceLock, true, &mBlurRects,
++                                          mOpaqueRegion.ToUnknownRegion());
++      }
+       // GDK sends the toplevel's opaque region with the toplevel's next
+       // commit, and GTK commits it only when it repaints it. Until then the
+       // compositor draws the toplevel's clear pixels as opaque black under

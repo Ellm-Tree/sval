@@ -2963,6 +2963,14 @@ split-view-footer {
     &:has(> .browserContainer > .browserStack > #sval-markup-tab:not([inactive], [hidden])) {
       --sval-markup-hole-drop: 0px;
     }
+
+    /* A tab hidden outright takes its cut with it at once. A transition
+       still running from the tab's fall would hold the cut until it ends,
+       since the initial `transition` covers every property. */
+    &::after,
+    > .browserContainer > .browserStack > browser {
+      transition: none;
+    }
   }
 
   #tabbrowser-tabpanels
@@ -3031,17 +3039,7 @@ split-view-footer {
     &::after,
     > .browserContainer > .browserStack > browser,
     > .browserContainer:not(:has(> findbar:not([hidden])))::before {
-      mask-image:
-        linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0),
-        radial-gradient(circle at var(--sval-hole-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
-        radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
-        radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
-        linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-mark-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
-        radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
-        radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
-        linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-shot-corner), #000 var(--sval-shot-r), transparent var(--sval-shot-r)),
-        radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px)),
-        radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px));
+      transition: mask-image 0s 160ms allow-discrete;
       mask-size:
         100% 100%,
         max(0px, var(--sval-hole-w) - var(--sval-hole-r)) var(--sval-hole-h),
@@ -3082,6 +3080,33 @@ split-view-footer {
       /* The page less the union of the tabs' pieces. A shorter list would
          repeat, subtracting every other piece. */
       mask-composite: subtract, add, add, add, add, add, add, add, add, add, add, add, add, add, add, add;
+    }
+
+    /* A mask makes the renderer draw the page through a surface of its own
+       on every frame, so the page carries the cut only while a tab hangs
+       into it, and through the 160ms its cut takes to fall below the
+       page's foot. A status panel out of sight can stand `[inactive]`
+       without being hidden. */
+    &:is(
+      :has(> .browserContainer > .browserStack > :is(#statuspanel, #sval-markup-tab):not([inactive], [hidden])),
+      :has(> .screenshotsPagePanel:not([hidden]))
+    ) {
+      &::after,
+      > .browserContainer > .browserStack > browser,
+      > .browserContainer:not(:has(> findbar:not([hidden])))::before {
+        mask-image:
+          linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0),
+          radial-gradient(circle at var(--sval-hole-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
+          radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
+          radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
+          linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-mark-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
+          radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
+          radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
+          linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-shot-corner), #000 var(--sval-shot-r), transparent var(--sval-shot-r)),
+          radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px)),
+          radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px));
+        transition: none;
+      }
     }
 
     /* The label's lines run on under the fillets, whose rings take over

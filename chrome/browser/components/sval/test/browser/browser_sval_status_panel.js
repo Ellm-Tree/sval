@@ -70,6 +70,38 @@ function labelCut() {
 
 add_setup(solidWindows);
 
+// A status that clears leaves the panel `[inactive]` and never hidden: only
+// a link's fade hides it, when the fade ends or is cancelled
+// (`StatusPanel._onTransitionEnd`). It runs first, before a link's fade
+// cancelled by the panel hiding can hide the panel mid-task.
+add_task(async function a_tab_out_of_sight_leaves_the_page_whole() {
+  seeThrough();
+  XULBrowserWindow.setDefaultStatus("Done");
+  registerCleanupFunction(() => XULBrowserWindow.setDefaultStatus(""));
+  await waitForCondition(
+    () => !panel.hidden && !panel.hasAttribute("inactive"),
+    "the status panel shows the status"
+  );
+  Assert.deepEqual(cuts(), [16, 16, 16], "the tab is cut from the page");
+
+  XULBrowserWindow.setDefaultStatus("");
+  Assert.ok(panel.hasAttribute("inactive"), "the tab goes out of sight");
+  Assert.deepEqual(
+    cuts(),
+    [16, 16, 16],
+    "the cut stays while the tab falls below the page"
+  );
+  await waitForCondition(
+    () => cuts().every(layers => layers === 0),
+    "the cut goes once the tab has fallen"
+  );
+  Assert.ok(!panel.hidden, "the panel stands out of sight without hiding");
+
+  // The next task's window is a plain one.
+  document.documentElement.removeAttribute("data-sval-see-through");
+  document.documentElement.removeAttribute("data-sval-tint");
+});
+
 add_task(async function a_plain_kindpaints_the_tab_over_the_page() {
   await showLink();
   try {
