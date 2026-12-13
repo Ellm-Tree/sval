@@ -10,6 +10,8 @@
  * operations these rows name (`call.session`).
  */
 
+import { printable } from "moz-src:///browser/components/sval/SvalAgentArgs.sys.mjs";
+import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import { politeRules } from "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs";
 
 const lazy = {};
@@ -242,6 +244,15 @@ export const handToUser = {
   },
   page: null,
   async run(call, { message }) {
+    // The bar draws the message in Sval's own chrome, beside Sval's words.
+    const asked = printable(message);
+    if (!asked) {
+      throw new ToolError(
+        "invalid_arguments",
+        "arguments.message must have text the user can read.",
+        { field: "arguments.message", rule: "minLength" }
+      );
+    }
     const { workspaceId } = call.agent;
     const { wait } = call.task;
     if (wait.full) {
@@ -252,7 +263,7 @@ export const handToUser = {
       throw lazy.stoppedByUser();
     }
     const win = await lazy.windowForWorkspace(workspaceId, { open: true });
-    lazy.handToUser(workspaceId, message.trim());
+    lazy.handToUser(workspaceId, asked);
     if (win) {
       lazy.drawAttention(win);
     }

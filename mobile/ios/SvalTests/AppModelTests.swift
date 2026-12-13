@@ -364,6 +364,7 @@ final class AppModelTests: AppModelTestCase {
         }
         XCTAssertEqual(relaunched.browser.workspaceId, own)
         XCTAssertTrue(relaunched.browser.hasPage(tab))
+        XCTAssertFalse(relaunched.browser.hasPage(desk.tabs[0]), "the Workspace that comes first was never shown")
     }
 
     /// The folder is watched once however many times the app comes to the

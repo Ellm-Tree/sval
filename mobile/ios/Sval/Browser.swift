@@ -1169,6 +1169,10 @@ final class Browser {
         if splitSlots.keys.contains(where: { !exists($0) }) { splitSlots = splitSlots.filter { exists($0.key) } }
         visits = visits.filter { live($0.key) }
         openers = openers.filter { live($0.key) }
+        // The launch shows this phone's own Workspace once the tree holds
+        // it. A tab put in front before then would get a page the launch
+        // leaves behind.
+        guard model.opened else { return }
         if let id = currentTabId, live(id) {
             if workspaceId == nil { workspaceId = model.workspace(of: id) }
             makeShownPages()

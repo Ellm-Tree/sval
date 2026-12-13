@@ -5,7 +5,8 @@
 
 /**
  * Another device's close never takes away a tab the user has in front of
- * them, and a tab in a call stays on this device.
+ * them, and a tab in a call stays on this device. A tab behind whose page
+ * asks to stay closes only when the user answers Leave.
  *
  * Device A is this window's panel on a shared folder, and device B an engine
  * that keeps that folder as its own location, as in
@@ -121,6 +122,102 @@ add_task(async function a_peer_close_of_a_tab_behind_closes_it() {
   await closeOnB(devices, id);
   await within(closed, 10_000, "A closing the tab behind");
   Assert.ok(!(id in (await nodes(devices.a))), "its node stays deleted");
+});
+
+/**
+ * B closes `id`, A's pass brings the close in, and the page in `tab` asks
+ * whether to leave: answers it.
+ *
+ * @param {object} devices As `twoDevices` returns them.
+ * @param {object} tab A's tab for `id`, whose page asks to stay.
+ * @param {string} id
+ * @param {number} button The answer, as `PromptTestUtils.handlePrompt`
+ *   numbers the buttons: 0 leaves, 1 stays.
+ */
+async function closeOnBAndAnswer(devices, tab, id, button) {
+  const { PromptTestUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/PromptTestUtils.sys.mjs"
+  );
+  const asked = PromptTestUtils.waitForPrompt(tab.linkedBrowser, {
+    modalType: Services.prompt.MODAL_TYPE_CONTENT,
+    promptType: "confirmEx",
+  });
+  const closing = closeOnB(devices, id);
+  const dialog = await within(asked, 20_000, "the page asks to stay");
+  // The dialog is Firefox's own, whose buttons a headless window leaves
+  // unfocusable to the accessibility API.
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  await within(
+    PromptTestUtils.handlePrompt(dialog, { buttonNumClick: button }),
+    10_000,
+    "the dialog closing once answered"
+  );
+  AccessibilityUtils.resetEnv();
+  await within(closing, 20_000, "A taking B's close in");
+}
+
+add_task(async function a_peer_close_of_a_page_asking_to_stay_asks_once() {
+  const devices = await twoDevices("stay");
+  const { a, b, publishA } = devices;
+  const { tab, id } = await sharedTab(devices, "https://example.com/draft");
+  const group = await a.mutate({
+    kind: "addGroup",
+    parent: devices.workspace,
+    name: "Drafts",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  await a.mutate({
+    kind: "moveNode",
+    id,
+    newParent: group,
+    before: null,
+    after: null,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  await publishA();
+  await b.sync(SYNC_DOCUMENT, Date.now());
+
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.onbeforeunload = event => event.preventDefault();
+  });
+  // The page has been used, so its handler may ask.
+  await clickPage(tab.linkedBrowser);
+  const front = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/on"),
+    10_000,
+    "the load of the tab in front"
+  );
+  Assert.ok(!tab.selected, "the shared tab is behind");
+
+  await closeOnBAndAnswer(devices, tab, id, 1);
+  Assert.ok(tab.isConnected && !tab.closing, "staying keeps A's tab open");
+  await TestUtils.waitForCondition(
+    async () => (await nodes(a))[id]?.placement.parent === group,
+    "A put the tab back in its group"
+  );
+  await TestUtils.waitForCondition(() => SvalPanel._rowFor(id), "with its row");
+  await within(SvalPanel.refresh(), 10_000, "a redraw");
+  Assert.equal(
+    gBrowser.getTabDialogBox(tab.linkedBrowser).getContentDialogManager()
+      ._dialogs.length,
+    0,
+    "a redraw asks nothing more"
+  );
+  Assert.ok(tab.isConnected && !tab.closing, "and leaves the tab open");
+
+  await publishA();
+  await b.sync(SYNC_DOCUMENT, Date.now());
+  Assert.ok(id in (await nodes(b)), "the tab came back on B");
+
+  // The page's question brought its tab to the front, where another
+  // device's close would leave it.
+  await selectTab(front);
+  const closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
+  await closeOnBAndAnswer(devices, tab, id, 0);
+  await within(closed, 10_000, "leaving closes A's tab");
+  Assert.ok(!(id in (await nodes(a))), "and its node stays deleted");
 });
 
 add_task(async function a_tab_in_a_call_stays_on_this_device() {

@@ -154,3 +154,69 @@ add_task(async function two_windows_losing_their_workspaces_share_one_free() {
     }
   }
 });
+
+/**
+ * A window behind the one the user is in stays behind when what it shows is
+ * deleted from the document: its workspace by another device, or every tab
+ * of a workspace that stays. Sval gives that window a tab to stay open with,
+ * and opening it takes nothing from the window the user is working in.
+ */
+for (const what of ["workspace", "tabs"]) {
+  add_task(async function a_window_losing_its_tabs_stays_behind() {
+    info(`deleted: the window's ${what}`);
+    const shown = await workspaceWith("Shown", { pages: [page("One")] });
+    await workspaceWith("Free", { pages: [page("Spare")] });
+    const behind = await windowShowing(shown.id, () =>
+      SvalPanel.switcher.pick(shown.id, true)
+    );
+    await within(
+      SimpleTest.promiseFocus(window),
+      10_000,
+      "this window coming forward"
+    );
+    Assert.equal(
+      Services.focus.activeWindow,
+      window,
+      "the user is in this window"
+    );
+
+    if (what === "workspace") {
+      const peer = await anotherDevice();
+      await deleteElsewhere(peer, [shown]);
+      Assert.ok(
+        await within(SvalPanel.syncNow(), 20_000, "the pass"),
+        "the pass read the other device's deletion"
+      );
+    } else {
+      // The deletion as a pass leaves it in the document, drawn by the
+      // window behind on its next redraw.
+      for (const tab of shown.tabs) {
+        await SvalPanel.engine.mutate({ kind: "remove", id: tab });
+      }
+      await within(behind.SvalPanel.refresh(), 10_000, "its redraw");
+    }
+    await TestUtils.waitForCondition(
+      () =>
+        !behind.gBrowser.tabs.some(tab => shown.tabs.includes(taggedId(tab))),
+      "the window behind loses the deleted tab"
+    );
+    if (what === "workspace") {
+      await TestUtils.waitForCondition(
+        () => switcherNameIn(behind) === "Free",
+        "and moves to the free workspace"
+      );
+      await switchDone(behind);
+    }
+    await within(
+      behind.SvalPanel.observer.settled(),
+      10_000,
+      "its observer settling"
+    );
+    Assert.ok(!behind.closed, "the window behind is still open");
+    Assert.equal(
+      Services.focus.activeWindow,
+      window,
+      "and the user is still in this window"
+    );
+  });
+}

@@ -26,6 +26,9 @@ const { SvalBlocking, MY_FILTER_BRANCH } = ChromeUtils.importESModule(
 const { SvalBlockingLists } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalBlockingLists.sys.mjs"
 );
+const { SvalPageRules } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPageRules.sys.mjs"
+);
 const { SvalElementPicker, MODE_TOPIC } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalElementPicker.sys.mjs"
 );
@@ -146,6 +149,27 @@ function offerOf(mode, win = window) {
  */
 function useFilters(text) {
   SvalBlocking.setMyFilters(text);
+}
+
+/**
+ * Resolves once the engines hold no rule that hides the test page's ad. They
+ * take a change to My filters on a later rebuild, which `LISTS_LOADED`
+ * reports, and a page keeps the rules it loaded with: one opened before then
+ * loads with its ad hidden, and has nothing there to click.
+ */
+async function untilNoRuleHidesTheAd() {
+  const hides = () =>
+    !!SvalPageRules.forDocument(SITE_PAGE, false, false)?.selectors.includes(
+      ".sval-test-ad"
+    );
+  while (hides()) {
+    info("the engines still hide the ad; waiting for their next rebuild");
+    await within(
+      TestUtils.topicObserved(LISTS_LOADED),
+      30_000,
+      "the engines rebuilding without the rule that hides the ad"
+    );
+  }
 }
 
 /**
@@ -723,6 +747,7 @@ add_task(async function a_shared_line_loses_only_this_site() {
 
 add_task(async function show_again_reloads_the_tab_with_it_back() {
   useFilters("");
+  await untilNoRuleHidesTheAd();
   try {
     await BrowserTestUtils.withNewTab(SITE_PAGE, async browser => {
       await within(

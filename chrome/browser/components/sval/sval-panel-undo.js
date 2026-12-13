@@ -38,6 +38,9 @@ Object.assign(SvalPanel, {
    * is left as a switch leaves one (`SvalWindowWorkspace.resolve`), and any of
    * its tabs a window kept loaded is unloaded.
    *
+   * Before any of it, each tab's page is asked whether it may close
+   * (`_pagesLetGo`), and Stay on Page holds nothing back and deletes nothing.
+   *
    * @param {string} text What went, in a few words.
    * @param {string[]} ids Node ids, all tabs or one container.
    * @param {object} [options]
@@ -47,6 +50,9 @@ Object.assign(SvalPanel, {
   async _deferRemoval(text, ids, { keepContents = false } = {}) {
     await this.undo.commit();
     await this._observer?.settled();
+    if (!keepContents && !(await this._pagesLetGo(ids))) {
+      return;
+    }
     const { rowIndexIn } = this._modules.SvalPanelModel;
     const { WORKSPACE, descendantIds } = this._modules.SvalTree;
     const present = ids.filter(id => this._nodes[id]);
@@ -114,15 +120,6 @@ Object.assign(SvalPanel, {
         this._modules.SvalFirefox.unloadForDelete(tab.documentGlobal, tab)
       )
     );
-    // A tab sharing the camera, microphone or screen refuses the hide
-    // until the unload has stopped it.
-    if (!pending.settled) {
-      for (const tab of pending.tabs) {
-        if (!tab.closing && !tab.hidden) {
-          this._modules.SvalFirefox.hideForDelete(window, tab);
-        }
-      }
-    }
   },
 
   /**

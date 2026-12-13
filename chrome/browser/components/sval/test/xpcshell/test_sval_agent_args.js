@@ -12,7 +12,7 @@ const { ToolError } = ChromeUtils.importESModule(
 const SCHEMA = {
   type: "object",
   properties: {
-    tab: { type: "string", maxLength: 64 },
+    tab: { type: "string", minLength: 1, maxLength: 64 },
     keys: { type: "array", items: { type: "string", maxLength: 32 } },
     amount: { type: "integer", minimum: 1, maximum: 10 },
     direction: { type: "string", enum: ["up", "down"] },
@@ -59,6 +59,10 @@ add_task(function every_rule_is_enforced() {
   assertRejected({ tab: "x".repeat(65) }, "too long", {
     field: tab,
     rule: "maxLength",
+  });
+  assertRejected({ tab: "" }, "too short", {
+    field: tab,
+    rule: "minLength",
   });
   assertRejected({ tab: "t", extra: 1 }, "unknown property", {
     field: "arguments.extra",

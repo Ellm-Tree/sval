@@ -2556,22 +2556,26 @@ export class SvalEngine extends SvalWorkerClient {
    *
    * @param {string} workspace The tree's document name.
    * @param {number} at A backup's time, as {@link backups} gives it.
-   * @param {number} [now] Milliseconds since the epoch.
+   * @param {number} [now] Milliseconds since the epoch, for the save and
+   *   the restore alike. Without it each reads the clock as it starts.
    */
-  async restoreBackup(workspace, at, now = SvalClock.now()) {
+  async restoreBackup(workspace, at, now) {
     // The restore backs up the file on disk first, and an edit reaches that
     // file only with the pass that follows it. A copy that does not open
     // refuses the save, and has nothing unsaved to keep.
     try {
-      await this.sync(workspace, now, { shared: "skip" });
+      await this.sync(workspace, now ?? SvalClock.now(), { shared: "skip" });
     } catch (err) {
       SvalLog.warn(
         `backups: no save before the restore: ${SvalLog.errorName(err)}`
       );
     }
     this.#changed();
+    // The restore's stamps must be later than every stamp a file published
+    // during the save carries, or a peer holding that file's watermark does
+    // not take a restored node it lacks as news (spec §5.4).
     return this.post("restoreBackup", [
-      { ...this.#ownTree(workspace, now), at },
+      { ...this.#ownTree(workspace, now ?? SvalClock.now()), at },
     ]);
   }
 

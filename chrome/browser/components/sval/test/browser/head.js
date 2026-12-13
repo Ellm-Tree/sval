@@ -468,6 +468,34 @@ async function noOtherBrowsers() {
     }
   };
 
+  // Tabbrowser unloads only a tab that is off screen (`_mayDiscardBrowser`),
+  // and throws on every tab switch from a selected tab whose browser has no
+  // frame loader: the tab switcher it builds fails half made, and its
+  // listeners then log on each paint, in every file after this one, for as
+  // long as the browser runs. Nothing a test can reach removes them, so a
+  // task that leaves a window so fails here and the run ends with it.
+  const selectedTabsHoldTheirPages = async name => {
+    for (const win of windowsNow()) {
+      const { gBrowser: tabs } = win;
+      // The browser the tab switcher starts from (`_getSwitcher`), and the
+      // tab's own mark of holding one: an unloaded tab's browser is a stub
+      // that loads itself when read (`_createLazyBrowser`).
+      if (
+        tabs &&
+        !(tabs.selectedTab?.linkedPanel && tabs.selectedBrowser?.frameLoader)
+      ) {
+        Assert.ok(
+          false,
+          `${name} left the tab on screen with no page, which breaks every ` +
+            `tab switch after it: the run stops here`
+        );
+        Services.startup.quit(Ci.nsIAppStartup.eForceQuit);
+        // The quit is on its way, and nothing more of the task runs.
+        await new Promise(() => {});
+      }
+    }
+  };
+
   const addTask = add_task.bind(this);
   this.add_task = (properties, func = properties) => {
     const settled = async function () {
@@ -476,6 +504,8 @@ async function noOtherBrowsers() {
       try {
         return await func.call(this);
       } finally {
+        // First, since everything below switches or closes tabs.
+        await selectedTabsHoldTheirPages(func.name);
         // Before the task's own teardown, which may stop the engine the
         // change goes to.
         await settleUndoMessages();
@@ -787,6 +817,31 @@ async function noOtherBrowsers() {
   }
 
   /**
+   * Hides every popup left open in a browser window, and logs each, so the
+   * failure that left it open is the one a reader finds. A popup left open
+   * takes the next file's first Escape or click.
+   */
+  async function hideLeftPopups() {
+    for (const win of browserWindows()) {
+      if (win.closed) {
+        continue;
+      }
+      const open = [
+        ...win.document.querySelectorAll("panel, menupopup, tooltip"),
+      ].filter(popup => popup.state === "open" || popup.state === "showing");
+      for (const popup of open) {
+        const name = `${popup.localName}${popup.id ? `#${popup.id}` : ""}`;
+        info(`Known Good: hiding a popup left open: ${name}`);
+        popup.hidePopup();
+        await waitForCondition(
+          () => popup.state === "closed",
+          `the popup left open, ${name}, closing`
+        );
+      }
+    }
+  }
+
+  /**
    * Makes the browser Known Good, changing only what differs from it. A
    * reset that restarted what was already right would leave the restart
    * still settling when the file's own setup begins: a fresh tab observer's
@@ -810,6 +865,7 @@ async function noOtherBrowsers() {
     // the first one's mark for good (`nsExternalAppHandler::IsDownloadSpam`),
     // so one file's downloads would hold up the next file's.
     Services.perms.removeByType("automatic-download");
+    await hideLeftPopups();
     for (const win of atStart ? browserWindows() : []) {
       if (win !== window && !win.closed) {
         await within(
@@ -1883,6 +1939,24 @@ async function untilClickable(el, what) {
 async function clickOn(el, what, options = {}) {
   await untilClickable(el, what);
   EventUtils.synthesizeMouseAtCenter(el, options, el.documentGlobal);
+}
+
+/**
+ * Clicks in the page `browser` shows, as a person does. A page's
+ * `beforeunload` handler may ask to stay only once its page has been used
+ * (`dom.require_user_interaction_for_beforeunload`). The click lands on the
+ * page's `<browser>`, which is no control and has no accessible of its own
+ * to operate, so the accessibility checks' rule for one is off for the click.
+ *
+ * @param {Element} browser A tab's `<browser>`, on screen.
+ */
+async function clickPage(browser) {
+  AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
+  try {
+    await clickOn(browser, "the page");
+  } finally {
+    AccessibilityUtils.resetEnv();
+  }
 }
 
 /**

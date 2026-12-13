@@ -13,6 +13,9 @@
  * alone, so a page the user typed into, or one that says it holds unsaved
  * work, stays loaded while its workspace is hidden, with no dialog, and the
  * user comes back to it as they left it. Every other page is unloaded.
+ *
+ * Closing such a page's row asks the page first: the tab and its row stay
+ * until the user answers the page's question with Leave.
  */
 
 Services.scriptloader.loadSubScript(
@@ -102,6 +105,39 @@ add_task(async function a_rich_editor_holding_unsaved_text_survives_a_switch() {
   });
 });
 
+/**
+ * The idle-tab archive passes over a page that says it holds unsaved work
+ * (idle-tab archive spec §4.3): archiving it would close its tab, and the
+ * page would ask to stay with nobody having closed anything.
+ */
+add_task(async function a_rich_editor_holding_unsaved_text_is_in_use() {
+  const { liveExemptions } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
+  );
+  const { ids, observer } = await withSwitcherTabs({ body: EDITOR });
+  const [id] = ids.tabs;
+  const tab = observer.tabFor(id);
+  await typeInto(tab, "div", "a draft");
+  Assert.ok(
+    await SvalWindowWorkspace.of(window).switchTo(ids.workspaces[1]),
+    "the window switched away"
+  );
+  Assert.ok(!tab.selected && tab.linkedPanel, "the editor is behind, loaded");
+
+  Assert.ok(
+    (
+      await within(liveExemptions(), 10_000, "the open tabs being asked")
+    ).includes(id),
+    "the archive's sweep is told the editor's tab is in use"
+  );
+  Assert.equal(dialogsOver(tab), 0, "with no dialog");
+
+  // The editor would ask when the task's tabs close.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.querySelector("div").textContent = "x";
+  });
+});
+
 add_task(async function an_untouched_page_asking_to_stay_is_unloaded() {
   const { ids, observer } = await withSwitcherTabs({ body: NEEDLESS });
   const [, second] = ids.workspaces;
@@ -165,4 +201,87 @@ add_task(async function a_kept_page_is_unloaded_once_the_user_leaves_it() {
     !gBrowser.tabs.includes(tab),
     "and the page left the window, as any page does"
   );
+});
+
+const { PromptTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptTestUtils.sys.mjs"
+);
+
+// The buttons of the page's question, as `PromptTestUtils.handlePrompt`
+// numbers them.
+const LEAVE = 0;
+const STAY = 1;
+
+/**
+ * Closes tab `id` from its row in the panel while its page holds a draft,
+ * and answers the question the page asks.
+ *
+ * @param {Element} tab The tab of `id`.
+ * @param {string} id A tab's node id.
+ * @param {number} button `LEAVE` or `STAY`.
+ */
+async function closeRowAndAnswer(tab, id, button) {
+  const asked = PromptTestUtils.waitForPrompt(tab.linkedBrowser, {
+    modalType: Services.prompt.MODAL_TYPE_CONTENT,
+    promptType: "confirmEx",
+  });
+  const closing = SvalPanel.run("close", SvalPanel._rowFor(id));
+  const dialog = await within(asked, 10_000, "the page asks to stay");
+  // The dialog is Firefox's own, whose buttons a headless window leaves
+  // unfocusable to the accessibility API.
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  await within(
+    PromptTestUtils.handlePrompt(dialog, { buttonNumClick: button }),
+    10_000,
+    "the dialog closing once answered"
+  );
+  AccessibilityUtils.resetEnv();
+  await within(closing, 10_000, "the close ending");
+}
+
+add_task(async function a_row_closed_then_stay_keeps_the_tab_and_its_row() {
+  const { ids, observer, engine } = await withSwitcherTabs({ body: EDITOR });
+  const [id] = ids.tabs;
+  const tab = observer.tabFor(id);
+  await typeInto(tab, "div", "a draft");
+
+  await closeRowAndAnswer(tab, id, STAY);
+  Assert.ok(
+    gBrowser.tabs.includes(tab) && tab.linkedPanel,
+    "the page the user stayed on is still open"
+  );
+  Assert.ok(id in (await nodes(engine)), "its tab is still in the Workspace");
+  Assert.ok(SvalPanel._rowFor(id), "with its row");
+
+  await within(SvalPanel.refresh(), 10_000, "a redraw");
+  Assert.equal(dialogsOver(tab), 0, "a redraw asks nothing more");
+  Assert.ok(gBrowser.tabs.includes(tab), "and leaves the tab open");
+  const { text } = await pageState(tab, "div");
+  Assert.ok(text.includes("a draft"), "with the draft in it");
+
+  // The editor would ask again when the task's tabs close.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.querySelector("div").textContent = "x";
+  });
+});
+
+add_task(async function a_row_closed_then_leave_closes_the_tab_for_undo() {
+  const { ids, observer, engine } = await withSwitcherTabs({ body: EDITOR });
+  const [id] = ids.tabs;
+  const tab = observer.tabFor(id);
+  await typeInto(tab, "div", "a draft");
+
+  await closeRowAndAnswer(tab, id, LEAVE);
+  Assert.ok(!gBrowser.tabs.includes(tab), "the tab closed");
+  Assert.ok(!SvalPanel._rowFor(id), "its row went");
+  Assert.ok(!(id in (await nodes(engine))), "and its tab left the Workspace");
+
+  const reopened = observer.reopenClosedTab();
+  Assert.ok(reopened, "Undo Close Tab reopens it");
+  expectOpened(reopened);
+  await TestUtils.waitForCondition(
+    async () => id in (await nodes(engine)),
+    "the tab is back in the Workspace"
+  );
+  await TestUtils.waitForCondition(() => SvalPanel._rowFor(id), "with its row");
 });

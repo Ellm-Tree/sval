@@ -55,7 +55,7 @@ index 76f69ab74e..34a7f9ca42 100644
      if (
        (lazy.isRunningTests || Cu.isInAutomation) &&
 diff --git a/services/settings/remote-settings.sys.mjs b/services/settings/remote-settings.sys.mjs
-index b180cfc850..d3a516ff00 100644
+index b180cfc850..8c3bfcd93e 100644
 --- a/services/settings/remote-settings.sys.mjs
 +++ b/services/settings/remote-settings.sys.mjs
 @@ -273,7 +273,7 @@ function remoteSettingsFunction() {
@@ -67,6 +67,15 @@ index b180cfc850..d3a516ff00 100644
            `Remote Settings startup changesets bundle could not be extracted (${e})`
          );
          return [];
+@@ -312,7 +312,7 @@ function remoteSettingsFunction() {
+             );
+           } catch (e) {
+             // Bundle content is not valid. Skip import.
+-            lazy.console.error(
++            lazy.Utils.reportError(
+               `${identifier}: Signature of bundled changeset is invalid: ${e}.`
+             );
+             continue;
 @@ -548,7 +548,7 @@ function remoteSettingsFunction() {
            checkedServerTimeInSeconds
          );

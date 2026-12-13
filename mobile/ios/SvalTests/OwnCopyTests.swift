@@ -161,6 +161,100 @@ final class OwnCopyTests: XCTestCase {
         XCTAssertFalse(try wasSetAside(copy))
     }
 
+    /// A week the phone has not written to a shared folder is in no index,
+    /// and with no folder, or one out of reach, none ever is.
+    func testAnEarlierWeeksVisitsAreThereAfterARestart() async throws {
+        let copy = try copy("weeks")
+        let earlier = Date.now.addingTimeInterval(-7 * 86400)
+        let visit = try await Syncer.make(ownCopy: copy)
+            .addVisit(url: "https://example.com/earlier", title: "Earlier", transition: 0, at: earlier, workspace: nil)
+
+        let weeks = try await Syncer.make(ownCopy: copy).weeks()
+        XCTAssertEqual(weeks[HistoryWeeks.name(for: earlier)]?.visits.map(\.id), [visit])
+    }
+
+    /// What the ledger file of `copy` holds, opened under `keys`' local
+    /// key.
+    private func ledger(in copy: URL, _ keys: MemoryKeys) throws -> HistoryLedger.Kept {
+        let key = try XCTUnwrap(try keys.find(account: "local-key"))
+        return try HistoryLedger.open(try ledgerBytes(in: copy), under: key)
+    }
+
+    private func ledgerBytes(in copy: URL) throws -> Data {
+        try Data(contentsOf: copy.appending(path: "\(topDir)/history-ledger"))
+    }
+
+    private static let defaultsKeys = ["historyMergedAt", "historyUnpublished", "historyDeletions"]
+
+    /// A Delete Page waits for the weeks it has yet to reach in the own
+    /// copy alone, where no reader of the disk or of a backup finds its
+    /// address.
+    func testADeletedPagesAddressWaitsSealedInTheOwnCopy() async throws {
+        let copy = try copy("sealed")
+        let keys = MemoryKeys()
+        let url = "https://example.com/deleted"
+        let syncer = try Syncer.make(ownCopy: copy, secrets: Secrets(store: keys))
+        _ = try await syncer.addVisit(url: url, title: "Deleted", transition: 0, at: .now, workspace: nil)
+        let count = try await syncer.deleteVisits(to: url)
+        XCTAssertEqual(count, 1)
+
+        XCTAssertEqual(try ledger(in: copy, keys).deletions.map(\.url), [url])
+        XCTAssertNil(try ledgerBytes(in: copy).range(of: Data("example.com".utf8)))
+        for key in Self.defaultsKeys {
+            XCTAssertNil(UserDefaults.standard.object(forKey: key), "the standard defaults hold no \(key)")
+        }
+        try await syncer.leave()
+        XCTAssertThrowsError(try ledgerBytes(in: copy), "the ledger goes with the own copy")
+    }
+
+    /// With no shared folder, the own copy's weeks are every visit there
+    /// is, so a Delete Page is forgotten once it has been through them.
+    func testWithNoFolderADeletedPageIsForgottenOnceItsVisitsAreGone() async throws {
+        let copy = try copy("no-folder")
+        let keys = MemoryKeys()
+        let url = "https://example.com/deleted"
+        // A week the phone no longer keeps loads only to write or delete in.
+        let long = Date.now.addingTimeInterval(-20 * 7 * 86400)
+        let first = try Syncer.make(ownCopy: copy, secrets: Secrets(store: keys))
+        _ = try await first.addVisit(url: url, title: "Deleted", transition: 0, at: long, workspace: nil)
+        _ = try await first.addVisit(url: url, title: "Deleted", transition: 0, at: .now, workspace: nil)
+
+        let syncer = try Syncer.make(ownCopy: copy, secrets: Secrets(store: keys))
+        let loaded = try await syncer.deleteVisits(to: url)
+        XCTAssertEqual(loaded, 1, "the current week's visit went at once")
+        let rest = try await syncer.finishDeletions()
+        XCTAssertEqual(rest, 1, "the earlier week's visit went too")
+        XCTAssertEqual(try ledger(in: copy, keys).deletions, [])
+        let weeks = await syncer.weeks()
+        XCTAssertNil(weeks[HistoryWeeks.name(for: long)], "a week loaded only to delete in is let go")
+
+        let again = try await Syncer.make(ownCopy: copy, secrets: Secrets(store: keys)).finishDeletions()
+        XCTAssertEqual(again, 0)
+    }
+
+    /// A phone updated from a build that kept the ledger in the standard
+    /// defaults moves all of it into the own copy, and the defaults keep
+    /// none.
+    func testALedgerInTheStandardDefaultsMovesIntoTheOwnCopy() async throws {
+        addTeardownBlock { Self.defaultsKeys.forEach(UserDefaults.standard.removeObject(forKey:)) }
+        let copy = try copy("moved")
+        let keys = MemoryKeys()
+        _ = try Syncer.make(ownCopy: copy, secrets: Secrets(store: keys))
+        let week = HistoryWeeks.name(for: Date.now.addingTimeInterval(-7 * 86400))
+        let held = HistoryLedger.Kept(
+            mergedAt: [week: 5], unpublished: [week],
+            deletions: [HistoryLedger.Deletion(url: "https://example.com/deleted", done: [week])])
+        UserDefaults.standard.set(held.mergedAt, forKey: "historyMergedAt")
+        UserDefaults.standard.set(Array(held.unpublished), forKey: "historyUnpublished")
+        UserDefaults.standard.set(try JSONEncoder().encode(held.deletions), forKey: "historyDeletions")
+
+        _ = try Syncer.make(ownCopy: copy, secrets: Secrets(store: keys))
+        XCTAssertEqual(try ledger(in: copy, keys), held)
+        for key in Self.defaultsKeys {
+            XCTAssertNil(UserDefaults.standard.object(forKey: key), "the standard defaults hold no \(key)")
+        }
+    }
+
     /// With no copy that opens, the whole own copy is set aside and the
     /// phone starts a fresh one, which the shared folder fills.
     func testWithNoCopyThatOpensTheOwnCopyIsSetAside() async throws {

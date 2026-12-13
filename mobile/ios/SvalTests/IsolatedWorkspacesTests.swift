@@ -99,6 +99,26 @@ final class IsolatedWorkspacesTests: AppModelTestCase {
         }
     }
 
+    /// A phone whose own copy starts over, with the folder out of reach,
+    /// shows a tree without the folder's Workspaces until a pass reads
+    /// them back. The isolated Workspace's store, which holds its
+    /// sign-ins, stays on disk meanwhile.
+    func testACopyStartingOverKeepsAnIsolatedWorkspacesStore() async throws {
+        let (_, workspace, _) = try await launched()
+        try await harness.quit()
+        try FileManager.default.removeItem(at: harness.ownCopy.appending(path: topDir, directoryHint: .isDirectory))
+
+        let relaunched = try await harness.launch(ready: { $0.ownWorkspace != nil })
+        XCTAssertNil(relaunched.row(workspace), "the fresh copy's tree lacks the folder's Workspace")
+        // Each pass ends in a refresh, which is what removes a store.
+        for _ in 0..<20 {
+            await harness.pass()
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let kept = await listed(workspace)
+        XCTAssertTrue(kept, "the Workspace's store is still on disk")
+    }
+
     /// A tab moved into a shared Workspace leaves the isolated one's store.
     func testATabMovedOutOfAnIsolatedWorkspaceLeavesItsStore() async throws {
         let (model, _, tab) = try await launched()

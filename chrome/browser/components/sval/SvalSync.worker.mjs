@@ -1159,7 +1159,7 @@ class SvalSyncWorker {
           const target = toAbsolute(root, relative);
           const copy = `${target}${SECOND_COPY}`;
           await IOUtils.makeDirectory(PathUtils.parent(target));
-          if (this.#docFor(doc) === this.#doc) {
+          if ((doc ?? this.#docFor(workspace)) === this.#doc) {
             await this.#backUpIfDue(own, { workspace, keyBytes, deviceId });
           }
           // The copy first: a write that fails here leaves the own file and
@@ -1196,7 +1196,7 @@ class SvalSyncWorker {
       if (
         !this.#opened.has(own.path) &&
         !fromBefore &&
-        this.#docFor(doc) === this.#doc
+        (doc ?? this.#docFor(workspace)) === this.#doc
       ) {
         await this.#backUpSession(
           own,

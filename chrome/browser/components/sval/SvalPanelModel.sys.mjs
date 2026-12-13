@@ -182,6 +182,30 @@ export function pendingHandOffs() {
 }
 
 /**
+ * The windows an extension opened with `windows.create`, marked before each
+ * window's own script has run (`extension-window-own-workspace.patch`).
+ */
+const extensionWindows = new WeakSet();
+
+/**
+ * Marks `win` as a window an extension has just opened.
+ *
+ * @param {object} win The new chrome window.
+ */
+export function markExtensionWindow(win) {
+  extensionWindows.add(win);
+}
+
+/**
+ * @param {object} win A chrome window.
+ * @returns {boolean} Whether an extension opened `win`. A window the session
+ *   brings back reads false: it remembers the workspace it showed.
+ */
+export function isExtensionWindow(win) {
+  return extensionWindows.has(win);
+}
+
+/**
  * The workspaces closed windows may still delete, until each window's last
  * flush has decided (`SvalTabObserver.detach` with `dropUntouched`). The
  * window is gone from the window list by then, and a window that took the
@@ -1821,7 +1845,8 @@ export function typeAheadIndex(labels, from, typed) {
  * `moveIn` indents under the previous sibling, and only when that sibling can
  * hold children. It lands in that sibling's {@link defaultSlot}, because the
  * user named a parent and no position in it. `moveOut` outdents to the
- * grandparent, and is refused for a workspace, which has no parent to leave.
+ * grandparent, just after the parent it left, and is refused for a workspace,
+ * which has no parent to leave.
  *
  * @param {object} nodes The document's `nodes` map.
  * @param {string} id The node being moved.
@@ -1887,7 +1912,13 @@ export function moveTarget(nodes, id, command) {
         // a node directly under a workspace stays there.
         return null;
       }
-      return { id, newParent: grandparent, before: parent, after: null };
+      const uncles = byParent.get(grandparent) ?? [];
+      return {
+        id,
+        newParent: grandparent,
+        before: parent,
+        after: uncles[uncles.indexOf(parent) + 1] ?? null,
+      };
     }
     default:
       return null;

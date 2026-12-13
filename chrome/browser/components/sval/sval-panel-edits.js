@@ -904,11 +904,23 @@ Object.assign(SvalPanel, {
    * window takes out its tabs for them once the pass the Archive asks for
    * has run (`SvalTabObserver.closeOrphanTabs`).
    *
+   * The pages are asked first ({@link _pagesLetGo}), a pane's whole split
+   * with it, and Stay on Page archives nothing. This window's tabs for what
+   * went then leave with no second question.
+   *
    * @param {string[]} ids Tabs' node ids.
    * @returns {Promise<void>}
    */
   async _archive(ids) {
-    await this._modules.SvalArchive.instance.archiveNow(ids);
+    const { isPane } = this._modules.SvalPanelModel;
+    const taken = ids.map(id =>
+      isPane(this._nodes, id) ? this._nodes[id].placement.parent : id
+    );
+    if (!(await this._pagesLetGo(taken))) {
+      return;
+    }
+    const swept = await this._modules.SvalArchive.instance.archiveNow(ids);
+    this._observer?.releaseAsked(swept.tabs);
     await this.refresh();
   },
 
@@ -1045,12 +1057,46 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * Asks the pages open for `ids`, and for everything inside them, whether
+   * they may close, before a delete writes anything or hides a tab: a page
+   * holding unsaved work shows its leave prompt (`SvalTabs.pagesAskToStay`).
+   * Every window's tabs are asked, since a Workspace's tabs can be loaded in
+   * another window. Stay on Page refuses the whole delete, so a tab is never
+   * left open with no node and no row. The tabs then close with no second
+   * question (`SvalTabObserver.closeNodes`).
+   *
+   * @param {string[]} ids Node ids.
+   * @returns {Promise<boolean>} whether every page may close.
+   */
+  async _pagesLetGo(ids) {
+    const { SvalTabs } = this._modules;
+    const { descendantIds } = this._modules.SvalTree;
+    const going = new Set(
+      ids.flatMap(id => [id, ...descendantIds(this._nodes, id)])
+    );
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      const tabs = SvalTabs.hasTabStrip(win)
+        ? SvalTabs.allTabs(win).filter(
+            tab => !tab.closing && going.has(SvalTabs.nodeIdOf(tab))
+          )
+        : [];
+      if (tabs.length && (await SvalTabs.pagesAskToStay(win, tabs))) {
+        return false;
+      }
+    }
+    return true;
+  },
+
+  /**
    * Deletes `id` and everything inside it: a closed tab, a deleted group's
    * contents with it, a deleted workspace.
    *
    * **Closing a row closes the browser.** Every tab this window has for the
    * nodes going closes as a person's close does, so Firefox's recently-closed
    * list can hand it back (`SvalTabObserver.closeNodes`).
+   *
+   * **The pages are asked first** ({@link _pagesLetGo}), and Stay on Page
+   * leaves the document, the rows and the tabs as they were.
    *
    * **The engine deletes the container.** `remove` takes the node with
    * everything the document holds beneath it, and `removeKeepingChildren`
@@ -1068,10 +1114,13 @@ Object.assign(SvalPanel, {
     const { rowIndexIn } = this._modules.SvalPanelModel;
     const { descendantIds } = this._modules.SvalTree;
     const ids = [id].flat();
-    const index = rowIndexIn(this._rows, ids[0]);
     // Every tab event this window has seen is filed first, so a tab just
     // opened inside `id` is among what goes.
     await this._observer?.settled();
+    if (!keepContents && !(await this._pagesLetGo(ids))) {
+      return;
+    }
+    const index = rowIndexIn(this._rows, ids[0]);
     const descendants = keepContents
       ? []
       : ids.flatMap(each => descendantIds(this._nodes, each));
@@ -1093,8 +1142,6 @@ Object.assign(SvalPanel, {
         before,
         ids
       );
-      // After the delete, so a close that waits on the page's leave prompt
-      // finds its node gone and deletes nothing.
       this._observer?.closeNodes([...descendants, ...ids], before);
     } else if (this._nodes[id]) {
       try {

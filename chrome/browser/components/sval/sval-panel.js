@@ -1283,7 +1283,15 @@ var SvalPanel = {
             window.toolbar.visible &&
             this._workspace.id === this._workspace.madeId &&
             !this._workspace.shownElsewhere().has(this._workspace.id);
-          const flushed = this._observer.detach({ dropUntouched });
+          // A window an extension opened takes its workspace with it,
+          // whatever the workspace holds: the extension is done with what it
+          // put there. As Sval quits the window is no one's to close, and
+          // the session brings it back on its workspace.
+          const dropUsed =
+            dropUntouched &&
+            this._modules.SvalPanelModel.isExtensionWindow(window) &&
+            !Services.startup.shuttingDown;
+          const flushed = this._observer.detach({ dropUntouched, dropUsed });
           if (dropUntouched && this._workspace.id) {
             this._modules.SvalPanelModel.holdWhileClosing(
               this._workspace.id,

@@ -19,7 +19,9 @@ getrandom = "0.4"
 # The SMB 2 and 3 client the iPhone app's connector uses
 # (`mobile/sval-mobile/Cargo.toml`), on its `smol` reactor, which a blocking
 # call drives from the helper's one thread. MIT.
-smb2 = { version = "0.43.0", default-features = false, features = ["smol"] }
+# The clear-text fallback in the SMB connector is safe for a named login
+# only with the downgrade checks this version has.
+smb2 = { version = "0.43.2", default-features = false, features = ["smol"] }
 smol = "2.0.2"
 # SHA-256, to answer for a file the browser already holds without copying it
 # again. The engine and sval-mcp use the same crate. MIT or Apache-2.0.

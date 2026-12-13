@@ -87,7 +87,11 @@ final class FreshCopyTests: XCTestCase {
     func testACopyThatHasReadTheFolderWholeWritesAsAnyOther() async throws {
         let (_, computer) = try await phoneAndComputer()
         let after = try phone()
+        let fresh = await after.awaitsFolder
+        XCTAssertTrue(fresh, "the copy that began empty has yet to read the folder")
         _ = try await after.sync(shared: folder, syncKey: syncKey)
+        let filling = await after.awaitsFolder
+        XCTAssertFalse(filling, "the copy has read the folder whole")
 
         folder.unreadable = Set(files(of: computer))
         let before = try workspacesFile(of: after)

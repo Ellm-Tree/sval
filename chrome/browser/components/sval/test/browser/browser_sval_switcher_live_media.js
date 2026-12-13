@@ -88,11 +88,27 @@ add_task(async function a_call_goes_on_across_a_switch() {
     gBrowser.tabs.includes(tab) && tab.linkedPanel,
     "the call's page is still loaded"
   );
+  Assert.ok(tab.hidden, "its tab is hidden with its workspace");
+  Assert.ok(!gBrowser.visibleTabs.includes(tab), "out of reach");
   Assert.deepEqual(
     await live(),
     ["audio: live", "video: live"],
     "and the call goes on"
   );
+
+  // The tab on screen closes beside a tab the user never looked at. Of the
+  // window's tabs, the call's is the one seen last (`SvalTabAfterClose`).
+  const unseen = BrowserTestUtils.addTab(gBrowser, "about:license");
+  await within(observer.settled(), 10_000, "the observer settling");
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  await switchDone(window);
+  Assert.equal(
+    gBrowser.selectedTab,
+    unseen,
+    "closing the tab on screen goes to a tab of this workspace"
+  );
+  Assert.equal(SvalWindowWorkspace.of(window).id, second, "which stays");
+  Assert.ok(tab.hidden, "with the call's tab still hidden");
 
   Assert.ok(
     await SvalWindowWorkspace.of(window).switchTo(first),
@@ -103,6 +119,26 @@ add_task(async function a_call_goes_on_across_a_switch() {
     await live(),
     ["audio: live", "video: live"],
     "which never stopped"
+  );
+
+  Assert.ok(
+    await SvalWindowWorkspace.of(window).switchTo(second),
+    "the window switched away again"
+  );
+  Assert.ok(tab.hidden, "hiding the call's tab");
+  // As the sharing indicator goes to the tab using the camera
+  // (`webrtcUI.showSharingDoorhanger`).
+  await selectTab(tab);
+  await TestUtils.waitForCondition(
+    () => SvalWindowWorkspace.of(window).id === first,
+    "going to the call's tab takes the window to its workspace"
+  );
+  await switchDone(window);
+  Assert.equal(gBrowser.selectedTab, tab, "showing the call");
+  Assert.deepEqual(
+    await live(),
+    ["audio: live", "video: live"],
+    "which is still on"
   );
 
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {

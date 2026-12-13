@@ -24,6 +24,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   currentWorkspace: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   handWorkspaceTo: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  isExtensionWindow:
+    "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   latestNodes: "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
   heldWhileClosing: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   pendingHandOffs: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -344,12 +346,32 @@ export class SvalWindowWorkspace {
    * @returns {Map<string, Window>} workspace id to the window showing it.
    */
   shownElsewhere() {
-    const shown = new Map();
     if (this.inMemory || !this.#win.toolbar.visible) {
-      return shown;
+      return new Map();
     }
+    return SvalWindowWorkspace.#shownExcept(this.#win);
+  }
+
+  /**
+   * @param {string} id A workspace id.
+   * @returns {boolean} Whether a window shows `id`, or is starting on it,
+   *   as {@link shownElsewhere} counts one. For code that belongs to no
+   *   window.
+   */
+  static isShown(id) {
+    return SvalWindowWorkspace.#shownExcept(null).has(id);
+  }
+
+  /**
+   * {@link shownElsewhere}'s answer, for every window but `except`.
+   *
+   * @param {?Window} except
+   * @returns {Map<string, Window>} workspace id to the window showing it.
+   */
+  static #shownExcept(except) {
+    const shown = new Map();
     const counts = win =>
-      win !== this.#win &&
+      win !== except &&
       !win.closed &&
       !SvalWindowWorkspace.of(win).closing &&
       win.toolbar?.visible &&
@@ -419,18 +441,40 @@ export class SvalWindowWorkspace {
    * nameless row draws a placeholder, which is a label in this window and
    * not a value anywhere.
    *
+   * A window an extension opened adopts nothing (`#landing`), so it
+   * starts on a nameless workspace of its own.
+   *
    * @returns {Promise<string>} a workspace id present in the document.
    */
   async adoptOrCreate() {
     if (this.inMemory) {
       return this.#id;
     }
-    const adopted = lazy.currentWorkspace(
+    const adopted = this.#landing(this.remembered());
+    return adopted ?? this.createOwn(null);
+  }
+
+  /**
+   * The workspace the window lands on: `preferred` while the document holds
+   * it and no other window has it, or else the next one free
+   * (`SvalPanelModel.currentWorkspace`).
+   *
+   * A window an extension opened (`windows.create`) lands on none until it
+   * has one of its own. The extension is promised a window holding the tabs
+   * it asked for and no others, and it may close every tab it finds there.
+   *
+   * @param {string|null} preferred What the window shows or remembers.
+   * @returns {string|null} a workspace id, or null when there is none for it.
+   */
+  #landing(preferred) {
+    if (!preferred && lazy.isExtensionWindow(this.#win)) {
+      return null;
+    }
+    return lazy.currentWorkspace(
       this.#host.nodes,
-      this.remembered(),
+      preferred,
       this.takenElsewhere()
     );
-    return adopted ?? this.createOwn(null);
   }
 
   /**
@@ -496,11 +540,7 @@ export class SvalWindowWorkspace {
    */
   async resolve() {
     const { nodes } = this.#host;
-    const id = lazy.currentWorkspace(
-      nodes,
-      this.#id ?? this.remembered(),
-      this.takenElsewhere()
-    );
+    const id = this.#landing(this.#id ?? this.remembered());
     if (id === null && this.#id && lazy.workspaceIds(nodes).length) {
       lazy.SvalLog.info(
         "every workspace has a window of its own, so this window closes"

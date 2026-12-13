@@ -678,9 +678,9 @@ def collect_switches(port, profile):
     loads, so visiting every pane yields every settings switch. The address
     bar's are its `suggest.` prefs.
 
-    "Always use private browsing mode" is left out. It makes every window
-    private, and a private window gets Firefox's tab strip and no Sval panel,
-    so Sval would never start and the run would measure none of it.
+    "Always use private browsing mode" is left out. A profile with it on
+    starts no sync engine, so the run would measure no sync. It has a run of
+    its own, SVAL_NETWORK_PRIVATE in network-contact-test.sh.
     """
     m = Marionette(port)
     actual = m.js("arguments[0](PathUtils.profileDir)")

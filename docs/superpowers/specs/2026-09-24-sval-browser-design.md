@@ -1877,6 +1877,14 @@ nameless workspace of its own, even when an agent's or a device's workspace has
 no window; a
 window whose workspace is deleted, with every other workspace of the user's
 open elsewhere, has nothing left to show and closes, deleting nothing (§5.4).
+A window an extension opens with `windows.create` takes no workspace either:
+the extension is promised a window holding the tabs it asked for and no
+others, and it may close every tab it finds there. So that window gets a
+new, nameless workspace of its own, even while another is free. That
+workspace goes when the window closes, with whatever it holds and whoever
+closes it, the extension or the user, unless another window shows it by
+then. Sval quitting is not the window closing: the session brings the window
+back on its workspace, as any window from then on.
 A popup a page opened is outside the rule: it shows the page that opened it and
 closes with it. A tab moved into a window showing another workspace, by a drop of its
 row on that window's panel, Firefox's own moves (`gBrowser.adoptTab`,

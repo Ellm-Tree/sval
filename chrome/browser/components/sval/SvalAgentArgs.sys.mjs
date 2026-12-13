@@ -103,6 +103,13 @@ function check(schema, value, field) {
       if (typeof value !== "string") {
         fail(field, "must be a string", "type");
       }
+      if (schema.minLength !== undefined && value.length < schema.minLength) {
+        fail(
+          field,
+          `must be at least ${schema.minLength} characters`,
+          "minLength"
+        );
+      }
       if (schema.maxLength !== undefined && value.length > schema.maxLength) {
         fail(
           field,

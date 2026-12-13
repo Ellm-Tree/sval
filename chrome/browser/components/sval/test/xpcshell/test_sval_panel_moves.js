@@ -48,8 +48,13 @@ add_task(function move_targets_name_the_siblings_a_node_lands_between() {
 
   Assert.deepEqual(
     moveTarget(nodes, "t-1", "moveOut"),
-    { id: "t-1", newParent: "ws", before: "g-a", after: null },
-    "outdenting lifts a tab to its grandparent, just after the group it left"
+    { id: "t-1", newParent: "ws", before: "g-a", after: "g-b" },
+    "outdenting lifts a tab to its grandparent, between the group it left and the next"
+  );
+  Assert.deepEqual(
+    moveTarget(nodes, "t-4", "moveOut"),
+    { id: "t-4", newParent: "ws", before: "g-b", after: null },
+    "and after the group it left when that group is last"
   );
   Assert.equal(
     moveTarget(nodes, "g-a", "moveOut"),

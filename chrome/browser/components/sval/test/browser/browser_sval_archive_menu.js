@@ -231,6 +231,75 @@ add_task(async function archive_tab_archives_a_grouped_tab_and_it_restores() {
   expectOpened(gBrowser.selectedTab);
 });
 
+/**
+ * Chooses Archive tab on the row of `id`, whose page in `tab` asks whether
+ * to leave, and answers the page.
+ *
+ * @param {object} tab The tab of `id`.
+ * @param {string} id
+ * @param {number} button The answer, as `PromptTestUtils.handlePrompt`
+ *   numbers the buttons: 0 leaves, 1 stays.
+ */
+async function archiveAndAnswerPage(tab, id, button) {
+  const { PromptTestUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/PromptTestUtils.sys.mjs"
+  );
+  const asked = PromptTestUtils.waitForPrompt(tab.linkedBrowser, {
+    modalType: Services.prompt.MODAL_TYPE_CONTENT,
+    promptType: "confirmEx",
+  });
+  await chooseOnRow(id, "archive");
+  const dialog = await within(asked, 10_000, "the page asks to stay");
+  // The dialog is Firefox's own, whose buttons a headless window leaves
+  // unfocusable to the accessibility API.
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  await within(
+    PromptTestUtils.handlePrompt(dialog, { buttonNumClick: button }),
+    10_000,
+    "the dialog closing once answered"
+  );
+  AccessibilityUtils.resetEnv();
+  await within(SvalArchive.instance.whenIdle(), 10_000, "the archive idle");
+}
+
+add_task(async function archive_tab_asks_a_page_holding_unsaved_work_once() {
+  const { engine } = await menuFixture();
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE2),
+    10_000,
+    "a page opening"
+  );
+  await filedAt(tab);
+  const id = SvalPanel.observer.nodeIdFor(tab);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.onbeforeunload = event => event.preventDefault();
+  });
+  // The page has been used, so its handler may ask.
+  await clickPage(tab.linkedBrowser);
+  const archived = async () =>
+    (await SvalArchive.instance.entries()).filter(each => each.url === PAGE2)
+      .length;
+
+  await archiveAndAnswerPage(tab, id, 1);
+  await within(SvalPanel.observer.settled(), 10_000, "the observer settling");
+  Assert.ok(id in (await nodes(engine)), "staying keeps the tab's node");
+  Assert.ok(SvalPanel._rowFor(id), "and its row");
+  Assert.ok(gBrowser.tabs.includes(tab), "and its page open");
+  Assert.equal(await archived(), 0, "and archives nothing");
+
+  let asks = 0;
+  const count = () => asks++;
+  window.addEventListener("DOMWillOpenModalDialog", count, true);
+  const closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
+  await archiveAndAnswerPage(tab, id, 0);
+  await within(closed, 10_000, "leaving closes the tab");
+  await within(SvalPanel.refresh(), 10_000, "a redraw");
+  window.removeEventListener("DOMWillOpenModalDialog", count, true);
+  Assert.equal(asks, 1, "the page asked once");
+  Assert.ok(!(id in (await nodes(engine))), "the tab left its Workspace");
+  Assert.equal(await archived(), 1, "for the Archive");
+});
+
 add_task(async function archive_tabs_takes_a_selection_at_any_depth() {
   const { engine, ids } = await menuFixture();
   selectRows([ids.loose, ids.tab4, ids.panes[1]]);

@@ -380,6 +380,108 @@ add_task(async function a_group_deleted_with_its_tabs_goes_on_commit() {
   );
 });
 
+/**
+ * Starts deleting `group` with its tabs, where the page in `tab` asks whether
+ * to leave, and answers the page.
+ *
+ * @param {string} group
+ * @param {Element} tab A tab in `group` whose page asks to stay.
+ * @param {number} button The answer, as `PromptTestUtils.handlePrompt`
+ *   numbers the buttons: 0 leaves, 1 stays.
+ */
+async function deleteGroupAndAnswerPage(group, tab, button) {
+  const { PromptTestUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/PromptTestUtils.sys.mjs"
+  );
+  const asked = PromptTestUtils.waitForPrompt(tab.linkedBrowser, {
+    modalType: Services.prompt.MODAL_TYPE_CONTENT,
+    promptType: "confirmEx",
+  });
+  await chooseOnRow(group, "deleteGroup");
+  await answerDialog({ button: "ok" });
+  const dialog = await within(asked, 10_000, "the page asks to stay");
+  // The dialog is Firefox's own, whose buttons a headless window leaves
+  // unfocusable to the accessibility API.
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  await within(
+    PromptTestUtils.handlePrompt(dialog, { buttonNumClick: button }),
+    10_000,
+    "the dialog closing once answered"
+  );
+  AccessibilityUtils.resetEnv();
+}
+
+add_task(async function a_page_asking_to_stay_is_asked_before_its_group_goes() {
+  messageLasts();
+  const { tabs, ids } = await openTabs(2);
+  const group = await aGroupOf(tabs);
+  const asking = tabs[1];
+  await SpecialPowers.spawn(asking.linkedBrowser, [], () => {
+    content.onbeforeunload = event => event.preventDefault();
+  });
+  // The page has been used, so its handler may ask.
+  await clickPage(asking.linkedBrowser);
+
+  await deleteGroupAndAnswerPage(group, asking, 1);
+  await within(SvalPanel.observer.settled(), 10_000, "the observer settling");
+  Assert.ok(!message(), "staying on the page deletes nothing");
+  Assert.ok(SvalPanel._rowFor(group), "the group keeps its row");
+  assertShownAgain(tabs, ids);
+  const kept = await nodes(SvalPanel.engine);
+  Assert.ok(
+    [group, ...ids].every(id => id in kept),
+    "and the document holds the group and its tabs"
+  );
+  await within(SvalPanel.refresh(), 10_000, "a redraw");
+  Assert.ok(gBrowser.tabs.includes(asking), "a redraw leaves the page open");
+
+  await deleteGroupAndAnswerPage(group, asking, 0);
+  await TestUtils.waitForCondition(
+    () => message(),
+    "leaving the page shows the Undo message for the delete"
+  );
+  Assert.ok(!SvalPanel._rowFor(group), "the group's row went");
+  await assertHeldBack(tabs, ids);
+
+  await pressUndo(() => SvalPanel._rowFor(ids[1]));
+  Assert.ok(SvalPanel._rowFor(group), "Undo brings the group's row back");
+  assertShownAgain(tabs, ids);
+
+  // A page still loaded would ask again when the task's tabs close.
+  if (asking.linkedPanel) {
+    await SpecialPowers.spawn(asking.linkedBrowser, [], () => {
+      content.onbeforeunload = null;
+    });
+  }
+});
+
+/**
+ * Undo can select a deleted tab again while the unload behind the Undo
+ * message is asking the tab's page (`SvalFirefox.unloadForDelete`): the
+ * page's process answers across the event loop, and the tab then on screen
+ * keeps its page.
+ */
+add_task(async function a_tab_selected_while_its_page_is_asked_stays_loaded() {
+  const { tabs } = await openTabs(2);
+  const [behind] = tabs;
+  // A page with a handler is one whose process is asked.
+  await SpecialPowers.spawn(behind.linkedBrowser, [], () => {
+    content.addEventListener("beforeunload", () => {});
+  });
+  Assert.ok(!behind.selected && behind.linkedPanel, "the tab is behind");
+
+  // Runs once the unload is waiting for the page's answer.
+  Services.tm.dispatchToMainThread(() => SvalTabs.selectTab(window, behind));
+  const unloaded = SvalTabs.discardBrowser(window, behind, true);
+  Assert.ok(behind.selected, "the tab came to the front while it was asked");
+  Assert.ok(!unloaded, "so it was not unloaded");
+  Assert.ok(
+    gBrowser.selectedBrowser?.frameLoader,
+    "and the tab on screen holds its page"
+  );
+  await switchDone(window);
+});
+
 add_task(async function a_group_whose_tabs_move_out_shows_them_meanwhile() {
   messageLasts();
   const { tabs, ids } = await openTabs(3);

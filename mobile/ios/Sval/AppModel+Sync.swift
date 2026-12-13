@@ -9,6 +9,15 @@ import UIKit
 
 extension AppModel {
     func sync() async {
+        guard source != nil else {
+            // No pass can run, so each Delete Page ends in the own copy.
+            do {
+                if let removed = try await loadedSyncer()?.finishDeletions(), removed > 0 { await refreshHistory() }
+            } catch {
+                Diagnostics.log("history: a deleted page's visits were not removed: \(Diagnostics.name(error))")
+            }
+            return
+        }
         guard stage == .ready, let syncer = await loadedSyncer(), source != nil,
               let key = secrets.syncKey()
         else { return }
@@ -216,6 +225,9 @@ extension AppModel {
         // A read from a syncer that was replaced meanwhile counts another
         // syncer's revisions.
         func current() -> Bool { self.syncer === syncer }
+        // Asked before the tree is read: a copy that says it has read the
+        // folder whole gives a tree that holds what the folder brought.
+        let filling = await syncer.awaitsFolder
         let mark = await refreshMark(syncer)
         refreshedFrom = mark
         let revisions = mark.revisions
@@ -293,7 +305,11 @@ extension AppModel {
         }
         // A Workspace's isolation is a change of its row's content.
         if treeChange != .none || pinsChanged { browser.keepInJars() }
-        browser.pruneJars()
+        // A copy that began empty names none of the folder's isolated
+        // Workspaces until a pass has read the folder whole, and their
+        // stores hold the user's sign-ins. With no folder, the tree is all
+        // there is.
+        if source == nil || !filling { browser.pruneJars() }
         await browser.offloadHiddenWorkspaces()
         Signposts.refresh.endInterval("pages", pages)
         Signposts.refresh.endInterval("refreshRows", refresh, "\(self.rows.count) rows")

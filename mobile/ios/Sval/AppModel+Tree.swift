@@ -795,6 +795,9 @@ extension AppModel {
         setUpRequested = false
         // A link from another app means Sval is already the default browser.
         offeringDefaultBrowser = false
+        // `keepOwnWorkspace` reads the tree the launch loads: before it
+        // has, a phone with a Workspace of its own looks like one without.
+        await opening?.value
         _ = await loadedSyncer()
         await keepOwnWorkspace()
         // A link from another app opens in this phone's own Workspace,

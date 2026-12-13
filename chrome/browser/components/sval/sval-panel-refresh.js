@@ -105,7 +105,10 @@ Object.assign(SvalPanel, {
    * @param {object} [nodes] The document's `nodes` map.
    */
   async refresh(nodes) {
-    this._treeNodes = nodes ?? (await this._engine.tree()).nodes ?? {};
+    const next = nodes ?? (await this._engine.tree()).nodes ?? {};
+    // The tree as last drawn, which holds each node this redraw finds gone.
+    const before = this._treeNodes;
+    this._treeNodes = next;
     // A closed window takes no workspace and keeps no tab. The session store
     // drops its record of a window once it is closing
     // (`SessionStoreInternal.onClose`), and recording a workspace for it
@@ -117,7 +120,7 @@ Object.assign(SvalPanel, {
     // treats it as gone (`SvalPanelUndo.viewOf`).
     this._nodes = this.undo.viewOf(this._treeNodes);
     this.undo.showStrandedHides();
-    this._dropOrphanTabs();
+    this._dropOrphanTabs(before);
     // Before drawing: a pass can have taken away the workspace this window
     // was showing, and `render` draws whatever workspace the window shows.
     await this._workspace.resolve();
@@ -166,13 +169,17 @@ Object.assign(SvalPanel, {
    * only tab surface is this panel.
    * `SvalTabObserver.closeOrphanTabs` carries the rest of the reasoning and the
    * one state it refuses to act on.
+   *
+   * @param {?object} before The tree this window drew last, where a tab
+   *   whose page the user stays on goes back to.
    */
-  _dropOrphanTabs() {
+  _dropOrphanTabs(before) {
     if (!this._observer) {
       return;
     }
     this._observer.closeOrphanTabs(this._treeNodes, {
       movingOn: this._workspace.handingOver,
+      before,
     });
   },
 });

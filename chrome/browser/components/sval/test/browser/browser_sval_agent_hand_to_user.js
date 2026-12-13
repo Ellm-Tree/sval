@@ -207,6 +207,45 @@ add_task(async function a_stopped_agent_hands_nothing() {
 });
 
 /**
+ * The card shows the message without characters that change how the text
+ * around them reads, and a message of nothing else hands nothing.
+ */
+add_task(async function a_message_shows_only_what_a_person_can_read() {
+  const { call, browser } = await layerSetup();
+  const id = browser.browsingContext.browserId;
+  const { card, bar } = partsOf(browser);
+  const handing = call("hand_to_user", {
+    message: `\u202e${ASKED}\u0007\u200b`,
+  });
+  await BrowserTestUtils.waitForCondition(
+    () => cardText(browser).dataset.state === "handed",
+    "the card says the agent asked"
+  );
+  const shown = cardText(browser).textContent;
+  Assert.ok(shown.includes(ASKED), "what the agent asked");
+  for (const hidden of ["\u202e", "\u0007", "\u200b"]) {
+    Assert.ok(
+      !shown.includes(hidden),
+      "without its control and format characters"
+    );
+  }
+  await clickOn(card.querySelector(".sval-agent-take"), "Take control");
+  await clickOn(bar.querySelector(".sval-agent-give"), "Give Workspace back");
+  await within(handing, 10_000, "the call's answer");
+
+  await Assert.rejects(
+    within(
+      call("hand_to_user", { message: " \u202e\u200b " }),
+      10_000,
+      "the refusal"
+    ),
+    e => e.code === "invalid_arguments",
+    "a message with nothing to read is refused"
+  );
+  Assert.ok(!isUserInControl(id), "the workspace stays the agent's");
+});
+
+/**
  * A long message shows whole on the card, which stays inside the window.
  * Once the user takes control, the bar cuts the message with an ellipsis,
  * with the whole of it in the bar's tooltip, and never widens the page past

@@ -111,9 +111,11 @@ export function requestFor(source, secret) {
  * @param {string} service
  * @param {number} status The HTTP status.
  * @param {string} text The body as text.
+ * @param {string} [address] The source's `query`: an RSS or Atom feed's own
+ *   address, which a relative link in the feed is read against.
  * @returns {Array<object>|string}
  */
-export function itemsFrom(service, status, text) {
+export function itemsFrom(service, status, text, address) {
   if (status === 401) {
     return Outcome.SIGNED_OUT;
   }
@@ -128,7 +130,7 @@ export function itemsFrom(service, status, text) {
   }[service];
   let items;
   try {
-    items = read(text);
+    items = read(text, address);
   } catch {
     return Outcome.SERVICE_ERROR;
   }
@@ -139,9 +141,10 @@ export function itemsFrom(service, status, text) {
  * The page an RSS or Atom feed names as its site, or null.
  *
  * @param {string} text The feed.
+ * @param {string} [address] The feed's own address.
  * @returns {?string}
  */
-export function rssSite(text) {
+export function rssSite(text, address) {
   let root;
   try {
     root = new DOMParser().parseFromString(text, "text/xml").documentElement;
@@ -166,7 +169,8 @@ export function rssSite(text) {
     );
     url = channel ? textOf(child(channel, "link", RSS1)) : "";
   }
-  return isWebAddress(url.trim()) ? url.trim() : null;
+  const site = linkFrom(url.trim(), address);
+  return isWebAddress(site) ? site : null;
 }
 
 /**
@@ -401,9 +405,10 @@ const DC = "http://purl.org/dc/elements/1.1/";
  * shows the markup's text, and nothing in it is ever rendered.
  *
  * @param {string} text
+ * @param {string} [address] The feed's own address.
  * @returns {Array<object>}
  */
-function rssItems(text) {
+function rssItems(text, address) {
   const doc = new DOMParser().parseFromString(text, "text/xml");
   const root = doc.documentElement;
   if (!root || root.localName === "parsererror") {
@@ -412,18 +417,18 @@ function rssItems(text) {
   if (root.namespaceURI === ATOM && root.localName === "feed") {
     return [...root.children]
       .filter(el => el.namespaceURI === ATOM && el.localName === "entry")
-      .map(atomEntry);
+      .map(el => atomEntry(el, address));
   }
   if (root.localName === "rss") {
     const channel = [...root.children].find(el => el.localName === "channel");
     return [...(channel?.children ?? [])]
       .filter(el => el.localName === "item" && !el.namespaceURI)
-      .map(rss2Item);
+      .map(el => rss2Item(el, address));
   }
   if (root.localName === "RDF") {
     return [...root.children]
       .filter(el => el.namespaceURI === RSS1 && el.localName === "item")
-      .map(rss1Item);
+      .map(el => rss1Item(el, address));
   }
   throw new Error("not a feed");
 }
@@ -438,10 +443,33 @@ function textOf(el) {
   return (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
-function rss2Item(el) {
-  const url = textOf(child(el, "link"));
+/**
+ * A link as a feed writes it, as an address: one written relative is read
+ * against the feed's own. An address written whole is kept as written, since
+ * an item's key can be its link.
+ *
+ * @param {string} link
+ * @param {string} [address] The feed's own address.
+ * @returns {string}
+ */
+function linkFrom(link, address) {
+  if (!link || isWebAddress(link)) {
+    return link;
+  }
+  return URL.parse(link, address)?.href ?? link;
+}
+
+function rss2Item(el, address) {
+  // An item with no link is found at its guid, which is its permalink unless
+  // `isPermaLink` says otherwise (RSS 2.0, "guid").
+  const guid = child(el, "guid");
+  const permalink =
+    guid?.getAttribute("isPermaLink") !== "false" && isWebAddress(textOf(guid))
+      ? textOf(guid)
+      : "";
+  const url = linkFrom(textOf(child(el, "link")), address) || permalink;
   return {
-    key: textOf(child(el, "guid")) || url,
+    key: textOf(guid) || url,
     url,
     title: textOf(child(el, "title")) || url,
     detail: textOf(child(el, "creator", DC)) || textOf(child(el, "author")),
@@ -451,8 +479,8 @@ function rss2Item(el) {
   };
 }
 
-function rss1Item(el) {
-  const url = textOf(child(el, "link", RSS1));
+function rss1Item(el, address) {
+  const url = linkFrom(textOf(child(el, "link", RSS1)), address);
   return {
     key:
       el.getAttributeNS(
@@ -466,14 +494,14 @@ function rss1Item(el) {
   };
 }
 
-function atomEntry(el) {
+function atomEntry(el, address) {
   const links = [...el.children].filter(
     c => c.namespaceURI === ATOM && c.localName === "link"
   );
   const link =
     links.find(l => (l.getAttribute("rel") ?? "alternate") === "alternate") ??
     links[0];
-  const url = link?.getAttribute("href")?.trim() ?? "";
+  const url = linkFrom(link?.getAttribute("href")?.trim() ?? "", address);
   const author = child(el, "author", ATOM);
   return {
     key: textOf(child(el, "id", ATOM)) || url,

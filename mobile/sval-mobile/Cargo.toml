@@ -37,7 +37,9 @@ base64 = "0.23.0"
 sval-core = { path = "../../engine", features = ["ffi"] }
 # `smol` brings its own reactor, so a blocking call works from any thread the
 # app calls in on, with no tokio runtime to keep alive.
-smb2 = { version = "0.43.0", default-features = false, features = ["smol"] }
+# The clear-text fallback in the SMB connector is safe for a named login
+# only with the downgrade checks this version has.
+smb2 = { version = "0.43.2", default-features = false, features = ["smol"] }
 # Dropbox's API, for a Sval folder in the user's Dropbox (mobile spec
 # §8.1). Apache-2.0. Its client is ureq on rustls with ring, which builds
 # for iOS and Android.

@@ -1569,6 +1569,24 @@ Each entry gives:
 - **Upstream**: one bug, with the patch and a wrench capture test that
   changes the slices before capturing. Not submitted.
 
+### A tab selected while its page is asked is unloaded on screen
+
+- **Patch**: `patches/discard-rechecks-tab-after-asking.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `_mayDiscardBrowser` checks that the tab is not selected and
+  not closing, then calls `MozBrowser.permitUnload`, which spins the event
+  loop until the page's process answers. A tab selected in that time is
+  still discarded: `discardBrowser` destroys the browser of the selected
+  tab, and each later tab switch throws on its missing `frameLoader`
+  (`AsyncTabSwitcher.requestTab`, `ext-browser.js`).
+- **Evidence**: on Windows CI, `browser_sval_panel_undo.js` undid a delete
+  while a deleted tab's page was being asked, and every later task logged
+  `this.frameLoader is null`. The file's
+  `a_tab_selected_while_its_page_is_asked_stays_loaded` selects the tab
+  inside that spin and fails without the patch.
+- **Upstream**: repeat the tab checks after `permitUnload` returns, as the
+  patch does. Not submitted.
+
 ## Worked around in Sval's code, Mozilla's code unchanged
 
 ### A page asking to stay is discarded when it answers late

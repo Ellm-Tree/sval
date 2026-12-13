@@ -294,6 +294,11 @@ final class AppModel {
             // Sval opens on this phone's own Workspace (round 6).
             if let own = ownWorkspace?.id { browser.showWorkspace(own) }
             opened = true
+            // With no Workspace of its own to show, the phone opens on what
+            // `reconcile` picks, and a Workspace already shown gets its
+            // tab's page there. With no engine no tree was read, and the
+            // tab saved as in front stays saved.
+            if syncer != nil { browser.reconcile() }
         }
         self.opening = opening
         Task {

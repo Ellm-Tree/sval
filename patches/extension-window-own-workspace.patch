@@ -1,0 +1,25 @@
+Sval: a window an extension opens shows a workspace of its own
+
+windows.create promises the extension a window holding the tabs it asked
+for and no others, and the extension may close every tab it finds there.
+A new Sval window takes the next workspace no window shows and opens that
+workspace's tabs, so the extension's window held tabs the extension never
+opened and stayed open once the extension had closed its own. The window
+is marked as it is opened, before its own script runs, and
+SvalWindowWorkspace gives a marked window a new, nameless workspace.
+
+diff --git a/browser/components/extensions/parent/ext-windows.js b/browser/components/extensions/parent/ext-windows.js
+index 5a87b49fdf..2bb7a45f4d 100644
+--- a/browser/components/extensions/parent/ext-windows.js
++++ b/browser/components/extensions/parent/ext-windows.js
+@@ -453,6 +453,10 @@ this.windows = class extends ExtensionAPIPersistent {
+             features.join(","),
+             args
+           );
++          // Sval: the window shows a workspace of its own.
++          ChromeUtils.importESModule(
++            "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
++          ).markExtensionWindow(window);
+ 
+           let win = windowManager.getWrapper(window);
+ 

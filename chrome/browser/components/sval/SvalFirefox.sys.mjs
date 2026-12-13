@@ -693,9 +693,8 @@ export const SvalFirefox = {
   /**
    * Takes a tab Sval keeps loaded while its workspace is hidden out of
    * everything that walks the window's tabs (`gBrowser.hideTab`), so it is
-   * reached only from its own workspace. `hideTab` declines a tab that is
-   * sharing the camera, the microphone or the screen, which stays where the
-   * user can find it.
+   * reached only from its own workspace. A tab sharing the camera, the
+   * microphone or the screen is hidden with the rest and goes on sharing.
    *
    * @param {DOMWindow} window The tab's window.
    * @param {object} tab A Firefox tab, not the selected one.
@@ -730,8 +729,7 @@ export const SvalFirefox = {
   /**
    * Takes a tab whose node is about to be deleted out of everything that
    * walks the window's tabs (`gBrowser.hideTab`), recorded apart from a
-   * workspace's hide. `hideTab` declines the selected tab and a tab sharing
-   * the camera, the microphone or the screen.
+   * workspace's hide. `hideTab` declines the selected tab.
    *
    * @param {DOMWindow} window The tab's window.
    * @param {object} tab A Firefox tab.
@@ -758,8 +756,9 @@ export const SvalFirefox = {
    * Releases the content process of a tab whose node is about to be deleted,
    * keeping the tab and its session history, so Undo can show it again
    * (`gBrowser.discardBrowser`, forced). The user has asked for the tab to
-   * go, so nothing the page holds keeps it loaded: forcing skips the page's
-   * `beforeunload` prompt and closes its dialogs, and the discard stops its
+   * go, and has answered the page's `beforeunload` prompt with Leave if it
+   * showed one (`SvalTabs.pagesAskToStay`), so nothing the page holds keeps
+   * it loaded: forcing asks no second time and closes its dialogs, and the discard stops its
    * audio, its picture-in-picture video and its camera, microphone or screen
    * sharing (`resetBrowserSharing`). The session store's record is brought up
    * to date first ({@link flushState}), so text typed into the page comes

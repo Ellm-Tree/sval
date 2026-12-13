@@ -552,7 +552,7 @@ export const COMMANDS = [
         !!lazy.SvalArchive.instance?.ready
       );
     },
-    run: win => lazy.SvalArchive.instance.archiveNow([selectedNode(win)]),
+    run: win => userPanel(win)._archive([selectedNode(win)]),
   },
   {
     id: "reopen-tab",

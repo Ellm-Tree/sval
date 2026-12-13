@@ -59,11 +59,12 @@ function devices() {
       deviceId: crypto.getRandomValues(new Uint8Array(16)),
     });
     await engine.sync(TREE, Date.now());
+    const settings = await SvalLocalSettings.open(
+      tempPath("sval-archive-settings", ".json")
+    );
     const archive = new SvalArchive({
       engine,
-      settings: await SvalLocalSettings.open(
-        tempPath("sval-archive-settings", ".json")
-      ),
+      settings,
       exempt,
       requestPass: () => {},
     });
@@ -71,6 +72,7 @@ function devices() {
     const device = {
       engine,
       archive,
+      settings,
       // A pass, and the sweep it may start.
       pass: async () => {
         await engine.sync(TREE, Date.now());
@@ -197,6 +199,39 @@ add_task(async function an_idle_tab_is_archived_and_listed_on_every_device() {
     [[entry.id, "Home"]],
     "and its Archive lists it"
   );
+});
+
+add_task(async function a_tab_looked_at_while_a_sweep_checks_the_tabs_stays() {
+  archiveAfterSevenDays();
+  let laptop;
+  let idle;
+  // The user selects the tab while the sweep is still asking each open tab
+  // whether it is in use, after the sweep has passed this one.
+  laptop = await devices()({
+    exempt: async () => {
+      if (idle) {
+        laptop.settings.setLastActive(idle, Date.now());
+      }
+      return [];
+    },
+  });
+  const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
+  idle = await laptop.add(
+    {
+      kind: "addTab",
+      parent: home,
+      name: "Idle page",
+      url: "https://idle.example/",
+    },
+    LONG_AGO
+  );
+  await laptop.pass();
+
+  Assert.ok(
+    idle in (await laptop.nodes()),
+    "the tab the user had just selected stays in the tree"
+  );
+  Assert.deepEqual(await laptop.archive.entries(), [], "and nothing archived");
 });
 
 add_task(async function a_groups_tab_and_an_agents_tab_are_never_archived() {

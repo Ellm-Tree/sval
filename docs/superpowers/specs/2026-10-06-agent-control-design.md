@@ -780,7 +780,9 @@ The agent's identity is the secret. Its name is a label.
 connections. Its confirmation offers to delete the agent's workspaces with it,
 checked. A workspace the user keeps is the user's data, and the idle sweep
 still deletes it once it has gone unused past the retention setting, as it
-does a paired agent's. The next connection from that agent is back to asking
+does a paired agent's. The sweep leaves a workspace a window shows, which
+the user may be looking at, until that window has closed or moved on. The
+next connection from that agent is back to asking
 to pair.
 
 **Deleting the agent's workspace leaves the pairing** (decision 1998). The

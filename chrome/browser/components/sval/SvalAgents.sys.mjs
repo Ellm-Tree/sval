@@ -100,6 +100,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalAgentPageDialogs.sys.mjs",
   createAgentGate: "moz-src:///browser/components/sval/SvalAgentGate.sys.mjs",
   createAgentTabs: "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
+  SvalWindowWorkspace:
+    "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   createToolRunner:
     "moz-src:///browser/components/sval/SvalAgentToolRunner.sys.mjs",
   SYNC_DOCUMENT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
@@ -584,8 +586,9 @@ async function deleteAgentWorkspace(engine, id) {
 /**
  * Deletes every agent workspace that no session has held for longer than
  * `workspaceRetentionDays`, an unpaired agent's included, except one a
- * session holds now and one whose agent is paused for the user, who has
- * taken control of it or been handed it. The agents file is this device's alone, so only the
+ * session holds now, one whose agent is paused for the user, who has taken
+ * control of it or been handed it, and one a window shows, which the user
+ * may be looking at. The agents file is this device's alone, so only the
  * device whose sessions used a workspace ever deletes it.
  *
  * @param {number} now
@@ -609,7 +612,8 @@ async function sweepIdleWorkspaces(now) {
       used === null ||
       used > before ||
       current.holders.has(workspaceId) ||
-      lazy.isWorkspacePaused(workspaceId)
+      lazy.isWorkspacePaused(workspaceId) ||
+      lazy.SvalWindowWorkspace.isShown(workspaceId)
     ) {
       continue;
     }

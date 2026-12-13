@@ -124,6 +124,17 @@ final class DeletePageTests: XCTestCase {
         XCTAssertEqual(ledger.weeks(current: current, kept: [], listed: listed), (26...29).reversed().map(week))
     }
 
+    func testTheSealedLedgerOpensUnderItsKeyAlone() throws {
+        var ledger = deleting(done: [week(30)])
+        ledger.unpublished = [week(31)]
+        ledger.mergedAt = [week(30): 7]
+        let key = Data(repeating: 1, count: 32)
+        let sealed = try HistoryLedger.seal(ledger.kept, under: key)
+        XCTAssertNil(sealed.range(of: Data("example.com".utf8)))
+        XCTAssertEqual(try HistoryLedger.open(sealed, under: key), ledger.kept)
+        XCTAssertThrowsError(try HistoryLedger.open(sealed, under: Data(repeating: 2, count: 32)))
+    }
+
     func testEachDeletePageNotInAWeekIsCarriedIntoIt() {
         var ledger = deleting(done: [week(30)])
         ledger.deletions.append(HistoryLedger.Deletion(url: "https://example.org/", done: []))
@@ -255,5 +266,64 @@ final class KeptKeyTests: XCTestCase {
     func testAKeptKeyStartsAnEmptyFolder() {
         XCTAssertEqual(AppModel.stage(hasKey: true, keyUnconfirmed: false, holdsSval: false), .start)
         XCTAssertEqual(AppModel.stage(hasKey: true, keyUnconfirmed: true, holdsSval: false), .start)
+    }
+}
+
+/// A folder that reads and takes no write still gives the phone what the
+/// other devices wrote to every document, and the pass ends in the
+/// folder's error. Each test runs the app's own syncers over a folder in
+/// memory.
+final class RefusedWriteTests: XCTestCase {
+    private let syncKey = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+    private let folder = MemoryFolder()
+
+    private func device() throws -> Syncer {
+        try Syncer.make(ownCopy: try temporaryDirectory(self), secrets: Secrets(store: MemoryKeys()))
+    }
+
+    private func edit(_ syncer: Syncer, _ ops: [[String: Any]], in document: String) async throws {
+        let json = try JSONSerialization.data(withJSONObject: ops)
+        try await syncer.edit(document, opsJson: String(decoding: json, as: UTF8.self))
+    }
+
+    /// Makes a Workspace on `syncer`, and returns its id.
+    private func addWorkspace(_ syncer: Syncer) async throws -> String {
+        let id = UUID().uuidString.lowercased()
+        try await edit(syncer, [["kind": "addWorkspace", "name": "Work", "id": id]], in: workspacesDocument)
+        return id
+    }
+
+    func testEveryDocumentIsReadFromAFolderThatRefusesWrites() async throws {
+        let computer = try device()
+        _ = try await addWorkspace(computer)
+        _ = try await computer.sync(shared: folder, syncKey: syncKey, starting: true)
+        let phone = try device()
+        _ = try await phone.sync(shared: folder, syncKey: syncKey)
+
+        try await edit(computer, [["kind": "setSetting", "key": "sval.test.choice", "valueJson": #""there""#]],
+                       in: settingsDocument)
+        _ = try await computer.sync(shared: folder, syncKey: syncKey)
+        // The Workspaces document, which a pass takes first, has a change
+        // of the phone's to write.
+        let made = try await addWorkspace(phone)
+        let before = folder.data
+        folder.writeFailure = CocoaError(.fileWriteNoPermission)
+
+        do {
+            _ = try await phone.sync(shared: folder, syncKey: syncKey)
+            XCTFail("the pass ends in the folder's error")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteNoPermission)
+        }
+        let choice = await phone.settings().settings["sval.test.choice"] as? String
+        XCTAssertEqual(choice, "there", "the phone took the other device's setting")
+        XCTAssertEqual(folder.data, before, "nothing was written to the folder")
+
+        // The folder takes writes again, and gets what the phone held.
+        folder.writeFailure = nil
+        _ = try await phone.sync(shared: folder, syncKey: syncKey)
+        _ = try await computer.sync(shared: folder, syncKey: syncKey)
+        let reached = await computer.outline().contains { $0.id == made }
+        XCTAssertTrue(reached, "the phone's Workspace reached the other device")
     }
 }

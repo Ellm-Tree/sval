@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
 // Copyright 2026 Ellm Tree, Inc.
 
+import CryptoKit
 import Foundation
 import UIKit
 
@@ -35,12 +36,15 @@ actor Syncer {
     ]
     /// When this device last wrote each history week to the shared folder.
     private var publishedAt: [String: Date] = [:]
-    /// What this device knows of the weeks, kept across launches under
-    /// these keys.
+    /// What this device knows of the weeks, kept across launches in a
+    /// file of the own copy, sealed under the copy's key. It names the pages a
+    /// Delete Page has yet to reach, so it stays out of the backup with
+    /// the copy and goes when the copy does.
     private var history = HistoryLedger()
-    private static let mergedAtKey = "historyMergedAt"
-    private static let unpublishedKey = "historyUnpublished"
-    private static let deletionsKey = "historyDeletions"
+    private static let ledgerPath = "\(topDir)/history-ledger"
+    /// Where the standard defaults held the ledger, in the clear.
+    private static let defaultsKeys = (
+        mergedAt: "historyMergedAt", unpublished: "historyUnpublished", deletions: "historyDeletions")
 
     private nonisolated let deviceId: Data
     private let localKey: Data
@@ -63,6 +67,10 @@ actor Syncer {
     private var unsettled: Bool
     private static let unsettledMark = "\(topDir)/unsettled"
 
+    /// Whether this copy began empty and no pass has read a shared folder
+    /// whole since (`unsettled`).
+    var awaitsFolder: Bool { unsettled }
+
     /// This device's syncer over the own copy in `root`, under the keys
     /// `secrets` holds.
     init(ownCopy root: URL = .applicationSupportDirectory, secrets: Secrets = .keychain) throws {
@@ -76,18 +84,8 @@ actor Syncer {
         unsettled = local.exists(Self.unsettledMark)
         deviceId = try secrets.deviceId()
         if fresh { Diagnostics.log("sync: no own copy yet") }
-        // What this device knows of the weeks goes with its own copy: a
-        // fresh copy holds no week, and must load every one again.
-        if fresh {
-            UserDefaults.standard.removeObject(forKey: Self.mergedAtKey)
-            UserDefaults.standard.removeObject(forKey: Self.unpublishedKey)
-            UserDefaults.standard.removeObject(forKey: Self.deletionsKey)
-        }
-        history.mergedAt = UserDefaults.standard.dictionary(forKey: Self.mergedAtKey) as? [String: Double] ?? [:]
-        history.unpublished = Set(UserDefaults.standard.stringArray(forKey: Self.unpublishedKey) ?? [])
-        history.deletions = UserDefaults.standard.data(forKey: Self.deletionsKey)
-            .flatMap { try? JSONDecoder().decode([HistoryLedger.Deletion].self, from: $0) } ?? []
         localKey = try secrets.localKey()
+        loadLedger(fresh: fresh)
         var refused = false
         for name in documents.keys {
             let report = try pass(name)
@@ -108,10 +106,13 @@ actor Syncer {
         } catch {
             Diagnostics.log("sync: the own copy is in the backup: \(Diagnostics.name(error))")
         }
-        // The weeks this phone keeps that the index lists, and the current
-        // week, which visits go into.
+        // The weeks this phone keeps that the index lists, those changed
+        // here that no pass has written, which the index lists only once
+        // one has, and the current week, which visits go into.
         let listed = Set(shards().map(\.name))
-        for week in HistoryWeeks.window() where listed.contains(week) || week == HistoryWeeks.name(for: .now) {
+        let current = HistoryWeeks.name(for: .now)
+        for week in HistoryWeeks.window()
+        where listed.contains(week) || history.unpublished.contains(week) || week == current {
             documents[week] = SvalDocument()
             refused = try pass(week).refusesWrites || refused
         }
@@ -136,6 +137,46 @@ actor Syncer {
             try FileManager.default.moveItem(at: copy, to: aside)
             Diagnostics.log("sync: this device's own copy was set aside")
             return try Syncer(ownCopy: root, secrets: secrets)
+        }
+    }
+
+    /// Reads what this device knows of the weeks. A copy with no ledger
+    /// file takes what the standard defaults held for it, and the
+    /// defaults' keys go once the file holds that. A fresh copy holds no
+    /// week and must load every one again, so it takes nothing.
+    private func loadLedger(fresh: Bool) {
+        let defaults = UserDefaults.standard
+        let keys = Self.defaultsKeys
+        if let sealed = try? local.read(Self.ledgerPath),
+           let kept = try? HistoryLedger.open(sealed, under: localKey) {
+            history.kept = kept
+        } else if !fresh {
+            if local.exists(Self.ledgerPath) { Diagnostics.log("history: the ledger did not open") }
+            history.kept = HistoryLedger.Kept(
+                mergedAt: defaults.dictionary(forKey: keys.mergedAt) as? [String: Double] ?? [:],
+                unpublished: Set(defaults.stringArray(forKey: keys.unpublished) ?? []),
+                deletions: defaults.data(forKey: keys.deletions)
+                    .flatMap { try? JSONDecoder().decode([HistoryLedger.Deletion].self, from: $0) } ?? [])
+            // The defaults keep theirs until a launch has written the file.
+            guard saveLedger() else { return }
+        }
+        defaults.removeObject(forKey: keys.mergedAt)
+        defaults.removeObject(forKey: keys.unpublished)
+        defaults.removeObject(forKey: keys.deletions)
+    }
+
+    /// Writes the ledger to the own copy, while this syncer's copy lasts,
+    /// and returns whether it did. The ledger in memory serves until the
+    /// next launch either way.
+    @discardableResult
+    private func saveLedger() -> Bool {
+        guard !left else { return false }
+        do {
+            try local.write(Self.ledgerPath, try HistoryLedger.seal(history.kept, under: localKey))
+            return true
+        } catch {
+            Diagnostics.log("history: the ledger was not written: \(Diagnostics.name(error))")
+            return false
         }
     }
 
@@ -170,7 +211,28 @@ actor Syncer {
             try removeVisits(to: history.deletions[index].url, in: name)
             history.deletions[index].done.append(name)
         }
-        remember(try JSONEncoder().encode(history.deletions), forKey: Self.deletionsKey)
+        saveLedger()
+    }
+
+    /// Takes every Delete Page into each week this copy knows of, and lets
+    /// it go. With no shared folder no pass merges a week, so the copy's
+    /// weeks are every visit there is to remove, and a deletion kept would
+    /// name its page for good. Returns how many visits went.
+    func finishDeletions() throws -> Int {
+        guard !left, !history.deletions.isEmpty else { return 0 }
+        var count = 0
+        let known = history.knownWeeks(listed: shards().map(\.name), current: HistoryWeeks.name(for: .now))
+        for week in known {
+            let loaded = documents[week] != nil
+            try open(week)
+            for deletion in history.deletions {
+                count += try removeVisits(to: deletion.url, in: week)
+            }
+            if !loaded { documents[week] = nil }
+        }
+        history.deletions = []
+        saveLedger()
+        return count
     }
 
     /// Removes the visits to `url` that week `name` holds, from every
@@ -202,11 +264,7 @@ actor Syncer {
     private func passed(_ name: String, wrote: Bool, held: Bool) throws {
         let current = HistoryWeeks.name(for: .now)
         let saves = history.passed(name, held: held, current: current) { shards().map(\.name) }
-        if saves.contains(.deletions) {
-            remember(try JSONEncoder().encode(history.deletions), forKey: Self.deletionsKey)
-        }
-        if saves.contains(.unpublished) { remember(Array(history.unpublished), forKey: Self.unpublishedKey) }
-        if saves.contains(.mergedAt) { remember(history.mergedAt, forKey: Self.mergedAtKey) }
+        if !saves.isEmpty { saveLedger() }
         guard HistoryWeeks.isWeek(name) else { return }
         try carryDeletions(into: name)
         if history.unloads(name, window: HistoryWeeks.window(), current: current) {
@@ -231,9 +289,14 @@ actor Syncer {
         // The Workspaces document's report is the one the app shows; the
         // others' problems are added to it.
         var report: SyncReport?
+        // A folder that reads and refuses a write still gives every
+        // document what the other devices wrote, so the pass goes on and
+        // ends in the first refusal.
+        var refused: Error?
         do {
             for name in try await passNames() {
-                try await syncDocument(name, shared: shared, syncKey: syncKey, into: &report)
+                let failed = try await syncDocument(name, shared: shared, syncKey: syncKey, into: &report)
+                if refused == nil { refused = failed }
             }
         } catch SyncError.ownFileUnreadable {
             throw SyncError.ownFileUnreadable
@@ -244,6 +307,7 @@ actor Syncer {
             throw error
         }
         if report!.unreadable.isEmpty { await settle() }
+        if let refused { throw refused }
         return report!
     }
 
@@ -267,8 +331,10 @@ actor Syncer {
     }
 
     /// One document's part of a pass, its problems added to `report`.
+    /// Returns the error of a write the folder refused while in reach,
+    /// which the next pass offers again.
     private nonisolated func syncDocument(_ name: String, shared: SharedFolder, syncKey: Data,
-                                          into report: inout SyncReport?) async throws {
+                                          into report: inout SyncReport?) async throws -> Error? {
         let read: Read
         do {
             read = try Self.read(name, in: shared, key: syncKey, deviceId: deviceId)
@@ -281,11 +347,20 @@ actor Syncer {
         var (this, write) = try await merge(name, read: read, key: syncKey)
         let held = await holdsWrite(unreadable: read.unreadable)
         let publish = await publishes(name) && !held
+        var refused: Error?
         if let write, publish {
-            try shared.write(write.path, write.bytes)
+            do {
+                try shared.write(write.path, write.bytes)
+            } catch {
+                // A folder out of reach reads nothing more either.
+                switch error as? ConnectorError {
+                case .Unreachable?, .DropboxUnreachable?: throw error
+                default: refused = error
+                }
+            }
         }
-        this.wrote = write != nil && publish
-        try await passed(name, wrote: this.wrote, held: write != nil && !publish)
+        this.wrote = write != nil && publish && refused == nil
+        try await passed(name, wrote: this.wrote, held: write != nil && !this.wrote)
         if var first = report {
             first.errors += this.errors
             first.schemaTooNew += this.schemaTooNew
@@ -300,6 +375,7 @@ actor Syncer {
         } else {
             await clearOwnUnread(name)
         }
+        return refused
     }
 
     /// How long each document's own file in the shared folder has been
@@ -554,11 +630,7 @@ actor Syncer {
         try documents[name]!.applyBatch(
             opsJson: opsJson, deviceId: deviceId, now: clock.now())
         _ = try pass(name)
-        if HistoryWeeks.isWeek(name) {
-            if history.changed(name) {
-                remember(Array(history.unpublished), forKey: Self.unpublishedKey)
-            }
-        }
+        if HistoryWeeks.isWeek(name), history.changed(name) { saveLedger() }
     }
 
     /// The pins each of `workspaces` shows, by its id, in the row's order,
@@ -640,7 +712,7 @@ actor Syncer {
             count += try removeVisits(to: url, in: name)
         }
         history.deletions.append(HistoryLedger.Deletion(url: url, done: []))
-        remember(try JSONEncoder().encode(history.deletions), forKey: Self.deletionsKey)
+        saveLedger()
         return count
     }
 
@@ -674,13 +746,6 @@ actor Syncer {
     func leave() throws {
         left = true
         try Self.deleteLocalCopy(at: root)
-    }
-
-    /// Keeps a history bookmark for the next launch, while this syncer's
-    /// own copy lasts.
-    private func remember(_ value: Any, forKey key: String) {
-        guard !left else { return }
-        UserDefaults.standard.set(value, forKey: key)
     }
 
     /// Removes this device's own copy of every document, in `root`.
@@ -830,6 +895,38 @@ struct HistoryLedger {
         var done: [String]
     }
 
+    /// What outlasts a launch.
+    struct Kept: Codable, Equatable {
+        var mergedAt: [String: Double] = [:]
+        var unpublished: Set<String> = []
+        var deletions: [Deletion] = []
+    }
+
+    var kept: Kept {
+        get { Kept(mergedAt: mergedAt, unpublished: unpublished, deletions: deletions) }
+        set {
+            mergedAt = newValue.mergedAt
+            unpublished = newValue.unpublished
+            deletions = newValue.deletions
+        }
+    }
+
+    /// The key `kept` is sealed under, made from the own copy's key and
+    /// used for nothing else.
+    private static func sealingKey(_ localKey: Data) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: localKey), info: Data("history-ledger".utf8), outputByteCount: 32)
+    }
+
+    static func seal(_ kept: Kept, under localKey: Data) throws -> Data {
+        try ChaChaPoly.seal(try JSONEncoder().encode(kept), using: sealingKey(localKey)).combined
+    }
+
+    static func open(_ sealed: Data, under localKey: Data) throws -> Kept {
+        let plain = try ChaChaPoly.open(try ChaChaPoly.SealedBox(combined: sealed), using: sealingKey(localKey))
+        return try JSONDecoder().decode(Kept.self, from: plain)
+    }
+
     /// What a pass changed that outlasts a launch.
     struct Saves: OptionSet {
         let rawValue: Int
@@ -896,7 +993,7 @@ struct HistoryLedger {
         }
         // Merged as of the index this pass read: an entry another device
         // touches during the pass differs at the next one.
-        if let at = listedAt[name] {
+        if let at = listedAt[name], mergedAt[name] != at {
             mergedAt[name] = at
             saves.insert(.mergedAt)
         }

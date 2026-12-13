@@ -150,22 +150,27 @@ final class PageHistoryTests: AppModelTestCase {
     }
 
     /// The tab in front as the app ended, whose page the launch makes,
-    /// comes back with its history.
+    /// comes back with its history. The launch opens on this phone's own
+    /// Workspace, so the tab is one of that Workspace's.
     func testTheTabInFrontComesBackAtLaunch() async throws {
-        let (model, tabs) = try await launched(tabs: 2)
-        try await browseThree(model, tabs[0])
-        let before = entries(model, tabs[0])
+        let model = try await harness.launch()
+        let own = try XCTUnwrap(model.ownWorkspace?.id)
+        let tab = AppHarness.id()
+        await model.editTree([["kind": "addTab", "parent": own, "name": "Tab 0",
+                               "url": server.url("tab-0").absoluteString, "id": tab]])
+        try await browseThree(model, tab)
+        let before = entries(model, tab)
         try await harness.quit()
 
-        // The launch makes the page of the tab saved in front before it
-        // opens on this phone's own Workspace.
-        let relaunched = try await relaunch(tabs)
-        XCTAssertTrue(relaunched.browser.hasPage(tabs[0]), "the launch made no page for the tab in front")
-        try await harness.until("the launch puts the tab in front back: \(entries(relaunched, tabs[0]))",
+        // The launch makes the page of the tab in front as its last step,
+        // in the turn that sets `opened`.
+        let relaunched = try await harness.launch(ready: { $0.opened && $0.row(tab) != nil })
+        XCTAssertTrue(relaunched.browser.hasPage(tab), "the launch made no page for the tab in front")
+        try await harness.until("the launch puts the tab in front back: \(entries(relaunched, tab))",
                                 limit: .seconds(20)) {
-            self.entries(relaunched, tabs[0]) == before
+            self.entries(relaunched, tab) == before
         }
-        XCTAssertEqual(relaunched.browser.paneView(tabs[0])?.url?.lastPathComponent, "one")
+        XCTAssertEqual(relaunched.browser.paneView(tab)?.url?.lastPathComponent, "one")
     }
 
     /// A tab whose saved state is at another address than its tab, as one

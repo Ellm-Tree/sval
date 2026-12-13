@@ -1,0 +1,48 @@
+Sval: a tab sharing the camera, microphone or screen can be hidden
+
+gBrowser.hideTab refused a tab that is sharing, so that an extension's
+tabs.hide cannot put a tab using the camera out of the user's sight.
+Sval hides a tab for its own reasons: a switch hides the tabs of the
+Workspace the window leaves, and a pin's page, a Quick Peek's tab and a
+tab being deleted are hidden too. A call's tab that refused the hide
+stayed among the window's visible tabs, where closing the tab on screen
+selected it: a tab of one Workspace, an isolated one included, drawn in
+another. The call goes on while its Workspace is hidden (spec 10.7), and
+going to its tab takes the window to its Workspace.
+
+The refusal moves to tabs.hide, the caller it was written for, which
+answers as before.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 7b559f3846..a2621c116d 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -1653,7 +1653,12 @@ this.tabs = class extends ExtensionAPIPersistent {
+         hide(tabIds) {
+           let hidden = [];
+           for (let tab of getNativeTabsFromIDArray(tabIds)) {
+-            if (tab.documentGlobal && !tab.hidden) {
++            if (
++              tab.documentGlobal &&
++              !tab.hidden &&
++              // Tabs that are sharing the screen, microphone or camera cannot be hidden.
++              !tab.linkedBrowser._sharingState?.webRTC?.sharing
++            ) {
+               tab.documentGlobal.gBrowser.hideTab(tab, extension.id);
+               if (tab.hidden) {
+                 hidden.push(tabTracker.getId(tab));
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index 4e9d9dbf2f..246045cace 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -6425,9 +6425,7 @@
+         aTab.hidden ||
+         aTab.pinned ||
+         aTab.selected ||
+-        aTab.closing ||
+-        // Tabs that are sharing the screen, microphone or camera cannot be hidden.
+-        aTab.linkedBrowser._sharingState?.webRTC?.sharing
++        aTab.closing
+       ) {
+         return;
+       }

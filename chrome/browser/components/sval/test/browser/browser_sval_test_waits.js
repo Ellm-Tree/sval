@@ -136,3 +136,31 @@ add_task(async function a_key_lands_or_names_where_the_focus_was() {
   );
   Assert.equal(keys, 2, "and no key is sent");
 });
+
+/**
+ * A popup still open when a file ends, as a failed task leaves a menu, is
+ * closed by Known Good's pass after the file's cleanups: left open, it would
+ * take the next file's first Escape or click. This is the file's last task,
+ * and its check runs after that pass, which head.js registered first.
+ */
+add_task(async function a_popup_left_open_is_closed_when_the_file_ends() {
+  const popup = document.createXULElement("panel");
+  popup.id = "test-left-open";
+  popup.setAttribute("noautohide", "true");
+  popup.append(document.createXULElement("label"));
+  document.getElementById("mainPopupSet").append(popup);
+  const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  popup.openPopupAtScreen(
+    window.mozInnerScreenX + 300,
+    window.mozInnerScreenY + 300,
+    false
+  );
+  await within(shown, 10_000, "the popup opening");
+  registerCleanupFunction(() =>
+    registerCleanupFunction(() => {
+      Assert.equal(popup.state, "closed", "the popup left open is closed");
+      popup.hidePopup();
+      popup.remove();
+    })
+  );
+});

@@ -885,6 +885,20 @@ add_task(async function the_lists_parameters_merge_from_their_downloads() {
     { params: ["fbclid", "gclid"], sites: ["a.example"] },
     "read from the copy"
   );
+
+  // Rules an earlier build's parser read are read again from the copy.
+  state["sval-ublock-privacy"].removeparam = {
+    params: ["fbclid"],
+    sites: [],
+    kept: [],
+  };
+  await IOUtils.writeJSON(statePath, state);
+  SvalBlockingLists.resetForTesting();
+  Assert.deepEqual(
+    await SvalBlockingLists.removeparams(["sval-ublock-privacy"]),
+    { params: ["fbclid", "gclid"], sites: ["a.example"] },
+    "rules kept by another parser are read again"
+  );
 });
 
 add_task(async function the_level_sets_the_strip_lists_defaults() {

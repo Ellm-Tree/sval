@@ -357,6 +357,13 @@ function ruleSite(host) {
 }
 
 /**
+ * Stamped on the rules `lists.json` keeps for each list. A change to what
+ * `removeparamRules` reads raises it, so every device reads its copies again
+ * rather than waiting for each list's publisher to change the file.
+ */
+const REMOVEPARAM_VERSION = 1;
+
+/**
  * The part of a list's `$removeparam` rules Firefox's query stripping can
  * apply. Its strip list is parameter names stripped on every
  * site, so only a rule naming one parameter with no other option but `doc`
@@ -1021,8 +1028,8 @@ class ListLoader {
   /**
    * What the lists' `$removeparam` rules give Firefox's query stripping
    * (`removeparamRules`), together. Each list's part is read when the list
-   * downloads and kept in `lists.json`; a list whose entry lacks it is read
-   * from its copy here, once.
+   * downloads and kept in `lists.json`; a list whose entry lacks it, or holds
+   * another `REMOVEPARAM_VERSION`'s, is read from its copy here, once.
    *
    * @param {string[]} ids
    * @returns {Promise<{params: string[], sites: string[]}>} Both sorted.
@@ -1037,11 +1044,12 @@ class ListLoader {
       if (!entry?.fetchedAt) {
         continue;
       }
-      if (!entry.removeparam) {
+      if (entry.removeparam?.version != REMOVEPARAM_VERSION) {
         try {
-          entry.removeparam = removeparamRules(
-            await IOUtils.readUTF8(this.#path(id))
-          );
+          entry.removeparam = {
+            version: REMOVEPARAM_VERSION,
+            ...removeparamRules(await IOUtils.readUTF8(this.#path(id))),
+          };
         } catch (err) {
           SvalLog.warn(
             `a blocking list's copy could not be read: ${id}: ${SvalLog.errorName(err)}`
@@ -1403,7 +1411,10 @@ class ListLoader {
         entry.title = headerLine(text, ["Title"]);
         entry.license = headerLine(text, ["License", "Licence"]);
         entry.listLifetime = listLifetime(text);
-        entry.removeparam = removeparamRules(text);
+        entry.removeparam = {
+          version: REMOVEPARAM_VERSION,
+          ...removeparamRules(text),
+        };
         entry.fetchedAt = now;
         entry.failedAt = null;
         entry.expiresAt = now + this.#lifetime(response, text, entry);

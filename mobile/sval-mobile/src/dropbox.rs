@@ -169,7 +169,7 @@ impl DropboxFolder {
         let mut bytes = Vec::new();
         if let Some(mut body) = response.body {
             body.read_to_end(&mut bytes)
-                .map_err(|e| ConnectorError::Unreachable {
+                .map_err(|e| ConnectorError::DropboxUnreachable {
                     message: e.to_string(),
                 })?;
         }

@@ -35,6 +35,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  PAGE_ANSWER_MS: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   refusedAddress:
     "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
@@ -121,7 +122,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * playing audio or kept loaded, in picture-in-picture or a call, or holds
  * form data, asked as `SvalTabs`' discard asks it, after a flush. A page
  * whose process did not answer the flush in time may hold work, so it is in
- * use too. A Peek's page is asked the same (archive controls spec §7).
+ * use too, and so is a page that says it may not unload
+ * (`SvalFirefox.pageAllowsUnload`): archiving it would close its tab behind
+ * a leave prompt nobody asked for. A Peek's page is asked the same (archive
+ * controls spec §7).
  *
  * @param {Window} win The window `tab` is in.
  * @param {object} tab A Firefox tab.
@@ -139,7 +143,8 @@ export async function pageInUse(win, tab) {
     lazy.SvalFirefox.isInPictureInPictureOrCall(tab) ||
     (tab.linkedBrowser?.isRemoteBrowser &&
       !(await lazy.SvalFirefox.flushState(win, tab))) ||
-    lazy.SvalFirefox.hasFormData(tab)
+    lazy.SvalFirefox.hasFormData(tab) ||
+    !(await lazy.SvalFirefox.pageAllowsUnload(tab, lazy.PAGE_ANSWER_MS))
   );
 }
 
@@ -535,12 +540,15 @@ export class SvalArchive {
   }
 
   async #sweepOnce() {
+    // The last-active times are read once the exemptions are in, so a tab
+    // the user selects while the open tabs are being checked counts as used.
+    const exempt = await this.#exempt();
     const swept = await this.#engine.archiveIdle(
       ARCHIVE_DOCUMENT,
       {
         default: this.#prefs.getStringPref(AUTO_ARCHIVE_PREF, NEVER),
         lastActive: this.#settings.lastActiveTimes(),
-        exempt: await this.#exempt(),
+        exempt,
         groupsAndSplits: this.#prefs.getBoolPref(GROUPS_AND_SPLITS_PREF, false),
       },
       this.#now()

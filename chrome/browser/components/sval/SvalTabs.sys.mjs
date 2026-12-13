@@ -1069,14 +1069,36 @@ const chromeTabAdapter = {
   },
 
   /**
-   * Closes `tab`, which raises `TabClose` and so deletes its node through the
-   * one path a close already takes.
+   * Closes `tab` as a person's close does, for a caller whose user has been
+   * asked by the tab's page already (`SvalTabs.pagesAskToStay`):
+   * `skipPermitUnload` keeps `_beginRemoveTab` from asking a second time.
    *
    * @param {DOMWindow} window A chrome window.
    * @param {object} tab A Firefox tab.
    */
   close(window, tab) {
-    window.gBrowser.removeTab(tab);
+    window.gBrowser.removeTab(tab, { skipPermitUnload: true });
+  },
+
+  /**
+   * @param {object} tab A Firefox tab.
+   * @returns {boolean} whether `tab` shows a blank page nobody has used
+   *   (`MozTabbrowserTab.isEmpty`).
+   */
+  isEmpty(tab) {
+    return tab.isEmpty === true;
+  },
+
+  /**
+   * Whether `tab`'s page is being asked if it may unload, its leave prompt
+   * possibly open (`_pendingPermitUnload`). `_beginRemoveTab` closes such a
+   * tab without waiting for the answer.
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {boolean}
+   */
+  isAskingToStay(tab) {
+    return tab._pendingPermitUnload === true;
   },
 
   /**
@@ -1264,14 +1286,22 @@ const chromeTabAdapter = {
    * `_beginRemoveTab` open a blank tab where it would close the window, so no
    * switch can cost the user their window.
    *
+   * A page holding unsaved work shows its leave prompt first, and Stay on
+   * Page leaves the tab in the window (`_beginRemoveTab`), unless the caller
+   * has asked it already.
+   *
    * @param {DOMWindow} window A chrome window.
    * @param {object} tab A Firefox tab.
+   * @param {object} [options]
+   * @param {boolean} [options.asked] Whether the tab's page has been asked
+   *   (`SvalTabs.pagesAskToStay`).
    */
-  release(window, tab) {
+  release(window, tab, { asked = false } = {}) {
     window.gBrowser.removeTab(tab, {
       animate: false,
       skipSessionStore: true,
       closeWindowWithLastTab: false,
+      skipPermitUnload: asked,
     });
   },
 
@@ -1399,6 +1429,26 @@ const chromeTabAdapter = {
    */
   openNewTab(window, url) {
     window.BrowserCommands.openTab(url ? { url } : undefined);
+  },
+
+  /**
+   * Opens the tab that keeps a window open while its other tabs close,
+   * selected and with the address bar ready as the new-tab command's is.
+   *
+   * The command is the user's own act, and `URILoadingHelper`'s `openLinkIn`
+   * raises the window it opens a tab in. A window loses its tabs to a sync,
+   * an agent or a timer as well, behind the window the user is in, so this
+   * tab is added to the strip and the window stays where it is.
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @param {string} [url] What to open instead of the new-tab page.
+   * @returns {object} the tab.
+   */
+  openKeeperTab(window, url = window.BROWSER_NEW_TAB_URL) {
+    return window.gBrowser.addTrustedTab(url, {
+      inBackground: false,
+      focusUrlBar: true,
+    });
   },
 
   /**
@@ -1948,7 +1998,7 @@ class SvalTabObserver {
    * every other moment.
    *
    * Read synchronously in `handleEvent`, the only place it can be read:
-   * `openUnfiledTab` sets it, opens the tab and clears it, and `TabOpen` is
+   * `#openUnfiled` sets it, opens the tab and clears it, and `TabOpen` is
    * dispatched inside that call, as `gBrowser.addTab` runs in the same
    * synchronous turn as `URILoadingHelper`'s `openLinkIn`. The work that
    * dispatch queues runs after it is back to null, so the verdict is captured
@@ -2027,9 +2077,10 @@ class SvalTabObserver {
   #hiddenSince = new WeakMap();
 
   /**
-   * Tab -> its node id, for each tab in front of the user whose node another
-   * device deleted, while `#putBack` gives the node back. The orphan sweep
-   * leaves these alone.
+   * Tab -> its node id, for each tab whose node was deleted and that stays
+   * open, in front of the user or by their answer to its page's leave
+   * prompt, while `#putBack` gives the node back. The orphan sweep leaves
+   * these alone.
    */
   #keeping = new Map();
 
@@ -2213,9 +2264,12 @@ class SvalTabObserver {
    *   its own to delete, if nobody touched it (`#dropUntouchedWorkspace`).
    *   The panel answers, because which windows show which workspace is its
    *   to know.
+   * @param {boolean} [options.dropUsed] Whether that workspace goes even
+   *   when somebody touched it, as the workspace of a window an extension
+   *   opened does.
    * @returns {Promise<void>} settles once that last flush is done.
    */
-  detach({ dropUntouched = false } = {}) {
+  detach({ dropUntouched = false, dropUsed = false } = {}) {
     if (this.#detached) {
       return this.#queue.idle();
     }
@@ -2259,7 +2313,7 @@ class SvalTabObserver {
 
     const content = this.#takeChangedContent();
     const flushed = this.#enqueue(async () => {
-      await this.#flushOnDetach(content, syncPending, dropUntouched);
+      await this.#flushOnDetach(content, syncPending, dropUntouched, dropUsed);
       await this.#flushSettings();
     });
     // Nothing awaits an `unload` handler, so during a quit the profile's
@@ -2278,12 +2332,13 @@ class SvalTabObserver {
    * @param {object[]} content What `#takeChangedContent` took at detach.
    * @param {boolean} syncPending Whether the debounce was holding a pass.
    * @param {boolean} dropUntouched See `detach`.
+   * @param {boolean} dropUsed See `detach`.
    */
-  async #flushOnDetach(content, syncPending, dropUntouched) {
+  async #flushOnDetach(content, syncPending, dropUntouched, dropUsed) {
     try {
       await this.#writeContent(content);
       if (dropUntouched) {
-        await this.#dropUntouchedWorkspace();
+        await this.#dropUntouchedWorkspace(dropUsed);
       }
       if (this.#syncDocument) {
         await this.#engine.publishPending(this.#syncDocument);
@@ -2306,12 +2361,18 @@ class SvalTabObserver {
    * commits (`writingByEngine`), so a tab that left the home page inside the
    * debounce keeps its workspace. The last workspace stays, as "Delete
    * workspace" keeps it, because a window with none has nothing to show.
+   *
+   * @param {boolean} dropUsed Whether the workspace goes with everything in
+   *   it, touched or not (`detach`).
    */
-  async #dropUntouchedWorkspace() {
+  async #dropUntouchedWorkspace(dropUsed) {
     await Promise.allSettled(writingFor(this.#engine));
     const nodes = (await this.#engine.tree()).nodes ?? {};
     const id = this.#workspaceId;
-    if (!isUntouchedWorkspace(nodes, id) || workspaceIds(nodes).length < 2) {
+    if (
+      !(dropUsed ? id in nodes : isUntouchedWorkspace(nodes, id)) ||
+      workspaceIds(nodes).length < 2
+    ) {
       return;
     }
     await removeNodes(this.#engine, this.#settings, nodes, [id]);
@@ -3039,10 +3100,24 @@ class SvalTabObserver {
    * @returns {object|null} the tab opened.
    */
   openUnfiledTab({ blank = false } = {}) {
+    return this.#openUnfiled(blank, (window, url) =>
+      this.#adapter.openNewTab(window, url)
+    );
+  }
+
+  /**
+   * Opens a tab marked as Sval's own (`#openingUnfiled`).
+   *
+   * @param {boolean} blank As {@link openUnfiledTab} takes it.
+   * @param {(window: object, url?: string) => void} open Opens the tab,
+   *   raising `TabOpen` before it returns.
+   * @returns {object|null} the tab opened.
+   */
+  #openUnfiled(blank, open) {
     const opening = { tab: null };
     this.#openingUnfiled = opening;
     try {
-      this.#adapter.openNewTab(this.#window, blank ? "about:blank" : undefined);
+      open(this.#window, blank ? "about:blank" : undefined);
     } finally {
       this.#openingUnfiled = null;
     }
@@ -3090,6 +3165,10 @@ class SvalTabObserver {
    * deletes nothing (`#remove`). Each closes as a person's close does, so Firefox's
    * recently-closed list keeps it, and a tab handed back from there goes
    * where it was in `nodes` (`FORMER_PARENT_KEY`).
+   *
+   * No page is asked whether it may close: the caller asked each before it
+   * deleted anything (`SvalTabs.pagesAskToStay`), where Stay on Page could
+   * still refuse the delete.
    *
    * @param {Iterable<string>} ids Node ids.
    * @param {object} nodes The document's nodes as the caller read them before
@@ -3184,8 +3263,10 @@ class SvalTabObserver {
    * With `closeWindowWithLastTab: false`, `_beginRemoveTab` inserts a
    * replacement tab synchronously, before `TabClose`, and it arrives through
    * `TabOpen` as a tab the user opened, in the middle of the close. So the tab
-   * the window needs comes from {@link openUnfiledTab}, which shows the home
-   * page and is filed as one.
+   * the window needs is opened here, marked as {@link openUnfiledTab} marks
+   * its own: it shows the home page and is filed as one. It is opened
+   * without the new-tab command, which would raise the window
+   * (`openKeeperTab`).
    *
    * @param {Iterable<string>} ids Node ids whose tabs are about to be closed.
    * @param {object} [options] As {@link openUnfiledTab}.
@@ -3209,7 +3290,9 @@ class SvalTabObserver {
     if (tabs.some(tab => !doomed.has(tab) && !tab.hidden)) {
       return null;
     }
-    return this.openUnfiledTab(options);
+    return this.#openUnfiled(options.blank ?? false, (window, url) =>
+      this.#adapter.openKeeperTab(window, url)
+    );
   }
 
   /**
@@ -3237,17 +3320,30 @@ class SvalTabObserver {
       if (!tab || this.#keeping.has(tab) || !this.#adapter.isInFront?.(tab)) {
         continue;
       }
-      this.#keeping.set(tab, id);
-      const parent = before[id]?.placement?.parent ?? null;
-      const workspace = workspaceOfNode(before, id);
-      this.#enqueue(() => this.#putBack(tab, id, parent, workspace)).finally(
-        () => {
-          if (this.#keeping.get(tab) === id) {
-            this.#keeping.delete(tab);
-          }
-        }
-      );
+      this.#keep(tab, id, before);
     }
+  }
+
+  /**
+   * Gives `tab` its node `id` back ({@link #putBack}), where the node was in
+   * `before`. The orphan sweep leaves the tab alone meanwhile (`#keeping`).
+   *
+   * @param {object} tab
+   * @param {string} id
+   * @param {object} before The document's nodes from before the delete.
+   * @param {object} [options] As {@link #putBack}.
+   */
+  #keep(tab, id, before, options) {
+    this.#keeping.set(tab, id);
+    const parent = before[id]?.placement?.parent ?? null;
+    const workspace = workspaceOfNode(before, id);
+    this.#enqueue(() =>
+      this.#putBack(tab, id, parent, workspace, options)
+    ).finally(() => {
+      if (this.#keeping.get(tab) === id) {
+        this.#keeping.delete(tab);
+      }
+    });
   }
 
   /**
@@ -3265,21 +3361,24 @@ class SvalTabObserver {
    * @param {string} id
    * @param {?string} parent Its parent before the delete.
    * @param {?string} workspace Its workspace before the delete.
+   * @param {object} [options]
+   * @param {boolean} [options.orHere] Whether a tab whose workspace the tree
+   *   no longer holds goes to the workspace the window shows: a tab the user
+   *   chose to stay on needs a row somewhere.
    */
-  async #putBack(tab, id, parent, workspace) {
+  async #putBack(tab, id, parent, workspace, { orHere = false } = {}) {
     if (this.#gone(tab)) {
       return;
     }
     const nodes = await this.#readTree();
-    if (id in nodes || !nodes[workspace] || this.#gone(tab)) {
+    const home = orHere && !nodes[workspace] ? this.#workspaceId : workspace;
+    if (id in nodes || !nodes[home] || this.#gone(tab)) {
       return;
     }
     const former = placeBeside(nodes, parent);
     const into =
-      former && nodes[former] && isWithin(nodes, former, workspace)
-        ? former
-        : workspace;
-    SvalLog.info(`kept tab ${id} in front of the user, deleted by a peer`);
+      former && nodes[former] && isWithin(nodes, former, home) ? former : home;
+    SvalLog.info(`kept tab ${id}, whose node was deleted`);
     await this.#addTab(tab, id, into);
   }
 
@@ -3309,6 +3408,10 @@ class SvalTabObserver {
    * back. Either way the user has just put it on screen, and closing it first
    * would lose it.
    *
+   * A tab whose page is being asked whether it may unload is left alone
+   * (`isAskingToStay`): closing it then would answer the leave prompt for
+   * the user.
+   *
    * A tab whose node any window's observer is still adding is left alone
    * (`adding`). `nodes` can come from a tree read that started before the tab
    * was tagged, or the tab can have arrived from the window adding it, and
@@ -3319,9 +3422,12 @@ class SvalTabObserver {
    * @param {object} [options]
    * @param {boolean} [options.movingOn] Whether the window's tabs are being
    *   handed over to another workspace as this runs.
+   * @param {?object} [options.before] The document's nodes as the caller
+   *   last drew them, which is where a tab the user stays on goes back to
+   *   (`#releaseOrphans`).
    * @returns {string[]} the node ids whose tabs were closed.
    */
-  closeOrphanTabs(nodes, { movingOn = false } = {}) {
+  closeOrphanTabs(nodes, { movingOn = false, before = null } = {}) {
     if (!nodes || !Object.keys(nodes).length) {
       return [];
     }
@@ -3338,6 +3444,7 @@ class SvalTabObserver {
         !adding.has(id) &&
         !this.#arriving.has(tab) &&
         !this.#keeping.has(tab) &&
+        !this.#adapter.isAskingToStay?.(tab) &&
         (!own || own === id)
       ) {
         orphans.push([id, tab]);
@@ -3350,7 +3457,27 @@ class SvalTabObserver {
     // arrived at once it showed.
     return this.#releaseOrphans(orphans, {
       blank: movingOn || !(this.#workspaceId in nodes),
+      before,
     });
+  }
+
+  /**
+   * Takes out of the window its tabs for `ids`, which the caller has moved
+   * out of the tree after asking their pages (`SvalTabs.pagesAskToStay`), as
+   * the orphan sweep would and with no second question.
+   *
+   * @param {string[]} ids Node ids.
+   * @returns {string[]} the node ids whose tabs were closed.
+   */
+  releaseAsked(ids) {
+    const orphans = [];
+    for (const id of ids) {
+      const tab = this.tabFor(id);
+      if (tab) {
+        orphans.push([id, tab]);
+      }
+    }
+    return this.#releaseOrphans(orphans, { asked: true });
   }
 
   /**
@@ -3359,19 +3486,29 @@ class SvalTabObserver {
    * removal dispatches is marked as a release is, because the node
    * is already gone and there is nothing for the close to delete.
    *
+   * Nobody asked these tabs' pages first, so a page holding unsaved work
+   * shows its leave prompt here, and `release` returns once it is answered.
+   * A tab still in the window then is one the user chose to stay on. It
+   * gets its node back ({@link #keep}), where it was in `before` when that
+   * tree held it and in the workspace the window shows otherwise, so it has
+   * a row again and no later sweep asks a second time.
+   *
    * @param {Array<[string, object]>} orphans Each tab, with its node id.
    * @param {object} [options] As {@link openUnfiledTab}.
+   * @param {?object} [options.before] As {@link closeOrphanTabs}.
+   * @param {boolean} [options.asked] As `release`.
    * @returns {string[]} the node ids whose tabs were closed.
    */
   #releaseOrphans(orphans, options = {}) {
     if (!orphans.length) {
       return [];
     }
-    this.keepOneTab(
+    const home = this.keepOneTab(
       orphans.map(([id]) => id),
       options
     );
     const closed = [];
+    let stayed = false;
     for (const [id, tab] of orphans) {
       filedIds.delete(tab);
       // This is Sval taking a tab out of a window. `release` skips the
@@ -3379,8 +3516,19 @@ class SvalTabObserver {
       // out of the session store, so Firefox cannot offer back a tab whose
       // node somebody deleted: a hand-back from that list is the one
       // `#reconcile` honours with a reused id.
-      this.#adapter.release(this.#window, tab);
-      closed.push(id);
+      this.#adapter.release(this.#window, tab, { asked: options.asked });
+      if (this.#gone(tab)) {
+        closed.push(id);
+      } else {
+        this.#keep(tab, id, options.before ?? {}, { orHere: true });
+        stayed ||= !tab.hidden;
+      }
+    }
+    // The home tab opened to keep the window open is not needed beside a
+    // tab that stayed. It closes if nobody used it, as a person's close, so
+    // a node it was filed under while the prompt showed goes with it.
+    if (stayed && home && !this.#gone(home) && this.#adapter.isEmpty?.(home)) {
+      this.#adapter.close(this.#window, home);
     }
     return closed;
   }
@@ -5800,6 +5948,27 @@ export const SvalTabs = {
    */
   removeTab(window, tab, options) {
     window.gBrowser.removeTab(tab, options);
+  },
+
+  /**
+   * Asks the pages in `tabs` whether they may close, before a caller deletes
+   * their nodes: a page holding unsaved work shows its leave prompt, one tab
+   * at a time (`gBrowser.runBeforeUnloadForTabs`). A caller answered false
+   * closes the tabs with `skipPermitUnload`.
+   *
+   * A tab already being asked is answered as staying, and the ask in flight
+   * decides it. `asyncPermitUnload` throws for a second ask while one runs,
+   * which `runBeforeUnloadForTabs` would report as leave to close.
+   *
+   * @param {Window} window A browser window.
+   * @param {object[]} tabs Its tabs.
+   * @returns {Promise<boolean>} whether a page keeps its tab open.
+   */
+  async pagesAskToStay(window, tabs) {
+    if (tabs.some(tab => chromeTabAdapter.isAskingToStay(tab))) {
+      return true;
+    }
+    return window.gBrowser.runBeforeUnloadForTabs(tabs);
   },
 
   /**

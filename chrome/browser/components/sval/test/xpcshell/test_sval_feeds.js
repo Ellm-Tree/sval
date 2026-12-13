@@ -89,6 +89,58 @@ add_task(function atom_and_rdf_feeds_are_read() {
   );
 });
 
+add_task(function a_relative_link_is_read_against_the_feeds_address() {
+  const address = "https://blog.example/notes/feed.xml";
+  Assert.deepEqual(
+    itemsFrom(
+      "rss",
+      200,
+      `<feed xmlns="http://www.w3.org/2005/Atom">
+        <entry><id>a1</id><title>Rooted</title><link href="/posts/hello/"/>
+          <updated>2026-12-02T00:00:00Z</updated></entry>
+        <entry><id>a2</id><title>Beside</title><link href="bye.html"/>
+          <updated>2026-12-01T00:00:00Z</updated></entry>
+      </feed>`,
+      address
+    ).map(item => [item.key, item.url]),
+    [
+      ["a1", "https://blog.example/posts/hello/"],
+      ["a2", "https://blog.example/notes/bye.html"],
+    ],
+    "an Atom entry's relative link"
+  );
+  Assert.deepEqual(
+    itemsFrom(
+      "rss",
+      200,
+      `<rss version="2.0"><channel>
+        <item><title>Relative</title><link>/2026/one</link><guid>r1</guid>
+          <pubDate>Thu, 03 Dec 2026 10:00:00 GMT</pubDate></item>
+        <item><title>By its guid</title><guid>https://blog.example/2026/two</guid>
+          <pubDate>Wed, 02 Dec 2026 10:00:00 GMT</pubDate></item>
+        <item><title>An id alone</title><guid>r3</guid></item>
+        <item><title>No permalink</title>
+          <guid isPermaLink="false">https://blog.example/id/4</guid></item>
+        <item><title>Not a page</title><link>javascript:alert(1)</link><guid>r5</guid></item>
+      </channel></rss>`,
+      address
+    ).map(item => [item.key, item.url]),
+    [
+      ["r1", "https://blog.example/2026/one"],
+      ["https://blog.example/2026/two", "https://blog.example/2026/two"],
+    ],
+    "an RSS item's relative link, and its guid where it has no link; an item with no page gets no item"
+  );
+  Assert.equal(
+    rssSite(
+      `<rss version="2.0"><channel><link>/notes/</link></channel></rss>`,
+      address
+    ),
+    "https://blog.example/notes/",
+    "the feed's site"
+  );
+});
+
 add_task(function a_response_with_no_items_to_show_says_why() {
   Assert.equal(itemsFrom("rss", 401, ""), Outcome.SIGNED_OUT);
   Assert.equal(itemsFrom("github", 500, "{}"), Outcome.SERVICE_ERROR);

@@ -16,6 +16,9 @@ final class MemoryFolder: SharedFolder, @unchecked Sendable {
     /// The files that are listed and do not read, as one a cloud provider
     /// has yet to download.
     var unreadable: Set<String> = []
+    /// Set, every write throws it, as a folder that reads and takes no
+    /// write does.
+    var writeFailure: Error?
 
     func list(_ directory: String) throws -> [String] {
         if let failure { throw failure }
@@ -41,6 +44,7 @@ final class MemoryFolder: SharedFolder, @unchecked Sendable {
 
     func write(_ path: String, _ bytes: Data) throws {
         if let failure { throw failure }
+        if let writeFailure { throw writeFailure }
         data[path] = bytes
     }
 

@@ -1009,7 +1009,12 @@ export class Feeds {
     if (JSON.stringify(this.#sources.get(feedId)) !== JSON.stringify(source)) {
       return;
     }
-    const items = itemsFrom(source.service, response.status, response.text);
+    const items = itemsFrom(
+      source.service,
+      response.status,
+      response.text,
+      source.query
+    );
     if (items === Outcome.SIGNED_OUT || items === Outcome.SERVICE_ERROR) {
       this.#settle(feedId, {
         status:
@@ -1025,7 +1030,7 @@ export class Feeds {
     this.#settle(feedId, {
       listed: items.slice(0, ITEM_LIMIT),
       ...(source.service === "rss" && {
-        site: rssSite(response.text),
+        site: rssSite(response.text, source.query),
       }),
       status: FeedStatus.OK,
       updatedAt: Date.now(),
