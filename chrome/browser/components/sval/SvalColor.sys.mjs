@@ -1129,12 +1129,14 @@ function accentOf(tint, t, side, material) {
 }
 
 /**
- * The fill that, laid over `under`, shows what `accent` alone shows over
- * the same backdrop: the backdrop's share and the colour added to it. A
- * frosted card's backdrop lies under a dialog's scrim, which the window it
- * matches has not got. Where the scrim alone hides more of the backdrop
- * than the accent would, the fill is clear; a colour the fill cannot reach
- * over the scrim is clamped.
+ * The fill that, laid over `under`, adds the colour `accent` alone adds
+ * over the same backdrop, and lets through the share of the backdrop the
+ * accent does. A frosted card's backdrop lies under a dialog's scrim, which
+ * the window it matches has not got. The colour comes first: where the
+ * scrim hides so much that a fill that thin could not add the accent's
+ * colour even at a channel's full strength, the fill is as much thicker as
+ * the colour needs, and less of the backdrop shows. A channel the scrim
+ * alone adds more of than the accent is clamped at none.
  *
  * @param {{rgb: number[], alpha: number}} accent A look's `accentParts`.
  * @param {{rgb: number[], alpha: number}} under Gamma sRGB, 0..1.
@@ -1142,14 +1144,17 @@ function accentOf(tint, t, side, material) {
  */
 export function fillOver(accent, under) {
   const share = 1 - accent.alpha;
-  const alpha = Math.max(0, 1 - share / (1 - under.alpha));
+  const adds = accent.rgb.map(v => accent.alpha * v);
+  const scrim = under.rgb.map(v => under.alpha * v);
+  const alpha = Math.max(
+    0,
+    1 - share / (1 - under.alpha),
+    ...adds.map((v, i) => (v - scrim[i]) / (1 - scrim[i]))
+  );
   if (alpha === 0) {
     return css([0, 0, 0], 0);
   }
-  const rgb = accent.rgb.map(
-    (v, i) =>
-      (accent.alpha * v - (1 - alpha) * under.alpha * under.rgb[i]) / alpha
-  );
+  const rgb = adds.map((v, i) => (v - (1 - alpha) * scrim[i]) / alpha);
   return css(rgb, alpha);
 }
 

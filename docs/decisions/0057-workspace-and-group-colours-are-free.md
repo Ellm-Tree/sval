@@ -160,8 +160,10 @@ the dimmed window under it, the page and Sval's own chrome, and never what
 lies behind the window. It wears the colour the window's root wears where
 only a blur lies behind it, as on Linux: the colour at the window's share
 over `hudWindow`'s grey. Its text is solved on what that shows, by the
-targets above. The Send Feedback form, a popover joined to its button, is
-frosted the same way. A critical dialog stays solid, the one dialog that means work
+targets above. Where the dimming alone hides more than the window's
+transparency would, the card keeps its colour and lets less through. The
+Send Feedback form, a popover joined to its button, is frosted the same way.
+A critical dialog stays solid, the one dialog that means work
 is being lost, as does a dialog drawn in a palette of its own, such as the
 import page's. When the window is solid, at no transparency or with the
 system reducing transparency, every dialog is opaque.
