@@ -1,0 +1,178 @@
+Sval: the background blur request goes on the GTK surface on Wayland
+
+Gecko draws into a wl_subsurface of the wl_surface GTK maps for a toplevel
+or a popup. KWin blurs behind a window only where the window's main
+surface asks it to (BlurEffect::updateBlurRegion), so a request made on
+Gecko's subsurface is ignored. The request goes on GTK's surface, offset by
+the subsurface's position, and is made again each time the subsurface maps,
+since GTK makes a new surface for a popup each time it shows.
+
+diff --git a/widget/gtk/WaylandSurface.cpp b/widget/gtk/WaylandSurface.cpp
+index 255782a..ee168cf 100644
+--- a/widget/gtk/WaylandSurface.cpp
++++ b/widget/gtk/WaylandSurface.cpp
+@@ -427,6 +427,7 @@ bool WaylandSurface::MapLocked(const WaylandSurfaceLock& aProofOfLock,
+                         "Only one parent can be used.");
+   MOZ_DIAGNOSTIC_ASSERT(!mSubsurface, "Already mapped?");
+ 
++  mMappedOnGtkSurface = !!aParentWLSurface;
+   if (aParentWLSurface) {
+     LOGWAYLAND(" parent wl_surface [%p]", aParentWLSurface);
+     mParentSurface = aParentWLSurface;
+@@ -471,6 +472,10 @@ bool WaylandSurface::MapLocked(const WaylandSurfaceLock& aProofOfLock,
+ 
+   mIsMapped = true;
+ 
++  if (mBlurWanted) {
++    ApplyBackgroundBlurLocked(aProofOfLock);
++  }
++
+   SetVSyncCallbackLocked(aProofOfLock);
+ 
+   CommitLocked(aProofOfLock, /* aForceCommit */ true,
+@@ -580,6 +585,10 @@ void WaylandSurface::UnmapLocked(WaylandSurfaceLock& aSurfaceLock) {
+   MozClearPointer(mColorRepresentationSurface,
+                   wp_color_representation_surface_v1_destroy);
+   MozClearPointer(mImageDescription, wp_image_description_v1_destroy);
++  // The effect belongs to the parent's wl_surface, which GTK may destroy
++  // once it is hidden.
++  MozClearPointer(mBackgroundEffect, ext_background_effect_surface_v1_destroy);
++  mBackgroundEffectSurface = nullptr;
+   mParentSurface = nullptr;
+   mFormats = nullptr;
+ 
+@@ -665,41 +674,87 @@ void WaylandSurface::SetBackgroundBlurLocked(
+     const WaylandSurfaceLock& aProofOfLock, bool aBlur,
+     const nsTArray<gfx::IntRect>* aRects, const gfx::IntRegion& aOpaque) {
+   MOZ_DIAGNOSTIC_ASSERT(&aProofOfLock == mSurfaceLock);
+-  auto* manager = WaylandDisplayGet()->GetBackgroundEffectManager();
+-  if (!manager || (!aBlur && !mBackgroundEffect)) {
++  if (!WaylandDisplayGet()->GetBackgroundEffectManager() ||
++      (!aBlur && !mBlurWanted)) {
+     return;
+   }
+   LOGWAYLAND("WaylandSurface::SetBackgroundBlurLocked() %d", aBlur);
+-  if (!mBackgroundEffect) {
+-    mBackgroundEffect = ext_background_effect_manager_v1_get_background_effect(
+-        manager, mSurface);
+-  }
+-  wl_region* region = nullptr;
++  mBlurWanted = aBlur;
++  mBlurRegion.SetEmpty();
+   if (aBlur) {
+-    region = wl_compositor_create_region(WaylandDisplayGet()->GetCompositor());
+     if (aRects && !aRects->IsEmpty()) {
+       for (const auto& rect : *aRects) {
+-        wl_region_add(region, rect.x, rect.y, rect.width, rect.height);
++        mBlurRegion.OrWith(rect);
+       }
+     } else {
+-      // The compositor clips the region to the surface, so one region covers
+-      // the surface at every size.
+-      wl_region_add(region, 0, 0, INT32_MAX, INT32_MAX);
++      // The compositor clips the region to the surface, so one this large
++      // covers the surface at every size, with room for the offset
++      // ApplyBackgroundBlurLocked adds.
++      static const int32_t kEverywhere = 1 << 24;
++      mBlurRegion = gfx::IntRect(0, 0, kEverywhere, kEverywhere);
+     }
+     // No one sees the blur behind opaque content. Only whole logical pixels
+     // are opaque, as SetOpaqueRegionLocked rounds them, so a partly covered
+     // edge pixel stays blurred.
+     UnknownScaleFactor scale(GetScale());
+     for (auto iter = aOpaque.RectIter(); !iter.Done(); iter.Next()) {
+-      const auto& rect = gfx::RoundedIn(iter.Get().ToUnknownRect() / scale);
+-      wl_region_subtract(region, rect.x, rect.y, rect.Width(), rect.Height());
++      mBlurRegion.SubOut(gfx::RoundedIn(iter.Get().ToUnknownRect() / scale));
++    }
++  }
++  ApplyBackgroundBlurLocked(aProofOfLock);
++}
++
++// The request goes on the wl_surface GTK maps for the window, which is the
++// toplevel's or the xdg_popup's own surface: KWin blurs behind a window only
++// where that surface asks (BlurEffect::updateBlurRegion reads the window's
++// main surface), and Hyprland honours a region on it.
++void WaylandSurface::ApplyBackgroundBlurLocked(
++    const WaylandSurfaceLock& aProofOfLock) {
++  MOZ_DIAGNOSTIC_ASSERT(&aProofOfLock == mSurfaceLock);
++  auto* manager = WaylandDisplayGet()->GetBackgroundEffectManager();
++  if (!manager) {
++    return;
++  }
++  wl_surface* target = !mIsMapped           ? nullptr
++                       : mMappedOnGtkSurface ? mParentSurface
++                                             : mSurface;
++  if (mBackgroundEffect && mBackgroundEffectSurface != target) {
++    MozClearPointer(mBackgroundEffect,
++                    ext_background_effect_surface_v1_destroy);
++    mBackgroundEffectSurface = nullptr;
++  }
++  if (!target || (!mBlurWanted && !mBackgroundEffect)) {
++    return;
++  }
++  if (!mBackgroundEffect) {
++    mBackgroundEffect =
++        ext_background_effect_manager_v1_get_background_effect(manager, target);
++    mBackgroundEffectSurface = target;
++  }
++  wl_region* region = nullptr;
++  if (mBlurWanted) {
++    region = wl_compositor_create_region(WaylandDisplayGet()->GetCompositor());
++    const gfx::IntPoint offset =
++        target == mSurface
++            ? gfx::IntPoint()
++            : gfx::IntPoint(mSubsurfacePosition.x, mSubsurfacePosition.y);
++    for (auto iter = mBlurRegion.RectIter(); !iter.Done(); iter.Next()) {
++      const auto& rect = iter.Get();
++      wl_region_add(region, rect.x + offset.x, rect.y + offset.y, rect.width,
++                    rect.height);
+     }
+   }
+   ext_background_effect_surface_v1_set_blur_region(mBackgroundEffect, region);
+   if (region) {
+     wl_region_destroy(region);
+   }
+-  mSurfaceNeedsCommit = true;
++  if (target == mSurface) {
++    mSurfaceNeedsCommit = true;
++  } else {
++    // The region applies at the GTK surface's next commit, and GTK commits
++    // it only when it repaints it.
++    wl_surface_commit(target);
++  }
+ }
+ 
+ void WaylandSurface::SetOpaqueCallbackLocked(
+diff --git a/widget/gtk/WaylandSurface.h b/widget/gtk/WaylandSurface.h
+index 2dfd81a..ba5ad32 100644
+--- a/widget/gtk/WaylandSurface.h
++++ b/widget/gtk/WaylandSurface.h
+@@ -342,7 +342,8 @@ class WaylandSurface final {
+   // Asks the compositor to blur what is behind the whole surface, or only
+   // what is behind aRects, in the surface's coordinates, less aOpaque, in
+   // buffer pixels as SetOpaqueRegionLocked takes it, or to stop. The
+-  // request lasts as long as the wl_surface, across unmap and map.
++  // request goes on the GTK wl_surface the surface is mapped on, and is
++  // made again at each map.
+   void SetBackgroundBlurLocked(
+       const WaylandSurfaceLock& aProofOfLock, bool aBlur,
+       const nsTArray<mozilla::gfx::IntRect>* aRects = nullptr,
+@@ -559,7 +560,17 @@ class WaylandSurface final {
+   std::function<void(DMABufFormats*)> mDMABufFormatRefreshCallback;
+   RefPtr<DMABufFormats> mFormats;
+ 
++  void ApplyBackgroundBlurLocked(const WaylandSurfaceLock& aProofOfLock);
+   ext_background_effect_surface_v1* mBackgroundEffect = nullptr;
++  // The wl_surface mBackgroundEffect was made for.
++  wl_surface* mBackgroundEffectSurface = nullptr;
++  // Mapped on a wl_surface GTK made, which a popup is too while it names
++  // its window's WaylandSurface as mParent (SetParentLocked).
++  bool mMappedOnGtkSurface = false;
++  bool mBlurWanted = false;
++  // What SetBackgroundBlurLocked asked to blur, in logical pixels of this
++  // surface.
++  mozilla::gfx::IntRegion mBlurRegion;
+ 
+   // HDR support
+   bool mHDRSet = false;

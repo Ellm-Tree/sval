@@ -36,6 +36,8 @@
  * through {@link SvalStem.drawIn}, from a face it gives.
  */
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PanelMultiView:
@@ -1407,10 +1409,74 @@ function revealOnceSettled(popup, win) {
   win.requestAnimationFrame(check);
 }
 
+/** The segments each rounded corner of a backdrop's outline is cut into. */
+const CORNER_STEPS = 6;
+
+/**
+ * Gives a see-through menu's or popover's window on Linux its content's
+ * rounded outline as the shape its backdrop takes
+ * (`nsIWidget::SetWindowShape`). KDE and GNOME blur the region a popup's
+ * window asks for, a rectangle until it is given a shape; Hyprland blurs
+ * where the popup paints. A popup with a stem takes the stem's shape
+ * instead ({@link place}).
+ *
+ * @param {Element} popup
+ */
+function roundBackdrop(popup) {
+  if (
+    AppConstants.platform !== "linux" ||
+    popup.getAttribute("sval-stem") === "placed" ||
+    !popup.ownerDocument.documentElement.hasAttribute(
+      "data-sval-translucent"
+    ) ||
+    !(popup.localName === "menupopup"
+      ? !popup.hasAttribute("customoptionstyling")
+      : popup.hasAttribute("sval-popover"))
+  ) {
+    return;
+  }
+  const content =
+    popup.openOrClosedShadowRoot?.querySelector('[part~="content"]');
+  if (!content) {
+    return;
+  }
+  const frame = popup.getBoundingClientRect();
+  const box = content.getBoundingClientRect();
+  const left = box.left - frame.left;
+  const top = box.top - frame.top;
+  const right = left + box.width;
+  const bottom = top + box.height;
+  const r = Math.min(
+    parseFloat(
+      popup.documentGlobal.getComputedStyle(content).borderTopLeftRadius
+    ) || 0,
+    box.width / 2,
+    box.height / 2
+  );
+  const ring = [];
+  for (const [x, y, from] of [
+    [right - r, top + r, -90],
+    [right - r, bottom - r, 0],
+    [left + r, bottom - r, 90],
+    [left + r, top + r, 180],
+  ]) {
+    for (let i = 0; i <= CORNER_STEPS; i++) {
+      const angle = ((from + (90 * i) / CORNER_STEPS) * Math.PI) / 180;
+      ring.push(x + r * Math.cos(angle), y + r * Math.sin(angle));
+    }
+  }
+  const key = `round ${frame.width}x${frame.height} ${ring.join(",")}`;
+  if (popup._svalStemShapeKey !== key) {
+    popup._svalStemShapeKey = key;
+    popup.setWindowShape({ rings: [ring], parts: [] });
+  }
+}
+
 /** @param {Event} event `popupshown` or `popuppositioned`. */
 function onPlaced(event) {
   const popup = event.target;
   place(popup);
+  roundBackdrop(popup);
   // Shown and still unplaced: a popover that draws no stem draws as itself.
   if (
     event.type === "popupshown" &&

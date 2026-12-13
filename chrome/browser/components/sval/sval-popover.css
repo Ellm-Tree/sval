@@ -239,16 +239,18 @@ panel[sval-popover][type="arrow"] {
     --sval-popup-image: var(--sval-tint-accent-image, none);
     --sval-stem-edge: transparent;
     --sval-stem-box-shadow: none;
-    --panel-box-shadow: none;
-    --panel-box-shadow-margin: 0px;
-    --panel-border-color: transparent;
-    -moz-window-shadow: auto;
     appearance: auto;
     -moz-default-appearance: menupopup;
     background-color: transparent;
 
-    @media not (-moz-platform: macos) {
-      --panel-border-radius: 0px;
+    /* On macOS the system's backdrop brings its own shadow. On Linux a
+       popover keeps an opaque popover's corners, edge and shadow, as a
+       menu does (`sval-menu.css`). */
+    @media (-moz-platform: macos) {
+      --panel-box-shadow: none;
+      --panel-box-shadow-margin: 0px;
+      --panel-border-color: transparent;
+      -moz-window-shadow: auto;
     }
 
     /* A popover with no stem keeps the window's own backdrop, which macOS

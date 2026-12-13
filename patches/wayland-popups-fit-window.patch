@@ -1,0 +1,50 @@
+Sval: a popup that fits its window stays an xdg_popup on Wayland
+
+A chrome window's popups always carry the window as a constraint
+(popups-stay-in-window.patch), and nsMenuPopupFrame::GetRects marks every
+popup with a constraint as constrained by layout. On Wayland a constrained
+popup gives up move-to-rect, and GTK then maps it as a wl_subsurface of
+the window, which a compositor draws as part of the window: Hyprland and
+KWin blur behind a window's main surface alone, so a see-through menu shows
+what is behind it sharp. A popup the window leaves where it is counts as
+unconstrained, keeps move-to-rect and maps as an xdg_popup.
+
+diff --git a/layout/xul/nsMenuPopupFrame.cpp b/layout/xul/nsMenuPopupFrame.cpp
+index d577a1542b..fa79bceaf0 100644
+--- a/layout/xul/nsMenuPopupFrame.cpp
++++ b/layout/xul/nsMenuPopupFrame.cpp
+@@ -1655,6 +1655,7 @@ auto nsMenuPopupFrame::GetRects(const nsSize& aPrefSize) const -> Rects {
+     const Maybe<nsRect> constraintRect =
+         GetConstraintRect(result.mAnchorRect, rootScreenRect, popupLevel);
+ 
++    const nsRect unconstrainedRect = result.mUsedRect;
+     if (constraintRect) {
+       // Ensure that anchorRect is on the constraint rect.
+       result.mAnchorRect = result.mAnchorRect.Intersect(*constraintRect);
+@@ -1667,6 +1668,14 @@ auto nsMenuPopupFrame::GetRects(const nsSize& aPrefSize) const -> Rects {
+       }
+       result.mConstrainedByLayout = true;
+     }
++    // A chrome window's popups always carry the window as a constraint
++    // (GetConstraintRect), and one that fits it is laid out where it would
++    // be without it. Only one the window moves, flips or shrinks counts as
++    // constrained, so the rest keep Wayland's move-to-rect, which maps them
++    // as xdg_popups (nsWindowWayland::WaylandPopupCheckAndGetAnchor).
++    const bool windowOnlyConstraint =
++        constraintRect && !mInContentShell && mPopupType != PopupType::Tooltip &&
++        PresContext()->IsChrome();
+ 
+     if (IS_WAYLAND_DISPLAY() && widget) {
+       // Shrink the popup down if it's larger than popup size received from
+@@ -1768,6 +1777,11 @@ auto nsMenuPopupFrame::GetRects(const nsSize& aPrefSize) const -> Rects {
+             endAligned, &result.mVFlip);
+       }
+ 
++      if (windowOnlyConstraint) {
++        result.mConstrainedByLayout =
++            !result.mUsedRect.IsEqualEdges(unconstrainedRect) ||
++            result.mHFlip || result.mVFlip;
++      }
+ #ifdef DEBUG
+       NS_ASSERTION(constraintRect->Contains(result.mUsedRect),
+                    "Popup is offscreen");

@@ -88,10 +88,10 @@ menupopup {
  * appearance is a menu's. On macOS that is the menu material, or glass on
  * macOS 26 (`setEffectViewWrapperForStyle`), clipped to the system's
  * corner with the system's shadow (`nsMenuPopupFrame::GetShadowStyle`), and
- * on Wayland the compositor's blur (`nsWindow::SetMicaBackdrop`), which
- * fills the popup's whole surface in a rectangle. Each backdrop covers the
- * popup window's whole area, so the room for a drawn shadow goes with the
- * shadow. The text keeps the colours the window solves for itself. A
+ * on Wayland the compositor's blur (`nsWindow::SetMicaBackdrop`). The
+ * macOS backdrop covers the popup window's whole area, so there the room
+ * for a drawn shadow goes with the shadow. The text keeps the colours the
+ * window solves for itself. A
  * dropdown's list is see-through as the window's other menus are. A web
  * page's `<select>` whose author coloured its options stays solid in those
  * colours (`[customoptionstyling]`, `SelectParent`), and so does every menu
@@ -109,18 +109,21 @@ menupopup {
     --sval-popup-image: var(--sval-tint-accent-image, none);
     --sval-stem-edge: transparent;
     --sval-stem-box-shadow: none;
-    --panel-box-shadow: none;
-    --panel-box-shadow-margin: 0px;
-    --panel-border-color: transparent;
-    --sval-menu-edge: transparent;
-    -moz-window-shadow: auto;
     appearance: auto;
     -moz-default-appearance: menupopup;
     background-color: transparent;
 
-    @media not (-moz-platform: macos) {
-      --panel-border-radius: 0px;
-      --sval-menu-radius: 0px;
+    /* On macOS the system's backdrop brings its own corner and shadow. On
+       Linux the menu keeps an opaque menu's corners, edge and shadow:
+       Hyprland's blur follows the corners, as it blurs only where the popup
+       paints, and KDE and GNOME blur the shape SvalStem gives the popup's
+       window, the menu's outline (`roundBackdrop`). */
+    @media (-moz-platform: macos) {
+      --panel-box-shadow: none;
+      --panel-box-shadow-margin: 0px;
+      --panel-border-color: transparent;
+      --sval-menu-edge: transparent;
+      -moz-window-shadow: auto;
     }
   }
 }

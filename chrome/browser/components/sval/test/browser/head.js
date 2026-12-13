@@ -2094,12 +2094,23 @@ async function checkSeeThroughLook(popup, accent, what) {
       rgba(accent),
       `${what} wears the window's colour at its share`
     );
-    Assert.equal(
-      win.getComputedStyle(content).boxShadow,
-      "none",
-      `${what} leaves its shadow to the system`
-    );
-    Assert.ok(!popup.hasWindowShape, `${what}'s backdrop fills its window`);
+    // macOS's backdrop brings its own shadow and fills the popup's
+    // window. On Linux the popup keeps an opaque popup's shadow, and its
+    // window takes the rounded outline (`roundBackdrop` in SvalStem).
+    if (AppConstants.platform == "macosx") {
+      Assert.equal(
+        win.getComputedStyle(content).boxShadow,
+        "none",
+        `${what} leaves its shadow to the system`
+      );
+      Assert.ok(!popup.hasWindowShape, `${what}'s backdrop fills its window`);
+    } else {
+      Assert.notEqual(
+        win.getComputedStyle(content).boxShadow,
+        "none",
+        `${what} keeps Sval's shadow`
+      );
+    }
     return;
   }
   await TestUtils.waitForCondition(

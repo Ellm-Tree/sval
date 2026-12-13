@@ -444,8 +444,14 @@ add_task(async function test_see_through_window_menus() {
     accent,
     "the menu wears the window's colour at its share"
   );
-  Assert.equal(content.boxShadow, "none", "the system's shadow stands");
-  Assert.equal(style.marginTop, "0px", "with no room kept for a drawn one");
+  // macOS's backdrop brings its own shadow; on Linux the menu keeps an
+  // opaque menu's (`sval-menu.css`).
+  if (AppConstants.platform == "macosx") {
+    Assert.equal(content.boxShadow, "none", "the system's shadow stands");
+    Assert.equal(style.marginTop, "0px", "with no room kept for a drawn one");
+  } else {
+    Assert.notEqual(content.boxShadow, "none", "Sval's shadow is drawn");
+  }
   await close(handle);
 
   root.removeAttribute("data-sval-translucent");

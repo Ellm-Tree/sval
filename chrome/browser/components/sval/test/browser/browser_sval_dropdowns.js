@@ -297,7 +297,7 @@ async function checkSelects(selects) {
     for (const transparency of [0, 0.4]) {
       const accent = windowLook(transparency);
       // A Sval menu in the same window, solid or see-through as the list
-      // is: off macOS a see-through menu takes a square corner
+      // is, whose corner and shadow the platform's see-through menus share
       // (`sval-menu.css`).
       const reference = await menuLook(
         document,

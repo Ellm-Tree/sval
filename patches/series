@@ -214,6 +214,7 @@ popups-anchor-in-sval-header.patch
 stem-popup-positioned.patch
 popup-shadow-follows-appearance.patch
 popups-stay-in-window.patch
+wayland-popups-fit-window.patch
 tab-strip-stays-hidden.patch
 header-popovers-slide.patch
 webrtc-blocked-request-notify.patch
@@ -342,6 +343,7 @@ gtk-wayland-background-blur.patch
 gtk-omarchy-theme-watch.patch
 gtk-wayland-commit-toplevel-opaque-region.patch
 gtk-wayland-blur-translucent-only.patch
+gtk-wayland-blur-on-shell-surface.patch
 https-only-error-plain-words.patch
 private-browsing-no-crash-dump.patch
 client-auth-choice-cleared-with-jar.patch
