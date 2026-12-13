@@ -19,6 +19,7 @@ import { SvalCalculatorProvider } from "moz-src:///browser/components/sval/SvalC
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
 import { SvalDesktopTheme } from "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs";
 import { start as startFingerprinting } from "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs";
+import { SvalSecureDns } from "moz-src:///browser/components/sval/SvalSecureDns.sys.mjs";
 import { SvalFavoritesProvider } from "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs";
 import { SvalBackups } from "moz-src:///browser/components/sval/SvalBackups.sys.mjs";
 import { SvalHistorySync } from "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs";
@@ -83,6 +84,7 @@ export const SvalStartup = {
     SvalJavascript.start();
     SvalKeepLinks.start();
     startFingerprinting();
+    SvalSecureDns.start();
     SvalSiteProtections.start();
     SvalReleaseCandidates.start();
     // Last, since it starts settings sync, which the fingerprinting overrides

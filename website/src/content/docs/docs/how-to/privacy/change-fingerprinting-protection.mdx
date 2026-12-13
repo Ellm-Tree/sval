@@ -34,6 +34,15 @@ accept that some sites might break.
 The line under the switch says how many strict items are on. The change
 takes effect the next time a page loads.
 
+<Since v="0.1.0-rc.13">
+
+Strict also sets Secure DNS to **Encrypted, with fallback**, so your network
+sees a site you look up only when the resolver fails. Router filters stop
+working in Sval, and so does a name on your home or work network until you
+add the name under Secure DNS › Internal names.
+
+</Since>
+
 ## Change one protection
 
 1. Open Settings › Privacy and protection.

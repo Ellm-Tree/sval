@@ -33,8 +33,9 @@ cited by file and symbol. Claims not confirmed are marked **[unverified]**.
   filters working. Protections' Secure DNS card, and the protection button's
   panel, offer encrypted DNS with or without fallback, through Quad9
   (pre-selected), Cloudflare or a custom URL, and the names that always use the
-  network's DNS. ECH is Gecko's default and works whenever encrypted DNS is
-  on. Mozilla's DoH rollout stays off.
+  network's DNS. Strict turns encrypted DNS on, with fallback, and Sval
+  reaches Quad9 and Cloudflare at their own addresses. ECH is Gecko's default
+  and works whenever encrypted DNS is on. Mozilla's DoH rollout stays off.
 
 ## Terms
 
@@ -576,7 +577,7 @@ UA token.
 | 15 | Timers, frame rate, `SharedArrayBuffer`, performance timing, benchmarks | Firefox's | Strict: coarser timers, 60 Hz |
 | 16 | WebRTC IP addresses | Firefox's: mDNS host addresses and the default route until the page holds camera or mic access. Plus `media.peerconnection.ice.proxy_only_if_behind_proxy`. The public address STUN reads is the one the site's own connection carries, so gathering relay-only before access hides it from no site. That rule broke a call page that connects before it asks for the camera, as Google Meet does, decided on 2026-10-29. | Global: default, proxy only, off. |
 | 17 | Headers, TLS, HTTP/2, QUIC, supercookies, prefetch, referrer | Byte-identical to Firefox ESR. Partition proxied connections. | Strict: prefetch off |
-| 18 | DNS-over-HTTPS, ECH | The network's DNS (decision 0105). ECH whenever encrypted DNS is on. No Sval server. | Global: Secure DNS choice, resolver, internal names |
+| 18 | DNS-over-HTTPS, ECH | The network's DNS (decision 0105). ECH whenever encrypted DNS is on. No Sval server. | Strict: encrypted DNS with fallback. Global: Secure DNS choice, resolver, internal names |
 
 Line 6's strict setting uses Gecko's `WindowDevicePixelRatio`, a fixed density
 of 2 scaled by zoom. Line 12's strict setting covers pen pressure and tilt

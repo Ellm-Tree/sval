@@ -122,6 +122,17 @@ function checkCommon(fp, real, where, tight = false) {
   );
 }
 
+// Strict turns encrypted DNS on, and the harness reaches no outside address:
+// the resolver's own address and its first lookup stay on this machine.
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["network.trr.bootstrapAddr", "127.0.0.1"],
+      ["network.trr.confirmationNS", "skip"],
+    ],
+  });
+});
+
 add_task(async function a_normal_window_reads_a_common_screen() {
   await withZoomedTab(window, async (browser, real) => {
     checkCommon(await readScreen(browser), real, "normal window");

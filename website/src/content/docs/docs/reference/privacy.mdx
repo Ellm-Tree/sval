@@ -308,6 +308,17 @@ every site and syncs to your other devices.
 
 <Since v="0.1.0-rc.13">
 
+Turning on **Strict fingerprinting protection** sets Secure DNS to
+**Encrypted, with fallback**, and leaves **Encrypted only** in place if you
+chose **Encrypted only**. Turning Strict off sets Secure DNS back to **Your
+network's DNS**. Sval connects to Quad9 and Cloudflare at fixed IP
+addresses, so Sval reaches the resolver even on a network whose DNS won't
+look up the resolver's name.
+
+</Since>
+
+<Since v="0.1.0-rc.13">
+
 <a id="deceptive-content-and-dangerous-software-protection"></a>
 
 ## Dangerous sites and downloads

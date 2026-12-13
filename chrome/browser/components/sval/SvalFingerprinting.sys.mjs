@@ -35,6 +35,11 @@
  * `ui.use_standins_for_native_colors`.
  */
 
+import {
+  MODE_PREF as SECURE_DNS_MODE_PREF,
+  SvalSecureDns,
+} from "moz-src:///browser/components/sval/SvalSecureDns.sys.mjs";
+
 const OVERRIDES_PREF = "privacy.fingerprintingProtection.overrides";
 
 /** The branch each RFP target setting's choice is a pref under. */
@@ -85,7 +90,9 @@ const targets = (id, label, note, tokens, extra = {}) => ({
  * @param {string} note
  * @param {object} prefMap `{[name]: [onValue, offValue]}`. With no
  *   `offValue`, off is the pref's default.
- * @param {object} [extra] `strict`, `warn`.
+ * @param {object} [extra] `strict`, `warn`, and `onWhen(value)`, for a
+ *   setting that reads on at more values than the one it writes: turning it
+ *   on then leaves a value that already reads on.
  * @returns {object}
  */
 const prefs = (id, label, note, prefMap, extra = {}) => ({
@@ -556,6 +563,23 @@ export const GROUPS = Object.freeze([
         },
         STRICT
       ),
+      prefs(
+        "encrypted-dns",
+        "Encrypted DNS",
+        "Sval looks sites up through an encrypted resolver. Router filters stop working, and so does a name on your home or work network until you add the name to Secure DNS › Internal names.",
+        {
+          [SECURE_DNS_MODE_PREF]: [
+            SvalSecureDns.modeOf("fallback"),
+            SvalSecureDns.modeOf("network"),
+          ],
+        },
+        {
+          strict: true,
+          // Either encrypted choice is encrypted DNS, so Strict keeps
+          // "Encrypted only" where the user chose it.
+          onWhen: mode => SvalSecureDns.choiceOf(mode) !== "network",
+        }
+      ),
     ],
   },
   {
@@ -867,8 +891,8 @@ export function isOn(setting) {
   if (setting.on) {
     return targetsOn(setting, signsOf(read(OVERRIDES_PREF) ?? ""));
   }
-  return Object.entries(setting.prefs).every(
-    ([name, [onValue]]) => read(name) === onValue
+  return Object.entries(setting.prefs).every(([name, [onValue]]) =>
+    setting.onWhen ? setting.onWhen(read(name)) : read(name) === onValue
   );
 }
 
@@ -882,8 +906,10 @@ export function isOnByDefault(setting) {
   if (setting.on) {
     return targetsOn(setting, signsOf(defaultOverrides()));
   }
-  return Object.entries(setting.prefs).every(
-    ([name, [onValue]]) => defaultOf(name) === onValue
+  return Object.entries(setting.prefs).every(([name, [onValue]]) =>
+    setting.onWhen
+      ? setting.onWhen(defaultOf(name))
+      : defaultOf(name) === onValue
   );
 }
 
@@ -1069,7 +1095,7 @@ export function setSwitches(changes) {
     });
   }
   for (const [setting, on] of changes) {
-    if (setting.prefs) {
+    if (setting.prefs && !(on && setting.onWhen && isOn(setting))) {
       for (const [name, [onValue, offValue]] of Object.entries(setting.prefs)) {
         const value = on ? onValue : offValue;
         if (value === undefined) {

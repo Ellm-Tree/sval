@@ -85,6 +85,17 @@ async function withPrivateWindow(fn) {
   }
 }
 
+// Strict turns encrypted DNS on, and the harness reaches no outside address:
+// the resolver's own address and its first lookup stay on this machine.
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["network.trr.bootstrapAddr", "127.0.0.1"],
+      ["network.trr.confirmationNS", "skip"],
+    ],
+  });
+});
+
 add_task(function the_setting_is_a_strict_font_item() {
   const fonts = GROUPS.find(g => g.id === "fonts");
   const item = fonts.items.find(i => i.id === "emoji");

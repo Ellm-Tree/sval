@@ -22,6 +22,21 @@ export const EXCLUDED_PREF = "network.trr.excluded-domains";
 export const QUAD9_URL = "https://dns.quad9.net/dns-query";
 export const CLOUDFLARE_URL = "https://cloudflare-dns.com/dns-query";
 
+export const BOOTSTRAP_PREF = "network.trr.bootstrapAddr";
+const DEFAULT_URI_PREF = "network.trr.default_provider_uri";
+
+/**
+ * Each listed resolver's address. Gecko connects to the resolver's host at
+ * this address without asking the network's DNS for it
+ * (`TRRService::MaybeBootstrap`), so a network whose DNS refuses to look up
+ * the resolver can't push encrypted DNS back onto the network's DNS. Each
+ * address serves its resolver's certificate.
+ */
+const ADDRESSES = new Map([
+  [QUAD9_URL, "9.9.9.9"],
+  [CLOUDFLARE_URL, "1.1.1.1"],
+]);
+
 /**
  * Other URLs for a resolver Sval lists, each to the URL Sval lists it under:
  * Firefox's own default provider, Mozilla's endpoint at Cloudflare
@@ -221,5 +236,36 @@ export const SvalSecureDns = {
   /** @param {string} value A choice's `value`. */
   choose(value) {
     Services.prefs.setIntPref(MODE_PREF, this.modeOf(value));
+  },
+
+  /**
+   * @returns {string} The address Gecko reaches the resolver in use at: the
+   *   listed resolver's, or nothing for one Sval doesn't list, which Gecko
+   *   then looks up through the network's DNS.
+   */
+  bootstrapAddress() {
+    const url =
+      Services.prefs.getStringPref(URI_PREF, "") ||
+      Services.prefs.getStringPref(DEFAULT_URI_PREF, "");
+    return ADDRESSES.get(this.canonicalURL(url)) ?? "";
+  },
+
+  /**
+   * Keeps Gecko's bootstrap address the resolver's own, from now on. The
+   * address is the default, written each start, so it never syncs and a
+   * value set in `about:config` stays the user's. Idempotent.
+   */
+  start() {
+    if (this._started) {
+      return;
+    }
+    this._started = true;
+    const apply = () =>
+      Services.prefs
+        .getDefaultBranch("")
+        .setStringPref(BOOTSTRAP_PREF, this.bootstrapAddress());
+    apply();
+    Services.prefs.addObserver(URI_PREF, apply);
+    Services.prefs.addObserver(DEFAULT_URI_PREF, apply);
   },
 };

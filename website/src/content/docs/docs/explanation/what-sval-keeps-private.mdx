@@ -211,7 +211,18 @@ protection breaks a site, you can turn protection off for that site.
 
 ## What this doesn't cover
 
+<Until v="0.1.0-rc.13">
+
 - Your network sees the sites you look up, unless you turn on Secure DNS.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- Your network sees the sites you look up, unless you turn on Secure DNS or
+  Strict fingerprinting protection.
+
+</Since>
 - Sites you sign in to know who you are. An isolated Workspace keeps a
   sign-in apart from your other Workspaces. See
   [What an isolated Workspace keeps apart](/docs/explanation/isolated-workspaces/).

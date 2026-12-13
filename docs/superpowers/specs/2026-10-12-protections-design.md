@@ -388,7 +388,7 @@ settings are tucked away for clarity and never removed.
 | Language and region | Tell sites all my languages | Send all languages | Primary language only, matching JS locale | Spoofed timezone |
 | Hardware and devices | Report my real CPU core count | | Core count bucketed, touch points collapsed, touch radius and force zeroed, generic gamepad ids, PDF viewer flag, permission states | Gamepads blocked, pen pressure and tilt normalized, spoofed keyboard layout |
 | Timing | | | | Coarser timers, 60 Hz frame cap |
-| Network | WebRTC: default, proxy only, or off; DNS-over-HTTPS resolver | | WebRTC never bypasses a proxy, proxied connections partitioned | Prefetch off |
+| Network | WebRTC: default, proxy only, or off; DNS-over-HTTPS resolver | | WebRTC never bypasses a proxy, proxied connections partitioned | Prefetch off, encrypted DNS |
 | Privacy signals | Global Privacy Control | | Same protections in private windows | |
 | Compatibility | | | Mozilla's compatibility fixes, off by default (decision 1685): the `fingerprinting-protection-overrides` collection and the content classifier's exception lists. Switched on, the fixes apply to every site without a choice of its own; a site's fingerprinting switch keeps them out of it (§2.2). The protection button says when a fix applied. | |
 

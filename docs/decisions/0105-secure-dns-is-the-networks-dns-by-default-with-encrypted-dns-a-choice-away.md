@@ -40,6 +40,16 @@ instead.
   addresses page, the recommended service) and
   `https://cloudflare-dns.com/dns-query` (Cloudflare's 1.1.1.1 DoH
   documentation). Mullvad is left out because its service is closing.
+- **Strict turns encrypted DNS on**, with fallback. The Strict switch's
+  Encrypted DNS item sets the card's choice, and reads as on for either
+  encrypted choice, so Strict keeps "Encrypted only" where the user picked
+  it. Strict is where a user accepts breakage for privacy, and a network that
+  sees every lookup is a gap PrivacyTests' DNS tests measure.
+- **A listed resolver is reached at its own address**: Quad9 at 9.9.9.9,
+  Cloudflare at 1.1.1.1 (`network.trr.bootstrapAddr`). Gecko otherwise asks
+  the network's DNS for the resolver's address, and a network whose DNS
+  refuses that name pushes "Encrypted, with fallback" back onto the
+  network's DNS. A custom resolver is looked up through the network's DNS.
 - **ECH is on whenever encrypted DNS is on**, through Gecko's defaults.
 - **The choice lives in Settings alone.** The Privacy and Security panel is
   about the site you are on (decision 0131), and this is one choice for every
@@ -60,4 +70,9 @@ instead.
   Firefox's Max Protection does; the card says so.
 - A synced "Encrypted only" applies on every device, including one on a
   network that blocks the resolver.
+- Turning Strict on bypasses the network's DNS: router filters, a VPN's
+  resolver and internal names stop applying in Sval unless they are among the
+  names that always use the network's DNS.
+- A network that blocks a listed resolver's address still pushes "Encrypted,
+  with fallback" onto the network's DNS.
 - Adding or removing a resolver is a new decision.

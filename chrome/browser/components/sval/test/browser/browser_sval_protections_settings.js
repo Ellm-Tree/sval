@@ -52,6 +52,15 @@ add_setup(async function () {
   // found them, which the harness's profile sets some of.
   keepPrefs(...PREFS);
   clearAll();
+  // The Encrypted DNS switch turns encrypted DNS on, and the harness reaches
+  // no outside address: the resolver's own address and its first lookup stay
+  // on this machine.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["network.trr.bootstrapAddr", "127.0.0.1"],
+      ["network.trr.confirmationNS", "skip"],
+    ],
+  });
 });
 
 const tokens = () =>

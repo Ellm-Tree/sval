@@ -121,3 +121,41 @@ add_task(async function a_sync_pass_writes_the_string_once() {
     await composed();
   }
 });
+
+add_task(function strict_turns_on_encrypted_dns_and_keeps_encrypted_only() {
+  const MODE = "network.trr.mode";
+  const item = byId("encrypted-dns");
+  Assert.ok(item.strict, "Encrypted DNS is a strict item");
+  // Turning encrypted DNS on starts a check lookup through the resolver, and
+  // the harness reaches no outside address.
+  Services.prefs.setStringPref("network.trr.confirmationNS", "skip");
+  Services.prefs.setStringPref("network.trr.bootstrapAddr", "127.0.0.1");
+  try {
+    clearAll();
+    FP.setStrict(true);
+    Assert.equal(
+      Services.prefs.getIntPref(MODE),
+      Ci.nsIDNSService.MODE_TRRFIRST,
+      "Strict picks encrypted DNS with fallback"
+    );
+    Assert.ok(FP.isOn(item));
+    FP.setStrict(false);
+    Assert.ok(
+      !Services.prefs.prefHasUserValue(MODE),
+      "Strict off goes back to the network's DNS"
+    );
+
+    Services.prefs.setIntPref(MODE, Ci.nsIDNSService.MODE_TRRONLY);
+    Assert.ok(FP.isOn(item), "Encrypted only reads as encrypted DNS");
+    FP.setStrict(true);
+    Assert.equal(
+      Services.prefs.getIntPref(MODE),
+      Ci.nsIDNSService.MODE_TRRONLY,
+      "Strict keeps the user's Encrypted only"
+    );
+  } finally {
+    clearAll();
+    Services.prefs.clearUserPref("network.trr.confirmationNS");
+    Services.prefs.clearUserPref("network.trr.bootstrapAddr");
+  }
+});

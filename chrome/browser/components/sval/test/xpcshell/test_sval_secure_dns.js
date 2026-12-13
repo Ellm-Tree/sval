@@ -103,3 +103,34 @@ add_task(function synced_values_must_be_valid() {
     Assert.ok(!names.accepts(value), `${JSON.stringify(value)} is refused`);
   }
 });
+
+add_task(function a_listed_resolver_is_reached_at_its_own_address() {
+  const { BOOTSTRAP_PREF } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSecureDns.sys.mjs"
+  );
+  SvalSecureDns.start();
+  const bootstrap = () =>
+    Services.prefs.getDefaultBranch("").getStringPref(BOOTSTRAP_PREF, "");
+  try {
+    Services.prefs.setStringPref(URI_PREF, QUAD9_URL);
+    Assert.equal(bootstrap(), "9.9.9.9", "Quad9 at its own address");
+    Services.prefs.setStringPref(URI_PREF, CLOUDFLARE_URL);
+    Assert.equal(bootstrap(), "1.1.1.1", "Cloudflare at its own address");
+    Services.prefs.setStringPref(
+      URI_PREF,
+      "https://mozilla.cloudflare-dns.com/dns-query"
+    );
+    Assert.equal(bootstrap(), "1.1.1.1", "an alias reaches the same resolver");
+    Services.prefs.setStringPref(
+      URI_PREF,
+      "https://resolver.example.com/dns-query"
+    );
+    Assert.equal(bootstrap(), "", "a custom resolver is looked up as usual");
+    Assert.ok(
+      !Services.prefs.prefHasUserValue(BOOTSTRAP_PREF),
+      "the address never becomes a value that syncs"
+    );
+  } finally {
+    Services.prefs.clearUserPref(URI_PREF);
+  }
+});

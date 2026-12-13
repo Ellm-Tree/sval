@@ -50,7 +50,12 @@ add_setup(async function () {
     gDNSOverride.addIPOverride(host, "127.0.0.1");
   }
   await SpecialPowers.pushPrefEnv({
-    set: [["network.trr.confirmationNS", "skip"]],
+    set: [
+      // Sval reaches a listed resolver at its own address, which skips the
+      // overrides above.
+      ["network.trr.bootstrapAddr", "127.0.0.1"],
+      ["network.trr.confirmationNS", "skip"],
+    ],
   });
   clearAll();
   registerCleanupFunction(() => {
