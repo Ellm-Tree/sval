@@ -2357,6 +2357,8 @@ button.sval-notice-row {
   > .browserSidebarContainer.deck-selected {
     inset-block: var(--sval-frame-top, 0) var(--sval-window-margin);
     inset-inline: var(--sval-frame-start) calc(var(--sval-frame-end) - var(--sval-frame-hold, 0px));
+    /* A page's scrollbars stop short of each end, so these corners never
+       cut them (`layout.scrollbars.root-content-end-inset`). */
     border-radius: 8px;
     overflow: clip;
 

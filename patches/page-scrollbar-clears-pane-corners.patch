@@ -1,0 +1,70 @@
+Sval: a page's scrollbars stop short of the corners of the pane it shows in
+
+Sval clips each page to a pane with rounded corners. The root scroller's
+tracks run the pane's full height and width, so a thumb at either end
+of its track is cut by the corner's curve. The pref
+layout.scrollbars.root-content-end-inset shortens both ends of the
+tracks of a top-level content document by that many CSS pixels, so the
+thumb stops where the pane's edge is straight. An end that already
+stops at the other scrollbar, where Gecko keeps the two tracks from
+crossing, is clear of the corner and keeps its place. In DOM fullscreen
+the page fills the screen with square corners, and the tracks keep
+their full length. The pref defaults to 0, which leaves Gecko's layout
+as it is.
+
+diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollContainerFrame.cpp
+index 4635c1217f..f40f7a8b7d 100644
+--- a/layout/generic/ScrollContainerFrame.cpp
++++ b/layout/generic/ScrollContainerFrame.cpp
+@@ -6917,6 +6917,32 @@ void ScrollContainerFrame::LayoutScrollbars(ScrollReflowInput& aState,
+       hasVisualOnlyScrollbarsOnBothDirections) {
+     AdjustOverlappingScrollbars(vRect, hRect);
+   }
++
++  const int32_t endInset =
++      StaticPrefs::layout_scrollbars_root_content_end_inset();
++  if (endInset > 0 && mIsRoot &&
++      presContext->IsRootContentDocumentCrossProcess() &&
++      !presContext->Document()->Fullscreen()) {
++    // An end that already stops at the other scrollbar keeps its place.
++    const bool vEndAtHBar = !hRect.IsEmpty() && vRect.YMost() <= hRect.y;
++    const bool hEndAtVBar =
++        !vRect.IsEmpty() &&
++        (scrollbarOnLeft ? hRect.x >= vRect.XMost() : hRect.XMost() <= vRect.x);
++    const nscoord inset = CSSPixel::ToAppUnits(endInset);
++    const nscoord vInset = std::min(inset, vRect.height / 2);
++    vRect.y += vInset;
++    vRect.height -= vEndAtHBar ? vInset : 2 * vInset;
++    const nscoord hInset = std::min(inset, hRect.width / 2);
++    const bool hStartAtVBar = hEndAtVBar && scrollbarOnLeft;
++    const bool hFarAtVBar = hEndAtVBar && !scrollbarOnLeft;
++    if (!hStartAtVBar) {
++      hRect.x += hInset;
++      hRect.width -= hInset;
++    }
++    if (!hFarAtVBar) {
++      hRect.width -= hInset;
++    }
++  }
+   if (mVScrollbarBox) {
+     ReflowInput vScrollbarRI(
+         pc, aState.mReflowInput, mVScrollbarBox,
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 2b9e93f3cb..31b64a0f13 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -11370,6 +11370,14 @@
+   value: false
+   mirror: always
+ 
++# CSS pixels by which the scrollbars of a top-level content document stop short
++# of each end of their track, clear of the rounded corners a browser may clip
++# the page to.
++- name: layout.scrollbars.root-content-end-inset
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
+ - name: layout.scrollbars.click_and_hold_track.continue_to_end
+   type: bool
+ # On Linux, click-and-hold on the scrollbar track should continue scrolling

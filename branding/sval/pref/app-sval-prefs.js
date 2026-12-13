@@ -1095,3 +1095,8 @@ pref("dom.event.keypress.key.allow_lone_surrogate", false); // upstream: true
 // page or image cannot be panned diagonally on a Mac. Mode 2, STICKY, lets a
 // lock break, as on the other platforms (Mozilla bugs 2035075 and 2046884).
 pref("apz.axis_lock.mode", 2); // upstream: 3 on macOS
+
+// Each page shows in a pane whose corners are rounded at 8px
+// (sval-header.css). A page's scrollbars stop 4px short of each end, where
+// the thumb, inset from the pane's edge, clears the corner's curve.
+pref("layout.scrollbars.root-content-end-inset", 4, locked);
