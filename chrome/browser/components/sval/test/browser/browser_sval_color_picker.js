@@ -153,6 +153,12 @@ add_task(async function escape_puts_the_colour_back() {
   const writes = countAppearanceWrites();
 
   const { doc, closed } = await openEdit(ids.workspace);
+  const dialog = document.getElementById("window-modal-dialog");
+  Assert.equal(
+    getComputedStyle(dialog, "::backdrop").backgroundColor,
+    "rgba(0, 0, 0, 0)",
+    "the window behind the dialog is unscrimmed before any colour is tried"
+  );
   clickSwatch(doc, "blue");
   Assert.equal(SvalPanel.windowColor, "blue", "the window wears blue at once");
   Assert.equal(
@@ -167,7 +173,7 @@ add_task(async function escape_puts_the_colour_back() {
   Assert.equal(SvalPanel.windowColor, "green", "Escape puts green back");
   Assert.equal(writes.count, 0, "and writes nothing");
   Assert.ok(
-    !document.documentElement.hasAttribute("data-sval-color-preview"),
+    !document.documentElement.hasAttribute("data-sval-no-scrim"),
     "and the window no longer previews"
   );
 });

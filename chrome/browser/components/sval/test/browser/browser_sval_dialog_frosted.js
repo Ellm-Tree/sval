@@ -292,8 +292,8 @@ add_task(async function the_page_wears_a_mask_while_a_dialog_is_open() {
 });
 
 /**
- * While a dialog tries a look on the window (`SvalPanel.previewColor`), the
- * window drops the scrim under the dialog so it is seen as it will be, and
+ * While a Workspace's or group's Edit dialog is open, the window drops the
+ * scrim under the dialog so each colour it tries is seen as it will be, and
  * the box keeps that scrim under its fill, which is solved over it.
  */
 add_task(async function a_preview_keeps_the_scrim_under_the_box() {
@@ -307,15 +307,15 @@ add_task(async function a_preview_keeps_the_scrim_under_the_box() {
   Assert.greater(scrim().a, 0, "the window's scrim lies under the dialog");
   Assert.equal(under().a, 0, "and the box keeps nothing of its own");
 
-  root.toggleAttribute("data-sval-color-preview", true);
-  atTaskEnd(() => root.removeAttribute("data-sval-color-preview"));
-  Assert.equal(scrim().a, 0, "a preview drops the window's scrim");
+  root.toggleAttribute("data-sval-no-scrim", true);
+  atTaskEnd(() => root.removeAttribute("data-sval-no-scrim"));
+  Assert.equal(scrim().a, 0, "an Edit dialog drops the window's scrim");
   Assert.deepEqual(
     under(),
     rgba(getComputedStyle(root).getPropertyValue("--sval-scrim").trim()),
     "and the box keeps it under its fill"
   );
-  root.removeAttribute("data-sval-color-preview");
+  root.removeAttribute("data-sval-no-scrim");
   await closeIt(shown);
 });
 

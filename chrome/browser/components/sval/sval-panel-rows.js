@@ -424,8 +424,7 @@
     /**
      * Wears `color` on group `id`'s rows while the Edit Group dialog is open,
      * so each change shows on the panel, or puts the group's own colour back
-     * with a null `id`. The dialog's backdrop is cleared while it does, as
-     * for a Workspace's colour ({@link previewColor}).
+     * with a null `id`.
      *
      * A change that leaves every row in the same coloured groups repaints
      * only the group's rows, its cards and the base of the groups nested in
@@ -442,7 +441,6 @@
         return;
       }
       this._groupPreview = id ? { id, color } : null;
-      document.documentElement.toggleAttribute("data-sval-color-preview", !!id);
       this._withTabLookups(() => {
         const next = this._rowsToDraw();
         const blocksOf = row => row.chain.map(block => block.id).join(" ");

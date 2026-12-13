@@ -653,6 +653,8 @@ Object.assign(SvalPanel, {
         );
     }
     let answer;
+    // The window behind the dialog is left unscrimmed (`sval-header.css`).
+    document.documentElement.toggleAttribute("data-sval-no-scrim", true);
     try {
       answer = await this._promptForContainer({
         title: source
@@ -697,6 +699,7 @@ Object.assign(SvalPanel, {
         await this.refresh();
       }
     } finally {
+      document.documentElement.removeAttribute("data-sval-no-scrim");
       if (live) {
         this.previewColor(null);
       } else if (group) {

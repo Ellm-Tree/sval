@@ -616,8 +616,7 @@ Object.assign(SvalPanel, {
   /**
    * Wears `look` on the window while the Edit Workspace dialog is open, so
    * each change shows on the real window, or puts the workspace's own colour
-   * back with null. The dialog's backdrop is cleared while it does, so the
-   * window is seen as it will be (`sval-header.css`).
+   * back with null.
    *
    * @param {?{color: (string|object|null), transparency: number}} look
    * @param {boolean} [done] False while a drag goes on, when only the window
@@ -638,7 +637,6 @@ Object.assign(SvalPanel, {
       return;
     }
     this._colorPreview = look;
-    document.documentElement.toggleAttribute("data-sval-color-preview", !!look);
     if (done) {
       this.render();
     } else {

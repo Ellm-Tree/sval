@@ -211,7 +211,7 @@ add_task(async function a_drag_shows_on_the_groups_rows_alone() {
     "Cancel puts the stored look back"
   );
   Assert.ok(
-    !document.documentElement.hasAttribute("data-sval-color-preview"),
+    !document.documentElement.hasAttribute("data-sval-no-scrim"),
     "and the window no longer previews"
   );
   Assert.equal(await storedColor(engine, ids.groupA), "yellow");

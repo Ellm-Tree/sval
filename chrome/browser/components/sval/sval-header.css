@@ -403,10 +403,11 @@
   background-color: var(--sval-scrim);
 }
 
-/* While the Edit dialog tries a colour on the window or a group's rows
- * (`SvalPanel.previewColor`, `SvalPanel.previewGroupColor`), the window is
- * seen as it will be. */
-:root[data-sval-color-preview] #window-modal-dialog::backdrop {
+/* The Edit dialog of a Workspace or group tries each colour on the window
+ * or the group's rows (`SvalPanel.previewColor`,
+ * `SvalPanel.previewGroupColor`), so the window behind it is seen as it is
+ * from the moment it opens. */
+:root[data-sval-no-scrim] #window-modal-dialog::backdrop {
   background-color: transparent;
 }
 
@@ -423,7 +424,7 @@
 
 /* A frosted box's fill is solved over the scrim, so the box keeps it under
  * its fill while the window drops it (`SvalDialogBox.paintTint`). */
-:root[data-sval-color-preview] #window-modal-dialog {
+:root[data-sval-no-scrim] #window-modal-dialog {
   --sval-frost-under: var(--sval-scrim);
 }
 
