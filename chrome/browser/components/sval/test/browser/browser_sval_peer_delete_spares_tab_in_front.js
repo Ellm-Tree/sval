@@ -6,7 +6,8 @@
 /**
  * Another device's close never takes away a tab the user has in front of
  * them, and a tab in a call stays on this device. A tab behind whose page
- * asks to stay closes only when the user answers Leave.
+ * asks to stay closes only when the user answers Leave, however long the page
+ * takes to ask, and a page that does not answer is kept.
  *
  * Device A is this window's panel on a shared folder, and device B an engine
  * that keeps that folder as its own location, as in
@@ -125,25 +126,98 @@ add_task(async function a_peer_close_of_a_tab_behind_closes_it() {
 });
 
 /**
- * B closes `id`, A's pass brings the close in, and the page in `tab` asks
- * whether to leave: answers it.
+ * Opens `url` in a tab both devices have, whose page asks to stay after
+ * holding its process for `busyMs` each time it is asked, and puts another
+ * tab in front of it.
  *
  * @param {object} devices As `twoDevices` returns them.
- * @param {object} tab A's tab for `id`, whose page asks to stay.
- * @param {string} id
- * @param {number} button The answer, as `PromptTestUtils.handlePrompt`
- *   numbers the buttons: 0 leaves, 1 stays.
+ * @param {string} url
+ * @param {number} [busyMs]
+ * @returns {Promise<{tab: object, id: string, front: object}>}
  */
-async function closeOnBAndAnswer(devices, tab, id, button) {
+async function tabBehindThatAsks(devices, url, busyMs = 0) {
+  const { tab, id } = await sharedTab(devices, url);
+  await SpecialPowers.spawn(tab.linkedBrowser, [busyMs], ms => {
+    content.onbeforeunload = event => {
+      const root = content.document.documentElement;
+      root.dataset.asks = Number(root.dataset.asks ?? 0) + 1;
+      const until = Date.now() + ms;
+      while (Date.now() < until) {
+        // Busy, as a page on a loaded machine is.
+      }
+      event.preventDefault();
+    };
+  });
+  // The page has been used, so its handler may ask.
+  await clickPage(tab.linkedBrowser);
+  const front = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/on"),
+    10_000,
+    "the load of the tab in front"
+  );
+  Assert.ok(!tab.selected, "the shared tab is behind");
+  return { tab, id, front };
+}
+
+/**
+ * @param {object} tab
+ * @returns {Promise<number>} how many times its page has been asked whether it
+ *   may unload.
+ */
+function timesAsked(tab) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    Number(content.document.documentElement.dataset.asks ?? 0)
+  );
+}
+
+/**
+ * Lets `tab`'s page go without asking, for the task's teardown.
+ *
+ * @param {object} tab
+ */
+function stopAsking(tab) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.onbeforeunload = null;
+  });
+}
+
+/**
+ * @param {object} tab
+ * @returns {number} how many leave prompts are open in it.
+ */
+function promptsIn(tab) {
+  return gBrowser.getTabDialogBox(tab.linkedBrowser).getContentDialogManager()
+    ._dialogs.length;
+}
+
+/**
+ * @param {object} tab
+ * @returns {Promise<object>} the leave prompt of its page, once it shows.
+ */
+function leavePromptOf(tab) {
   const { PromptTestUtils } = ChromeUtils.importESModule(
     "resource://testing-common/PromptTestUtils.sys.mjs"
   );
-  const asked = PromptTestUtils.waitForPrompt(tab.linkedBrowser, {
-    modalType: Services.prompt.MODAL_TYPE_CONTENT,
-    promptType: "confirmEx",
-  });
-  const closing = closeOnB(devices, id);
-  const dialog = await within(asked, 20_000, "the page asks to stay");
+  return within(
+    PromptTestUtils.waitForPrompt(tab.linkedBrowser, {
+      modalType: Services.prompt.MODAL_TYPE_CONTENT,
+      promptType: "confirmEx",
+    }),
+    30_000,
+    "the page asks to stay"
+  );
+}
+
+/**
+ * Answers a leave prompt: `button` 0 leaves, 1 stays.
+ *
+ * @param {object} dialog
+ * @param {number} button
+ */
+async function answer(dialog, button) {
+  const { PromptTestUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/PromptTestUtils.sys.mjs"
+  );
   // The dialog is Firefox's own, whose buttons a headless window leaves
   // unfocusable to the accessibility API.
   AccessibilityUtils.setEnv({ focusableRule: false });
@@ -153,6 +227,22 @@ async function closeOnBAndAnswer(devices, tab, id, button) {
     "the dialog closing once answered"
   );
   AccessibilityUtils.resetEnv();
+}
+
+/**
+ * B closes `id`, A's pass brings the close in, and the page in `tab` asks
+ * whether to leave: answers it.
+ *
+ * @param {object} devices As `twoDevices` returns them.
+ * @param {object} tab A's tab for `id`, whose page asks to stay.
+ * @param {string} id
+ * @param {number} button As {@link answer} takes it.
+ */
+async function closeOnBAndAnswer(devices, tab, id, button) {
+  const asked = leavePromptOf(tab);
+  const closing = closeOnB(devices, id);
+  const dialog = await asked;
+  await answer(dialog, button);
   await within(closing, 20_000, "A taking B's close in");
 }
 
@@ -199,12 +289,7 @@ add_task(async function a_peer_close_of_a_page_asking_to_stay_asks_once() {
   );
   await TestUtils.waitForCondition(() => SvalPanel._rowFor(id), "with its row");
   await within(SvalPanel.refresh(), 10_000, "a redraw");
-  Assert.equal(
-    gBrowser.getTabDialogBox(tab.linkedBrowser).getContentDialogManager()
-      ._dialogs.length,
-    0,
-    "a redraw asks nothing more"
-  );
+  Assert.equal(promptsIn(tab), 0, "a redraw asks nothing more");
   Assert.ok(tab.isConnected && !tab.closing, "and leaves the tab open");
 
   await publishA();
@@ -218,6 +303,155 @@ add_task(async function a_peer_close_of_a_page_asking_to_stay_asks_once() {
   await closeOnBAndAnswer(devices, tab, id, 0);
   await within(closed, 10_000, "leaving closes A's tab");
   Assert.ok(!(id in (await nodes(a))), "and its node stays deleted");
+});
+
+add_task(async function a_peer_close_waits_for_a_page_slow_to_ask() {
+  const devices = await twoDevices("slow");
+  // Longer than `dom.beforeunload_timeout_ms`, after which Firefox closes a
+  // tab whose page has not answered.
+  const { tab, id, front } = await tabBehindThatAsks(
+    devices,
+    "https://example.com/slow",
+    1_500
+  );
+
+  const asked = leavePromptOf(tab);
+  await closeOnB(devices, id);
+  Assert.deepEqual(
+    SvalPanel.observer.closeOrphanTabs(SvalPanel._treeNodes),
+    [],
+    "a sweep while the page is being asked takes nothing"
+  );
+  await answer(await asked, 1);
+  await TestUtils.waitForCondition(() => SvalPanel._rowFor(id), "with its row");
+  Assert.ok(tab.isConnected && !tab.closing, "staying keeps A's tab open");
+  Assert.equal(
+    await timesAsked(tab),
+    2,
+    "asked once to learn it holds work and once for the prompt"
+  );
+
+  await devices.publishA();
+  await devices.b.sync(SYNC_DOCUMENT, Date.now());
+  await selectTab(front);
+  const closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
+  await closeOnBAndAnswer(devices, tab, id, 0);
+  await within(closed, 10_000, "leaving closes A's tab");
+  Assert.ok(!(id in (await nodes(devices.a))), "and its node stays deleted");
+});
+
+add_task(async function a_peer_close_keeps_a_page_that_does_not_answer() {
+  const devices = await twoDevices("hung");
+  // Past `PAGE_ANSWER_MS`.
+  const { tab, id } = await tabBehindThatAsks(
+    devices,
+    "https://example.com/hung",
+    12_000
+  );
+
+  await closeOnB(devices, id);
+  await TestUtils.waitForCondition(
+    () => SvalPanel._rowFor(id),
+    "the tab has its row again",
+    100,
+    200
+  );
+  Assert.ok(tab.isConnected && !tab.closing, "A's tab is still open");
+  Assert.equal(promptsIn(tab), 0, "and nothing was asked of the user");
+  await stopAsking(tab);
+});
+
+add_task(async function a_peer_close_of_two_pages_asks_one_at_a_time() {
+  const devices = await twoDevices("two");
+  const one = await tabBehindThatAsks(devices, "https://example.com/one");
+  const two = await tabBehindThatAsks(devices, "https://example.com/two");
+  const tabs = [one.tab, two.tab];
+
+  const prompts = tabs.map(tab =>
+    leavePromptOf(tab).then(dialog => ({ tab, dialog }))
+  );
+  for (const { id } of [one, two]) {
+    await devices.b.mutate({ kind: "remove", id, now: Date.now() });
+  }
+  await devices.b.sync(SYNC_DOCUMENT, Date.now());
+  await devices.publishA();
+
+  const first = await Promise.race(prompts);
+  const other = tabs.find(tab => tab !== first.tab);
+  await TestUtils.waitForCondition(
+    async () => (await timesAsked(other)) === 1,
+    "the other page has said it holds work"
+  );
+  Assert.equal(promptsIn(other), 0, "and waits for the first answer");
+  await answer(first.dialog, 1);
+  const second = await prompts[tabs.indexOf(other)];
+  Assert.ok(other.selected, "brought to the front");
+  await answer(second.dialog, 1);
+
+  for (const { id } of [one, two]) {
+    await TestUtils.waitForCondition(
+      () => SvalPanel._rowFor(id),
+      "each tab has its row again"
+    );
+  }
+  await stopAsking(one.tab);
+  await stopAsking(two.tab);
+});
+
+add_task(async function a_switch_leaves_a_leave_prompt_in_front() {
+  const devices = await twoDevices("switching");
+  const { tab, id } = await tabBehindThatAsks(
+    devices,
+    "https://example.com/switching"
+  );
+  const elsewhere = await devices.a.mutate({
+    kind: "addWorkspace",
+    name: "Elsewhere",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+
+  const asked = leavePromptOf(tab);
+  await closeOnB(devices, id);
+  const dialog = await asked;
+  await within(
+    SvalWindowWorkspace.of(window).switchTo(elsewhere),
+    20_000,
+    "the switch"
+  );
+  Assert.ok(!tab.hidden && tab.selected, "the prompt is still in front");
+
+  await answer(dialog, 1);
+  await TestUtils.waitForCondition(
+    async () =>
+      (await nodes(devices.a))[id]?.placement.parent === devices.workspace,
+    "staying puts the tab back in its Workspace"
+  );
+  await stopAsking(tab);
+});
+
+add_task(async function a_peer_deleting_the_shown_workspace_still_asks() {
+  const devices = await twoDevices("deleted");
+  const { tab, id } = await tabBehindThatAsks(
+    devices,
+    "https://example.com/deleted",
+    1_500
+  );
+
+  const asked = leavePromptOf(tab);
+  await closeOnB(devices, devices.workspace);
+  const dialog = await asked;
+  const shown = SvalWindowWorkspace.of(window).id;
+  Assert.notEqual(shown, devices.workspace, "the window moved on");
+  Assert.ok(!tab.hidden && tab.selected, "and the prompt is in front");
+
+  await answer(dialog, 1);
+  await TestUtils.waitForCondition(
+    async () => (await nodes(devices.a))[id]?.placement.parent === shown,
+    "staying puts the tab in the Workspace the window shows"
+  );
+  await stopAsking(tab);
 });
 
 add_task(async function a_tab_in_a_call_stays_on_this_device() {

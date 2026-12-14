@@ -277,6 +277,19 @@ export const SvalFirefox = {
    * @returns {Promise<boolean>}
    */
   async pageAllowsUnload(tab, waitMs) {
+    return (await this.unloadAnswer(tab, waitMs)) === true;
+  },
+
+  /**
+   * As {@link pageAllowsUnload}, telling a page that asks to stay from one
+   * that has not answered.
+   *
+   * @param {object} tab An inserted tab.
+   * @param {number} waitMs How long to wait for the page.
+   * @returns {Promise<?boolean>} true when the page may go, false when it
+   *   asks to stay, null when it has not answered.
+   */
+  async unloadAnswer(tab, waitMs) {
     const browser = tab.linkedBrowser;
     const global = browser?.browsingContext?.currentWindowGlobal;
     if (!browser?.isRemoteBrowser || !browser.hasBeforeUnload || !global) {
@@ -287,9 +300,48 @@ export const SvalFirefox = {
         global.permitUnload("dontUnload", 0),
         waitMs
       );
-      return answer === true;
+      return typeof answer === "boolean" ? answer : null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Whether closing `tab` would ask its page's process first, as
+   * `_beginRemoveTab` decides it (`gBrowser._hasBeforeUnload`).
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {boolean}
+   */
+  hasLeaveHandler(tab) {
+    const browser = tab.linkedBrowser;
+    return (
+      !this.isLazy(tab) &&
+      !!browser?.isRemoteBrowser &&
+      !!browser.frameLoader &&
+      browser.hasBeforeUnload
+    );
+  },
+
+  /**
+   * Shows the leave prompt of a page that asks to stay, and waits for the
+   * user's answer. Asked with no timeout of the window global's own, since
+   * `MozBrowser.permitUnload` allows the unload of a page that answers late.
+   * `_pendingPermitUnload` is set meanwhile, as `runBeforeUnloadForTabs` sets
+   * it, so nothing else asks the page a second time.
+   *
+   * @param {object} tab An inserted tab.
+   * @returns {Promise<boolean>} whether the user chose to leave.
+   */
+  async promptToLeave(tab) {
+    const global = tab.linkedBrowser.browsingContext.currentWindowGlobal;
+    tab._pendingPermitUnload = true;
+    try {
+      return await global.permitUnload("prompt", 0);
     } catch {
       return false;
+    } finally {
+      tab._pendingPermitUnload = false;
     }
   },
 

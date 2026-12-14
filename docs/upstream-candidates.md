@@ -1644,7 +1644,9 @@ Each entry gives:
 
 - **Patch**: none. `SvalFirefox.pageAllowsUnload` asks the page itself, with
   no timeout of the window global's own, and keeps a page that has not
-  answered before its idle unload discards it.
+  answered before its idle unload discards it. A tab another device closed
+  is asked the same way, and its leave prompt shown with no timeout
+  (`SvalFirefox.promptToLeave`), before `removeTab` takes it.
 - **Mozilla bug**: none filed.
 - **Defect**: `MozBrowser.permitUnload`, which `_mayDiscardBrowser` asks
   before `discardBrowser` unloads a tab, passes `dom.beforeunload_timeout_ms`
@@ -1652,7 +1654,8 @@ Each entry gives:
   out resolves as permitted. A background tab's content process can take
   longer than that to run the page's `beforeunload`, so `discardBrowser` and
   `TabUnloader` discard a page whose handler asks to stay, with the text the
-  user typed into it.
+  user typed into it. `removeTab` asks through `permitUnload` too, so it
+  closes such a tab with no prompt.
 - **Evidence**: before the workaround, `browser_sval_switcher_unsaved_work.js`'s
   rich editor task lost its draft in some runs, its release taking the full
   second of the timeout.

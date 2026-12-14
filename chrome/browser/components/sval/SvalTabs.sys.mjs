@@ -1136,6 +1136,33 @@ const chromeTabAdapter = {
   },
 
   /**
+   * @param {object} tab A Firefox tab.
+   * @returns {boolean} whether closing `tab` would ask its page first.
+   */
+  hasLeaveHandler(tab) {
+    return SvalFirefox.hasLeaveHandler(tab);
+  },
+
+  /**
+   * What `tab`'s page says about leaving (`SvalFirefox.unloadAnswer`).
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {Promise<?boolean>}
+   */
+  unloadAnswer(tab) {
+    return SvalFirefox.unloadAnswer(tab, PAGE_ANSWER_MS);
+  },
+
+  /**
+   * @param {object} tab A Firefox tab.
+   * @returns {Promise<boolean>} whether the user answered its page's leave
+   *   prompt with Leave.
+   */
+  promptToLeave(tab) {
+    return SvalFirefox.promptToLeave(tab);
+  },
+
+  /**
    * Takes a tab a switch could not unload out of the window's reach while its
    * workspace is hidden (`SvalFirefox.hideForWorkspace`).
    *
@@ -2083,6 +2110,18 @@ class SvalTabObserver {
    * these alone.
    */
   #keeping = new Map();
+
+  /**
+   * The tabs whose node was deleted and whose page is being asked whether it
+   * may close (`#askThenRelease`). No sweep or switch takes them meanwhile.
+   */
+  #asking = new Set();
+
+  /**
+   * One leave prompt at a time: each brings its tab forward, and a prompt left
+   * behind it would wait on a tab with no row to reach it by.
+   */
+  #leavePrompts = new SvalSerialQueue("leave prompts");
 
   /** The tabs `#releaseOrHide` is hiding, while their `TabHide` runs. */
   #hidingForWorkspace = new WeakSet();
@@ -3406,8 +3445,8 @@ class SvalTabObserver {
    * would lose it.
    *
    * A tab whose page is being asked whether it may unload is left alone
-   * (`isAskingToStay`): closing it then would answer the leave prompt for
-   * the user.
+   * (`isAskingToStay`, `#asking`): closing it then would answer the leave
+   * prompt for the user.
    *
    * A tab whose node any window's observer is still adding is left alone
    * (`adding`). `nodes` can come from a tree read that started before the tab
@@ -3422,7 +3461,8 @@ class SvalTabObserver {
    * @param {?object} [options.before] The document's nodes as the caller
    *   last drew them, which is where a tab the user stays on goes back to
    *   (`#releaseOrphans`).
-   * @returns {string[]} the node ids whose tabs were closed.
+   * @returns {string[]} the node ids whose tabs were closed before it
+   *   returned. A tab whose page is asked first goes later (`#releaseOrphans`).
    */
   closeOrphanTabs(nodes, { movingOn = false, before = null } = {}) {
     if (!nodes || !Object.keys(nodes).length) {
@@ -3441,6 +3481,7 @@ class SvalTabObserver {
         !adding.has(id) &&
         !this.#arriving.has(tab) &&
         !this.#keeping.has(tab) &&
+        !this.#asking.has(tab) &&
         !this.#adapter.isAskingToStay?.(tab) &&
         (!own || own === id)
       ) {
@@ -3483,12 +3524,13 @@ class SvalTabObserver {
    * removal dispatches is marked as a release is, because the node
    * is already gone and there is nothing for the close to delete.
    *
-   * Nobody asked these tabs' pages first, so a page holding unsaved work
-   * shows its leave prompt here, and `release` returns once it is answered.
-   * A tab still in the window then is one the user chose to stay on. It
-   * gets its node back ({@link #keep}), where it was in `before` when that
-   * tree held it and in the workspace the window shows otherwise, so it has
-   * a row again and no later sweep asks a second time.
+   * Nobody asked these tabs' pages first. A page with a say in its close is
+   * asked before its tab goes (`#askThenRelease`), since `release` closes a
+   * tab whose page answers late. A tab still in the window after `release` is
+   * one the user chose to stay on. It gets its node back ({@link #keep}),
+   * where it was in `before` when that tree held it and in the workspace the
+   * window shows otherwise, so it has a row again and no later sweep asks a
+   * second time.
    *
    * @param {Array<[string, object]>} orphans Each tab, with its node id.
    * @param {object} [options] As {@link openUnfiledTab}.
@@ -3497,6 +3539,17 @@ class SvalTabObserver {
    * @returns {string[]} the node ids whose tabs were closed.
    */
   #releaseOrphans(orphans, options = {}) {
+    if (!options.asked) {
+      orphans = orphans.filter(([id, tab]) => {
+        if (!this.#adapter.hasLeaveHandler?.(tab)) {
+          return true;
+        }
+        this.#askThenRelease(id, tab, options.before ?? {}).catch(err =>
+          SvalLog.warn(`asking a page to leave failed: ${describeError(err)}`)
+        );
+        return false;
+      });
+    }
     if (!orphans.length) {
       return [];
     }
@@ -3528,6 +3581,54 @@ class SvalTabObserver {
       this.#adapter.close(this.#window, home);
     }
     return closed;
+  }
+
+  /**
+   * Asks the page in `tab`, whose node `id` the document no longer holds,
+   * whether it may close, and takes the tab out once it may. A page that asks
+   * to stay shows its leave prompt. The tab gets its node back when the user
+   * stays, and when the page has not answered, so no tab is left without a
+   * row.
+   *
+   * Nothing here waits on the observer's queue, which a prompt left
+   * unanswered would stop.
+   *
+   * @param {string} id
+   * @param {object} tab
+   * @param {object} before As `#releaseOrphans`.
+   * @returns {Promise<void>}
+   */
+  async #askThenRelease(id, tab, before) {
+    this.#asking.add(tab);
+    try {
+      let leave = await this.#adapter.unloadAnswer(tab);
+      if (leave === false) {
+        leave = await this.#leavePrompts.run(
+          () =>
+            this.#detached ||
+            this.#gone(tab) ||
+            this.#adapter.promptToLeave(tab)
+        );
+      }
+      if (this.#detached || this.#gone(tab)) {
+        return;
+      }
+      if (!leave) {
+        this.#keep(tab, id, before, { orHere: true });
+        return;
+      }
+      // Another device can have brought the node back meanwhile.
+      const nodes = await this.#readTree();
+      if (id in nodes || this.#detached || this.#gone(tab)) {
+        return;
+      }
+      this.#releaseOrphans([[id, tab]], {
+        asked: true,
+        blank: !(this.#workspaceId in nodes),
+      });
+    } finally {
+      this.#asking.delete(tab);
+    }
   }
 
   /**
@@ -3583,6 +3684,14 @@ class SvalTabObserver {
     for (const tab of this.#adapter.tabsOf(this.#window)) {
       const id = this.#adapter.nodeId(tab);
       if (!id) {
+        continue;
+      }
+      // A tab being asked has no row to reach it by, so a switch leaves it in
+      // the window, and keeps a leave prompt in front.
+      if (this.#asking.has(tab)) {
+        if (this.#adapter.isAskingToStay?.(tab)) {
+          this.#adapter.select(this.#window, tab);
+        }
         continue;
       }
       if (!kept.has(id)) {
@@ -3692,6 +3801,10 @@ class SvalTabObserver {
     const loaded = [];
     const now = this.#now();
     for (const tab of leaving) {
+      // Gone, or being asked, since the wait above began.
+      if (this.#gone(tab) || this.#asking.has(tab)) {
+        continue;
+      }
       const id = this.#adapter.nodeId(tab);
       if (
         staying.has(tab) ||
