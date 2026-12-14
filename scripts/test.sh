@@ -719,20 +719,22 @@ run_with_retry() {
 
 cd "$SRC"
 
-# After a browser-chrome run, each file's time against its limit: 45 seconds
-# times the largest `requestLongerTimeout` factor the file asks for. The
-# harness fails a file that stops logging, never one that runs long, so the
-# limit is a yardstick here: the report marks a file over 75% as slow, for a
-# reader to split if its own work is what takes the time. It reads the run's structured log, which `--log-raw` writes
-# beside the harness's usual output and which names each file as the tree
-# holds it, so a run of one file and a run of the suite report alike. The path
-# is relative because MozillaBuild's Python on Windows cannot open a POSIX
-# one.
+# After a browser-chrome run, each file's time and the limit the harness ends
+# it at. Tester's timer in browser-test.js comes round every 45 seconds
+# (testing.browserTestHarness.timeout), `requestLongerTimeout`'s factor less
+# one times before it looks at the file at all. From then on it fails a file
+# that has logged nothing for half of the 45 seconds, and lets one that keeps
+# logging run on MAX_UNEXPECTED_TIMEOUTS more times. So a file that keeps
+# logging is ended at 45 seconds times its factor plus ten, and the report
+# marks one over half of that. It reads the run's structured log, which
+# `--log-raw` writes beside the harness's usual output and which names each
+# file as the tree holds it, so a run of one file and a run of the suite
+# report alike. The path is relative because MozillaBuild's Python on Windows
+# cannot open a POSIX one.
 #
-# The report only informs: a file's time swings with the runner's load, so
-# failing a run over it would add a flake of its own. With SVAL_BUDGET_OUT
-# set, the rows are also written there as JSON lines, which the daily run on
-# main collects to file an issue for a file that stays over 75%.
+# The report only informs. With SVAL_BUDGET_OUT set, the rows are also
+# written there as JSON lines, which the daily run on main collects to file an
+# issue for a file that got slower than its own earlier runs.
 RAW_LOG="../test-raw.log"
 rm -f "$RAW_LOG" "$RAW_LOG.https"
 budget_report() {
@@ -743,8 +745,9 @@ import os
 import re
 import sys
 
-LIMIT_S = 45
-FLAG = 0.75
+TIMER_S = 45
+MAX_UNEXPECTED_TIMEOUTS = 10
+NEAR = 0.5
 started = {}
 rows = []
 with open(sys.argv[1], encoding="utf-8") as log:
@@ -775,17 +778,16 @@ def factor(test):
 
 report = []
 for test, seconds in rows:
-    limit = LIMIT_S * factor(test)
-    report.append((seconds / limit, seconds, limit, os.path.basename(test)))
+    report.append((seconds, TIMER_S * (factor(test) + MAX_UNEXPECTED_TIMEOUTS), os.path.basename(test)))
 report.sort(reverse=True)
 print("")
-print(f"Each browser-chrome file's time against its limit ({LIMIT_S} s x its requestLongerTimeout factor):")
-for share, seconds, limit, name in report:
-    mark = "  slow" if share > FLAG else ""
-    print(f"  {share:4.0%}  {seconds:6.1f} s of {limit:3.0f} s  {name}{mark}")
+print("Each browser-chrome file's time, and the time the harness ends it at:")
+for seconds, limit, name in report:
+    mark = "  close to its limit" if seconds > limit * NEAR else ""
+    print(f"  {seconds:6.1f} s of {limit:3.0f} s  {name}{mark}")
 if sys.argv[2]:
     with open(sys.argv[2], "a", encoding="utf-8") as out:
-        for share, seconds, limit, name in report:
+        for seconds, limit, name in report:
             out.write(json.dumps({"file": name, "seconds": round(seconds, 1), "limit": limit}) + "\n")
 PY
 }

@@ -79,13 +79,16 @@ unmigrated files and only shrinks.
 - **`SVAL_TEST_COVERAGE=<dir>`** leaves the run's JavaScript line coverage in
   `<dir>` as LCOV, one `.info` file per JS runtime, files named by URL or path.
 - **A test fails when it stalls, never because it ran long.** The harness
-  fails a browser-chrome file that has logged nothing for half its 45 s limit
-  when the limit comes round, and lets one that keeps logging run on
-  (`mochitest-long-test-not-failed.patch`). Split a test file that is slow
-  for its own work, naming each file for what its tasks cover, never `_2`
-  (`sval/numbered-name`). `scripts/test.sh` marks a file over 75% of its
-  limit as slow, and the daily run files an issue for one slow three runs
-  running.
+  looks at a browser-chrome file every 45 s, fails one that has logged
+  nothing for the last half of that, and lets one that keeps logging run on
+  (`mochitest-long-test-not-failed.patch`). It ends any file at 495 s, or
+  45 s later for each step of `requestLongerTimeout`. How long a file takes
+  is no reason to split it: splitting saves no time. The daily run files
+  "got slower" for a file that takes over 1.5 times what it used to on one
+  platform, three runs running. Find the change that slowed it, or close
+  the issue if the new time is the file's own.
+  When a file must be split, name each file for what its tasks cover, never
+  `_2` (`sval/numbered-name`).
 
 ## Waiting and teardown
 
