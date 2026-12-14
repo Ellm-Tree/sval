@@ -4,8 +4,7 @@
 """Drive a private session in a running Sval, and search a profile for it.
 
 Run by scripts/private-browsing-test.sh (private-windows spec). Standard
-library only, like scripts/network-contact/check.py, whose Marionette client
-this borrows.
+library only, like scripts/network-contact/check.py.
 """
 
 import argparse
@@ -18,7 +17,11 @@ import threading
 import uuid
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "network-contact"))
-from check import Marionette, free_port, share  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
+from check import free_port, share  # noqa: E402
+from driven import PROFILE_ROOT, SHARED_ROOT, connect, open_sealed, quit_browser  # noqa: E402
+
+WHO = "private-browsing"
 
 # A private tab's page, served at /<mark>. It writes a record to IndexedDB,
 # which Gecko keeps on disk under the profile's storage folder for a private
@@ -119,85 +122,11 @@ let done = arguments[0];
 })().catch(e => done("ERR " + e));
 """
 
-# Opens every file Sval sealed under the profile and the shared folder, and
-# writes each one's plaintext into `out`, so the scan reads what the files
-# hold. It mirrors `seal` in engine/src/crypto.rs: AES-256-GCM under the key
-# HKDF-SHA256 expands from the root key with "sval seal v1" and no salt, the
-# file being the header, a 12-byte nonce, then the ciphertext and tag, and
-# the associated data the header then the file's path under its root. A file
-# that starts with the header and opens under neither key is reported, since
-# the scan cannot see into it.
-OPEN = r"""
-let done = arguments[0];
-(async () => {
-  const out = %(out)s;
-  await SvalPanel.started;
-  const engine = SvalPanel.engine;
-  const { SvalIdentity } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalIdentity.sys.mjs"
-  );
-  const raw = [await SvalIdentity.localKey(), engine.syncKey].filter(Boolean);
-  if (raw.length < 2) throw new Error("the relaunched window has no sync key");
-  const keys = await Promise.all(raw.map(async bytes => {
-    const base = await crypto.subtle.importKey("raw", bytes, "HKDF", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey(
-      { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(),
-        info: new TextEncoder().encode("sval seal v1") },
-      base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  }));
-  const header = new Uint8Array([0x73, 0x76, 0x6c, 1]);
-  // The profile's `lock` is a symlink to nothing on Linux, which stat
-  // cannot follow, and holds nothing Sval wrote.
-  const files = async function* (dir) {
-    for (const child of await IOUtils.getChildren(dir)) {
-      const type = await IOUtils.stat(child).then(s => s.type, () => null);
-      if (type === "directory") yield* files(child);
-      else if (type === "regular") yield child;
-    }
-  };
-  let opened = 0;
-  const unreadable = [];
-  for (const root of [engine.root, engine.sharedRoot]) {
-    for await (const file of files(root)) {
-      const bytes = await IOUtils.read(file);
-      if (bytes.length < 16 || !header.every((b, i) => bytes[i] === b)) continue;
-      // A device file's second copy, its backups and a damaged copy set
-      // aside each hold the file's own bytes, sealed to the file's name
-      // (`SECOND_COPY`, `BACKUP`, `SESSION_BACKUP`, `DELETE_BACKUP` and
-      // `SET_ASIDE`, `SvalSync.worker.mjs`).
-      const path = file.slice(root.length + 1).replaceAll("\\", "/")
-        .replace(/\.bak$|\.(?:backup|session|delete|damaged)-[0-9]+$/, "");
-      const aad = new Uint8Array([...header, ...new TextEncoder().encode(path)]);
-      let plain = null;
-      for (const key of keys) {
-        try {
-          plain = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv: bytes.subarray(4, 16), additionalData: aad },
-            key, bytes.subarray(16));
-          break;
-        } catch {}
-      }
-      if (!plain) { unreadable.push(file); continue; }
-      await IOUtils.write(PathUtils.join(out, `${opened++}.json`), new Uint8Array(plain));
-    }
-  }
-  done(JSON.stringify({ opened, unreadable }));
-})().catch(e => done("ERR " + e));
-"""
-
-
-def connect(port, profile):
-    m = Marionette(port)
-    actual = m.js("arguments[0](PathUtils.profileDir)")
-    if os.path.realpath(actual) != os.path.realpath(profile):
-        sys.exit(f"private-browsing: Marionette answered for {actual}, not {profile}")
-    return m
-
 
 def drive(args):
     marks = [f"svalmark{uuid.uuid4().hex}" for _ in range(4)]
     normal = f"svalnormal{uuid.uuid4().hex}"
-    m = connect(args.port, args.profile)
+    m = connect(args.port, args.profile, WHO)
     if args.shared:
         share(m, args.shared, "private-browsing")
     # Over http from this machine, so each private page is a site with an
@@ -227,25 +156,18 @@ def drive(args):
 
 
 def relaunched(args):
-    m = connect(args.port, args.profile)
+    m = connect(args.port, args.profile, WHO)
     result = m.js(RELAUNCHED, 120000)
     if result != "ok":
         sys.exit(f"private-browsing: the relaunch failed: {result}")
     if args.open:
-        os.makedirs(args.open, exist_ok=True)
-        result = m.js(OPEN % {"out": json.dumps(args.open)}, 120000)
-        if result.startswith("ERR"):
-            sys.exit(f"private-browsing: opening Sval's files failed: {result}")
-        answer = json.loads(result)
+        answer = open_sealed(m, args.open, [PROFILE_ROOT, SHARED_ROOT], WHO)
         for path in answer["unreadable"]:
             print(f"private-browsing: FAIL cannot open the sealed file {path}")
         if answer["unreadable"] or not answer["opened"]:
             sys.exit("private-browsing: the scan cannot see into every file Sval sealed")
         print(f"private-browsing: opened {answer['opened']} sealed file(s)", flush=True)
-    try:
-        m.cmd("Marionette:Quit", {"flags": ["eAttemptQuit"]})
-    except (OSError, ConnectionError, RuntimeError):
-        pass
+    quit_browser(m)
     return 0
 
 
