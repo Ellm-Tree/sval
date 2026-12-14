@@ -421,6 +421,32 @@ add_task(async function over_a_see_through_window_a_prompt_is_frosted() {
   await within(answer, 10_000, "the prompt's answer");
 });
 
+add_task(async function over_a_see_through_window_a_pages_prompt_is_solid() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.require_user_interaction_for_beforeunload", false]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  await tintWindow(0.5);
+  const tab = await openPage("https://example.com/");
+  const browser = tab.linkedBrowser;
+  await SpecialPowers.spawn(browser, [], () => {
+    content.addEventListener("beforeunload", event => event.preventDefault());
+  });
+  const shown = pagePrompt(browser, "confirmEx");
+  const left = browser.asyncPermitUnload();
+  const { doc, card } = await shown;
+  const box = doc.defaultView.frameElement.closest(".dialogBox");
+  Assert.ok(!card.hasAttribute("frosted"), "the card is solid");
+  Assert.equal(getComputedStyle(box).backdropFilter, "none", "with no blur");
+  Assert.equal(
+    InspectorUtils.colorToRGBA(getComputedStyle(box).backgroundColor).a,
+    1,
+    "the page doesn't show through the card"
+  );
+  doc.querySelector("dialog").getButton("cancel").click();
+  await within(left, 10_000, "the answer");
+});
+
 add_task(async function at_no_transparency_a_prompt_is_solid() {
   await tintWindow(0);
   const { answer, doc, card, box } = await windowConfirm();

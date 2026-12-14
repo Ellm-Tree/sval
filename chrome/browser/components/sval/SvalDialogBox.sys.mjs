@@ -20,7 +20,10 @@
  * wears where only a blur lies behind it, the `blur` material's
  * (`SvalColor.windowLook`), solved over the scrim so the card shows as much
  * of what lies behind it as the window does, and the card's text is solved
- * on what that shows. A critical card stays solid.
+ * on what that shows. A critical card stays solid, and so does a card in a
+ * tab's dialog stack, which opens over the tab's page: WebRender draws no
+ * backdrop for chrome over a remote `<browser>`, so a blur there would show
+ * the page sharp through a translucent card.
  */
 
 const lazy = {};
@@ -501,6 +504,7 @@ export function fitFrame(doc) {
     !!card &&
     card.tone !== "critical" &&
     !card.hasAttribute("solid") &&
+    !frame.closest(".tab-dialog-box") &&
     !!state.seeThrough &&
     browserRoot.hasAttribute("data-sval-see-through") &&
     state.transparency > 0;
