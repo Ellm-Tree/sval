@@ -265,10 +265,13 @@ export const SvalICloudKeychain = {
    * the one there.
    *
    * @param {Uint8Array} keyBytes
+   * @param {object} [options]
+   * @param {boolean} [options.replace] False leaves a key already there
+   *   alone, and answers `STATUS.duplicate`.
    * @returns {number} Security.framework's status; `STATUS.success` when it
    *   is stored. Never throws.
    */
-  store(keyBytes) {
+  store(keyBytes, { replace = true } = {}) {
     if (!this.configured()) {
       return STATUS.missingEntitlement;
     }
@@ -286,6 +289,9 @@ export const SvalICloudKeychain = {
           null
         );
         if (status === STATUS.duplicate) {
+          if (!replace) {
+            return status;
+          }
           status = api.SecItemUpdate(
             make.dict(this._query(make)),
             make.dict([[k.valueData, value]])

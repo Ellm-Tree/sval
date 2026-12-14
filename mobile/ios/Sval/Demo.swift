@@ -24,6 +24,10 @@ enum Demo {
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "app.sval.ios")
     }
 
+    /// The demo's keys. They stay on this device: shared, the stand-in
+    /// folder's key would replace the user's own in iCloud Keychain.
+    static let keys = Secrets(store: Keychain())
+
     /// Whether the demo opens on setup's pairing code: the folder chosen,
     /// with no sync key yet, as a phone joining another device's sync.
     static let joining = LaunchOption.given("-svalDemoJoin")
@@ -41,17 +45,17 @@ enum Demo {
         let url = URL.documentsDirectory.appending(path: "demo-shared", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         if joining || starting {
-            Secrets.keychain.forgetSyncKey()
+            keys.forgetSyncKey()
             // Joining needs a folder another device already syncs in.
             if joining {
                 try? FileManager.default.createDirectory(at: url.appending(path: topDir), withIntermediateDirectories: true)
             }
             return .files(url)
         }
-        if Secrets.keychain.syncKey() == nil {
+        if keys.syncKey() == nil {
             var key = Data(count: 32)
             _ = key.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
-            try? Secrets.keychain.storeSyncKey(key)
+            try? keys.storeSyncKey(key)
         }
         return .files(url)
     }

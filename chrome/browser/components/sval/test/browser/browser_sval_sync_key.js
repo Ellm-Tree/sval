@@ -912,6 +912,36 @@ add_task(async function a_key_in_icloud_keychain_joins_a_new_mac() {
 });
 
 /**
+ * A Mac whose key was stored before its build could reach iCloud Keychain
+ * shares that key as Sval starts, and leaves a key already there alone, since
+ * another device may have shared a newer one.
+ */
+add_task(async function a_key_stored_earlier_goes_to_icloud_keychain() {
+  const { syncKey: ourKey } = await svalKeys();
+  const { SvalICloudKeychain } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalICloudKeychain.sys.mjs"
+  );
+  const realStore = SvalICloudKeychain.store;
+  atTaskEnd(() => {
+    SvalICloudKeychain.store = realStore;
+  });
+  const stored = Promise.withResolvers();
+  SvalICloudKeychain.store = (bytes, options) => {
+    stored.resolve({ key: asArray(bytes), options });
+    return SvalICloudKeychain.STATUS.success;
+  };
+
+  const profile = await startup.freshProfile();
+  await profile.open();
+
+  Assert.deepEqual(
+    await within(stored.promise, 10_000, "the key being shared"),
+    { key: asArray(ourKey), options: { replace: false } },
+    "the key this device syncs with went, replacing nothing"
+  );
+});
+
+/**
  * Sval's data last used on another computer is asked about in Sval's dialog
  * over the browser window: "Same device" answers moved, and "New device"
  * and Escape answer a new device.

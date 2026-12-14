@@ -465,6 +465,54 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertFalse(relaunched.browser.hasPage(desk.tabs[0]), "the Workspace that comes first was never shown")
     }
 
+    /// A new phone finds the sync key the user's Mac shared, so choosing the
+    /// folder is all it takes: no code, and the Mac's Workspace arrives.
+    func testAKeyFromICloudKeychainJoinsWithNoCode() async throws {
+        let desk = Desk()
+        try await peerMakes(desk)
+        harness.keys.delete(account: "sync-key")
+        try harness.sharedKeys.store(harness.syncKey, account: "sync key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        XCTAssertEqual(model.stage, .chooseFolder)
+
+        await model.chooseFolder(harness.picked)
+
+        XCTAssertEqual(model.stage, .ready)
+        XCTAssertTrue(model.welcoming, "setup's last step shows, as after a code")
+        XCTAssertEqual(try harness.keys.find(account: "sync-key"), harness.syncKey, "the phone keeps the key")
+        try await harness.until("the Mac's Workspace arrives") {
+            model.workspaces.contains { $0.id == desk.workspace }
+        }
+    }
+
+    /// A key in iCloud Keychain that opens nothing in the folder is another
+    /// folder's, so the phone asks for the code and keeps no key.
+    func testAKeyFromICloudKeychainForAnotherFolderIsNotTaken() async throws {
+        try await peerMakes(Desk())
+        harness.keys.delete(account: "sync-key")
+        try harness.sharedKeys.store(Data(repeating: 7, count: 32), account: "sync key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+
+        await model.chooseFolder(harness.picked)
+
+        XCTAssertEqual(model.stage, .join)
+        XCTAssertNil(try harness.keys.find(account: "sync-key"))
+    }
+
+    /// A phone that starts the sync shares its key, so the user's other
+    /// devices find it.
+    func testAStartedSyncSharesItsKey() async throws {
+        harness.keys.delete(account: "sync-key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        await model.chooseFolder(harness.picked)
+        XCTAssertEqual(model.stage, .start)
+
+        model.startSync()
+
+        let key = try XCTUnwrap(model.startedKey)
+        XCTAssertEqual(try harness.sharedKeys.find(account: "sync key"), key)
+    }
+
     /// The folder is watched once however many times the app comes to the
     /// front, so one change starts one pass.
     func testStartingToWatchTwiceLeavesOneWatcher() async throws {

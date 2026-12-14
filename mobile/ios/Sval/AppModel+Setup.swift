@@ -320,12 +320,13 @@ extension AppModel {
         // A file provider's folder may still be downloading, so it is read
         // off the main actor, as `connectSmb` reads a server's.
         let secrets = secrets
-        let (holdsSval, opens, bookmark) = await Task.detached {
-            let folder = Folder(shared: url)
-            return (folder.exists(topDir), Self.keyOpens(folder, key: secrets.syncKey()),
-                    Result { try url.bookmarkData() })
+        let files = edges.files
+        let (found, bookmark) = await Task.detached {
+            (Result { try Self.look(in: files(url), secrets: secrets) }, Result { try url.bookmarkData() })
         }.value
+        let look: FolderLook
         do {
+            look = try found.get()
             UserDefaults.standard.set(try bookmark.get(), forKey: Self.bookmarkKey)
         } catch {
             message = error.localizedDescription
@@ -333,7 +334,7 @@ extension AppModel {
         }
         source = .files(url)
         message = nil
-        settle(holdsSval: holdsSval, opens: opens)
+        settle(look)
     }
 
     /// Connects to a folder on an SMB share, and keeps it as the shared
@@ -347,14 +348,14 @@ extension AppModel {
         var location = picked
         location.path = sharedRootOf(path: picked.path)
         do {
-            let (folder, holdsSval, opens) = try await Task.detached {
+            let (folder, look) = try await Task.detached {
                 let folder = try SmbShared(folder: SmbFolder.connect(location: location))
-                return (folder, try folder.exists(topDir), Self.keyOpens(folder, key: secrets.syncKey()))
+                return (folder, try Self.look(in: folder, secrets: secrets))
             }.value
             try SmbSettings.save(location)
             source = .smb(location)
             connected = folder
-            settle(holdsSval: holdsSval, opens: opens)
+            settle(look)
             Diagnostics.log("smb: connected")
             return nil
         } catch {
@@ -373,14 +374,14 @@ extension AppModel {
         // As `connectSmb` keeps its path.
         let root = sharedRootOf(path: picked)
         do {
-            let (folder, holdsSval, opens) = try await Task.detached {
+            let (folder, look) = try await Task.detached {
                 let folder = try DropboxShared(folder: DropboxFolder.connect(appKey: DropboxApp.key, refreshToken: token, root: root))
-                return (folder, try folder.exists(topDir), Self.keyOpens(folder, key: secrets.syncKey()))
+                return (folder, try Self.look(in: folder, secrets: secrets))
             }.value
             try DropboxSettings.save(root: root, token: token)
             source = .dropbox(root)
             connected = folder
-            settle(holdsSval: holdsSval, opens: opens)
+            settle(look)
             Diagnostics.log("dropbox: connected")
             return nil
         } catch {
@@ -399,10 +400,46 @@ extension AppModel {
         return (try? Join.matches(key: key, folder: folder)) ?? true
     }
 
-    /// Moves setup on once a folder is chosen.
-    private func settle(holdsSval: Bool, opens: Bool) {
-        noteKey(opens: opens)
-        stage = stage(holdsSval: holdsSval)
+    /// What a chosen folder holds for this phone.
+    struct FolderLook: Sendable {
+        let holdsSval: Bool
+        /// Whether the sync key this phone holds opens it (`keyOpens`).
+        let opens: Bool
+        /// The key from iCloud Keychain, when this phone has none that
+        /// opens the folder and that one does.
+        let sharedKey: Data?
+    }
+
+    nonisolated static func look(in folder: SharedFolder, secrets: Secrets) throws -> FolderLook {
+        let held = secrets.syncKey()
+        let opens = keyOpens(folder, key: held)
+        var shared: Data?
+        if held == nil || !opens, let key = secrets.sharedSyncKey(),
+           (try? Join.matches(key: key, folder: folder)) == true {
+            shared = key
+        }
+        return FolderLook(holdsSval: try folder.exists(topDir), opens: opens, sharedKey: shared)
+    }
+
+    /// Moves setup on once a folder is chosen. A key from iCloud Keychain
+    /// that opens the folder joins it with no code. One this phone can't
+    /// keep leaves the code to type.
+    private func settle(_ look: FolderLook) {
+        if let key = look.sharedKey {
+            do {
+                try secrets.keepSharedSyncKey(key)
+                keyUnconfirmed = false
+                welcoming = true
+                stage = .ready
+                Diagnostics.log("join: the key from iCloud Keychain used")
+                Task { await sync() }
+                return
+            } catch {
+                Diagnostics.log("join: the key from iCloud Keychain was not kept, \(Diagnostics.name(error))")
+            }
+        }
+        noteKey(opens: look.opens)
+        stage = stage(holdsSval: look.holdsSval)
         if stage == .ready { Task { await sync() } }
     }
 

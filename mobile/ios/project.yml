@@ -58,6 +58,12 @@ targets:
       path: Generated/Sval.entitlements
       properties:
         com.apple.developer.web-browser: true
+        # The second group holds the sync key the Mac app shares
+        # (`ICloudKeychain`). An item stored with no group named goes in the
+        # first, so the app's own group stays first.
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)app.sval.ios
+          - $(AppIdentifierPrefix)app.sval.shared
     # Keys the build settings can't set. XcodeGen writes this file from here.
     info:
       path: Generated/Info.plist

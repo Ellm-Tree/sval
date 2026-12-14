@@ -64,6 +64,8 @@ final class LockedFolder: SharedFolder, @unchecked Sendable {
 final class AppHarness {
     let folder = LockedFolder()
     let keys = MemoryKeys()
+    /// What the user's devices share through iCloud Keychain.
+    let sharedKeys = MemoryKeys()
     let syncKey = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
     /// The phone's own copy.
     let ownCopy: URL
@@ -103,14 +105,16 @@ final class AppHarness {
     /// waits until `ready`. By default that is the end of a first launch:
     /// it opens on this phone's own Workspace, and the last thing it does
     /// is name this device's kind for the others. `made` sees the model
-    /// before its launch runs.
+    /// before its launch runs. A phone with no folder `chosen` opens on
+    /// choosing one.
     @discardableResult
-    func launch(_ made: (AppModel) -> Void = { _ in },
+    func launch(chosen: Bool = true, _ made: (AppModel) -> Void = { _ in },
                 ready: ((AppModel) -> Bool)? = nil) async throws -> AppModel {
         let folder = folder, lists = lists, picked = picked, keys = keys, pageStates = pageStates
+        let sharedKeys = sharedKeys
         let model = AppModel(edges: AppModel.Edges(
-            ownCopy: ownCopy, secrets: Secrets(store: keys),
-            source: { .files(picked) },
+            ownCopy: ownCopy, secrets: Secrets(store: keys, shared: sharedKeys),
+            source: { chosen ? .files(picked) : nil },
             files: { _ in folder },
             blocker: { ContentBlocker(directory: lists, download: { _, _ in .failed }) },
             pageStates: pageStates))

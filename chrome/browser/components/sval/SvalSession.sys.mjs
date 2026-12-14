@@ -23,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalExtensionSync:
     "moz-src:///browser/components/sval/SvalExtensionSync.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
+  SvalICloudKeychain:
+    "moz-src:///browser/components/sval/SvalICloudKeychain.sys.mjs",
   SvalIdentity: "moz-src:///browser/components/sval/SvalIdentity.sys.mjs",
   SvalKagi: "moz-src:///browser/components/sval/SvalKagi.sys.mjs",
   SvalLocalSettings:
@@ -180,6 +182,14 @@ export const SvalSession = {
     state.keepIn(settings);
     if (first) {
       state.setKeyState(sync.state);
+      if (sync.bytes) {
+        // A key stored by a build that could not reach iCloud Keychain is
+        // shared from here. One already there may be newer than this
+        // device's, so it stays.
+        ChromeUtils.idleDispatch(() =>
+          lazy.SvalICloudKeychain.store(sync.bytes, { replace: false })
+        );
+      }
     }
 
     lazy.SvalFolderUpkeep.startFor(engine, settings);

@@ -5,6 +5,8 @@ since: ios-0.1.0
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 In this tutorial you install Sval on your iPhone or iPad and choose the
 folder it syncs through. Sval needs no account. If the folder already holds
@@ -37,8 +39,22 @@ On Where's your Sval folder?, select one of these:
 
 ## If the folder already holds your Workspaces
 
+<Since v="ios-0.2.0">
+
+Your iPhone or iPad joins without a code if your Mac is syncing through the
+folder and both devices use the same Apple Account with iCloud Keychain turned
+on. When Sval shows You're in., skip to [Start browsing](#start-browsing).
+
+If Sval shows Enter the pairing code, get a code from a device that is syncing
+through the folder.
+
+</Since>
+<Until v="ios-0.2.0">
+
 Sval shows Enter the pairing code, and the code comes from a device that
 already syncs through this folder.
+
+</Until>
 
 1. On a computer, show a code as
    [Sync another device with this one](/docs/how-to/sync/sync-another-device/#show-the-code-on-the-device-that-syncs)

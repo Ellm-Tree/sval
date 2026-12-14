@@ -200,8 +200,13 @@ final class AppModel {
         /// The app's own: Application Support, the Keychain, the folder
         /// chosen at an earlier launch and the blocking lists' publishers.
         static var app: Edges {
-            Edges(
-                ownCopy: .applicationSupportDirectory, secrets: .keychain,
+            #if DEBUG
+            let secrets = Demo.requested ? Demo.keys : .keychain
+            #else
+            let secrets = Secrets.keychain
+            #endif
+            return Edges(
+                ownCopy: .applicationSupportDirectory, secrets: secrets,
                 source: {
                     #if DEBUG
                     let demo = Demo.source()

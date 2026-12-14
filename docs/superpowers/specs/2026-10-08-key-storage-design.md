@@ -251,7 +251,11 @@ Two more layers cover a new machine and a wiped store (decision 0084):
 - **iCloud Keychain, on macOS and iOS.** The sync key is also a synchronizable
   password item in the data-protection keychain, under an access group the Mac
   and iOS apps share, reached through js-ctypes calls into Security.framework.
-  A new Mac or an iPhone signed in to the same Apple account finds it. Gecko's
+  A new Mac or an iPhone signed in to the same Apple account finds it. Choosing
+  a folder whose workspaces that key opens joins with it and asks for no code.
+  A key that opens nothing there is left alone. A Mac whose key was stored
+  before its build could reach iCloud Keychain adds the key at startup, and
+  never replaces one already there. Gecko's
   `KeychainSecret` keeps its own, unsynchronized items
   (`SvalICloudKeychain`). Signed release builds only: it needs the
   `keychain-access-groups` entitlement in a Developer ID provisioning profile,
@@ -281,13 +285,17 @@ built on the folder.
 
 ### Keys on mobile
 
-- **iOS.** The sync key in the Keychain, accessible after first unlock, this
-  device only, so it is in neither iCloud Keychain nor a device backup.
+- **iOS.** The phone syncs with its own copy of the sync key in the Keychain,
+  accessible after first unlock, this device only, so that copy is in no device
+  backup. The key is also in iCloud Keychain, as "Installing again" describes.
+  Start Over removes the phone's own copy and leaves the one in iCloud Keychain,
+  which the user's other devices share.
 - **Android.** A Keystore key, which cannot be exported, wraps the sync key,
   the same pattern as `nsIOSKeyStore`. The wrapped file is excluded from Auto
   Backup, because a phone restored from backup would hold a wrapped key it has
   no Keystore key for.
-- **Joining** is a QR code the phone scans from a desktop's screen (§6.7), or
+- **Joining** takes no code on a phone that finds the key in iCloud Keychain.
+  Otherwise it is a QR code the phone scans from a desktop's screen (§6.7), or
   the QR code on a backup sheet. The 52-character code stays available.
 - The local key is a file in the app's own storage, as on desktop.
 

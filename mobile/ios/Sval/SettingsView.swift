@@ -139,7 +139,7 @@ struct SettingsView: View {
                 (onDone ?? { dismiss() })()
             }
         } message: {
-            Text("This \(UIDevice.current.model) stops syncing with the folder, and your other devices keep syncing through the folder. Start Over also removes your Workspaces and sync key from this \(UIDevice.current.model).")
+            Text("This \(UIDevice.current.model) stops syncing with the folder, and your other devices keep syncing through the folder. Start Over also removes your Workspaces and Sval's copy of your sync key from this \(UIDevice.current.model). Any copy of the key in iCloud Keychain stays for your other devices.")
         }
         .confirmationDialog("Clear Browsing Data?", isPresented: $clearing, titleVisibility: .visible) {
             Button("Clear Browsing Data", role: .destructive) {

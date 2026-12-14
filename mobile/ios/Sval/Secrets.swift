@@ -16,9 +16,13 @@ protocol KeyStore: Sendable {
 /// The keys and ids this device keeps, by what each is for.
 struct Secrets: Sendable {
     let store: KeyStore
+    /// Where the user's devices share the sync key, nil for a phone that
+    /// keeps to its own store.
+    var shared: KeyStore? = nil
 
-    /// This device's own, in its Keychain.
-    static let keychain = Secrets(store: Keychain())
+    /// This device's own, in its Keychain, with the sync key shared through
+    /// iCloud Keychain.
+    static let keychain = Secrets(store: Keychain(), shared: ICloudKeychain())
 
     /// The 16 bytes this device writes its file under. The item is this
     /// device's alone, so it outlasts the app's own copy and never reaches
@@ -36,7 +40,28 @@ struct Secrets: Sendable {
         read(account: "sync-key")
     }
 
+    /// Keeps `key` on this device, and shares it with the user's other
+    /// devices where iCloud Keychain can be reached. A refusal there never
+    /// fails the call: this device's own copy is the one it syncs with.
     func storeSyncKey(_ key: Data) throws {
+        try store.store(key, account: "sync-key")
+        do {
+            try shared?.store(key, account: ICloudKeychain.account)
+        } catch {
+            Diagnostics.log("icloud keychain: did not store the key, \(Diagnostics.name(error))")
+        }
+    }
+
+    /// The sync key another of the user's devices shared, nil when there is
+    /// none or iCloud Keychain can't be reached.
+    func sharedSyncKey() -> Data? {
+        guard let key = try? shared?.find(account: ICloudKeychain.account), key.count == 32 else { return nil }
+        return key
+    }
+
+    /// Keeps a key `sharedSyncKey` gave. It is never written back, which
+    /// could undo a new key another device shared in between.
+    func keepSharedSyncKey(_ key: Data) throws {
         try store.store(key, account: "sync-key")
     }
 
@@ -133,8 +158,8 @@ struct Secrets: Sendable {
 }
 
 /// The Keychain's items under the app's service, readable after first
-/// unlock and never leaving the device: in neither iCloud Keychain nor a
-/// backup (key-storage spec, "Keys on mobile").
+/// unlock. These copies never leave the device: they are in neither iCloud
+/// Keychain nor a backup (key-storage spec, "Keys on mobile").
 struct Keychain: KeyStore {
     private static let service = "app.sval.ios"
 
@@ -169,6 +194,59 @@ struct Keychain: KeyStore {
         }
     }
 
+    func delete(account: String) {
+        SecItemDelete(query(account: account) as CFDictionary)
+    }
+}
+
+/// The one item the user's devices share through iCloud Keychain: the sync
+/// key, under the service, account and access group the Mac app uses
+/// (`SvalICloudKeychain.sys.mjs`). An item under any other name is invisible
+/// to the Mac.
+struct ICloudKeychain: KeyStore {
+    static let account = "sync key"
+    private static let service = "sval"
+    private static let group = "WN6TRJ4H8P.app.sval.shared"
+
+    private func query(account: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: Self.group,
+            kSecAttrSynchronizable as String: true,
+        ]
+    }
+
+    func find(account: String) throws -> Data? {
+        var request = query(account: account)
+        request[kSecReturnData as String] = true
+        var result: AnyObject?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else {
+            throw SecretsError.status(status)
+        }
+        return data
+    }
+
+    /// Updates the item in place: a delete would reach every device before
+    /// the new item does.
+    func store(_ data: Data, account: String) throws {
+        var item = query(account: account)
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        var status = SecItemAdd(item as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            status = SecItemUpdate(query(account: account) as CFDictionary,
+                                   [kSecValueData as String: data] as CFDictionary)
+        }
+        guard status == errSecSuccess else {
+            throw SecretsError.status(status)
+        }
+    }
+
+    /// Deletes the item from every device signed in to the Apple account.
     func delete(account: String) {
         SecItemDelete(query(account: account) as CFDictionary)
     }
