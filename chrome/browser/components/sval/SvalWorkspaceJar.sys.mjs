@@ -245,6 +245,30 @@ export const SvalWorkspaceJar = {
   },
 
   /**
+   * Hands the jar of a workspace the document no longer holds,
+   * `userContextId`, to tab `tabId`, which stays open in it, cookies and site
+   * data included. The identity is renamed, so the `userContextId` the tab is
+   * in stays the same and its page is left as it is. The tab is filed isolated
+   * in that jar (`SvalTabs`), as an isolated pin's page made a tab is
+   * ({@link givePinJarToTab}).
+   *
+   * @param {object} nodes The document's nodes, by id.
+   * @param {number} userContextId The jar the tab is in.
+   * @param {string} tabId The tab's node id.
+   * @returns {boolean} whether the tab has the jar: false when it is the jar
+   *   of a workspace the document holds, or of no workspace, or another jar
+   *   named for `tabId` is in use.
+   */
+  giveWorkspaceJarToTab(nodes, userContextId, tabId) {
+    const owner = this.identityOf(userContextId)?.workspaceId;
+    if (!owner || nodes?.[owner]) {
+      return false;
+    }
+    lazy.ContextualIdentityService.ensureDataReady();
+    return renameJar(userContextId, TAB_PREFIX + tabId);
+  },
+
+  /**
    * Whether `userContextId` is an isolated tab's or pin's own jar.
    *
    * @param {number} userContextId

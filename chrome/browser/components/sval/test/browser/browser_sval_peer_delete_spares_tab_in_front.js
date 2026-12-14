@@ -454,6 +454,94 @@ add_task(async function a_peer_deleting_the_shown_workspace_still_asks() {
   await stopAsking(tab);
 });
 
+/**
+ * A page the user stays on keeps its tab as it is when the Workspace it was in
+ * is deleted and the one the window moves to has another jar: the same page,
+ * with what was typed in it and its history, and no reload.
+ */
+add_task(
+  async function a_page_stayed_on_keeps_its_jar_when_its_workspace_goes() {
+    const devices = await twoDevices("jar");
+    const { a, b, publishA } = devices;
+    const apart = await a.mutate({
+      kind: "addWorkspace",
+      name: "Signed in apart",
+      isolated: true,
+      id: crypto.randomUUID(),
+      now: Date.now(),
+    });
+    await publishA();
+    await b.sync(SYNC_DOCUMENT, Date.now());
+    await SvalPanel.refresh();
+    await SvalWindowWorkspace.of(window).switchTo(apart);
+    await switchDone();
+
+    const { tab, id } = await sharedTab(devices, "https://example.com/draft");
+    const jar = tab.userContextId;
+    Assert.greater(jar, 0, "the tab is in its isolated Workspace's jar");
+    const browser = tab.linkedBrowser;
+    await SpecialPowers.spawn(browser, [], () => {
+      const input = content.document.createElement("input");
+      input.id = "draft";
+      content.document.body.prepend(input);
+      input.value = "typed and not sent";
+      content.history.pushState({}, "", "#second");
+      content.history.pushState({}, "", "#third");
+      content.onbeforeunload = event => event.preventDefault();
+    });
+    await clickPage(browser);
+    const history = browser.browsingContext.sessionHistory;
+    const entries = history.count;
+    await openPage("https://example.org/on");
+    Assert.ok(!tab.selected, "the tab is behind");
+    // B has the page the tab is on, so its close of the Workspace meets no
+    // write of A's that would bring the tab back.
+    await publishA();
+    await b.sync(SYNC_DOCUMENT, Date.now());
+
+    const asked = leavePromptOf(tab);
+    await closeOnB(devices, apart);
+    const dialog = await asked;
+    const shown = SvalWindowWorkspace.of(window).id;
+    Assert.notEqual(shown, apart, "the window moved on");
+    await answer(dialog, 1);
+    await TestUtils.waitForCondition(
+      async () => (await nodes(a))[id]?.placement.parent === shown,
+      "staying files the tab in the Workspace the window shows"
+    );
+    await within(
+      SvalPanel.observer.settled(),
+      10_000,
+      "A's observer settling with the tab left as it is"
+    );
+    await within(
+      SvalPanel.observer.keepTabsInJar(),
+      10_000,
+      "the tabs being checked against their jars"
+    );
+
+    Assert.ok(!tab.closing && tab.isConnected, "the tab is still open");
+    Assert.equal(taggedId(tab), id, "under its own id");
+    Assert.equal(tab.linkedBrowser, browser, "in the same browser");
+    Assert.equal(tab.userContextId, jar, "and the same jar");
+    Assert.ok(
+      (await nodes(a))[id].lifecycle?.isolated,
+      "the tab is filed isolated in the jar it is in"
+    );
+    Assert.equal(
+      await SpecialPowers.spawn(
+        browser,
+        [],
+        () => content.document.getElementById("draft")?.value
+      ),
+      "typed and not sent",
+      "what was typed is still there"
+    );
+    Assert.equal(history.count, entries, "and so is the page's history");
+    await stopAsking(tab);
+  }
+);
+
 add_task(async function a_tab_in_a_call_stays_on_this_device() {
   await SpecialPowers.pushPrefEnv({
     set: [

@@ -713,7 +713,8 @@ export class SvalPinPages {
   /**
    * As {@link #closeUnasked}, for a page to be asked. A page that stays
    * becomes a tab at the top of its workspace, or of the one the window shows
-   * when that workspace is gone, so it has a row. It stays the pin's page
+   * when that workspace is gone, so it has a row. It keeps its page, in the
+   * jar it is in (`SvalWorkspaceJar.giveWorkspaceJarToTab`). It stays the pin's page
    * when the pin is back by the time it answers.
    *
    * @param {object} page

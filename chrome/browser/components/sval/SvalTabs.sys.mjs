@@ -1393,6 +1393,24 @@ const chromeTabAdapter = {
   },
 
   /**
+   * Hands the jar `tab` is in to the tab's own node `id` when it is the jar
+   * of a workspace the document no longer holds
+   * (`SvalWorkspaceJar.giveWorkspaceJarToTab`).
+   *
+   * @param {object} tab A Firefox tab.
+   * @param {string} id
+   * @param {object} nodes The document's nodes, by id.
+   * @returns {boolean} whether the tab's jar is named for `id` afterwards.
+   */
+  adoptJar(tab, id, nodes) {
+    return lazy.SvalWorkspaceJar.giveWorkspaceJarToTab(
+      nodes,
+      tab.userContextId ?? 0,
+      id
+    );
+  },
+
+  /**
    * Removes the jars no workspace, tab or pin uses (`SvalWorkspaceJar.prune`,
    * `SvalWorkspaceJar.prunePins`).
    *
@@ -3526,6 +3544,14 @@ class SvalTabObserver {
     if (id in nodes || !nodes[home] || this.#gone(tab)) {
       return;
     }
+    if (home !== workspace) {
+      // The tab is in the jar of the workspace it was in, which a tab of the
+      // workspace it goes to cannot be (isolated workspaces spec §2), and
+      // Gecko cannot move a live tab to another jar. The user chose to stay
+      // on the page, so the tab keeps it as an isolated tab's own jar
+      // (isolated tabs spec §2) and `#keepInJar` has nothing to reopen.
+      this.#adapter.adoptJar?.(tab, id, nodes);
+    }
     const former = placeBeside(nodes, parent);
     const into =
       former && nodes[former] && isWithin(nodes, former, home) ? former : home;
@@ -4769,6 +4795,11 @@ class SvalTabObserver {
     // page made a tab (`SvalWorkspaceJar.givePinJarToTab`).
     const own = this.#adapter.ownJarOf?.(tab);
     const id = own && !latest[own] && !adding.has(own) ? own : this.#newId();
+    // A pin's page the user stayed on, whose workspace is gone, keeps its page
+    // as `#putBack` keeps a tab's.
+    if (workspace && !latest[workspace] && !at) {
+      this.#adapter.adoptJar?.(tab, id, latest);
+    }
     this.#setNodeId(tab, id);
     await this.#addTab(
       tab,
