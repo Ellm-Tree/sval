@@ -1,15 +1,19 @@
-Sval: browser_ext_tabs_onUpdated.js opens each window without the workspace the first one left
+Sval: the extension tabs tests open each window without the workspace the last one left
 
 A window takes a workspace no other window shows and opens that
 workspace's tabs (spec §10.7), and closing a window keeps its workspace
-once a page was browsed in it. The test's first task leaves its page in
-its window, so each later window shows that workspace and restores the
-page once the window has started, after BrowserTestUtils hands it over.
-test_without_tabs_permission listens to every tab's updates from before
-it creates its own, so the restored tab's load reached it as updates
-for a tab it never made. The harness removes such workspaces between
-files (SvalTestLeftovers.sys.mjs); a file has no hook between its own
-windows, so the test calls it before each one.
+once a page was browsed in it. The tabs land after BrowserTestUtils hands
+the new window over, so a file that counts that window's tabs or follows
+their updates passes or fails on which comes first. The harness removes
+such workspaces between files (SvalTestLeftovers.sys.mjs); a file has no
+hook between its own windows, so it calls the harness's removal before it
+opens the next one.
+
+In browser_ext_tabs_onUpdated.js, test_without_tabs_permission listens to
+every tab's updates from before it creates its own, so a restored tab's
+load reaches it as updates for a tab it never made. In
+browser_ext_tabs_remove.js, the last task expects its new window to hold
+two tabs, and restored ones are counted with them.
 
 diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_onUpdated.js b/browser/components/extensions/test/browser/browser_ext_tabs_onUpdated.js
 index e7e5cb5b3c..84ddb8b3f2 100644
@@ -29,3 +33,21 @@ index e7e5cb5b3c..84ddb8b3f2 100644
    let win1 = await BrowserTestUtils.openNewBrowserWindow();
  
    await focusWindow(win1);
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_remove.js b/browser/components/extensions/test/browser/browser_ext_tabs_remove.js
+index 482a4c8613..a216eca469 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_remove.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_remove.js
+@@ -242,6 +242,13 @@ add_task(async function closeWindowIfExtClosesAllTabs() {
+     },
+   });
+ 
++  // Sval: the window opened below would show the workspace the second task's
++  // window browsed in, and restore its tabs.
++  const { SvalTestLeftovers } = ChromeUtils.importESModule(
++    "resource://testing-common/SvalTestLeftovers.sys.mjs"
++  );
++  await SvalTestLeftovers.beforeFile(window);
++
+   let window2 = await BrowserTestUtils.openNewBrowserWindow();
+ 
+   await BrowserTestUtils.openNewForegroundTab(
