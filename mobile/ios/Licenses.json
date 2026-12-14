@@ -1494,7 +1494,7 @@
   },
   {
    "name": "sha2",
-   "version": "0.11.1",
+   "version": "0.11.3",
    "license": "MIT OR Apache-2.0",
    "texts": [
     3,
@@ -1539,7 +1539,7 @@
   },
   {
    "name": "smb2",
-   "version": "0.43.2",
+   "version": "0.43.4",
    "license": "MIT OR Apache-2.0",
    "texts": [
     110,
