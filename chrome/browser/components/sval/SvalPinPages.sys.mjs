@@ -29,6 +29,9 @@
  * - **Closing** a page, or Firefox unloading it under memory pressure
  *   (`TabUnloader`), forgets it, so the next selection starts at the saved
  *   address. That is the only automatic reset (§3).
+ * - **Another device** removing a page's pin or workspace closes the page
+ *   once it may go (`SvalTabObserver.mayLeave`). A page that stays becomes a
+ *   tab of its workspace.
  *
  * The saved page (§5) is where a fresh load of the saved address settles: the
  * page follows its own redirects until the user first touches it, which its
@@ -57,6 +60,8 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalPins: "moz-src:///browser/components/sval/SvalPins.sys.mjs",
+  SvalWorkspaceJar:
+    "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   isPuttingToSleep: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
 });
 
@@ -82,6 +87,10 @@ export class SvalPinPages {
   #jar;
   #onChange;
   #onViewed;
+  #observer;
+
+  /** Every workspace the document holds, as {@link tidy} last had it. */
+  #workspaces = new Set();
 
   /** `${workspaceId}\n${guid}` -> the page. */
   #pages = new Map();
@@ -114,6 +123,7 @@ export class SvalPinPages {
    *   a page may have changed: selection, load, title, place, sound.
    * @param {Function} [options.onViewed] Called with `(workspaceId, guid)`
    *   whenever a pin's page is selected.
+   * @param {() => object|null} options.observer The window's tab observer.
    */
   constructor(window, options) {
     this.#window = window;
@@ -168,12 +178,14 @@ export class SvalPinPages {
    * @param {Function} options.jar
    * @param {Function} options.onChange
    * @param {Function} [options.onViewed]
+   * @param {Function} options.observer
    */
-  bind({ workspaceId, jar, onChange, onViewed }) {
+  bind({ workspaceId, jar, onChange, onViewed, observer }) {
     this.#workspaceId = workspaceId;
     this.#jar = jar;
     this.#onChange = onChange;
     this.#onViewed = onViewed;
+    this.#observer = observer;
   }
 
   /** Stops listening. The pages go with the window. */
@@ -415,9 +427,16 @@ export class SvalPinPages {
    */
   release(guid) {
     const page = this.#pages.get(this.#key(guid));
-    if (!page || page.tab.closing) {
-      return null;
-    }
+    return page && !page.tab.closing ? this.#release(page) : null;
+  }
+
+  /**
+   * {@link release} for a page of any workspace.
+   *
+   * @param {object} page
+   * @returns {object} its tab.
+   */
+  #release(page) {
     this.#forget(page);
     SvalTabs.moveTabTo(this.#window, page.tab, { tabIndex: 0 });
     unmarkPin(page.tab);
@@ -487,7 +506,8 @@ export class SvalPinPages {
   /**
    * Closes the pages of workspaces that are gone, and unloads those of
    * workspaces the window no longer shows, however it came to leave them
-   * (a switch, or a peer deleting the one it showed).
+   * (a switch, or a peer deleting the one it showed). A page whose workspace
+   * another device deleted is asked first ({@link #closeUnasked}).
    *
    * @param {string|null} workspaceId The workspace the window shows.
    * @param {Set<string>} workspaces Every workspace the document holds.
@@ -496,13 +516,21 @@ export class SvalPinPages {
     if (!workspaceId) {
       return;
     }
+    this.#workspaces = workspaces;
     const leftBehind = new Set();
     for (const page of [...this.#pages.values()]) {
       if (page.workspaceId === workspaceId) {
         page.parked = false;
         page.parkedAt = null;
       } else if (workspaces.size && !workspaces.has(page.workspaceId)) {
-        this.#close(page);
+        if (this.#observer()?.removedByPeer(page.workspaceId)) {
+          this.#closeUnasked(
+            page,
+            () => !this.#workspaces.has(page.workspaceId)
+          );
+        } else {
+          this.#close(page);
+        }
       } else if (!page.parked) {
         page.parked = true;
         leftBehind.add(page.workspaceId);
@@ -565,11 +593,21 @@ export class SvalPinPages {
    * change that names a pin closes its page (favorites-native spec §5.5).
    *
    * @param {Set<string>} guids The pins a change named.
-   * @param {(guid: string, workspaceId: string) => boolean} gone
+   * @param {(guid: string, workspaceId: string) => boolean} gone Asked again
+   *   once a page has answered, so it reads the pins as they are.
+   * @param {object} [options]
+   * @param {boolean} [options.unasked] Whether another device made the
+   *   change, so each page is asked first ({@link #closeUnasked}).
    */
-  closeWhere(guids, gone) {
+  closeWhere(guids, gone, { unasked = false } = {}) {
     for (const page of [...this.#pages.values()]) {
-      if (guids.has(page.guid) && gone(page.guid, page.workspaceId)) {
+      const stillGone = () => gone(page.guid, page.workspaceId);
+      if (!guids.has(page.guid) || !stillGone()) {
+        continue;
+      }
+      if (unasked) {
+        this.#closeUnasked(page, stillGone);
+      } else {
         this.#close(page);
       }
     }
@@ -607,6 +645,7 @@ export class SvalPinPages {
       if (
         page.parkedAt == null ||
         now - page.parkedAt < unloadMs ||
+        page.asking ||
         tab.closing ||
         tab.selected ||
         tab.soundPlaying ||
@@ -633,7 +672,7 @@ export class SvalPinPages {
     }
   }
 
-  #close(page) {
+  #close(page, { asked = false } = {}) {
     this.#forget(page);
     const { tab } = page;
     if (!tab.closing) {
@@ -641,9 +680,73 @@ export class SvalPinPages {
         animate: false,
         skipSessionStore: true,
         closeWindowWithLastTab: false,
+        // A page that answered Leave is not asked again.
+        skipPermitUnload: asked,
       });
     }
     this.#onChange();
+  }
+
+  /**
+   * Closes a page nobody on this device asked to close. A page with a say in
+   * it is asked first, since `removeTab` closes a tab whose page answers
+   * late.
+   *
+   * @param {object} page
+   * @param {() => boolean} stillGone Whether the page is still to close.
+   */
+  #closeUnasked(page, stillGone) {
+    if (page.asking) {
+      return;
+    }
+    if (!SvalFirefox.hasLeaveHandler(page.tab)) {
+      this.#close(page);
+      return;
+    }
+    this.#askThenClose(page, stillGone).catch(err =>
+      SvalLog.warn(
+        `asking a pin's page to leave failed: ${SvalLog.errorName(err)}`
+      )
+    );
+  }
+
+  /**
+   * As {@link #closeUnasked}, for a page to be asked. A page that stays
+   * becomes a tab at the top of its workspace, or of the one the window shows
+   * when that workspace is gone, so it has a row. It stays the pin's page
+   * when the pin is back by the time it answers.
+   *
+   * @param {object} page
+   * @param {() => boolean} stillGone
+   */
+  async #askThenClose(page, stillGone) {
+    const observer = this.#observer();
+    page.asking = true;
+    try {
+      const leave = await observer.mayLeave(page.tab);
+      const key = this.#key(page.guid, page.workspaceId);
+      if (
+        leave === null ||
+        this.#pages.get(key) !== page ||
+        page.tab.closing ||
+        !stillGone()
+      ) {
+        return;
+      }
+      if (leave) {
+        this.#close(page, { asked: true });
+        return;
+      }
+      const tab = this.#release(page);
+      // An isolated pin's page becomes an isolated tab, signed in.
+      lazy.SvalWorkspaceJar.givePinJarToTab(tab.userContextId);
+      await observer.fileTab(tab, {
+        atTop: true,
+        workspace: page.workspaceId,
+      });
+    } finally {
+      page.asking = false;
+    }
   }
 
   #forget(page) {
@@ -693,7 +796,8 @@ export class SvalPinPages {
     switch (event.type) {
       case "TabSelect": {
         const shown = this.#byTab.get(tab);
-        if (shown) {
+        // A leave prompt brings its page forward, which is no viewing.
+        if (shown && !shown.asking) {
           this.#onViewed?.(shown.workspaceId, shown.guid);
         }
         // A pin's page out of sight leaves the visible tabs, which Ctrl+Tab

@@ -729,8 +729,13 @@ export function giveBack(browserId, nodeId) {
   const before = entriesAtTake.get(browserId) ?? new Set();
   entriesAtTake.delete(browserId);
   const made = userEntries.get(browserId) ?? new Set();
+  // A tab marked as holding the user's history (`markUserHistory`) keeps as
+  // theirs every earlier entry the agent's own navigations did not make, as
+  // `isUserEntry` reads the mark. With a record of its own, `isUserEntry`
+  // reads an entry missing from it as the agent's.
+  const marked = !!nodeId && !!settings?.hasUserHistory(nodeId);
   for (const id of entryIds(browserId)) {
-    if (!before.has(id)) {
+    if (!before.has(id) || (marked && !agentEntries.get(browserId)?.has(id))) {
       made.add(id);
     }
   }

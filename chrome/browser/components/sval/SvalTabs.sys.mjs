@@ -154,6 +154,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs",
   inheritUserHistory:
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
+  markUserHistory:
+    "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   isUserInControl:
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
@@ -611,6 +613,17 @@ const chromeTabAdapter = {
    */
   takeForUser(tab) {
     lazy.takeControl(tab.linkedBrowser?.browserId);
+  },
+
+  /**
+   * Marks the tab filed under node `id` as holding history entries the user
+   * made, so the agent steps only into entries its own navigations make
+   * (`SvalAgentControl.markUserHistory`).
+   *
+   * @param {string} id The tab's node id.
+   */
+  markUserHistory(id) {
+    lazy.markUserHistory(id);
   },
 
   /**
@@ -2112,10 +2125,20 @@ class SvalTabObserver {
   #keeping = new Map();
 
   /**
-   * The tabs whose node was deleted and whose page is being asked whether it
-   * may close (`#askThenRelease`). No sweep or switch takes them meanwhile.
+   * The tabs that nobody asked to close and whose page is being asked whether
+   * it may (`#askThenRelease`, `mayLeave`). No sweep or switch takes them
+   * meanwhile.
    */
   #asking = new Set();
+
+  /**
+   * A tab in front whose workspace the window does not show, hidden once
+   * another tab is selected (`#hideUnlessShown`).
+   */
+  #frontOfOtherWorkspace = null;
+
+  /** The node ids another device deleted (`keepTabsInFront`). */
+  #removedByPeer = new Set();
 
   /**
    * One leave prompt at a time: each brings its tab forward, and a prompt left
@@ -2576,6 +2599,11 @@ class SvalTabObserver {
       }
 
       case "TabSelect": {
+        const left = this.#frontOfOtherWorkspace;
+        if (left && left !== tab) {
+          this.#frontOfOtherWorkspace = null;
+          this.#enqueue(() => this.#hideUnlessShown(left));
+        }
         const id = this.nodeIdFor(tab);
         if (id) {
           this.#markActive(id);
@@ -3081,10 +3109,17 @@ class SvalTabObserver {
    * @param {object} [options.place] File it at a drop's place, as
    *   `SvalPanelModel.dropTarget` names one: `{ newParent, before, after }`.
    *   A place no longer within the workspace is passed over for the top.
+   * @param {string} [options.workspace] With `atTop`, the workspace to file
+   *   it in, the one the window shows unless the tree holds this one. A tab
+   *   filed in a workspace the window does not show is hidden, as a switch
+   *   leaves one, once it is no longer in front.
    * @returns {Promise<string|null>} the tab's node id once it is filed, or
    *   null when it left the window first.
    */
-  fileTab(tab, { beside = null, atTop = false, place = null } = {}) {
+  fileTab(
+    tab,
+    { beside = null, atTop = false, place = null, workspace = null } = {}
+  ) {
     this.#arriving.add(tab);
     return this.#queue.run(async () => {
       try {
@@ -3093,13 +3128,46 @@ class SvalTabObserver {
           beside,
           atTop: atTop || !!place,
           place,
+          workspace,
         });
       } finally {
         this.#arriving.delete(tab);
       }
       await this.#keepInJar(tab);
+      if (workspace) {
+        await this.#hideUnlessShown(tab);
+      }
       return this.#gone(tab) ? null : this.nodeIdFor(tab);
     });
+  }
+
+  /**
+   * Hides `tab` when its node is in a workspace the window does not show. A
+   * tab in front cannot be hidden, so it is hidden as it is left.
+   *
+   * @param {object} tab A filed tab of this window's.
+   */
+  async #hideUnlessShown(tab) {
+    const id = this.nodeIdFor(tab);
+    const nodes = await this.#readTree();
+    if (
+      !id ||
+      this.#gone(tab) ||
+      workspaceOfNode(nodes, id) === this.#workspaceId
+    ) {
+      return;
+    }
+    if (tab.selected) {
+      this.#frontOfOtherWorkspace = tab;
+      return;
+    }
+    this.#hidingForWorkspace.add(tab);
+    try {
+      this.#adapter.hideForWorkspace?.(this.#window, tab);
+    } finally {
+      this.#hidingForWorkspace.delete(tab);
+    }
+    this.#hiddenSince.set(tab, this.#now());
   }
 
   /**
@@ -3347,6 +3415,9 @@ class SvalTabObserver {
    * @param {string[]} ids Node ids another device deleted.
    */
   keepTabsInFront(ids) {
+    for (const id of ids) {
+      this.#removedByPeer.add(id);
+    }
     if (this.#detached || this.#engine.isPrivate) {
       return;
     }
@@ -3358,6 +3429,50 @@ class SvalTabObserver {
       }
       this.#keep(tab, id, before);
     }
+  }
+
+  /**
+   * @param {string} id A node id.
+   * @returns {boolean} whether another device deleted it, which tells a
+   *   caller that nobody here asked for what follows from that.
+   */
+  removedByPeer(id) {
+    return this.#removedByPeer.has(id);
+  }
+
+  /**
+   * Whether the page in `tab`, which nobody on this device asked to close,
+   * may go. A page that asks to stay shows its leave prompt, and one that has
+   * not answered stays. Meanwhile a switch leaves the tab in the window, and
+   * keeps its prompt in front.
+   *
+   * @param {object} tab A tab of this window's.
+   * @returns {Promise<?boolean>} null when this observer detached meanwhile,
+   *   and the tab is no longer its to change.
+   */
+  async mayLeave(tab) {
+    this.#asking.add(tab);
+    try {
+      // A pin's page is in no window's tabs (`standsForNoNode`), so the tab
+      // itself says whether it is still open.
+      const leave = await this.#leaveAnswer(
+        tab,
+        () => tab.closing === true || !tab.isConnected
+      );
+      return this.#detached ? null : leave;
+    } finally {
+      this.#asking.delete(tab);
+    }
+  }
+
+  async #leaveAnswer(tab, gone = () => this.#gone(tab)) {
+    let leave = await this.#adapter.unloadAnswer(tab);
+    if (leave === false) {
+      leave = await this.#leavePrompts.run(
+        () => this.#detached || gone() || this.#adapter.promptToLeave(tab)
+      );
+    }
+    return !!leave;
   }
 
   /**
@@ -3415,7 +3530,7 @@ class SvalTabObserver {
     const into =
       former && nodes[former] && isWithin(nodes, former, home) ? former : home;
     SvalLog.info(`kept tab ${id}, whose node was deleted`);
-    await this.#addTab(tab, id, into);
+    await this.#addTab(tab, id, into, null, { from: workspace ?? null });
   }
 
   /**
@@ -3601,15 +3716,7 @@ class SvalTabObserver {
   async #askThenRelease(id, tab, before) {
     this.#asking.add(tab);
     try {
-      let leave = await this.#adapter.unloadAnswer(tab);
-      if (leave === false) {
-        leave = await this.#leavePrompts.run(
-          () =>
-            this.#detached ||
-            this.#gone(tab) ||
-            this.#adapter.promptToLeave(tab)
-        );
-      }
+      const leave = await this.#leaveAnswer(tab);
       if (this.#detached || this.#gone(tab)) {
         return;
       }
@@ -3681,17 +3788,17 @@ class SvalTabObserver {
   async releaseTabsOutside(keep, { hold = true } = {}) {
     const kept = new Set(keep);
     const leaving = [];
+    // A tab being asked has no row to reach it by, so a switch leaves it in
+    // the window, and keeps a leave prompt in front. A pin's page is among
+    // them, though it is in no window's tabs (`standsForNoNode`).
+    for (const tab of this.#asking) {
+      if (this.#adapter.isAskingToStay?.(tab)) {
+        this.#adapter.select(this.#window, tab);
+      }
+    }
     for (const tab of this.#adapter.tabsOf(this.#window)) {
       const id = this.#adapter.nodeId(tab);
-      if (!id) {
-        continue;
-      }
-      // A tab being asked has no row to reach it by, so a switch leaves it in
-      // the window, and keeps a leave prompt in front.
-      if (this.#asking.has(tab)) {
-        if (this.#adapter.isAskingToStay?.(tab)) {
-          this.#adapter.select(this.#window, tab);
-        }
+      if (!id || this.#asking.has(tab)) {
         continue;
       }
       if (!kept.has(id)) {
@@ -4502,6 +4609,7 @@ class SvalTabObserver {
    * @param {object} [options.beside] A tab of this window's that `tab` is
    *   filed beside, under its parent, in place of where `newTabParent` says.
    * @param {object} [options.place] As `fileTab` takes it.
+   * @param {string} [options.workspace] As `fileTab` takes it.
    */
   async #reconcile(
     tab,
@@ -4512,6 +4620,7 @@ class SvalTabObserver {
       outside = false,
       beside = null,
       place: dropPlace = null,
+      workspace = null,
     }
   ) {
     // Work queued behind a busy queue can run after the tab has left: closed,
@@ -4652,6 +4761,8 @@ class SvalTabObserver {
     const at = dropPlace && placeIn(latest, dropPlace, this.#workspaceId);
     if (at) {
       parent = at.newParent;
+    } else if (workspace && latest[workspace]) {
+      parent = workspace;
     }
     // A tab opened in a jar of its own takes the id that jar is named for
     // (`SvalIsolatedTabs.openLinkIsolated`), once, as does an isolated pin's
@@ -4659,7 +4770,13 @@ class SvalTabObserver {
     const own = this.#adapter.ownJarOf?.(tab);
     const id = own && !latest[own] && !adding.has(own) ? own : this.#newId();
     this.#setNodeId(tab, id);
-    await this.#addTab(tab, id, parent, at);
+    await this.#addTab(
+      tab,
+      id,
+      parent,
+      at,
+      workspace ? { from: workspace } : null
+    );
   }
 
   /**
@@ -5063,14 +5180,41 @@ class SvalTabObserver {
     return tab.closing === true || !this.#adapter.holds(this.#window, tab);
   }
 
-  async #addTab(tab, id, parent, place = null) {
+  /**
+   * Files `tab` under `parent` with a node `id` of its own.
+   *
+   * A tab the user kept (`kept`), filed into an agent's workspace it was not
+   * in, is in the user's control before its node stands: it holds the user's
+   * history and form data, which no agent may reach (agent-control spec §6),
+   * as for a copy (`#settleCopy`). The check reads the tree afresh for the
+   * parent the tab is added under, the workspace itself included when the
+   * parent is gone.
+   *
+   * @param {object} tab
+   * @param {string} id
+   * @param {string} parent
+   * @param {object|null} [place]
+   * @param {?{from: ?string}} [kept] Given for a tab the user stayed on, with
+   *   the workspace it left, or null when that is unknown: an unknown origin
+   *   is the user's.
+   */
+  async #addTab(tab, id, parent, place = null, kept = null) {
     filedIds.set(tab, id);
     // A tab opened at the end of the strip goes after its parent's last
     // child, which is where the engine puts a tab given no neighbours. One
     // opened in the middle, from a link say, is filed between its
     // neighbours in the same add, and one dropped between rows between the
     // rows it was dropped between.
-    const add = into => {
+    const add = async into => {
+      if (kept) {
+        const nodes = await this.#readTree();
+        const workspace = workspaceOfNode(nodes, into) ?? into;
+        if (workspace !== kept.from && nodes[workspace]?.agent) {
+          this.#adapter.takeForUser?.(tab);
+          // Everything it showed before is the user's.
+          this.#adapter.markUserHistory?.(id);
+        }
+      }
       const { before, after } =
         place?.newParent === into ? place : this.#neighbours(tab, into);
       return this.#engine.mutate({

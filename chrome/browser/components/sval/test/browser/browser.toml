@@ -926,6 +926,8 @@ support-files = ["../../../../../toolkit/components/pdfjs/test/file_pdfjs_test.p
 
 ["browser_sval_pins_numbers.js"]
 
+["browser_sval_pins_peer_removed.js"]
+
 ["browser_sval_pins_session.js"]
 
 ["browser_sval_pip_on_tab_switch.js"]

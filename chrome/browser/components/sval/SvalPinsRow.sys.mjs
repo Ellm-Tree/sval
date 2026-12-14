@@ -434,6 +434,7 @@ export class SvalPinsRow {
       onChange: () => this.#pagesChanged(),
       onViewed: (workspaceId, guid) =>
         this.#panel.notePinViewed(workspaceId, guid),
+      observer: () => this.#panel.observer,
     });
 
     for (const type of [
@@ -548,11 +549,12 @@ export class SvalPinsRow {
    * that its pin no longer shows in the page's workspace, such as an unpin,
    * a "Show in" change, or a move out of a pin folder. A folder's change
    * reaches the pages of everything inside it. A page whose favorite is
-   * simply missing from a read is left alone.
+   * simply missing from a read is left alone. A page a pass takes is asked
+   * first (`SvalPinPages.closeWhere`).
    *
-   * @param {{changed: string[], removed: string[]}} change
+   * @param {{changed: string[], removed: string[], fromPass?: boolean}} change
    */
-  #closeForChange({ changed, removed }) {
+  #closeForChange({ changed, removed, fromPass = false }) {
     const store = this.#store;
     if (!store || this.#window.closed || (!changed.length && !removed.length)) {
       return;
@@ -565,21 +567,21 @@ export class SvalPinsRow {
       }
     };
     changed.forEach(within);
-    const tiles = store.home();
-    const nodes = this.#panel.nodes ?? {};
-    const { WORKSPACE } = SvalTree;
-    const workspaces = new Set(
-      Object.keys(nodes).filter(id => nodes[id]?.kind === WORKSPACE)
-    );
     const removedHere = new Set(removed);
-    this.#pages.closeWhere(named, (guid, workspaceId) => {
-      if (removedHere.has(guid)) {
+    const gone = (guid, workspaceId) => {
+      if (removedHere.has(guid) && !store.get(guid)) {
         return true;
       }
-      return !slotsIn(tiles, workspaceId, workspaces)
+      const nodes = this.#panel.nodes ?? {};
+      const { WORKSPACE } = SvalTree;
+      const workspaces = new Set(
+        Object.keys(nodes).filter(id => nodes[id]?.kind === WORKSPACE)
+      );
+      return !slotsIn(store.home(), workspaceId, workspaces)
         .flatMap(guidsOf)
         .includes(guid);
-    });
+    };
+    this.#pages.closeWhere(named, gone, { unasked: fromPass });
   }
 
   /** The pins that show in this window's workspace, in the row's order. */

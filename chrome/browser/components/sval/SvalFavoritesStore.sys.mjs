@@ -233,12 +233,13 @@ export class SvalFavoritesStore {
   }
 
   /**
-   * Calls `fn({ changed, removed, before })` after each change, with the
-   * guids it changed and removed: the store's own writes, and each pass that
-   * changed the document. Only an id a write or a pass names is in either
-   * list, so a listener never acts on a favorite for being absent (spec
-   * §5.5). `before` is the read the change replaced, by guid, so a listener
-   * knows what a removed or re-addressed favorite held.
+   * Calls `fn({ changed, removed, before, fromPass })` after each change,
+   * with the guids it changed and removed: the store's own writes, and each
+   * pass that changed the document. Only an id a write or a pass names is in
+   * either list, so a listener never acts on a favorite for being absent
+   * (spec §5.5). `before` is the read the change replaced, by guid, so a listener
+   * knows what a removed or re-addressed favorite held. `fromPass` is set for
+   * what a pass brought in from another device.
    *
    * @param {Function} fn
    * @returns {Function} removes `fn`.
@@ -1558,7 +1559,7 @@ export class SvalFavoritesStore {
     const changed = this.all()
       .filter(row => ids.has(row.id))
       .map(row => row.guid);
-    this.#notify({ changed, removed, before });
+    this.#notify({ changed, removed, before, fromPass: true });
   }
 
   /**

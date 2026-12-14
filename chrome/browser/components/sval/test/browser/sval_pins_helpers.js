@@ -11,7 +11,7 @@
 /* exported pinsSetup, pinFavorite, pinsFolder, tileOf, pinTabs, clickTile,
    selectedPinGuid, untilPinShows, rowGuids, closePinPages, tabNodes,
    LINKS_PAGE, TOOLBAR, PINS, SvalPinPages, pinsFixture, showWorkspace,
-   forgetFavorites */
+   forgetFavorites, pinsOnTwoDevices, PINS_TREE */
 
 /**
  * The pins row (pins spec) in a real window: the window's own panel, engine,
@@ -246,4 +246,74 @@ async function tabNodes() {
   );
   const nodes = (await SvalPanel.engine.tree()).nodes ?? {};
   return Object.values(nodes).filter(node => node.kind === "tab");
+}
+
+/** A document the other device's passes can sync that holds no tab. */
+const PINS_TREE = "sval-pins-other-tree";
+
+/**
+ * This profile and another device sharing one folder, which is how a pass
+ * on one reads what the other wrote: the window's panel chooses the folder
+ * as Settings does, making this profile's sync key if it has none, and the
+ * other device holds that key, as pairing gives it, and a folder and local
+ * key of its own. The panel goes back to the folder it had when the file
+ * ends.
+ *
+ * @returns {Promise<{store: object, here: object, there: object}>}
+ */
+async function pinsOnTwoDevices() {
+  const { SvalEngine } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
+  );
+  const { SvalIdentity } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalIdentity.sys.mjs"
+  );
+  const shared = await makeTempDir("sval-pins-shared");
+  const had = SvalPanel.settings.sharedFolder;
+  registerCleanupFunction(() =>
+    within(
+      SvalPanel.chooseSharedFolder(had),
+      10_000,
+      "the panel's own folder chosen again"
+    )
+  );
+  const minting =
+    SvalPanel.syncState.keyState === SvalIdentity.SYNC_KEY_STATES.none;
+  const chosen = await within(
+    SvalPanel.chooseSharedFolder(shared, { mint: true }),
+    20_000,
+    "the panel choosing the shared folder"
+  );
+  Assert.ok(chosen.reached, "this profile reaches the shared folder");
+  if (minting) {
+    // Making the key offers its backup on a sheet over the window
+    // (`_offerBackupLater`), which the user closes to go on.
+    await TestUtils.waitForCondition(
+      () => gDialogBox.isOpen,
+      "the backup's sheet opens"
+    );
+    const sheet = gDialogBox.dialog;
+    await dialogShown(sheet, "the backup's sheet loading");
+    await keyOn(sheet._frame.contentWindow, "KEY_Escape", "the backup's sheet");
+    await TestUtils.waitForCondition(
+      () => !gDialogBox.isOpen,
+      "Escape closes the sheet"
+    );
+  }
+  const sync = await SvalIdentity.syncKey();
+  Assert.equal(
+    sync.state,
+    SvalIdentity.SYNC_KEY_STATES.present,
+    "the profile holds a sync key"
+  );
+  const there = new SvalEngine({
+    root: await makeTempDir("sval-pins-there"),
+    sharedRoot: shared,
+    localKey: randomBytes(32),
+    syncKey: sync.bytes,
+    deviceId: randomBytes(16),
+  });
+  registerCleanupFunction(() => stopEngine(there));
+  await there.openDocument("favorites", null);
+  return { store: pinsFixture.store, here: SvalPanel, there };
 }
