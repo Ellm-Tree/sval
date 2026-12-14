@@ -1,4 +1,4 @@
-# Sval — Archive controls: Peeks, groups and splits, by hand, and Never archive
+# Sval — Archive controls: Peeks, groups and splits, by hand, and Never Archive
 
 **Status:** Approved, being built.
 **Date:** 2026-12-02
@@ -16,9 +16,9 @@ Four changes to archiving:
    own.
 2. The sweep stops archiving splits. A new setting, off by default, lets it
    archive tabs in groups and splits.
-3. A tab's menu gets **Archive tab** (also **Archive Split** and **Archive
-   tabs**), which archives at once, wherever the tab is.
-4. A tab's menu gets **Never archive**, a checked item. The sweep never
+3. A tab's menu gets **Archive Tab** (also **Archive Split** and **Archive
+   Tabs**), which archives at once, wherever the tab is.
+4. A tab's menu gets **Never Archive**, a checked item. The sweep never
    archives a tab carrying it.
 
 **What matters most:** nothing leaves a Workspace or a Peek that the user did
@@ -70,7 +70,7 @@ pref.
   a split is a unit of its own. A split, wherever it is, is one unit, as
   today: archived only when every pane is idle. A group is never archived
   itself; a group whose tabs all leave stays, empty.
-- **Never archive** (§5): a unit any of whose tabs carries the mark is
+- **Never Archive** (§5): a unit any of whose tabs carries the mark is
   skipped, in either mode.
 - The host's live exemptions (spec §4.3) and agent and Never Workspaces are
   unchanged.
@@ -98,13 +98,13 @@ pref.
   exists and the shared jar otherwise, and marks the entry restored. Nothing
   is written to the tree.
 
-## 5. Never archive (a tab's mark)
+## 5. Never Archive (a tab's mark)
 
 - `Lifecycle::never_archive: bool` on a tab, absent reading as false.
   Lifecycle, as `auto_archive` is on a Workspace, so it merges by its own
   timestamp and syncs. A new engine call, `set_never_archive(tree, ids, on,
   by, now)`, sets or clears it on tabs and refuses any id that is not a tab.
-- The sweep skips any unit holding a marked tab (§3). Archive tab by hand
+- The sweep skips any unit holding a marked tab (§3). Archive Tab by hand
   still archives a marked tab: the user asked.
 - A restored tab does not carry the mark: an archived tab never had it, or
   only a hand archive took it, and a restore makes a new tab.
@@ -114,15 +114,17 @@ pref.
 ## 6. The tab menu
 
 Two items in the Workspace panel's row menu, and in the menu bar's Tab menu,
-which shares its entries (`SvalPanelRowMenu`), after the close items:
+which shares its entries (`SvalPanelRowMenu`). In the row menu, Archive Tab
+stands just before Close, and Never Archive stands with Keep Awake, the other
+lasting choice about a tab:
 
-- **Archive tab**, **Archive Split** or **Archive tabs.** "Archive Split"
+- **Archive Tab**, **Archive Split** or **Archive Tabs.** "Archive Split"
   when the menu is on a pane of a split and only that split is selected;
-  "Archive tabs" when the selection holds more than one tab or split; "Archive
-  tab" otherwise. It archives at once, wherever the tabs are, in a group or
+  "Archive Tabs" when the selection holds more than one tab or split; "Archive
+  Tab" otherwise. It archives at once, wherever the tabs are, in a group or
   not, whatever the settings and the marks. A pane takes its whole split.
   Not shown in an agent's Workspace or a private window.
-- **Never archive**, a checkbox item. Checked when every selected tab carries
+- **Never Archive**, a checkbox item. Checked when every selected tab carries
   the mark. Choosing it sets the mark on every selected tab, or clears it on
   all of them when all carried it. Not shown in an agent's Workspace or a
   private window.
@@ -160,7 +162,7 @@ removal path is tested against what must stop it.
 - Groups-and-splits on: an idle tab in a group and in a nested group goes,
   with `group` set; a split in a group goes whole; a split with one pane in
   use stays whole; the emptied group stays.
-- Never archive: a marked loose tab stays; a split with one marked pane
+- Never Archive: a marked loose tab stays; a split with one marked pane
   stays; a marked tab in a group with groups-and-splits on stays; the mark
   survives a merge with a peer that never saw it, in both orders; clearing
   it lets the next sweep archive the tab.
@@ -186,7 +188,7 @@ removal path is tested against what must stop it.
   a group left empty and still there.
 - Row menu: the label on a tab, a pane, a multi-selection; Archive removes
   them and they appear in Archived tabs; restore puts a grouped tab back in
-  its group; Never archive's check state for one tab, a mixed selection and
+  its group; Never Archive's check state for one tab, a mixed selection and
   an all-marked selection; neither item in an agent's Workspace or a private
   window.
 - Menu bar Tab menu shows the same items.
@@ -198,6 +200,6 @@ removal path is tested against what must stop it.
 
 ## 9. Out of scope
 
-- A Never archive mark on a Peek.
-- Any mark on a tab's row for Never archive.
+- A Never Archive mark on a Peek.
+- Any mark on a tab's row for Never Archive.
 - Archiving a whole group as one entry.

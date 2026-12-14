@@ -499,7 +499,7 @@ add_task(async function a_group_whose_tabs_move_out_shows_them_meanwhile() {
   await within(hidden, 10_000, "the row menu closing");
   Assert.ok(
     !offered.includes(`moveParent:${group}`),
-    "Move to group leaves it out"
+    "Move to Group leaves it out"
   );
   Assert.ok(
     offered.includes(`moveParent:${other}`),

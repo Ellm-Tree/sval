@@ -248,17 +248,15 @@ add_task(async function the_pins_menu_and_show_in() {
     "reset",
     "saveCurrent",
     "-",
-    "showIn",
-    "-",
+    "rename",
+    "editAddress",
+    "duplicate",
     "copyMarkdownLink",
-    "styleSite",
-    "markup",
+    "-",
+    "showIn",
     "-",
     "unload",
     "keepLoaded",
-    "-",
-    "rename",
-    "editAddress",
     "-",
     "unpin",
     "moveToFavorites",
@@ -266,7 +264,7 @@ add_task(async function the_pins_menu_and_show_in() {
   ]);
   Assert.ok(
     menuItem(menu, "reset").hasAttribute("disabled"),
-    "Back to saved page is off on the saved page"
+    "Back to Saved Page is off on the saved page"
   );
 
   const showIn = menuItem(menu, "showIn");
@@ -360,6 +358,72 @@ add_task(async function keep_awake_on_a_pin_keeps_its_page_loaded() {
   );
   await choose(menu.popup, "keepLoaded");
   Assert.ok(!page.undiscardable, "the page may sleep again");
+});
+
+/**
+ * Duplicate opens the page the pin shows as an ordinary tab, and the pin
+ * keeps its own page.
+ */
+add_task(async function duplicate_opens_the_pins_page_as_a_tab() {
+  forgetFavorites();
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  await untilPinShows(guid);
+  let menu = await pinMenuOn(tileOf(guid));
+  Assert.ok(
+    menuItem(menu, "duplicate").hasAttribute("disabled"),
+    "Duplicate is off while the pin has no page open"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(menu.popup, "hidden");
+  menu.close();
+  await within(hidden, 10_000, "the menu closes");
+
+  const page = await clickTile(guid, LINKS_PAGE);
+  BrowserTestUtils.startLoadingURIString(page.linkedBrowser, PAGE2);
+  await pageReady(page.linkedBrowser, PAGE2);
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  menu = await pinMenuOn(tileOf(guid));
+  await choose(menu.popup, "duplicate");
+  const copy = (await within(opened, 10_000, "the copy opening")).target;
+  await pageReady(copy.linkedBrowser, PAGE2);
+  await within(SvalPanel.observer.settled(), 10_000, "the copy being filed");
+
+  Assert.ok(!pinTabs().includes(copy), "the copy is no pin's page");
+  Assert.ok(pinTabs().includes(page), "the pin keeps its page");
+  const id = SvalPanel.observer.nodeIdFor(copy);
+  await TestUtils.waitForCondition(
+    () => SvalPanel._rowElementFor(id),
+    "the copy has a row in the tab list"
+  );
+});
+
+/** The media entry shows while the pin's page makes sound, and quiets it. */
+add_task(async function the_media_entry_quiets_the_pins_page() {
+  forgetFavorites();
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.autoplay.site-permission-only.default", 1]],
+  });
+  await SpecialPowers.spawn(page.linkedBrowser, [], async () => {
+    const context = new content.AudioContext();
+    const tone = context.createOscillator();
+    tone.connect(context.destination);
+    tone.start();
+    await context.resume();
+  });
+  await TestUtils.waitForCondition(
+    () => page.hasAttribute("soundplaying"),
+    "the pin's page is playing sound"
+  );
+  const menu = await pinMenuOn(tileOf(guid));
+  Assert.ok(!menuItem(menu, "media").hidden, "the entry shows");
+  await choose(menu.popup, "media");
+  await TestUtils.waitForCondition(() => page.muted, "the page is muted");
 });
 
 add_task(async function copy_markdown_link_copies_the_pins_page() {

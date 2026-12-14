@@ -54,7 +54,7 @@ async function newGroup(name) {
 }
 
 /**
- * Moves `id` into `group` with the row menu's "Move to group".
+ * Moves `id` into `group` with the row menu's "Move to Group".
  *
  * @param {string} id
  * @param {string} group
@@ -103,13 +103,18 @@ add_task(async function groups_keep_their_tabs_through_every_move() {
   Assert.equal(drawnChildren(beta).length, 2, "into Beta");
 
   const before = drawnChildren(beta);
-  const menu = await contextMenuIn(window, before[1]);
-  await menuCommand(menu, "moveBefore");
+  SvalPanel._focusRow(before[1]);
+  await keyOn(
+    SvalPanel._rowElementFor(before[1]),
+    "KEY_ArrowUp",
+    "the second tab's row",
+    { altKey: true }
+  );
   await TestUtils.waitForCondition(
     () =>
       JSON.stringify(drawnChildren(beta)) ===
       JSON.stringify([before[1], before[0]]),
-    "Move up puts the tab above its neighbour"
+    "Alt+Up puts the tab above its neighbour"
   );
 
   // A folded group still draws the tab the window shows, so that is one

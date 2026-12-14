@@ -193,35 +193,6 @@ add_task(async function the_page_menus_and_the_tab_menu_open_the_editor() {
   BrowserTestUtils.removeTab(tab);
 });
 
-add_task(async function a_tabs_row_menu_opens_the_editor_on_that_tab() {
-  const tab = await openPage(STYLE_PAGE);
-  const other = await openPage(OTHER_SITE_PAGE);
-  await within(SvalPanel.observer.settled(), 10_000, "the rows settling");
-  const id = SvalPanel.observer.nodeIdFor(tab);
-
-  const menu = SvalPanel._els.contextMenu;
-  SvalPanel._focusRow(id);
-  const menuShown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-  EventUtils.synthesizeKey("KEY_ContextMenu");
-  await within(menuShown, 10_000, "the row's menu showing");
-  const item = menuItem(SvalPanel.rowMenu.menu, "styleSite");
-  Assert.ok(!item.hidden, "the row's menu offers the editor");
-  const shown = editorShown();
-  const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
-  menu.activateItem(item);
-  await within(hidden, 10_000, "the row's menu hiding");
-  await shown;
-  Assert.equal(gBrowser.selectedTab, tab, "the row's tab is selected");
-  Assert.equal(
-    editor().querySelector(".sval-prot-domain")?.textContent,
-    "example.com",
-    "the editor styles that tab's site"
-  );
-  await closeEditor();
-  BrowserTestUtils.removeTab(other);
-  BrowserTestUtils.removeTab(tab);
-});
-
 add_task(async function the_launcher_opens_the_editor() {
   const tab = await openPage(STYLE_PAGE);
   await menuReady();

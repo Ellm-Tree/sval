@@ -144,10 +144,8 @@ on.
 - **Site controls:** a Markup button, pinned by default with JavaScript and
   Snip.
 - **Launcher:** "Create Markup" enters the mode and "Exit Markup" leaves it.
-- **A tab's menu** in the Workspace panel: Create Markup, or Exit Markup on
-  a tab in the mode. On a tab that is not selected, it selects the tab
-  first.
-- **The Tab menu** in the menu bar: the same item, on Markup's key.
+- **The Tab menu** in the menu bar: Create Markup, or Exit Markup on a tab in
+  the mode, on Markup's key.
 - **The page's context menu:** the same item, beside Take Screenshot, on a
   page that takes notes and not over a field.
 - **The History panel's row menu:** Create Markup opens the page in a new

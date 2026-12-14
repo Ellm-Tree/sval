@@ -540,7 +540,7 @@ export const COMMANDS = [
     synonymsL10nId: "launcher-command-archive-synonyms",
     keyId: null,
     // Any tab of the user's own workspace, in a group or not, as the row
-    // menu's Archive tab (archive controls spec §6).
+    // menu's Archive Tab (archive controls spec §6).
     available: win => {
       const panel = userPanel(win);
       const id = selectedNode(win);

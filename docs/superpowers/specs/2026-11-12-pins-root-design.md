@@ -81,7 +81,7 @@ Pins spec §4 stands. Added to it:
 - **A pin's menu** (pins spec §8) has "Move to Folder ›", listing the row's
   folders, after Show in ›. Its "Unpin" stays, before "Move to
   Favorites", and a pin folder's menu has no Unpin.
-- **A folder tile's menu:** Show in › · separator · Rename… · separator ·
+- **A folder tile's menu:** Rename… · separator · Show the Folder in › · separator ·
   Move Contents to Row · Move to Favorites · Delete. Move Contents to Row
   moves the folder's contents to the row where the folder stood, then
   deletes the folder.

@@ -585,7 +585,7 @@ add_task(async function a_tab_moved_to_a_group_comes_back_to_it() {
   Assert.equal(
     (await engine.tree()).nodes[id].placement?.parent,
     group,
-    "Move to group filed it in the group"
+    "Move to Group filed it in the group"
   );
 
   await closeAndRestore(window, tab);

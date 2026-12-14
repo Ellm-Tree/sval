@@ -208,7 +208,7 @@ add_task(function moving_into_is_refused_where_it_could_not_happen() {
 });
 
 /**
- * "Move to group" lists the workspace, then every group in it at its depth,
+ * "Move to Group" lists the workspace, then every group in it at its depth,
  * collapsed or not, leaving out the node, what is inside it, and where it
  * already is.
  */
@@ -244,7 +244,7 @@ add_task(function move_to_group_lists_every_group_it_could_join() {
 });
 
 /**
- * A Satellite Feed holds the items its service lists alone, so Move to group
+ * A Satellite Feed holds the items its service lists alone, so Move to Group
  * never offers one and nothing moves into one.
  */
 add_task(function nothing_moves_into_a_satellite_feed() {
@@ -258,7 +258,7 @@ add_task(function nothing_moves_into_a_satellite_feed() {
   };
   Assert.ok(
     !moveToGroupChoices(nodes, "t-1", "ws").some(choice => choice.id === "g-c"),
-    "Move to group leaves the feed out"
+    "Move to Group leaves the feed out"
   );
   Assert.deepEqual(
     moveIntoTargets(nodes, ["t-1"], "g-c"),

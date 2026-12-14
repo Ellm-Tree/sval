@@ -538,7 +538,7 @@ async function answerContainerDialogIn(win, { name, color, emoji }) {
 }
 
 /**
- * Moves the row `id` into `group` through its row menu's "Move to group", as
+ * Moves the row `id` into `group` through its row menu's "Move to Group", as
  * a person does, and waits for the private tree to hold it there.
  *
  * @param {Window} win

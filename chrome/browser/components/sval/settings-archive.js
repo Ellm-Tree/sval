@@ -147,7 +147,7 @@
                   controlAttrs: {
                     label: "Also archive tabs in groups and Splits",
                     description:
-                      "A tab you set to Never archive stays in its Workspace.",
+                      "A tab you set to Never Archive stays in its Workspace.",
                   },
                 },
               ],

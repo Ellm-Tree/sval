@@ -145,7 +145,7 @@ add_task(function a_selection_moves_into_a_group_in_its_order() {
   Assert.deepEqual(
     moveIntoTargets(nodes, ["t-mid"], "g-b"),
     [SvalPanelModel.moveIntoTarget(nodes, "t-mid", "g-b")],
-    "one node moves as Move to group moves it alone"
+    "one node moves as Move to Group moves it alone"
   );
 });
 
@@ -258,7 +258,7 @@ add_task(function a_selection_makes_a_group_where_its_first_row_was() {
   Assert.deepEqual(
     groupSelectionTarget(nodes, ["t-mid"]),
     { parent: "ws", before: "g-a", after: "g-b", members: ["t-mid"] },
-    "one row, as Move to group's New group… makes"
+    "one row, as Move to Group's New Group… makes"
   );
   Assert.equal(groupSelectionTarget(nodes, ["gone"]), null, "no row");
 });
@@ -270,7 +270,7 @@ add_task(function a_menu_on_a_selection_offers_a_group_from_it() {
   Assert.equal(
     items[items.indexOf("moveToGroup") + 1],
     "groupSelection",
-    "after Move to group"
+    "after Move to Group"
   );
   Assert.ok(!contextMenuItems(TAB).includes("groupSelection"), "one row's");
   for (const command of SELECTION_COMMANDS) {

@@ -2188,7 +2188,7 @@ class SvalSyncWorker {
   }
 
   /**
-   * Sets Never archive on every tab of `ids`, or clears it (archive controls
+   * Sets Never Archive on every tab of `ids`, or clears it (archive controls
    * spec §5), as one write.
    *
    * @param {string[]} ids Tabs' node ids.

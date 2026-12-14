@@ -340,6 +340,8 @@ menu under Archive idle tabs in Workspaces.
   out of an isolated Workspace. Sval also asks before you move tabs into
   an Agent Workspace.
 
+<Until v="0.1.0-rc.13">
+
 - **Archive tab.** The tab moves to History › Archived tabs right away
   from wherever the tab is in the Workspace. On a tab in a Split, the item
   reads **Archive Split** and archives the whole Split. The item reads
@@ -348,6 +350,21 @@ menu under Archive idle tabs in Workspaces.
   item is checked while the tab is set to Never archive. With several tabs
   selected, the item is checked when every selected tab is set to Never
   archive.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Archive Tab.** The tab moves to History › Archived Tabs right away
+  from wherever the tab is in the Workspace. On a tab in a Split, the item
+  reads **Archive Split** and archives the whole Split. The item reads
+  **Archive Tabs** when you've selected several tabs.
+- **Never Archive.** Archive idle tabs leaves the tab in the Workspace. The
+  item is checked while the tab is set to Never Archive. With several tabs
+  selected, the item is checked when every selected tab is set to Never
+  Archive.
+
+</Since>
 
 An Agent Workspace and a private window have neither item.
 

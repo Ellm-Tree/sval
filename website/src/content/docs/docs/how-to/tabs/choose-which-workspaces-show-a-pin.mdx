@@ -4,6 +4,8 @@ description: Show a pin in every Workspace, or only in the ones you pick.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 A pin shows in every Workspace until you pick the Workspaces it should show
 in.
@@ -14,7 +16,18 @@ Your Roon pin belongs in Home, and you don't want it in Work.
 
 ## Steps
 
+<Until v="0.1.0-rc.13">
+
 1. In the pins row, right-click the pin, then point to **Show the pin in**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. In the pins row, right-click the pin, then point to **Show the Pin in**.
+
+</Since>
+
 2. Check each Workspace the pin should show in, and uncheck the others.
 3. Close the menu.
 

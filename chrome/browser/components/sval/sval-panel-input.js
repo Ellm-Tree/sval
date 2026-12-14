@@ -167,8 +167,6 @@ Object.assign(SvalPanel, {
       openInNewTab: () => this._openFeedItem(row),
       feedSignIn: () => this.edit(row),
       feedSiteSignIn: () => this._signInToFeedSite(row),
-      styleSite: () => this._styleSite(row),
-      markup: () => this._markup(row),
       unload: () => this._modules.unloadTabs(window, this._tabsUnder(row)),
       keepLoaded: () => this._toggleKeepLoaded(row),
       clearLabel: () => this.setTabLabel(row.id, null),
@@ -447,40 +445,6 @@ Object.assign(SvalPanel, {
     });
     await this.refresh();
     await this.activate({ id, kind: SvalTree.TAB });
-  },
-
-  /**
-   * Opens the site style editor for `row`'s page. The editor styles the
-   * selected tab's page, at the site controls, so the tab is selected
-   * first.
-   *
-   * @param {object} row A tab's row.
-   */
-  _styleSite(row) {
-    const tab = this._observer?.tabFor(row.id);
-    if (!tab) {
-      return;
-    }
-    this._modules.SvalTabs.selectTab(window, tab);
-    this._modules.SvalSiteStylePanel.open(window, { focus: true });
-  },
-
-  /**
-   * Enters Markup on `row`'s tab, selecting it, or leaves it.
-   *
-   * @param {object} row A tab's row.
-   */
-  _markup(row) {
-    const browser = this._observer?.tabFor(row.id)?.linkedBrowser;
-    if (!browser) {
-      return;
-    }
-    const markup = this._modules.SvalMarkupUI;
-    if (markup.isOn(browser)) {
-      markup.exit(browser);
-    } else {
-      markup.enter(browser);
-    }
   },
 
   /**

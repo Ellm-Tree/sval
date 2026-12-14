@@ -561,7 +561,7 @@ export default {
     "bare-key": 5,
   },
   "browser/components/sval/test/browser/browser_sval_site_styles.js": {
-    "bare-key": 5,
+    "bare-key": 4,
   },
   "browser/components/sval/test/browser/browser_sval_site_styles_editor.js": {
     "bare-click": 2,

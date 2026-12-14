@@ -9,10 +9,10 @@
 /* import-globals-from sval_archive_helpers.js */
 
 /**
- * Archive tab and Never archive in a tab's menu (archive controls spec §6):
+ * Archive Tab and Never Archive in a tab's menu (archive controls spec §6):
  * Archive is named for what it takes, archives at once wherever the tabs
  * are, and lists them in Archived tabs, from where a grouped tab goes back
- * into its group. Never archive is checked only when every selected tab
+ * into its group. Never Archive is checked only when every selected tab
  * carries the mark. Neither is offered on a group, on a selection holding
  * one, in an agent's Workspace or in a private window.
  */
@@ -104,7 +104,7 @@ function selectRows(ids) {
  *
  * @param {string} id A row.
  * @returns {Promise<object>} `{ archive, never, takes, checked }`: whether
- *   each entry shows, what Archive takes and whether Never archive is
+ *   each entry shows, what Archive takes and whether Never Archive is
  *   checked. The menu is closed again.
  */
 async function archiveEntriesOn(id) {
@@ -125,7 +125,7 @@ async function archiveEntriesOn(id) {
 
 /**
  * @param {string} id A tab's node.
- * @returns {Promise<boolean|undefined>} whether it carries Never archive,
+ * @returns {Promise<boolean|undefined>} whether it carries Never Archive,
  *   in the tree and in the panel's copy of the tree the menu reads, or
  *   undefined while the two differ, until the panel's next redraw.
  */
@@ -141,7 +141,7 @@ add_task(async function archive_is_named_for_what_it_takes() {
   Assert.deepEqual(
     await archiveEntriesOn(ids.tab1),
     { archive: true, never: true, takes: "tab", checked: false },
-    "a tab in a group offers Archive tab and Never archive, clear"
+    "a tab in a group offers Archive Tab and Never Archive, clear"
   );
   Assert.equal(
     (await archiveEntriesOn(ids.loose)).takes,
@@ -158,7 +158,7 @@ add_task(async function archive_is_named_for_what_it_takes() {
   Assert.equal(
     (await archiveEntriesOn(ids.tab1)).takes,
     "tabs",
-    "a selection of two tabs offers Archive tabs"
+    "a selection of two tabs offers Archive Tabs"
   );
   selectRows([ids.tab1, ids.panes[0]]);
   Assert.equal(
@@ -232,7 +232,7 @@ add_task(async function archive_tab_archives_a_grouped_tab_and_it_restores() {
 });
 
 /**
- * Chooses Archive tab on the row of `id`, whose page in `tab` asks whether
+ * Chooses Archive Tab on the row of `id`, whose page in `tab` asks whether
  * to leave, and answers the page.
  *
  * @param {object} tab The tab of `id`.
@@ -426,10 +426,10 @@ add_task(async function neither_is_offered_in_an_agents_workspace() {
     !menuItem({ popup: menu }, "close").hidden,
     "the menu is filled for the agent's tab"
   );
-  Assert.ok(menuItem({ popup: menu }, "archive").hidden, "with no Archive tab");
+  Assert.ok(menuItem({ popup: menu }, "archive").hidden, "with no Archive Tab");
   Assert.ok(
     menuItem({ popup: menu }, "neverArchive").hidden,
-    "and no Never archive"
+    "and no Never Archive"
   );
   const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
   menu.hidePopup();
@@ -462,10 +462,10 @@ add_task(async function neither_is_offered_in_a_private_window() {
     win.SvalPanel._rowElementFor(id),
     win.SvalPanel._els.contextMenu
   );
-  Assert.ok(menuItem({ popup: menu }, "archive").hidden, "no Archive tab");
+  Assert.ok(menuItem({ popup: menu }, "archive").hidden, "no Archive Tab");
   Assert.ok(
     menuItem({ popup: menu }, "neverArchive").hidden,
-    "and no Never archive"
+    "and no Never Archive"
   );
   const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
   menu.hidePopup();

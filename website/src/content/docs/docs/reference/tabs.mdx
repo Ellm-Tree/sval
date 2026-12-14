@@ -210,14 +210,9 @@ window's width and height together.
 
 <Screenshot name="docs-tab-menu" frame="rounded" maxWidth={216} alt="A tab’s menu in the Workspace panel: New tab, Rename, Move up dimmed, Move down, Move to group, Move to Workspace, Pin, Pin to This Workspace, Add to Favorites, Copy Markdown Link, Colorshift This Site…, Create Split, Add to Split, Put to Sleep, Keep Awake, and Close, with their shortcuts" />
 
+<Until v="0.1.0-rc.13">
+
 - **New tab.** A new tab opens.
-
-<Since v="0.1.0-rc.13">
-
-- **Duplicate.** A copy of the tab opens right below the original tab,
-  showing the same page with the same Back history.
-
-</Since>
 
 - **Rename.** A dialog asks for the tab's new name. The tab keeps that
   name as you browse, on every device.
@@ -237,19 +232,8 @@ window's width and height together.
   the tab's site.
   See [Colorshift a site](/docs/how-to/privacy/colorshift-a-site/).
 
-<Until v="0.1.0-rc.13">
-
 - **Create Split.** A new pane opens next to the tab, where you pick a tab
   for it.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
-- **Create Split…** A new pane opens next to the tab, and you pick the tab
-  to show in the new pane.
-
-</Since>
 
 - **Add to Split.** The submenu lists the Splits in this Workspace that
   have room for the tab.
@@ -267,6 +251,48 @@ window's width and height together.
 - **Never archive.** Archive idle tabs leaves the tab in the Workspace. The
   item is checked while the tab is set to Never archive.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Rename.** A dialog asks for the tab's new name. The tab keeps that
+  name as you browse, on every device.
+- **Remove Name.** The tab shows its page's title again. This shows only
+  on a tab you've renamed.
+- **Duplicate.** A copy of the tab opens right below the original tab,
+  showing the same page with the same Back history.
+- **Copy Markdown Link.** Sval copies the page's title and address as a
+  Markdown link.
+- **Pin.** The tab becomes a pin at the end of the pins row.
+  **Pin to This Workspace** pins the tab in this Workspace and no other.
+- **Add to Favorites.** Sval adds the page to Favorites. For a Favorite,
+  the item reads **Remove from Favorites**.
+- **Move to Group.** The submenu lists the groups the tab can go into.
+  **New Group…** at the end of the submenu puts the tab in a new group.
+- **Move to Workspace.** The submenu lists your other Workspaces.
+- **Create Split…** A new pane opens next to the tab, and you pick the tab
+  to show in the new pane.
+- **Add to Split.** The submenu lists the Splits in this Workspace that
+  have room for the tab.
+- **Pause Media.** Sval pauses the media in the tab. The item reads
+  **Play Media**, **Mute**, or **Unmute** when Sval can do one of the three
+  instead, and shows only while the tab has media or sound.
+- **Put to Sleep.** Sval frees the memory the page uses. The tab stays in
+  the Workspace.
+- **Keep Awake.** Sval stops putting the tab to sleep. The item is checked
+  while Keep Awake is on.
+- **Never Archive.** Archive idle tabs leaves the tab in the Workspace. The
+  item is checked while the tab is set to Never Archive.
+- **Isolate Tab…** The tab gets sign-ins of its own, as
+  [Isolate a tab](/docs/how-to/tabs/isolate-a-tab/) explains. For an
+  isolated tab, the item reads **Stop Isolating Tab…**.
+- **Archive Tab.** The tab moves to History › Archived Tabs right away. On
+  a tab in a Split the item reads **Archive Split** and archives the whole
+  Split, and with several tabs selected the item reads **Archive Tabs**.
+- **Close.** The tab closes.
+
+</Since>
+
 <Since v="0.1.0-rc.13">
 
 - **An extension's items.** When an extension adds items for tabs, the
@@ -275,6 +301,8 @@ window's width and height together.
 
 </Since>
 
+<Until v="0.1.0-rc.13">
+
 When you've selected several rows, the menu dims every item except
 **Close**, **Move to group**, **New group with selection**, **Move to
 Workspace**, **Archive tabs**, and **Never archive**. The six items act on
@@ -282,7 +310,27 @@ every selected row at once. The menu leaves out **Archive tabs** and
 **Never archive** whenever the selection holds a group or anything else
 that isn't a tab.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+When you've selected several rows, the menu dims every item except
+**Move to Group**, **New Group with Selection**, **Move to Workspace**,
+**Never Archive**, **Archive Tabs**, and **Close**. The six items act on
+every selected row at once. The menu leaves out **Archive Tabs** and
+**Never Archive** whenever the selection holds a group or anything else
+that isn't a tab.
+
+The menu bar's Tab menu also has **Move Tab Up** and **Move Tab Down**,
+which move the tab one row, as <kbd>Alt+↑</kbd> and <kbd>Alt+↓</kbd> do.
+Colorshift and Markup are in the Tab menu and in the menu you get when you
+right-click the page.
+
+</Since>
+
 ## A group's menu
+
+<Until v="0.1.0-rc.13">
 
 - **New tab.** A tab opens inside the group.
 - **Edit…** The Edit group dialog opens.
@@ -298,6 +346,26 @@ that isn't a tab.
   offers **Keep all** and **Delete all**. A Keep button moves what's inside
   out of the group. The other button closes the tabs and deletes the groups
   with it. An empty group is deleted without asking.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **New Tab.** A tab opens inside the group.
+- **New Group.** Sval makes a group inside this group.
+- **Edit…** The Edit group dialog opens.
+- **Move Up**, **Move Down**, **Move to Group**, and **Move to Workspace**.
+  The group moves with everything in it.
+- **Pause Media.** This acts on every tab in the group.
+- **Put to Sleep.** Every tab in the group goes to sleep.
+- **Delete Group…** Sval asks what happens to what's inside the group, and
+  deletes an empty group without asking. A group of tabs offers **Keep
+  tabs** and **Close tabs**, and a group of groups offers **Keep groups** and
+  **Delete groups**. A group with both offers **Keep all** and **Delete
+  all**. A Keep button moves what's inside out of the group, and the other
+  button closes the tabs and deletes the groups with it.
+
+</Since>
 
 ## A Split pane's menu
 
@@ -334,6 +402,8 @@ moves with it.
 
 ## A pin's menu
 
+<Until v="0.1.0-rc.13">
+
 - **Back to saved page.** The pin goes back to its saved page.
 - **Save current page as this pin.** From now on, the pin goes back to this
   page. Both entries are dimmed when you're on the saved page.
@@ -344,26 +414,33 @@ moves with it.
 - **Move to Pin Folder.** The submenu lists the pin folders in the pins
   row, and Move to Pin Folder shows only when the row has one.
 
-<Since v="0.1.0-rc.13">
-
-- **Copy Markdown Link.** Sval copies a Markdown link to the pin's page.
-- **Colorshift This Site….** Sval selects the pin and opens Colorshift for
-  the pin's site.
-- **Create Markup.** Sval selects the pin and opens Markup on the pin's
-  page, and the entry reads **Exit Markup** while Markup is on. Both
-  entries show only while the pin's page is open.
-- **Put to Sleep.** Sval frees the memory the pin's page uses. The page
-  reloads where you left off when you select the pin again.
-- **Keep Awake.** Sval stops putting the pin's page to sleep. The entry is
-  checked while Keep Awake is on.
-
-</Since>
-
 - **Rename…** This changes the pin's name.
 - **Edit address…** This changes the address the pin goes back to.
 
+</Until>
+
 <Since v="0.1.0-rc.13">
 
+- **Back to Saved Page.** The pin goes back to its saved page.
+- **Save Current Page as This Pin.** From now on, the pin goes back to this
+  page. Both items are dimmed when you're on the saved page.
+- **Rename…** This changes the pin's name.
+- **Edit Address…** This changes the address the pin goes back to.
+- **Duplicate.** Sval opens a copy of the pin's current page as a tab in the
+  Workspace, and the pin keeps its own page. The item is dimmed when the
+  pin's page isn't open.
+- **Copy Markdown Link.** Sval copies a Markdown link to the pin's page.
+- **Show the Pin in.** This picks the Workspaces that show the pin.
+  **Select all** and **Deselect all** are there too.
+- **Move to Pin Folder.** The submenu lists the pin folders in the pins
+  row, and Move to Pin Folder shows only when the row has one.
+- **Pause Media.** Sval pauses the media on the pin's page. The item reads
+  **Play Media**, **Mute**, or **Unmute** when Sval can do one of the three
+  instead, and shows only while the page has media or sound.
+- **Put to Sleep.** Sval frees the memory the pin's page uses. The page
+  reloads where you left off when you select the pin again.
+- **Keep Awake.** Sval stops putting the pin's page to sleep. The item is
+  checked while Keep Awake is on.
 - **Unpin.** The pin leaves the pins row, and the pin's page becomes a
   tab at the top of the list of tabs. Undo in the message that follows
   brings the pin back.
@@ -377,14 +454,37 @@ moves with it.
 - **Delete.** Sval deletes the pin. You can undo this from the Undo
   message.
 
+<Until v="0.1.0-rc.13">
+
 A pin inside a pin folder has no **Show the pin in** or **Move to Favorites**.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+A pin inside a pin folder has no **Show the Pin in** or **Move to Favorites**.
+
+</Since>
+
 When you right-click a pin folder's tile, you get these:
+
+<Until v="0.1.0-rc.13">
 
 - **Show the folder in.** This picks the Workspaces that show the folder
   and its pins.
 
 - **Rename…** This changes the folder's name.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Rename…** This changes the folder's name.
+- **Show the Folder in.** This picks the Workspaces that show the folder
+  and its pins.
+
+</Since>
+
 - **Move Contents to Row.** The folder's pins go in the pins row where the
   folder was, and Sval deletes the folder.
 - **Move to Favorites.** The folder and its pins go to the end of your

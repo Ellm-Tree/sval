@@ -50,12 +50,6 @@ function visibleMenuCommands(menu) {
 add_task(async function the_context_menu_offers_the_right_items_per_kind() {
   const { engine, ids } = await withFreshPanel();
 
-  // Colorshift is offered for the page a tab shows, and a tab loading its
-  // first page shows a blank one until the load commits.
-  await committed(
-    SvalPanel.observer.tabFor(ids.tab1).linkedBrowser,
-    "https://example.com/One"
-  );
   const tabMenu = await openContextMenu(SvalPanel._rowElementFor(ids.tab1));
   Assert.deepEqual(
     visibleMenuCommands(tabMenu),
@@ -743,11 +737,11 @@ add_task(async function the_context_menus_open_from_the_keyboard() {
 add_task(async function the_context_menu_moves_a_node() {
   const { engine, ids } = await withFreshPanel();
 
-  let menu = await openContextMenu(SvalPanel._rowElementFor(ids.tab1));
+  let menu = await openContextMenu(SvalPanel._rowElementFor(ids.groupA));
   const item = command => menuItem({ popup: menu }, command);
   Assert.ok(
     item("moveBefore").hasAttribute("disabled"),
-    "the first tab in its group cannot move up, so that entry is disabled"
+    "the first group cannot move up, so that entry is disabled"
   );
   Assert.ok(
     !item("moveAfter").hasAttribute("disabled"),
@@ -755,9 +749,13 @@ add_task(async function the_context_menu_moves_a_node() {
   );
   await activateMenuItem(menu, "moveAfter");
   await TestUtils.waitForCondition(async () => {
-    const children = await childrenOf(engine, ids.groupA);
-    return children.join() === [ids.tab2, ids.tab1, ids.tab3].join();
-  }, "Move down put it after its next sibling");
+    const children = await childrenOf(engine, ids.workspace);
+    return children.join() === [ids.loose, ids.groupA, ids.groupB].join();
+  }, "Move Down put it after its next sibling");
+  await TestUtils.waitForCondition(() => {
+    const drawn = SvalPanel._rows.map(row => row.id);
+    return drawn.indexOf(ids.loose) < drawn.indexOf(ids.groupA);
+  }, "and the panel has redrawn in that order");
 
   menu = await openContextMenu(SvalPanel._rowElementFor(ids.loose));
   const entries = Array.from(
@@ -780,7 +778,7 @@ add_task(async function the_context_menu_moves_a_node() {
   await TestUtils.waitForCondition(async () => {
     const children = await childrenOf(engine, ids.groupB);
     return children.join() === [ids.tab4, ids.loose].join();
-  }, "Move to group filed it at the end of the group");
+  }, "Move to Group filed it at the end of the group");
   await TestUtils.waitForCondition(
     () => SvalPanel.nodes[ids.loose]?.placement?.parent === ids.groupB,
     "and the panel has redrawn from the moved tree"
@@ -798,7 +796,7 @@ add_task(async function the_context_menu_moves_a_node() {
 });
 
 /**
- * "Move to group"'s "New group…" asks for a group, makes it in the tab's
+ * "Move to Group"'s "New Group…" asks for a group, makes it in the tab's
  * place and moves the tab into it, and a cancelled dialog makes nothing.
  */
 add_task(async function move_to_group_makes_a_new_group_for_the_tab() {
@@ -807,7 +805,7 @@ add_task(async function move_to_group_makes_a_new_group_for_the_tab() {
 
   let menu = await openContextMenu(SvalPanel._rowElementFor(ids.loose));
   const before = Object.keys((await engine.tree()).nodes).length;
-  await chooseMenuItem(newGroupEntry(menu), menu, "New group…");
+  await chooseMenuItem(newGroupEntry(menu), menu, "New Group…");
   Assert.equal(
     await answerContainerDialog(null),
     "new-group",
@@ -821,7 +819,7 @@ add_task(async function move_to_group_makes_a_new_group_for_the_tab() {
   );
 
   menu = await openContextMenu(SvalPanel._rowElementFor(ids.loose));
-  await chooseMenuItem(newGroupEntry(menu), menu, "New group…");
+  await chooseMenuItem(newGroupEntry(menu), menu, "New Group…");
   await answerContainerDialog("Errands");
   await TestUtils.waitForCondition(
     async () =>
@@ -915,15 +913,10 @@ add_task(async function the_menu_names_the_keys_that_do_the_same() {
     moveBefore: "moveUp",
     moveAfter: "moveDown",
     close: "delete",
+    deleteGroup: "delete",
   };
-  const menu = await openContextMenu(SvalPanel._rowElementFor(ids.tab1));
-  const expected = {
-    rename: "F2",
-    moveBefore: ShortcutUtils.getModifierString("alt") + "Up Arrow",
-    moveAfter: ShortcutUtils.getModifierString("alt") + "Down Arrow",
-    close: "Del",
-  };
-  for (const [command, text] of Object.entries(expected)) {
+  let menu = null;
+  const assertKey = async (command, text) => {
     const item = menuItem({ popup: menu }, command);
     Assert.equal(
       item.getAttribute("acceltext"),
@@ -936,16 +929,30 @@ add_task(async function the_menu_names_the_keys_that_do_the_same() {
       ariaShortcut(MENU_KEYS[ariaKeys[command]]),
       `${command} names its key to assistive technology`
     );
-  }
+  };
+  menu = await openContextMenu(SvalPanel._rowElementFor(ids.tab1));
+  await assertKey("rename", "F2");
+  await assertKey("close", "Del");
   // A key of Firefox's, which the item names by its id.
-  const newTab = menuItem({ popup: menu }, "addTab");
-  Assert.equal(newTab.getAttribute("key"), "key_newNavigatorTab");
+  const split = menuItem({ popup: menu }, "createSplit");
+  Assert.equal(split.getAttribute("key"), "key_addTabSplitView");
   Assert.equal(
-    newTab.getAttribute("acceltext"),
+    split.getAttribute("acceltext"),
     ShortcutUtils.prettifyShortcut(
-      document.getElementById("key_newNavigatorTab")
+      document.getElementById("key_addTabSplitView")
     ),
-    "New tab shows Accel+T"
+    "Create Split… shows its key"
+  );
+  await closeContextMenu(menu);
+
+  menu = await openContextMenu(SvalPanel._rowElementFor(ids.groupA));
+  const alt = ShortcutUtils.getModifierString("alt");
+  await assertKey("moveBefore", `${alt}Up Arrow`);
+  await assertKey("moveAfter", `${alt}Down Arrow`);
+  await assertKey("deleteGroup", "Del");
+  Assert.ok(
+    !menuItem({ popup: menu }, "addTab").hasAttribute("acceltext"),
+    "New Tab shows no key: Accel+T opens its tab outside the group"
   );
   await closeContextMenu(menu);
 });

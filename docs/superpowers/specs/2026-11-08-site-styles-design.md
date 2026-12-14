@@ -48,9 +48,8 @@ site menu's parts, with Zen's two-dot wheel as its model.
 ## 3. The editor
 
 - **Entry points:** Colorshift This Site… in the site menu's Colorshift
-  section, the same item after Take Screenshot in the page context menu, in
-  a tab's row menu in the Workspace (which selects the tab first) and in the
-  menu bar's Tab menu, the Launcher's Colorshift this site command, and a
+  section, the same item after Take Screenshot in the page context menu and
+  in the menu bar's Tab menu, the Launcher's Colorshift this site command, and a
   `<key>`
   with no key until the person gives it one in Settings › Keyboard
   shortcuts.

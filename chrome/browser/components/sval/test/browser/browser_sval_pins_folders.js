@@ -298,9 +298,9 @@ add_task(async function a_folders_menu_and_move_to_folder() {
 
   menu = await pinMenuOn(tileOf(folder));
   Assert.deepEqual(shown(menu), [
-    "showIn",
-    "-",
     "rename",
+    "-",
+    "showIn",
     "-",
     "moveContents",
     "moveToFavorites",

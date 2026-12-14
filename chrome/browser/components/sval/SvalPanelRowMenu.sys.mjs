@@ -15,11 +15,7 @@
  * The panel makes one of these for its window.
  */
 
-import {
-  MENU_KEYS,
-  MARKUP_KEY,
-  STYLE_KEY,
-} from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+import { MENU_KEYS } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   MENU_ID_ATTR,
   SvalMenu,
@@ -56,16 +52,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   isKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
-  styleScopeOf: "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
-  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** Archive's label, by what it takes (`SvalPanelModel.archiveTakes`). */
 const ARCHIVE_LABELS = Object.freeze({
-  tab: "Archive tab",
+  tab: "Archive Tab",
   split: "Archive Split",
-  tabs: "Archive tabs",
+  tabs: "Archive Tabs",
 });
 
 /**
@@ -99,8 +93,15 @@ const TAB_MENU_LABELS = {
   renameSplit: "Rename Split…",
   archiveSeparator: "",
   archive: ARCHIVE_LABELS.tab,
-  neverArchive: "Never archive",
+  neverArchive: "Never Archive",
 };
+
+/** The Tab menu's own separators, which no row's menu has. */
+const BAR_SEPARATORS = [
+  "isolateSeparator",
+  "splitSeparator",
+  "archiveSeparator",
+];
 
 /**
  * One item per command a row's menu can offer, in the row menu's order,
@@ -136,33 +137,23 @@ function rowItems(labels = {}) {
   const separator = command => ({ id: command, type: "separator" });
 
   return [
-    // Accel+T opens a new tab too, at the top of the Workspace
-    // (`SvalTabs`), as the header's New tab button names it.
     item("refresh", "Refresh"),
     checkItem("showHidden", "Show Hidden Items"),
     item("openFeedSite", "Open Website"),
     item("backToItem", "Go to Original Page"),
     item("openInNewTab", "Open in New Tab"),
     item("markUnread", "Mark as Unread"),
-    item("addTab", "New tab", { id: "key_newNavigatorTab" }),
-    item("duplicate", "Duplicate"),
-    item("addGroup", "New group"),
+    // Names no key: Accel+T opens its tab at the top of the Workspace, and
+    // this one opens inside the row.
+    item("addTab", "New Tab"),
+    item("addGroup", "New Group"),
     separator("nameSeparator"),
     item("rename", "Rename", keys.rename),
     // Shown on a tab that has a label (`sync`).
     item("clearLabel", "Remove Name"),
     item("edit", "Edit…"),
-    separator("moveSeparator"),
-    item("moveBefore", "Move up", keys.moveUp),
-    item("moveAfter", "Move down", keys.moveDown),
-    // "Move to group" is filled on every `popupshowing`, because which
-    // groups it lists depends on the row and on a document another
-    // device may have changed since the last time it opened.
-    submenu("moveToGroup", "Move to group"),
-    item("groupSelection", "New group with selection"),
-    // "Move to workspace" is filled the same way, because the workspaces it
-    // lists change whenever a peer adds or removes one.
-    submenu("moveToWorkspace", "Move to Workspace"),
+    item("duplicate", "Duplicate"),
+    item("copyMarkdownLink", "Copy Markdown Link"),
     separator("keepSeparator"),
     // Firefox's "Pin Tab", which is a pin of Sval's (pins spec §8.1).
     item("pin", "Pin"),
@@ -170,13 +161,17 @@ function rowItems(labels = {}) {
     // Labelled for the row's page on every `popupshowing`, as the favorite
     // button is (`#syncFavorite`).
     item("favorite", "Add to Favorites"),
-    item("copyMarkdownLink", "Copy Markdown Link"),
-    // Shown where the row's page can have a style (`#syncStyle`).
-    item("styleSite", "Colorshift This Site…", { id: STYLE_KEY }),
-    // Labelled for the row's tab, and shown where its page takes notes,
-    // on every `popupshowing` (`#syncMarkup`).
-    item("markup", "Create Markup", { id: MARKUP_KEY }),
-    separator("splitSeparator"),
+    separator("moveSeparator"),
+    item("moveBefore", "Move Up", keys.moveUp),
+    item("moveAfter", "Move Down", keys.moveDown),
+    // "Move to Group" is filled on every `popupshowing`, because which
+    // groups it lists depends on the row and on a document another
+    // device may have changed since the last time it opened.
+    submenu("moveToGroup", "Move to Group"),
+    item("groupSelection", "New Group with Selection"),
+    // "Move to Workspace" is filled the same way, because the workspaces it
+    // lists change whenever a peer adds or removes one.
+    submenu("moveToWorkspace", "Move to Workspace"),
     item("createSplit", "Create Split…", splitKey),
     // Filled each time the menu opens, with the splits that have room.
     submenu("addToSplit", "Add to Split"),
@@ -185,27 +180,24 @@ function rowItems(labels = {}) {
     item("movePaneLeft", "Move Pane Left", keys.movePaneLeft),
     item("movePaneRight", "Move Pane Right", keys.movePaneRight),
     item("renameSplit", "Rename Split…"),
-    separator("isolateSeparator"),
+    separator("loadSeparator"),
+    // Labelled, and hidden while nothing plays, on every `popupshowing`
+    // (`#syncMedia`).
+    item("media", "Pause Media"),
+    item("unload", "Put to Sleep"),
+    checkItem("keepLoaded", "Keep Awake"),
+    checkItem("neverArchive", "Never Archive"),
     // One of the two shows, for whether the tab has a jar of its own
     // (`#syncIsolation`).
     item("isolateTab", "Isolate Tab…"),
     item("shareTab", "Stop Isolating Tab…"),
-    separator("loadSeparator"),
-    item("unload", "Put to Sleep"),
-    checkItem("keepLoaded", "Keep Awake"),
-    // Labelled, and hidden while nothing plays, on every `popupshowing`
-    // (`#syncMedia`).
-    item("media", "Pause Media"),
     separator("closeSeparator"),
-    item("close", "Close", keys.delete),
-    item("deleteGroup", "Delete group…", keys.delete),
-    item("deleteWorkspace", "Delete Workspace…"),
-    separator("archiveSeparator"),
     // Labelled for what it takes on every `popupshowing` (`#syncArchive`).
     item("archive", ARCHIVE_LABELS.tab),
-    checkItem("neverArchive", "Never archive"),
-    separator("closeSplitSeparator"),
+    item("close", "Close", keys.delete),
     item("closeSplit", "Close All"),
+    item("deleteGroup", "Delete Group…", keys.delete),
+    item("deleteWorkspace", "Delete Workspace…"),
   ];
 }
 
@@ -222,7 +214,10 @@ export function tabMenuItems() {
   const items = new Map(rowItems(TAB_MENU_LABELS).map(item => [item.id, item]));
   return Object.keys(TAB_MENU_LABELS).map(
     command =>
-      items.get(command) ?? { id: command, label: TAB_MENU_LABELS[command] }
+      items.get(command) ??
+      (BAR_SEPARATORS.includes(command)
+        ? { id: command, type: "separator" }
+        : { id: command, label: TAB_MENU_LABELS[command] })
   );
 }
 
@@ -287,7 +282,7 @@ export function splitMenuItems() {
  * @property {Function} moveToWorkspace Moves nodes to a Workspace.
  * @property {(ids: string[]) => Promise} archive Archives tabs now.
  * @property {(ids: string[], on: boolean) => Promise} setNeverArchive Sets
- *   or clears tabs' Never archive.
+ *   or clears tabs' Never Archive.
  */
 
 /** One window's row menu. */
@@ -350,7 +345,7 @@ export class SvalPanelRowMenu {
    * `contextmenu`, and under the row for a key, as `SvalFavoritesMenu._onKey`
    * opens the Favorites menu's.
    *
-   * The row is selected before the menu opens, so "New group" below files
+   * The row is selected before the menu opens, so "New Group" below files
    * inside the row the menu is for rather than whatever the tree's selection
    * happened to be already. A row of a selection keeps the
    * selection, and the menu acts on all of it (spec §10.5); any other row
@@ -414,14 +409,16 @@ export class SvalPanelRowMenu {
    * @param {Element} menu
    * @param {object|null} row
    * @param {string[]|null} [several] The selection the menu acts on.
+   * @param {boolean} [bar] Whether `menu` is the menu bar's Tab menu.
    */
-  sync(menu, row, several = null) {
+  sync(menu, row, several = null, bar = false) {
     const shown = new Set(
       row
         ? contextMenuItems(row.kind, {
             temporary: !!this.#view.inMemory,
             pane: !!row.split,
             several: !!several,
+            bar,
             agent: !!agentLabelOf(this.#view.nodes, this.#view.workspace.id),
             feed: !!row.feed,
             feedItem: !!row.feedItem,
@@ -477,8 +474,6 @@ export class SvalPanelRowMenu {
       this.#syncKeepLoaded(menu, row);
       this.#syncMedia(menu, row);
       this.#syncFavorite(menu, row);
-      this.#syncStyle(menu, row);
-      this.#syncMarkup(menu, row);
     }
     if (row?.split) {
       this.#syncSplit(menu, row);
@@ -488,9 +483,9 @@ export class SvalPanelRowMenu {
   }
 
   /**
-   * Fits Archive and Never archive to the tabs they act on
+   * Fits Archive and Never Archive to the tabs they act on
    * (`SvalPanelModel.archiveTabs`): hidden for a selection holding anything
-   * but tabs, Archive labelled for what it takes, and Never archive checked
+   * but tabs, Archive labelled for what it takes, and Never Archive checked
    * when every tab carries the mark. Archive waits for the Archive to load.
    *
    * @param {Element} menu
@@ -531,42 +526,6 @@ export class SvalPanelRowMenu {
     const isolated = this.#view.nodes[row.id]?.lifecycle?.isolated === true;
     isolate.hidden = isolated;
     share.hidden = !isolated;
-  }
-
-  /**
-   * Hides Style This Site where `row`'s page can have no style: a page with
-   * no site, a private window's, or a row this window holds no tab for.
-   *
-   * @param {Element} menu
-   * @param {object} row
-   */
-  #syncStyle(menu, row) {
-    const item = itemOf(menu, "styleSite");
-    if (!item || item.hidden) {
-      return;
-    }
-    const tab = this.#view.observer?.tabFor(row.id);
-    item.hidden = !tab || !lazy.styleScopeOf(tab.linkedBrowser);
-  }
-
-  /**
-   * Shows Markup where `row`'s page takes notes, as Exit Markup while its
-   * tab is in the mode.
-   *
-   * @param {Element} menu
-   * @param {object} row
-   */
-  #syncMarkup(menu, row) {
-    const item = itemOf(menu, "markup");
-    if (!item || item.hidden) {
-      return;
-    }
-    const browser = this.#view.observer?.tabFor(row.id)?.linkedBrowser;
-    item.hidden = !lazy.SvalMarkupUI.offered(browser);
-    item.setAttribute(
-      "label",
-      lazy.SvalMarkupUI.isOn(browser) ? "Exit Markup" : "Create Markup"
-    );
   }
 
   /**
@@ -703,7 +662,7 @@ export class SvalPanelRowMenu {
   }
 
   /**
-   * Disables the moves `row` has nowhere to make, and fills "Move to group"
+   * Disables the moves `row` has nowhere to make, and fills "Move to Group"
    * and "Move to Workspace" with the places it can go.
    *
    * Asked of the same model functions the keyboard and a drop use, so the
@@ -754,7 +713,7 @@ export class SvalPanelRowMenu {
   }
 
   /**
-   * Fills "Move to group" with the places `ids` can go, then "New group…",
+   * Fills "Move to Group" with the places `ids` can go, then "New Group…",
    * which makes a group in the first one's place and moves them all into it.
    *
    * The submenu's entries are indented by depth with em spaces. A native
@@ -778,7 +737,7 @@ export class SvalPanelRowMenu {
     for (const choice of choices) {
       const entry = { id: `moveParent:${choice.id}`, data: choice.id };
       if (choice.kind === WORKSPACE) {
-        entry.label = "No group";
+        entry.label = "No Group";
       } else {
         const node = this.#view.nodes[choice.id];
         const name = node?.content?.name || this.#view.untitled(choice.kind);
@@ -798,7 +757,7 @@ export class SvalPanelRowMenu {
         items.push("separator");
       }
     }
-    items.push("separator", { id: "newGroup", label: "New group…" });
+    items.push("separator", { id: "newGroup", label: "New Group…" });
     SvalMenu.fill(itemOf(menu, "moveToGroup").menupopup, items);
   }
 
@@ -885,7 +844,7 @@ export class SvalPanelRowMenu {
   syncBar(menu) {
     const pin = this.#view.built ? this.#view.pins?.selectedPin : null;
     const row = pin ? null : this.#selectedTabRow();
-    this.sync(menu, row);
+    this.sync(menu, row, null, true);
     const pinItem = itemOf(menu, "pin");
     pinItem.setAttribute(
       "label",
@@ -897,9 +856,11 @@ export class SvalPanelRowMenu {
       pinItem.hidden = false;
       itemOf(menu, "pinHere").hidden = true;
     }
-    // A tab's row offers Create Split… and a pane's the split's entries
-    // (`SvalPanelModel.contextMenuItems`), so a row always has a block here.
-    itemOf(menu, "splitSeparator").hidden = !row;
+    // The Tab menu's blocks are its own (`TAB_MENU_LABELS`), so the row
+    // menu's list names none of their separators.
+    for (const command of BAR_SEPARATORS) {
+      itemOf(menu, command).hidden = !row;
+    }
     tidySeparators(menu);
   }
 

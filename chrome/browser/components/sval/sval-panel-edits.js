@@ -899,7 +899,7 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Archive tab on a tab's menu (archive controls spec §6): the tabs go to
+   * Archive Tab on a tab's menu (archive controls spec §6): the tabs go to
    * the Archive at once, as one write, a pane with its whole split. Each
    * window takes out its tabs for them once the pass the Archive asks for
    * has run (`SvalTabObserver.closeOrphanTabs`).
@@ -925,7 +925,7 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Never archive on a tab's menu (archive controls spec §5): sets the mark
+   * Never Archive on a tab's menu (archive controls spec §5): sets the mark
    * on every tab of `ids`, or clears it on all of them.
    *
    * @param {string[]} ids Tabs' node ids.
@@ -947,7 +947,7 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * "New group with selection" (spec §10.5): a new group in the first
+   * "New Group with Selection" (spec §10.5): a new group in the first
    * selected row's place, holding every selected row in its order, asked for
    * and made as a drop of one row onto another makes one ({@link _merge}).
    *
@@ -963,7 +963,7 @@ Object.assign(SvalPanel, {
 
   /**
    * Makes a new group in the place of the first of `ids`, holding all of
-   * them: "New group with selection", and "Move to group"'s "New group…".
+   * them: "New Group with Selection", and "Move to Group"'s "New Group…".
    *
    * @param {string[]} ids The nodes the group takes, in the order they are
    *   drawn.
@@ -1188,8 +1188,8 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Moves a node one step in a direction: Alt with an arrow, or "Move up" and
-   * "Move down" in the context menu. `SvalPanelModel.moveTarget` turns the
+   * Moves a node one step in a direction: Alt with an arrow, or "Move Up" and
+   * "Move Down" in the context menu. `SvalPanelModel.moveTarget` turns the
    * direction into the sibling pair `moveNode` orders against, and returns
    * null when there is nowhere to go, in which case nothing happens.
    *
@@ -1212,7 +1212,7 @@ Object.assign(SvalPanel, {
   /**
    * Files a node, or a selection's nodes in their order, inside `parent`, at
    * the place a node lands when nobody named one
-   * (`SvalPanelModel.defaultSlot`): "Move to group" in the context menu.
+   * (`SvalPanelModel.defaultSlot`): "Move to Group" in the context menu.
    *
    * @param {string|string[]} id A node id, or a selection's.
    * @param {string} parent A workspace or group id.
@@ -1454,7 +1454,7 @@ Object.assign(SvalPanel, {
 
   /**
    * Opens `id` and every container above it, so whatever is inside `id` is
-   * drawn. "Move to group" can name a group under a collapsed one, and
+   * drawn. "Move to Group" can name a group under a collapsed one, and
    * opening only the group itself would still leave the node out of sight.
    *
    * @param {string} id A workspace or group id.

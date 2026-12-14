@@ -18,46 +18,45 @@ add_task(function context_menu_items_depend_on_row_kind() {
   Assert.deepEqual(
     contextMenuItems(TAB),
     [
-      "addTab",
-      "duplicate",
-      "nameSeparator",
       "rename",
       "clearLabel",
+      "duplicate",
+      "copyMarkdownLink",
+      "keepSeparator",
+      "pin",
+      "pinHere",
+      "favorite",
+      "moveSeparator",
+      "moveToGroup",
+      "moveToWorkspace",
+      "createSplit",
+      "addToSplit",
+      "loadSeparator",
+      "media",
+      "unload",
+      "keepLoaded",
+      "neverArchive",
+      "isolateTab",
+      "shareTab",
+      "closeSeparator",
+      "archive",
+      "close",
+    ],
+    "a tab's name and copies, where it is kept, where it goes, how it " +
+      "runs, and what takes it away, each block after a separator"
+  );
+  Assert.deepEqual(
+    contextMenuItems(TAB, { bar: true }).filter(item =>
+      item.startsWith("move")
+    ),
+    [
       "moveSeparator",
       "moveBefore",
       "moveAfter",
       "moveToGroup",
       "moveToWorkspace",
-      "keepSeparator",
-      "pin",
-      "pinHere",
-      "favorite",
-      "copyMarkdownLink",
-      "styleSite",
-      "markup",
-      "splitSeparator",
-      "createSplit",
-      "addToSplit",
-      "isolateSeparator",
-      "isolateTab",
-      "shareTab",
-      "loadSeparator",
-      "unload",
-      "keepLoaded",
-      "media",
-      "closeSeparator",
-      "close",
-      "archiveSeparator",
-      "archive",
-      "neverArchive",
     ],
-    "a tab is a leaf: a new tab beside it, a copy of it, rename and its undoing, the moves, Pin and Pin " +
-      "to This Workspace, Add to Favorites, copy as a Markdown link, style " +
-      "its site, Markup on its page, a " +
-      "split beside it or one to join, a jar of its own or the Workspace's, unload, keep loaded, the media button'sentry, close, " +
-      "then Archive and Never archive, " +
-      "each block of like entries after a separator, and no colour or " +
-      "emoji, which would need a row wide enough to show them"
+    "the menu bar's Tab menu moves a tab up and down too"
   );
   Assert.deepEqual(
     contextMenuItems(GROUP),
@@ -72,8 +71,8 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "moveToGroup",
       "moveToWorkspace",
       "loadSeparator",
-      "unload",
       "media",
+      "unload",
       "closeSeparator",
       "deleteGroup",
     ],
@@ -98,21 +97,16 @@ add_task(function context_menu_items_depend_on_row_kind() {
   Assert.deepEqual(
     contextMenuItems(TAB, { temporary: true }),
     [
-      "addTab",
       "duplicate",
-      "moveSeparator",
-      "moveBefore",
-      "moveAfter",
-      "moveToGroup",
-      "keepSeparator",
       "copyMarkdownLink",
-      "splitSeparator",
+      "moveSeparator",
+      "moveToGroup",
       "createSplit",
       "addToSplit",
       "loadSeparator",
+      "media",
       "unload",
       "keepLoaded",
-      "media",
       "closeSeparator",
       "close",
     ],
@@ -122,7 +116,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
   for (const options of [{ agent: true }, { agent: true, several: true }]) {
     Assert.ok(
       !contextMenuItems(TAB, options).some(item =>
-        ["archiveSeparator", "archive", "neverArchive"].includes(item)
+        ["archive", "neverArchive"].includes(item)
       ),
       "an agent's tab is never archived, so its menu offers neither entry"
     );
@@ -130,16 +124,17 @@ add_task(function context_menu_items_depend_on_row_kind() {
   for (const options of [{ agent: true }, { temporary: true }]) {
     Assert.ok(
       !contextMenuItems(TAB, options).some(item =>
-        ["isolateSeparator", "isolateTab", "shareTab"].includes(item)
+        ["isolateTab", "shareTab"].includes(item)
       ),
       "an agent's tab and a private window's keep their Workspace's jar"
     );
   }
-  Assert.deepEqual(
-    contextMenuItems(TAB, { several: true }).slice(-3),
-    ["archiveSeparator", "archive", "neverArchive"],
-    "a selection of tabs is archived and marked together"
-  );
+  for (const command of ["archive", "neverArchive"]) {
+    Assert.ok(
+      contextMenuItems(TAB, { several: true }).includes(command),
+      `a selection of tabs offers ${command}`
+    );
+  }
   Assert.ok(
     contextMenuItems(TAB, { pane: true }).includes("archive"),
     "a pane archives its split"
@@ -184,10 +179,10 @@ add_task(function context_menu_items_depend_on_row_kind() {
     );
   }
 
-  for (const kind of [TAB, GROUP, WORKSPACE]) {
+  for (const kind of [GROUP, WORKSPACE]) {
     Assert.ok(
       contextMenuItems(kind).includes("addTab"),
-      `${kind} offers a new tab: the panel is the only tab surface there is`
+      `${kind} offers a new tab inside it`
     );
   }
 });
@@ -363,7 +358,7 @@ add_task(function the_close_count_is_tabs_and_not_every_node() {
 });
 
 /**
- * Archive and Never archive act on the row's tab or on every row of its
+ * Archive and Never Archive act on the row's tab or on every row of its
  * selection, at any depth, and on nothing when a row of it is no tab
  * (archive controls spec §6). Archive is named for what it takes, and Never
  * archive is checked only when every tab carries the mark.

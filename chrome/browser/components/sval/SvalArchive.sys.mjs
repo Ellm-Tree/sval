@@ -17,7 +17,7 @@
  * engine's.
  *
  * The user archives tabs by hand from a tab's menu and the Launcher, and
- * marks tabs Never archive, which the sweep passes over (archive controls
+ * marks tabs Never Archive, which the sweep passes over (archive controls
  * spec §5, §6). An idle Peek's page goes to the Archive too (`SvalPeek`,
  * archive controls spec §7), as an entry with no tab in the tree, and
  * restoring one opens a new Peek.
@@ -563,7 +563,7 @@ export class SvalArchive {
   /**
    * Archives the tabs of `ids` now, as one write, whatever their
    * workspace's choice, whether they are in use and whether they carry
-   * Never archive: a tab's menu's Archive tab and the Launcher's Archive
+   * Never Archive: a tab's menu's Archive Tab and the Launcher's Archive
    * command (archive controls spec §6). A pane takes its split with it, as
    * a sweep keeps a split whole. Queued behind any sweep or restore.
    *
@@ -585,7 +585,7 @@ export class SvalArchive {
   }
 
   /**
-   * Sets Never archive on every tab of `ids`, or clears it on all of them,
+   * Sets Never Archive on every tab of `ids`, or clears it on all of them,
    * as one write (archive controls spec §5). The sweep passes over a tab
    * that carries it.
    *

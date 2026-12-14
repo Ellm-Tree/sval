@@ -3,8 +3,22 @@ title: Keep a tab from being archived
 description: Set a tab to Never archive, so Archive idle tabs leaves the tab in its Workspace however long you leave it alone.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
+<Until v="0.1.0-rc.13">
+
 A tab set to Never archive stays in its Workspace however long you go
 without using the tab, while Archive idle tabs clears out the rest.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+A tab set to Never Archive stays in its Workspace however long you go
+without using the tab, while Archive idle tabs clears out the rest.
+
+</Since>
 
 You keep your team's on-call schedule open in Work and look at the schedule once a
 month. You want Archive idle tabs to clear out everything else and leave
@@ -12,18 +26,44 @@ the schedule where it is.
 
 ## Set one tab
 
+<Until v="0.1.0-rc.13">
+
 1. In the Workspace, right-click the tab, then choose **Never archive**.
 
 A check mark shows next to Never archive in the tab's menu. To let Sval
 archive the tab again, choose **Never archive** again.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+1. In the Workspace, right-click the tab, then choose **Never Archive**.
+
+A check mark shows next to Never Archive in the tab's menu. To let Sval
+archive the tab again, choose **Never Archive** again.
+
+</Since>
+
 ## Set several tabs at once
 
 1. In the Workspace, <kbd>⌘</kbd>-click (Ctrl-click on Windows and Linux)
    each tab you want.
+
+<Until v="0.1.0-rc.13">
+
 2. Right-click one of the selected tabs, then choose **Never archive**.
 
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+2. Right-click one of the selected tabs, then choose **Never Archive**.
+
+</Since>
+
 ## Details
+
+<Until v="0.1.0-rc.13">
 
 - With several tabs selected, the item is checked only when every selected
   tab is set to Never archive. Choosing a checked item clears Never archive
@@ -34,6 +74,23 @@ archive the tab again, choose **Never archive** again.
 - **Archive tab** in the tab's menu still archives a tab set to Never
   archive. A tab you put back from Archived tabs comes back without Never
   archive.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- With several tabs selected, the item is checked only when every selected
+  tab is set to Never Archive. Choosing a checked item clears Never Archive
+  on every selected tab.
+- When one tab in a Split is set to Never Archive, Sval leaves the whole
+  Split in the Workspace.
+- Never Archive syncs to your other devices along with the tab.
+- **Archive Tab** in the tab's menu still archives a tab set to Never
+  Archive. A tab you put back from Archived Tabs comes back without Never
+  Archive.
+
+</Since>
+
 - The tab's row in the Workspace looks the same either way.
 
 ## Related pages

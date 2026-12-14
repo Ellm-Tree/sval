@@ -5,6 +5,7 @@ description: What the Privacy and Security button, the site controls, and the si
 
 import Screenshot from "../../../../components/Screenshot.astro";
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 For the site you're on, the address bar has two kinds of controls. The
 Privacy and Security button shows how Sval protects you on the site. The
@@ -216,12 +217,28 @@ has the details.
 
 ## Colorshift
 
+<Until v="0.1.0-rc.13">
+
 Colorshift changes how a site looks for you, on every visit. It opens from
 the site settings menu, from the menu you get when you right-click the page
 or a tab, from the Launcher, or from a key you give it. Colorshift opens over
 the page. The site settings menu can be open at the same time. The page shows each change as you make it. Your saved
 changes sync to all your devices. See
 [Colorshift a site](/docs/how-to/privacy/colorshift-a-site/) for the steps.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+Colorshift changes how a site looks for you, on every visit. You can open
+Colorshift from the site settings menu, the page's right-click menu, the
+menu bar's Tab menu, the Launcher, or a key you choose. Colorshift opens over
+the page, and the page shows each change as you make it. The site settings
+menu can stay open at the same time. Your saved changes sync to all your
+devices. See [Colorshift a site](/docs/how-to/privacy/colorshift-a-site/) for
+the steps.
+
+</Since>
 
 - **Title.** The title names the site. Under the site's name, a line says you can
   change the site's look and feel, and that your changes sync to all your

@@ -190,14 +190,19 @@ to Home isn't there, and Gmail shows their work account.
 
 ## 8. The menu
 
-Native: **Back to saved page · Save current page as this pin ·** separator
-**· Show in › ·** separator **· Copy Markdown Link · Colorshift This
-Site… · Create Markup ·** separator **· Put to Sleep · Keep Awake ·**
-separator **· Rename… · Edit address… ·** separator **· Unpin · Delete**
+Native: **Back to Saved Page · Save Current Page as This Pin ·** separator
+**· Rename… · Edit Address… · Duplicate · Copy Markdown Link ·** separator
+**· Show the Pin in › · Move to Pin Folder › ·** separator **· Pause Media ·
+Put to Sleep · Keep Awake ·** separator **· Unpin · Move to Favorites ·
+Delete**
 
 - The first two are disabled on the saved page.
-- The page entries do to the pin's page what the tab menu's do to a tab's,
-  and show where the tab menu's would.
+- Duplicate, Copy Markdown Link, Pause Media, Put to Sleep and Keep Awake do
+  to the pin's page what a tab's menu does to a tab. Duplicate opens the page
+  as an ordinary tab, so the pin keeps its own, and is disabled while the pin
+  has no page open. Pause Media shows only while the page plays.
+- Colorshift and Markup act on the page itself, so they are left to the
+  page's own menu and the menu bar's Tab menu.
 - Put to Sleep unloads the pin's page and keeps its place, as a Workspace
   switch's unload does: selecting the pin reloads the page it was on. It is
   disabled while the page is unloaded or kept awake. Keep Awake is checked

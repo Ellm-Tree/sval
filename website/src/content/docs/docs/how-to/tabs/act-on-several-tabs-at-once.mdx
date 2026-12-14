@@ -4,6 +4,8 @@ description: Select several rows in the Workspace, then close them, move them, g
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 You can select several rows in the Workspace and act on all of them at once.
 
@@ -19,9 +21,21 @@ four of them.
    Shift-click the last.
 2. Right-click one of the selected rows.
 
+<Until v="0.1.0-rc.13">
+
 3. Choose what to do with the selected rows: **Close**, **Move to group**,
    **New group with selection**, **Move to Workspace**, **Archive tabs**, or
    **Never archive**.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+3. Choose what to do with the selected rows: **Close**, **Move to Group**,
+   **New Group with Selection**, **Move to Workspace**, **Archive Tabs**, or
+   **Never Archive**.
+
+</Since>
 
 ## Details
 
@@ -30,12 +44,28 @@ four of them.
   stays as it was.
 - You can drag the selected rows together. They land where you drop them,
   in the same order. A dragged selection never makes a group or a Split.
+
+<Until v="0.1.0-rc.13">
+
 - **Close** works only when every selected row is a tab. To remove a group,
   use **Delete group…** on the group.
 
 - **Archive tabs** and **Never archive** show only when every selected row
   is a tab. See [Archive a tab now](/docs/how-to/workspaces/archive-a-tab-now/)
   and [Keep a tab from being archived](/docs/how-to/workspaces/keep-a-tab-from-being-archived/).
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Close** works only when every selected row is a tab. To remove a group,
+  use **Delete Group…** on the group.
+
+- **Archive Tabs** and **Never Archive** show only when every selected row
+  is a tab. See [Archive a tab now](/docs/how-to/workspaces/archive-a-tab-now/)
+  and [Keep a tab from being archived](/docs/how-to/workspaces/keep-a-tab-from-being-archived/).
+
+</Since>
 
 - When you close several tabs, **Undo** shows at the bottom of the Workspace panel for
   8 seconds.

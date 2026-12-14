@@ -48,9 +48,7 @@ import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.
 import {
   ariaShortcut,
   keyOf,
-  MARKUP_KEY,
   shortcutText,
-  STYLE_KEY,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 
 const lazy = {};
@@ -86,10 +84,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   markdownLink: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   setKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   unloadTabs: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
-  SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
-  SvalSiteStylePanel:
-    "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
-  styleScopeOf: "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
 });
@@ -153,7 +147,7 @@ const SHOW_IN_BOXES = `[${MENU_ID_ATTR}^="${SHOW_IN_BOX}"]`;
 export function showInItem(guidOf, workspacesOf, onError) {
   return {
     id: "showIn",
-    label: "Show the pin in",
+    label: "Show the Pin in",
     fill: popup => fillShowIn(popup, guidOf(), workspacesOf()),
     onHidden: popup => applyShowIn(popup).catch(onError),
   };
@@ -1760,31 +1754,41 @@ export class SvalPinsRow {
     const state = folder ? null : this.#pages.stateOf(pin.guid);
     const offSaved = !state?.off;
     const tab = folder ? null : this.#pages.tabOf(pin.guid);
-    const browser = tab?.linkedBrowser ?? null;
     const showIn = showInItem(
       () => this.#menuPin.pin.guid,
       () => showInWorkspaces(this.#panel.nodes ?? {}),
       err =>
         SvalLog.warn(`pins: a scope was not saved: ${SvalLog.errorName(err)}`)
     );
+    const media = tab && SvalFirefox.mediaActionOf([tab]);
     return [
       {
         id: "reset",
-        label: "Back to saved page",
+        label: "Back to Saved Page",
         hidden: folder,
         disabled: offSaved,
       },
       {
         id: "saveCurrent",
-        label: "Save current page as this pin",
+        label: "Save Current Page as This Pin",
         hidden: folder,
         disabled: offSaved,
       },
       "separator",
+      { id: "rename", label: "Rename…" },
+      { id: "editAddress", label: "Edit Address…", hidden: folder },
+      {
+        id: "duplicate",
+        label: "Duplicate",
+        hidden: folder,
+        disabled: !tab,
+      },
+      { id: "copyMarkdownLink", label: "Copy Markdown Link", hidden: folder },
+      "separator",
       // A pin inside a pin folder goes where its folder goes (§7).
       {
         ...showIn,
-        label: folder ? "Show the folder in" : "Show the pin in",
+        label: folder ? "Show the Folder in" : "Show the Pin in",
         hidden: !top,
       },
       {
@@ -1794,23 +1798,11 @@ export class SvalPinsRow {
         fill: () => this.#moveToItems(this.#menuPin.pin),
       },
       "separator",
-      // What the tab's menu does to its page, done to the pin's page.
-      { id: "copyMarkdownLink", label: "Copy Markdown Link", hidden: folder },
       {
-        id: "styleSite",
-        label: "Colorshift This Site…",
-        key: { id: STYLE_KEY },
-        hidden: !browser || !lazy.styleScopeOf(browser),
+        id: "media",
+        label: this.#panel._mediaLabel(media),
+        hidden: !media,
       },
-      {
-        id: "markup",
-        label: lazy.SvalMarkupUI.isOn(browser)
-          ? "Exit Markup"
-          : "Create Markup",
-        key: { id: MARKUP_KEY },
-        hidden: !browser || !lazy.SvalMarkupUI.offered(browser),
-      },
-      "separator",
       {
         id: "unload",
         label: "Put to Sleep",
@@ -1825,9 +1817,6 @@ export class SvalPinsRow {
         disabled: !tab,
         checked: !!tab && lazy.isKeptLoaded(tab),
       },
-      "separator",
-      { id: "rename", label: "Rename…" },
-      { id: "editAddress", label: "Edit address…", hidden: folder },
       "separator",
       // A folder in a folder's popover has the row only beyond its parent.
       {
@@ -1877,21 +1866,17 @@ export class SvalPinsRow {
         }
         return;
       }
-      case "styleSite":
-        // The editor styles the selected tab's page.
-        this.select(pin);
-        lazy.SvalSiteStylePanel.open(win, { focus: true });
-        return;
-      case "markup": {
-        const browser = this.#pages.tabOf(pin.guid)?.linkedBrowser;
-        if (!browser) {
-          return;
+      case "duplicate": {
+        const tab = this.#pages.tabOf(pin.guid);
+        if (tab) {
+          win.duplicateTabIn(tab, "tab");
         }
-        if (lazy.SvalMarkupUI.isOn(browser)) {
-          lazy.SvalMarkupUI.exit(browser);
-        } else {
-          this.select(pin);
-          lazy.SvalMarkupUI.enter(browser);
+        return;
+      }
+      case "media": {
+        const tab = this.#pages.tabOf(pin.guid);
+        if (tab) {
+          SvalFirefox.actOnMedia([tab]);
         }
         return;
       }

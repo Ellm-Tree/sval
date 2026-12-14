@@ -1758,7 +1758,7 @@ export const SELECTION_COMMANDS = Object.freeze(
 );
 
 /**
- * The tabs a tab's menu's Archive and Never archive act on (archive
+ * The tabs a tab's menu's Archive and Never Archive act on (archive
  * controls spec §6): the row's tab, or every row of the selection it is one
  * of, at any depth.
  *
@@ -1793,7 +1793,7 @@ export function archiveTakes(nodes, ids) {
 }
 
 /**
- * Whether Never archive is checked for `ids`: every one carries the mark
+ * Whether Never Archive is checked for `ids`: every one carries the mark
  * (archive controls spec §5), so choosing it clears the mark on all of
  * them, and otherwise sets it on all.
  *
@@ -1927,7 +1927,7 @@ export function moveTarget(nodes, id, command) {
 
 /**
  * Where `id` lands in `parent` when the user named the parent and not a
- * position inside it: "Move to group", a drop on a group's middle, Alt+Right,
+ * position inside it: "Move to Group", a drop on a group's middle, Alt+Right,
  * "New group".
  *
  * **Groups first, by default only.** A group lands just after the last group
@@ -2070,7 +2070,7 @@ export function moveIntoTargets(nodes, ids, parent) {
 }
 
 /**
- * The destinations "Move to group" lists for `id`: the workspace the window
+ * The destinations "Move to Group" lists for `id`: the workspace the window
  * shows, then every group in it, in tree order and with its depth so the menu
  * can indent it.
  *
@@ -2680,8 +2680,8 @@ export function dropTargets(nodes, ids, overId, intent, root = null) {
 }
 
 /**
- * The new group "New group with selection" (spec §10.5) and "Move to
- * group"'s "New group…" make, in {@link mergeTarget}'s shape: in the first
+ * The new group "New Group with Selection" (spec §10.5) and "Move to
+ * Group"'s "New Group…" make, in {@link mergeTarget}'s shape: in the first
  * node's parent, at its place, holding every node in the order they are
  * drawn.
  *
@@ -2845,16 +2845,15 @@ export function mergeTarget(nodes, id, overId) {
  * Which commands the context menu offers for a row, in the order they are
  * drawn.
  *
- * Every kind gets "New tab", because the panel is the only tab surface there
- * is and a right-click is where a person looks for it. It is filed inside the
- * row the menu was opened on, through `_newTabParent`: the context menu
- * selects the row before running the command, so a group row resolves to the
- * group and a tab row to the tab's own parent. The header's button runs the
- * same command with no row, and its tab opens at the top of the workspace.
+ * A group and a workspace get "New Tab", filed inside the row the menu was
+ * opened on, through `_newTabParent`: the context menu selects the row before
+ * running the command. The header's button runs the same command with no row,
+ * and its tab opens at the top of the workspace, so a tab's menu leaves it to
+ * the header.
  *
  * Beyond that a tab is a leaf, so it gets only Rename and Close, and Remove
  * Name on a tab with a label. A group can
- * hold children, so it also gets "New group". "New workspace" is in none of
+ * hold children, so it also gets "New Group". "New workspace" is in none of
  * these: a workspace is made where workspaces are chosen, the switcher.
  *
  * **Only a tab closes.** A group and a workspace are deleted, by an entry that
@@ -2862,8 +2861,10 @@ export function mergeTarget(nodes, id, overId) {
  * toggles, and a workspace is closed by closing its window, which keeps it
  * (spec §5.4).
  *
- * A tab and a group can both be moved (up, down, or into another group), and
+ * A tab and a group can both be moved into another group, and
  * the menu is where a person who does not drag finds that (spec §10.5). A
+ * group's menu moves it up and down too. A tab's leaves that to Alt with an
+ * arrow and to the menu bar's Tab menu. A
  * workspace is not a row, so it has no siblings here to move among. The panel
  * disables a move with nowhere to go, so the menu keeps one shape per kind and
  * a screen reader announces the move as unavailable.
@@ -2876,11 +2877,14 @@ export function mergeTarget(nodes, id, overId) {
  * is not a row (spec §10.7). Its entries are listed here because they are the
  * same `run` commands, so one list says what each kind offers.
  *
+ * What acts on a tab's page, Colorshift and Markup, is left to the page's own
+ * menu and the menu bar's Tab menu.
+ *
  * A tab can be copied as a Markdown link, and a tab or a group unloaded:
  * a group's Unload unloads every tab inside it that this window holds. A tab
  * can be kept loaded, a check item that shows whether it is.
  *
- * A tab can be archived at once, and set to Never archive, a check item
+ * A tab can be archived at once, and set to Never Archive, a check item
  * (archive controls spec §6). Neither is offered where nothing is archived:
  * an agent's workspace and a window with one temporary workspace.
  *
@@ -2893,8 +2897,8 @@ export function mergeTarget(nodes, id, overId) {
  * ({@link CONTEXT_MENU_BLOCKS}), and a block the row offers nothing from is
  * left out with its separator.
  *
- * A menu opened on a selection (spec §10.5) adds "New group with selection"
- * after "Move to group", and the panel disables what is not one of
+ * A menu opened on a selection (spec §10.5) adds "New Group with Selection"
+ * after "Move to Group", and the panel disables what is not one of
  * {@link SELECTION_COMMANDS}.
  *
  * @param {string} kind A `NodeKind`.
@@ -2903,6 +2907,8 @@ export function mergeTarget(nodes, id, overId) {
  *   one temporary workspace, a private window's or WebDriver's.
  * @param {boolean} [options.pane] Whether the row is a pane of a split row.
  * @param {boolean} [options.several] Whether the menu is for a selection.
+ * @param {boolean} [options.bar] Whether the menu is the menu bar's Tab menu,
+ *   which has a tab's Move Up and Move Down.
  * @param {boolean} [options.agent] Whether the row is in an agent's
  *   workspace.
  * @param {boolean} [options.feed] Whether the row is a Satellite Feed.
@@ -2918,12 +2924,17 @@ export function contextMenuItems(
     temporary = false,
     pane = false,
     several = false,
+    bar = false,
     agent = false,
     feed = false,
     feedItem = false,
   } = {}
 ) {
   const offered = new Set(baseContextMenuItems(kind));
+  if (bar && kind === TAB) {
+    offered.add("moveBefore");
+    offered.add("moveAfter");
+  }
   // The service decides what is in a Satellite Feed, so nothing is added to
   // one, and its items are never moved, renamed, pinned or split: Open in
   // New Tab opens an ordinary tab at an item's address (feeds spec §1.3).
@@ -2968,8 +2979,7 @@ export function contextMenuItems(
   }
   // A window with one temporary workspace (private-windows spec) cannot
   // delete the one, has no other to move a row to, shows no pins (pins spec
-  // §7), files nothing in Favorites (`SvalFavorites.toggle`), saves no
-  // site style (`styleScopeOf`), takes no notes (markup spec rules), names
+  // §7), files nothing in Favorites (`SvalFavorites.toggle`), names
   // no tab and keeps no tab's jar of its own (`SvalWorkspaceJar`). An
   // agent's tab keeps its Workspace's jar (isolated tabs spec §2).
   if (temporary || agent) {
@@ -2991,8 +3001,6 @@ export function contextMenuItems(
       "pin",
       "pinHere",
       "favorite",
-      "styleSite",
-      "markup",
     ]) {
       offered.delete(command);
     }
@@ -3026,11 +3034,14 @@ const CONTEXT_MENU_BLOCKS = [
       "openInNewTab",
       "markUnread",
       "addTab",
-      "duplicate",
       "addGroup",
     ],
   ],
-  ["nameSeparator", ["rename", "clearLabel", "edit"]],
+  [
+    "nameSeparator",
+    ["rename", "clearLabel", "edit", "duplicate", "copyMarkdownLink"],
+  ],
+  ["keepSeparator", ["pin", "pinHere", "favorite"]],
   [
     "moveSeparator",
     [
@@ -3039,15 +3050,6 @@ const CONTEXT_MENU_BLOCKS = [
       "moveToGroup",
       "groupSelection",
       "moveToWorkspace",
-    ],
-  ],
-  [
-    "keepSeparator",
-    ["pin", "pinHere", "favorite", "copyMarkdownLink", "styleSite", "markup"],
-  ],
-  [
-    "splitSeparator",
-    [
       "createSplit",
       "addToSplit",
       "addTabToSplit",
@@ -3057,16 +3059,18 @@ const CONTEXT_MENU_BLOCKS = [
       "renameSplit",
     ],
   ],
-  ["isolateSeparator", ["isolateTab", "shareTab"]],
-  ["loadSeparator", ["unload", "keepLoaded", "media"]],
-  ["closeSeparator", ["close", "deleteGroup", "deleteWorkspace"]],
-  ["archiveSeparator", ["archive", "neverArchive"]],
-  ["closeSplitSeparator", ["closeSplit"]],
+  [
+    "loadSeparator",
+    ["media", "unload", "keepLoaded", "neverArchive", "isolateTab", "shareTab"],
+  ],
+  [
+    "closeSeparator",
+    ["archive", "close", "closeSplit", "deleteGroup", "deleteWorkspace"],
+  ],
 ];
 
 /** What a Satellite Feed's item does not offer, since the service places it. */
 const FEED_ITEM_FIXED = [
-  "addTab",
   "duplicate",
   "rename",
   "clearLabel",
@@ -3089,20 +3093,15 @@ function baseContextMenuItems(kind) {
   switch (kind) {
     case TAB:
       return [
-        "addTab",
         "duplicate",
         "rename",
         "clearLabel",
-        "moveBefore",
-        "moveAfter",
         "moveToGroup",
         "moveToWorkspace",
         "pin",
         "pinHere",
         "favorite",
         "copyMarkdownLink",
-        "styleSite",
-        "markup",
         "isolateTab",
         "shareTab",
         "unload",

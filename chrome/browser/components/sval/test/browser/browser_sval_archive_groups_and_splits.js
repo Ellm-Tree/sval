@@ -13,7 +13,7 @@
  * splits off and on (archive controls spec §3): off, only a Workspace's
  * loose tabs go, and every tab in a group and every split stays; on, tabs at
  * any depth go, a split whole, while the tab on screen and a tab set to
- * Never archive stay, and a group whose tabs all went stays, empty.
+ * Never Archive stay, and a group whose tabs all went stays, empty.
  */
 
 Services.scriptloader.loadSubScript(
@@ -193,7 +193,7 @@ add_task(async function with_the_setting_on_tabs_at_any_depth_go() {
     "idle tabs at every depth went, each split whole"
   );
   Assert.ok(ids.tab1 in nodes, "the tab on screen stayed");
-  Assert.ok(ids.tab3 in nodes, "and the tab set to Never archive");
+  Assert.ok(ids.tab3 in nodes, "and the tab set to Never Archive");
   Assert.deepEqual(
     await childrenOf(fixture.engine, ids.groupB),
     [],

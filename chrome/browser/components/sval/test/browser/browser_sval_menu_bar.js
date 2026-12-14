@@ -33,7 +33,7 @@ const { SvalArchive } = ChromeUtils.importESModule(
 
 add_setup(pinsSetup);
 
-// The Tab menu's Archive and Never archive act through the profile's own
+// The Tab menu's Archive and Never Archive act through the profile's own
 // Archive, which startup starts (`SvalSession`).
 add_setup(async function the_profiles_archive_runs() {
   await within(
@@ -344,7 +344,7 @@ add_task(async function tab_takes_a_screenshot() {
 });
 
 /**
- * The Tab menu's Archive and Never archive are the row menu's, named and
+ * The Tab menu's Archive and Never Archive are the row menu's, named and
  * checked alike for the tab on screen.
  */
 add_task(async function tab_archives_and_marks_the_selected_tab() {
@@ -354,7 +354,7 @@ add_task(async function tab_archives_and_marks_the_selected_tab() {
   const archive = menuItem({ popup }, "archive");
   const never = menuItem({ popup }, "neverArchive");
   Assert.equal(archive.dataset.takes, "tab", "Archive is named for a tab");
-  Assert.ok(!never.hasAttribute("checked"), "Never archive is clear");
+  Assert.ok(!never.hasAttribute("checked"), "Never Archive is clear");
 
   const rowMenu = await rightClickOpens(
     SvalPanel._rowElementFor(id),
@@ -379,7 +379,7 @@ add_task(async function tab_archives_and_marks_the_selected_tab() {
   never.doCommand();
   await TestUtils.waitForCondition(
     async () => (await marked()) === true,
-    "Never archive marks the tab"
+    "Never Archive marks the tab"
   );
   showing("sval-tab-menu-popup");
   Assert.ok(never.hasAttribute("checked"), "and then shows checked");
