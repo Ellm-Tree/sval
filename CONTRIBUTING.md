@@ -54,7 +54,7 @@ and `TRADEMARKS.md` covers Sval's name and logo.
 - **Report a problem or ask for a feature** from inside Sval. Help › Send
   Feedback… opens a form that shows everything it would send to
   `feedback.sval.app`. It sends only when you press Send. An issue can also
-  go to the tracker at https://gitlab.com/sval-browser/sval/-/issues. A
+  go to the tracker at https://gitlab.com/sval-browser/sval/-/work_items. A
   security problem goes by email instead, as `SECURITY.md` describes.
 - **Send a change** as a merge request against `main` at
   https://gitlab.com/sval-browser/sval. Build and run Sval as `README.md`

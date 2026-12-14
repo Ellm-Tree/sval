@@ -56,7 +56,7 @@ that names the exact Firefox commit the release builds on.
 ## Report a problem
 
 To report a problem or ask for a feature, open an issue in Sval's
-[issue tracker](https://gitlab.com/sval-browser/sval/-/issues). To report a
+[issue tracker](https://gitlab.com/sval-browser/sval/-/work_items). To report a
 problem without a GitLab account,
 [send feedback](/docs/how-to/troubleshooting/send-feedback/) from inside
 Sval.

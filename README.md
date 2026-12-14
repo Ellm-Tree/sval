@@ -1,5 +1,9 @@
 # Sval
 
+**Sval is developed on [GitLab](https://gitlab.com/sval-browser/sval).** The
+copy on GitHub is a read-only mirror, so please open issues and merge requests
+on GitLab.
+
 Sval is a web browser for macOS, Windows, and Linux. It's built on Firefox
 ESR and keeps your tabs in Workspaces. Your Workspaces sync between your
 computers through a folder you already use, such as iCloud Drive or Dropbox.
@@ -51,7 +55,7 @@ the engine.
 **This build hasn't been tested outside Sval's own setup.** Sval's own builds
 use a private package registry, so nobody has built Sval from this
 repository alone yet. Whether it works for you or not, open an issue at
-https://gitlab.com/sval-browser/sval/-/issues and tell us your platform and
+https://gitlab.com/sval-browser/sval/-/work_items and tell us your platform and
 the command you ran. If the build failed, include the last part of its
 output.
 
@@ -96,12 +100,22 @@ Only one test run can happen at a time, even across separate checkouts, and
 on macOS the browser runs without a window. `scripts/lint.sh` runs the same
 checks CI does.
 
+## Report a problem or ask for a feature
+
+If you have a GitLab account, open an issue in Sval's
+[issue tracker](https://gitlab.com/sval-browser/sval/-/work_items), which
+anyone can read. If you don't have an account, open Sval and choose
+**Help › Send Feedback…** for a form that shows you everything your report
+will send.
+
+If you find a security problem, report it privately as
+[`SECURITY.md`](SECURITY.md) describes.
+
 ## Contribute
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to send a change and the
 rules every change follows. There's no contributor license agreement, and you
-keep the copyright in what you write. If you find a security problem, report
-it privately as [`SECURITY.md`](SECURITY.md) describes.
+keep the copyright in what you write.
 
 These pages go deeper into how Sval works:
 
