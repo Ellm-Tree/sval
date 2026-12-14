@@ -12,14 +12,18 @@
 
 /* import-globals-from head.js */
 /* import-globals-from sval_extension_notices_helpers.js */
+/* import-globals-from sval_extension_install_helpers.js */
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_extension_notices_helpers.js",
   this
 );
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_extension_install_helpers.js",
+  this
+);
 
 ChromeUtils.defineESModuleGetters(this, {
-  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   ExtensionsUI: "resource:///modules/ExtensionsUI.sys.mjs",
@@ -29,14 +33,9 @@ ChromeUtils.defineESModuleGetters(this, {
   warnUnanswered:
     "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
 });
-const { AddonTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/AddonTestUtils.sys.mjs"
-);
 const { makeWidgetId } = ChromeUtils.importESModule(
   "resource://gre/modules/ExtensionCommon.sys.mjs"
 ).ExtensionCommon;
-
-AddonTestUtils.initMochitest(this);
 
 // Firefox keeps an internal address for each extension it has loaded
 // (`UUIDMap` in Extension.sys.mjs), and the entry of one these tasks remove
@@ -44,35 +43,6 @@ AddonTestUtils.initMochitest(this);
 keepPrefs(WARNED_PREF, "extensions.webextensions.uuids");
 
 const text = bar => noticeText(bar);
-
-/**
- * An extension's XPI, removed when the file ends.
- *
- * @param {string} id
- * @param {string} name
- * @param {object} [manifest] More of the manifest.
- * @returns {nsIFile}
- */
-function xpiFor(id, name, manifest = {}) {
-  return AddonTestUtils.createTempWebExtensionFile({
-    manifest: {
-      browser_specific_settings: { gecko: { id } },
-      name,
-      ...manifest,
-    },
-  });
-}
-
-/**
- * Uninstalls the add-on `id` when the task ends, if it is still there.
- *
- * @param {string} id
- */
-function uninstallAtTaskEnd(id) {
-  atTaskEnd(async () => {
-    await (await AddonManager.getAddonByID(id))?.uninstall();
-  });
-}
 
 /**
  * Resolves once the add-on `id` is uninstalled.
@@ -91,74 +61,6 @@ function whenUninstalled(id) {
     };
     AddonManager.addAddonListener(listener);
   });
-}
-
-/**
- * Resolves with Firefox's permission prompt once it shows in the selected
- * browser (`ExtensionsUI.showPermissionsPrompt`).
- *
- * @returns {Promise<Element>} the prompt's `popupnotification`.
- */
-function permissionPrompt() {
-  const { panel } = PopupNotifications;
-  return within(
-    new Promise(resolve => {
-      const shown = () => {
-        if (PopupNotifications.getNotification("addon-webext-permissions")) {
-          panel.removeEventListener("popupshown", shown);
-          resolve(panel.firstElementChild);
-        }
-      };
-      panel.addEventListener("popupshown", shown);
-    }),
-    10_000,
-    "Firefox's permission prompt showing"
-  );
-}
-
-/**
- * Clicks one of the permission prompt's buttons once the prompt is open and
- * the button can take the click.
- *
- * @param {Element} prompt From {@link permissionPrompt}.
- * @param {"button"|"secondaryButton"} which
- */
-function answerPrompt(prompt, which) {
-  Assert.equal(
-    PopupNotifications.panel.state,
-    "open",
-    "the permission prompt is open"
-  );
-  Assert.equal(prompt.getAttribute("popupid"), "addon-webext-permissions");
-  const button = prompt[which];
-  Assert.ok(
-    BrowserTestUtils.isVisible(button) && !button.disabled,
-    "its button can take the click"
-  );
-  button.click();
-}
-
-/**
- * Installs `xpi` as Settings' "Install an extension from a file" does, through
- * Firefox's permission prompt, which it accepts, and waits for the extension
- * to start.
- *
- * @param {nsIFile} xpi
- * @param {string} id The extension's id.
- */
-async function installFromFile(xpi, id) {
-  uninstallAtTaskEnd(id);
-  const prompted = permissionPrompt();
-  const started = AddonTestUtils.promiseWebExtensionStartup(id);
-  const install = await AddonManager.getInstallForFile(xpi);
-  AddonManager.installAddonFromAOMWithOptions(
-    gBrowser.selectedBrowser,
-    gBrowser.currentURI,
-    install,
-    {}
-  );
-  answerPrompt(await prompted, "button");
-  await within(started, 10_000, "the extension starting");
 }
 
 /**

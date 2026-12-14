@@ -95,6 +95,7 @@ support-files = [
   "sval_favorites_menu_helpers.js",
   "sval_form_post.sjs",
   "sval_feedback_helpers.js",
+  "sval_extension_install_helpers.js",
   "sval_extension_notices_helpers.js",
   "sval_first_run_helpers.js",
   "sval_header_helpers.js",

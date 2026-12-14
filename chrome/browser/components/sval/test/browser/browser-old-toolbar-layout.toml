@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+# A profile whose saved toolbar layout puts the header's own buttons in the
+# navigation toolbar. Sval reads the layout before its first window opens, so
+# the file runs in a browser of its own.
+# The prefs before the last are every browser manifest's baseline, which
+# browser.toml gives the reasons for.
+[DEFAULT]
+prefs = [
+  "browser.sval.firstRun.enabled=false",
+  "browser.sval.sync.background.enabled=false",
+  "services.settings.clock_skew_seconds=0",
+  "browser.crashReports.cleanupCheck.enabled=false",
+  "browser.search.suggest.enabled=false",
+  "security.dialog_enable_delay=0",
+  "browser.uiCustomization.state='{\"placements\":{\"widget-overflow-fixed-list\":[],\"unified-extensions-area\":[],\"nav-bar\":[\"sval-panel-button\",\"back-button\",\"forward-button\",\"stop-reload-button\",\"urlbar-container\",\"sval-site-menu-button\",\"sval-favorite-button\",\"vertical-spacer\",\"unified-extensions-button\",\"downloads-button\"],\"TabsToolbar\":[\"tabbrowser-tabs\",\"new-tab-button\",\"alltabs-button\"],\"vertical-tabs\":[],\"PersonalToolbar\":[\"personal-bookmarks\"]},\"seen\":[],\"dirtyAreaCache\":[\"nav-bar\",\"vertical-tabs\",\"TabsToolbar\",\"PersonalToolbar\"],\"currentVersion\":24,\"newElementCount\":0}'",
+]
+support-files = [
+  "head.js",
+  "sval_extension_install_helpers.js",
+  "sval_extension_notices_helpers.js",
+]
+
+["browser_sval_old_toolbar_layout.js"]
