@@ -700,10 +700,12 @@ add_task(async function a_tab_dragged_to_another_window_joins_its_workspace() {
 
 /**
  * A real tab reports its favicon as `TabAttrModified` naming `"image"`, and
- * the tab's row shows it.
+ * the tab's row shows it. The favicon is read from the tab each time, so it
+ * costs no pass and no write.
  */
 add_task(async function a_real_favicon_reaches_the_row() {
-  await ourWorkspace();
+  const { engine } = await ourWorkspace();
+  const passes = await countingPasses();
 
   const tab = await within(
     BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/"),
@@ -713,6 +715,8 @@ add_task(async function a_real_favicon_reaches_the_row() {
   await settled();
   const id = taggedId(tab);
   await TestUtils.waitForCondition(() => rowOf(id), "the tab's row is drawn");
+  const passesBefore = passes.count;
+  const contentBefore = (await nodes(engine))[id].content;
   const icon = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>";
   gBrowser.setIcon(tab, icon);
 
@@ -725,6 +729,13 @@ add_task(async function a_real_favicon_reaches_the_row() {
     () =>
       rowOf(id)?.querySelector(".sval-row-icon")?.getAttribute("src") === icon,
     "and the tab's row shows it"
+  );
+  await settled();
+  is(passes.count, passesBefore, "a favicon runs no pass");
+  Assert.deepEqual(
+    (await nodes(engine))[id].content,
+    contentBefore,
+    "and the node's content is untouched"
   );
 });
 
@@ -833,6 +844,169 @@ add_task(async function a_real_navigation_reaches_the_node() {
     1,
     "and the whole load cost one pass, and one file in the user's folder"
   );
+});
+
+/**
+ * A page that changes its address several times in one burst, as a chain of
+ * redirects does, costs one pass, and only where it ended reaches the
+ * document.
+ */
+add_task(async function a_burst_of_commits_costs_one_pass() {
+  const { engine } = await ourWorkspace();
+  const passes = await countingPasses();
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/"),
+    15_000,
+    "the new tab opening and loading"
+  );
+  await settled();
+  const id = taggedId(tab);
+  const passesBefore = passes.count;
+  const seen = [];
+  const mutate = engine.mutate;
+  engine.mutate = op => {
+    if (op.kind === "setContent" && op.id === id) {
+      seen.push(op.url);
+    }
+    return mutate.call(engine, op);
+  };
+  atTaskEnd(() => {
+    delete engine.mutate;
+  });
+
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    for (const step of ["b", "c", "final"]) {
+      content.history.pushState({}, "", `/${step}`);
+    }
+  });
+  await committed(tab.linkedBrowser, "https://example.com/final");
+  await settled();
+
+  const node = (await nodes(engine))[id];
+  is(node.content.url, "https://example.com/final", "the node is at the end");
+  Assert.deepEqual(
+    seen,
+    ["https://example.com/final"],
+    "no address on the way was written"
+  );
+  is(passes.count - passesBefore, 1, "and the whole burst cost one pass");
+});
+
+/**
+ * A page loaded again commits its address before its title arrives, and its
+ * tab shows the address as its label meanwhile. Neither is news about the
+ * page, so the node is not written: a write would stamp its content again,
+ * and could win over a rename another device made meanwhile.
+ */
+add_task(async function a_page_loaded_again_writes_nothing() {
+  const { engine } = await ourWorkspace();
+  const url = "https://example.com/";
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, url),
+    15_000,
+    "the new tab opening and loading"
+  );
+  await settled();
+  const id = taggedId(tab);
+  // The whole node, so content stamped again fails this though its name
+  // and address compare equal.
+  const before = JSON.stringify((await nodes(engine))[id]);
+
+  const reloaded = BrowserTestUtils.browserLoaded(
+    tab.linkedBrowser,
+    false,
+    url
+  );
+  gBrowser.reloadTab(tab);
+  await within(reloaded, 10_000, "the reload");
+  await settled();
+  is(
+    JSON.stringify((await nodes(engine))[id]),
+    before,
+    "a reload writes nothing"
+  );
+
+  const again = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, url);
+  await within(again, 10_000, "the load of the same address");
+  await settled();
+  is(
+    JSON.stringify((await nodes(engine))[id]),
+    before,
+    "and neither does a load that ends where the node already is"
+  );
+});
+
+/**
+ * A tab moved along the strip, as a drag or Move Tab moves it, moves its
+ * node to match.
+ */
+add_task(async function moving_a_tab_reorders_its_node() {
+  const { engine, workspace } = await ourWorkspace();
+  const opened = [];
+  for (const name of ["first", "second"]) {
+    opened.push(
+      BrowserTestUtils.addTab(gBrowser, `https://example.com/${name}`)
+    );
+    await settled();
+  }
+  const ids = opened.map(taggedId);
+  const order = async () =>
+    tabsIn(await nodes(engine), workspace)
+      .map(t => t.tab)
+      .filter(id => ids.includes(id));
+  Assert.deepEqual(await order(), ids, "filed in strip order");
+
+  const [first, second] = opened;
+  gBrowser.moveTabTo(second, { tabIndex: gBrowser.tabs.indexOf(first) });
+  await settled();
+
+  Assert.deepEqual(
+    await order(),
+    [ids[1], ids[0]],
+    "the move reordered the nodes to match the strip"
+  );
+});
+
+/**
+ * When a tab was last looked at is kept on this device alone (spec §5.6):
+ * selecting a tab writes the local settings, runs no pass and leaves the
+ * synced node as it was, and the record goes when the tab closes.
+ */
+add_task(async function selecting_a_tab_is_recorded_on_this_device_alone() {
+  const { engine } = await ourWorkspace();
+  const passes = await countingPasses();
+  const tab = BrowserTestUtils.addTab(gBrowser, "https://example.com/behind");
+  await within(
+    BrowserTestUtils.browserLoaded(
+      tab.linkedBrowser,
+      false,
+      "https://example.com/behind"
+    ),
+    10_000,
+    "the tab's load"
+  );
+  await settled();
+  const id = taggedId(tab);
+  const { settings } = SvalPanel;
+  is(settings.lastActive(id), null, "a tab never shown has no record");
+  const passesBefore = passes.count;
+  const nodeBefore = JSON.stringify((await nodes(engine))[id]);
+
+  await selectTab(tab);
+  await settled();
+
+  Assert.greater(settings.lastActive(id), 0, "the selection is recorded");
+  is(passes.count, passesBefore, "selecting a tab runs no pass");
+  is(
+    JSON.stringify((await nodes(engine))[id]),
+    nodeBefore,
+    "and nothing of it reaches the synced node"
+  );
+
+  BrowserTestUtils.removeTab(tab);
+  await settled();
+  is(settings.lastActive(id), null, "closing the tab drops its record");
 });
 
 /**

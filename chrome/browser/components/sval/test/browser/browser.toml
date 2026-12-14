@@ -1243,6 +1243,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_tab_move_state.js"]
 
+["browser_sval_tab_title_hold.js"]
+
 ["browser_sval_tab_trail.js"]
 
 ["browser_sval_tabs.js"]

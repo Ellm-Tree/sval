@@ -272,6 +272,103 @@ add_task(async function a_tab_in_a_call_stays_on_this_device() {
   Assert.equal(onB.content.url, CALL_PAGE, "at the call's address");
 });
 
+/**
+ * A flush writes each tab's content one node at a time, from one read of the
+ * tree. A pass that merges B's close of one of those tabs between the read
+ * and that tab's write leaves the tabs after it written, and the flush goes
+ * on to ask for its own pass.
+ */
+add_task(
+  async function a_peer_close_merged_mid_flush_leaves_the_rest_written() {
+    const devices = await twoDevices("mid-flush");
+    const { a, b, publishA } = devices;
+    const shared = [];
+    for (const name of ["one", "two", "three"]) {
+      shared.push(await sharedTab(devices, `https://example.com/${name}`));
+    }
+    const [first, gone, last] = shared;
+    Assert.ok(!gone.tab.selected, "the tab B closes is behind");
+
+    // Titles the observer holds back, so one flush writes all three tabs. The
+    // first title starts each tab's hold if its page's own did not, and the
+    // second is held.
+    const retitle = async when => {
+      for (const { tab, id } of shared) {
+        const title = `${id} ${when}`;
+        await SpecialPowers.spawn(tab.linkedBrowser, [title], given => {
+          content.document.title = given;
+        });
+        await TestUtils.waitForCondition(
+          () => SvalPanel.observer.pendingName(id) === title,
+          `the observer has the title ${title}`
+        );
+      }
+    };
+    await retitle("early");
+    await publishA();
+    await b.sync(SYNC_DOCUMENT, Date.now());
+    await retitle("late");
+
+    await b.mutate({ kind: "remove", id: gone.id, now: Date.now() });
+    await b.sync(SYNC_DOCUMENT, Date.now());
+
+    // A's pass runs as the flush's first write is on its way, after the
+    // flush's read of the tree, and the write waits for it.
+    let refused = null;
+    let merged = false;
+    const { mutate } = a;
+    a.mutate = async op => {
+      if (op.kind === "setContent" && !merged) {
+        merged = true;
+        await TestUtils.waitForCondition(async () => {
+          await a.sync(SYNC_DOCUMENT, Date.now());
+          return !(gone.id in (await nodes(a)));
+        }, "A's pass merged B's close");
+      }
+      try {
+        return await mutate.call(a, op);
+      } catch (error) {
+        if (op.kind === "setContent" && op.id === gone.id) {
+          refused = error.code;
+        }
+        throw error;
+      }
+    };
+    const { observer } = SvalPanel;
+    const { onFlush } = observer;
+    let asked = 0;
+    observer.onFlush = given => {
+      asked++;
+      return onFlush.call(observer, given);
+    };
+    atTaskEnd(() => {
+      delete a.mutate;
+      observer.onFlush = onFlush;
+    });
+
+    await within(observer.settled(), 30_000, "the flush of the three titles");
+
+    Assert.equal(
+      refused,
+      "no_such_node",
+      "test setup: the flush wrote to the tab after the pass deleted it"
+    );
+    const held = await nodes(a);
+    Assert.ok(!(gone.id in held), "B's close holds");
+    Assert.equal(
+      held[first.id].content.name,
+      `${first.id} late`,
+      "the tab written before it took its title"
+    );
+    Assert.equal(
+      held[last.id].content.name,
+      `${last.id} late`,
+      "and the tab written after it did too"
+    );
+    Assert.equal(asked, 1, "and the flush asked for its pass");
+  }
+);
+
 add_task(
   async function a_peer_tab_closed_unopened_comes_back_with_undo_close() {
     const devices = await twoDevices("undo");

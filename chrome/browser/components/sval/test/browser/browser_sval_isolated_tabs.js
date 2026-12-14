@@ -752,6 +752,35 @@ add_task(async function a_pass_on_an_older_tree_keeps_a_jar_a_tab_uses() {
 });
 
 /**
+ * The jar pass a redraw runs is handed the tree the window drew, and prunes
+ * with the latest tree read as it runs: a workspace isolated since the
+ * window drew has a jar the prune keeps, with its data (isolated workspaces
+ * spec §4).
+ */
+add_task(async function a_jar_pass_keeps_a_workspace_isolated_since_the_draw() {
+  const drawn = structuredClone(SvalPanel.nodes);
+  const id = await workspace({ isolated: true });
+  // The workspace's jar as its first tab would make it. No tab uses it, so
+  // a prune that takes its workspace for a deleted one removes it.
+  const jar = SvalWorkspaceJar.userContextIdFor(SvalPanel.nodes, id);
+  Assert.ok(jar, "test setup: the workspace has a jar");
+  putCookie("example.com", jar, "sval-isolated-since");
+
+  await within(
+    SvalPanel.observer.keepTabsInJar({ nodes: drawn }),
+    10_000,
+    "a jar pass on the tree drawn before"
+  );
+
+  Assert.ok(!drawn[id], "test setup: the drawn tree predates the workspace");
+  Assert.ok(SvalWorkspaceJar.identityOf(jar), "the workspace's jar stays");
+  Assert.ok(
+    hasCookie("example.com", jar, "sval-isolated-since"),
+    "with its data"
+  );
+});
+
+/**
  * An isolated tab restored with its Workspace opens in its own jar, and moves
  * to another Workspace, isolated or not, with no question.
  */

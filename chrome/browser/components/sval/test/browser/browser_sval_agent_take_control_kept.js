@@ -6,6 +6,7 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 /* import-globals-from sval_take_control_helpers.js */
+/* import-globals-from sval_agent_session_helpers.js */
 
 /**
  * A take is of the agent's whole workspace and is kept (agent-control spec
@@ -26,8 +27,9 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { SvalAgents } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_agent_session_helpers.js",
+  this
 );
 
 add_setup(async function () {
@@ -363,4 +365,34 @@ add_task(async function a_popup_opened_while_the_user_holds_stays_in_it() {
     [],
     "no node was written for a workspace of the user's"
   );
+});
+
+/**
+ * A taken workspace is the user's whoever reaches it: its agent cannot
+ * delete it, and a session that connects again cannot take it.
+ */
+add_task(async function no_session_takes_or_deletes_a_taken_workspace() {
+  const { win, browser, ws, client, call } = await layerSetup();
+  await takeControlOf(win, browser);
+  await Assert.rejects(
+    call("delete_workspace", {}),
+    e => e.code === "user_in_control",
+    "the agent cannot delete what the user holds"
+  );
+  Assert.ok(
+    ws in (await SvalPanel.engine.tree()).nodes,
+    "and the workspace is still there"
+  );
+
+  client.close();
+  const other = await reconnectAgent(credentialsOf(client));
+  // The first session's close reaches Sval on a later turn, and until then
+  // the workspace is refused as that session's.
+  let refused;
+  await TestUtils.waitForCondition(async () => {
+    const result = await other.call("use_workspace", { workspace: ws });
+    refused = result.isError && JSON.parse(result.content[0].text).error;
+    return refused !== "workspace_in_use";
+  }, "the first session has gone");
+  Assert.equal(refused, "user_in_control", "the user has it");
 });

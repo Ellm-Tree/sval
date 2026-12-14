@@ -12,8 +12,9 @@
  * scope.
  */
 
-/* exported SvalAgents, connectAgent, freshLaunch, pairingAlert,
-            agentsWorkspaces, alertOpenAnywhere */
+/* exported SvalAgents, connectAgent, reconnectAgent, credentialsOf,
+            pairAgent, freshLaunch, pairingAlert, agentsWorkspaces,
+            alertOpenAnywhere */
 
 const { SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
@@ -48,7 +49,8 @@ function freshLaunch(fields = {}) {
  *   agent's client is on every request after, as sval-mcp does from the
  *   agent's MCP session; `send(method, params)`, which sends a
  *   request and returns its id; `reply(id)`; `request(method, params)`,
- *   which sends one and waits for its reply; `notify(method, params)`;
+ *   which sends one and waits for its reply; `call(name, args)`, which
+ *   calls a tool and answers its result; `notify(method, params)`;
  *   `pairing(args, tool)`, which sends a pairing call and returns its id;
  *   and `paired()`, the agent its `ctl.paired` frame names, once it has
  *   come.
@@ -85,6 +87,16 @@ async function connectAgent({ launch = freshLaunch() } = {}) {
     ...(launch && { launch }),
   });
   await client.waitFor(f => f.ctl?.ready === "unpaired");
+  return sessionOver(client);
+}
+
+/**
+ * What a task says over a connection that is past its handshake.
+ *
+ * @param {object} client `SvalTestAgentClient.connect`'s.
+ * @returns {object} What `connectAgent` describes.
+ */
+function sessionOver(client) {
   let nextId = 1;
   let clientInfo = null;
   const send = (method, params) => {
@@ -97,6 +109,7 @@ async function connectAgent({ launch = freshLaunch() } = {}) {
   };
   const reply = async id =>
     (await client.waitFor(f => f.mcp?.id === id && !f.mcp.method, 60_000)).mcp;
+  const request = (method, params) => reply(send(method, params));
   return {
     client,
     identify(info) {
@@ -104,7 +117,9 @@ async function connectAgent({ launch = freshLaunch() } = {}) {
     },
     send,
     reply,
-    request: (method, params) => reply(send(method, params)),
+    request,
+    call: async (name, args = {}) =>
+      (await request("tools/call", { name, arguments: args })).result,
     notify: (method, params) =>
       client.sendFrame({ mcp: { jsonrpc: "2.0", method, params } }),
     pairing: (args = { task: AGENT_LABEL }, tool = "request_shared_pairing") =>
@@ -119,6 +134,78 @@ async function connectAgent({ launch = freshLaunch() } = {}) {
       };
     },
   };
+}
+
+/**
+ * The agent and secret Sval handed `client` when the user paired it, which
+ * its sval-mcp keeps for its next connection.
+ *
+ * @param {object} client `SvalTestAgentClient.connect`'s.
+ * @returns {{agentId: string, secret: string}}
+ */
+function credentialsOf(client) {
+  const { agent_id: agentId, secret } = client.frames.find(f => f.ctl?.paired)
+    .ctl.paired;
+  return { agentId, secret };
+}
+
+/**
+ * Opens a connection as a paired agent's sval-mcp does on a later launch:
+ * its handshake carries the agent's id and secret, so no alert asks. It
+ * closes when the task ends. The workspaces its session makes are the
+ * agent's, and go with the agent when the connection that paired it ends
+ * (`connectAgent`).
+ *
+ * @param {{agentId: string, secret: string}} credentials
+ * @param {object} [options]
+ * @param {string} [options.workspace] The workspace its sval-mcp held on
+ *   its last connection.
+ * @param {object} [options.caller] Who sval-mcp says reached it over the
+ *   tailnet.
+ * @param {object|null} [options.launch] What sval-mcp says of its launch.
+ * @returns {Promise<object>} What `connectAgent` returns, with `answer`,
+ *   the frame Sval answered the handshake with.
+ */
+async function reconnectAgent(
+  { agentId, secret },
+  { workspace, caller, launch = freshLaunch() } = {}
+) {
+  const { port, token } = await agentAccessForTask();
+  const client = await SvalTestAgentClient.connect(port, token);
+  atTaskEnd(() => client.close());
+  client.sendFrame({
+    hello: AGENT_HELLO,
+    agent_id: agentId,
+    secret,
+    proof: client.proof,
+    ...(launch && { launch }),
+    ...(workspace && { workspace }),
+    ...(caller && { caller }),
+  });
+  const answer = await client.waitFor(f => f.ctl?.ready || f.ctl?.refused);
+  return { ...sessionOver(client), answer };
+}
+
+/**
+ * Pairs `agent`: says who its client is, asks with `args`, and presses Pair
+ * on the alert.
+ *
+ * @param {object} agent What `connectAgent` returned.
+ * @param {object} [options]
+ * @param {object} [options.args] request_shared_pairing's arguments.
+ * @param {object} [options.clientInfo] Who the agent's client says it is.
+ * @returns {Promise<{result: object, agentId: string, secret: string,
+ *   record: object}>}
+ */
+async function pairAgent(
+  agent,
+  { args = { task: AGENT_LABEL }, clientInfo = { name: AGENT_LABEL } } = {}
+) {
+  agent.identify(clientInfo);
+  const id = agent.pairing(args);
+  await pair(await pairingAlert());
+  const { result } = await agent.reply(id);
+  return { result, ...(await agent.paired()) };
 }
 
 /**

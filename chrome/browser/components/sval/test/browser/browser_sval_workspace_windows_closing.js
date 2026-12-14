@@ -406,3 +406,192 @@ add_task(async function closing_an_agents_window_keeps_its_workspace() {
   Assert.ok(agentWs in after, "the agent's workspace was kept");
   Assert.ok(agentTab in after, "and so was its tab");
 });
+
+/**
+ * A window on a workspace of the task's, beside this one, with everything
+ * either window had to write in the document.
+ *
+ * @returns {Promise<object>} `engine`, the window `win`, and the workspace's
+ *   `tab` there with its node `id`.
+ */
+async function withTornOffWindow() {
+  const { ids, engine } = await withSwitcherTabs();
+  const win = await tearOff(ids.workspaces[1]);
+  await settleBoth(engine, win);
+  const [, id] = ids.tabs;
+  const tab = win.SvalPanel.observer.tabFor(id);
+  Assert.ok(tab, "the torn-off window holds its workspace's tab");
+  return { engine, win, tab, id };
+}
+
+/**
+ * What the profile's folder holds for the tree, which is what the next
+ * launch reads: the engine's own copy in memory cannot answer for it.
+ *
+ * @param {object} engine A `SvalEngine`.
+ * @returns {Promise<object>} the published nodes, by id.
+ */
+async function publishedNodes(engine) {
+  return JSON.parse(await engine.publishedTree(SYNC_DOCUMENT)).nodes;
+}
+
+/**
+ * A tab closed just before its window is still closed at the next launch.
+ * The passes Sval runs on its own are off here, so the window's last flush
+ * is the one thing that can publish the close.
+ */
+add_task(async function a_tab_closed_as_its_window_closes_is_published() {
+  const { engine, win } = await withTornOffWindow();
+  const extra = await within(
+    BrowserTestUtils.openNewForegroundTab(
+      win.gBrowser,
+      "https://example.com/extra"
+    ),
+    10_000,
+    "a second tab's load"
+  );
+  await settleBoth(engine, win);
+  const id = taggedId(extra);
+  await engine.sync(SYNC_DOCUMENT, Date.now());
+  Assert.ok(
+    id in (await publishedNodes(engine)),
+    "test setup: the open tab was published"
+  );
+
+  win.gBrowser.removeTab(extra);
+  await closeWindowBy(win, "window");
+
+  Assert.ok(
+    !(id in (await publishedNodes(engine))),
+    "the close reached the folder as the window went"
+  );
+});
+
+/**
+ * The same for a page: the address a tab committed as its window closed is
+ * the one the next launch restores.
+ */
+add_task(async function a_page_opened_as_its_window_closes_is_published() {
+  const { engine, win, tab, id } = await withTornOffWindow();
+  const url = "https://example.org/last";
+
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, url);
+  await committed(tab.linkedBrowser, url);
+  await closeWindowBy(win, "window");
+
+  Assert.equal(
+    (await publishedNodes(engine))[id]?.content?.url,
+    url,
+    "the new address reached the folder as the window went"
+  );
+});
+
+/**
+ * When a tab was last looked at is kept on this device alone, and a tab
+ * selected just before its window closes has that written too.
+ */
+add_task(async function a_tab_selected_as_its_window_closes_is_remembered() {
+  const { engine, win, tab, id } = await withTornOffWindow();
+  const { settings } = win.SvalPanel;
+  await within(
+    BrowserTestUtils.openNewForegroundTab(
+      win.gBrowser,
+      "https://example.com/front"
+    ),
+    10_000,
+    "the load of a tab in front"
+  );
+  await settleBoth(engine, win);
+  await settings.flushPending();
+  const before = (await IOUtils.readJSON(settings.path)).lastActive[id] ?? 0;
+
+  await selectTab(tab);
+  await closeWindowBy(win, "window");
+
+  Assert.greater(
+    (await IOUtils.readJSON(settings.path)).lastActive[id],
+    before,
+    "the settings file holds the selection once the window has gone"
+  );
+});
+
+/**
+ * A workspace another device took up and worked in while offline survives
+ * this device closing its window on it untouched. The close deletes the
+ * workspace, because nothing this device can see has touched it. The other
+ * device's browsing is an edit to the workspace this one never saw, so once
+ * the two sync the workspace is back with that device's tabs in it.
+ */
+add_task(
+  async function a_workspace_another_device_worked_in_survives_the_close() {
+    const { engine, win, shown, home } = await withNewWindowOnNewWorkspace();
+    const keys = await svalKeys();
+    await engine.sync(SYNC_DOCUMENT, Date.now());
+    const peer = new SvalEngine({
+      root: engine.root,
+      ...keys,
+      deviceId: randomBytes(16),
+    });
+    atTaskEnd(() => stopEngine(peer));
+    await peer.sync(SYNC_DOCUMENT, Date.now());
+    Assert.ok(
+      shown in (await nodes(peer)),
+      "test setup: the other device has the workspace"
+    );
+
+    // The other device browses in the workspace and runs no pass, so this
+    // device's close cannot have seen it.
+    await peer.mutate({
+      kind: "setContent",
+      id: home,
+      name: "Example",
+      url: "https://example.com/",
+      icon: null,
+      now: Date.now(),
+    });
+    const opened = await peer.mutate({
+      kind: "addTab",
+      parent: shown,
+      name: "Example",
+      url: "https://example.org/",
+      id: crypto.randomUUID(),
+      now: Date.now(),
+    });
+
+    await closeWindowBy(win, "window");
+    Assert.ok(
+      !(shown in (await nodes(engine))),
+      "the close deleted the workspace this device saw untouched"
+    );
+
+    await peer.sync(SYNC_DOCUMENT, Date.now());
+    await engine.sync(SYNC_DOCUMENT, Date.now());
+    await SvalPanel.refresh();
+
+    for (const [device, held] of [
+      ["the other device", await nodes(peer)],
+      ["this device", await nodes(engine)],
+    ]) {
+      Assert.equal(
+        held[shown]?.kind,
+        "workspace",
+        `the workspace is one on ${device}`
+      );
+      Assert.equal(
+        held[opened]?.placement.parent,
+        shown,
+        `with the tab opened there, on ${device}`
+      );
+      Assert.equal(
+        held[home]?.placement.parent,
+        shown,
+        `and the tab browsed in, on ${device}`
+      );
+      Assert.equal(
+        held[home]?.content.url,
+        "https://example.com/",
+        `where it was taken, on ${device}`
+      );
+    }
+  }
+);

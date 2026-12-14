@@ -780,6 +780,59 @@ add_task(async function a_blank_tab_rename_leaves_the_page_title() {
 });
 
 /**
+ * A tab the user renamed keeps that name wherever it goes and whatever
+ * title its page sets, while its node follows the page. With the name taken
+ * away the row shows the page's title again.
+ */
+add_task(async function a_renamed_tab_keeps_its_name_as_its_page_changes() {
+  const { engine, ids } = await withFreshPanel();
+  await viewTab(ids.tab1);
+  const tab = SvalPanel.observer.tabFor(ids.tab1);
+  await pageReady(tab.linkedBrowser, "https://example.com/One");
+  await engine.mutate({
+    kind: "setLabel",
+    id: ids.tab1,
+    label: "Mine",
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  const shown = () =>
+    SvalPanel._rowElementFor(ids.tab1)?.querySelector(".sval-row-name")
+      ?.textContent;
+  Assert.equal(shown(), "Mine", "test setup: the row shows the user's name");
+
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, PAGE);
+  await pageReady(tab.linkedBrowser, PAGE);
+  await within(SvalPanel.observer.settled(), 10_000, "the window settling");
+  const node = (await engine.tree()).nodes[ids.tab1];
+  Assert.equal(node.content.url, PAGE, "the node follows the tab's page");
+  Assert.equal(node.appearance?.label, "Mine", "and keeps the user's name");
+  Assert.equal(shown(), "Mine", "which the row still shows");
+
+  // A title set after the page's own is held back from the document, and
+  // the panel paints a held title into the row of a tab with no name.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.title = "Later";
+  });
+  await TestUtils.waitForCondition(
+    () => SvalPanel.observer.pendingName(ids.tab1) === "Later",
+    "the observer has the title the page set"
+  );
+  Assert.equal(shown(), "Mine", "a title the page sets leaves the name");
+  await SvalPanel.refresh();
+  Assert.equal(shown(), "Mine", "and so does a redraw while it is held");
+
+  await engine.mutate({
+    kind: "setLabel",
+    id: ids.tab1,
+    label: null,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  Assert.equal(shown(), "Later", "without the name the row shows the title");
+});
+
+/**
  * "Delete group" can be undone, so its question is not drawn as a danger,
  * and Cancel has focus, so a stray Enter deletes nothing. It offers a third
  * answer, which moves the group's tabs out, apart from the primary, which

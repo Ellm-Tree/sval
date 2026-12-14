@@ -6,6 +6,7 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 /* import-globals-from sval_agent_session_helpers.js */
+/* import-globals-from sval_panel_helpers.js */
 
 /**
  * Pairing an agent over Sval's listener and what its session answers once
@@ -18,6 +19,10 @@ Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_agent_session_helpers.js",
   this
 );
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_panel_helpers.js",
+  this
+);
 const { MAX_WAITING_CALLS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs"
 );
@@ -28,34 +33,19 @@ const { politeSentence } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentToolsWorkspace.sys.mjs"
 );
 
+const { isIsolated } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs"
+);
+const { SESSION_TOOLS, TOOLS } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentToolTable.sys.mjs"
+);
+
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
 });
 
 const bodyOf = result => JSON.parse(result.content[0].text);
 const errorOf = result => bodyOf(result).error;
-
-/**
- * Pairs `agent`: says who its client is, asks with `args`, and presses Pair
- * on the alert.
- *
- * @param {object} agent What `connectAgent` returned.
- * @param {object} [options]
- * @param {object} [options.args] request_shared_pairing's arguments.
- * @param {object} [options.clientInfo] Who the agent's client says it is.
- * @returns {Promise<{result: object, agentId: string, secret: string,
- *   record: object}>}
- */
-async function pairAgent(
-  agent,
-  { args = { task: AGENT_LABEL }, clientInfo = { name: AGENT_LABEL } } = {}
-) {
-  agent.identify(clientInfo);
-  const id = agent.pairing(args);
-  await pair(await pairingAlert());
-  const { result } = await agent.reply(id);
-  return { result, ...(await agent.paired()) };
-}
 
 /**
  * Asks to pair from each of `agents` at once, and waits for the one alert
@@ -486,4 +476,259 @@ add_task(async function a_ninth_waiting_call_answers_awaiting_approval() {
   for (const id of waiting) {
     Assert.ok(!(await agent.reply(id)).result.isError, "those waiting pair");
   }
+});
+
+/**
+ * An agent's sval-mcp keeps the secret and connects with it from then on:
+ * paired from its handshake, with no alert, and given the tools the session
+ * that paired was, each with the description and schema its model reads.
+ */
+add_task(async function a_paired_agent_connects_again_with_its_secret() {
+  const first = await connectAgent();
+  const paired = await pairAgent(first);
+  const given = (await first.request("tools/list")).result.tools;
+  first.client.close();
+
+  const alerts = countAlerts();
+  const again = await reconnectAgent(paired);
+  Assert.deepEqual(again.answer, { ctl: { ready: "paired" } });
+  const { tools } = (await again.request("tools/list")).result;
+  Assert.equal(alerts.opened, 0, "with no alert");
+  const names = tools.map(t => t.name);
+  Assert.deepEqual(
+    names,
+    given.map(t => t.name),
+    "it is given the tools its first session was"
+  );
+  for (const tool of TOOLS.filter(t => !t.when && !SESSION_TOOLS.includes(t))) {
+    Assert.ok(names.includes(tool.name), `${tool.name} is listed`);
+  }
+  for (const tool of tools) {
+    Assert.equal(typeof tool.description, "string", tool.name);
+    Assert.greater(tool.description.length, 0, `${tool.name}'s description`);
+    Assert.equal(tool.inputSchema.type, "object", `${tool.name}'s schema`);
+  }
+});
+
+/**
+ * Pairing adds a workspace, which one sync pass publishes for the process.
+ * A window that hears of the change draws it and runs no pass of its own.
+ */
+add_task(async function one_pairing_runs_one_sync_pass() {
+  const agent = await connectAgent();
+  let passes = 0;
+  atTaskEnd(SvalPanel.engine.addPassListener(() => passes++));
+  let told = 0;
+  atTaskEnd(SvalAgents.addChangeListener(() => told++));
+  const { record } = await pairAgent(agent);
+  const [{ workspaceId }] = record.workspaces;
+  await TestUtils.waitForCondition(() => passes > 0, "a pass runs");
+  await TestUtils.waitForCondition(() => told > 0, "the windows are told");
+  // The window's own redraw for the change has started by now, and this one
+  // ends after it, so a pass that redraw ran would have been counted.
+  await SvalPanel.refresh();
+  Assert.ok(workspaceId in SvalPanel.nodes, "the window draws the workspace");
+  Assert.equal(told, 1, "once");
+  Assert.equal(passes, 1, "and one pass ran");
+});
+
+/**
+ * Every session of an app connects as the one agent the user allowed, with
+ * no alert, and has no workspace until it makes one: its own, beside the
+ * first session's, of the kind the user has chosen for the agent by then.
+ */
+add_task(async function a_second_session_makes_a_workspace_of_its_own() {
+  const first = await connectAgent();
+  const paired = await pairAgent(first);
+  const [{ workspaceId: firstWs }] = paired.record.workspaces;
+  const alerts = countAlerts();
+  const second = await reconnectAgent(paired);
+  Assert.deepEqual(second.answer, { ctl: { ready: "paired" } });
+  Assert.equal(
+    errorOf(await second.call("list_tabs")),
+    "no_workspace",
+    "it has none yet"
+  );
+  const before = await agentsWorkspaces();
+  const made = await second.call("set_task", { task: "Second job" });
+  Assert.ok(!made.isError, "set_task makes one");
+  const [secondWs, ...others] = (await agentsWorkspaces()).filter(
+    ws => !before.includes(ws)
+  );
+  Assert.ok(secondWs && !others.length, "one workspace is made");
+  Assert.notEqual(secondWs, firstWs, "a workspace of its own");
+  Assert.stringContains(made.content[0].text, secondWs, "its id");
+  Assert.equal(alerts.opened, 0, "with no pairing alert");
+  const isolated = async id =>
+    isIsolated((await SvalPanel.engine.tree()).nodes, id);
+  Assert.equal(await isolated(secondWs), false, "of the kind the user chose");
+
+  // Connected before the user's change, so its workspace takes the kind as
+  // it is when the workspace is made.
+  const third = await reconnectAgent(paired);
+  await SvalAgents.store.setIsolated(firstWs, true);
+  await third.call("set_task", { task: "Third job" });
+  const { workspaces } = SvalAgents.store
+    .agents()
+    .find(a => a.agentId === paired.agentId);
+  Assert.deepEqual(workspaces.map(w => [w.workspaceId, w.task]).slice(0, 2), [
+    [firstWs, AGENT_LABEL],
+    [secondWs, "Second job"],
+  ]);
+  Assert.equal(workspaces.length, 3, "a workspace for each session");
+  Assert.equal(workspaces[2].task, "Third job");
+  Assert.equal(
+    await isolated(workspaces[2].workspaceId),
+    true,
+    "and of the kind the user changed it to since"
+  );
+});
+
+/**
+ * While one session holds a workspace, another cannot take it, and once
+ * that session is gone it can. A session that names the workspace it held
+ * in its handshake has it back at its first call. A workspace of the user's
+ * own is no session's to take.
+ */
+add_task(async function a_held_workspace_is_one_sessions_at_a_time() {
+  const first = await connectAgent();
+  const paired = await pairAgent(first);
+  const [{ workspaceId }] = paired.record.workspaces;
+  const other = await reconnectAgent(paired);
+  Assert.equal(
+    errorOf(await other.call("use_workspace", { workspace: workspaceId })),
+    "workspace_in_use",
+    "the first session has it"
+  );
+  first.client.close();
+  await TestUtils.waitForCondition(
+    async () =>
+      !(await other.call("use_workspace", { workspace: workspaceId })).isError,
+    "the workspace is free once its session is gone"
+  );
+  other.client.close();
+
+  const back = await reconnectAgent(paired, { workspace: workspaceId });
+  Assert.equal(
+    bodyOf(await back.call("list_tabs")).workspace_id,
+    workspaceId,
+    "a session that names its workspace gets it back"
+  );
+  const users = await back.call("use_workspace", {
+    workspace: SvalWindowWorkspace.of(window).id,
+  });
+  Assert.equal(errorOf(users), "not_found", "the user's own is not its");
+});
+
+/**
+ * Deleting an agent's workspace, by the user or by the agent, leaves the
+ * agent paired: its session has no workspace until it makes one, and its
+ * next connection needs no alert.
+ */
+add_task(async function a_deleted_workspace_leaves_its_session_paired() {
+  const agent = await connectAgent();
+  const paired = await pairAgent(agent);
+  const [{ workspaceId }] = paired.record.workspaces;
+  await SvalPanel.refresh();
+  await chooseOnWorkspace(workspaceId, "deleteWorkspace");
+  await answerDialog();
+  await dismissUndoMessage();
+  Assert.equal(
+    errorOf(await agent.call("list_tabs")),
+    "no_workspace",
+    "the user deleted it"
+  );
+
+  const before = await agentsWorkspaces();
+  await agent.call("set_task", { task: "Again" });
+  const [made] = (await agentsWorkspaces()).filter(ws => !before.includes(ws));
+  Assert.ok(made, "set_task makes another");
+  const deleted = await agent.call("delete_workspace");
+  Assert.ok(!deleted.isError, "the agent deletes its own");
+  Assert.ok(!(await agentsWorkspaces()).includes(made), "and it is gone");
+  Assert.equal(errorOf(await agent.call("list_tabs")), "no_workspace");
+  Assert.deepEqual(
+    SvalAgents.store.agents().find(a => a.agentId === paired.agentId)
+      .workspaces,
+    [],
+    "the agent is on record with no workspace"
+  );
+  agent.client.close();
+
+  const alerts = countAlerts();
+  const again = await reconnectAgent(paired);
+  Assert.deepEqual(again.answer, { ctl: { ready: "paired" } }, "still paired");
+  Assert.equal(
+    errorOf(await again.call("list_tabs")),
+    "no_workspace",
+    "its next session is answered"
+  );
+  Assert.equal(alerts.opened, 0, "with no alert");
+});
+
+/**
+ * Unpairing an agent closes its live connections, so it can do nothing more
+ * after the user has removed it, and its secret is refused from then on.
+ * Other agents' connections stay open.
+ */
+add_task(async function unpairing_closes_the_agents_connections() {
+  const first = await connectAgent();
+  const paired = await pairAgent(first);
+  const [{ workspaceId }] = paired.record.workspaces;
+  // Unpairing keeps the workspace on record, and the connection that paired
+  // finds no agent to take it from when the task ends.
+  atTaskEnd(async () => {
+    await removeWorkspace(workspaceId);
+    await SvalAgents.store?.workspaceDeleted(workspaceId);
+  });
+  const own = await reconnectAgent(paired);
+  Assert.deepEqual(own.answer, { ctl: { ready: "paired" } });
+  const other = await connectAgent();
+
+  Assert.ok(await SvalAgents.unpair(paired.agentId), "it was paired");
+  await first.client.closed;
+  await own.client.closed;
+  Assert.ok(
+    (await other.request("tools/list")).result.tools,
+    "another agent is still answered"
+  );
+
+  const again = await reconnectAgent(paired);
+  Assert.deepEqual(again.answer, { ctl: { refused: "unknown_agent" } });
+  await again.client.closed;
+  Assert.ok(
+    !(await SvalAgents.unpair(paired.agentId)),
+    "nothing is left to unpair"
+  );
+});
+
+/**
+ * A `caller` speaks for a tailnet session only: an agent the user paired
+ * here connects as itself, whatever its handshake says of a caller.
+ */
+add_task(async function an_agent_paired_here_is_never_labelled_by_a_caller() {
+  const first = await connectAgent();
+  const paired = await pairAgent(first, {
+    clientInfo: { name: "Local Agent" },
+  });
+  const again = await reconnectAgent(paired, {
+    caller: {
+      login: "someone@example.com",
+      node: "nDevbox",
+      device: "devbox",
+      tags: ["tag:agents"],
+      client: "Cursor",
+    },
+  });
+  Assert.deepEqual(again.answer, { ctl: { ready: "paired" } });
+  const before = await agentsWorkspaces();
+  const made = await again.call("set_task", { task: "Local job" });
+  Assert.ok(!made.isError, "set_task makes a workspace");
+  const [id] = (await agentsWorkspaces()).filter(ws => !before.includes(ws));
+  const { nodes } = await SvalPanel.engine.tree();
+  Assert.equal(nodes[id].agent.label, "Local Agent", "labelled for the agent");
+  Assert.ok(
+    !SvalAgents.store.workspaceOf(paired.agentId, id).caller,
+    "no caller is kept"
+  );
 });

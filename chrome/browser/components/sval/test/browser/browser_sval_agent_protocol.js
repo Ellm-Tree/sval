@@ -94,3 +94,27 @@ add_task(async function pairing_needs_a_task_it_can_show() {
     Assert.ok(!alertOpenAnywhere(), "the user is not asked");
   }
 });
+
+/**
+ * A handshake whose proof is wrong is closed with nothing sent, whether the
+ * id and secret it carries are a paired agent's or nobody's, so a peer that
+ * cannot read the port file never learns which agent ids exist.
+ */
+add_task(async function an_unproven_peer_cannot_probe_agent_ids() {
+  const paired = await pairAgent(await connectAgent());
+  const { port, token } = await agentAccessForTask();
+  for (const [who, credentials] of [
+    ["a paired agent's", { agent_id: paired.agentId, secret: paired.secret }],
+    ["an unknown agent's", { agent_id: "nope", secret: "0".repeat(64) }],
+  ]) {
+    const client = await SvalTestAgentClient.connect(port, token);
+    atTaskEnd(() => client.close());
+    client.sendFrame({
+      hello: AGENT_HELLO,
+      ...credentials,
+      proof: "0".repeat(64),
+    });
+    await client.closed;
+    Assert.equal(client.unread(), 0, `${who} credentials are sent nothing`);
+  }
+});

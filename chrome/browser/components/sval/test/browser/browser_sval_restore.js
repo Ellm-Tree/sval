@@ -865,6 +865,42 @@ add_task(async function a_tab_closed_before_attach_stays_closed() {
 });
 
 /**
+ * A tab whose node went while its window was closed, as a tab another
+ * device closed does, closes when the session brings the window back, and
+ * its node stays deleted: the window lets go of every tab its workspace
+ * does not hold.
+ */
+add_task(async function a_tab_whose_node_went_while_closed_closes() {
+  let heldThere = false;
+  let removing = null;
+  const { win, ids } = await reopenedWindow(
+    (reopened, [goneId]) => {
+      heldThere = reopened.gBrowser.tabs.some(t => taggedId(t) === goneId);
+      removing = SvalPanel.engine.mutate({
+        kind: "remove",
+        id: goneId,
+        now: Date.now(),
+      });
+    },
+    ["https://example.com/gone", "https://example.com/kept"]
+  );
+  await within(removing, 10_000, "the node's removal");
+  const [goneId, keptId] = ids;
+  ok(heldThere, "the reopened window held the tab when its node went");
+  ok(
+    !win.gBrowser.tabs.some(t => taggedId(t) === goneId),
+    "the tab closed as the window started"
+  );
+  const nodes = (await win.SvalPanel.engine.tree()).nodes;
+  ok(!(goneId in nodes), "its node stays deleted");
+  ok(keptId in nodes, "and the other tab keeps its node");
+  ok(
+    win.gBrowser.tabs.some(t => taggedId(t) === keptId),
+    "and stays open"
+  );
+});
+
+/**
  * A restored tab asks the server for its page again on its first load, as a
  * reload does, so it shows the page as it is and not the copy the cache kept
  * from the last session. The page here is cacheable for an hour and counts

@@ -5,6 +5,7 @@
 
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
+/* import-globals-from sval_agent_session_helpers.js */
 
 /**
  * An agent closes its window when it is done, and its workspace keeps its
@@ -12,8 +13,9 @@
  * longer than the setting is deleted once no window shows it.
  */
 
-const { SvalAgents } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_agent_session_helpers.js",
+  this
 );
 
 add_setup(async function () {
@@ -125,4 +127,94 @@ add_task(async function the_sweep_keeps_an_agent_workspace_a_window_shows() {
     [workspaceId],
     "with no window showing it, the next sweep deletes it"
   );
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The sweep spares every workspace while the setting is Never, one used
+ * within the setting, and one a session holds, however long ago it was
+ * made.
+ */
+add_task(async function the_sweep_keeps_a_recent_or_held_workspace() {
+  const idle = await connectAgent();
+  const paired = await pairAgent(idle);
+  const [{ workspaceId: idleWs }] = paired.record.workspaces;
+  const busy = await reconnectAgent(paired);
+  await busy.call("set_task", { task: "Busy" });
+  const workspaces = () =>
+    SvalAgents.store
+      .agents()
+      .find(a => a.agentId === paired.agentId)
+      .workspaces.map(w => w.workspaceId);
+  const heldWs = workspaces().at(-1);
+  Assert.notEqual(heldWs, idleWs, "the second session has its own");
+  idle.client.close();
+  const later = Date.now() + 31 * DAY_MS;
+  const sweep = now =>
+    within(SvalAgents.sweepIdleWorkspaces(now), 20_000, "the sweep");
+
+  await SpecialPowers.pushPrefEnv({
+    set: [[SvalAgents.WORKSPACE_RETENTION_PREF, 0]],
+  });
+  Assert.deepEqual(await sweep(later), [], "Never keeps every workspace");
+  await SpecialPowers.popPrefEnv();
+  Assert.deepEqual(
+    await sweep(Date.now() + 29 * DAY_MS),
+    [],
+    "a workspace used within the setting stays"
+  );
+  // The idle session's close reaches Sval on a later turn, and a workspace
+  // stays while its session holds it.
+  let deleted;
+  await TestUtils.waitForCondition(async () => {
+    deleted = await sweep(later);
+    return deleted.length;
+  }, "the idle session's workspace goes once its session has closed");
+  Assert.deepEqual(deleted, [idleWs], "and the held one stays");
+  const { nodes } = await SvalPanel.engine.tree();
+  Assert.ok(!(idleWs in nodes) && heldWs in nodes, "in the document too");
+  Assert.deepEqual(workspaces(), [heldWs], "and on the agent's record");
+});
+
+/**
+ * Unpairing keeps an agent's workspaces unless the user deletes them with
+ * it. A kept one is still the sweep's to delete once it has gone unused.
+ */
+add_task(async function the_sweep_deletes_a_workspace_an_unpaired_agent_left() {
+  const agent = await connectAgent();
+  const paired = await pairAgent(agent);
+  const [{ workspaceId }] = paired.record.workspaces;
+  // The connection that paired finds no agent to take the workspace from
+  // when the task ends.
+  atTaskEnd(async () => {
+    await removeWorkspace(workspaceId);
+    await SvalAgents.store?.workspaceDeleted(workspaceId);
+  });
+  const kept = () => SvalAgents.store.keptWorkspaces().map(w => w.workspaceId);
+  Assert.ok(await SvalAgents.unpair(paired.agentId), "it was paired");
+  Assert.ok(
+    workspaceId in (await SvalPanel.engine.tree()).nodes,
+    "its workspace stays"
+  );
+  Assert.ok(kept().includes(workspaceId), "on record as kept");
+
+  const later = Date.now() + 31 * DAY_MS;
+  // Unpairing closes the agent's connection, which holds the workspace
+  // until Sval has heard the close.
+  let deleted;
+  await TestUtils.waitForCondition(async () => {
+    deleted = await within(
+      SvalAgents.sweepIdleWorkspaces(later),
+      20_000,
+      "the sweep"
+    );
+    return deleted.length;
+  }, "the sweep deletes it once it has gone unused");
+  Assert.deepEqual(deleted, [workspaceId]);
+  Assert.ok(
+    !(workspaceId in (await SvalPanel.engine.tree()).nodes),
+    "it is gone from the document"
+  );
+  Assert.ok(!kept().includes(workspaceId), "and from the record");
 });

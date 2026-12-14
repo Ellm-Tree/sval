@@ -2109,10 +2109,7 @@ class SvalTabObserver {
     this.#adapter = options.adapter ?? chromeTabAdapter;
     this.#debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
-    this.#titleHold = new SvalTitleHold(
-      id => this.#releaseTitle(id),
-      options.titleHoldMs
-    );
+    this.#titleHold = new SvalTitleHold(id => this.#releaseTitle(id));
     this.#newId = options.newId ?? (() => crypto.randomUUID());
     this.#now = options.now ?? (() => SvalClock.now());
     // Where a tab the user just opened is filed. Only the panel knows the
@@ -2241,7 +2238,7 @@ class SvalTabObserver {
       if (id && !keep.has(id)) {
         continue;
       }
-      this.#reconcileArrival(tab, { restored: true, attaching: true });
+      this.#reconcileArrival(tab, { restored: true });
     }
     await this.#queue.idle();
 
@@ -4383,8 +4380,6 @@ class SvalTabObserver {
    * @param {boolean} options.restored Whether `tab` predates this observer, in
    *   which case an untagged tab is a stray rather than a tab the user just
    *   opened.
-   * @param {boolean} [options.attaching] Whether `tab` was in the window when
-   *   this observer attached, as opposed to restored into it since.
    * @param {boolean} [options.unrequested] Whether Sval opened `tab` because a
    *   window must have one, rather than because anyone asked for a tab.
    * @param {boolean} [options.atTop] Whether `tab` is the user's own new tab,
@@ -4399,7 +4394,6 @@ class SvalTabObserver {
     tab,
     {
       restored,
-      attaching = false,
       unrequested = false,
       atTop = false,
       outside = false,
@@ -4450,21 +4444,6 @@ class SvalTabObserver {
         }
         return;
       }
-      if (attaching && !adopted) {
-        // Tagged, the node is gone, and the tab was open before this observer
-        // attached: a window that held it while another device closed it, now
-        // attaching to a document that carries the close. A tab the session
-        // store restores in place later is a hand-back, as below, and never
-        // reaches here (`#claimRestored`). The last action
-        // wins, so the tab closes here as it would have in a window that was
-        // watching (`closeOrphanTabs`), and the node stays deleted. A document
-        // holding no nodes is one not read yet, never a sign that everything
-        // was closed, so the tab waits for the sweep after the first pass.
-        if (Object.keys(await this.#readTree()).length) {
-          this.#releaseOrphans([[existing, tab]]);
-        }
-        return;
-      }
       if (!adopted) {
         // Tagged, but the document does not hold the node, and the tab was not
         // carried in from another window: Firefox handed a closed tab back from
@@ -4472,6 +4451,11 @@ class SvalTabObserver {
         // one under the same id, and the tab keeps one identity for its whole
         // life. **This is the only sanctioned way a deleted id comes back**,
         // because the user asked for that tab back.
+        //
+        // A tab open before this observer attached is filed the same way. A
+        // window whose start failed gets its observer once it has a
+        // workspace, and the document it attaches to may never have been
+        // read, so a node missing from it says nothing of a close.
         //
         // It goes back where it was only if that is within the workspace this
         // window shows. A tab closed before this window filed it, such as one

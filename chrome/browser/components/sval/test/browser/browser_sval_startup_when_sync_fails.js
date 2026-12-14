@@ -316,3 +316,92 @@ add_task(async function a_missing_folder_shows_and_clears_when_back() {
   Assert.equal(indicator.dataset.severity, "synced", "and the moon is back");
   Assert.equal(syncLabel.textContent, "", "with no label");
 });
+
+/**
+ * A window whose start failed has no workspace, and the session's tabs are
+ * still open in it. New workspace gives it one, and its tabs stay: a tab
+ * tagged for a node the unread copy holds is filed in the new workspace
+ * under its own id, beside a page opened since. The tree this window
+ * attaches to has never held the copy's nodes, so a node missing from it is
+ * no sign that anyone closed the tab.
+ */
+add_task(async function new_workspace_after_a_failed_start_keeps_the_tabs() {
+  const { SvalTabs } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalTabs.sys.mjs"
+  );
+  const { win, planted, allow } = await aLaunchWhoseOwnCopyRefusesReads();
+  const panel = win.SvalPanel;
+  Assert.ok(!panel.observer, "the window has no observer yet");
+
+  // As the session brings a tab back: open, and tagged with its node's id.
+  const session = BrowserTestUtils.addTab(
+    win.gBrowser,
+    "https://example.com/offline"
+  );
+  SessionStore.setCustomTabValue(session, SvalTabs.NODE_ID_KEY, planted.tab);
+  const since = BrowserTestUtils.addTab(win.gBrowser, "https://example.org/");
+  await within(
+    BrowserTestUtils.browserLoaded(since.linkedBrowser),
+    10_000,
+    "the load of the page opened since"
+  );
+
+  const made = panel.run("addWorkspace", null);
+  let dialog;
+  await TestUtils.waitForCondition(() => {
+    dialog = win.gDialogBox.dialog;
+    return dialog && !dialog._isClosing;
+  }, "the New workspace dialog opens");
+  await dialogShown(dialog, "the dialog's load");
+  const doc = dialog._frame.contentDocument;
+  await TestUtils.waitForCondition(
+    () => doc.querySelector(".sval-nw-create"),
+    "the dialog has drawn its button"
+  );
+  await typeInto(doc.querySelector(".sval-nw-name"), "Made");
+  await clickOn(doc.querySelector(".sval-nw-create"), "Create");
+  await within(made, 20_000, "the new workspace");
+  await within(panel.observer.settled(), 10_000, "the window's observer");
+
+  const workspace = SvalWindowWorkspace.of(win).id;
+  Assert.ok(workspace, "the window shows the new workspace");
+  Assert.ok(
+    win.gBrowser.tabs.includes(session),
+    "the tab the session had open is still open"
+  );
+  Assert.ok(
+    win.gBrowser.tabs.includes(since),
+    "and so is the page opened since"
+  );
+  Assert.equal(taggedId(session), planted.tab, "it keeps its node's id");
+  const filed = (await panel.engine.tree()).nodes;
+  Assert.equal(
+    filed[planted.tab]?.placement.parent,
+    workspace,
+    "and is filed in the new workspace"
+  );
+  Assert.equal(
+    filed[taggedId(since)]?.placement.parent,
+    workspace,
+    "beside the page opened since"
+  );
+
+  await allow();
+  await TestUtils.waitForCondition(
+    async () => (await panel.syncWithFolder()) !== null,
+    "a pass that reads this device's copy"
+  );
+  await within(panel.observer.settled(), 10_000, "the window's observer");
+  const read = (await panel.engine.tree()).nodes;
+  Assert.ok(win.gBrowser.tabs.includes(session), "the tab stays open");
+  Assert.equal(
+    read[planted.tab]?.placement.parent,
+    workspace,
+    "and its node stays where the user has it open"
+  );
+  Assert.equal(
+    read[planted.ws]?.kind,
+    "workspace",
+    "with the workspace the copy held back beside the new one"
+  );
+});

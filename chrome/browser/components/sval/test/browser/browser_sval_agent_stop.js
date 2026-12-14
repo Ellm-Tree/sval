@@ -6,6 +6,7 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 /* import-globals-from sval_take_control_helpers.js */
+/* import-globals-from sval_agent_session_helpers.js */
 
 /**
  * Stop on the overlay's card (agent-control spec §6): it refuses every call
@@ -18,8 +19,9 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { SvalAgents } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "sval_agent_session_helpers.js",
+  this
 );
 const { isWorkspaceStopped, stopWorkspace } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
@@ -185,4 +187,30 @@ add_task(async function the_session_refuses_every_call_until_resume() {
     (await call("list_tabs", {})).tabs.some(t => t.tab === tab),
     "resumed, list_tabs lists the agent's tab"
   );
+});
+
+/**
+ * Stop is the user's on a workspace whoever reaches it: a session that
+ * connects again naming the stopped workspace is refused whatever it calls
+ * first, before any call takes the workspace back or leaves it for another.
+ */
+add_task(async function stop_holds_a_session_that_connects_again() {
+  const { client, ws, stop } = await stopSetup();
+  await clickOn(stop, "Stop");
+  Assert.ok(isWorkspaceStopped(ws), "the agent is stopped");
+  client.close();
+  const back = await reconnectAgent(credentialsOf(client), { workspace: ws });
+  Assert.deepEqual(back.answer, { ctl: { ready: "paired" } });
+  for (const [name, args] of [
+    ["set_task", { task: "Elsewhere" }],
+    ["use_workspace", { workspace: SvalWindowWorkspace.of(window).id }],
+    ["list_tabs", {}],
+  ]) {
+    const result = await back.call(name, args);
+    Assert.equal(
+      result.isError && JSON.parse(result.content[0].text).error,
+      "stopped_by_user",
+      `${name} is stopped`
+    );
+  }
 });

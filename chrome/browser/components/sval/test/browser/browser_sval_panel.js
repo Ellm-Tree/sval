@@ -506,6 +506,11 @@ function clickRow(target, options = {}) {
 add_task(async function clicking_a_tab_row_opens_it() {
   const { ids } = await withFreshPanel();
   await viewTab(ids.loose);
+  const tabsBefore = gBrowser.tabs.length;
+  Assert.ok(
+    SvalPanel.observer.tabFor(ids.tab1),
+    "the window holds a tab for the row"
+  );
 
   clickRow(SvalPanel._rowElementFor(ids.tab1).querySelector(".sval-row-name"));
   await TestUtils.waitForCondition(
@@ -513,6 +518,11 @@ add_task(async function clicking_a_tab_row_opens_it() {
     "a single click on a tab's row shows its page"
   );
   await switchDone();
+  Assert.equal(
+    gBrowser.tabs.length,
+    tabsBefore,
+    "in the tab the row already had, with no second one opened"
+  );
 
   const selectionBefore = SvalPanel.selection.selectedId();
   const expandedBefore = SvalPanel._rowElementFor(ids.groupA).getAttribute(
