@@ -122,8 +122,9 @@ func marshalFixture(fx *fixture) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// parseFixture reads a fixture strictly: a record whose fields its type no
-// longer has fails, as does one recorded by another tailscale.com.
+// parseFixture reads a fixture strictly: a record with a field its type in
+// this module's tailscale.com lacks fails. The version that recorded it may
+// differ, since a release that keeps the types leaves the recording valid.
 func parseFixture(data []byte, module string) (*fixture, error) {
 	var raw struct {
 		Tailscale string            `json:"tailscale"`
@@ -133,16 +134,13 @@ func parseFixture(data []byte, module string) (*fixture, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("not a fixture: %w", err)
 	}
-	if raw.Tailscale != module {
-		return nil, fmt.Errorf("re-record: fixture is from tailscale.com %s, module is %s", raw.Tailscale, module)
-	}
 	fx := &fixture{Tailscale: raw.Tailscale, Scenario: raw.Scenario}
 	for i, r := range raw.Records {
 		dec := json.NewDecoder(bytes.NewReader(r))
 		dec.DisallowUnknownFields()
 		var rec record
 		if err := dec.Decode(&rec); err != nil {
-			return nil, fmt.Errorf("re-record: record %d no longer unmarshals with tailscale.com %s: %w", i, module, err)
+			return nil, fmt.Errorf("re-record: record %d, from tailscale.com %s, does not unmarshal with %s: %w", i, raw.Tailscale, module, err)
 		}
 		fx.Records = append(fx.Records, rec)
 	}

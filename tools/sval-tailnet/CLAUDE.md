@@ -57,9 +57,12 @@ below, run by hand on the owner's own tailnet.
 a small sample: the messages the helper's watch acts on, the statuses and
 WhoIs answers it reads, and for the relay each HTTP exchange. The replay
 tests (`replay_real_test.go`) play them back through `nodeClient` and
-`WhoIsFunc`. `TestFixtures` fails on a fixture from another tailscale.com,
-so **re-record after every tailscale.com bump**, and on any login, name,
-address or browsed URL outside the stand-ins.
+`WhoIsFunc`. `TestFixtures` fails on a record that no longer fits
+tailscale.com's types, and on any login, name, address or browsed URL
+outside the stand-ins. **Re-record when a tailscale.com bump fails it with
+"re-record"**, or when a release changes how sign-in, status, WhoIs or
+sign-out behaves, which the types can't show. Any other bump keeps the
+fixtures.
 
 Only the owner records, by hand, on their own tailnet. The tools build
 only with the `capture` tag, which CI never sets, and raw captures stay in
