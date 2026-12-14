@@ -31,6 +31,66 @@ static CGPathRef CreateRingsPath(const nsIWidget::WindowShape& aShape,
   return path;
 }
 
+// The shape's rings filled even-odd, as an autoreleased mask of `aSize` points.
+static NSImage* RingsMaskImage(const nsIWidget::WindowShape& aShape,
+                               CGFloat aScale, NSSize aSize) {
+  std::vector<std::vector<NSPoint>> rings;
+  for (const auto& ring : aShape.mRings) {
+    std::vector<NSPoint> points;
+    for (const auto& point : ring) {
+      points.push_back(NSMakePoint(point.x / aScale, point.y / aScale));
+    }
+    rings.push_back(std::move(points));
+  }
+  return [NSImage imageWithSize:aSize
+                        flipped:YES
+                 drawingHandler:^BOOL(NSRect) {
+                   NSBezierPath* path = [NSBezierPath bezierPath];
+                   path.windingRule = NSWindingRuleEvenOdd;
+                   for (const auto& ring : rings) {
+                     [path moveToPoint:ring.front()];
+                     for (size_t i = 1; i < ring.size(); i++) {
+                       [path lineToPoint:ring[i]];
+                     }
+                     [path closePath];
+                   }
+                   [[NSColor blackColor] set];
+                   [path fill];
+                   return YES;
+                 }];
+}
+
+// The size a backdrop was laid out for, kept on its mask.
+static NSString* const kShapedSizeKey = @"svalShapedSize";
+
+bool SvalReshapeBackdropView(NSView* aView,
+                             const nsIWidget::WindowShape& aShape,
+                             CGFloat aScale) {
+  if (aShape.IsEmpty() || aScale <= 0) {
+    return false;
+  }
+  // Before macOS 26 the backdrop is one effect view, which follows its
+  // window's size by itself.
+  if ([aView isKindOfClass:[NSVisualEffectView class]]) {
+    static_cast<NSVisualEffectView*>(aView).maskImage =
+        RingsMaskImage(aShape, aScale, aView.bounds.size);
+    return true;
+  }
+  CALayer* mask = aView.layer.mask;
+  NSValue* size = [mask valueForKey:kShapedSizeKey];
+  if (!size || ![mask isKindOfClass:[CAShapeLayer class]] ||
+      !NSEqualSizes(size.sizeValue, aView.bounds.size)) {
+    return false;
+  }
+  CGPathRef path = CreateRingsPath(aShape, aScale, aView.bounds.size.height);
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  static_cast<CAShapeLayer*>(mask).path = path;
+  [CATransaction commit];
+  CGPathRelease(path);
+  return true;
+}
+
 NSView* SvalShapedBackdropView(NSRect aFrame,
                                const nsIWidget::WindowShape& aShape,
                                CGFloat aScale) {
@@ -54,6 +114,7 @@ NSView* SvalShapedBackdropView(NSRect aFrame,
       mask.path = path;
       CGPathRelease(path);
       mask.fillRule = kCAFillRuleEvenOdd;
+      [mask setValue:[NSValue valueWithSize:aFrame.size] forKey:kShapedSizeKey];
       wrapper.layer.mask = mask;
     }
     auto* container =
@@ -80,35 +141,11 @@ NSView* SvalShapedBackdropView(NSRect aFrame,
     return wrapper;
   }
 
-  std::vector<std::vector<NSPoint>> rings;
-  for (const auto& ring : aShape.mRings) {
-    std::vector<NSPoint> points;
-    for (const auto& point : ring) {
-      points.push_back(NSMakePoint(point.x / aScale, point.y / aScale));
-    }
-    rings.push_back(std::move(points));
-  }
   auto* effectView = [[NSVisualEffectView alloc] initWithFrame:aFrame];
   effectView.material = NSVisualEffectMaterialMenu;
   // A menu's window is never key, so its vibrancy is told to look active.
   effectView.state = NSVisualEffectStateActive;
   effectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-  effectView.maskImage = [NSImage imageWithSize:aFrame.size
-                                        flipped:YES
-                                 drawingHandler:^BOOL(NSRect) {
-                                   NSBezierPath* path =
-                                       [NSBezierPath bezierPath];
-                                   path.windingRule = NSWindingRuleEvenOdd;
-                                   for (const auto& ring : rings) {
-                                     [path moveToPoint:ring.front()];
-                                     for (size_t i = 1; i < ring.size(); i++) {
-                                       [path lineToPoint:ring[i]];
-                                     }
-                                     [path closePath];
-                                   }
-                                   [[NSColor blackColor] set];
-                                   [path fill];
-                                   return YES;
-                                 }];
+  effectView.maskImage = RingsMaskImage(aShape, aScale, aFrame.size);
   return effectView;
 }

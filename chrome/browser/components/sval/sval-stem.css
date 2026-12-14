@@ -16,13 +16,9 @@
  * pixels wherever the display's scale is fractional, because Gecko places a
  * popup's window on whole device pixels (`nsMenuPopupFrame::GetRects`) and
  * the button need not stand on them; one path in one window has no such
- * seam. The button keeps only its fill, in the popover's colour, under the
- * window's transparent face: the path's fill leaves out the face's inside
- * and overlaps its rim, so the button's label shows and no gap opens between
- * the two fills. The content's own fill and edge give way to the path, so
- * the content's edge is not drawn twice. Over the system's backdrop, in a
- * see-through window, the path's fill covers the face too, and the popover
- * draws the face again over it (`SvalStem`).
+ * seam. The path's fill covers the face too, and the popover draws the face
+ * again over it (`SvalStem`). The content's own fill and edge give way to
+ * the path, so the content's edge is not drawn twice.
  *
  * A popover marked `sval-stem-hang` reaches 32px past the button on each
  * side, which keeps the fillets clear of its 20px corners. Any other keeps
@@ -63,6 +59,70 @@
  */
 
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+/* What `SvalStem` sets on every frame a popover grows. A property that
+   inherits restyles all a popover holds each time it changes, so each of
+   these stops at the popup, and the parts that draw with it inherit it by
+   name. */
+@property --sval-stem-body-left {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-body-top {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-body-width {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-body-height {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-body-radius {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-tab-left {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-tab-top {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-tab-width {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-tab-height {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-tab-radius {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-grow-clip {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-grow-fade {
+  syntax: "*";
+  inherits: false;
+}
 
 /* While a popover grows from its button, the button shows its icon alone:
    every adornment on it gives way, a dot, a count, a badge or a progress
@@ -204,10 +264,10 @@
     background: transparent !important;
   }
 
-  /* A face its popover draws again over the system's backdrop gives up its
-     fill and edge, which the popover's fill takes over, so the copy carries
-     its icon alone, from the copy's first paint. */
-  [sval-stem-anchor][sval-stem-glass] {
+  /* A face its popover draws again gives up its fill and edge, which the
+     popover's fill takes over, so the copy carries its icon alone, from the
+     copy's first paint. */
+  [sval-stem-anchor][sval-stem-copied] {
     background: transparent !important;
     border-color: transparent !important;
     box-shadow: none !important;
@@ -396,13 +456,29 @@
       box-shadow: none;
     }
 
+    /* The time a dismissed popover takes back into its button, which Gecko
+       keeps it on screen for (`SvalStem`'s `shrink`). What it draws is the
+       script's: the opacity is there to be a transition. */
+    &[sval-stem-shrinking] {
+      opacity: 0.99;
+      transition: opacity 150ms cubic-bezier(0.4, 0, 0.6, 1);
+      pointer-events: none;
+    }
+
+    /* Uncovered as the shape grows out of the button (`SvalStem`'s `draw`). */
+    &[sval-stem-growing]::part(content) {
+      --sval-stem-grow-clip: inherit;
+      --sval-stem-grow-fade: inherit;
+      clip-path: var(--sval-stem-grow-clip);
+      opacity: var(--sval-stem-grow-fade);
+    }
+
     &::part(sval-stem-outline) {
       visibility: visible;
     }
 
-    /* The face, drawn again over the system's backdrop (`SvalStem`'s
-       `showFace`). */
-    &[sval-stem-glass]::part(sval-stem-face) {
+    /* The face, drawn again over the fill (`SvalStem`'s `showFace`). */
+    &[sval-stem-copied]::part(sval-stem-face) {
       visibility: visible;
       left: var(--sval-stem-face-left);
       top: var(--sval-stem-face-top);
@@ -413,7 +489,6 @@
 
     &::part(sval-stem-fill) {
       fill: var(--panel-background-color);
-      fill-rule: evenodd;
       stroke: none;
     }
 
@@ -432,6 +507,11 @@
     }
 
     &::before {
+      --sval-stem-body-left: inherit;
+      --sval-stem-body-top: inherit;
+      --sval-stem-body-width: inherit;
+      --sval-stem-body-height: inherit;
+      --sval-stem-body-radius: inherit;
       left: var(--sval-stem-body-left);
       top: var(--sval-stem-body-top);
       width: var(--sval-stem-body-width);
@@ -440,6 +520,11 @@
     }
 
     &::after {
+      --sval-stem-tab-left: inherit;
+      --sval-stem-tab-top: inherit;
+      --sval-stem-tab-width: inherit;
+      --sval-stem-tab-height: inherit;
+      --sval-stem-tab-radius: inherit;
       left: var(--sval-stem-tab-left);
       top: var(--sval-stem-tab-top);
       width: var(--sval-stem-tab-width);

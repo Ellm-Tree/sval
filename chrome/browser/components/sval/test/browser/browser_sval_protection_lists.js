@@ -42,6 +42,13 @@ async function openPanel() {
   const shown = BrowserTestUtils.waitForEvent(panelIn(), "popupshown");
   buttonIn().click();
   await within(shown, 5_000, "the panel's popupshown");
+  // The pointer reaches a row once the panel has uncovered it.
+  await TestUtils.waitForCondition(
+    () =>
+      !panelIn().hasAttribute("sval-stem-pending") &&
+      !panelIn().hasAttribute("sval-stem-growing"),
+    "the panel at its full size"
+  );
   return panelIn();
 }
 

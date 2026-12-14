@@ -56,6 +56,17 @@ add_task(async function the_button_opens_the_form() {
   );
   checkGrowsFromButton("left");
 
+  // The report arrives after the form opens, and the form would change size
+  // under it.
+  const meta = form.querySelector(".sval-feedback-list-meta");
+  const tall = () => form.getBoundingClientRect().height;
+  const filled = meta.textContent;
+  const withReport = tall();
+  Assert.ok(filled, "the list says how much will be sent");
+  meta.textContent = "";
+  Assert.equal(tall(), withReport, "the form is as tall before it knows");
+  meta.textContent = filled;
+
   const { email } = formParts(form);
   for (const [field, multiline] of [
     [message, true],

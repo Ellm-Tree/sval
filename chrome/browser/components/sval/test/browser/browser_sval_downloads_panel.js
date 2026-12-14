@@ -343,7 +343,7 @@ add_task(async function the_panel_draws_with_svals_sheet_alone() {
   const panel = document.getElementById(DOWNLOADS_PANEL_ID);
   await TestUtils.waitForCondition(
     () =>
-      panel.getAttribute("sval-stem") === "placed" &&
+      stemAtRest(panel) &&
       !panel.hasAttribute("animating") &&
       getComputedStyle(panel).opacity === "1",
     "the panel at rest"

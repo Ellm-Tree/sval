@@ -190,7 +190,7 @@ add_task(async function the_buttons_word_keeps_the_panels_corners_open() {
     await openPanel();
     try {
       await TestUtils.waitForCondition(
-        () => panelIn().getAttribute("sval-stem") === "placed",
+        () => stemAtRest(panelIn()),
         "the panel joined to its button"
       );
       const head = Math.max(

@@ -8,8 +8,9 @@ every side. XULPopupElement.setWindowShape hands the shape to the widget
 boxes, and each platform's widget shapes its backdrop with the form it
 can take: on macOS 26, glass for each box in a container that joins
 them (SvalPopupShape.mm); earlier, the menu material masked to the
-rings. The headless widget keeps whether it has one, which
-hasWindowShape reads.
+rings. A shape that changes only its rings, as a popover's does while it
+grows, takes them without the backdrop being laid out again. The headless
+widget keeps whether it has one, which hasWindowShape reads.
 
 diff --git a/dom/chrome-webidl/XULPopupElement.webidl b/dom/chrome-webidl/XULPopupElement.webidl
 index 7d41e5ba1d..c17cb791fc 100644
@@ -245,7 +246,7 @@ index 614829deb7..a5658eca7b 100644
  #include <algorithm>
  
  #ifdef ACCESSIBILITY
-@@ -7319,12 +7320,38 @@ void nsCocoaWindow::SetWindowShadowStyle(WindowShadow aStyle) {
+@@ -7319,12 +7320,50 @@ void nsCocoaWindow::SetWindowShadowStyle(WindowShadow aStyle) {
    }
  
    mWindow.shadowStyle = mShadowStyle;
@@ -259,6 +260,12 @@ index 614829deb7..a5658eca7b 100644
 +void nsCocoaWindow::SetWindowShape(const WindowShape& aShape) {
 +  NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
 +
++  const bool sameParts = std::equal(
++      mWindowShape.mParts.begin(), mWindowShape.mParts.end(),
++      aShape.mParts.begin(), aShape.mParts.end(),
++      [](const auto& a, const auto& b) {
++        return a.mRect.IsEqualEdges(b.mRect) && a.mRadius == b.mRadius;
++      });
 +  mWindowShape.mRings.Clear();
 +  for (const auto& ring : aShape.mRings) {
 +    mWindowShape.mRings.AppendElement(ring.Clone());
@@ -270,7 +277,13 @@ index 614829deb7..a5658eca7b 100644
 +  }
 +
 +  mWindow.windowShape = &mWindowShape;
-+  [mWindow setEffectViewWrapperForStyle:mShadowStyle];
++  // A shape that grows frame by frame keeps its parts, so its backdrop's
++  // views stay and only their outline changes.
++  if (!sameParts || mShadowStyle != WindowShadow::Menu ||
++      !SvalReshapeBackdropView(mWindow.contentView, mWindowShape,
++                               mWindow.backingScaleFactor)) {
++    [mWindow setEffectViewWrapperForStyle:mShadowStyle];
++  }
 +  [mWindow invalidateShadow];
 +
 +  NS_OBJC_END_TRY_IGNORE_BLOCK;
@@ -284,7 +297,7 @@ index 614829deb7..a5658eca7b 100644
  void nsCocoaWindow::SetWindowOpacity(float aOpacity) {
    NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
  
-@@ -8331,6 +8358,14 @@ static NSImage* GetMenuMaskImage() {
+@@ -8331,6 +8370,14 @@ static NSImage* GetMenuMaskImage() {
  // vibrancy effect and window border.
  - (void)setEffectViewWrapperForStyle:(WindowShadow)aStyle {
    NSView* wrapper = [&]() -> NSView* {

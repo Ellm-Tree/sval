@@ -22,4 +22,14 @@ NSView* SvalShapedBackdropView(NSRect aFrame,
                                const nsIWidget::WindowShape& aShape,
                                CGFloat aScale);
 
+/**
+ * Gives a view SvalShapedBackdropView returned the outline of `aShape`,
+ * whose parts are those it was made with, without laying its glass out
+ * again. Returns false, having changed nothing, where the view has no
+ * outline to change or was made for another size.
+ */
+bool SvalReshapeBackdropView(NSView* aView,
+                             const nsIWidget::WindowShape& aShape,
+                             CGFloat aScale);
+
 #endif  // SvalPopupShape_h

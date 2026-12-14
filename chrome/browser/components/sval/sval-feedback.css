@@ -223,6 +223,12 @@
   white-space: nowrap;
 }
 
+/* Holds its line while the report is built: a popover that changes size as
+   it opens is taken down and mapped again on Wayland. */
+.sval-feedback-list-meta:empty::before {
+  content: "\200b";
+}
+
 .sval-feedback-list,
 .sval-feedback-text,
 .sval-feedback-libraries {

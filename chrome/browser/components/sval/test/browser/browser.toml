@@ -1186,6 +1186,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_status_panel.js"]
 
+["browser_sval_stem_motion.js"]
+
 ["browser_sval_surrogate_pair_keys.js"]
 
 ["browser_sval_sw_install_fetch_limit.js"]

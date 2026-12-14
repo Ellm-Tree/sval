@@ -2211,6 +2211,19 @@ async function checkSeeThroughLook(popup, accent, what) {
 }
 
 /**
+ * @param {Element} popup
+ * @returns {boolean} whether `popup` shows its stem, grown out of its button
+ *   to its full size (`SvalStem`'s `growOut`).
+ */
+function stemAtRest(popup) {
+  return (
+    popup.getAttribute("sval-stem") === "placed" &&
+    !popup.hasAttribute("sval-stem-pending") &&
+    !popup.hasAttribute("sval-stem-growing")
+  );
+}
+
+/**
  * The shape each watched popup last gave its window's backdrop, and the
  * size its window had then.
  */
@@ -2309,12 +2322,12 @@ async function checkFaceInBackdrop(popup, what) {
   Assert.equal(faces.length, 1, `${what} grows from one face`);
   const face = faces[0];
   await TestUtils.waitForCondition(
-    () => face.hasAttribute("sval-stem-glass"),
+    () => face.hasAttribute("sval-stem-copied"),
     `${what} draws its face over the backdrop`
   );
   await TestUtils.waitForCondition(
-    () => !popup.hasAttribute("sval-stem-pending"),
-    `${what} shows`
+    () => stemAtRest(popup),
+    `${what} shows at its full size`
   );
   // macOS lays the backdrop out once for the window's size when the shape
   // arrives (`SvalShapedBackdropView`), and a popup's window takes its

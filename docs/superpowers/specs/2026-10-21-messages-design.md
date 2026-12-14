@@ -307,7 +307,22 @@ scrim does nothing. The values are in `sval-dialog.css`.
 The notices, extensions, downloads and site-settings panels attach to their
 button: while open, the button takes the popup fill and grows a stem down to
 the panel, with concave fillets where the stem meets it and no arrow.
-The panel opens in place, with no slide, and its stem is drawn with it.
+
+On macOS the panel grows out of its button. The stem runs out of the button first, at
+its own width and round at its tip, and the panel swells from that tip to its
+size, over 260ms, slow to start and slow to land. Its contents stand where
+they stay and are uncovered as it grows. Dismissed by Escape, a click outside
+it or a click on its button, it goes back into the button over 150ms. A
+choice made in it closes it at once, so what was chosen never waits. Where
+motion is reduced, it opens and closes in place. So does a permission prompt,
+whose buttons ignore a press for a moment after it shows and must be in sight
+for all of it.
+
+On Windows and Linux the panel opens and closes in place, and any fade is the
+system's. On Linux a large panel growing reached the screen at about 30 to 45
+frames a second on a 3456x2160 laptop, which looked broken. Windows is
+unmeasured.
+
 While it is open, the button's slice of its cluster gives way to the pill,
 so the joined shape is the only shape there.
 One 1px edge traces the joined outline, in the address pill's border colour
@@ -315,8 +330,8 @@ One 1px edge traces the joined outline, in the address pill's border colour
 drop shadow falls from it (`--sval-stem-shadow`). The popover's own window
 draws the whole joined shape, around the button's face, down the stem and
 around the panel, as one filled path stroked once, so the edge keeps one
-width and one line at any display scale. The button keeps only its fill,
-which matches the popover's, and shows through the popover's window. One
+width and one line at any display scale. The fill covers the button too, and
+the popover draws the button's icon again over it. One
 rule in `sval-header.css` covers all four, Firefox's doorhangers on the
 extensions button, and the panel's workspace
 switcher and Favorites dropdowns, which take the same attachment from the

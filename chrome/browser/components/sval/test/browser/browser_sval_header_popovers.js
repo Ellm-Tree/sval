@@ -124,21 +124,32 @@ function outlineOf(popup) {
 }
 
 /**
- * Checks the button `root` wears the fill `popup` draws its shape in.
+ * Checks `popup`'s fill covers the face of its button `root`, which leaves
+ * its own fill to it, and that the popover draws the face again in its place
+ * (`SvalStem`'s `showFace`).
  *
  * @param {Element} popup
  * @param {Element} root
  */
-function checkSameFill(popup, root) {
-  const rgba = color => {
-    const { r, g, b, a } = InspectorUtils.colorToRGBA(color);
-    return [r, g, b].map(Math.round).concat(+a.toFixed(3));
-  };
-  Assert.deepEqual(
-    rgba(getComputedStyle(faceOf(root)).backgroundColor),
-    rgba(getComputedStyle(outlineOf(popup).fill).fill),
-    "the button takes the popover's fill"
+function checkFaceCopied(popup, root) {
+  const face = faceOf(root);
+  Assert.equal(
+    InspectorUtils.colorToRGBA(getComputedStyle(face).backgroundColor).a,
+    0,
+    "the button leaves its fill to the popover"
   );
+  const copy = popup.shadowRoot.querySelector('[part~="sval-stem-face"]');
+  Assert.ok(
+    copy?.checkVisibility({ visibilityProperty: true }) &&
+      getComputedStyle(copy).backgroundImage.startsWith("-moz-element(#"),
+    "the popover draws the button's face"
+  );
+  const box = popup.getOuterScreenRect();
+  const frame = popup.getBoundingClientRect();
+  const drawn = copy.getBoundingClientRect();
+  const at = onScreen(face);
+  near(box.left + drawn.left - frame.left, at.left, "where the button stands");
+  near(box.top + drawn.top - frame.top, at.top, "and at its height");
 }
 
 /**
@@ -216,7 +227,7 @@ function checkGrows(popup, root) {
     }
   }
 
-  checkSameFill(popup, root);
+  checkFaceCopied(popup, root);
   for (const el of new Set([root, faceOf(root)])) {
     Assert.equal(
       getComputedStyle(el).filter,
@@ -232,9 +243,10 @@ function checkGrows(popup, root) {
   );
   const edge = drawn.edge.getAttribute("d");
   Assert.equal(edge.match(/M/g)?.length, 1, "the edge is one closed path");
-  Assert.ok(
-    drawn.fill.getAttribute("d").startsWith(edge),
-    "and the fill is that path's shape"
+  Assert.equal(
+    drawn.fill.getAttribute("d"),
+    edge,
+    "and the fill is that path's shape, the button's face included"
   );
   Assert.equal(
     px(getComputedStyle(drawn.edge).strokeWidth),
@@ -403,6 +415,9 @@ async function whileOpen(id, open, check, close = popup => popup.hidePopup()) {
       ) {
         return true;
       }
+      if (popup.hasAttribute("sval-stem-growing")) {
+        return false;
+      }
       const bbox = drawn.edge.getBBox();
       const top = popup.getOuterScreenRect().top;
       // The content's far edge from the button: its foot, or its top for a
@@ -449,7 +464,7 @@ add_task(async function the_notices_popover_grows_from_its_button() {
 
 // An update notice opens the popover at startup, before the Workspace's
 // colours reach the window.
-add_task(async function the_button_follows_the_window_colour_while_open() {
+add_task(async function the_shape_follows_the_window_colour_while_open() {
   if (OPAQUE_POPUPS) {
     return;
   }
@@ -464,15 +479,16 @@ add_task(async function the_button_follows_the_window_colour_while_open() {
         { callback() {}, dismiss: true }
       ),
     async (panel, root) => {
-      const before = getComputedStyle(faceOf(root)).backgroundColor;
+      const fill = () => getComputedStyle(outlineOf(panel).fill).fill;
+      const before = fill();
       rootStyle.setProperty("--sval-window-color", "rgb(120, 30, 90)");
       await settled(root);
       Assert.notEqual(
-        getComputedStyle(faceOf(root)).backgroundColor,
+        fill(),
         before,
-        "the button's fill changes with the window's colour"
+        "the fill over the button and its popover changes with the window's colour"
       );
-      checkSameFill(panel, root);
+      checkFaceCopied(panel, root);
     }
   );
   AppMenuNotifications.removeNotification(/.*/);

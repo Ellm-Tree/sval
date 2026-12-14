@@ -978,7 +978,7 @@ add_task(async function a_drop_by_an_open_folder_keeps_both_menus_open() {
         popup.style.getPropertyValue("--sval-stem-body-height")
       );
       return (
-        popup.getAttribute("sval-stem") === "placed" &&
+        stemAtRest(popup) &&
         lengthsMatch(body, content.getBoundingClientRect().height)
       );
     }, "the menu's outline is traced around what it holds");

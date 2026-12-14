@@ -127,7 +127,7 @@ add_task(async function an_open_menu_keeps_its_own_corners_round_its_button() {
     await within(hidden, 10_000, "the Favorites menu closing");
   });
   await TestUtils.waitForCondition(
-    () => popup.getAttribute("sval-stem") === "placed",
+    () => stemAtRest(popup),
     "the menu joined to its button"
   );
   const largest = name =>

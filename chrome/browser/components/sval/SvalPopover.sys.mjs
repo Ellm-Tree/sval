@@ -189,9 +189,21 @@ export const SvalPopover = {
         onShowing?.(event);
       }
     });
+    let scrolled = false;
+    const toTop = () => {
+      for (const el of popup.querySelectorAll("*")) {
+        if (el.scrollTop) {
+          el.scrollTop = 0;
+        }
+      }
+    };
     popup.addEventListener("popupshown", event => {
       if (event.target !== popup) {
         return;
+      }
+      if (scrolled) {
+        scrolled = false;
+        toTop();
       }
       handle.button?.setAttribute("open", "true");
       if (handle.button?.hasAttribute("aria-expanded")) {
@@ -207,14 +219,15 @@ export const SvalPopover = {
     // its frames go as the popup hides, and gives it to the box at the same
     // place in the tree as the popup shows again (`nsILayoutHistoryState`),
     // even a box drawn afresh, so each one is put back to its top first.
+    // One that shrinks into its button is seen as it goes, so it keeps its
+    // place until it shows again, unseen until its stem is placed.
     popup.addEventListener("popuphiding", event => {
       if (event.target !== popup) {
         return;
       }
-      for (const el of popup.querySelectorAll("*")) {
-        if (el.scrollTop) {
-          el.scrollTop = 0;
-        }
+      scrolled = popup.hasAttribute("sval-stem-shrinking");
+      if (!scrolled) {
+        toTop();
       }
     });
     popup.addEventListener("popuphidden", event => {

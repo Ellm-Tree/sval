@@ -127,7 +127,7 @@ async function checkSolid(popup, what) {
     return;
   }
   await TestUtils.waitForCondition(
-    () => popup.getAttribute("sval-stem") === "placed",
+    () => stemAtRest(popup),
     `${what} grows its stem`
   ).catch(error => {
     throw new Error(`${error.message}: ${stoodAt(popup)}`);

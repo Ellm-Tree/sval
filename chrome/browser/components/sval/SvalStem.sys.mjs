@@ -17,10 +17,12 @@
  *   do; without it, it is at least as wide as its button and keeps the place
  *   Gecko gives it, as the Workspace panel's menus do;
  * - `sval-stem-off`: it opens with no stem this time.
- * A popup whose window shows the system's backdrop, as a see-through
- * window's do, gives the backdrop the stem's shape, the face included
- * ({@link shapeWindow}), and draws the face again over it
- * ({@link showFace}).
+ * The popup's fill covers the face, and the popup draws the face again over
+ * it ({@link showFace}). One whose window shows the system's backdrop, as a
+ * see-through window's do, gives the backdrop the same shape
+ * ({@link shapeWindow}).
+ * It grows out of its button as it opens ({@link growOut}) and back into it as
+ * it is dismissed ({@link shrink}), unless motion is reduced.
  * A popover whose button stands inside an element whose `sval-stem-beside`
  * names a width, while that element is no wider, opens beside the button,
  * on the side facing the window's middle, in place of its own.
@@ -95,7 +97,44 @@ const STEM_PROPERTIES = [
   "--sval-stem-face-width",
   "--sval-stem-face-height",
   "--sval-stem-face-image",
+  "--sval-stem-grow-clip",
+  "--sval-stem-grow-fade",
 ];
+
+/**
+ * Whether a popover grows out of its button and goes back into it, which it
+ * does on macOS alone. On Linux GTK's surface, Gecko's and the blur each
+ * change on every frame, and a large popover on a high resolution laptop
+ * screen misses every second one. On Windows its frame rate is unmeasured.
+ */
+const MOVES = AppConstants.platform === "macosx";
+
+/**
+ * A permission prompt stays put. `PopupNotifications` ignores a press on its
+ * buttons for a moment after it shows (`security.notification_enable_delay`),
+ * so a page can't have a press land on a button nobody has seen, and a prompt
+ * that grew would spend that time with its buttons covered.
+ *
+ * @param {Element} popup
+ * @param {Window} win The popup's browser window.
+ * @returns {boolean} Whether `popup` moves as it opens and closes.
+ */
+function moves(popup, win) {
+  return (
+    MOVES &&
+    popup.id !== "notification-popup" &&
+    !win.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** How long a popover takes to grow out of its button, in ms. */
+const GROW_MS = 260;
+
+/** The most one frame grows it by, in ms. */
+const GROW_STEP_MS = 20;
+
+/** Slow to leave the button and slow to land, as the address bar's list. */
+const GROW_EASING = "cubic-bezier(0.45, 0, 0.15, 1)";
 
 /**
  * @param {Element} el
@@ -326,43 +365,6 @@ function stemPath({ face, faceRadii, stem, body, radii, fillets }, grow, side) {
 }
 
 /**
- * The face's inside, which a solid popup's fill leaves out so the button's
- * label shows through the popover's window: the face inset by `inset`, its far
- * corners rounded with it and its near side square, as the anchor is
- * (`sval-stem.css`). The fill over the rim it keeps lies on the button's own
- * fill, of the same colour, so where the two windows' pixels fall makes no
- * gap between them.
- *
- * @param {{left: number, top: number, right: number, bottom: number}} face
- * @param {{tl: number, tr: number}} radii
- * @param {number} inset
- * @param {object} side One of {@link SIDES}.
- * @returns {string}
- */
-function facePath(face, radii, inset, side) {
-  const n = value => Math.round(value * 1000) / 1000;
-  const at = (x, y) => side.map(x, y).map(n).join(" ");
-  const sweep = side.mirrored ? 0 : 1;
-  const left = face.left + inset;
-  const right = face.right - inset;
-  const top = face.top + inset;
-  const bottom = face.bottom - inset;
-  const tl = Math.max(0, radii.tl - inset);
-  const tr = Math.max(0, radii.tr - inset);
-  if (right <= left || bottom <= top) {
-    return "";
-  }
-  return [
-    `M${at(left, top + tl)}`,
-    tl ? `A${n(tl)} ${n(tl)} 0 0 ${sweep} ${at(left + tl, top)}` : "",
-    `L${at(right - tr, top)}`,
-    tr ? `A${n(tr)} ${n(tr)} 0 0 ${sweep} ${at(right, top + tr)}` : "",
-    `L${at(right, bottom)}`,
-    `L${at(left, bottom)}Z`,
-  ].join("");
-}
-
-/**
  * Lays out the stem between `face` and `content`, given in one frame, as the
  * shape has them: a content side that comes within `snap` of the face's is
  * put on it, so the edge runs along both in one straight line; the stem
@@ -434,13 +436,11 @@ function onSide({ face, content }, side) {
  *   frame.
  * @param {{tl: number, tr: number, br: number, bl: number}} contentRadii In
  *   the frame.
- * @param {boolean} faceHole Whether the fill leaves out the face's inside
- *   ({@link facePath}).
- * @returns {{edge: string, fill: string, tab: object, tabRadii: object,
- *   body: object}} The edge's path and the fill's, the face and stem's box
- *   and its corners, and the content's box as the shape draws it.
+ * @returns {{edge: string, tab: object, tabRadii: object, body: object}} The
+ *   outline's path, the face and stem's box and its corners, and the
+ *   content's box as the shape draws it.
  */
-function trace(layout, side, faceRadii, contentRadii, faceHole) {
+function trace(layout, side, faceRadii, contentRadii) {
   const { face, body, stem, fillets } = layout;
   const shape = {
     face,
@@ -450,12 +450,8 @@ function trace(layout, side, faceRadii, contentRadii, faceHole) {
     radii: radiiToShape(contentRadii, side),
     fillets,
   };
-  const edge = stemPath(shape, STEM_EDGE / 2, side);
   return {
-    edge,
-    fill: faceHole
-      ? edge + facePath(face, shape.faceRadii, STEM_EDGE, side)
-      : edge,
+    edge: stemPath(shape, STEM_EDGE / 2, side),
     tab: turnRect(
       { left: face.left, right: face.right, top: face.top, bottom: body.top },
       side.map
@@ -465,6 +461,97 @@ function trace(layout, side, faceRadii, contentRadii, faceHole) {
       side
     ),
     body: turnRect(body, side.map),
+  };
+}
+
+/**
+ * The shape {@link layOut} laid out, part grown: the neck runs out of
+ * the face first, round at its tip, and the body swells from that tip. Each
+ * fillet and corner is as round as the room it has at that moment lets it
+ * be, so the outline has no step in it, and at 1 it is the layout as given.
+ *
+ * @param {object} layout From {@link layOut}.
+ * @param {object} side One of {@link SIDES}.
+ * @param {{tl: number, tr: number, br: number, bl: number}} contentRadii In
+ *   the frame.
+ * @param {number} grown From 0, all of it in the face, to 1.
+ * @returns {{layout: object, contentRadii: object}}
+ */
+function growLayout(layout, side, contentRadii, grown) {
+  if (grown >= 1) {
+    return { layout, contentRadii };
+  }
+  const { face, body, stem, rooms, fillets } = layout;
+  const radii = radiiToShape(contentRadii, side);
+  const between = (from, to, share) => from + (to - from) * share;
+  // The neck runs out at its own width until the body under it is as tall as
+  // its corners need; the body widens from there. A body wider than it is
+  // tall starts to widen slowly, or it would be a sliver across the neck's
+  // foot, and a tall one at once, or it would be a long tongue.
+  const reach = body.bottom - face.bottom;
+  const neck = Math.min(
+    0.35,
+    (body.top - face.bottom + 2 * Math.max(radii.bl, radii.br)) / reach
+  );
+  const spread = Math.max(0, (grown - neck) / (1 - neck));
+  const tall = Math.min(
+    1,
+    Math.max(
+      0,
+      (body.bottom - body.top) / Math.max(1, rooms.left + rooms.right) - 0.5
+    )
+  );
+  const widened = between(
+    spread * spread * (3 - 2 * spread),
+    1 - (1 - spread) ** 2,
+    tall
+  );
+  const bottom = face.bottom + reach * grown;
+  const grownBody = {
+    left: between(stem.left, body.left, widened),
+    right: between(stem.right, body.right, widened),
+    top: spread ? Math.min(body.top, bottom) : face.bottom,
+    bottom,
+  };
+  const { top } = grownBody;
+  const width = grownBody.right - grownBody.left;
+  const height = grownBody.bottom - grownBody.top;
+  const grownRooms = {
+    left: stem.left - grownBody.left,
+    right: grownBody.right - stem.right,
+  };
+  const grownFillets = {};
+  const grownRadii = {};
+  for (const [end, near, far] of [
+    ["left", "tl", "bl"],
+    ["right", "tr", "br"],
+  ]) {
+    const room = grownRooms[end];
+    const share = fillets[end]
+      ? fillets[end] / Math.min(rooms[end], fillets[end] + radii[near])
+      : 0;
+    const fillet = Math.min(fillets[end], top - face.bottom, room * share);
+    // An arc narrower than the edge has no inside to stroke.
+    grownFillets[end] = fillet > STEM_EDGE ? fillet : 0;
+    const tip = (stem.right - stem.left) / 2;
+    grownRadii[far] = Math.min(
+      between(tip, radii[far], Math.min(1, spread * 3)),
+      width / 2,
+      height
+    );
+    grownRadii[near] = Math.max(
+      0,
+      Math.min(radii[near], room - grownFillets[end], height - grownRadii[far])
+    );
+  }
+  return {
+    layout: {
+      ...layout,
+      body: grownBody,
+      rooms: grownRooms,
+      fillets: grownFillets,
+    },
+    contentRadii: radiiFromShape(grownRadii, side),
   };
 }
 
@@ -602,6 +689,10 @@ function clearShape(popup) {
  * @param {Element} popup
  */
 function unplace(popup) {
+  if (popup._svalStemClock) {
+    stopGrowing(popup);
+  }
+  popup._svalStemDraw = null;
   for (const path of popup.shadowRoot?.querySelectorAll(
     '[part~="sval-stem-outline"] > path'
   ) ?? []) {
@@ -616,6 +707,8 @@ function unplace(popup) {
 }
 
 function detach(popup) {
+  stopGrowing(popup);
+  popup._svalStemDraw = null;
   popup._svalStemOffSide = 0;
   showFace(popup, null);
   const button = popup._svalStemButton;
@@ -1094,13 +1187,212 @@ function shapeWindow(
   }
 }
 
+/**
+ * Draws a placed stem, as far grown as its popover is.
+ *
+ * @param {Element} popup
+ * @param {object} placed
+ * @param {SVGSVGElement} placed.outline
+ * @param {object} placed.layout From {@link layOut}.
+ * @param {object} placed.side One of {@link SIDES}.
+ * @param {object} placed.faceRadii
+ * @param {object} placed.contentRadii
+ * @param {boolean} placed.glass
+ * @param {object} placed.content The content's rect in the popup's window.
+ */
+function draw(popup, placed) {
+  const { outline, side, faceRadii, glass, content } = placed;
+  const grown = popup._svalStemGrown ?? 1;
+  const { layout, contentRadii } = growLayout(
+    placed.layout,
+    side,
+    placed.contentRadii,
+    grown
+  );
+  const traced = trace(layout, side, faceRadii, contentRadii);
+  for (const path of outline.children) {
+    path.setAttribute("d", traced.edge);
+  }
+  const { body, tab } = traced;
+  const px = value => `${value}px`;
+  const set = (name, value) => popup.style.setProperty(name, value);
+  set("--sval-stem-body-left", px(body.left));
+  set("--sval-stem-body-top", px(body.top));
+  set("--sval-stem-body-width", px(body.right - body.left));
+  set("--sval-stem-body-height", px(body.bottom - body.top));
+  set("--sval-stem-body-radius", cornersValue(contentRadii));
+  set("--sval-stem-tab-left", px(tab.left));
+  set("--sval-stem-tab-top", px(tab.top));
+  set("--sval-stem-tab-width", px(tab.right - tab.left));
+  set("--sval-stem-tab-height", px(tab.bottom - tab.top));
+  set("--sval-stem-tab-radius", cornersValue(traced.tabRadii));
+  popup._svalStemTab = tab;
+  if (grown < 1) {
+    const insets = [
+      body.top - content.top,
+      content.right - body.right,
+      content.bottom - body.bottom,
+      body.left - content.left,
+    ];
+    set(
+      "--sval-stem-grow-clip",
+      `inset(${insets.map(px).join(" ")} round ${cornersValue(contentRadii)})`
+    );
+    const fade = popup._svalStemShrinking ? grown * 2 - 1 : grown * 1.6 - 0.2;
+    set("--sval-stem-grow-fade", Math.min(1, Math.max(0, fade)));
+  }
+  popup.toggleAttribute("sval-stem-growing", grown < 1);
+  // The backdrop's parts stay whole and only its outline grows, which the
+  // window takes without laying its backdrop out again
+  // (`nsCocoaWindow::SetWindowShape`).
+  shapeWindow(
+    popup,
+    glass,
+    {
+      edge: traced.edge,
+      body: turnRect(placed.layout.body, side.map),
+    },
+    placed.layout,
+    side,
+    faceRadii,
+    placed.contentRadii
+  );
+}
+
+/**
+ * Grows `popup` out of its button, from the frame it first shows on. The
+ * window has its full size throughout and only what it draws grows, so
+ * nothing is laid out again on the way. A popover placed again meanwhile
+ * goes on from where it is, to its new place.
+ *
+ * @param {Element} popup
+ * @param {Window} win The popup's browser window.
+ */
+function growOut(popup, win) {
+  if (typeof popup._svalStemGrown !== "number" || popup._svalStemClock) {
+    return;
+  }
+  // No keyframes: the animation is the easing. It is stepped by hand, so a
+  // long frame, as a popover's first opening has while it is built, holds
+  // the growth back where a clock of its own would run on past it.
+  const clock = popup.animate(null, {
+    duration: GROW_MS,
+    easing: GROW_EASING,
+    fill: "both",
+  });
+  clock.pause();
+  popup._svalStemClock = clock;
+  let elapsed = 0;
+  let last = null;
+  const step = now => {
+    if (popup._svalStemClock !== clock) {
+      return;
+    }
+    elapsed += last === null ? 0 : Math.min(now - last, GROW_STEP_MS);
+    last = now;
+    if (elapsed >= GROW_MS) {
+      stopGrowing(popup);
+    } else {
+      clock.currentTime = elapsed;
+      popup._svalStemGrown = clock.effect.getComputedTiming().progress ?? 0;
+      win.requestAnimationFrame(step);
+    }
+    popup._svalStemDraw?.();
+  };
+  win.requestAnimationFrame(step);
+}
+
+/**
+ * Has `popup` drawn whole from here on.
+ *
+ * @param {Element} popup
+ */
+function stopGrowing(popup) {
+  popup._svalStemClock?.cancel();
+  popup._svalStemClock = null;
+  popup._svalStemGrown = null;
+  popup.removeAttribute("sval-stem-growing");
+}
+
+/**
+ * `popuphiding`: draws `popup` back into its button, from however far it has
+ * grown. Gecko keeps a popup that is dismissed on screen while a CSS
+ * transition runs on it and its `animate` is "cancel"
+ * (`nsXULPopupManager::FirePopupHidingEvent`), and the transition
+ * `sval-stem.css` gives it is the clock here. One closed any other way, by a
+ * choice made in it or by code, is hidden as this event returns.
+ *
+ * @param {Element} popup
+ * @param {Window} win The popup's browser window.
+ */
+function shrink(popup, win) {
+  if (
+    popup.getAttribute("sval-stem") !== "placed" ||
+    popup.hasAttribute("sval-stem-pending") ||
+    !moves(popup, win)
+  ) {
+    return;
+  }
+  const from = popup._svalStemGrown ?? 1;
+  popup._svalStemClock?.cancel();
+  popup._svalStemClock = null;
+  popup._svalStemObserver?.disconnect();
+  popup._svalStemShrinking = { animate: popup.getAttribute("animate") };
+  popup._svalStemGrown = from;
+  popup.setAttribute("animate", "cancel");
+  popup.setAttribute("sval-stem-shrinking", "");
+  const step = () => {
+    if (!popup._svalStemShrinking) {
+      return;
+    }
+    // A listener after this one kept it open.
+    if (popup.state === "open") {
+      stopShrinking(popup);
+      popup._svalStemGrown = null;
+      place(popup);
+      return;
+    }
+    const clock = popup
+      .getAnimations()
+      .find(animation => animation.transitionProperty === "opacity");
+    const progress = clock?.effect.getComputedTiming().progress;
+    if (typeof progress === "number") {
+      popup._svalStemGrown = from * (1 - progress);
+      popup._svalStemDraw?.();
+    }
+    win.requestAnimationFrame(step);
+  };
+  win.requestAnimationFrame(step);
+}
+
+/**
+ * Ends what {@link shrink} began, once the popup is hidden.
+ *
+ * @param {Element} popup
+ */
+function stopShrinking(popup) {
+  const was = popup._svalStemShrinking;
+  if (!was) {
+    return;
+  }
+  popup._svalStemShrinking = null;
+  popup.removeAttribute("sval-stem-shrinking");
+  if (was.animate === null) {
+    popup.removeAttribute("animate");
+  } else {
+    popup.setAttribute("animate", was.animate);
+  }
+}
+
 /** Ids `document.mozSetImageElement` names each popover's face by. */
 let faceKeys = 0;
 
 /**
  * Draws the button's face again in `popup`'s window, at `rect`, over the
- * backdrop {@link shapeWindow} lays across the face, so the button looks as
- * it does while its popover is open. `-moz-element` paints the face
+ * fill that covers it, so the button looks as it does while its popover is
+ * open. The button's own box can't show through a gap in the fill instead:
+ * a box around it may clip it to a shape of its own, which leaves the corner
+ * the stem squares empty. `-moz-element` paints the face
  * element's own rendering, whatever draws its icon, badge or count, and
  * repaints as it changes (`SVGObserverUtils::GetAndObserveBackgroundImage`).
  * The face gives up its fill and edge meanwhile (`sval-stem.css`), so the
@@ -1113,16 +1405,16 @@ let faceKeys = 0;
 function showFace(popup, shown) {
   const doc = popup.ownerDocument;
   const key = popup._svalStemFaceKey;
-  const was = popup._svalStemGlassFace;
+  const was = popup._svalStemFaceShown;
   if (was && was !== shown?.face) {
-    was.removeAttribute("sval-stem-glass");
-    popup._svalStemGlassFace = null;
+    was.removeAttribute("sval-stem-copied");
+    popup._svalStemFaceShown = null;
   }
   if (!shown) {
     if (was) {
       doc.mozSetImageElement(key, null);
     }
-    popup.removeAttribute("sval-stem-glass");
+    popup.removeAttribute("sval-stem-copied");
     return;
   }
   const shadow = popup.shadowRoot;
@@ -1135,10 +1427,10 @@ function showFace(popup, shown) {
   if (!key) {
     popup._svalStemFaceKey = `sval-stem-face-${++faceKeys}`;
   }
-  if (popup._svalStemGlassFace !== shown.face) {
+  if (popup._svalStemFaceShown !== shown.face) {
     doc.mozSetImageElement(popup._svalStemFaceKey, shown.face);
-    popup._svalStemGlassFace = shown.face;
-    shown.face.setAttribute("sval-stem-glass", "");
+    popup._svalStemFaceShown = shown.face;
+    shown.face.setAttribute("sval-stem-copied", "");
   }
   const { rect } = shown;
   const set = (name, value) => popup.style.setProperty(name, value);
@@ -1147,7 +1439,7 @@ function showFace(popup, shown) {
   set("--sval-stem-face-width", `${rect.right - rect.left}px`);
   set("--sval-stem-face-height", `${rect.bottom - rect.top}px`);
   set("--sval-stem-face-image", `-moz-element(#${popup._svalStemFaceKey})`);
-  popup.setAttribute("sval-stem-glass", "");
+  popup.setAttribute("sval-stem-copied", "");
 }
 
 /**
@@ -1169,7 +1461,7 @@ function showFace(popup, shown) {
  */
 function place(popup, traceOnly = false) {
   const button = popup._svalStemButton;
-  if (!button) {
+  if (!button || popup._svalStemShrinking) {
     return false;
   }
   const win = button.documentGlobal;
@@ -1332,33 +1624,26 @@ function place(popup, traceOnly = false) {
     );
   }
   const faceRadii = cornerRadii(faceEl, pill);
-  // Over the backdrop the face is part of the shape, which the fill covers
-  // whole ({@link shapeWindow}).
   const glass = win.getComputedStyle(popup).appearance === "auto";
-  const traced = trace(layout, side, faceRadii, contentRadii, !glass);
-  const [fillPath, edgePath] = outline.children;
-  fillPath.setAttribute("d", traced.fill);
-  edgePath.setAttribute("d", traced.edge);
-  const { body, tab } = traced;
-  const set = (name, value) => popup.style.setProperty(name, value);
-  set("--sval-stem-body-left", px(body.left));
-  set("--sval-stem-body-top", px(body.top));
-  set("--sval-stem-body-width", px(body.right - body.left));
-  set("--sval-stem-body-height", px(body.bottom - body.top));
-  set("--sval-stem-body-radius", cornersValue(contentRadii));
-  set("--sval-stem-tab-left", px(tab.left));
-  set("--sval-stem-tab-top", px(tab.top));
-  set("--sval-stem-tab-width", px(tab.right - tab.left));
-  set("--sval-stem-tab-height", px(tab.bottom - tab.top));
-  set("--sval-stem-tab-radius", cornersValue(traced.tabRadii));
-  popup._svalStemTab = tab;
-  shapeWindow(popup, glass, traced, layout, side, faceRadii, contentRadii);
-  showFace(popup, glass ? { face: faceEl, rect: rects.face } : null);
+  popup._svalStemDraw = () =>
+    draw(popup, {
+      outline,
+      layout,
+      side,
+      faceRadii,
+      contentRadii,
+      glass,
+      content: rects.content,
+    });
+  popup._svalStemDraw();
+  showFace(popup, { face: faceEl, rect: rects.face });
   button.setAttribute("sval-stem", sideName);
   faceEl.setAttribute("sval-stem-anchor", sideName);
   popup.setAttribute("sval-stem", "placed");
   if (popup.hasAttribute("sval-stem-pending")) {
     revealOnceSettled(popup, win);
+  } else if (popup.state === "open") {
+    growOut(popup, win);
   }
   return settled && popup.state === "open";
 }
@@ -1393,6 +1678,7 @@ function revealOnceSettled(popup, win) {
   const reveal = () => {
     popup._svalStemSettling = false;
     popup.removeAttribute("sval-stem-pending");
+    growOut(popup, win);
   };
   const check = () => {
     if (!popup.hasAttribute("sval-stem-pending")) {
@@ -1669,6 +1955,9 @@ function attach(popup, button) {
   }
   // Unseen until placed, so its first paint is where it stays. An open
   // popover that is joined again stays seen while it is placed again.
+  if (popup.state !== "open" && moves(popup, win)) {
+    popup._svalStemGrown = 0;
+  }
   if (outlineOf(popup) && popup.state !== "open") {
     popup.setAttribute("sval-stem-pending", "");
   }
@@ -1697,6 +1986,73 @@ function attach(popup, button) {
     popup._svalStemObserver = new win.ResizeObserver(() => place(popup, true));
     popup._svalStemObserver.observe(part);
   }
+}
+
+/** Each modifier key's flag in a synthesized event's `modifiers`. */
+const MODIFIER_FLAGS = [
+  ["altKey", "MODIFIER_ALT"],
+  ["ctrlKey", "MODIFIER_CONTROL"],
+  ["metaKey", "MODIFIER_META"],
+  ["shiftKey", "MODIFIER_SHIFT"],
+];
+
+/**
+ * `mousedown` or `contextmenu`: a press on a popover that is still growing
+ * ends the growth, and one on content not yet uncovered, which the clip
+ * keeps it from reaching, is sent again for that content to get. A person
+ * who knows where a row will be presses there before it shows.
+ *
+ * @param {MouseEvent} event
+ */
+function onEarlyPress(event) {
+  const popup = event.target.closest?.("panel, menupopup");
+  if (
+    typeof popup?._svalStemGrown !== "number" ||
+    popup._svalStemShrinking ||
+    !popup._svalStemDraw
+  ) {
+    return;
+  }
+  stopGrowing(popup);
+  popup._svalStemDraw();
+  if (event.target !== popup) {
+    return;
+  }
+  const win = popup.documentGlobal;
+  const under = popup.shadowRoot
+    ?.querySelector('[part~="content"]')
+    ?.getBoundingClientRect();
+  const { clientX: x, clientY: y } = event;
+  if (
+    !under ||
+    x < under.left ||
+    x >= under.right ||
+    y < under.top ||
+    y >= under.bottom
+  ) {
+    return;
+  }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  let modifiers = 0;
+  for (const [key, flag] of MODIFIER_FLAGS) {
+    if (event[key]) {
+      modifiers |= win.windowUtils[flag];
+    }
+  }
+  win.synthesizeMouseEvent(
+    event.type,
+    x,
+    y,
+    {
+      button: event.button,
+      buttons: event.buttons,
+      clickCount: event.detail,
+      inputSource: event.mozInputSource,
+      modifiers,
+    },
+    { isDOMEventSynthesized: false }
+  );
 }
 
 /**
@@ -1798,6 +2154,9 @@ export const SvalStem = {
       win.windowUtils.AUTHOR_SHEET
     );
     win.addEventListener("popupshowing", onShowing);
+    for (const type of ["mousedown", "contextmenu"]) {
+      win.addEventListener(type, onEarlyPress, true);
+    }
     win.addEventListener("mousedown", onPress, true);
     for (const type of ["popupshown", "popuppositioned"]) {
       win.addEventListener(type, onPlaced, true);
@@ -1805,7 +2164,17 @@ export const SvalStem = {
     win.addEventListener(
       "popuphiding",
       event => {
+        if (event.target._svalStemButton && !event.defaultPrevented) {
+          shrink(event.target, win);
+        }
+      },
+      true
+    );
+    win.addEventListener(
+      "popuphidden",
+      event => {
         const popup = event.target;
+        stopShrinking(popup);
         if (popup._svalStemButton) {
           detach(popup);
         }
@@ -1883,14 +2252,8 @@ export const SvalStem = {
       path.removeAttribute("d");
       return;
     }
-    const traced = trace(
-      layout,
-      side,
-      faceRadii,
-      cornerRadii(content, box),
-      false
-    );
-    path.setAttribute("d", traced.fill);
+    const traced = trace(layout, side, faceRadii, cornerRadii(content, box));
+    path.setAttribute("d", traced.edge);
     host.setAttribute("sval-stem", "placed");
   },
 };
