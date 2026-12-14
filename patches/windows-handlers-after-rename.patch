@@ -1,0 +1,55 @@
+Sval: An update repairs the link handlers of an install from before sval.exe
+
+Sval's executable was firefox.exe, and its handlers were FirefoxHTML-,
+FirefoxURL- and FirefoxPDF- (windows-own-progids.patch renamed them). The
+update that renamed the executable removed firefox.exe, and PostUpdate's
+UpdateProtocolHandlers refreshes SvalHTML- and SvalURL- only where they
+already exist, so on such an install they never came to be. The browser's
+capabilities name SvalURL- for http and https, Windows finds no such
+handler, stops offering Sval as the browser, and a link clicked in another
+app reports "application not found". Only SvalPDF-, which
+UpdateProtocolHandlers writes unconditionally, was there.
+
+UpdateProtocolHandlers now takes each old handler that belongs to this
+install location, points it at sval.exe, and writes its Sval one beside
+it. Keeping the old name working keeps a default the user chose under it,
+whose UserChoice hash Windows ties to the ProgID's name.
+
+diff --git a/browser/installer/windows/nsis/shared.nsh b/browser/installer/windows/nsis/shared.nsh
+index e91c770209..afa3735e77 100755
+--- a/browser/installer/windows/nsis/shared.nsh
++++ b/browser/installer/windows/nsis/shared.nsh
+@@ -815,6 +815,33 @@ FunctionEnd
+   ${GetLongPath} "$INSTDIR\${FileMainEXE}" $8
+   StrCpy $2 "$\"$8$\" -osint -url $\"%1$\""
+ 
++  ; An install from before the executable was sval.exe registered its
++  ; handlers as FirefoxHTML-, FirefoxURL- and FirefoxPDF-, and file types,
++  ; the browser's capabilities and the user's default may still name them.
++  ; The update removed firefox.exe, which their command runs, and the checks
++  ; below find no SvalHTML- or SvalURL- to refresh, so http and https open
++  ; nothing. Each old handler of this install location runs sval.exe, and
++  ; its Sval one is added beside it.
++  ${IsHandlerForInstallDir} "FirefoxHTML-$AppUserModelID" $R9
++  ${If} "$R9" == "true"
++    ${AddDisabledDDEHandlerValues} "FirefoxHTML-$AppUserModelID" "$2" "$8,${IDI_DOCUMENT_ZERO_BASED}" \
++                                   "${AppRegName} HTML Document" ""
++    ${AddDisabledDDEHandlerValues} "SvalHTML-$AppUserModelID" "$2" "$8,${IDI_DOCUMENT_ZERO_BASED}" \
++                                   "${AppRegName} HTML Document" ""
++  ${EndIf}
++  ${IsHandlerForInstallDir} "FirefoxURL-$AppUserModelID" $R9
++  ${If} "$R9" == "true"
++    ${AddDisabledDDEHandlerValues} "FirefoxURL-$AppUserModelID" "$2" "$8,${IDI_DOCUMENT_ZERO_BASED}" \
++                                   "${AppRegName} URL" "true"
++    ${AddDisabledDDEHandlerValues} "SvalURL-$AppUserModelID" "$2" "$8,${IDI_DOCUMENT_ZERO_BASED}" \
++                                   "${AppRegName} URL" "true"
++  ${EndIf}
++  ${IsHandlerForInstallDir} "FirefoxPDF-$AppUserModelID" $R9
++  ${If} "$R9" == "true"
++    ${AddDisabledDDEHandlerValues} "FirefoxPDF-$AppUserModelID" "$2" "$8,${IDI_DOCUMENT_PDF_ZERO_BASED}" \
++                                   "${AppRegName} PDF Document" ""
++  ${EndIf}
++
+   ; Only set the file and protocol handlers if the existing one under HKCR is
+   ; for this install location.
+ 
