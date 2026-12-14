@@ -3,9 +3,12 @@
 
 import SwiftUI
 
-/// Media on the page in front is marked inside the address pill, because it
-/// belongs to that address; media on another tab outside it, with that
-/// tab's icon, because it belongs to the Workspace (design handoff 6).
+/// Media is marked in the bar, never over the page, where it would cover
+/// a site's own controls at the page's foot. Media on the page in front is
+/// the speaker inside the address capsule, because it belongs to that
+/// address. Media on another tab shows that tab's icon, because it belongs
+/// to the Workspace: beside the folded pill or the sideways bar, and in
+/// the open upright bar's address capsule, which has the only room.
 
 /// The speaker in the pill for media on the page in front: lit while it
 /// plays or its card is open, muted for a while after it pauses.
@@ -43,22 +46,24 @@ struct CompactMediaButton: View {
     @Environment(AppModel.self) private var model
     let tabId: String
     let colors: BarColors
+    var tile: CGFloat = Tile.row
+    var side: CGFloat = RowMetrics.target
     let onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
             Group {
                 if let row = model.row(tabId) {
-                    SiteTile(row: row, size: Tile.row)
+                    SiteTile(row: row, size: tile)
                         .overlay {
-                            RoundedRectangle(cornerRadius: Radius.tile(Tile.row)).strokeBorder(colors.edge, lineWidth: Stroke.hairline)
+                            RoundedRectangle(cornerRadius: Radius.tile(tile)).strokeBorder(colors.edge, lineWidth: Stroke.hairline)
                         }
                         .overlay(alignment: .bottomTrailing) {
                             MediaBadge(colors: colors).offset(x: MediaBadge.offset, y: MediaBadge.offset)
                         }
                 }
             }
-            .frame(width: RowMetrics.target, height: RowMetrics.target)
+            .frame(width: side, height: side)
             .contentShape(.rect)
         }
         .accessibilityLabel("Video and Audio")
@@ -239,78 +244,6 @@ struct MediaCard: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : Dim.disabled)
         .accessibilityLabel(label)
-    }
-}
-
-/// Media playing, in this tab or another, as a glass capsule 8pt above the
-/// bar (14k4, 17c): the tab's icon with a speaker, the media's title and
-/// where it plays, which open its card, then Pause and Stop.
-struct NowPlayingCapsule: View {
-    @Environment(AppModel.self) private var model
-    let tabId: String
-    let colors: BarColors
-    let onOpen: () -> Void
-
-    /// The page's Media Session title, read when its media starts or stops.
-    @State private var sessionTitle = ""
-
-    /// The capsule's least height, which the bar's notices rise above.
-    static let height: CGFloat = 52
-
-    var body: some View {
-        let browser: Browser = model.browser
-        let row = model.row(tabId)
-        let playing = browser.playingTabs.contains(tabId)
-        let title = sessionTitle.isEmpty ? row.map { $0.title.isEmpty ? ($0.url ?? "") : $0.title } ?? "" : sessionTitle
-        HStack(spacing: Space.rowGap) {
-            Button(action: onOpen) {
-                HStack(spacing: Space.rowGap) {
-                    if let row {
-                        SiteTile(row: row, size: 32)
-                            .overlay(alignment: .bottomTrailing) {
-                                MediaBadge(colors: colors).offset(x: MediaBadge.offset, y: MediaBadge.offset)
-                            }
-                    }
-                    VStack(alignment: .leading, spacing: Space.lines) {
-                        Text(title)
-                            .font(.system(.subheadline, weight: .semibold))
-                            .lineLimit(1)
-                        Text(MediaPlace.text(of: tabId, model: model))
-                            .font(.system(.caption))
-                            .foregroundStyle(colors.muted)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            Button { browser.media(tabId, "toggle") } label: {
-                Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: Glyph.control))
-                    .frame(width: RowMetrics.target, height: RowMetrics.target)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(playing ? "Pause" : "Play")
-            Button { Task { await browser.stopMedia(tabId) } } label: {
-                Image(systemName: "stop.fill")
-                    .font(.system(size: Glyph.control, weight: .semibold))
-                    .frame(width: RowMetrics.target, height: RowMetrics.target)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Stop")
-        }
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .frame(minHeight: Self.height)
-        .foregroundStyle(colors.ink)
-        .glassCapsule(colors)
-        .task(id: "\(tabId) \(playing)") {
-            sessionTitle = await browser.mediaInfo(tabId)?.title ?? ""
-        }
     }
 }
 

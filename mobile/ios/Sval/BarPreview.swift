@@ -19,7 +19,8 @@ struct BarPreview: View {
             if verticalSize == .compact {
                 GlassEffectContainer(spacing: 3) {
                     HStack(spacing: BarShape.gap) {
-                        Color.clear.frame(width: 80, height: RowMetrics.target).glassCapsule(colors)
+                        Color.clear.frame(width: model.browser.bar.canGoForward ? 80 : RowMetrics.target,
+                                          height: RowMetrics.target).glassCapsule(colors)
                         Color.clear.frame(maxWidth: .infinity, minHeight: RowMetrics.target, maxHeight: RowMetrics.target)
                             .glassCapsule(colors)
                         Color.clear.frame(width: RowMetrics.target, height: RowMetrics.target).glassCapsule(colors)
@@ -38,7 +39,7 @@ struct BarPreview: View {
                 .padding(.bottom, BarShape.sidewaysFoot)
             } else {
                 // Folded as the bar it stands beside is.
-                GlassFold(folded: model.browser.fold.folded) { at, folded, shape in
+                GlassFold(folded: model.browser.fold.folded, forward: model.browser.bar.canGoForward) { at, folded, shape in
                     ZStack(alignment: .topLeading) {
                         GlassEffectContainer(spacing: 6) {
                             ZStack(alignment: .topLeading) {

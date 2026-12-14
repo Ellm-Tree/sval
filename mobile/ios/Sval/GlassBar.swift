@@ -7,7 +7,8 @@ import SwiftUI
 /// no animatable data, so a fold redraws it once and SwiftUI animates each
 /// capsule's frame from one layout to the other. The
 /// geometry is round 6's Glass Merging demo, which Design made the
-/// reference: at rest, Back and Forward (80pt), the address, then New Tab
+/// reference: at rest, Back and Forward (80pt), or Back alone as a 48pt
+/// circle while Forward has nowhere to go, the address, then New Tab
 /// and the Workspace button as 48pt circles, 8pt from the sides and 6pt
 /// apart; folded, all four inside one smaller pill (`BarShape.pill`) at
 /// the centre, its foot on the open bar's, Back and the address at its
@@ -22,22 +23,30 @@ struct GlassFold<Content: View>: View {
     /// A line of the address's text, which is `.subheadline`.
     @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = BarShape.line
     let folded: Bool
+    /// Whether Forward shows beside Back, which it does only while it has
+    /// a page to go to. Without it, Back is a circle and the address takes
+    /// the room.
+    let forward: Bool
     let content: ([CGRect], Bool, BarShape) -> Content
 
-    init(folded: Bool, @ViewBuilder content: @escaping ([CGRect], Bool, BarShape) -> Content) {
+    init(folded: Bool, forward: Bool, @ViewBuilder content: @escaping ([CGRect], Bool, BarShape) -> Content) {
         self.folded = folded
+        self.forward = forward
         self.content = content
     }
 
-    static func rest(width: Double, shape: BarShape = .standard) -> [CGRect] {
+    static func rest(width: Double, shape: BarShape = .standard, forward: Bool) -> [CGRect] {
         guard shape.tall else {
-            let address = width - 8 - 80 - 6 - 48 - 6 - 48 - 6 - 8
-            return [CGRect(x: 8, y: 0, width: 80, height: 48), CGRect(x: 94, y: 0, width: address, height: 48),
-                    CGRect(x: 100 + address, y: 0, width: 48, height: 48), CGRect(x: 154 + address, y: 0, width: 48, height: 48)]
+            let nav: Double = forward ? 80 : 48
+            let address = width - 8 - nav - 6 - 48 - 6 - 48 - 6 - 8
+            return [CGRect(x: 8, y: 0, width: nav, height: 48), CGRect(x: 14 + nav, y: 0, width: address, height: 48),
+                    CGRect(x: 20 + nav + address, y: 0, width: 48, height: 48),
+                    CGRect(x: 74 + nav + address, y: 0, width: 48, height: 48)]
         }
         let side = shape.control
         let y = shape.address + 6
-        return [CGRect(x: 8, y: y, width: side * 2 - 16, height: side), CGRect(x: 8, y: 0, width: width - 16, height: shape.address),
+        return [CGRect(x: 8, y: y, width: forward ? side * 2 - 16 : side, height: side),
+                CGRect(x: 8, y: 0, width: width - 16, height: shape.address),
                 CGRect(x: width - 14 - side * 2, y: y, width: side, height: side),
                 CGRect(x: width - 8 - side, y: y, width: side, height: side)]
     }
@@ -56,7 +65,8 @@ struct GlassFold<Content: View>: View {
         let shape = BarShape(typeSize, line: line)
         GeometryReader { geometry in
             let width = geometry.size.width
-            content(folded ? Self.folded(width: width, shape: shape) : Self.rest(width: width, shape: shape),
+            content(folded ? Self.folded(width: width, shape: shape)
+                        : Self.rest(width: width, shape: shape, forward: forward),
                     folded, shape)
         }
         .frame(height: shape.height)

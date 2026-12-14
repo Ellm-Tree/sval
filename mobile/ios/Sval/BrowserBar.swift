@@ -91,8 +91,8 @@ struct BrowserBar: View {
             facts: facts, colors: colors, scrubbing: scrubbing,
             nav: HStack(spacing: 0) {
                 navButton("Back", "back", size: 24 * k, frame: 40 * k, enabled: facts.canGoBack) { browser.goBack() }
-                navButton("Forward", "forward", size: 24 * k, frame: 40 * k, enabled: facts.canGoForward) {
-                    browser.goForward()
+                if facts.canGoForward {
+                    navButton("Forward", "forward", size: 24 * k, frame: 40 * k, enabled: true) { browser.goForward() }
                 }
             },
             // The address capsule's height, open or folded, less its 6pt
@@ -102,9 +102,9 @@ struct BrowserBar: View {
             workspaceButton: workspaceButton(size: shape.control, scale: k),
             workspaceLabel: workspaceLabel(size: shape.control, named: false, scale: k),
             otherMedia: frontMedia == nil ? otherMedia.map { otherMediaButton($0, side: shape.tall ? 48 : BarShape.pill.height) } : nil,
-            rider: (frontMedia ?? otherMedia).map { media in
-                NowPlayingCapsule(tabId: media, colors: colors) { actions.media(media) }
-            },
+            otherMediaInAddress: frontMedia == nil ? otherMedia.map { media in
+                CompactMediaButton(tabId: media, colors: colors, tile: Tile.pane, side: 36 * k) { actions.media(media) }
+            } : nil,
             speaker: frontMedia.map { speaker($0, scale: shape.tall ? 1 : BarShape.pillScale) },
             progress: ProgressLine(line: $line, shown: $lineShown, colors: colors),
             openBar: { browser.fold.openBar() })
@@ -144,9 +144,10 @@ struct BrowserBar: View {
                         .font(.system(.subheadline, weight: address.placeholder ? .regular : .semibold))
                         .foregroundStyle(address.placeholder ? colors.muted : colors.ink)
                         .lineLimit(1)
-                        // A placeholder shrinks to fit whole; an address
-                        // keeps its size and loses its middle.
-                        .minimumScaleFactor(address.placeholder ? 0.85 : 1)
+                        // Text shrinks to fit whole. An address too long
+                        // even then loses its middle and keeps its public
+                        // suffix, which tells a site from a look-alike.
+                        .minimumScaleFactor(address.placeholder ? 0.85 : 0.8)
                         .truncationMode(.middle)
                 }
                 .padding(.leading, 4)
@@ -199,8 +200,12 @@ struct BrowserBar: View {
             HStack(spacing: BarShape.gap) {
                 HStack(spacing: 0) {
                     navButton("Back", "back", size: 22, frame: 40, enabled: facts.canGoBack) { browser.goBack() }
-                    navButton("Forward", "forward", size: 22, frame: 40, enabled: facts.canGoForward) { browser.goForward() }
+                    if facts.canGoForward {
+                        navButton("Forward", "forward", size: 22, frame: 40, enabled: true) { browser.goForward() }
+                    }
                 }
+                // Back alone is a circle.
+                .frame(minWidth: RowMetrics.target)
                 .glassCapsule(colors)
                 HStack(spacing: 0) {
                     addressRow(height: 36)
@@ -235,8 +240,8 @@ struct BrowserBar: View {
 
     // MARK: Parts
 
-    /// The page in front's media in the address capsule, folded or
-    /// sideways (6f): the speaker on an accent wash.
+    /// The page in front's media in the address capsule: the speaker on an
+    /// accent wash.
     private func speaker(_ media: String, scale s: Double = 1) -> PillSpeaker {
         PillSpeaker(colors: colors, frame: CGSize(width: 30 * s, height: 36 * s), disc: 28 * s, glyph: 13 * s,
                     open: mediaCard == media) { actions.media(media) }

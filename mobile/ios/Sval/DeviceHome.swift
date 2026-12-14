@@ -242,7 +242,10 @@ struct BarSpotlight: View {
     @State private var pulsing = false
 
     var body: some View {
-        let capsules = GlassFold<EmptyView>.rest(width: size.width, shape: BarShape(typeSize, line: line))
+        // The walkthrough shows on the Workspace's home, with no page in
+        // front, so Forward has nowhere to go and shows nothing.
+        let capsules = GlassFold<EmptyView>.rest(width: size.width, shape: BarShape(typeSize, line: line),
+                                                 forward: false)
         let hole = capsules[capsule].insetBy(dx: -4, dy: -4)
         let ring = FirstRunStyle.cyan
         ZStack(alignment: .topLeading) {

@@ -28,26 +28,21 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
     let workspaceLabel: WorkspaceLabel
     /// Another tab's media, beside the folded pill.
     let otherMedia: OtherMedia?
-    /// The media playing, in this tab or another, above the open bar.
-    let rider: NowPlayingCapsule?
-    /// The page in front's media, in the folded pill.
+    /// Another tab's media, in the open address capsule.
+    let otherMediaInAddress: CompactMediaButton?
+    /// The page in front's media, in the address capsule open or folded.
     let speaker: PillSpeaker?
     let progress: ProgressLine
     let openBar: () -> Void
 
-    /// How far the rider stands above the bar's top.
-    private static var riderRise: CGFloat { NowPlayingCapsule.height + Browser.overBarGap }
-
     var body: some View {
         let folded = model.browser.fold.folded
-        GlassFold(folded: folded) { at, folded, shape in
+        GlassFold(folded: folded, forward: facts.canGoForward) { at, folded, shape in
             capsules(at, folded, shape)
         }
-        // Above the full bar and the folded pill alike, and above
-        // another tab's now-playing capsule while that shows.
+        // Above the full bar and the folded pill alike.
         .overlay(alignment: .top) {
-            BarNotices(colors: colors, asks: facts.asks)
-                .offset(y: facts.otherMedia != nil && !folded ? BarNotices.rise - Self.riderRise : BarNotices.rise)
+            BarNotices(colors: colors, asks: facts.asks).offset(y: BarNotices.rise)
         }
     }
 
@@ -95,14 +90,9 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
                 lifted(at[3]) { workspaceLabel }
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.87).combined(with: .opacity))
             }
-            // Media playing, in this tab or another, rides above the bar in
-            // its own capsule (14k4, 17c). Folded, the page in front's is the
-            // speaker in the pill, and another tab's is its icon beside it.
-            if let rider, !folded {
-                rider
-                    .frame(width: at[3].maxX - 8)
-                    .offset(x: 8, y: -Self.riderRise)
-            }
+            // Media playing is marked in the address capsule, so it never
+            // covers the page. Folded, another tab's is its icon beside
+            // the pill.
             if let otherMedia, folded {
                 otherMedia
                     .offset(x: address.maxX + BarShape.gap, y: address.minY)
@@ -155,7 +145,9 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         // With no page there is nothing to reload, and the address takes
         // Reload's room.
         let reloads = facts.reloads
-        let room = address.width - inset - (folded ? (speaker != nil ? 60 : 30) * s : (reloads ? 40 * k : 8))
+        let media = speaker != nil || otherMediaInAddress != nil
+        let room = address.width - inset
+            - (folded ? (speaker != nil ? 60 : 30) * s : (reloads ? 40 * k : 8) + (media ? 36 * k : 0))
         return ZStack(alignment: .leading) {
             row
                 // Built at the open address's height less its 6pt margins.
@@ -179,10 +171,17 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
                         .padding(.trailing, 32 * s)
                 }
             } else {
-                ReloadButton(reloads: reloads, scale: k).frame(width: 36 * k, height: 44)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.trailing, 4)
-                    .opacity(reloads ? 1 : 0)
+                HStack(spacing: 0) {
+                    if let speaker {
+                        speaker
+                    } else if let otherMediaInAddress {
+                        otherMediaInAddress
+                    }
+                    ReloadButton(reloads: reloads, scale: k).frame(width: reloads ? 36 * k : 4, height: 44)
+                        .opacity(reloads ? 1 : 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 4)
             }
         }
         .frame(width: address.width, height: address.height)
