@@ -22,7 +22,6 @@
 :host(sval-launcher-view) {
   display: block;
   position: relative;
-  overflow: clip;
   text-shadow: none;
   font-family: var(--sval-font);
   -moz-window-dragging: no-drag;
@@ -32,9 +31,15 @@
   display: none;
 }
 
+.card {
+  overflow: clip;
+}
+
 /* The list reaches its gutter past the card's edges, which clip it, so a
    row's hover area meets the card's. */
 .body {
+  align-self: start;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   width: calc(100% + 0.25rem);
@@ -51,9 +56,24 @@
   max-height: var(--sval-launcher-list-max);
   overflow-y: auto;
   padding: 6px;
+  scroll-padding-block: 6px;
   white-space: nowrap;
   scrollbar-width: thin;
   scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+}
+
+/* Taken out of the column's gap. */
+.end {
+  flex: none;
+  height: 0;
+
+  &:first-of-type {
+    margin-block-end: -2px;
+  }
+
+  &:last-of-type {
+    margin-block-start: -2px;
+  }
 }
 
 /* ---------------------------------------------------------------- section */

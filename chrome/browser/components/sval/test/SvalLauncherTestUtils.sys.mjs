@@ -915,7 +915,42 @@ export const SvalLauncherTestUtils = {
     if (!row) {
       throw new Error("Not enough results");
     }
+    await this.atRest(win);
     EventUtils.synthesizeMouseAtCenter(row, event, win);
+  },
+
+  /**
+   * Resolves once the list's card has finished growing, which uncovers its
+   * rows as it goes: a click on one still covered lands on the page.
+   *
+   * @param {Window} win
+   * @returns {Promise<void>}
+   */
+  async atRest(win) {
+    const input = urlbar(win);
+    await Promise.allSettled(
+      [input, input.view.panel.card]
+        .flatMap(el => el.getAnimations())
+        .map(animation => animation.finished)
+    );
+  },
+
+  /**
+   * {@link atRest} for the list under Home's field.
+   *
+   * @param {object} browser Home's browser.
+   * @returns {Promise<void>}
+   */
+  async homeAtRest(browser) {
+    const { windowGlobalChild } = browser.documentGlobal;
+    const actor = windowGlobalChild.getActor("SpecialPowers");
+    await actor.spawn(browser, [], async () => {
+      /* global content */
+      const card = content.document.querySelector(".suggestions-card");
+      await Promise.allSettled(
+        card.getAnimations().map(animation => animation.finished)
+      );
+    });
   },
 
   /**
@@ -939,13 +974,13 @@ export const SvalLauncherTestUtils = {
   /**
    * @param {Window} win
    * @returns {Element} the element that paints the open Launcher's card:
-   *   the whole float when it floats, the list under the field when docked.
+   *   the whole float when it floats, the list's card when docked.
    */
   card(win) {
     const input = urlbar(win);
     return input.hasAttribute("sval-launcher-floating")
       ? input
-      : input.view.panel;
+      : input.view.panel.card;
   },
 
   /**

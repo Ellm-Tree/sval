@@ -125,6 +125,7 @@ async function pickFirstRow(surface, browser, pick) {
     if (pick.key) {
       await BrowserTestUtils.synthesizeKey("KEY_Enter", pick.key, browser);
     } else {
+      await SvalLauncherTestUtils.homeAtRest(browser);
       await BrowserTestUtils.synthesizeMouseAtCenter(
         ".suggestions [aria-selected=true]",
         pick.click,

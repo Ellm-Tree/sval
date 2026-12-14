@@ -91,8 +91,14 @@
           </svg>
         </button>
         <div class="suggestions-card">
-          <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
-          <div class="sval-launcher-foot" aria-hidden="true"></div>
+          <div class="suggestions-body">
+            <div class="suggestions-top sval-edge-above"></div>
+            <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+            <div
+              class="sval-launcher-foot sval-edge-below"
+              aria-hidden="true"
+            ></div>
+          </div>
         </div>
       </form>
       <!-- The row of pinned Favorites (home-favorites spec §3), drawn by

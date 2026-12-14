@@ -42,7 +42,9 @@ const icon = engineButton.querySelector(".engine");
 const engineTitle = engineButton.querySelector(".engine-title");
 const engineClose = engineButton.querySelector(".engine-close");
 const submit = form.querySelector("button[type=submit]");
+const card = form.querySelector(".suggestions-card");
 const list = form.querySelector(".suggestions");
+const topEdge = form.querySelector(".suggestions-top");
 const footLine = form.querySelector(".sval-launcher-foot");
 const launcherKey = form.querySelector(".launcher-key");
 
@@ -76,6 +78,8 @@ let queryId = 0;
 let shownId = -1;
 let shownList = -1;
 let rows = [];
+// The close that still draws the list's card, if any.
+let leaving = null;
 let selected = -1;
 // The line under the list while no row is selected.
 let idleFoot = [];
@@ -319,9 +323,68 @@ function showPlaceholder(text, label = text) {
   input.setAttribute("aria-label", label);
 }
 
+/** The room the card keeps from the field and from the page's foot. */
+const CARD_GAP = 8;
+const CARD_MARGIN = 16;
+/** Two rows and the line under them: less would show no row to pick. */
+const CARD_LEAST = 136;
+
+/**
+ * Holds the open card inside the page, where its list scrolls. A page too
+ * short for two rows under its field scrolls itself.
+ */
+function fitCard() {
+  const { bottom } = form.getBoundingClientRect();
+  const { clientHeight } = document.documentElement;
+  const room = clientHeight - bottom - CARD_GAP - CARD_MARGIN;
+  form.style.setProperty(
+    "--suggestions-room",
+    `${Math.max(CARD_LEAST, room)}px`
+  );
+}
+
+/**
+ * Shades each end of the list while rows lie past it, as the window's lists
+ * do (`SvalDom.shadeScrollEdges`, which a page can't load).
+ */
+function shadeEdges() {
+  const { scrollTop, clientHeight, scrollHeight } = list;
+  topEdge.toggleAttribute("sval-over-rows", scrollTop > 0);
+  footLine.toggleAttribute(
+    "sval-over-rows",
+    scrollTop + clientHeight < scrollHeight - 1
+  );
+}
+
+list.addEventListener("scroll", shadeEdges);
+window.addEventListener("resize", () => {
+  fitCard();
+  shadeEdges();
+});
+
+/**
+ * Keeps a list that closed drawn until its card has shrunk back into the
+ * field (`home.css`), then takes its rows out.
+ */
+function leave() {
+  card.classList.add("leaving");
+  const slides = card.getAnimations().map(slide => slide.finished);
+  const ending = Promise.allSettled(slides);
+  leaving = ending;
+  ending.then(() => {
+    if (leaving === ending) {
+      leaving = null;
+      card.classList.remove("leaving");
+      list.replaceChildren();
+    }
+  });
+}
+
 function hideList() {
-  list.hidden = true;
-  list.replaceChildren();
+  if (!list.hidden) {
+    list.hidden = true;
+    leave();
+  }
   rows = [];
   selected = -1;
   shownId = -1;
@@ -720,7 +783,6 @@ function showResults(data) {
   if (keep < 0 && selected >= 0 && !rows[selected]?.heuristic) {
     input.value = typed;
   }
-  list.replaceChildren();
   rows = data.rows;
   idleFoot = data.idleFoot ?? [];
   allowEmptySelection = data.allowEmptySelection !== false;
@@ -751,6 +813,7 @@ function showResults(data) {
     enterWaits = false;
     return;
   }
+  list.replaceChildren();
   // A heading shows where the section changes, as the address bar's view
   // keeps the last one shown across rows with none (`#updateRowLabel`).
   // Each section is a group named by its heading, which a screen reader
@@ -777,7 +840,14 @@ function showResults(data) {
     }
     into.append(rowElement(row, i));
   });
-  list.hidden = false;
+  leaving = null;
+  card.classList.remove("leaving");
+  fitCard();
+  if (list.hidden) {
+    list.hidden = false;
+    list.scrollTop = 0;
+  }
+  shadeEdges();
   input.setAttribute("aria-expanded", "true");
 
   // Enter's row: the heuristic, or the answer card or recent calculation

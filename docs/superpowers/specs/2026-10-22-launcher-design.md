@@ -210,8 +210,9 @@ state, Sval adds a provider that reads it from where it lives.
   from Sval's settings. Headings use the view's existing group labels.
 - **Floating** is a presentation of the same `#urlbar`. Opened from
   `Browser:OpenLocation` (§3), it is positioned centred over the content
-  area, wider, with a scrim; Escape, a click outside or picking a row returns
-  it to the toolbar.
+  area, wider, with a scrim over the rest of the window; Escape, a click
+  outside, which presses nothing it lands on, or picking a row returns it to
+  the toolbar.
 - **Where Enter goes** is `UrlbarInput._whereToOpen`, with Sval's mapping for
   Shift, ⌘⇧ and ⌥, and the pin and split cases.
 - **Private windows** keep Firefox's rules: open tabs are that window's own,
@@ -226,6 +227,16 @@ state, Sval adds a provider that reads it from where it lives.
   Favorites (Vivaldi's complaint): the open-tab provider reads every tab of
   the tree for each query and hands over no more rows than its section's
   limit.
+- **The card moves as it opens and closes.** The float comes from nowhere, so
+  it springs up to its size as it fades in, and shrinks away whole. The
+  address bar's list and Home's belong to a field, so each grows out of its
+  field and back in. The growing card is a whole box in every frame, its
+  corners, border and shadow with it. Typing, focus and the page's load wait
+  for none of it, a float reopened as it closes comes back from where it is,
+  and with motion reduced each only fades.
+- **The list opens at its first row and stays inside what holds it:** the
+  window, or Home's page. Rows past its ends scroll under a shadow, as the
+  Workspace panel's do.
 
 ## 7. Accessibility
 

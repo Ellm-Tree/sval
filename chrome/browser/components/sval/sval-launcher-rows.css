@@ -41,6 +41,21 @@
   --sval-launcher-picked-fill: color-mix(in srgb, rgba(92, 242, 255, 0.1) var(--sval-launcher-dark), rgba(31, 107, 255, 0.08));
   --sval-launcher-dur: 160ms;
   --sval-launcher-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+
+  /* The card that drops from a field, the address bar's or Home's: it
+     starts as a sliver at the field's lower edge and grows to its height,
+     its own box all the way, so its corners, border and shadow are whole in
+     every frame. It fades in place where motion is reduced. */
+  --sval-launcher-drop-from: translateY(-8px);
+  --sval-launcher-drop-rows: 0fr;
+  --sval-launcher-drop-in: 340ms;
+  --sval-launcher-drop-out: 200ms;
+  --sval-launcher-drop-ease: cubic-bezier(0.45, 0, 0.15, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    --sval-launcher-drop-from: none;
+    --sval-launcher-drop-rows: 1fr;
+  }
 }
 
 /* ---------------------------------------------------------------- key caps */

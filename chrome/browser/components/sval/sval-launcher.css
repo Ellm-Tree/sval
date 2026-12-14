@@ -22,6 +22,34 @@
   --sval-launcher-card-border: var(--panel-border-color);
   --sval-launcher-card-shadow: var(--sval-popup-shadow);
   --sval-launcher-scrim: var(--sval-scrim);
+  /* A damped spring: past its end by a sixth, then back. */
+  --sval-launcher-spring: linear(
+    0,
+    0.089,
+    0.296,
+    0.544,
+    0.776,
+    0.96,
+    1.083,
+    1.147,
+    1.163,
+    1.146,
+    1.111,
+    1.071,
+    1.034,
+    1.004,
+    0.985,
+    0.976,
+    0.973,
+    0.977,
+    0.982,
+    0.989,
+    0.995,
+    1,
+    1.003,
+    1.004,
+    1
+  );
   --sval-launcher-autofill: color-mix(in srgb, var(--sval-launcher-accent) 28%, transparent);
   /* The list scrolls past this; the field and the line under it stay. */
   --sval-launcher-list-max: min(70vh, 640px);
@@ -76,22 +104,60 @@
     background-color: transparent;
     box-shadow: none;
   }
+}
 
-  > sval-launcher-view {
-    position: absolute;
-    /* Below the field, its pill's half of the header and the nav-bar's
-       3px padding, then 5px. */
-    top: calc(100% + (var(--urlbar-container-height) - var(--sval-control-h)) / 2 + 8px);
-    inset-inline-start: calc(-1 * var(--sval-dock-w));
+/* The card grows out of the pill and back in. As the list closes, the element
+   keeps showing until the card is back in (`leaving`, `SvalLauncherView`).
+   The field has its idle box again by then, so the element is placed from the
+   field's middle, which both boxes share. */
+#urlbar[breakout]:not([sval-launcher-floating]) > sval-launcher-view {
+  position: absolute;
+  /* Below the field's middle: half the header, the nav-bar's 3px padding,
+     then 5px. */
+  top: calc(50% + var(--urlbar-container-height) / 2 + 8px);
+  inset-inline-start: calc(-1 * var(--sval-dock-w));
+  width: calc(var(--urlbar-width) + var(--sval-dock-w) + var(--sval-dock-end-w));
+  pointer-events: none;
+
+  &[leaving] {
+    display: block;
+  }
+
+  &::part(card) {
     box-sizing: border-box;
-    width: calc(var(--urlbar-width) + var(--sval-dock-w) + var(--sval-dock-end-w));
     border: 1px solid var(--sval-launcher-card-border);
     border-radius: 20px;
     background-color: var(--sval-launcher-card-bg);
     background-image: var(--sval-popup-image, none);
     box-shadow: var(--sval-launcher-card-shadow);
-    overflow: clip;
-    animation: sval-launcher-fade 120ms linear;
+    display: grid;
+    grid-template-rows: var(--sval-launcher-drop-rows);
+    transform: var(--sval-launcher-drop-from);
+    opacity: 0;
+    transition:
+      grid-template-rows var(--sval-launcher-drop-out) cubic-bezier(0.5, 0, 0.7, 0.4),
+      transform var(--sval-launcher-drop-out) ease-in,
+      opacity var(--sval-launcher-drop-out) linear;
+  }
+
+  &[open] {
+    pointer-events: auto;
+  }
+
+  &[open]::part(card) {
+    grid-template-rows: 1fr;
+    transform: none;
+    opacity: 1;
+    transition:
+      grid-template-rows var(--sval-launcher-drop-in) var(--sval-launcher-drop-ease),
+      transform var(--sval-launcher-drop-in) var(--sval-launcher-drop-ease),
+      opacity 200ms linear;
+
+    @starting-style {
+      grid-template-rows: var(--sval-launcher-drop-rows);
+      transform: var(--sval-launcher-drop-from);
+      opacity: 0;
+    }
   }
 }
 
@@ -118,8 +184,12 @@
   background-image: var(--sval-popup-image, none) !important;
   box-shadow: var(--sval-launcher-card-shadow);
   overflow: clip;
-  transform-origin: top center;
-  animation: sval-launcher-in 160ms var(--sval-launcher-ease);
+  animation:
+    sval-launcher-grow 520ms var(--sval-launcher-spring),
+    sval-launcher-fade 160ms linear;
+  /* The card ends inside the window, under its field's row and over its line
+     of keys, and the list scrolls in what is left. */
+  --sval-launcher-list-max: min(70vh, 640px, 100vh - var(--sval-launcher-top) - 58px - 42px - 24px);
 
   > .urlbar-background {
     display: none;
@@ -171,6 +241,11 @@
   }
 }
 
+/* A float that closes takes its list with it (`SvalLauncher`). */
+#urlbar[sval-launcher-floating][sval-launcher-holds-list] > sval-launcher-view {
+  display: block;
+}
+
 /* The field's own text stays, unhidden, while it floats. */
 #urlbar[sval-launcher-floating] .urlbar-input {
   opacity: 1 !important;
@@ -200,23 +275,24 @@
   display: flex;
 }
 
-/* Over the content area only, never the toolbar or the panel. Above
-   `#tabbrowser-tabbox`, which browser-shared.css lifts to 2: at an equal
-   z-index the page still paints over it and takes its clicks. */
+/* Over the whole window, whose own frame rounds its corners, and under the
+   card, which is in the top layer. */
 #sval-launcher-scrim {
   position: fixed;
-  z-index: 3;
+  inset: 0;
+  z-index: 2147483647;
+  -moz-window-dragging: no-drag;
   background-color: var(--sval-launcher-scrim);
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 100ms linear,
-    visibility 0s 100ms;
+    opacity 140ms linear,
+    visibility 0s 140ms;
 
   &[open] {
     opacity: 1;
     visibility: visible;
-    transition: opacity 120ms linear;
+    transition: opacity 200ms linear;
   }
 }
 
@@ -338,10 +414,9 @@
 
 /* ---------------------------------------------------------------- motion */
 
-@keyframes sval-launcher-in {
+@keyframes sval-launcher-grow {
   from {
-    opacity: 0;
-    transform: scale(0.98);
+    transform: scale(0.88);
   }
 }
 
@@ -360,7 +435,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   #urlbar[breakout][sval-launcher-floating] {
-    animation-name: sval-launcher-fade;
+    animation: sval-launcher-fade 140ms linear;
   }
 
   #sval-launcher-chip {

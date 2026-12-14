@@ -738,6 +738,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_launcher_list.js"]
 
+["browser_sval_launcher_motion.js"]
+
 ["browser_sval_launcher_new_window.js"]
 
 ["browser_sval_launcher_rows.js"]

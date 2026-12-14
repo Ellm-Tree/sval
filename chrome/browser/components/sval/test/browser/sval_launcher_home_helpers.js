@@ -106,8 +106,11 @@ function homeList(browser) {
         doc.querySelector(".search .chip-label")?.textContent ??
         (doc.querySelector(".search.in-mode .engine-title")?.textContent ||
           null),
-      // A section's heading leads its group of rows.
-      items: [...list.querySelectorAll(".group, .result")].map(li =>
+      // A section's heading leads its group of rows. A closed list keeps its
+      // rows drawn while its card shrinks away, and lists nothing.
+      items: [
+        ...(list.hidden ? [] : list.querySelectorAll(".group, .result")),
+      ].map(li =>
         li.classList.contains("group")
           ? `## ${li.textContent}`
           : [

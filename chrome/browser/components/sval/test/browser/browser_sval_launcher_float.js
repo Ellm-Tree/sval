@@ -83,8 +83,8 @@ async function floatIt() {
 
 /**
  * The address bar floats centred over the page and below the toolbar, the
- * scrim covers the page and not the toolbar, and the toolbar's pill still
- * shows the page's address.
+ * scrim covers the whole window, and the toolbar's pill still shows the
+ * page's address.
  */
 function assertFloatsOverThePage() {
   const area = gBrowser.tabbox.getBoundingClientRect();
@@ -99,15 +99,18 @@ function assertFloatsOverThePage() {
   const scrim = document.getElementById("sval-launcher-scrim");
   Assert.ok(scrim.checkVisibility(), "the scrim shows");
   const covered = scrim.getBoundingClientRect();
-  Assert.greaterOrEqual(
-    Math.round(covered.top),
-    Math.round(toolbox.bottom),
-    "the scrim leaves the toolbar uncovered"
-  );
   Assert.deepEqual(
-    [covered.left, covered.width, covered.height].map(Math.round),
-    [area.left, area.width, area.height].map(Math.round),
-    "the scrim covers the page"
+    [covered.left, covered.top, covered.width, covered.height].map(Math.round),
+    [0, 0, window.innerWidth, window.innerHeight],
+    "the scrim covers the whole window"
+  );
+  Assert.equal(
+    document.elementFromPoint(
+      toolbox.left + toolbox.width / 2,
+      toolbox.top + toolbox.height / 2
+    ),
+    scrim,
+    "the toolbar is under it"
   );
   const address = document.getElementById("sval-launcher-address");
   Assert.ok(address.checkVisibility(), "the toolbar shows the address");

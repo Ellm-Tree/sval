@@ -45,11 +45,25 @@ function drawAtOnce(el) {
   el.performUpdate();
 }
 
-/** The list's card: the listbox, then the line under it. */
+/**
+ * The list's card: the listbox, then the line under it. The card is a box of
+ * its own inside the element, so it can grow from a field while the
+ * element keeps its place (`sval-launcher.css`).
+ */
 class SvalLauncherPanel extends MozLitElement {
   connectedCallback() {
     super.connectedCallback();
     drawAtOnce(this);
+  }
+
+  /** @returns {Element} the box that paints the card. */
+  get card() {
+    return this.renderRoot.querySelector(".card");
+  }
+
+  /** @returns {Element} the list's top edge, which shades scrolled rows. */
+  get top() {
+    return this.renderRoot.querySelector(".top");
   }
 
   /** @returns {Element} the line under the rows, hidden from screen readers. */
@@ -59,22 +73,43 @@ class SvalLauncherPanel extends MozLitElement {
 
   render() {
     return html`${SHEETS}
-      <div class="body">
-        <slot></slot>
-        <div class="sval-launcher-foot" aria-hidden="true"></div>
+      <link
+        rel="stylesheet"
+        href="chrome://browser/content/sval/sval-tokens.css"
+      />
+      <div class="card" part="card">
+        <div class="body">
+          <div class="top sval-edge-above"></div>
+          <slot></slot>
+          <div
+            class="sval-launcher-foot sval-edge-below"
+            aria-hidden="true"
+          ></div>
+        </div>
       </div>`;
   }
 }
 
-/** The listbox: its rows and sections in a column that scrolls. */
+/**
+ * The listbox: its rows and sections in a column that scrolls, between the
+ * markers of its two ends (`SvalDom.shadeScrollEdges`).
+ */
 class SvalLauncherList extends MozLitElement {
   connectedCallback() {
     super.connectedCallback();
     drawAtOnce(this);
   }
 
+  /** @returns {Element[]} the first and the last thing in the list. */
+  get ends() {
+    return [...this.renderRoot.querySelectorAll(".end")];
+  }
+
   render() {
-    return html`${SHEETS}<slot></slot>`;
+    return html`${SHEETS}
+      <div class="end"></div>
+      <slot></slot>
+      <div class="end"></div>`;
   }
 }
 

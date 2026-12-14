@@ -565,6 +565,7 @@ add_task(async function the_field_opens_what_the_address_bar_would() {
       async () => (await homeList(browser)).items.length > 1,
       "the history row shows"
     );
+    await SvalLauncherTestUtils.homeAtRest(browser);
     await BrowserTestUtils.synthesizeMouseAtCenter(
       ".suggestions .result[data-kind=url]",
       {},

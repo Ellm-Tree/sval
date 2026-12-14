@@ -403,6 +403,7 @@ add_task(async function a_rows_menu_lists_and_acts_alike() {
   Assert.deepEqual(homeMenus, urlbarMenus, "the same rows have a menu");
 
   const shown = BrowserTestUtils.waitForEvent(document, "popupshown");
+  await SvalLauncherTestUtils.homeAtRest(browser);
   await BrowserTestUtils.synthesizeMouseAtCenter(
     ".result:has(.menu-button) .menu-button",
     {},

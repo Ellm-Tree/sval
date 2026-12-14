@@ -6,7 +6,8 @@
  *
  * ⌘L (Ctrl+L), Alt+D and the menu's Open Location run `Browser:OpenLocation`,
  * and that floats the address bar: the same `#urlbar`, its view and its
- * query, placed centred over the page under a scrim, with the field's text
+ * query, placed centred over the page, with a scrim over the rest of the
+ * window, and the field's text
  * selected. A click on the field and F6 reach it without that command, so
  * they open it in place. Firefox keeps `#urlbar` in the top layer as a
  * popover once it can break out of the toolbar (`UrlbarInput`'s
@@ -73,15 +74,22 @@ const CARD_WIDTH = 760;
 const CARD_DROP = 72;
 /** The least room the card leaves either side of it in a narrow window. */
 const CARD_MARGIN = 16;
-/** How long the card takes to fade on close (the design's motion). */
-const CLOSE_MS = 100;
+/** How long the card takes to shrink away on close. */
+const CLOSE_MS = 140;
+
+/**
+ * The attribute `#urlbar` carries while a float that closes keeps drawing
+ * its list, which has closed, so the card leaves whole (`sval-launcher.css`).
+ */
+const HOLDS_LIST = "sval-launcher-holds-list";
 
 /**
  * What each window's float keeps: the scrim, the toolbar's copy of the
- * address, and the fade a close is running, if any.
+ * address, whether the float is closing, and the animation a close runs,
+ * which a new open plays backwards.
  *
  * @type {WeakMap<Window, {scrim: Element, address: Element,
- *   fading: Animation|null}>}
+ *   closing: boolean, leaving: Animation|null}>}
  */
 const windows = new WeakMap();
 
@@ -118,13 +126,11 @@ function addressShown(win) {
 }
 
 /**
- * Places the card and the scrim over the content area: the scrim covers the
- * tab box, never the toolbar or the panel, and the card is centred on it.
+ * Places the card over the content area, centred on it.
  *
  * @param {Window} win
  */
 function place(win) {
-  const state = windows.get(win);
   const urlbar = win.gURLBar;
   const area = lazy.SvalTabs.tabBox(win).getBoundingClientRect();
   const width = Math.max(0, Math.min(CARD_WIDTH, area.width - 2 * CARD_MARGIN));
@@ -134,12 +140,6 @@ function place(win) {
     `${area.left + (area.width - width) / 2}px`
   );
   urlbar.style.setProperty("--sval-launcher-top", `${area.top + CARD_DROP}px`);
-  Object.assign(state.scrim.style, {
-    left: `${area.left}px`,
-    top: `${area.top}px`,
-    width: `${area.width}px`,
-    height: `${area.height}px`,
-  });
 }
 
 /**
@@ -227,30 +227,7 @@ function prepare(win) {
     event.preventDefault();
     SvalLauncher.close(win, { focusPage: true });
   });
-  doc.getElementById("browser").append(scrim);
-  // A press anywhere else in the window ends the float too: the scrim
-  // covers the page alone, and much of the chrome takes no focus from the
-  // field, which would leave the float open with its view closed. A popup
-  // opened from the field, such as the search-mode switcher's list, is the
-  // Launcher's own.
-  win.addEventListener(
-    "mousedown",
-    event => {
-      // Retargeted to the host, which `contains` sees, where a click
-      // lands in a shadow tree such as the engine button's.
-      const { target } = event;
-      if (
-        !urlbar.hasAttribute(FLOATING) ||
-        urlbar.contains(target) ||
-        target === scrim ||
-        target.closest?.("panel, menupopup")
-      ) {
-        return;
-      }
-      SvalLauncher.close(win, { focusPage: true });
-    },
-    true
-  );
+  doc.body.append(scrim);
 
   // Drawn by `sval-launcher.css` in the toolbar's pill while the field
   // floats; the field itself keeps the address for screen readers.
@@ -261,7 +238,7 @@ function prepare(win) {
 
   urlbar.inputField.closest(".urlbar-input-box").after(buildCopies(win));
 
-  state = { scrim, address, fading: null };
+  state = { scrim, address, closing: false, leaving: null };
   windows.set(win, state);
 
   // In the capture phase on the field, ahead of `UrlbarController`, which
@@ -332,7 +309,18 @@ function prepare(win) {
     // The list says whether a row was picked (`SvalLauncherView.close`); one
     // that closes for want of rows leaves the float open to type into.
     onViewClose: ({ elementPicked = false } = {}) => {
-      if (!elementPicked || !urlbar.hasAttribute(FLOATING)) {
+      if (!urlbar.hasAttribute(FLOATING)) {
+        return;
+      }
+      // Focus leaving the field closes the list before it ends the float,
+      // so the list is held until the next frame says which this is.
+      urlbar.setAttribute(HOLDS_LIST, "");
+      win.requestAnimationFrame(() => {
+        if (!state.closing) {
+          urlbar.removeAttribute(HOLDS_LIST);
+        }
+      });
+      if (!elementPicked) {
         return;
       }
       // After `UrlbarInput.pickResult` has recorded the pick. Focus leaving
@@ -348,7 +336,7 @@ function prepare(win) {
     },
   });
   win.addEventListener("resize", () => {
-    if (urlbar.hasAttribute(FLOATING) && !state.fading) {
+    if (urlbar.hasAttribute(FLOATING) && !state.closing) {
       place(win);
     }
   });
@@ -371,6 +359,37 @@ function prepare(win) {
     { once: true }
   );
   return state;
+}
+
+/**
+ * Shrinks the floating card out of sight from wherever its opening has brought
+ * it. The card stays where it floated until then, and takes its place in the
+ * toolbar again once it is gone, unless the float was reopened.
+ *
+ * @param {Window} win
+ * @param {object} state The window's state.
+ * @returns {Animation}
+ */
+function leave(win, state) {
+  const urlbar = win.gURLBar;
+  const still = win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const gone = still
+    ? { opacity: 0 }
+    : { opacity: 0, transform: "scale(0.92)" };
+  const leaving = urlbar.animate([gone], {
+    duration: CLOSE_MS,
+    easing: "ease-in",
+  });
+  leaving.finished.then(() => {
+    state.leaving = null;
+    if (!state.closing) {
+      return;
+    }
+    state.closing = false;
+    urlbar.removeAttribute(HOLDS_LIST);
+    urlbar.removeAttribute(FLOATING);
+  });
+  return leaving;
 }
 
 /** The placeholders Firefox writes outside a search mode. */
@@ -516,13 +535,17 @@ export const SvalLauncher = {
     const urlbar = win.gURLBar;
     if (floating && urlbar.hasAttribute("breakout")) {
       const state = prepare(win);
-      state.fading?.cancel();
-      state.fading = null;
+      if (state.closing) {
+        state.closing = false;
+        state.leaving.reverse();
+        urlbar.removeAttribute(HOLDS_LIST);
+      }
       state.address.textContent = addressShown(win);
       refreshCopyTitle(win);
       place(win);
       urlbar.setAttribute(FLOATING, "");
       state.scrim.setAttribute("open", "");
+      urlbar.view.toTop();
     } else {
       this.close(win);
     }
@@ -532,7 +555,7 @@ export const SvalLauncher = {
   /**
    * Resolves once the field stands in the toolbar, where the floating card
    * hides the buttons inside it (`sval-launcher.css`): at once for a docked
-   * field, and when the card's fade ends for one closing.
+   * field, and when the card has left for one closing.
    *
    * @param {Window} win
    * @returns {Promise<void>}
@@ -554,7 +577,7 @@ export const SvalLauncher = {
   },
 
   /**
-   * Returns a floating field to the toolbar, the card fading out as it goes.
+   * Returns a floating field to the toolbar, the card shrinking away.
    *
    * @param {Window} win
    * @param {object} [options]
@@ -564,26 +587,18 @@ export const SvalLauncher = {
   close(win, { focusPage = false } = {}) {
     const urlbar = win.gURLBar;
     const state = windows.get(win);
-    if (!state || !urlbar.hasAttribute(FLOATING) || state.fading) {
+    if (!state || !urlbar.hasAttribute(FLOATING) || state.closing) {
       return;
     }
     state.scrim.removeAttribute("open");
-    // The design's close fades the card. It stays where it floated until
-    // the fade ends, then takes its place in the toolbar again.
-    const fading = urlbar.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: CLOSE_MS,
-    });
-    state.fading = fading;
-    fading.finished.then(
-      () => {
-        if (state.fading === fading) {
-          state.fading = null;
-          urlbar.removeAttribute(FLOATING);
-        }
-      },
-      // Cancelled by a new open, which keeps the float.
-      () => {}
-    );
+    state.closing = true;
+    if (state.leaving) {
+      // Reopened partway through a close, and closed again before it was
+      // back: it leaves from where it is.
+      state.leaving.reverse();
+    } else {
+      state.leaving = leave(win, state);
+    }
     if (focusPage) {
       urlbar.view.close();
       lazy.SvalSearchFlip.revert(win);

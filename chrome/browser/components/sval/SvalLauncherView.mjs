@@ -62,6 +62,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   describeRow: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
   drawFoot: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
+  shadeScrollEdges: "moz-src:///browser/components/sval/SvalDom.sys.mjs",
   footFor: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
   keycap: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
   meaningIds: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
@@ -177,6 +178,10 @@ export class SvalLauncherView {
   #updated = false;
   #cancelled = false;
   #staleTimer = null;
+  /** What shades the list's edges over rows past them, once it has opened. */
+  #edges = null;
+  /** The close that still draws the docked card, if any. */
+  #leaving = null;
   #menuResult = null;
   #menuCommands = new WeakMap();
   #widthOnClose = 0;
@@ -578,14 +583,31 @@ export class SvalLauncherView {
     }
     this.controller.userSelectionBehavior = "none";
     panel.removeAttribute("action-override");
+    this.#leaving = null;
+    panel.removeAttribute("leaving");
     input.inputField.setAttribute("aria-expanded", "true");
     for (const el of [panel, input]) {
       el.setAttribute("open", "");
     }
     input.setAttribute("suppress-focus-border", "");
+    this.toTop();
+    if (!this.#edges) {
+      const [topMarker, bottomMarker] = this.#list.ends;
+      this.#edges = lazy.shadeScrollEdges(this.#list, {
+        topMarker,
+        bottomMarker,
+        top: panel.top,
+        bottom: panel.foot,
+      });
+    }
     this.window.addEventListener("blur", this);
     this.controller.notify(this.controller.NOTIFICATIONS.VIEW_OPEN);
     this.maybeRollupPopups();
+  }
+
+  /** Scrolls the list back to its first row, where each opening starts. */
+  toTop() {
+    this.#list.scrollTop = 0;
   }
 
   /** Closes the window's other popups as the list opens over them. */
@@ -644,6 +666,26 @@ export class SvalLauncherView {
     this.window.removeEventListener("blur", this);
     this.controller.notify(this.controller.NOTIFICATIONS.VIEW_CLOSE, {
       elementPicked,
+    });
+    this.#leave();
+  }
+
+  /**
+   * Keeps a docked list that closed showing until its card has shrunk
+   * back into the pill (`sval-launcher.css`). A floating one leaves with the
+   * float (`SvalLauncher`).
+   */
+  #leave() {
+    const { panel } = this;
+    panel.setAttribute("leaving", "");
+    const slides = panel.card.getAnimations().map(slide => slide.finished);
+    const leaving = Promise.allSettled(slides);
+    this.#leaving = leaving;
+    leaving.then(() => {
+      if (this.#leaving === leaving) {
+        this.#leaving = null;
+        panel.removeAttribute("leaving");
+      }
     });
   }
 
