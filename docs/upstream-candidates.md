@@ -1096,6 +1096,26 @@ Each entry gives:
 - **Upstream**: one bug, with the patch and an xpcshell test that begins
   shutdown while a sync waits on the server. Not submitted.
 
+### A Wayland popup with wide negative margins opens away from its anchor
+
+- **Patch**: `patches/wayland-popups-fit-window.patch`
+- **Mozilla bug**: none found.
+- **Defect**: `nsWindowWayland::WaylandPopupGetPositionFromLayout` inflates
+  the anchor by the popup's margins before it hands the anchor to
+  `gdk_window_move_to_rect`. Negative margins that add up to more than the
+  anchor's width give a negative width, and the code that makes the width
+  1 pixel again also moves the anchor sideways by the difference. The
+  compositor then places the popup by that anchor, away from where layout
+  put it.
+- **Evidence**: on Hyprland 0.56, a panel with about 60px of negative margin
+  on each side of a 28px button opened 88px to the right of where layout
+  put it. With the patch it opens where layout put it. No automated test
+  covers it, because Sval's CI has no Wayland compositor.
+- **Upstream**: Sval's fix places the popup by layout's position, which is
+  right only where layout already keeps the popup on screen. Firefox leaves
+  flipping to the compositor, so its fix belongs in the anchor's
+  arithmetic. Not submitted.
+
 ### A Wayland window stays opaque where its chrome turns translucent
 
 - **Patch**: `patches/gtk-wayland-commit-toplevel-opaque-region.patch`

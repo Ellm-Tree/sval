@@ -9,6 +9,13 @@ KWin blur behind a window's main surface alone, so a see-through menu shows
 what is behind it sharp. A popup the window leaves where it is counts as
 unconstrained, keeps move-to-rect and maps as an xdg_popup.
 
+Move-to-rect takes the popup's own position. Upstream it gives GTK an
+anchor grown by the popup's margins and lets the compositor place the popup
+from it, and negative margins wider than the anchor turn that anchor inside
+out. The Send Feedback popover has such margins, so it would open beside
+its button's place and lose its stem. A popup that fits where layout put it
+needs no flipping or sliding.
+
 diff --git a/layout/xul/nsMenuPopupFrame.cpp b/layout/xul/nsMenuPopupFrame.cpp
 index d577a1542b..fa79bceaf0 100644
 --- a/layout/xul/nsMenuPopupFrame.cpp
@@ -48,3 +55,54 @@ index d577a1542b..fa79bceaf0 100644
  #ifdef DEBUG
        NS_ASSERTION(constraintRect->Contains(result.mUsedRect),
                     "Popup is offscreen");
+diff --git a/widget/gtk/nsWindowWayland.cpp b/widget/gtk/nsWindowWayland.cpp
+index 493d725ae9..27e1261838 100644
+--- a/widget/gtk/nsWindowWayland.cpp
++++ b/widget/gtk/nsWindowWayland.cpp
+@@ -892,6 +892,23 @@ void nsWindowWayland::WaylandPopupMoveImpl() {
+     mPopupUseMoveToRect =
+         WaylandPopupCheckAndGetAnchor(&gtkAnchorRect, &offset);
+   }
++  // Sval: a popup that still uses move-to-rect either fits its window where
++  // layout put it (nsMenuPopupFrame::IsConstrainedByLayout) or asks never to
++  // be moved (flip="none"), so it goes exactly there: its top left corner on
++  // the anchor's, offset by the rest, with nothing for the compositor to flip
++  // or slide. WaylandPopupGetPositionFromLayout grows the anchor by the
++  // popup's margins, and negative margins wider than the anchor turn it
++  // inside out, so its gravities can place such a popup off its anchor.
++  GdkGravity anchorRectType = mPopupMoveToRectParams.mAnchorRectType;
++  GdkGravity popupAnchorType = mPopupMoveToRectParams.mPopupAnchorType;
++  GdkAnchorHints hints = mPopupMoveToRectParams.mHints;
++  if (mPopupUseMoveToRect) {
++    const auto pos = mLastMoveRequest - WaylandGetParentPosition();
++    offset = {int(pos.x) - gtkAnchorRect.x, int(pos.y) - gtkAnchorRect.y};
++    anchorRectType = GDK_GRAVITY_NORTH_WEST;
++    popupAnchorType = GDK_GRAVITY_NORTH_WEST;
++    hints = GdkAnchorHints(0);
++  }
+ 
+   LOG("nsWindowWayland::WaylandPopupMove");
+   LOG("  popup use move to rect %d", mPopupUseMoveToRect);
+@@ -925,17 +942,15 @@ void nsWindowWayland::WaylandPopupMoveImpl() {
+         gtkAnchorRect.width, gtkAnchorRect.height);
+     LOG("  Offset [%d, %d]", offset.x, offset.y);
+     LOG("  AnchorType");
+-    LogPopupGravity(mPopupMoveToRectParams.mAnchorRectType);
++    LogPopupGravity(anchorRectType);
+     LOG("  PopupAnchorType");
+-    LogPopupGravity(mPopupMoveToRectParams.mPopupAnchorType);
+-    LogPopupAnchorHints(mPopupMoveToRectParams.mHints);
++    LogPopupGravity(popupAnchorType);
++    LogPopupAnchorHints(hints);
+   }
+ #endif
+ 
+-  sGdkWindowMoveToRect(gdkWindow, &gtkAnchorRect,
+-                       mPopupMoveToRectParams.mAnchorRectType,
+-                       mPopupMoveToRectParams.mPopupAnchorType,
+-                       mPopupMoveToRectParams.mHints, offset.x, offset.y);
++  sGdkWindowMoveToRect(gdkWindow, &gtkAnchorRect, anchorRectType,
++                       popupAnchorType, hints, offset.x, offset.y);
+ }
+ 
+ static void GetLayoutPopupWidgetChain(
