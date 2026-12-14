@@ -120,9 +120,29 @@ fi
 # package's build id, so Sval can tell which build it came from.
 platform_ini="$(cd "$work" && find . -name platform.ini | head -1)"
 build_id="$(sed -n 's/^BuildID=//p' "$work/$platform_ini" | head -1)"
-# An instrumented build's package leaves them out: its manifest names them
-# only outside MOZ_PROFILE_GENERATE, and nothing ships that package.
+
+# An instrumented build's package leaves Sval's programs out: its manifest
+# names them only outside MOZ_PROFILE_GENERATE, and nothing ships that package.
 profile_generate="$(./mach python -c 'import buildconfig; print(buildconfig.substs.get("MOZ_PROFILE_GENERATE") or "")' | tail -1)"
+
+# `mach buildsymbols` runs after this and dumps the symbols from the library in
+# the objdir, which make links again when buildid.h changed since the last
+# link. A library linked with another build id than the .ini files carry, which
+# the package holds as gToolkitBuildID, therefore means symbols for a library
+# other than the packaged one. An artifact build takes its library from a
+# package built earlier, with a build id of its own, and an instrumented
+# build publishes no symbols.
+if [[ -z "$profile_generate" && ! -f .sval-gecko-source ]]; then
+  xul="$(cd "$work" && find . -type f \( -name libxul.so -o -name xul.dll -o -name XUL \) | head -1)"
+  if [[ -z "$xul" ]]; then
+    echo "error: $pkg lacks libxul" >&2
+    failed=1
+  elif [[ -z "$build_id" ]] || ! LC_ALL=C grep -aqF "$build_id" "$work/$xul"; then
+    echo "error: $xul does not carry the package's build id ${build_id:-(none)}" >&2
+    failed=1
+  fi
+fi
+
 if [[ -z "$profile_generate" ]]; then
   for program in sval-mcp sval-folder sval-tailnet; do
     found="$(cd "$work" && find . -type f \( -name "$program" -o -name "$program.exe" \) | head -1)"
