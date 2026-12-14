@@ -280,6 +280,10 @@ function shapeDialogBox(card) {
   box.style.borderRadius = `${radius + width}px`;
   box.style.backgroundColor = style.backgroundColor;
   box.style.backgroundClip = "border-box";
+  // A frosted box's fill is a fade. Laid out from the padding edge, it
+  // repeats into the translucent border, and each edge would show the colour
+  // of the side across from it.
+  box.style.backgroundOrigin = "border-box";
   box.style.outline = "none";
   box.style.boxShadow =
     style.getPropertyValue("--sval-dialog-shadow").trim() || "none";

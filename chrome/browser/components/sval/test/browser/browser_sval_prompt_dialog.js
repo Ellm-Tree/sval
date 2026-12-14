@@ -410,6 +410,13 @@ add_task(async function over_a_see_through_window_a_prompt_is_frosted() {
     "blur(24px)",
     "the box blurs the window under it"
   );
+  // Laid out from the padding edge, the box's fade would repeat into its
+  // translucent border, and the bottom edge would show the fade's top.
+  Assert.equal(
+    getComputedStyle(box).backgroundOrigin,
+    "border-box",
+    "the box's fade starts at its outer edge"
+  );
   doc.querySelector("dialog").getButton("cancel").click();
   await within(answer, 10_000, "the prompt's answer");
 });
