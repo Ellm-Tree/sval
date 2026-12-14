@@ -69,6 +69,29 @@ struct SiteRules {
         return enabled == javaScriptInherited(for: name) ? (key, nil) : (key, enabled ? "allow" : "block")
     }
 
+    // MARK: Settings named for a site
+
+    /// The branches whose settings are each named for a site or a domain
+    /// (`SvalSettingsRegistry.SITE_BRANCHES`, which
+    /// `scripts/check-site-branches.py` holds this list to). One of them
+    /// that is reset is removed from the settings document.
+    static let siteBranches = [
+        ContentBlocker.allowedBranch,
+        JavaScriptRules.siteBranch,
+        protectionBranch,
+        extensionSiteBranch,
+        keepLinksBranch,
+    ]
+
+    /// Whether an extension runs on a site, which the desktop alone sets
+    /// (`SvalExtensionSites.sys.mjs`).
+    static let extensionSiteBranch = "browser.sval.extensions.offOn."
+
+    /// Whether the setting `key` is named for a site.
+    static func namesSite(_ key: String) -> Bool {
+        siteBranches.contains { key.hasPrefix($0) }
+    }
+
     // MARK: Keep links in this tab (`SvalKeepLinks.sys.mjs`)
 
     static let keepLinksBranch = "browser.sval.keepLinks.site."

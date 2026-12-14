@@ -564,6 +564,11 @@ directive:
   Notes. The figure comes from
   §12's measurements and the 4,096-character limit of Telegram and of the
   WhatsApp Business API, and is to be confirmed by testing each app (§10).
+- **A page with over 500 notes, or over 2,000 replies,** shares nothing:
+  §7.2's checks refuse that many, in a link or a file. Share and Save
+  Markup Notes as a File then write nothing and say so in the hint that
+  confirms Share's copy: "This page has too many notes or replies to
+  share", with the two limits under it.
 
 ### 7.2 Opening a link
 

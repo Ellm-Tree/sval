@@ -204,6 +204,104 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertEqual(model.pinsByWorkspace[own]?.map(\.guid), [], "the pin is kept to the other Workspace")
     }
 
+    /// A site's choice removed on the phone leaves no setting named for
+    /// the site, here or on another device, and a setting named for no site
+    /// keeps its reset.
+    func testASiteSettingRemovedHereLeavesNoKeyNamingTheSite() async throws {
+        let model = try await launched(with: Desk())
+        try await harness.peerSyncs()
+        let syncer = try XCTUnwrap(model.syncer)
+        let block = SiteRules(settings: model.settings).javaScriptChange(for: "example.invalid", enabled: false)
+        XCTAssertEqual(block.key, JavaScriptRules.siteBranch + "example.invalid")
+        await model.setSettings([block, (key: "sval.test.choice", value: "there" as Any?)])
+        await harness.pass()
+        try await harness.peerSyncs()
+        var there = await harness.peer.settingKeys()
+        XCTAssertEqual(there[block.key], true, "the other device took the choice")
+        XCTAssertEqual(there["sval.test.choice"], true)
+
+        let allow = SiteRules(settings: model.settings).javaScriptChange(for: "example.invalid", enabled: true)
+        XCTAssertEqual(allow.key, block.key)
+        XCTAssertNil(allow.value, "a choice matching the default takes the rule away")
+        await model.setSettings([allow, (key: "sval.test.choice", value: nil)])
+        XCTAssertNil(model.settings[block.key])
+        XCTAssertNil(model.settings["sval.test.choice"])
+        let here = await syncer.settingKeys()
+        XCTAssertNil(here[block.key], "the phone's document names the site")
+        XCTAssertEqual(here["sval.test.choice"], false, "a setting named for no site keeps its reset")
+
+        await harness.pass()
+        try await harness.peerSyncs()
+        there = await harness.peer.settingKeys()
+        XCTAssertNil(there[block.key], "the other device's document names the site")
+        XCTAssertEqual(there["sval.test.choice"], false)
+
+        // `remove` refuses a node the document lacks, so a removal of a
+        // setting it doesn't hold writes nothing.
+        let before = await syncer.revisions()
+        await model.setSetting(block.key, to: nil)
+        let after = await syncer.revisions()
+        XCTAssertEqual(after, before)
+    }
+
+    /// A site's choice another device removed is reset on the phone.
+    func testASiteSettingRemovedElsewhereIsReset() async throws {
+        let model = try await launched(with: Desk())
+        try await harness.peerSyncs()
+        let syncer = try XCTUnwrap(model.syncer)
+        let key = JavaScriptRules.siteBranch + "example.invalid"
+        try await harness.peerEdits([["kind": "setSetting", "key": key, "valueJson": #""block""#]],
+                                    in: settingsDocument)
+        await harness.pass()
+        XCTAssertEqual(model.settings[key] as? String, "block")
+        XCTAssertFalse(JavaScriptRules.allowed(host: "example.invalid", settings: model.settings))
+        // The other device reads the phone's file, so it knows the phone
+        // saw the choice.
+        try await harness.peerSyncs()
+
+        try await harness.peerEdits([["kind": "remove", "id": settingId(key: key)]], in: settingsDocument)
+        await harness.pass()
+        XCTAssertNil(model.settings[key])
+        XCTAssertTrue(JavaScriptRules.allowed(host: "example.invalid", settings: model.settings))
+        let here = await syncer.settingKeys()
+        XCTAssertNil(here[key], "the phone's document names the site")
+    }
+
+    /// A site's setting another device left with no value, as a build that
+    /// wrote a removal as a reset did, is removed from every device, and
+    /// one named for no site is kept.
+    func testASiteSettingLeftWithNoValueIsRemoved() async throws {
+        let model = try await launched(with: Desk())
+        try await harness.peerSyncs()
+        let syncer = try XCTUnwrap(model.syncer)
+        let key = SiteRules.keepLinksBranch + "example.invalid"
+        try await harness.peerEdits([
+            ["kind": "setSetting", "key": key, "valueJson": #""on""#],
+            ["kind": "setSetting", "key": "sval.test.choice", "valueJson": #""there""#],
+        ], in: settingsDocument)
+        await harness.pass()
+        XCTAssertEqual(model.settings[key] as? String, "on")
+        try await harness.peerEdits([
+            ["kind": "setSetting", "key": key],
+            ["kind": "setSetting", "key": "sval.test.choice"],
+        ], in: settingsDocument)
+        var there = await harness.peer.settingKeys()
+        XCTAssertEqual(there[key], false, "the other device holds the setting with no value")
+
+        await harness.pass()
+        XCTAssertNil(model.settings[key])
+        let here = await syncer.settingKeys()
+        XCTAssertNil(here[key], "the phone's document names the site")
+        XCTAssertEqual(here["sval.test.choice"], false, "a setting named for no site keeps its reset")
+
+        // The pass that carries the removal to the folder.
+        await harness.pass()
+        try await harness.peerSyncs()
+        there = await harness.peer.settingKeys()
+        XCTAssertNil(there[key], "the other device's document names the site")
+        XCTAssertEqual(there["sval.test.choice"], false)
+    }
+
     /// The blocker builds its rules again when a blocking setting changes,
     /// and does no work for a rename or a setting it doesn't take.
     func testTheBlockerFollowsItsSettings() async throws {

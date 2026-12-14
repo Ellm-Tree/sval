@@ -770,6 +770,12 @@ actor Syncer {
         let document = documents[settingsDocument]!
         return (document.revision(), document.syncedSettings())
     }
+
+    /// Each setting the settings document holds a node for
+    /// (`SvalDocument.settingKeys`).
+    func settingKeys() -> [String: Bool] {
+        documents[settingsDocument]!.settingKeys()
+    }
 }
 
 /// The fields of the engine's report this app shows (`docs/host-contract.md`

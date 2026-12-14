@@ -16,6 +16,7 @@ extension AppModel {
             } catch {
                 Diagnostics.log("history: a deleted page's visits were not removed: \(Diagnostics.name(error))")
             }
+            await removeEmptySiteSettings()
             return
         }
         guard stage == .ready, let syncer = await loadedSyncer(), source != nil,
@@ -77,6 +78,7 @@ extension AppModel {
         let deleted = await syncer.takeDeletedPages()
         if !deleted.isEmpty { browser.forgetPages(deleted) }
         await keepOwnWorkspace()
+        await removeEmptySiteSettings()
         await refreshHistory()
     }
 

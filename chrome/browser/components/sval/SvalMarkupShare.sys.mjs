@@ -57,8 +57,10 @@ const MAX_INFLATED = 512 * 1024;
 const MAX_PACKED = 4 * MAX_LINK;
 
 const MAX_AUTHORS = 100;
-const MAX_NOTES = 500;
-const MAX_REPLIES = 2000;
+/** The most notes of one page a link or a file carries. */
+export const MAX_NOTES = 500;
+/** The most replies, over all of a page's notes, a link or a file carries. */
+export const MAX_REPLIES = 2000;
 /**
  * The most characters of a text anchor's quote: as many as a note's text,
  * which is what an agent may quote (`SvalAgentToolsMarkup`).
@@ -121,6 +123,19 @@ export async function pack(markup) {
     new CompressionStream("deflate-raw")
   );
   return ChromeUtils.base64URLEncode(deflated, { pad: false });
+}
+
+/**
+ * Whether a page's notes are more than `checked` takes, so that `pack`
+ * throws for them and `readFile` refuses a file of them.
+ *
+ * @param {object[]} markup As `pack` takes it.
+ * @returns {boolean}
+ */
+export function tooMany(markup) {
+  const [, , notes] = compact(markup);
+  const replies = notes.reduce((sum, note) => sum + note.at(-1).length, 0);
+  return notes.length > MAX_NOTES || replies > MAX_REPLIES;
 }
 
 /**

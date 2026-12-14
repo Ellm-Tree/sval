@@ -161,6 +161,14 @@ launcher-command-create-markup-description = Highlight text and pin to-dos and c
 # Shown in a small confirmation next to Share Markup Notes once a link to the
 # page, with the page's Markup Notes in it, is on the clipboard.
 markup-share-link-done = Link copied with Markup Notes
+# Shown in the same small confirmation, next to Share Markup Notes or Save
+# Markup Notes as a File, when the page has more notes or replies than Sval
+# shares. Nothing was copied or saved.
+markup-share-too-many = This page has too many notes or replies to share
+# Variables:
+#   $notes (Number): the most notes Sval shares from one page.
+#   $replies (Number): the most replies Sval shares from one page.
+markup-share-too-many-limits = Sval can share up to { $notes } notes and { $replies } replies from one page.
 launcher-command-exit-markup = Exit Markup
 launcher-command-exit-markup-synonyms = markup, annotate, mark up, done, leave
 launcher-command-exit-markup-description = Stop marking up this page

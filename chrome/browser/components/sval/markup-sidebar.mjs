@@ -340,7 +340,7 @@ document.addEventListener("click", event => {
       SvalMarkupUI.share(browser(), button);
       return;
     case "save":
-      SvalMarkupUI.saveFile(browser());
+      SvalMarkupUI.saveFile(browser(), button);
       return;
     case "toggle-done": {
       const note = actor()?.markup.find(c => c.id === id);

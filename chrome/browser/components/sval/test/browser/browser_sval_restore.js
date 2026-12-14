@@ -696,9 +696,9 @@ function forgetClosedWindows() {
 }
 
 /**
- * Opens a window, files a page in it, closes it, and reopens it as History's
- * "Reopen closed window" does. `atLoad` runs in the reopened window as it
- * loads, which is before its panel's startup has restored or attached
+ * Opens a window, files a page in it, closes it, and reopens it as an
+ * extension's `sessions.restore` does. `atLoad` runs in the reopened window
+ * as it loads, which is before its panel's startup has restored or attached
  * anything (`SvalPanel._startFromSync`); it says so by answering whether the
  * window's observer was still to attach.
  *

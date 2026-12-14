@@ -27,9 +27,10 @@ const { SvalMarkupStore, AUTHOR_PREF, currentAuthor } =
 const { SvalMarkupParent, PAGE_MARKUP_TOPIC } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkupParent.sys.mjs"
 );
-const { pack, MAX_LINK, shareFile } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs"
-);
+const { pack, MAX_LINK, MAX_NOTES, MAX_REPLIES, shareFile } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs"
+  );
 
 const NOTES_PAGE =
   "https://example.com/browser/browser/components/sval/test/browser/sval_markup.html";
@@ -509,6 +510,92 @@ add_task(async function too_many_notes_for_a_link_share_a_file() {
   Assert.equal(file.first.items.length, 30, "every note, as W3C annotations");
   Assert.equal(file.first.items[0].target.source, NOTES_PAGE);
   await store().removeAll(NOTES_PAGE);
+});
+
+/**
+ * Clicks `button` and waits for the message that the page has too many
+ * notes to share, which it then closes.
+ *
+ * @param {Element} button
+ * @param {string} what The button, for a failure.
+ */
+async function saysTooMany(button, what) {
+  const shown = BrowserTestUtils.waitForEvent(
+    window,
+    "popupshown",
+    false,
+    event => event.target.id === "confirmation-hint"
+  );
+  await clickOn(button, what);
+  const { target: panel } = await within(shown, 10_000, `${what}'s message`);
+  Assert.equal(
+    panel.getAttribute("data-message-id"),
+    "markup-share-too-many",
+    `${what} says the page has too many notes`
+  );
+  const limits = document.getElementById("confirmation-hint-description");
+  Assert.ok(!limits.hidden, "with the limits under it");
+  Assert.deepEqual(
+    document.l10n.getAttributes(limits),
+    {
+      id: "markup-share-too-many-limits",
+      args: { notes: MAX_NOTES, replies: MAX_REPLIES },
+    },
+    "which are the format's own"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+  panel.hidePopup();
+  await within(hidden, 10_000, "the message closing");
+}
+
+add_task(async function too_many_notes_share_nothing_and_say_so() {
+  const MockFilePicker = SpecialPowers.MockFilePicker;
+  MockFilePicker.init(window.browsingContext);
+  atTaskEnd(() => MockFilePicker.cleanup());
+  let asked = false;
+  MockFilePicker.showCallback = () => {
+    asked = true;
+  };
+  MockFilePicker.returnValue = MockFilePicker.returnCancel;
+
+  atTaskEnd(() =>
+    within(store().removeAll(NOTES_PAGE), 10_000, "the notes' removal")
+  );
+  await store().keep(
+    NOTES_PAGE,
+    Array.from({ length: MAX_NOTES + 1 }, () =>
+      note(crypto.randomUUID(), "hold steady", "Really?")
+    )
+  );
+  const browser = await openAndShow(NOTES_PAGE);
+  const before = "what the clipboard held";
+  await within(
+    SimpleTest.promiseClipboardChange(before, () =>
+      SpecialPowers.clipboardCopyString(before)
+    ),
+    10_000,
+    "the clipboard set"
+  );
+
+  await saysTooMany(
+    document.querySelector("#sval-markup-tab .share"),
+    "the Markup tab's Share"
+  );
+  SvalMarkupUI.enter(browser);
+  const sidebar = await sidebarPage();
+  await saysTooMany(sidebar.querySelector(".share"), "the sidebar's Share");
+  await saysTooMany(
+    sidebar.querySelector(".save"),
+    "the sidebar's Save Markup Notes as a File"
+  );
+
+  Assert.equal(
+    SpecialPowers.getClipboardData("text/plain"),
+    before,
+    "no link was copied"
+  );
+  Assert.ok(!asked, "and no file was offered");
+  await leave(browser);
 });
 
 add_task(async function save_as_a_file_saves_notes_a_link_could_carry() {

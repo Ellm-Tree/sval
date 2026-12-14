@@ -30,6 +30,18 @@ final class SiteRulesTests: XCTestCase {
                        ["example.com": .ask, "mail.example.com": .allow])
     }
 
+    /// A setting under a branch named for sites names a site, and a list's
+    /// entry or a setting of its own names none.
+    func testOnlyASiteBranchesSettingNamesASite() {
+        for branch in SiteRules.siteBranches {
+            XCTAssertTrue(SiteRules.namesSite(branch + "example.com"), branch)
+        }
+        XCTAssertTrue(SiteRules.namesSite("browser.sval.extensions.offOn.example.com"))
+        XCTAssertFalse(SiteRules.namesSite(JavaScriptRules.enabledKey))
+        XCTAssertFalse(SiteRules.namesSite(ContentBlocker.customListBranch + "sval-easylist"))
+        XCTAssertFalse(SiteRules.namesSite(MyFilters.branch + "example.com"))
+    }
+
     /// Keep links in this tab, as the desktop's `SvalKeepLinks` keeps it: a
     /// host's own rule beats its site's, and a choice that matches what a
     /// name inherits takes its rule away.

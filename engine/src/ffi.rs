@@ -179,6 +179,13 @@ pub fn favorite_id(guid: String) -> String {
     crate::types::favorite_id(&guid).to_string()
 }
 
+/// The node id of setting `key` in the `settings` document (settings-sync
+/// spec §2), which a host names to remove a setting named for a site.
+#[uniffi::export]
+pub fn setting_id(key: String) -> String {
+    crate::types::setting_id(&key).to_string()
+}
+
 /// The node id of the page node for the address `page` in the `markup`
 /// document (markup spec §1), which a host removes with the page's last
 /// note.
@@ -2272,6 +2279,28 @@ mod tests {
         assert_eq!(rows[0]["id"], toolbar);
         assert_eq!(rows[1]["name"], "Mail");
         assert_eq!(rows[1]["parent"], toolbar);
+    }
+
+    /// A phone removing a site's setting names its node by `setting_id`,
+    /// and the document keeps no key naming the site.
+    #[test]
+    fn a_setting_removed_by_its_id_leaves_no_key() {
+        let phone = SvalDocument::new();
+        let site = "browser.sval.javascript.site.example.com";
+        let ops = format!(
+            r#"[{{"kind":"setSetting","key":"{site}","valueJson":"\"block\""}},
+               {{"kind":"setSetting","key":"javascript.enabled","valueJson":"true"}}]"#
+        );
+        phone.apply_batch(ops, PHONE.to_vec(), 20.0).unwrap();
+        let ops = format!(
+            r#"[{{"kind":"remove","id":"{}"}}]"#,
+            setting_id(site.into())
+        );
+        phone.apply_batch(ops, PHONE.to_vec(), 30.0).unwrap();
+        assert_eq!(
+            phone.settings_json().unwrap(),
+            r#"{"javascript.enabled":true}"#
+        );
     }
 
     /// The folder holds what cloud clients write beside a device's file, and

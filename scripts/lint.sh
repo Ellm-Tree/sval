@@ -54,6 +54,11 @@ python3 "$REPO_ROOT/scripts/check-markup-format.py" || format_status=$?
 catalog_status=0
 python3 -I "$REPO_ROOT/scripts/generate-ios-blocking-lists.py" --check || catalog_status=$?
 
+# The synced settings named for a site, which the iPhone app and the
+# desktop each list (scripts/check-site-branches.py says why).
+branches_status=0
+python3 "$REPO_ROOT/scripts/check-site-branches.py" || branches_status=$?
+
 # What Sval's listener and sval-mcp must state alike, each in its own
 # language (scripts/check-agent-wire.py says why).
 wire_status=0
@@ -261,6 +266,10 @@ fi
 if [[ "$wire_status" -ne 0 ]]; then
   echo "error: scripts/check-agent-wire.py found Sval and sval-mcp stating their wire differently" >&2
   exit "$wire_status"
+fi
+if [[ "$branches_status" -ne 0 ]]; then
+  echo "error: scripts/check-site-branches.py found the iPhone app and the desktop listing different settings as named for a site" >&2
+  exit "$branches_status"
 fi
 if [[ "$catalog_status" -ne 0 ]]; then
   echo "error: scripts/generate-ios-blocking-lists.py found the iPhone app's lists out of step with the desktop's" >&2

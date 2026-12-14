@@ -1,0 +1,32 @@
+Sval: a confirmation hint's description takes the hint's arguments
+
+ConfirmationHint.show gives l10nArgs to the message and none to the
+description, so a description can state no number. Markup's Share says
+how many notes and replies a page may hold in the description of the
+hint it shows for a page with too many, from the limits the format's
+code holds.
+
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index c22a054831..8024ef1286 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -4182,7 +4182,8 @@ var ConfirmationHint = {
+    *         - event (DOM event): The event that triggered the feedback
+    *         - descriptionId (string): message ID of the description text
+    *         - position (string): position of the panel relative to the anchor.
+-   *         - l10nArgs (object): l10n arguments for the messageId.
++   *         - l10nArgs (object): l10n arguments for the messageId and the
++   *           descriptionId.
+    *         - hideCheckmark: Whether to hide the animated checkmark
+    */
+   show(
+@@ -4208,7 +4209,8 @@ var ConfirmationHint = {
+ 
+     document.l10n.setAttributes(this._message, messageId, l10nArgs);
+     if (descriptionId) {
+-      document.l10n.setAttributes(this._description, descriptionId);
++      // Sval: the description takes the message's arguments.
++      document.l10n.setAttributes(this._description, descriptionId, l10nArgs);
+       this._description.hidden = false;
+       this._panel.classList.add("with-description");
+     } else {

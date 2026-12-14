@@ -9,7 +9,7 @@
 
 /**
  * The keys that open a window (launcher spec §3): Accel+Shift+N opens a
- * private window and Accel+Shift+P still does, Accel+Shift+T still reopens a
+ * private window and Accel+Shift+P still does, no key or command reopens a
  * closed window, and Accel+N and File > New Window open a window on the next
  * workspace down from the one the window shows.
  */
@@ -67,9 +67,15 @@ add_task(async function accel_shift_p_still_opens_a_private_window() {
   }
 });
 
-add_task(function reopen_closed_window_gives_up_the_key() {
-  const reopen = document.getElementById("key_undoCloseWindow");
-  Assert.ok(!reopen.getAttribute("key"), "Reopen Closed Window has no N");
+add_task(function the_private_window_takes_n_and_nothing_reopens_a_window() {
+  Assert.ok(
+    !document.getElementById("key_undoCloseWindow"),
+    "the window has no key to reopen a closed window"
+  );
+  Assert.ok(
+    !document.getElementById("History:UndoCloseWindow"),
+    "and no command to"
+  );
   const privateKey = document.getElementById("key_privatebrowsing");
   Assert.equal(privateKey.getAttribute("key"), "N", "the private key is N");
   Assert.equal(
@@ -100,46 +106,6 @@ add_task(function the_private_windows_default_is_accel_shift_n() {
     "N",
     "and resetting brings it back"
   );
-});
-
-/**
- * Firefox reopens whichever closed last, a tab or a window, with its own key.
- */
-add_task(async function accel_shift_t_reopens_a_closed_window() {
-  for (const { closedId } of SessionStore.getClosedWindowData()) {
-    SessionStore.forgetClosedWindowById(closedId);
-  }
-  const second = await within(
-    BrowserTestUtils.openNewBrowserWindow(),
-    20_000,
-    "a second window"
-  );
-  const page = ROOT + "sval_agent_page.html";
-  const loaded = BrowserTestUtils.browserLoaded(
-    second.gBrowser.selectedBrowser,
-    false,
-    page
-  );
-  BrowserTestUtils.startLoadingURIString(second.gBrowser.selectedBrowser, page);
-  await within(loaded, 10_000, "a page in the second window");
-  await close(second);
-  await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
-    "the closed window is kept"
-  );
-
-  const win = await windowOpenedBy("T", { accelKey: true, shiftKey: true });
-  try {
-    await TestUtils.waitForCondition(
-      () => SessionStore.getClosedWindowCount() == 0,
-      "the closed window is reopened, so it is no longer in the list"
-    );
-  } finally {
-    await close(win);
-    for (const { closedId } of SessionStore.getClosedWindowData()) {
-      SessionStore.forgetClosedWindowById(closedId);
-    }
-  }
 });
 
 /**

@@ -328,6 +328,14 @@ add_task(async function the_pane_lists_sval_and_firefox_keys_in_sval_words() {
     listed.some(r => r.id === "key_reload"),
     "Firefox's keys are there too"
   );
+  Assert.ok(
+    listed.some(r => r.id === "key_restoreLastClosedTabOrWindowOrSession"),
+    "reopening a closed tab among them"
+  );
+  Assert.ok(
+    !listed.some(r => r.id === "key_undoCloseWindow"),
+    "and no key reopens a closed window"
+  );
   for (const { title, group } of listed) {
     Assert.ok(
       !/bookmark|firefox|sidebar|labs|broken site|chatbot|split view/i.test(

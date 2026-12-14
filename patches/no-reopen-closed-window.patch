@@ -1,0 +1,422 @@
+Sval: nothing in a window reopens a closed window
+
+A closed window's tabs stay in its Workspace, which any window can show,
+so the window comes back by opening that Workspace. A window an extension
+opened has its Workspace deleted when it closes, and reopening it gave an
+empty window. Reopen Last Closed Window goes: its command, its key, which
+Settings › Keyboard offered for a shortcut, and its string. Undo close
+tab's key reopened a window when a window closed last. It reopens the
+window's last closed tab then. The app menu's Recently closed windows
+button and view, which nothing fills, go with the code that built the
+list of closed windows and its strings.
+
+diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
+index 2fe710438b..7cb8ee27ce 100644
+--- a/browser/base/content/appmenu-viewcache.inc.xhtml
++++ b/browser/base/content/appmenu-viewcache.inc.xhtml
+@@ -160,11 +160,6 @@
+                      class="subviewbutton subviewbutton-nav"
+                      closemenu="none"
+                      />
+-      <toolbarbutton id="appMenuRecentlyClosedWindows"
+-                     data-l10n-id="appmenu-recently-closed-windows"
+-                     class="subviewbutton subviewbutton-nav"
+-                     closemenu="none"
+-                     />
+       <toolbarbutton id="appMenuSearchHistory"
+                      data-l10n-id="appmenu-search-history"
+                      class="subviewbutton"
+@@ -200,7 +195,6 @@
+   </panelview>
+ 
+   <panelview id="appMenu-library-recentlyClosedTabs"/>
+-  <panelview id="appMenu-library-recentlyClosedWindows"/>
+ 
+   <panelview id="PanelUI-containers">
+     <vbox id="PanelUI-containersItems"/>
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index ba953e7a56..89ccbe2515 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -97,7 +97,6 @@
+     <command id="Tools:PrivateBrowsing" />
+     <command id="Browser:Screenshot" />
+     <command id="History:UndoCloseTab" data-l10n-args='{"tabCount": 1}' />
+-    <command id="History:UndoCloseWindow" />
+     <command id="History:RestoreLastClosedTabOrWindowOrSession" />
+     <command id="History:SearchHistory" />
+ 
+@@ -333,7 +332,6 @@
+          reserved="true"/>
+ 
+     <key id="key_restoreLastClosedTabOrWindowOrSession" command="History:RestoreLastClosedTabOrWindowOrSession" data-l10n-id="tab-new-shortcut" modifiers="accel,shift"/>
+-    <key id="key_undoCloseWindow" command="History:UndoCloseWindow" data-l10n-id="window-new-shortcut" modifiers="accel,shift"/>
+ 
+     <key id="key_addTabSplitView" command="Browser:AddTabSplitView" reserved="true"/>
+     <key id="key_separateTabSplitView" command="Browser:SeparateTabSplitView" reserved="true"/>
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index f776d7268c..2c33d89419 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -229,9 +229,6 @@ document.addEventListener(
+           case "History:UndoCloseTab":
+             SessionWindowUI.undoCloseTab(window);
+             break;
+-          case "History:UndoCloseWindow":
+-            SessionWindowUI.undoCloseWindow();
+-            break;
+           case "History:RestoreLastClosedTabOrWindowOrSession":
+             SessionWindowUI.restoreLastClosedTabOrWindowOrSession(window);
+             break;
+diff --git a/browser/components/customkeys/CustomKeysParent.sys.mjs b/browser/components/customkeys/CustomKeysParent.sys.mjs
+index eb0482a865..0b779b62fb 100644
+--- a/browser/components/customkeys/CustomKeysParent.sys.mjs
++++ b/browser/components/customkeys/CustomKeysParent.sys.mjs
+@@ -83,7 +83,6 @@ export class CustomKeysParent extends JSWindowActorParent {
+       "key_restoreLastClosedTabOrWindowOrSession",
+       "customkeys-history-reopen-tab"
+     );
+-    add(cat, "key_undoCloseWindow", "customkeys-history-reopen-window");
+     const viewCat = topWin.document.getElementById("view-menu").label;
+     cat = keys[viewCat];
+     add(cat, "viewBookmarksToolbarKb", "customkeys-view-bookmarks-toolbar");
+diff --git a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
+index 54b777476e..29bf70dd9a 100644
+--- a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
++++ b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
+@@ -119,7 +119,7 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+               // We have already seen this group. Ignore.
+             }
+           } else {
+-            createEntry(aTagName, false, index, tab, doc, tab.title, fragment);
++            createEntry(aTagName, index, tab, doc, tab.title, fragment);
+             currentGroupId = null;
+           }
+         });
+@@ -130,7 +130,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+       createRestoreAllEntry(
+         doc,
+         fragment,
+-        false,
+         aTagName == "menuitem"
+           ? "recently-closed-menu-reopen-all-tabs"
+           : "recently-closed-panel-reopen-all-tabs",
+@@ -140,65 +139,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+     return fragment;
+   },
+ 
+-  /**
+-   * Builds up a document fragment of UI items for the recently closed windows.
+-   *
+-   * @param   {Window} aWindow
+-   *          A window that can be used to create the elements and document fragment.
+-   * @param   {"menuitem"|"toolbarbutton"} aTagName
+-   *          The tag name that will be used when creating the UI items.
+-   * @returns {DocumentFragment} A document fragment with UI items for each recently closed window.
+-   */
+-  getWindowsFragment(aWindow, aTagName) {
+-    let closedWindowData = lazy.SessionStore.getClosedWindowData();
+-    let doc = aWindow.document;
+-    let fragment = doc.createDocumentFragment();
+-    if (closedWindowData.length) {
+-      for (let i = 0; i < closedWindowData.length; i++) {
+-        const { selected, tabs, title } = closedWindowData[i];
+-        const selectedTab = tabs[selected - 1];
+-        if (selectedTab) {
+-          const closedAt = closedWindowData[i].closedAt;
+-          const tabCount = tabs.length;
+-          const labelArgs = {
+-            tabCount,
+-            winTitle: title,
+-            closedAt,
+-          };
+-          const menuLabel = lazy.l10n.formatValueSync(
+-            "recently-closed-window-panel-tooltip",
+-            labelArgs
+-          );
+-          let tooltipText = null;
+-          if (aTagName == "toolbarbutton") {
+-            tooltipText = menuLabel;
+-          }
+-          createEntry(
+-            aTagName,
+-            true,
+-            i,
+-            selectedTab,
+-            doc,
+-            menuLabel,
+-            fragment,
+-            tooltipText
+-          );
+-        }
+-      }
+-
+-      createRestoreAllEntry(
+-        doc,
+-        fragment,
+-        true,
+-        aTagName == "menuitem"
+-          ? "recently-closed-menu-reopen-all-windows"
+-          : "recently-closed-panel-reopen-all-windows",
+-        aTagName
+-      );
+-    }
+-    return fragment;
+-  },
+-
+   /**
+    * Handle a command event to re-open all closed tabs
+    *
+@@ -267,19 +207,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+     }
+   },
+ 
+-  /**
+-   * Handle a command event to re-open all closed windows
+-   *
+-   * @param aEvent
+-   *        The command event when the user clicks the restore all menu item
+-   */
+-  onRestoreAllWindowsCommand() {
+-    const closedData = lazy.SessionStore.getClosedWindowData();
+-    for (const { closedId } of closedData) {
+-      lazy.SessionStore.undoCloseById(closedId);
+-    }
+-  },
+-
+   /**
+    * Re-open a closed tab and put it to the end of the tab strip.
+    * Used for a middle click.
+@@ -374,7 +301,6 @@ function createTabGroupSubmenu(
+   aTabGroup.tabs.forEach(tab => {
+     createEntry(
+       "menuitem",
+-      false,
+       aIndex,
+       tab,
+       aDocument,
+@@ -455,7 +381,6 @@ function createTabGroupSubpanel(
+   aTabGroup.tabs.forEach(tab => {
+     createEntry(
+       "toolbarbutton",
+-      false,
+       aIndex,
+       tab,
+       aDocument,
+@@ -493,12 +418,10 @@ function createTabGroupSubpanel(
+ }
+ 
+ /**
+- * Create a UI entry for a recently closed tab, tab group, or window.
++ * Create a UI entry for a recently closed tab or tab group.
+  *
+  * @param {"menuitem"|"toolbarbutton"} aTagName
+  *        the tag name that will be used when creating the UI entry
+- * @param {boolean} aIsWindowsFragment
+- *        whether or not this entry will represent a closed window
+  * @param {number} aIndex
+  *        the index of the closed tab
+  * @param {TabStateData} aClosedTab
+@@ -514,7 +437,6 @@ function createTabGroupSubpanel(
+  */
+ function createEntry(
+   aTagName,
+-  aIsWindowsFragment,
+   aIndex,
+   aClosedTab,
+   aDocument,
+@@ -534,11 +456,7 @@ function createEntry(
+     element.setAttribute("image", ChromeUtils.encodeURIForSrcset(iconURL));
+   }
+ 
+-  if (aIsWindowsFragment) {
+-    element.addEventListener("command", () =>
+-      lazy.SessionWindowUI.undoCloseWindow(aIndex)
+-    );
+-  } else if (typeof aClosedTab.sourceClosedId == "number") {
++  if (typeof aClosedTab.sourceClosedId == "number") {
+     // sourceClosedId is used to look up the closed window to remove it when the tab is restored
+     let sourceClosedId = aClosedTab.sourceClosedId;
+     element.setAttribute("source-closed-id", sourceClosedId);
+@@ -581,17 +499,15 @@ function createEntry(
+ 
+   // Set the targetURI attribute so it will be shown in tooltip.
+   // SessionStore uses one-based indexes, so we need to normalize them.
+-  let tabData;
+-  tabData = aIsWindowsFragment ? aClosedTab : aClosedTab.state;
++  let tabData = aClosedTab.state;
+   let activeIndex = (tabData.index || tabData.entries.length) - 1;
+   if (activeIndex >= 0 && tabData.entries[activeIndex]) {
+     element.setAttribute("targetURI", tabData.entries[activeIndex].url);
+   }
+ 
+-  // Windows don't open in new tabs and menuitems dispatch command events on
+-  // middle click, so we only need to manually handle middle clicks for
+-  // toolbarbuttons.
+-  if (!aIsWindowsFragment && aTagName != "menuitem") {
++  // Menuitems dispatch command events on middle click, so we only need to
++  // manually handle middle clicks for toolbarbuttons.
++  if (aTagName != "menuitem") {
+     element.addEventListener(
+       "click",
+       RecentlyClosedTabsAndWindowsMenuUtils._undoCloseMiddleClick
+@@ -599,19 +515,14 @@ function createEntry(
+   }
+ 
+   if (aIndex == 0) {
+-    element.setAttribute(
+-      "key",
+-      aIsWindowsFragment
+-        ? "key_undoCloseWindow"
+-        : "key_restoreLastClosedTabOrWindowOrSession"
+-    );
++    element.setAttribute("key", "key_restoreLastClosedTabOrWindowOrSession");
+   }
+ 
+   aFragment.appendChild(element);
+ }
+ 
+ /**
+- * Create an entry to restore all closed windows or tabs.
++ * Create an entry to restore all closed tabs.
+  * For menus, adds a menu separator and a menu item.
+  * For toolbar panels, adds a toolbar button only and expects
+  * CustomizableWidgets.sys.mjs to add its own separator elsewhere in the DOM
+@@ -620,8 +531,6 @@ function createEntry(
+  *        a document that can be used to create the entry
+  * @param {DocumentFragment} aFragment
+  *        the fragment the created entry will be in
+- * @param {boolean} aIsWindowsFragment
+- *        whether or not this entry will represent a closed window
+  * @param {string} aRestoreAllLabel
+  *        which localizable string to use for the entry
+  * @param {"menuitem"|"toolbarbutton"} aTagName
+@@ -630,7 +539,6 @@ function createEntry(
+ function createRestoreAllEntry(
+   aDocument,
+   aFragment,
+-  aIsWindowsFragment,
+   aRestoreAllLabel,
+   aTagName
+ ) {
+@@ -653,9 +561,7 @@ function createRestoreAllEntry(
+ 
+   restoreAllElements.addEventListener(
+     "command",
+-    aIsWindowsFragment
+-      ? RecentlyClosedTabsAndWindowsMenuUtils.onRestoreAllWindowsCommand
+-      : RecentlyClosedTabsAndWindowsMenuUtils.onRestoreAllTabsCommand
++    RecentlyClosedTabsAndWindowsMenuUtils.onRestoreAllTabsCommand
+   );
+ 
+   if (aTagName == "menuitem") {
+diff --git a/browser/components/sessionstore/SessionWindowUI.sys.mjs b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+index 2703535f5c..b0c5c621a6 100644
+--- a/browser/components/sessionstore/SessionWindowUI.sys.mjs
++++ b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+@@ -53,7 +53,15 @@ export var SessionWindowUI = {
+           }
+           break;
+         case lazy.SessionStore.LAST_ACTION_CLOSED_WINDOW: {
+-          this.undoCloseWindow();
++          // Sval: a closed window's tabs stay in its Workspace, which any
++          // window can show, so the key reopens no window. It reopens the
++          // last tab closed in this one.
++          if (
++            !window.SvalPanel?.reopenClosedTab() &&
++            lazy.SessionStore.getLastClosedTabCount(window)
++          ) {
++            this.undoCloseTab(window);
++          }
+           break;
+         }
+       }
+@@ -159,22 +167,6 @@ export var SessionWindowUI = {
+     return tab;
+   },
+ 
+-  /**
+-   * Re-open a closed window.
+-   *
+-   * @param aIndex
+-   *        The index of the window (via SessionStore.getClosedWindowData)
+-   * @returns a reference to the reopened window.
+-   */
+-  undoCloseWindow(aIndex) {
+-    let restoredWindow = null;
+-    if (lazy.SessionStore.getClosedWindowCount() > (aIndex || 0)) {
+-      restoredWindow = lazy.SessionStore.undoCloseWindow(aIndex || 0);
+-    }
+-
+-    return restoredWindow;
+-  },
+-
+   /**
+    * Only show the infobar when canRestoreLastSession and the pref value == 1
+    */
+diff --git a/browser/locales/en-US/browser/appmenu.ftl b/browser/locales/en-US/browser/appmenu.ftl
+index 17ece0edc5..5750472757 100644
+--- a/browser/locales/en-US/browser/appmenu.ftl
++++ b/browser/locales/en-US/browser/appmenu.ftl
+@@ -251,8 +251,6 @@ appmenu-clear-history =
+ appmenu-recent-history-subheader = Recent history
+ appmenu-recently-closed-tabs =
+     .label = Recently closed tabs
+-appmenu-recently-closed-windows =
+-    .label = Recently closed windows
+ # This allows to search through the browser's history.
+ appmenu-search-history =
+     .label = Search history
+diff --git a/browser/locales/en-US/browser/customkeys.ftl b/browser/locales/en-US/browser/customkeys.ftl
+index cdfaa84670..d69c2a7ad8 100644
+--- a/browser/locales/en-US/browser/customkeys.ftl
++++ b/browser/locales/en-US/browser/customkeys.ftl
+@@ -19,7 +19,6 @@ customkeys-reset-all-confirm = Are you sure you wish to reset all keyboard short
+ customkeys-file-duplicate-tab = Duplicate Tab
+ customkeys-file-focus-search = Focus the Search Bar
+ customkeys-history-reopen-tab = Reopen Last Closed Tab
+-customkeys-history-reopen-window = Reopen Last Closed window
+ customkeys-view-bookmarks-toolbar = Toggle Bookmarks Toolbar
+ customkeys-view-picture-in-picture = Picture-in-Picture
+ customkeys-view-add-split-view = Add Split View
+diff --git a/browser/locales/en-US/browser/recentlyClosed.ftl b/browser/locales/en-US/browser/recentlyClosed.ftl
+index dd454ccdb8..fa74903d9f 100644
+--- a/browser/locales/en-US/browser/recentlyClosed.ftl
++++ b/browser/locales/en-US/browser/recentlyClosed.ftl
+@@ -7,24 +7,9 @@
+ ## Check menubar.ftl for reference.
+ 
+ recently-closed-menu-reopen-all-tabs = Reopen All Tabs
+-recently-closed-menu-reopen-all-windows = Reopen All Windows
+ 
+ ## These strings are used in the app menu,
+ ## and should follow the same capitalization (sentence case for English).
+ ## Check appmenu.ftl for reference.
+ 
+ recently-closed-panel-reopen-all-tabs = Reopen all tabs
+-recently-closed-panel-reopen-all-windows = Reopen all windows
+-
+-##
+-
+-# Variables:
+-#   $tabCount (Number): Number of tabs that were open in the closed window
+-#   $winTitle (String): Window title
+-#   $closedAt (Number): Milliseconds since epoch when the window was closed
+-recently-closed-window-panel-tooltip =
+-    { $tabCount ->
+-        [0] { $winTitle }
+-        [one] { $winTitle } ({ $tabCount } tab, closed at { DATETIME($closedAt, dateStyle: "short", timeStyle: "short") })
+-       *[other] { $winTitle } ({ $tabCount } tabs, closed at { DATETIME($closedAt, dateStyle: "short", timeStyle: "short") })
+-    }
+diff --git a/browser/themes/shared/customizableui/panelUI-shared.css b/browser/themes/shared/customizableui/panelUI-shared.css
+index 2306b75663..067a3158fe 100644
+--- a/browser/themes/shared/customizableui/panelUI-shared.css
++++ b/browser/themes/shared/customizableui/panelUI-shared.css
+@@ -1454,7 +1454,6 @@ panelview .toolbarbutton-1 {
+ #PanelUI-containersItems > .subviewbutton > .toolbarbutton-icon,
+ .PanelUI-tabitem-container > toolbarbutton[itemtype="tab"] > .toolbarbutton-icon,
+ .PanelUI-remotetabs-clientcontainer > toolbarbutton > .toolbarbutton-icon,
+-#PanelUI-recentlyClosedWindows > toolbarbutton > .toolbarbutton-icon,
+ #PanelUI-recentlyClosedTabs > toolbarbutton > .toolbarbutton-icon,
+ #PanelUI-historyItems > toolbarbutton > .toolbarbutton-icon {
+   width: 16px;

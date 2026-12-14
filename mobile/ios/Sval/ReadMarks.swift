@@ -67,6 +67,15 @@ extension SvalDocument {
         return object.filter { !($0.value is NSNull) }
     }
 
+    /// Each setting a settings document holds a node for, by its key, with
+    /// whether the node holds a value: one reset to its default holds none.
+    func settingKeys() -> [String: Bool] {
+        guard let json = try? settingsJson(),
+              let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        else { return [:] }
+        return object.mapValues { !($0 is NSNull) }
+    }
+
     /// A favorites document's favorites, folders and separators, as the
     /// desktop's store reads them.
     func favoriteRows() -> [Favorite] {

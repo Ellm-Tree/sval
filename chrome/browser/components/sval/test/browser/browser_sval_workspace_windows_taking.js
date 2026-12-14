@@ -428,7 +428,7 @@ async function closeForTheSession(engine, win) {
 }
 
 /**
- * Reopens the window the session kept, as History's "Reopen closed window"
+ * Reopens the window the session kept, as an extension's `sessions.restore`
  * does, and waits for its panel to have started.
  *
  * @returns {Promise<DOMWindow>}

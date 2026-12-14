@@ -766,15 +766,40 @@ extension AppModel {
     }
 
     /// Sets several synced settings in one write, as `setSetting` sets one.
+    /// A setting named for a site that is reset has its node removed, so no
+    /// copy keeps the site's name (settings-sync spec §4.4).
     func setSettings(_ changes: [(key: String, value: Any?)]) async {
-        let ops = changes.map { key, value -> [String: Any] in
+        let removed = Set(changes.filter { $0.value == nil && SiteRules.namesSite($0.key) }.map(\.key))
+        var ops = removed.isEmpty ? [] : await settingRemovals { key, _ in removed.contains(key) }
+        for (key, value) in changes where !removed.contains(key) {
             var op: [String: Any] = ["kind": "setSetting", "key": key]
             if let value,
                let json = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed) {
                 op["valueJson"] = String(decoding: json, as: UTF8.self)
             }
-            return op
+            ops.append(op)
         }
+        guard !ops.isEmpty else { return }
+        await edit(ops, in: settingsDocument)
+    }
+
+    /// The ops removing the node of each setting the document holds that
+    /// `removes` picks, by its key and whether it holds a value. `remove`
+    /// refuses a node the document lacks, and a batch is all or nothing, so
+    /// only a held setting gets one.
+    private func settingRemovals(_ removes: (String, Bool) -> Bool) async -> [[String: Any]] {
+        guard let held = await loadedSyncer()?.settingKeys() else { return [] }
+        return held.filter { removes($0.key, $0.value) }.keys.sorted()
+            .map { ["kind": "remove", "id": settingId(key: $0)] }
+    }
+
+    /// Removes each setting named for a site that the document holds with
+    /// no value: one a build that wrote a removal as a reset left. The
+    /// device that wrote it drops it at its next pass, as it drops a closed
+    /// tab.
+    func removeEmptySiteSettings() async {
+        let ops = await settingRemovals { key, valued in !valued && SiteRules.namesSite(key) }
+        guard !ops.isEmpty else { return }
         await edit(ops, in: settingsDocument)
     }
 

@@ -34,6 +34,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   copyAndConfirm: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   MAX_FILE: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
+  MAX_NOTES: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
+  MAX_REPLIES: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
   readFile: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
   takesMarkup: "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
 });
@@ -385,7 +387,8 @@ export const SvalMarkupUI = {
   /**
    * Shares the page's notes (markup spec §7.1): copies a link with them in
    * it and confirms the copy at `anchor`, or, for notes too many for a
-   * link, saves them in a `.sval` file where the user chooses.
+   * link, saves them in a `.sval` file where the user chooses. For notes
+   * too many for either, it says so at `anchor` and writes nothing.
    *
    * @param {Element} browser
    * @param {Element} [anchor] The Share button.
@@ -397,6 +400,10 @@ export const SvalMarkupUI = {
     if (!win || !shared) {
       return;
     }
+    if (shared.tooMany) {
+      sayTooMany(win, anchor);
+      return;
+    }
     if (shared.url) {
       lazy.copyAndConfirm(win, shared.url, "markup-share-link-done", anchor);
       return;
@@ -406,16 +413,24 @@ export const SvalMarkupUI = {
 
   /**
    * Saves the page's notes in a `.sval` file where the user chooses (markup
-   * spec §7.1), however few they are.
+   * spec §7.1), however few they are. For notes too many for a file, it
+   * says so at `anchor` and writes nothing.
    *
    * @param {Element} browser
+   * @param {Element} [anchor] The Save button.
    * @returns {Promise<void>}
    */
-  async saveFile(browser) {
-    const file = await SvalMarkupParent.of(browser)?.file();
-    if (browser?.documentGlobal && file) {
-      await saveAs(browser, file);
+  async saveFile(browser, anchor) {
+    const win = browser?.documentGlobal;
+    const saved = await SvalMarkupParent.of(browser)?.file();
+    if (!win || !saved) {
+      return;
     }
+    if (saved.tooMany) {
+      sayTooMany(win, anchor);
+      return;
+    }
+    await saveAs(browser, saved.file);
   },
 
   /**
@@ -569,6 +584,26 @@ async function openFile(browser, url) {
   browser.fixupAndLoadURIString(read.page, {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
+}
+
+/**
+ * Says that the page has too many notes to share, in the hint that
+ * confirms Share's copy (`copyAndConfirm`), with the most Sval shares.
+ *
+ * @param {Window} win A browser window.
+ * @param {Element} [anchor] The button pressed.
+ */
+function sayTooMany(win, anchor) {
+  win.MozXULElement.insertFTLIfNeeded("sval/launcher.ftl");
+  win.ConfirmationHint.show(
+    anchor?.checkVisibility() ? anchor : null,
+    "markup-share-too-many",
+    {
+      descriptionId: "markup-share-too-many-limits",
+      showDescription: true,
+      l10nArgs: { notes: lazy.MAX_NOTES, replies: lazy.MAX_REPLIES },
+    }
+  );
 }
 
 /**

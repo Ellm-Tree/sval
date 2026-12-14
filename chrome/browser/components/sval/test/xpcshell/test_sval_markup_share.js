@@ -11,10 +11,19 @@
  * payload that fails any check is refused whole (§7.3).
  */
 
-const { pack, unpack, checked, recordsOf, readFile, shareFile } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs"
-  );
+const {
+  pack,
+  unpack,
+  checked,
+  recordsOf,
+  readFile,
+  shareFile,
+  tooMany,
+  MAX_NOTES,
+  MAX_REPLIES,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs"
+);
 
 const PAGE = "https://example.com/article";
 const AUTHOR = "urn:uuid:11111111-1111-4111-8111-111111111111";
@@ -369,5 +378,38 @@ add_task(async function a_reply_listed_before_the_one_it_answers_is_shared() {
       [REPLY, `urn:uuid:${NOTE}`],
       [ANSWER, `urn:uuid:${REPLY}`],
     ]
+  );
+});
+
+add_task(async function too_many_notes_or_replies_are_told_before_packing() {
+  const copies = (count, of) =>
+    Array.from({ length: count }, () => {
+      const id = Services.uuid.generateUUID().toString().slice(1, -1);
+      const copy = structuredClone(of);
+      copy.id = id;
+      copy.record.id = `urn:uuid:${id}`;
+      return copy;
+    });
+  const bare = { ...MARKUP[1] };
+  const replies = count => [
+    { ...MARKUP[0], replies: copies(count, MARKUP[0].replies[0]) },
+  ];
+
+  Assert.ok(!tooMany(copies(MAX_NOTES, bare)), "the most notes are shared");
+  await pack(copies(MAX_NOTES, bare));
+  Assert.ok(tooMany(copies(MAX_NOTES + 1, bare)), "one more is too many");
+  await Assert.rejects(
+    pack(copies(MAX_NOTES + 1, bare)),
+    e => e.name === "SvalShareRefused",
+    "which packing refuses"
+  );
+
+  Assert.ok(!tooMany(replies(MAX_REPLIES)), "the most replies are shared");
+  await pack(replies(MAX_REPLIES));
+  Assert.ok(tooMany(replies(MAX_REPLIES + 1)), "one more is too many");
+  await Assert.rejects(
+    pack(replies(MAX_REPLIES + 1)),
+    e => e.name === "SvalShareRefused",
+    "which packing refuses"
   );
 });

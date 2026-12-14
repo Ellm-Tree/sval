@@ -11,8 +11,9 @@
  * workspace may have a jar of its own. The key reopens the last tab closed
  * in the workspace the window shows, straight into that workspace's jar, and
  * a tab closed in another workspace waits for the window to show it again.
- * In a private window the key reopens nothing from any other window, a
- * closed window included.
+ * The key never reopens a closed window: after a window closes, the key
+ * reopens the last tab closed in the window it is pressed in. In a private
+ * window the key reopens nothing from any other window.
  */
 
 const { SvalWorkspaceJar } = ChromeUtils.importESModule(
@@ -308,6 +309,48 @@ add_task(
     }
   }
 );
+
+add_task(async function the_undo_key_leaves_a_closed_window_closed() {
+  forgetClosedTabs();
+  await openAndClose(window, OWN_URL);
+  const other = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    15_000,
+    "another window opening"
+  );
+  await within(
+    BrowserTestUtils.openNewForegroundTab(other.gBrowser, CLOSED_URL),
+    10_000,
+    "a tab opening in the other window"
+  );
+  const closedWindows = SessionStore.getClosedWindowCount();
+  await within(
+    BrowserTestUtils.closeWindow(other),
+    10_000,
+    "the other window closing"
+  );
+  // The window closes last, so Firefox's last closed action is a window.
+  await TestUtils.waitForCondition(
+    () => SessionStore.getClosedWindowCount() === closedWindows + 1,
+    "Firefox keeps the closed window"
+  );
+  const windows = BrowserWindowTracker.orderedWindows.length;
+
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, OWN_URL);
+  await pressUndoKey();
+  const reopened = await within(opened, 10_000, "this window's tab back");
+  BrowserTestUtils.removeTab(reopened);
+  Assert.equal(
+    BrowserWindowTracker.orderedWindows.length,
+    windows,
+    "no window opened"
+  );
+  Assert.equal(
+    SessionStore.getClosedWindowCount(),
+    closedWindows + 1,
+    "and the closed window stays closed"
+  );
+});
 
 add_task(async function a_private_windows_key_reaches_no_other_window() {
   const win = await within(

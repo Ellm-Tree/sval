@@ -679,3 +679,5 @@ discard-rechecks-tab-after-asking.patch
 shift-opens-peek.patch
 default-browser-check-needs-window.patch
 windows-handlers-after-rename.patch
+no-reopen-closed-window.patch
+confirmation-hint-description-args.patch

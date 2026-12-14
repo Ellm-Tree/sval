@@ -66,7 +66,7 @@ each of these.
 | **Rename workspace opens the Edit workspace sheet.** | One way to edit a workspace. |
 | **The Launcher, Home's search field and the toolbar's address bar look and behave the same:** the same rows, sections, keys and modifiers, commands included. Home's field draws every row the address bar's view does (commands, other providers' rows such as the calculator, tips, and the search-mode offers "@" lists), autofills as it does, and takes its keys: the arrows, Tab, Page Up and Down, ⇧Delete and a row's menu. The toolbar's address bar keeps its own site, media and navigation controls and its search-mode button. | Home's field runs on the address bar's providers (decision 0098). ⌘T then typing should not find less than ⌘L. Home's page is content, so it draws the rows `SvalHomeSearchParent` describes; a row a provider acts on is handed to that provider, as the view hands it. |
 | **The list wears the window's workspace colours** on all three: the card is the surface the header's popups take, a step off the workspace's tint, and its rows take that surface's scheme. | The list is part of the window, as the header's menus are. Sval's own blue on a green workspace reads as another window's. |
-| **⌘⇧N opens a new private window; ⌘⇧P does too.** | Chrome's key, which Chrome users know. It takes Firefox's Reopen closed window, which ⌘⇧T still covers: Firefox's `key_restoreLastClosedTabOrWindowOrSession` reopens whichever closed last. |
+| **⌘⇧N opens a new private window; ⌘⇧P does too.** | Chrome's key, which Chrome users know. It was Firefox's key for Reopen closed window, which Sval removes: a closed window's Workspace keeps its tabs, and opening that Workspace brings the window back. ⌘⇧T reopens the last tab closed in the window, and never a window. |
 | **⌘N opens a window on the next workspace down from this window's,** wrapping at the bottom. | The main spec's rules stand (§5): it skips workspaces another window shows and agents' workspaces, and makes a new nameless workspace when all of the user's are open. |
 
 ### 3.1 Rejected approaches
@@ -286,8 +286,8 @@ Each asserts what a user sees, on Sval's real defaults.
 - ⇧Delete removes a history row and it does not come back.
 - Home's field shows the same rows for the same text.
 - In a private window: only that window's tabs, no workspace commands.
-- ⌘⇧N opens a private window. ⌘⇧T reopens a closed window when a window
-  was closed last.
+- ⌘⇧N opens a private window. ⌘⇧T reopens the window's last closed tab
+  when a window was closed last, and the closed window stays closed.
 - ⌘N from the second of four workspaces opens the third; from the last, the
   first that no window shows; with all open, a new nameless workspace.
 - A screen reader hears each section as a group and each row's workspace

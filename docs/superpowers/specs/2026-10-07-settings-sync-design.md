@@ -195,10 +195,16 @@ branch, and `SvalSettingsRegistry.SYNCED_BRANCHES` lists the branches:
   pass, and the mirror clears the pref of each node a pass deleted. A device
   that changed the entry after the removing device last read it keeps its
   change, as a tab edited elsewhere survives a close.
-- **A site's node with no value is deleted at the next pass.** The iPhone
-  app writes a removal as `null`, and so did desktop builds before the rule
-  above. After each pass the mirror deletes every such node the document
-  holds.
+- **A site's node with no value is deleted at the next pass.** Desktop and
+  iPhone builds before the rule above wrote a removal as `null`. After each
+  pass the mirror deletes every such node the document holds, and so does
+  the iPhone app.
+- **The iPhone app follows the same rule.** It reads its settings from the
+  document, so a node a pass deleted is a setting at its default. It writes
+  the removal of a site's setting as `remove` of the node at the engine's
+  `setting_id`, and holds its own copy of the branches,
+  `SiteRules.siteBranches`. `scripts/check-site-branches.py` fails when
+  that list and `SITE_BRANCHES` differ.
 - **Site settings cleared for all time delete the document's entries
   first.** `SvalSiteChoices.resetAll` deletes every node under the choice
   branches and writes the profile's copy, then clears the prefs. A clear cut

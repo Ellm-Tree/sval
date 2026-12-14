@@ -1230,16 +1230,13 @@ function forSvalMenu(item) {
 /**
  * Sval's default for Firefox's private-window shortcut: Accel+Shift+N, the
  * key Chrome and Safari use (launcher spec §3), in every window with the
- * menu bar, so New Private Window names it in each. The key it takes is
- * Reopen Closed Window's, `key_undoCloseWindow`, which is cleared;
- * Accel+Shift+T still reopens a closed window, because
- * `key_restoreLastClosedTabOrWindowOrSession` reopens whichever closed last.
- * Accel+Shift+P stays a private-window key through a key of Sval's own,
- * because `key_privatebrowsing` holds one key.
+ * menu bar, so New Private Window names it in each. Accel+Shift+P stays a
+ * private-window key through a key of Sval's own, because
+ * `key_privatebrowsing` holds one key.
  *
  * Set as the document parses, before the window's first layout, so the
- * elements carry the keys before `CustomKeys` saves them as the defaults.
- * Both elements lose `data-l10n-id`, as `CustomKeys` removes it from a key it
+ * element carries the key before `CustomKeys` saves it as the default. The
+ * element loses `data-l10n-id`, as `CustomKeys` removes it from a key it
  * changes: Fluent would otherwise set `key` back to Firefox's letter.
  *
  * @param {Document} doc A document whose `#mainKeyset` has parsed.
@@ -1249,9 +1246,6 @@ function bindPrivateWindowKey(doc) {
   key?.removeAttribute("data-l10n-id");
   key?.setAttribute("key", "N");
   key?.setAttribute("modifiers", "accel,shift");
-  const reopen = doc.getElementById("key_undoCloseWindow");
-  reopen?.removeAttribute("data-l10n-id");
-  reopen?.removeAttribute("key");
 
   // Firefox removes `key_privatebrowsing` where private browsing is off
   // (`gBrowserInit.onLoad`), and Accel+Shift+P goes with it.

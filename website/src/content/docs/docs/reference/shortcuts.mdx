@@ -125,6 +125,8 @@ to tabs instead.
 
 ## Tabs, windows, and pages
 
+<Until v="0.1.0-rc.13">
+
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | New tab | <kbd>⌘T</kbd> | <kbd>Ctrl+T</kbd> |
@@ -144,6 +146,31 @@ to tabs instead.
 | Remove from this site | None | None |
 | Snip | None | None |
 | Colorshift this site | None | None |
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+| Command | macOS | Windows and Linux |
+|---|---|---|
+| New tab | <kbd>⌘T</kbd> | <kbd>Ctrl+T</kbd> |
+| Copy the page's address | <kbd>⇧⌘C</kbd> | <kbd>Ctrl+Shift+C</kbd> |
+| Recent tabs | <kbd>⌃Tab</kbd> | <kbd>Ctrl+Tab</kbd> |
+| Previous tab in the Workspace | <kbd>⌃⇧Tab</kbd> | <kbd>Ctrl+Shift+Tab</kbd> |
+| New window | <kbd>⌘N</kbd> | <kbd>Ctrl+N</kbd> |
+| New private window | <kbd>⇧⌘N</kbd> or <kbd>⇧⌘P</kbd> | <kbd>Ctrl+Shift+N</kbd> or <kbd>Ctrl+Shift+P</kbd> |
+| Reopen Last Closed Tab | <kbd>⇧⌘T</kbd> | <kbd>Ctrl+Shift+T</kbd> |
+| New Peek Window | <kbd>⌥⌘N</kbd> | <kbd>Ctrl+Alt+N</kbd> |
+| Split the tab, or add a pane to its Split | <kbd>⌃+</kbd> | <kbd>Ctrl+Shift+Plus</kbd> |
+| Separate the Split | None | None |
+| Show or hide history | <kbd>⇧⌘H</kbd> | <kbd>Ctrl+H</kbd> |
+| Show history | <kbd>⌘Y</kbd> | <kbd>Ctrl+Shift+H</kbd> |
+| Reader View | <kbd>⌥⌘R</kbd> | <kbd>F9</kbd> on Windows, <kbd>Ctrl+Alt+R</kbd> on Linux |
+| Remove from this site | None | None |
+| Snip | None | None |
+| Colorshift this site | None | None |
+
+</Since>
 
 <Since v="0.1.0-rc.13">
 
@@ -177,9 +204,24 @@ shortcut until you give the command one.
   Workspace.
 
 - **New window.** The new window shows the next Workspace in your list.
+
+<Until v="0.1.0-rc.13">
+
 - **Reopen Last Closed Tab.** If the last thing you closed was a window,
   the window comes back. Otherwise, you get back the tab you closed last
   in this Workspace, in this window.
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+- **Reopen Last Closed Tab.** You get back the tab you closed last in this
+  Workspace, in this window. A window you closed stays closed, and the
+  window's tabs stay in the window's Workspace. To get the window back, see
+  [Open a Workspace in a new window](/docs/how-to/workspaces/open-a-workspace-in-a-new-window/).
+
+</Since>
+
 - **New Peek Window** on Windows. Some keyboard layouts type a character
   with Ctrl+Alt+N. With those layouts, the key types that character
   instead.

@@ -94,6 +94,6 @@ goes wherever it still surfaces.
 | Firefox View: button, Tools menu item, about:firefoxview | Removed (`remove-firefox-view.patch`) |
 | List-all-tabs button | Hidden in the customize palette (`sval-panel.css`); it cannot open while the strip is hidden |
 | History > Restore Previous Session, app menu copy | Removed from the menu bar (`SvalMenuBar`); the app menu's copy hidden (`sval-panel.css`) |
-| History > Recently Closed Tabs | Kept: Sval reopens closed tabs through it. Recently Closed Windows is not in Sval's menu bar (`SvalMenuBar`) |
+| History > Recently Closed Tabs | Kept: Sval reopens closed tabs through it. Recently Closed Windows is not in Sval's menu bar (`SvalMenuBar`), and Reopen Last Closed Window is removed (`no-reopen-closed-window.patch`): a closed window comes back by opening its Workspace |
 | Tab context menu | Unreachable: it opens only on a strip tab |
 | Synced tabs, send tab to device | Hidden while Firefox Accounts are off |

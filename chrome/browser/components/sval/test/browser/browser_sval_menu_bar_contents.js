@@ -153,6 +153,7 @@ const DROPPED = [
   "historyRestoreLastSession",
   "hiddenTabsMenu",
   "historyUndoWindowMenu",
+  "hiddenUndoCloseWindow",
   "bookmarksMenu",
   "sync-setup",
   "sync-syncnowitem",

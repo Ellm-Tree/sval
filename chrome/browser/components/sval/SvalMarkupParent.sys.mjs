@@ -30,6 +30,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   recordsOf: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
   shareFile: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
   shareLink: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
+  tooMany: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
   SHARE_DIRECTIVE: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
   takesMarkup: "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
   todoState: "moz-src:///browser/components/sval/SvalMarkup.sys.mjs",
@@ -461,9 +462,11 @@ export class SvalMarkupParent extends JSWindowActorParent {
   /**
    * The page's notes to share (markup spec §7.1): a link, or past
    * `MAX_LINK` characters, or when the page gives no text to point at, a
-   * `.sval` file's contents. Null for a page with no notes of its own.
+   * `.sval` file's contents. Null for a page with no notes of its own, and
+   * `tooMany` for a page with more notes or replies than either carries
+   * (`MAX_NOTES`, `MAX_REPLIES`).
    *
-   * @returns {Promise<?{url: string}|{file: string}>}
+   * @returns {Promise<?{url: string}|{file: string}|{tooMany: true}>}
    */
   async share() {
     const store = this.#store;
@@ -473,6 +476,9 @@ export class SvalMarkupParent extends JSWindowActorParent {
     const notes = await store.markup(this.#page);
     if (!notes.length) {
       return null;
+    }
+    if (lazy.tooMany(notes)) {
+      return { tooMany: true };
     }
     const directives = await this.sendQuery("Markup:Directives", {
       ids: notes.map(note => note.id),
@@ -486,9 +492,9 @@ export class SvalMarkupParent extends JSWindowActorParent {
   /**
    * The page's notes as a `.sval` file's contents (markup spec §7.1), the
    * file Share saves for notes too many for a link. Null for a page with
-   * no notes of its own.
+   * no notes of its own, and `tooMany` as `share` answers it.
    *
-   * @returns {Promise<?string>}
+   * @returns {Promise<?{file: string}|{tooMany: true}>}
    */
   async file() {
     const store = this.#store;
@@ -496,7 +502,12 @@ export class SvalMarkupParent extends JSWindowActorParent {
       return null;
     }
     const notes = await store.markup(this.#page);
-    return notes.length ? lazy.shareFile(notes) : null;
+    if (!notes.length) {
+      return null;
+    }
+    return lazy.tooMany(notes)
+      ? { tooMany: true }
+      : { file: lazy.shareFile(notes) };
   }
 
   /** Reads the page's markup again and tells the page. */
