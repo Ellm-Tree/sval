@@ -59,7 +59,11 @@ const MAX_PACKED = 4 * MAX_LINK;
 const MAX_AUTHORS = 100;
 const MAX_NOTES = 500;
 const MAX_REPLIES = 2000;
-const MAX_QUOTE = 4000;
+/**
+ * The most characters of a text anchor's quote: as many as a note's text,
+ * which is what an agent may quote (`SvalAgentToolsMarkup`).
+ */
+const MAX_QUOTE = MAX_TEXT;
 const MAX_CONTEXT = 64;
 const MAX_SELECTOR = 2000;
 const MAX_LABEL = 80;
@@ -110,7 +114,8 @@ const statusOf = record => {
  * @returns {Promise<string>}
  */
 export async function pack(markup) {
-  const json = JSON.stringify(compact(markup));
+  // Checked as `unpack` checks it, so Share never writes what it refuses.
+  const json = JSON.stringify(checked(compact(markup)));
   const deflated = await transform(
     new TextEncoder().encode(json),
     new CompressionStream("deflate-raw")
@@ -145,34 +150,82 @@ function compact(markup) {
   };
   const notes = [];
   for (const note of markup) {
-    const id = bareId(note.record?.id) ?? note.id;
-    const replyIds = new Set(note.replies.map(r => r.id));
+    const anchor = anchorOf(note.record);
+    const text = note.record?.body?.value ?? "";
+    // A note on the page with no text shows nothing to whoever opens it.
+    if (anchor === null && !text) {
+      continue;
+    }
     notes.push([
-      id,
+      bareId(note.record?.id) ?? note.id,
       authorOf(note.record),
       seconds(note.record?.created),
       seconds(note.record?.modified),
-      anchorOf(note.record),
-      note.record?.body?.value ?? "",
+      anchor,
+      text,
       statusOf(note.record),
       note.offset
         ? [Math.round(note.offset.x), Math.round(note.offset.y)]
         : null,
-      note.replies.map(reply => {
-        const to = bareId(reply.record?.target);
-        return [
-          reply.id,
-          authorOf(reply.record),
-          seconds(reply.record?.created),
-          seconds(reply.record?.modified),
-          reply.record?.body?.value ?? "",
-          statusOf(reply.record),
-          to && replyIds.has(to) ? to : null,
-        ];
-      }),
+      threadOf(note.replies).map(({ reply, to }) => [
+        reply.id,
+        authorOf(reply.record),
+        seconds(reply.record?.created),
+        seconds(reply.record?.modified),
+        reply.record?.body?.value ?? "",
+        statusOf(reply.record),
+        to,
+      ]),
     ]);
   }
   return [VERSION, authors, notes];
+}
+
+/**
+ * A note's replies in the order the packed form takes them: each after the
+ * reply it answers. A reply with no text and no status is left out: it
+ * moved the note, which the note's anchor shows, and a reply that answered
+ * it answers what it answered.
+ *
+ * @param {object[]} replies `{ id, record }` each.
+ * @returns {Array<{reply: object, to: ?string}>} `to` is the id of the
+ *   reply each answers, or null for the note.
+ */
+function threadOf(replies) {
+  const byId = new Map(replies.map(reply => [reply.id, reply]));
+  const says = reply => !!(reply.record?.body?.value || statusOf(reply.record));
+  const answers = reply => {
+    const passed = new Set([reply.id]);
+    let to = bareId(reply.record?.target);
+    while (byId.has(to) && !passed.has(to)) {
+      if (says(byId.get(to))) {
+        return to;
+      }
+      passed.add(to);
+      to = bareId(byId.get(to).record?.target);
+    }
+    return null;
+  };
+  const thread = [];
+  const placed = new Set();
+  let left = replies.filter(says).map(reply => ({ reply, to: answers(reply) }));
+  while (left.length) {
+    const held = [];
+    for (const item of left) {
+      if (item.to === null || placed.has(item.to)) {
+        thread.push(item);
+        placed.add(item.reply.id);
+      } else {
+        held.push(item);
+      }
+    }
+    // Replies that answer only each other answer the note.
+    left =
+      held.length === left.length
+        ? held.map(({ reply }) => ({ reply, to: null }))
+        : held;
+  }
+  return thread;
 }
 
 /**
@@ -189,7 +242,11 @@ function anchorOf(record) {
     const position = selectors.find(s => s.type === "TextPositionSelector");
     return [
       0,
-      quote.exact,
+      // A highlight made by hand has no length limit, so one past the
+      // limit is shared by its start, where it still finds its place.
+      typeof quote.exact === "string"
+        ? quote.exact.slice(0, MAX_QUOTE)
+        : quote.exact,
       quote.prefix ?? "",
       quote.suffix ?? "",
       Number.isInteger(position?.start) ? position.start : null,

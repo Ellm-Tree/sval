@@ -59,7 +59,7 @@ enum MarkupLink {
     private static let maxAuthors = 100
     private static let maxNotes = 500
     private static let maxReplies = 2000
-    private static let maxQuote = 4000
+    private static let maxQuote = Markup.maxText
     private static let maxContext = 64
     private static let maxSelector = 2000
     private static let maxLabel = 80

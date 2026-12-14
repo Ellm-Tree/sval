@@ -94,7 +94,8 @@ enum Op<'a> {
     ReadDir(Listing<'a>),
     ReadDirs(Vec<Listing<'a>>),
     Write(&'a str),
-    WriteFiles(Vec<&'a str>),
+    /// The files to write, then the files to remove once all are written.
+    WriteFiles(Vec<&'a str>, Vec<&'a str>),
     Move(&'a str, &'a str),
     Remove(&'a str),
     Exists(&'a str),
@@ -208,6 +209,8 @@ struct Listed<'a> {
     entries: Vec<(String, Value)>,
     copies: usize,
     unreadable: Vec<Value>,
+    /// From `set_asides`.
+    set_aside: Vec<String>,
 }
 
 impl<'a> Listed<'a> {
@@ -218,6 +221,7 @@ impl<'a> Listed<'a> {
             entries: Vec::new(),
             copies: 0,
             unreadable: Vec::new(),
+            set_aside: Vec::new(),
         }
     }
 
@@ -278,8 +282,36 @@ impl<'a> Listed<'a> {
     fn answer(mut self) -> Value {
         self.entries.sort_by(|a, b| utf16_cmp(&a.0, &b.0));
         let entries: Vec<Value> = self.entries.into_iter().map(|(_, entry)| entry).collect();
-        json!({ "reachable": true, "entries": entries, "unreadable": self.unreadable })
+        json!({
+            "reachable": true,
+            "entries": entries,
+            "unreadable": self.unreadable,
+            "setAside": self.set_aside,
+        })
     }
+}
+
+/// The names in `items`, a directory's whole listing, of the copies the
+/// browser set aside of this device's file: its name, `.damaged-` and a time
+/// in digits. The browser removes them with the write of a fresh file, and
+/// no listing reads one, since none ends in the suffix.
+fn set_asides<T>(items: &[T], listing: &Listing, name: impl Fn(&T) -> &str) -> Vec<String> {
+    let Some(mine) = listing.mine else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = items
+        .iter()
+        .map(name)
+        .filter(|name| {
+            name.strip_prefix(mine)
+                .and_then(|rest| rest.strip_prefix(".damaged-"))
+                .is_some_and(|at| !at.is_empty() && at.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map(str::to_owned)
+        .collect();
+    found.sort_by(|a, b| utf16_cmp(a, b));
+    found.truncate(MAX_UNREADABLE_LISTED);
+    found
 }
 
 fn batch<'a, T>(
@@ -311,7 +343,15 @@ fn parse(value: &Value) -> Option<Request<'_>> {
         "readDir" => Op::ReadDir(listing(value)?),
         "readDirs" => Op::ReadDirs(batch(value, "dirs", listing)?),
         "write" => Op::Write(path()?),
-        "writeFiles" => Op::WriteFiles(batch(value, "files", |each| contained(each, "path"))?),
+        "writeFiles" => Op::WriteFiles(
+            batch(value, "files", |each| contained(each, "path"))?,
+            match value.get("remove") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(_) => batch(value, "remove", |path| {
+                    path.as_str().filter(|path| is_contained(path))
+                })?,
+            },
+        ),
         "move" => Op::Move(contained(value, "from")?, contained(value, "to")?),
         "remove" => Op::Remove(path()?),
         "exists" => Op::Exists(path()?),
@@ -329,7 +369,7 @@ fn parse(value: &Value) -> Option<Request<'_>> {
     };
     let wanted = match &op {
         Op::Write(_) => 1,
-        Op::WriteFiles(files) => files.len(),
+        Op::WriteFiles(files, _) => files.len(),
         _ => 0,
     };
     let payloads = if wanted == 0 {
@@ -596,29 +636,31 @@ impl Folder {
                         }
                         return Ok(read);
                     }
-                    dirs.push(json!({ "entries": read["entries"].take(), "unreadable": read["unreadable"].take() }));
+                    dirs.push(json!({
+                        "entries": read["entries"].take(),
+                        "unreadable": read["unreadable"].take(),
+                        "setAside": read["setAside"].take(),
+                    }));
                 }
                 Ok(json!({ "reachable": true, "dirs": dirs }))
             }
             Op::Write(path) => self.write(root, path, &payloads[0]),
-            Op::WriteFiles(paths) => {
+            Op::WriteFiles(paths, stale) => {
                 for (path, bytes) in paths.iter().zip(payloads) {
                     let wrote = self.write(root, path, bytes)?;
                     if wrote["reachable"] != true {
                         return Ok(wrote);
                     }
                 }
+                // The writes have succeeded, so nothing here may fail them.
+                // A file still there is in the next listing.
+                for path in stale {
+                    let _ = self.remove(root, path);
+                }
                 Ok(json!({ "reachable": true }))
             }
             Op::Move(from, to) => self.move_file(root, from, to),
-            Op::Remove(path) => {
-                let parts: Vec<&str> = path.split('/').collect();
-                if self.crosses_link(root, &parts[..parts.len() - 1])? {
-                    return Ok(symlink());
-                }
-                remove_entry(&join(root, &parts))?;
-                Ok(json!({ "reachable": true }))
-            }
+            Op::Remove(path) => self.remove(root, path),
             Op::Exists(path) => {
                 let parts: Vec<&str> = path.split('/').collect();
                 if self.crosses_link(root, &parts)? {
@@ -685,8 +727,11 @@ impl Folder {
         mut step: Option<&mut u64>,
     ) -> Result<Value, Failure> {
         let cap = listing.max_bytes;
-        let candidates = candidates(children(target)?, listing, |(name, _)| name.as_str());
+        let children = children(target)?;
+        let set_aside = set_asides(&children, listing, |(name, _)| name.as_str());
+        let candidates = candidates(children, listing, |(name, _)| name.as_str());
         let mut listed = Listed::new(listing, into);
+        listed.set_aside = set_aside;
         let mut total = 0u64;
         for (index, (name, child)) in candidates.into_iter().enumerate() {
             let read = if index >= MAX_ENTRIES {
@@ -714,6 +759,16 @@ impl Folder {
             }
         }
         Ok(listed.answer())
+    }
+
+    /// Removes the file at `path` below `root`, crossing no link on the way.
+    fn remove(&self, root: &Path, path: &str) -> Result<Value, Failure> {
+        let parts: Vec<&str> = path.split('/').collect();
+        if self.crosses_link(root, &parts[..parts.len() - 1])? {
+            return Ok(symlink());
+        }
+        remove_entry(&join(root, &parts))?;
+        Ok(json!({ "reachable": true }))
     }
 
     fn write(&self, root: &Path, path: &str, bytes: &[u8]) -> Result<Value, Failure> {

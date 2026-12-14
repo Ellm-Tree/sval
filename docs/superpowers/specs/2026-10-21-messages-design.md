@@ -268,8 +268,10 @@ maps it to a state (§3).
 When this device's own file in the shared folder has been unreadable for 10
 minutes, Sval renames it to `<name>.damaged-<time>` in the same directory,
 where the time is the pass's, in milliseconds since the epoch, and the next
-pass writes a fresh file from this device's document. Each set-aside keeps a
-copy of its own: nothing is ever replaced or deleted. The ten minutes cover a
+pass writes a fresh file from this device's document. Once that file is
+written, the step deletes every copy set aside beside it: a copy holds what
+the document held then, which the user may since have deleted. Until then
+each set-aside keeps a copy of its own. The ten minutes cover a
 cloud client still downloading the file, and count only while the folder can
 be reached. A file that a newer build wrote
 (`schemaTooNew`) is never moved: that device is told to update (§3).

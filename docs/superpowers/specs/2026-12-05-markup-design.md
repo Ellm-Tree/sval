@@ -618,6 +618,11 @@ The payload is data and nothing in it runs.
   at a time and stops at a fixed size, so a compression bomb ends there. Counts, field
   lengths and the schema are checked, and a payload that fails any check is
   refused whole. The parent checks again what Keep saves.
+- **Share writes only what those checks pass.** It runs them on what it
+  packs, and leaves out what says nothing: a reply that only moved its note,
+  and a note on the page with no text. A reply is listed after the one it
+  answers. A quote is at most as long as a note's text, 10,000 characters,
+  and a longer highlight is shared by its first 10,000.
 - **Notes are plain text,** set as text, never as HTML or markdown. Control
   characters and bidirectional overrides are removed, so a note can't make
   an address or a number read backwards.

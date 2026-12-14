@@ -2022,7 +2022,12 @@ export class SvalEngine extends SvalWorkerClient {
             return null;
           });
           if (outcome) {
-            outcomes.set(name, outcome);
+            outcomes.set(name, {
+              ...outcome,
+              setAside: listed.setAside.map(
+                copy => `${layouts[index].prefix}/${copy}`
+              ),
+            });
           }
         }
         return { reachable: true };
@@ -2085,6 +2090,10 @@ export class SvalEngine extends SvalWorkerClient {
         requireTop,
         deadline,
         files: writes.map(({ merged }) => merged.write),
+        // A copy `#ownFileUnread` set aside holds what its document held
+        // then, which the user may delete from every device afterwards. It
+        // was kept for the fresh file this writes, and goes with it.
+        remove: writes.flatMap(({ setAside }) => setAside),
       });
       if (moved()) {
         return this.#localPasses(workspace, now);
@@ -2270,7 +2279,8 @@ export class SvalEngine extends SvalWorkerClient {
    * Notes that `name`'s own file in the folder did not read at `now`, and
    * once it has not read for `OWN_FILE_SET_ASIDE_MS`, renames it with
    * `.damaged-<now>` appended so that the next step writes a fresh one from
-   * this device's document. Each copy keeps its own name, and
+   * this device's document, and removes the copy with that write
+   * (`#runSharedStep`). Each copy keeps its own name, and
    * the helper never moves over an existing one. The name ends past the
    * suffix every device file shares, so no step reads the copy as a peer's.
    * A move that fails is tried again at the next step.

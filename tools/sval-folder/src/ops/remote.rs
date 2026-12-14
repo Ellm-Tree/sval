@@ -12,8 +12,8 @@
 //! document listed as unreadable would be one the browser sets aside.
 
 use super::{
-    candidates, unreachable, utf16_cmp, Listed, Listing, Op, Request, MAX_ENTRIES, MAX_FILE_BYTES,
-    MAX_STEP_BYTES, MAX_TOTAL_BYTES,
+    candidates, set_asides, unreachable, utf16_cmp, Listed, Listing, Op, Request, MAX_ENTRIES,
+    MAX_FILE_BYTES, MAX_STEP_BYTES, MAX_TOTAL_BYTES,
 };
 use crate::errors::Failure;
 use crate::remote::{join, Child, Kind, Location, RemoteError, Store, Stores};
@@ -133,12 +133,16 @@ pub(super) fn perform(
                     answer = Some(read);
                     break;
                 }
-                dirs.push(json!({ "entries": read["entries"].take(), "unreadable": read["unreadable"].take() }));
+                dirs.push(json!({
+                    "entries": read["entries"].take(),
+                    "unreadable": read["unreadable"].take(),
+                    "setAside": read["setAside"].take(),
+                }));
             }
             Ok(answer.unwrap_or_else(|| json!({ "reachable": true, "dirs": dirs })))
         }
         Op::Write(path) => Ok(write(state, location, auth, path, &payloads[0])),
-        Op::WriteFiles(paths) => {
+        Op::WriteFiles(paths, stale) => {
             let mut answer = json!({ "reachable": true });
             for (path, bytes) in paths.iter().zip(payloads) {
                 let wrote = write(state, location, auth, path, bytes);
@@ -147,20 +151,17 @@ pub(super) fn perform(
                     break;
                 }
             }
+            // As a local folder's `writeFiles` in `ops.rs` removes them: once
+            // every write has succeeded, and failing none of them.
+            if answer["reachable"] == true {
+                for path in stale {
+                    remove(state, location, auth, path);
+                }
+            }
             Ok(answer)
         }
         Op::Move(from, to) => Ok(move_file(state, location, auth, from, to)),
-        Op::Remove(path) => {
-            state.forget(location, path);
-            let store = state.stores.get(location, auth);
-            let removed = match store.kind(path) {
-                Ok(None) => Ok(()),
-                Ok(Some(Kind::Dir)) => store.remove_dir(path),
-                Ok(Some(_)) => store.remove_file(path),
-                Err(err) => Err(err),
-            };
-            Ok(removed.map_or_else(failed, |()| json!({ "reachable": true })))
-        }
+        Op::Remove(path) => Ok(remove(state, location, auth, path)),
         Op::Exists(path) => {
             let store = state.stores.get(location, auth);
             Ok(match store.kind(path) {
@@ -206,6 +207,7 @@ fn read_listing(
         Ok(listed) => listed,
         Err(err) => return Ok(failed(err)),
     };
+    let set_aside = set_asides(&listed, listing, |child| child.name.as_str());
     let candidates = candidates(listed, listing, |child| child.name.as_str());
 
     // What each entry comes to, measured by the size the listing reports.
@@ -277,6 +279,7 @@ fn read_listing(
     }
 
     let mut listed = Listed::new(listing, into);
+    listed.set_aside = set_aside;
     for plan in planned {
         let (name, bytes) = match plan {
             Plan::Problem(name, problem) => (name, Err(problem)),
@@ -308,6 +311,19 @@ fn read_listing(
         }
     }
     Ok(listed.answer())
+}
+
+/// Removes what is at `path`; nothing there is not a failure.
+fn remove(state: &mut RemoteState, location: &Location, auth: &str, path: &str) -> Value {
+    state.forget(location, path);
+    let store = state.stores.get(location, auth);
+    let removed = match store.kind(path) {
+        Ok(None) => Ok(()),
+        Ok(Some(Kind::Dir)) => store.remove_dir(path),
+        Ok(Some(_)) => store.remove_file(path),
+        Err(err) => Err(err),
+    };
+    removed.map_or_else(failed, |()| json!({ "reachable": true }))
 }
 
 fn write(

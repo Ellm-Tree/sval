@@ -295,8 +295,10 @@ A backup is an earlier state the user can go back to.
   backup. A page that expires deletes none, and neither does a page no backup
   holds, such as a download's.
 - **What else may hold a forgotten tab goes the same way.** Deleting backups
-  for what they hold also deletes the damaged files set aside from the own
-  file (§4.7), which are deleted once seven days old in any case. The own
+  for what they hold also deletes the damaged files set aside from this
+  device's file of every document (§4.7): the Workspaces, the Archive, each
+  week of history and the rest. They are deleted once seven days old in any
+  case, when a save backs up the Workspaces. The own
   file on disk may hold a tab closed since its last save, so the tree is
   saved at once, with no backup of the file that save replaces. A crash
   then leaves no file from before the request. If that save fails, nothing

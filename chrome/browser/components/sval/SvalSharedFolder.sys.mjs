@@ -455,7 +455,8 @@ export const SvalSharedFolder = {
    * @param {string|null} request.requireTop As `readDir` takes it.
    * @param {number} request.deadline When the helper must have answered.
    * @param {Function} request.consume `(answer) => Promise`, given `{
-   *   reachable: true, dirs: [{ entries: [{ name, file }], unreadable }],
+   *   reachable: true, dirs: [{ entries: [{ name, file }], unreadable,
+   *   setAside }],
    *   first }`: `dirs` holds `request.dirs` from the `first`th on, in order.
    *   A request takes at most `MAX_BATCH` directories, so more are read in
    *   one request per batch, and `consume` hears each batch.
@@ -496,12 +497,15 @@ export const SvalSharedFolder = {
    * @param {object} request
    * @param {string} request.root The folder.
    * @param {object[]} request.files `{ path, bytes }` each.
+   * @param {string[]} [request.remove] Files to remove once every file is
+   *   written, each relative to `root`: copies a fresh file replaces. One
+   *   that cannot be removed fails nothing.
    * @param {string|null} request.requireTop As `writeFile` takes it.
    * @param {number} request.deadline When the helper must have answered.
    * @returns {Promise<object>} `{ reachable: true }`, or the helper's
    *   unreachable answer.
    */
-  async writeFiles({ root, files, requireTop, deadline }) {
+  async writeFiles({ root, files, remove = [], requireTop, deadline }) {
     for (let first = 0; first < files.length; first += MAX_BATCH) {
       const batch = files.slice(first, first + MAX_BATCH);
       const answer = await this._run(
@@ -509,6 +513,9 @@ export const SvalSharedFolder = {
           op: "writeFiles",
           root,
           files: batch.map(({ path }) => ({ path })),
+          // With the last batch, so every file is written before them.
+          remove:
+            first + MAX_BATCH < files.length ? [] : remove.slice(0, MAX_BATCH),
           requireTop,
         },
         deadline,
@@ -1052,6 +1059,9 @@ export const SvalSharedFolder = {
           : PathUtils.join(files, String(index), entry.copy),
       })),
       unreadable: Array.isArray(listed.unreadable) ? listed.unreadable : [],
+      setAside: Array.isArray(listed.setAside)
+        ? listed.setAside.filter(name => typeof name === "string")
+        : [],
     }));
     return { reachable: true, dirs };
   },

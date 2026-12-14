@@ -16,9 +16,10 @@ Sval can fix.
 When this device's own file in the shared folder has been unreadable for 10
 minutes, Sval renames it to `<name>.damaged-<time>` in the same directory,
 the time being the pass's in milliseconds since the epoch. The next pass
-writes a fresh file from this device's document. Each set-aside keeps a copy
-of its own: nothing is ever replaced or deleted, so a later set-aside cannot
-destroy an earlier copy. The user is told nothing.
+writes a fresh file from this device's document, and then deletes the copy
+set aside. Each set-aside keeps a copy of its own, so a later set-aside
+cannot replace an earlier copy before a fresh file is written. The user is
+told nothing.
 
 A file that a newer build wrote (`schemaTooNew`) is never moved. That device
 is told to update.
@@ -31,5 +32,8 @@ is told to update.
   file.
 - A device's file in the folder is replaced by its profile copy, which holds
   everything the file did, so no workspace is lost.
+- A copy set aside holds what the document held then, and the user may
+  delete some of that from every device afterwards. Deleting the copy once
+  the fresh file is written leaves nothing in the folder for that to miss.
 - An unreadable file from another device is not touched. It clears when that
   device next writes.

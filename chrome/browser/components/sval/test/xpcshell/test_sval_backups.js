@@ -616,6 +616,83 @@ add_task(async function removing_the_backups_removes_damaged_files_too() {
   }
 });
 
+/**
+ * A device whose file of a second document was damaged while Sval was shut,
+ * so its next start set the file aside and put the second copy in its place.
+ *
+ * @param {string} name Distinguishes this task's profile.
+ * @returns {Promise<object>} `{ engine, asides }`: the device started again,
+ *   and a function that lists the files set aside from the second document.
+ */
+async function deviceWithAnotherDocumentSetAside(name) {
+  const { engine, make, own } = await savedDevice(name);
+  const other = `${name}-settings`;
+  const write = async (device, now) => {
+    await device.addDocument(other);
+    await device.mutate({
+      kind: "setSetting",
+      document: other,
+      key: "test.backups",
+      valueJson: JSON.stringify(now),
+      now,
+    });
+    await device.sync(WORKSPACE, now + 1);
+  };
+  await write(engine, START + 1000);
+  engine.terminate();
+  // The second document's file is this device's file of the same name in
+  // the directory beside the tree's.
+  const [dir] = (
+    await IOUtils.getChildren(PathUtils.parent(PathUtils.parent(own)))
+  ).filter(path => path !== PathUtils.parent(own));
+  const file = PathUtils.join(dir, PathUtils.filename(own));
+  Assert.ok(await IOUtils.exists(file), "the second document was saved");
+  await IOUtils.write(file, crypto.getRandomValues(new Uint8Array(64)));
+
+  const restarted = make();
+  await write(restarted, START + 2000);
+  const asides = async () =>
+    (await IOUtils.getChildren(dir)).filter(path =>
+      path.startsWith(`${file}.damaged-`)
+    );
+  Assert.equal((await asides()).length, 1, "the damaged file is set aside");
+  return { engine: restarted, asides };
+}
+
+add_task(async function forgetting_removes_every_document_s_damaged_files() {
+  const { engine, asides } = await deviceWithAnotherDocumentSetAside("forget");
+  try {
+    await engine.removeBackups(WORKSPACE);
+    Assert.deepEqual(await asides(), [], "it goes with the backups");
+  } finally {
+    engine.terminate();
+  }
+});
+
+add_task(
+  async function a_deleted_page_removes_every_document_s_damaged_files() {
+    const { engine, asides } = await deviceWithAnotherDocumentSetAside("page");
+    try {
+      await engine.removeBackupsNaming(WORKSPACE, ["https://gone.example/"]);
+      Assert.deepEqual(await asides(), [], "nothing says what it holds");
+    } finally {
+      engine.terminate();
+    }
+  }
+);
+
+add_task(async function another_document_s_damaged_file_goes_in_a_week() {
+  const { engine, asides } = await deviceWithAnotherDocumentSetAside("week");
+  try {
+    await addAndSave(engine, "Third", START + 3 * DAY);
+    Assert.equal((await asides()).length, 1, "at three days it is kept");
+    await addAndSave(engine, "Fourth", START + 8 * DAY);
+    Assert.deepEqual(await asides(), [], "past a week it is deleted");
+  } finally {
+    engine.terminate();
+  }
+});
+
 add_task(function the_dialog_names_a_backup_by_its_day() {
   const { backupLabel } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalBackups.sys.mjs"

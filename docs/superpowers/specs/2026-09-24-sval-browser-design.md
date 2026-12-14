@@ -2175,7 +2175,9 @@ a time:
   telemetry, Nimbus recipes, DoH rollout, Mozilla's search
   configuration — never syncs (`remote-settings-allowlist.patch`, reading
   `browser.sval.remoteSettings.collections`), and one that does fails the
-  network-contact test.
+  network-contact test. The startup bundle holds collections outside the
+  list too, and the same patch imports only the listed ones from it, so the
+  others' records are never written to the profile.
 - **Extension update checks** (AMO). They tell AMO which extensions are
   installed; that is the price of extensions' security fixes arriving on
   their own. Firefox's per-user "update automatically" switch stays. The

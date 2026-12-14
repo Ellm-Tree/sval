@@ -36,9 +36,9 @@ browser's side), and their callers `SvalEngine.sys.mjs` and
 | Operation | Browser call | What the helper does |
 | --- | --- | --- |
 | `readDir` | `readDir` | Lists `path` and copies each file whose name ends in `suffix`, this device's file (`mine`) first, under `files-<id>/`; the browser reads the copies and answers with their contents as base64url. For directories of small files: `maxBytes` bounds each file. |
-| `readDirs` | `readDirs` | As `readDir` for up to `MAX_BATCH` (64) directories; each file copied raw to `files-<id>/<dir index>/<copy number>` in the request directory, the entry naming its copy. The engine's worker reads the copies. |
+| `readDirs` | `readDirs` | As `readDir` for up to `MAX_BATCH` (64) directories; each file copied raw to `files-<id>/<dir index>/<copy number>` in the request directory, the entry naming its copy. The engine's worker reads the copies. Each directory's answer also names, in `setAside`, the copies set aside of this device's file there, read from the same listing. |
 | `write` | `writeFile` | Atomic write: exclusive random-named temporary in the same directory, then rename over the target; sweeps its own temporaries older than 10 minutes. |
-| `writeFiles` | `writeFiles` | `write` for up to 64 files, stopping at the first failure. |
+| `writeFiles` | `writeFiles` | `write` for up to 64 files, stopping at the first failure. Once all are written it removes the files `remove` names, up to 64: the copies set aside of this device's file (decision 1144). A removal that fails does not fail the request, and the next listing names the copy again. |
 | `move` | `moveFile` | Rename that never replaces anything at `to`. |
 | `remove` | `remove` | Removes one file. |
 | `exists` | `exists` | Whether a path exists. |

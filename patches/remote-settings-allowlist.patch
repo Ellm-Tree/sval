@@ -5,8 +5,12 @@ written "collection@pref" syncs only while that boolean pref is true, for a
 collection serving one feature the user can turn off. Unset, every
 collection syncs as upstream does.
 
+The startup bundle is one file holding many collections, fetched when a
+client finds its database empty. Only the collections that sync are imported
+from it, so the others' records never reach the profile.
+
 diff --git a/services/settings/RemoteSettingsClient.sys.mjs b/services/settings/RemoteSettingsClient.sys.mjs
-index f84cdf9796..c81371450a 100644
+index f84cdf9796..7a0efb6b62 100644
 --- a/services/settings/RemoteSettingsClient.sys.mjs
 +++ b/services/settings/RemoteSettingsClient.sys.mjs
 @@ -26,6 +26,37 @@ ChromeUtils.defineESModuleGetters(lazy, {
@@ -33,7 +37,7 @@ index f84cdf9796..c81371450a 100644
 +      : null
 +);
 +
-+function svalSkips(collectionName) {
++export function svalSkips(collectionName) {
 +  if (!lazy.svalCollections) {
 +    return false;
 +  }
@@ -70,3 +74,28 @@ index f84cdf9796..c81371450a 100644
      // Make sure we don't run several synchronizations in parallel, mainly
      // in order to avoid race conditions in "sync" events listeners.
      if (this._syncRunning) {
+diff --git a/services/settings/remote-settings.sys.mjs b/services/settings/remote-settings.sys.mjs
+index b180cfc850..8483a22725 100644
+--- a/services/settings/remote-settings.sys.mjs
++++ b/services/settings/remote-settings.sys.mjs
+@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   pushBroadcastService: "resource://gre/modules/PushBroadcastService.sys.mjs",
+   RemoteSettingsClient:
+     "resource://services-settings/RemoteSettingsClient.sys.mjs",
++  svalSkips: "resource://services-settings/RemoteSettingsClient.sys.mjs",
+   SyncHistory: "resource://services-settings/SyncHistory.sys.mjs",
+   UptakeTelemetry: "resource://services-settings/UptakeTelemetry.sys.mjs",
+   Utils: "resource://services-settings/Utils.sys.mjs",
+@@ -286,6 +287,12 @@ function remoteSettingsFunction() {
+         const collection = changeset.metadata.id;
+         const identifier = `${bucket}/${collection}`;
+ 
++        if (lazy.svalSkips(collection)) {
++          // The bundle holds collections Sval does not sync, and importing
++          // one would write its records to the profile.
++          continue;
++        }
++
+         if (pulled.includes(identifier)) {
+           // The startup bundles contain both main and preview changesets.
+           // Importing both increases complexity down the line, and brings no value.

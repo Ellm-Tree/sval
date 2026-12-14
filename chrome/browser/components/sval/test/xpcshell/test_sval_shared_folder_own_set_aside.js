@@ -12,8 +12,8 @@ const { OWN_FILE_SET_ASIDE_MS } = ChromeUtils.importESModule(
 /**
  * This device's own file in the shared folder that stays unreadable for
  * `OWN_FILE_SET_ASIDE_MS` is renamed `<name>.damaged-<now>`, and the next step
- * writes a fresh one from the profile. The clock is the `now`
- * each pass is given.
+ * writes a fresh one from the profile and removes the copy. The clock is the
+ * `now` each pass is given.
  */
 
 const MINUTE = 60 * 1000;
@@ -183,22 +183,32 @@ add_task(async function time_out_of_reach_does_not_count() {
   );
 });
 
-add_task(async function each_set_aside_keeps_its_own_copy() {
-  const { engine, own } = await publishedDevice("twice");
+add_task(async function a_copy_goes_once_a_fresh_file_is_written() {
+  const { engine, own, damaged } = await publishedDevice("fresh");
   for (const start of [T0, T0 + 30 * MINUTE]) {
     await IOUtils.write(own, GARBAGE);
     await engine.sync(WORKSPACE, start);
     await engine.sync(WORKSPACE, start + OWN_FILE_SET_ASIDE_MS);
-    await engine.sync(WORKSPACE, start + 11 * MINUTE);
+    Assert.deepEqual(
+      await IOUtils.read(damaged(start + OWN_FILE_SET_ASIDE_MS)),
+      GARBAGE,
+      "the copy is there until a fresh file is"
+    );
+    const report = await engine.sync(WORKSPACE, start + 11 * MINUTE);
+    Assert.notEqual(report.sharedWrote, null, "a fresh file is published");
+    Assert.deepEqual(await copiesOf(own), [], "and the copy is gone");
   }
-  Assert.deepEqual(
-    (await copiesOf(own)).sort(),
-    [
-      `${PathUtils.filename(own)}.damaged-${T0 + OWN_FILE_SET_ASIDE_MS}`,
-      `${PathUtils.filename(own)}.damaged-${T0 + 30 * MINUTE + OWN_FILE_SET_ASIDE_MS}`,
-    ].sort(),
-    "both copies are kept"
-  );
+});
+
+add_task(async function a_copy_from_an_earlier_session_goes_too() {
+  const { engine, own, damaged } = await publishedDevice("earlier");
+  await IOUtils.write(damaged(T0 - MINUTE), GARBAGE);
+  await IOUtils.write(own, GARBAGE);
+  await engine.sync(WORKSPACE, T0);
+  await engine.sync(WORKSPACE, T0 + OWN_FILE_SET_ASIDE_MS);
+  Assert.equal((await copiesOf(own)).length, 2, "two copies are set aside");
+  await engine.sync(WORKSPACE, T0 + 11 * MINUTE);
+  Assert.deepEqual(await copiesOf(own), [], "the fresh file leaves neither");
 });
 
 add_task(async function an_own_file_the_folder_will_not_read_is_set_aside() {

@@ -279,3 +279,95 @@ add_task(function a_file_is_read_as_a_link_is() {
     "a file with more than a link may hold is refused"
   );
 });
+
+/**
+ * `MARKUP`'s first note with `change` made to a copy of it.
+ *
+ * @param {Function} change Given the copy.
+ * @returns {object[]} A page's notes, the changed note alone.
+ */
+function withNote(change) {
+  const note = structuredClone(MARKUP[0]);
+  change(note);
+  return [note];
+}
+
+/**
+ * @param {object[]} markup A page's notes, as the store reads them.
+ * @returns {Promise<object[][]>} The notes as a link and as a file give
+ *   them back.
+ */
+async function sharedBothWays(markup) {
+  const file = readFile(shareFile(markup));
+  return [
+    recordsOf(await unpack(await pack(markup)), PAGE),
+    recordsOf(file.packed, file.page),
+  ];
+}
+
+const quoteOf = note =>
+  note.record.target.selector.find(s => s.type === "TextQuoteSelector").exact;
+
+add_task(async function a_long_highlight_is_shared() {
+  // As long as an agent may quote (`add_markup_note`).
+  const long = "rates fell ".repeat(900);
+  Assert.greater(long.length, 4000);
+  const markup = withNote(note => {
+    note.record.target.selector[0].exact = long;
+  });
+  for (const [note] of await sharedBothWays(markup)) {
+    Assert.equal(quoteOf(note), long, "the whole quote comes back");
+  }
+});
+
+add_task(async function a_highlight_past_the_limit_is_shared_by_its_start() {
+  const huge = "0123456789".repeat(1500);
+  const markup = withNote(note => {
+    note.record.target.selector[0].exact = huge;
+  });
+  for (const [note] of await sharedBothWays(markup)) {
+    Assert.equal(quoteOf(note), huge.slice(0, 10_000));
+  }
+});
+
+add_task(async function a_reply_that_only_moved_the_note_is_left_out() {
+  // An agent's reply that moves a note has no text and no status.
+  const markup = withNote(note => {
+    delete note.replies[0].record.body;
+    delete note.replies[0].record["sval:status"];
+  });
+  for (const [note] of await sharedBothWays(markup)) {
+    Assert.deepEqual(
+      note.replies.map(reply => [reply.id, reply.record.target]),
+      [[ANSWER, `urn:uuid:${NOTE}`]],
+      "what answered the move answers the note"
+    );
+  }
+});
+
+add_task(async function a_page_note_with_no_text_is_left_out() {
+  const empty = structuredClone(MARKUP[2]);
+  delete empty.record.body;
+  for (const notes of await sharedBothWays([empty, MARKUP[0]])) {
+    Assert.deepEqual(
+      notes.map(note => note.id),
+      [NOTE],
+      "the other notes are shared without it"
+    );
+  }
+});
+
+add_task(async function a_reply_listed_before_the_one_it_answers_is_shared() {
+  // Two devices' clocks can order a thread this way.
+  const markup = withNote(note => {
+    note.replies.reverse();
+  });
+  const [note] = recordsOf(await unpack(await pack(markup)), PAGE);
+  Assert.deepEqual(
+    note.replies.map(reply => [reply.id, reply.record.target]),
+    [
+      [REPLY, `urn:uuid:${NOTE}`],
+      [ANSWER, `urn:uuid:${REPLY}`],
+    ]
+  );
+});

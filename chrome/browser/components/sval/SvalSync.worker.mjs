@@ -282,6 +282,34 @@ async function backupsOf(path, mark = BACKUP) {
 }
 
 /**
+ * The damaged files set aside from this device's file of every document in
+ * the profile. Each document's directory is beside the tree's, and this
+ * device's file has one name in all of them.
+ *
+ * @param {string} path The tree's own file's absolute path.
+ * @returns {Promise<Array<{at: number, path: string}>>}
+ */
+async function setAsides(path) {
+  const dirs = await IOUtils.getChildren(
+    PathUtils.parent(PathUtils.parent(path)),
+    { ignoreAbsent: true }
+  );
+  const found = [];
+  for (const dir of dirs) {
+    // The operating system may keep a file of its own among them.
+    if ((await IOUtils.stat(dir)).type === "directory") {
+      found.push(
+        ...(await backupsOf(
+          PathUtils.join(dir, PathUtils.filename(path)),
+          SET_ASIDE
+        ))
+      );
+    }
+  }
+  return found;
+}
+
+/**
  * How many workspaces and tabs `doc` holds.
  *
  * @param {SvalDocument} doc
@@ -1415,8 +1443,9 @@ class SvalSyncWorker {
   /**
    * Deletes the backups of `own` past the newest `BACKUPS_KEPT`, those taken
    * before a delete past the newest `DELETE_BACKUPS_KEPT`, and each one older
-   * than `BACKUP_KEPT_MS`, with the damaged files set aside from
-   * `own` that long ago: each holds tabs closed since.
+   * than `BACKUP_KEPT_MS`, with the damaged files set aside that long ago
+   * from this device's file of any document ({@link setAsides}): each holds
+   * tabs closed or pages visited since.
    *
    * @param {object} own From {@link #ownFile}.
    * @param {number|null} [keep] A backup's time, never deleted: the one
@@ -1448,13 +1477,16 @@ class SvalSyncWorker {
       }
     }
     left.push(...beforeDelete);
-    for (const mark of [SESSION_BACKUP, SET_ASIDE]) {
-      for (const file of await backupsOf(own.path, mark)) {
-        if (own.now - file.at > BACKUP_KEPT_MS && file.at !== keep) {
-          await IOUtils.remove(file.path, { ignoreAbsent: true });
-        } else if (mark === SESSION_BACKUP) {
-          left.push({ ...file, session: true });
-        }
+    for (const file of await backupsOf(own.path, SESSION_BACKUP)) {
+      if (own.now - file.at > BACKUP_KEPT_MS && file.at !== keep) {
+        await IOUtils.remove(file.path, { ignoreAbsent: true });
+      } else {
+        left.push({ ...file, session: true });
+      }
+    }
+    for (const aside of await setAsides(own.path)) {
+      if (own.now - aside.at > BACKUP_KEPT_MS) {
+        await IOUtils.remove(aside.path, { ignoreAbsent: true });
       }
     }
     return left.sort((a, b) => b.at - a.at);
@@ -1722,8 +1754,8 @@ class SvalSyncWorker {
 
   /**
    * Deletes every backup of the tree, and every damaged file set aside from
-   * its own file: each may hold what the user has since asked Sval to
-   * forget. The tree is then saved ({@link #saveAfterForgetting}).
+   * this device's file of any document ({@link setAsides}): each may hold
+   * what the user has since asked Sval to forget. The tree is then saved ({@link #saveAfterForgetting}).
    *
    * @param {object} options `{ root, workspace, keyBytes, deviceId, now }`,
    *   as {@link #ownFile} takes them.
@@ -1731,10 +1763,13 @@ class SvalSyncWorker {
   async removeBackups(options) {
     return this.#enqueue(async () => {
       const own = this.#ownFile(options);
-      for (const mark of [BACKUP, SESSION_BACKUP, DELETE_BACKUP, SET_ASIDE]) {
+      for (const mark of [BACKUP, SESSION_BACKUP, DELETE_BACKUP]) {
         for (const file of await backupsOf(own.path, mark)) {
           await IOUtils.remove(file.path, { ignoreAbsent: true });
         }
+      }
+      for (const aside of await setAsides(own.path)) {
+        await IOUtils.remove(aside.path, { ignoreAbsent: true });
       }
       this.#backedUpAt.set(own.path, null);
       await this.#saveAfterForgetting(own, options);
@@ -1745,7 +1780,8 @@ class SvalSyncWorker {
    * Deletes each backup of the tree that holds one of `urls`, as a tab's
    * address or a page in its trail: the user deleted those pages from
    * history. A backup that does not open goes too, since nothing says what
-   * it holds, and so does every damaged file set aside from the own file.
+   * it holds, and so does every damaged file set aside from this device's
+   * file of any document ({@link setAsides}).
    * The tree is then saved ({@link #saveAfterForgetting}).
    *
    * @param {object} options `{ root, workspace, keyBytes, deviceId, now }`,
@@ -1770,7 +1806,7 @@ class SvalSyncWorker {
           this.#backedUpAt.delete(own.path);
         }
       }
-      for (const aside of await backupsOf(own.path, SET_ASIDE)) {
+      for (const aside of await setAsides(own.path)) {
         await IOUtils.remove(aside.path, { ignoreAbsent: true });
       }
       await this.#saveAfterForgetting(own, options);

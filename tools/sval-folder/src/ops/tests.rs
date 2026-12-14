@@ -450,6 +450,89 @@ fn one_request_writes_and_reads_many_files() {
 }
 
 #[test]
+fn a_listing_names_the_copies_set_aside_of_this_device_s_file() {
+    let f = Fixture::new("set-aside-listed");
+    for name in [
+        "me.json",
+        "me.json.damaged-20",
+        "me.json.damaged-3",
+        "me.json.damaged-",
+        "me.json.damaged-4x",
+        "you.json.damaged-5",
+    ] {
+        f.put(&format!("sval/ws/d/{name}"), b"x");
+    }
+    let read = f.ask(json!({
+        "op": "readDirs",
+        "dirs": [
+            { "path": "sval/ws/d", "suffix": ".json", "mine": "me.json" },
+            { "path": "sval/ws/d", "suffix": ".json" },
+        ],
+    }));
+    assert_eq!(
+        read["dirs"][0]["setAside"],
+        json!(["me.json.damaged-20", "me.json.damaged-3"])
+    );
+    assert_eq!(read["dirs"][0]["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        read["dirs"][1]["setAside"],
+        json!([]),
+        "none without a file"
+    );
+}
+
+#[test]
+fn a_batch_removes_files_once_it_has_written() {
+    let f = Fixture::new("batch-remove");
+    f.put("sval/ws/d/me.json.damaged-3", b"old");
+    let payloads = [f.payload(0, b"fresh")];
+    let answer = f.ask(json!({
+        "op": "writeFiles",
+        "files": [{ "path": "sval/ws/d/me.json" }],
+        "payloads": payloads,
+        "remove": ["sval/ws/d/me.json.damaged-3", "sval/ws/d/absent"],
+    }));
+    assert_eq!(answer, json!({ "reachable": true }));
+    assert_eq!(fs::read(f.at("sval/ws/d/me.json")).unwrap(), b"fresh");
+    assert!(!f.at("sval/ws/d/me.json.damaged-3").exists());
+}
+
+#[test]
+fn a_batch_that_fails_removes_nothing() {
+    let f = Fixture::new("batch-remove-stop");
+    f.put("sval/ws/d/me.json.damaged-3", b"old");
+    fs::create_dir_all(f.at("sval/ws/d/me.json")).unwrap();
+    let payloads = [f.payload(0, b"fresh")];
+    let answer = f.ask(json!({
+        "op": "writeFiles",
+        "files": [{ "path": "sval/ws/d/me.json" }],
+        "payloads": payloads,
+        "remove": ["sval/ws/d/me.json.damaged-3"],
+    }));
+    assert_eq!(answer["reachable"], false);
+    assert!(
+        f.at("sval/ws/d/me.json.damaged-3").exists(),
+        "the copy stays until a fresh file is written"
+    );
+}
+
+#[test]
+fn a_batch_that_would_remove_outside_the_folder_is_refused() {
+    let f = Fixture::new("batch-remove-out");
+    let payloads = [f.payload(0, b"fresh")];
+    for remove in [json!(["../x"]), json!([5]), json!("sval/x")] {
+        let answer = f.ask(json!({
+            "op": "writeFiles",
+            "files": [{ "path": "sval/ws/d/me.json" }],
+            "payloads": payloads,
+            "remove": remove,
+        }));
+        assert_eq!(answer["error"], "InvalidRequest");
+        assert!(!f.at("sval/ws/d/me.json").exists(), "nothing was written");
+    }
+}
+
+#[test]
 fn a_batch_stops_at_its_first_failure() {
     let f = Fixture::new("batch-stop");
     fs::create_dir_all(f.at("sval/ws/b.json")).unwrap();
