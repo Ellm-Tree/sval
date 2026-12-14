@@ -21,6 +21,20 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### The default-browser check throws when no browser window is open
+
+- **Patch**: `patches/default-browser-check-needs-window.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `DefaultBrowserCheck.willCheckDefaultBrowser` calls
+  `getShellService` on the window `BrowserWindowTracker.getTopWindow`
+  returns, which is null when only popups or taskbar tabs are open, so the
+  startup check from `BrowserGlue._maybeShowDefaultBrowserPrompt` throws.
+- **Evidence**: Sval starts with only a Peek open when a link from another
+  app launches it, and its PGO profile run logs the error.
+  `test_sval_default_browser_check.js` fails without the fix.
+- **Upstream**: the guard and an xpcshell test with no window. Not
+  submitted.
+
 ### A window opened to take a tab throws when the tab has closed
 
 - **Patch**: `patches/adopt-closed-tab-closes-window.patch`

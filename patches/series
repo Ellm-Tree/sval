@@ -677,3 +677,4 @@ sharing-tab-hides.patch
 extension-window-own-workspace.patch
 discard-rechecks-tab-after-asking.patch
 shift-opens-peek.patch
+default-browser-check-needs-window.patch

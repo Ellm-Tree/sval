@@ -1,0 +1,25 @@
+Sval: the default-browser check asks nothing without a browser window
+
+DefaultBrowserCheck.willCheckDefaultBrowser asks in the window
+BrowserWindowTracker.getTopWindow gives, which leaves out popups, taskbar
+tabs and Sval's Peeks. A start that opens only one of those got null and
+threw reading getShellService from it, at startup from
+BrowserGlue._maybeShowDefaultBrowserPrompt. With no window to ask in, the
+check asks nothing, and a later start asks.
+
+diff --git a/browser/components/DefaultBrowserCheck.sys.mjs b/browser/components/DefaultBrowserCheck.sys.mjs
+index c552d10402..372cb0fde5 100644
+--- a/browser/components/DefaultBrowserCheck.sys.mjs
++++ b/browser/components/DefaultBrowserCheck.sys.mjs
+@@ -113,6 +113,11 @@ export var DefaultBrowserCheck = {
+     let win = lazy.BrowserWindowTracker.getTopWindow({
+       allowFromInactiveWorkspace: true,
+     });
++    // A start that opens no browser window, such as one that opens only a
++    // Peek, has no window to ask in.
++    if (!win) {
++      return false;
++    }
+     let shellService = win.getShellService();
+ 
+     // Perform default browser checking.
