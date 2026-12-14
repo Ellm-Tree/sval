@@ -245,6 +245,7 @@ MOZ_SRC_FILES += [
     "SvalPush.sys.mjs",
     "SvalQuickPeek.sys.mjs",
     "SvalQuickPeekTab.sys.mjs",
+    "SvalQuitFlush.sys.mjs",
     "SvalRegion.sys.mjs",
     "SvalReleaseCandidates.sys.mjs",
     "SvalReloadMenu.sys.mjs",

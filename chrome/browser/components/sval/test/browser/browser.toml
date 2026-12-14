@@ -1015,6 +1015,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_quick_peek_protection.js"]
 
+["browser_sval_quit_flush.js"]
+
 ["browser_sval_reader_button.js"]
 
 ["browser_sval_reader_page.js"]

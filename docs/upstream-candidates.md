@@ -281,6 +281,23 @@ Each entry gives:
 - **Upstream**: the patch, with a test that restores a non-overwrite state
   into a window with a lazy tab. Not submitted.
 
+### One hung page holds a quit after its windows have closed
+
+- **Patch**: `patches/quit-flush-limit.patch`
+- **Mozilla bug**: none searched for or filed.
+- **Defect**: `flushAllWindowsAsync` hides every window, then waits for each
+  loaded tab's state. `onQuitApplicationGranted` limits that wait to
+  `AsyncShutdown.DELAY_CRASH_MS` less ten seconds. Content processes get
+  their script interrupt only at `quit-application`, after the wait, so a
+  page busy in a script holds the quit until the script ends. The fix waits
+  at most a second and saves a tab that misses it as it last reported itself.
+- **Evidence**: `browser_sval_quit_flush.js`
+  (`a_stuck_page_does_not_hold_the_quit`). In a macOS VM with 41 tabs, one
+  in an 8-second script, a quit took 7.6 seconds without the patch and 1.2
+  with it.
+- **Upstream**: search for a bug, then offer the limit, or the interrupt
+  sent before the wait. Not submitted.
+
 ### A window opened for an address loses it when the first load is stopped
 
 - **Patch**: `patches/window-first-page-kept-as-typed.patch`
