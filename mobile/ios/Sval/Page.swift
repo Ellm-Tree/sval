@@ -215,6 +215,8 @@ final class Page: NSObject, WKNavigationDelegate {
     private var pending: Task<Void, Never>?
     /// The scroll view's delegate, which the scroll view holds weakly.
     private var scroll: PageScroll?
+    /// What fills the bar's room under a page fixed to the bar's edge.
+    private let barFill: BarFill
 
     /// How long a page's address and title must hold before the tree records
     /// them: a load passes through redirects and changes its title as it goes.
@@ -328,6 +330,7 @@ final class Page: NSObject, WKNavigationDelegate {
                 forMainFrameOnly: false, in: .page))
         }
         #endif
+        barFill = BarFill.make(for: configuration)
         view = WKWebView(frame: .zero, configuration: configuration)
         markup = PageMarkup(view: view, isPrivate: isPrivate, tabId: tabId)
         super.init()
@@ -418,7 +421,8 @@ final class Page: NSObject, WKNavigationDelegate {
         // The bar floats over the page's foot: the 48pt capsules 24pt above
         // the screen's edge. WebKit keeps fixed and sticky elements clear
         // of it.
-        view.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: Browser.barRoom, right: 0)
+        view.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: Browser.barRoom + Browser.pageGap, right: 0)
+        barFill.attach(to: view)
         let refresh = PullRefresh()
         refresh.addTarget(self, action: #selector(pulled(_:)), for: .valueChanged)
         view.scrollView.refreshControl = refresh
@@ -1154,6 +1158,7 @@ final class Page: NSObject, WKNavigationDelegate {
         typedInto = false
         refusalsLogged.removeAll()
         markup.committed()
+        barFill.pageChanged()
         onLoad?()
         // The old document's frames are gone, with their media.
         mediaFrames.removeAll()

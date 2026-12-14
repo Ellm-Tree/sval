@@ -322,6 +322,10 @@ final class Browser {
     static let sidewaysBarRoom: Double = RowMetrics.target + BarShape.sidewaysFoot
     /// The room the folded pill covers, its foot on the open bar's.
     static let foldedBarRoom: Double = BarShape.pill.height + BarShape.foot
+    /// The space a page's foot keeps above the bar's capsules, so the
+    /// page's edge never rests on their tops. A page's room at its foot is
+    /// the bar's room and this space.
+    static let pageGap = 16.0
     /// The gap between the bar's top and a strip, card or indicator shown
     /// over the page just above it.
     static let overBarGap = 8.0

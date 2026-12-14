@@ -15,13 +15,13 @@ struct WebContainer: UIViewRepresentable {
     /// its panes itself, and every page here is behind it.
     var showsFront = true
     /// How much of the page's foot the bar covers.
-    var bottomCover: CGFloat = Browser.barRoom
+    var bottomCover: CGFloat = Browser.barRoom + Browser.pageGap
     /// The least and the most of the page's foot the bar ever covers: the
     /// folded pill's room and the open bar's. WebKit sizes the page's
     /// `lv*` units to the first and its `sv*` units to the second
     /// (`WKWebView.setMinimumViewportInset(_:maximumViewportInset:)`).
-    var smallestCover: CGFloat = Browser.foldedBarRoom
-    var largestCover: CGFloat = Browser.barRoom
+    var smallestCover: CGFloat = Browser.foldedBarRoom + Browser.pageGap
+    var largestCover: CGFloat = Browser.barRoom + Browser.pageGap
     /// The Workspace's colour, which pull to refresh's spinner takes
     /// where it reads on the page (`Page.spinnerColor`).
     let tint: WorkspaceTint?
@@ -35,6 +35,7 @@ struct WebContainer: UIViewRepresentable {
     func updateUIView(_ stage: PageStage, context: Context) {
         if showsFront, let front = pages.last, front.obscuredContentInsets.bottom != bottomCover {
             front.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: bottomCover, right: 0)
+            BarFill.of(front)?.refit()
         }
         let smallest = UIEdgeInsets(top: 0, left: 0, bottom: smallestCover, right: 0)
         let largest = UIEdgeInsets(top: 0, left: 0, bottom: largestCover, right: 0)

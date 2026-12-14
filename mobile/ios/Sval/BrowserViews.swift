@@ -860,8 +860,8 @@ private struct FoldingPageStage: View {
 
     var body: some View {
         // The sideways bar never folds.
-        let open = sideways ? Browser.sidewaysBarRoom : Browser.barRoom
-        let folded = sideways ? open : Browser.foldedBarRoom
+        let open = (sideways ? Browser.sidewaysBarRoom : Browser.barRoom) + Browser.pageGap
+        let folded = sideways ? open : Browser.foldedBarRoom + Browser.pageGap
         WebContainer(pages: pages, showsFront: showsFront,
                      bottomCover: model.browser.fold.folded ? folded : open,
                      smallestCover: folded, largestCover: open, tint: tint)
