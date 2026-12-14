@@ -319,9 +319,15 @@ SPDX-License-Identifier = "LicenseRef-third-party-logos"
 # The logos of browsers import reads from, shown beside each one's name so
 # the user knows which browser a row is (nominative use). Firefox ships
 # Chrome's, Edge's and Safari's itself, under
-# chrome://browser/content/migration/brands/.
+# chrome://browser/content/migration/brands/. The website's privacy
+# comparison shows browser logos the same way, above each column's name:
+# copies of those, LibreWolf's macOS app icon, and Tor Browser's from the
+# browser-logos collection (github.com/alrra/browser-logos). The export keeps
+# the website private, so the logos share this entry, which matches files
+# the export keeps.
 [[annotations]]
 path = [
+  "website/src/assets/browsers/*.png",
   "chrome/browser/components/sval/import-brands/arc.png",
   "chrome/browser/components/sval/import-brands/brave.png",
   "chrome/browser/components/sval/import-brands/dia.png",
@@ -330,7 +336,7 @@ path = [
   "chrome/browser/components/sval/import-brands/vivaldi.png",
   "chrome/browser/components/sval/import-brands/zen.png",
 ]
-SPDX-FileCopyrightText = ["The Browser Company of New York, Inc.", "Brave Software, Inc.", "Kagi Inc.", "Mozilla Foundation", "Vivaldi Technologies AS", "Zen OSS Team"]
+SPDX-FileCopyrightText = ["The Browser Company of New York, Inc.", "Brave Software, Inc.", "Kagi Inc.", "Mozilla Foundation", "Vivaldi Technologies AS", "Zen OSS Team", "Google LLC", "Microsoft Corporation", "Apple Inc.", "LibreWolf", "The Tor Project, Inc."]
 SPDX-License-Identifier = "LicenseRef-third-party-logos"
 
 # The logos of the password managers first run offers, beside each one's name
