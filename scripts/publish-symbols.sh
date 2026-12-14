@@ -15,6 +15,9 @@
 #
 # Usage: ./scripts/publish-symbols.sh <platform> <dist-dir>
 #   SVAL_PACKAGES_TOKEN  a token with write:package on the Sval organisation
+#   SVAL_SYMBOLS_PACKAGE the package to publish in, default sval-symbols, which is
+#                        kept; a nightly's go in sval-nightly-symbols, which
+#                        scripts/prune-gecko.sh prunes
 #   SVAL_PACKAGES_URL    default https://git.ellmtree.ai/api/packages/Sval/generic
 set -euo pipefail
 
@@ -42,13 +45,14 @@ archive="$DIST/target.crashreporter-symbols.zip"
 build_id="$(sed -n 's/^BuildID=//p' "$DIST/bin/platform.ini" | head -1)"
 [[ "$build_id" =~ ^[0-9]{14}$ ]] || { echo "error: $DIST/bin/platform.ini has no BuildID" >&2; exit 1; }
 
+package="${SVAL_SYMBOLS_PACKAGE:-sval-symbols}"
 file="$PLATFORM.crashreporter-symbols.zip"
-url="$REGISTRY/sval-symbols/$build_id/$file"
-echo "==> Uploading $file ($(du -h "$archive" | cut -f1)) as sval-symbols $build_id"
+url="$REGISTRY/$package/$build_id/$file"
+echo "==> Uploading $file ($(du -h "$archive" | cut -f1)) as $package $build_id"
 code="$(api -o /dev/null -w '%{http_code}' --upload-file "$archive" "$url")"
 case "$code" in
-  201) echo "==> Published sval-symbols $build_id $file" ;;
-  409) echo "==> sval-symbols $build_id already holds $file" ;;
+  201) echo "==> Published $package $build_id $file" ;;
+  409) echo "==> $package $build_id already holds $file" ;;
   *)
     echo "error: uploading $file returned $code" >&2
     exit 1
