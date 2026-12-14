@@ -354,10 +354,12 @@ add_task(async function test_ticking_a_workspace_keeps_the_menus_open() {
     item => SvalMenu.dataOf(item) === workspace
   );
   showIn.menupopup.activateItem(box);
-  await TestUtils.waitForCondition(
-    () => !SvalExtensionWorkspaces.pinScope(ID)?.includes(workspace),
-    "the other Workspace is unticked"
-  );
+  // macOS blinks the chosen item before its command runs, and with every
+  // Workspace ticked there is no scope, so the wait is for one to exist.
+  await TestUtils.waitForCondition(() => {
+    const scope = SvalExtensionWorkspaces.pinScope(ID);
+    return scope && !scope.includes(workspace);
+  }, "the other Workspace is unticked");
   Assert.equal(panel.state, "open", "the extensions menu stays open");
   Assert.equal(menu.state, "open", "the row's menu stays open");
   Assert.equal(showIn.menupopup.state, "open", "the submenu stays open");
