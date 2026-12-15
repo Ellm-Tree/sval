@@ -175,3 +175,29 @@ index 76784cc720..a60affd4bb 100644
  });
  
  async function testMessages() {
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_create.js b/browser/components/extensions/test/browser/browser_ext_tabs_create.js
+index 17ab5d90c7..68e6725fdc 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_create.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_create.js
+@@ -3,7 +3,7 @@
+ add_task(async function test_create_options() {
+   let tab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:robots"
++    "about:license"
+   );
+   gBrowser.selectedTab = tab;
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_update.js b/browser/components/extensions/test/browser/browser_ext_tabs_update.js
+index 3b3b916456..fe1bd370a7 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_update.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_update.js
+@@ -3,7 +3,7 @@
+ add_task(async function () {
+   let tab1 = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:robots"
++    "about:license"
+   );
+   let tab2 = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,

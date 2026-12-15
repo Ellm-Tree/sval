@@ -7,8 +7,8 @@ Workspace, often one inside a group the user never opened. A pin's page
 is hidden whenever another tab is selected, so it is never a visible
 opener either. SvalTabAfterClose picks the tab the user saw last among
 the Workspace's tabs and its pins' pages.
-browser_tabSuccessors.js asserts Firefox's neighbour rule, so its
-expected tab follows Sval's.
+browser_tabSuccessors.js and browser_ext_tabs_onHighlighted.js assert
+Firefox's neighbour rule, so their expected tab follows Sval's.
 
 diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
 --- a/browser/components/tabbrowser/content/tabbrowser.js
@@ -55,3 +55,19 @@ diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_tabSuccesso
    );
  
    // Like closing or hiding a tab, moving a tab to another window should also
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js b/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js
+index 6ce23e1a7e..37d59736dd 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js
+@@ -110,9 +110,9 @@ add_task(async function test_onHighlighted() {
+       await expectHighlighted(async () => {
+         let window = await browser.windows.create({ tabId: tabs[2] });
+         windows.push(window.id);
+-        // Bug 1481185: on Chrome it's [tabs[1], tabs[0]] instead of [tabs[0]]
++        // Sval: the window shows the tab the user saw last, tabs[1].
+         return [
+-          { tabIds: [tabs[0]], windowId: windows[0] },
++          { tabIds: [tabs[1]], windowId: windows[0] },
+           { tabIds: [tabs[2]], windowId: windows[1] },
+         ];
+       }, "moving selected tab into a new window");
