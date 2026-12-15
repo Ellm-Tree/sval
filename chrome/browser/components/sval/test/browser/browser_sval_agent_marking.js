@@ -362,6 +362,54 @@ add_task(
 );
 
 /**
+ * A page another app hands Sval while the agent's window is in front opens
+ * in the user's window, where the user can reach it, and the agent's window
+ * gets nothing. A file is a page Sval opens in the frontmost window with the
+ * Peek on, as every launch has it.
+ */
+add_task(async function a_link_from_another_app_skips_the_agents_window() {
+  const { win, call, tabs, agent } = await agentSetup({
+    sites: { "example.com": "allow" },
+  });
+  const { tab } = await call("open_tab", { url: PAGE });
+  const { tab: tabEl } = await tabs.tabIn(agent, tab);
+  await selectTab(tabEl);
+  await SimpleTest.promiseFocus(win);
+  await TestUtils.waitForCondition(
+    () => BrowserWindowTracker.orderedWindows[0] === win,
+    "the agent's window is in front"
+  );
+  const agentTabs = win.gBrowser.tabs.length;
+
+  const file = getChromeDir(getResolvedURI(gTestPath));
+  file.append("sval_agent_page.html");
+  // The harness links the test's files into the objdir, and a file page's
+  // address is where the link leads.
+  file.normalize();
+  const url = Services.io.newFileURI(file).spec;
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  runCommandLine(["-url", url]);
+  const tabOpened = (
+    await within(opened, 10_000, "a tab opening in the user's window")
+  ).target;
+  expectOpened(tabOpened);
+  await committed(
+    tabOpened.linkedBrowser,
+    url,
+    "the page opens in the user's window"
+  );
+  Assert.equal(
+    win.gBrowser.tabs.length,
+    agentTabs,
+    "and the agent's window gets no tab"
+  );
+  await SimpleTest.promiseFocus(window);
+});
+
+/**
  * A window opened for an agent's workspace that the document does not hold
  * ends up on the user's, and keeps none of the agent's marking.
  */

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+# Omarchy's theme switch, on Linux. Gecko watches Omarchy's theme.name only
+# when ~/.local/state/omarchy is there as the browser starts, so these run in
+# a browser of their own whose HOME holds it from the start.
+# The prefs are every browser manifest's baseline, which browser.toml gives
+# the reasons for.
+[DEFAULT]
+run-if = ["os == 'linux'"]
+prefs = [
+  "browser.sval.firstRun.enabled=false",
+  "browser.sval.sync.background.enabled=false",
+  "services.settings.clock_skew_seconds=0",
+  "browser.crashReports.cleanupCheck.enabled=false",
+  "browser.search.suggest.enabled=false",
+  "security.dialog_enable_delay=0",
+]
+test-directories = [
+  "/tmp/.sval_omarchy_home",
+  "/tmp/.sval_omarchy_home/.local/state/omarchy/current/theme",
+]
+environment = ["HOME=/tmp/.sval_omarchy_home"]
+
+["browser_sval_omarchy_theme_switch.js"]
