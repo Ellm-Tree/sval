@@ -21,6 +21,22 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A press in a popup's shadow on Wayland can leave the popup open
+
+- **Patch**: `patches/gtk-popup-margin-clicks.patch`
+- **Mozilla bug**: none found.
+- **Defect**: Hyprland sends a press in a popup's input region margin to the
+  popup's surface, and GDK drops it, so `CheckForRollup` never runs.
+  `is_mouse_in_window` (`widget/gtk/nsWindow.cpp`) also takes the margin off
+  the popup's width and height once instead of twice, so a press past the
+  right or bottom edge counts as inside. The patch carries a third fix that
+  Mozilla's main branch already has: `SetInputRegion` converts the margin from
+  device pixels.
+- **Evidence**: on Hyprland 0.57.2 at scale 1.6, pointer presses 14 CSS pixels
+  beside the extensions panel, and on its button, left it open, and presses
+  up to 30 CSS pixels inside its edge were ignored.
+- **Upstream**: the patch without the conversion. Not submitted.
+
 ### The default-browser check throws when no browser window is open
 
 - **Patch**: `patches/default-browser-check-needs-window.patch`

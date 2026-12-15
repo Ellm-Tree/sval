@@ -1,0 +1,141 @@
+Sval: presses near a popup's edge land, and one beside it closes it, on Linux
+
+A popup keeps room around its content for its shadow
+(-moz-window-input-region-margin), which takes no input. Two things went
+wrong there.
+
+SetInputRegion took the margin, in device pixels, off a size in GDK's. At a
+scale above 1 that cut further in than the shadow, into the content, and a
+band along each edge of the popup ignored every press. Mozilla's main branch
+converts the margin, as this does.
+
+On Wayland a press in the margin should go to the window below, which closes
+the popup. Hyprland sends it to the popup's own surface, and GDK drops a press
+outside a window's input region, so the popup stayed open, also for a press on
+the button it grew from. nsWaylandDisplay listens to the pointer beside GDK,
+and has the popup's window check for a rollup there. is_mouse_in_window, which
+that check asks, took the margin off the width and height once where it had
+moved the near edges in by it, so a press past the right or bottom edge
+counted as inside.
+
+diff --git a/widget/gtk/nsWaylandDisplay.cpp b/widget/gtk/nsWaylandDisplay.cpp
+index 5beab39..d9e82b6 100644
+--- a/widget/gtk/nsWaylandDisplay.cpp
++++ b/widget/gtk/nsWaylandDisplay.cpp
+@@ -192,19 +192,30 @@ static WaylandPointerEvent sScrollEvent;
+ uint32_t gLastSerial = 0;
+ uint32_t nsWaylandDisplay::GetLastEventSerial() { return gLastSerial; }
+ 
++// The window the pointer is in, and where in it.
++static WaylandPointerEvent sPointer;
++static double sPointerX = 0;
++static double sPointerY = 0;
++
+ static void pointer_handle_enter(void* data, struct wl_pointer* pointer,
+                                  uint32_t serial, struct wl_surface* surface,
+                                  wl_fixed_t sx, wl_fixed_t sy) {
+   sScrollEvent.TakeWindow(surface);
++  sPointer.TakeWindow(surface);
++  sPointerX = wl_fixed_to_double(sx);
++  sPointerY = wl_fixed_to_double(sy);
+ }
+ 
+ static void pointer_handle_leave(void* data, struct wl_pointer* pointer,
+                                  uint32_t serial, struct wl_surface* surface) {
+   sScrollEvent.Clear();
++  sPointer.Clear();
+ }
+ 
+ static void pointer_handle_motion(void* data, struct wl_pointer* pointer,
+                                   uint32_t time, wl_fixed_t sx, wl_fixed_t sy) {
++  sPointerX = wl_fixed_to_double(sx);
++  sPointerY = wl_fixed_to_double(sy);
+ }
+ 
+ static void pointer_handle_button(void* data, struct wl_pointer* pointer,
+@@ -212,6 +223,15 @@ static void pointer_handle_button(void* data, struct wl_pointer* pointer,
+                                   uint32_t button, uint32_t state) {
+   if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
+     gLastSerial = serial;
++    // Rolling up hides windows, which GDK must not see happen while it reads
++    // its own events.
++    if (RefPtr<nsWindow> window = sPointer.GetWindow()) {
++      NS_DispatchToMainThread(NS_NewRunnableFunction(
++          "nsWindow::OnWaylandButtonPress",
++          [window, x = sPointerX, y = sPointerY]() {
++            window->OnWaylandButtonPress(x, y);
++          }));
++    }
+   }
+ }
+ 
+diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
+index 2095d7f..6bc5fe9 100644
+--- a/widget/gtk/nsWindow.cpp
++++ b/widget/gtk/nsWindow.cpp
+@@ -5073,9 +5073,10 @@ void nsWindow::SetInputRegion(const InputRegion& aInputRegion) {
+ 
+   if (aInputRegion.mFullyTransparent) {
+     region = cairo_region_create_rectangle(&rect);
+-  } else if (aInputRegion.mMargin != 0) {
++  } else if (gint margin = GetInputRegionMarginInGdkCoords()) {
++    // The margin is in device pixels and the size in GDK's.
+     DesktopIntRect inputRegion(DesktopIntPoint(), mLastSizeRequest);
+-    inputRegion.Deflate(aInputRegion.mMargin);
++    inputRegion.Deflate(margin);
+     rect = {inputRegion.x, inputRegion.y, inputRegion.width,
+             inputRegion.height};
+     region = cairo_region_create_rectangle(&rect);
+@@ -5610,6 +5611,25 @@ nsWindow* nsWindow::FromGdkWindow(GdkWindow* window) {
+   return static_cast<nsWindow*>(user_data);
+ }
+ 
++void nsWindow::OnWaylandButtonPress(double aX, double aY) {
++  if (!IsPopup() || mIsDestroyed || !GetInputRegionMarginInGdkCoords()) {
++    return;
++  }
++  GdkWindow* window = GetToplevelGdkWindow();
++  if (!window) {
++    return;
++  }
++  const gint margin = GetInputRegionMarginInGdkCoords();
++  if (aX > margin && aX < gdk_window_get_width(window) - margin &&
++      aY > margin && aY < gdk_window_get_height(window) - margin) {
++    return;
++  }
++  gint x = 0;
++  gint y = 0;
++  gdk_window_get_position(window, &x, &y);
++  CheckForRollup(x + aX, y + aY, false, false);
++}
++
+ static bool is_mouse_in_window(GdkWindow* aWindow, gdouble aMouseX,
+                                gdouble aMouseY) {
+   GdkWindow* window = aWindow;
+@@ -5653,8 +5673,8 @@ static bool is_mouse_in_window(GdkWindow* aWindow, gdouble aMouseX,
+   x += margin;
+   y += margin;
+ 
+-  gint w = gdk_window_get_width(aWindow) - margin;
+-  gint h = gdk_window_get_height(aWindow) - margin;
++  gint w = gdk_window_get_width(aWindow) - 2 * margin;
++  gint h = gdk_window_get_height(aWindow) - 2 * margin;
+ 
+   return aMouseX > x && aMouseX < x + w && aMouseY > y && aMouseY < y + h;
+ }
+diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
+index b89c19d..ab1cf65 100644
+--- a/widget/gtk/nsWindow.h
++++ b/widget/gtk/nsWindow.h
+@@ -318,6 +318,11 @@ class nsWindow : public nsIWidget {
+ 
+   gint GetInputRegionMarginInGdkCoords();
+ 
++  // A press Wayland sent to this window's toplevel surface, at a point in it.
++  // Some compositors send a popup the presses in its input region's margin,
++  // and GDK drops them, so the popup is rolled up from here.
++  MOZ_CAN_RUN_SCRIPT_BOUNDARY void OnWaylandButtonPress(double aX, double aY);
++
+   void UpdateOpaqueRegionInternal();
+   void UpdateOpaqueRegion(const LayoutDeviceIntRegion&) override;
+   LayoutDeviceIntRegion GetOpaqueRegionForTesting() const override {
