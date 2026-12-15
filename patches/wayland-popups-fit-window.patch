@@ -1,75 +1,58 @@
-Sval: a popup that fits its window stays an xdg_popup on Wayland
+Sval: a chrome window's popups stay xdg_popups on Wayland
 
 A chrome window's popups always carry the window as a constraint
 (popups-stay-in-window.patch), and nsMenuPopupFrame::GetRects marks every
 popup with a constraint as constrained by layout. On Wayland a constrained
 popup gives up move-to-rect, and GTK then maps it as a wl_subsurface of
 the window, which a compositor draws as part of the window: Hyprland and
-KWin blur behind a window's main surface alone, so a see-through menu shows
-what is behind it sharp. A popup the window leaves where it is counts as
-unconstrained, keeps move-to-rect and maps as an xdg_popup.
+KWin blur behind a window's main surface alone, so a see-through popup shows
+what is behind it sharp. These popups keep move-to-rect and map as
+xdg_popups, the ones the window moves, flips or shrinks to fit included.
 
-Move-to-rect takes the popup's own position. Upstream it gives GTK an
-anchor grown by the popup's margins and lets the compositor place the popup
+Move-to-rect takes the position layout gave the popup. Upstream it gives GTK
+an anchor grown by the popup's margins and lets the compositor place the popup
 from it, and negative margins wider than the anchor turn that anchor inside
 out. The Send Feedback popover has such margins, so it would open beside
-its button's place and lose its stem. A popup that fits where layout put it
-needs no flipping or sliding.
+its button's place and lose its stem. Layout has already fitted the popup to
+its window, so the compositor has nothing to flip or slide.
 
 diff --git a/layout/xul/nsMenuPopupFrame.cpp b/layout/xul/nsMenuPopupFrame.cpp
-index d577a1542b..fa79bceaf0 100644
+index d577a15..8de9642 100644
 --- a/layout/xul/nsMenuPopupFrame.cpp
 +++ b/layout/xul/nsMenuPopupFrame.cpp
-@@ -1655,6 +1655,7 @@ auto nsMenuPopupFrame::GetRects(const nsSize& aPrefSize) const -> Rects {
-     const Maybe<nsRect> constraintRect =
-         GetConstraintRect(result.mAnchorRect, rootScreenRect, popupLevel);
- 
-+    const nsRect unconstrainedRect = result.mUsedRect;
-     if (constraintRect) {
-       // Ensure that anchorRect is on the constraint rect.
-       result.mAnchorRect = result.mAnchorRect.Intersect(*constraintRect);
-@@ -1667,6 +1668,14 @@ auto nsMenuPopupFrame::GetRects(const nsSize& aPrefSize) const -> Rects {
+@@ -1665,7 +1665,15 @@ auto nsMenuPopupFrame::GetRects(const nsSize& aPrefSize) const -> Rects {
+       if (result.mUsedRect.height > constraintRect->height) {
+         result.mUsedRect.height = constraintRect->height;
        }
-       result.mConstrainedByLayout = true;
+-      result.mConstrainedByLayout = true;
++      // A chrome window's popups always carry the window as a constraint
++      // (GetConstraintRect). Wayland's move-to-rect puts them where they are
++      // laid out, moved, flipped or shrunk to fit the window or not
++      // (nsWindowWayland::WaylandPopupMoveImpl), so they don't count as
++      // constrained, which would map them as wl_subsurfaces
++      // (nsWindowWayland::WaylandPopupCheckAndGetAnchor).
++      result.mConstrainedByLayout = mInContentShell ||
++                                    mPopupType == PopupType::Tooltip ||
++                                    !PresContext()->IsChrome();
      }
-+    // A chrome window's popups always carry the window as a constraint
-+    // (GetConstraintRect), and one that fits it is laid out where it would
-+    // be without it. Only one the window moves, flips or shrinks counts as
-+    // constrained, so the rest keep Wayland's move-to-rect, which maps them
-+    // as xdg_popups (nsWindowWayland::WaylandPopupCheckAndGetAnchor).
-+    const bool windowOnlyConstraint =
-+        constraintRect && !mInContentShell && mPopupType != PopupType::Tooltip &&
-+        PresContext()->IsChrome();
  
      if (IS_WAYLAND_DISPLAY() && widget) {
-       // Shrink the popup down if it's larger than popup size received from
-@@ -1768,6 +1777,11 @@ auto nsMenuPopupFrame::GetRects(const nsSize& aPrefSize) const -> Rects {
-             endAligned, &result.mVFlip);
-       }
- 
-+      if (windowOnlyConstraint) {
-+        result.mConstrainedByLayout =
-+            !result.mUsedRect.IsEqualEdges(unconstrainedRect) ||
-+            result.mHFlip || result.mVFlip;
-+      }
- #ifdef DEBUG
-       NS_ASSERTION(constraintRect->Contains(result.mUsedRect),
-                    "Popup is offscreen");
 diff --git a/widget/gtk/nsWindowWayland.cpp b/widget/gtk/nsWindowWayland.cpp
-index 493d725ae9..27e1261838 100644
+index 493d725..684625d 100644
 --- a/widget/gtk/nsWindowWayland.cpp
 +++ b/widget/gtk/nsWindowWayland.cpp
-@@ -892,6 +892,23 @@ void nsWindowWayland::WaylandPopupMoveImpl() {
+@@ -892,6 +892,24 @@ void nsWindowWayland::WaylandPopupMoveImpl() {
      mPopupUseMoveToRect =
          WaylandPopupCheckAndGetAnchor(&gtkAnchorRect, &offset);
    }
-+  // Sval: a popup that still uses move-to-rect either fits its window where
-+  // layout put it (nsMenuPopupFrame::IsConstrainedByLayout) or asks never to
-+  // be moved (flip="none"), so it goes exactly there: its top left corner on
-+  // the anchor's, offset by the rest, with nothing for the compositor to flip
-+  // or slide. WaylandPopupGetPositionFromLayout grows the anchor by the
-+  // popup's margins, and negative margins wider than the anchor turn it
-+  // inside out, so its gravities can place such a popup off its anchor.
++  // Sval: layout has already fitted a popup that still uses move-to-rect to
++  // its window (nsMenuPopupFrame::GetRects), or it asks never to be moved
++  // (flip="none"), so it goes exactly where it is laid out: its top left
++  // corner on the anchor's, offset by the rest, with nothing for the
++  // compositor to flip or slide. WaylandPopupGetPositionFromLayout grows the
++  // anchor by the popup's margins, and negative margins wider than the anchor
++  // turn it inside out, so its gravities can place such a popup off its
++  // anchor.
 +  GdkGravity anchorRectType = mPopupMoveToRectParams.mAnchorRectType;
 +  GdkGravity popupAnchorType = mPopupMoveToRectParams.mPopupAnchorType;
 +  GdkAnchorHints hints = mPopupMoveToRectParams.mHints;
@@ -83,7 +66,7 @@ index 493d725ae9..27e1261838 100644
  
    LOG("nsWindowWayland::WaylandPopupMove");
    LOG("  popup use move to rect %d", mPopupUseMoveToRect);
-@@ -925,17 +942,15 @@ void nsWindowWayland::WaylandPopupMoveImpl() {
+@@ -925,17 +943,15 @@ void nsWindowWayland::WaylandPopupMoveImpl() {
          gtkAnchorRect.width, gtkAnchorRect.height);
      LOG("  Offset [%d, %d]", offset.x, offset.y);
      LOG("  AnchorType");
