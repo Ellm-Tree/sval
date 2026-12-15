@@ -35,7 +35,7 @@ Each entry gives:
 - **Evidence**: on Hyprland 0.57.2 at scale 1.6, pointer presses 14 CSS pixels
   beside the extensions panel, and on its button, left it open, and presses
   up to 30 CSS pixels inside its edge were ignored.
-- **Upstream**: the patch without the conversion. Not submitted.
+- **Upstream**: the patch without the conversion.
 
 ### The default-browser check throws when no browser window is open
 
@@ -48,8 +48,7 @@ Each entry gives:
 - **Evidence**: Sval starts with only a Peek open when a link from another
   app launches it, and its PGO profile run logs the error.
   `test_sval_default_browser_check.js` fails without the fix.
-- **Upstream**: the guard and an xpcshell test with no window. Not
-  submitted.
+- **Upstream**: the guard and an xpcshell test with no window.
 
 ### A window opened to take a tab throws when the tab has closed
 
@@ -65,7 +64,7 @@ Each entry gives:
   the error. `browser_sval_peek.js`'s
   `a_popup_closed_as_it_moves_leaves_no_empty_peek` fails without the fix.
 - **Upstream**: the patch and a browser test that closes the tab between
-  `replaceTabWithWindow` and the new window's load. Not submitted.
+  `replaceTabWithWindow` and the new window's load.
 
 ### A download that finishes at once loses its details after a restart
 
@@ -172,7 +171,7 @@ Each entry gives:
   `getIconURL` gave its icon in a new process.
   `browser_sval_search_icon_retry.js` fails without the fix.
 - **Upstream**: a small patch to `getIconURL` and a unit test in
-  `toolkit/components/search/tests/xpcshell`. Not submitted.
+  `toolkit/components/search/tests/xpcshell`.
 
 ### A Mac on AC power reads as running on battery
 
@@ -190,7 +189,6 @@ Each entry gives:
   fix it would turn on for a plugged-in Mac with a full battery. No test
   covers it, because a test cannot change the Mac's power source.
 - **Upstream**: file a bug in Core :: DOM: Device Interfaces with the patch.
-  Not submitted.
 
 ### A page that gets narrower loses the reader's place
 
@@ -206,8 +204,8 @@ Each entry gives:
 - **Evidence**: `browser_sval_scroll_anchor_resize.js` halves a page's
   width. Without the patch the paragraph at the top of the view moves from
   100 px to 220 px.
-- **Upstream**: file a bug in Core :: Layout: Scrolling and Overflow with
-  the patch and the test as a mochitest. Not submitted.
+- **Upstream**: file a bug in Core :: Layout: Scrolling and Overflow with the
+  patch and the test as a mochitest.
 
 ### A click on the reader button while Reader View loads is lost
 
@@ -226,8 +224,7 @@ Each entry gives:
   this.document.documentElement is null` from `AboutReaderChild`, and timed
   out waiting for the article. It is a race, so the test fails only when
   the click wins it.
-- **Upstream**: a one-line change in `AboutReaderChild.sys.mjs`. Not
-  submitted.
+- **Upstream**: a one-line change in `AboutReaderChild.sys.mjs`.
 
 ### A reused objdir keeps the files of a removed install target
 
@@ -249,8 +246,8 @@ Each entry gives:
   and `genai/` modules after their directories were deleted. Locally, a
   directory added with `MOZ_SRC_FILES`, built, then removed and rebuilt,
   kept its file in `dist/bin/moz-src` without the patch and lost it with it.
-- **Upstream**: file a bug in Firefox Build System :: General. Upstream
-  would fold the module into `fastermake.py`. Not submitted.
+- **Upstream**: file a bug in Firefox Build System :: General. Upstream would
+  fold the module into `fastermake.py`.
 
 ### PageLoadEventUtils.h needs its includer to bring the string traits
 
@@ -263,8 +260,8 @@ Each entry gives:
 - **Evidence**: `nsImageLoadingContent.cpp` stops including `PContent.h`
   once Sval removes text recognition, and the macOS Gecko build then fails
   in `nsImageLoadingContent.cpp` on `ParamTraitsFundamental<nsTString<char>>`.
-- **Upstream**: file a bug in Core :: DOM: Content Processes with the
-  one-line include. Not submitted.
+- **Upstream**: file a bug in Core :: DOM: Content Processes with the one-line
+  include.
 
 ### A tab moved mid-load files its session state under the wrong key
 
@@ -279,7 +276,7 @@ Each entry gives:
   undefined tabState" and the moved tab loses its history, form data and
   scroll. The fix swaps the keys first and removes `onMoveToNewWindow`.
 - **Evidence**: `browser_sval_tab_move_state.js` fails on every run without the patch.
-- **Upstream**: attach the patch and a test to Bug 1938594. Not submitted.
+- **Upstream**: attach the patch and a test to Bug 1938594.
 
 ### Inserting a browser beside a lazy tab throws
 
@@ -295,7 +292,7 @@ Each entry gives:
 - **Evidence**: `browser_closed_objects_changed_notifications_windows.js`
   fails when a window Sval restores holds a lazy tab beside its first.
 - **Upstream**: the patch, with a test that restores a non-overwrite state
-  into a window with a lazy tab. Not submitted.
+  into a window with a lazy tab.
 
 ### One hung page holds a quit after its windows have closed
 
@@ -311,8 +308,8 @@ Each entry gives:
   (`a_stuck_page_does_not_hold_the_quit`). In a macOS VM with 41 tabs, one
   in an 8-second script, a quit took 7.6 seconds without the patch and 1.2
   with it.
-- **Upstream**: search for a bug, then offer the limit, or the interrupt
-  sent before the wait. Not submitted.
+- **Upstream**: search for a bug, then offer the limit, or the interrupt sent
+  before the wait.
 
 ### A window opened for an address loses it when the first load is stopped
 
@@ -331,7 +328,7 @@ Each entry gives:
   patch.
 - **Upstream**: file a bug with a browser test that opens a window for an
   address, cancels its first load at `http-on-modify-request`, and reads
-  `userTypedValue`. Not submitted.
+  `userTypedValue`.
 
 ### Page Info's Security tab shows the selected page's connection
 
@@ -349,7 +346,6 @@ Each entry gives:
   Page Info for that page.
 - **Upstream**: file a bug with a browser test that opens Page Info for a
   background tab's browser on another site and reads its Security tab.
-  Not submitted.
 
 ### macOS reports a failed default-browser change the user accepted
 
@@ -363,8 +359,7 @@ Each entry gives:
   12, where the API first exists.
 - **Evidence**: seen on an install on macOS 26. No test:
   the change raises a system prompt and alters the machine's default browser.
-- **Upstream**: lower the `@available` check in a bug of its own. Not
-  submitted.
+- **Upstream**: lower the `@available` check in a bug of its own.
 
 ### nmhproxy on macOS opens whichever copy of the browser Launch Services picks
 
@@ -379,8 +374,7 @@ Each entry gives:
 - **Evidence**: found auditing which helpers name the
   compiled-in bundle id. Unit tests in `bundle.rs`; nothing exercises the
   launch, which needs a Chromium browser with the bridge extension.
-- **Upstream**: send `bundle.rs`'s lookup as a change to `commands.rs`. Not
-  submitted.
+- **Upstream**: send `bundle.rs`'s lookup as a change to `commands.rs`.
 
 ### ContentSearch answers a page that has closed
 
@@ -399,7 +393,7 @@ Each entry gives:
 - **Evidence**: `a_home_page_closed_while_answered_logs_nothing` and
   `a_home_page_left_while_answered_logs_nothing` in `browser_sval_home_page.js`
   fail without the patch.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### The query stripping list service misses a pref change during its init
 
@@ -427,7 +421,7 @@ Each entry gives:
   fallback and drops the log.
 - **Evidence**: `browser_sval_workspace_windows_taking.js` failed on the
   logged error when its teardown closed a tab the tab switcher was drawing.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### Translations logs an error for a page that goes while its language is detected
 
@@ -444,7 +438,7 @@ Each entry gives:
   "Failed to run language detection" when its extension's popup window
   closed (merge-queue run 17847). A macOS run (17206) logged "Failed to
   check document readiness" in `browser_sval_crash_private.js`.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### Clearing history logs an error when the profile has no thumbnails directory
 
@@ -461,7 +455,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_workspace_windows_leaving.js` fails on the
   uncaught rejection when the thumbnails directory is removed before its
   history clear.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### A popup that closes unseen turns tab hover previews off for good
 
@@ -519,7 +513,7 @@ Each entry gives:
 - **Evidence**: the tasks in `browser_sval_agent_overlay_devices.js` that
   play a video log the TypeError as each task removes the agent's
   Workspace, and the file's console check fails without the patch.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### CrashManager logs a crash folder that is not there
 
@@ -531,7 +525,7 @@ Each entry gives:
   The fix logs every other error.
 - **Evidence**: `test_sval_crash_folders.js` fails without the
   patch.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### The distribution add-ons scan warns on every update
 
@@ -542,7 +536,7 @@ Each entry gives:
   folder, though finding nothing there is the ordinary case. The fix logs it
   at debug; what the scan finds still warns.
 - **Evidence**: seen in the Browser Console after an update.
-- **Upstream**: a one-line bug. Not submitted.
+- **Upstream**: a one-line bug.
 
 ### Accessibility looks up an empty relation id
 
@@ -556,7 +550,7 @@ Each entry gives:
   every tab switch. The fix skips the empty atom.
 - **Evidence**: `browser_sval_accessibility_console.js` fails
   without the patch.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### A stack's frame list in the console has an empty active descendant
 
@@ -570,7 +564,7 @@ Each entry gives:
   attribute off until a frame has had focus.
 - **Evidence**: `browser_sval_accessibility_console.js` fails without the
   patch.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### Closing DevTools logs "No such JSProcessActor"
 
@@ -598,7 +592,7 @@ Each entry gives:
   `backport-bug-2056174-unregister-process-actor-in-shutdown.patch`).
 - **Evidence**: `browser_sval_devtools_close.js` fails on every run without
   the patch and passes with it.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### DevTools logs a slow content process as an error
 
@@ -612,8 +606,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_devtools_close.js`, which fails on any console
   error, failed with both lines for all nine content processes on a loaded
   Windows runner.
-- **Upstream**: file a bug in DevTools :: General with the patch. Not
-  submitted.
+- **Upstream**: file a bug in DevTools :: General with the patch.
 
 ### A process that starts as DevTools closes reports targets for a gone watcher
 
@@ -636,7 +629,7 @@ Each entry gives:
   macOS and Windows.
 - **Upstream**: one bug, with the patch as it is. With Mozilla's own
   unregistering the window is shorter, since the actors go at once, but the
-  same race applies. Not submitted.
+  same race applies.
 
 ### A Web Console batch queued before closing throws when its timer fires
 
@@ -651,7 +644,7 @@ Each entry gives:
   ignoring actions.
 - **Evidence**: `browser_sval_devtools_close.js` failed with it in CI on
   macOS.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### The Browser Console drops a batch with a request DevTools made
 
@@ -665,7 +658,7 @@ Each entry gives:
   DevTools' own. The fix skips that event alone, with `continue`.
 - **Evidence**: Mozilla's `browser_console.js` failed 6 of 6 runs without
   the patch and passes with it.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### Browser-chrome tests warn that a script disabled the console
 
@@ -684,7 +677,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_console_api_warning.js` fails without the
   patch.
 - **Upstream**: one bug, with the patch as it is; `browser_console.js` can
-  then drop its workaround. Not submitted.
+  then drop its workaround.
 
 ### Browser-chrome waits out a canvas buffer's expiry after each file
 
@@ -704,7 +697,7 @@ Each entry gives:
   timer on each of the check's polls for 2.4 seconds before it ends. With
   the patch, `browser_sval_no_migration_wizard.js` takes 1.1 seconds in
   place of 3.4, and passes.
-- **Upstream**: one bug, with the patch as it is. Not submitted.
+- **Upstream**: one bug, with the patch as it is.
 
 ### browser_ext_menus.js leaves the bookmark menu open
 
@@ -721,7 +714,7 @@ Each entry gives:
   in six of nine runs, with `placesContext` still open when the task
   started. The failure showed with and without Sval's changes to the
   menus. Awaiting `closeChromeContextMenu` passes the file.
-- **Upstream**: one bug, with the one-line patch. Not submitted.
+- **Upstream**: one bug, with the one-line patch.
 
 ### Native messaging reports a write to a host that stopped reading
 
@@ -736,7 +729,7 @@ Each entry gives:
 - **Evidence**: `test_native_messaging_closed_host.js` fails without the
   patch.
 - **Upstream**: one bug, with the patch and a task in
-  `test_ext_native_messaging.js`. Not submitted.
+  `test_ext_native_messaging.js`.
 
 ### Native messaging reports a host that is not installed
 
@@ -751,7 +744,7 @@ Each entry gives:
   logs the error each time. The fix reports every other startup failure.
 - **Evidence**: `test_ext_native_messaging.js` with the patch's edits fails
   without the fix, on the report its `forbidUnexpected` check now refuses.
-- **Upstream**: one bug, with the patch and its test edits. Not submitted.
+- **Upstream**: one bug, with the patch and its test edits.
 
 ### Letterboxing throws on the preloaded browser, and leaks a resize observer
 
@@ -768,7 +761,6 @@ Each entry gives:
     off.
 - **Evidence**: `browser_sval_letterboxing.js`.
 - **Upstream**: file two bugs, one per defect, with the patch split in two.
-  Not submitted.
 
 ### Subprocess's kill() rejects for a process that has just exited
 
@@ -780,7 +772,6 @@ Each entry gives:
   in that window rejects with "Invalid process ID" and nothing can catch it.
 - **Evidence**: none recorded here.
 - **Upstream**: file a bug with an xpcshell test that kills right after exit.
-  Not submitted.
 
 ### The domain policy fails closed for hostless URIs, trailing dots and ports
 
@@ -794,7 +785,7 @@ Each entry gives:
   non-default port never matches its site's entry.
 - **Upstream**: the fixes for the three failures are generic and could go
   upstream. Giving a null principal its precursor's answer is Sval's policy;
-  offer it as a separate, optional change. Not submitted.
+  offer it as a separate, optional change.
 
 ### Service workers ignore the script policy
 
@@ -809,7 +800,7 @@ Each entry gives:
   its promise jobs (`CanRunJSCallback`), and the stuck job holds every later
   job for the scope, an unregister included.
 - **Upstream**: file a bug. Firefox exposes per-site JavaScript only through
-  the domain policy, so Mozilla may treat this as low priority. Not submitted.
+  the domain policy, so Mozilla may treat this as low priority.
 
 ### Content classifier matches the registrable domain, not the host
 
@@ -822,7 +813,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_blocking_url_classifier.js` (rule
   `||consent-manager.example.org^`).
 - **Upstream**: small. Pass `GetAsciiHost` of the URI and of the loading
-  principal. Not submitted.
+  principal.
 
 ### A content classifier rebuild that settles late never goes live
 
@@ -833,7 +824,7 @@ Each entry gives:
   its engine but never makes it active, because only the newest call fills
   the active lists.
 - **Evidence**: none recorded here.
-- **Upstream**: split the race fix out of Sval's patch. Not submitted.
+- **Upstream**: split the race fix out of Sval's patch.
 
 ### A content classifier feature turned off and back on keeps a stale engine
 
@@ -848,7 +839,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_blocking_off_and_on.js` fails
   without the patch.
 - **Upstream**: needs a Bugzilla bug and a gtest that turns a feature off and
-  on while a build for it is under way. Not submitted.
+  on while a build for it is under way.
 
 ### Writing both engines prefs builds a feature's engine twice
 
@@ -865,7 +856,7 @@ Each entry gives:
   `turning_blocking_on_reads_each_list_once` reads each list twice without
   it.
 - **Upstream**: split it out of Sval's patch with an xpcshell test that writes
-  both prefs. Not submitted.
+  both prefs.
 
 ### Fingerprinting overrides go stale for sites with a granular entry
 
@@ -879,7 +870,7 @@ Each entry gives:
   entries included.
 - **Evidence**: none recorded here.
 - **Upstream**: re-populate in `FingerprintingWebCompatService` when either
-  global pref changes. Not submitted.
+  global pref changes.
 
 ### A removed tab-scoped DENY stays in processes showing another origin of its site
 
@@ -896,7 +887,7 @@ Each entry gives:
   covers a removed grant, which is origin-scoped; no test drives a removed
   DENY across two origins of a site.
 - **Upstream**: also select the processes that `NeedsPermissionsUpdate` for
-  the site key. Not submitted.
+  the site key.
 
 ### A tab's scoped permissions go when one of its frames goes
 
@@ -914,7 +905,7 @@ Each entry gives:
   media grant is gone within a second. `browser_sval_media_gate_tab.js`'s
   `a_visits_allowance_outlives_the_pages_frames` fails without the patch.
 - **Upstream**: the one-line `IsTop()` check and a test that removes an
-  iframe. Not submitted.
+  iframe.
 
 ### A split view footer put back in its pane stops following it
 
@@ -929,7 +920,7 @@ Each entry gives:
   `a_footer_put_back_in_its_pane_still_follows_it` times out without the
   patch. Seen as `about:blank` in every inactive pane's footer of a restored
   split.
-- **Upstream**: the patch as it stands. Not submitted.
+- **Upstream**: the patch as it stands.
 
 ### Gecko builds adblock-rust without procedural filters
 
@@ -954,7 +945,7 @@ Each entry gives:
   tests `AppInfo.isFirefox`.
 - **Evidence**: `browser_sval_webdriver_window.js` and upstream's
   `sessionstore/test/marionette/test_log_files.py` fail without the patch.
-- **Upstream**: file a bug with the patch. Not submitted.
+- **Upstream**: file a bug with the patch.
 
 ### macOS utility processes never start from a path with a symlink in it
 
@@ -989,7 +980,7 @@ Each entry gives:
   fails when `nsIUtilityProcessTest.startProcess()` does not settle; it
   fails without the patch.
 - **Upstream**: file a bug with these steps and the patch, and propose a
-  timeout on the launch. Not submitted.
+  timeout on the launch.
 
 ### A property list dictionary cannot be iterated
 
@@ -1004,8 +995,8 @@ Each entry gives:
   getters first.
 - **Evidence**: `test_sval_import_orion.js`'s bookmarks task
   throws without the patch.
-- **Upstream**: file a bug against Toolkit with the patch and an xpcshell
-  test iterating a binary and an XML dictionary. Not submitted.
+- **Upstream**: file a bug against Toolkit with the patch and an xpcshell test
+  iterating a binary and an XML dictionary.
 
 ### An installed search engine is offered again under another title
 
@@ -1020,8 +1011,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_upstream_ui.js`
   `an_installed_engine_is_not_offered_again`.
 - **Upstream**: file a bug against Search with a browser test; Mozilla may
-  prefer to compare the description's search URL once it is fetched. Not
-  submitted.
+  prefer to compare the description's search URL once it is fetched.
 
 ### Clearing a locked containers pref closes every container tab
 
@@ -1039,7 +1029,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_isolated_workspaces.js`, the add-on step.
 - **Upstream**: file a bug against Toolkit: `observe` should act only on a
   real change of the value, or `ClearUser` should not notify for a locked
-  pref. Not submitted.
+  pref.
 
 ### Removing the selected tab behind a window-modal dialog leaves it selected
 
@@ -1056,7 +1046,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_tab_closed_behind_dialog.js` fails
   without the patch with the same exception.
 - **Upstream**: file a bug with a test that closes the selected tab while
-  `gDialogBox` is open. Not submitted.
+  `gDialogBox` is open.
 
 ### Closing a window mid-restore logs "Given tab is not restoring."
 
@@ -1073,7 +1063,7 @@ Each entry gives:
   check without the patch: closing a torn-off window before its tab has
   loaded logs the error.
 - **Upstream**: one bug, with a test that closes a window while one of its
-  tabs is restoring. Not submitted.
+  tabs is restoring.
 
 ### A lazy tab given new state keeps reporting its old address
 
@@ -1090,7 +1080,7 @@ Each entry gives:
   `a_restored_tab_takes_its_nodes_address_until_loaded` fails without the
   patch.
 - **Upstream**: one bug, with a test that calls `setTabState` twice on a lazy
-  tab and reads `currentURI` after each. Not submitted.
+  tab and reads `currentURI` after each.
 
 ### The JSON view sniffer throws on a load cancelled before its response
 
@@ -1107,9 +1097,9 @@ Each entry gives:
 - **Evidence**: `browser_sval_workspace_windows_leaving.js`'s
   `a_window_left_with_no_free_workspace_closes` fails its console check
   without the patch: the window closes while its tab's page is loading.
-- **Upstream**: one bug, with the patch. Not calling the sniffers of a
-  failed channel in `CallOnStartRequest` is the deeper fix, and needs a
-  network peer's review. Not submitted.
+- **Upstream**: one bug, with the patch. Not calling the sniffers of a failed
+  channel in `CallOnStartRequest` is the deeper fix, and needs a network
+  peer's review.
 
 ### Remote Settings logs requests the shutdown refused as errors
 
@@ -1127,7 +1117,7 @@ Each entry gives:
   `scripts/release-build.sh`) logs one error for the startup bundle and one
   for each collection that has no dump.
 - **Upstream**: one bug, with the patch and an xpcshell test that begins
-  shutdown while a sync waits on the server. Not submitted.
+  shutdown while a sync waits on the server.
 
 ### A Wayland popup with wide negative margins opens away from its anchor
 
@@ -1146,8 +1136,7 @@ Each entry gives:
   covers it, because Sval's CI has no Wayland compositor.
 - **Upstream**: Sval's fix places the popup by layout's position, which is
   right only where layout already keeps the popup on screen. Firefox leaves
-  flipping to the compositor, so its fix belongs in the anchor's
-  arithmetic. Not submitted.
+  flipping to the compositor, so its fix belongs in the anchor's arithmetic.
 
 ### A Wayland window stays opaque where its chrome turns translucent
 
@@ -1168,7 +1157,7 @@ Each entry gives:
   `set_opaque_region` covering the whole window, and only the content
   surface's region updated after the root turned translucent. A resize,
   which commits the toplevel, made the translucent chrome show the desktop.
-- **Upstream**: one bug, with the patch. Not submitted.
+- **Upstream**: one bug, with the patch.
 
 ### Remote Settings measures the clock skew up to a minute ahead
 
@@ -1185,7 +1174,7 @@ Each entry gives:
   carried `date` equal to the local time, `age: 15`, `x-cache: MISS, HIT`.
   `/v1/` showed the same with `age: 3254`.
 - **Upstream**: one bug, with the patch and the changed
-  `test_check_clockskew_ignores_age`. Not submitted.
+  `test_check_clockskew_ignores_age`.
 
 ### The hidden window's History menu throws on history changes after a window closes
 
@@ -1205,7 +1194,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_workspace_windows_leaving.js`'s
   `history_after_a_window_closes_logs_nothing` failed on macOS while
   Sval ran Firefox's History menu.
-- **Upstream**: file a bug with that sequence as a test. Not submitted.
+- **Upstream**: file a bug with that sequence as a test.
 
 ### An answered extension prompt's hidden buttons keep their access keys
 
@@ -1227,7 +1216,6 @@ Each entry gives:
   macOS, headless with `ui.key.chromeAccess` set to Alt, every Alt+D pressed
   the hidden button without the patch and none did with it.
 - **Upstream**: file a bug with the prompt answered, then Alt+D, as a test.
-  Not submitted.
 
 ### An answered permission prompt's hidden buttons keep their access keys
 
@@ -1249,8 +1237,8 @@ Each entry gives:
   `browser_sval_ctrl_tab_keys.js` in one browser and its Ctrl+A pressed
   the hidden Allow. `browser_sval_camera_prompt.js`'s
   `an_answered_prompt_leaves_its_access_keys` asserts it.
-- **Upstream**: file a bug with the camera prompt answered, then the
-  access key, as a test. Not submitted.
+- **Upstream**: file a bug with the camera prompt answered, then the access
+  key, as a test.
 
 ### Undo close tab's key ignores closedTabsFromAllWindows
 
@@ -1268,10 +1256,9 @@ Each entry gives:
   `the_undo_key_reopens_only_this_windows_closed_tabs` fails without the
   patch.
 - **Upstream**: the fix Mozilla needs is smaller than Sval's patch: with the
-  pref false, pass no source window to `undoCloseTab`, so the key reopens
-  this window's own last closed tab. File a bug with the pref false, a tab
-  closed in a second window, then the key in the first, as a test. Not
-  submitted.
+  pref false, pass no source window to `undoCloseTab`, so the key reopens this
+  window's own last closed tab. File a bug with the pref false, a tab closed
+  in a second window, then the key in the first, as a test.
 
 ### A server socket on Windows can be taken by another account
 
@@ -1290,7 +1277,6 @@ Each entry gives:
 - **Upstream**: binding with `SO_EXCLUSIVEADDRUSE` on Windows by default would
   need Mozilla to check that no caller relies on rebinding a port in
   `TIME_WAIT`. File a bug with the cross-account bind as the reproduction.
-  Not submitted.
 
 ### Firefox's own chrome logs deprecation warnings to the user's console
 
@@ -1302,9 +1288,9 @@ Each entry gives:
   deprecated". The warning is meant for web page authors.
 - **Evidence**: `browser_sval_chrome_deprecations.js` fails without the
   patch.
-- **Upstream**: the patch skips the warning for system-principal documents
-  in `BindingUtils.cpp`. Mozilla may prefer to move its chrome off
-  `Window.fullScreen`. Not submitted.
+- **Upstream**: the patch skips the warning for system-principal documents in
+  `BindingUtils.cpp`. Mozilla may prefer to move its chrome off
+  `Window.fullScreen`.
 
 ### browser_permission_delegate_geo.js reads one request's answer as the next's
 
@@ -1321,8 +1307,7 @@ Each entry gives:
 - **Evidence**: delaying the frame's error answer by a second
   in `permissions.html` fails the unpatched test with `"deny" == "allow"`
   every time, and the patched test passes.
-- **Upstream**: attach the patch to a new bug, since 1775949 is closed. Not
-  submitted.
+- **Upstream**: attach the patch to a new bug, since 1775949 is closed.
 
 ### Ctrl+Shift+Tab does nothing in recently used order without the all-tabs button
 
@@ -1373,7 +1358,7 @@ Each entry gives:
   `test_sval_os_keystore_earlier_refusal.js` fail on Linux without the fix,
   in the daily OS key-store suite, which stops and restarts gnome-keyring.
 - **Upstream**: file a bug with the patch. A test needs a Secret Service it
-  can restart, which Mozilla's Linux test image does not run. Not submitted.
+  can restart, which Mozilla's Linux test image does not run.
 
 ### Closing a tab that plays sound throws in AudioPlaybackParent
 
@@ -1389,8 +1374,8 @@ Each entry gives:
   `sendAsyncMessage` throws `InvalidStateError`.
 - **Evidence**: `browser_sval_media_button.js` fails Sval's console check
   without the patch, as each task's playing tab closes.
-- **Upstream**: a one-line guard with a browser-chrome test that closes a
-  tab while it plays. Not submitted.
+- **Upstream**: a one-line guard with a browser-chrome test that closes a tab
+  while it plays.
 
 ### A video back from Picture-in-Picture gets the small toggle
 
@@ -1406,8 +1391,7 @@ Each entry gives:
   sizing the toggle.
 - **Evidence**: `browser_sval_pip_toggle_size.js` fails without the patch.
 - **Upstream**: file a bug against Toolkit :: Picture-in-Picture with the
-  patch, the test as a toolkit/components/pictureinpicture test. Not
-  submitted.
+  patch, the test as a toolkit/components/pictureinpicture test.
 
 ### A server's TLS alert says the data could not be verified
 
@@ -1423,8 +1407,8 @@ Each entry gives:
 - **Evidence**: `browser_sval_tls_alert_error.js` fails without the patch.
 - **Upstream**: add the entries to `ssl-errors.mjs` and file a bug against
   Firefox :: Security, with the test as a toolkit error-page test.
-  `browser_error_registry.js` counts the registered errors and would take
-  the new total. Not submitted.
+  `browser_error_registry.js` counts the registered errors and would take the
+  new total.
 
 ### A background tab's refresh driver stops for good with work pending
 
@@ -1454,7 +1438,7 @@ Each entry gives:
   17 minutes to stop, with no pref to shorten it.
 - **Upstream**: comment on bug 2087125 that the queued events never fire
   because the throttled timer stops, and offer this patch as the fix review
-  asked for there. Not submitted.
+  asked for there.
 
 ### A part of a restrict keyword and a space leaves the address bar empty
 
@@ -1470,7 +1454,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_search_keywords.js` types "@b" and Space and
   expects Bing's search mode, which never comes without the patch.
 - **Upstream**: the patch, with a test in `browser_tokenAlias.js` for an
-  engine alias that begins a restrict keyword. Not submitted.
+  engine alias that begins a restrict keyword.
 
 ### The other-copy update notice never clears
 
@@ -1485,7 +1469,6 @@ Each entry gives:
 - **Evidence**: seen on a Mac with two copies of Sval open.
   `browser_sval_app_notices.js` covers the swap.
 - **Upstream**: a small patch with a test in `toolkit/mozapps/update/tests`.
-  Not submitted.
 
 ### Deleting a container keeps the client certificates chosen in it
 
@@ -1499,7 +1482,7 @@ Each entry gives:
 - **Evidence**: read in the code. `test_sval_client_auth_jar.js` fails without
   the patch.
 - **Upstream**: the patch, with a test beside
-  `toolkit/components/cleardata/tests/unit`. Not submitted.
+  `toolkit/components/cleardata/tests/unit`.
 
 ### The crash reporter client names a file by the id the server sends
 
@@ -1512,8 +1495,7 @@ Each entry gives:
   against `SUBMISSION_REGEX`.
 - **Evidence**: read in the code. No test: Sval's CI does not run the
   client's Rust tests.
-- **Upstream**: the patch, with a case in `report_response` in the same
-  file. Not submitted.
+- **Upstream**: the patch, with a case in `report_response` in the same file.
 
 ### The topsites module's list goes stale while the browser runs
 
@@ -1533,7 +1515,6 @@ Each entry gives:
   refreshes and the page is missing.
 - **Upstream**: file a bug in Firefox :: Address Bar with the patch and an
   xpcshell case in `browser/components/topsites/test/unit/test_top_sites.js`.
-  Not submitted.
 
 ### An extension's startup throws in a process that no longer holds its data
 
@@ -1559,7 +1540,7 @@ Each entry gives:
   `ExtensionProcessScript.sys.mjs`. `browser_sval_extension_startup_gone.js`
   fails without the patch.
 - **Upstream**: one bug, with the patch and an xpcshell case that sends
-  `Extension:Startup` for an id with no shared data. Not submitted.
+  `Extension:Startup` for an id with no shared data.
 
 ### Screenshots clears the page's focus after its caller has moved on
 
@@ -1576,9 +1557,8 @@ Each entry gives:
 - **Evidence**: `browser_sval_screenshots_keyboard.js`'s
   `tab_enters_the_overlay_when_nothing_has_focus` timed out on Windows CI
   on "Tab focusing the face", and passed on its re-run.
-- **Upstream**: one bug, with the patch. The race needs a slow content
-  process to show, so a test would wait on the returned promise as
-  Sval's does. Not submitted.
+- **Upstream**: one bug, with the patch. The race needs a slow content process
+  to show, so a test would wait on the returned promise as Sval's does.
 
 ### The menus API throws in a window that lacks one of its menus
 
@@ -1596,9 +1576,9 @@ Each entry gives:
 - **Evidence**: read from the code while removing `#tabContextMenu`. The
   patch takes `tabContextMenu` out of `menuIds`, and Sval's tab row menu
   sends `on-build-contextmenu` for extensions' tab items.
-- **Upstream**: a null check in both loops, so a front end may leave a
-  menu out. Firefox always has every one of these menus, so it meets no
-  failure of its own. Not submitted.
+- **Upstream**: a null check in both loops, so a front end may leave a menu
+  out. Firefox always has every one of these menus, so it meets no failure of
+  its own.
 
 ### WebRTC throws for an extension sidebar's camera or microphone
 
@@ -1613,7 +1593,7 @@ Each entry gives:
 - **Evidence**: read from the code. Sval has no sidebar flagged
   `permissions`, so its patch removes the call.
 - **Upstream**: `_permissions?.updateFromBrowserState`, with a test that
-  shares the camera from an extension's sidebar. Not submitted.
+  shares the camera from an extension's sidebar.
 
 ### A WebRender capture can crash the software compositor
 
@@ -1633,8 +1613,8 @@ Each entry gives:
   process with that panic on the software compositor, once in macOS CI and
   once on a Windows runner, each within a second of the capture. It fails
   rarely, so no test fails reliably without the patch.
-- **Upstream**: one bug, with the patch and a wrench capture test that
-  changes the slices before capturing. Not submitted.
+- **Upstream**: one bug, with the patch and a wrench capture test that changes
+  the slices before capturing.
 
 ### A tab selected while its page is asked is unloaded on screen
 
@@ -1652,7 +1632,7 @@ Each entry gives:
   `a_tab_selected_while_its_page_is_asked_stays_loaded` selects the tab
   inside that spin and fails without the patch.
 - **Upstream**: repeat the tab checks after `permitUnload` returns, as the
-  patch does. Not submitted.
+  patch does.
 
 ## Worked around in Sval's code, Mozilla's code unchanged
 
@@ -1676,8 +1656,8 @@ Each entry gives:
   rich editor task lost its draft in some runs, its release taking the full
   second of the timeout.
 - **Upstream**: a discard is not something the user asked for, so a timeout
-  there should keep the page. File a bug with a test that delays the
-  content process's `beforeunload`. Not submitted.
+  there should keep the page. File a bug with a test that delays the content
+  process's `beforeunload`.
 
 ### A top-level progress listener sees a stop with no start
 
@@ -1691,8 +1671,7 @@ Each entry gives:
   `BrowserParent::ReceiveProgressListenerData` drops the old context's late
   `STATE_STOP`. A top-level progress listener then sees a stop with no start.
 - **Evidence**: a deterministic probe, not kept in the tree.
-- **Upstream**: file a bug with the probe as a browser-chrome test. Not
-  submitted.
+- **Upstream**: file a bug with the probe as a browser-chrome test.
 
 ### A menu item's keycode shortcut is not exposed to assistive technology
 
@@ -1708,7 +1687,7 @@ Each entry gives:
   `the_menu_names_the_keys_that_do_the_same` finds `keyboardShortcut` empty
   for F2 and Delete.
 - **Upstream**: map the keycode through `KeyboardEvent` key codes and report
-  it, with an accessible test. Not submitted.
+  it, with an accessible test.
 
 ### A custom widget's `overflows: false` is ignored
 
@@ -1724,26 +1703,8 @@ Each entry gives:
   the live devices, the reader button, history and the private badge,
   all created with `overflows: false`, in the overflow panel.
   `browser_sval_header_overflow.js` checks the row at every width.
-- **Upstream**: set the attribute for a custom widget's node too, with a
-  test in `browser_914138_widget_API_overflowable_toolbar.js`. Not
-  submitted.
-
-### A toolbar item that appears or grows does not overflow
-
-- **Patch**: `header-overflow.patch` gives `OverflowableToolbar` a
-  `ResizeObserver` on the customization target's items, which checks for
-  overflow after its notifications are delivered.
-- **Mozilla bug**: none filed.
-- **Defect**: `OverflowableToolbar` checks for overflow on the window's
-  `resize` and on a widget's DOM change through `CustomizableUI`
-  (`#onResize`, `onWidgetAfterDOMChange`). An item that is shown, or that
-  grows, resizes no window, so with the address bar at its minimum the
-  row's items run past the target (`min-width: 0`) until the next resize.
-- **Evidence**: `browser_sval_header_overflow.js` shows the reader button
-  in a row with no room left for it, with no window resize, and checks that
-  it overflows.
-- **Upstream**: observe the target's items as the patch does, with a test
-  in `browser_914138_widget_API_overflowable_toolbar.js`. Not submitted.
+- **Upstream**: set the attribute for a custom widget's node too, with a test
+  in `browser_914138_widget_API_overflowable_toolbar.js`.
 
 ## Diagnosed, not fixed
 
@@ -1758,7 +1719,7 @@ Each entry gives:
   when a tab opens after a discard.
 - **Evidence**: it appears on every local run of
   `browser_sval_agent_tabs.js` and fails no test.
-- **Upstream**: file a bug with steps to reproduce it. Not submitted.
+- **Upstream**: file a bug with steps to reproduce it.
 
 ### An AudioContext's resume() waits forever when audioipc callbacks never arrive
 
@@ -1776,10 +1737,9 @@ Each entry gives:
 - **Evidence**: `MOZ_LOG` output from both processes, not kept in the tree.
   `browser_sval_media_gate.js` failed in 1 of 10 local runs on a Mac with real
   audio output.
-- **Upstream**: find whether audioipc2 drops the callback or the client
-  thread never services it. Then file a bug with the logs, asking for a
-  watchdog that re-inits a stream that started but never calls back. Not
-  submitted.
+- **Upstream**: find whether audioipc2 drops the callback or the client thread
+  never services it. Then file a bug with the logs, asking for a watchdog that
+  re-inits a stream that started but never calls back.
 
 ### LoginManagerChild touches a dead document after it is replaced
 
@@ -1803,7 +1763,7 @@ Each entry gives:
   `browser_sval_preferences_layout.js` fails on Linux CI's 694px content area
   without the override.
 - **Upstream**: use `width: min(100% - 1px, 600px)`, or move the 1px into
-  padding. Not submitted.
+  padding.
 
 ### A message missing from a window's first translation stops its later ones
 
@@ -1822,9 +1782,8 @@ Each entry gives:
   element untranslated; with Firefox's own `urlbar-placeholder` first, it
   was translated. Without the workaround, `browser_sval_launcher_commands.js`
   fails ("the field asks for a workspace" times out).
-- **Upstream**: reduce to a test with a chrome document naming a missing
-  id, find where the first translation's failure stops the mutations, and
-  file it. Not submitted.
+- **Upstream**: reduce to a test with a chrome document naming a missing id,
+  find where the first translation's failure stops the mutations, and file it.
 
 ### A closed window keeps the Windows App SDK's title bar objects
 
@@ -1846,7 +1805,7 @@ Each entry gives:
   70 with it; skipping the title bar call instead leaves 26.
   `browser_sval_windows_gdi.js` fails without the patch.
 - **Upstream**: file a bug in Core :: Widget: Win32 with the measurement and
-  the patch. Not submitted.
+  the patch.
 
 ### about:support logs "WebGL context was lost." twice
 
@@ -1865,7 +1824,6 @@ Each entry gives:
 - **Evidence**: seen in the Browser Console of a Sval release candidate.
   `browser_sval_webgl_manual_loss.js` fails without the patch.
 - **Upstream**: file in Core :: Canvas: WebGL with the patch and the test.
-  Not submitted.
 
 ### Site data reads as empty when the storage folder cannot be listed
 
@@ -1881,7 +1839,7 @@ Each entry gives:
 - **Evidence**: found by denying the listing of
   `storage/default` after storing data in a jar; no test asserts it.
 - **Upstream**: file in Toolkit :: Data Sanitization with the steps, asking
-  that a failed usage read reject or report its failure. Not submitted.
+  that a failed usage read reject or report its failure.
 
 ### A private origin's storage metadata names its site
 
@@ -1896,8 +1854,8 @@ Each entry gives:
   private site that used storage readable on disk until the next launch.
 - **Evidence**: `test_sval_private_storage_metadata.js` reads the file of a
   partitioned private origin. Without the patch it holds both sites.
-- **Upstream**: file in Core :: Storage: Quota Manager with the patch and
-  the test as an xpcshell test. Not submitted.
+- **Upstream**: file in Core :: Storage: Quota Manager with the patch and the
+  test as an xpcshell test.
 
 ### A string copied from a private window is not private data
 
@@ -1914,7 +1872,7 @@ Each entry gives:
 - **Evidence**: read in the code. No test: `nsITransferable.isPrivateData`
   is not scriptable, and a headless run has no system clipboard.
 - **Upstream**: file in Core :: Widget with the patch and a gtest of the
-  helper. Not submitted.
+  helper.
 
 ### Web Audio names its OS audio stream after a private page's title
 
@@ -1926,8 +1884,7 @@ Each entry gives:
   to the system's audio server.
 - **Evidence**: read in the code. No test: the name reaches only the audio
   backend.
-- **Upstream**: file in Core :: Audio/Video: MediaStreamGraph with the
-  patch. Not submitted.
+- **Upstream**: file in Core :: Audio/Video: MediaStreamGraph with the patch.
 
 ### A private window's print job is named after its page
 
@@ -1941,7 +1898,7 @@ Each entry gives:
   a PDF file, whose title is the job's name. Without the patch it is the
   page's title.
 - **Upstream**: file in Core :: Printing: Setup with the patch, using the
-  brand's short name. Not submitted.
+  brand's short name.
 
 ### The OS media controls get a private tab's duration and position
 
@@ -1954,8 +1911,8 @@ Each entry gives:
 - **Evidence**: `browser_sval_private_media_position.js` counts a private
   tab's `positionstatechange` events. Without the patch the tab reports the
   position its page declares.
-- **Upstream**: file in Core :: Audio/Video: Playback with the patch and
-  the test. Not submitted.
+- **Upstream**: file in Core :: Audio/Video: Playback with the patch and the
+  test.
 
 ### A private window's HWND does not carry IS_PRIVATE when TSF is available
 
@@ -1970,7 +1927,7 @@ Each entry gives:
 - **Evidence**: read in the code and in Microsoft's Recall guidance for
   web browsers. Not run: it needs a Recall PC.
 - **Upstream**: file in Core :: Widget: Win32 with the patch, once it is
-  checked on a Recall PC. Not submitted.
+  checked on a Recall PC.
 
 ### An HTTPS-Only exception made in a private window holds in every window
 
@@ -1987,7 +1944,7 @@ Each entry gives:
   reads it.
 - **Upstream**: file in Core :: DOM: Security. Mozilla would want the
   exception keyed by private browsing alone, since Sval's one session per
-  private window is its own. Not submitted.
+  private window is its own.
 
 ## Mozilla's fixes Sval needs landed
 
@@ -2059,7 +2016,6 @@ Each entry gives:
 - **Evidence**: `browser_sval_isolated_workspaces.js`
   `a_workspaces_hsts_and_exceptions_stay_in_its_jar` fails without the patch.
 - **Upstream**: offer the cleaner's per-attributes delete on Bug 1926599.
-  Not submitted.
 
 ### Forget About This Site leaves a private window's certificate exceptions
 
@@ -2075,7 +2031,7 @@ Each entry gives:
   test fails on a workspace's `userContextId`, which only Sval's patched key
   keeps; upstream the same mismatch hits `privateBrowsingId` alone.
 - **Upstream**: pass each override's own `originAttributes` to
-  `clearValidityOverride`, as the patch does. Not submitted.
+  `clearValidityOverride`, as the patch does.
 
 ### The address bar offers a refresh that does nothing
 
@@ -2091,7 +2047,7 @@ Each entry gives:
 - **Evidence**: `browser_sval_no_profile_reset.js`
   (`the_address_bar_offers_no_refresh`).
 - **Upstream**: file a bug with a browser test that makes `resetSupported()`
-  false and types "refresh firefox". Not submitted.
+  false and types "refresh firefox".
 
 ### The Troubleshoot Mode dialog names a string that does not exist
 
@@ -2105,7 +2061,7 @@ Each entry gives:
   dialog's `#resetProfileInstead` label uses.
 - **Evidence**: `browser_sval_no_profile_reset.js`, which opens the dialog,
   reported the rejection on macOS without the patch.
-- **Upstream**: file a bug with the one-line fix. Not submitted.
+- **Upstream**: file a bug with the one-line fix.
 
 ### Clearing a site for one jar clears it in every jar
 
@@ -2122,7 +2078,7 @@ Each entry gives:
   caller's object comes back changed.
 - **Evidence**: `browser_sval_site_data_clear_scope.js`,
   `test_sval_clear_site_per_jar.js`.
-- **Upstream**: offer the patch, with the xpcshell test. Not submitted.
+- **Upstream**: offer the patch, with the xpcshell test.
 
 ### A private jar's cookies and localStorage survive a clear by site
 
@@ -2139,7 +2095,7 @@ Each entry gives:
   a private pattern leaves both.
 - **Evidence**: `browser_sval_site_data_clear_scope.js`.
 - **Upstream**: read the private store in `CookieCleaner`, and clear private
-  datastores by site in `QuotaCleaner`, on Bug 1751045. Not submitted.
+  datastores by site in `QuotaCleaner`, on Bug 1751045.
 
 ### Closing a window throws for a tab no extension was given
 
@@ -2157,7 +2113,7 @@ Each entry gives:
   `a_window_closing_while_taking_kept_tabs_takes_none` closes a window whose
   tab the tracker never gave an id.
 - **Upstream**: one bug, with a test that initializes the tracker after a
-  window opens and then closes that window. Not submitted.
+  window opens and then closes that window.
 
 ### The address bar builds its one-offs while they are turned off
 
@@ -2176,7 +2132,7 @@ Each entry gives:
 - **Evidence**: none beyond reading the code. The one-offs' markup is gone
   from Sval's address bar and nothing reads the null.
 - **Upstream**: one bug. A pref flipped at runtime would need the getter to
-  build them then, as it does now on first read. Not submitted.
+  build them then, as it does now on first read.
 
 ### Voice stream priming raises macOS's microphone dialog before the browser's prompt
 
@@ -2302,7 +2258,7 @@ Each entry gives:
   `navigate_tab` leaving the page, found it uncached in 13 of 90 runs on
   Windows CI. The `SHIPBFCache` log names the request as the
   blocker. The test has the page navigate itself.
-- **Upstream**: file a bug with the `SHIPBFCache` log. Not submitted.
+- **Upstream**: file a bug with the `SHIPBFCache` log.
 
 ### Copy in about:preferences copies the search box, not the selection
 
@@ -2318,9 +2274,8 @@ Each entry gives:
 - **Evidence**: `copy_copies_the_text_you_select` in
   `browser_sval_preferences_in_firefox_categories.js` fails without the rule.
   Checked on Sval's build only.
-- **Upstream**: confirm on a Mozilla build, then file it against
-  Firefox › Settings UI with the same rule in `preferences.css`. Not
-  submitted.
+- **Upstream**: confirm on a Mozilla build, then file it against Firefox ›
+  Settings UI with the same rule in `preferences.css`.
 
 ### A double click outside a popup that opened between its clicks leaves it open on Windows
 
@@ -2338,7 +2293,7 @@ Each entry gives:
   `browser_sval_header_popovers.js`, clicking two popovers at one point
   300 ms apart, left the downloads panel open on Windows.
 - **Upstream**: handle the `*BUTTONDBLCLK` messages beside the button-down
-  ones in `DealWithPopups`, with a widget test. Not submitted.
+  ones in `DealWithPopups`, with a widget test.
 
 ### GTK counts a popup's right and bottom shadow margins as inside it
 
@@ -2353,8 +2308,7 @@ Each entry gives:
   not, and reaches the popup instead.
 - **Evidence**: read from source while fixing `browser_sval_header_popovers.js`
   Not run.
-- **Upstream**: take the margin off twice, with a widget test. Not
-  submitted.
+- **Upstream**: take the margin off twice, with a widget test.
 
 ### A page restored from the back-forward cache before its process hid it is never shown
 
@@ -2372,27 +2326,7 @@ Each entry gives:
   CI. The `SHIPBFCache` log shows the restore before the page's
   `pagehide`, and no `pageshow` after it. The test waits for the page it
   leaves to be hidden before it goes back or forward.
-- **Upstream**: file a bug with the `SHIPBFCache` log. Not submitted.
-
-### Accessibility re-checks a shadow host's children for every node of its shadow tree
-
-- **Patch**: `patches/a11y-shadow-host-prune.patch`
-- **Mozilla bug**: Bug 2096683 fixed it in Firefox 163, checking the host's
-  children where the walk enters a shadow tree, slots included.
-- **Defect**: `DocAccessible::PruneOrInsertSubtree` takes the containing
-  shadow host and calls `ContentRemoved` on each of its frameless explicit
-  children on every call, and the function recurses through the whole
-  flattened subtree. Framing a shadow subtree again therefore costs (nodes
-  walked) × (host's children): 401 walks over a host with 2,000 unslotted
-  children make 802,000 `ContentRemoved` calls. Chrome's popups and panels
-  are shadow hosts whose children have no frame while closed, so with an
-  accessibility client on, a long-lived window's chrome updates take seconds.
-  The fix checks a host's children at the host or at the insert root, once
-  per walk.
-- **Evidence**: `browser_sval_a11y_shadow_insertion.js` counts the calls through Gecko's
-  PerfStats and fails without the patch.
-- **Upstream**: fixed by Mozilla. Drop the patch when the pin reaches
-  Firefox 163.
+- **Upstream**: file a bug with the `SHIPBFCache` log.
 
 ### Accessibility keeps a closed dialog's document in its parent's child list
 
@@ -2416,7 +2350,7 @@ Each entry gives:
   `ensureVsyncDisabled` then fails.
   `browser_sval_dialog_accessible_tree.js` fails without the patch.
 - **Upstream**: file a bug against Core :: Disability Access APIs with the
-  patch and the test, as an accessible/tests/browser test. Not submitted.
+  patch and the test, as an accessible/tests/browser test.
 
 ### Each tab close counts every visible tab, whatever the window
 
@@ -2500,7 +2434,7 @@ Each entry gives:
   free space in a try of its own, as the provider reads its other optional
   fields. No test forces `statfs` to fail.
 - **Upstream**: the same patch, or a `snapshot` that also catches an async
-  provider's rejection. Not submitted.
+  provider's rejection.
 
 ### A tab moved in from another window and selected can stay blank
 
@@ -2520,22 +2454,6 @@ Each entry gives:
 - **Upstream**: the patch selects the new tab before the swap, so the tab
   switcher carries the page's state across (`onSwapDocShells`). Dropping a
   dragged tab into another window takes the same path.
-
-### The sidebar switcher shows no icon for an extension's sidebar
-
-- **Patch**: `patches/sidebar-switcher-icon.patch`
-- **Mozilla bug**: none filed.
-- **Defect**: `SidebarController.show` reads `icon` from the sidebar it
-  shows, but `addOrUpdateExtension` stores an extension sidebar's icon as
-  `iconUrl`. The switcher's button never gets
-  `--webextension-menuitem-image`, so it draws an empty space where the
-  extension's icon belongs. Only the classic sidebar (`sidebar.revamp` off)
-  shows the switcher.
-- **Evidence**: with Bitwarden's sidebar open, the switcher's button showed
-  its name and no icon. `browser_sval_extension_compat.js` checks that the
-  icon carries the extension's image.
-- **Upstream**: the patch reads `iconUrl` and wraps it in `url()`, as
-  `_setExtensionAttributes` does for the menu's items.
 
 ### A download from a popup can open behind the page that opened the popup
 
@@ -2828,6 +2746,7 @@ dropped on time.
 | `backport-bug-2083168-theme-after-window-unload.patch` | 2083168 | Firefox 161 |
 | `backport-bug-2080226-classifier-client-after-shutdown.patch` | 2080226 | Firefox 161 |
 | `backport-bug-2093687-compositor-animations-cleared.patch` | 2093687 | Firefox 162 |
+| `a11y-shadow-host-prune.patch` | 2096683 | Firefox 163 |
 | `backport-bug-2071953-scale-change-bounds.patch` | 2071953 | Firefox 159 |
 | `backport-bug-2054792-rfp-window-rounding-tests.patch` (with Bug 1710902's change to its two tests) | 2054792 | Firefox 155 |
 | `backport-bug-2063670-xpcshell-blocked-test-thread.patch` | 2063670 | Firefox 156 |
