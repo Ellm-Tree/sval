@@ -84,15 +84,17 @@ final class BarFillTests: XCTestCase {
 
     /// The player stops at the bar's top, and the fill covers the bar's
     /// room from there to the page's foot in the colour of the player's
-    /// last row.
+    /// last row, as soon as it shows.
     func testAFixedPlayerFillsTheBarsRoom() async throws {
         try await load(player)
         try await until("the fill shows") { fill.edge == true && !fill.isHidden }
         XCTAssertEqual(fill.frame, CGRect(x: 0, y: 700 - cover, width: 390, height: cover))
-        try await until("the fill takes the player's colour") {
-            let rgb = components(fill.backgroundColor)
-            return abs(rgb[0] - 0.5) < 0.05 && rgb[1] < 0.05 && abs(rgb[2] - 0.5) < 0.05
-        }
+        // The fill shows with its first sample, which is the player's
+        // colour from the start.
+        let rgb = components(fill.backgroundColor)
+        XCTAssertEqual(rgb[0], 0.5, accuracy: 0.05)
+        XCTAssertEqual(rgb[1], 0, accuracy: 0.05)
+        XCTAssertEqual(rgb[2], 0.5, accuracy: 0.05)
     }
 
     /// A fixed footer with no colour of its own that appears after the

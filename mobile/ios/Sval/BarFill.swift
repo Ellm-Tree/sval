@@ -173,7 +173,9 @@ final class BarFill: UIView {
         // At the page's own width: scaled down, the row shrinks below a
         // pixel, and near the layout viewport's foot WebKit returns it blank.
         configuration.rect = CGRect(x: 0, y: frame.minY - 1, width: page.bounds.width, height: 1)
-        configuration.afterScreenUpdates = false
+        // A page reports its edge before WebKit has put its first frame on
+        // screen, and a snapshot taken then comes back blank.
+        configuration.afterScreenUpdates = true
         page.takeSnapshot(with: configuration) { [weak self] image, _ in
             MainActor.assumeIsolated {
                 guard let self, asked == self.sampling, let image, let color = Self.average(image) else { return }
