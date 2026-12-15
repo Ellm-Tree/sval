@@ -1,0 +1,27 @@
+Sval: the PGO profile run purges the cache without a background task
+
+Sval clears its cache at quit, and on Windows Gecko then launches a
+background task to purge the cache at each browser window's start, one for
+each page build/pgo/index.html opens. Each is an instrumented process that
+writes its own raw profile at exit. Windows reuses process ids, and with
+temporal instrumentation an instrumented process whose profile file name an
+earlier process took writes nothing, so those tasks cost the training run
+the data of other processes and their own. Mozilla's profile run, which
+keeps its cache at quit, starts no such task.
+
+diff --git a/testing/profiles/profileserver/user.js b/testing/profiles/profileserver/user.js
+index 19ff7d474f..29dff9969f 100644
+--- a/testing/profiles/profileserver/user.js
++++ b/testing/profiles/profileserver/user.js
+@@ -8,3 +8,11 @@
+ user_pref("dom.timeout.enable_budget_timer_throttling", false);
+ // Turn off update
+ user_pref("app.update.disabledForTesting", true);
++
++// Sval: Sval clears its cache at quit, so on Windows each browser window's
++// start (CacheFileIOManager::OnDelayedStartupFinished) launches a background
++// task to purge it, one for each page the training run opens. Those
++// short-lived processes reuse the process ids of earlier ones, and an
++// instrumented process whose profile file name is taken writes nothing.
++// Without the task, shutdown removes the cache in the browser's own process.
++user_pref("network.cache.shutdown_purge_in_background_task", false);

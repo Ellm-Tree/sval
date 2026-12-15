@@ -84,6 +84,7 @@ content-classifier-pref-lists.patch
 content-classifier-sval-lists.patch
 content-classifier-full-hosts.patch
 test-profiles-sval-defaults.patch
+pgo-profile-no-cache-purge-task.patch
 marionette-profiles-no-first-run.patch
 content-classifier-page-rules.patch
 content-classifier-trusted-lists.patch
