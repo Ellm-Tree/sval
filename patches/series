@@ -683,3 +683,5 @@ no-reopen-closed-window.patch
 confirmation-hint-description-args.patch
 quit-flush-limit.patch
 gtk-popup-margin-clicks.patch
+extension-quick-peek-active.patch
+extension-tab-with-only-a-peek.patch

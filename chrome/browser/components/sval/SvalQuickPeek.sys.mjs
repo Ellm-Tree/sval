@@ -180,6 +180,24 @@ function webBrowserOf(wgp) {
 }
 
 /**
+ * Tells extensions that `tab` became its window's active tab, as a tab
+ * switch's `TabSelect` does. A Quick Peek's page is the page on screen, so
+ * the tabs API reports it as the active tab while it shows
+ * (`extension-quick-peek-active.patch`).
+ *
+ * @param {object} tab
+ * @param {object} previousTab
+ */
+function announceActive(tab, previousTab) {
+  tab.dispatchEvent(
+    new tab.documentGlobal.CustomEvent("SvalActiveTabChange", {
+      bubbles: true,
+      detail: { previousTab },
+    })
+  );
+}
+
+/**
  * One window's open Quick Peek.
  */
 class QuickPeek {
@@ -294,6 +312,7 @@ class QuickPeek {
     }
     lazy.SvalTabs.addTabsProgressListener(win, this.progress);
     this.tab.linkedBrowser.focus();
+    announceActive(this.tab, owner);
     return true;
   }
 
@@ -556,6 +575,9 @@ class QuickPeek {
    * A click anywhere outside the Quick Peek closes it: on the dim, the toolbar or
    * the panel. What the click was on still gets it. A popup, such as a
    * page's select menu or a prompt the Quick Peek's page raised, is no outside.
+   * Neither is an extension's button or the Extensions button: an
+   * extension's popup acts on the page on screen, which is the Quick Peek's
+   * while it shows.
    * The target is the window's own element, retargeted out of any shadow
    * root: `closest` stops at a shadow root, and a prompt's buttons are
    * `moz-button`s that draw their inner button in one. A dialog the page
@@ -572,7 +594,9 @@ class QuickPeek {
     }
     if (
       this.panel?.contains(target) ||
-      target?.closest?.("menupopup, panel, tooltip")
+      target?.closest?.(
+        "menupopup, panel, tooltip, .unified-extensions-item, #unified-extensions-button"
+      )
     ) {
       return;
     }
@@ -712,6 +736,16 @@ class QuickPeek {
       return;
     }
     quickPeeks.delete(win);
+    // A page the user keeps is selected as it is kept, and that selection
+    // tells extensions. A page that goes leaves the tab under it on screen.
+    const { owner } = this;
+    if (
+      !this.kept &&
+      !owner.closing &&
+      lazy.SvalTabs.selectedTab(win) === owner
+    ) {
+      announceActive(owner, this.tab);
+    }
     win.removeEventListener("keydown", this, { mozSystemGroup: true });
     win.removeEventListener("mousedown", this, true);
     win.removeEventListener("command", this, true);
@@ -875,6 +909,38 @@ export const SvalQuickPeek = {
    */
   tabOf(win) {
     return quickPeeks.get(win)?.tab ?? null;
+  },
+
+  /**
+   * The tab the tabs API reports as `win`'s active one: the page on
+   * screen, which is the Quick Peek's while it shows. A password manager
+   * fills, and checks it is filling, the active tab.
+   *
+   * @param {Window} win
+   * @returns {object}
+   */
+  activeTab(win) {
+    return this.tabOf(win) ?? lazy.SvalTabs.selectedTab(win);
+  },
+
+  /**
+   * Makes `tab` its window's active tab for an extension's `tabs.update`.
+   * The Quick Peek's own page is active already, and selecting its hidden
+   * tab would end the Quick Peek. The tab under it becomes active once the
+   * Quick Peek closes.
+   *
+   * @param {object} tab
+   */
+  activateTab(tab) {
+    const win = tab.documentGlobal;
+    if (tab === this.tabOf(win)) {
+      return;
+    }
+    if (tab === lazy.SvalTabs.selectedTab(win)) {
+      this.close(win);
+      return;
+    }
+    lazy.SvalTabs.selectTab(win, tab);
   },
 
   /**

@@ -1,0 +1,44 @@
+Sval: an extension's new tab opens with only a Peek open
+
+`tabs.create` with no window opens the tab in the frontmost ordinary
+window (`getTopNormalWindow`), which leaves out a Peek: a Peek holds one
+page (SvalPeek). With only a Peek open, as on macOS after the user closes
+every other window, there is none, and the call refused. A password
+manager's settings, sign-in and help links opened nothing. The tab opens
+in a new ordinary window instead (SvalPeek.ordinaryWindow).
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 663c46328e..58d8e454f5 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(this, {
+   SvalExtensionGroups:
+     "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
+   SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
++  SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
+ });
+ 
+@@ -677,12 +678,17 @@ this.tabs = class extends ExtensionAPIPersistent {
+           extensionApi,
+         }).api(),
+ 
+-        create(createProperties) {
++        async create(createProperties) {
++          let window =
++            createProperties.windowId !== null
++              ? windowTracker.getWindow(createProperties.windowId, context)
++              : windowTracker.getTopNormalWindow(context);
++          // Sval: with only a Peek open, which holds one page, the tab
++          // opens in a new ordinary window.
++          if (!window && createProperties.windowId === null) {
++            window = await SvalPeek.ordinaryWindow();
++          }
+           return new Promise(resolve => {
+-            let window =
+-              createProperties.windowId !== null
+-                ? windowTracker.getWindow(createProperties.windowId, context)
+-                : windowTracker.getTopNormalWindow(context);
+             if (!window || !context.canAccessWindow(window)) {
+               throw new Error(
+                 "Not allowed to create tabs on the target window"
