@@ -517,7 +517,11 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_compat.js"]
 
+["browser_sval_extension_discard.js"]
+
 ["browser_sval_extension_notices.js"]
+
+["browser_sval_extension_omnibox.js"]
 
 ["browser_sval_extension_popup_window.js"]
 
@@ -528,6 +532,10 @@ run-if = ["os == 'mac'"]
 ["browser_sval_extension_sessions.js"]
 
 ["browser_sval_extension_sidebar.js"]
+
+["browser_sval_extension_sidebar_media.js"]
+
+["browser_sval_extension_site_switch.js"]
 
 ["browser_sval_extension_sites_settings.js"]
 
@@ -542,6 +550,8 @@ run-if = ["os == 'mac'"]
 ["browser_sval_extension_theme.js"]
 
 ["browser_sval_extension_update_wait.js"]
+
+["browser_sval_extension_workspace_access.js"]
 
 ["browser_sval_extension_workspaces.js"]
 

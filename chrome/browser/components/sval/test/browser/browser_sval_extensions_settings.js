@@ -261,6 +261,72 @@ add_task(async function an_extensions_page_changes_what_it_may_do() {
   await extension.unload();
 });
 
+/**
+ * An extension asking for its options page, as its own button for them
+ * does, gets an answer, and the page opens in Settings' Extensions
+ * category in a page process of its own, with the extension's APIs at
+ * work in it.
+ */
+add_task(async function an_extensions_own_request_opens_its_page_in_settings() {
+  await SvalSettingsTestUtils.closeAll();
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id: ID } },
+      name: NAME,
+      options_ui: { page: "options.html" },
+    },
+    background() {
+      browser.test.onMessage.addListener(async () => {
+        await browser.runtime.openOptionsPage();
+        browser.test.sendMessage("asked");
+      });
+    },
+    files: {
+      "options.html":
+        '<!doctype html><meta charset="utf-8"><script src="options.js"></script>',
+      "options.js": () => {
+        browser.test.sendMessage("options", browser.runtime.getManifest().name);
+      },
+    },
+    useAddonManager: "temporary",
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  atTaskEnd(() => within(extension.unload(), 10_000, "its unloading"));
+  const settingsTab = () =>
+    gBrowser.tabs.find(tab =>
+      /^about:(preferences|settings)([#?]|$)/.test(
+        tab.linkedBrowser.currentURI?.spec ?? ""
+      )
+    );
+
+  // A page on screen, so Settings opens in a tab of its own.
+  await openPage(PAGE);
+  extension.sendMessage("open");
+  await within(extension.awaitMessage("asked"), 15_000, "its request's answer");
+  Assert.equal(
+    await within(extension.awaitMessage("options"), 15_000, "its page"),
+    NAME,
+    "its page runs with the extension's APIs"
+  );
+  const tab = settingsTab();
+  Assert.ok(tab, "Settings opened");
+  expectOpened(tab);
+  const browser = tab.linkedBrowser.contentDocument.querySelector(
+    '[data-extension-card="settings"] inline-options-browser browser'
+  );
+  Assert.ok(
+    browser?.browsingContext?.currentURI?.spec.endsWith("/options.html"),
+    "the page shows in its card in Settings"
+  );
+  Assert.ok(browser.isRemoteBrowser, "in a page process");
+  Assert.ok(
+    !gBrowser.tabs.some(
+      t => t.linkedBrowser.currentURI?.spec === "about:addons"
+    ),
+    "with no add-ons page"
+  );
+});
+
 add_task(async function select_all_and_deselect_all_set_its_workspaces() {
   const { SvalExtensionWorkspaces } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs"

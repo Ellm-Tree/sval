@@ -27,6 +27,9 @@ const { WebExtStorageStore } = ChromeUtils.importESModule(
 const { extensionStorageSync } = ChromeUtils.importESModule(
   "resource://gre/modules/ExtensionStorageSync.sys.mjs"
 );
+const { storageSyncService } = ChromeUtils.importESModule(
+  "resource://gre/modules/ExtensionStorageComponents.sys.mjs"
+);
 
 const TREE = "workspace-under-test";
 const EXT = "notes@sval.test";
@@ -42,8 +45,10 @@ do_get_profile();
  *   (`SvalEngine.openDocument`), so a task that restarts one starts the
  *   clock there, and what the device writes afterwards is later than what
  *   it has seen.
+ * @param {object} [options.storeOfA] The first device's store, for one the
+ *   test does not own, such as the profile's own.
  */
-async function twoDevices({ from = 10_000 } = {}) {
+async function twoDevices({ from = 10_000, storeOfA = null } = {}) {
   const root = await makeTempDir("sval-extension-storage");
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
   let tick = from;
@@ -53,7 +58,9 @@ async function twoDevices({ from = 10_000 } = {}) {
     for (const device of made) {
       device.sync.stop();
       device.engine.terminate();
-      await device.store.close();
+      if (device.store !== storeOfA) {
+        await device.store.close();
+      }
     }
   });
   const make = async ({
@@ -132,7 +139,7 @@ async function twoDevices({ from = 10_000 } = {}) {
     made.push(device);
     return device;
   };
-  return { a: await make(), b: await make() };
+  return { a: await make({ store: storeOfA }), b: await make() };
 }
 
 /** Every `storage.onChanged` the extension hears until the task ends. */
@@ -173,6 +180,35 @@ add_task(
     );
   }
 );
+
+/**
+ * An extension's own `storage.sync` calls go through `ExtensionStorageSync`
+ * on the profile's store, which tells Sval's sync of each change, so each
+ * reaches the other device with no other nudge.
+ */
+add_task(async function an_extensions_own_calls_reach_the_other_device() {
+  const { a, b } = await twoDevices({
+    storeOfA: await storageSyncService.getStorageAreaInstance(),
+  });
+  const extension = { id: EXT };
+  const carried = async () => {
+    await a.settle();
+    await a.pass();
+    await b.pass();
+    return b.data();
+  };
+
+  await extensionStorageSync.set(extension, { theme: "dark", font: "large" });
+  Assert.deepEqual(
+    await carried(),
+    { theme: "dark", font: "large" },
+    "a set reaches the other device"
+  );
+  await extensionStorageSync.remove(extension, "font");
+  Assert.deepEqual(await carried(), { theme: "dark" }, "a remove reaches it");
+  await extensionStorageSync.clear(extension);
+  Assert.deepEqual(await carried(), {}, "and a clear");
+});
 
 add_task(async function changes_to_different_keys_on_two_devices_merge() {
   const { a, b } = await twoDevices();

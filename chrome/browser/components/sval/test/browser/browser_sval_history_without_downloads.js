@@ -6,6 +6,7 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 /* import-globals-from sval_history_helpers.js */
+/* globals browser */
 
 /**
  * A download's visit is the Downloads list's record of the download, and no
@@ -197,5 +198,57 @@ add_task(async function the_downloads_list_keeps_the_download() {
         download => download.source.url === DOWNLOADED
       ),
     "history's list of downloads holds it"
+  );
+});
+
+/**
+ * An extension's history.search finds the visited page and leaves out the
+ * download, and its history.getVisits lists the page's visit and none of
+ * the download's.
+ */
+add_task(async function an_extensions_history_search_holds_no_download() {
+  await aPageAndADownload();
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: { permissions: ["history"] },
+    background() {
+      browser.test.onMessage.addListener(async (question, url) => {
+        if (question === "search") {
+          const items = await browser.history.search({
+            text: "",
+            startTime: 0,
+          });
+          browser.test.sendMessage(
+            "search",
+            items.map(item => item.url)
+          );
+        } else {
+          const visits = await browser.history.getVisits({ url });
+          browser.test.sendMessage("visits", visits.length);
+        }
+      });
+    },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  atTaskEnd(() => within(extension.unload(), 10_000, "its unloading"));
+
+  extension.sendMessage("search");
+  const urls = await within(
+    extension.awaitMessage("search"),
+    10_000,
+    "the search's answer"
+  );
+  Assert.ok(urls.includes(PAGE_VISITED), "the visited page is found");
+  Assert.ok(!urls.includes(DOWNLOADED), "the download is not");
+  extension.sendMessage("visits", PAGE_VISITED);
+  Assert.equal(
+    await within(extension.awaitMessage("visits"), 10_000, "the visits"),
+    1,
+    "the page's visit is listed"
+  );
+  extension.sendMessage("visits", DOWNLOADED);
+  Assert.equal(
+    await within(extension.awaitMessage("visits"), 10_000, "the visits"),
+    0,
+    "and the download's visit is not"
   );
 });

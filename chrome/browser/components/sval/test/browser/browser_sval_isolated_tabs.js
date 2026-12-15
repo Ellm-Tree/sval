@@ -4,6 +4,7 @@
 "use strict";
 
 /* import-globals-from ../../sval-panel.js */
+/* globals browser */
 
 /**
  * Isolated tabs (isolated tabs spec): one tab with a cookie jar of its own.
@@ -714,6 +715,70 @@ add_task(
     await duplicatesSignedIn(id, jar);
   }
 );
+
+/**
+ * An extension's tabs.duplicate on an isolated tab gets a copy that is an
+ * isolated tab in a jar of its own, and a script the extension runs in the
+ * copy's page finds the original's sign-in. Both tabs report their
+ * Workspace's cookie store, as every isolated tab does.
+ */
+add_task(async function an_extensions_copy_of_an_isolated_tab_is_isolated() {
+  const { tab, jar } = await isolatedTab(OTHER_PAGE, "signedOut");
+  signIn(OTHER_PAGE, jar, "isolated");
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: { permissions: ["tabs", "<all_urls>"] },
+    background() {
+      browser.test.onMessage.addListener(async (question, tabId) => {
+        if (question === "duplicate") {
+          const original = await browser.tabs.get(tabId);
+          const copy = await browser.tabs.duplicate(tabId);
+          browser.test.sendMessage("duplicate", {
+            id: copy.id,
+            original: original.cookieStoreId,
+            copy: copy.cookieStoreId,
+          });
+        } else {
+          const [cookie] = await browser.tabs.executeScript(tabId, {
+            code: "document.cookie",
+          });
+          browser.test.sendMessage("cookie", cookie);
+        }
+      });
+    },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  atTaskEnd(() => within(extension.unload(), 10_000, "its unloading"));
+  const { tabTracker } = ChromeUtils.importESModule(
+    "resource://gre/modules/ExtensionParent.sys.mjs"
+  ).ExtensionParent.apiManager.global;
+
+  extension.sendMessage("duplicate", tabTracker.getId(tab));
+  const seen = await within(
+    extension.awaitMessage("duplicate"),
+    10_000,
+    "the copy"
+  );
+  const copy = tabTracker.getTab(seen.id);
+  expectOpened(copy);
+  await settle();
+  const copyId = SvalPanel.observer.nodeIdFor(copy);
+  Assert.ok(SvalPanel.nodes[copyId]?.lifecycle?.isolated, "an isolated tab");
+  Assert.notEqual(copy.userContextId, jar, "in a jar of its own");
+  Assert.notEqual(
+    copy.userContextId,
+    gBrowser.defaultUserContextId ?? 0,
+    "apart from the Workspace's"
+  );
+  Assert.equal(seen.copy, seen.original, "reporting the original's store");
+
+  await pageReady(copy.linkedBrowser, OTHER_PAGE);
+  extension.sendMessage("cookie", seen.id);
+  Assert.equal(
+    await within(extension.awaitMessage("cookie"), 10_000, "the page's cookie"),
+    "sval-isolated-tab=isolated",
+    "the extension finds the copy signed in as the original is"
+  );
+});
 
 /**
  * Close Tab's Undo message shows as the tab's row goes, with the tab's page

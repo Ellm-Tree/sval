@@ -1,0 +1,25 @@
+Sval: an extension's toolbar shortcut does nothing on a site it is off for
+
+An extension the user turned off for a site does nothing there, and
+PageActionBase.isShownForTab refuses for such a tab. A browser action
+asks BrowserActionBase.isShownForTab, which had no such check, so its
+`_execute_browser_action` shortcut still opened its popup or fired
+onClicked on that site. It refuses the same way.
+
+diff --git a/toolkit/components/extensions/ExtensionActions.sys.mjs b/toolkit/components/extensions/ExtensionActions.sys.mjs
+index caff17002c..ec36c5acf3 100644
+--- a/toolkit/components/extensions/ExtensionActions.sys.mjs
++++ b/toolkit/components/extensions/ExtensionActions.sys.mjs
+@@ -673,6 +673,12 @@ export class BrowserActionBase extends PanelActionBase {
+   }
+ 
+   isShownForTab(tab) {
++    // Sval: as PageActionBase.isShownForTab, an extension the user turned
++    // off for the tab's page does nothing there, from its button or its
++    // shortcut.
++    if (tab && this.extension.tabManager?.getWrapper(tab)?.svalBlocked) {
++      return false;
++    }
+     return this.getProperty(tab, "enabled");
+   }
+ 

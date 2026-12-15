@@ -1,0 +1,40 @@
+Sval: no error when an extension's sidebar page uses the camera
+
+WebRTCParent.updateIndicators marks a page's sharing on its tab through
+its window's gBrowser. An extension's sidebar page sits in
+webext-panels.xhtml, whose gBrowser (webext-panels.js) has no
+updateBrowserSharing, so each start and stop of its camera or
+microphone threw a TypeError. A sidebar page's sharing is kept on its
+browser alone, before the tab marking.
+
+diff --git a/browser/actors/WebRTCParent.sys.mjs b/browser/actors/WebRTCParent.sys.mjs
+index 8fd00b1d11..324f17c719 100644
+--- a/browser/actors/WebRTCParent.sys.mjs
++++ b/browser/actors/WebRTCParent.sys.mjs
+@@ -161,18 +161,20 @@ export class WebRTCParent extends JSWindowActorParent {
+     state.browsingContext = browsingContext;
+     state.windowId = aData.windowId;
+ 
++    // Sval: no sidebar of Sval's shows a page's permissions, so a sidebar
++    // page's sharing is kept on its browser alone. An extension's sidebar
++    // page is in webext-panels.xhtml, whose gBrowser has no tabs to mark.
++    if (isSidebarBrowser(browser)) {
++      browser._sharingState = { webRTC: state };
++      return;
++    }
++
+     let tabbrowser = browser.documentGlobal.gBrowser;
+     if (tabbrowser) {
+       tabbrowser.updateBrowserSharing(browser, {
+         webRTC: state,
+       });
+     }
+-
+-    // Sval: no sidebar of Sval's shows a page's permissions, so a sidebar
+-    // page's sharing is kept on its browser alone.
+-    if (isSidebarBrowser(browser)) {
+-      browser._sharingState = { webRTC: state };
+-    }
+   }
+ 
+   denyRequest(aRequest) {
