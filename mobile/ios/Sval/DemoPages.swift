@@ -102,8 +102,10 @@ enum DemoPages {
     </html>
     """
 
-    // The recording is Teknopazzo's Gymnopédie No. 1, CC0, in the MP3
-    // Wikimedia Commons makes of it.
+    // The recordings are Teknopazzo's Gymnopédie No. 1 and Membeth's
+    // Nocturne in E-flat, both CC0, in the MP3s Wikimedia Commons makes of
+    // them. The artwork is the page's own drawing, so the card's picture
+    // needs no host of its own.
     private static let musicPage = """
     <!DOCTYPE html>
     <html lang="en">
@@ -133,19 +135,57 @@ enum DemoPages {
     <main>
     <div class="art"></div>
     <div class="label">Now playing</div>
-    <h1>Gymnopédie No. 1</h1>
-    <div class="who">Erik Satie</div>
+    <h1 id="name">Gymnopédie No. 1</h1>
+    <div class="who" id="who">Erik Satie</div>
     <button id="play" aria-label="Play">Play</button>
-    <div class="next">Up next<div>Clair de lune · Claude Debussy</div><div>Nocturne in E-flat · Frédéric Chopin</div></div>
-    <div class="credit">Recording by Teknopazzo, in the public domain.</div>
+    <div class="next">Up next<div id="next">Nocturne in E-flat · Frédéric Chopin</div></div>
+    <div class="credit">Recordings by Teknopazzo and Membeth, in the public domain.</div>
     </main>
     <audio id="track" preload="none" src="https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b7/Gymnopedie_No._1..ogg/Gymnopedie_No._1..ogg.mp3"></audio>
     <script>
     const track = document.getElementById("track"), play = document.getElementById("play");
+    const tracks = [
+      { title: "Gymnopédie No. 1", artist: "Erik Satie", src: track.src },
+      { title: "Nocturne in E-flat", artist: "Frédéric Chopin",
+        src: "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/ca/Chopin.Nocturne.Es-Dur.opus.9.2.ogg/Chopin.Nocturne.Es-Dur.opus.9.2.ogg.mp3" },
+    ];
+    let at = 0;
+    // The cover drawn as .art is, for the Media Session's artwork.
+    const art = (() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 512;
+      const g = canvas.getContext("2d");
+      const glow = g.createRadialGradient(256, 195, 0, 256, 195, 450);
+      for (const [stop, color] of [[0, "#ffd38a"], [0.18, "#e48b3c"], [0.46, "#7a2f4f"], [0.78, "#2a1838"], [1, "#2a1838"]]) {
+        glow.addColorStop(stop, color);
+      }
+      g.fillStyle = glow;
+      g.fillRect(0, 0, 512, 512);
+      return canvas.toDataURL("image/png");
+    })();
+    const show = () => {
+      const now = tracks[at], next = tracks[(at + 1) % tracks.length];
+      document.getElementById("name").textContent = now.title;
+      document.getElementById("who").textContent = now.artist;
+      document.getElementById("next").textContent = next.title + " · " + next.artist;
+      navigator.mediaSession.metadata = new MediaMetadata({ title: now.title, artist: now.artist,
+        album: "Low Lamp Radio", artwork: [{ src: art, sizes: "512x512", type: "image/png" }] });
+    };
+    const go = index => {
+      at = (index + tracks.length) % tracks.length;
+      track.src = tracks[at].src;
+      show();
+      track.play();
+    };
+    navigator.mediaSession.setActionHandler("previoustrack", () => {
+      if (track.currentTime > 3) track.currentTime = 0;
+      else go(at - 1);
+    });
+    navigator.mediaSession.setActionHandler("nexttrack", () => go(at + 1));
     play.addEventListener("click", () => {
       if (track.paused) {
         track.play();
-        navigator.mediaSession.metadata = new MediaMetadata({ title: "Gymnopédie No. 1", artist: "Erik Satie", album: "Low Lamp Radio" });
+        show();
       } else {
         track.pause();
       }

@@ -100,10 +100,11 @@ enum MediaPlace {
     }
 }
 
-/// The one place to control media from the bar: play or pause, skip,
-/// the position, mute, Picture in Picture, Stop, and for a tab behind, Go
-/// to Tab. A card above the bar, on the bar's glass in the Workspace's
-/// colour; a tap outside closes it.
+/// The one place to control media from the bar: the page's artwork, play
+/// or pause, skip, the page's own previous and next track, the position,
+/// mute, Picture in Picture, Stop, and for a tab behind, Go to Tab. A card
+/// above the bar, on the bar's glass in the Workspace's colour; a tap
+/// outside closes it.
 struct MediaCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearance) private var scheme
@@ -113,6 +114,8 @@ struct MediaCard: View {
 
     @State private var info: MediaInfo?
     @State private var scrubbing: Double?
+    /// The page's artwork for its media, while the card shows.
+    @State private var art: UIImage?
 
     private var browser: Browser { model.browser }
     /// The Workspace's glass, as the bar under the card wears it.
@@ -132,7 +135,16 @@ struct MediaCard: View {
                     browser.select(tabId)
                 } label: {
                     HStack(spacing: Space.rowGap) {
-                        if let row { SiteTile(row: row, size: Tile.large) }
+                        if let art {
+                            Image(uiImage: art)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: Tile.large, height: Tile.large)
+                                .clipShape(.rect(cornerRadius: Radius.tile(Tile.large)))
+                                .accessibilityHidden(true)
+                        } else if let row {
+                            SiteTile(row: row, size: Tile.large)
+                        }
                         VStack(alignment: .leading, spacing: Space.lines) {
                             Text(title(row))
                                 .font(.system(.body, weight: .semibold))
@@ -161,6 +173,13 @@ struct MediaCard: View {
                 info = await browser.mediaInfo(tabId)
                 try? await Task.sleep(for: .milliseconds(500))
             }
+        }
+        .task(id: info?.artwork) {
+            guard let url = info?.artwork, let page = row?.url.flatMap(URL.init(string:)) else {
+                art = nil
+                return
+            }
+            art = await SiteIcons.shared.artwork(url, page: page)
         }
     }
 
@@ -201,14 +220,41 @@ struct MediaCard: View {
         }
     }
 
+    /// The transport centred between what acts on the media as a whole,
+    /// on one row where they fit, as on an iPad, else on two. Every
+    /// control shows on every page, and one the media can't take is
+    /// dimmed: Previous Track and Next Track where the page handles
+    /// neither, skipping on a live stream, Picture in Picture for sound.
     private func controls() -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                HStack(spacing: 0) { mute; pictureInPicture }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                transport.fixedSize()
+                stop.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            VStack(spacing: 4) {
+                transport.frame(maxWidth: 360)
+                HStack(spacing: 0) {
+                    mute
+                    pictureInPicture
+                    Spacer(minLength: 0)
+                    stop
+                }
+            }
+        }
+    }
+
+    private var transport: some View {
         let paused = info?.paused ?? !browser.playingTabs.contains(tabId)
         let live = info?.live ?? false
-        let video = info?.video ?? false
-        let muted = info?.muted ?? browser.mutedTabs.contains(tabId)
         return HStack(spacing: 0) {
+            control("backward.end.fill", "Previous Track", enabled: info?.previousTrack == true) {
+                browser.media(tabId, "previoustrack")
+            }
+            Spacer(minLength: 8)
             control("gobackward.15", "Back 15 Seconds", enabled: !live) { browser.media(tabId, "skip", value: -15) }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             Button { browser.media(tabId, "toggle") } label: {
                 Image(systemName: paused ? "play.fill" : "pause.fill")
                     .font(.system(size: 26))
@@ -217,20 +263,33 @@ struct MediaCard: View {
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.circle)
             .accessibilityLabel(paused ? "Play" : "Pause")
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             control("goforward.15", "Forward 15 Seconds", enabled: !live) { browser.media(tabId, "skip", value: 15) }
-            control("stop.fill", "Stop", enabled: true) {
-                onClose()
-                Task { await browser.stopMedia(tabId) }
+            Spacer(minLength: 8)
+            control("forward.end.fill", "Next Track", enabled: info?.nextTrack == true) {
+                browser.media(tabId, "nexttrack")
             }
-            colors.rule.frame(width: 1, height: 28).padding(.horizontal, 6)
-            control(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted ? "Unmute" : "Mute", enabled: true) {
-                browser.media(tabId, "mute")
-            }
-            control("pip.enter", "Picture in Picture", enabled: video) {
-                onClose()
-                browser.media(tabId, "pip")
-            }
+        }
+    }
+
+    private var mute: some View {
+        let muted = info?.muted ?? browser.mutedTabs.contains(tabId)
+        return control(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted ? "Unmute" : "Mute", enabled: true) {
+            browser.media(tabId, "mute")
+        }
+    }
+
+    private var pictureInPicture: some View {
+        control("pip.enter", "Picture in Picture", enabled: info?.video ?? false) {
+            onClose()
+            browser.media(tabId, "pip")
+        }
+    }
+
+    private var stop: some View {
+        control("stop.fill", "Stop", enabled: true) {
+            onClose()
+            Task { await browser.stopMedia(tabId) }
         }
     }
 

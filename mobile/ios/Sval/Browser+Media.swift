@@ -417,7 +417,8 @@ extension Browser {
     }
 
     /// Runs a media command on `id`'s page: "toggle", "skip" by `by`
-    /// seconds, "seek" to `to`, "mute" or "pip".
+    /// seconds, "seek" to `to`, "mute", "pip", or the page's own
+    /// "previoustrack" or "nexttrack".
     func media(_ id: String, _ command: String, value: Double = 0) {
         guard let page = pages[id] else {
             mediaLog("\(command) on tab \(Self.tag(id)) found no page")
@@ -426,13 +427,13 @@ extension Browser {
         // WebKit plays nothing for a page out of the window, so one played
         // from the bar is held there while it starts.
         stopped.remove(id)
-        if ["toggle", "pip"].contains(command) { page.lift([.hold]) }
+        if ["toggle", "pip", "previoustrack", "nexttrack"].contains(command) { page.lift([.hold]) }
         if id != currentTabId {
             held[id] = .now.addingTimeInterval(4)
             startMediaChecks()
         }
         mediaLog("\(command) on tab \(Self.tag(id)) from Sval's controls")
-        let script = MediaInfo.command(command, value: value, mute: !(media[id]?.muted ?? false))
+        let script = MediaInfo.command(command, value: value)
         Task { @MainActor in
             var outcome = (try? await page.view.callAsyncJavaScript(script, contentWorld: .defaultClient)) as? String
             // WebKit refuses play() while it holds the page's media

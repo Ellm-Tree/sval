@@ -141,6 +141,45 @@ final class SiteIcons {
         return nil
     }
 
+    /// The picture the page at `page` names for its media, for the media
+    /// card: fetched as an icon is, or read from a `data:` address. Kept
+    /// by the card alone, never on disk.
+    func artwork(_ url: URL, page: URL) async -> UIImage? {
+        if url.scheme?.lowercased() == "data" { return await Self.readData(url) }
+        return await Self.fetchArtwork(url, check: IconCheck(page: page, blocker: blocking?(page)), session: Self.artworkSession)
+    }
+
+    /// The artwork's own session, which keeps no cookies and no cache, so
+    /// a private tab's fetch shares nothing with any other tab's.
+    private static let artworkSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    @concurrent
+    nonisolated private static func fetchArtwork(_ url: URL, check: IconCheck, session: URLSession) async -> UIImage? {
+        guard check.allows(url), let (data, response) = await fetch(url, check: check, session: session),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return decode(data)
+    }
+
+    /// The image in a `data:` address, base64 or percent-encoded.
+    @concurrent
+    nonisolated private static func readData(_ url: URL) async -> UIImage? {
+        let text = url.absoluteString
+        guard let comma = text.firstIndex(of: ",") else { return nil }
+        let header = text[..<comma], body = String(text[text.index(after: comma)...])
+        let data = header.lowercased().hasSuffix(";base64")
+            ? Data(base64Encoded: body.removingPercentEncoding ?? body)
+            : body.removingPercentEncoding.map { Data($0.utf8) }
+        guard let data, data.count <= maxBytes else { return nil }
+        return decode(data)
+    }
+
     /// `url`'s body, or nil once it passes `maxBytes`.
     nonisolated private static func fetch(_ url: URL, check: IconCheck,
                                           session: URLSession) async -> (Data, URLResponse)? {

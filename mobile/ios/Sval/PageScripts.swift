@@ -33,6 +33,41 @@ extension Page {
         })();
         """
 
+    /// The page's own Previous Track and Next Track, for the media card.
+    /// WebKit gives an app no way to ask which Media Session actions a
+    /// page handles, or to run one, so the top frame's handlers for the
+    /// two are kept here as the page sets them. The root carries a mark
+    /// for each one the page has (`MediaInfo.trackMark`), and an event of
+    /// the mark's name from Sval's script world runs it.
+    static let trackActions = """
+        (() => {
+          if (typeof MediaSession !== "function") return;
+          const set = MediaSession.prototype.setActionHandler;
+          const actions = ["previoustrack", "nexttrack"];
+          const kept = new Map();
+          const mark = () => {
+            const root = document.documentElement;
+            if (!root) return;
+            for (const action of actions) root.toggleAttribute("\(MediaInfo.trackMark)" + action, kept.has(action));
+          };
+          MediaSession.prototype.setActionHandler = function (action, handler) {
+            const result = set.apply(this, arguments);
+            if (this === navigator.mediaSession && actions.includes(action)) {
+              if (typeof handler === "function") kept.set(action, handler);
+              else kept.delete(action);
+              mark();
+            }
+            return result;
+          };
+          for (const action of actions) {
+            addEventListener("\(MediaInfo.trackMark)" + action, () => {
+              const handler = kept.get(action);
+              if (handler) handler.call(navigator.mediaSession, { action });
+            });
+          }
+        })();
+        """
+
     /// A touch or key press of the user's own in any frame, which ends a
     /// hold (`Suspension.hold`). A touch lifts it as it lands, so the
     /// tap's click finds the media free to play.

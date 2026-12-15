@@ -304,7 +304,7 @@ final class Page: NSObject, WKNavigationDelegate {
             source: Self.slowFailedFetch, injectionTime: .atDocumentStart,
             forMainFrameOnly: false, in: .page))
         configuration.userContentController.addUserScript(WKUserScript(
-            source: BackgroundAudio.visibilityGuard, injectionTime: .atDocumentStart,
+            source: BackgroundAudio.visibilityGuard + Self.trackActions, injectionTime: .atDocumentStart,
             forMainFrameOnly: true, in: .page))
         // A private tab signs in to Kagi with Privacy Pass (`KagiSpend`).
         if isPrivate {

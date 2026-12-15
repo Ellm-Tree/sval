@@ -15,6 +15,12 @@ struct MediaInfo: Equatable {
     let duration: Double?
     let time: Double
     let video: Bool
+    /// The Media Session's largest artwork, when the page names one.
+    let artwork: URL?
+    /// Whether the page handles Previous Track and Next Track
+    /// (`Page.trackActions`).
+    let previousTrack: Bool
+    let nextTrack: Bool
 
     init?(_ fields: [String: Any]) {
         guard let paused = fields["paused"] as? Bool else { return nil }
@@ -25,7 +31,14 @@ struct MediaInfo: Equatable {
         duration = length >= 0 ? length : nil
         time = fields["time"] as? Double ?? 0
         video = fields["video"] as? Bool ?? false
+        artwork = (fields["artwork"] as? String).flatMap(URL.init(string:))
+        previousTrack = fields["previousTrack"] as? Bool ?? false
+        nextTrack = fields["nextTrack"] as? Bool ?? false
     }
+
+    /// The start of the root's mark for each track action the page
+    /// handles, and of the event that runs it.
+    static let trackMark = "data-sval-"
 
     var live: Bool { duration == nil }
 
@@ -41,6 +54,13 @@ struct MediaInfo: Equatable {
           \(find)
           if (!m) return null;
           const meta = navigator.mediaSession && navigator.mediaSession.metadata;
+          const side = a => Math.max(0, ...String(a.sizes || "").split(/\\s+/).map(s => parseInt(s, 10) || 0));
+          // An address past 2 MB, as a data: one can be, is left out, so
+          // the card's twice-a-second read stays small.
+          const art = [...((meta && meta.artwork) || [])]
+            .filter(a => a.src && a.src.length <= 2097152)
+            .sort((a, b) => side(b) - side(a))[0];
+          const root = document.documentElement;
           return {
             title: (meta && meta.title) || "",
             paused: m.paused,
@@ -48,6 +68,9 @@ struct MediaInfo: Equatable {
             duration: isFinite(m.duration) ? m.duration : -1,
             time: m.currentTime,
             video: m.tagName === "VIDEO" && m.videoWidth > 0,
+            artwork: art ? art.src : null,
+            previousTrack: root.hasAttribute("\(trackMark)previoustrack"),
+            nextTrack: root.hasAttribute("\(trackMark)nexttrack"),
           };
         })()
         """
@@ -56,7 +79,7 @@ struct MediaInfo: Equatable {
     /// media and says how it went, for the log: how many media elements
     /// there are, whether it acted on the one last played, and the media's
     /// state after, or the error play() gave. Nothing names the page.
-    static func command(_ name: String, value: Double, mute: Bool) -> String {
+    static func command(_ name: String, value: Double) -> String {
         let action = switch name {
         case "toggle": """
             if (m.paused) { document.documentElement.removeAttribute("\(hold)"); await m.play(); }
@@ -64,7 +87,13 @@ struct MediaInfo: Equatable {
             """
         case "skip": "m.currentTime = Math.max(0, m.currentTime + \(value));"
         case "seek": "m.currentTime = \(value);"
-        case "mute": "for (const e of all) e.muted = \(mute);"
+        // Mute goes the way the media acted on says, whose state the
+        // card shows.
+        case "mute": "const to = !m.muted; for (const e of all) e.muted = to;"
+        case "previoustrack", "nexttrack": """
+            document.documentElement.removeAttribute("\(hold)");
+            dispatchEvent(new Event("\(trackMark)\(name)"));
+            """
         case "pip": """
             if (document.pictureInPictureElement) await document.exitPictureInPicture();
             else if (m.requestPictureInPicture) await m.requestPictureInPicture();
