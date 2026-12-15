@@ -509,3 +509,38 @@ add_task(async function a_minimised_agents_window_goes_on_rendering() {
   Assert.greater(seen.scrollY, 0, "the page scrolled");
   Assert.equal(seen.scrolls, 1, "and its listener heard it");
 });
+
+/**
+ * The agent's window stops keeping itself active once the user takes
+ * control, and leaves alone a keep that something else holds on the
+ * window, as Picture-in-Picture or a test does.
+ */
+add_task(async function an_agents_window_leaves_another_keep_alone() {
+  const { call, tabs, agent, win } = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
+  const { tab } = await call("open_tab", { url: FOCUS_PAGE });
+  const held = await tabs.tabIn(agent, tab);
+  await showTab(win, held.tab);
+  const context = win.browsingContext;
+  await TestUtils.waitForCondition(
+    () => context.forceAppWindowActive,
+    "the agent's window keeps itself active"
+  );
+
+  await takeControlOf(win, held.browser);
+  Assert.ok(
+    !context.forceAppWindowActive,
+    "the user taking control ends the keep"
+  );
+
+  await uncovered(win);
+  const another = BrowserTestUtils.addTab(win.gBrowser, "about:blank");
+  atTaskEnd(() => BrowserTestUtils.removeTab(another));
+  Assert.ok(
+    context.forceAppWindowActive,
+    "a tab opening in the window leaves the other keep in place"
+  );
+  await giveBackFrom(win, held.browser);
+});

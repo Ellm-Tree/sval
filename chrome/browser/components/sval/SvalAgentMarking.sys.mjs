@@ -420,6 +420,8 @@ export class AgentWindowMarking {
   #shadowed = new WeakMap();
   /** Tabs whose opening load tabbrowser has yet to start. */
   #opening = new WeakSet();
+  /** Whether this marking holds the window active (`#keepCompositing`). */
+  #keptActive = false;
 
   /** Each tab's latest activity line, by its `<browser>`. */
   #activity = new WeakMap();
@@ -1026,6 +1028,9 @@ export class AgentWindowMarking {
    * frame or scroll event would reach it. `forceAppWindowActive` is how
    * Picture-in-Picture keeps its covered originating window running.
    *
+   * The flag is the window's, so the marking clears only the keep it set
+   * itself and leaves one another holder set.
+   *
    * @param {boolean} active
    */
   #keepCompositing(active) {
@@ -1033,11 +1038,12 @@ export class AgentWindowMarking {
     if (!context || context.isDiscarded) {
       return;
     }
-    if (context.forceAppWindowActive === active) {
+    if (this.#keptActive === active) {
       return;
     }
     try {
       context.forceAppWindowActive = active;
+      this.#keptActive = active;
     } catch (err) {
       SvalLog.warn(
         `an agent's window was not kept active: ${SvalLog.errorName(err)}`
