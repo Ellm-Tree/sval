@@ -52,7 +52,8 @@
 .sval-pins {
   position: relative;
   flex: none;
-  /* The block's 4px 8px 8px, then the hairline's own 4px below it. */
+  /* The block's 4px 8px 8px, then the hairline with 8px below it, as
+     every section line in the panel has on both sides. */
   padding: 4px 8px 0;
 
   &[hidden] {
@@ -77,7 +78,7 @@
 
 .sval-pins-hairline {
   height: 1px;
-  margin: 8px 0 4px;
+  margin: 8px 0;
   background: var(--sval-pin-hairline);
 }
 
