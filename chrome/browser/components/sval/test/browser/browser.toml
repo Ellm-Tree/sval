@@ -140,6 +140,7 @@ support-files = [
   "sval_site_page_helpers.js",
   "sval_site_styles.html",
   "sval_site_styles_helpers.js",
+  "sval_media_helpers.js",
   "sval_switcher_helpers.js",
   "sval_sw_install_cache_sw.js",
   "sval_sw_install_long_sw.js",
@@ -792,6 +793,9 @@ run-if = ["os == 'win'", "os == 'mac'"]
 ["browser_sval_markup_share.js"]
 
 ["browser_sval_mcp_end_to_end.js"]
+
+["browser_sval_media_artwork.js"]
+support-files = ["sval_media_artwork.sjs"]
 
 ["browser_sval_media_button.js"]
 

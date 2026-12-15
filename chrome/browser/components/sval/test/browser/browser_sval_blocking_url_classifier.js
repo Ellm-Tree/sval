@@ -6,9 +6,10 @@
 /* import-globals-from head.js */
 /* import-globals-from sval_blocking_helpers.js */
 
-// With the content classifier blocking, the URL classifier keeps the one
-// feature it does not replace (protections spec §1.1):
-// Mozilla's harmful add-on protection still blocks.
+// With the content classifier on, the URL classifier steps aside for the
+// tracking lists the content classifier replaces (protections spec §1.1),
+// even with its own tables set and its tracking protection on. It keeps
+// Mozilla's harmful add-on protection, which still blocks.
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_blocking_helpers.js",
@@ -92,4 +93,86 @@ add_task(async function the_harmful_add_on_protection_still_blocks() {
   );
   await SpecialPowers.popPrefEnv();
   await extension.unload();
+});
+
+const PATH =
+  "/browser/browser/components/sval/test/browser/sval_agent_page.html";
+const SKIP_URL_CLASSIFIER =
+  "privacy.trackingprotection.urlclassifier.disable_for_channel_classifier";
+// The URL classifier's own tracking protection.
+const URL_CLASSIFIER_PROTECTION = "privacy.trackingprotection.enabled";
+
+/**
+ * A request the page in `browser` makes for `host`, as the network sees it.
+ *
+ * @param {Element} browser
+ * @param {string} host
+ * @returns {Promise<{loaded: boolean, flags: number}>} whether it loaded, and
+ *   the classification flags it reached the server with, or 0 if it never
+ *   did.
+ */
+async function requestTo(browser, host) {
+  const url = `https://${host}${PATH}`;
+  let flags = 0;
+  const observe = subject => {
+    const channel = subject.QueryInterface(Ci.nsIChannel);
+    if (channel.URI.host == host) {
+      flags = channel.QueryInterface(
+        Ci.nsIClassifiedChannel
+      ).classificationFlags;
+    }
+  };
+  Services.obs.addObserver(observe, "http-on-examine-response");
+  try {
+    const loaded = await within(
+      requestLoads(browser, url),
+      10_000,
+      `the request to ${host}`
+    );
+    return { loaded, flags };
+  } finally {
+    Services.obs.removeObserver(observe, "http-on-examine-response");
+  }
+}
+
+const { CLASSIFIED_ANY_BASIC_TRACKING } = Ci.nsIClassifiedChannel;
+
+add_task(async function the_url_classifiers_tracking_lists_step_aside() {
+  await SpecialPowers.pushPrefEnv({
+    set: [[URL_CLASSIFIER_PROTECTION, true]],
+  });
+  await BrowserTestUtils.withNewTab(REQUEST_PAGE, async browser => {
+    const blocked = await requestTo(browser, "tracking.example.com");
+    Assert.ok(
+      blocked.loaded,
+      "a host on the URL classifier's blocking table loads"
+    );
+    Assert.equal(
+      blocked.flags & CLASSIFIED_ANY_BASIC_TRACKING,
+      0,
+      "and reaches its server untagged"
+    );
+    const tagged = await requestTo(browser, "tracking.example.org");
+    Assert.equal(
+      tagged.flags & CLASSIFIED_ANY_BASIC_TRACKING,
+      0,
+      "a host on its annotation table reaches its server untagged"
+    );
+
+    // The same requests with the URL classifier's tracking features on,
+    // which is what the pref turns off.
+    await SpecialPowers.pushPrefEnv({ set: [[SKIP_URL_CLASSIFIER, false]] });
+    Assert.ok(
+      !(await requestTo(browser, "tracking.example.com")).loaded,
+      "with the URL classifier's tracking features on, the host is blocked"
+    );
+    Assert.notEqual(
+      (await requestTo(browser, "tracking.example.org")).flags &
+        CLASSIFIED_ANY_BASIC_TRACKING,
+      0,
+      "and the annotated host is tagged as a tracker"
+    );
+    await SpecialPowers.popPrefEnv();
+  });
+  await SpecialPowers.popPrefEnv();
 });

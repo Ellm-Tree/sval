@@ -15,6 +15,10 @@ ChromeUtils.defineESModuleGetters(this, {
   SITE_BRANCH: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
 });
 
+const { HttpServer } = ChromeUtils.importESModule(
+  "resource://testing-common/httpd.sys.mjs"
+);
+
 const JS_PATH = "/browser/browser/components/sval/test/browser/";
 const JS_PAGE = `https://example.com${JS_PATH}sval_javascript_page.html`;
 const JS_SUBDOMAIN_PAGE = `https://www.example.com${JS_PATH}sval_javascript_page.html`;
@@ -332,6 +336,95 @@ add_task(async function opaque_frames_follow_the_page_that_made_them() {
     }
   });
   SvalJavascript.removeRule("example.com");
+});
+
+/**
+ * Serves sval_javascript_page.html's markup as http://example.com.:<port>/
+ * until the task ends. The harness's proxy serves only the hosts it lists,
+ * none of which ends in a dot, so a proxy filter sends this host's requests
+ * to a server of the task's own.
+ *
+ * @returns {string} the page's address.
+ */
+function trailingDotPage() {
+  const host = "example.com.";
+  const server = new HttpServer();
+  server.registerPathHandler("/", (request, response) => {
+    response.setHeader("Content-Type", "text/html; charset=utf-8", false);
+    response.write(
+      "<!doctype html><title>sval javascript</title><body>" +
+        "<script>document.body.dataset.ran = 'yes';</script>" +
+        "<noscript><p id='fallback'>No script</p></noscript></body>"
+    );
+  });
+  server.start(-1);
+  const port = server.identity.primaryPort;
+  server.identity.add("http", host, port);
+  const proxies = Cc[
+    "@mozilla.org/network/protocol-proxy-service;1"
+  ].getService(Ci.nsIProtocolProxyService);
+  const toServer = proxies.newProxyInfo(
+    "http",
+    "127.0.0.1",
+    port,
+    "",
+    "",
+    0,
+    4096,
+    null
+  );
+  const filter = {
+    applyFilter(channel, proxy, callback) {
+      callback.onProxyFilterResult(channel.URI.host == host ? toServer : proxy);
+    },
+  };
+  proxies.registerChannelFilter(filter, 0);
+  atTaskEnd(() => {
+    proxies.unregisterChannelFilter(filter);
+    return within(
+      new Promise(resolve => server.stop(resolve)),
+      10_000,
+      "the trailing-dot server stopping"
+    );
+  });
+  // A port of its own keeps HTTPS-First from trying the address over HTTPS.
+  // eslint-disable-next-line sdl/no-insecure-url
+  return `http://${host}:${port}/`;
+}
+
+add_task(async function a_host_with_a_trailing_dot_follows_its_sites_rule() {
+  const url = trailingDotPage();
+  SvalJavascript.setEnabled("example.org", false);
+  await withPage(url, async browser => {
+    Assert.deepEqual(
+      await pageState(browser),
+      { ran: true, fallback: false },
+      "with another site's rule in force the host follows the default"
+    );
+  });
+
+  SvalJavascript.setEnabled("example.com", false);
+  await withPage(url, async browser => {
+    Assert.deepEqual(
+      await pageState(browser),
+      { ran: false, fallback: true },
+      "its site's block covers it"
+    );
+  });
+  SvalJavascript.removeRule("example.com");
+  SvalJavascript.removeRule("example.org");
+
+  await SpecialPowers.pushPrefEnv({ set: [["javascript.enabled", false]] });
+  SvalJavascript.setEnabled("example.com", true);
+  await withPage(url, async browser => {
+    Assert.equal(
+      (await pageState(browser)).ran,
+      true,
+      "with the default off its site's allow covers it"
+    );
+  });
+  SvalJavascript.removeRule("example.com");
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_rule_covers_its_site_on_any_port() {
