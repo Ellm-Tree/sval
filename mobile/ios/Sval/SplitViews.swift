@@ -428,8 +428,8 @@ struct PaneHost: UIViewRepresentable {
     let tint: WorkspaceTint?
     let onTouch: () -> Void
 
-    func makeUIView(context: Context) -> UIView {
-        let container = UIView()
+    func makeUIView(context: Context) -> PaneBox {
+        let container = PaneBox()
         let touch = TouchDown()
         touch.cancelsTouchesInView = false
         touch.delaysTouchesBegan = false
@@ -439,12 +439,11 @@ struct PaneHost: UIViewRepresentable {
         return container
     }
 
-    func updateUIView(_ container: UIView, context: Context) {
+    func updateUIView(_ container: PaneBox, context: Context) {
         context.coordinator.touch?.onTouch = onTouch
         (view?.scrollView.refreshControl as? PullRefresh)?.tint = tint
-        if let view, view.obscuredContentInsets.bottom != bottomCover {
-            view.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: bottomCover, right: 0)
-        }
+        view?.coverFoot(bottomCover)
+        defer { container.endRoom = bottomCover }
         guard let view, view.superview !== container else { return }
         view.removeFromSuperview()
         container.subviews.forEach { $0.removeFromSuperview() }
@@ -465,6 +464,31 @@ struct PaneHost: UIViewRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var touch: TouchDown?
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+/// The view a pane puts its page in, which keeps the page's end clear of
+/// the bar as the pane's safe area changes.
+final class PaneBox: UIView {
+    var endRoom: CGFloat = 0 {
+        didSet { keepEndClear() }
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        keepEndClear()
+    }
+
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        keepEndClear()
+    }
+
+    /// The page fills the pane, so it has the pane's safe area.
+    private func keepEndClear() {
+        for case let page as WKWebView in subviews {
+            page.keepEndClear(of: endRoom, safeArea: safeAreaInsets.bottom)
+        }
     }
 }
 

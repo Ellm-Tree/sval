@@ -33,17 +33,39 @@ struct WebContainer: UIViewRepresentable {
     }
 
     func updateUIView(_ stage: PageStage, context: Context) {
-        if showsFront, let front = pages.last, front.obscuredContentInsets.bottom != bottomCover {
-            front.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: bottomCover, right: 0)
-            BarFill.of(front)?.refit()
-        }
+        if showsFront, let front = pages.last { front.coverFoot(bottomCover) }
         let smallest = UIEdgeInsets(top: 0, left: 0, bottom: smallestCover, right: 0)
         let largest = UIEdgeInsets(top: 0, left: 0, bottom: largestCover, right: 0)
         for page in pages where page.minimumViewportInset != smallest || page.maximumViewportInset != largest {
             page.setMinimumViewportInset(smallest, maximumViewportInset: largest)
         }
         for page in pages { (page.scrollView.refreshControl as? PullRefresh)?.tint = tint }
+        // The page's end is where the bar opens, so the room is the open
+        // bar's (`BarFold`).
+        stage.endRoom = largestCover
         stage.show(pages, showsFront: showsFront)
+    }
+}
+
+extension WKWebView {
+    /// Tells WebKit how much of the page's foot the bar covers, so fixed
+    /// and sticky elements stay clear of it, and spans the page's fill
+    /// across that room (`BarFill`).
+    func coverFoot(_ cover: CGFloat) {
+        guard obscuredContentInsets.bottom != cover else { return }
+        obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: cover, right: 0)
+        BarFill.of(self)?.refit()
+    }
+
+    /// Lets the page scroll its end clear of the bar, `cover` points from
+    /// the view's foot. `obscuredContentInsets` shrinks only the layout
+    /// viewport: the scroll view still stops with the document's end at
+    /// the view's foot, under the bar, where its links can't be reached.
+    /// The scroll view already keeps the foot's safe area clear, `safeArea`
+    /// points, so it adds only the rest.
+    func keepEndClear(of cover: CGFloat, safeArea: CGFloat) {
+        let room = max(0, cover - safeArea)
+        if scrollView.contentInset.bottom != room { scrollView.contentInset.bottom = room }
     }
 }
 
@@ -56,11 +78,26 @@ final class PageStage: UIView {
     private var pages: [WKWebView] = []
     private var showsFront = true
     private var arranging = false
+    /// The room each page keeps clear at its end.
+    var endRoom: CGFloat = 0 {
+        didSet { keepEndsClear() }
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        keepEndsClear()
+    }
+
+    /// A page fills the stage, so it has the stage's safe area.
+    private func keepEndsClear() {
+        for page in pages { page.keepEndClear(of: endRoom, safeArea: safeAreaInsets.bottom) }
+    }
 
     func show(_ pages: [WKWebView], showsFront: Bool) {
         self.pages = pages
         self.showsFront = showsFront
         arrange()
+        keepEndsClear()
     }
 
     override func willRemoveSubview(_ subview: UIView) {

@@ -12,33 +12,49 @@ import WebKit
 /// such as a video player, stops there, and so does an app's page that
 /// scrolls a box of its own sized to the viewport. Behind the bar and
 /// below it, the document's own background shows, often a colour the
-/// page never shows elsewhere. Only a document that scrolls past the
-/// viewport's end draws its content there. `WKWebView.h` leaves that room
-/// for the app to cover, and offers no colour for it, so the fill reads
-/// one from a snapshot of the row just above the bar.
+/// page never shows elsewhere. WebKit carries a fixed element's own
+/// background colour into that room, and a document longer than the
+/// viewport draws its content there. `WKWebView.h` leaves the rest of
+/// that room for the app to cover, and offers no colour for it, so the
+/// fill reads one from a snapshot of the row just above the bar.
 final class BarFill: UIView {
     static let message = "svalBarEdge"
 
-    /// Says whether the bar's room needs the fill: when the document has
-    /// no more to scroll into it, or the element at the middle of the
+    /// Says whether the bar's room needs the fill: when the whole document
+    /// fits the layout viewport, or the element at the middle of the
     /// layout viewport's last row is, or sits in, a fixed or sticky
-    /// element. It says so at once, then at most every half second while
-    /// the page changes, scrolls or resizes, and once more a second and a
-    /// half after the last change. A room the page fills is said
+    /// element that WebKit leaves the room empty under. It says so at
+    /// once, then at most every half second while the page changes,
+    /// scrolls or resizes, and once more a second and a half after the
+    /// last change. A room the page fills is said
     /// once until that changes, and every check that finds a room to fill
     /// says so, since its colour may have changed.
     static let script = """
         (() => {
           if (window.top !== window) return;
           let said = null, waiting = false, settled = 0;
+          // WebKit paints a fixed element's own background colour into the
+          // obscured room when it has one and no backdrop filter
+          // (`LocalFrameView::fixedContainerEdges`). A player that shows
+          // a video, with no colour of its own, gets nothing there.
+          const paintsTheRoom = style => {
+            const backdrop = style.backdropFilter || style.webkitBackdropFilter || "none";
+            const channels = style.backgroundColor.match(/[\\d.]+/g) || [];
+            const alpha = channels.length > 3 ? Number(channels[3]) : channels.length ? 1 : 0;
+            return backdrop === "none" && alpha > 0;
+          };
           const check = () => {
             waiting = false;
             const x = innerWidth / 2, y = innerHeight - 1;
             const root = document.scrollingElement || document.documentElement;
-            let edge = root.scrollTop + innerHeight >= root.scrollHeight - 1;
+            // A long page keeps its own background under its end, where
+            // the scroll view's room lets it rest clear of the bar.
+            let edge = root.scrollHeight <= innerHeight + 1;
             for (let e = edge ? null : document.elementFromPoint(x, y); e; e = e.parentElement) {
-              const p = getComputedStyle(e).position;
-              if (p === "fixed" || p === "sticky") { edge = true; break; }
+              const style = getComputedStyle(e);
+              if (style.position !== "fixed" && style.position !== "sticky") continue;
+              edge = !paintsTheRoom(style);
+              break;
             }
             if (!edge && said === false) return;
             said = edge;
@@ -154,8 +170,9 @@ final class BarFill: UIView {
         sampling += 1
         let asked = sampling
         let configuration = WKSnapshotConfiguration()
+        // At the page's own width: scaled down, the row shrinks below a
+        // pixel, and near the layout viewport's foot WebKit returns it blank.
         configuration.rect = CGRect(x: 0, y: frame.minY - 1, width: page.bounds.width, height: 1)
-        configuration.snapshotWidth = NSNumber(value: Self.samples)
         configuration.afterScreenUpdates = false
         page.takeSnapshot(with: configuration) { [weak self] image, _ in
             MainActor.assumeIsolated {
@@ -165,9 +182,6 @@ final class BarFill: UIView {
             }
         }
     }
-
-    /// How many points across the snapshot of the row keeps.
-    private static let samples = 16
 
     /// The mean colour of `image`'s pixels, nil when it has none to read.
     static func average(_ image: UIImage) -> UIColor? {

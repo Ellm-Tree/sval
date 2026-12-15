@@ -77,24 +77,35 @@ final class BarFillTests: XCTestCase {
         return [red, green, blue]
     }
 
-    /// A player fixed over the whole layout viewport stops at the bar's
-    /// top, and the fill covers the bar's room from there to the page's
-    /// foot.
+    /// A player fixed over the whole layout viewport, as a video, with no
+    /// colour of its own: a red to blue picture across.
+    private let player = #"<div style="position: fixed; inset: 0"><div style="height: 100%; "#
+        + #"background: linear-gradient(to right, rgb(255, 0, 0), rgb(0, 0, 255))"></div></div>"#
+
+    /// The player stops at the bar's top, and the fill covers the bar's
+    /// room from there to the page's foot in the colour of the player's
+    /// last row.
     func testAFixedPlayerFillsTheBarsRoom() async throws {
-        try await load(#"<div style="position: fixed; inset: 0; background: rgb(0, 0, 0)"></div>"#)
+        try await load(player)
         try await until("the fill shows") { fill.edge == true && !fill.isHidden }
         XCTAssertEqual(fill.frame, CGRect(x: 0, y: 700 - cover, width: 390, height: cover))
+        try await until("the fill takes the player's colour") {
+            let rgb = components(fill.backgroundColor)
+            return abs(rgb[0] - 0.5) < 0.05 && rgb[1] < 0.05 && abs(rgb[2] - 0.5) < 0.05
+        }
     }
 
-    /// A fixed footer that appears after the load, as a site's player
-    /// opens without a new page, brings the fill with it.
+    /// A fixed footer with no colour of its own that appears after the
+    /// load, as a site's player opens without a new page, brings the fill
+    /// with it.
     func testAFixedFooterAddedLaterBringsTheFill() async throws {
         try await load(#"<div style="height: 3000px"></div>"#)
         try await until("the page said its edge") { fill.edge != nil }
         XCTAssertTrue(fill.isHidden)
         _ = try await view.callAsyncJavaScript("""
             const bar = document.createElement("div");
-            bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; height: 60px; background: rgb(0, 0, 255)";
+            bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; height: 60px";
+            bar.innerHTML = '<div style="height: 60px; background: rgb(0, 0, 255)"></div>';
             document.body.append(bar);
             """, contentWorld: .page)
         try await until("the fill shows") { !fill.isHidden }
@@ -102,6 +113,17 @@ final class BarFillTests: XCTestCase {
         XCTAssertEqual(rgb[0], 0, accuracy: 0.02)
         XCTAssertEqual(rgb[1], 0, accuracy: 0.02)
         XCTAssertEqual(rgb[2], 1, accuracy: 0.02)
+    }
+
+    /// A veil with a colour of its own, fixed over a long page as a
+    /// sign-up offer's, is carried under the bar by WebKit, and the fill
+    /// stays out of its way.
+    func testAVeilWithAColourOfItsOwnHasNoFill() async throws {
+        try await load(#"<div style="height: 3000px"></div>"#
+            + #"<div style="position: fixed; inset: 0; background: rgba(30, 20, 14, .45)"></div>"#)
+        try await until("the page said its edge") { fill.edge != nil }
+        XCTAssertEqual(fill.edge, false)
+        XCTAssertTrue(fill.isHidden)
     }
 
     /// A page with more to scroll and nothing fixed on the bar's edge shows
@@ -113,11 +135,24 @@ final class BarFillTests: XCTestCase {
         XCTAssertTrue(fill.isHidden)
     }
 
-    /// A page with nothing more to scroll draws nothing behind the bar, and
-    /// the fill covers the bar's room.
-    func testAPageAtItsEndGetsTheFill() async throws {
+    /// A page that fits the screen draws nothing behind the bar, and the
+    /// fill covers the bar's room.
+    func testAPageThatFitsTheScreenGetsTheFill() async throws {
         try await load(#"<div style="height: 100px"></div>"#)
         try await until("the fill shows") { fill.edge == true && !fill.isHidden }
+    }
+
+    /// A long page scrolled to its end keeps the fill away, so no fill is
+    /// left over its content as it scrolls back.
+    func testALongPageAtItsEndHasNoFill() async throws {
+        try await load(#"<div style="height: 3000px; background: rgb(0, 0, 0)"></div>"#)
+        try await until("the page said its edge") { fill.edge != nil }
+        _ = try await view.callAsyncJavaScript("scrollTo(0, document.documentElement.scrollHeight)", contentWorld: .page)
+        // The page checks its edge again a second and a half after it
+        // settles.
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(fill.edge, false)
+        XCTAssertTrue(fill.isHidden)
     }
 
     /// An app's page that scrolls a box of its own, sized to the viewport,
@@ -133,11 +168,13 @@ final class BarFillTests: XCTestCase {
 
     /// The fill spans the bar's room as the bar folds.
     func testTheFillFollowsTheBarsRoom() async throws {
-        try await load(#"<div style="position: fixed; inset: 0; background: rgb(0, 0, 0)"></div>"#)
+        try await load(player)
         try await until("the fill shows") { !fill.isHidden }
-        view.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: 40, right: 0)
-        fill.refit()
+        view.coverFoot(40)
         XCTAssertEqual(fill.frame, CGRect(x: 0, y: 660, width: 390, height: 40))
+        // A split's upper pane, which the bar never covers.
+        view.coverFoot(0)
+        XCTAssertEqual(fill.frame.height, 0)
     }
 
     func testTheAverageOfARowIsItsMeanColour() throws {
