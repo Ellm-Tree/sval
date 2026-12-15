@@ -22,6 +22,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalHomePage.sys.mjs",
   NEW_TAB_URL_PREF: "moz-src:///browser/components/sval/SvalHomePage.sys.mjs",
   markedCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+  TRANSPARENCY_PREF:
+    "moz-src:///browser/components/sval/SvalTransparency.sys.mjs",
   openSvalDialogPage: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
   ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
@@ -762,14 +764,22 @@ function registerFirefoxSections() {
  * theme add-ons, which Extensions lists. Firefox's own way to them is a
  * section of its own that names Firefox and opens the add-ons page. On a
  * desktop with a theme of its own, Omarchy's, a switch for whether Sval's
- * windows take its colours (`SvalDesktopTheme`).
+ * windows take its colours (`SvalDesktopTheme`). A switch for whether this
+ * device draws the Workspaces' transparency (`SvalTransparency`).
  */
 function registerAppearance() {
   Preferences.addSetting({
     id: "svalManageThemes",
     onUserClick: () => window.SvalSettingsPage.open("extensions", "themes"),
   });
-  addPrefs([{ id: lazy.DESKTOP_THEME_PREF, type: "bool" }]);
+  addPrefs([
+    { id: lazy.DESKTOP_THEME_PREF, type: "bool" },
+    { id: lazy.TRANSPARENCY_PREF, type: "bool" },
+  ]);
+  Preferences.addSetting({
+    id: "svalTransparency",
+    pref: lazy.TRANSPARENCY_PREF,
+  });
   Preferences.addSetting({
     id: "svalDesktopTheme",
     pref: lazy.DESKTOP_THEME_PREF,
@@ -795,6 +805,15 @@ function registerAppearance() {
           label: "Use Omarchy's theme colors",
           description:
             "Sval's windows start from your Omarchy theme's background and fade into each Workspace's color.",
+        },
+      },
+      {
+        id: "svalTransparency",
+        controlAttrs: {
+          id: "sval-transparency",
+          label: "Show Workspace transparency",
+          description:
+            "Turn this setting off to make Sval's windows, menus, and dialogs solid on this device, so Sval uses less of your computer's graphics chip.",
         },
       },
       {

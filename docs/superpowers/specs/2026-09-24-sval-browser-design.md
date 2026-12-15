@@ -1946,7 +1946,8 @@ address Firefox's page had, which both addresses load. The nav, in order:
   opening many tabs); Sval's language, Website language and Spelling, each
   a card; Media; and Battery and performance, which holds Battery Saver and
   hardware acceleration.
-- **Appearance**: the theme; the Workspace panel (its side, the hidden
+- **Appearance**: the theme, and whether this device draws the Workspaces'
+  transparency; the Workspace panel (its side, the hidden
   panel's edge, the rows of pins); the Workspace switcher, with the strip's
   own choices under the choice of the strip; where the address bar and
   toolbar sit; how the address bar shows an address; the buttons pinned to

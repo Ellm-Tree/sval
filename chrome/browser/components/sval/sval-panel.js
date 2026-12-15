@@ -718,6 +718,10 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs",
         DESKTOP_THEME_TOPIC:
           "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs",
+        TRANSPARENCY_PREF:
+          "moz-src:///browser/components/sval/SvalTransparency.sys.mjs",
+        windowMaterial:
+          "moz-src:///browser/components/sval/SvalTransparency.sys.mjs",
         SvalDeviceNames:
           "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
         SvalDownloadWorkspaces:

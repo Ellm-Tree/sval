@@ -1282,6 +1282,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_translate_cell.js"]
 
+["browser_sval_transparency_setting.js"]
+
 ["browser_sval_trusted_scriptlets.js"]
 
 ["browser_sval_two_devices.js"]

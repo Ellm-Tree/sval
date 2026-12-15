@@ -16,15 +16,13 @@
 "use strict";
 
 const SvalWorkspaceForm = (() => {
-  const { AppConstants } = ChromeUtils.importESModule(
-    "resource://gre/modules/AppConstants.sys.mjs"
-  );
-  const { SvalColor } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalColor.sys.mjs"
-  );
   const { SvalColorPicker } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalColorPicker.sys.mjs"
   );
+  const { TRANSPARENCY_PREF, whySolid, windowMaterial } =
+    ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalTransparency.sys.mjs"
+    );
 
   const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -115,6 +113,9 @@ const SvalWorkspaceForm = (() => {
      *   done (false while a drag goes on).
      * @param {Function} [options.onPickEmoji] Called when the emoji button is
      *   pressed.
+     * @param {Function} [options.onOpenSettings] Called when the link to
+     *   Settings beside a Transparency turned off there is followed; no link
+     *   without it.
      * @param {object} [options.panel] For a group, the `SvalPanel` of the
      *   window it is in, whose rows draw the colour section's sample of the
      *   group's block; no sample without it.
@@ -134,6 +135,7 @@ const SvalWorkspaceForm = (() => {
         emoji = "",
         onChange = () => {},
         onPickEmoji = () => {},
+        onOpenSettings = null,
         panel = null,
         desktop = null,
         desktopStart = null,
@@ -160,11 +162,10 @@ const SvalWorkspaceForm = (() => {
             : "light",
           more: win.matchMedia("(prefers-contrast: more)").matches,
           on: blockSurface,
-          seeThrough: SvalColor.seeThroughMaterial(
-            AppConstants.platform,
-            query => win.matchMedia(query).matches
-          ),
+          seeThrough: windowMaterial(win),
         }),
+        whySolid: () => whySolid(win),
+        onOpenSettings,
         onChange: ({ done }) => this._onChange("color", done),
         desktop,
         desktopStart,
@@ -192,6 +193,14 @@ const SvalWorkspaceForm = (() => {
           .matchMedia(query)
           .addEventListener("change", () => this.picker.refresh());
       }
+      // Settings can be open in another window while this dialog is.
+      const onTransparency = () => this.picker.refresh();
+      Services.prefs.addObserver(TRANSPARENCY_PREF, onTransparency);
+      win.addEventListener(
+        "unload",
+        () => Services.prefs.removeObserver(TRANSPARENCY_PREF, onTransparency),
+        { once: true }
+      );
       this._syncEmoji();
 
       this.els.name.addEventListener("input", () => {

@@ -284,6 +284,10 @@ export class SvalColorPicker {
    *   for a group the window its block sits on (`SvalColor.groupBlock`), and
    *   the material a window shows what is behind it through, or null
    *   (`SvalColor.seeThroughMaterial`).
+   * @param {Function} [options.whySolid] Answers what keeps a Workspace's
+   *   window solid (`SvalTransparency.whySolid`), said under Transparency.
+   * @param {Function} [options.onOpenSettings] Opens Settings where
+   *   transparency is turned off there. No link without it.
    * @param {string} [options.labelId] The id the section's label takes.
    * @param {Function} [options.onChange] Called with `{color, transparency,
    *   done}` on each change; `done` is false while a drag goes on.
@@ -312,6 +316,8 @@ export class SvalColorPicker {
       preview = null,
       desktop = null,
       desktopStart = null,
+      whySolid = () => null,
+      onOpenSettings = null,
     }
   ) {
     this._root = root;
@@ -319,6 +325,8 @@ export class SvalColorPicker {
     this._kind = kind;
     this._context = context;
     this._onChange = onChange;
+    this._whySolid = whySolid;
+    this._onOpenSettings = onOpenSettings;
     this._preview = kind === "group" ? preview : null;
     /** The desktop theme's background a Workspace's window may start from. */
     this._desktop = kind === "workspace" ? desktop : null;
@@ -526,6 +534,7 @@ export class SvalColorPicker {
     }
 
     this._transparencyRow = null;
+    this._solidNote = null;
     if (this._kind === "workspace") {
       this._transparencyRow = this._slider("Transparency", {
         set: (x, done) => this._setTransparency(x, done),
@@ -535,6 +544,7 @@ export class SvalColorPicker {
         },
         step: () => 0.05,
       });
+      this._solidNote = this._buildSolidNote();
     }
     // A group's sample stands above the swatches, for every colour. The
     // custom controls follow the swatches while Custom is chosen, and a
@@ -557,8 +567,27 @@ export class SvalColorPicker {
       this._swatches,
       ...(this._desktopSwitch ? [this._desktopSwitch] : []),
       this._customBlock,
-      ...(this._transparencyRow ? [this._transparencyRow.row] : [])
+      ...(this._transparencyRow
+        ? [this._transparencyRow.row, this._solidNote.note]
+        : [])
     );
+  }
+
+  /**
+   * The line under a Transparency that is turned off, saying why, with a
+   * link to Settings where the switch is Sval's.
+   *
+   * @returns {{note: Element, text: Element, link: Element}}
+   */
+  _buildSolidNote() {
+    const text = this._el("span", {});
+    const link = this._el("sval-link", { href: "#" }, "Change in Settings");
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      this._onOpenSettings();
+    });
+    const note = this._el("p", { class: "sval-cp-solid" }, text, " ", link);
+    return { note, text, link };
   }
 
   /**
@@ -1095,7 +1124,7 @@ export class SvalColorPicker {
   /**
    * The transparency a save stores: what the person set, never past what
    * the colour allows in this appearance. Where the window cannot show
-   * through, the row is hidden and the stored value is kept as it was.
+   * through, the row is turned off and the stored value is kept as it was.
    *
    * @returns {number}
    */
@@ -1736,6 +1765,11 @@ export class SvalColorPicker {
     const off = !this._ctx().seeThrough;
     row.row.inert = off;
     row.row.toggleAttribute("data-off", off);
+    const why = off ? this._whySolid() : null;
+    const { note, text, link } = this._solidNote;
+    note.hidden = !why;
+    text.textContent = why?.text ?? "";
+    link.hidden = !why?.inSettings || !this._onOpenSettings;
     const { scheme, more } = this._ctx();
     const max = this._max();
     const t = this._storedTransparency();

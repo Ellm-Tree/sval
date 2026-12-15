@@ -566,6 +566,9 @@ pref("browser.sval.toolbar.zeroG", false);
 // Omarchy's own apps follow its theme (SvalDesktopTheme). Device-local,
 // since the theme is this device's.
 pref("browser.sval.appearance.desktopTheme", true);
+// Windows draw each Workspace's transparency (SvalTransparency). Device-local,
+// since a see-through window costs GPU time and the GPU is this device's.
+pref("browser.sval.appearance.transparency", true);
 // Archiving idle tabs (idle-tab archive spec §5), all synced: how long a
 // tab goes unused before Sval archives it, one of 12h, 24h, 7d, 30d and
 // never; how many days the Archive keeps it, 7, 30 or 90; and whether the

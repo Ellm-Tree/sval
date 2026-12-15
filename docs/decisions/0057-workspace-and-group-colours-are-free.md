@@ -150,7 +150,12 @@ colour mixed with the material's measured middle, which popups and solid
 dialogs wear so they match the window. The material's blur is the system's. At no
 transparency the window is opaque and draws no material. When the system
 reduces transparency (macOS's Reduce transparency, Windows' Transparency
-effects turned off, high contrast on Linux), the window is solid. Windows
+effects turned off, high contrast on Linux), the window is solid. So it is
+while Settings' switch, Show Workspace transparency, is off on this device,
+for a device whose GPU a see-through window costs too much: the Workspace's
+transparency is synced, and the switch is not. Where the window is solid for
+either reason, or can never be see-through, the dialog keeps Transparency in
+its place, turned off, and says why. Windows
 without a system backdrop, Linux on X11 and a Linux compositor that does not
 blur draw the solid colour: without blur, what is behind the window shows
 sharp through its text.

@@ -255,15 +255,12 @@ Object.assign(SvalPanel, {
 
   /**
    * The material this window shows what is behind it through, or null for
-   * a window that draws its colour solid (`SvalColor.seeThroughMaterial`).
+   * a window that draws its colour solid (`SvalTransparency`).
    *
    * @returns {"hud"|"acrylic"|"blur"|null}
    */
   seeThrough() {
-    return this._modules.SvalColor.seeThroughMaterial(
-      this._modules.AppConstants.platform,
-      query => window.matchMedia(query).matches
-    );
+    return this._modules.windowMaterial(window);
   },
 
   /**

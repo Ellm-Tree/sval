@@ -296,6 +296,7 @@ MOZ_SRC_FILES += [
     "SvalToolbarLayout.sys.mjs",
     "SvalTrackerOwners.sys.mjs",
     "SvalTrackingSettings.sys.mjs",
+    "SvalTransparency.sys.mjs",
     "SvalTree.sys.mjs",
     "SvalTreeSnapshot.sys.mjs",
     "SvalUndoKeyChild.sys.mjs",

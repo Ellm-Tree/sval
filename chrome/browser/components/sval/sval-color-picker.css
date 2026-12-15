@@ -40,6 +40,24 @@
   opacity: 0.4;
 }
 
+/* Why Transparency is turned off. It wraps in the width the colours give
+ * the dialog, and never widens it. */
+.sval-cp-solid {
+  contain: inline-size;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sval-cp-muted);
+
+  &[hidden] {
+    display: none;
+  }
+
+  > [hidden] {
+    display: none;
+  }
+}
+
 /* A group's swatches in one row of twelve. A Workspace's light row sits
  * under its dark row's presets, behind Custom color under Sval Default. */
 .sval-nw-colors {

@@ -55,5 +55,11 @@ export async function askNewContainer(win, state) {
   // A window with no modal box has nowhere to show one, which reads as a
   // dismissal.
   await openSvalDialogPage(win, DIALOG_URL, args);
+  // The dialog is modal to the window Settings opens in, so it has closed,
+  // as a cancel, before Settings shows.
+  if (args.result?.action === "openSettings") {
+    win.openPreferences("appearance");
+    return { action: "cancel" };
+  }
   return args.result ?? { action: "cancel" };
 }

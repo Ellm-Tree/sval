@@ -8,8 +8,8 @@
  *
  * It answers through `window.arguments[0].result`, which the opener reads once
  * the dialog has closed: `{ action, name, color, desktopStart, transparency,
- * emoji, isolated, autoArchive, lookError }` where `action` is `create`, `pickEmoji` or
- * `cancel`; `create` is the submit button, whatever its label says. A dialog
+ * emoji, isolated, autoArchive, lookError }` where `action` is `create`,
+ * `pickEmoji`, `openSettings` or `cancel`; `create` is the submit button, whatever its label says. A dialog
  * closed any other way leaves `result` null, which the opener reads as a
  * cancel.
  *
@@ -179,6 +179,7 @@ const SvalNewWorkspace = {
         }
       },
       onPickEmoji: () => this._finish("pickEmoji"),
+      onOpenSettings: () => this._finish("openSettings"),
       panel,
     });
     if (this._args.colorLocked) {
@@ -330,7 +331,8 @@ const SvalNewWorkspace = {
   /**
    * Answers and closes the dialog.
    *
-   * @param {string} action `create`, `pickEmoji` or `cancel`.
+   * @param {string} action `create`, `pickEmoji`, `openSettings` or
+   *   `cancel`.
    */
   _finish(action) {
     this._args.result = {

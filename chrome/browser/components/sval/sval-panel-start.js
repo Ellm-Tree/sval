@@ -305,12 +305,17 @@ Object.assign(SvalPanel, {
     const { DESKTOP_THEME_TOPIC } = this._modules;
     const onDesktopTheme = () => this.render();
     Services.obs.addObserver(onDesktopTheme, DESKTOP_THEME_TOPIC);
+    // Settings' switch for transparency on this device.
+    const { TRANSPARENCY_PREF } = this._modules;
+    const onTransparency = () => this.render();
+    Services.prefs.addObserver(TRANSPARENCY_PREF, onTransparency);
     this._forgetControlListener = () => {
       Services.obs.removeObserver(onControl, SvalAgentControl.CONTROL_TOPIC);
       Services.obs.removeObserver(onDevices, DEVICE_NAMES_TOPIC);
       Services.obs.removeObserver(onGroupColors, GROUP_COLORS_TOPIC);
       Services.obs.removeObserver(onFeeds, FEEDS_CHANGED_TOPIC);
       Services.obs.removeObserver(onDesktopTheme, DESKTOP_THEME_TOPIC);
+      Services.prefs.removeObserver(TRANSPARENCY_PREF, onTransparency);
     };
 
     await this._startFromSync(remembered);
