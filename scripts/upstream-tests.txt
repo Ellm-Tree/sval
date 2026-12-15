@@ -88,11 +88,17 @@ browser/components/extensions/test/browser/browser_ext_sidebarAction_tabs.js  # 
 browser/components/extensions/test/browser/browser_ext_sidebar_requestPermission.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_tabs_autoDiscardable.js  # covers sessionstore-keeps-undiscardable
 browser/components/extensions/test/browser/browser_ext_tabs_capture_blur.js  # covers extension-blocked-sites-js
+browser/components/extensions/test/browser/browser_ext_tabs_create.js  # covers tests-without-closed-pages, extension-tab-with-only-a-peek, extension-quick-peek-active
+browser/components/extensions/test/browser/browser_ext_tabs_highlight.js  # covers extension-quick-peek-active
 browser/components/extensions/test/browser/browser_ext_tabs_move_window.js  # covers extension-window-own-workspace
 browser/components/extensions/test/browser/browser_ext_tabs_move_window_multiple.js  # covers extension-window-own-workspace
+browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js  # covers tabbrowser-close-returns-to-last-seen, extension-window-own-workspace, extension-quick-peek-active
 browser/components/extensions/test/browser/browser_ext_tabs_onUpdated.js  # covers ext-tabs-test-windows-without-leftovers, mochitest-files-start-without-leftovers
 browser/components/extensions/test/browser/browser_ext_tabs_query.js  # covers tests-without-closed-pages, no-closed-about-pages
 browser/components/extensions/test/browser/browser_ext_tabs_remove.js  # covers extension-window-own-workspace
+browser/components/extensions/test/browser/browser_ext_tabs_sharingState.js  # covers sharing-tab-hides
+browser/components/extensions/test/browser/browser_ext_tabs_update.js  # covers tests-without-closed-pages, extension-quick-peek-active
+browser/components/extensions/test/browser/browser_ext_tabs_update_highlighted.js  # covers extension-quick-peek-active
 browser/components/extensions/test/browser/browser_ext_windows_events.js  # covers ext-tab-tracker-closed-window
 browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js  # covers sval-toolbar-markup, extensions-button-always-shows
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar
@@ -197,6 +203,7 @@ dom/serviceworkers/test/test_controller.html  # covers service-worker-script-pol
 dom/serviceworkers/test/test_fetch_event.html  # covers service-worker-script-policy
 dom/tests/browser/browser_ConsoleStoragePBTest_perwindowpb.js  # covers mochitest-window-keeps-console
 dom/tests/mochitest/gamepad/test_gamepad.html privacy.fingerprintingProtection.overrides=@default@,-GamepadIdGeneric  # covers fp-gamepad-id-generic, agent-in-control; Settings, Fingerprinting: "Generic gamepad ids" off
+dom/workers/test/test_WorkerDebugger_terminate_in_onNewScript.xhtml  # covers backport-bug-2044428-worker-script-loader-shutdown
 dom/workers/test/test_navigator_languages.html privacy.fingerprintingProtection.overrides=@default@,-LanguagesPrimaryOnly  # covers fp-languages-primary-only; Settings, Fingerprinting: "Tell sites all my languages" on
 dom/workers/test/test_navigator_workers_hardwareConcurrency.html  # covers fp-hwconcurrency-randomized
 extensions/permissions/test/unit/test_permmanager_defaults.js  # covers permissions-private-jar, permission-is-default
@@ -220,6 +227,7 @@ services/settings/test/unit/test_remote_settings.js browser.sval.remoteSettings.
 services/settings/test/unit/test_remote_settings_poll.js browser.sval.remoteSettings.collections=  # covers remote-settings-allowlist, remote-settings-quiet-at-shutdown, remote-settings-clock-skew-without-age; about:config: the collection list cleared, as the test syncs collections of its own
 toolkit/components/antitracking/test/browser/browser_allowListSeparationInPrivateAndNormalWindows.js  # covers permissions-private-jar
 toolkit/components/antitracking/test/browser/browser_contentBlockingAllowListPrincipal.js  # covers permissions-private-jar, allowlist-principal-test-private-jars
+toolkit/components/antitracking/test/browser/browser_storageAccessAutograntRequiresUserInteraction.js  # covers remove-firefox-site-panels, sval-toolbar-markup
 toolkit/components/backgroundtasks/tests/xpcshell/test_backgroundtask_not_ephemeral_profile.js  # covers one-data-directory
 toolkit/components/backgroundtasks/tests/xpcshell/test_backgroundtask_profile_service_configuration.js  # covers one-data-directory
 toolkit/components/cleardata/tests/browser/browser_quota.js  # covers clear-data-pattern-per-cleaner

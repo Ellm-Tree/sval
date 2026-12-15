@@ -105,6 +105,12 @@ export function workspaceOfDownload(download) {
  */
 function startingPlace(download) {
   const contextId = download.source?.browsingContextId;
+  // DownloadHistory, a toolkit module, reaches this for a download from a
+  // blob: or data: address, and toolkit's own test runs have no
+  // BrowserWindowTracker to load.
+  if (!contextId) {
+    return { frame: null, top: null, browser: null, win: null };
+  }
   // A module has no `BrowsingContext` global; a window has, as
   // `DownloadUIHelper` reaches it.
   const any = lazy.BrowserWindowTracker.getTopWindow({
@@ -112,7 +118,7 @@ function startingPlace(download) {
     allowFromInactiveWorkspace: true,
   });
   try {
-    const frame = contextId ? any?.BrowsingContext.get(contextId) : null;
+    const frame = any?.BrowsingContext.get(contextId);
     const top = frame?.top ?? null;
     return {
       frame: frame ?? null,
