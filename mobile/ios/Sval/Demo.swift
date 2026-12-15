@@ -108,7 +108,7 @@ enum Demo {
               let cooking = await model.addWorkspace(named: "Cooking", emoji: "🍝", color: fade(h: 262, to: 220))
         else { return }
         let parks = "https://www.nps.gov/"
-        if let utah = await model.addGroup(named: "Utah", emoji: "🌵", color: "orange", in: trip) {
+        if let utah = await model.addGroup(named: "Utah", emoji: "🌵", color: "green", in: trip) {
             for (name, park) in [("Zion", "zion"), ("Arches", "arch"), ("Bryce Canyon", "brca")] {
                 _ = await model.demoTab(name, parks + park + "/index.htm", in: utah)
             }
@@ -116,11 +116,13 @@ enum Demo {
         for (name, park) in [("Grand Canyon", "grca"), ("Yosemite", "yose"), ("Death Valley", "deva")] {
             _ = await model.demoTab(name, parks + park + "/index.htm", in: trip)
         }
-        // The App Store's split shot: a park over its map, which
-        // OpenStreetMap's embed draws with no panel over it.
-        _ = await model.demoSplit([("Joshua Tree", parks + "jotr/index.htm"),
-                                   ("Joshua Tree map",
-                                    "https://www.openstreetmap.org/export/embed.html?bbox=-116.32,33.88,-116.02,34.10&layer=mapnik")],
+        // The App Store's split shot: a park's map over the park, which
+        // OpenStreetMap's embed draws with no panel over it. The bar lies
+        // over the lower pane, and its glass loses its colour over the
+        // map's pale beige.
+        _ = await model.demoSplit([("Joshua Tree map",
+                                    "https://www.openstreetmap.org/export/embed.html?bbox=-116.32,33.88,-116.02,34.10&layer=mapnik"),
+                                   ("Joshua Tree", parks + "jotr/index.htm")],
                                   in: trip)
         _ = await model.demoTab("Fastmail", "https://www.fastmail.com/", in: work)
         _ = await model.demoSplit([("Swift", "https://www.swift.org/"), ("WebKit", "https://webkit.org/")], in: work)
