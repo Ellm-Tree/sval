@@ -690,3 +690,4 @@ extension-tab-with-only-a-peek.patch
 extension-off-shortcut.patch
 webrtc-extension-sidebar-sharing.patch
 agent-tab-owner-inherited.patch
+backport-bug-2097366-optional-package-constraints.patch

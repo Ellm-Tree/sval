@@ -1,0 +1,149 @@
+Sval: mach installs a site's optional packages within each other's pins
+
+Backport of Mozilla's Bug 2097366 (mozilla-central 61b8ac855c65, Firefox
+163), less its use of the excludes argument from Bug 2077059, which ESR 153
+does not carry. The mach site installs its optional packages one at a time,
+in the order python/sites/mach.txt lists them. glean-sdk depends on
+glean-parser, which accepts any PyYAML from 5.3.1, so installing glean-sdk
+pulled the newest PyYAML, and the pinned pyyaml install that followed failed
+against it, printing a pip resolution error at every configure. Each install
+now takes every optional requirement of the site as a constraint as well as
+the packages already installed. A failed optional install still lets mach
+continue, as the vendored-fallback and pypi-optional entries intend.
+Drop this patch when the upstream pin reaches Firefox 163.
+
+diff --git a/python/mach/mach/site.py b/python/mach/mach/site.py
+index 8c4c196a23..e7297a147b 100644
+--- a/python/mach/mach/site.py
++++ b/python/mach/mach/site.py
+@@ -23,6 +23,7 @@ from typing import Callable, Optional
+ 
+ from mozfile import json
+ from packaging.specifiers import SpecifierSet
++from packaging.utils import canonicalize_name
+ 
+ from mach.filelock import FileLock, Timeout
+ from mach.requirements import (
+@@ -1030,7 +1031,7 @@ class PythonVirtualenv:
+ 
+         return dirs
+ 
+-    def pip_install_with_constraints(self, pip_args):
++    def pip_install_with_constraints(self, pip_args, constraints=()):
+         """Create a pip constraints file or existing packages
+ 
+         When pip installing an incompatible package, pip will follow through with
+@@ -1045,17 +1046,22 @@ class PythonVirtualenv:
+               requirements file.
+         """
+         existing_packages = self._resolve_installed_packages()
++        existing_names = {canonicalize_name(name) for name in existing_packages}
++
++        constraint_lines = [
++            f"{name}=={version}" for name, version in existing_packages.items()
++        ] + [
++            f"{requirement.name}{requirement.specifier}"
++            + (f"; {requirement.marker}" if requirement.marker else "")
++            for requirement in constraints
++            if canonicalize_name(requirement.name) not in existing_names
++        ]
+ 
+-        if existing_packages:
++        if constraint_lines:
+             with tempfile.TemporaryDirectory() as tempdir:
+                 constraints_path = os.path.join(tempdir, "site-constraints.txt")
+                 with open(constraints_path, "w") as file:
+-                    file.write(
+-                        "\n".join([
+-                            f"{name}=={version}"
+-                            for name, version in existing_packages.items()
+-                        ])
+-                    )
++                    file.write("\n".join(constraint_lines))
+ 
+                 self.pip_install(["--constraint", constraints_path] + pip_args)
+         else:
+@@ -1111,9 +1117,12 @@ class PythonVirtualenv:
+         return install_result
+ 
+     def install_optional_packages(self, optional_requirements):
++        constraints = [requirement.requirement for requirement in optional_requirements]
+         for requirement in optional_requirements:
+             try:
+-                self.pip_install_with_constraints([str(requirement.requirement)])
++                self.pip_install_with_constraints(
++                    [str(requirement.requirement)], constraints=constraints
++                )
+             except subprocess.CalledProcessError:
+                 if not self._quiet:
+                     print(
+diff --git a/python/mach/mach/test/test_site.py b/python/mach/mach/test/test_site.py
+index 2562ce379b..f37d119e63 100644
+--- a/python/mach/mach/test/test_site.py
++++ b/python/mach/mach/test/test_site.py
+@@ -5,13 +5,19 @@
+ import os
+ import subprocess
+ import sys
++from pathlib import Path
+ from unittest import mock
+ 
+ import pytest
+ from buildconfig import topsrcdir
+ from mozunit import main
++from packaging.requirements import Requirement
+ 
+-from mach.requirements import MachEnvRequirements, RequirementsTxtSpecifier
++from mach.requirements import (
++    MachEnvRequirements,
++    PypiOptionalSpecifier,
++    RequirementsTxtSpecifier,
++)
+ from mach.site import (
+     PIP_NETWORK_INSTALL_RESTRICTED_VIRTUALENVS,
+     ExternalPythonSite,
+@@ -162,5 +168,44 @@ def test_requirements_txt_installs_with_hashes(run_create_venv_with_pthfile):
+     assert os.path.exists(certifi_path), f"certifi package not found in {site_packages}"
+ 
+ 
++def read_constraints(pip_install_args):
++    constraints_path = pip_install_args[pip_install_args.index("--constraint") + 1]
++    return Path(constraints_path).read_text().splitlines()
++
++
++def test_install_optional_packages_constraints(tmp_path):
++    venv = PythonVirtualenv(str(tmp_path / "venv"))
++    installs = []
++
++    with mock.patch.multiple(
++        venv,
++        _resolve_installed_packages=mock.Mock(return_value={"psutil": "7.2.2"}),
++        pip_install=mock.Mock(
++            side_effect=lambda args: installs.append((args[-1], read_constraints(args)))
++        ),
++    ):
++        venv.install_optional_packages([
++            PypiOptionalSpecifier("", Requirement("glean-sdk==67.3.2")),
++            PypiOptionalSpecifier("", Requirement("PSUtil>=5.4.2")),
++            PypiOptionalSpecifier("", Requirement("PyYAML==6.0.3")),
++            PypiOptionalSpecifier(
++                "", Requirement('requests[socks]==2.32.5; sys_platform == "linux"')
++            ),
++        ])
++
++    constraints = [
++        "psutil==7.2.2",
++        "glean-sdk==67.3.2",
++        "PyYAML==6.0.3",
++        'requests==2.32.5; sys_platform == "linux"',
++    ]
++    assert installs == [
++        ("glean-sdk==67.3.2", constraints),
++        ("PSUtil>=5.4.2", constraints),
++        ("PyYAML==6.0.3", constraints),
++        ('requests[socks]==2.32.5; sys_platform == "linux"', constraints),
++    ]
++
++
+ if __name__ == "__main__":
+     main()

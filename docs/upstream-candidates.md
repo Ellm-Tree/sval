@@ -2809,6 +2809,7 @@ dropped on time.
 | `backport-bug-2061486-forms.patch` | 2061486 | Firefox 156 |
 | `backport-bug-1943629-videocontrols.patch` | 1943629 | Firefox 161 |
 | `backport-bug-2096685-a11y.patch` | 2096685 | Firefox 163 |
+| `backport-bug-2097366-optional-package-constraints.patch` | 2097366 | Firefox 163 |
 | `backport-bug-2033250-jpeg.patch` (with Bug 2064153's default) | 2033250 | Firefox 156 |
 | `backport-bug-2071113-webp.patch` | 2071113 | Firefox 160 |
 | `backport-bug-2076450-upload.patch` (with Bug 1939152's default) | 2076450 | Firefox 161 |
