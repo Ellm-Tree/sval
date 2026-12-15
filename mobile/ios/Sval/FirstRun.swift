@@ -1027,8 +1027,8 @@ private struct PairingCodeField: UIViewRepresentable {
     @Binding var focused: Bool
     let onSubmit: () -> Void
 
-    func makeUIView(context: Context) -> CodeTextField {
-        let field = CodeTextField()
+    func makeUIView(context: Context) -> FocusingTextField {
+        let field = FocusingTextField()
         field.delegate = context.coordinator
         field.font = Self.font
         field.adjustsFontForContentSizeCategory = true
@@ -1052,7 +1052,7 @@ private struct PairingCodeField: UIViewRepresentable {
         return field
     }
 
-    func updateUIView(_ field: CodeTextField, context: Context) {
+    func updateUIView(_ field: FocusingTextField, context: Context) {
         context.coordinator.parent = self
         if field.text != code { field.text = code }
         field.wantsFocus = focused
@@ -1119,16 +1119,5 @@ private struct PairingCodeField: UIViewRepresentable {
         func textFieldDidEndEditing(_ field: UITextField) {
             if parent.focused { parent.focused = false }
         }
-    }
-}
-
-/// The pairing code's text field, which takes the keyboard once it is in a
-/// window when its step asked for it before then.
-private final class CodeTextField: UITextField {
-    var wantsFocus = false
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if wantsFocus, window != nil, !isFirstResponder { becomeFirstResponder() }
     }
 }

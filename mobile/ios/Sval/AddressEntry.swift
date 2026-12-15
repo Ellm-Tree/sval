@@ -16,11 +16,9 @@ struct AddressEntry: View {
     @State private var text = ""
     /// The address the field opened with, selected so typing replaces it.
     @State private var original = ""
-    @State private var selection: TextSelection?
     @State private var listHeight: CGFloat = 0
-    /// The site the field completed what was typed to, with the completed
-    /// part selected, as Firefox's autofill does.
-    @State private var autofill: (typed: String, text: String, url: URL)?
+    /// The site the field completed what was typed to.
+    @State private var autofill: Autofill?
     /// The suggestions for what was typed, searched off the main thread.
     /// They stay on screen until the next key's are ready.
     @State private var found = LauncherResults()
@@ -28,7 +26,7 @@ struct AddressEntry: View {
     /// apart from `found`, which never waits for the network, and stay on
     /// screen until the next key's are ready.
     @State private var suggested: [String] = []
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     /// In the private palette while a private tab is in front (13g).
     private var theme: Theme { Theme(scheme, tint: browser.inPrivate ?Theme.privateToken : nil) }
@@ -72,7 +70,6 @@ struct AddressEntry: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             Diagnostics.log("launcher: the keyboard will hide")
         }
-        .onChange(of: text) { old, new in complete(old, new) }
         .task(id: Search(query: query, generation: model.launcherIndex.generation, inPrivate: browser.inPrivate,
                          currentTabId: browser.currentTabId, workspaceId: browser.workspaceId,
                          currentPin: browser.currentPin?.guid)) {
@@ -82,15 +79,7 @@ struct AddressEntry: View {
                                    limit: SearchSuggestions.limit(settings: model.settings, inPrivate: browser.inPrivate))) {
             await suggest()
         }
-        .onChange(of: focused) { _, now in
-            Self.logFocus(now ? "took" : "lost")
-            // Selected once the field has focus: a selection set before
-            // that is replaced by the caret focus puts at the end.
-            guard now, !original.isEmpty, text == original else { return }
-            Task { @MainActor in
-                selection = TextSelection(range: text.startIndex..<text.endIndex)
-            }
-        }
+        .onChange(of: focused) { _, now in Self.logFocus(now ? "took" : "lost") }
     }
 
     /// What the user typed: nothing while the field still holds the address
@@ -154,21 +143,6 @@ struct AddressEntry: View {
         }
         guard let results, !Task.isCancelled else { return }
         found = results
-    }
-
-    /// Completes a site from history as the user types forward; deleting,
-    /// or typing past the completion, takes it away.
-    private func complete(_ old: String, _ new: String) {
-        if let autofill, new == autofill.text { return }
-        let typed = autofill?.typed ?? old
-        autofill = nil
-        guard focused, new != original, new.count > typed.count,
-              !browser.inPrivate,
-              let found = model.launcherIndex.autofill(new), found.text != new else { return }
-        autofill = (new, found.text, found.url)
-        text = found.text
-        let start = found.text.index(found.text.startIndex, offsetBy: new.count)
-        selection = TextSelection(range: start..<found.text.endIndex)
     }
 
     /// A history row loads its page in this tab, or in the new tab the
@@ -478,17 +452,16 @@ struct AddressEntry: View {
                                    glyphFrame: CGSize(width: RowMetrics.target, height: BarShape.standard.address))
                             .font(.system(size: Glyph.control, weight: .medium))
                     }
-                    TextField("Search or enter address", text: $text, selection: $selection)
-                        .font(.system(.callout))
-                        .keyboardType(.webSearch)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.go)
-                        .focused($focused)
-                        .onSubmit(go)
+                    LauncherField(text: $text, autofill: $autofill, focused: $focused, original: original,
+                                  ink: UIColor(colors.ink),
+                                  site: { browser.inPrivate ? nil : model.launcherIndex.autofill($0) },
+                                  onSubmit: go, onEscape: onDone)
                         .padding(.leading, browser.currentURL == nil || newTab ? 14 : 4)
                     if !text.isEmpty {
-                        Button { text = "" } label: {
+                        Button {
+                            text = ""
+                            autofill = nil
+                        } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(colors.muted)
                                 .frame(width: RowMetrics.target, height: BarShape.standard.address)
@@ -633,5 +606,127 @@ struct SiteTile: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// A site completed from what was typed into the Launcher's field, with the
+/// completed part selected, as Firefox's autofill does.
+struct Autofill: Equatable {
+    /// What was typed, which `text` starts with.
+    let typed: String
+    let text: String
+    let url: URL
+
+    /// The completion for an edit that turned the field's `old` text into
+    /// `edited`. Only typing forward completes: deleting, or typing past
+    /// the completion, takes it away. `last` is the completion the field
+    /// showed before the edit, and `original` the address it opened with.
+    static func after(_ old: String, _ edited: String, last: Autofill?, original: String,
+                      site: (String) -> (text: String, url: URL)?) -> Autofill? {
+        let typed = last?.typed ?? old
+        guard edited != original, edited.count > typed.count,
+              let found = site(edited), found.text != edited else { return nil }
+        return Autofill(typed: edited, text: found.text, url: found.url)
+    }
+}
+
+/// The Launcher's field. It completes a site in the same call that takes
+/// each keystroke or paste
+/// (`textField(_:shouldChangeCharactersIn:replacementString:)`). SwiftUI's
+/// `TextField` has no hook that runs before an edit lands, and a completion
+/// that replaces the field's text after an edit drops keys that arrive while
+/// it does.
+struct LauncherField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var autofill: Autofill?
+    @Binding var focused: Bool
+    /// The address the field opened with, selected once the field has the
+    /// keyboard so typing replaces it.
+    let original: String
+    let ink: UIColor
+    /// The site to complete what was typed to, if any.
+    let site: (String) -> (text: String, url: URL)?
+    let onSubmit: () -> Void
+    let onEscape: () -> Void
+
+    func makeUIView(context: Context) -> FocusingTextField {
+        let field = FocusingTextField()
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.edited(_:)), for: .editingChanged)
+        field.font = .preferredFont(forTextStyle: .callout)
+        field.adjustsFontForContentSizeCategory = true
+        field.placeholder = "Search or enter address"
+        field.accessibilityLabel = "Search or enter address"
+        field.keyboardType = .webSearch
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.returnKeyType = .go
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.required, for: .vertical)
+        return field
+    }
+
+    func updateUIView(_ field: FocusingTextField, context: Context) {
+        context.coordinator.parent = self
+        field.textColor = ink
+        field.onEscape = onEscape
+        if field.text != text { field.text = text }
+        field.wantsFocus = focused
+        if focused, !field.isFirstResponder, field.window != nil {
+            field.becomeFirstResponder()
+        } else if !focused, field.isFirstResponder {
+            field.resignFirstResponder()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: LauncherField
+        init(parent: LauncherField) { self.parent = parent }
+
+        /// Completes a site as the key lands. An edit that completes
+        /// nothing goes to UIKit as typed, and `edited(_:)` reports it.
+        /// Text a keyboard is still composing goes untouched.
+        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange,
+                       replacementString string: String) -> Bool {
+            guard field.markedTextRange == nil else { return true }
+            let old = field.text ?? ""
+            let edited = (old as NSString).replacingCharacters(in: range, with: string)
+            guard let fill = Autofill.after(old, edited, last: parent.autofill, original: parent.original,
+                                            site: parent.site) else { return true }
+            field.text = fill.text
+            if let start = field.position(from: field.beginningOfDocument, offset: fill.typed.utf16.count) {
+                field.selectedTextRange = field.textRange(from: start, to: field.endOfDocument)
+            }
+            parent.autofill = fill
+            parent.text = fill.text
+            return false
+        }
+
+        @objc func edited(_ field: UITextField) {
+            parent.autofill = nil
+            parent.text = field.text ?? ""
+        }
+
+        func textFieldShouldReturn(_ field: UITextField) -> Bool {
+            parent.onSubmit()
+            return false
+        }
+
+        func textFieldDidBeginEditing(_ field: UITextField) {
+            if !parent.focused { parent.focused = true }
+            // Selected once editing has begun: a selection made before then
+            // is replaced by the caret UIKit puts at the end.
+            guard !parent.original.isEmpty, field.text == parent.original else { return }
+            Task { @MainActor in
+                field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument)
+            }
+        }
+
+        func textFieldDidEndEditing(_ field: UITextField) {
+            if parent.focused { parent.focused = false }
+        }
     }
 }

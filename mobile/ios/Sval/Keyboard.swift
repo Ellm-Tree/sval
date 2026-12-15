@@ -65,3 +65,30 @@ extension View {
         modifier(HidesKeyboard())
     }
 }
+
+/// A UIKit text field for a SwiftUI view that asks for the keyboard
+/// before the field is in a window: the field takes it once it is.
+final class FocusingTextField: UITextField {
+    var wantsFocus = false
+    /// Takes Esc on a hardware keyboard, which otherwise goes up the
+    /// responder chain.
+    var onEscape: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if wantsFocus, window != nil, !isFirstResponder { becomeFirstResponder() }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if let onEscape, presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) {
+            onEscape()
+            return
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if onEscape != nil, presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) { return }
+        super.pressesEnded(presses, with: event)
+    }
+}
