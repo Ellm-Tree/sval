@@ -22,15 +22,15 @@ source "$REPO_ROOT/scripts/lib/launch.sh"
 SRC="$REPO_ROOT/build/firefox"
 cd "$SRC"
 
-# A package is Sval only on Sval's Gecko. An artifact build that fell back to
-# Mozilla's (scripts/artifact-gecko.sh) runs Sval's front end without Sval's
-# native changes, and front-end code that calls them throws. A full build
-# leaves no .sval-gecko-source.
+# A package needs the Gecko compiled from its own tree. An artifact build on
+# origin/main's Gecko (scripts/artifact-gecko.sh) runs this tree's front end
+# without its native changes, and front-end code that calls them throws. A
+# full build leaves no .sval-gecko-source.
 if [[ -f .sval-gecko-source ]]; then
-  read -r gecko_source _ < .sval-gecko-source
-  if [[ "$gecko_source" != sval ]]; then
-    echo "error: this build runs on Mozilla's Gecko, and a package needs Sval's." >&2
-    echo "       Rebuild with SVAL_GECKO_SOURCE=sval ./scripts/build.sh; it says why it cannot." >&2
+  read -r _ gecko_key own_key < .sval-gecko-source
+  if [[ "$gecko_key" != "$own_key" ]]; then
+    echo "error: this build runs on Gecko key $gecko_key, and a package needs this tree's own, $own_key." >&2
+    echo "       Rebuild with SVAL_GECKO_SOURCE=tree ./scripts/build.sh; it says why it cannot." >&2
     exit 1
   fi
 fi

@@ -66,10 +66,15 @@ quicker. If you run `build.sh` without `SVAL_MODE=gecko`, it downloads a
 precompiled Gecko and builds only Sval's browser code on top of it. The first
 artifact build takes 30 to 90 minutes, and later ones take seconds.
 
-The precompiled Gecko comes from Sval's private registry. If you can't reach
-that registry, `build.sh` falls back to Mozilla's own Gecko and warns you
-that it's missing Sval's changes to the engine. That's fine for work on
-Sval's browser code, but not for anything that touches Gecko.
+The precompiled Gecko comes from Sval's private registry, because Sval's
+browser code calls native code that Mozilla's Gecko doesn't have. If you
+can't reach the registry, build Gecko once yourself:
+
+1. Run a full `SVAL_MODE=gecko` build.
+2. Package the build with `scripts/stage-gecko.sh`, giving the script the
+   directory that holds the build's packages.
+3. Set `SVAL_GECKO_DIR` to the directory of packages, and `build.sh` builds
+   on your Gecko.
 
 You can also host a registry of your own, though nobody has tried this yet:
 

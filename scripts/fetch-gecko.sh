@@ -12,10 +12,9 @@
 # the registry cannot be reached and there is no credential; 1 on any other
 # failure, a refused credential included, SVAL_PACKAGES_TOKEN or the
 # registry host's entry in ~/.netrc, because a credential that is there and
-# refused is misconfiguration, and falling back on it would hide that: every
-# build would run on Mozilla's Gecko, without Sval's native changes, and say so
-# only in a line of build output. scripts/build.sh treats 3 as "build against
-# Mozilla's Gecko".
+# refused is misconfiguration, and reporting it as "not published" would send
+# the build after another key and hide that. scripts/artifact-gecko.sh treats
+# 3 as "try origin/main's Gecko".
 #
 # The platform `engine` fetches the wasm engine, version <key> of sval-engine
 # (scripts/engine-key.sh).

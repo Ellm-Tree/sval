@@ -280,7 +280,7 @@ if [[ "$checker_status" -ne 0 ]]; then
   exit "$checker_status"
 fi
 if [[ "$fetch_status" -ne 0 ]]; then
-  echo "error: scripts/fetch-gecko-test.sh found fetch-gecko.sh falling back on a refused credential, or writing a package in place" >&2
+  echo "error: scripts/fetch-gecko-test.sh found fetch-gecko.sh reporting a refused credential as not published, or writing a package in place" >&2
   exit "$fetch_status"
 fi
 if [[ "$identity_status" -ne 0 ]]; then

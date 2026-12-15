@@ -45,17 +45,17 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# An artifact build on Mozilla's Gecko carries Firefox's identity, and contacts
-# Firefox's hosts (its update feed among them), so its contacts say nothing
-# about Sval's. scripts/build.sh records the Gecko it chose; a full build
-# compiles Sval's own and records nothing.
+# An artifact build on origin/main's Gecko (scripts/artifact-gecko.sh) lacks
+# this tree's native changes, and a native change can contact a host, so its
+# contacts say nothing about this tree's. scripts/build.sh records the Gecko
+# it chose; a full build compiles the tree's own and records nothing.
 GECKO_SOURCE_FILE="$REPO_ROOT/build/firefox/.sval-gecko-source"
 if [[ -f "$GECKO_SOURCE_FILE" ]]; then
-  read -r gecko_source gecko_key < "$GECKO_SOURCE_FILE"
-  if [[ "$gecko_source" != sval ]]; then
-    echo "error: this build runs on Mozilla's Gecko, so its contacts are Firefox's, not Sval's." >&2
-    echo "       Rebuild once CI has published Sval's Gecko for key ${gecko_key:-?}" >&2
-    echo "       (SVAL_GECKO_SOURCE=sval ./scripts/build.sh fails rather than fall back)." >&2
+  read -r _ gecko_key own_key < "$GECKO_SOURCE_FILE"
+  if [[ "$gecko_key" != "$own_key" ]]; then
+    echo "error: this build runs on Gecko key $gecko_key, without this tree's native changes." >&2
+    echo "       Rebuild once CI has published this tree's Gecko, key $own_key" >&2
+    echo "       (SVAL_GECKO_SOURCE=tree ./scripts/build.sh fails until then)." >&2
     exit 1
   fi
 fi

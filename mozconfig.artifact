@@ -5,8 +5,8 @@
 #
 # Artifact builds download prebuilt Gecko binaries and compile only the
 # front-end (JS/XHTML/CSS) into omni.ja. This is what keeps the edit-run loop
-# at seconds instead of hours. The binaries are Mozilla's, or Sval's own when
-# MOZ_ARTIFACT_FILE names packages from a mozconfig.gecko build.
+# at seconds instead of hours. The binaries are Sval's, packages from a
+# mozconfig.gecko build that MOZ_ARTIFACT_FILE names (scripts/artifact-gecko.sh).
 #
 # An artifact build compiles no C, C++ or Rust. A native change reaches it only
 # through a Gecko compiled with mozconfig.gecko and fetched by its key
@@ -15,8 +15,8 @@ ac_add_options --enable-artifact-builds
 
 # The Gecko's symbol archive goes to dist/crashreporter-symbols, the symbols
 # path the test harnesses read a crash's stack with by default
-# (mochitest_options.py). Mozilla's Gecko brings Mozilla's archive, and
-# Sval's the one its compile wrote with `mach buildsymbols`.
+# (mochitest_options.py). The archive is the one the Gecko's compile wrote
+# with `mach buildsymbols`.
 ac_add_options --enable-artifact-build-symbols
 
 # Keep the object directory inside the gitignored upstream checkout.

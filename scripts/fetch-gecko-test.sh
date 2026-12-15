@@ -3,11 +3,11 @@
 # Copyright 2026 Ellm Tree, Inc.
 #
 # Checks that scripts/fetch-gecko.sh fails on a credential the registry
-# refuses, and lets the build fall back to Mozilla's Gecko only when there is
-# no credential at all. A refused credential that fell back would build every
-# tree on Mozilla's Gecko, where Sval's front end calls native methods that do
-# not exist. This runs fetch-gecko.sh against a local registry that refuses
-# every request for a version it does not hold.
+# refuses, and reports a version as not published only when there is no
+# credential at all. A refused credential reported that way would hide the
+# misconfiguration behind a search for another key. This runs fetch-gecko.sh
+# against a local registry that refuses every request for a version it does
+# not hold.
 #
 # It also checks that a fetch never writes a package under its final name: the
 # directory is shared, and a build may be reading the file that is there.

@@ -52,7 +52,11 @@
 # one extra Gecko build. Counting a native file as front end pairs a tree with
 # the wrong libxul, silently.
 #
-# Usage: ./scripts/gecko-key.sh
+# With a commit, the key is that commit's, read from git's objects, so no
+# checkout is needed. Without one, it is the working tree's, as git would
+# store it.
+#
+# Usage: ./scripts/gecko-key.sh [commit]
 
 set -euo pipefail
 
@@ -71,6 +75,23 @@ fi
 
 KEY_VERSION=1
 
+REV="${1:-}"
+if [[ -n "$REV" ]] && ! REV="$(git rev-parse --verify --quiet "$REV^{commit}")"; then
+  echo "error: $1 is not a commit" >&2
+  exit 1
+fi
+# show <path>, ls <dir>, blob <path>: a file's text, the files git tracks under
+# a directory, and a file's object id, at REV or in the working tree.
+show() { if [[ -n "$REV" ]]; then git show "$REV:$1"; else cat -- "$1"; fi; }
+ls_files() { if [[ -n "$REV" ]]; then git ls-tree -r --name-only "$REV" -- "$1"; else git ls-files "$1"; fi; }
+blob() {
+  if [[ -n "$REV" ]]; then
+    git rev-parse --verify --quiet "$REV:$1" || { echo "error: $1 is not in $REV" >&2; exit 1; }
+  else
+    git hash-object -- "$1"
+  fi
+}
+
 frontend='\.(js|mjs|css|ftl|xhtml|html|properties|svg|png)$'
 
 native_source='\.(c|cc|cpp|cxx|h|hh|hpp|mm|m|rs|idl|webidl|ipdl|ipdlh|S|s|asm|der|inc|dll)$|\.exe\.manifest$|(^|/)(components\.conf|Cargo\.toml|Cargo\.lock|build\.rs)$'
@@ -78,35 +99,34 @@ native_source='\.(c|cc|cpp|cxx|h|hh|hpp|mm|m|rs|idl|webidl|ipdl|ipdlh|S|s|asm|de
 inputs=(scripts/build.sh scripts/apply-patches.sh scripts/sync-files.sh mozconfig mozconfig.gecko .forgejo/docker/Dockerfile rust-toolchain.toml)
 while IFS= read -r line; do
   [[ -z "${line// }" || "$line" == \#* ]] && continue
-  if [[ ! -f "patches/$line" ]]; then
+  if ! text="$(show "patches/$line" 2>/dev/null)"; then
     echo "error: $line listed in patches/series but not found at patches/$line" >&2
     exit 1
   fi
   if [[ "$line" == *.delete ]]; then
-    paths="$(grep -v '^#' "patches/$line")"
+    paths="$(grep -v '^#' <<<"$text" || true)"
   else
-    paths="$(awk '/^diff --git / { print $3 }' "patches/$line" | sed 's|^a/||')"
+    paths="$(awk '/^diff --git / { print $3 }' <<<"$text" | sed 's|^a/||')"
   fi
   if grep -Evq "$frontend" <<<"$paths" || grep -q '^js/src/' <<<"$paths"; then
     inputs+=("patches/$line")
   fi
-done < patches/series
+done < <(show patches/series)
 inputs+=(branding/sval/configure.sh branding/sval/locales/en-US/brand.ftl)
 for icon in document document_pdf firefox newtab newwindow pbmode; do
   inputs+=("branding/sval/$icon.ico")
 done
 while IFS= read -r f; do
   inputs+=("$f")
-done < <(git ls-files chrome | grep -E "$native_source" | LC_ALL=C sort)
+done < <(ls_files chrome | grep -E "$native_source" | LC_ALL=C sort)
 
 # shellcheck source=scripts/lib/registry.sh
 source ./scripts/lib/registry.sh
 
-{
-  . ./upstream.txt
-  printf 'version %s\n' "$KEY_VERSION"
-  printf 'upstream %s\n' "$UPSTREAM_REF"
-  for f in "${inputs[@]}"; do
-    printf 'file %s %s\n' "$f" "$(git hash-object -- "$f")"
-  done
-} | sha256 | cut -d' ' -f1
+eval "$(show upstream.txt | grep -E '^UPSTREAM_REF=')"
+hashed="$(printf 'version %s\nupstream %s\n' "$KEY_VERSION" "$UPSTREAM_REF")"
+for f in "${inputs[@]}"; do
+  id="$(blob "$f")"
+  hashed+=$'\n'"file $f $id"
+done
+printf '%s\n' "$hashed" | sha256 | cut -d' ' -f1
