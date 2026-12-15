@@ -3,9 +3,6 @@ title: Sval MCP tools
 description: Every tool Sval MCP gives an AI app, from reading and clicking a page to Workspaces, site tools, and Markup Notes.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
-
 Sval MCP is the MCP server an AI app runs to use Sval. Once you pair the
 app, each tool works only in the agent's own Workspace and follows the rules
 you set for the agent's app. To set up an app, see
@@ -28,18 +25,12 @@ you set for the agent's app. To set up an app, see
 | `close_window` | Closes the agent's window. The Workspace keeps its tabs, and the window opens again when the agent next uses a tab. |
 | `delete_workspace` | Deletes the Workspace and closes every tab in it. The tool's description tells the agent to delete the Workspace only when you ask or agree. |
 
-<Since v="0.1.0-rc.13">
-
 `hand_to_user` pauses the agent and shows you a message saying what the
 agent needs, such as a review of its Markup Notes. You get the Workspace
 when you select **Take control**. The agent waits until you select **Give
 Workspace back to** and the agent's name.
 
-</Since>
-
 ## Reading the web
-
-<Since v="0.1.0-rc.13">
 
 `read_page` opens an address, or searches the web with the search engine you
 chose in Sval, and returns the text of the page or of the search results in
@@ -47,8 +38,6 @@ one step. Sval MCP tells the agent to use `read_page` whenever a site turns
 the agent's own tools away, a page needs you signed in, or a page builds
 itself with JavaScript. As with `open_tab`, Sval asks you the first time the
 agent opens a site.
-
-</Since>
 
 ## Tabs
 
@@ -60,22 +49,6 @@ agent opens a site.
 
 ## Reading a page
 
-<Until v="0.1.0-rc.13">
-
-| Tool | What it does |
-|---|---|
-| `get_snapshot` | Reads the page as an outline, with a reference for each element the agent can act on. |
-| `get_screenshot` | Takes a picture of the part of the page in view. |
-| `get_page_text` | Reads the text the page shows. |
-| `get_page_source` | Reads the page's HTML. Passwords come back blank. |
-| `wait_for_text` | Waits until the page shows some text. |
-| `get_console_messages` | Reads what the page wrote to its console. Sval asks you the first time the agent reads a site's console. |
-| `list_downloads` | Lists the downloads the agent's tabs started. Sval saves each download in your download folder and never opens it. |
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 | Tool | What it does |
 |---|---|
 | `get_snapshot` | Reads the page as an outline, with a reference for each element the agent can act on. |
@@ -84,29 +57,14 @@ agent opens a site.
 | `get_page_source` | Reads the page's HTML. Passwords come back blank. |
 | `wait_for_text` | Waits until the page shows some text. |
 | `list_downloads` | Lists the downloads the agent's tabs started. Sval saves each download in your download folder and never opens it. |
-
-</Since>
 
 ## Acting on a page
-
-<Until v="0.1.0-rc.13">
-
-These tools follow the agent's access level for the site whenever an action
-makes the page send something, such as a form. On a Read only site Sval
-cancels what the page would send, and on an Ask before writes site Sval asks
-you first.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 These tools follow the site's Make changes setting whenever an action
 makes the page send something, such as a form. Where Make changes is Ask,
 Sval asks you first. Where Make changes is Deny, Sval cancels what the page
 would send, and the result's `writes` is `changes_denied`, with a
 `writes_message` that tells the agent what to do next.
-
-</Since>
 
 | Tool | What it does |
 |---|---|
@@ -129,8 +87,6 @@ and the agent's Site tools setting isn't Off.
 | `list_page_tools` | Lists the tools the page offers agents. Sval asks you the first time a site offers the agent tools. |
 | `call_page_tool` | Runs one of the page's tools. |
 
-<Since v="0.1.0-rc.13">
-
 ## Developer tools
 
 Sval asks you the first time the agent reads a site's console or network
@@ -150,10 +106,6 @@ site.
 What `set_cache` and `emulate` change ends when you take control of the
 tab, when the tab leaves the agent's Workspace, or when it closes.
 
-</Since>
-
-<Since v="0.1.0-rc.13">
-
 ## Markup Notes
 
 Sval asks you the first time the agent reads or adds Markup Notes on a site.
@@ -165,8 +117,6 @@ Sval asks you the first time the agent reads or adds Markup Notes on a site.
 | `reply_to_markup_note` | Replies to a note, and can check off a to-do or reopen it. It can also move the note to new text or a new element, when the agent's change replaced what the note was on. |
 | `remove_markup_note` | Removes a note with its replies, or one reply. Sval asks you the first time the agent wants to remove a note the agent didn't add. |
 | `get_markup_note_format` | Reads [the Markup Notes format](/docs/reference/markup-format/). |
-
-</Since>
 
 ## Related pages
 

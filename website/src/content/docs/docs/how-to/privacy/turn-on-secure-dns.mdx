@@ -4,8 +4,6 @@ description: Look up the sites you visit through an encrypted resolver, such as 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 Secure DNS controls how Sval looks up the sites you visit. Out of the box,
 Sval uses your network's DNS. You can have Sval use an encrypted resolver
@@ -14,17 +12,7 @@ instead.
 You use public Wi-Fi at a café, and you don't want the network to see which
 sites you look up.
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-secure-dns" frame="rounded" maxWidth={600} alt="Settings › Privacy and protection › Secure DNS, set to Your network's DNS, with Encrypted, with fallback and Encrypted only below it" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-secure-dns-v2" frame="rounded" maxWidth={600} alt="Settings › Privacy and protection › Secure DNS, set to Your network's DNS. The other options are “Encrypted, with fallback” and “Encrypted only”." />
-
-</Since>
 
 ## Steps
 
@@ -49,12 +37,8 @@ To use encrypted DNS with no fallback, choose **Encrypted only** in step 2.
 - Secure DNS applies to every site. The setting syncs to your other devices.
 - Sval contacts only the resolver you choose.
 
-<Since v="0.1.0-rc.13">
-
 - Turning on Strict fingerprinting protection sets Secure DNS to
   **Encrypted, with fallback**, unless you chose **Encrypted only**.
-
-</Since>
 
 ## Related pages
 

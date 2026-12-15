@@ -1,7 +1,6 @@
 ---
 title: Add an extension from your other devices
 description: Install an extension you already use on another device, from the list Sval keeps in Settings › Extensions.
-since: 0.1.0-rc.13
 ---
 
 You can add the extensions you use on your other devices to this device,

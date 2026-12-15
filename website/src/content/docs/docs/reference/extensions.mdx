@@ -4,8 +4,6 @@ description: What each extension control does, from the extensions menu to an ex
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval runs Manifest V2 and Manifest V3 extensions from addons.mozilla.org.
 With the controls below, you install extensions, turn them on and off, and
@@ -13,27 +11,7 @@ limit where they run.
 
 ## The extensions menu
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="features-extensions" maxWidth={480} frame="rounded" alt="The extensions menu on theverge.com: each extension shows what it can do on this site, with a Run on theverge.com switch" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="features-extensions-enabled-on" maxWidth={480} frame="rounded" alt="The extensions menu on theverge.com: each extension shows what it can do on this site, with an Enabled on theverge.com checkbox" />
-
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-The **Extensions** button on the toolbar opens the extensions menu. The
-button shows a dot when an extension offers a button for the page you're
-on. It also shows a dot when the menu has a notice.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 The **Extensions** button on the toolbar opens the extensions menu, which
 lists every extension in name order and keeps an extension's row in place
@@ -45,8 +23,6 @@ the extension's button in the toolbar. For an extension with no button in
 the toolbar, the dot shows on the Extensions button and on the extension's
 icon in the menu.
 
-</Since>
-
 Each extension has a row with its name. When the page you're on belongs to
 a site, each extension that can reach the site also shows these:
 
@@ -56,19 +32,8 @@ a site, each extension that can reach the site also shows these:
   the site you open. When the extension is off for the site, the row says
   "Can't see or change anything".
 
-<Until v="0.1.0-rc.13">
-
-- **Run on.** This switch turns the extension on or off for the site. When
-  you turn the extension off, the site's tabs reload.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **Enabled on.** This checkbox turns the extension on or off for the site.
   When you turn the extension off, the site's tabs reload.
-
-</Since>
 
 A row can also show these:
 
@@ -79,20 +44,6 @@ A row can also show these:
   the button is there, this reads **Unpin from the toolbar**. A pinned
   extension stays in the menu.
 
-<Until v="0.1.0-rc.13">
-
-Some addresses, such as app.fastmail.com, have a part before the site's
-name. On those pages, a Run on line at the top of the menu
-chooses what the switches cover: that address alone, or
-**All of fastmail.com**.
-
-In private windows, the menu doesn't show what an extension can do or the
-Run on switch.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 Some addresses, such as app.fastmail.com, have a part before the site's
 name. On those pages, the Enabled on label holds a menu that chooses what
 each extension's checkbox covers: that address alone or **fastmail.com**
@@ -101,44 +52,25 @@ as a whole.
 In private windows, the menu doesn't show what an extension can do or the
 Enabled on checkbox.
 
-</Since>
-
 The menu leaves out an extension that you keep to other Workspaces.
 
 ### An extension's menu
-
-<Until v="0.1.0-rc.13">
-
-An extension's menu opens when you right-click the extension's button or
-select the menu button on the extension's row in the extensions menu.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 An extension's menu opens when you right-click the extension's button or
 select the menu button on the extension's row in the extensions menu.
 While the extension's button on the toolbar has focus, <kbd>Shift+F10</kbd>
 or the Menu key opens the menu too.
 
-</Since>
-
-<Since v="0.1.0-rc.13">
-
 - **Disable Extension…** Sval asks first, then turns the extension off on
   every site, and the extension leaves the extensions menu and the
   toolbar. The extension's switch in Settings › Extensions turns the
   extension back on.
-
-</Since>
 
 - **Pin to Toolbar in.** The toolbar shows the extension's button in each
   Workspace you check, and **Select all** or **Deselect all** checks every
   Workspace or none. This choice appears while the extension is pinned and can run in
   more than one Workspace, and closing the menu with every Workspace
   unchecked leaves your choice as it was.
-
-<Since v="0.1.0-rc.13">
 
 - **View in Sidebar.** The extension's sidebar opens, and choosing View in
   Sidebar again closes the sidebar. The item appears for an extension that
@@ -147,19 +79,11 @@ or the Menu key opens the menu too.
   of the sidebar opens a menu of History and each extension's sidebar
   ([The sidebar](/docs/reference/tabs/#the-sidebar)).
 
-</Since>
-
-<Since v="0.1.0-rc.13">
-
 - **The extension's items for the page button.** Right-clicking the
   extension's page button opens the extension's menu with the extension's
   items for the page button at the top. For an extension without a button
   on the toolbar, the menu button on the row opens the menu with the same
   items at the top.
-
-</Since>
-
-<Since v="0.1.0-rc.13">
 
 ### An extension's items in a tab's menu
 
@@ -167,20 +91,12 @@ When an extension adds items for tabs, the items show at the end of a tab's
 menu in the Workspace panel. Choosing an item tells the extension which tab
 the menu is for.
 
-</Since>
-
-<Since v="0.1.0-rc.13">
-
 ### An extension's items in a Favorite's menu
 
 When an extension adds items for bookmarks, the items show at the end of
 the menu you open by right-clicking a Favorite or a folder in the Favorites
 menu. Choosing an item tells the extension which Favorite or folder the
 menu is for. A pin's menu doesn't show the extension's items.
-
-</Since>
-
-<Since v="0.1.0-rc.13">
 
 ### Extensions that group tabs
 
@@ -205,10 +121,6 @@ innermost group that holds the tab.
   own color only on this device, until you remove the extension.
 - **Windows.** An extension can't move a tab or a group to another window.
 
-</Since>
-
-<Since v="0.1.0-rc.13">
-
 ### What extensions keep on a tab
 
 An extension can keep notes on a tab, such as where the tab sits in the
@@ -218,21 +130,15 @@ extension's notes back. The notes stay on this device and never sync, and
 closing the tab deletes the notes. In a private window, the notes last until
 you close the window.
 
-</Since>
-
 ### Extension windows
 
 A password manager or another extension can open a small window. Sval gives the small window the color of the window you're in and
 keeps the small window out of your Workspaces.
 
-<Since v="0.1.0-rc.13">
-
 An extension can also open a full window, which shows a new, unnamed
 Workspace that holds only the tabs the extension put in the window. When
 the window closes, Sval deletes the unnamed Workspace and the Workspace's
 tabs.
-
-</Since>
 
 ### Notices in the extensions menu
 
@@ -245,18 +151,8 @@ until you've seen the notices.
   might not work as expected, because it only sees the tabs in the current
   Workspace. **Remove** removes the extension, and **Keep** keeps it.
 
-<Until v="0.1.0-rc.13">
-
-- **An extension was turned off.** Sval turns off an extension that uses
-  containers. **Remove** removes the extension, and **OK** keeps it turned
-  off.
-
-</Until>
-
 - **A password manager couldn't be installed.** **Try Again** tries to
   install the password manager again.
-
-<Since v="0.1.0-rc.13">
 
 - **Extensions on your other devices.** You have extensions or themes on
   your other devices that aren't on this device. The notice comes back only
@@ -265,28 +161,9 @@ until you've seen the notices.
   **Show Themes** when only themes are missing. **Don't Show Again** turns
   the notice off on this device for good, and the list stays in Settings.
 
-</Since>
-
 ## Settings › Extensions
 
-<Until v="0.1.0-rc.13">
-
-### Extension updates
-
-- **Days to wait before installing extension updates.** When Sval finds an
-  update, Sval waits this many days before installing the update. The
-  setting starts at 7. With 0, Sval installs updates right away. The
-  longest wait is 365 days. Your other devices use the same number.
-
-### Installed
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 ### Installed extensions
-
-</Since>
 
 The list shows every extension by name, with its description.
 
@@ -298,8 +175,6 @@ The list shows every extension by name, with its description.
   computer.
 
 - **Find more extensions.** addons.mozilla.org opens in a new tab.
-
-<Since v="0.1.0-rc.13">
 
 ### On your other devices
 
@@ -331,23 +206,10 @@ The list shows every theme you installed by name, with its description.
   setting starts at 7 and takes any number from 0 to 365, and 0 installs
   updates right away. Your other devices use the same number.
 
-</Since>
-
 ### Installing from websites
-
-<Until v="0.1.0-rc.13">
-
-- **Show warning when websites try to install extensions.** Sval asks you
-  before a website installs an extension.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **Warn when a website tries to install an extension.** Sval asks you
   before a website installs an extension.
-
-</Since>
 
 - **Choose which websites can install extensions.** You see the list of
   sites that can install extensions without the warning.
@@ -434,8 +296,6 @@ name. Sval asks you to confirm, then deletes the extension and its data
 from this device. The button doesn't show for an extension Sval can't
 remove.
 
-<Since v="0.1.0-rc.13">
-
 For an extension you sync while another device is syncing, Sval asks
 where to remove the extension from:
 
@@ -443,8 +303,6 @@ where to remove the extension from:
   other devices keep the extension and the extension's synced settings.
 - **Remove from All Devices.** The extension and the extension's synced
   settings leave every device.
-
-</Since>
 
 ## Settings › Sites
 
@@ -457,8 +315,6 @@ Each extension with shortcuts has its own group that lists its shortcuts.
 
 **Change** opens the extension's page at its Keyboard shortcuts for this
 extension card, where the shortcuts change.
-
-<Since v="0.1.0-rc.13">
 
 ## Themes and extension colors
 
@@ -484,20 +340,4 @@ back when you remove the theme or the extension.
   choose and shows the color once the theme or extension is off.
 - **Installed themes.** Settings › Extensions › Themes lists your themes.
 
-</Since>
-
 ## Extensions Sval doesn't install
-
-<Until v="0.1.0-rc.13">
-
-- **Themes.** Sval draws its own colors. When you try to install a theme,
-  Sval says "Sval doesn't support themes."
-
-</Until>
-
-<Until v="0.1.0-rc.13">
-
-- **Extensions that use containers.** Sval cancels the install and suggests
-  isolated Workspaces instead.
-
-</Until>

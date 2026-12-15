@@ -4,8 +4,6 @@ description: Let AI agents on your other computers use Sval through Tailscale, a
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 Sval can join your Tailscale network (your tailnet) as a device of its own,
 so AI agents on your other computers can use Sval. The computer running Sval
@@ -14,91 +12,33 @@ doesn't need the Tailscale app.
 You run Claude Code on a server, and want it to research in Sval on your
 desktop while you're away.
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-tailnet" frame="rounded" maxWidth={611} alt="Settings › Agents › Agent access through Tailscale, with the Let AI agents on your tailnet use Sval switch off" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-tailnet-v2" frame="rounded" maxWidth={600} alt="Settings › Agents › Agent access, with Let AI agents use Sval on and Let AI agents on your tailnet use Sval off" />
-
-</Since>
 
 ## Turn on access through Tailscale
 
 1. Open Settings › Agents.
 
-<Until v="0.1.0-rc.13">
-
-2. Under Agent control, turn on **Let AI agents on this computer use Sval**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 2. Under Agent access, turn on **Let AI agents use Sval**.
-
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-3. Under Agent access through Tailscale, turn on **Let AI agents on your
-   tailnet use Sval**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 3. Under that switch, turn on **Let AI agents on your tailnet use Sval**.
 
-</Since>
-
 4. Select **Sign In to Tailscale**.
 5. Sign in on the Tailscale page that opens in a small window.
-
-<Until v="0.1.0-rc.13">
-
-Sval joins your tailnet as your computer's name followed by `-sval`, and
-Settings › Agents › Agent access through Tailscale then shows the tailnet
-and the account you signed in with.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 Sval joins your tailnet as your computer's name followed by `-sval`. The
 line under the switch then shows the tailnet and the account you signed in
 with.
 
-</Since>
-
 ## Connect an agent on another computer
-
-<Until v="0.1.0-rc.13">
-
-1. In Settings › Agents › Agent access through Tailscale, select **Setup
-   instructions for AI apps**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 1. Under **Let AI agents on your tailnet use Sval**, open **Tailscale
    details**, then select **Setup instructions for AI apps**.
-
-</Since>
 
 2. Under the agent's app, such as Claude Code or Cursor, select **Copy**.
 3. On the other computer, run the command, or add the settings to the app's
    file, as Sval's instructions say.
 
-<Since v="0.1.0-rc.13">
-
 The settings in the next two sections are in **Tailscale details** too.
-
-</Since>
 
 ## Choose who can connect
 
@@ -114,36 +54,15 @@ Your own devices without a tag can connect from the start.
 1. Under What agents can do on sites, choose **Read and act** or **Only
    read**.
 
-<Until v="0.1.0-rc.13">
-
-Switches under the choice let agents download files, upload files from a
-folder you select, and use a site's JavaScript console. Turn on **Agents
-work in an Isolated Workspace** to keep agents out of your sign-ins.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 Switches under the choice let agents download files, upload files from a
 folder you select, and use developer tools. Turn on **Agents work in an
 Isolated Workspace** to keep agents out of your sign-ins.
-
-</Since>
 
 ## Details
 
 - Sval answers every request from your tailnet by the settings under Agent
   access through Tailscale without asking anyone, so agents keep working on
   a computer nobody is using.
-
-<Until v="0.1.0-rc.13">
-
-- Sval's Tailscale helper keeps access through Tailscale on after you quit
-  Sval, and starts again when you log in to the computer.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - Sval's Tailscale helper keeps access through Tailscale on after you quit
   Sval, and starts again when you log in to the computer.
@@ -155,22 +74,9 @@ Isolated Workspace** to keep agents out of your sign-ins.
   starts with only the agent's window, and your windows come back when you
   open Sval.
 
-</Since>
-
 - Apps that have connected lists each app and device that has connected to
   Sval. **Stop** cuts an app off, and **Delete Workspaces** deletes the
   app's Workspaces.
-<Until v="0.1.0-rc.13">
-
-- To sign in with a Tailscale auth key, open Advanced before you sign in
-  and select **Sign In with an Auth Key File…**.
-- Once Sval is on your tailnet, Advanced holds two lists. Sites agents can
-  use gives a site settings of its own, and Sites agents can't open blocks
-  a site.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - To sign in with a Tailscale auth key, open **Tailscale details** and
   Advanced before you sign in, then select **Sign In with an Auth Key
@@ -179,26 +85,12 @@ Isolated Workspace** to keep agents out of your sign-ins.
   lists. Sites agents can use gives a site settings of its own, and Sites
   agents can't open blocks a site.
 
-</Since>
-
 - Sval contacts Tailscale and Let's Encrypt only while access through
   Tailscale is on.
-
-<Until v="0.1.0-rc.13">
-
-- When you turn off **Let AI agents on your tailnet use Sval**, Sval asks
-  first. Then Sval leaves your tailnet and erases the sign-in and every
-  setting under Agent access through Tailscale.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - When you turn off **Let AI agents on your tailnet use Sval**, Sval asks
   first. Then Sval leaves your tailnet and erases the sign-in and every
   setting in Tailscale details.
-
-</Since>
 
 ## If something goes wrong
 

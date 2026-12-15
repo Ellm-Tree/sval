@@ -4,8 +4,6 @@ description: The search engines Sval offers, their keywords, the Kagi card, and 
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval searches with the engine you choose when you first set up Sval. You
 can change your search engine at any time in Settings › Search and Launcher.
@@ -78,20 +76,6 @@ the engine's short keyword. A keyword you set yourself in Settings needs no `@`.
 
 ## Settings › Search and Launcher
 
-<Until v="0.1.0-rc.13">
-
-### Default search engine
-
-- The menu sets the engine Sval searches with when you type something
-  that isn't an address. The menu lists the engines above and any you've
-  added.
-
-Your default search engine syncs to your other devices.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 ### Search engines
 
 - **Default search engine.** The menu sets the engine Sval searches with
@@ -112,8 +96,6 @@ Your default search engine syncs to your other devices.
   engine from the list for good, whether you added the engine or the
   engine came with Sval. The button is unavailable for your default search
   engine.
-
-</Since>
 
 ### Kagi
 
@@ -137,25 +119,6 @@ Session Link is saved.
 Your Kagi sign-in, Privacy Pass searches, and Session Link stay on each
 device. Each device signs in to Kagi on its own.
 
-<Until v="0.1.0-rc.13">
-
-### Additional search engines
-
-- **Add search engine.** The Add Search Engine dialog opens.
-- The list shows your search engines, each with its keywords under its
-  name. A keyword picks that engine for one search, as
-  [Keywords](#keywords) describes.
-- **Edit search engine.** The pencil button opens a dialog. Its **Keyword
-  (optional)** field sets a keyword of your own, and clearing the field
-  removes yours. The engine's `@` keywords stay. For an engine you added,
-  the dialog also has fields for the engine's name and address.
-
-- **Remove search engine.** The X button asks first, then removes the
-  engine from the list for good, whether you added the engine or Sval came
-  with it. The button is unavailable for your default search engine.
-
-</Until>
-
 ### The Add Search Engine dialog
 
 - **Search engine name.** This field is required.
@@ -167,34 +130,6 @@ device. Each device signs in to Kagi on its own.
   search term (leave empty for GET)** and **Suggestions URL with %s in
   place of search term (optional)**.
 - **Add Engine.** Sval adds the engine.
-
-<Until v="0.1.0-rc.13">
-
-### Search engine suggestions
-
-- **Show search suggestions.** Your search engine suggests searches as
-  you type. Under this setting:
-  - **Show search suggestions in address bar results.** Suggestions show
-    in the Launcher's Search suggestions section.
-  - **Show search suggestions before browsing history in address bar and
-    home page results.** Suggestions show above History.
-  - **Search suggestions in private windows.** Suggestions show in private
-    windows too.
-
-### Launcher sections
-
-See [Address bar and Launcher](/docs/reference/launcher/#settings--search-and-launcher--launcher-sections).
-
-### Launcher suggestions
-
-These switches choose which kinds of results show in the Launcher and the
-search field on the home page. **Open tabs** turns the Launcher's Open
-tabs section on or off, and **Recent searches** turns its Recent searches
-section on or off.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 ### Launcher
 
@@ -208,8 +143,6 @@ suggestions turns your search engine's suggestions on or off. See
 
 **Frequent sites** and **Recent searches** each turn a section on or off
 in the list the Launcher shows before you type.
-
-</Since>
 
 ## Private windows
 

@@ -4,20 +4,14 @@ description: Give an address like nas.example.com its own protections, video and
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 A choice you make for a site can cover one address, like `nas.example.com`,
 or all of `example.com`. For any choice you haven't made for the address
 itself, the address follows the site.
 
-<Since v="0.1.0-rc.13">
-
 An address can also include a port, like `192.168.1.7:8443`. A choice for
 `192.168.1.7:8443` covers port 8443 alone, so two servers on one machine can
 keep different choices.
-
-</Since>
 
 Your home server is at `nas.example.com`. You want JavaScript on for that
 address, while the rest of `example.com` keeps it off.
@@ -32,17 +26,7 @@ address, while the rest of `example.com` keeps it off.
 The site settings menu, the Privacy and Security panel, the extensions menu,
 and the Remove from this site card all start on the address you're on.
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-site-scope" frame="rounded" maxWidth={360} alt="The site settings menu on news.ycombinator.com, with its title open to choose between news.ycombinator.com alone and all of ycombinator.com" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-site-scope-v2" frame="rounded" maxWidth={360} alt="The site settings menu on news.ycombinator.com with the title open, listing news.ycombinator.com as This address only and ycombinator.com as Whole site" />
-
-</Since>
 
 ## In Settings
 
@@ -53,66 +37,25 @@ and the Remove from this site card all start on the address you're on.
 5. Select **Add**.
 6. Make the choice in the cards that follow.
 
-<Until v="0.1.0-rc.13">
-
-Your choices cover that address and every address under it. Once the site
-has an address with its own choices, the site's page shows **Choices for**
-in place of More. **Add an address…** is then the last item in Choices for.
-
-</Until>
-<Since v="0.1.0-rc.13">
-
 Your choices for `nas.example.com` also cover every address under
 `nas.example.com`. Once the site
 has an address with its own choices or a saved permission, the site's page
 shows **Applies to** in place of More. **Add an address…** is then the
 last item in Applies to.
 
-</Since>
-
 ## Details
-
-<Until v="0.1.0-rc.13">
-
-- In Settings › Sites, an address with its own choices is listed under its
-  site. Selecting **Reset** on that address removes only the address's own
-  choices.
-
-</Until>
-<Since v="0.1.0-rc.13">
 
 - In Settings › Sites, an address you made choices for is listed under the
   address's site. Selecting **Remove** on the address's row clears only the
   address's own choices.
 
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-- On a site's page, **Choices for** picks the address you're changing, and
-  the Permissions and Site data cards under For all of example.com always
-  cover the whole site.
-
-</Until>
-<Since v="0.1.0-rc.13">
-
 - On a site's page, **Applies to** picks the address you're changing, and
   the Site data card always covers the whole site.
-
-</Since>
 
 - While the menu is set to the whole site, a line names the choices the
   address you're on keeps for itself. For example, the line can say
   "app.example.com keeps its own JavaScript choice." The site's choice doesn't reach that address.
 - The JavaScript button changes the choice for the address you're on.
-<Until v="0.1.0-rc.13">
-
-- `www.example.com` and `example.com` count as the same address.
-- Site permissions such as camera and location always belong to the exact
-  address that asked.
-
-</Until>
-<Since v="0.1.0-rc.13">
 
 - For any choice you haven't made for `nas.example.com:8443`, the address
   follows `example.com:8443`, then `nas.example.com`, then `example.com`.
@@ -127,8 +70,6 @@ last item in Applies to.
   **Applies to** to change the address's permissions. When the address
   isn't listed, choose **Add an address…** and type the address, with the
   port if the address has one.
-
-</Since>
 
 ## Related pages
 

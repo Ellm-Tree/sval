@@ -4,8 +4,6 @@ description: Put two to four tabs next to each other in one window, then resize,
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 A Split shows up to four tabs side by side in one window. In the Workspace, a
 Split is one row with a tile for each tab.
@@ -34,19 +32,8 @@ two panes when you're viewing a Split that has room.
 
 ## Split a tab with one you pick
 
-<Until v="0.1.0-rc.13">
-
-1. In the Workspace, right-click the tab, then choose **Create Split**.
-2. In the new pane, choose the tab to show next to the first one.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 1. In the Workspace, right-click the tab, then choose **Create Split…**.
 2. In the new pane, choose the tab to show next to the first tab.
-
-</Since>
 
 <kbd>⌃+</kbd> (<kbd>Ctrl+Shift+Plus</kbd> on Windows and Linux) does the same for the tab you're
 viewing. On a US keyboard, <kbd>⌃+</kbd> is <kbd>⌃⇧=</kbd>.
@@ -89,23 +76,10 @@ The link opens next to the page you're on.
   Split…** gives the Split a name. An empty name brings back the titles.
 - In a Quick Peek, **Open in Split** shows the page next to the tab it came from.
 
-<Until v="0.1.0-rc.13">
-
-- A bar along the bottom of each pane shows the pane's site, and the menu
-  at the end of the bar holds **Separate Tabs**, **Reverse Tabs**, and
-  **Close**. Reverse Tabs reverses the order of the panes. Close closes the
-  bar's pane and leaves the rest of the Split as it is.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - A bar along the bottom of each pane shows the pane's site, with a **…** menu
   at the end of the bar for changing the Split. The menu lets you add a tab,
   separate the Split, move the pane, reverse the order of the panes, or
   rename the Split. When you choose **Close**, Sval closes only the bar's pane.
-
-</Since>
 
 - Panes only sit side by side. Sval has no top-and-bottom or grid layout.
 - You can't pin a tab in a Split.

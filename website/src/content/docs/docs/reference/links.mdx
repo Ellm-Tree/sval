@@ -3,9 +3,6 @@ title: Links
 description: What each control in Settings › Links and in a Peek does.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
-
 Settings › Links decides where your links open. It covers links from other
 apps, links in pages, and Link Docking, which sends a site's links to a
 Workspace.
@@ -16,21 +13,6 @@ Workspace.
   opens in a Peek. A Peek is a small window that isn't part of any
   Workspace. This setting is on by default. When it's off, links from
   other apps open as a new tab in the frontmost window.
-
-<Until v="0.1.0-rc.13">
-
-- **Warn before opening Peeks in Isolated Workspaces.** Sval asks before a
-  Peek's page reloads to open in another Workspace, which happens when that
-  Workspace is isolated or the Peek is signed in as another Workspace. This
-  setting is on by default and dimmed while Peeks are off.
-
-Both settings sync to your other devices. **Archive idle Peeks** in
-[Settings › Workspaces & Tabs › Idle tabs](/docs/reference/workspaces/#settings--workspaces--tabs--idle-tabs)
-sets how long an idle Peek stays open.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **Warn before a Peek's page reloads.** Sval asks before a Peek's page
   reloads to open in another Workspace, which happens when that Workspace
@@ -45,8 +27,6 @@ sets how long an idle Peek stays open.
 
 These settings sync to your other devices.
 
-</Since>
-
 ## Links in pages
 
 - **Open a link in a Quick Peek with <kbd>⌥</kbd>-click** (**Alt+click** on Windows and
@@ -58,33 +38,11 @@ These settings sync to your other devices.
 - **Open links to other sites from a pin in a Quick Peek.** When a link in a pin
   leads to another site, the link opens in a Quick Peek.
 
-<Until v="0.1.0-rc.13">
-
-- **When you open a link or media in a new tab, switch to the new tab.**
-  When this setting is off, the new tab opens in the background and the
-  current tab stays in front.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **When a link opens in a new tab, switch to the new tab.** When this
   setting is off, the new tab opens in the background and the current tab
   stays in front.
 
-</Since>
-
 ## Link Docking
-
-<Until v="0.1.0-rc.13">
-
-When a link from another app matches a rule, the link docks in the rule's
-Workspace as a new tab. Sval tries the rules in order, and the first one
-that matches wins. A line under the heading says whether the rules sync.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 When a link from another app matches a rule, the link opens in a Peek
 that's signed in as the rule's Workspace, and the Peek's button names the
@@ -92,8 +50,6 @@ rule's Workspace. When Peeks are off or the rule has **Skip the Peek** on,
 the link docks in the rule's Workspace as a new tab. Sval tries the rules
 in order, and the first one that matches wins. A line under the heading
 says whether the rules sync.
-
-</Since>
 
 - **Add rule.** The form for a new rule opens.
 - Each rule shows its place in the list and what it matches. It also shows
@@ -116,22 +72,11 @@ says whether the rules sync.
 - The text field takes the site or the text. For **Site**, you can paste
   a whole address.
 
-<Until v="0.1.0-rc.13">
-
-- **Workspace.** This lists your Workspaces, except Agent Workspaces. An
-  isolated Workspace is marked "(isolated)".
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **Open in.** This lists your Workspaces, except Agent Workspaces. An
   isolated Workspace is marked "(isolated)".
 - **Skip the Peek.** When the switch is on, the rule's links open as a new
   tab in the rule's Workspace. The switch is off for a new rule, and you
   can't turn the switch on or off while Peeks are off.
-
-</Since>
 
 - A line under the form says what the rule will do, or why you can't save
   it. The line warns you when a rule above would always match first. It
@@ -162,13 +107,9 @@ In the menu bar, **File › New Peek Window** opens an empty Peek. The Peek
 is signed in as the Workspace you opened it from. Its shortcut is <kbd>⌥⌘N</kbd> (<kbd>Ctrl+Alt+N</kbd> on
 Windows and Linux).
 
-<Since v="0.1.0-rc.13">
-
 A link you Shift-click opens in a Peek that's signed in as the Workspace you
 clicked the link in. The menu you get when you right-click a link has
 **Open Link in Peek**, which opens the link in a Peek the same way.
-
-</Since>
 
 ## Related pages
 

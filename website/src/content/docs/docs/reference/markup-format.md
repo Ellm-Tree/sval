@@ -1,7 +1,6 @@
 ---
 title: The Markup Notes format
 description: How Sval stores a Markup Note as a W3C Web Annotation, with Sval's own terms and what an agent's get_markup_notes returns.
-since: 0.1.0-rc.13
 ---
 
 A Markup Note is a W3C Web Annotation (https://www.w3.org/TR/annotation-model/).

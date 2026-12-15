@@ -4,8 +4,6 @@ description: Sval's own keyboard shortcuts on macOS, Windows, and Linux, the bro
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval has shortcuts of its own for the Launcher, the Workspace panel, pins, Splits,
 Favorites, and Peeks. Sval also changes some everyday shortcuts.
@@ -66,21 +64,9 @@ in a new window.
 
 ## Zero-G
 
-<Until v="0.1.0-rc.13">
-
-| Command | macOS | Windows and Linux |
-|---|---|---|
-| Zero-G | <kbd>⌃⌥G</kbd> | <kbd>Ctrl+Alt+G</kbd> |
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | Zero-G | <kbd>⌃⇧G</kbd> | <kbd>Ctrl+Shift+G</kbd> |
-
-</Since>
 
 In Zero-G, the Workspace panel's shortcut slides the Workspace panel over
 the page until you pick a tab, click outside the Workspace panel, or press
@@ -106,51 +92,14 @@ Show Favorites opens the Favorites menu.
 | Move a pin left on the home page | <kbd>⌃⇧←</kbd> | <kbd>Ctrl+Shift+←</kbd> | <kbd>Ctrl+Shift+←</kbd> |
 | Move a pin right on the home page | <kbd>⌃⇧→</kbd> | <kbd>Ctrl+Shift+→</kbd> | <kbd>Ctrl+Shift+→</kbd> |
 
-<Until v="0.1.0-rc.13">
-
-While you hold <kbd>⌘</kbd> (Ctrl on Windows, Alt on Linux), each pin shows
-its number.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 While you hold <kbd>⌘</kbd> (Ctrl on Windows, Alt on Linux), each of the
 first nine pins shows its shortcut, such as <kbd>⌘2</kbd>.
-
-</Since>
 
 In a private window and in an agent's Workspace, the keys for pin 1 to 9 go
 to tabs instead.
 
 ## Tabs, windows, and pages
 
-<Until v="0.1.0-rc.13">
-
-| Command | macOS | Windows and Linux |
-|---|---|---|
-| New tab | <kbd>⌘T</kbd> | <kbd>Ctrl+T</kbd> |
-| Copy the page's address | <kbd>⇧⌘C</kbd> | <kbd>Ctrl+Shift+C</kbd> |
-| Recent tabs | <kbd>⌃Tab</kbd> | <kbd>Ctrl+Tab</kbd> |
-| Previous tab in the Workspace | <kbd>⌃⇧Tab</kbd> | <kbd>Ctrl+Shift+Tab</kbd> |
-| New window | <kbd>⌘N</kbd> | <kbd>Ctrl+N</kbd> |
-| New private window | <kbd>⇧⌘N</kbd> or <kbd>⇧⌘P</kbd> | <kbd>Ctrl+Shift+N</kbd> or <kbd>Ctrl+Shift+P</kbd> |
-| Reopen Last Closed Tab | <kbd>⇧⌘T</kbd> | <kbd>Ctrl+Shift+T</kbd> |
-| Reopen Last Closed Window | None | None |
-| New Peek Window | <kbd>⌥⌘N</kbd> | <kbd>Ctrl+Alt+N</kbd> |
-| Split the tab, or add a pane to its Split | <kbd>⌃+</kbd> | <kbd>Ctrl+Shift+Plus</kbd> |
-| Separate the Split | None | None |
-| Show or hide history | <kbd>⇧⌘H</kbd> | <kbd>Ctrl+H</kbd> |
-| Show history | <kbd>⌘Y</kbd> | <kbd>Ctrl+Shift+H</kbd> |
-| Reader View | <kbd>⌥⌘R</kbd> | <kbd>F9</kbd> on Windows, <kbd>Ctrl+Alt+R</kbd> on Linux |
-| Remove from this site | None | None |
-| Snip | None | None |
-| Colorshift this site | None | None |
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | New tab | <kbd>⌘T</kbd> | <kbd>Ctrl+T</kbd> |
@@ -169,16 +118,10 @@ to tabs instead.
 | Remove from this site | None | None |
 | Snip | None | None |
 | Colorshift this site | None | None |
-
-</Since>
-
-<Since v="0.1.0-rc.13">
 
 **Create or exit Markup** starts or ends
 [Markup](/docs/how-to/markup/mark-up-a-page/) on the page, and has no
 shortcut until you give the command one.
-
-</Since>
 
 - **New tab.** The new tab opens at the top of the Workspace's list.
 
@@ -205,22 +148,10 @@ shortcut until you give the command one.
 
 - **New window.** The new window shows the next Workspace in your list.
 
-<Until v="0.1.0-rc.13">
-
-- **Reopen Last Closed Tab.** If the last thing you closed was a window,
-  the window comes back. Otherwise, you get back the tab you closed last
-  in this Workspace, in this window.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **Reopen Last Closed Tab.** You get back the tab you closed last in this
   Workspace, in this window. A window you closed stays closed, and the
   window's tabs stay in the window's Workspace. To get the window back, see
   [Open a Workspace in a new window](/docs/how-to/workspaces/open-a-workspace-in-a-new-window/).
-
-</Since>
 
 - **New Peek Window** on Windows. Some keyboard layouts type a character
   with Ctrl+Alt+N. With those layouts, the key types that character
@@ -247,8 +178,6 @@ shortcut until you give the command one.
   Quick Peek. On Windows and Linux, those clicks are Ctrl+click, Shift+click,
   Ctrl+Shift+click, and middle-click.
 
-<Since v="0.1.0-rc.13">
-
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | Open a Peek's page in a Workspace | <kbd>⌘O</kbd> | <kbd>Ctrl+O</kbd> |
@@ -258,8 +187,6 @@ In a Peek, <kbd>⌘O</kbd> (<kbd>Ctrl+O</kbd> on Windows and Linux) opens
 the page in the Workspace or private window that the Peek's open button
 names. In a Quick Peek, the key keeps the page as a tab the way **Open as
 tab** does, and everywhere else the key opens a file.
-
-</Since>
 
 ## Browser shortcuts you'll use most
 
@@ -325,36 +252,10 @@ right-clicking a tab, a page, or a text field.
 
 ## Settings › Keyboard shortcuts
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-keyboard-shortcuts" alt="Settings › Keyboard shortcuts: the Launcher group, then the Workspace panel group with the ⌃Tab and swipe switches above its shortcuts, with Change and Clear next to the shortcuts you can change" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-keyboard-shortcuts-v2" frame="rounded" maxWidth={600} alt="Settings › Keyboard shortcuts: the Launcher group, with Change and Clear next to Open the Launcher" />
-
-</Since>
 
 - The groups list every shortcut. First come the Launcher, the Workspace
   panel, Favorites, Pins, and Links. Then come the groups for the rest of Sval's commands.
-
-<Until v="0.1.0-rc.13">
-
-- The Workspace panel group has two switches above its shortcuts:
-  - **Ctrl+Tab switches to recently used tabs.** The switch sets the order
-    that <kbd>⌃Tab</kbd> (Ctrl+Tab) goes through your tabs. The switch is on
-    by default, and it syncs to your other devices. On a Mac, the switch
-    reads ⌃Tab.
-  - **Swipe sideways over the Workspace panel to switch Workspaces.** While
-    the switch is on, a sideways swipe or scroll over the Workspace panel
-    moves the window to the next or previous Workspace. The switch is on by
-    default, and it syncs to your other devices.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - Settings › Tabs › Switching tabs and Workspaces has two switches that
   change what a key or a swipe does:
@@ -365,8 +266,6 @@ right-clicking a tab, a page, or a text field.
     the switch is on, a sideways swipe or scroll over the Workspace panel
     moves the window to the next or previous Workspace. The switch is on by
     default and syncs to your other devices.
-
-</Since>
 
 - **Change.** Sval waits for you to press the new shortcut, and the field
   shows **Press the new key**. <kbd>Esc</kbd>, <kbd>Tab</kbd>, or

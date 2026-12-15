@@ -3,9 +3,6 @@ title: What Sval keeps private
 description: What Sval keeps on your computer, every service it contacts and why, and what it does against tracking and fingerprinting.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
-
 Sval sends no usage data. It contacts only the services named on this
 page. A test launches a fresh install of Sval and records every connection
 Sval makes. The test fails on any host that isn't on Sval's list.
@@ -42,21 +39,8 @@ A private window's title never shows the page's title, so your Dock or
 taskbar and other apps can't show what you have open there. When the
 window closes, Sval cancels its unfinished downloads.
 
-<Until v="0.1.0-rc.13">
-
-The files you downloaded there stay on your computer unless you have Sval
-delete them, in Settings › Privacy and protection.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 The files you downloaded in a private window stay on your computer unless
 you have Sval delete the files, in Settings › History and data.
-
-</Since>
-
-<Since v="0.1.0-rc.13">
 
 ## Harmful files
 
@@ -64,8 +48,6 @@ When Sval knows a file you download is harmful, the Downloads list holds
 the file back until you allow or delete the file. Google Safe Browsing
 offers a download check that sends the file's address and other details
 to Google, and Sval keeps that check off.
-
-</Since>
 
 ## What Sval writes about itself
 
@@ -133,41 +115,16 @@ Sval contacts these only once you choose them:
 - **Sval's feedback server.** Sval contacts the feedback server when you
   send feedback or a crash report.
 
-<Until v="0.1.0-rc.13">
-
-Sval makes no other contacts on its own. It sends no telemetry and runs no
-studies or experiments. It makes no update or region checks with Mozilla,
-and shows no sponsored suggestions or weather. It runs no connection checks,
-sends nobody your list of extensions, and has no Mozilla account sign-in.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 Sval makes no other contacts on its own. It sends no telemetry and runs no
 studies or experiments. It makes no update or region checks with Mozilla,
 and shows no sponsored suggestions or weather. It runs no connection checks
 and has no Mozilla account sign-in. Your list of extensions goes only to
 your own devices, encrypted in your sync folder.
 
-</Since>
 Sval doesn't look up your location over the network, and gets it only from
 your operating system.
 
 ## Against tracking
-
-<Until v="0.1.0-rc.13">
-
-Sval blocks ads and trackers with open-source filter lists. A new install
-uses Balanced Blocking, which blocks what uBlock Origin blocks out of the
-box. Strict Blocking also blocks trackers in links, social widgets, and
-scam sites. At every level except No Blocking, Sval strips tracking
-parameters from the addresses you open. It uses Mozilla's list and the
-parameters the filter lists strip on every site.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 Sval blocks ads and trackers with open-source filter lists. A new install
 uses the Balanced level, which blocks what uBlock Origin blocks out of the
@@ -175,8 +132,6 @@ box. The Strict level also blocks trackers in links, social widgets, and
 scam sites. At every level except Off, Sval strips tracking parameters
 from the addresses you open. Sval uses Mozilla's list and the parameters
 the filter lists strip on every site.
-
-</Since>
 
 Some sites load a tracker from an address on their own domain that points
 to the tracker's servers. When blocking is on, Sval looks up where each of
@@ -187,24 +142,16 @@ reveal the address outside the proxy.
 The cookie setting starts on Keep each site's cookies to that site, so a
 company's cookie on one site can't follow you to another.
 
-<Since v="0.1.0-rc.13">
-
 When you quit, Sval empties its cache so a site can't hide an ID in a
 cached file to recognize you after you reopen Sval. Your cookies and
 history stay, and each site loads a little slower on your first visit
 afterward.
 
-</Since>
-
 Global Privacy Control is on. It tells sites not to sell or share your
 data. In some places, the law requires sites to honor that request.
 
-<Since v="0.1.0-rc.13">
-
 [How Sval compares](/compare/) puts Sval's scores on the open-source
 PrivacyTests suite next to the scores of nine other browsers.
-
-</Since>
 
 ## Against fingerprinting
 
@@ -227,18 +174,9 @@ protection breaks a site, you can turn protection off for that site.
 
 ## What this doesn't cover
 
-<Until v="0.1.0-rc.13">
-
-- Your network sees the sites you look up, unless you turn on Secure DNS.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - Your network sees the sites you look up, unless you turn on Secure DNS or
   Strict fingerprinting protection.
 
-</Since>
 - Sites you sign in to know who you are. An isolated Workspace keeps a
   sign-in apart from your other Workspaces. See
   [What an isolated Workspace keeps apart](/docs/explanation/isolated-workspaces/).

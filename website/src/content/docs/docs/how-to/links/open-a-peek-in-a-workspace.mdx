@@ -4,30 +4,16 @@ description: Move the page a link from another app opened in a Peek into one of 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 When Sval is your default browser, a link you open in another app, like
 Slack, Mail, or a terminal, opens in a Peek. A Peek is a small window that
 isn't part of any Workspace. Read the page and close the Peek, or open the
 page in a Workspace to keep it.
 
-<Until v="0.1.0-rc.13">
-
-A link you open inside Sval doesn't open in a Peek. To see a link's page
-without leaving yours, open the link in a
-[Quick Peek](/docs/how-to/tabs/open-a-link-in-a-quick-peek/).
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 Inside Sval, Shift-click a link to
 [open the link in a Peek](/docs/how-to/links/open-a-link-in-a-peek/), or
 open the link in a [Quick Peek](/docs/how-to/tabs/open-a-link-in-a-quick-peek/)
 to see the link's page over the page you're on.
-
-</Since>
 
 <Screenshot name="home-peek-mail" alt="Links from a Mail message opening as stacked Peek windows, each with an Open in Ellm Tree Workspace button" />
 
@@ -36,20 +22,9 @@ and decide it belongs with your Work tabs.
 
 ## Open it in the Workspace you were using
 
-<Until v="0.1.0-rc.13">
-
-1. In the Peek's toolbar, select the button that names the Workspace, like
-   Open in Work Workspace.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 1. In the Peek's toolbar, select the button that names the Workspace, like
    **Open in Work**, or press <kbd>⌘O</kbd> (<kbd>Ctrl+O</kbd> on Windows
    and Linux).
-
-</Since>
 
 The page moves into that Workspace as a tab at the end of the Workspace's
 tab list. The Peek closes. If no window shows that Workspace, your
@@ -67,23 +42,11 @@ Workspace.
 
 ## Details
 
-<Until v="0.1.0-rc.13">
-
-- The button names the Workspace of the window you used last. The arrow
-  shows only when you have more than one Workspace, and lists your other
-  Workspaces.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - The button names the rule's Workspace when a
   [Link Docking](/docs/how-to/links/send-a-sites-links-to-a-workspace/)
   rule matched the link, and otherwise the Workspace of the window you used
   last. The arrow shows only when you have more than one Workspace, and
   lists your other Workspaces.
-
-</Since>
 
 - When a window already shows the Workspace you choose, the page opens
   there.
@@ -99,13 +62,9 @@ Workspace.
   Peek. The button's ring fills in as the file downloads. Select it to see
   the files the Peek downloaded.
 
-<Since v="0.1.0-rc.13">
-
 - A Peek's toolbar has no Home, Favorite, or Battery Saver button. The
   buttons you pinned to the address bar wait in the Peek's **Site settings**.
 - On Windows and Linux, a Peek hides the menu bar until you press Alt.
-
-</Since>
 
 - In a Peek, the Launcher opens your tabs, Settings, Downloads, History,
   and Extensions in your main window.
@@ -131,23 +90,10 @@ Workspace.
 - **This page can't open in Work Workspace.** To move, the page would have to load
   again in that Workspace, and this page can't. The page stays in the Peek.
 
-<Until v="0.1.0-rc.13">
-
-- **To stop the Open in Work Workspace? question,** select **Do not remind
-  me about links reloading in Isolated Workspaces** before you select
-  **Open**. To see the question again, go to Settings › Links and turn on
-  **Warn before opening Peeks in Isolated Workspaces**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **To stop the Open in Work Workspace? question,** select **Do not remind
   me about links reloading in Isolated Workspaces** before you select
   **Open**. To see the question again, go to Settings › Links and turn on
   **Warn before a Peek's page reloads**.
-
-</Since>
 
 ## Related pages
 

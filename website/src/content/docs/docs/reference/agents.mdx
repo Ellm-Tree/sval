@@ -4,8 +4,6 @@ description: What each agent control does, from Settings › Agents to the card 
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 An agent is an AI app on your computer that browses in Sval. Each session
 of the app works in a Workspace of its own. The session follows the rules
@@ -13,28 +11,7 @@ you set for that app.
 
 <Screenshot name="features-agent-workspaces" frame="rounded" alt="The Workspace switcher showing an agent’s Workspaces, one for each task, like Find Lisbon restaurants" />
 
-<Until v="0.1.0-rc.13">
-
-## Settings › Agents › Agent control
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 ## Settings › Agents › Agent access
-
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-- **Let AI agents on this computer use Sval.** This switch turns agent
-  access on or off, and agent access stays off until you turn it on here
-  or when you first set up Sval. While agent access is off, no app can
-  connect. Each device has its own setting.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **Let AI agents use Sval.** This switch turns agent access on or off,
   and agent access stays off until you turn the switch on here or when you
@@ -42,30 +19,12 @@ you set for that app.
   from this computer or through Tailscale. Each device keeps a separate
   setting.
 
-</Since>
-
 - The line under the switch says whether access is on and how many agents
   are paired. If access couldn't start, the line says why.
 - **Let sites offer tools to agents.** A website can offer agents actions
   of its own, like searching a store or adding to a cart, and a site offers
   the site's tools only in an agent's Workspace. This setting is off by
   default, and you can change it only while agent access is on.
-
-<Until v="0.1.0-rc.13">
-
-- **Speed limit for polite agents.** This sets how many actions a second
-  an agent takes on one site while **Be polite** is checked on the agent's
-  card. The setting takes a whole number from 1 to 100, and starts at 1.
-- **How long agents wait for your answer.** This sets how long an agent
-  waits when Sval asks you about one of its requests. The choices are 5
-  minutes, 15 minutes, 30 minutes, 1 hour, 4 hours, and 12 hours. It starts
-  at 1 hour.
-- **Delete unused agent Workspaces.** Sval deletes an agent's Workspace and
-  its tabs once no session has used the Workspace for the time you choose.
-  The choices are **After 7 days**, **After 30 days**, **After 90 days**,
-  and **Never**. It starts at After 30 days.
-
-</Until>
 
 ## Settings › Agents › Connect an AI app
 
@@ -106,34 +65,6 @@ permissions.
 
 ## An agent's page
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-agent-site-rules" frame="rounded" maxWidth={600} alt="Claude Code's page in Settings › Agents. Every site is set to Read only. Under Sites with their own rules, airbnb.com is set to Ask before writes and ebay.co.uk to Read only." />
-
-- **Every site.** This is the access the agent gets on a site that has no
-  rule of its own.
-  - **Ask on first visit:** the default, where Sval asks you the first time
-    the agent opens a site and your answer becomes that site's own rule.
-  - **Blocked:** the agent can't open the site.
-  - **Read only:** the agent reads pages. It never clicks, types, or
-    submits.
-  - **Ask before writes:** the agent reads freely. Sval asks you before
-    the agent clicks, types, or submits.
-  - **Full:** the agent clicks, types, and submits on its own, without
-    asking.
-
-  Sval asks before the agent opens a service on this computer or a device
-  on your local network. That holds for every default except Blocked.
-- **Site tools.** This setting shows while sites are allowed to offer
-  tools. **Off** hides every site's tools from this agent, and with **Ask**
-  Sval asks you before every tool call. **On** follows the site's access
-  level and runs the tools you've already allowed without asking, and a
-  site's own rule can still allow or block that site's tools.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-agent-site-answers" frame="rounded" maxWidth={600} alt="Claude Code's page in Settings › Agents. Under Every site, Open pages is set to Allow and Make changes to Ask. Under Sites with their own rules, sval.app's rule lets the agent open the site's pages and make changes." />
 
 - **Every site.** Every site sets what the agent can do on a site that has
@@ -155,42 +86,20 @@ permissions.
   changes setting and runs the tools you've already allowed without asking,
   and a site's own rule can still allow or block that site's tools.
 
-</Since>
-
 - **Sites with their own rules.** The list has a row for each site with a
   rule, which says what the rule changes from Every site and opens to the
   rule's settings when you select it. Past eight rules, a search box and a
   filter show above the list, and **Add site** adds a rule. Each rule has
   these settings:
-  <Until v="0.1.0-rc.13">
-
-  - **Access:** Same as every site, or one of the levels above.
-
-  </Until>
-
-  <Since v="0.1.0-rc.13">
 
   - **Open pages** and **Make changes:** Same as every site, Allow, or
     Deny.
-
-  </Since>
-
-  <Until v="0.1.0-rc.13">
-
-  - **Downloads**, **Uploads**, and **Console:** Ask, Allow, or Deny. An
-    upload rule names the folders the agent can upload files from.
-
-  </Until>
-
-  <Since v="0.1.0-rc.13">
 
   - **Downloads** and **Uploads:** Ask, Allow, or Deny. An upload rule
     names the folders the agent can upload files from.
   - **Developer tools:** Ask, Allow, or Deny. Allow lets the agent read
     the console messages and network traffic of the site's pages and run
     scripts on those pages.
-
-  </Since>
 
   - **Apps:** Ask, Deny, or a list of the apps the site has asked to open.
     Each app in the list has its own answer.
@@ -199,26 +108,16 @@ permissions.
   - **Remove rule:** Sval removes the site's rule. **Undo** puts the rule
     back.
 
-  <Since v="0.1.0-rc.13">
-
   - **Markup Notes:** Ask, Allow, or Deny. The one answer lets the agent
     read the notes on the site's pages and add notes and replies. The same
     answer lets the agent check off to-dos and remove the notes the agent
     added.
 
-  </Since>
-
-<Since v="0.1.0-rc.13">
-
 - **Markup Notes › Remove notes the agent didn't add.** On every site, Ask,
   Allow, or Deny decides whether the agent can remove notes that you, other
   people, or other agents added.
 
-</Since>
-
 - **Unpair.** Sval disconnects the agent and deletes its permissions.
-
-<Since v="0.1.0-rc.13">
 
 ## Settings › Agents › Limits for every agent
 
@@ -234,8 +133,6 @@ permissions.
   **After 7 days**, **After 30 days**, **After 90 days**, and **Never**, and
   the setting starts at After 30 days.
 
-</Since>
-
 ## Settings › Agents › Advanced › WebDriver
 
 - **Let WebDriver use your Workspaces' cookies.** Tabs that WebDriver
@@ -247,17 +144,7 @@ permissions.
 
 The first time an app asks to use Sval, Sval shows
 
-<Until v="0.1.0-rc.13">
-
-**Pair “…” with Sval?**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 **Pair agent “…” with Sval?**.
-
-</Since>
 
 The alert lists the app's task, the app, the
 folder the app started in, and when.
@@ -298,8 +185,6 @@ agent and says what it's doing.
 While you have control, a bar above each page says **You control this
 Workspace.**, with **Give Workspace back to** and the agent's name.
 
-<Since v="0.1.0-rc.13">
-
 While the agent has control, Settings from the menu bar of its window opens
 in one of your own windows. Once you take control, Settings opens as a tab
 in the agent's Workspace, and closes when you give the Workspace back.
@@ -311,40 +196,15 @@ what the agent's pages load and send. After you take
 control, the bar shows the same message in place of **You control this
 Workspace.**
 
-</Since>
-
 ## Questions Sval asks about an agent
-
-<Until v="0.1.0-rc.13">
-
-Sval asks in the agent's window and brings that window forward.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 Each question opens under the Notices button in the window you're using,
 and you can answer the question from any window that isn't private. When
 several questions are waiting, Sval lists all of them with the oldest at the
 top.
 
-</Since>
-
 When the address is part of a larger site, **Remember for** chooses whether your
 answer covers that address or the whole site.
-
-<Until v="0.1.0-rc.13">
-
-- **A new site:** **Allow**, **Allow all sites, read only**, or **Deny**.
-  For a service on this computer or a device on your local network, only
-  Allow or Deny.
-- **What a page is about to send:** **Allow** or **Deny** answers once.
-  **Always allow writes** sets the site to Full. **Always deny writes**
-  sets the site to Read only.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **A new site:** **Allow**, **Allow all sites**, or **Deny**. Each answer
   sets Open pages for the site or for every site and leaves Make changes
@@ -354,39 +214,23 @@ answer covers that address or the whole site.
   **Always allow writes** and **Always deny writes** set the site's Make
   changes to Allow or Deny and leave the site's Open pages unchanged.
 
-</Since>
 - **A download or an upload:** Allow or Deny answers once. **Always allow**
   and **Always deny** set a rule. For an upload, **Always allow covers**
   chooses **This folder only** or **This folder and the folders inside
   it**.
 
-<Until v="0.1.0-rc.13">
-
-- **The developer console:** Allow or Deny. Sval remembers your answer
-  for the site.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **Developer tools:** Allow or Deny. Sval remembers your answer for the
   site.
-
-</Since>
 
 - **An app a page wants to open:** Allow or Deny, once or always for that
   kind of link.
 - **A site's tools:** Sval asks whether the agent can see the site's
   tools. Then, for each call, Sval asks whether the tool can run.
 
-<Since v="0.1.0-rc.13">
-
 - **Markup Notes:** Allow or Deny. Sval asks the first time the agent reads
   or adds Markup Notes on a site, and remembers your answer for the site.
 - **Removing notes the agent didn't add:** Allow or Deny. Sval remembers
   your answer for every site.
-
-</Since>
 
 ## The Workspace panel and the Launcher
 
@@ -401,23 +245,5 @@ answer covers that address or the whole site.
   Next comes one item, the app's name followed by **Permissions…**, which
   opens the app's page in Settings › Agents.
 
-<Until v="0.1.0-rc.13">
-
-- In the Launcher, **Give Workspace back** returns a Workspace you took
-  control of. **Agent control settings** opens Settings › Agents.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - In the Launcher, **Give Workspace back** returns a Workspace you took
   control of. **Agent access settings** opens Settings › Agents.
-
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-- Settings always opens in one of your own windows, even when you choose
-  it from the menu bar of an agent's window.
-
-</Until>

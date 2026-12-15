@@ -4,8 +4,6 @@ description: Choose how long an unused Peek stays open, or open links from other
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 When you don't use a Peek for 6 hours, Sval closes the Peek and moves its
 page to History › Archived tabs, so you can open the page again later. You
@@ -17,21 +15,9 @@ don't want it to close while you cook.
 
 ## Change when a Peek closes
 
-<Until v="0.1.0-rc.13">
-
-1. Open Settings › Workspaces & Tabs.
-2. Under Idle tabs, turn on **Archive idle Peeks**.
-3. Under **Archive idle Peeks**, choose a time in **After**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 1. Open Settings › Links.
 2. Under Links from other apps, turn on **Archive idle Peeks**.
 3. In **A Peek is idle after**, choose a time.
-
-</Since>
 
 To keep every Peek open until you close the Peek yourself, turn off
 **Archive idle Peeks**.

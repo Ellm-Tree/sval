@@ -3,9 +3,6 @@ title: Settings
 description: How the Settings page is laid out, how Find in Settings works, and the general settings for languages, spell check, and light or dark.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
-
 Settings is one page that holds every setting in Sval.
 
 ## The Settings page
@@ -24,8 +21,6 @@ Settings is one page that holds every setting in Sval.
   the page reads "Your browser is being managed by your organization." and
   selecting that notice opens the policies in a new tab.
 
-<Since v="0.1.0-rc.13">
-
 ## Settings › General › New tabs
 
 - **New tabs open with.** A new tab opens with **Sval Home**, **A blank
@@ -37,39 +32,15 @@ Settings is one page that holds every setting in Sval.
 - **Show pins on Sval Home.** While this switch is on, your pins show as
   tiles on Sval Home.
 
-</Since>
-
 ## Settings › General › Website language
-
-<Until v="0.1.0-rc.13">
-
-Sval asks websites for pages in the languages in this list, in the order
-the list shows.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 A website that comes in several languages uses the first language in the
 **Languages, in order** list. Websites fall back to the other languages
 only while **Tell sites all your languages** is on in Settings › Privacy
 and protection › Fingerprinting.
 
-</Since>
-
 - **Add language.** A list of languages opens with a search field, and the
   language you pick goes to the top of the list.
-
-<Until v="0.1.0-rc.13">
-
-## Settings › General › Spell check
-
-- **Installed dictionaries.** This lists the dictionaries you've installed.
-  The remove button next to a dictionary's name uninstalls the dictionary.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 ## Settings › General › Spelling
 
@@ -94,27 +65,11 @@ and protection › Fingerprinting.
   default. Turning hardware acceleration off helps when pages look wrong
   or video stutters, and the change applies once you restart Sval.
 
-</Since>
-
 ## Settings › Appearance › Theme
-
-<Until v="0.1.0-rc.13">
-
-- **Automatic, Light, or Dark.** This chooses whether Sval is light or
-  dark, and **Automatic** follows your computer. Websites that support
-  both follow your choice.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **Follow system, Light, or Dark.** This chooses whether Sval is light or
   dark, and **Follow system** follows your computer. Websites that have a
   dark version follow your choice.
-
-</Since>
-
-<Since v="0.1.0-rc.13">
 
 - **Show Workspace transparency.** Sval shows each Workspace's transparency
   on this device unless you turn this switch off. Turning the switch off
@@ -124,5 +79,3 @@ and protection › Fingerprinting.
 - **Manage themes.** This opens Settings › Extensions › Themes, with the
   themes you've installed. See
   [Themes and extension colors](/docs/reference/extensions/#themes-and-extension-colors).
-
-</Since>

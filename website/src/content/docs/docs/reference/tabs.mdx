@@ -4,8 +4,6 @@ description: What each part of the Workspace panel does, from the Favorites butt
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps your tabs, groups, Splits, and pins. The Workspace
 panel shows them down one side of the window. This page goes through the
@@ -60,31 +58,15 @@ set by dragging. The row shows only when there are pins.
   the pin folder. Dragging a pin from the open pin folder onto the row
   takes the pin out of the pin folder.
 
-<Since v="0.1.0-rc.13">
-
 - Dropping a pin on the list of tabs unpins the pin, and the pin's page
   becomes a tab where you drop the pin.
-
-</Since>
 
 - Right-clicking the row next to the pins shows **New Pin Folder…**. It
   asks for a name, then adds an empty pin folder at the end of the row.
 
-<Until v="0.1.0-rc.13">
-
-- Settings › Workspaces & Tabs › Pins sets how many lines of tiles show.
-  When there are more pins than fit, the last tile reads "+" and the number
-  of pins left over, and selecting the tile opens the rest.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - Settings › Appearance › Workspace panel sets how many lines of tiles
   show. When there are more pins than fit, the last tile reads "+" and the
   number of pins left over, and selecting the tile opens the rest.
-
-</Since>
 
 - While you drag a tab and the row has no pins, the empty space reads
   **Drop to pin**.
@@ -179,13 +161,9 @@ panel while a tab you're not looking at plays media. The card shows whatever
 played last in any of the window's Workspaces, with the site's artwork or
 the tab's icon, the title, and a position bar you can drag.
 
-<Since v="0.1.0-rc.13">
-
 - **Watch in Picture-in-Picture.** The video plays in a Picture-in-Picture
   window, and the card hides while the video is in Picture-in-Picture. The
   button is dimmed when the media has no picture.
-
-</Since>
 
 - **Previous Track.** The site plays the previous track.
 - **Play** or **Pause.** The media plays or pauses.
@@ -208,62 +186,7 @@ window's width and height together.
 
 ## A tab's menu
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-tab-menu" frame="rounded" maxWidth={216} alt="A tab’s menu in the Workspace panel: New tab, Rename, Move up dimmed, Move down, Move to group, Move to Workspace, Pin, Pin to This Workspace, Add to Favorites, Copy Markdown Link, Colorshift This Site…, Create Split, Add to Split, Put to Sleep, Keep Awake, and Close, with their shortcuts" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-tab-menu-v2" frame="rounded" maxWidth={420} alt="The Hacker News tab’s menu in the Workspace panel: Rename, Duplicate, Copy Markdown Link, Pin, Pin to This Workspace, Add to Favorites, Move to Group, Move to Workspace, Create Split…, Add to Split, Put to Sleep, Keep Awake, Never Archive, Isolate Tab…, Archive Tab, and Close, with their shortcuts" />
-
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-- **New tab.** A new tab opens.
-
-- **Rename.** A dialog asks for the tab's new name. The tab keeps that
-  name as you browse, on every device.
-- **Remove Name.** The tab shows its page's title again. This shows only
-  on a tab you've renamed.
-- **Move up** and **Move down**. The tab moves one row.
-- **Move to group.** The submenu lists the groups the tab can go into.
-  **New group…** at the end of the submenu puts the tab in a new group.
-- **Move to Workspace.** The submenu lists your other Workspaces.
-- **Pin.** The tab becomes a pin at the end of the pins row.
-  **Pin to This Workspace** pins the tab in this Workspace and no other.
-- **Add to Favorites.** Sval adds the page to Favorites. For a Favorite,
-  this reads **Remove from Favorites**.
-- **Copy Markdown Link.** Sval copies the page's title and address as a
-  Markdown link.
-- **Colorshift This Site….** Sval selects the tab and opens Colorshift for
-  the tab's site.
-  See [Colorshift a site](/docs/how-to/privacy/colorshift-a-site/).
-
-- **Create Split.** A new pane opens next to the tab, where you pick a tab
-  for it.
-
-- **Add to Split.** The submenu lists the Splits in this Workspace that
-  have room for the tab.
-- **Put to Sleep.** Sval frees the memory the page uses. The tab stays in
-  the Workspace.
-- **Keep Awake.** Sval stops putting the tab to sleep. The entry is checked
-  while it's on.
-- **Pause Media.** This shows while the tab has media or sound. It reads
-  **Play Media**, **Mute**, or **Unmute** when that's what it does.
-- **Close.** The tab closes.
-
-- **Archive tab.** The tab moves to History › Archived tabs right away. On
-  a tab in a Split the item reads **Archive Split** and archives the whole
-  Split, and with several tabs selected the item reads **Archive tabs**.
-- **Never archive.** Archive idle tabs leaves the tab in the Workspace. The
-  item is checked while the tab is set to Never archive.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **Rename.** A dialog asks for the tab's new name. The tab keeps that
   name as you browse, on every device.
@@ -301,28 +224,9 @@ window's width and height together.
   Split, and with several tabs selected the item reads **Archive Tabs**.
 - **Close.** The tab closes.
 
-</Since>
-
-<Since v="0.1.0-rc.13">
-
 - **An extension's items.** When an extension adds items for tabs, the
   extension's items show at the end of the menu. With several rows
   selected, an extension's items act on the tab you opened the menu on.
-
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-When you've selected several rows, the menu dims every item except
-**Close**, **Move to group**, **New group with selection**, **Move to
-Workspace**, **Archive tabs**, and **Never archive**. The six items act on
-every selected row at once. The menu leaves out **Archive tabs** and
-**Never archive** whenever the selection holds a group or anything else
-that isn't a tab.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 When you've selected several rows, the menu dims every item except
 **Move to Group**, **New Group with Selection**, **Move to Workspace**,
@@ -336,30 +240,7 @@ which move the tab one row, as <kbd>Alt+↑</kbd> and <kbd>Alt+↓</kbd> do.
 Colorshift and Markup are in the Tab menu and in the menu you get when you
 right-click the page.
 
-</Since>
-
 ## A group's menu
-
-<Until v="0.1.0-rc.13">
-
-- **New tab.** A tab opens inside the group.
-- **Edit…** The Edit group dialog opens.
-- **New group.** Sval makes a group inside this group.
-- **Move up**, **Move down**, **Move to group**, and **Move to Workspace**.
-  The group moves with everything in it.
-- **Put to Sleep.** Every tab in the group goes to sleep.
-- **Pause Media.** This acts on every tab in the group.
-
-- **Delete group…** Sval asks what happens to what's inside the group. A
-  group of tabs offers **Keep tabs** and **Close tabs**, and a group of
-  groups offers **Keep groups** and **Delete groups**. A group with both
-  offers **Keep all** and **Delete all**. A Keep button moves what's inside
-  out of the group. The other button closes the tabs and deletes the groups
-  with it. An empty group is deleted without asking.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **New Tab.** A tab opens inside the group.
 - **New Group.** Sval makes a group inside this group.
@@ -375,51 +256,17 @@ right-click the page.
   all**. A Keep button moves what's inside out of the group, and the other
   button closes the tabs and deletes the groups with it.
 
-</Since>
-
 ## A Split pane's menu
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-split-pane-menu" frame="rounded" maxWidth={280} alt="A Split pane’s menu: the tab’s items, then Add Tab to Split, Separate, Move Pane Left, Move Pane Right, Rename Split…, and Close Both" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-split-pane-menu-v2" frame="rounded" maxWidth={380} alt="A Split pane’s menu, with Add Tab to Split…, Separate, Move Pane Left, Move Pane Right dimmed, and Rename Split… below Move to Workspace, and Close Both at the bottom" />
-
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-When you right-click a tile in a Split's row, you get the tab's menu
-without Pin. You also get these:
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 When you right-click a tile in a Split's row, you get the tab's menu
 without Pin and Pin to This Workspace, or Create Split… and Add to
 Split. You also get these:
 
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-- **Add Tab to Split.** A new pane opens in the Split. This is dimmed when
-  the Split already has four panes.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **Add Tab to Split…** A new pane opens in the Split, and you pick the tab
   to show in the new pane. The item is dimmed when the Split already has
   four panes.
-
-</Since>
 
 - **Separate.** The Split turns back into ordinary tabs, in the same place.
 - **Move Pane Left** and **Move Pane Right**. The pane moves one place.
@@ -433,25 +280,6 @@ When you move a pane up, down, or to a group or Workspace, its whole Split
 moves with it.
 
 ## A pin's menu
-
-<Until v="0.1.0-rc.13">
-
-- **Back to saved page.** The pin goes back to its saved page.
-- **Save current page as this pin.** From now on, the pin goes back to this
-  page. Both entries are dimmed when you're on the saved page.
-
-- **Show the pin in.** This picks the Workspaces that show the pin.
-  **Select all** and **Deselect all** are there too.
-
-- **Move to Pin Folder.** The submenu lists the pin folders in the pins
-  row, and Move to Pin Folder shows only when the row has one.
-
-- **Rename…** This changes the pin's name.
-- **Edit address…** This changes the address the pin goes back to.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **Back to Saved Page.** The pin goes back to its saved page.
 - **Save Current Page as This Pin.** From now on, the pin goes back to this
@@ -477,8 +305,6 @@ moves with it.
   tab at the top of the list of tabs. Undo in the message that follows
   brings the pin back.
 
-</Since>
-
 - **Move to Favorites.** The pin leaves the pins row and goes to the end of
   your Favorites. Sval forgets which Workspaces you chose for the pin. If
   the pin's page is open, the page becomes a tab at the top of the list of
@@ -486,36 +312,13 @@ moves with it.
 - **Delete.** Sval deletes the pin. You can undo this from the Undo
   message.
 
-<Until v="0.1.0-rc.13">
-
-A pin inside a pin folder has no **Show the pin in** or **Move to Favorites**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 A pin inside a pin folder has no **Show the Pin in** or **Move to Favorites**.
 
-</Since>
-
 When you right-click a pin folder's tile, you get these:
-
-<Until v="0.1.0-rc.13">
-
-- **Show the folder in.** This picks the Workspaces that show the folder
-  and its pins.
-
-- **Rename…** This changes the folder's name.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
 
 - **Rename…** This changes the folder's name.
 - **Show the Folder in.** This picks the Workspaces that show the folder
   and its pins.
-
-</Since>
 
 - **Move Contents to Row.** The folder's pins go in the pins row where the
   folder was, and Sval deletes the folder.
@@ -526,15 +329,11 @@ When you right-click a pin folder's tile, you get these:
 
 ## A page's menu
 
-<Since v="0.1.0-rc.13">
-
 Right-click anything on a page to see what you can do with the thing you
 clicked. On a link, you can open the link in a new tab, a Split, or a Quick
 Peek, or add the link to Favorites. You can also save or copy an image,
 control video and audio, fix a misspelled word, and search for the text you
 selected. Your extensions' items appear at the end of the menu.
-
-</Since>
 
 - **Email** and an address. This shows when you right-click an email
   address you've selected on a page and the address isn't a link. A new
@@ -552,14 +351,8 @@ The bar at the top of a Quick Peek shows the page's address. It also shows these
   From a pin, the page goes at the end of the Workspace, outside any group.
 - The close button closes the Quick Peek, as Escape does.
 
-<Since v="0.1.0-rc.13">
-
 <kbd>⌘O</kbd> (<kbd>Ctrl+O</kbd> on Windows and Linux) keeps the page as a
 tab, as **Open as tab** does.
-
-</Since>
-
-<Since v="0.1.0-rc.13">
 
 ## Settings › Appearance › Workspace panel
 
@@ -606,57 +399,6 @@ choice.
 The settings for a new tab's page are in
 [Settings › General › New tabs](/docs/reference/settings/#settings--general--new-tabs).
 
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-## Settings › Appearance › Workspace panel
-
-- **Address bar placement.** **At the top of the window** is the default
-  and puts the address bar and its buttons in a row across the top
-  of the window. With **In the Workspace panel**, the address bar and its
-  buttons sit at the top of the Workspace panel, and the page runs the full height of the window. See
-  [Choose where the address bar goes](/docs/how-to/launcher/choose-where-the-address-bar-goes/).
-  With **Zero-G**, the Workspace panel hides, and the address bar and the
-  site's controls float in a glass bar at the top of the page. See
-  [Use Zero-G](/docs/how-to/tabs/use-zero-g/).
-
-- **Hide the toolbar in full screen.** While the switch is on, the toolbar
-  slides away in full screen to give the page the whole screen, and comes
-  back when you move the pointer to the top. The switch is off by default on
-  a Mac and on in Windows and Linux.
-
-- **Side.** Left or Right puts the Workspace panel on that side of every
-  window, and each device keeps its own choice.
-
-- **Show a preview when you point at a tab.** While this is on, a tab's
-  preview shows next to the Workspace panel. The switch is on by default.
-- **Show the hidden Workspace panel when you hold the pointer at the edge
-  of the window.** While the Workspace panel is hidden, it slides in over
-  the page when you hold the pointer at the edge of the window on the
-  Workspace panel's side. This is on by default. Each device keeps its
-  own choice.
-- **Workspace switcher.** Choose whether you switch Workspaces from a menu
-  or from a strip. [Workspaces](/docs/reference/workspaces/) lists each
-  choice.
-
-## Settings › Workspaces & Tabs › Pins
-
-- **Rows of pins to show.** This sets how many lines of pins show: 1, 2, 3,
-  4, 6, or 8. It starts at 4.
-
-## Settings › Workspaces & Tabs › Home page
-
-- **New windows** and **New tabs.** These choose what a new window and a
-  new tab open, and setting New windows to **Pages you choose** opens pages
-  of your own in each new window.
-- **Pages for new windows.** This lists the pages a new window opens while
-  New windows is set to Pages you choose.
-- **Show pins on the home page.** While this switch is on, your pins show
-  as tiles on the home page.
-
-</Until>
-
 ## Settings › Links › Links in pages
 
 - **Open a link in a Quick Peek with Option-click** (Alt-click on Windows and Linux).
@@ -666,8 +408,6 @@ The settings for a new tab's page are in
 - **Open links to other sites from a pin in a Quick Peek.** When you're in a pin
   and select a link to another site, the link opens in a Quick Peek. When this is
   off, the link opens in the pin.
-
-<Since v="0.1.0-rc.13">
 
 ## The sidebar
 
@@ -689,8 +429,6 @@ to the page, on the side of the window away from the Workspace panel.
 After you restart Sval, each window opens the sidebar the window had open,
 and a new window opens with the sidebar closed.
 
-</Since>
-
 ## History and Downloads
 
 - **This Workspace** and **All Workspaces.** These sit at the top of the
@@ -701,8 +439,6 @@ and a new window opens with the sidebar closed.
 - **Remove from list.** This sits next to a download. The download leaves
   the list.
 - **Clear list.** Every finished download the list shows leaves the list.
-
-<Since v="0.1.0-rc.13">
 
 - A download you remove or clear is gone from Sval, so the download doesn't
   come back when you restart Sval.
@@ -743,19 +479,7 @@ and a new window opens with the sidebar closed.
   offers only **Allow Once** and **Site Settings**, and Allow Once
   downloads the stopped files while the site stays at Block.
 
-</Since>
-
-<Until v="0.1.0-rc.13">
-
-## Settings › General › Save files to
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 ## Settings › Downloads › Saving downloads
-
-</Since>
 
 - **Open the Downloads list when a download starts.** While the switch is
   on, the Downloads list opens from the toolbar each time a download starts.

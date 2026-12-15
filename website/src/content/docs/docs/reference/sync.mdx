@@ -4,8 +4,6 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -15,23 +13,10 @@ the folder, this device's name, adding a device, and the sync key.
 
 ## Sync
 
-<Until v="0.1.0-rc.13">
-
-The top row of the Sync card shows the sync indicator's icon and words,
-then the buttons for the current state, with **Stop Syncing** last. The
-first button is the most likely fix. The sync folder comes under the row.
-While no folder is chosen, the Sync card offers three ways to sync.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 The top row of the Sync card shows the sync indicator's icon and words,
 then the buttons for the current state, with **Stop syncing** last. The
 first button is the most likely fix. The sync folder comes under the row.
 While no folder is chosen, the Sync card offers three ways to sync.
-
-</Since>
 
 - **A folder on this computer…** You choose a folder every device can
   reach, such as a folder in iCloud Drive.
@@ -53,21 +38,9 @@ While no folder is chosen, the Sync card offers three ways to sync.
 - **Sync now.** Sval syncs straight away, and the Sync card says **Sval
   couldn't sync.** when the sync fails.
 
-<Until v="0.1.0-rc.13">
-
-- **Stop Syncing.** After you confirm, this computer
-  stops syncing and keeps every Workspace while Sval forgets the sign-in for
-  an SMB server or Dropbox.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 - **Stop syncing.** After you confirm, this computer stops syncing and
   keeps every Workspace while Sval forgets the sign-in for an SMB server
   or Dropbox.
-
-</Since>
 
 When something needs you, the Sync card names the problem and offers the
 fix. In the table, *folder* stands for the sync folder's name.
@@ -99,16 +72,12 @@ clock has been set ahead for 30 minutes, the Sync card says the device's
 clock is ahead and offers **Sync now**. When more than one device's clock is
 ahead, the Sync card says **Check your devices' clocks**.
 
-<Since v="0.1.0-rc.13">
-
 Sval checks the time with `firefox.settings.services.mozilla.com` before
 sending this computer's changes to your other devices. When Sval hasn't
 reached that server for 30 minutes, the Sync card says this computer's
 changes aren't syncing yet. This computer can still get changes from your
 other devices, and this computer's changes sync once Sval reaches the
 server.
-
-</Since>
 
 - **Set up folder again.** Sval makes Sval's files in the folder again.
 - **Start over with a new sync key…** After you confirm, Sval makes a new
@@ -134,18 +103,6 @@ dialog.
 **Restore** checks the backup key against the Workspaces in the sync folder
 and closes the dialog once Sval restores the sync key.
 
-<Until v="0.1.0-rc.13">
-
-## Devices
-
-- **Device name.** Other devices show the device name next to agent
-  Workspaces. The name doesn't sync.
-- **Other devices.** The names of your other devices.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 ## Your devices
 
 The Your devices card lists the devices that are syncing your Workspaces,
@@ -156,8 +113,6 @@ with this device first.
 - Each of your other devices has a row with the device's name. Until
   another device syncs, the card reads "No other device is syncing with
   this device yet."
-
-</Since>
 
 - **Add a device…** The button shows while this computer is syncing. Sval
   shows a one-time code at once.
@@ -203,12 +158,8 @@ something needs you, the indicator says one of these:
   replacing this computer's for 30 minutes. **✕** puts away the note about
   the other sync key.
 
-<Since v="0.1.0-rc.13">
-
 The indicator also says **Sync stopped** when this computer's changes have
 waited 30 minutes for Sval to check the time.
-
-</Since>
 
 In a private window, pointing at the indicator shows that tabs in private
 windows aren't saved or synced.

@@ -4,8 +4,6 @@ description: Remove a group from its Workspace, and keep its tabs or close them 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 Deleting a group removes the group from its Workspace. Sval asks whether the
 group's tabs move out of the group or go with it.
@@ -13,31 +11,11 @@ group's tabs move out of the group or go with it.
 Your release shipped, and the group of Codeberg issues you kept for it can
 go.
 
-<Until v="0.1.0-rc.13">
-
-<Screenshot name="docs-group-menu" frame="rounded" maxWidth={260} alt="The menu for the Kitchen reno group, with Delete group… at the bottom" />
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 <Screenshot name="docs-group-menu-v2" frame="rounded" maxWidth={400} alt="The menu for the Kitchen reno group, with Delete Group… at the bottom" />
-
-</Since>
 
 ## Steps
 
-<Until v="0.1.0-rc.13">
-
-1. In the Workspace, right-click the group, then choose **Delete group…**.
-
-</Until>
-
-<Since v="0.1.0-rc.13">
-
 1. In the Workspace, right-click the group, then choose **Delete Group…**.
-
-</Since>
 
 2. Choose what happens to the tabs and groups inside it. The buttons name
    what the group holds: its tabs, its groups, or both.
@@ -66,14 +44,10 @@ You deleted the wrong group. Select **Undo** in the message at the bottom of
 the Workspace panel before the message goes. See
 [Undo closing tabs or deleting a group](/docs/how-to/tabs/undo-closing-tabs-or-deleting-a-group/).
 
-<Since v="0.1.0-rc.13">
-
 The message went before you could undo. Sval backs up your Workspaces
 before it deletes a group along with everything inside, so you can restore
 the group from that backup. See
 [Restore your Workspaces from a backup](/docs/how-to/workspaces/restore-your-workspaces-from-a-backup/).
-
-</Since>
 
 ## Related pages
 
