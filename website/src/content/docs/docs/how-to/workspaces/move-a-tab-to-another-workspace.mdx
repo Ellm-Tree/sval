@@ -4,6 +4,8 @@ description: Send a tab or a group to another Workspace from its menu, or drag a
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 A tab belongs to one Workspace. You can move a tab, or a whole group, to
 another Workspace.
@@ -11,7 +13,17 @@ another Workspace.
 You opened a Codeberg issue while in Home, but the issue belongs with your
 Work tabs.
 
+<Until v="0.1.0-rc.13">
+
 <Screenshot name="docs-move-to-workspace" frame="rounded" maxWidth={400} alt="A tab's menu with Move to Workspace open, listing Home, Ceramics Shop, New Workspace…, and two agent Workspaces" />
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<Screenshot name="docs-move-to-workspace-v2" frame="rounded" maxWidth={440} alt="The Hacker News tab's menu with Move to Workspace open, listing Home, Ceramics Shop, New Workspace…, and Claude under Agent Workspaces" />
+
+</Since>
 
 ## Move it with the menu
 

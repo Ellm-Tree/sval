@@ -4,6 +4,8 @@ description: Copy a tab's title and address as a Markdown link to paste into not
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Copy Markdown Link copies a tab's page as a link written in Markdown. The
 link has the page's title in square brackets, then the page's address in
@@ -12,7 +14,17 @@ parentheses.
 You're writing release notes in a Codeberg issue and want to link the
 Fastmail thread where the plan was agreed.
 
+<Until v="0.1.0-rc.13">
+
 <Screenshot name="docs-tab-menu" frame="rounded" maxWidth={216} alt="A tab's menu in the Workspace, from New tab to Close, with Copy Markdown Link below Add to Favorites" />
+
+</Until>
+
+<Since v="0.1.0-rc.13">
+
+<Screenshot name="docs-tab-menu-v2" frame="rounded" maxWidth={420} alt="The Hacker News tab's menu, with Copy Markdown Link below Rename and Duplicate" />
+
+</Since>
 
 ## Steps
 
