@@ -26,6 +26,12 @@
 # directories let Gecko's BackupService resolve a Documents path on idle instead
 # of throwing into whichever test is running.
 #
+# Toolkit's download tests open a download with an app named by its desktop
+# id, org.gnome.gedit.desktop (test_launch_id in common_test_Download.js),
+# and GIO makes a handler only for an id it finds a desktop entry for
+# (nsGIOService::CreateHandlerAppFromAppId). The test never runs the app, so
+# an entry whose command does nothing stands in for gedit.
+#
 # A desktop Linux has /etc/machine-id, which systemd writes at first boot and
 # Sval reads to tell which computer a profile runs on. Debian's dbus package
 # writes only /var/lib/dbus/machine-id and nothing in a container boots
@@ -38,6 +44,10 @@ set -euo pipefail
 : "${DISPLAY:?DISPLAY is not set}"
 : "${GITHUB_ENV:?GITHUB_ENV is not set: this is for a CI job}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+mkdir -p /usr/share/applications
+printf '[Desktop Entry]\nType=Application\nName=Text Editor\nExec=true %%U\nMimeType=text/plain;\n' \
+  > /usr/share/applications/org.gnome.gedit.desktop
 
 dbus-uuidgen --ensure=/etc/machine-id
 test -s /etc/machine-id || { echo "no /etc/machine-id was written"; exit 1; }

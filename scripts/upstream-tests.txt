@@ -239,6 +239,8 @@ toolkit/components/content-classifier/test/browser/browser_content_classifier_bl
 toolkit/components/contextualidentity/tests/unit/test_basic.js  # covers workspace-identities
 toolkit/components/contextualidentity/tests/unit/test_corruptedFile.js  # covers workspace-identities
 toolkit/components/crashes/tests/xpcshell/test_crash_manager.js  # covers crash-manager-missing-folder-allowed
+toolkit/components/downloads/test/unit/test_DownloadCore.js  # covers backport-bug-1470011-download-content-encoding, downloads-history-addresses, no-download-open-count
+toolkit/components/downloads/test/unit/test_DownloadLegacy.js  # covers backport-bug-1470011-download-content-encoding, downloads-history-addresses, no-download-open-count
 toolkit/components/extensions/test/mochitest/test_ext_webnavigation.html  # covers extension-blocked-sites-js
 toolkit/components/extensions/test/xpcshell/test_WebExtensionPolicy.js  # covers extension-blocked-sites
 toolkit/components/extensions/test/xpcshell/test_ext_contentscript.js  # covers extension-blocked-sites
