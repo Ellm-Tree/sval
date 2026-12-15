@@ -426,6 +426,9 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_crash_private.js"]
 
+["browser_sval_crash_private_helper.js"]
+run-if = ["os == 'mac'"]
+
 ["browser_sval_credentials.js"]
 
 ["browser_sval_critical.js"]
@@ -969,6 +972,9 @@ support-files = ["../../../../../toolkit/components/pdfjs/test/file_pdfjs_test.p
 
 ["browser_sval_preferences_sync_and_agents.js"]
 
+["browser_sval_private_audio_stream.js"]
+run-if = ["os == 'linux'"]
+
 ["browser_sval_private_media_position.js"]
 
 ["browser_sval_private_outside_the_window.js"]
@@ -980,9 +986,15 @@ support-files = ["../../../../../toolkit/components/pdfjs/test/file_pdfjs_test.p
 ["browser_sval_private_print_job.js"]
 run-if = ["os == 'mac'"]
 
+["browser_sval_private_process_names.js"]
+run-if = ["os == 'linux'", "os == 'mac'"]
+
 ["browser_sval_private_processes.js"]
 
 ["browser_sval_private_sessions.js"]
+
+["browser_sval_private_signal_profile.js"]
+run-if = ["os == 'linux'", "os == 'mac'"]
 
 ["browser_sval_private_site_records.js"]
 

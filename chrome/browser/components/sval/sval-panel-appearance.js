@@ -190,14 +190,19 @@ Object.assign(SvalPanel, {
    * The colour workspace `id`'s window is drawn in on this device: its own
    * ({@link workspaceColor}), or with the desktop's theme on, from the
    * theme's background to its own (`SvalDesktopTheme.windowColor`). None
-   * for an agent's, which wears the agent's hue.
+   * for an agent's, which wears the agent's hue, and none in a private
+   * window, which wears Sval's private colours ({@link windowLookOf}).
    *
    * @param {string|null} id A workspace id.
    * @returns {string|object|null}
    */
   workspaceWindowColor(id) {
     const { agentLabelOf } = this._modules.SvalPanelModel;
-    if (!id || agentLabelOf(this._nodes, id, this.switcher.devices())) {
+    if (
+      !id ||
+      this._modules.PrivateBrowsingUtils.isWindowPrivate(window) ||
+      agentLabelOf(this._nodes, id, this.switcher.devices())
+    ) {
       return null;
     }
     return this._modules.SvalDesktopTheme.windowColor(
