@@ -2081,6 +2081,13 @@ class SvalTabObserver {
   #openingAtTop = false;
 
   /**
+   * The node the command opening a tab named for it (`openNewTab`'s
+   * `parent`), or null. Read at dispatch for the reason `#openingUnfiled`
+   * gives.
+   */
+  #openingIn = null;
+
+  /**
    * Tabs that have opened in this window, or were open when it attached, and
    * whose reconciliation has not finished. Until it has, a tab's id says
    * where it came from, not what this window will file it as, so the orphan
@@ -2498,12 +2505,15 @@ class SvalTabObserver {
         // its tab in another window cannot hand the verdict to a later one.
         const atTop = this.#openingAtTop;
         this.#openingAtTop = false;
+        const into = this.#openingIn;
+        this.#openingIn = null;
         const outside = this.#adapter.isFromOutside?.(event) === true;
         this.#markAdopted(event, outside);
         this.#reconcileArrival(tab, {
           restored: false,
           unrequested,
           atTop,
+          into,
           outside,
         });
         this.#queueKeepInJar(tab);
@@ -3102,13 +3112,17 @@ class SvalTabObserver {
    * @param {boolean} [options.inSelection] File it where `newTabParent` says,
    *   as a link opened in a new tab is, rather than at the top. For a command
    *   aimed at one row, such as the row's context menu.
+   * @param {string} [options.parent] File it in this node, whatever the
+   *   panel has selected, as a group's own New tab button does.
    */
-  openNewTab({ inSelection = false } = {}) {
-    this.#openingAtTop = !inSelection;
+  openNewTab({ inSelection = false, parent = null } = {}) {
+    this.#openingAtTop = !inSelection && !parent;
+    this.#openingIn = parent;
     try {
       this.#adapter.openNewTab(this.#window);
     } finally {
       this.#openingAtTop = false;
+      this.#openingIn = null;
     }
   }
 
@@ -4630,6 +4644,9 @@ class SvalTabObserver {
    *   window must have one, rather than because anyone asked for a tab.
    * @param {boolean} [options.atTop] Whether `tab` is the user's own new tab,
    *   filed at the top of the workspace. See `#openingAtTop`.
+   * @param {string} [options.into] The node the command that opened `tab`
+   *   named, which `newTabParent` is asked about in place of the panel's
+   *   selection. See `#openingIn`.
    * @param {boolean} [options.outside] Whether `tab` came from outside every
    *   workspace (`isFromOutside`), and so belongs to no group in this one.
    * @param {object} [options.beside] A tab of this window's that `tab` is
@@ -4643,6 +4660,7 @@ class SvalTabObserver {
       restored,
       unrequested = false,
       atTop = false,
+      into = null,
       outside = false,
       beside = null,
       place: dropPlace = null,
@@ -4774,7 +4792,7 @@ class SvalTabObserver {
       !(restored || atTop || outside || this.#adapter.opensBrowserPage?.(tab))
     ) {
       parent =
-        (await this.#fromWindow(this.#newTabParent())) ?? this.#workspaceId;
+        (await this.#fromWindow(this.#newTabParent(into))) ?? this.#workspaceId;
     }
     // A window whose workspace the document no longer holds is about to show
     // another one or none (`SvalWindowWorkspace.resolve`). The tab `keepOneTab`
@@ -6875,6 +6893,7 @@ export const SvalTabs = {
    * @param {Function} [options.newTabParent] Returns, or resolves to, the node
    *   id a newly-opened tab is filed under (the group the user is working
    *   in), unless it is the user's own new tab, which is filed at the top.
+   *   Passed the node `openNewTab` named, when it named one.
    *   Supplied by the panel, which is what owns selection; defaults to
    *   `workspaceId`.
    * @param {Iterable<string>} [options.keep] The node ids the window goes on

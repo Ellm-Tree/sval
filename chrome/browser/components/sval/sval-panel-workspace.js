@@ -72,14 +72,16 @@ Object.assign(SvalPanel, {
    * is filed before the redraw that drops the deleted rows from `_nodes`,
    * so the held view is read here (`SvalPanelUndo.viewOf`).
    *
+   * @param {string} [chosen] A node the command named, such as a group's
+   *   New tab button, asked about in place of the selection.
    * @returns {Promise<string>} a node id that exists and can hold a tab.
    */
-  async _newTabParent() {
+  async _newTabParent(chosen) {
     const { isPane } = this._modules.SvalPanelModel;
     const { WORKSPACE, GROUP } = this._modules.SvalTree;
     const current = this._workspace.id;
     const nodes = this.undo.viewOf(this._nodes);
-    const selected = this.selection.selectedId();
+    const selected = chosen ?? this.selection.selectedId();
     const node = selected ? nodes[selected] : null;
     let parent;
     if (node && (node.kind === WORKSPACE || node.kind === GROUP)) {

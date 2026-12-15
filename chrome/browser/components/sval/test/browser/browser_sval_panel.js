@@ -1564,6 +1564,71 @@ add_task(async function the_header_offers_a_new_tab() {
     ids.groupA,
     "and so did the context menu's entry, in the row it was opened on"
   );
+
+  // A group's own New tab button, shown while its row is pointed at, opens
+  // the same tab in that group.
+  await viewTab(ids.tab1);
+  const row = SvalPanel._rowElementFor(ids.groupB);
+  const add = row.querySelector('[data-command="addTabInRow"]');
+  Assert.ok(add, "a group's row has a New tab button");
+  Assert.equal(
+    add.previousElementSibling,
+    row.querySelector(".sval-row-name"),
+    "straight after the name, so showing it moves none of the row's buttons"
+  );
+  Assert.ok(!BrowserTestUtils.isVisible(add), "hidden until it is pointed at");
+  InspectorUtils.addPseudoClassLock(row, ":hover");
+  try {
+    Assert.ok(BrowserTestUtils.isVisible(add), "shown while it is");
+    // The button is a tab stop only while its row holds the tree's focus,
+    // as a roving tabindex gives it, and the keyboard's way to it is
+    // checked below.
+    AccessibilityUtils.setEnv({ nonNegativeTabIndexRule: false });
+    const inRow = await filedTab(async () => {
+      await clickOn(add, "the group's New tab");
+      Assert.ok(
+        !SvalPanel.selection.has(ids.groupB),
+        "the click leaves the group unselected, so its row never flashes"
+      );
+    });
+    Assert.equal(
+      inRow?.placement.parent,
+      ids.groupB,
+      "the button opened a tab in its own group"
+    );
+  } finally {
+    AccessibilityUtils.resetEnv();
+    InspectorUtils.removePseudoClassLock(row, ":hover");
+  }
+
+  // From the keyboard: Tab from the group's focused row reaches the button,
+  // and Enter presses it.
+  await viewTab(ids.tab1);
+  SvalPanel._focusRow(ids.groupB);
+  const focusedRow = SvalPanel._rowElementFor(ids.groupB);
+  const groupButton = focusedRow.querySelector(".sval-row-new-tab");
+  await keyOn(focusedRow, "KEY_Tab", "Tab on the group's row");
+  Assert.equal(
+    document.activeElement,
+    groupButton,
+    "Tab moved the focus to the group's New tab button"
+  );
+  Assert.ok(
+    BrowserTestUtils.isVisible(groupButton),
+    "which shows while focused"
+  );
+  const byKey = await filedTab(() =>
+    keyOn(groupButton, "KEY_Enter", "Enter on the New tab button")
+  );
+  Assert.equal(
+    byKey?.placement.parent,
+    ids.groupB,
+    "Enter on it opened a tab in its own group"
+  );
+  Assert.ok(
+    !SvalPanel._rowElementFor(ids.tab1).querySelector(".sval-row-new-tab"),
+    "a tab's row has none"
+  );
 });
 
 /**

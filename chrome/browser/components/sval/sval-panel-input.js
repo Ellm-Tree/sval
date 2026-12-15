@@ -19,6 +19,11 @@ Object.assign(SvalPanel, {
 
   _onKeyDown(event) {
     const { keyCommand } = this._modules.SvalPanelModel;
+    // A group's New tab button answers its own keys: Enter and Space press
+    // it.
+    if (event.target.closest?.(".sval-row-new-tab")) {
+      return;
+    }
     // The row the event came from, not the one this object last recorded: the
     // DOM is the authority on where focus is, and anything that moved it (a
     // click, a `focus()` from elsewhere, the browser restoring focus to the
@@ -170,6 +175,9 @@ Object.assign(SvalPanel, {
       unload: () => this._modules.unloadTabs(window, this._tabsUnder(row)),
       keepLoaded: () => this._toggleKeepLoaded(row),
       clearLabel: () => this.setTabLabel(row.id, null),
+      // Names the group outright: selecting the row first would draw it
+      // selected until the new tab takes the selection.
+      addTabInRow: () => this._observer?.openNewTab({ parent: row.id }),
       media: () => {
         this._modules.SvalFirefox.actOnMedia(this._tabsUnder(row));
       },
@@ -611,9 +619,12 @@ Object.assign(SvalPanel, {
     if (!element) {
       return;
     }
-    this._rowElementFor(this._focusedId)?.setAttribute("tabindex", "-1");
+    const previous = this._rowElementFor(this._focusedId);
+    if (previous) {
+      this._setTabStop(previous, false);
+    }
     this._focusedId = id;
-    element.setAttribute("tabindex", "0");
+    this._setTabStop(element, true);
     element.focus();
   },
 

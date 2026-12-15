@@ -21,6 +21,8 @@
  *   button.sval-newtab.is-folder > span.sval-label ("New group").
  * - Every row carries aria-level (rails key off it) and, for groups,
  *   an optional span.sval-row-count after the name (shown when collapsed).
+ * - A group's row, unless it is a Satellite Feed, has
+ *   button.sval-row-new-tab straight after its name.
  * - An isolated tab's row has span.sval-row-isolated after its name.
  * - A tab's or group's row has button.sval-row-audio before its close
  *   button, shown while the row carries data-media ("pause", "mute", "play"
@@ -1711,7 +1713,7 @@
     margin-inline-end: auto;
   }
 
-  > :is(.sval-row-close, .sval-row-audio),
+  > :is(.sval-row-close, .sval-row-audio, .sval-row-new-tab),
   > .sval-row-close:hover {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     background: var(--sval-accent-backing);
@@ -2150,6 +2152,42 @@
 
 .sval-row[aria-expanded="false"] > .sval-row-count {
   display: block;
+}
+
+/* A group's New tab button, straight after its name: a circle while the
+ * row is pointed at or focused, or while the button itself has the focus. */
+.sval-row-new-tab {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: var(--size-item-medium);
+  height: var(--size-item-medium);
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-circle);
+  background: none;
+  color: inherit;
+}
+
+.sval-row-new-tab::before {
+  content: "";
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  background: currentColor;
+  mask: var(--sval-i-plus) center / contain no-repeat;
+}
+
+.sval-row:is(:hover, :focus-visible, :has(> .sval-row-new-tab:focus)) > .sval-row-new-tab {
+  display: grid;
+}
+
+.sval-row-new-tab:hover {
+  background: var(--background-color-dimmed);
+}
+
+.sval-row-new-tab:focus-visible {
+  outline: var(--focus-outline-width) solid var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
 .sval-row-close {
@@ -4443,6 +4481,7 @@ browser[sval-agent-layer] {
   }
 
   .sval-row > :is(.sval-twisty, .sval-row-close, .sval-row-count),
+  .sval-row:is(:hover, :focus-visible, :has(> .sval-row-new-tab:focus)) > .sval-row-new-tab,
   .sval-row[data-media] > .sval-row-audio,
   .sval-row[aria-expanded] > .sval-row-count {
     display: none;
@@ -4566,7 +4605,7 @@ browser[sval-agent-layer] {
     }
 
     /* The selection's text reads on the selection itself. */
-    &[data-sval-backed] > :is(.sval-row-name, .sval-row-count, .sval-row-close, .sval-row-audio, .sval-twisty, .sval-row-folder) {
+    &[data-sval-backed] > :is(.sval-row-name, .sval-row-count, .sval-row-close, .sval-row-audio, .sval-row-new-tab, .sval-twisty, .sval-row-folder) {
       background: transparent;
     }
   }

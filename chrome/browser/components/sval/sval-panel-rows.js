@@ -547,7 +547,7 @@
         "aria-selected",
         this.selection.has(row.id) ? "true" : "false"
       );
-      el.setAttribute("tabindex", row.id === this._focusedId ? "0" : "-1");
+      this._setTabStop(el, row.id === this._focusedId);
       this._paintRowSound(el, row);
       if (row.feed || row.feedItem) {
         this._paintFeedState(el, row);
@@ -1348,6 +1348,21 @@
         el.append(mark);
       }
 
+      // Shown by the stylesheet while the row is pointed at or focused, and
+      // the tab stop after the row while the row holds the tree's focus
+      // (`_setTabStop`). It comes straight after the name, so showing it
+      // shortens the name and leaves the row's other buttons where the
+      // pointer found them. A Satellite Feed holds its own items alone (feeds
+      // spec §1.3), so it has none.
+      if (row.kind === this._modules.SvalTree.GROUP && !row.feed) {
+        const add = this._html("button");
+        add.className = "sval-row-new-tab";
+        add.setAttribute("tabindex", "-1");
+        add.setAttribute("data-command", "addTabInRow");
+        add.title = "New tab";
+        el.append(add);
+      }
+
       // Shown while what the row stands for plays sound, or holds media it
       // paused or muted (spec §10.7). Its menu's entry is the keyboard's way
       // to the same command.
@@ -1413,6 +1428,23 @@
       }
 
       return el;
+    },
+
+    /**
+     * Makes `el` the tree's one tab stop, or takes the stop off it. A
+     * group's New tab button is a stop of its own while its row is the
+     * tree's, so Tab reaches it from the row and Shift+Tab goes back.
+     *
+     * @param {Element} el A row's element.
+     * @param {boolean} on Whether the row holds the tree's focus.
+     */
+    _setTabStop(el, on) {
+      const tabindex = on ? "0" : "-1";
+      el.setAttribute("tabindex", tabindex);
+      el.querySelector(":scope > .sval-row-new-tab")?.setAttribute(
+        "tabindex",
+        tabindex
+      );
     },
 
     /**
