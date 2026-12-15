@@ -1946,6 +1946,22 @@ Each entry gives:
   exception keyed by private browsing alone, since Sval's one session per
   private window is its own.
 
+### Each new window starts a process to sweep the cache's leftovers
+
+- **Patch**: none.
+- **Mozilla bug**: none filed.
+- **Defect**: with the cache cleared at shutdown and
+  `network.cache.shutdown_purge_in_background_task` on, the Windows default,
+  `CacheObserver` calls `CacheFileIOManager::OnDelayedStartupFinished` on
+  every `browser-delayed-startup-finished`. That topic fires once per browser
+  window, so each new window launches a `removeDirectory` background task
+  that looks for `.purge` folders left by an earlier session. One sweep per
+  session finds the same folders.
+- **Evidence**: Sval's Windows PGO profile run, which opens a window for each
+  page it loads, started 76 background-task processes, one about every two
+  seconds.
+- **Upstream**: dispatch the startup sweep once per session.
+
 ## Mozilla's fixes Sval needs landed
 
 ### Back is disabled after a load from the address bar while the page is busy
