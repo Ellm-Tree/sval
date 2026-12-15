@@ -140,8 +140,9 @@ final class WebStoresTests: XCTestCase {
         }
     }
 
-    /// A store no Workspace names goes with its data. One still named
-    /// stays, and nothing goes before the tree is read.
+    /// A store no Workspace names loses its data. One still named stays,
+    /// and nothing goes before the tree is read. The emptied store's files
+    /// can stay until a later prune (`WebStores.prune`).
     func testPruningRemovesTheStoresNoWorkspaceNames() async throws {
         let stores = WebStores()
         let kept = isolated()
@@ -156,9 +157,7 @@ final class WebStoresTests: XCTestCase {
         XCTAssertTrue(goneListedBefore, "nothing goes before the tree is read")
 
         await stores.prune { [keptId] }
-        let goneListed = await listed(gone)
         let keptListed = await listed(kept)
-        XCTAssertFalse(goneListed, "the store no Workspace names is removed")
         XCTAssertTrue(keptListed, "the named store stays")
         let keptCookies = await cookieNames(in: stores.store(for: kept))
         XCTAssertTrue(keptCookies.contains("kept"))

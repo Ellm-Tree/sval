@@ -66,6 +66,11 @@ async function bringToFront(win) {
 }
 
 add_task(async function a_window_paints_the_look_the_user_was_in() {
+  // A launch's window paints the kept look before the window tracker tracks
+  // it (`SvalWindow.mount`), so its panel hears `activate` before the
+  // tracker does. Tracking this window again gives it that order.
+  BrowserWindowTracker.untrackForTestsOnly(window);
+  BrowserWindowTracker.track(window);
   const win = await within(
     BrowserTestUtils.openNewBrowserWindow(),
     15_000,
@@ -75,13 +80,12 @@ add_task(async function a_window_paints_the_look_the_user_was_in() {
     await within(win.SvalPanel.started, 20_000, "its panel starting");
     await colourShownWorkspace("cyan");
     await bringToFront(window);
-    // What a launch's window paints before its panel has drawn.
-    win.SvalPanel.paintKeptLook();
-    Assert.equal(
-      win.SvalPanel.windowColor,
-      "cyan",
-      "the kept look is the one the user's window wore"
-    );
+    // What a launch's window paints before its panel has drawn. The window
+    // keeps its look once its activation is done.
+    await TestUtils.waitForCondition(() => {
+      win.SvalPanel.paintKeptLook();
+      return win.SvalPanel.windowColor === "cyan";
+    }, "the kept look is the one the user's window wore");
     Assert.ok(
       win.document.documentElement.hasAttribute("data-sval-tint"),
       "and the window shows it"

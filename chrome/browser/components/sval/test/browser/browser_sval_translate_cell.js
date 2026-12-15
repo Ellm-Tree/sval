@@ -206,3 +206,24 @@ add_task(async function the_translations_panel_stays_open_under_the_pointer() {
     Assert.ok(staysOpen(panel), "and the panel stays open");
   });
 });
+
+/**
+ * A page whose script removed its root element has no lang attribute, and
+ * asking for its language raises nothing.
+ */
+add_task(async function a_page_without_a_root_element_has_no_lang() {
+  const tab = await openPage(PAGE);
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.document.documentElement.remove()
+  );
+  const actor =
+    tab.linkedBrowser.browsingContext.currentWindowGlobal.getActor(
+      "Translations"
+    );
+  Assert.equal(
+    await actor.queryDocumentElementLang(),
+    "",
+    "the page has no lang"
+  );
+});

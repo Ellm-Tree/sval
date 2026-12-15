@@ -1,0 +1,31 @@
+Sval: Translations reads no lang from a page without a root element
+
+A page's script can remove the document's root element. TranslationsChild
+then threw on reading its lang attribute, when the page loaded and each
+time TranslationsParent asked for it, and both logged a console error.
+A document without a root has no lang attribute, so it reads as empty.
+
+diff --git a/toolkit/components/translations/actors/TranslationsChild.sys.mjs b/toolkit/components/translations/actors/TranslationsChild.sys.mjs
+index b328dab5b3..415092346d 100644
+--- a/toolkit/components/translations/actors/TranslationsChild.sys.mjs
++++ b/toolkit/components/translations/actors/TranslationsChild.sys.mjs
+@@ -40,7 +40,9 @@ export class TranslationsChild extends JSWindowActorChild {
+ 
+     if (event.type === "DOMContentLoaded") {
+       this.sendAsyncMessage("Translations:DOMContentLoaded", {
+-        htmlLangAttribute: this.document.documentElement.lang,
++        // A document can lose its root element, as when a page's script
++        // removes it, and then has no lang attribute.
++        htmlLangAttribute: this.document.documentElement?.lang ?? "",
+       });
+     } else if (event.type === "load") {
+       this.sendAsyncMessage("Translations:Load");
+@@ -138,7 +140,7 @@ export class TranslationsChild extends JSWindowActorChild {
+         return undefined;
+       }
+       case "Translations:GetDocumentElementLang": {
+-        return this.document.documentElement.lang;
++        return this.document.documentElement?.lang ?? "";
+       }
+       case "Translations:IsDocumentReady": {
+         const state = this.document.readyState;

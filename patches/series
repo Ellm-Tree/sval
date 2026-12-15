@@ -232,6 +232,7 @@ remove-firefox-pip-urlbar-button.patch
 remove-firefox-pip-urlbar-button.delete
 translations-button-in-site-controls.patch
 translations-destroyed-actor-quiet.patch
+translations-rootless-document.patch
 resend-question-wording.patch
 troubleshoot-restart-wording.patch
 update-in-progress-wording.patch

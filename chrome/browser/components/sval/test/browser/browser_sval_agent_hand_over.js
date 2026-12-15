@@ -209,6 +209,26 @@ add_task(async function cancelling_hands_nothing_over() {
 });
 
 /**
+ * Waits until the agent's tab list has the tab the user handed over. The
+ * tree files the tab under the agent's workspace first, and the agent's
+ * tools leave out a tab still open in a window of the user's until its own
+ * window takes it.
+ *
+ * @param {object} setup What `agentSetup` returned.
+ * @param {string} id The tab's node.
+ * @returns {Promise<object>} The tab as `list_tabs` lists it.
+ */
+async function handedTabListed(setup, id) {
+  let listed;
+  await TestUtils.waitForCondition(async () => {
+    const { tabs } = await setup.call("list_tabs", {});
+    listed = tabs.find(t => t.tab === id);
+    return listed;
+  }, "the agent's tab list has the tab");
+  return listed;
+}
+
+/**
  * Confirms a hand-over of a tab of the user's to the agent `setup` paired,
  * and waits until the agent's tools reach it.
  *
@@ -269,13 +289,9 @@ add_task(async function a_handed_tab_on_an_undecided_site_asks_first() {
   const { id } = await usersTab();
   await moveVia(id, setup.ws);
   await answerHandOver(true);
-  await TestUtils.waitForCondition(
-    async () => (await treeNodes())[id]?.placement.parent === setup.ws,
-    "the tab is filed under the agent's workspace"
-  );
-  const { tabs } = await setup.call("list_tabs", {});
+  const listed = await handedTabListed(setup, id);
   Assert.ok(
-    tabs.find(t => t.tab === id)?.site_undecided,
+    listed.site_undecided,
     "the tab list says the site waits on the user"
   );
   const reading = setup.call("get_snapshot", { tab: id });
@@ -300,10 +316,7 @@ add_task(async function waiting_on_a_handed_tab_asks_about_its_site() {
   const { id } = await usersTab();
   await moveVia(id, setup.ws);
   await answerHandOver(true);
-  await TestUtils.waitForCondition(
-    async () => (await treeNodes())[id]?.placement.parent === setup.ws,
-    "the tab is filed under the agent's workspace"
-  );
+  await handedTabListed(setup, id);
   const waiting = setup.call("wait_for_text", { tab: id, text: "Sign in" });
   await choose(await alertIn(), "allow");
   Assert.ok((await waiting).found, "the wait goes ahead once allowed");

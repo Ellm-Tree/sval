@@ -117,6 +117,11 @@ final class WebStores {
     /// removes it once none does. A store made again with a removed
     /// store's identifier can still read the removed store's cookies, so
     /// the store's data is removed through the store before its files go.
+    /// That gives the store a session in the network process, which
+    /// outlives the store's release for a while, and WebKit refuses to
+    /// remove a store with a session
+    /// (`WebsiteDataStore::removeDataStoreWithIdentifier`). The store's data
+    /// is gone by then, and a later call removes its emptied files.
     /// Returns how many were removed.
     @discardableResult
     func prune(wanted: @MainActor () -> Set<UUID>?) async -> Int {

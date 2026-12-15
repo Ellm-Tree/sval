@@ -440,6 +440,21 @@ Each entry gives:
   check document readiness" in `browser_sval_crash_private.js`.
 - **Upstream**: one bug, with the patch as it is.
 
+### Translations throws for a page without a root element
+
+- **Patch**: `patches/translations-rootless-document.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `TranslationsChild` reads `this.document.documentElement.lang`
+  on `DOMContentLoaded` and for `Translations:GetDocumentElementLang`. A
+  document whose script removed its root element has a null
+  `documentElement`, so both throw, and `TranslationsParent` logs "Failed to
+  run language detection". The fix reads such a document's lang as empty.
+- **Evidence**: `browser_sval_workspace_windows_closing.js` failed on the
+  child's TypeError and the parent's error (run 23178).
+  `browser_sval_translate_cell.js` removes a page's root element and asks
+  for its lang.
+- **Upstream**: one bug, with the patch as it is.
+
 ### Clearing history logs an error when the profile has no thumbnails directory
 
 - **Patch**: `patches/page-thumbs-wipe-absent.patch`

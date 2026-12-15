@@ -578,7 +578,13 @@ Object.assign(SvalPanel, {
       return;
     }
     this._watchingAppearance = true;
-    window.addEventListener("activate", () => this._keepLook());
+    // `BrowserWindowTracker` moves a window to the front of its order in a
+    // listener of its own, which a window that painted the kept look at
+    // mount adds after this one. Reading the order once the event is done
+    // finds this window at the front either way.
+    window.addEventListener("activate", () =>
+      Services.tm.dispatchToMainThread(() => this._keepLook())
+    );
     // `LightweightThemeConsumer` has handed the window's theme to
     // `SvalExtensionTheme`, or taken it away.
     // A window can hear one before its frame is built, as its theme is read
