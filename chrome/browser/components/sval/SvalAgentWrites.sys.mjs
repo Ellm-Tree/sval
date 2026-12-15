@@ -33,11 +33,16 @@ import {
 import {
   browserIdOf,
   isUsersTab,
-  MAX_OPENER_DEPTH,
 } from "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs";
 import { onTabGone } from "moz-src:///browser/components/sval/SvalAgentTabLife.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+
+/**
+ * How far up a chain of openers a write is traced to the agent's input it
+ * comes from. The bound only stops a loop.
+ */
+const MAX_OPENER_DEPTH = 32;
 
 /** What a tool answers in a tab where a site's tool it called still runs. */
 const pageToolRunning = () =>

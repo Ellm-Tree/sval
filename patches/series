@@ -687,3 +687,4 @@ extension-quick-peek-active.patch
 extension-tab-with-only-a-peek.patch
 extension-off-shortcut.patch
 webrtc-extension-sidebar-sharing.patch
+agent-tab-owner-inherited.patch

@@ -108,7 +108,7 @@ function extensionOfWidget(widgetId) {
  * @returns {object|null} The nodes of the latest tree a normal browser
  *   window's engine handed out, or null before any has.
  */
-function userNodes() {
+export function userNodes() {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       continue;

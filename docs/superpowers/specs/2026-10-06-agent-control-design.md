@@ -312,6 +312,14 @@ know the field round-trip it verbatim and show the workspace as an ordinary one.
   is the user's. It shows no workspace and files nothing in the tree, and
   only another app opens one, so its pages load at once, never held for a
   filing that cannot come.
+- A tab's owner is fixed as it is made. A tab or window a page opens takes
+  the owner of the tab that opened it: Gecko copies the opener's agent mark
+  and Workspace to the new tab (`agent-tab-owner-inherited.patch`), so a page
+  that closes itself as it opens one leaves nothing to look up. Until the
+  tree files the new tab, that copy is its owner. Any other tab is the
+  user's, except one in a window that shows, or is starting on, an agent's
+  workspace. Only an agent's tab waits for its filing before its first load,
+  so a popup on no Workspace, such as a sign-in a Peek opens, loads at once.
 
 ### 3.6 Threat model, stated plainly
 
@@ -937,7 +945,7 @@ content process's request (`ContentParent::RecvLoadURIExternal`) all end in the
 parent's `nsExternalHelperAppService::LoadURI`, which hands the address to the
 dispatcher. Sval decides at the start of `handleURI`, for a context in an agent's
 tab (`agentForLoad`). A tab the tree holds no node for yet, as one a page's
-`window.open` made, is the agent's its openers are, since Gecko closes such a tab
+`window.open` made, is the agent's its opener was (§3.5), since Gecko closes such a tab
 once it hands the address on and it may never be filed. Gecko's own rules run
 before and after: an address Gecko refuses before the dispatcher (a scheme no
 application handles, `network.protocol-handler.external.<scheme>` false, a

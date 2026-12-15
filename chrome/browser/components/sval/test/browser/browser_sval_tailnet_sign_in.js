@@ -4,7 +4,6 @@
 "use strict";
 
 /* import-globals-from head.js */
-/* import-globals-from sval_agent_sites_helpers.js */
 
 /**
  * Settings › Agents › Agent access through Tailscale before the node is
@@ -16,15 +15,9 @@
  * a stand-in that reports what a task sets, so no helper starts.
  */
 
-Services.scriptloader.loadSubScript(
-  getRootDirectory(gTestPath) + "sval_agent_sites_helpers.js",
-  this
+const { SvalTailnet, DEFAULT_RULES } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalTailnet.sys.mjs"
 );
-
-const { SvalTailnet, DEFAULT_RULES, isSignInWindow } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalTailnet.sys.mjs"
-  );
 const { isPagePopup } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs"
 );
@@ -180,7 +173,6 @@ add_task(async function sign_in_opens_the_link_in_a_popup_window() {
     "one page, in no tab of a window of mine"
   );
   Assert.notEqual(popup, window, "a window of its own");
-  Assert.ok(isSignInWindow(popup), "marked as Settings' sign-in window");
   Assert.ok(
     !(await treeURLs()).includes(SIGN_IN_URL),
     "no Workspace holds the sign-in page while the window is open"
@@ -235,29 +227,4 @@ add_task(async function the_sign_in_window_closes_with_settings() {
   const closed = BrowserTestUtils.domWindowClosed(popup);
   await view.close();
   await within(closed, 10_000, "closing Settings closes the sign-in window");
-});
-
-/**
- * Only the window Settings opens and marks counts as the user's. Any other
- * popup on no Workspace may have lost its agent opener, so agent access
- * still refuses its first load.
- */
-add_task(async function an_unmarked_popup_on_no_workspace_is_refused() {
-  await agentAccessForTask();
-  const args = Cc["@mozilla.org/supports-string;1"].createInstance(
-    Ci.nsISupportsString
-  );
-  args.data = SIGN_IN_URL;
-  const opened = BrowserTestUtils.domWindowOpenedAndLoaded();
-  BrowserWindowTracker.openWindow({
-    all: false,
-    features: "titlebar,close,resizable,location,status,scrollbars",
-    args,
-  });
-  const popup = await within(opened, 10_000, "the popup opening");
-  atTaskEnd(() =>
-    within(BrowserTestUtils.closeWindow(popup), 10_000, "the popup closing")
-  );
-  Assert.ok(isPagePopup(popup) && !isSignInWindow(popup), "an unmarked popup");
-  await blockedPage(popup.gBrowser.selectedBrowser, "tabNotFiled");
 });

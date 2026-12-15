@@ -1454,19 +1454,10 @@ const SIGN_IN_FEATURES =
   "titlebar,close,resizable,minimizable,location,status,scrollbars,centerscreen,width=520,height=720";
 
 /**
- * The sign-in windows Settings opened, which agent access reads as the
- * user's (`isSignInWindow`). Only `openSignInWindow` adds to it, from
- * chrome code, so no page or extension can make a window count as one.
- *
- * @type {WeakSet<Window>}
- */
-const signInWindows = new WeakSet();
-
-/**
- * Opens Tailscale's sign-in link in a page's popup window over `opener`,
- * marked as the user's before it starts loading. No page opened it, so it
- * starts on no Workspace and files no tab (`SvalPanel._startLoose`):
- * nothing of the sign-in is kept in a Workspace, or synced.
+ * Opens Tailscale's sign-in link in a page's popup window over `opener`. No
+ * page opened it, so it is the user's, starts on no Workspace and files no
+ * tab (`SvalPanel._startLoose`): nothing of the sign-in is kept in a
+ * Workspace, or synced.
  *
  * @param {string} url An https sign-in link the helper reported.
  * @param {Window} opener The Settings window.
@@ -1477,23 +1468,12 @@ export function openSignInWindow(url, opener) {
     Ci.nsISupportsString
   );
   args.data = url;
-  const win = lazy.BrowserWindowTracker.openWindow({
+  return lazy.BrowserWindowTracker.openWindow({
     openerWindow: opener,
     all: false,
     features: SIGN_IN_FEATURES,
     args,
   });
-  signInWindows.add(win);
-  return win;
-}
-
-/**
- * @param {Window} win
- * @returns {boolean} Whether `win` is a sign-in window `openSignInWindow`
- *   opened.
- */
-export function isSignInWindow(win) {
-  return signInWindows.has(win);
 }
 
 let instance = null;

@@ -124,3 +124,35 @@ add_task(async function a_quick_peek_kept_in_a_second_window_loads_there() {
   const win = await secondWindow();
   await quickPeekAndKeep(win, titledRed("Quick-peeked"));
 });
+
+/**
+ * A popup a Peek's page opens, as a sign-in does, is the user's: a Peek is
+ * the user's, so the popup's first load goes on, though the popup is in no
+ * Workspace and files no tab.
+ */
+add_task(async function a_popup_a_peek_opens_loads() {
+  const win = await linkFromAnotherApp(titledRed("Peeked"));
+  await shows(win.gBrowser.selectedBrowser, titledRed("Peeked"), "the peek");
+  const url = titledRed("Signing in");
+  const opened = BrowserTestUtils.waitForNewWindow({ url });
+  await SpecialPowers.spawn(win.gBrowser.selectedBrowser, [url], href => {
+    content.document.notifyUserGestureActivation();
+    content.window.open(href, "_blank", "popup,width=400,height=400");
+  });
+  const popup = await within(opened, 10_000, "the popup loading its page");
+  atTaskEnd(async () => {
+    if (!popup.closed) {
+      await within(
+        BrowserTestUtils.closeWindow(popup),
+        10_000,
+        "the popup closing"
+      );
+    }
+  });
+  Assert.ok(!popup.toolbar.visible, "a popup");
+  Assert.ok(
+    !popup.gBrowser.selectedBrowser.browsingContext.svalAgentTab,
+    "no agent's tab"
+  );
+  await pageReady(popup.gBrowser.selectedBrowser, url);
+});

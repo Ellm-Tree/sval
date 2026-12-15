@@ -9,19 +9,24 @@
   </head>
   <body>
     <p>
-      Opens a blank tab that later loads the blocked site, then closes itself,
-      so the blank tab's opener is gone by the time it loads.
+      Opens a blank tab that later loads the blocked site, or with ?popup a
+      popup that loads it at once, then closes itself, so the opener is gone by
+      the time the page loads.
     </p>
     <script>
       const dir = location.pathname.replace(/[^/]*$/, "");
       const blockedURL = `https://example.org${dir}sval_agent_page2.html`;
-      const b = window.open("");
-      b.document.write(
-        `<script>setTimeout(() => (location.href = ${JSON.stringify(
-          blockedURL
-        )}), 500)<\/script>`
-      );
-      b.document.close();
+      if (location.search === "?popup") {
+        window.open(blockedURL, "_blank", "popup,width=300,height=300");
+      } else {
+        const b = window.open("");
+        b.document.write(
+          `<script>setTimeout(() => (location.href = ${JSON.stringify(
+            blockedURL
+          )}), 500)<\/script>`
+        );
+        b.document.close();
+      }
       window.close();
     </script>
   </body>

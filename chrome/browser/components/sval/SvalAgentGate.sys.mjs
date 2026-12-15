@@ -869,8 +869,8 @@ export function createAgentGate({
 
   /**
    * The site half: a top-level load in a watched tab goes on, waits for the
-   * user, or is refused. A load in a tab that could be an agent's once the
-   * tree holds it waits for the tab's filing first (`holdForFiling`).
+   * user, or is refused. A load in an agent's tab the tree does not hold yet
+   * waits for the tab's filing first (`holdForFiling`).
    *
    * @param {nsIHttpChannel} channel
    */
@@ -888,10 +888,11 @@ export function createAgentGate({
   }
 
   /**
-   * Holds a load in a tab that could be an agent's (`awaitsFiling`) until
-   * the tab's window has filed it, then decides it as the tab's owner's
-   * (`decideTopLoad`): the tree is what says whose a tab is, so nothing
-   * loads in such a tab before the tree has it. The channel waits suspended at `http-on-modify-request`,
+   * Holds a load in an agent's tab the tree does not hold yet
+   * (`awaitsFiling`) until the tab's window has filed it, then decides it as
+   * the tab's owner's (`decideTopLoad`): the tree is what says whose a tab
+   * is, so nothing loads in such a tab before the tree has it. The channel
+   * waits suspended at `http-on-modify-request`,
    * as `hold` holds one for an alert (WebRequest.sys.mjs `channel.suspend`).
    * A filing that fails, as in a window with no tab observer to file it,
    * refuses the load (`fileBeforeLoad`) with `NS_ERROR_TAB_NOT_FILED`,
@@ -1490,7 +1491,7 @@ export function createAgentGate({
     if (closed || isUserInControl(top.browserId)) {
       return false;
     }
-    // A tab not yet filed is the agent's its opener is (`agentOpening`),
+    // A tab not yet filed is the agent's its opener was (`agentOpening`),
     // as for an app launch.
     const browser = top.embedderElement;
     const agent =
@@ -1669,7 +1670,7 @@ export function createAgentGate({
   /**
    * This gate's answer for `mayOpenApp`: null when no agent of its works in
    * the tab of `bc`. A tab the tree holds no node for yet, as one a page's
-   * `window.open` made, is the agent's its openers are
+   * `window.open` made, is the agent's its opener was
    * (`registry.agentOpening`), where it is filed: Gecko closes such a tab
    * once it hands the address on (`MaybeCloseWindowHelper`), so it is often
    * never filed. Failing to tell refuses the launch in a tab marked as an

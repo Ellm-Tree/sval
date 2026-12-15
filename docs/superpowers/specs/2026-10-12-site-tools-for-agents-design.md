@@ -79,7 +79,8 @@ picked up at the next navigation.
 
 Sval sets `SvalAgentTab` in the parent when a tab is created in an agent
 workspace or moved into one (agent-control §5.4), and clears it when the user
-takes the tab back. Private windows never hold agent tabs, so they never get the
+takes the tab back. A tab a page in an agent's tab opens gets it from its
+opener as Gecko makes the tab (agent-control §3.5). Private windows never hold agent tabs, so they never get the
 API.
 
 A document already loaded when the user takes its tab back keeps the API until

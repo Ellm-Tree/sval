@@ -18,10 +18,13 @@
  * tab's Workspace (`svalWorkspace`), which decides the extensions that reach
  * the tab's pages (extension Workspaces spec §1.4).
  *
- * A tab that could be an agent's waits for its node: a load that starts in
- * such a tab before the tree holds it is held until the window's tab
- * observer has filed the tab (`SvalAgentGate`, `fileBeforeLoad`). Any other
- * tab the tree does not hold is the user's, and never waits.
+ * A tab a page opens has the owner of the tab it was opened from, from the
+ * moment it exists: Gecko copies an agent's mark and its workspace to the
+ * new tab as it makes it (`agent-tab-owner-inherited.patch`), and they stand
+ * until the tree holds the tab (agent-control spec §3.5). A load that starts
+ * in an agent's tab before then is held until the window's tab observer has
+ * filed the tab (`SvalAgentGate`, `fileBeforeLoad`). Any other tab the tree
+ * does not hold is the user's, and never waits.
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
@@ -36,7 +39,7 @@ import {
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import {
   handWorkspaceTo,
-  isHandedToAgent,
+  pendingHandOffs,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import { workspaceOfNode } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 import {
@@ -50,19 +53,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   PictureInPicture: "resource://gre/modules/PictureInPicture.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  userNodes:
+    "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
   SvalExtensionWorkspaces:
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   fullWindowShowing: "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  isSignInWindow: "moz-src:///browser/components/sval/SvalTailnet.sys.mjs",
 });
-
-/**
- * How far up a chain of openers the write half looks for the agent's input
- * that a request comes from. The bound only stops a loop.
- */
-export const MAX_OPENER_DEPTH = 32;
 
 /**
  * @param {object} browser A `<browser>`.
@@ -141,6 +139,34 @@ function quickPeekAgentHomeOf(browser) {
 }
 
 /**
+ * @param {object} browser A `<browser>`.
+ * @returns {BrowsingContext|null} Its top-level context, or null when it has
+ *   none, as a lazy tab's has.
+ */
+function contextOf(browser) {
+  try {
+    return browser?.browsingContext ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {object} browser A `<browser>`.
+ * @returns {string|null} The agent's workspace `browser`'s tab belongs in: the
+ *   one it is in, or, while the tree holds no node for it, the one it was
+ *   opened from.
+ */
+function agentWorkspaceOf(browser) {
+  const home = agentHomeOf(browser);
+  if (home || nodeOf(browser)) {
+    return home;
+  }
+  const bc = contextOf(browser);
+  return (bc?.svalAgentTab && bc.svalWorkspace) || null;
+}
+
+/**
  * @param {Window} win A browser window.
  * @returns {boolean} Whether its tabs are filed in a tree in memory (a
  *   private or WebDriver window), which holds no agent's workspace.
@@ -214,144 +240,46 @@ export function releaseAgentTab(browserId) {
 
 /**
  * @param {Window} win A browser window.
- * @returns {"agent"|"user"|"unknown"} Whose workspace `win` shows: an
- *   agent's, as the tree marks it or as the window was handed one
- *   (`handWorkspaceTo`); the user's, once the window is seen showing a
- *   workspace without the mark, or on a tree in memory, which holds no
- *   agent's; and unknown before the window shows a workspace the tree holds,
- *   as before its panel has started. A Peek is the user's: it shows
- *   no workspace and runs no tab observer, so the tree never holds its tab,
- *   and only a link from another app opens one (`SvalPeek`). Settings'
- *   Tailscale sign-in window is the user's: Settings marks it as it opens
- *   it (`isSignInWindow`), and no page or extension can. Any other popup
- *   on no Workspace stays unknown, since an agent's page that closes
- *   itself as it opens one can leave it with no opener to follow.
+ * @returns {boolean} Whether a tab `win` files could go in an agent's
+ *   workspace: `win` shows one, or is starting on a workspace it was handed
+ *   or the session remembers for it, which no tree has been read to judge. A
+ *   window on no workspace files nothing, so its tabs are the user's unless an
+ *   agent's page opened them.
  */
-function windowOwner(win) {
-  if (
-    isPrivateOrInMemory(win) ||
-    lazy.isPeek(win) ||
-    lazy.isSignInWindow(win)
-  ) {
-    return "user";
+function filesForAgent(win) {
+  if (isPrivateOrInMemory(win) || lazy.isPeek(win)) {
+    return false;
   }
-  if (isHandedToAgent(win)) {
-    return "agent";
+  const workspace = lazy.SvalWindowWorkspace.of(win);
+  const id =
+    workspace.id ??
+    pendingHandOffs().find(([handed]) => handed === win)?.[1] ??
+    workspace.remembered();
+  if (!id) {
+    return false;
   }
-  const panel = win.SvalPanel;
-  const id = lazy.SvalWindowWorkspace.of(win).id;
-  const node = id ? latestNodes(panel.engine)?.[id] : null;
-  if (!node) {
-    return "unknown";
-  }
-  return node.agent ? "agent" : "user";
-}
-
-/**
- * The tabs `browser`'s tab could have been opened from: the browser that
- * asked for it (`openerBrowser`, which Firefox keeps as the tab's
- * `openerTab`, and which `routeNewTab` and `routeLinkOpen` route by; a
- * `noopener` page or link still names it), and the context that opened it
- * (`openerOf`, which `agentFrom` and `onWindowBeforeShow` go by).
- *
- * @param {object} browser A `<browser>`.
- * @returns {object[]} Their `<browser>`s.
- */
-function openersOf(browser) {
-  let bc = null;
-  try {
-    bc = browser.browsingContext ?? null;
-  } catch {}
-  return [
-    tabOf(browser)?.openerTab?.linkedBrowser,
-    openerOf(bc)?.embedderElement,
-  ].filter(Boolean);
-}
-
-/**
- * Whether `browser`'s tab is an agent's, or, while the tree holds no node for
- * it, could be one once it is filed: it is in a window an agent's workspace
- * is shown in, or one whose owner is not known yet, or one of its openers
- * could be an agent's. Only a tab in a window seen showing the user's
- * workspace, with no opener that could be an agent's, is not. Every opener
- * is followed, each once; a chain too long to follow to its end could be an
- * agent's.
- *
- * @param {object} browser A `<browser>`.
- * @returns {boolean}
- */
-function mayBeAgents(browser) {
-  const seen = new Set([browser]);
-  const queue = [browser];
-  while (queue.length) {
-    if (seen.size > MAX_OPENER_DEPTH) {
-      return true;
-    }
-    const current = queue.shift();
-    if (nodeOf(current)) {
-      if (agentHomeOf(current)) {
-        return true;
-      }
-      continue;
-    }
-    const win = tabOf(current)?.documentGlobal;
-    const owner = win ? windowOwner(win) : "unknown";
-    if (owner !== "user") {
-      return true;
-    }
-    for (const opener of openersOf(current)) {
-      if (!seen.has(opener)) {
-        seen.add(opener);
-        queue.push(opener);
-      }
-    }
-  }
-  return false;
+  const nodes = latestNodes(win.SvalPanel?.engine) ?? lazy.userNodes();
+  const node = nodes?.[id];
+  return !node || !!node.agent;
 }
 
 /**
  * @param {object} browser A `<browser>`.
  * @returns {boolean} Whether a load in `browser`'s tab has to wait for the
- *   tab to be filed: the tree holds no node for it yet, and it could be an
- *   agent's once it is (`mayBeAgents`). An agent's page's new tab can start
- *   its first load before `routeNewTab` (`SvalAgentRouting`) has moved it into
- *   the agent's window, so its openers count as well as its window. An open
- *   Quick Peek's owner is known without a node (`quickPeekAgentHomeOf`), and it is
- *   never filed while open, so it never waits. A window's preloaded new tab
- *   page (`gBrowser.preloadedBrowser`) is in no tab and opened by no page,
- *   so it is no one's until a tab takes its browser. An extension's own
- *   view, its toolbar popup or sidebar, is the extension's, and no agent
- *   works in one. Any other browser in no tab could be an agent's, and
+ *   tab to be filed: the tree holds no node for it yet, and it is an agent's,
+ *   because an agent's page opened it or because its window files for an agent
+ *   (`filesForAgent`). An open Quick Peek's owner is known without a node
+ *   (`quickPeekAgentHomeOf`), and it is never filed while open, so it never
  *   waits.
  */
 export function awaitsFiling(browser) {
-  if (
-    isPreloadedNewTab(browser) ||
-    browser?.hasAttribute?.("webextension-view-type")
-  ) {
+  const tab = tabOf(browser);
+  if (!browser || nodeOf(browser) || isQuickPeek(tab)) {
     return false;
   }
   return (
-    !nodeOf(browser) && !isQuickPeek(tabOf(browser)) && mayBeAgents(browser)
-  );
-}
-
-/**
- * @param {object} browser A `<browser>`.
- * @returns {boolean} Whether `browser` is its window's preloaded new tab
- *   page, in no tab yet, which no page opened.
- */
-function isPreloadedNewTab(browser) {
-  let bc = null;
-  try {
-    bc = browser.browsingContext ?? null;
-  } catch {}
-  return (
-    !!browser &&
-    lazy.SvalTabs.hasTabStrip(browser.documentGlobal) &&
-    lazy.SvalTabs.preloadedBrowser(browser.documentGlobal) === browser &&
-    !tabOf(browser) &&
-    !openerOf(bc)
+    !!contextOf(browser)?.svalAgentTab ||
+    (!!tab && filesForAgent(tab.documentGlobal))
   );
 }
 
@@ -368,8 +296,9 @@ function isPreloadedNewTab(browser) {
  * load cannot go on.
  *
  * @param {CanonicalBrowsingContext} bc A top-level context.
- * @returns {Promise<string>} "filed" once the tree holds a node for the
- *   tab, or why it does not, for the log.
+ * @returns {Promise<string>} "filed" once the tab need not wait, as the tree
+ *   holds a node for it or its window turned out to be the user's, or why it
+ *   still does, for the log.
  */
 export async function fileBeforeLoad(bc) {
   const id = bc.browserId;
@@ -385,6 +314,9 @@ export async function fileBeforeLoad(bc) {
     await panel.started;
     if (tabOf(browserOf(id)) !== tab) {
       continue;
+    }
+    if (!awaitsFiling(tab.linkedBrowser)) {
+      return "filed";
     }
     const observer = panel.observer;
     if (!observer) {
@@ -404,10 +336,12 @@ export async function fileBeforeLoad(bc) {
 }
 
 /**
- * The `browserId`s whose `svalAgentTab` this module set, so it unsets only a
- * mark of its own, each with the agent's workspace it was set for.
+ * The agent's workspace each tab was last marked for, by `browserId`, null for
+ * a tab of the user's. A tab goes in once the tree or its Quick Peek's window
+ * says whose it is. Until then its `svalAgentTab` is the one it was opened
+ * with.
  *
- * @type {Map<number, string>}
+ * @type {Map<number, string|null>}
  */
 const marked = new Map();
 
@@ -430,29 +364,28 @@ function mark(browser) {
   if (!tabOf(browser)?.linkedPanel) {
     return;
   }
-  let bc = null;
-  try {
-    bc = browser.browsingContext ?? null;
-  } catch {}
+  const bc = contextOf(browser);
   if (!bc?.browserId) {
     return;
   }
-  markWorkspace(browser, bc);
   const home = agentHomeOf(browser);
+  const was = marked.get(bc.browserId);
+  const known = !!home || !!nodeOf(browser) || was !== undefined;
+  if (!known && bc.svalAgentTab) {
+    return;
+  }
+  markWorkspace(browser, bc);
   markControl(browser, bc, !!home && !isUserInControl(bc.browserId));
-  const was = marked.get(bc.browserId) ?? null;
-  if (home === was) {
+  if (!known || home === was) {
     return;
   }
   try {
-    if (!home !== !was) {
+    if (bc.svalAgentTab !== !!home) {
       bc.svalAgentTab = !!home;
     }
+    marked.set(bc.browserId, home);
     if (home) {
-      marked.set(bc.browserId, home);
       bc.sessionHistory?.evictAllDocumentViewers();
-    } else {
-      marked.delete(bc.browserId);
     }
   } catch (err) {
     SvalLog.warn(`an agent tab's mark was not set: ${SvalLog.errorName(err)}`);
@@ -676,36 +609,12 @@ export function createTabRegistry({ isClosed, agentFor }) {
   }
 
   /**
-   * The agent whose tab `bc` is, as the tree says or as an open Quick Peek's
-   * window does (`quickPeekAgentHomeOf`), or, for a tab the tree holds no node
-   * for yet, the tab it was opened from, however many openers
-   * back: such a tab opens where its opener's does, which is where it is
-   * then filed.
-   *
-   * @param {BrowsingContext|null} bc
-   * @returns {{agent: object, user: boolean}|null} This gate's agent, and
-   *   whether the tab that answered is in the user's control.
+   * @param {object|undefined} browser A `<browser>`.
+   * @returns {object|null} This gate's agent whose page opened `browser`'s
+   *   tab, while the tree does not hold the tab.
    */
-  function agentFrom(bc) {
-    let ctx = bc?.top;
-    for (let depth = 0; ctx && depth < MAX_OPENER_DEPTH; depth++) {
-      const browser = ctx.embedderElement;
-      if (browser && (nodeOf(browser) || quickPeekAgentHomeOf(browser))) {
-        const agent = agentIn(agentHomeOf(browser));
-        return agent ? { agent, user: isUserInControl(ctx.browserId) } : null;
-      }
-      ctx = openerOf(ctx);
-    }
-    return null;
-  }
-
-  /**
-   * @param {BrowsingContext|null} bc
-   * @returns {{agent: object, user: boolean}|null} As {@link agentFrom},
-   *   for the tab `bc` was opened from.
-   */
-  function openerAgent(bc) {
-    return agentFrom(openerOf(bc?.top));
+  function openedBy(browser) {
+    return nodeOf(browser) ? null : agentIn(agentWorkspaceOf(browser));
   }
 
   /**
@@ -738,14 +647,20 @@ export function createTabRegistry({ isClosed, agentFor }) {
     if (event.detail?.adoptedTab) {
       return;
     }
-    const found = openerAgent(tab.linkedBrowser?.browsingContext);
+    const browser = tab.linkedBrowser;
+    const agent = openedBy(browser);
     const win = tab.documentGlobal;
     const shown = win ? lazy.SvalWindowWorkspace.of(win).id : null;
-    if (!found || found.user || !shown || shown === found.agent.workspaceId) {
+    if (
+      !agent ||
+      !shown ||
+      shown === agent.workspaceId ||
+      isUserInControl(openerOf(contextOf(browser))?.browserId)
+    ) {
       return;
     }
     SvalLog.warn(
-      `agent ${found.agent.agentId}: a tab its page opened landed outside its workspace and is closed`
+      `agent ${agent.agentId}: a tab its page opened landed outside its workspace and is closed`
     );
     closeOpened(tab);
   }
@@ -803,16 +718,14 @@ export function createTabRegistry({ isClosed, agentFor }) {
    */
   function onWindowBeforeShow(win) {
     hookWindow(win);
-    const found = openerAgent(
-      (lazy.SvalTabs.hasTabStrip(win)
-        ? lazy.SvalTabs.selectedTab(win)
+    const agent = openedBy(
+      lazy.SvalTabs.hasTabStrip(win)
+        ? lazy.SvalTabs.selectedTab(win)?.linkedBrowser
         : undefined
-      )?.linkedBrowser?.browsingContext
     );
-    if (!found || !win.SvalPanel || win.SvalPanel.initialized) {
+    if (!agent || !win.SvalPanel || win.SvalPanel.initialized) {
       return;
     }
-    const { agent } = found;
     if (win.toolbar.visible && lazy.fullWindowShowing(agent.workspaceId)) {
       // A second full window for a workspace that has one, which no window
       // may be (main spec §10.7). It closes before its panel starts, so it
@@ -859,14 +772,10 @@ export function createTabRegistry({ isClosed, agentFor }) {
     /**
      * @param {object} browser The `<browser>` of a page that opens a tab.
      * @returns {object|null} The agent the tab it opens is filed for
-     *   (`agentFrom`).
+     *   (`agentWorkspaceOf`).
      */
     agentOpening(browser) {
-      let bc = null;
-      try {
-        bc = browser?.browsingContext ?? null;
-      } catch {}
-      return agentFrom(bc)?.agent ?? null;
+      return agentIn(agentWorkspaceOf(browser));
     },
 
     /**

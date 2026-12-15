@@ -1,0 +1,39 @@
+Sval: a tab a page in an agent's tab opens is the agent's as it is made
+
+Sval marks an agent's tabs with the SvalAgentTab and SvalWorkspace fields,
+from the Workspace tree, which holds a new tab only once the window has
+filed it. Until then the chrome had to work out the tab's owner by walking
+its openers, which can be gone by the time a load asks, so it held the
+first load of every tab whose owner it could not prove, the user's among
+them. This copies both fields from the opener's top-level context to the
+new top-level context in SetCrossGroupOpenerId, which both nsFrameLoader::Create
+and the chrome's crossGroupOpener setter call as the tab is made, while
+the caller holds the opener. A tab an agent's page opens is the agent's
+from the moment it exists, and every other new tab is the user's.
+
+diff --git a/docshell/base/CanonicalBrowsingContext.cpp b/docshell/base/CanonicalBrowsingContext.cpp
+index 5b8c66c34e..0169febb92 100644
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -3480,6 +3480,21 @@ void CanonicalBrowsingContext::SetCrossGroupOpenerId(uint64_t aOpenerId) {
+   MOZ_DIAGNOSTIC_ASSERT(mCrossGroupOpenerId == 0,
+                         "Can only set CrossGroupOpenerId once");
+   mCrossGroupOpenerId = aOpenerId;
++
++  // Sval: a tab or window a page in an agent's tab opens is the agent's from
++  // the moment it has an opener, which is set once, as the tab is made. The
++  // caller holds the opener, so it is found here even if it has closed.
++  RefPtr<BrowsingContext> opener = BrowsingContext::Get(aOpenerId);
++  if (opener && opener->Top()->GetSvalAgentTab()) {
++    Transaction txn;
++    txn.SetSvalAgentTab(true);
++    txn.SetSvalWorkspace(opener->Top()->GetSvalWorkspace());
++    if (EverAttached()) {
++      std::ignore = txn.Commit(this);
++    } else {
++      txn.CommitWithoutSyncing(this);
++    }
++  }
+ }
+ 
+ void CanonicalBrowsingContext::SetCrossGroupOpener(

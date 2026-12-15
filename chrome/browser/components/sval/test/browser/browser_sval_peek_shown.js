@@ -222,11 +222,12 @@ add_task(async function a_typed_address_that_is_not_a_web_page_is_not_opened() {
 });
 
 /**
- * The agent gate's own refusal: a tab in a window that could be an agent's
- * and that has no tab observer to file it, as a window has whose profile
- * holds no workspace while its shared folder is away (local-copy spec
- * §4.4). Its page shows why it did not load, at its address, and a reload
- * once the folder is back and the window has its workspace loads it.
+ * The agent gate's own refusal: an agent's tab in a window that has no tab
+ * observer to file it, as a window has whose profile holds no workspace
+ * while its shared folder is away (local-copy spec §4.4). Its page shows
+ * why it did not load, at its address, and a reload once the folder is
+ * back and the window has filed the tab under its workspace, the user's,
+ * loads it.
  */
 add_task(async function a_tab_the_gate_could_not_file_keeps_its_address() {
   await agentAccessOn();
@@ -235,7 +236,12 @@ add_task(async function a_tab_the_gate_could_not_file_keeps_its_address() {
   const win = await profile.open();
   Assert.ok(!win.SvalPanel.observer, "the window has no tab observer");
   const url = `${RED}?unfiled`;
-  const tab = BrowserTestUtils.addTab(win.gBrowser, url);
+  const tab = BrowserTestUtils.addTab(win.gBrowser, "about:blank", {
+    skipLoad: true,
+  });
+  // The mark Gecko gives a tab an agent's page opens.
+  tab.linkedBrowser.browsingContext.svalAgentTab = true;
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, url);
   await selectTab(tab);
   await errorPageShown(
     tab.linkedBrowser,

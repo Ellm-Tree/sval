@@ -406,12 +406,81 @@ add_task(async function a_popups_first_load_is_the_agents() {
 });
 
 /**
- * In a window with no tab observer, nothing can file a new tab, so the tree
- * cannot say whose it is, and its first load is refused. A window whose
- * profile has no workspace yet, because its shared folder is away and it
- * holds no copy of its own, is such a window (local-copy spec §4.4).
+ * A popup an agent's popup opens is the agent's from the moment it exists,
+ * though the popup that opened it closes at once: Gecko gives the new
+ * popup its opener's owner as it makes it, so nothing is left to look up
+ * once the opener has gone.
  */
-add_task(async function a_window_that_cannot_file_refuses_a_first_load() {
+add_task(async function a_popup_whose_opener_closed_at_once_is_the_agents() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.disable_open_during_load", false]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const { tabs, agent, gate, call } = await agentSetup({
+    sites: { "example.com": "allow", "example.org": "deny" },
+    changes: { "example.com": "allow" },
+  });
+  const { tab } = await call("open_tab", { url: PAGE });
+  const { browser } = await tabs.tabIn(agent, tab);
+  const stopped = Promise.withResolvers();
+  const onStop = subject => {
+    const channel = subject.QueryInterface(Ci.nsIChannel);
+    if (channel.URI.spec === ORG_PAGE) {
+      stopped.resolve(channel.status);
+    }
+  };
+  Services.obs.addObserver(onStop, "http-on-stop-request");
+  atTaskEnd(() => Services.obs.removeObserver(onStop, "http-on-stop-request"));
+  const opened = [];
+  const onOpened = (subject, topic) => {
+    if (topic === "domwindowopened") {
+      opened.push(subject);
+    }
+  };
+  Services.ww.registerNotification(onOpened);
+  atTaskEnd(async () => {
+    Services.ww.unregisterNotification(onOpened);
+    for (const win of opened) {
+      if (!win.closed) {
+        await within(
+          BrowserTestUtils.closeWindow(win),
+          10_000,
+          "a popup closing"
+        );
+      }
+    }
+  });
+  await SpecialPowers.spawn(
+    browser,
+    [`${ROOT}sval_agent_hop.html?popup`],
+    url => {
+      content.document.notifyUserGestureActivation();
+      content.window.open(url, "_blank", "popup,width=300,height=300");
+    }
+  );
+  Assert.notEqual(
+    await within(stopped.promise, 10_000, "the inner popup's first load"),
+    Cr.NS_OK,
+    "the inner popup's first load is refused"
+  );
+  const inner = opened
+    .map(win => win.gBrowser?.selectedBrowser)
+    .find(b => b?.browsingContext?.svalAgentTab && b.currentURI.spec !== PAGE);
+  Assert.ok(inner, "the inner popup is marked as an agent's tab");
+  Assert.equal(
+    gate.agentOf(inner)?.agentId,
+    agent.agentId,
+    "the agent's, once filed"
+  );
+});
+
+/**
+ * A window on no Workspace files no tab, and no agent's page opened its
+ * tab, so the tab is the user's: its first load goes on at once. A window
+ * whose profile has no workspace yet, because its shared folder is away and
+ * it holds no copy of its own, is such a window (local-copy spec §4.4).
+ */
+add_task(async function a_window_on_no_workspace_loads_as_the_users() {
   await agentSetup({
     sites: { "example.com": "allow" },
     changes: { "example.com": "allow" },
@@ -421,36 +490,18 @@ add_task(async function a_window_that_cannot_file_refuses_a_first_load() {
   });
   const win = await profile.open();
   Assert.ok(!win.SvalPanel.observer, "the window has no tab observer");
-  const stopped = Promise.withResolvers();
-  const onStop = subject => {
-    const channel = subject.QueryInterface(Ci.nsIChannel);
-    if (channel.URI.spec === PAGE2) {
-      stopped.resolve(channel.status);
-    }
-  };
-  Services.obs.addObserver(onStop, "http-on-stop-request");
-  atTaskEnd(() => Services.obs.removeObserver(onStop, "http-on-stop-request"));
   const tab = BrowserTestUtils.addTab(win.gBrowser, PAGE2);
   atTaskEnd(() => {
     if (!tab.closing) {
       BrowserTestUtils.removeTab(tab);
     }
   });
-  Assert.equal(
-    await within(stopped.promise, 10_000, "the new tab's first load ending"),
-    Cr.NS_ERROR_TAB_NOT_FILED,
-    "the first load is refused"
+  await within(
+    BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE2),
+    10_000,
+    "the new tab's first load"
   );
-  await blockedPage(tab.linkedBrowser, "tabNotFiled");
-  Assert.equal(
-    await SpecialPowers.spawn(
-      tab.linkedBrowser,
-      [],
-      () => content.document.body.dataset.reason
-    ),
-    "tabNotFiled",
-    "about:agentblocked says why"
-  );
+  Assert.equal(tab.linkedBrowser.currentURI.spec, PAGE2, "the page loaded");
 });
 
 /**
@@ -526,11 +577,10 @@ add_task(async function a_users_tab_loads_without_waiting_for_its_filing() {
 });
 
 /**
- * A window whose panel has not started shows no workspace the tree holds
- * yet, so its tab could be an agent's, and its first load waits for the
- * filing, then goes on as the user's.
+ * A new window remembers no workspace, so its tabs are the user's before its
+ * panel starts, and its first load goes on without waiting for a filing.
  */
-add_task(async function a_first_load_before_the_panel_starts_waits() {
+add_task(async function a_new_windows_first_load_does_not_wait() {
   const { awaitsFiling } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs"
   );
@@ -565,23 +615,13 @@ add_task(async function a_first_load_before_the_panel_starts_waits() {
   atTaskEnd(() =>
     within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing")
   );
-  const first = await within(seen.promise, 10_000, "the window's first load");
   Assert.deepEqual(
-    first,
-    { started: false, waits: true },
-    "before its panel starts, the first load waits for the filing"
+    await within(seen.promise, 10_000, "the window's first load"),
+    { started: false, waits: false },
+    "before its panel starts, the first load goes on"
   );
   await within(opened, 10_000, "the page loading");
   Assert.equal(win.gBrowser.selectedBrowser.currentURI.spec, url, "it loads");
-  await within(
-    win.SvalPanel.observer.settled(),
-    10_000,
-    "win.SvalPanel.observer settling"
-  );
-  Assert.ok(
-    win.SvalPanel.observer.nodeIdFor(win.gBrowser.selectedTab),
-    "filed"
-  );
 });
 
 /**
@@ -952,11 +992,10 @@ add_task(async function a_preloaded_new_tab_page_is_no_ones() {
 });
 
 /**
- * Any other page in no tab could be an agent's, as the tree cannot say
- * whose it is: nothing is decided there, so its picker is refused and its
- * downloads are held, even in the user's own window.
+ * A page in no tab that no agent's page opened is no one's, as a
+ * preloaded new tab page is: every check lets it be.
  */
-add_task(async function another_page_in_no_tab_waits() {
+add_task(async function a_page_in_no_tab_is_no_ones() {
   const { gate } = await agentSetup({
     sites: { "example.com": "allow" },
     changes: { "example.com": "allow" },
@@ -968,9 +1007,11 @@ add_task(async function another_page_in_no_tab_waits() {
   document.documentElement.append(browser);
   atTaskEnd(() => browser.remove());
   Assert.ok(browser.browsingContext, "its page is there");
-  const now = answersNow(gate, browser);
-  Assert.ok(now.picker, "its file picker is refused");
-  Assert.ok(now.download, "its download waits");
+  Assert.deepEqual(
+    answersNow(gate, browser),
+    everyCheckSays(false),
+    "no check treats it as an agent's"
+  );
 });
 
 add_task(async function frames_that_come_and_go_leave_no_load_record() {
