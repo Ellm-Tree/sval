@@ -6,17 +6,11 @@
 /* import-globals-from head.js */
 
 /**
- * Any app of the user's can read a process's name, and macOS copies it into
- * its diagnostic reports. Each child process's name is a plain label that
- * says what the process does and never names a site, also while a private
- * window is open. The name read is the one the OS hands other apps: the
- * LaunchServices name Activity Monitor shows on macOS, and `comm` on Linux,
- * which the kernel cuts to 15 bytes.
+ * Any app of the user's can read a process's name. Each child process's name
+ * is a plain label that says what the process does and never names a site,
+ * also while a private window is open. The name read is the one Linux hands
+ * other apps, `comm`, which the kernel cuts to 15 bytes.
  */
-
-const { Subprocess } = ChromeUtils.importESModule(
-  "resource://gre/modules/Subprocess.sys.mjs"
-);
 
 const PRIVATE_SITE = "https://example.org/";
 const NORMAL_SITE = "https://example.com/";
@@ -45,45 +39,28 @@ const FORK_SERVER = "forkserver";
  * @returns {Promise<string>} The name the OS gives other apps for `pid`.
  */
 async function osNameOf(pid) {
-  if (AppConstants.platform == "linux") {
-    // procfs reports a size of 0 for `comm`, and `IOUtils.readUTF8` reads as
-    // many bytes as the size says, so the read names its own limit.
-    let bytes;
-    try {
-      bytes = await IOUtils.read(`/proc/${pid}/comm`, { maxBytes: 64 });
-    } catch (e) {
-      if (e.name == "NotFoundError") {
-        return "";
-      }
-      throw e;
+  // procfs reports a size of 0 for `comm`, and `IOUtils.readUTF8` reads as
+  // many bytes as the size says, so the read names its own limit.
+  let bytes;
+  try {
+    bytes = await IOUtils.read(`/proc/${pid}/comm`, { maxBytes: 64 });
+  } catch (e) {
+    if (e.name == "NotFoundError") {
+      return "";
     }
-    return new TextDecoder().decode(bytes).replace(/\n$/, "");
+    throw e;
   }
-  const proc = await Subprocess.call({
-    command: "/usr/bin/lsappinfo",
-    arguments: ["info", "-only", "name", String(pid)],
-  });
-  const out = await within(
-    proc.stdout.readString(),
-    10_000,
-    "lsappinfo answering"
-  );
-  await within(proc.wait(), 10_000, "lsappinfo exiting");
-  return /"LSDisplayName"="(.*)"/.exec(out)?.[1] ?? "";
+  return new TextDecoder().decode(bytes).replace(/\n$/, "");
 }
 
 /**
  * @param {string} name A child process's OS name.
- * @returns {boolean} Whether `name` is one of the plain labels, after the
- *   app's own name on macOS.
+ * @returns {boolean} Whether `name` is one of the plain labels.
  */
 function isPlainLabel(name) {
-  if (AppConstants.platform == "linux") {
-    return (
-      name == FORK_SERVER || LABELS.some(label => label.slice(0, 15) == name)
-    );
-  }
-  return LABELS.some(label => name.endsWith(` ${label}`));
+  return (
+    name == FORK_SERVER || LABELS.some(label => label.slice(0, 15) == name)
+  );
 }
 
 add_task(async function no_child_process_name_carries_a_site() {

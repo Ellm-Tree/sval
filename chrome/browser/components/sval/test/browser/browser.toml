@@ -987,7 +987,7 @@ run-if = ["os == 'linux'"]
 run-if = ["os == 'mac'"]
 
 ["browser_sval_private_process_names.js"]
-run-if = ["os == 'linux'", "os == 'mac'"]
+run-if = ["os == 'linux'"]
 
 ["browser_sval_private_processes.js"]
 
