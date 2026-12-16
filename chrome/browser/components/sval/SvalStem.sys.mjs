@@ -1982,9 +1982,13 @@ function attach(popup, button) {
   const part = outlineOf(popup)
     ? popup.shadowRoot.querySelector('[part~="content"]')
     : null;
+  // A face that grows or narrows under its open popover, as a pin folder's
+  // tile does when the selected pin leaves it, moves no popup and so fires
+  // no `popuppositioned`, and the stem is traced again from its new size.
   if (part) {
     popup._svalStemObserver = new win.ResizeObserver(() => place(popup, true));
     popup._svalStemObserver.observe(part);
+    popup._svalStemObserver.observe(faceEl);
   }
 }
 

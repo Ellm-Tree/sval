@@ -132,7 +132,8 @@
   color: var(--sval-accent);
 }
 
-.sval-pin-slot[data-unloaded] .sval-pin-icon {
+.sval-pin-slot[data-unloaded] .sval-pin-icon,
+.sval-pin-plate-icon[data-unloaded] {
   filter: grayscale(1);
   opacity: 0.5;
 }

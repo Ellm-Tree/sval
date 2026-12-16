@@ -474,6 +474,70 @@ add_task(async function a_redraw_keeps_the_popover_on_its_tile() {
 });
 
 /**
+ * A pin put to sleep from its folder's popover shows asleep at once, in the
+ * popover and on the folder's tile, and the popover's stem follows the
+ * folder's tile as it narrows, since Sval selects another tab first.
+ */
+add_task(async function a_pin_put_to_sleep_in_its_popover_shows_asleep() {
+  const { folder, a, panel } = await openPinFolderBesideF();
+  const inPopover = guid => panel.querySelector(`button[data-guid="${guid}"]`);
+  const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+  await clickOn(inPopover(a), "A in the popover");
+  await within(hidden, 10_000, "the popover closes as A opens");
+  await TestUtils.waitForCondition(
+    () =>
+      selectedPinGuid() === a &&
+      gBrowser.selectedBrowser.currentURI.spec === PAGE2 &&
+      !gBrowser.selectedTab.hasAttribute("busy"),
+    "A's page shows"
+  );
+  const page = gBrowser.selectedTab;
+  const wide = tileOf(folder).getBoundingClientRect().width;
+
+  await clickOn(tileOf(folder), "the pin folder's tile");
+  await TestUtils.waitForCondition(
+    () =>
+      panel.state === "open" && panel.getAttribute("sval-stem") === "placed",
+    "the popover opens with its stem"
+  );
+  await pickMenuItem(await pinMenuOn(inPopover(a)), "unload");
+  await TestUtils.waitForCondition(
+    () => !page.linkedPanel,
+    "A's page is put to sleep"
+  );
+  Assert.equal(panel.state, "open", "the popover stays open");
+
+  const cell = inPopover(a).closest(".sval-pin-slot");
+  await TestUtils.waitForCondition(
+    () =>
+      cell.hasAttribute("data-unloaded") && !cell.hasAttribute("data-selected"),
+    "A shows asleep and unselected in the popover"
+  );
+  const tile = tileOf(folder);
+  await TestUtils.waitForCondition(
+    () => tile.getBoundingClientRect().width < wide,
+    "the folder's tile narrows as another tab is selected"
+  );
+  Assert.ok(
+    tile.hasAttribute("sval-stem-anchor"),
+    "the tile is still the stem's face"
+  );
+  await TestUtils.waitForCondition(
+    () =>
+      lengthsMatch(
+        parseFloat(panel.style.getPropertyValue("--sval-stem-face-width")),
+        tile.getBoundingClientRect().width
+      ),
+    "the stem is drawn from the tile's new width"
+  );
+  const plateIcon = tile.querySelector(".sval-pin-plate-icon");
+  Assert.ok(
+    plateIcon.hasAttribute("data-unloaded"),
+    "A's icon on the folder's tile shows asleep"
+  );
+});
+
+/**
  * A pin dragged out of the popover reaches the row under the popover's
  * window: the popover closes once the drag leaves what it draws, and the
  * pin lands where it is dropped.

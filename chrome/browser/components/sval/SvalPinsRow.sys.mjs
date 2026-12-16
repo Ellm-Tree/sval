@@ -773,6 +773,7 @@ export class SvalPinsRow {
     }
     this.#els = wanted;
     this.#paintFocus(hadFocus);
+    this.#paintPopover();
   }
 
   /**
@@ -858,8 +859,12 @@ export class SvalPinsRow {
     const tile =
       el.querySelector(":scope > button.sval-pin") ??
       htmlElement(this.#window.document, "button");
+    // The stem's marks stay: the tile is its open popover's face, which
+    // `SvalStem` draws in the popover's fill while they are on it.
     for (const { name } of [...tile.attributes]) {
-      tile.removeAttribute(name);
+      if (!name.startsWith("sval-stem")) {
+        tile.removeAttribute(name);
+      }
     }
     tile.replaceChildren();
     el.replaceChildren(tile);
@@ -933,11 +938,7 @@ export class SvalPinsRow {
     el.toggleAttribute("data-attention", !!state?.attention && !selected);
 
     if (folder) {
-      const plate = htmlElement(doc, "span", { className: "sval-pin-plate" });
-      for (const inner of pinsInFolder(slot).slice(0, 4)) {
-        plate.append(this.#iconElement(inner, "sval-pin-plate-icon"));
-      }
-      tile.append(plate);
+      tile.append(this.#plateElement(slot));
       tile.setAttribute("aria-haspopup", "dialog");
     } else {
       tile.append(this.#iconElement(slot, "sval-pin-icon"));
@@ -1021,6 +1022,28 @@ export class SvalPinsRow {
       el.append(audio);
     }
     return el;
+  }
+
+  /**
+   * A pin folder's plate: the favicons of its first four pins, each grey
+   * while its pin's page sleeps, as the pin's own tile is.
+   *
+   * @param {object} folder
+   * @returns {Element}
+   */
+  #plateElement(folder) {
+    const plate = htmlElement(this.#window.document, "span", {
+      className: "sval-pin-plate",
+    });
+    for (const inner of pinsInFolder(folder).slice(0, 4)) {
+      const icon = this.#iconElement(inner, "sval-pin-plate-icon");
+      icon.toggleAttribute(
+        "data-unloaded",
+        !this.#pages.stateOf(inner.guid)?.loaded
+      );
+      plate.append(icon);
+    }
+    return plate;
   }
 
   /**
@@ -1484,6 +1507,36 @@ export class SvalPinsRow {
     this.#popoverHandle?.close();
   }
 
+  /**
+   * Shows each pin in the open popover as the row shows it: selected,
+   * asleep or off its saved page. Its tiles stay where they are, so a
+   * focused tile keeps the focus.
+   */
+  #paintPopover() {
+    const panel = this.#popoverHandle?.popup;
+    if (!this.#popover || panel?.state !== "open") {
+      return;
+    }
+    const selected = this.#pages.selectedGuid;
+    for (const tile of panel.querySelectorAll("button[data-guid]")) {
+      const cell = tile.closest(".sval-pin-slot");
+      const { guid } = tile.dataset;
+      if (cell.hasAttribute("data-folder")) {
+        const folder = folderIn(this.#slots, guid);
+        if (folder) {
+          tile.querySelector(".sval-pin-plate")?.remove();
+          tile.append(this.#plateElement(folder));
+        }
+        continue;
+      }
+      const st = this.#pages.stateOf(guid);
+      cell.toggleAttribute("data-selected", guid === selected);
+      cell.toggleAttribute("data-unloaded", !st?.loaded);
+      cell.toggleAttribute("data-off", !!st?.off);
+      tile.setAttribute("aria-pressed", guid === selected ? "true" : "false");
+    }
+  }
+
   #drawPopover(panel) {
     const doc = this.#window.document;
     const state = this.#popover;
@@ -1538,11 +1591,7 @@ export class SvalPinsRow {
       tile.addEventListener("dragend", () => this.#pinDragEnded());
       if (item.kind === "folder") {
         cell.setAttribute("data-folder", "true");
-        const plate = htmlElement(doc, "span", { className: "sval-pin-plate" });
-        for (const inner of pinsInFolder(item).slice(0, 4)) {
-          plate.append(this.#iconElement(inner, "sval-pin-plate-icon"));
-        }
-        tile.append(plate);
+        tile.append(this.#plateElement(item));
         tile.addEventListener("click", () => {
           state.stack.push({
             caption: item.name,
