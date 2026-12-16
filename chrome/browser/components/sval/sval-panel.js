@@ -41,6 +41,13 @@ var SvalPanel = {
    */
   _started: Promise.withResolvers(),
 
+  /**
+   * Resolves once the panel is drawn for the user: before first run's
+   * dialog opens over it, which `started` waits for, or when `init` has
+   * finished.
+   */
+  _drawn: Promise.withResolvers(),
+
   /** The panel's own elements, filled in by `_build`. */
   _els: null,
 
@@ -118,6 +125,11 @@ var SvalPanel = {
   /** Resolves when `init` has finished, whether it succeeded or not. */
   get started() {
     return this._started.promise;
+  },
+
+  /** See `_drawn`. */
+  get drawn() {
+    return this._drawn.promise;
   },
 
   /** Whether the panel's frame is built, which a popup's never is. */
@@ -561,6 +573,7 @@ var SvalPanel = {
         this._showTabStripAfterFailure();
       } finally {
         this._started.resolve();
+        this._drawn.resolve();
       }
       return;
     }
@@ -587,6 +600,7 @@ var SvalPanel = {
         "panel container missing — the mount point patch did not apply"
       );
       this._started.resolve();
+      this._drawn.resolve();
       return;
     }
 
@@ -612,6 +626,7 @@ var SvalPanel = {
       this._startFailed(err);
     } finally {
       this._started.resolve();
+      this._drawn.resolve();
     }
   },
 
@@ -658,14 +673,31 @@ var SvalPanel = {
   /**
    * Shows or hides the panel in this window: the header's panel toggle
    * (`SvalHeader`), which `sval-header.css` draws as on while the panel shows.
-   * The panel slides over the page (`slide`).
+   * The panel slides over the page (`slide`). Zero-G keeps the panel hidden,
+   * so there the toggle slides it in for a moment, as the edge does.
    */
   toggleVisible() {
-    const container = document.getElementById("sval-panel-container");
-    if (!container) {
+    if (this._modules.zeroG()) {
+      this._modules.SvalPanelReveal.toggleMomentary(window);
       return;
     }
-    this._modules.slide(container, container.hasAttribute("sval-collapsed"));
+    const container = document.getElementById("sval-panel-container");
+    if (container) {
+      this.setVisible(container.hasAttribute("sval-collapsed"));
+    }
+  },
+
+  /**
+   * Shows or hides the panel for good, in Zero-G too: Zero-G itself hides
+   * the panel as it starts and gives it back as it ends (`SvalToolbar`).
+   *
+   * @param {boolean} show
+   */
+  setVisible(show) {
+    const container = document.getElementById("sval-panel-container");
+    if (container && show === container.hasAttribute("sval-collapsed")) {
+      this._modules.slide(container, show);
+    }
   },
 
   /**
@@ -732,6 +764,9 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
         SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
         zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+        toolbarPlace: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+        setToolbarPlace:
+          "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
         LEVEL_PREF: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
         SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
         SvalFavorites:

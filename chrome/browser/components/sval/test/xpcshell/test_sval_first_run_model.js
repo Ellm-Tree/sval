@@ -58,6 +58,7 @@ add_task(function the_defaults_are_the_specs() {
     passwordManager: null,
     agents: "off",
     panelSide: "left",
+    toolbar: "above",
     defaultBrowser: true,
     workspace: null,
   });
@@ -111,7 +112,12 @@ add_task(function a_few_more_things_is_one_step_whatever_the_default() {
     Assert.equal(steps.at(-3), S.more, "the last step answered");
     Assert.equal(steps.at(-2), S.welcome, "then the welcome");
   }
-  Assert.deepEqual(M.MORE_FIELDS, ["panelSide", "agents", "defaultBrowser"]);
+  Assert.deepEqual(M.MORE_FIELDS, [
+    "panelSide",
+    "toolbar",
+    "agents",
+    "defaultBrowser",
+  ]);
 });
 
 add_task(function a_joining_user_reviews_search_and_skips_the_rest() {
@@ -320,6 +326,7 @@ add_task(function skip_setup_installs_nothing_from_any_step() {
     passwordManager: "none",
     agents: "off",
     panelSide: "left",
+    toolbar: "above",
     defaultBrowser: false,
     workspace: null,
   };
@@ -333,6 +340,7 @@ add_task(function skip_setup_installs_nothing_from_any_step() {
           passwordManager: "bitwarden",
           agents: "tools",
           panelSide: "right",
+          toolbar: "zero-g",
           defaultBrowser: true,
           workspace: { name: "Home", color: "blue", emoji: "" },
         }),

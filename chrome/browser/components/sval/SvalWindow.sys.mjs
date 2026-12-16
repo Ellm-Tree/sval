@@ -742,7 +742,7 @@ export const SvalWindow = {
         // However the panel's start ends, drawn or failed, a held window
         // shows then.
         win.SvalPanel.init().finally(() => showHeldWindow(win));
-        win.SvalPanel.started.then(() => SvalToolbar.startPanel(win));
+        win.SvalPanel.drawn.then(() => SvalToolbar.startPanel(win));
       }
       SvalFirefox.announceTabStripHidden(win);
       SvalHeader.startWindow(win);

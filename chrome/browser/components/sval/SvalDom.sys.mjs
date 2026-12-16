@@ -32,6 +32,9 @@ export function htmlElement(doc, tag, props = {}, ...children) {
   return node;
 }
 
+/** Each shading part's markers out of view, by part. */
+const hiddenMarkers = new WeakMap();
+
 /**
  * Marks the parts fixed across a scroller's two edges with `sval-over-rows`
  * while its content lies past that edge, so each casts the shadow its
@@ -57,7 +60,19 @@ export function shadeScrollEdges(
     entries => {
       for (const { target, isIntersecting } of entries) {
         const part = target === topMarker ? top : bottom;
-        part.toggleAttribute("sval-over-rows", !isIntersecting);
+        // One part may stand across the edges of several scrollers, and
+        // shades while content lies past any of them.
+        let hidden = hiddenMarkers.get(part);
+        if (!hidden) {
+          hidden = new Set();
+          hiddenMarkers.set(part, hidden);
+        }
+        if (isIntersecting) {
+          hidden.delete(target);
+        } else {
+          hidden.add(target);
+        }
+        part.toggleAttribute("sval-over-rows", hidden.size > 0);
       }
     },
     { root: scroller }

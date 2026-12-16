@@ -44,6 +44,12 @@ const { SvalColor } = ChromeUtils.importESModule(
 const { iconURL } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
 );
+const { TOOLBAR_PLACES } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
+);
+const { shadeScrollEdges } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+);
 const { SvalLog } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLog.sys.mjs"
 );
@@ -444,6 +450,11 @@ const STRINGS = Object.freeze({
         text: "Choose the side of the window the Workspace panel goes on.",
         options: { left: "Left", right: "Right" },
       },
+      toolbar: {
+        title: "Address bar",
+        text: "Choose where the address bar goes. Zero-G floats the address bar over the page and hides the Workspace panel.",
+        options: { above: "Top", panel: "Panel", "zero-g": "Zero-G" },
+      },
       agents: {
         title: "AI assistants",
         text: "Let AI assistants on this computer use Sval. You still approve each assistant first.",
@@ -511,6 +522,7 @@ const GLYPHS = Object.freeze({
 /** Each card's glyph on "A few more things"; the panel's follows its side. */
 const MORE_GLYPHS = Object.freeze({
   panelSide: { left: "panel-on-left", right: "panel-on-right" },
+  toolbar: "tabs",
   agents: "agents",
   defaultBrowser: "default-browser",
 });
@@ -556,6 +568,7 @@ const CHOICES = Object.freeze({
  */
 const MORE = Object.freeze({
   panelSide: { field: "panelSide", values: ["left", "right"] },
+  toolbar: { field: "toolbar", values: TOOLBAR_PLACES },
   agents: {
     field: "agents",
     values: ["off", "on"],
@@ -887,7 +900,9 @@ const SvalFirstRunPage = {
     const bodyId = `sval-fr-${step}-body`;
     const alwaysId = `sval-fr-${step}-always`;
 
-    const head = this._element("header", { class: "sval-fr-head" });
+    const head = this._element("header", {
+      class: "sval-fr-head sval-edge-above",
+    });
     const bar = this._element("div", {
       class: "sval-fr-progress",
       role: "progressbar",
@@ -951,7 +966,15 @@ const SvalFirstRunPage = {
           })
         );
       }
-      content.append(group);
+      if (step === STEPS.passwordManager) {
+        // The list scrolls on its own while the logins hand-off shows below
+        // it, so it carries its own ends for the edge shadows.
+        const list = this._element("div", { class: "sval-fr-list" });
+        list.append(this._edgeMarker(), group, this._edgeMarker());
+        content.append(list);
+      } else {
+        content.append(group);
+      }
     }
 
     // Every step says what went wrong in one line (spec §8). It is always
@@ -1144,9 +1167,13 @@ const SvalFirstRunPage = {
         this._buildWorkspace(content);
         break;
       case STEPS.passwordManager: {
+        const host = this._element("div", {
+          class: "sval-fr-logins-host sval-edge-below",
+        });
         const logins = this._element("div", { class: "sval-fr-logins" });
         logins.hidden = true;
-        content.append(logins);
+        host.append(logins);
+        content.append(host);
         break;
       }
       case STEPS.more:
@@ -1168,7 +1195,9 @@ const SvalFirstRunPage = {
       content.append(problem);
     }
 
-    const actions = this._element("footer", { class: "sval-fr-actions" });
+    const actions = this._element("footer", {
+      class: "sval-fr-actions sval-edge-below",
+    });
     actions.append(
       this._button("later", STRINGS.later),
       this._element("span", { class: "sval-fr-spacer" }),
@@ -1188,8 +1217,38 @@ const SvalFirstRunPage = {
     actions.append(
       this._button("continue", STRINGS.continue, { primary: true })
     );
+    const topMarker = this._edgeMarker();
+    const bottomMarker = this._edgeMarker();
+    content.prepend(topMarker);
+    content.append(bottomMarker);
     section.append(head, content, actions);
+    shadeScrollEdges(content, {
+      topMarker,
+      bottomMarker,
+      top: head,
+      bottom: actions,
+    });
+    const list = content.querySelector(".sval-fr-list");
+    if (list) {
+      shadeScrollEdges(list, {
+        topMarker: list.firstElementChild,
+        bottomMarker: list.lastElementChild,
+        top: head,
+        bottom: content.querySelector(".sval-fr-logins-host"),
+      });
+    }
     return section;
+  },
+
+  /**
+   * @returns {Element} a mark at one end of a scroller's content, which
+   *   `shadeScrollEdges` watches.
+   */
+  _edgeMarker() {
+    return this._element("div", {
+      class: "sval-fr-edge",
+      "aria-hidden": "true",
+    });
   },
 
   /**
@@ -2415,15 +2474,18 @@ const SvalFirstRunPage = {
         this._answers[field] = value;
       }
       this._sync();
+      // The window behind the dialog shows the panel's side and the
+      // toolbar's place as each is chosen (spec §3.6). These settings are
+      // this device's alone, so applying them early writes nothing another
+      // device reads.
       if (field === "panelSide") {
-        // The panel moves behind the dialog as the side is chosen (spec §2).
-        // Panel side is this device's alone, so moving it early writes
-        // nothing another device reads.
         this._actions.movePanel(value).catch(err => {
           SvalLog.warn(
             `first run: the panel side did not move (${SvalLog.errorName(err)})`
           );
         });
+      } else if (field === "toolbar") {
+        this._actions.placeToolbar(value);
       }
       return;
     }

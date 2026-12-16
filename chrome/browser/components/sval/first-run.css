@@ -506,7 +506,8 @@ body {
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  gap: 12px;
+  --sval-fr-content-gap: 12px;
+  gap: var(--sval-fr-content-gap);
   /* The inline 4px keeps a focused choice's ring inside the scrollport. */
   margin-inline: -4px;
   padding: 18px 4px 4px;
@@ -516,6 +517,21 @@ body {
   scroll-padding-block: 18px 4px;
   scrollbar-width: thin;
   scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+}
+
+/* The ends `shadeScrollEdges` watches, which take no room: each gives back
+ * the gap beside it. */
+.sval-fr-edge {
+  flex: none;
+  height: 0;
+
+  .sval-fr-content > &:first-child {
+    margin-block-end: calc(-1 * var(--sval-fr-content-gap));
+  }
+
+  .sval-fr-content > &:last-child {
+    margin-block-start: calc(-1 * var(--sval-fr-content-gap));
+  }
 }
 
 /* A step's choice: a card per answer, its radio, its glyph or logo, its
@@ -1370,7 +1386,7 @@ section[data-join="landed"] .sval-fr-join::before {
  * subtitle says what its definitions would. */
 section[data-step="import"] {
   > .sval-fr-content {
-    gap: 0;
+    --sval-fr-content-gap: 0;
     padding: 0;
   }
 
@@ -1400,17 +1416,40 @@ section[data-step="import"] {
  * height, and the manager list gives up the room instead, scrolling with at
  * least three rows in view. The hand-off is what the user reads step by step;
  * the list needs only the chosen row in sight. */
-section[data-step="passwordManager"]:has(.sval-fr-logins:not([hidden])) .sval-fr-options {
-  flex: 1 1 132px;
-  min-height: 132px;
-  /* Room for a row's focus ring, which reaches 4px past it, inside the
-   * list, with the rows where they would be without it. */
-  margin-inline: -4px;
-  padding: 4px;
-  scroll-padding-block: 4px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+section[data-step="passwordManager"]:has(.sval-fr-logins:not([hidden])) {
+  /* The list's scrollport starts under the heading, so rows scroll up under
+   * the heading's shadow. */
+  > .sval-fr-content {
+    padding-block-start: 0;
+  }
+
+  .sval-fr-list {
+    flex: 1 1 154px;
+    min-height: 154px;
+    /* Room for a row's focus ring, which reaches 4px past it, inside the
+     * list, with the rows where they would be without it. The block end
+     * reaches to the hand-off, so rows scroll under its shadow. */
+    margin-inline: -4px;
+    margin-block-end: calc(-1 * var(--sval-fr-content-gap));
+    padding: 18px 4px var(--sval-fr-content-gap);
+    scroll-padding-block: 18px var(--sval-fr-content-gap);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+  }
+}
+
+/* The hand-off scrolls when the sheet is short, which would clip the shadow
+ * it casts above itself, so its host casts it. */
+.sval-fr-logins-host {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+
+  &:has(> .sval-fr-logins[hidden]) {
+    display: none;
+  }
 }
 
 .sval-fr-logins {

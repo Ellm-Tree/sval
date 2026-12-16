@@ -25,9 +25,10 @@ const MockFilePicker = SpecialPowers.MockFilePicker;
  * run on a fresh profile (first-run spec §3, 2026-11-09 spec §3.4, §3.6,
  * §4): the Workspace step's name, colour and emoji show on the panel behind
  * the sheet as they change, the search step draws each engine's own icon,
- * "A few more things" moves the panel as its side is chosen and writes
- * agent access and sites' tools, and first run leaves exactly one
- * workspace, wearing the name, colour and emoji chosen. Nothing chose a
+ * "A few more things" moves the panel as its side is chosen, moves the
+ * toolbar as its place is chosen, Zero-G hiding the panel with the window's
+ * buttons in its corner until another place is chosen, and writes agent
+ * access and sites' tools, and first run leaves exactly one workspace, wearing the name, colour and emoji chosen. Nothing chose a
  * folder or made a sync key, which on a Mac is the Keychain's.
  */
 add_task(async function continuing_through_first_run_keeps_each_answer() {
@@ -155,6 +156,39 @@ add_task(async function continuing_through_first_run_keeps_each_answer() {
     "and it is drawn right of the page"
   );
 
+  Assert.equal(
+    more.querySelector('sval-choice[data-setting="toolbar"]').value,
+    "above",
+    "the address bar starts at the top"
+  );
+  pick(doc, "zero-g");
+  await TestUtils.waitForCondition(
+    () => container.hasAttribute("sval-collapsed"),
+    "Zero-G hides the panel"
+  );
+  // The window's buttons stand in the hidden panel's corner where Sval
+  // draws the title bar itself, as they do after first run.
+  if (
+    document.documentElement.hasAttribute("customtitlebar") &&
+    Services.appinfo.nativeMenubar
+  ) {
+    await TestUtils.waitForCondition(
+      () =>
+        document
+          .querySelector("#sval-panel-corner .titlebar-buttonbox")
+          ?.checkVisibility(),
+      "the window's buttons in the corner"
+    );
+  }
+  pick(doc, "panel");
+  await TestUtils.waitForCondition(
+    () =>
+      document.documentElement.hasAttribute("sval-toolbar-in-panel") &&
+      !container.hasAttribute("sval-collapsed"),
+    "the panel comes back with the toolbar in it"
+  );
+  Assert.ok(more.contains(doc.activeElement), "with focus still in the sheet");
+
   await finishFirstRun(doc);
   const workspaces = await workspacesInEngine();
   Assert.equal(workspaces.length, 1, "exactly one workspace");
@@ -187,6 +221,10 @@ add_task(async function continuing_through_first_run_keeps_each_answer() {
   Assert.ok(
     Services.prefs.getBoolPref("browser.sval.agents.pageTools.enabled"),
     "and its checkbox sites' tools"
+  );
+  Assert.ok(
+    document.documentElement.hasAttribute("sval-toolbar-in-panel"),
+    "the toolbar stays in the panel"
   );
   const onDisk = await IOUtils.readJSON(SvalLocalSettings.profilePath());
   Assert.equal(onDisk.placement, "right", "the side is kept on disk");

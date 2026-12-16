@@ -120,7 +120,12 @@ export const SvalFirstRunModel = Object.freeze({
    * The answers of "A few more things" (2026-11-09 spec §3.6), each its own
    * setting, applied together by the step's Continue.
    */
-  MORE_FIELDS: Object.freeze(["panelSide", "agents", "defaultBrowser"]),
+  MORE_FIELDS: Object.freeze([
+    "panelSide",
+    "toolbar",
+    "agents",
+    "defaultBrowser",
+  ]),
 
   /**
    * Agent access's answers (site-tools spec §7): "off" leaves agent access
@@ -139,6 +144,7 @@ export const SvalFirstRunModel = Object.freeze({
       passwordManager: null,
       agents: "off",
       panelSide: "left",
+      toolbar: "above",
       defaultBrowser: true,
       // The Workspace step's fields, set by its Continue; the dialog presets
       // the name it shows.
@@ -162,6 +168,7 @@ export const SvalFirstRunModel = Object.freeze({
       passwordManager: "none",
       agents: "off",
       panelSide: "left",
+      toolbar: "above",
       defaultBrowser: false,
       workspace: null,
     };

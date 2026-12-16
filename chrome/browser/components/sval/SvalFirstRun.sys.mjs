@@ -152,7 +152,8 @@ export const SvalFirstRun = {
    * @param {object} options.actions The effects, each returning a promise:
    *   `chooseFolder()`, `useFolder(path)`, `recoverKey()`, `claim(code)`,
    *   `stopClaim()`, `adopt()`, `restore(text)`, `searchEngines()`,
-   *   `apply(step, answers)`, `movePanel(side)`, `previewWorkspace(fields)`,
+   *   `apply(step, answers)`, `movePanel(side)`, `placeToolbar(where)`,
+   *   `previewWorkspace(fields)`,
    *   `end({ outcome, answers, completed })`, which answers
    *   `{ importing }`, `runImport(entries, onProgress)`,
    *   `openSyncSettings()`, `signInToKagi(url)`, `kagiSignedIn()` and

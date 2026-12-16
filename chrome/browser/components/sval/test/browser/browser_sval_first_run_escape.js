@@ -68,6 +68,10 @@ add_task(async function escape_on_each_screen() {
   );
   Assert.notEqual(before, "kagi", "and was not Kagi already");
   Assert.equal(SvalPanel.settings.placement, later.panelSide);
+  Assert.ok(
+    !document.documentElement.hasAttribute("sval-toolbar-in-panel"),
+    "the toolbar sits at the top"
+  );
   Assert.equal(gBrowser.tabs.length, tabs, "an unconfirmed Kagi opens nothing");
   const workspaces = await workspacesInEngine();
   Assert.equal(workspaces.length, 1, "one workspace");

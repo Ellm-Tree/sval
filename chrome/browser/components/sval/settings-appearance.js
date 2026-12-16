@@ -29,6 +29,8 @@
     IN_PANEL_PREF: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
     tailChunks: "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
     ZERO_G_PREF: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+    setToolbarPlace: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+    toolbarPlace: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
     LAUNCHER_PREFS:
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
     PINS_LINES_PREF: "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs",
@@ -213,24 +215,10 @@
         get: lines => String(lines),
         set: lines => Number(lines),
       });
-      // Zero-G stands over the toolbar's place: picking it leaves that
-      // place as it is, and picking a place ends Zero-G.
       Preferences.addSetting({
         id: "svalToolbarPlace",
-        get: () => {
-          if (Services.prefs.getBoolPref(lazy.ZERO_G_PREF, false)) {
-            return "zero-g";
-          }
-          return Services.prefs.getBoolPref(lazy.IN_PANEL_PREF, false)
-            ? "panel"
-            : "above";
-        },
-        set: where => {
-          if (where !== "zero-g") {
-            Services.prefs.setBoolPref(lazy.IN_PANEL_PREF, where === "panel");
-          }
-          Services.prefs.setBoolPref(lazy.ZERO_G_PREF, where === "zero-g");
-        },
+        get: () => lazy.toolbarPlace(),
+        set: where => lazy.setToolbarPlace(where),
         setup: emitChange => {
           const prefs = [lazy.IN_PANEL_PREF, lazy.ZERO_G_PREF];
           for (const pref of prefs) {

@@ -78,8 +78,8 @@ manager, a few more things, then the welcome. The join steps work as the
 
 Skip setup goes to the welcome, with the answers continued through kept and
 the rest at what installs nothing: DuckDuckGo, Balanced blocking (Sval's own
-filter lists, which install nothing), the panel on the left, AI assistants
-off, no password manager, and Sval not made the default browser. An import
+filter lists, which install nothing), the panel on the left, the address bar
+at the top, AI assistants off, no password manager, and Sval not made the default browser. An import
 the user continued through is one of those answers, so it still runs, and the
 welcome shows its row and, for Arc, the Arc card.
 
@@ -148,11 +148,20 @@ of the unnamed one (§4).
 As built, restyled. The password manager step lists every manager Sval offers
 on the platform, alphabetically, then None of these, with nothing preset.
 
+Every step's body scrolls between its header and its buttons when the sheet
+can't fit the body, and while the logins hand-off shows, the manager list
+scrolls on its own above the hand-off. Whenever content lies past a scrolling
+area's edge, the header above it or the buttons or hand-off below it cast the
+same shadow that rows in the Workspace panel scroll under.
+
 ### 3.6 A few more things
 
-Three cards, each a glyph, a title, a line of text and a two-way switch:
+Four cards, each a glyph, a title, a line of text and a segmented switch:
 
 - **Workspace panel:** Left or Right. The panel moves live behind the sheet.
+- **Address bar:** Top, Panel or Zero-G, the places Settings › Appearance
+  offers for the address bar and toolbar. The toolbar moves live behind the
+  sheet, and Zero-G hides the panel there until another place is chosen.
 - **AI assistants:** Off or On. On shows the checkbox "Let websites offer AI
   assistants tools", unchecked.
 - **Default browser:** Yes or No. Left out when Sval already is the default.

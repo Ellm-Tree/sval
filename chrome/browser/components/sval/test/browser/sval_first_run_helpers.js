@@ -331,8 +331,8 @@ async function closeTheBackup(win = window) {
 /**
  * Puts back, when the file ends, the prefs first run's steps write: the
  * ad-blocking level, agent access and sites' tools, the password manager,
- * the panel's side (`placePanel` moves the sidebar to match) and the default
- * browser check. Mozilla's end-of-file check fails a file on any of them
+ * the panel's side (`placePanel` moves the sidebar to match), where the
+ * toolbar sits and the default browser check. Mozilla's end-of-file check fails a file on any of them
  * left changed (`checkPreferencesAfterTest`).
  */
 function keepFirstRunPrefs() {
@@ -341,6 +341,8 @@ function keepFirstRunPrefs() {
     "browser.sval.agents.enabled",
     "browser.sval.agents.pageTools.enabled",
     "browser.sval.passwordManager",
+    "browser.sval.toolbar.inPanel",
+    "browser.sval.toolbar.zeroG",
     "browser.shell.checkDefaultBrowser",
     "sidebar.revamp"
   );

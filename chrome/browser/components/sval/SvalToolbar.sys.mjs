@@ -149,6 +149,34 @@ export function setZeroG(on) {
 }
 
 /**
+ * Where the address bar and toolbar sit, as Settings and first run offer
+ * it: across the top of the window, in the Workspace panel, or Zero-G.
+ */
+export const TOOLBAR_PLACES = Object.freeze(["above", "panel", "zero-g"]);
+
+/** @returns {string} One of {@link TOOLBAR_PLACES}. */
+export function toolbarPlace() {
+  if (zeroG()) {
+    return "zero-g";
+  }
+  return Services.prefs.getBoolPref(IN_PANEL_PREF, false) ? "panel" : "above";
+}
+
+/**
+ * Puts the toolbar in a place of {@link TOOLBAR_PLACES} in every window.
+ * Zero-G stands over the toolbar's place: picking it leaves that place as it
+ * is, and picking a place ends Zero-G.
+ *
+ * @param {string} where
+ */
+export function setToolbarPlace(where) {
+  if (where !== "zero-g") {
+    Services.prefs.setBoolPref(IN_PANEL_PREF, where === "panel");
+  }
+  setZeroG(where === "zero-g");
+}
+
+/**
  * @returns {boolean} Whether the toolbar stands in the Workspace panel, as
  *   it does in Zero-G too.
  */
@@ -941,8 +969,9 @@ export const SvalToolbar = {
   },
 
   /**
-   * Once the panel has drawn its footer: the parts that reach the page
-   * while the panel is hidden start.
+   * Once the panel is drawn, before first run's dialog opens over it: the
+   * parts that reach the page while the panel is hidden start, so Zero-G
+   * and a hidden panel look the same in first run as after it.
    *
    * @param {Window} win
    */
@@ -1450,16 +1479,11 @@ class Toolbar {
     if (!panel) {
       return;
     }
-    const shown = !this.container.hasAttribute("sval-collapsed");
     if (on) {
-      this.shownBeforeZeroG = shown;
-      if (shown) {
-        panel.toggleVisible();
-      }
+      this.shownBeforeZeroG = !this.container.hasAttribute("sval-collapsed");
+      panel.setVisible(false);
     } else if (this.shownBeforeZeroG !== null) {
-      if (this.shownBeforeZeroG !== shown) {
-        panel.toggleVisible();
-      }
+      panel.setVisible(this.shownBeforeZeroG);
       this.shownBeforeZeroG = null;
     }
   }
@@ -1575,7 +1599,7 @@ class Toolbar {
     this.fit();
   }
 
-  /** Once the panel has drawn its footer. */
+  /** Once the panel is drawn, before first run's dialog opens over it. */
   startPanel() {
     this.started = true;
     if (this.container) {

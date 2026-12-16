@@ -374,18 +374,27 @@ add_task(async function a_new_user_continues_through_every_screen() {
   );
   await continueTo(doc, STEPS.more);
 
-  // A few more things: a two-way group per card, named by its title.
+  // A few more things: a segmented group per card, named by its title.
   await checkStep(doc, STEPS.more, answers, facts);
   const more = shownSection(doc);
   const groups = [...more.querySelectorAll("sval-choice")];
-  Assert.equal(
-    groups.length,
-    facts.isDefaultBrowser ? 2 : 3,
+  Assert.deepEqual(
+    groups.map(group => group.dataset.setting),
+    [
+      "panelSide",
+      "toolbar",
+      "agents",
+      ...(facts.isDefaultBrowser ? [] : ["defaultBrowser"]),
+    ],
     "the default browser card shows only where Sval is not the default"
   );
   for (const group of groups) {
     await choiceDrawn(group);
-    Assert.equal(group.options.length, 2, "each card is a two-way choice");
+    Assert.equal(
+      group.options.length,
+      group.dataset.setting === "toolbar" ? 3 : 2,
+      "each card offers its setting's places or answers"
+    );
     Assert.equal(group.look, "segments", "drawn as a track");
     Assert.equal(
       (await accessibleOf(fieldInner(group))).name,

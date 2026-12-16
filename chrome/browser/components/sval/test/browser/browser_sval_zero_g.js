@@ -267,6 +267,30 @@ add_task(async function margin_and_band_above_the_page_move_the_window() {
   );
 });
 
+/**
+ * Zero-G keeps the panel hidden: the panel's toggle, which the toolbar's
+ * Workspaces button and Send Feedback press, slides it in for a moment, as
+ * the panel's key does, and leaves it hidden underneath.
+ */
+add_task(async function panel_toggle_shows_the_panel_for_a_moment() {
+  await enterZeroG();
+  const container = document.getElementById("sval-panel-container");
+  SvalPanel.toggleVisible();
+  await TestUtils.waitForCondition(
+    () => container.getAttribute("sval-reveal") === "shown",
+    "the panel sliding in for a moment"
+  );
+  Assert.ok(
+    container.hasAttribute("sval-collapsed"),
+    "the panel stays hidden underneath"
+  );
+  await keyOn(window, "KEY_Escape", "Escape over the momentary panel");
+  await TestUtils.waitForCondition(
+    () => container.getAttribute("sval-reveal") !== "shown",
+    "Escape sliding the panel out"
+  );
+});
+
 add_task(async function escape_slides_the_momentary_panel_out() {
   await enterZeroG();
   const container = document.getElementById("sval-panel-container");

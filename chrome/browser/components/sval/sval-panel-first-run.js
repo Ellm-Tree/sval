@@ -82,6 +82,7 @@ Object.assign(SvalPanel, {
         return "skipped";
       }
     }
+    this._drawn.resolve();
     const { ran, nested, promise } = SvalFirstRun.runOnce(window, () =>
       this._runFirstRun()
     );
@@ -425,6 +426,10 @@ Object.assign(SvalPanel, {
     if (this._settings.placement !== defaults.panelSide) {
       earlier.panelSide = this._settings.placement;
     }
+    const toolbar = this._modules.toolbarPlace();
+    if (toolbar !== defaults.toolbar) {
+      earlier.toolbar = toolbar;
+    }
     return earlier;
   },
 
@@ -463,6 +468,7 @@ Object.assign(SvalPanel, {
       apply: (step, answers) => this._applyFirstRunStep(step, answers),
       previewWorkspace: async fields => this._previewFirstWorkspace(fields),
       movePanel: side => this.placePanel(side),
+      placeToolbar: where => this._modules.setToolbarPlace(where),
       end: ended => this._endFirstRun(ended),
       runImport: (entries, onProgress) =>
         this._firstRunImport(entries, onProgress),
@@ -577,6 +583,7 @@ Object.assign(SvalPanel, {
         break;
       case STEPS.more:
         await this.placePanel(answers.panelSide);
+        this._modules.setToolbarPlace(answers.toolbar);
         // `SvalAgents` opens or closes its listener, and derives Gecko's WebMCP
         // switch, as these prefs change.
         Services.prefs.setBoolPref(

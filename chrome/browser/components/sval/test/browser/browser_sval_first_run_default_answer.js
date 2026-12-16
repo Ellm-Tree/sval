@@ -98,6 +98,8 @@ function choose(doc, answer) {
   const option = shownSection(doc).querySelector(
     `sval-choice[data-setting="defaultBrowser"] > sval-choice-option[value="${answer}"]`
   );
+  // The card is the step's last, which a short sheet scrolls to.
+  option.scrollIntoView({ block: "nearest" });
   // The words are the option's label, which a press clicks the radio by.
   clickLabel(option.shadowRoot.getElementById("label"), {});
   Assert.ok(

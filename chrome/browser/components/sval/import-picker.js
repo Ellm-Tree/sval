@@ -38,6 +38,9 @@ const SvalImportPicker = (() => {
   const { iconURL } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
   );
+  const { shadeScrollEdges } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const { SvalLog } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalLog.sys.mjs"
   );
@@ -285,15 +288,34 @@ const SvalImportPicker = (() => {
             "manager and choose Export."
         )
       );
+      const marker = () =>
+        make(doc, "div", {
+          className: "sval-im-end",
+          attrs: { "aria-hidden": "true" },
+        });
+      const topMarker = marker();
+      const bottomMarker = marker();
       const list = make(
         doc,
         "div",
         { className: "sval-im-list" },
+        topMarker,
         this._els.looking,
         this._els.none,
         this._els.sources,
-        this._els.file
+        this._els.file,
+        bottomMarker
       );
+      // The list's hairlines cast the shadows of the rows past them. Each
+      // is a box of no height of its own, which a scroller's border cannot
+      // be.
+      const top = make(doc, "div", {
+        className: "sval-im-edge sval-edge-above",
+      });
+      const bottom = make(doc, "div", {
+        className: "sval-im-edge sval-edge-below",
+      });
+      shadeScrollEdges(list, { topMarker, bottomMarker, top, bottom });
       this._els.addFile.addEventListener("click", () =>
         this._pickFile().catch(err =>
           SvalLog.error(
@@ -301,7 +323,14 @@ const SvalImportPicker = (() => {
           )
         )
       );
-      root.append(defs, list, this._els.logins, this._els.announce);
+      root.append(
+        defs,
+        top,
+        list,
+        bottom,
+        this._els.logins,
+        this._els.announce
+      );
       // Full Disk Access is granted in System Settings, outside Sval, so a
       // row waiting on it looks again whenever Sval comes back to the front.
       doc.defaultView.addEventListener("focus", () => this._recheckAccess());
