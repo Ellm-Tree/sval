@@ -60,7 +60,11 @@
 
 /* ---------------------------------------------------------------- key caps */
 
-/* One cap per combination ("⌘⇧↵", "Ctrl+Shift+Enter"). Home's is `.key`. */
+/* One cap per combination ("⌘⇧↵", "Ctrl+Shift+Enter"). Home's is `.key`.
+   The ring is a border, which Gecko snaps to device pixels with the fill. An
+   inset box-shadow is drawn at the cap's fractional width, so on a 2x screen
+   its edge smears across a pixel column the fill doesn't. A cap's width is
+   its text's, which is rarely whole. */
 .sval-keycap,
 .suggestions .key {
   display: inline-flex;
@@ -70,15 +74,15 @@
   box-sizing: border-box;
   height: 20px;
   min-width: 20px;
-  padding: 0 6px;
+  padding: 0 5px;
+  border: 1px solid var(--sval-launcher-cap-ring);
   border-radius: 6px;
   background-color: var(--sval-launcher-cap-fill);
-  box-shadow: inset 0 0 0 1px var(--sval-launcher-cap-ring);
   color: var(--sval-launcher-cap-ink);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 18px;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -99,14 +103,17 @@
   gap: 6px;
   box-sizing: border-box;
   height: 22px;
-  padding: 0 9px 0 7px;
+  padding: 0 8px 0 6px;
+  /* Its agent's ring (below), as the key caps' (above). */
+  border: 1px solid transparent;
   border-radius: 999px;
   background-color: var(--sval-chip-fill);
   background-image: var(--sval-chip-image);
+  background-origin: border-box;
   color: var(--sval-chip-ink);
   font-size: 12px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
@@ -133,7 +140,7 @@
 .sval-chip[data-agent] {
   --sval-chip-fill: var(--sval-launcher-agent-fill);
   --sval-chip-ink: var(--sval-launcher-agent-ink);
-  box-shadow: inset 0 0 0 1px var(--sval-launcher-agent-ring);
+  border-color: var(--sval-launcher-agent-ring);
 }
 
 /* A Workspace's mark (`SvalWorkspaceEntries.workspaceIcon`) in place of its
@@ -366,15 +373,15 @@
   height: 28px;
   min-width: 0;
   margin: 0;
-  padding: 0 12px;
+  padding: 0 11px;
+  border: 1px solid var(--sval-launcher-cap-ring);
   border-radius: 999px;
   background-color: var(--sval-launcher-cap-fill);
-  box-shadow: inset 0 0 0 1px var(--sval-launcher-cap-ring);
   color: var(--sval-launcher-text);
   font-family: var(--sval-font);
   font-size: 13px;
   font-weight: 500;
-  line-height: 28px;
+  line-height: 26px;
   text-align: start;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -434,7 +441,7 @@
     --sval-chip-image: none;
     --sval-chip-ink: CanvasText;
     background-color: Canvas;
-    box-shadow: inset 0 0 0 1px CanvasText;
+    border-color: CanvasText;
     color: CanvasText;
   }
 
@@ -442,7 +449,7 @@
   .suggestions .result[aria-selected="true"] {
     :is(.sval-keycap, .key, .sval-chip) {
       background-color: Highlight;
-      box-shadow: inset 0 0 0 1px HighlightText;
+      border-color: HighlightText;
       color: HighlightText;
     }
 

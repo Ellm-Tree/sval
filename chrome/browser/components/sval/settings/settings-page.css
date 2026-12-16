@@ -539,10 +539,11 @@ sval-setting {
   min-width: 1.7em;
   height: 1.7em;
   margin-inline: 1px;
-  padding: 0 0.45em;
+  /* A border, as the Launcher's key caps' (`sval-launcher-rows.css`). */
+  padding: 0 calc(0.45em - 1px);
+  border: 1px solid var(--sval-border);
   border-radius: 6px;
   background: var(--sval-sunken);
-  box-shadow: inset 0 0 0 1px var(--sval-border);
   font: inherit;
   font-size: 0.85em;
   font-weight: 600;

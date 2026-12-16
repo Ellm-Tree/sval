@@ -599,15 +599,16 @@
   box-sizing: border-box;
   height: 20px;
   min-width: 20px;
-  padding: 0 6px;
+  /* A border, as the key caps' (`sval-launcher-rows.css`). */
+  padding: 0 5px;
+  border: 1px solid var(--sval-launcher-cap-ring);
   border-radius: 6px;
   background-color: var(--sval-launcher-cap-fill);
-  box-shadow: inset 0 0 0 1px var(--sval-launcher-cap-ring);
   color: var(--sval-launcher-cap-ink);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 18px;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -686,7 +687,7 @@
 
   .urlbarView-dynamic-svalCommand-shortcut {
     background-color: Canvas;
-    box-shadow: inset 0 0 0 1px CanvasText;
+    border-color: CanvasText;
     color: CanvasText;
   }
 
@@ -694,7 +695,7 @@
   :host([selected]) {
     :is(.sval-keycap, .urlbarView-dynamic-svalCommand-shortcut, .sval-chip) {
       background-color: Highlight;
-      box-shadow: inset 0 0 0 1px HighlightText;
+      border-color: HighlightText;
       color: HighlightText;
     }
 
