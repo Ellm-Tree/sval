@@ -12,6 +12,9 @@ holds backboardd, which every UI test query passes through, for minutes. A
 run ends with PosterBoard's "tearing down snapshot manager assertions", and
 a second run can start within a second of the first ending, so the wait ends
 once the last run has stayed ended for QUIET seconds.
+
+`log show` inside the simulator can hang without printing anything, so each
+call is bounded by ASK and a call that runs out counts as no answer yet.
 """
 
 import json
@@ -23,14 +26,20 @@ from datetime import datetime
 QUIET = 30
 POLL = 10
 LIMIT = 15 * 60
+ASK = 60
 PREDICATE = 'process == "PosterBoard" AND eventMessage CONTAINS "snapshot manager assertions"'
 
 
 def last_event(udid, since):
-    out = subprocess.run(
-        ["xcrun", "simctl", "spawn", udid, "log", "show", "--start", since,
-         "--style", "json", "--predicate", PREDICATE],
-        check=True, capture_output=True, text=True).stdout
+    """The last snapshot event, None before the first, or False when
+    `log show` gave no answer within ASK seconds."""
+    try:
+        out = subprocess.run(
+            ["xcrun", "simctl", "spawn", udid, "log", "show", "--start", since,
+             "--style", "json", "--predicate", PREDICATE],
+            check=True, capture_output=True, text=True, timeout=ASK).stdout
+    except subprocess.TimeoutExpired:
+        return False
     events = json.loads(out or "[]")
     if not events:
         return None
@@ -44,7 +53,9 @@ def main():
     started = time.monotonic()
     while time.monotonic() - started < LIMIT:
         event = last_event(udid, since)
-        if event is None:
+        if event is False:
+            print(f"The simulator's log gave no answer in {ASK} s", flush=True)
+        elif event is None:
             print("PosterBoard has not started its snapshots", flush=True)
         else:
             message, at = event
