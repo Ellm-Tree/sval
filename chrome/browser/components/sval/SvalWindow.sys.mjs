@@ -46,6 +46,7 @@ import {
 import { SvalWindowEdges } from "moz-src:///browser/components/sval/SvalWindowEdges.sys.mjs";
 import { SvalWindowWorkspace } from "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs";
 
+const HTML_NS = "http://www.w3.org/1999/xhtml";
 const PANEL_CSS = "chrome://browser/content/sval/sval-panel.css";
 const ROLES_CSS = "chrome://browser/content/sval/sval-roles.css";
 const ELEMENTS_URL = "chrome://browser/content/sval/elements/sval-elements.mjs";
@@ -466,13 +467,69 @@ function holdWindow(win) {
   win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).visibility = false;
 }
 
+/** The id of the splash a launch's window shows ({@link showLaunchSplash}). */
+const SPLASH_ID = "sval-launch-splash";
+
+/** How long the splash takes to fade once the panel has drawn. */
+const SPLASH_FADE_MS = 150;
+
 /**
- * Shows a window {@link holdWindow} kept hidden, once its panel's start has
- * ended. A window that is not held is left as it is.
+ * Covers a launch's window with Sval's night sky and mark from its first
+ * paint. Its panel waits on the launch's first read of the Workspaces and
+ * draws nothing until then, and the splash stands in for it
+ * ({@link endLaunchSplash}).
+ *
+ * @param {Window} win A window being mounted.
+ */
+export function showLaunchSplash(win) {
+  const doc = win.document;
+  const splash = doc.createElementNS(HTML_NS, "div");
+  splash.id = SPLASH_ID;
+  splash.setAttribute("aria-hidden", "true");
+  const mark = doc.createElementNS(HTML_NS, "img");
+  mark.src = "chrome://browser/content/sval/home/mark.svg";
+  mark.alt = "";
+  splash.append(mark);
+  doc.body.append(splash);
+}
+
+/**
+ * Fades away the splash {@link showLaunchSplash} put up, and removes it. A
+ * window without one is left as it is.
+ *
+ * @param {Window} win
+ * @returns {Promise<void>} Settles once the splash is gone.
+ */
+export async function endLaunchSplash(win) {
+  const splash = win.closed ? null : win.document.getElementById(SPLASH_ID);
+  if (!splash || splash.hasAttribute("data-leaving")) {
+    return;
+  }
+  splash.setAttribute("data-leaving", "");
+  if (!win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    try {
+      await splash.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: SPLASH_FADE_MS,
+        easing: "ease-out",
+        fill: "forwards",
+      }).finished;
+    } catch {
+      // The window closed mid-fade, which cancels it.
+    }
+  }
+  splash.remove();
+}
+
+/**
+ * Shows a window {@link holdWindow} kept hidden, and fades a launch's
+ * window's splash ({@link showLaunchSplash}): once its panel's start has
+ * ended, or as that start comes to wait on the user (`SvalPanel`'s first
+ * run). A window that is neither is left as it is.
  *
  * @param {Window} win
  */
 function showHeldWindow(win) {
+  endLaunchSplash(win);
   if (
     win.closed ||
     !win.document.documentElement.hasAttribute(HELD_ATTRIBUTE)
@@ -605,6 +662,7 @@ export const SvalWindow = {
         !usersWindowOpen(win)
       ) {
         win.SvalPanel.paintKeptLook();
+        showLaunchSplash(win);
       } else if (!isPrivate) {
         drawnAtLoad.add(win);
       } else if (

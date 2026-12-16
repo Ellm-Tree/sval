@@ -125,3 +125,50 @@ add_task(async function a_window_on_a_tree_in_memory_keeps_no_look() {
     );
   }
 });
+
+/**
+ * A launch's window stands under Sval's night sky and mark until its panel
+ * has drawn, then shows whole: the splash covers the window, the panel
+ * included, and goes once ended.
+ */
+add_task(async function a_launch_splash_covers_the_window_until_it_ends() {
+  const { showLaunchSplash, endLaunchSplash } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalWindow.sys.mjs"
+  );
+  await within(SvalPanel.started, 40_000, "the panel's startup");
+  showLaunchSplash(window);
+  atTaskEnd(() => within(endLaunchSplash(window), 5_000, "the splash ending"));
+  const splash = document.getElementById("sval-launch-splash");
+  Assert.ok(splash, "the splash is up");
+  await within(splash.querySelector("img").decode(), 5_000, "the mark");
+  const box = splash.getBoundingClientRect();
+  const panel = document
+    .getElementById("sval-panel-container")
+    .getBoundingClientRect();
+  sameLength(box.width, window.innerWidth, "the splash spans the window");
+  sameLength(box.height, window.innerHeight, "the splash fills the window");
+  Assert.equal(
+    document
+      .elementFromPoint(panel.x + panel.width / 2, panel.y + panel.height / 2)
+      ?.closest("#sval-launch-splash"),
+    splash,
+    "the splash covers the panel"
+  );
+  Assert.ok(
+    !document
+      .getElementById("urlbar")
+      .checkVisibility({ visibilityProperty: true }),
+    "the address bar, drawn over every layer, waits under it hidden"
+  );
+  await within(endLaunchSplash(window), 5_000, "the splash fading");
+  Assert.ok(
+    !document.getElementById("sval-launch-splash"),
+    "the splash is gone once it ends"
+  );
+  Assert.ok(
+    document
+      .getElementById("urlbar")
+      .checkVisibility({ visibilityProperty: true }),
+    "the address bar shows again"
+  );
+});

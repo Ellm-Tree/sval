@@ -4841,3 +4841,41 @@ browser[sval-agent-layer] {
   --toolbox-background-color-inactive: var(--toolbox-background-color);
   --toolbox-text-color-inactive: var(--toolbox-text-color);
 }
+
+/* A launch's window, under Sval's night sky and mark until its panel has
+   drawn its Workspace (`SvalWindow`'s launch splash): the home page's sky
+   (`home/home.css`). */
+#sval-launch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  background: radial-gradient(80% 80% at 50% 38%, #13328f 0%, var(--sval-palette-ink-850) 100%);
+  -moz-window-dragging: drag;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("chrome://browser/content/sval/home/starfield-stars-only-1920x1080.svg") center / cover no-repeat;
+    /* The home page's stars, as dim as it draws them (`home/home.css`). */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    opacity: 0.7;
+  }
+
+  > img {
+    position: relative;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    width: 200px;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    height: 200px;
+  }
+}
+
+/* The address bar is a popover, drawn in the top layer over every z-index,
+   so it waits under the splash hidden. */
+:root:has(> body > #sval-launch-splash) .urlbar {
+  visibility: hidden;
+}
