@@ -1,0 +1,18 @@
+Sval: drop a debug print from update startup
+
+UpdateManager#reload printed the ready update's status to the Browser
+Console as an error on every start after an update. The same status
+is already logged through LOG a few lines later.
+
+diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
+index ac1facf..3e4363b 100644
+--- a/toolkit/mozapps/update/UpdateService.sys.mjs
++++ b/toolkit/mozapps/update/UpdateService.sys.mjs
+@@ -4676,7 +4676,6 @@ export class UpdateManager {
+       let activeUpdates = this._loadXMLFileIntoArray(FILE_ACTIVE_UPDATE_XML);
+       if (activeUpdates.length) {
+         const status = readStatusFile(getReadyUpdateDir());
+-        console.error(`CPD: got update status: ${status}`);
+         // If there are two updates, the first one is the ready update.
+         // If there is only 1 update, we don't know which is which. We use the
+         // state to figure it out.

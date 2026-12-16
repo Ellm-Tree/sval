@@ -21,6 +21,18 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### Startup after an update prints a debug line as an error
+
+- **Patch**: `patches/update-drop-debug-print.patch`
+- **Mozilla bug**: none found.
+- **Defect**: `UpdateManager#reload` (`toolkit/mozapps/update/UpdateService.sys.mjs`)
+  calls `console.error("CPD: got update status: ...")` whenever
+  `active-update.xml` holds an update. It reads as a leftover debug print,
+  and the `LOG` call below it already records the same status.
+- **Evidence**: the line shows in the Browser Console on the first start
+  after an update installs. Searchfox finds it in firefox-main.
+- **Upstream**: a one-line removal.
+
 ### A press in a popup's shadow on Wayland can leave the popup open
 
 - **Patch**: `patches/gtk-popup-margin-clicks.patch`
