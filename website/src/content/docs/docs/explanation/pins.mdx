@@ -3,9 +3,6 @@ title: How pins differ from tabs and Favorites
 description: Why a pin has a page of its own, and why a pin goes back to its saved page only when you ask.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
-
 Sval has three ways to keep a site, each for a different kind of use.
 
 - **Tabs.** Tabs hold what you're doing now. A tab belongs to one
@@ -40,22 +37,11 @@ throw away a half-written email. To send a pin back to its saved page, use
 the refresh button on the pin's tile, or choose Back to Saved Page in the
 pin's menu.
 
-<Until v="0.1.0-rc.14">
-
-The pin goes back by itself only when you close the pin, or when Sval puts
-the pin to sleep because your computer runs low on memory.
-
-</Until>
-
-<Since v="0.1.0-rc.14">
-
 The pin goes back by itself only when you close the pin's page, or when
 Sval puts the pin to sleep because your computer runs low on memory. Close
 Page (Keep Pin) in the pin's menu closes the pin's page and keeps the pin
 in the Workspace. <kbd>⌘W</kbd> (<kbd>Ctrl+W</kbd> on Windows and Linux)
 does the same while the pin is selected.
-
-</Since>
 
 The saved page never changes on its own either. It changes only when you
 choose Edit Address… or Save Current Page as This Pin, so a pin can't end
@@ -69,20 +55,6 @@ such as a link from app.fastmail.com to www.fastmail.com. The pin keeps
 showing its own site, so the pin's icon always tells you what's behind it.
 You can keep the page from the Quick Peek as a tab.
 
-<Until v="0.1.0-rc.14">
-
-## Each Workspace has its own page
-
-A pin shows in every Workspace unless you limit where it shows. Each
-Workspace has its own page for the pin, signed in with that Workspace's
-sign-ins. In an
-isolated Workspace, the same Fastmail pin can show your work account while
-your other Workspaces show your personal one.
-
-</Until>
-
-<Since v="0.1.0-rc.14">
-
 ## Workspaces that share sign-ins share the page
 
 A pin shows in every Workspace unless you limit where the pin shows, and
@@ -93,8 +65,6 @@ the page to that window with the email still open. An isolated Workspace
 gets a separate page for the pin, so the Fastmail pin can show your work
 account in the isolated Workspace and your personal account everywhere
 else.
-
-</Since>
 
 ## Related pages
 

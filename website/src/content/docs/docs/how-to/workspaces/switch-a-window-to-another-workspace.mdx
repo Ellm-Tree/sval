@@ -4,8 +4,6 @@ description: Show another Workspace's tabs in the window you're using.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 Each window shows one Workspace, with the Workspace's name above its tabs.
 When you switch the window to another Workspace, the window shows that Workspace's
@@ -47,8 +45,6 @@ Workspace on this device.
   go to the Workspace before or after. The window moves one Workspace for
   each turn of the wheel.
 
-<Since v="0.1.0-rc.14">
-
 - A swipe or a wheel turn skips device Workspaces, Agent Workspaces, and
   Workspaces open in another window. Past your last Workspace, the window
   goes to your first, and before your first Workspace the window goes to
@@ -56,16 +52,6 @@ Workspace on this device.
 - A Workspace open in another window is grayed out in the strip, and the
   Workspace's tile and its row in the list carry a window badge. Select
   the Workspace to bring that window to the front.
-
-</Since>
-<Until v="0.1.0-rc.14">
-
-- A swipe or a wheel turn skips device Workspaces and Agent Workspaces. If
-  another window already shows the Workspace you're going to, Sval brings
-  that window to the front. Past your last Workspace, the window goes to
-  your first, and before your first Workspace the window goes to your last.
-
-</Until>
 
 - You can turn swiping off in Settings › Tabs.
 
