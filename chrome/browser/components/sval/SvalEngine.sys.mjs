@@ -692,11 +692,11 @@ export class SvalEngine extends SvalWorkerClient {
       }
       this.#clampFrom = at;
       this.#clamped.clear();
-      this.#saveClampState().catch(err =>
-        SvalLog.warn(
-          `the time reading's file did not write: ${describeError(err)}`
-        )
-      );
+      // An engine started before the profile's keys are read has no folder
+      // to write to yet, and `#identify` writes the reading once it has one.
+      if (this.#root !== undefined) {
+        this.#saveReading();
+      }
     });
 
     if (identity !== UNIDENTIFIED) {
@@ -751,6 +751,9 @@ export class SvalEngine extends SvalWorkerClient {
     this.#syncKey =
       syncKey === null ? null : checkedKey(syncKey, "this engine was not made");
     this.#deviceId = deviceId;
+    if (this.#clampFrom !== null && !this.#isCandidate) {
+      this.#saveReading();
+    }
   }
 
   /**
@@ -780,6 +783,15 @@ export class SvalEngine extends SvalWorkerClient {
           }
         );
     return this.#clampLoaded;
+  }
+
+  /** Writes a first reading's file, which nothing awaits, so a failure warns. */
+  #saveReading() {
+    this.#saveClampState().catch(err =>
+      SvalLog.warn(
+        `the time reading's file did not write: ${describeError(err)}`
+      )
+    );
   }
 
   /**

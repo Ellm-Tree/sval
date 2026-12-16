@@ -151,6 +151,63 @@ add_task(async function a_restart_before_the_next_pass_still_pulls_back() {
   await assertNothingAhead(me, after);
 });
 
+/**
+ * A first reading can arrive while the engine started early at launch has no
+ * profile folder yet. A restart before the next pass still pulls back the
+ * stamps this device took before that reading.
+ */
+add_task(async function a_reading_before_the_profile_is_known_survives() {
+  Services.prefs.clearUserPref(SKEW_PREF);
+  const me = await device("prestart-reading");
+  const earlier = me.make();
+  const ahead = Date.now() + 3_600_000;
+  const ws = await earlier.mutate({
+    kind: "addWorkspace",
+    name: "W",
+    now: ahead,
+  });
+  await earlier.sync(WORKSPACE, ahead + 1);
+  earlier.terminate();
+
+  SvalEngine.setShutdownClient({
+    addBlocker() {},
+    removeBlocker() {
+      return true;
+    },
+  });
+  registerCleanupFunction(() => {
+    SvalEngine.setSharedInstance(null);
+    SvalEngine.setShutdownClient(null);
+  });
+  SvalEngine.prestart();
+  Services.prefs.setIntPref(SKEW_PREF, 0);
+  const launched = SvalEngine.forProfile({
+    root: me.local,
+    sharedRoot: me.shared,
+    keyBytes: me.keyBytes,
+    deviceId: me.deviceId,
+  });
+  const file = PathUtils.join(me.local, TOP_DIR, CLOCK_READING_FILE);
+  await within(
+    (async () => {
+      while (!(await IOUtils.exists(file))) {
+        await new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
+      }
+    })(),
+    5000,
+    "the reading's file"
+  );
+  SvalEngine.setSharedInstance(null);
+  launched.terminate();
+
+  const next = me.make();
+  const report = await next.sync(WORKSPACE);
+  const after = Date.now();
+  Assert.ok(report.sharedWrote, "the next launch publishes");
+  Assert.ok((await readBack(me.shared, me.keyBytes))[ws], "the workspace");
+  await assertNothingAhead(me, after);
+});
+
 add_task(async function a_join_without_a_reading_joins_and_publishes_later() {
   Services.prefs.clearUserPref(SKEW_PREF);
   const previous = {
