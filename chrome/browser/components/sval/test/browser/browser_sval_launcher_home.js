@@ -309,7 +309,7 @@ add_task(async function a_command_picked_in_the_field_runs() {
       ".suggestions [data-command-id='mute']"
     );
     return {
-      shown: row.querySelector(".key")?.textContent ?? null,
+      shown: row.querySelector(".sval-keycap.shortcut")?.textContent ?? null,
       aria: row.getAttribute("aria-keyshortcuts"),
     };
   });

@@ -1413,7 +1413,8 @@ export class SvalLauncherCommandsProvider extends UrlbarProvider {
         { name: "tag", tag: "span", attributes: { hidden: !disabled } },
         {
           name: "shortcut",
-          tag: "span",
+          tag: "kbd",
+          classList: ["sval-keycap"],
           attributes: {
             "aria-hidden": "true",
             hidden: !result.payload.shortcut,

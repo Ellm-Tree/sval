@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * A key cap: one per combination ("⌘⇧↵", "Ctrl+Shift+Enter"), a
+ * `<kbd class="sval-keycap">` (`SvalKeys.keyCapElement` in the browser's
+ * windows). Every cap is drawn here. The Launcher's hosts load it through
+ * `sval-launcher-rows.css`, which gives the colours below, and Settings
+ * loads it with a size and colours of its own (`settings-page.css`).
+ *
+ * The ring is a border, which Gecko snaps to device pixels with the fill. A
+ * cap's width is its text's, which is rarely whole, and an inset box-shadow
+ * is drawn at that fractional width, so on a 2x screen its edge smears
+ * across a pixel column the fill doesn't.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+.sval-keycap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--sval-launcher-cap-ring);
+  border-radius: 6px;
+  background-color: var(--sval-launcher-cap-fill);
+  color: var(--sval-launcher-cap-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+
+  /* Its display would show a hidden cap. */
+  &[hidden] {
+    display: none;
+  }
+}
+
+@media (forced-colors) {
+  .sval-keycap {
+    background-color: Canvas;
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+}

@@ -47,6 +47,7 @@ import {
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
 import {
   ariaShortcut,
+  keyCapElement,
   keyOf,
   shortcutText,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
@@ -940,11 +941,9 @@ export class SvalPinsRow {
       const shortcut = shortcutText(keyOf(numberKey));
       tile.title += ` (${shortcut})`;
       tile.setAttribute("aria-keyshortcuts", ariaShortcut(keyOf(numberKey)));
-      const cap = htmlElement(doc, "kbd", {
-        className: "sval-keycap sval-pin-shortcut",
-      });
+      const cap = keyCapElement(doc, shortcut);
+      cap.classList.add("sval-pin-shortcut");
       cap.setAttribute("aria-hidden", "true");
-      cap.textContent = shortcut;
       el.append(cap);
     }
     if (pin?.local) {

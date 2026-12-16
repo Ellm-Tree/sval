@@ -591,28 +591,6 @@
   font-size: 12px;
 }
 
-.urlbarView-dynamic-svalCommand-shortcut:not([hidden]) {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  height: 20px;
-  min-width: 20px;
-  /* A border, as the key caps' (`sval-launcher-rows.css`). */
-  padding: 0 5px;
-  border: 1px solid var(--sval-launcher-cap-ring);
-  border-radius: 6px;
-  background-color: var(--sval-launcher-cap-fill);
-  color: var(--sval-launcher-cap-ink);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
 /* The answer card (`SvalCalculatorProvider`): its option holds what was
    typed, the answer and the line about it, with Copy at the line's end and
    the pills of its other forms wrapping under them. `sval-launcher-rows.css`
@@ -685,15 +663,9 @@
     color: HighlightText;
   }
 
-  .urlbarView-dynamic-svalCommand-shortcut {
-    background-color: Canvas;
-    border-color: CanvasText;
-    color: CanvasText;
-  }
-
   /* On the selected row every ink is the highlight's. */
   :host([selected]) {
-    :is(.sval-keycap, .urlbarView-dynamic-svalCommand-shortcut, .sval-chip) {
+    :is(.sval-keycap, .sval-chip) {
       background-color: Highlight;
       border-color: HighlightText;
       color: HighlightText;

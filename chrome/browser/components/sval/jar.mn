@@ -205,6 +205,7 @@ browser.jar:
     content/browser/sval/sval-stem.css         (sval-stem.css)
     content/browser/sval/sval-launcher.css     (sval-launcher.css)
     content/browser/sval/sval-launcher-rows.css (sval-launcher-rows.css)
+    content/browser/sval/sval-keycap.css       (sval-keycap.css)
     content/browser/sval/SvalLauncherView.mjs (SvalLauncherView.mjs)
     content/browser/sval/sval-protection.css   (sval-protection.css)
     content/browser/sval/sval-scope.css        (sval-scope.css)

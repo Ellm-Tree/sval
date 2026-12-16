@@ -22,6 +22,7 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import {
   ariaShortcut,
+  keyCapElement,
   keycap,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 
@@ -445,9 +446,7 @@ function appendFootItem(parent, item) {
   });
   part.toggleAttribute("end", !!item.end);
   for (const keys of item.keys) {
-    const cap = htmlElement(doc, "kbd", { className: "sval-keycap" });
-    cap.textContent = keys;
-    part.append(cap);
+    part.append(keyCapElement(doc, keys));
   }
   const label = htmlElement(doc, "span", {
     className: "sval-launcher-foot-label",

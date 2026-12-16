@@ -10,6 +10,7 @@
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
 @import url("chrome://browser/content/sval/settings.css");
+@import url("chrome://browser/content/sval/sval-keycap.css");
 
 :root {
   /* Firefox's space tokens are rems, and Firefox's root font size is 15px
@@ -529,25 +530,20 @@ sval-setting {
   display: none;
 }
 
-/* A key's name in a row's words or in Keyboard shortcuts' list, as a key
-   cap. */
+/* A key's name in a row's words or in Keyboard shortcuts' list: the key cap
+   (`sval-keycap.css`) at the size of the words around it, in the page's
+   colours. */
 .sval-keycap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
   min-width: 1.7em;
   height: 1.7em;
   margin-inline: 1px;
-  /* A border, as the Launcher's key caps' (`sval-launcher-rows.css`). */
   padding: 0 calc(0.45em - 1px);
-  border: 1px solid var(--sval-border);
-  border-radius: 6px;
-  background: var(--sval-sunken);
-  font: inherit;
+  border-color: var(--sval-border);
+  background-color: var(--sval-sunken);
+  color: inherit;
   font-size: 0.85em;
-  font-weight: 600;
-  white-space: nowrap;
+  line-height: normal;
+  letter-spacing: normal;
 }
 
 /* Settings nested under a row, indented under it along a line that ties

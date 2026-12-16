@@ -99,11 +99,27 @@ export function describeOpenKey(button, label) {
   if (!(key?.getAttribute("key") || key?.getAttribute("keycode"))) {
     return;
   }
-  const cap = doc.createElementNS("http://www.w3.org/1999/xhtml", "kbd");
-  cap.className = "sval-keycap sval-open-key";
+  const cap = keyCapElement(doc, ShortcutUtils.prettifyShortcut(key));
+  cap.classList.add("sval-open-key");
   cap.setAttribute("aria-hidden", "true");
-  cap.textContent = ShortcutUtils.prettifyShortcut(key);
   button.append(cap);
+}
+
+/**
+ * A key cap holding `text`, which `sval-keycap.css` draws. Every cap in the
+ * browser's windows is made here; Home, Settings and the first run make
+ * theirs in their own pages with the same element and class.
+ *
+ * @param {Document} doc
+ * @param {string} text A combination as {@link keycap} or
+ *   `ShortcutUtils.prettifyShortcut` writes it.
+ * @returns {HTMLElement} A `<kbd>`.
+ */
+export function keyCapElement(doc, text) {
+  const cap = doc.createElementNS("http://www.w3.org/1999/xhtml", "kbd");
+  cap.className = "sval-keycap";
+  cap.textContent = text;
+  return cap;
 }
 
 const XUL_NS = "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";

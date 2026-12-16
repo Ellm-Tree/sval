@@ -570,7 +570,7 @@ function rowElement(row, i) {
     // Read from `aria-keyshortcuts`, so a screen reader does not hear the
     // glyphs.
     const key = document.createElement("kbd");
-    key.className = "key";
+    key.className = "sval-keycap shortcut";
     key.textContent = row.shortcut;
     key.setAttribute("aria-hidden", "true");
     end.append(key);

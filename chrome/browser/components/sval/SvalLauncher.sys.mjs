@@ -52,6 +52,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   LAUNCHER_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   ariaShortcut: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+  keyCapElement: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   keyOf: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
 });
@@ -443,9 +444,8 @@ function refreshKeyCap(win) {
   }
   let cap = doc.getElementById(KEY_CAP_ID);
   if (!cap) {
-    cap = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+    cap = lazy.keyCapElement(doc, "");
     cap.id = KEY_CAP_ID;
-    cap.className = "sval-keycap";
     cap.setAttribute("aria-hidden", "true");
     box.after(cap);
   }

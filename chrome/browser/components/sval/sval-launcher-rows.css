@@ -2,6 +2,7 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 @import url("chrome://browser/content/sval/sval-icons.css");
+@import url("chrome://browser/content/sval/sval-keycap.css");
 
 /*
  * The Launcher's rows as its three hosts draw them alike: the float and the
@@ -56,35 +57,6 @@
     --sval-launcher-drop-from: none;
     --sval-launcher-drop-rows: 1fr;
   }
-}
-
-/* ---------------------------------------------------------------- key caps */
-
-/* One cap per combination ("⌘⇧↵", "Ctrl+Shift+Enter"). Home's is `.key`.
-   The ring is a border, which Gecko snaps to device pixels with the fill. An
-   inset box-shadow is drawn at the cap's fractional width, so on a 2x screen
-   its edge smears across a pixel column the fill doesn't. A cap's width is
-   its text's, which is rarely whole. */
-.sval-keycap,
-.suggestions .key {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  height: 20px;
-  min-width: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--sval-launcher-cap-ring);
-  border-radius: 6px;
-  background-color: var(--sval-launcher-cap-fill);
-  color: var(--sval-launcher-cap-ink);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- chips */
@@ -433,8 +405,6 @@
     outline-offset: -2px;
   }
 
-  .sval-keycap,
-  .suggestions .key,
   .sval-chip,
   .sval-chip[data-agent] {
     --sval-chip-fill: Canvas;
@@ -447,7 +417,7 @@
 
   /* On the selected row every ink is the highlight's. */
   .suggestions .result[aria-selected="true"] {
-    :is(.sval-keycap, .key, .sval-chip) {
+    :is(.sval-keycap, .sval-chip) {
       background-color: Highlight;
       border-color: HighlightText;
       color: HighlightText;

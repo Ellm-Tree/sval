@@ -45,6 +45,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   GROUP: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   SPLIT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
+  keyCapElement: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   switcherItemOf: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   ancestorIds: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
@@ -746,10 +747,7 @@ export class SvalTabSwitcher {
           pair.append(icon);
         }
       } else {
-        const cap = doc.createElementNS(HTML_NS, "kbd");
-        cap.className = "sval-keycap";
-        cap.textContent = key;
-        pair.append(cap);
+        pair.append(lazy.keyCapElement(doc, key));
       }
       const label = doc.createElementNS(HTML_NS, "span");
       label.className = "sval-switcher-does";

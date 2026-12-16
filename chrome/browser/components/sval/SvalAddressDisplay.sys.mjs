@@ -13,6 +13,7 @@ import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  keyCapElement: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   launcherKeyText: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
@@ -165,10 +166,8 @@ export const SvalAddressDisplay = {
     const tailEl = doc.createElementNS(HTML_NS, "span");
     tailEl.className = "sval-urlbar-tail";
     // The Launcher's key, which `SvalLauncher` writes.
-    const keyEl = doc.createElementNS(HTML_NS, "kbd");
+    const keyEl = lazy.keyCapElement(doc, lazy.launcherKeyText(doc));
     keyEl.id = URLBAR_KEY_ID;
-    keyEl.className = "sval-keycap";
-    keyEl.textContent = lazy.launcherKeyText(doc);
     label.append(hostEl, tailEl, keyEl);
     box.append(label);
 
