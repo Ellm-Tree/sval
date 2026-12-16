@@ -756,6 +756,7 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalPanelSelection.sys.mjs",
         SvalPanelReveal:
           "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
+        pinGuidOf: "moz-src:///browser/components/sval/SvalPinTab.sys.mjs",
         SvalFirstRun: "moz-src:///browser/components/sval/SvalFirstRun.sys.mjs",
         showHeldWindow: "moz-src:///browser/components/sval/SvalWindow.sys.mjs",
         SvalFirstRunModel:

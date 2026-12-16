@@ -54,7 +54,7 @@ to Home isn't there, and Gmail shows their work account.
 | **Links to another site open in Peek.** ⌘-click opens a normal tab. It is a setting (decision 0126); off, links navigate the pin and the refresh button brings it back. | Decision 0137. The pin always shows its own site, so its icon always tells you what is behind it. |
 | **Closing a pin, or Sval unloading it after a long idle, returns it to its saved address.** The icon stays. | Decision 0137. It is the only automatic reset. |
 | **A pin shows in every workspace by default, and can be limited to some.** | Decision 0137. |
-| **A pin's page uses the logins of the workspace it is open in.** | A pin is a tab in that workspace's window, so isolation already applies. Gmail in Work shows the work account. |
+| **A pin has one page per jar,** shared by every workspace and window that gives the pin that jar. An isolated workspace or an isolated pin has a page of its own. | Decision 0137. Gmail in an isolated Work shows the work account; workspaces that share logins share the page. |
 | **⌘1–9 select pins 1–9**, counting what shows in this workspace, in the row's order, with a folder as one slot. | Decision 0137. Pins have a fixed order you set, so a number always means the same site. Firefox's default counts tabs, whose order shifts. |
 | **A pin in a folder behaves exactly like a pin in the row.** | Anything else invites confusion. |
 | **The home page knows its workspace.** It shows that workspace's pins and takes the workspace's colour. | The tiles and the row are one list, so they must filter the same way. The frame is already tinted; the page under it was not. |
@@ -124,15 +124,19 @@ to Home isn't there, and Gmail shows their work account.
   tab closes.
 - **Idle:** when Firefox discards a pin's page under memory pressure, the
   same reset applies.
-- **Per workspace:** a pin's page belongs to the pin and the workspace it
-  is open in. Gmail in Work and Gmail in Home are two pages with two sets of
-  logins. Switching a window to another workspace leaves the outgoing
-  workspace's pins loaded as it leaves its tabs, and unloads them with its
-  tabs once the workspace has been out of sight for three hours (§14),
-  keeping where each was: switching back then reloads Gmail on Calendar,
-  not on its saved page. A
-  pin selected after every tab there is selected again on the way back, as
-  the last tab looked at is. Only closing and a long idle reset.
+- **One page per jar:** a pin's page belongs to the pin and the jar it is
+  open in (decision 0137). Workspaces that share logins share it: Gmail
+  opened in Work is the Gmail Home shows, on the same email. An isolated
+  workspace, or an isolated pin, has its own jar and so its own page. The
+  page is in the window that last selected the pin; selecting the pin in
+  another window moves the page there with its state. A page no window
+  could show, because no window shows a workspace where its pin shows in
+  its jar, stays loaded as a hidden workspace's tabs do, and unloads once
+  it has been out of sight for three hours (§14), keeping where it was:
+  selecting the pin then reloads Gmail on Calendar, not on its saved page.
+  A pin selected after every tab of a workspace is selected again on the
+  way back, as the last tab looked at is. Only closing and a long idle
+  reset.
 - **The saved page** is the address a fresh load of the saved address
   reaches before the user first presses a key or a button in the page,
   redirects included, fragment included. That is what "off its saved page"
@@ -337,13 +341,27 @@ The pin stays selected under the dim.
 
 ## 13. A pin's page in the window
 
-A pin's page is a hidden tab of its window, marked with its Favorite's guid
+A pin's page is a hidden tab, marked with its Favorite's guid
 (`SvalPinTab`), which the tab observer files no node for, as it files none
-for a peek. A hidden tab can still be the selected one. `SvalPinPages` keys
-each page by pin and workspace. The tree stays the one source of truth: a
-pin's page is not a tree node, and nothing infers pin state from the tab
-strip. A pin that stops showing here (unpinned, deleted or limited
-elsewhere) closes its page; only Unpin in this window makes the page a tab.
+for a peek. A hidden tab can still be the selected one. The marked tabs are
+the only record of which pages exist: `SvalPinPages` finds a pin's page in
+a jar by looking through every window's tabs for the marked tab in that
+`userContextId`, and opens one only when it finds none, so a pin never has
+two pages in one jar. A private window's pages stay in it. The tree stays
+the one source of truth: a pin's page is not a tree node, and nothing
+infers pin state from the tab strip. A pin that no workspace shows in a
+page's jar any more (unpinned, deleted, limited elsewhere, or its isolated
+workspace deleted) closes that page; only Unpin makes the page a tab.
+A pin's page selected by anything outside the row, such as about:processes
+or an extension, while the window's workspace does not show it, takes the
+window to a workspace that does (`SvalPanel.goToPinPage`), as a kept tab
+does. A page that moves out of a window where it is on screen leaves a
+stand-in there: a tab marked with the pin and as a stand-in, which no node
+describes and no session keeps, showing the page's last frame with the pin
+still selected. The page comes back when that window comes to the front or
+selects the pin, and the stand-in closes once the window selects anything
+else or the page closes or unloads. Deleting the last workspace that shows
+a page in its jar closes the page.
 
 The prefs are `browser.sval.pins.lines` (4) and `browser.sval.pins.peekLinks`
 (true), both synced, in Settings › Workspaces › Pins and Settings › Links ›
@@ -357,6 +375,6 @@ Links in pages.
   follows a link only after that (`Element::PostHandleEventForLinks`). Each
   document of a pin's page is told it is one as the parent creates it, so the
   rule holds from its first click.
-- **A workspace switch discards the pages it leaves**, as it does tabs,
-  keeping each one's place and history; a page holding typed text or a call
-  stays loaded.
+- **A page out of sight is discarded** after the time a hidden workspace's
+  tabs get, keeping its place and history; a page holding typed text or a
+  call stays loaded.

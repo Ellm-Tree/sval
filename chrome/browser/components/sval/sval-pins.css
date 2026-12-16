@@ -524,3 +524,15 @@
   grid-template-columns: repeat(4, 40px);
   gap: 4px;
 }
+
+/* A pin's stand-in draws its page's last frame over the blank page under
+ * it, in the browser's stack (`SvalPinPages`). */
+.sval-pin-stand-in {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  object-position: top left;
+  pointer-events: none;
+}

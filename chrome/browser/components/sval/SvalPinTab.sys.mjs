@@ -27,6 +27,15 @@
 const PIN_ATTRIBUTE = "sval-pin";
 
 /**
+ * The mark on a pin's stand-in: a tab of a window its pin's page moved out of
+ * while on screen there, which shows the page's last frame until the page
+ * comes back (`SvalPinPages`). It carries the pin's mark too, so everything
+ * that leaves a pin's page alone, SessionStore and the tab observer
+ * included, leaves it alone; it is never the pin's page.
+ */
+const STAND_IN_ATTRIBUTE = "sval-pin-stand-in";
+
+/**
  * @param {object} tab A Firefox tab.
  * @returns {boolean} whether `tab` is a pin's page.
  */
@@ -53,4 +62,29 @@ export function markPin(tab, guid) {
 /** @param {object} tab A pin's page that becomes a normal tab. */
 export function unmarkPin(tab) {
   tab.removeAttribute(PIN_ATTRIBUTE);
+}
+
+/**
+ * @param {object} tab A Firefox tab.
+ * @returns {boolean} whether `tab` is a pin's stand-in.
+ */
+export function isStandIn(tab) {
+  return tab?.hasAttribute?.(STAND_IN_ATTRIBUTE) === true;
+}
+
+/**
+ * @param {object} tab A Firefox tab.
+ * @returns {boolean} whether `tab` is a pin's page, its stand-in left out.
+ */
+export function isPinPage(tab) {
+  return isPin(tab) && !isStandIn(tab);
+}
+
+/**
+ * @param {object} tab A new tab.
+ * @param {string} guid The pin's guid.
+ */
+export function markStandIn(tab, guid) {
+  tab.setAttribute(PIN_ATTRIBUTE, guid);
+  tab.setAttribute(STAND_IN_ATTRIBUTE, "");
 }

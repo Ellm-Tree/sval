@@ -327,6 +327,44 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * Goes to a pin's page: its pin is selected in this window's workspace
+   * when that workspace shows the page, and otherwise in the first workspace
+   * that does, in the window that shows it or here after a switch, as
+   * {@link goToTab} goes to a workspace's tab.
+   *
+   * @param {object} tab A pin's page, in any window.
+   * @returns {Promise<boolean>} whether a window went to it.
+   */
+  async goToPinPage(tab) {
+    const guid = this._modules.pinGuidOf(tab);
+    const showing = this._pins?.workspacesShowing(guid, tab.userContextId);
+    if (!showing?.length || this._inMemory) {
+      return false;
+    }
+    const elsewhere = this._workspace.shownElsewhere();
+    let workspace = showing.find(
+      id => id === this._workspace.id || !elsewhere.has(id)
+    );
+    if (!workspace) {
+      const shownBy = elsewhere.get(showing[0]);
+      shownBy.focus();
+      return shownBy.SvalPanel.goToPinPage(tab);
+    }
+    if (
+      workspace !== this._workspace.id &&
+      !(await this._workspace.switchTo(workspace))
+    ) {
+      return false;
+    }
+    const pin = this._pins.pinOf(guid);
+    if (!pin) {
+      return false;
+    }
+    this._pins.select(pin);
+    return true;
+  },
+
+  /**
    * {@link goToTab}, without the tab it leaves.
    *
    * @param {string} id A tab's node id.

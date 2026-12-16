@@ -346,8 +346,8 @@ add_task(async function switching_workspace_keeps_where_a_pin_was() {
   await SvalWindowWorkspace.of(window).switchTo(work);
   Assert.notEqual(selectedPinGuid(), guid, "Work shows its own tab");
   Assert.ok(
-    tileOf(guid).closest(".sval-pin-slot").hasAttribute("data-unloaded"),
-    "the pin has no page in Work yet"
+    !tileOf(guid).closest(".sval-pin-slot").hasAttribute("data-unloaded"),
+    "Work shares Home's jar, so its pin shows Home's page loaded"
   );
   await SvalWindowWorkspace.of(window).switchTo(home);
   Assert.equal(selectedPinGuid(), guid, "back in Home, the pin is selected");
@@ -627,16 +627,17 @@ add_task(async function a_pin_asking_to_stay_does_not_halt_a_switch() {
 });
 
 /**
- * A pin's page that a switch keeps loaded, here for what was typed into it
- * (pins spec §14), belongs to the workspace it was left in, as a kept tab
- * does (spec §10.7): no key that steps through tabs, and no tab list, reaches
- * it from another workspace.
+ * The page of a pin the workspace a switch leaves shows and the one it goes
+ * to does not stays loaded, here for what was typed into it (pins spec §14),
+ * as a kept tab does (spec §10.7): no key that steps through tabs, and no
+ * tab list, reaches it from the other workspace.
  */
 add_task(async function a_pin_kept_loaded_is_out_of_reach_elsewhere() {
   await aTab();
-  const { work } = pinsFixture;
+  const { home, work, store } = pinsFixture;
   const INPUT = ROOT + "sval_agent_input.html";
   const guid = await pinFavorite(INPUT, "Typed");
+  await store.setPinScope(guid, [home]);
   const page = await clickTile(guid, INPUT);
   await BrowserTestUtils.synthesizeMouseAtCenter(
     "#field",
@@ -686,15 +687,7 @@ add_task(async function a_pin_kept_loaded_is_out_of_reach_elsewhere() {
   await SpecialPowers.popPrefEnv();
   Assert.ok(reached.has(other), "the keys step through Work's tabs");
   Assert.ok(!reached.has(page), "and never reach Home's pin");
-
-  await selectTab(other);
-  EventUtils.synthesizeKey("1", NUMBER_KEY);
-  await TestUtils.waitForCondition(
-    () => selectedPinGuid() === guid,
-    "the first number key selects the pin"
-  );
-  Assert.notEqual(gBrowser.selectedTab, page, "with a page of Work's own");
-  await selectTab(other);
+  Assert.ok(!tileOf(guid), "Work has no tile for the pin");
 
   // The list of all tabs, which would offer hidden ones, opens from the tab
   // strip Sval hides (`gTabsPanel.canOpen`).

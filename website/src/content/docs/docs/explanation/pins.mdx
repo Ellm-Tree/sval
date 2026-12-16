@@ -3,6 +3,9 @@ title: How pins differ from tabs and Favorites
 description: Why a pin has a page of its own, and why a pin goes back to its saved page only when you ask.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Sval has three ways to keep a site, each for a different kind of use.
 
 - **Tabs.** Tabs hold what you're doing now. A tab belongs to one
@@ -50,6 +53,8 @@ such as a link from app.fastmail.com to www.fastmail.com. The pin keeps
 showing its own site, so the pin's icon always tells you what's behind it.
 You can keep the page from the Quick Peek as a tab.
 
+<Until v="0.1.0-rc.14">
+
 ## Each Workspace has its own page
 
 A pin shows in every Workspace unless you limit where it shows. Each
@@ -57,6 +62,23 @@ Workspace has its own page for the pin, signed in with that Workspace's
 sign-ins. In an
 isolated Workspace, the same Fastmail pin can show your work account while
 your other Workspaces show your personal one.
+
+</Until>
+
+<Since v="0.1.0-rc.14">
+
+## Workspaces that share sign-ins share the page
+
+A pin shows in every Workspace unless you limit where the pin shows, and
+every Workspace that shares your sign-ins shows the same page for the pin.
+An email you open in Fastmail in one Workspace is still open when you
+switch to another Workspace. Selecting the pin in a second window moves
+the page to that window with the email still open. An isolated Workspace
+gets a separate page for the pin, so the Fastmail pin can show your work
+account in the isolated Workspace and your personal account everywhere
+else.
+
+</Since>
 
 ## Related pages
 

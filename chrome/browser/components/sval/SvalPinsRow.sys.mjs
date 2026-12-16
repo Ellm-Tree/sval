@@ -19,9 +19,15 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
+import {
+  pinPages,
+  SvalPinPages,
+} from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
-import { isPin } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
+import {
+  isPin,
+  pinGuidOf,
+} from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 import {
   ISOLATED_PIN_TEXT,
   NARROW_PANEL_PX,
@@ -432,10 +438,12 @@ export class SvalPinsRow {
           pin,
           lazy.SvalTabs.defaultUserContextId(win) ?? 0
         ),
+      pinOf: guid => this.pinOf(guid),
       onChange: () => this.#pagesChanged(),
       onViewed: (workspaceId, guid) =>
         this.#panel.notePinViewed(workspaceId, guid),
       observer: () => this.#panel.observer,
+      goTo: tab => this.#panel.goToPinPage(tab),
     });
 
     for (const type of [
@@ -569,20 +577,63 @@ export class SvalPinsRow {
     };
     changed.forEach(within);
     const removedHere = new Set(removed);
-    const gone = (guid, workspaceId) => {
-      if (removedHere.has(guid) && !store.get(guid)) {
-        return true;
-      }
-      const nodes = this.#panel.nodes ?? {};
-      const { WORKSPACE } = SvalTree;
-      const workspaces = new Set(
-        Object.keys(nodes).filter(id => nodes[id]?.kind === WORKSPACE)
-      );
-      return !slotsIn(store.home(), workspaceId, workspaces)
-        .flatMap(guidsOf)
-        .includes(guid);
-    };
+    const gone = (guid, jar) =>
+      (removedHere.has(guid) && !store.get(guid)) ||
+      !this.workspacesShowing(guid, jar).length;
     this.#pages.closeWhere(named, gone, { unasked: fromPass });
+  }
+
+  /**
+   * The workspaces where selecting pin `guid` shows its page in jar `jar`:
+   * those that show the pin and give its page that jar
+   * (`SvalWorkspaceJar.pinJar`), this window's first.
+   *
+   * @param {string} guid
+   * @param {number} jar A `userContextId`.
+   * @returns {string[]} workspace ids.
+   */
+  workspacesShowing(guid, jar) {
+    const store = this.#store;
+    const pin = store?.get(guid);
+    if (!pin) {
+      return [];
+    }
+    const nodes = this.#panel.nodes ?? {};
+    const { WORKSPACE } = SvalTree;
+    const workspaces = Object.keys(nodes).filter(
+      id => nodes[id]?.kind === WORKSPACE
+    );
+    const known = new Set(workspaces);
+    const owner = lazy.SvalWorkspaceJar.identityOf(jar);
+    const inJar = workspaceId => {
+      if (pin.isolated) {
+        return owner?.pinId === pin.id;
+      }
+      return lazy.SvalWorkspaceJar.isIsolated(nodes, workspaceId)
+        ? owner?.workspaceId === workspaceId
+        : !jar;
+    };
+    const here = lazy.SvalWindowWorkspace.of(this.#window).id;
+    return workspaces
+      .filter(
+        id =>
+          inJar(id) &&
+          slotsIn(store.home(), id, known).flatMap(guidsOf).includes(guid)
+      )
+      .sort((a, b) => (b === here) - (a === here));
+  }
+
+  /**
+   * The pages workspace `id`'s pins show, in any window: those of its pins
+   * in the jar the workspace gives them ({@link workspacesShowing}).
+   *
+   * @param {string} id A workspace id.
+   * @returns {object[]} Firefox tabs.
+   */
+  pagesOf(id) {
+    return pinPages(this.#window).filter(tab =>
+      this.workspacesShowing(pinGuidOf(tab), tab.userContextId).includes(id)
+    );
   }
 
   /** The pins that show in this window's workspace, in the row's order. */
@@ -645,10 +696,13 @@ export class SvalPinsRow {
     }
     const nodes = this.#panel.nodes ?? {};
     this.#pages.tidy(
-      lazy.SvalWindowWorkspace.of(this.#window).id,
       new Set(
         Object.keys(nodes).filter(id => nodes[id]?.kind === SvalTree.WORKSPACE)
-      )
+      ),
+      (guid, jar) =>
+        this.#store?.get(guid)
+          ? !!this.workspacesShowing(guid, jar).length
+          : null
     );
 
     const dragging = !!this.#drag || !!this.#draggedTab();

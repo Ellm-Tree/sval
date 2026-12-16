@@ -289,9 +289,12 @@ async function tabAskingToStay(name) {
  *   page in the workspace the window shows.
  * @param {() => Promise<string>} options.after Shows the workspace the
  *   window is on when the other device's delete arrives, and gives its id.
+ * @param {boolean} [options.isolated] Whether the workspace has a jar of its
+ *   own. A pin's page goes with a workspace only then: the workspaces that
+ *   share a jar share the page (pins spec §5).
  * @returns {Promise<{tab: object, shown: string}>}
  */
-async function stayOnPageOfDeletedWorkspace({ open, after }) {
+async function stayOnPageOfDeletedWorkspace({ open, after, isolated = false }) {
   const { engine } = pinsFixture;
   const before = new Set(Object.keys((await engine.tree()).nodes ?? {}));
   atTaskEnd(async () => {
@@ -305,6 +308,7 @@ async function stayOnPageOfDeletedWorkspace({ open, after }) {
   const gone = await engine.mutate({
     kind: "addWorkspace",
     name: "Gone",
+    isolated,
     id: crypto.randomUUID(),
     now: Date.now(),
   });
@@ -328,6 +332,7 @@ add_task(async function a_peer_delete_of_a_workspace_asks_its_pins_page() {
   const { home } = pinsFixture;
   const { tab } = await stayOnPageOfDeletedWorkspace({
     open: pinAskingToStay,
+    isolated: true,
     after: async () => {
       await showWorkspace(home);
       return home;
@@ -348,6 +353,7 @@ add_task(async function a_pin_kept_into_an_agents_workspace_is_the_users() {
   const agent = await agentWorkspace();
   const { tab } = await stayOnPageOfDeletedWorkspace({
     open: pinAskingToStay,
+    isolated: true,
     after: async () => {
       await showWorkspace(agent);
       return agent;

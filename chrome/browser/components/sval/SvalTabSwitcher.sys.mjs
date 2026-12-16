@@ -52,6 +52,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   chipElement: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
   colorOf: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
   isPin: "moz-src:///browser/components/sval/SvalPinTab.sys.mjs",
+  isStandIn: "moz-src:///browser/components/sval/SvalPinTab.sys.mjs",
   SvalPinPages: "moz-src:///browser/components/sval/SvalPinPages.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
 });
@@ -424,6 +425,10 @@ export class SvalTabSwitcher {
     return [...tabs]
       .sort((a, b) => b.lastAccessed - a.lastAccessed)
       .filter(tab => {
+        // A pin's stand-in stands for a page another window has.
+        if (lazy.isStandIn(tab)) {
+          return false;
+        }
         const split = tab.splitview;
         if (!split) {
           return true;

@@ -10,6 +10,8 @@
 
 /* exported pinsSetup, pinFavorite, pinsFolder, tileOf, pinTabs, clickTile,
    selectedPinGuid, untilPinShows, rowGuids, closePinPages, tabNodes,
+   assertOnePagePerPin, pinPagesEverywhere, pinGuidOf, isStandIn, isPinPage,
+   isPin,
    LINKS_PAGE, TOOLBAR, PINS, SvalPinPages, pinsFixture, showWorkspace,
    forgetFavorites, pinsOnTwoDevices, PINS_TREE */
 
@@ -23,7 +25,7 @@
 const { SvalPinPages } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPinPages.sys.mjs"
 );
-const { isPin } = ChromeUtils.importESModule(
+const { isPin, isPinPage, isStandIn, pinGuidOf } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPinTab.sys.mjs"
 );
 
@@ -94,12 +96,43 @@ async function pinsSetup() {
   });
 
   registerCleanupFunction(async () => {
+    assertOnePagePerPin();
     closePinPages();
     if (started) {
       await showWorkspace(started);
       await releaseHiddenWorkspaces();
     }
   });
+}
+
+/** @returns {object[]} every pin's page, in every window. */
+function pinPagesEverywhere() {
+  const tabs = [];
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    for (const tab of win.closed ? [] : (win.gBrowser?.tabs ?? [])) {
+      if (isPinPage(tab) && !tab.closing) {
+        tabs.push(tab);
+      }
+    }
+  }
+  return tabs;
+}
+
+/**
+ * Checks that no pin has two pages in one jar, across every window (pins
+ * spec §5): a second page would be one no pin selects.
+ */
+function assertOnePagePerPin() {
+  const seen = new Set();
+  const twice = [];
+  for (const tab of pinPagesEverywhere()) {
+    const key = `${pinGuidOf(tab)} in jar ${tab.userContextId}`;
+    if (seen.has(key)) {
+      twice.push(key);
+    }
+    seen.add(key);
+  }
+  Assert.deepEqual(twice, [], "no pin has two pages in one jar");
 }
 
 /** Closes every pin's page in the window, as a task's end must. */
@@ -209,7 +242,7 @@ async function untilPinShows(guid) {
 
 /** @returns {object[]} the window's pin pages. */
 function pinTabs() {
-  return Array.from(gBrowser.tabs).filter(tab => isPin(tab));
+  return Array.from(gBrowser.tabs).filter(tab => isPinPage(tab));
 }
 
 /** @returns {string|null} the pin whose page the window shows. */

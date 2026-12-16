@@ -27,6 +27,11 @@ Sval's Favorites are its synced bookmarks, and a favorite opens a new tab.
   is a button the user presses. Closing or an idle unload resets it.
 - A pin shows in every Workspace unless the user limits it to some
   Workspaces. The scope syncs with the pin.
+- A pin has one page per cookie jar, shared by every Workspace and window
+  that gives the pin that jar. Workspaces that share logins share the page;
+  an isolated Workspace or an isolated pin has a page of its own. The page
+  is in the window that last selected the pin, and selecting the pin in
+  another window moves the page there.
 - ⌘1–9 (Ctrl+1–9 on Windows, Alt+1–9 on Linux) select pins in the row's
   order.
 - Arc's Favorites and Zen's Essentials import as pins. Arc's pinned tabs
@@ -45,6 +50,13 @@ Sval's Favorites are its synced bookmarks, and a favorite opens a new tab.
   lifecycle field (0024) no UI.
 - Firefox's ⌘1–9 tab selection is replaced.
 - A pin's page lives in a window without being a tree node.
+
+A page per Workspace is rejected: it loads the same site in the same jar
+again for each Workspace, which separates nothing, and a page held for a
+Workspace that another window shows has no pin that selects it. Drawing one
+page live in two windows at once is rejected: Gecko draws a page in the one
+window that owns it, and a mirror in a second window would be view-only,
+scaled to the first window's size and costly on every frame.
 
 A pin as a flag on a Favorite is rejected: the favorite button and every
 other Favorites control then act on pins too, so taking a page out of

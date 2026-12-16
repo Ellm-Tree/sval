@@ -1555,7 +1555,7 @@ export class SvalPanelSwitcher {
   }
 
   /**
-   * Every tab of workspace `id` in any window, its pins' pages in this one
+   * Every tab of workspace `id` in any window, the pages its pins show
    * included, as the switcher's media button stands for them (spec §10.7).
    *
    * @param {string} id A workspace id.
@@ -1565,7 +1565,7 @@ export class SvalPanelSwitcher {
     const { descendantIds } = SvalTree;
     return [
       ...this.#view.tabsOfNodes(descendantIds(this.#view.nodes, id)),
-      ...(this.#view.pins?.pages.tabsOfWorkspace(id) ?? []),
+      ...(this.#view.pins?.pagesOf(id) ?? []),
     ];
   }
 

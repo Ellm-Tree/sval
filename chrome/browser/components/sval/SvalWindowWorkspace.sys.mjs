@@ -639,10 +639,10 @@ export class SvalWindowWorkspace {
       this.#host.observer?.setWorkspace(id);
     }
     await this.handOver(id);
-    // The pins of the workspace left stay loaded as its tabs do, and unload
-    // with them once it has been out of sight long enough (pins spec §5).
+    // The pin pages of the workspace left stay loaded as its tabs do, and
+    // unload once out of sight long enough (pins spec §5).
     if (left) {
-      this.#host.pins?.pages.park(left);
+      this.#host.pins?.pages.park();
     }
     return true;
   }

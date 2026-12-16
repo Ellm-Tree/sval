@@ -8,9 +8,9 @@
 /* import-globals-from sval_pins_helpers.js */
 
 /**
- * What a switch does to the pins of the workspace it leaves (pins spec §5):
- * their pages stay loaded, as the workspace's tabs do, and unload once the
- * workspace has been out of sight long enough.
+ * What a switch does to the page of a pin the workspace it leaves shows and
+ * the one it goes to does not (pins spec §5): the page stays loaded, as the
+ * workspace's tabs do, and unloads once out of sight long enough.
  */
 
 Services.scriptloader.loadSubScript(
@@ -26,21 +26,21 @@ const { HIDDEN_WORKSPACE_UNLOAD_MS } = ChromeUtils.importESModule(
 const { SvalClock } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalClock.sys.mjs"
 );
+const { sweep } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPinPages.sys.mjs"
+);
 
 /**
- * Runs the window's sweep of pin pages as it runs once every workspace the
- * window has left has been out of sight for its whole allowance
- * (`SvalPinPages.parkIdle`).
+ * Runs the sweep of pin pages as it runs once every page out of sight has
+ * been for its whole allowance (`SvalPinPages.sweep`).
  *
  * @returns {Promise<void>}
  */
 function unloadLeftPinsNow() {
   return within(
-    SvalPinPages.of(window).parkIdle(
-      SvalClock.now() + HIDDEN_WORKSPACE_UNLOAD_MS
-    ),
+    sweep(SvalClock.now() + HIDDEN_WORKSPACE_UNLOAD_MS),
     20_000,
-    "the sweep of the pins left behind"
+    "the sweep of the pins out of sight"
   );
 }
 
@@ -73,6 +73,8 @@ add_task(async function a_left_workspaces_pin_stays_loaded_until_its_time() {
     }
   });
   const guid = await pinFavorite(PAGE, "Kept");
+  // Shown in Home alone, so Work has no pin that would show the page.
+  await pinsFixture.store.setPinScope(guid, [home]);
   const pinPage = await clickTile(guid, PAGE);
   await selectTab(tab);
   Assert.ok(!drawnUnloaded(guid), "the pin's page is loaded behind the tab");

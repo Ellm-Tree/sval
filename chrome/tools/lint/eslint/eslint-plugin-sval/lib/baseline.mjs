@@ -445,7 +445,7 @@ export default {
   },
   "browser/components/sval/test/browser/browser_sval_pins.js": {
     "bare-click": 8,
-    "bare-key": 9,
+    "bare-key": 8,
   },
   "browser/components/sval/test/browser/browser_sval_pins_draw.js": {
     "bare-click": 11,
