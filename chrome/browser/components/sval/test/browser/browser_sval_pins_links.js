@@ -35,16 +35,17 @@ const SAME_SITE = PAGE2.replace("://example.com/", "://test1.example.com/");
 add_setup(pinsSetup);
 
 /**
- * Clicks `#elsewhere` in the pin's page, after a first click on the page,
- * as a person reads before they click.
+ * Clicks a link in the pin's page, after a first click on the page, as a
+ * person reads before they click.
  *
  * @param {object} page The pin's tab.
  * @param {object} [modifiers]
+ * @param {string} [link] The link's selector.
  */
-async function clickElsewhere(page, modifiers = {}) {
+async function clickElsewhere(page, modifiers = {}, link = "#elsewhere") {
   await BrowserTestUtils.synthesizeMouseAtCenter("h1", {}, page.linkedBrowser);
   await BrowserTestUtils.synthesizeMouseAtCenter(
-    "#elsewhere",
+    link,
     modifiers,
     page.linkedBrowser
   );
@@ -132,6 +133,7 @@ add_task(async function a_first_click_on_a_fresh_page_opens_in_quick_peek() {
 });
 
 add_task(async function a_cmd_click_opens_a_tab() {
+  const { workspace } = await viewingAGroupedTab();
   const guid = await pinFavorite(LINKS_PAGE, "Links");
   const page = await clickTile(guid, LINKS_PAGE);
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, ELSEWHERE);
@@ -142,6 +144,32 @@ add_task(async function a_cmd_click_opens_a_tab() {
     page.linkedBrowser.currentURI.spec,
     LINKS_PAGE,
     "the pin stays on its page"
+  );
+  Assert.deepEqual(
+    await filedAt(tab),
+    { parent: workspace, last: true },
+    "the tab is at the end of the workspace, outside the group the panel last had selected"
+  );
+  BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * A link on the pin's own site that the page opens in a new tab, as a site
+ * sends its links out through an address of its own, opens no Quick Peek and
+ * goes where a ⌘-click's tab goes.
+ */
+add_task(async function a_link_the_site_opens_in_a_new_tab_is_outside_groups() {
+  const { workspace } = await viewingAGroupedTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE2 + "?blank");
+  await clickElsewhere(page, {}, "#blank");
+  const tab = await within(opened, 10_000, "a tab opens");
+  Assert.ok(!SvalQuickPeek.tabOf(window), "no Quick Peek");
+  Assert.deepEqual(
+    await filedAt(tab),
+    { parent: workspace, last: true },
+    "the tab is at the end of the workspace, outside the group the panel last had selected"
   );
   BrowserTestUtils.removeTab(tab);
 });

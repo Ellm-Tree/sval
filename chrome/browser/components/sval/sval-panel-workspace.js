@@ -57,9 +57,11 @@ Object.assign(SvalPanel, {
    * children, that node's parent if the selection is itself a tab, the
    * split's parent if that tab is in a split, which a tab joins only by the
    * user splitting it (split-view spec §6.1), and the workspace this window
-   * shows otherwise. The user's own new tab, from the
-   * header's button or the keyboard, is not asked: it opens at the top of the
-   * workspace (`SvalTabs`' `openNewTab`).
+   * shows otherwise. A pin's page is in no place in the tree, so with one
+   * shown the selection kept under it says nothing of where its links go,
+   * and they go in the workspace (pins spec §5). The user's own new tab,
+   * from the header's button or the keyboard, is not asked: it opens at the
+   * top of the workspace (`SvalTabs`' `openNewTab`).
    *
    * Resolved against the tree on every call rather than cached, because a
    * selection can name a node another device deleted between two tabs opening.
@@ -81,7 +83,7 @@ Object.assign(SvalPanel, {
     const { WORKSPACE, GROUP } = this._modules.SvalTree;
     const current = this._workspace.id;
     const nodes = this.undo.viewOf(this._nodes);
-    const selected = chosen ?? this.selection.selectedId();
+    const selected = chosen ?? this.selection.viewedId();
     const node = selected ? nodes[selected] : null;
     let parent;
     if (node && (node.kind === WORKSPACE || node.kind === GROUP)) {
