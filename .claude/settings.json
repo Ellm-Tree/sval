@@ -28,6 +28,15 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Yield|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/scripts/turn-hold-hook.py\""
+          }
+        ]
       }
     ]
   },
