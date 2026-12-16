@@ -1388,6 +1388,16 @@
   position: relative;
 }
 
+/* An overlay scrollbar takes no room, and draws over the tree's end. While
+   the tree scrolls, its rows end clear of the widest thin one Gecko draws
+   (`ScrollbarDrawingCocoa`, `ScrollbarDrawingGTK`). */
+@media (-moz-overlay-scrollbars) {
+  .sval-tree[sval-scrolls] {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    --sval-scrollbar-room: 12px;
+  }
+}
+
 .sval-row {
   --sval-ink: light-dark(var(--sval-accent), var(--sval-accent-invert));
   /* Where this row's rail runs: under its parent's twisty. */
@@ -1400,7 +1410,8 @@
   box-sizing: border-box;
   /* Fixed height: arrow keys step row by row. */
   height: var(--sval-row-h);
-  margin-inline: var(--sval-panel-start) var(--sval-panel-end);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  margin-inline: var(--sval-panel-start) max(var(--sval-panel-end), var(--sval-scrollbar-room, 0px));
   padding-inline: calc(var(--space-xsmall) + var(--sval-row-depth, 0) * var(--sval-indent)) var(--space-xxsmall);
   border-radius: var(--border-radius-medium);
   outline: none;
@@ -1517,9 +1528,18 @@
  * and its hue and chroma from the group (palette). Two hues are never mixed,
  * so no pairing of group and window turns muddy, and every block sits the
  * same step off its surface, light or dark, so none vibrates against its
- * window. `--sval-step` scales that step: 1 at rest, more for a selected or
- * hovered row. The step stops where the block's text would miss its target
+ * window. The step stops where the block's text would miss its target
  * (`--sval-k-lmin` and `--sval-k-lmax`, `SvalColor.groupBounds`).
+ *
+ * A selected row moves its block a fixed lightness off the block at rest,
+ * and a hovered row half as far, so each reads apart from its group on
+ * every window. A block at rest often sits on a bound already, so the move
+ * goes the way the step went where that stays inside the bounds and clear
+ * of the window, else the other way, else toward the farther bound.
+ * `--sval-shift` is 0 at rest, 0.5 hovered and 1 selected. Its chroma
+ * stays inside sRGB (`--sval-k-cup`, `--sval-k-cdown`,
+ * `SvalColor.groupChromaCaps`), so it is drawn at the lightness it asks for.
+ * `SvalColor.groupBlock` draws the same block in script.
  *
  * `--sval-k-*` names the group whose block an element draws and `--sval-on-l`
  * the lightness under it, so a nested group's card can be measured from its
@@ -1535,8 +1555,7 @@
 .sval-row[data-sval-fill],
 .sval-row[data-sval-nested],
 .sval-row-surface {
-  --sval-step: 1;
-  --sval-selected-block-step: calc(2.3 - 0.8 * var(--sval-surface-dark));
+  --sval-shift: 0;
   --sval-on-l: var(--sval-tint-l);
   --sval-k-h: var(--sval-accent-h);
   --sval-k-bh: var(--sval-accent-bh, var(--sval-accent-h));
@@ -1544,6 +1563,8 @@
   --sval-k-bd: var(--sval-accent-bd);
   --sval-k-bdd: var(--sval-accent-bdd);
   --sval-k-bdir: var(--sval-accent-bdir);
+  --sval-k-cup: var(--sval-accent-cup);
+  --sval-k-cdown: var(--sval-accent-cdown);
   --sval-k-lmin: var(--sval-accent-lmin);
   --sval-k-lmax: var(--sval-accent-lmax);
   --sval-k-fill: var(--sval-accent-fill);
@@ -1552,19 +1573,36 @@
    * steps darker by its light-surface nudge again on a window whose every
    * block already steps darker, so it stays apart from them. */
   --sval-k-dir: calc(var(--sval-k-bdir) + (1 + var(--sval-k-bdir)) * var(--sval-block-dir));
+  --sval-k-x: calc(
+    (1 - var(--sval-surface-dark)) * (-0.075 + 0.6 * var(--sval-k-bd)) + var(--sval-surface-dark) * var(--sval-k-dir) *
+      (0.085 + var(--sval-k-bdd) + max(0, -1 * var(--sval-k-bdir)) * max(0, -1 * var(--sval-block-dir)) * (-1 * var(--sval-k-bd) - var(--sval-k-bdd)))
+  );
+  --sval-k-rest: clamp(var(--sval-k-lmin), var(--sval-on-l) + var(--sval-k-x), var(--sval-k-lmax));
+  /* The selected move (0.07) and the room it keeps from the window (0.04). */
+  --sval-k-d: calc(sign(var(--sval-k-x)) + 1 - abs(sign(var(--sval-k-x))));
+  --sval-k-a: calc(var(--sval-k-rest) + var(--sval-k-d) * 0.07);
+  --sval-k-b: calc(var(--sval-k-rest) - var(--sval-k-d) * 0.07);
+  --sval-k-a-fits: calc(
+    1 -
+      sign(max(0, var(--sval-k-a) - var(--sval-k-lmax)) + max(0, var(--sval-k-lmin) - var(--sval-k-a)) + max(0, 0.04 - abs(var(--sval-k-a) - var(--sval-on-l))))
+  );
+  --sval-k-b-fits: calc(
+    1 -
+      sign(max(0, var(--sval-k-b) - var(--sval-k-lmax)) + max(0, var(--sval-k-lmin) - var(--sval-k-b)) + max(0, 0.04 - abs(var(--sval-k-b) - var(--sval-on-l))))
+  );
+  --sval-k-roomier: calc(
+    sign(var(--sval-k-lmax) + var(--sval-k-lmin) - 2 * var(--sval-k-rest)) + 1 - abs(sign(var(--sval-k-lmax) + var(--sval-k-lmin) - 2 * var(--sval-k-rest)))
+  );
+  --sval-k-way: calc(
+    var(--sval-k-a-fits) * var(--sval-k-d) + (1 - var(--sval-k-a-fits)) *
+      (var(--sval-k-b-fits) * -1 * var(--sval-k-d) + (1 - var(--sval-k-b-fits)) * var(--sval-k-roomier))
+  );
+  --sval-k-l: clamp(var(--sval-k-lmin), var(--sval-k-rest) + var(--sval-k-way) * var(--sval-shift) * 0.07, var(--sval-k-lmax));
   --sval-block: var(
     --sval-k-fill,
     oklch(
-      clamp(
-          var(--sval-k-lmin),
-          var(--sval-on-l) + var(--sval-step) *
-            (
-              (1 - var(--sval-surface-dark)) * (-0.075 + 0.6 * var(--sval-k-bd)) + var(--sval-surface-dark) * var(--sval-k-dir) *
-                (0.085 + var(--sval-k-bdd) + max(0, -1 * var(--sval-k-bdir)) * max(0, -1 * var(--sval-block-dir)) * (-1 * var(--sval-k-bd) - var(--sval-k-bdd)))
-            ),
-          var(--sval-k-lmax)
-        )
-        calc(var(--sval-k-bc) * (0.85 + 0.15 * var(--sval-surface-dark)))
+      var(--sval-k-l)
+        min(var(--sval-k-bc) * (0.85 + 0.15 * var(--sval-surface-dark)), var(--sval-k-cup) * (1 - var(--sval-k-l)), var(--sval-k-cdown) * var(--sval-k-l))
         calc(var(--sval-k-h) + var(--sval-surface-dark) * (var(--sval-k-bh) - var(--sval-k-h))) / var(--sval-tint-alpha, 1)
     )
   );
@@ -1582,18 +1620,15 @@
   background: var(--sval-block);
 }
 
-/* Hover lifts a block a little; the selected row lifts it further and
- * deepens its colour, so it reads as selected with or without the pointer.
- * On a dark surface the panel's light ink caps how far a block may lift and
- * keep AA contrast, so there the selected row's extra colour carries more of
- * the difference. */
+/* Hover moves a block half the selected row's move; the selected row also
+ * deepens its colour, so it reads as selected with or without the pointer. */
 .sval-row[data-sval-fill]:hover {
-  --sval-step: calc(1.45 - 0.2 * var(--sval-surface-dark));
+  --sval-shift: 0.5;
   --sval-k-fill: var(--sval-accent-fill-hover);
 }
 
 .sval-row[data-sval-fill="inherited"]:is([aria-selected="true"], [data-sval-viewed]) {
-  --sval-step: var(--sval-selected-block-step);
+  --sval-shift: 1;
   --sval-k-bc: calc(var(--sval-accent-bc) * 1.3);
   --sval-k-fill: var(--sval-accent-fill-selected);
 }
@@ -1649,13 +1684,15 @@
 .sval-row[data-sval-nested]:hover,
 .sval-row[data-sval-nested]:is([aria-selected="true"], [data-sval-viewed]) {
   --sval-base-ink: light-dark(var(--sval-base), var(--sval-base-invert));
-  --sval-step: 1;
+  --sval-shift: 0;
   --sval-k-h: var(--sval-base-h);
   --sval-k-bh: var(--sval-base-bh, var(--sval-base-h));
   --sval-k-bc: var(--sval-base-bc);
   --sval-k-bd: var(--sval-base-bd);
   --sval-k-bdd: var(--sval-base-bdd);
   --sval-k-bdir: var(--sval-base-bdir);
+  --sval-k-cup: var(--sval-base-cup);
+  --sval-k-cdown: var(--sval-base-cdown);
   --sval-k-lmin: var(--sval-base-lmin);
   --sval-k-lmax: var(--sval-base-lmax);
   --sval-k-fill: var(--sval-base-fill);
@@ -1736,12 +1773,12 @@
 }
 
 .sval-row:hover > .sval-row-surface[data-inner] {
-  --sval-step: calc(1.45 - 0.2 * var(--sval-surface-dark));
+  --sval-shift: 0.5;
   --sval-k-fill: var(--sval-accent-fill-hover);
 }
 
 .sval-row:is([aria-selected="true"], [data-sval-viewed]) > .sval-row-surface[data-inner] {
-  --sval-step: var(--sval-selected-block-step);
+  --sval-shift: 1;
   --sval-k-bc: calc(var(--sval-accent-bc) * 1.3);
   --sval-k-fill: var(--sval-accent-fill-selected);
 }
@@ -2454,13 +2491,13 @@
 }
 
 .sval-row[data-kind="split"][data-sval-fill]:hover {
-  --sval-step: 1;
+  --sval-shift: 0;
   --sval-k-fill: var(--sval-accent-fill);
   background: var(--sval-block);
 }
 
 .sval-row[data-kind="split"][data-sval-fill][data-sval-viewed]:hover {
-  --sval-step: var(--sval-selected-block-step);
+  --sval-shift: 1;
   --sval-k-fill: var(--sval-accent-fill-selected);
 }
 
@@ -3598,7 +3635,7 @@ browser[sval-agent-layer] {
 .sval-drop-line {
   position: absolute;
   inset-inline-start: calc(var(--sval-panel-start) + var(--space-xsmall) + var(--sval-drop-depth, 0) * var(--sval-indent));
-  inset-inline-end: var(--sval-panel-end);
+  inset-inline-end: max(var(--sval-panel-end), var(--sval-scrollbar-room, 0px));
   border-top: var(--focus-outline-width) solid var(--color-accent-primary);
   translate: 0 -50%;
   pointer-events: none;

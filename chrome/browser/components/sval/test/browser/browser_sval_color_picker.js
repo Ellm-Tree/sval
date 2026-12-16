@@ -994,6 +994,58 @@ function lightnessOf(color) {
 }
 
 /**
+ * A selected tab in a coloured group reads apart from the group's other
+ * rows on an untinted window and on a coloured one, where the block at rest
+ * already sits as deep as its text allows, and the stylesheet draws each
+ * row's block as `SvalColor.groupBlock` does.
+ */
+add_task(async function a_selected_tab_stands_out_in_its_coloured_group() {
+  const { engine, ids } = await withFreshPanel();
+  const view = window;
+  const { more } = appearanceOf(view);
+  const look = async (id, color) => {
+    await engine.mutate({
+      kind: "setAppearance",
+      id,
+      color,
+      emoji: null,
+      now: Date.now(),
+    });
+    await SvalPanel.refresh();
+  };
+  await look(ids.groupA, "red");
+  await viewTab(ids.tab2);
+  for (const windowColor of [null, "yellow"]) {
+    await look(ids.workspace, windowColor);
+    const on = SvalPanel.windowBlockSurface();
+    const rest = fillOf(SvalPanel._rowElementFor(ids.tab1));
+    const selected = fillOf(SvalPanel._rowElementFor(ids.tab2));
+    const drawn = SvalColor.groupBlock("red", on, 0, { more });
+    const drawnSelected = SvalColor.groupBlock("red", on, 1, {
+      more,
+      selected: true,
+    });
+    const what = windowColor ?? "an untinted window";
+    Assert.less(
+      Math.abs(lightnessOf(rest) - SvalColor.toOklch(drawn)[0]),
+      0.01,
+      `on ${what}, a tab at rest wears the block at rest`
+    );
+    Assert.less(
+      Math.abs(lightnessOf(selected) - SvalColor.toOklch(drawnSelected)[0]),
+      0.01,
+      `on ${what}, the selected tab wears the selected block`
+    );
+    Assert.greaterOrEqual(
+      Math.abs(lightnessOf(selected) - lightnessOf(rest)),
+      0.06,
+      `on ${what}, the selected tab reads apart from the rest`
+    );
+  }
+  await look(ids.workspace, null);
+});
+
+/**
  * A group's custom colour has a lightness of its own: Custom starts from
  * the lightness the group's block shows, and Shade runs over every
  * lightness its text allows, the text turning over once. The End well adds
@@ -1015,7 +1067,7 @@ add_task(async function a_groups_shade_and_wells_pick_its_colours() {
   const block = SvalColor.groupBlock(
     "yellow",
     SvalPanel.windowBlockSurface(),
-    1,
+    0,
     { more }
   );
   Assert.less(

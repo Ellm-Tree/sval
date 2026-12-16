@@ -194,6 +194,9 @@ var SvalPanel = {
         get pinShown() {
           return !!panel._pins?.pages.selectedGuid;
         },
+        get tree() {
+          return panel._els.tree;
+        },
         rowElementFor: id => panel._rowElementFor(id),
         movingId: id => panel._movingId(panel._rowFor(id) ?? { id }),
         paintSplit: (element, row) => panel._paintSplitState(element, row),
@@ -1256,6 +1259,8 @@ var SvalPanel = {
     });
 
     tree.addEventListener("keydown", this);
+    tree.addEventListener("overflow", this);
+    tree.addEventListener("underflow", this);
     root.addEventListener("click", this);
     tree.addEventListener("dblclick", this);
     tree.addEventListener("contextmenu", this);
@@ -1338,6 +1343,17 @@ var SvalPanel = {
 
   handleEvent(event) {
     switch (event.type) {
+      case "overflow":
+      case "underflow":
+        // Gecko's scroll port events, to chrome alone: `detail` 1 is the
+        // horizontal axis, which the tree never scrolls.
+        if (event.target === this._els.tree && event.detail !== 1) {
+          event.target.toggleAttribute(
+            "sval-scrolls",
+            event.type === "overflow"
+          );
+        }
+        break;
       case "unload":
         // A workspace is this window's own to delete, if nobody touched it,
         // when this window created it and no other window shows it. A window

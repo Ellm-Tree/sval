@@ -902,6 +902,8 @@ support-files = ["../../../../../toolkit/components/pdfjs/test/file_pdfjs_test.p
 
 ["browser_sval_panel_toolbar_widths.js"]
 
+["browser_sval_panel_tree_scroll.js"]
+
 ["browser_sval_panel_undo.js"]
 
 ["browser_sval_passkey_transports.js"]

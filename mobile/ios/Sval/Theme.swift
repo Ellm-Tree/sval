@@ -538,7 +538,7 @@ extension Color {
 enum GroupBlock {
     /// The block of `tint` on a surface of oklch lightness `surface` that
     /// reads dark or light and steps blocks `blockDir`. `selected` is the
-    /// row in front, which the desktop lifts further and deepens.
+    /// row in front, which the desktop moves off the block and deepens.
     static func color(_ tint: WorkspaceTint, dark: Bool, surface: Double, blockDir: Double = 1, selected: Bool = false) -> Color {
         Color(hex: fill(tint, dark: dark, surface: surface, blockDir: blockDir, selected: selected)[0])
     }
@@ -550,7 +550,7 @@ enum GroupBlock {
                      selected: Bool = false) -> [UInt32] {
         if let own = DesktopColor.ownBlock(tint.rawValue) { return selected ? own.selected : own.rest }
         let hex = DesktopColor.groupBlock(tint.rawValue, surface: surface, surfaceDark: dark, dir: blockDir,
-                                          step: selected ? (dark ? 1.5 : 2.3) : 1, selected: selected)
+                                          shift: selected ? 1 : 0, selected: selected)
         // A colour this build can't draw is grey.
         return [hex ?? 0x808080]
     }

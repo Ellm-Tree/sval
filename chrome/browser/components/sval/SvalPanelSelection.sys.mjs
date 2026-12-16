@@ -28,6 +28,7 @@ import {
  * @property {object} settings The window's `SvalLocalSettings` store.
  * @property {?string} workspaceId The Workspace the panel draws.
  * @property {boolean} pinShown Whether a pin's page is selected over the tabs.
+ * @property {Element} tree The rows' scrolled box.
  * @property {(id: string) => Element|null} rowElementFor A drawn row's element.
  * @property {(id: string) => string} movingId The node a move of a row moves.
  * @property {(element: Element, row: object) => void} paintSplit Repaints a
@@ -126,7 +127,36 @@ export class SvalPanelSelection {
     } else {
       this.paint();
     }
+    if (changed) {
+      this.#scrollToViewed();
+    }
     settings.saveSoon();
+  }
+
+  /**
+   * Scrolls the tree the least that shows the row of the tab on screen, a
+   * split's row for one of its panes. A tab is selected from outside the
+   * panel too (Ctrl+Tab, Cmd+number, a link), and its row is where the
+   * user looks for it. Only the tree scrolls: `scrollIntoView` would scroll
+   * every scrolled box around it as well.
+   */
+  #scrollToViewed() {
+    const viewed = this.viewedId();
+    const row = this.#view.rows.find(
+      each => each.id === viewed || each.panes?.some(p => p.id === viewed)
+    );
+    const element = row && this.#view.rowElementFor(row.id);
+    const { tree } = this.#view;
+    if (!element || !tree.clientHeight) {
+      return;
+    }
+    const box = tree.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    if (rect.top < box.top) {
+      tree.scrollTop -= box.top - rect.top;
+    } else if (rect.bottom > box.bottom) {
+      tree.scrollTop += rect.bottom - box.bottom;
+    }
   }
 
   /**

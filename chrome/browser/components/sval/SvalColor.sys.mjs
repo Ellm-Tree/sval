@@ -1971,9 +1971,18 @@ export function groupBounds(color, on, more) {
   const req = requirements(more).body;
   const light = blockSide(on) === "light";
   const ink = light ? WHITE : BLACK;
+  const caps = groupChromaCaps(color);
   const ok = L =>
     [c, c * SELECTED_CHROMA].every(chroma =>
-      meets(ink, solid(quantize(oklch(L, chroma, h))), req)
+      meets(
+        ink,
+        solid(
+          quantize(
+            oklch(L, Math.min(chroma, caps.up * (1 - L), caps.down * L), h)
+          )
+        ),
+        req
+      )
     );
   // Light ink reads on everything below its bound, dark ink on everything
   // above it.
@@ -1995,15 +2004,69 @@ export function groupBounds(color, on, more) {
   return bounds;
 }
 
+const capsCache = new Map();
+
+/**
+ * The chroma a group's block may take at lightness L, as two lines through
+ * black and white that stay inside sRGB at the group's hues: at most
+ * `down * L` and `up * (1 - L)`. Gecko clips a colour outside sRGB channel
+ * by channel (`StyleAbsoluteColor::ToColor`), which drags a light block's
+ * lightness back down, so the block never leaves sRGB and is drawn at the
+ * lightness it asks for.
+ *
+ * @param {string|object} color
+ * @returns {{up: number, down: number}}
+ */
+export function groupChromaCaps(color) {
+  const key = colorKey(color);
+  let caps = capsCache.get(key);
+  if (caps) {
+    return caps;
+  }
+  const m = groupMembers(color);
+  caps = { up: Infinity, down: Infinity };
+  for (const h of new Set([m.h, m.bh])) {
+    // The lightness of the hue's most chroma splits the two lines' ranges.
+    let cusp = 0.5;
+    let most = 0;
+    for (let L = 0.01; L < 1; L += 0.01) {
+      const c = maxChroma(L, h);
+      if (c > most) {
+        most = c;
+        cusp = L;
+      }
+    }
+    for (let L = 0.005; L < 1; L += 0.005) {
+      const c = maxChroma(L, h);
+      if (L >= cusp) {
+        caps.up = Math.min(caps.up, c / (1 - L));
+      }
+      if (L <= cusp) {
+        caps.down = Math.min(caps.down, c / L);
+      }
+    }
+  }
+  caps = { up: round(caps.up, 3), down: round(caps.down, 3) };
+  capsCache.set(key, caps);
+  return caps;
+}
+
+// How far a selected row's block moves off the block at rest, and how
+// near the window a moved block may come (`sval-panel.css`, tree).
+const SELECTED_MOVE = 0.07;
+const WINDOW_GAP = 0.04;
+
 /**
  * A group's block as the panel draws it, on a window of lightness `l` and
  * side `surfaceDark` stepping `dir`: `sval-panel.css`'s `--sval-block`
  * formula, stopped at {@link groupBounds}, for a picker's swatch, for the
- * text solved on it and for tests.
+ * text solved on it and for tests. A hovered or selected row moves the
+ * block at rest the way that stays inside the bounds and clear of the
+ * window, as the stylesheet says.
  *
  * @param {string|object} color
  * @param {{l: number, surfaceDark: boolean, dir: number}} on
- * @param {number} [step] 1 at rest.
+ * @param {number} [shift] 0 at rest, 0.5 hovered, 1 selected.
  * @param {object} [options]
  * @param {boolean} [options.more]
  * @param {boolean} [options.selected] With the selected row's chroma.
@@ -2012,29 +2075,38 @@ export function groupBounds(color, on, more) {
 export function groupBlock(
   color,
   on,
-  step = 1,
+  shift = 0,
   { more = false, selected = false } = {}
 ) {
   const m = groupMembers(color);
   const sd = on.surfaceDark ? 1 : 0;
   const kdir = m.bdir + (1 + m.bdir) * on.dir;
   const { min, max } = groupBounds(color, on, more);
-  const L = Math.min(
-    max,
-    Math.max(
-      min,
-      0.04,
-      on.l +
-        step *
-          ((1 - sd) * (-0.075 + 0.6 * m.bd) +
-            sd *
-              kdir *
-              (0.085 +
-                m.bdd +
-                Math.max(0, -m.bdir) * Math.max(0, -on.dir) * (-m.bd - m.bdd)))
-    )
+  const lo = Math.max(min, 0.04);
+  const clamp = L => Math.min(max, Math.max(lo, L));
+  const step =
+    (1 - sd) * (-0.075 + 0.6 * m.bd) +
+    sd *
+      kdir *
+      (0.085 +
+        m.bdd +
+        Math.max(0, -m.bdir) * Math.max(0, -on.dir) * (-m.bd - m.bdd));
+  const rest = clamp(on.l + step);
+  const d = Math.sign(step) || 1;
+  const fits = L => L >= lo && L <= max && Math.abs(L - on.l) >= WINDOW_GAP;
+  let way = max - rest >= rest - lo ? 1 : -1;
+  if (fits(rest + d * SELECTED_MOVE)) {
+    way = d;
+  } else if (fits(rest - d * SELECTED_MOVE)) {
+    way = -d;
+  }
+  const L = clamp(rest + way * shift * SELECTED_MOVE);
+  const caps = groupChromaCaps(color);
+  const c = Math.min(
+    m.bc * (0.85 + 0.15 * sd) * (selected ? SELECTED_CHROMA : 1),
+    caps.up * (1 - L),
+    caps.down * L
   );
-  const c = m.bc * (0.85 + 0.15 * sd) * (selected ? SELECTED_CHROMA : 1);
   return oklch(L, c, m.h + sd * (m.bh - m.h));
 }
 
@@ -2043,7 +2115,7 @@ const groupInkCache = new Map();
 /**
  * The text drawn on a group's block, on the window's side, solved over the
  * steps the block takes on window `on`, from rest to a selected row
- * (`sval-panel.css`, tree, `--sval-selected-block-step`): `text` meets the
+ * (`sval-panel.css`, tree, `--sval-shift`): `text` meets the
  * body target, `muted` the muted one.
  *
  * @param {string|object} color
@@ -2063,9 +2135,9 @@ export function groupInk(color, on, more) {
   }
   const R = requirements(more);
   const steps = [
-    groupBlock(color, on, 1, { more }),
-    groupBlock(color, on, on.surfaceDark ? 1.25 : 1.45, { more }),
-    groupBlock(color, on, on.surfaceDark ? 1.5 : 2.3, { more, selected: true }),
+    groupBlock(color, on, 0, { more }),
+    groupBlock(color, on, 0.5, { more }),
+    groupBlock(color, on, 1, { more, selected: true }),
   ].sort((a, b) => lum(a) - lum(b));
   // WCAG and APCA weigh the channels apart, so the steps' darkest and
   // lightest under one need not be those under the other.
@@ -2459,7 +2531,7 @@ export function groupCustomFrom(color, on, more, hue = 262) {
       : { h, c, l, to: { ...to }, a };
   }
   const from = (color && typeof color === "object" ? color.h : null) ?? hue;
-  const block = groupBlock(color ?? { h: from, c: 0 }, on, 1, { more });
+  const block = groupBlock(color ?? { h: from, c: 0 }, on, 0, { more });
   const [L, C, H] = toOklch(block);
   return {
     h: round((C < 0.004 ? from : H) % 360, 1) % 360,
@@ -2518,6 +2590,7 @@ export function untintedSurface(scheme) {
  */
 export function groupProperties(color, prefix) {
   const m = groupMembers(color);
+  const caps = groupChromaCaps(color);
   return {
     [prefix]: m.base,
     [`${prefix}-invert`]: m.invert,
@@ -2527,6 +2600,8 @@ export function groupProperties(color, prefix) {
     [`${prefix}-bd`]: String(m.bd),
     [`${prefix}-bdd`]: String(m.bdd),
     [`${prefix}-bdir`]: String(m.bdir),
+    [`${prefix}-cup`]: String(caps.up),
+    [`${prefix}-cdown`]: String(caps.down),
   };
 }
 
@@ -2648,7 +2723,7 @@ export function swatchOf(color, kind, { scheme, more = false, on }) {
   if (hasOwnLightness(color)) {
     return ownBlock(color, more).rest;
   }
-  return css(groupBlock(color, on ?? untintedSurface(scheme), 1, { more }));
+  return css(groupBlock(color, on ?? untintedSurface(scheme), 0, { more }));
 }
 
 /**
@@ -2725,6 +2800,7 @@ export const SvalColor = Object.freeze({
   groupCustomFrom,
   groupInk,
   groupMembers,
+  groupChromaCaps,
   groupProperties,
   hasOwnLightness,
   isDarkSurface,

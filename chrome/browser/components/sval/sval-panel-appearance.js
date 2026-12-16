@@ -22,6 +22,8 @@ Object.assign(SvalPanel, {
     "bd",
     "bdd",
     "bdir",
+    "cup",
+    "cdown",
     "lmin",
     "lmax",
     "text",

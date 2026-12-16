@@ -782,7 +782,7 @@ add_task(function a_groups_text_meets_its_target_on_its_block() {
         groups.push({ h, c: 0.1 }, { h, c: 0.25 });
       }
       for (const on of windows) {
-        const steps = on.surfaceDark ? [1, 1.25, 1.5] : [1, 1.45, 2.3];
+        const steps = [0, 0.5, 1];
         for (const color of groups) {
           const ink = SvalColor.groupInk(color, on, more);
           const text = rgbOf(ink.text);
@@ -974,6 +974,42 @@ add_task(function a_block_no_ink_reads_on_is_backed() {
 });
 
 /**
+ * A selected row's block reads apart from the block at rest, and a hovered
+ * row's half as far, for every preset group on every preset window in both
+ * appearances: a block at rest often sits on the bound its text sets, so
+ * the selected row moves the way that has room.
+ */
+add_task(function a_selected_rows_block_reads_apart_from_its_group() {
+  const failed = [];
+  for (const more of [false, true]) {
+    for (const scheme of SCHEMES) {
+      const windows = [
+        SvalColor.untintedSurface(scheme),
+        ...SvalColor.PRESETS.map(
+          color => SvalColor.windowLook({ color }, { scheme, more }).block
+        ),
+      ];
+      for (const on of windows) {
+        for (const color of SvalColor.PRESETS) {
+          const L = (shift, selected = false) =>
+            SvalColor.toOklch(
+              SvalColor.groupBlock(color, on, shift, { more, selected })
+            )[0];
+          const rest = L(0);
+          if (Math.abs(L(1, true) - rest) < 0.06) {
+            failed.push(`selected: ${JSON.stringify({ color, on, more })}`);
+          }
+          if (Math.abs(L(0.5) - rest) < 0.03) {
+            failed.push(`hovered: ${JSON.stringify({ color, on, more })}`);
+          }
+        }
+      }
+    }
+  }
+  Assert.deepEqual(failed.slice(0, 10), [], "every selected row reads apart");
+});
+
+/**
  * A preset group nested in a block of its own lightness steps off that
  * block, and its text meets its targets there from rest to selected.
  */
@@ -989,7 +1025,7 @@ add_task(function a_group_nested_in_a_block_of_its_own_lightness_reads() {
     for (const outer of outers) {
       for (const level of [1, 2]) {
         const on = SvalColor.ownSurface(outer, more, level);
-        const steps = on.surfaceDark ? [1, 1.25, 1.5] : [1, 1.45, 2.3];
+        const steps = [0, 0.5, 1];
         for (const color of SvalColor.PRESETS) {
           const ink = SvalColor.groupInk(color, on, more);
           for (const step of steps) {

@@ -102,7 +102,7 @@ enum DesktopColor {
       let stops = null;
       let side;
       if (color && kind === "group") {
-        tint = quantize(groupBlock(color, on, 1, { more }));
+        tint = quantize(groupBlock(color, on, 0, { more }));
       } else if (color) {
         const look = windowLook({ color }, { scheme, more });
         tint = look.tint;
@@ -127,7 +127,7 @@ enum DesktopColor {
     }
     function phoneTrack(which, h, c, l, kind, on, more) {
       const at = (H, C) => kind === "group"
-        ? groupBlock({ h: H, c: C }, on, 1, { more })
+        ? groupBlock({ h: H, c: C }, on, 0, { more })
         : oklch(clampL(l, H, C, more), C, H);
       if (which === "hue") {
         return Array.from({ length: 37 }, (_, i) => at(i * 10, c));
@@ -289,20 +289,21 @@ enum DesktopColor {
     nonisolated(unsafe) private static var blocks: [String: UInt32] = [:]
 
     /// A group's block on a surface (`groupBlock`): of oklch lightness
-    /// `surface`, reading dark or light, stepping blocks `dir`.
-    static func groupBlock(_ stored: String, surface: Double, surfaceDark: Bool, dir: Double, step: Double,
+    /// `surface`, reading dark or light, stepping blocks `dir`, moved
+    /// `shift` of the selected row's move off the block at rest.
+    static func groupBlock(_ stored: String, surface: Double, surfaceDark: Bool, dir: Double, shift: Double,
                            selected: Bool) -> UInt32? {
         lock.lock()
         defer { lock.unlock() }
         let more = contrast.more
-        let key = "\(stored)|\(surface)|\(surfaceDark)|\(dir)|\(step)|\(selected)|\(more)"
+        let key = "\(stored)|\(surface)|\(surfaceDark)|\(dir)|\(shift)|\(selected)|\(more)"
         if let block = blocks[key] { return block }
         guard !refused.contains("block|" + key) else { return nil }
         refused.insert("block|" + key)
         guard let context,
               let color = filtered(stored, kind: "group", in: context),
               let value = context.objectForKeyedSubscript("groupBlock")?.call(withArguments: [
-                  color, ["l": surface, "surfaceDark": surfaceDark, "dir": dir], step,
+                  color, ["l": surface, "surfaceDark": surfaceDark, "dir": dir], shift,
                   ["more": more, "selected": selected],
               ]), let block = hex(value)
         else { return nil }
