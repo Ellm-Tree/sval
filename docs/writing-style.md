@@ -317,28 +317,27 @@ people using Sval will notice.
   an email, understands it without the rest.
 - **Mark each entry** as new, fixed, security, or removed. List new entries
   first and the biggest change first.
-- **Say what's different for you, then how to use it.** Name where the
-  control is, or what to press: "To move a tab to another window, drag the
-  tab into that window's Workspace."
-- **Describe a fix as the user saw the bug.** Name what went wrong on
-  screen, then what happens now. Give the numbers when there are numbers:
-  "With a screen reader running, Settings and site pages took 5 to 15
-  seconds to open. They now open straight away."
-- **Describe the whole problem a fix solves.** When one site is the example
-  of a wider cause, say so: name the kind of site, then the example.
-- **List only substantial changes, about ten.** A big new feature, or a
-  fix to something many people hit, earns an entry. Renames, moved
-  buttons, visual polish and fixes to rare cases stay out, as do test
-  fixes, CI, refactors and internal names. Group Firefox's security fixes
-  into one entry.
-- **Keep each entry to about 20 words** that say what changed and the one
-  place to find the change. A new feature's limits, conditions and steps
-  belong on the feature's docs page, so an entry reads like "Pointing at a
-  tab in the Workspace now shows a preview of the tab's page, which you can
-  turn off in Settings › Appearance."
+- **New means something Sval couldn't do before.** Something that looked or
+  behaved badly and no longer does is a fix, even when new code did it.
+- **Write one plain sentence of about 10 to 15 words**, the way you'd say it
+  aloud. Don't open on a clause and a comma, and don't hang a clause off the
+  end. A feature's limits, conditions and steps belong on its docs page.
+- **Name what the user sees.** "New windows open without flickering" names
+  something a user notices, and "New windows open fully drawn" doesn't.
+- **Quote a control's exact label** as Sval shows it: Right-click a pin and
+  choose "Close Page (Keep Pin)".
+- **A fix says what no longer goes wrong:** "Swipes no longer snap back at
+  Workspaces in other windows." When one site is the example of a wider
+  cause, name the kind of site.
+- **List what people using Sval will notice, about ten.** In a release that
+  is mostly visual, the visual changes are the release. Test fixes, CI,
+  refactors and internal names stay out. Group Firefox's security fixes into
+  one entry.
 
 | Instead of | Write |
 |---|---|
-| Pause or play a tab from its media button. (under a headline saying the same) | Music and video keep playing when you switch Workspaces. To pause, skip, or seek, use the controls at the bottom of the Workspace panel. |
-| Fixed ad blocking lost when it is turned off and straight back on. | Ads stay blocked after you turn ad blocking off and back on. |
-| Agents wait for every call up to the user's limit. | Agents gave up waiting for your answer after 50 seconds. Agents now wait as long as you set in Settings › Agents. |
+| New windows open fully drawn, with a starry sky while Sval starts. | New windows open without flickering, with a starry sky while Sval starts. |
+| When you first set up Sval, choose where the address bar goes. | The first run experience now lets you choose where the address bar goes. |
+| Close a pin's page and keep the pin with Close Page (Keep Pin) in the pin's menu. | Right-click a pin and choose "Close Page (Keep Pin)" to close the page without removing the pin. |
+| The selected tab was hard to see in a colored group. The selected tab now stands out and scrolls into view when you switch to the tab. | The selected tab is now easier to see in a colored group. |
+| Swiping between Workspaces now skips Workspaces open in other windows. | Swipes no longer snap back at Workspaces in other windows. |
