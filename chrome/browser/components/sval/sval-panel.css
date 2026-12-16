@@ -27,8 +27,9 @@
  * - A tab's or group's row has button.sval-row-audio before its close
  *   button, shown while the row carries data-media ("pause", "mute", "play"
  *   or "unmute", what a press does); a switcher entry,
- *   menu[data-workspace-id], has button.sval-switcher-audio the same way,
- *   then span.sval-switcher-caret, which opens its submenu.
+ *   menu[data-workspace-id], has span.sval-switcher-elsewhere, shown while
+ *   it carries data-elsewhere, then button.sval-switcher-audio the same
+ *   way, then span.sval-switcher-caret, which opens its submenu.
  * - The last visible row of a coloured group's block carries
  *   data-sval-group-end, so the block's bottom corners round.
  */
@@ -484,7 +485,8 @@
  * .sval-strip-peek + button.sval-strip-fold), .sval-strip-track > .sval-strip-view > .sval-strip-row >
  * (.sval-strip-tabs[role=tablist] > .sval-strip-item[role=tab] >
  * .sval-strip-tile > .sval-strip-face + .sval-strip-isolated +
- * button.sval-strip-audio, then .sval-strip-name; .sval-strip-divider before
+ * button.sval-strip-audio + .sval-strip-count + .sval-strip-elsewhere, then
+ * .sval-strip-name; .sval-strip-divider before
  * the devices' items and before the agents') + button.sval-strip-add; then .sval-strip-dots and
  * .sval-strip-hairline.
  */
@@ -918,6 +920,13 @@
     opacity: 1;
   }
 
+  /* Another window shows it, so a swipe passes over it: grey as well as
+     faint, since the other tiles are faint too while names show. */
+  [data-elsewhere] > .sval-strip-tile > & {
+    opacity: 0.35;
+    filter: grayscale(1);
+  }
+
   /* No emoji: the Workspace glyph, as the switcher draws it, or an agent's
      mark. */
   &:empty::before {
@@ -997,6 +1006,40 @@
   }
 }
 
+/* A Workspace another window shows, at the tile's foot on the start side,
+   clear of the isolated box and the sound badge: picking it brings that
+   window forward, and a swipe passes over it. */
+.sval-strip-elsewhere {
+  display: none;
+  position: absolute;
+  inset-inline-start: -6px;
+  bottom: -3px;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel-background-color);
+  color: var(--sidebar-text-color);
+  box-shadow:
+    0 0 0 1px var(--sval-strip-frame),
+    0 0 0 2px var(--sval-window-color);
+  pointer-events: none;
+
+  [data-elsewhere] > .sval-strip-tile > & {
+    display: grid;
+  }
+
+  /* The icon strokes in context-fill, which a mask has none of. */
+  &::before {
+    content: "";
+    width: 13px;
+    height: 13px;
+    background: var(--sval-icon-open-elsewhere) center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
 /* What the Workspace plays, at the tile's top; a press acts on it as the
    menu's media button does. */
 .sval-strip-audio {
@@ -1055,6 +1098,10 @@
 
   [data-shows-name] > & {
     display: block;
+  }
+
+  [data-elsewhere] > & {
+    opacity: 0.5;
   }
 }
 
@@ -2276,6 +2323,32 @@
 
 [data-media="unmute"] > :is(.sval-row-audio, .sval-switcher-audio)::before {
   mask-image: var(--sval-i-speaker-muted);
+}
+
+/* A Workspace another window shows (`markElsewhereItem`). */
+.sval-switcher-elsewhere {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: var(--size-item-medium);
+  height: var(--size-item-medium);
+  opacity: var(--opacity-deemphasized);
+
+  menu[data-elsewhere] > & {
+    display: grid;
+  }
+
+  &::before {
+    content: "";
+    width: var(--size-item-xsmall);
+    height: var(--size-item-xsmall);
+    background-image: var(--sval-icon-open-elsewhere);
+    background-position: center;
+    background-size: contain;
+    background-repeat: no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
 }
 
 :is(.sval-row-audio, .sval-switcher-audio):hover {

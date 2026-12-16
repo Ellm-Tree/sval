@@ -663,39 +663,51 @@ add_task(
   }
 );
 
-add_task(async function a_swipe_to_another_windows_workspace_leaves_this_one() {
-  const { ids, engine } = await withSwitcherPanel();
-  await colourWorkspaces(engine, ids.workspaces);
-  const [first, second] = ids.workspaces;
+/**
+ * A Workspace has one window, so a swipe passes over a Workspace another
+ * window shows: the page the fingers drag in is the next one's, and the
+ * switch lands there, leaving the other window where it is.
+ */
+add_task(async function a_swipe_passes_over_another_windows_workspace() {
+  const { ids } = await withSwitcherPanel({ workspaces: 3 });
+  const [, second, third] = ids.workspaces;
   const other = await tearOff(second);
   window.focus();
   await untilFocused(window, "this window taking focus back");
-  const root = document.documentElement;
-  const before = root.style.getPropertyValue("--sval-tint");
 
-  const width = SvalPanel._els.root.offsetWidth;
-  const sixth = Math.ceil(width / 6);
-  fingers([sixth, sixth, sixth, sixth]);
-  fingers([sixth], { start: false, momentum: true });
-  await untilFocused(other, "the window that shows it coming forward");
+  const step = Math.ceil(SvalPanel._els.root.offsetWidth / 3 / 4) + 1;
+  fingers([step, step]);
+  const coming = Array.from(
+    document.querySelectorAll(".sval-page-leaving .sval-row"),
+    row => row.dataset.nodeId
+  );
+  Assert.ok(
+    coming.includes(ids.tabs[2]) && !coming.includes(ids.tabs[1]),
+    "the fingers drag in the third's page"
+  );
+  fingers([step, step], { start: false });
+  await TestUtils.waitForCondition(
+    () => SvalPanel._els.page.getAnimations().length,
+    "the switch starting once they let go"
+  );
   await within(
     SvalWindowWorkspace.of(window).switchesSettled(),
     10_000,
-    "the switch"
+    "the swipe's switch"
   );
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
-    first,
-    "this window stays on its own Workspace"
+    third,
+    "the swipe lands on the third"
+  );
+  Assert.equal(
+    SvalWindowWorkspace.of(other).id,
+    second,
+    "and the other window keeps the second"
   );
   await TestUtils.waitForCondition(
     () => !switchLeftovers(),
-    "and keeps nothing of the swipe"
+    "nothing of the swipe left"
   );
-  Assert.equal(listOffset(), 0, "with its page in its place");
-  Assert.equal(
-    root.style.getPropertyValue("--sval-tint"),
-    before,
-    "in its own colours"
-  );
+  Assert.equal(listOffset(), 0, "with the page in its place");
 });

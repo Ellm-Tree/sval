@@ -120,16 +120,17 @@ function fingers(target, deltas, start = true) {
  * gesture.
  *
  * @param {Element} target
+ * @param {number} [dir] The sign of the fingers' travel: 1 for right.
  * @returns {Promise<void>}
  */
-async function flickUntilSwitched(target) {
-  let deltaX = 25;
+async function flickUntilSwitched(target, dir = 1) {
+  let speed = 25;
   let switched = false;
-  wheel(target, { deltaX, momentum: true }, 1);
+  wheel(target, { deltaX: dir * speed, momentum: true }, 1);
   const done = switchDone().then(() => (switched = true));
   await TestUtils.waitForCondition(() => {
-    deltaX = Math.max(1, deltaX * 0.95);
-    wheel(target, { deltaX, momentum: true }, 1);
+    speed = Math.max(1, speed * 0.95);
+    wheel(target, { deltaX: dir * speed, momentum: true }, 1);
     return switched;
   }, "the switch finishing while the momentum goes on");
   await done;
@@ -422,45 +423,42 @@ add_task(async function a_gesture_keeps_to_the_axis_it_starts_on() {
 });
 
 /**
- * A Workspace another window shows is a step like any other: the swipe
- * brings that window forward, as the switcher does, and the rest of the
- * gesture arriving over it moves nothing there.
+ * A Workspace has one window, so a swipe passes over a Workspace another
+ * window shows and goes on to the next one, either way, leaving the other
+ * window where it is.
  */
-add_task(async function a_swipe_to_another_windows_workspace_raises_it() {
-  const { ids } = await withSwitcherPanel({ workspaces: 2 });
-  const [first, second] = ids.workspaces;
-  Assert.ok(
-    await within(
-      SvalWindowWorkspace.of(window).switchTo(second),
-      10_000,
-      "the switch to the second"
-    ),
-    "the window shows the second"
-  );
-  const other = await tearOff(first);
+add_task(async function a_swipe_passes_over_another_windows_workspace() {
+  const { ids } = await withSwitcherPanel({ workspaces: 3 });
+  const [first, second, third] = ids.workspaces;
+  const other = await tearOff(second);
   window.focus();
   await untilFocused(window, "the first window taking focus back");
-  const tree = win => win.SvalPanel.container.querySelector(".sval-tree");
-
-  // The fingers lift into momentum over this window, which brings the other
-  // forward, and the momentum goes on over that one, where one more step
-  // back would go to the profile's own Workspace.
-  await wheelRests();
-  wheel(tree(window), { deltaX: -20 });
-  wheel(tree(window), { deltaX: -20, momentum: true }, 1);
-  await untilFocused(other, "the other window coming forward");
-  wheel(tree(other), { deltaX: -20, momentum: true });
-  await switchDone(window);
-  await switchDone(other);
+  const tree = SvalPanel.container.querySelector(".sval-tree");
   Assert.equal(
     SvalWindowWorkspace.of(window).id,
-    second,
-    "this window stays where it is"
+    first,
+    "the window starts on the first"
+  );
+  await wheelRests();
+
+  fingers(tree, [2, 5, 10, 20, 30, 30, 25]);
+  await flickUntilSwitched(tree);
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    third,
+    "a swipe right passes over the second, which the other window shows"
+  );
+  fingers(tree, [-10, -20, -30, -30, -25]);
+  await flickUntilSwitched(tree, -1);
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    first,
+    "and a swipe left passes over it back to the first"
   );
   Assert.equal(
     SvalWindowWorkspace.of(other).id,
-    first,
-    "and the rest of the gesture moves nothing in the window it raised"
+    second,
+    "the other window still shows the second"
   );
 });
 

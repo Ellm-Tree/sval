@@ -762,3 +762,66 @@ add_task(async function an_agent_apps_workspaces_share_one_item() {
     "and the app's item is the one selected"
   );
 });
+
+/**
+ * A Workspace another window shows wears the window badge, on its strip
+ * tile and on its row in the switcher's list, and loses it once that window
+ * moves on or closes.
+ */
+add_task(async function another_windows_workspace_wears_the_window_badge() {
+  const { ids } = await withSwitcherPanel({ workspaces: 3 });
+  const [first, second, third] = ids.workspaces;
+  const other = await tearOff(second);
+  window.focus();
+  await untilFocused(window, "the first window taking focus back");
+  const badged = el =>
+    el.hasAttribute("data-elsewhere") &&
+    el
+      .querySelector(
+        ":scope .sval-strip-elsewhere, :scope > .sval-switcher-elsewhere"
+      )
+      .checkVisibility();
+
+  const menu = await openSwitcher();
+  const row = id =>
+    menu.querySelector(`menu[data-workspace-id="${CSS.escape(id)}"]`);
+  Assert.ok(badged(row(second)), "the second's row wears the badge");
+  Assert.ok(
+    !row(first).hasAttribute("data-elsewhere") &&
+      !row(third).hasAttribute("data-elsewhere"),
+    "and no other row does"
+  );
+  await closeSwitcher(menu);
+
+  await useStrip();
+  Assert.ok(badged(itemOf(second)), "the second's tile wears the badge");
+  Assert.ok(
+    !itemOf(first).hasAttribute("data-elsewhere") &&
+      !itemOf(third).hasAttribute("data-elsewhere"),
+    "and no other tile does"
+  );
+
+  Assert.ok(
+    await within(
+      SvalWindowWorkspace.of(other).switchTo(third),
+      10_000,
+      "the other window's switch to the third"
+    ),
+    "the other window shows the third"
+  );
+  await TestUtils.waitForCondition(
+    () =>
+      badged(itemOf(third)) && !itemOf(second).hasAttribute("data-elsewhere"),
+    "the badge following the other window to the third"
+  );
+
+  await within(
+    BrowserTestUtils.closeWindow(other),
+    10_000,
+    "the other window closing"
+  );
+  await TestUtils.waitForCondition(
+    () => !itemOf(third).hasAttribute("data-elsewhere"),
+    "the badge going with the other window"
+  );
+});

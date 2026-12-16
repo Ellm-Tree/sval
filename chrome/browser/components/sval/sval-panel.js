@@ -1221,6 +1221,16 @@ var SvalPanel = {
     listening.topic(this._modules.SvalSyncState.CHANGED_TOPIC, () =>
       this.drawIndicator()
     );
+    // The strip and the switcher mark each Workspace another window shows,
+    // so they follow every other window's switch and close.
+    const onOtherWindow = subject => {
+      if (subject !== window) {
+        this.switcher.refillOpen();
+        this.strip.render();
+      }
+    };
+    listening.topic("sval-window-workspace-shown", onOtherWindow);
+    listening.topic("domwindowclosed", onOtherWindow);
     listening.topic(this._modules.FAVORITE_ICONS_CHANGED_TOPIC, () =>
       this._fillEmptyTabIcons()
     );

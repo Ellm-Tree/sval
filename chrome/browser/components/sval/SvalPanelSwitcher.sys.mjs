@@ -506,6 +506,17 @@ export class SvalPanelSwitcher {
     );
     SvalMenu.fill(menu, entries, { look: "panel" });
     for (const el of menu.querySelectorAll("menu[data-workspace-id]")) {
+      // Shown while another window shows the workspace
+      // (`markElsewhereItem`), before the media button.
+      if (!el.querySelector(":scope > .sval-switcher-elsewhere")) {
+        const badge = this.#window.document.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "span"
+        );
+        badge.className = "sval-switcher-elsewhere";
+        badge.setAttribute("aria-hidden", "true");
+        el.append(badge);
+      }
       // Pressed without picking the workspace (`#onSwitcherMouseUp`); the
       // submenu's media entry is the keyboard's way to it. `SvalMenu.fill`
       // keeps an entry's element from the last fill, button included.
@@ -708,6 +719,7 @@ export class SvalPanelSwitcher {
     SvalWorkspaceEntries.labelWorkspaceEntry(entry, item);
     SvalWorkspaceEntries.markWorkspaceItem(entry, item, this.#view.nodes);
     SvalWorkspaceEntries.markIsolatedItem(entry, item, this.#view.nodes);
+    SvalWorkspaceEntries.markElsewhereItem(entry, item);
     return entry;
   }
 
@@ -1074,9 +1086,11 @@ export class SvalPanelSwitcher {
   }
 
   /**
-   * The user's own workspace `step` places along the switcher's list from
-   * the one this window shows, wrapping from either end to the other, or
-   * null where there is none to go to.
+   * The first of the user's own workspaces from the one this window shows,
+   * going `step`'s way along the switcher's list and wrapping from either
+   * end to the other, that no other window shows, or null where there is
+   * none to go to. A workspace has one window (spec §10.7), so a swipe
+   * passes over one another window shows and goes on to the next.
    *
    * @param {number} step 1 or -1.
    * @returns {?object} a `list` entry.
@@ -1086,11 +1100,17 @@ export class SvalPanelSwitcher {
       SvalWorkspaceEntries.usersOwn(item)
     );
     const here = items.findIndex(item => item.current);
-    const next =
-      here === -1 || !step
-        ? null
-        : items[(here + step + items.length) % items.length];
-    return next && !next.current ? next : null;
+    if (here === -1 || !step) {
+      return null;
+    }
+    for (let i = 1; i < items.length; i++) {
+      const at = (here + step * i) % items.length;
+      const next = items[at < 0 ? at + items.length : at];
+      if (!next.elsewhere) {
+        return next;
+      }
+    }
+    return null;
   }
 
   /**
@@ -1134,11 +1154,6 @@ export class SvalPanelSwitcher {
    * over the whole window, panel included (`SvalAgentMarking`), so a swipe
    * into it could not swipe back out.
    *
-   * A workspace another window shows brings that window forward
-   * (`SvalWindowWorkspace.show`), and the gesture's momentum may go on arriving over
-   * it, so that window's panel takes the spent gesture
-   * (`catchSwipe`).
-   *
    * @param {number} step 1 for the next workspace, -1 for the previous.
    * @param {boolean} [dragged] Whether a swipe's fingers dragged the page,
    *   which then slides on from where they let go of it
@@ -1149,12 +1164,6 @@ export class SvalPanelSwitcher {
     const next = this.#neighbour(step);
     if (!next) {
       return false;
-    }
-    if (next.elsewhere) {
-      this.#view.workspace
-        .shownElsewhere()
-        .get(next.id)
-        ?.SvalPanel?.switcher.catchSwipe(step);
     }
     if (dragged) {
       this.#view.slide.release(next.id);
@@ -1307,30 +1316,6 @@ export class SvalPanelSwitcher {
    */
   #showWorkspaceDrop(el, side) {
     this.#dropOn = lazy.showDropLine(this.#dropOn, el, side);
-  }
-
-  /**
-   * Takes a gesture that has already moved by `dir` in another window and
-   * brought this one forward, so the rest of it does nothing here either.
-   * Each window's `timeStamp`s count from its own time origin, so the
-   * gesture's last event is this window's now.
-   *
-   * @param {number} dir The sign the gesture moved by.
-   */
-  catchSwipe(dir) {
-    const at = this.#window.performance.now();
-    this.#swipe = {
-      at,
-      axis: "x",
-      held: true,
-      travelX: 0,
-      travelY: 0,
-      before: 0,
-      turn: SvalPanelModel.spentWheelTurn(at, dir),
-      travel: 0,
-      dragging: false,
-      done: true,
-    };
   }
 
   /**

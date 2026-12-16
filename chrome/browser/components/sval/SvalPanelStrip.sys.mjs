@@ -27,6 +27,7 @@ import {
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import {
   AGENT_TEXT,
+  ELSEWHERE_TEXT,
   ISOLATED_TEXT,
   agentAppEntries,
   agentWorkspaceEntry,
@@ -638,7 +639,10 @@ export class SvalPanelStrip {
     const count = this.#html("span");
     count.className = "sval-strip-count";
     count.setAttribute("aria-hidden", "true");
-    tile.append(face, isolated, audio, count);
+    const elsewhere = this.#html("span");
+    elsewhere.className = "sval-strip-elsewhere";
+    elsewhere.setAttribute("aria-hidden", "true");
+    tile.append(face, isolated, audio, count, elsewhere);
     const name = this.#html("span");
     name.className = "sval-strip-name";
     el.append(tile, name);
@@ -668,6 +672,7 @@ export class SvalPanelStrip {
     const isolated =
       !app && lazy.SvalWorkspaceJar.isIsolated(this.#view.nodes, item.id);
     const showsName = names === "all" || (names === "current" && item.current);
+    const elsewhere = !app && !!item.elsewhere;
 
     el.toggleAttribute("data-current", item.current);
     el.setAttribute("aria-selected", String(item.current));
@@ -691,6 +696,7 @@ export class SvalPanelStrip {
     }
     el.toggleAttribute("data-shows-name", showsName);
     el.toggleAttribute("data-isolated", isolated);
+    el.toggleAttribute("data-elsewhere", elsewhere);
     // The user's own Workspaces are put in order by dragging, as in the
     // menu; the devices' and the agents' keep theirs.
     el.setAttribute(
@@ -701,15 +707,20 @@ export class SvalPanelStrip {
     const described = [
       item.agent ? AGENT_TEXT : null,
       isolated ? ISOLATED_TEXT : null,
+      elsewhere ? ELSEWHERE_TEXT : null,
     ].filter(Boolean);
     if (described.length) {
       el.setAttribute("aria-description", described.join(". "));
     } else {
       el.removeAttribute("aria-description");
     }
-    // A hidden name is in the tooltip; a shown one needs only the
-    // isolation's meaning there.
-    const tooltip = [showsName ? null : name, isolated ? ISOLATED_TEXT : null]
+    // A hidden name is in the tooltip; a shown one needs only its marks'
+    // meanings there.
+    const tooltip = [
+      showsName ? null : name,
+      isolated ? ISOLATED_TEXT : null,
+      elsewhere ? ELSEWHERE_TEXT : null,
+    ]
       .filter(Boolean)
       .join("\n");
     if (tooltip) {

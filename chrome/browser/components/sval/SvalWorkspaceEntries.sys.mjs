@@ -44,6 +44,9 @@ export const ISOLATED_TEXT =
 /** What an agent's mark means, for its tooltip and description. */
 export const AGENT_TEXT = "Agent Workspace";
 
+/** What the window badge means, for its tooltip and description. */
+export const ELSEWHERE_TEXT = "Another window is showing this Workspace";
+
 /**
  * The phone that marks a phone's own workspace, and the
  * devices' heading. A tablet's wears {@link DEVICE_TABLET_URL}.
@@ -508,4 +511,25 @@ export function markIsolatedItem(entry, item, nodes) {
     addClass(entry, "sval-workspace-menuitem");
     entry.icon = ISOLATED_BOX_URL;
   }
+}
+
+/**
+ * Says in a workspace's entry that another window shows it, after what its
+ * mark says, and marks the entry for the switcher's window badge. A
+ * workspace has one window (spec §10.7), so picking it brings that window
+ * forward, and a swipe passes over it.
+ *
+ * @param {object} entry A workspace's entry.
+ * @param {object} item Its `switcherItems` entry.
+ */
+export function markElsewhereItem(entry, item) {
+  if (!item.elsewhere) {
+    return;
+  }
+  const said = entry.attributes?.description;
+  describeMenuEntry(
+    entry,
+    said ? `${said}. ${ELSEWHERE_TEXT}` : ELSEWHERE_TEXT
+  );
+  setAttribute(entry, "data-elsewhere", "true");
 }

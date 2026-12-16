@@ -808,18 +808,6 @@ export function swipeSwitch(travel, width, flick) {
 }
 
 /**
- * A gesture that has already moved by `dir`, for {@link wheelTurn} to pass
- * the rest of over, as when another window took its first move.
- *
- * @param {number} at
- * @param {number} dir
- * @returns {object}
- */
-export function spentWheelTurn(at, dir) {
-  return { at, travel: 0, dir, coasting: false };
-}
-
-/**
  * The least and greatest `translateX` of the strip of Workspaces: those that
  * put its last or its first tile's centre at the track's centre. A tile at
  * either end goes no further than where it rests when it is the current one.
