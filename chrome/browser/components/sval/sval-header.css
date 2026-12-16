@@ -30,14 +30,19 @@
 :root {
   --sval-header-h: 52px;
   --sval-control-h: 36px;
-  /* After the docked buttons, 6px, the 1px divider and 5px, which the
-     field's 1px transparent border (`.urlbar-input-container`) makes 6px
-     before the protection button (`sval-protection.css`). */
-  --sval-dock-tail: 12px;
-  /* Between the field and the site controls. */
-  --sval-dock-end-head: 8px;
+  /* Between neighbours in the header's pill, and on each side of each of
+     its dividers: the circles, key cap and clusters at the field's end,
+     and navigation's divider before the field. */
+  --sval-pill-gap: 4px;
+  /* After the docked buttons, the gap, the 1px divider and 3px, which the
+     field's 1px transparent border (`.urlbar-input-container`) makes the
+     gap before the protection button (`sval-protection.css`). */
+  --sval-dock-tail: calc(2 * var(--sval-pill-gap));
+  /* Between the field and the site controls: with the field's 1px
+     transparent border, the gap after the field's last circle or key cap. */
+  --sval-dock-end-head: calc(var(--sval-pill-gap) - 1px);
   /* The room on each side of a 1px divider between two pills' parts. */
-  --sval-divider-gap: 4px;
+  --sval-divider-gap: var(--sval-pill-gap);
   /* Between the items a toolbar row holds, side by side: its pills, its
      lone circles, and a Peek's tag and open button, wherever the toolbar
      stands (`SvalToolbarLayout.GAP` lays the panel's rows out with it). */
@@ -599,8 +604,9 @@
   padding-inline: 0 12px;
 }
 
-/* Docked controls at the pill's end start 8px after the field
-   (`--sval-dock-end-head`), which is all the room the field's end needs. */
+/* Docked controls at the pill's end start `--sval-pill-gap` after the
+   field's last circle (`--sval-dock-end-head`), which is all the room the
+   field's end needs. */
 #sval-header-pill:has(> .sval-set:is([data-set="site"], [data-set="page"]) > .sval-set-target > :not([hidden], [sval-left]))
   #urlbar:not([breakout-extend])
   > .urlbar-input-container {
@@ -771,8 +777,16 @@
   color: var(--sval-muted);
 }
 
+/* The cap ends the field, or stands `--sval-pill-gap` before the search's
+   switch, as the Launcher's key does when the field shows a search
+   (`sval-launcher.css`), so flipping between a results page's search and
+   its address leaves it where it was. */
 #sval-urlbar-key {
   margin-inline-start: auto;
+
+  #urlbar:has(#sval-urlbar-flip:not([hidden])) & {
+    margin-inline-end: var(--sval-pill-gap);
+  }
 
   &[hidden] {
     display: none;
@@ -1254,7 +1268,7 @@
   align-self: center;
   width: 28px;
   height: 28px;
-  margin: 0 2px 0 0;
+  margin: 0;
   padding: 1px;
   border: 0;
   border-radius: 999px;

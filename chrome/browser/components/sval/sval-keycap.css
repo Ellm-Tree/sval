@@ -4,9 +4,12 @@
 /*
  * A key cap: one per combination ("⌘⇧↵", "Ctrl+Shift+Enter"), a
  * `<kbd class="sval-keycap">` (`SvalKeys.keyCapElement` in the browser's
- * windows). Every cap is drawn here. The Launcher's hosts load it through
- * `sval-launcher-rows.css`, which gives the colours below, and Settings
- * loads it with a size and colours of its own (`settings-page.css`).
+ * windows), and a menu item's key (`.menu-accel`, which `sval-menu.css`
+ * loads this for). Every cap is drawn here. The Launcher's hosts load it
+ * through `sval-launcher-rows.css`, which gives the colours below, Settings
+ * loads it with a size and colours of its own (`settings-page.css`), and a
+ * menu's caps take theirs from its text, so they follow any menu's surface
+ * and its highlight.
  *
  * The ring is a border, which Gecko snaps to device pixels with the fill. A
  * cap's width is its text's, which is rarely whole, and an inset box-shadow
@@ -15,7 +18,8 @@
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
-.sval-keycap {
+.sval-keycap,
+menupopup > :is(menu, menuitem)[acceltext] > .menu-accel {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -24,10 +28,10 @@
   height: 20px;
   min-width: 20px;
   padding: 0 5px;
-  border: 1px solid var(--sval-launcher-cap-ring);
+  border: 1px solid var(--sval-keycap-ring, var(--sval-launcher-cap-ring));
   border-radius: 6px;
-  background-color: var(--sval-launcher-cap-fill);
-  color: var(--sval-launcher-cap-ink);
+  background-color: var(--sval-keycap-fill, var(--sval-launcher-cap-fill));
+  color: var(--sval-keycap-ink, var(--sval-launcher-cap-ink));
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -41,8 +45,16 @@
   }
 }
 
+/* A menu's text, which the item's highlight changes, on a wash of it. */
+menupopup > :is(menu, menuitem)[acceltext] > .menu-accel {
+  --sval-keycap-ink: currentColor;
+  --sval-keycap-ring: color-mix(in srgb, currentColor 28%, transparent);
+  --sval-keycap-fill: color-mix(in srgb, currentColor 8%, transparent);
+}
+
 @media (forced-colors) {
-  .sval-keycap {
+  .sval-keycap,
+  menupopup > :is(menu, menuitem)[acceltext] > .menu-accel {
     background-color: Canvas;
     border-color: CanvasText;
     color: CanvasText;

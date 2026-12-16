@@ -995,10 +995,13 @@ export class SvalPinsRow {
       const shortcut = shortcutText(keyOf(numberKey));
       tile.title += ` (${shortcut})`;
       tile.setAttribute("aria-keyshortcuts", ariaShortcut(keyOf(numberKey)));
-      const cap = keyCapElement(doc, shortcut);
-      cap.classList.add("sval-pin-shortcut");
-      cap.setAttribute("aria-hidden", "true");
-      el.append(cap);
+      // The key cap on a pill of its own (`sval-pins.css`).
+      const badge = htmlElement(doc, "span", {
+        className: "sval-pin-shortcut",
+      });
+      badge.setAttribute("aria-hidden", "true");
+      badge.append(keyCapElement(doc, shortcut));
+      el.append(badge);
     }
     if (pin?.local) {
       tile.title += `\n${lazy.LOCAL_TOOLTIP}`;

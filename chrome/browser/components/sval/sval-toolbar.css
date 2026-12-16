@@ -264,17 +264,18 @@
     gap: 0;
   }
 
-  /* Navigation closes with a 1×18px divider 6px after its last circle, and
-     the shield stands 6px after it. */
+  /* Navigation closes with a 1×18px divider `--sval-pill-gap` after its
+     last circle, and the shield stands as far after it, past the field's
+     1px border. */
   > .sval-set[data-set="nav"] > .sval-set-target {
     padding-inline-end: var(--sval-dock-tail);
     background-image: linear-gradient(var(--sval-pill-border), var(--sval-pill-border));
     background-size: 1px 18px;
-    background-position: right 5px center;
+    background-position: right calc(var(--sval-pill-gap) - 1px) center;
     background-repeat: no-repeat;
 
     &:-moz-locale-dir(rtl) {
-      background-position: left 5px center;
+      background-position: left calc(var(--sval-pill-gap) - 1px) center;
     }
   }
 

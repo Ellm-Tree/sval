@@ -24,6 +24,9 @@
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
+/* An item's key, as a key cap. */
+@import url("chrome://browser/content/sval/sval-keycap.css");
+
 /* A tinted window's menus take the scheme of its text, as the window does
    (`sval-panel.css`). `(forced-colors)` for the reason `sval-header.css`'s
    palettes give. */
@@ -456,12 +459,6 @@ menupopup {
 
     @media (-moz-platform: linux) {
       margin-inline: var(--space-small) 0;
-    }
-  }
-
-  @media not (prefers-contrast) {
-    > menuitem:not([disabled]) > .menu-accel {
-      color: var(--sval-menu-disabled);
     }
   }
 

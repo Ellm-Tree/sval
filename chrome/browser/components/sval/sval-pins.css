@@ -320,28 +320,65 @@
   box-shadow: 0 0 0 2px var(--sval-pin-panel);
 }
 
-/* ⌘ held: the first nine slots' shortcuts, top left, on the shared key cap
-   (`sval-launcher-rows.css`) as a pill in the panel's text and background colours
-   swapped. Those are the one pair every tint and theme keeps legible, and
-   the fill is solid over the pin's icon. The narrow padding keeps "Ctrl+2"
-   off the next pin when the tiles are 40px wide. */
+/* ⌘ held: the first nine slots' shortcuts, top left: the key cap every
+   shortcut shows (`sval-keycap.css`) in a holder of its own shape, 2px
+   larger all round, in the panel's text colour, with the panel's colour
+   for its words. Those are the one pair every tint and theme keeps
+   legible, and the holder is solid over the pin's icon. The cap takes the
+   holder's ink for its words, its ring and a wash of fill, as every cap
+   has. The narrow padding keeps "Ctrl+2" off the next pin when the tiles
+   are 40px wide. */
 .sval-pin-slot > .sval-pin-shortcut {
-  display: none;
+  display: inline-flex;
   position: absolute;
   z-index: 1;
-  top: -3px;
-  inset-inline-start: -3px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 999px;
+  top: -4px;
+  inset-inline-start: -4px;
+  padding: 2px;
+  /* The cap's 6px, out by the 2px around it. */
+  border-radius: 8px;
   background-color: var(--sidebar-text-color);
-  line-height: 20px;
   color: var(--sval-pin-panel);
-  letter-spacing: 0;
   pointer-events: none;
+  visibility: hidden;
 
   .sval-pins[data-shortcuts] & {
-    display: inline-flex;
+    visibility: visible;
+  }
+
+  /* Each grows out of the tile's corner as ⌘ goes down, and shrinks back
+     into it as ⌘ comes up. Its visibility, which Gecko turns over at a
+     transition's end, waits for the way out; `display` would end it at
+     once. */
+  @media (prefers-reduced-motion: no-preference) {
+    opacity: 0;
+    transform: scale(0.6);
+    transform-origin: top left;
+    transition:
+      opacity 200ms var(--sval-ease),
+      transform 200ms var(--sval-ease),
+      visibility 0s 200ms;
+
+    &:-moz-locale-dir(rtl) {
+      transform-origin: top right;
+    }
+
+    .sval-pins[data-shortcuts] & {
+      opacity: 1;
+      transform: none;
+      transition-delay: 0s;
+    }
+  }
+
+  > .sval-keycap {
+    --sval-keycap-ink: currentColor;
+    --sval-keycap-ring: color-mix(in srgb, currentColor 50%, transparent);
+    --sval-keycap-fill: color-mix(in srgb, currentColor 20%, transparent);
+    height: 18px;
+    min-width: 18px;
+    padding: 0 3px;
+    line-height: 16px;
+    letter-spacing: 0;
   }
 }
 

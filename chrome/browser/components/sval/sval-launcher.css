@@ -62,7 +62,11 @@
    shows it (`SvalHeader`). */
 #sval-launcher-key {
   align-self: center;
-  margin-inline: 4px 8px;
+  margin-inline: 4px 0;
+
+  #urlbar:has(#sval-urlbar-flip:not([hidden])) & {
+    margin-inline-end: var(--sval-pill-gap);
+  }
 }
 
 #sval-launcher-key[hidden],
