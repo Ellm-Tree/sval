@@ -374,7 +374,7 @@
      * @returns {object[]}
      */
     _rowsToDraw() {
-      return this._rowsOf(this._workspace.id, this.selection.viewedId());
+      return this._rowsOf(this._drawnId, this.selection.viewedId());
     },
 
     /**
@@ -1096,7 +1096,7 @@
         }
         if (this._agentLabel) {
           parts.push(
-            this._modules.SvalAgentControl.isWorkspaceHeld(this._workspace.id)
+            this._modules.SvalAgentControl.isWorkspaceHeld(this._drawnId)
               ? "you control this Workspace"
               : `controlled by ${this._agentLabel}`
           );

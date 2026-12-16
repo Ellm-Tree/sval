@@ -37,6 +37,46 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const windows = new WeakMap();
 
 /**
+ * Which of `ids` this device looked at most recently, or the first of them
+ * (`SvalWindowWorkspace.mostRecentlyActive`).
+ *
+ * @param {object} settings The profile's `SvalLocalSettings`.
+ * @param {string[]} ids Node ids in the order the panel draws them.
+ * @returns {string|null}
+ */
+export function mostRecentlyActiveOf(settings, ids) {
+  let best = null;
+  let bestWhen = -Infinity;
+  for (const id of ids) {
+    const when = settings.lastActive(id) ?? -Infinity;
+    if (when > bestWhen) {
+      best = id;
+      bestWhen = when;
+    }
+  }
+  return best ?? ids[0] ?? null;
+}
+
+/**
+ * The guid of the pin this device looked at in `workspaceId` after `tabId`,
+ * or null: where this device left the workspace (pins spec §5), when the
+ * pin still shows there.
+ *
+ * @param {object} settings The profile's `SvalLocalSettings`.
+ * @param {string} workspaceId
+ * @param {string|null} tabId The tab the window would otherwise land on.
+ * @returns {string|null}
+ */
+export function pinLookedAtAfter(settings, workspaceId, tabId) {
+  const last = settings.lastPin(workspaceId);
+  if (!last) {
+    return null;
+  }
+  const tabWhen = (tabId && settings.lastActive(tabId)) ?? -Infinity;
+  return last.when > tabWhen ? last.guid : null;
+}
+
+/**
  * Which workspace a window shows (spec §10.7): the one it remembers, adopts
  * or makes, switching to another, handing the window's tabs over when the
  * workspace changes, what the session store remembers of it, and which
@@ -253,6 +293,27 @@ export class SvalWindowWorkspace {
       lazy.CURRENT_WORKSPACE_KEY,
       "could not read which workspace this window shows"
     );
+  }
+
+  /**
+   * {@link remembered}, read as the window loads. A window the session
+   * store reopens gets its values only once it has shown
+   * (`SessionStoreInternal.undoCloseWindow` restores on the window's
+   * showing promise), and until then they are the state it is to restore,
+   * which `SessionStore.getWindowState` answers with.
+   *
+   * @returns {string|null} a node id, or null when nothing is remembered.
+   */
+  rememberedOnLoad() {
+    try {
+      const [state] = lazy.SessionStore.getWindowState(this.#win).windows;
+      return state?.extData?.[lazy.CURRENT_WORKSPACE_KEY] || null;
+    } catch (err) {
+      lazy.SvalLog.warn(
+        `could not read which workspace this window is to show: ${lazy.describeError(err)}`
+      );
+      return null;
+    }
   }
 
   /**
@@ -813,12 +874,7 @@ export class SvalWindowWorkspace {
    */
   lastPinAfter(tabId) {
     const { pins, settings } = this.#host;
-    const last = pins ? settings.lastPin(this.#id) : null;
-    if (!last) {
-      return null;
-    }
-    const tabWhen = (tabId && settings.lastActive(tabId)) ?? -Infinity;
-    return last.when > tabWhen ? last.guid : null;
+    return pins ? pinLookedAtAfter(settings, this.#id, tabId) : null;
   }
 
   /**
@@ -834,17 +890,7 @@ export class SvalWindowWorkspace {
    * @returns {string|null}
    */
   mostRecentlyActive(ids) {
-    const { settings } = this.#host;
-    let best = null;
-    let bestWhen = -Infinity;
-    for (const id of ids) {
-      const when = settings.lastActive(id) ?? -Infinity;
-      if (when > bestWhen) {
-        best = id;
-        bestWhen = when;
-      }
-    }
-    return best ?? ids[0] ?? null;
+    return mostRecentlyActiveOf(this.#host.settings, ids);
   }
 
   /**

@@ -1,0 +1,22 @@
+Sval: a new window that lands on its Workspace's page skips the start page
+
+A new window drawn on a Workspace with a tab or a pin shows that page and
+closes its first tab. Loading the start page into that first tab only
+flashes it past before the Workspace's page shows, so Sval's panel tells
+_handleURIToLoad to leave it unloaded.
+
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 0fc998d417..9df0a051f1 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -826,7 +826,9 @@ var gBrowserInit = {
+ 
+   _handleURIToLoad() {
+     this._callWithURIToLoad(uriToLoad => {
+-      if (!uriToLoad) {
++      // Sval: a new window that lands on a page of its Workspace closes its
++      // first tab, which loads no start page meanwhile (SvalPanel).
++      if (!uriToLoad || window.SvalPanel?.skipsStartPage(uriToLoad)) {
+         // We don't check whether window.arguments[5] (userContextId) is set
+         // because tabbrowser.js takes care of that for the initial tab.
+         return;

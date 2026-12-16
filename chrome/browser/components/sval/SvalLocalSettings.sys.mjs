@@ -776,6 +776,22 @@ export const SvalLocalSettings = {
   },
 
   /**
+   * The profile's settings store once {@link openProfile} has read it, for
+   * a reader that must answer at once.
+   *
+   * @returns {?SvalLocalSettingsStore} null before the store is read.
+   */
+  openedProfile() {
+    const path = this.profilePath();
+    for (const store of openStores) {
+      if (store.path === path) {
+        return store;
+      }
+    }
+    return null;
+  },
+
+  /**
    * The panel's side and width a settings file holds, read as a store reads
    * them: a value out of range is the default.
    *

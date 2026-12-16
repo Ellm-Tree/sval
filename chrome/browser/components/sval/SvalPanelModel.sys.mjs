@@ -178,7 +178,7 @@ export function pendingHandOffs() {
       handedWorkspaces.delete(win);
     }
   }
-  return [...handedWorkspaces];
+  return [...handedWorkspaces].map(([win, { id }]) => [win, id]);
 }
 
 /**

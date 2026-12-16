@@ -181,6 +181,7 @@ export class SvalPanelStrip {
     slideBack: null,
     gesture: null,
     placedFor: null,
+    placed: false,
     pending: null,
     pendingAt: 0,
   };
@@ -785,6 +786,12 @@ export class SvalPanelStrip {
     const row = strip.querySelector(".sval-strip-row");
     const tabs = row.querySelector(".sval-strip-tabs");
     const column = strip.dataset.layout === "column";
+    // The first place the strip takes in a window has no place before it
+    // to slide from: it is drawn there, before the window's first paint
+    // where the panel draws as the window loads.
+    const placing =
+      !this.#state.placed && !!tabs.querySelector(":scope > [data-current]");
+    strip.toggleAttribute("data-placing", placing);
     const sizes = this.#sizes();
     const width = column ? view.clientHeight : view.clientWidth;
     let x = 0;
@@ -843,6 +850,13 @@ export class SvalPanelStrip {
       : `translateX(${translate}px)`;
     this.#placeMarker(row, current, column);
     this.#drawPosition(workspaces, overflows);
+    if (placing) {
+      this.#state.placed = true;
+      // The styles are computed while the transitions are off, so none
+      // starts once they are back.
+      row.getBoundingClientRect();
+      strip.removeAttribute("data-placing");
+    }
   }
 
   /**

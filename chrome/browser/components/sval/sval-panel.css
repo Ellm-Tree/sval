@@ -1249,6 +1249,12 @@
   }
 }
 
+/* The strip's first place in a window is drawn there (`SvalPanelStrip`). */
+.sval-strip[data-placing] :is(.sval-strip-current, .sval-strip-row, .sval-strip-item, .sval-strip-dots > span, .sval-strip-line > span),
+.sval-strip[data-placing] .sval-strip-fold::before {
+  transition: none;
+}
+
 @media (forced-colors) {
   .sval-strip-item[data-current] {
     outline: 2px solid SelectedItem;
@@ -4779,4 +4785,22 @@ browser[sval-agent-layer] {
     overflow: hidden;
     scrollbar-width: none;
   }
+}
+
+/* A window drawn as it loads starts in its own look
+   (`SvalPanel.drawBeforeFirstPaint`). */
+:root[data-sval-first-draw],
+:root[data-sval-first-draw] *,
+:root[data-sval-first-draw] *::before,
+:root[data-sval-first-draw] *::after {
+  transition: none !important;
+}
+
+/* A window drawn as it loads shows before it is made the active window,
+   and paints the active look from the first (`browser-shared.css`). */
+:root[data-sval-not-yet-active] {
+  --inactive-window-transition: 0s;
+  --inactive-titlebar-opacity: 1;
+  --toolbox-background-color-inactive: var(--toolbox-background-color);
+  --toolbox-text-color-inactive: var(--toolbox-text-color);
 }

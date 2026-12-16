@@ -26,7 +26,7 @@ import {
  * @property {object} nodes The document's `nodes` map as the panel draws it.
  * @property {object[]} rows The rows drawn.
  * @property {object} settings The window's `SvalLocalSettings` store.
- * @property {object} workspace The window's `SvalWindowWorkspace`.
+ * @property {?string} workspaceId The Workspace the panel draws.
  * @property {boolean} pinShown Whether a pin's page is selected over the tabs.
  * @property {(id: string) => Element|null} rowElementFor A drawn row's element.
  * @property {(id: string) => string} movingId The node a move of a row moves.
@@ -81,9 +81,9 @@ export class SvalPanelSelection {
    * @returns {string|null}
    */
   selectedId() {
-    const { nodes, settings, workspace } = this.#view;
-    const id = settings.selectionIn(workspace.id);
-    return isWithin(nodes, id, workspace.id) ? id : null;
+    const { nodes, settings, workspaceId } = this.#view;
+    const id = settings.selectionIn(workspaceId);
+    return isWithin(nodes, id, workspaceId) ? id : null;
   }
 
   /**
@@ -106,15 +106,15 @@ export class SvalPanelSelection {
    * @param {string} id A node id.
    */
   async select(id) {
-    const { rows, settings, workspace } = this.#view;
-    if (!workspace.id) {
+    const { rows, settings, workspaceId } = this.#view;
+    if (!workspaceId) {
       return;
     }
     // The tab already selected is selected again whenever its tabs come back
     // (a switch back to its workspace, a launch), and that is no new
     // selection: a group the user folded over it stays folded.
-    const changed = settings.selectionIn(workspace.id) !== id;
-    settings.setSelection(workspace.id, id);
+    const changed = settings.selectionIn(workspaceId) !== id;
+    settings.setSelection(workspaceId, id);
     // A row drawn only because it led to the old selection goes with it.
     const pathDrawn = rows.some(row => row.showsSelection);
     // Leaving a pin's page for the selected tab changes no selection, and
@@ -155,12 +155,12 @@ export class SvalPanelSelection {
    * @returns {boolean} whether any container was opened.
    */
   reveal({ force = false } = {}) {
-    const { nodes, settings, workspace } = this.#view;
+    const { nodes, settings, workspaceId } = this.#view;
     const id = this.selectedId();
     const above = ancestorIds(nodes, id);
     const path = [id, ...above].join(" ");
-    const last = this.#revealedPaths.get(workspace.id);
-    this.#revealedPaths.set(workspace.id, path);
+    const last = this.#revealedPaths.get(workspaceId);
+    this.#revealedPaths.set(workspaceId, path);
     if (!force && (last === undefined || path === last)) {
       return false;
     }

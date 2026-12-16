@@ -124,6 +124,11 @@ Object.assign(SvalPanel, {
     // Before drawing: a pass can have taken away the workspace this window
     // was showing, and `render` draws whatever workspace the window shows.
     await this._workspace.resolve();
+    // The window shows a Workspace of its own, which is what it draws from
+    // here on.
+    if (this._workspace.id) {
+      this._firstDraw = null;
+    }
     this._keepKeptTabsWithTheirWindows();
     await this._keepJar();
     this.keepSplits();

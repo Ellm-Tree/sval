@@ -88,6 +88,22 @@ var SvalPanel = {
   /** Stops redrawing this window's rows when an agent tab changes hands. */
   _forgetControlListener: null,
 
+  /**
+   * What `drawBeforeFirstPaint` drew from, until the window shows a
+   * Workspace of its own: `workspace`, the Workspace the window's start
+   * comes to, or null for the nameless one it makes, and `engine`, the
+   * engine whose tree it read.
+   *
+   * @type {?{workspace: ?string, engine: object}}
+   */
+  _firstDraw: null,
+
+  /** See {@link landingPin}. */
+  _landingPin: null,
+
+  /** See `skipsStartPage`. */
+  _landsOnItsPage: false,
+
   // ------------------------------------------------------------ the surface
   //
   // What modules outside the panel read of it. Each answers from the state
@@ -124,6 +140,36 @@ var SvalPanel = {
   },
 
   /**
+   * The Workspace the panel draws: the one the window shows, or before it
+   * shows one, the one it drew at its load (`_firstDraw`).
+   *
+   * @returns {string|null}
+   */
+  get _drawnId() {
+    return this._workspace.id ?? this._firstDraw?.workspace ?? null;
+  },
+
+  /**
+   * The Workspace the panel draws ({@link _drawnId}), for the parts drawn
+   * beside the rows.
+   *
+   * @returns {string|null}
+   */
+  get drawnWorkspaceId() {
+    return this._drawnId;
+  },
+
+  /**
+   * The pin the window lands on, as its panel drew it before its start had
+   * selected it: until then the row draws that pin open.
+   *
+   * @returns {string|null}
+   */
+  get landingPin() {
+    return this._landingPin;
+  },
+
+  /**
    * The tab this window's user is working in, and the rows selected beside
    * it.
    *
@@ -142,8 +188,8 @@ var SvalPanel = {
         get settings() {
           return panel._settings;
         },
-        get workspace() {
-          return panel._workspace;
+        get workspaceId() {
+          return panel._drawnId;
         },
         get pinShown() {
           return !!panel._pins?.pages.selectedGuid;
@@ -349,6 +395,9 @@ var SvalPanel = {
         get workspace() {
           return panel._workspace;
         },
+        get drawnId() {
+          return panel._drawnId;
+        },
         get engine() {
           return panel._engine;
         },
@@ -479,8 +528,9 @@ var SvalPanel = {
    */
   get syncState() {
     const { SvalSyncState } = this._modules;
-    return this._engine && !this._inMemory
-      ? SvalSyncState.of(this._engine)
+    const engine = this._engine ?? this._firstDraw?.engine;
+    return engine && !this._inMemory
+      ? SvalSyncState.of(engine)
       : SvalSyncState.none;
   },
 
@@ -542,8 +592,12 @@ var SvalPanel = {
       // Before anything can take or read an agent tab: agent access starts
       // in `_start`, and the layer is drawn on the first render.
       this._modules.SvalAgentControl.useSettings(this._settings);
-      this._build(container);
-      this._applyPlacement();
+      // A window drawn at its load keeps that frame, which its start draws
+      // over in place.
+      if (!this.built) {
+        this._build(container);
+        this._applyPlacement();
+      }
       await this._start();
       if (this._engine) {
         this._modules.SvalWebDriver.deleteLeftWorkspaces(
@@ -758,7 +812,6 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
         pinGuidOf: "moz-src:///browser/components/sval/SvalPinTab.sys.mjs",
         SvalFirstRun: "moz-src:///browser/components/sval/SvalFirstRun.sys.mjs",
-        showHeldWindow: "moz-src:///browser/components/sval/SvalWindow.sys.mjs",
         SvalFirstRunModel:
           "moz-src:///browser/components/sval/SvalFirstRunModel.sys.mjs",
         SvalIdentity: "moz-src:///browser/components/sval/SvalIdentity.sys.mjs",
@@ -825,6 +878,10 @@ var SvalPanel = {
         SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
         siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
         SvalWindowWorkspace:
+          "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
+        mostRecentlyActiveOf:
+          "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
+        pinLookedAtAfter:
           "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
         workspaceOfBrowser:
           "moz-src:///browser/components/sval/SvalVisitWorkspaces.sys.mjs",

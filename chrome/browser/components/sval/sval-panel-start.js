@@ -60,6 +60,13 @@ Object.assign(SvalPanel, {
       kind: "open",
       cause: this._localCause(err),
     });
+    // What the window drew at its load was the Workspace this start would
+    // have shown.
+    if (this._firstDraw || this._landingPin) {
+      this._firstDraw = null;
+      this._landingPin = null;
+      this.render();
+    }
     this.drawIndicator();
   },
 
@@ -197,6 +204,123 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * Draws the panel as the window loads, before its first paint, from what
+   * the process already holds: the profile's engine with its document read,
+   * the tree it last answered (`SvalTreeSnapshot`) and the profile's
+   * settings. It draws the Workspace the window's start comes to, as
+   * `SvalWindowWorkspace.resolve` picks it, or with none free the nameless
+   * one `adoptOrCreate` makes, and writes nothing. The start draws over it
+   * from the engine once the window shows its Workspace.
+   *
+   * A window draws nothing here before first run has ended, before the
+   * engine has read the document or while the document holds no Workspace,
+   * and on a tree in memory.
+   */
+  drawBeforeFirstPaint() {
+    const { SvalEngine, SvalLocalSettings, SvalPanelModel, SvalTree } =
+      this._modules;
+    if (
+      this.built ||
+      !window.toolbar.visible ||
+      window.PrivateBrowsingUtils.isWindowPrivate(window) ||
+      this._modules.SvalWebDriver.sessionFor(window)
+    ) {
+      return;
+    }
+    const engine = SvalEngine.sharedInstance;
+    const settings = SvalLocalSettings.openedProfile();
+    if (
+      !engine ||
+      !settings ||
+      !SvalEngine.pastFirstRun ||
+      !engine.hasRead(SvalTree.SYNC_DOCUMENT)
+    ) {
+      return;
+    }
+    const nodes = this._modules.latestNodes(engine);
+    if (!nodes || !SvalTree.workspaceIds(nodes).length) {
+      return;
+    }
+    const container = document.getElementById("sval-panel-container");
+    if (!container) {
+      return;
+    }
+    const handed = SvalPanelModel.pendingHandOffs().find(
+      ([win]) => win === window
+    )?.[1];
+    const workspace = SvalPanelModel.currentWorkspace(
+      nodes,
+      handed ?? this._workspace.rememberedOnLoad(),
+      this._workspace.takenElsewhere()
+    );
+    // The window's styles were computed as it loaded, so each change of
+    // look below would start a transition from the look it had then. It
+    // first paints in its own look, with transitions off until the styles
+    // are computed.
+    const root = document.documentElement;
+    root.setAttribute("data-sval-first-draw", "");
+    // It shows before the system makes it the active window, and would
+    // first paint in the inactive look and fade from it.
+    root.setAttribute("data-sval-not-yet-active", "");
+    window.addEventListener(
+      "activate",
+      () => root.removeAttribute("data-sval-not-yet-active"),
+      { once: true }
+    );
+    this._markHandedToAgent();
+    this._firstDraw = { workspace, engine };
+    this._settings = settings;
+    this._treeNodes = nodes;
+    this._nodes = this.undo.viewOf(nodes);
+    this._build(container);
+    // The pin the window lands on, picked as its start picks it
+    // (`SvalWindowWorkspace.handOver`): one looked at after the tab looked
+    // at last.
+    if (workspace) {
+      const { TAB, descendantIds } = SvalTree;
+      const { mostRecentlyActiveOf, pinLookedAtAfter } = this._modules;
+      const tabs = descendantIds(nodes, workspace).filter(
+        id => nodes[id]?.kind === TAB
+      );
+      this._landingPin = pinLookedAtAfter(
+        settings,
+        workspace,
+        mostRecentlyActiveOf(settings, tabs)
+      );
+      this._landsOnItsPage = !!this._landingPin || !!tabs.length;
+    }
+    this._applyPlacement();
+    this.render();
+    root.getBoundingClientRect();
+    root.removeAttribute("data-sval-first-draw");
+  },
+
+  /**
+   * Whether the window's first tab leaves start page `uri` unloaded
+   * (`gBrowserInit._handleURIToLoad`): a window drawn as it loads on a
+   * Workspace with a tab or a pin to land on shows that, and closes its
+   * first tab, so the start page would only flash past.
+   *
+   * @param {string} uri The page the window was opened to load.
+   * @returns {boolean}
+   */
+  skipsStartPage(uri) {
+    return !!this._landsOnItsPage && uri === window.HomePage.get(window);
+  },
+
+  /**
+   * Gives a window opened for an agent the agent's band and hue from its
+   * first paint. The rest of its marking needs the tree
+   * (`_applyAgentMarking`), which also takes this away from a window that
+   * ends up the user's.
+   */
+  _markHandedToAgent() {
+    if (this._modules.SvalPanelModel.isHandedToAgent(window)) {
+      document.documentElement.setAttribute("data-sval-agent", "");
+    }
+  },
+
+  /**
    * Brings the panel up.
    *
    * **Only first run asks anything, and only on a fresh profile** (first-run
@@ -224,12 +348,7 @@ Object.assign(SvalPanel, {
     // Nothing downstream needs a path of its own after this: a torn-off window
     // is a window that remembers a workspace, as one the session brought back
     // is.
-    // A window opened for an agent wears the agent's band and hue from the
-    // start; the rest of its marking needs the tree (`_applyAgentMarking`),
-    // which also takes this away from a window that ends up the user's.
-    if (this._modules.SvalPanelModel.isHandedToAgent(window)) {
-      document.documentElement.setAttribute("data-sval-agent", "");
-    }
+    this._markHandedToAgent();
     const handed =
       this._modules.SvalPanelModel.takeHandedWorkspace(window) ??
       this._openerWorkspace();
@@ -635,6 +754,10 @@ Object.assign(SvalPanel, {
     await this.refresh();
     if (pinGuid) {
       await this._landOnPin(pinGuid, landed);
+    }
+    if (this._landingPin) {
+      this._landingPin = null;
+      this._pins?.render();
     }
     performance.mark("sval-panel-ready");
     if (drawn) {

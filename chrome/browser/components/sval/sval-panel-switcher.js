@@ -13,6 +13,14 @@
 
 /* import-globals-from sval-panel.js */
 
+/** What a Workspace made with nothing chosen holds, drawn before it exists. */
+const NAMELESS_WORKSPACE = Object.freeze({
+  name: "",
+  color: null,
+  emoji: null,
+  transparency: null,
+});
+
 Object.assign(SvalPanel, {
   /**
    * Names the current workspace on the switcher, with its emoji and colour.
@@ -26,10 +34,15 @@ Object.assign(SvalPanel, {
   _renderSwitcher() {
     const { WORKSPACE } = this._modules.SvalTree;
     const switcher = this._els.switcher;
-    const current = this._workspace.id;
-    // First run's Workspace step, before the Workspace exists: what its
-    // fields hold as the user fills them (`_previewFirstWorkspace`).
-    const preview = current ? null : this._switcherPreview;
+    const current = this._drawnId;
+    // Before the Workspace exists: on first run's Workspace step, what its
+    // fields hold as the user fills them (`_previewFirstWorkspace`), and in
+    // a window drawn at its load, the nameless one its start makes
+    // (`SvalWindowWorkspace.adoptOrCreate`).
+    const preview = current
+      ? null
+      : (this._switcherPreview ??
+        (this._firstDraw ? NAMELESS_WORKSPACE : null));
     let label = "No Workspace yet";
     if (current) {
       label = this._nodes[current]?.content?.name || this._untitled(WORKSPACE);

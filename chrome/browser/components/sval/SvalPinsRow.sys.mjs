@@ -514,7 +514,7 @@ export class SvalPinsRow {
     return (
       !panel.inMemory &&
       !panel.isPrivate &&
-      !!lazy.SvalWindowWorkspace.of(this.#window).id &&
+      !!panel.drawnWorkspaceId &&
       !panel.agentLabel
     );
   }
@@ -651,7 +651,7 @@ export class SvalPinsRow {
     const deleting = this.#panel.undo.pinGuids();
     return slotsIn(
       this.#tiles,
-      lazy.SvalWindowWorkspace.of(this.#window).id,
+      this.#panel.drawnWorkspaceId,
       workspaces
     ).filter(slot => !deleting.has(slot.guid));
   }
@@ -687,7 +687,9 @@ export class SvalPinsRow {
     const doc = win.document;
     const slots = this.slots;
     this.#slots = slots;
-    if (this.#loaded && this.#enabled) {
+    // Pin pages follow the Workspace the window shows, which a window drawn
+    // as it loads has yet to take.
+    if (this.#loaded && this.#enabled && lazy.SvalWindowWorkspace.of(win).id) {
       this.#pages.follow(
         slots.flatMap(slot =>
           slot.kind === "folder" ? pinsInFolder(slot) : [slot]
@@ -722,7 +724,7 @@ export class SvalPinsRow {
     this.#drawn = layout(slots, { columns, lines, narrow });
     this.#block.toggleAttribute("data-narrow", narrow);
 
-    const selectedGuid = this.#pages.selectedGuid;
+    const selectedGuid = this.#pages.selectedGuid ?? this.#panel.landingPin;
     const selectedSlot = slotOf(slots, selectedGuid);
     const hiddenSelected =
       !!selectedSlot && this.#drawn.hidden.includes(selectedSlot);

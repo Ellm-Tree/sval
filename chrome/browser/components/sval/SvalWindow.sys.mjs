@@ -442,6 +442,12 @@ function addPanelToF6(win) {
 }
 
 /**
+ * The windows whose panel draws as they load (`SvalPanel.drawBeforeFirstPaint`):
+ * new windows beside another of the user's.
+ */
+const drawnAtLoad = new WeakSet();
+
+/**
  * The root attribute of a window kept hidden until its panel has drawn,
  * which `gBrowserInit.onLoad` reads to start the window without waiting for
  * a paint that a hidden window never makes.
@@ -461,13 +467,12 @@ function holdWindow(win) {
 }
 
 /**
- * Shows a window {@link holdWindow} kept hidden: once its panel's start has
- * ended, or as that start comes to wait on the user (`SvalPanel`'s first
- * run). A window that is not held is left as it is.
+ * Shows a window {@link holdWindow} kept hidden, once its panel's start has
+ * ended. A window that is not held is left as it is.
  *
  * @param {Window} win
  */
-export function showHeldWindow(win) {
+function showHeldWindow(win) {
   if (
     win.closed ||
     !win.document.documentElement.hasAttribute(HELD_ATTRIBUTE)
@@ -589,15 +594,19 @@ export const SvalWindow = {
       }
       // A launch's window paints the look the user's last window wore, as its
       // panel's side above, until its panel draws its own Workspace's: its
-      // panel waits on the launch's first read of the Workspaces. Any other
-      // window stays hidden until its panel has drawn, and first shows
-      // whole.
+      // panel waits on the launch's first read of the Workspaces. Another of
+      // the user's windows draws its panel as it loads (`load`). A private
+      // window's Workspace and its first tab's row are made once it has
+      // opened, so it stays hidden until its panel has drawn.
+      const isPrivate = PrivateBrowsingUtils.isWindowPrivate(win);
       if (
-        !PrivateBrowsingUtils.isWindowPrivate(win) &&
+        !isPrivate &&
         !pendingHandOffs().some(([handed]) => handed === win) &&
         !usersWindowOpen(win)
       ) {
         win.SvalPanel.paintKeptLook();
+      } else if (!isPrivate) {
+        drawnAtLoad.add(win);
       } else if (
         !win.gBrowserInit.isAdoptingTab() &&
         AppConstants.platform != "linux"
@@ -641,13 +650,17 @@ export const SvalWindow = {
 
   /**
    * `browser-window-load`: what a Peek does once the session store
-   * tracks it.
+   * tracks it, and the panel of a window that draws as it loads.
    *
    * @param {Window} win A browser window.
    */
   load(win) {
     if (SvalPeek.isPeek(win)) {
       SvalPeek.loadWindow(win);
+    } else if (drawnAtLoad.delete(win)) {
+      // `gBrowserInit.onLoad` runs this in the chrome's load event, which
+      // the window's first paint follows.
+      win.SvalPanel.drawBeforeFirstPaint();
     }
   },
 

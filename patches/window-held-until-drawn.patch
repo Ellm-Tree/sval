@@ -1,10 +1,11 @@
 Sval: a window held hidden until its panel draws starts without a paint
 
-Sval keeps a new window hidden until its panel has drawn its Workspace,
-so the window first shows in its final layout. A hidden window paints
-nothing (nsIWidget::NeedsPaint), and gBrowserInit runs _delayedStartup on
-the window's first MozAfterPaint, which Sval's panel starts from. A
-window whose root has svalheld runs it on the next turn instead.
+Sval keeps a new private window hidden until its panel has drawn its
+Workspace, so the window first shows in its final layout. A hidden window
+paints nothing (nsIWidget::NeedsPaint), and gBrowserInit runs
+_delayedStartup on the window's first MozAfterPaint, which Sval's panel
+starts from. A window whose root has svalheld runs it on the next turn
+instead.
 
 diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
 index 38ccc96203..68e04468c7 100644

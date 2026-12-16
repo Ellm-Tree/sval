@@ -659,7 +659,7 @@ export class SvalPanelSwitcher {
   list() {
     const items = SvalPanelModel.switcherItems(
       this.#view.nodes,
-      this.#view.workspace.id,
+      this.#view.drawnId,
       this.#view.workspace.shownElsewhere(),
       this.devices()
     );

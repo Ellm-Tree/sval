@@ -82,12 +82,6 @@ Object.assign(SvalPanel, {
         return "skipped";
       }
     }
-    // A first run about to start here, or running in another window, is the
-    // user's to finish, so a window held until its panel draws
-    // (`SvalWindow`) shows now. One that has ended asks nothing.
-    if (!SvalFirstRun.started || SvalFirstRun.running) {
-      this._modules.showHeldWindow(window);
-    }
     const { ran, nested, promise } = SvalFirstRun.runOnce(window, () =>
       this._runFirstRun()
     );

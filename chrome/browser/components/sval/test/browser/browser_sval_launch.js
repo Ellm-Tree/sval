@@ -6,6 +6,13 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from sval_panel_startup_helpers.js */
 
+const { handWorkspaceTo } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
+);
+const { SvalFavoritesStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
+);
+
 /**
  * What a launch has to look like: no Firefox tab strip, a workspace that
  * exists without being configured, and nothing asked of anybody.
@@ -390,7 +397,26 @@ function windowFrame(win) {
       rows: container.querySelectorAll(".sval-row").length,
       switcher: win.SvalPanel._els?.switcher.textContent ?? null,
       tint: root.getAttribute("data-sval-tint"),
+      // The Workspace lit on the strip, and where the strip has slid to
+      // bring it to the middle.
+      current:
+        container.querySelector(".sval-strip-item[data-current]")?.dataset
+          .workspaceId ?? null,
+      slid: container.querySelector(".sval-strip-row")?.style.transform ?? null,
+      pins: Array.from(
+        container.querySelectorAll(".sval-pins:not([hidden]) .sval-pin-slot"),
+        el => el.dataset.key
+      ),
+      openPin:
+        container.querySelector(".sval-pin-slot[data-wide]")?.dataset.key ??
+        null,
     },
+    // The transitions running as the frame is drawn: a window first drawn
+    // in its own look has started none on its way there.
+    moving: doc
+      .getAnimations()
+      .filter(a => a.transitionProperty)
+      .map(a => `${a.effect?.target?.className}: ${a.transitionProperty}`),
     page: pageAreaPaint(win),
     windowColor: InspectorUtils.colorToRGBA(
       win.getComputedStyle(root).getPropertyValue("--sval-window-color")
@@ -441,17 +467,27 @@ function privatePagePaint(whole) {
  * window's page is watched from its first paint too.
  *
  * @param {object} options As `BrowserTestUtils.openNewBrowserWindow` takes.
+ * @param {Function} [open] Opens the window, as File › New Window does
+ *   unless given.
  * @returns {Promise<{win: Window, first: object, page: ?object}>} `page`,
  *   for a private window, counts the paints of its page that lacked its
  *   typeface or mark, and settles on the first that had both.
  */
-async function openReadingFirstPaint(options) {
+async function openReadingFirstPaint(
+  options,
+  open = () => OpenBrowserWindow(options)
+) {
   let paint;
   const painted = new Promise(resolve => (paint = resolve));
   let page = null;
+  // The pages the window's first tab went to.
+  const firstTab = [];
   // The window as its document starts, so its startup is told apart however
   // early that comes.
   let opening = null;
+  // Whether the window's delayed startup, which a window paints before
+  // unless it is held hidden, has finished.
+  let startedUp = false;
   let watching = true;
   const stopWatching = () => {
     if (watching) {
@@ -465,10 +501,36 @@ async function openReadingFirstPaint(options) {
     }
     stopWatching();
     const win = (opening = doc.defaultView);
-    win.addEventListener("MozAfterPaint", () => paint(windowFrame(win)), {
-      once: true,
-    });
+    win.addEventListener(
+      "MozAfterPaint",
+      () => paint({ ...windowFrame(win), beforeStartup: !startedUp }),
+      { once: true }
+    );
     if (!options.private) {
+      // Before `gBrowserInit` loads the start page, which its delayed
+      // startup does.
+      win.addEventListener(
+        "load",
+        () => {
+          const browser = win.gBrowser.selectedBrowser;
+          const listener = {
+            QueryInterface: ChromeUtils.generateQI([
+              "nsIWebProgressListener",
+              "nsISupportsWeakReference",
+            ]),
+            onLocationChange(webProgress, request, location) {
+              if (webProgress.isTopLevel) {
+                firstTab.push(location.spec);
+              }
+            },
+          };
+          browser.addProgressListener(
+            listener,
+            Ci.nsIWebProgress.NOTIFY_LOCATION
+          );
+        },
+        { once: true }
+      );
       return;
     }
     // Before `gBrowserInit` loads the page, which its delayed startup does.
@@ -512,24 +574,26 @@ async function openReadingFirstPaint(options) {
     const started = TestUtils.topicObserved(
       "browser-delayed-startup-finished",
       subject => subject === opening
-    );
-    OpenBrowserWindow(options);
+    ).then(() => (startedUp = true));
+    open();
     win = await within(opened, 20_000, "the window's opening");
     await within(started, 20_000, "the window's startup");
   } finally {
     stopWatching();
   }
   const first = await within(painted, 20_000, "the window's first paint");
-  return { win, first, page };
+  return { win, first, page, firstTab };
 }
 
 /**
  * A window is first drawn as it stays: no tab strip, the toolbar as its
- * titlebar row, the panel at the width the user gave it and, but on Linux,
- * holding its Workspace, and the window's own colour where its page will
- * be, never Firefox's new tab gray or private gradient. A private window's
- * page is first drawn with its typeface and its mark. Each change after the
- * first paint shows on screen as a jump.
+ * titlebar row, the panel at the width the user gave it and holding its
+ * Workspace, and the window's own colour where its page will be, never
+ * Firefox's new tab gray or private gradient. A new window with no
+ * Workspace free is first drawn with the nameless one it makes, and one
+ * opened on the next Workspace down with that Workspace's tabs. A private
+ * window's page is first drawn with its typeface and its mark. Each change
+ * after the first paint shows on screen as a jump.
  */
 add_task(async function a_window_is_first_drawn_in_its_own_frame() {
   await within(SvalPanel.started, 20_000, "this window's panel");
@@ -546,16 +610,117 @@ add_task(async function a_window_is_first_drawn_in_its_own_frame() {
   // same with it.
   await SpecialPowers.pushPrefEnv({
     set: [["dom.send_after_paint_to_content", true]],
+    // The harness opens new windows blank; Sval opens them on the start
+    // page.
+    clear: [["browser.startup.page"]],
   });
 
-  for (const [kind, options] of [
+  // A Workspace no window shows, with a tab, for New Window to go to.
+  const { engine } = SvalPanel;
+  const waiting = crypto.randomUUID();
+  await engine.mutate({
+    kind: "addWorkspace",
+    name: "Waiting",
+    id: waiting,
+    now: Date.now(),
+  });
+  await engine.mutate({
+    kind: "addTab",
+    parent: waiting,
+    name: "Waiting tab",
+    url: "https://example.com/?waiting",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  atTaskEnd(() => removeWorkspace(waiting));
+  // A second free Workspace, below the first, for a window handed it: one
+  // that drew the first free Workspace would show a jump to it.
+  const handedOne = crypto.randomUUID();
+  await engine.mutate({
+    kind: "addWorkspace",
+    name: "Handed",
+    id: handedOne,
+    now: Date.now(),
+  });
+  atTaskEnd(() => removeWorkspace(handedOne));
+  // A pin, which shows in every Workspace, last looked at in the handed
+  // one, which a window opened on it lands on, the pin drawn open.
+  const store = await within(
+    SvalFavoritesStore.startFor(engine),
+    10_000,
+    "the profile's Favorites"
+  );
+  const [pin] = await within(
+    store.insertTree([], { pins: [{ url: PAGE, title: "A pin" }] }),
+    10_000,
+    "the pin's write"
+  );
+  atTaskEnd(() => within(store.unpin(pin), 10_000, "the pin's removal"));
+  SvalPanel.settings.setLastPin(handedOne, pin, Date.now());
+  // This window's panel reads the tree back, which New Window picks from
+  // and a window drawing as it loads reads (`SvalTreeSnapshot`).
+  await SvalPanel.refresh();
+
+  for (const [kind, options, open, shows] of [
+    [
+      "a window on the next Workspace",
+      {},
+      () => SvalWindowWorkspace.of(window).openWindowOnNext(),
+      waiting,
+    ],
+    [
+      "a window handed a Workspace",
+      {},
+      () => handWorkspaceTo(OpenBrowserWindow(), handedOne),
+      handedOne,
+    ],
+    [
+      "a window handed a Workspace, with the strip as the switcher",
+      { strip: true },
+      () => handWorkspaceTo(OpenBrowserWindow(), handedOne),
+      handedOne,
+    ],
     ["a new window", {}],
     ["a private window", { private: true }],
   ]) {
-    const { win, first, page } = await openReadingFirstPaint(options);
+    // Settings › Appearance's other switcher, a strip of the Workspaces
+    // that lights the current one and slides it to the middle.
+    if (options.strip) {
+      await SpecialPowers.pushPrefEnv({
+        set: [["browser.sval.panel.switcher", "strip"]],
+      });
+    }
+    const { win, first, page, firstTab } = await openReadingFirstPaint(
+      { private: options.private },
+      open
+    );
     try {
       await within(win.SvalPanel.started, 20_000, `${kind}'s panel`);
       const last = windowFrame(win);
+      if (shows) {
+        Assert.equal(
+          SvalWindowWorkspace.of(win).id,
+          shows,
+          `${kind} shows the Workspace it was opened on`
+        );
+      }
+      if (options.strip) {
+        Assert.equal(
+          last.panel.current,
+          shows,
+          `${kind} lights that Workspace on the strip`
+        );
+      }
+      if (shows === handedOne) {
+        Assert.equal(
+          last.panel.openPin,
+          `pin:${pin}`,
+          `${kind} lands on the pin last looked at there`
+        );
+      }
+      if (!options.private) {
+        Assert.ok(last.panel.pins.length, `${kind} shows the pin`);
+      }
       Assert.ok(!last.strip, `${kind} shows no tab strip`);
       Assert.ok(!first.strip, `${kind} is first drawn without the strip`);
       Assert.ok(last.titlebar, `${kind}'s toolbar is its titlebar row`);
@@ -571,9 +736,28 @@ add_task(async function a_window_is_first_drawn_in_its_own_frame() {
         `${kind} is first drawn with its panel at its width`
       );
       Assert.ok(last.panel.drawn, `${kind}'s panel is drawn`);
-      // On Linux a window shows as it loads, before its panel has drawn
-      // (`SvalWindow.mount`).
-      if (AppConstants.platform != "linux") {
+      // A private window is held hidden until its panel has drawn, but on
+      // Linux, where it shows as it loads (`SvalWindow.mount`). Any other
+      // window shows as it loads, its panel drawn.
+      if (!options.private) {
+        Assert.ok(
+          first.beforeStartup,
+          `${kind} is first drawn as it loads, before its startup ends`
+        );
+      }
+      if (!options.private) {
+        // Each Workspace these windows land on has a tab or a pin to show.
+        Assert.ok(
+          !firstTab.includes(HomePage.get(win)),
+          `${kind} shows its Workspace's page without the start page first`
+        );
+        Assert.deepEqual(
+          first.moving,
+          [],
+          `${kind} is first drawn with nothing on its way to its look`
+        );
+      }
+      if (!options.private || AppConstants.platform != "linux") {
         Assert.deepEqual(
           first.panel,
           last.panel,
@@ -604,6 +788,9 @@ add_task(async function a_window_is_first_drawn_in_its_own_frame() {
         10_000,
         `${kind} closing`
       );
+      if (options.strip) {
+        await SpecialPowers.popPrefEnv();
+      }
     }
   }
 });
