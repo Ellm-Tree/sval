@@ -1924,6 +1924,15 @@ export class SvalPinsRow {
         disabled: !tab,
         checked: !!tab && lazy.isKeptLoaded(tab),
       },
+      // What ⌘W does to a selected pin (§5), named so it can't be read as
+      // removing the pin.
+      {
+        id: "closePage",
+        label: "Close Page (Keep Pin)",
+        hidden: folder,
+        disabled: !tab,
+        key: { id: "key_close" },
+      },
       "separator",
       // A folder in a folder's popover has the row only beyond its parent.
       {
@@ -2001,6 +2010,9 @@ export class SvalPinsRow {
         }
         return;
       }
+      case "closePage":
+        this.#pages.close(pin.guid);
+        return;
       case "moveContents":
         await lazy.SvalFavoritesStore.readyInstance?.moveContentsOut(pin.guid);
         return;

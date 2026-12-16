@@ -257,6 +257,7 @@ add_task(async function the_pins_menu_and_show_in() {
     "-",
     "unload",
     "keepLoaded",
+    "closePage",
     "-",
     "unpin",
     "moveToFavorites",
@@ -358,6 +359,48 @@ add_task(async function keep_awake_on_a_pin_keeps_its_page_loaded() {
   );
   await choose(menu.popup, "keepLoaded");
   Assert.ok(!page.undiscardable, "the page may sleep again");
+});
+
+/**
+ * Close Page closes the pin's page as ⌘W does: the pin stays in the row,
+ * and the next click starts again at its saved address (§5).
+ */
+add_task(async function close_page_keeps_the_pin_and_starts_it_afresh() {
+  forgetFavorites();
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  BrowserTestUtils.startLoadingURIString(page.linkedBrowser, PAGE);
+  await pageReady(page.linkedBrowser, PAGE);
+
+  let menu = await pinMenuOn(tileOf(guid));
+  Assert.equal(
+    menuItem(menu, "closePage").getAttribute("key"),
+    "key_close",
+    "Close Page shows the close key"
+  );
+  Assert.ok(
+    !menuItem(menu, "closePage").hasAttribute("disabled"),
+    "Close Page is on while the pin has a page"
+  );
+  await choose(menu.popup, "closePage");
+  await TestUtils.waitForCondition(
+    () => !pinTabs().includes(page),
+    "the pin's page closes"
+  );
+  Assert.ok(tileOf(guid), "the pin stays in the row");
+
+  menu = await pinMenuOn(tileOf(guid));
+  Assert.ok(
+    menuItem(menu, "closePage").hasAttribute("disabled"),
+    "Close Page is off while the pin has no page"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(menu.popup, "hidden");
+  menu.close();
+  await within(hidden, 10_000, "the menu closes");
+
+  await clickTile(guid, LINKS_PAGE);
+  Assert.notEqual(gBrowser.selectedTab, page, "a new page opens");
 });
 
 /**

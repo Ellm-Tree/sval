@@ -197,8 +197,8 @@ to Home isn't there, and Gmail shows their work account.
 Native: **Back to Saved Page · Save Current Page as This Pin ·** separator
 **· Rename… · Edit Address… · Duplicate · Copy Markdown Link ·** separator
 **· Show the Pin in › · Move to Pin Folder › ·** separator **· Pause Media ·
-Put to Sleep · Keep Awake ·** separator **· Unpin · Move to Favorites ·
-Delete**
+Put to Sleep · Keep Awake · Close Page (Keep Pin) ·** separator **· Unpin ·
+Move to Favorites · Delete**
 
 - The first two are disabled on the saved page.
 - Duplicate, Copy Markdown Link, Pause Media, Put to Sleep and Keep Awake do
@@ -211,6 +211,11 @@ Delete**
   switch's unload does: selecting the pin reloads the page it was on. It is
   disabled while the page is unloaded or kept awake. Keep Awake is checked
   while the page is kept loaded.
+- Close Page (Keep Pin) does what ⌘W does to a selected pin (§5): it closes
+  the page, the pin stays, and the next selection starts at the saved
+  address. It shows the close key and is disabled while the pin has no page
+  open. Its name says the pin stays, because "Close" alone reads as removing
+  the pin.
 - Delete removes the Favorite and its pin, with no dialog. The Favorites
   menu's Undo restores both.
 - Unpin keeps the Favorite. An open page becomes a normal tab at the top of
