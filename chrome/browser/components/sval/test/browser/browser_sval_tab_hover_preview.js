@@ -66,20 +66,31 @@ async function pointAt(row) {
   // Rows the file's earlier tasks left can push this one past the panel's
   // end, where a person scrolls to it before pointing. A scroll hides the
   // preview, so it is over before the pointer moves.
-  const tree = win.document.querySelector(".sval-tree").getBoundingClientRect();
+  await scrollToRow(row);
+  const shown = BrowserTestUtils.waitForPopupEvent(previewPanel(win), "shown");
+  EventUtils.synthesizeMouseAtCenter(row, { type: "mousemove" }, win);
+  await within(shown, 10_000, "the preview showing");
+}
+
+/**
+ * Scrolls the panel until `row` lies inside it, as a person would before
+ * pointing at the row.
+ *
+ * @param {Element} row
+ */
+async function scrollToRow(row) {
+  const doc = row.ownerDocument;
+  const tree = doc.querySelector(".sval-tree").getBoundingClientRect();
   const box = row.getBoundingClientRect();
   if (box.top < tree.top || box.bottom > tree.bottom) {
     const scrolled = BrowserTestUtils.waitForEvent(
-      win.document.getElementById("sval-panel-container"),
+      doc.getElementById("sval-panel-container"),
       "scroll",
       true
     );
     row.scrollIntoView({ block: "nearest" });
     await within(scrolled, 10_000, "the panel scrolling to the row");
   }
-  const shown = BrowserTestUtils.waitForPopupEvent(previewPanel(win), "shown");
-  EventUtils.synthesizeMouseAtCenter(row, { type: "mousemove" }, win);
-  await within(shown, 10_000, "the preview showing");
 }
 
 /**
@@ -561,6 +572,9 @@ add_task(async function a_preview_a_tab_switch_closed_comes_back_on_its_row() {
   await selectTab(gBrowser.tabs[0]);
   await within(hidden, 10_000, "the preview closing on the switch");
 
+  // The switch scrolls the panel to the selected tab's row, which can carry
+  // the pointed-at row out of the panel's view.
+  await scrollToRow(row);
   const shown = BrowserTestUtils.waitForPopupEvent(previewPanel(), "shown");
   EventUtils.synthesizeMouseAtCenter(
     row.querySelector(".sval-row-icon"),
