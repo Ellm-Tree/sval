@@ -468,7 +468,10 @@ add_task(async function the_favorites_menu_works_from_the_keyboard() {
   const first = await press(popup, "KEY_ArrowDown");
   Assert.equal(first.getAttribute("label"), "Alpha", "Down lands on the first");
   const last = await press(popup, "KEY_End");
-  Assert.equal(last.localName, "menu", "End lands on the last folder");
+  Assert.ok(
+    last.hasAttribute("data-footer"),
+    "End lands on Manage Favorites, the menu's last item"
+  );
   const top = await press(popup, "KEY_Home");
   Assert.equal(top, first, "Home on the first");
   const typed = await press(popup, "a");

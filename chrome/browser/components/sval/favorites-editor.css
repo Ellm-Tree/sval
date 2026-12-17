@@ -1,0 +1,345 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * Manage Favorites (`favorites-editor.js`), on the import page's card
+ * (`import.css`), which gives it the window's dialog palette. The page sets
+ * `--sval-fe-width` and `--sval-fe-height` from the window's size as it
+ * opens, and `SubDialog` sizes the box to the card.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+.sval-fe {
+  --sval-dialog-width: var(--sval-fe-width, 900px);
+  --sval-fe-row: 32px;
+  --sval-fe-indent: 20px;
+  --sval-fe-selected: color-mix(in srgb, var(--focus-ring) 22%, transparent);
+  --sval-fe-hover: var(--surface-card-hover);
+  /* Import's cap is for its picker. The page fixes its own height
+     (`favorites-editor.js`), and `import.css` then fills it. */
+  max-height: none;
+  height: var(--sval-fe-height, 640px);
+  display: flex;
+  flex-direction: column;
+}
+
+.sval-fe-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 24px 0;
+}
+
+.sval-fe-bar {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  margin-block-end: 12px;
+
+  > .sval-fe-search {
+    flex: 1 1 auto;
+  }
+}
+
+.sval-fe-head,
+.sval-fe-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+.sval-fe-head {
+  flex: none;
+  padding: 0 12px 6px;
+  border-block-end: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+
+  > [hidden] {
+    display: none;
+  }
+
+  &:has(.sval-fe-col-folder:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 12em);
+  }
+}
+
+.sval-fe-tree {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  outline: none;
+
+  /* The focused row wears the ring, and the outline only while it has none. */
+  &:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--focus-ring);
+    border-radius: 8px;
+  }
+}
+
+.sval-fe-sizer {
+  width: 1px;
+}
+
+.sval-fe-row {
+  position: absolute;
+  inset-inline: 0;
+  height: var(--sval-fe-row);
+  padding-inline: 12px;
+  border-radius: 8px;
+  color: var(--text-body);
+  font-size: 14px;
+  cursor: default;
+  user-select: none;
+
+  .sval-fe-searching & {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 12em);
+  }
+
+  &:hover {
+    background: var(--sval-fe-hover);
+  }
+
+  &[aria-selected="true"] {
+    background: var(--sval-fe-selected);
+    color: var(--text-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  &.sval-fe-cut,
+  &.sval-fe-dragged {
+    opacity: 0.45;
+  }
+
+  &.sval-fe-gone {
+    visibility: hidden;
+  }
+
+  &.sval-fe-drop-into {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+/* The rail a folder's rows hang from, under the folder's twisty, as the
+ * Workspace panel draws a group's (`sval-panel.css`). */
+.sval-fe-row:not([aria-level="1"])::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(12px + (var(--depth, 0) - 1) * var(--sval-fe-indent) + 8px);
+  width: 1px;
+  background: var(--border-strong);
+  pointer-events: none;
+
+  .sval-fe-searching & {
+    display: none;
+  }
+}
+
+.sval-fe-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding-inline-start: calc(var(--depth, 0) * var(--sval-fe-indent));
+}
+
+.sval-fe-twisty {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: url("chrome://global/skin/icons/arrow-right-12.svg") center no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  transition: transform 120ms;
+
+  [aria-expanded="true"] & {
+    transform: rotate(90deg);
+  }
+
+  &:dir(rtl) {
+    transform: scaleX(-1);
+  }
+
+  &.sval-fe-twisty-none {
+    visibility: hidden;
+  }
+}
+
+.sval-fe-row:not([data-kind="folder"]) .sval-fe-name {
+  /* Under a folder's twisty, so names in one folder line up. */
+  padding-inline-start: calc(var(--depth, 0) * var(--sval-fe-indent) + 24px);
+
+  .sval-fe-searching & {
+    padding-inline-start: 0;
+  }
+}
+
+.sval-fe-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+.sval-fe-label,
+.sval-fe-address,
+.sval-fe-folder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sval-fe-label {
+  min-width: 0;
+}
+
+.sval-fe-count,
+.sval-fe-address,
+.sval-fe-folder {
+  color: var(--text-muted);
+}
+
+.sval-fe-count {
+  flex: none;
+  font-size: 12px;
+}
+
+.sval-fe-separator {
+  flex: 1 1 auto;
+  margin: 0;
+  border: none;
+  border-block-start: 1px solid var(--border-default);
+}
+
+.sval-fe-rename {
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border-field);
+  border-radius: 6px;
+  background: var(--surface-glass);
+  color: var(--text-strong);
+  font: inherit;
+
+  .sval-fe-name > & {
+    flex: 1 1 auto;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 0;
+  }
+}
+
+/* The line a drop between rows lands on, indented to the depth the rows
+ * land at, with a dot at its start, as the Workspace panel draws it
+ * (`SvalPanelDrag`). */
+.sval-fe-drop-line {
+  position: absolute;
+  inset-inline: calc(12px + var(--depth, 0) * var(--sval-fe-indent)) 12px;
+  height: 2px;
+  margin-block-start: -1px;
+  background: var(--focus-ring);
+  pointer-events: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -4px;
+    inset-block-start: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--focus-ring);
+  }
+}
+
+.sval-fe-empty {
+  flex: none;
+  margin: 24px 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.sval-fe-undo-host {
+  flex: none;
+  padding: 0 24px;
+
+  &:empty {
+    display: none;
+  }
+
+  > .sval-undo {
+    --sval-undo-surface: var(--surface-card);
+    --sval-undo-edge: var(--border-default);
+    --sval-undo-ink: var(--text-strong);
+    --sval-undo-muted: var(--text-muted);
+    --sval-undo-button: var(--sval-dialog-secondary);
+    --sval-undo-button-hover: var(--sval-dialog-secondary-hover);
+    --sval-undo-button-ink: var(--sval-dialog-secondary-ink);
+    --sval-undo-focus: var(--focus-ring);
+    --sval-undo-fill: var(--focus-ring);
+    --sval-undo-font: var(--sval-font);
+    margin-block-start: 12px;
+  }
+}
+
+/* The keys the editor answers, each with what it does, as the tab
+ * switcher's footer shows its own (`SvalTabSwitcher`). */
+.sval-fe-keys {
+  /* Caps on a wash of the footer's ink, as a menu's are (`sval-keycap.css`). */
+  --sval-keycap-ink: currentColor;
+  --sval-keycap-ring: color-mix(in srgb, currentColor 28%, transparent);
+  --sval-keycap-fill: color-mix(in srgb, currentColor 8%, transparent);
+  display: flex;
+  /* Shrinks and wraps beside Done, so the answers' row never stacks
+     (`sval-dialog`'s `overflowing`). */
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  white-space: normal;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.sval-fe-key {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* A short window keeps its height for the outline. */
+@media (max-height: 480px) {
+  .sval-fe-keys {
+    display: none;
+  }
+}
+
+/* Each cell keeps the room between the columns, so every point of a row is
+ * one of its cells, which is what a click on a row lands on. */
+.sval-fe-head > :not(:last-child),
+.sval-fe-row > :not(:last-child) {
+  padding-inline-end: 16px;
+}
+
+/* A very short window keeps its height for the rows. */
+@media (max-height: 360px) {
+  .sval-fe-head {
+    display: none;
+  }
+}

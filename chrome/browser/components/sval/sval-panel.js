@@ -783,6 +783,8 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
         SvalFavoritesView:
           "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs",
+        SvalFavoritesEditor:
+          "moz-src:///browser/components/sval/SvalFavoritesEditor.sys.mjs",
         SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
         canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
         isKeptLoaded:

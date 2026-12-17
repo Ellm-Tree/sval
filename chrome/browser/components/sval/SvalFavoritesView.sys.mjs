@@ -214,6 +214,7 @@ export class SvalFavoritesView {
   #folderPickLabel;
   #dragAndDrop;
   #then;
+  #footer;
   #observer;
 
   /** The item a drop line is drawn on, and the folder hovered to open. */
@@ -232,13 +233,22 @@ export class SvalFavoritesView {
    * @param {object|null} [options.then] `{ guid, heading }`: a second
    *   folder whose items follow the first's in the top popup, under a
    *   heading.
+   * @param {object|null} [options.footer] `{ label, run }`: an item at the
+   *   foot of the top popup, after a separator, that runs `run`.
    */
   constructor(
     popup,
     folderGuid,
-    { onPick, folderPickLabel = null, dragAndDrop = true, then = null }
+    {
+      onPick,
+      folderPickLabel = null,
+      dragAndDrop = true,
+      then = null,
+      footer = null,
+    }
   ) {
     this.#root = popup;
+    this.#footer = footer;
     this.#onPick = onPick;
     this.#folderPickLabel = folderPickLabel;
     this.#dragAndDrop = dragAndDrop;
@@ -409,6 +419,16 @@ export class SvalFavoritesView {
         }
       );
     }
+    if (this.#footer && popup === this.#root) {
+      items.push(
+        { id: "footerSeparator", type: "separator" },
+        {
+          id: "footer",
+          label: this.#footer.label,
+          attributes: { "data-footer": "true" },
+        }
+      );
+    }
     // A separator the person put between favorites can end up beside
     // another or at an end, with the pins left out or a folder emptied,
     // which `SvalMenu` tidies.
@@ -464,6 +484,10 @@ export class SvalFavoritesView {
     const el = event.target;
     const store = lazy.SvalFavoritesStore.readyInstance;
     if (!store) {
+      return;
+    }
+    if (el.dataset.footer) {
+      this.#footer.run();
       return;
     }
     if (el.dataset.pickFolder) {

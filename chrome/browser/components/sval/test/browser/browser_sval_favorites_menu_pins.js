@@ -61,9 +61,13 @@ function guidsIn(guid) {
  *   or folder, "-" for anything else.
  */
 function drawn(popup) {
-  return Array.from(popup.children)
-    .filter(el => !el.hidden && el.localName !== "menupopup")
-    .map(el => el.dataset.guid ?? "-");
+  return (
+    Array.from(popup.children)
+      .filter(el => !el.hidden && el.localName !== "menupopup")
+      // Manage Favorites… and its separator end the menu, after Favorites.
+      .filter(el => !el.dataset.svalMenuId?.startsWith("footer"))
+      .map(el => el.dataset.guid ?? "-")
+  );
 }
 
 /**

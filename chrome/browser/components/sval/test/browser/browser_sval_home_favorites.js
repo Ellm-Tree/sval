@@ -537,6 +537,7 @@ add_task(async function a_tile_menu_is_the_favorites_menu() {
       "rename",
       "editAddress",
       "delete",
+      "copy",
       "-",
       "moveLeft",
       "moveRight",

@@ -365,7 +365,7 @@ export const RENAMED_KEYS = {
     title: "Add the page to Favorites",
     group: "Favorites",
   },
-  manBookmarkKb: { title: "Show Favorites", group: "Favorites" },
+  manBookmarkKb: { title: "Manage Favorites", group: "Favorites" },
   key_gotoHistory: { title: "Show or hide history", group: "History" },
   showAllHistoryKb: { title: "Show history" },
   key_enterFullScreen: { title: "Full screen" },

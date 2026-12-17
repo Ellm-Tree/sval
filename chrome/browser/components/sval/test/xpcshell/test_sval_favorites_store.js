@@ -735,3 +735,190 @@ add_task(async function a_profiles_pins_are_moved_as_the_store_starts() {
   Assert.equal(engine.batches.length, 1, "starting again writes nothing");
   store.stop();
 });
+
+add_task(async function many_favorites_move_as_one_change() {
+  const { make } = await twoDevices();
+  const { engine, store } = await make();
+  const [f, a, b, c, g] = await store.insertTree([
+    {
+      title: "F",
+      children: [
+        { title: "A", url: "https://a.example/" },
+        { title: "B", url: "https://b.example/" },
+        { title: "C", url: "https://c.example/" },
+      ],
+    },
+    { title: "G", children: [] },
+  ]);
+  const d = await store.add({ url: "https://d.example/", title: "D" });
+  const start = await outline(engine);
+  Assert.equal(start, ">F F>A F>B F>C >G >D");
+
+  await store.moveMany([d, a, c], g);
+  Assert.equal(
+    await outline(engine),
+    ">F F>B >G G>D G>A G>C",
+    "each lands in the order given"
+  );
+  await store.undo();
+  Assert.equal(await outline(engine), start, "one Undo puts all back");
+  await store.redo();
+  Assert.equal(
+    await outline(engine),
+    ">F F>B >G G>D G>A G>C",
+    "Redo makes the move again"
+  );
+  await store.undo();
+
+  await store.moveMany([c, a], f, 1);
+  Assert.equal(
+    await outline(engine),
+    ">F F>C F>A F>B >G >D",
+    "within a folder the index counts the moved where they are"
+  );
+  await store.undo();
+  Assert.equal(await outline(engine), start);
+
+  await store.moveMany([f, a], g);
+  Assert.equal(
+    await outline(engine),
+    ">G G>F F>A F>B F>C >D",
+    "a favorite inside a moved folder goes with it"
+  );
+  await store.undo();
+
+  await store.moveMany([g, d], g);
+  await store.moveMany([f], f);
+  Assert.equal(
+    await outline(engine),
+    start,
+    "a move into a moved folder moves nothing"
+  );
+
+  await store.newFolder(FAVORITES_ROOT, "New", 0, { moving: [b, d] });
+  Assert.equal(
+    await outline(engine),
+    ">New New>B New>D >F F>A F>C >G",
+    "a new folder takes the moved in the same change"
+  );
+  await store.undo();
+  Assert.equal(await outline(engine), start, "and one Undo takes it all back");
+});
+
+add_task(async function many_favorites_delete_as_one_change() {
+  const { make } = await twoDevices();
+  const { engine, store } = await make();
+  const links = Array.from({ length: 500 }, (_, i) => ({
+    url: `https://${i}.example/`,
+    title: `L${i}`,
+  }));
+  const [f] = await store.insertTree([{ title: "F", children: [] }]);
+  const guids = await store.addAll(links, { parentGuid: f });
+  const start = await outline(engine);
+
+  await store.deleteMany([f, ...guids.slice(0, 10)]);
+  Assert.equal(await outline(engine), "", "the folder goes with all it holds");
+  await store.undo();
+  Assert.equal(await outline(engine), start, "one Undo brings back all 500");
+  await store.redo();
+  Assert.equal(await outline(engine), "", "Redo deletes them again");
+  await store.undo();
+  Assert.equal(await outline(engine), start);
+});
+
+add_task(async function a_folder_sorts_by_name_between_separators() {
+  const { make } = await twoDevices();
+  const { engine, store } = await make();
+  await store.insertTree([
+    { title: "b2", url: "https://b2.example/" },
+    { title: "Z", children: [] },
+    { title: "b10", url: "https://b10.example/" },
+    { title: "a", url: "https://a.example/" },
+  ]);
+  await store.newSeparator(FAVORITES_ROOT);
+  await store.insertTree([
+    { title: "y", url: "https://y.example/" },
+    { title: "x", url: "https://x.example/" },
+  ]);
+  const start = await outline(engine);
+
+  await store.sortByName(FAVORITES_ROOT);
+  Assert.equal(
+    await outline(engine),
+    ">Z >a >b2 >b10 > >x >y",
+    "folders first, then by name with numbers in order, each run on its own"
+  );
+  await store.undo();
+  Assert.equal(await outline(engine), start, "Undo puts the old order back");
+});
+
+add_task(async function a_new_change_clears_redo() {
+  const { make } = await twoDevices();
+  const { store } = await make();
+  const a = await store.add({ url: "https://a.example/", title: "A" });
+  await store.rename(a, "Ay");
+  await store.undo();
+  Assert.ok(store.canRedo(), "the rename can be made again");
+  await store.rename(a, "Eh");
+  Assert.ok(!store.canRedo(), "until another change is made");
+  await store.redo();
+  Assert.equal(store.get(a).name, "Eh", "and Redo then does nothing");
+});
+
+add_task(async function a_redo_crossed_by_another_device_goes() {
+  const { make } = await twoDevices();
+  const alice = await make();
+  const bob = await make();
+  const [f] = await alice.store.insertTree([
+    { title: "F", children: [{ title: "A", url: "https://a.example/" }] },
+  ]);
+  const b = await alice.store.add({ url: "https://b.example/", title: "B" });
+  await alice.store.moveMany([b], f);
+  await alice.store.undo();
+  await alice.pass();
+  await bob.pass();
+  await bob.store.delete(f);
+  await bob.pass();
+  await alice.pass();
+  Assert.ok(!alice.store.get(f), "Bob's delete arrived");
+  await alice.store.redo();
+  Assert.ok(alice.store.get(b), "B stays where it is");
+  Assert.ok(!alice.store.canRedo(), "and the redo is gone");
+});
+
+add_task(async function the_editor_never_opens_a_refused_address() {
+  const { favoritesToOpen } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFavoritesEditorModel.sys.mjs"
+  );
+  const { make } = await twoDevices();
+  const { store } = await make();
+  const [folder] = await store.insertTree([{ title: "F", children: [] }]);
+  const open = await store.add({
+    url: "https://a.example/",
+    title: "A",
+    parentGuid: folder,
+  });
+  // Another device's address that may not leave its device.
+  const refused = await store.add({
+    url: "file:///Users/someone/notes.txt",
+    title: "R",
+    parentGuid: folder,
+    local: false,
+  });
+  Assert.ok(store.get(refused).refused, "the address is refused");
+  Assert.deepEqual(
+    favoritesToOpen(store, [refused]).map(row => row.guid),
+    [],
+    "alone, it opens nothing"
+  );
+  Assert.deepEqual(
+    favoritesToOpen(store, [open, refused]).map(row => row.guid),
+    [open],
+    "beside another, it is left out"
+  );
+  Assert.deepEqual(
+    favoritesToOpen(store, [folder]).map(row => row.guid),
+    [open],
+    "and its folder's Open All leaves it out"
+  );
+});

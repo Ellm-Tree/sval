@@ -3127,6 +3127,44 @@ class SvalTabObserver {
   }
 
   /**
+   * Runs `open`, which opens tabs in this window synchronously, and files
+   * each tab it opens as the keyboard's new tab is filed, at the top of the
+   * workspace, or in the node `parent` when given. A favorite opened from a
+   * Favorites menu is a page the user chose to open, which says nothing of
+   * the tab they were on or its group.
+   *
+   * @param {Function} open
+   * @param {object} [options]
+   * @param {string} [options.parent] A group, or the workspace.
+   * @returns {*} What `open` answers.
+   */
+  openingAsNewTabs(open, { parent = null } = {}) {
+    let done = false;
+    // Each `TabOpen` consumes the flags at the tab container, so they are
+    // set again as the same event bubbles on to the window, before `open`
+    // adds its next tab.
+    const arm = () => {
+      this.#openingAtTop = !parent;
+      this.#openingIn = parent;
+    };
+    const rearm = () => {
+      if (!done) {
+        arm();
+      }
+    };
+    this.#window.addEventListener("TabOpen", rearm);
+    arm();
+    try {
+      return open();
+    } finally {
+      done = true;
+      this.#window.removeEventListener("TabOpen", rearm);
+      this.#openingAtTop = false;
+      this.#openingIn = null;
+    }
+  }
+
+  /**
    * Files `tab`, a tab of this window's that no node describes, as `TabOpen`
    * files a tab the user opens: where `newTabParent` says, between its
    * neighbours in the strip, in its workspace's jar. A Quick Peek's tab is filed

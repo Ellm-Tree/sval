@@ -86,6 +86,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
+  SvalFavoritesEditor:
+    "moz-src:///browser/components/sval/SvalFavoritesEditor.sys.mjs",
   SvalJavascript: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalProtectionButton:
@@ -464,6 +466,15 @@ export const COMMANDS = [
     keyId: "addBookmarkAsKb",
     available: win => !lazy.PrivateBrowsingUtils.isWindowPrivate(win),
     run: win => lazy.SvalFavorites.addPage(win),
+  },
+  {
+    id: "manage-favorites",
+    l10nId: "launcher-command-manage-favorites",
+    icon: "favorite",
+    synonymsL10nId: "launcher-command-manage-favorites-synonyms",
+    keyId: "manBookmarkKb",
+    available: win => !lazy.PrivateBrowsingUtils.isWindowPrivate(win),
+    run: win => lazy.SvalFavoritesEditor.open(win),
   },
   {
     id: "copy-address",

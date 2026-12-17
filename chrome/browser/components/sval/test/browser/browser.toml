@@ -575,6 +575,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_favorites.js"]
 
+["browser_sval_favorites_editor.js"]
+
 ["browser_sval_favorites_extensions.js"]
 
 ["browser_sval_favorites_menu.js"]

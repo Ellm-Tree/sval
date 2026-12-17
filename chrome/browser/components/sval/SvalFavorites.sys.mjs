@@ -24,6 +24,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   importableUrl: "moz-src:///browser/components/sval/SvalImportModel.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
+  SvalFavoritesEditor:
+    "moz-src:///browser/components/sval/SvalFavoritesEditor.sys.mjs",
   FAVORITES_CHANGED_TOPIC:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
@@ -246,6 +248,112 @@ export const SvalFavorites = {
   },
 
   /**
+   * Puts the addresses of `rows` on the clipboard, one a line, and as
+   * `text/x-moz-url` with their names, so they paste as links into another
+   * app or back into Manage Favorites. A refused address is left out
+   * (`refusedAddress`), as it is never opened.
+   *
+   * @param {object[]} rows Favorites as the store reads them.
+   */
+  copyAddresses(rows) {
+    const links = rows.filter(row => row?.url && !row.refused);
+    if (!links.length) {
+      return;
+    }
+    const trans = Cc["@mozilla.org/widget/transferable;1"].createInstance(
+      Ci.nsITransferable
+    );
+    trans.init(null);
+    const put = (flavor, text) => {
+      const str = Cc["@mozilla.org/supports-string;1"].createInstance(
+        Ci.nsISupportsString
+      );
+      str.data = text;
+      trans.addDataFlavor(flavor);
+      trans.setTransferData(flavor, str);
+    };
+    put(
+      "text/x-moz-url",
+      links.map(row => `${row.url}\n${row.name}`).join("\n")
+    );
+    put("text/plain", links.map(row => row.url).join("\n"));
+    Services.clipboard.setData(
+      trans,
+      null,
+      Services.clipboard.kGlobalClipboard
+    );
+  },
+
+  /** @returns {boolean} Whether there is a change Undo took back to redo. */
+  canRedo() {
+    return !!lazy.SvalFavoritesStore.readyInstance?.canRedo();
+  },
+
+  /**
+   * Makes the latest change Undo took back again.
+   *
+   * @returns {Promise<void>}
+   */
+  async redo() {
+    await (await writable()).redo();
+  },
+
+  /**
+   * The Favorites editor's changes to many favorites at once (favorites
+   * editor spec §5.1). Each is one change, which {@link undo} takes back.
+   *
+   * @param {string[]} guids In the order they are drawn.
+   * @param {string} parentGuid
+   * @param {number} [index]
+   * @returns {Promise<void>}
+   */
+  async moveMany(guids, parentGuid, index) {
+    await (await writable()).moveMany(guids, parentGuid, index);
+  },
+
+  /**
+   * @param {string[]} guids
+   * @returns {Promise<void>}
+   */
+  async deleteMany(guids) {
+    await (await writable()).deleteMany(guids);
+  },
+
+  /**
+   * @param {string} guid A folder.
+   * @returns {Promise<void>}
+   */
+  async sortByName(guid) {
+    await (await writable()).sortByName(guid);
+  },
+
+  /**
+   * Makes a folder in `parentGuid` before the item at `index`, holding
+   * `moving`.
+   *
+   * @param {string} parentGuid
+   * @param {string} title
+   * @param {number|null} index
+   * @param {string[]} moving
+   * @returns {Promise<string>}
+   */
+  async newFolderWith(parentGuid, title, index, moving) {
+    return (await writable()).newFolder(parentGuid, title, index, { moving });
+  },
+
+  /**
+   * Saves `links` as favorites before the item at `index` of `parentGuid`.
+   *
+   * @param {Array<{url: string, title?: string}>} links
+   * @param {string} parentGuid
+   * @param {number} [index]
+   * @returns {Promise<string[]>}
+   */
+  async addAll(links, parentGuid, index) {
+    return (await writable()).addAll(links, { parentGuid, index });
+  },
+
+  /**
    * The address a favorite is saved under for what the user typed, fixed up
    * as the address bar fixes it up (`nsIURIFixup`), or null when that is not
    * an address import would carry either (`SvalImportModel.importableUrl`).
@@ -337,8 +445,15 @@ export const SvalFavorites = {
    * @param {Event} [how.event] The click or command that asked.
    * @param {string} [how.where] `tab` or `window`, without an event.
    * @param {boolean} [how.isPrivate] Whether a new window is private.
+   * @param {string} [how.parent] The group a new tab is filed in. Without
+   *   one, a new tab is filed where the keyboard's new tab is
+   *   (`SvalTabs.openingAsNewTabs`).
    */
-  open(win, favorite, { event, where = "tab", isPrivate = false } = {}) {
+  open(
+    win,
+    favorite,
+    { event, where = "tab", isPrivate = false, parent = null } = {}
+  ) {
     if (lazy.SvalFavoritesStore.readyInstance?.get(favorite.guid)?.refused) {
       return;
     }
@@ -356,7 +471,7 @@ export const SvalFavorites = {
       return;
     }
     const opened = lazy.SvalFavoriteIcons.watchOpen(win, node.uri);
-    try {
+    const load = () => {
       if (event) {
         lazy.PlacesUIUtils.openNodeWithEvent(node, event);
       } else {
@@ -366,6 +481,14 @@ export const SvalFavorites = {
           { ownerWindow: win },
           isPrivate
         );
+      }
+    };
+    try {
+      const observer = win.SvalPanel?.observer;
+      if (observer) {
+        observer.openingAsNewTabs(load, { parent });
+      } else {
+        load();
       }
     } finally {
       opened.done();
@@ -480,9 +603,9 @@ export const SvalFavorites = {
   /**
    * Every way Firefox has into its Library window goes through
    * `PlacesCommandHook.showPlacesOrganizer`: history's "Show All History"
-   * and the bookmark commands. Sval has no Library, so each goes where Sval
-   * keeps that thing: history to the History sidebar, and bookmarks to the
-   * panel's Favorites menu.
+   * and the bookmark commands, Manage Favorites' key among them. Sval has
+   * no Library, so each goes where Sval keeps that thing: history to the
+   * History sidebar, and bookmarks to the Favorites editor.
    *
    * @param {Window} win A browser window.
    */
@@ -494,7 +617,11 @@ export const SvalFavorites = {
       }
       // A window without the panel (a popup) has no Favorites to show.
       if (win.SvalPanel?.built) {
-        win.SvalPanel.openFavorites();
+        lazy.SvalFavoritesEditor.open(win).catch(err =>
+          SvalLog.error(
+            `could not open the Favorites editor: ${SvalLog.errorName(err)}`
+          )
+        );
       }
     };
   },

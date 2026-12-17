@@ -396,13 +396,13 @@ Decision 0099 records the core.
 
 | Decision | Reason |
 |---|---|
-| **Favorites are managed from a right-click menu on the panel's Favorites menu.** There is no Favorites page. | Decision 0099. Most people edit one favorite at a time; a page would rebuild the Library. |
+| **One favorite is managed from a right-click menu on the panel's Favorites menu.** Many are managed in the Favorites editor (`2026-12-16-favorites-editor-design.md`). | Decision 0099. The menu suits one edit. A selection of many needs an editor. |
 | **The menu is a native XUL menu**, opened by right-click, Shift+F10 or the context-menu key. | XUL menus are exposed to assistive technology on every platform and are keyboard-driven. Gecko's menu keyboard handling has no context-menu key (`nsXULPopupManager::HandleKeyboardEventWithKeyCode` closes the menus on F10), so Sval listens for both keys while the Favorites menu is open and opens its menu on the highlighted item. |
 | **Sval's own context menu, never Firefox's `placesContext`.** | `placesContext` carries Firefox's bookmark dialog, tags, the Library and container items, none of which Sval has. Hiding its items one by one is a list that grows with every rebase. |
 | **Rename… and Edit Address… are separate items**, each a one-field `SvalDialog`. | `SvalDialog` takes one field. Two items keep every Sval dialog the same (rule 12: use what exists). |
 | **The menu's first item undoes the last change**, from the one stack of §5.1. | In a browser window Cmd+Z goes to the focused field or page, so the stack is reached from the menu, and Cmd+Z while the Favorites menu or this menu is open, where no field has focus, is the same Undo. "Undo" shows only when there is something to undo. |
 | **Tags and keywords are dropped.** Nothing in Sval creates one, and import ignores them. | Decision 0099. Only the Library and Firefox's edit panel could set them. |
-| **The Library is unreachable.** | Everything it did has a Sval home: Favorites in the panel, history in the History sidebar, downloads in `about:downloads`. |
+| **The Library is unreachable.** | Everything it did has a Sval home: Favorites in the panel and the Favorites editor, history in the History sidebar, downloads in `about:downloads`. |
 | **Firefox's Recently Closed tabs and windows stay**, with Cmd+Shift+T. | Decision 0013 names Firefox's local recently-closed list as how a closed tab comes back. |
 
 ### 15.2 The Favorites context menu
@@ -452,8 +452,12 @@ imports tags and keywords.
 again or makes them late. "Send Page to Device" and "Send Link to Device" are
 hidden too, because they need a Firefox Account, which Sval does not have.
 The address bar's "Manage bookmarks" and "Open Library" quick actions are
-removed (`favorites-settings.patch`). `browser_sval_favorites_menu.js` checks
-that no command or key opens the Library.
+removed (`favorites-settings.patch`). Firefox's bookmark routes into the
+Library, its Cmd+Shift+O key among them, open the Favorites editor
+(`2026-12-16-favorites-editor-design.md`), and history's open the History
+sidebar. `browser_sval_favorites_menu.js` and
+`browser_sval_favorites_editor.js` check that no command or key opens the
+Library.
 
 ### 15.5 Settings
 

@@ -5,6 +5,7 @@ description: Keep a page in the Favorites menu, take it out again, and pin a Fav
 
 import Since from "../../../../../components/docs/Since.astro";
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Favorites are the pages you keep. You'll find them in the Favorites menu at
 the bottom of the Workspace panel. Favorites don't belong to any Workspace, so you can
@@ -60,7 +61,19 @@ address, the menu doesn't offer Pin.
 - On a pin's page, the **Favorite** button shows whether the page is in
   Favorites. Adding or removing the Favorite leaves the pin as it is.
 
+<Until v="0.1.0-rc.15">
+
 - <kbd>⇧⌘O</kbd> (<kbd>Ctrl+Shift+O</kbd> on Windows and Linux) shows the Favorites menu.
+
+</Until>
+<Since v="0.1.0-rc.15">
+
+- <kbd>⇧⌘O</kbd> (<kbd>Ctrl+Shift+O</kbd> on Windows and Linux) opens
+  [Manage Favorites](/docs/how-to/tabs/manage-favorites/), where you can
+  move, rename, and delete many Favorites at once.
+
+</Since>
+
 - In the Favorites menu, right-click a Favorite or a folder to find
   **Rename…**, **Edit Address…**, **Delete**, **Move to**, and
   **New Folder…**, among others. **Pin to This Workspace** pins the Favorite

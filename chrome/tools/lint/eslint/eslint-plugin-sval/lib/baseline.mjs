@@ -231,7 +231,7 @@ export default {
   },
   "browser/components/sval/test/browser/browser_sval_favorites_menu.js": {
     "bare-click": 1,
-    "bare-key": 7,
+    "bare-key": 6,
   },
   "browser/components/sval/test/browser/browser_sval_feedback_dialog.js": {
     "bare-key": 1,

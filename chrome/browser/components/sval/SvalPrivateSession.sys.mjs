@@ -239,6 +239,16 @@ class SvalMemorySettings {
     Services.obs.notifyObservers(null, "sval-collapse-changed", id);
   }
 
+  // A private window has no Favorites, so Manage Favorites never opens in
+  // one and no favorite folder is open in it.
+  isFavoriteFolderOpen() {
+    return false;
+  }
+
+  setFavoriteFolderOpen() {}
+
+  forgetGoneFavoriteFolders() {}
+
   lastActive(id) {
     return this.#lastActive.get(id) ?? null;
   }

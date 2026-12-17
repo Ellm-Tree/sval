@@ -248,9 +248,19 @@ Object.assign(SvalPanel, {
       FAVORITES_ROOT,
       {
         onPick: (row, event) => this._onFavoritesCommand(row, event),
+        footer: {
+          label: "Manage Favorites…",
+          run: () => this._modules.SvalFavoritesEditor.open(window),
+        },
       }
     );
     this._modules.SvalFavoritesMenu.attach(window, popup);
+    // Right-clicking the button opens the context menu on Favorites as a
+    // whole, as right-clicking the open menu's empty area does.
+    this._els.favorites.addEventListener("contextmenu", event => {
+      event.preventDefault();
+      this._modules.SvalFavoritesMenu.openOnRoot(window, event);
+    });
     return popup;
   },
 

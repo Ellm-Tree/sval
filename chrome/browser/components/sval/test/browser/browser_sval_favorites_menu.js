@@ -119,6 +119,7 @@ add_task(async function the_keyboard_opens_the_menu_and_renames() {
     shownWithoutUndo(menu),
     [
       "open",
+      "openIn",
       "openWindow",
       "openPrivate",
       "-",
@@ -128,6 +129,7 @@ add_task(async function the_keyboard_opens_the_menu_and_renames() {
       "rename",
       "editAddress",
       "delete",
+      "copy",
       "-",
       "moveTo",
       "moveDown",
@@ -136,6 +138,7 @@ add_task(async function the_keyboard_opens_the_menu_and_renames() {
       "newSeparator",
       "-",
       "export",
+      "manage",
     ],
     "a favorite's menu"
   );
@@ -178,6 +181,7 @@ add_task(async function a_folder_menu() {
   Assert.deepEqual(
     shownWithoutUndo(menu),
     [
+      "openIn",
       "openAll",
       "-",
       "pinHome",
@@ -188,11 +192,13 @@ add_task(async function a_folder_menu() {
       "-",
       "moveTo",
       "moveUp",
+      "sortByName",
       "-",
       "newFolder",
       "newSeparator",
       "-",
       "export",
+      "manage",
     ],
     "a folder's menu"
   );
@@ -244,6 +250,7 @@ add_task(async function new_separator_goes_before_the_item() {
       "newSeparator",
       "-",
       "export",
+      "manage",
     ],
     "a separator's menu"
   );
@@ -555,6 +562,7 @@ add_task(async function a_bookmarklet_runs_on_the_page_both_ways() {
         "newSeparator",
         "-",
         "export",
+        "manage",
       ],
       "a bookmarklet has one Open"
     );
@@ -1192,12 +1200,12 @@ add_task(async function a_middle_click_opens_a_favorite_in_a_tab() {
   });
 });
 
+// The bookmark routes open the Favorites editor
+// (`browser_sval_favorites_editor.js`).
 add_task(async function nothing_opens_the_library() {
   const reach = [
-    () => PlacesCommandHook.showPlacesOrganizer("AllBookmarks"),
     () => PlacesCommandHook.showPlacesOrganizer("History"),
     () => document.getElementById("Browser:ShowAllHistory")?.doCommand(),
-    () => document.getElementById("Browser:ShowAllBookmarks")?.doCommand(),
   ];
   for (const go of reach) {
     go();
@@ -1213,18 +1221,6 @@ add_task(async function nothing_opens_the_library() {
     "no Library window"
   );
   await within(window.SvalSidebar.hide(), 10_000, "History closing");
-  await closeMenus();
-});
-
-add_task(async function the_library_shortcut_opens_favorites() {
-  const popup = SvalPanel._els.favoritesMenu;
-  const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
-  EventUtils.synthesizeKey("O", { accelKey: true, shiftKey: true });
-  await within(shown, 10_000, "the Favorites menu showing");
-  Assert.ok(
-    !Services.wm.getMostRecentWindow("Places:Organizer"),
-    "no Library window"
-  );
   await closeMenus();
 });
 

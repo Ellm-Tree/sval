@@ -121,8 +121,15 @@ export class SvalFavoritesStore {
    */
   #lastRead = new Map();
 
-  /** What Undo puts back, latest last: `{ ops, beforeUndo }`. */
+  /**
+   * What Undo puts back, latest last: `{ ops, redo, beforeUndo }`, where
+   * `redo` is the change's own batch, or null for a change Redo cannot make
+   * again.
+   */
   #undo = [];
+
+  /** What Redo makes again, latest last: entries Undo took back. */
+  #redo = [];
 
   #listeners = new Set();
 
@@ -713,17 +720,170 @@ export class SvalFavoritesStore {
   }
 
   /**
-   * Makes a folder in `parentGuid` at `index`, or at its end.
+   * Moves `guids` into `parentGuid` before the item now at `index` there, or
+   * to its end, in the order given, as one change (favorites editor spec
+   * §5.1). Of a node and something inside it, only the node moves, and the
+   * other goes with it. A root, a pin, or a move into one of the moved nodes
+   * moves nothing.
+   *
+   * @param {string[]} guids In the order they are drawn.
+   * @param {string} parentGuid
+   * @param {number} [index] As {@link move} takes it, the moved nodes
+   *   counted where they are.
+   * @returns {Promise<void>}
+   */
+  moveMany(guids, parentGuid, index) {
+    return this.#write(async () => {
+      const rows = this.#movable(guids);
+      if (
+        !rows.length ||
+        this.get(parentGuid)?.kind !== "folder" ||
+        this.isWithin(parentGuid, PINS_ROOT) ||
+        rows.some(row => this.isWithin(parentGuid, row.guid))
+      ) {
+        return { ops: [] };
+      }
+      const moving = new Set(rows.map(row => row.guid));
+      const siblings = this.children(parentGuid);
+      const end =
+        index === undefined || index === null || index < 0
+          ? siblings.length
+          : index;
+      const stays = siblings.filter(s => !moving.has(s.guid));
+      const at = siblings.slice(0, end).filter(s => !moving.has(s.guid)).length;
+      const after = stays[at]?.id ?? null;
+      let before = at > 0 ? stays[at - 1].id : null;
+      const newParent = await this.#idOf(parentGuid);
+      const ops = [];
+      for (const row of rows) {
+        ops.push({ kind: "moveNode", id: row.id, newParent, before, after });
+        before = row.id;
+      }
+      return {
+        ops,
+        undo: await this.#restoreOps(rows),
+        changed: rows.map(row => row.guid),
+      };
+    });
+  }
+
+  /**
+   * Deletes `guids`, each with everything inside it, and their pins, as one
+   * change.
+   *
+   * @param {string[]} guids
+   * @returns {Promise<void>}
+   */
+  deleteMany(guids) {
+    return this.#write(async () => this.#deleteOps(guids));
+  }
+
+  /**
+   * Orders the folder `guid`'s children by name, folders first, within each
+   * run between separators, as Places' `SortByName` transaction does, as one
+   * change.
+   *
+   * @param {string} guid
+   * @returns {Promise<void>}
+   */
+  sortByName(guid) {
+    return this.#write(async () => {
+      if (this.get(guid)?.kind !== "folder") {
+        return { ops: [] };
+      }
+      const children = this.children(guid);
+      const collator = new Intl.Collator(undefined, { numeric: true });
+      const byName = (a, b) =>
+        (b.kind === "folder") - (a.kind === "folder") ||
+        collator.compare(a.name, b.name);
+      const sorted = [];
+      let run = [];
+      for (const row of children) {
+        if (row.kind === "separator") {
+          sorted.push(...run.sort(byName), row);
+          run = [];
+        } else {
+          run.push(row);
+        }
+      }
+      sorted.push(...run.sort(byName));
+      if (sorted.every((row, i) => row === children[i])) {
+        return { ops: [] };
+      }
+      const newParent = await this.#idOf(guid);
+      // Each goes first, last to first, so every key is made below one that
+      // exists, where there is always room (`key_between` in the engine).
+      const ops = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        ops.push({
+          kind: "moveNode",
+          id: sorted[i].id,
+          newParent,
+          before: null,
+          after: (sorted[i + 1] ?? children[0]).id,
+        });
+      }
+      return {
+        ops,
+        undo: await this.#restoreOps(children),
+        changed: sorted.map(row => row.guid),
+      };
+    });
+  }
+
+  /**
+   * Makes a folder in `parentGuid` at `index`, or at its end, and moves
+   * `moving` into it in the same change, in order.
    *
    * @param {string} parentGuid
    * @param {string} name
-   * @param {number} [index]
+   * @param {number} [index] As {@link moveMany} takes it.
    * @param {object} [options]
    * @param {boolean} [options.undoable] Whether Undo takes it back.
+   * @param {string[]} [options.moving] What goes into the folder, as
+   *   {@link moveMany} takes it.
    * @returns {Promise<string>} Its guid.
    */
-  newFolder(parentGuid, name, index, { undoable = true } = {}) {
-    return this.#addKind("folder", parentGuid, name, index, undoable);
+  newFolder(parentGuid, name, index, { undoable = true, moving = [] } = {}) {
+    if (!moving.length) {
+      return this.#addKind("folder", parentGuid, name, index, undoable);
+    }
+    return this.#write(async () => {
+      const rows = this.#movable(moving);
+      if (
+        this.get(parentGuid)?.kind !== "folder" ||
+        this.isWithin(parentGuid, PINS_ROOT) ||
+        rows.some(row => this.isWithin(parentGuid, row.guid))
+      ) {
+        return { ops: [] };
+      }
+      const guid = mintGuid();
+      const folder = await this.#idOf(guid);
+      const ops = [
+        {
+          kind: "addFavorite",
+          favoriteKind: "folder",
+          guid,
+          parent: await this.#idOf(parentGuid),
+          ...(await this.#neighbours(parentGuid, index, null)),
+          name,
+        },
+      ];
+      let before = null;
+      for (const row of rows) {
+        ops.push({ kind: "moveNode", id: row.id, newParent: folder, before });
+        before = row.id;
+      }
+      return {
+        ops,
+        undo: [
+          ...(await this.#restoreOps(rows)),
+          { kind: "remove", id: folder },
+        ],
+        changed: [guid, ...rows.map(row => row.guid)],
+        result: guid,
+      };
+    }, undoable);
   }
 
   /**
@@ -1225,6 +1385,29 @@ export class SvalFavoritesStore {
     }
   }
 
+  /** @returns {boolean} Whether there is a change Undo took back to redo. */
+  canRedo() {
+    return !!this.#redo.length;
+  }
+
+  /**
+   * Makes the latest change Undo took back again, as one batch, and puts it
+   * back on Undo's stack. A change another device made since may leave
+   * nothing to make it in, and then the entry goes.
+   *
+   * @returns {Promise<void>}
+   */
+  async redo() {
+    await this.#queue.run(() => {});
+    const entry = this.#redo.pop();
+    if (!entry) {
+      return;
+    }
+    if (await this.#apply(entry.redo, "redo")) {
+      this.#undo.push(entry);
+    }
+  }
+
   /**
    * Takes back one change, wherever it is among those Undo can take back,
    * and leaves the others to Undo. The panel's Undo message takes back the
@@ -1252,19 +1435,33 @@ export class SvalFavoritesStore {
    */
   async #takeBack(entry) {
     await entry.beforeUndo?.();
-    await this.#queue.run(async () => {
+    if ((await this.#apply(entry.ops, "undo")) && entry.redo) {
+      this.#redo.push(entry);
+    }
+  }
+
+  /**
+   * Writes the batch `ops` that Undo or Redo makes.
+   *
+   * @param {object[]} ops
+   * @param {string} what `undo` or `redo`, for the log.
+   * @returns {Promise<boolean>} Whether it was written.
+   */
+  #apply(ops, what) {
+    return this.#queue.run(async () => {
       try {
-        await this.#mutate(entry.ops);
+        await this.#mutate(ops);
       } catch (err) {
         SvalLog.warn(
-          `favorites: nothing to undo into: ${SvalLog.errorName(err)}`
+          `favorites: nothing to ${what} into: ${SvalLog.errorName(err)}`
         );
-        return;
+        return false;
       }
       const before = this.#byGuid;
       await this.#read();
       this.#requestPass();
       this.#notifyDiff(before);
+      return true;
     });
   }
 
@@ -1307,10 +1504,14 @@ export class SvalFavoritesStore {
       await this.#read();
       let entry = null;
       if (undoable && undo?.length) {
-        entry = { ops: undo, beforeUndo };
+        // A change with work of its own to do before Undo, such as giving a
+        // pin's page back to its tab, did more than its batch, so its batch
+        // alone cannot make it again.
+        entry = { ops: undo, redo: beforeUndo ? null : ops, beforeUndo };
         this.#undo.push(entry);
         this.#undo.splice(0, this.#undo.length - UNDO_DEPTH);
       }
+      this.#redo = [];
       this.#requestPass();
       this.#notify({ changed, removed, before });
       return answerEntry ? entry : result;
@@ -1414,6 +1615,31 @@ export class SvalFavoritesStore {
       walk(row, 0);
     }
     return out;
+  }
+
+  /**
+   * The rows of `guids` a move takes, in the order given: each once, less
+   * roots, pins and any inside another of them, which goes with the one it
+   * is in.
+   *
+   * @param {string[]} guids
+   * @returns {object[]}
+   */
+  #movable(guids) {
+    const rows = [...new Set(guids)]
+      .map(guid => this.get(guid))
+      .filter(
+        row =>
+          row &&
+          !ROOT_GUIDS.includes(row.guid) &&
+          !this.isWithin(row.guid, PINS_ROOT)
+      );
+    return rows.filter(
+      row =>
+        !rows.some(
+          other => other !== row && this.isWithin(row.guid, other.guid)
+        )
+    );
   }
 
   async #readdOp(row, atPlace) {

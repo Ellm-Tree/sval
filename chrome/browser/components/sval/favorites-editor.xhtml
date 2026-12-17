@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+   - Copyright 2026 Ellm Tree, Inc. -->
+
+<!DOCTYPE html>
+
+<!--
+  Manage Favorites, the Favorites editor (favorites editor spec §4), shown
+  in the browser window's modal dialog by `SvalFavoritesEditor.open`.
+  `favorites-editor.js` draws the outline and answers every key.
+-->
+
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; img-src chrome: page-icon: data: moz-anno:; object-src 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Manage Favorites</title>
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/sval-dialog.css"
+    />
+    <link rel="stylesheet" href="chrome://browser/content/sval/import.css" />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/sval-undo-message.css"
+    />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/sval-keycap.css"
+    />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/sval/favorites-editor.css"
+    />
+    <script
+      type="module"
+      src="chrome://browser/content/sval/elements/sval-elements.mjs"
+    ></script>
+    <script src="chrome://browser/content/sval/favorites-editor.js"></script>
+  </head>
+
+  <body>
+    <form class="sval-fe-form">
+      <sval-dialog
+        class="sval-im sval-fe"
+        role="dialog"
+        aria-labelledby="sval-fe-title"
+      >
+        <h2 slot="title" class="sval-im-title" id="sval-fe-title">
+          Manage Favorites
+        </h2>
+        <div class="sval-fe-body">
+          <div class="sval-fe-bar">
+            <sval-field
+              class="sval-fe-search"
+              type="search"
+              placeholder="Search Favorites"
+              aria-label="Search Favorites"
+            ></sval-field>
+            <sval-button class="sval-fe-new-folder">New Folder</sval-button>
+          </div>
+          <div class="sval-fe-head" aria-hidden="true">
+            <span class="sval-fe-col-name">Name</span>
+            <span class="sval-fe-col-address">Address</span>
+            <span class="sval-fe-col-folder" hidden="hidden">Folder</span>
+          </div>
+          <div
+            class="sval-fe-tree"
+            role="tree"
+            tabindex="0"
+            autofocus="autofocus"
+            aria-multiselectable="true"
+            aria-label="Favorites"
+          >
+            <div class="sval-fe-sizer"></div>
+          </div>
+          <p class="sval-fe-empty" hidden="hidden"></p>
+        </div>
+        <div class="sval-fe-undo-host" role="status"></div>
+        <div slot="extra" class="sval-fe-keys" aria-hidden="true"></div>
+        <sval-button
+          slot="actions"
+          class="sval-fe-done"
+          data-button="ok"
+          type="primary"
+          submit="submit"
+        >
+          Done
+        </sval-button>
+      </sval-dialog>
+    </form>
+  </body>
+</html>

@@ -93,6 +93,10 @@ class SvalLocalSettingsStore {
     // collapsed. Storing only the expanded ids makes that true by
     // construction: an id this store has never seen reads as collapsed.
     this._expanded = new Set();
+    // The Favorites editor's open folders, by guid (favorites editor spec
+    // §4.1). Kept apart from `_expanded`, which `forgetGoneNodes` prunes to
+    // the workspace tree's ids.
+    this._openFavoriteFolders = new Set();
     // Spec §5.6: when a tab was last active is device-local. It is keyed by
     // node id because it has to outlive a tab that is closed and reopened,
     // and because the tree is the model (spec §10.4).
@@ -579,6 +583,39 @@ class SvalLocalSettingsStore {
   }
 
   /**
+   * @param {string} guid A favorite folder's guid.
+   * @returns {boolean} Whether the Favorites editor shows it open.
+   */
+  isFavoriteFolderOpen(guid) {
+    return this._openFavoriteFolders.has(guid);
+  }
+
+  /**
+   * @param {string} guid A favorite folder's guid.
+   * @param {boolean} open
+   */
+  setFavoriteFolderOpen(guid, open) {
+    if (open) {
+      this._openFavoriteFolders.add(guid);
+    } else {
+      this._openFavoriteFolders.delete(guid);
+    }
+  }
+
+  /**
+   * Forgets the open folders that are no longer folders in Favorites.
+   *
+   * @param {(guid: string) => boolean} isFolder
+   */
+  forgetGoneFavoriteFolders(isFolder) {
+    for (const guid of this._openFavoriteFolders) {
+      if (!isFolder(guid)) {
+        this._openFavoriteFolders.delete(guid);
+      }
+    }
+  }
+
+  /**
    * @param {string} id A node id from the synced tree.
    * @returns {number|null} When this device last looked at `id`, in
    *   milliseconds since the epoch, or null if it never has.
@@ -705,6 +742,7 @@ class SvalLocalSettingsStore {
       firstRunStarted: this._firstRunStarted,
       firstRunDone: this._firstRunDone,
       expanded: Array.from(this._expanded),
+      openFavoriteFolders: Array.from(this._openFavoriteFolders),
       lastActive: Object.fromEntries(this._lastActive),
       extensionValues: Object.fromEntries(this._extensionValues),
       selections: Object.fromEntries(this._selections),
@@ -904,6 +942,11 @@ export const SvalLocalSettings = {
       store._firstRunDone = stored.firstRunDone === true;
       if (Array.isArray(stored.expanded)) {
         store._expanded = new Set(stringsOf(stored.expanded));
+      }
+      if (Array.isArray(stored.openFavoriteFolders)) {
+        store._openFavoriteFolders = new Set(
+          stringsOf(stored.openFavoriteFolders)
+        );
       }
       // A file's single `selection` names no workspace, so it is not read:
       // each window selects the tab it shows once its tabs are observed.

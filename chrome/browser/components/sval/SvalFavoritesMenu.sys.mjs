@@ -25,6 +25,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FAVORITES_ROOT:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   ROOT_GUIDS: "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  SvalFavoritesEditor:
+    "moz-src:///browser/components/sval/SvalFavoritesEditor.sys.mjs",
+  openIn: "moz-src:///browser/components/sval/SvalFavoritesOpenIn.sys.mjs",
+  openInItems: "moz-src:///browser/components/sval/SvalFavoritesOpenIn.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   MENU_KEYS: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
@@ -127,6 +131,60 @@ function plural(n, one, many) {
   return n === 1 ? `1 ${one}` : `${n} ${many}`;
 }
 
+/**
+ * The Favorites commands, in the order both the Favorites menu's context
+ * menu and Manage Favorites list them, like commands together between
+ * separators that SvalMenu hides wherever a run shows nothing. Each surface
+ * leaves out what it has no use for and dresses the rest.
+ */
+const FAVORITE_COMMANDS = [
+  ["undo", "Undo"],
+  ["redo", "Redo"],
+  "separator",
+  ["open", "Open"],
+  ["openIn", "Open in"],
+  ["openWindow", "Open in New Window"],
+  ["openPrivate", "Open in Private Window"],
+  ["openAll", "Open All"],
+  "separator",
+  ["pinHome", "Pin"],
+  ["pinHere", "Pin to This Workspace"],
+  ["showIn", "Show in"],
+  "separator",
+  ["rename", "Rename"],
+  ["editAddress", "Edit Address"],
+  ["delete", "Delete"],
+  ["cut", "Cut"],
+  ["copy", "Copy"],
+  ["paste", "Paste"],
+  "separator",
+  ["moveTo", "Move to"],
+  ["moveUp", "Move Up"],
+  ["moveDown", "Move Down"],
+  ["moveLeft", "Move Left"],
+  ["moveRight", "Move Right"],
+  ["sortByName", "Sort by Name"],
+  "separator",
+  ["newFolder", "New Folder"],
+  ["newSeparator", "New Separator"],
+  "separator",
+  ["export", "Export…"],
+  ["manage", "Manage Favorites…"],
+];
+
+/**
+ * The Favorites commands as `SvalMenu` items.
+ *
+ * @param {(id: string, label: string) => object|null} dress Gives each
+ *   command its item, or null to leave it out.
+ * @returns {Array<object|string>}
+ */
+export function favoriteMenuItems(dress) {
+  return FAVORITE_COMMANDS.map(entry =>
+    entry === "separator" ? entry : dress(...entry)
+  ).filter(Boolean);
+}
+
 export const SvalFavoritesMenu = {
   /**
    * Builds the context menu in `win`'s `#mainPopupSet`, in place of one an
@@ -150,56 +208,60 @@ export const SvalFavoritesMenu = {
       label: direction === "left" ? "Move Left" : "Move Right",
       key: lazy.MENU_KEYS[direction === "left" ? "moveLeft" : "moveRight"],
     });
-    // Like commands sit together, each kind between separators SvalMenu
-    // hides wherever a kind has nothing to show.
-    const items = [
-      // Undo names Firefox's undo key, which {@link _onKey} answers here.
-      {
-        id: "undo",
-        label: "Undo",
-        key: { id: "key_undo", modifiers: "accel", key: "z" },
-      },
-      "separator",
-      { id: "open", label: "Open" },
-      { id: "openWindow", label: "Open in New Window" },
-      { id: "openPrivate", label: "Open in Private Window" },
-      { id: "openAll", label: "Open All" },
-      "separator",
-      { id: "pinHome", label: "Pin" },
-      { id: "pinHere", label: "Pin to This Workspace" },
-      // Where a pin shows (pins spec §7), for a pin in the row.
-      lazy.showInItem(
-        () => menu._svalTarget.guid,
-        () => {
-          const panel = win.SvalPanel;
-          return panel?.nodes ? lazy.showInWorkspaces(panel.nodes) : [];
-        },
-        err =>
-          SvalLog.error(
-            `favorites: a pin's scope was not saved: ${SvalLog.errorName(err)}`
-          )
-      ),
-      "separator",
-      { id: "rename", label: "Rename…" },
-      { id: "editAddress", label: "Edit Address…" },
-      { id: "delete", label: "Delete" },
-      "separator",
-      {
-        id: "moveTo",
-        label: "Move to",
-        fill: () => this._moveToItems(menu),
-      },
-      // Dragging is not the only way to put favorites in order.
-      { id: "moveUp", label: "Move Up" },
-      { id: "moveDown", label: "Move Down" },
-      rowMove("left"),
-      rowMove("right"),
-      "separator",
-      { id: "newFolder", label: "New Folder…" },
-      { id: "newSeparator", label: "New Separator" },
-      "separator",
-      { id: "export", label: "Export…" },
-    ];
+    // The commands Manage Favorites offers too, in the same order
+    // ({@link favoriteMenuItems}), with what only this menu has: where a pin
+    // shows, a pin's moves along the row, and Manage Favorites itself.
+    const items = favoriteMenuItems((id, label) => {
+      switch (id) {
+        case "cut":
+        case "paste":
+          // This menu has no selection to cut from or paste into.
+          return null;
+        case "undo":
+          // Undo names Firefox's undo key, which {@link _onKey} answers here.
+          return {
+            id,
+            label,
+            key: { id: "key_undo", modifiers: "accel", key: "z" },
+          };
+        case "openIn":
+          return {
+            id,
+            label,
+            fill: () => lazy.openInItems(win),
+          };
+        case "showIn":
+          // Where a pin shows (pins spec §7), for a pin in the row.
+          return lazy.showInItem(
+            () => menu._svalTarget.guid,
+            () => {
+              const panel = win.SvalPanel;
+              return panel?.nodes ? lazy.showInWorkspaces(panel.nodes) : [];
+            },
+            err =>
+              SvalLog.error(
+                `favorites: a pin's scope was not saved: ${SvalLog.errorName(err)}`
+              )
+          );
+        case "rename":
+        case "editAddress":
+        case "newFolder":
+          // Each asks in a dialog here, where Manage Favorites edits in place.
+          return { id, label: `${label}…` };
+        case "moveTo":
+          return { id, label, fill: () => this._moveToItems(menu) };
+        case "moveUp":
+        case "moveDown":
+          return { id, label, key: lazy.MENU_KEYS[id] };
+        case "moveLeft":
+          return rowMove("left");
+        case "moveRight":
+          return rowMove("right");
+        case "manage":
+          return { id, label, key: { id: "manBookmarkKb" } };
+      }
+      return { id, label };
+    });
     const handle = SvalMenu.create(doc, {
       name: FAVORITES_CONTEXT_MENU_ID,
       items,
@@ -296,6 +358,34 @@ export const SvalFavoritesMenu = {
   },
 
   /**
+   * Opens the menu on Favorites as a whole, from a right-click or the
+   * context-menu key on the panel's Favorites button, at the pointer or
+   * under the button.
+   *
+   * @param {Window} win A browser window.
+   * @param {MouseEvent} event The `contextmenu`.
+   * @returns {boolean} Whether the menu opened.
+   */
+  openOnRoot(win, event) {
+    const menu = win.document.getElementById(FAVORITES_CONTEXT_MENU_ID);
+    if (!menu || menu.state !== "closed") {
+      return false;
+    }
+    menu._svalTrigger = null;
+    menu._svalGuid = lazy.FAVORITES_ROOT;
+    menu._svalRow = null;
+    if (event.screenX) {
+      menu.openPopupAtScreen(event.screenX, event.screenY, true, event);
+    } else {
+      menu.openPopup(event.target, {
+        position: "before_start",
+        isContextMenu: true,
+      });
+    }
+    return true;
+  },
+
+  /**
    * Opens the menu on a favorite or folder at a point on the screen, for a
    * view that draws favorites outside the Favorites menu: the home page's
    * row and its folders' panels.
@@ -354,8 +444,17 @@ export const SvalFavoritesMenu = {
     // Favorites is the pin menu's, offered where that menu offers it.
     const pin = movable && !!store?.isPinned(target.guid);
     const inRow = pin && target.item.parentGuid === lazy.PINS_ROOT;
+    const openable = !!target && kind !== "separator" && !bookmarklet;
     const show = {
       undo: SvalFavorites.canUndo(),
+      redo: SvalFavorites.canRedo(),
+      openIn:
+        openable &&
+        !pin &&
+        !win.SvalPanel?.inMemory &&
+        (kind !== "folder" || !!store?.favoritesIn(target.guid).length),
+      copy: openable && kind === "favorite",
+      sortByName: kind === "folder" && !pin,
       open:
         kind === "favorite" &&
         (!bookmarklet || SvalFavorites.bookmarkletsRun()),
@@ -385,6 +484,8 @@ export const SvalFavoritesMenu = {
       // The row draws no separator (pins-root spec §4).
       newSeparator: !pin,
       export: true,
+      // The editor shows Favorites, which hold no pins.
+      manage: !pin,
     };
     // Another device's address that no device opens can only be deleted.
     if (target?.item.refused) {
@@ -504,10 +605,16 @@ export const SvalFavoritesMenu = {
     if (id.startsWith("folder:")) {
       return SvalFavorites.move(target.guid, folder);
     }
+    if (id === "openIn") {
+      return lazy.openIn(win, [target.guid], folder);
+    }
     const open = (where, isPrivate = false) =>
       SvalFavorites.open(win, target.item, { where, isPrivate });
     const commands = {
       undo: () => SvalFavorites.undo(),
+      redo: () => SvalFavorites.redo(),
+      copy: () => SvalFavorites.copyAddresses([target.item]),
+      sortByName: () => SvalFavorites.sortByName(target.guid),
       open: () => open("tab"),
       openWindow: () => open("window"),
       openPrivate: () => open("window", true),
@@ -538,6 +645,10 @@ export const SvalFavoritesMenu = {
       newFolder: () => this._newFolder(win, target),
       newSeparator: () => this._newSeparator(target),
       export: () => win.SvalPanel?.openExport(),
+      manage: () =>
+        lazy.SvalFavoritesEditor.open(win, {
+          select: target && !target.root ? target.guid : null,
+        }),
     };
     return Promise.resolve(commands[id]?.());
   },
@@ -577,9 +688,26 @@ export const SvalFavoritesMenu = {
    * @returns {Promise<void>}
    */
   async _openAll(win, target) {
-    const urls = (
-      lazy.SvalFavoritesStore.readyInstance?.favoritesIn(target.guid) ?? []
-    ).map(row => row.url);
+    await this.openAll(
+      win,
+      (
+        lazy.SvalFavoritesStore.readyInstance?.favoritesIn(target.guid) ?? []
+      ).map(row => row.url)
+    );
+  },
+
+  /**
+   * Opens `urls`, each a new tab in this window's workspace, the first
+   * selected, asking first as {@link _openAll} does. The Favorites editor's
+   * Open opens many this way too.
+   *
+   * @param {Window} win
+   * @param {string[]} urls
+   * @param {object} [options]
+   * @param {string} [options.parent] The group the tabs are filed in.
+   * @returns {Promise<void>}
+   */
+  async openAll(win, urls, { parent = null } = {}) {
     if (!urls.length) {
       return;
     }
@@ -606,9 +734,17 @@ export const SvalFavoritesMenu = {
         Services.prefs.setBoolPref(WARN_ON_OPEN_PREF, false);
       }
     }
-    urls.forEach((url, i) =>
-      win.openTrustedLinkIn(url, "tab", { inBackground: i > 0 })
-    );
+    const load = () =>
+      urls.forEach((url, i) =>
+        win.openTrustedLinkIn(url, "tab", { inBackground: i > 0 })
+      );
+    // Each a new tab where the keyboard's new tab goes, or in `parent`.
+    const observer = win.SvalPanel?.observer;
+    if (observer) {
+      observer.openingAsNewTabs(load, { parent });
+    } else {
+      load();
+    }
   },
 
   /**
