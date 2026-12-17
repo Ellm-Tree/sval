@@ -293,7 +293,7 @@ Object.assign(SvalPanel, {
       case "addWorkspace":
         return this.addWorkspace();
       case "addGroup":
-        return this._addGroup();
+        return this._addGroup(row);
       case "switchWorkspace":
         return this.switcher.open();
       case "openFavorites":

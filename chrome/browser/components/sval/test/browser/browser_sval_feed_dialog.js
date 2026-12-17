@@ -57,13 +57,16 @@ function shown(el) {
 }
 
 add_task(async function a_satellite_feed_is_made_in_new_group() {
-  await withFreshPanel();
+  const { ids } = await withFreshPanel();
   // The panel's engine, which the fixture made, is the one feeds file in.
   await within(
     SvalFeeds.startFor(SvalPanel.engine),
     10_000,
     "Satellite Feeds starting"
   );
+  // A plain group from the header goes inside this tab's group, and a feed
+  // goes at the top of the Workspace.
+  await viewTab(ids.tab1);
   const done = SvalPanel.run("addGroup");
   const doc = await dialogDocument(".sval-nw-kind");
   const kind = doc.querySelector(".sval-nw-kind");
@@ -126,6 +129,11 @@ add_task(async function a_satellite_feed_is_made_in_new_group() {
       every: node.source.every_minutes,
     },
     { service: "rss", query: FEED, every: 30 }
+  );
+  Assert.equal(
+    node.placement.parent,
+    ids.workspace,
+    "at the top level of the Workspace, outside the viewed tab's group"
   );
   Assert.ok(!node.appearance?.emoji, "no emoji");
   const feeds = SvalFeeds.current;

@@ -302,18 +302,25 @@ Object.assign(SvalPanel, {
    * already there and ahead of the tabs (`SvalPanelModel.defaultSlot`). The
    * group, its look and its place are one batch, so it reaches other devices
    * whole.
+   *
+   * A Satellite Feed from the header's button goes at the top level of the
+   * workspace: its tabs come from the feed, so nothing the user is working
+   * in says where it belongs. A row's own New Group files it in the row.
+   *
+   * @param {object|null} row The row the command was aimed at, if any.
    */
-  async _addGroup() {
+  async _addGroup(row) {
     const { defaultSlot } = this._modules.SvalPanelModel;
     const { GROUP } = this._modules.SvalTree;
-    const parent = await this._newTabParent();
-    if (!parent) {
+    const chosenParent = await this._newTabParent();
+    if (!chosenParent) {
       return;
     }
     const made = await this._promptForNewGroup();
     if (made === null) {
       return;
     }
+    const parent = made.feed && !row ? this._workspace.id : chosenParent;
     const id = crypto.randomUUID();
     // The token stays on this device, in the system store, and is kept
     // before the feed is written, which starts its first fetch (feeds spec
