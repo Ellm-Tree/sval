@@ -134,6 +134,13 @@ export const STYLE_MENU_ITEM_ID = "sval-menu-site-style";
 /** The Tab menu's Markup item, which enters or leaves the mode. */
 export const MARKUP_MENU_ITEM_ID = "sval-menu-markup";
 
+/** The Tab menu's item that reopens the tab closed last. */
+export const REOPEN_TAB_MENU_ITEM_ID = "sval-menu-reopen-tab";
+
+/** Firefox's key for undo close tab, and the command it runs. */
+const REOPEN_TAB_KEY = "key_restoreLastClosedTabOrWindowOrSession";
+const REOPEN_TAB_COMMAND = "History:RestoreLastClosedTabOrWindowOrSession";
+
 /** The Tab menu's item that opens Firefox's screenshot tool. */
 export const SCREENSHOT_MENU_ITEM_ID = "sval-menu-screenshot";
 
@@ -824,7 +831,9 @@ function historyMenu(win) {
 }
 
 /**
- * The Tab menu: Copy Address, which copies the selected page's address
+ * The Tab menu: Reopen Last Closed Tab, which runs the command of the key
+ * Firefox gives undo close tab, disabled while the session holds no closed tab as
+ * History's Recently Closed Tabs is, then Copy Address, which copies the selected page's address
  * whether or not a row stands for it, so it shows for a pin's page too, then
  * the row menu's entries for the selected tab (`SvalPanelRowMenu.syncBar`),
  * then the element picker's modes and the site style editor, each disabled
@@ -870,6 +879,18 @@ function tabMenu(win) {
       },
     },
   ];
+  const reopen = [
+    {
+      id: "reopenTab",
+      label: "Reopen Last Closed Tab",
+      key: { id: REOPEN_TAB_KEY },
+      // No `command` attribute: macOS's menu bar takes an item's enabled
+      // state from its command element (`nsMenuItemX::SetEnabled`), which
+      // is never disabled.
+      attributes: { id: REOPEN_TAB_MENU_ITEM_ID },
+    },
+    "separator",
+  ];
   const copyAddress = {
     id: "copyAddress",
     label: "Copy Address",
@@ -881,7 +902,7 @@ function tabMenu(win) {
     menu: TAB_MENU_ID,
     label: "Tab",
     accesskey: "b",
-    items: () => [copyAddress, ...tools],
+    items: () => [...reopen, copyAddress, ...tools],
     showing(popup) {
       const panel = win.SvalPanel;
       const item = id =>
@@ -892,13 +913,19 @@ function tabMenu(win) {
           rows = true;
           SvalMenu.fill(
             popup,
-            [copyAddress, ...lazy.tabMenuItems(), ...tools],
+            [...reopen, copyAddress, ...lazy.tabMenuItems(), ...tools],
             { look: null }
           );
         }
         // Hides every entry it does not name, the modes among them.
         panel.rowMenu.syncBar(popup);
       }
+      const reopenTab = item("reopenTab");
+      reopenTab.hidden = false;
+      reopenTab.toggleAttribute(
+        "disabled",
+        !panel || lazy.SessionStore.getClosedTabCount() == 0
+      );
       const page = panel ? lazy.SvalTabs.currentURI(win)?.spec : null;
       const copy = item("copyAddress");
       copy.hidden = false;
@@ -949,6 +976,8 @@ function tabMenu(win) {
         lazy.SvalSiteStylePanel.open(win, { focus: true });
       } else if (id === "markup") {
         lazy.SvalMarkupUI.toggle(win);
+      } else if (id === "reopenTab") {
+        win.document.getElementById(REOPEN_TAB_COMMAND)?.doCommand();
       } else if (id !== "screenshot") {
         win.SvalPanel?.rowMenu.runBarCommand(event);
       }

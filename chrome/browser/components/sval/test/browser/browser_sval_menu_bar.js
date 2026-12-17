@@ -210,6 +210,8 @@ add_task(async function tab_acts_on_the_selected_tab() {
   Assert.deepEqual(
     entries(popup),
     [
+      "sval-menu-reopen-tab",
+      "-",
       "sval-menu-copy-address",
       "duplicate",
       "rename",
@@ -262,6 +264,8 @@ add_task(async function tab_acts_on_the_selected_tab() {
   Assert.deepEqual(
     entries(popup),
     [
+      "sval-menu-reopen-tab",
+      "-",
       "sval-menu-copy-address",
       "pin",
       "unpin",
@@ -303,6 +307,48 @@ add_task(async function tab_acts_on_the_selected_tab() {
     () => !rowGuids().length,
     "Move Pin to Favorites takes the pin from the row"
   );
+});
+
+add_task(async function tab_reopens_the_tab_closed_last() {
+  while (SessionStore.getClosedTabCountForWindow(window)) {
+    SessionStore.forgetClosedTab(window, 0);
+  }
+  Assert.equal(SessionStore.getClosedTabCount(), 0, "no tab is closed");
+  const popup = showing("sval-tab-menu-popup");
+  const item = popup.querySelector("#sval-menu-reopen-tab");
+  Assert.ok(
+    !item.hasAttribute("command"),
+    "the item has no command element, whose enabled state macOS would show"
+  );
+  Assert.equal(
+    item.getAttribute("key"),
+    "key_restoreLastClosedTabOrWindowOrSession"
+  );
+  Assert.ok(item.disabled, "the item is disabled while no tab is closed");
+
+  const tab = await aTab();
+  BrowserTestUtils.removeTab(tab);
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+  showing("sval-tab-menu-popup");
+  Assert.ok(!item.disabled, "the item is enabled once a tab is closed");
+
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  item.doCommand();
+  const { target: reopened } = await within(
+    opened,
+    10_000,
+    "the tab reopening"
+  );
+  await pageReady(reopened.linkedBrowser, PAGE);
+  Assert.equal(gBrowser.selectedTab, reopened, "the reopened tab is selected");
+  BrowserTestUtils.removeTab(reopened);
 });
 
 add_task(async function tab_takes_a_screenshot() {
