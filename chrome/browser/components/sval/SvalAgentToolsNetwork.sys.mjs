@@ -21,6 +21,7 @@ import { PAGE } from "moz-src:///browser/components/sval/SvalAgentToolCall.sys.m
 import {
   input,
   MAX_ID,
+  PAGE_WROTE,
   READ_ONLY,
   TAB,
 } from "moz-src:///browser/components/sval/SvalAgentToolSchema.sys.mjs";
@@ -257,7 +258,7 @@ export const listNetworkRequests = {
 export const getNetworkRequest = {
   name: "get_network_request",
   title: "Read a network request",
-  description: `Read one request by its id from list_network_requests: its headers, timings, and its request and response bodies, text in chunks of ${BODY_CHUNK} characters. Pass a body's next_offset as response_offset or request_offset for the next chunk. Sval asks the user the first time you use developer tools on a site.`,
+  description: `Read one request by its id from list_network_requests: its headers, timings, and its request and response bodies, text in chunks of ${BODY_CHUNK} characters. Pass a body's next_offset as response_offset or request_offset for the next chunk. Sval asks the user the first time you use developer tools on a site. ${PAGE_WROTE}`,
   inputSchema: input(
     {
       tab: TAB,

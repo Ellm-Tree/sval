@@ -33,6 +33,7 @@ import {
   input,
   MAX_ID,
   MOVES,
+  PAGE_WROTE,
   READ_ONLY,
   REF,
   TAB,
@@ -82,8 +83,7 @@ function refuseUnreadableFrames(call, frames) {
 export const getSnapshot = {
   name: "get_snapshot",
   title: "Read a page",
-  description:
-    "Read a page as an outline, one element per line, with a ref like [e12] for each element you can act on. Pass ref or viewport_only to read less of a long page. When the page has Markup Notes, the first line says how many.",
+  description: `Read a page as an outline, one element per line, with a ref like [e12] for each element you can act on. Pass ref or viewport_only to read less of a long page. When the page has Markup Notes, the first line says how many. ${PAGE_WROTE}`,
   inputSchema: input(
     {
       tab: TAB,
@@ -150,7 +150,7 @@ export const getScreenshot = {
 export const getPageSource = {
   name: "get_page_source",
   title: "Read page source",
-  description: `Read the page's HTML, or one element's by ref, in chunks of ${SOURCE_CHUNK_DEFAULT} characters. Pass next_offset as offset for the next chunk. Passwords come back blank.`,
+  description: `Read the page's HTML, or one element's by ref, in chunks of ${SOURCE_CHUNK_DEFAULT} characters. Pass next_offset as offset for the next chunk. Passwords come back blank. ${PAGE_WROTE}`,
   inputSchema: input(
     {
       tab: TAB,
@@ -193,7 +193,7 @@ export const getPageSource = {
 export const getPageText = {
   name: "get_page_text",
   title: "Read page text",
-  description: `Read the text the page shows, or one element's by ref, in chunks of ${SOURCE_CHUNK_DEFAULT} characters. Pass next_offset as offset for the next chunk.`,
+  description: `Read the text the page shows, or one element's by ref, in chunks of ${SOURCE_CHUNK_DEFAULT} characters. Pass next_offset as offset for the next chunk. ${PAGE_WROTE}`,
   inputSchema: input(
     {
       tab: TAB,
@@ -246,7 +246,7 @@ function searchAddress(terms) {
 export const readPage = {
   name: "read_page",
   title: "Read a web page",
-  description: `Open a web address, or search the web, in a new tab and read the page's text in one call. With search, the text is the search engine's results page: call read_page again with a result's URL to read that result. Call read_page when your own fetch or search tool fails, is refused, hits a bot check, or gets a page that needs a login or JavaScript. Returns the tab id, the page's url, title and HTTP status, and up to max_chars characters of text (${SOURCE_CHUNK_DEFAULT} by default). When next_offset is not null, call get_page_text with this tab and next_offset to read the rest.`,
+  description: `Open a web address, or search the web, in a new tab and read the page's text in one call. With search, the text is the search engine's results page: call read_page again with a result's URL to read that result. Call read_page when your own fetch or search tool fails, is refused, hits a bot check, or gets a page that needs a login or JavaScript. Returns the tab id, the page's url, title and HTTP status, and up to max_chars characters of text (${SOURCE_CHUNK_DEFAULT} by default). When next_offset is not null, call get_page_text with this tab and next_offset to read the rest. ${PAGE_WROTE}`,
   inputSchema: input(
     {
       url: {
@@ -370,8 +370,7 @@ export const waitForText = {
 export const getConsoleMessages = {
   name: "get_console_messages",
   title: "Read the console",
-  description:
-    "Read what the page wrote to its console, oldest first, with uncaught errors. Pass back cursor to get only newer messages. Sval asks the user the first time you use developer tools on a site.",
+  description: `Read what the page wrote to its console, oldest first, with uncaught errors. Pass back cursor to get only newer messages. Sval asks the user the first time you use developer tools on a site. ${PAGE_WROTE}`,
   inputSchema: input(
     {
       tab: TAB,

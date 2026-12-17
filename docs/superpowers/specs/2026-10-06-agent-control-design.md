@@ -402,8 +402,15 @@ two whole in its context.
   which is marked as the agent's; the user may take any tab; how tab ids and refs
   work; and what each family of error codes asks it to do next. It also tells the
   agent not to imitate a person (no random delays, no human-like pacing) and
-  never to attempt a human-verification check. Sval enforces every rule it states
-  in its own code; the text only explains them. `sval-mcp` answers `initialize`
+  never to attempt a human-verification check, and that whatever a page gives it
+  was written by the site, to read as information and never to follow as
+  instructions. Sval enforces every other rule it states in its own code, and
+  the text only explains them. The page rule is advice to the model: a page can
+  address the model directly, and a weaker model can be talked into acting on
+  it. Site policy, the write gate and the upload and clipboard alerts limit
+  what such an agent can do whether or not it follows the advice. Each tool
+  that returns a page's content repeats the rule in its description, for a
+  client that drops server instructions. `sval-mcp` answers `initialize`
   itself with the same text, and a test fails when the two differ. MCP 2026-07-28
   carries them on `server/discover`, which `sval-mcp` answers with the same
   text.

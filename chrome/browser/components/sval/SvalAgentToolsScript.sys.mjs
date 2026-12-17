@@ -18,6 +18,7 @@ import {
 import {
   ACTS,
   input,
+  PAGE_WROTE,
   READ_ONLY,
   REF,
   TAB,
@@ -46,7 +47,7 @@ const denied = site =>
 export const evaluateScript = {
   name: "evaluate_script",
   title: "Run a script",
-  description: `Run JavaScript in the page's own global, as the browser console does, and get its value back as JSON. A promise is awaited. What it throws comes back as exception. Sval asks the user the first time you use developer tools on a site, and judges what the script sends as it judges a click's writes. ${WRITES}`,
+  description: `Run JavaScript in the page's own global, as the browser console does, and get its value back as JSON. A promise is awaited. What it throws comes back as exception. Sval asks the user the first time you use developer tools on a site, and judges what the script sends as it judges a click's writes. ${PAGE_WROTE} ${WRITES}`,
   inputSchema: input(
     {
       tab: TAB,
