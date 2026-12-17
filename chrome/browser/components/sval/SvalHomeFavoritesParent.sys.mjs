@@ -35,6 +35,8 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
+  isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  isQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeekTab.sys.mjs",
   SvalFavoritesMenu:
     "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -80,12 +82,28 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
     return this.#browser?.documentGlobal ?? null;
   }
 
+  /**
+   * Whether this page is in no Workspace: in a private window, a Peek or a
+   * Quick Peek. Such a page shows neither the row nor its switch
+   * (home-favorites spec §2): it is sent nothing, and the page keeps both
+   * hidden until a row arrives.
+   *
+   * @returns {boolean}
+   */
+  #outsideWorkspaces() {
+    const browser = this.#browser;
+    const win = this.#window;
+    return (
+      !browser ||
+      !win ||
+      lazy.PrivateBrowsingUtils.isBrowserPrivate(browser) ||
+      lazy.isPeek(win) ||
+      lazy.isQuickPeek(lazy.SvalTabs.tabForBrowser(win, browser))
+    );
+  }
+
   receiveMessage({ name, data }) {
-    // A private window's home page shows no row (home-favorites spec §2).
-    if (
-      !this.#browser ||
-      lazy.PrivateBrowsingUtils.isBrowserPrivate(this.#browser)
-    ) {
+    if (this.#outsideWorkspaces()) {
       return;
     }
     const done = this.#handle(name, data ?? {});

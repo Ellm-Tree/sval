@@ -47,6 +47,8 @@ either way (favorites-native spec §16).
 - **The switch is a synced setting**, as Firefox Sync syncs
   `browser.newtabpage.activity-stream.feeds.topsites`.
 - **Private windows show no row.** `about:privatebrowsing` stays as it is.
+- **A home page in no Workspace shows no row and no Show Pins switch:** in
+  a Peek or a Quick Peek, where no pin ever shows.
 - **With the switch on and nothing pinned, the row shows one quiet line**
   saying where pins come from, without a button that pins for the user.
 
@@ -139,6 +141,7 @@ The switch appears in Settings › Home as "Show Favorites on the home page".
   right tabs, and Escape returns focus.
 - The switch hides and shows the row, and the setting matches it.
 - A private window shows no row.
+- A Peek's home page shows neither the row nor the Show Pins switch.
 - Reorder by drag and by keyboard.
 
 ## 10. Out of scope

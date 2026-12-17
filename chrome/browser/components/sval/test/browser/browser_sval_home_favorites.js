@@ -8,7 +8,8 @@
 /**
  * The home page's row of pinned Favorites (home-favorites spec): pinning
  * from the Favorites menu, the row and its tiles, a folder's panel, the
- * switch, the keyboard, unpinning, and no row in a private window.
+ * switch, the keyboard, unpinning, and no row in a private window or a
+ * Peek.
  */
 
 const { FAVORITES_ROOT: TOOLBAR, PINS_ROOT: PINS } = ChromeUtils.importESModule(
@@ -475,6 +476,58 @@ add_task(async function a_private_window_shows_no_row() {
   });
   await within(BrowserTestUtils.closeWindow(win), 10_000, "it closes");
   await setPinned(store, docs, false);
+});
+
+add_task(async function a_peeks_home_page_shows_no_row_and_no_switch() {
+  const store = await taskFavorites();
+  const { docs, news } = await someFavorites(store);
+  await setPinned(store, docs, true);
+  atTaskEnd(async () => {
+    await setPinned(store, docs, false);
+    await setPinned(store, news, false);
+  });
+  const tab = await homeTab(1);
+  const shown = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.document.querySelector(".fav-switch").checkVisibility()
+  );
+  Assert.ok(shown, "a tab's home page shows the switch");
+
+  const { NEW_PEEK_MENU_ITEM_ID } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
+  );
+  const opened = BrowserTestUtils.waitForNewWindow();
+  document.getElementById(NEW_PEEK_MENU_ITEM_ID).doCommand();
+  const peek = await within(opened, 20_000, "a new Peek");
+  atTaskEnd(async () => {
+    if (!peek.closed) {
+      await within(BrowserTestUtils.closeWindow(peek), 10_000, "it closes");
+    }
+  });
+  const browser = peek.gBrowser.selectedBrowser;
+  await pageReady(browser, peek.BROWSER_NEW_TAB_URL);
+  // A pin added while the Peek is open sends every page's actor a row,
+  // and the tab's page drawing it shows that send has happened.
+  await setPinned(store, news, true);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+    await ContentTaskUtils.waitForCondition(
+      () =>
+        content.document.querySelectorAll(".fav-row .fav-tile").length === 2,
+      "the tab's row shows the new pin"
+    );
+  });
+  const peekPage = await SpecialPowers.spawn(browser, [], () => {
+    const doc = content.document;
+    return {
+      row: doc.querySelector(".favorites").checkVisibility(),
+      empty: doc.querySelector(".fav-empty").checkVisibility(),
+      toggle: doc.querySelector(".fav-switch").checkVisibility(),
+    };
+  });
+  Assert.deepEqual(
+    peekPage,
+    { row: false, empty: false, toggle: false },
+    "the Peek's page shows no row, no empty-row text and no switch"
+  );
 });
 
 /**

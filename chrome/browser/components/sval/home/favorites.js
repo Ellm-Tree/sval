@@ -28,6 +28,8 @@
   const panelEmpty = panel.querySelector(".fav-panel-empty");
   const status = section.querySelector(".fav-status");
   const toggle = document.querySelector(".fav-switch-track");
+  // Hidden until a row arrives: a page in no Workspace is sent none.
+  const switchBar = document.querySelector(".fav-switch");
   const searchInput = document.querySelector(".search input");
 
   const DRAG_TYPE = "application/x-sval-favorite";
@@ -248,6 +250,7 @@
   function render() {
     document.documentElement.classList.toggle("has-favorites", enabled);
     toggle.checked = enabled;
+    switchBar.hidden = false;
     section.hidden = !enabled;
     empty.hidden = !enabled || !!tiles.length;
 

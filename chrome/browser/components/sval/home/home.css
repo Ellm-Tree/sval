@@ -836,7 +836,8 @@ main {
 .fav-drop[hidden],
 .fav-panel[hidden],
 .fav-panel-empty[hidden],
-.fav-back[hidden] {
+.fav-back[hidden],
+.fav-switch[hidden] {
   display: none;
 }
 
