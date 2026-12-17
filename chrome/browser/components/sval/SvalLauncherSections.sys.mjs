@@ -346,10 +346,12 @@ export const SvalLauncherSections = {
    * The muxer's sorted results with the sections ranked (spec §5): a
    * section whose closest row matches more closely ({@link closenessOf})
    * comes first, and sections that match as closely keep the order of
-   * `browser.sval.launcher.order`. The top area stays first, and each
-   * section keeps its rows and their order. Only a query whose sections
-   * are capped is ranked, so a search mode or a command's choices list in
-   * the layout's order.
+   * `browser.sval.launcher.order`. The top area stays first. In a section
+   * of pages, a row that matches more closely leads, so a word of a title
+   * leads the same text deep in an address, and rows that match as
+   * closely keep their order. Searches and commands keep the order their
+   * providers give. Only a query whose sections are capped is ranked, so
+   * a search mode or a command's choices list in the layout's order.
    *
    * @param {object} context The query context.
    * @param {UrlbarResult[]} results As the muxer filled the layout's groups,
@@ -374,18 +376,21 @@ export const SvalLauncherSections = {
         continue;
       }
       const section = sections.get(key) ?? { rows: [], closeness: Infinity };
-      section.rows.push(result);
-      section.closeness = Math.min(
-        section.closeness,
-        closenessOf(result, text)
-      );
+      const closeness = closenessOf(result, text);
+      section.rows.push({ result, closeness });
+      section.closeness = Math.min(section.closeness, closeness);
       sections.set(key, section);
     }
     return [
       ...top,
       ...[...sections.values()]
         .sort((a, b) => a.closeness - b.closeness)
-        .flatMap(section => section.rows),
+        .flatMap(section =>
+          (section.rows.every(row => row.result.payload.url)
+            ? section.rows.sort((a, b) => a.closeness - b.closeness)
+            : section.rows
+          ).map(row => row.result)
+        ),
     ];
   },
 };

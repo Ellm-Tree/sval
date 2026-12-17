@@ -395,7 +395,11 @@
   color: var(--sval-launcher-muted);
 }
 
+/* An address sized to its text would shrink the title's line too, by its
+   share of the overflow, and a fraction of a pixel fades the title's end.
+   So the address takes only the room the line leaves. */
 .urlbarView-url {
+  flex: 1 1 0;
   line-height: 1.4;
 }
 
@@ -421,6 +425,13 @@
   display: none;
 }
 
+/* An empty part would still take a gap of the line's, and push the address
+   away from the title. */
+.urlbarView-tags:empty,
+.urlbarView-action:empty {
+  display: none;
+}
+
 /* Firefox's own row for an open tab, as a private window lists a pin's
    page: its chiclet, the tab's icon in its start padding. */
 :host([type="switchtab"][has-action]) .urlbarView-action {
@@ -435,10 +446,6 @@
 :host([type="switchtab"][has-action]) .urlbarView-switchToTab {
   padding-inline-start: 24px;
   background: var(--sval-icon-switch-tab) no-repeat 4px center / 16px;
-}
-
-:host([type="switchtab"]) .urlbarView-url {
-  visibility: collapse;
 }
 
 /* ---------------------------------------------------------------- rich */

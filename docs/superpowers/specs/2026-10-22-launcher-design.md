@@ -131,9 +131,11 @@ trimmed and case-folded:
    work, so they never lift Open tabs above a section of the user's own.
 
 A section in a closer tier comes first. Sections in one tier keep the order
-below, which the order setting changes. Rows keep their order within a
-section, and an open tab that matches strongly leads Open tabs. The ranking
-reads only the rows shown, so the same rows give the same order:
+below, which the order setting changes. Within a section of pages, a row in
+a closer tier leads, so a page whose name matches comes before one that
+matches only deep in its address. Rows in one tier keep the order below.
+Commands and search suggestions keep their own order. The ranking reads
+only the rows shown, so the same rows give the same order:
 
 | Section | At most | Order within |
 |---|---|---|

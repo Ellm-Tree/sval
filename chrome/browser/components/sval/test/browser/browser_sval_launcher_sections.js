@@ -398,6 +398,33 @@ add_task(async function sections_rank_by_their_closest_row() {
 });
 
 /**
+ * In Pins and Favorites, a Favorite whose name starts with what was typed
+ * comes before one that matches only in its address's path, though that one
+ * was visited more.
+ */
+add_task(async function a_name_match_leads_a_path_match_in_a_section() {
+  const deep = {
+    title: "Inbox",
+    url: "https://example.com/mail/?service=platypus",
+  };
+  const named = {
+    title: "Platypus notes",
+    url: "https://example.org/sval-notes",
+  };
+  await favorites([deep, named]);
+  await PlacesTestUtils.addVisits(Array(5).fill(deep.url));
+  const found = sections(await rowsFor("platypus"));
+  const section = found.find(s => s.heading === "launcher-section-favorites");
+  Assert.deepEqual(
+    section.rows.map(r => r.url),
+    [named.url, deep.url],
+    "the name's match first, then the address's"
+  );
+  await close();
+  await PlacesUtils.history.clear();
+});
+
+/**
  * An agent's tabs come last: in Open tabs, after the user's own tab that
  * matches only by its address, though the agent's tab is named what was
  * typed; and an Open tabs of an agent's tab alone after a Favorite whose

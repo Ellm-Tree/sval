@@ -638,6 +638,13 @@ main {
   font-size: 13px;
 }
 
+/* An address sized to its text would shrink the title too, by its share
+   of the overflow, and a fraction of a pixel ends the title in an
+   ellipsis. So the address takes only the room the title leaves. */
+.suggestions .url {
+  flex: 1 1 0;
+}
+
 .suggestions .end {
   display: flex;
   flex: none;
