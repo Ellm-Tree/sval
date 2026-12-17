@@ -79,8 +79,7 @@ Growth only Sval shows is Sval's to fix.
       [--blocking off|balanced|strict] [--pref NAME=JSON]... \
       [--cc-every-cycle] [--smoke]
 
-Seven tabs stay open all along: a YouTube live stream and Twitch's front
-page play video, beside Reddit, the Guardian, GitHub, OpenStreetMap and
+Six tabs stay open all along: a YouTube live stream plays video, beside Reddit, the Guardian, GitHub, OpenStreetMap and
 Wikipedia. Each cycle then:
 
 1. Browses 18 news, shopping, reference and video sites in one tab,

@@ -4,8 +4,8 @@
 """Run Sval for hours as someone who leaves it open would, and record what
 each process holds in memory as the hours pass.
 
-Tabs that stay open all run long: a live stream and Twitch's front page play
-video the whole time, beside news, social, code and map pages. A browsing tab
+Tabs that stay open all run long: a live stream plays video the whole
+time, beside news, social, code and map pages. A browsing tab
 cycles through news, shopping, reference and video sites, scrolling each,
 plays a video in the foreground, opens and closes a handful of tabs, and then
 the window sits minimized. After each cycle every process's memory, as the
@@ -48,7 +48,6 @@ from soak_channel import Channel, ChannelError, install  # noqa: E402
 # Pages that stay open all night.
 KEPT = [
     ("live stream", "https://www.youtube.com/@LofiGirl/live", True),
-    ("twitch", "https://www.twitch.tv/", True),
     ("reddit", "https://www.reddit.com/r/videos/", False),
     ("guardian", "https://www.theguardian.com/international", False),
     ("github", "https://github.com/mozilla-firefox/firefox", False),
@@ -129,7 +128,11 @@ const done = arguments[0];
   if (player?.playVideo) {
     player.playVideo();
   } else {
-    await v.play().catch(() => {});
+    // play() stays pending while a stream never loads.
+    await Promise.race([
+      v.play().catch(() => {}),
+      new Promise(r => setTimeout(r, 10000)),
+    ]);
   }
   await new Promise(r => setTimeout(r, 5000));
   // What the player says when it will not play: an error, a sign-in wall.
@@ -617,7 +620,8 @@ def cycle(s, out, n, browse_handle, videos, idle_minutes, smoke=False):
     # YouTube pauses its player in every other tab when one starts, as the
     # cycle's own video does; someone listening would start it again.
     for name, handle in videos.items():
-        guarded(out, f"resume {name}", lambda h=handle: s.play(h))
+        resumed = guarded(out, f"resume {name}", lambda h=handle: s.play(h))
+        log(out, f"resume {name}: {resumed}")
     for url in BROWSE[:2] if smoke else BROWSE:
         guarded(out, f"browse {url}", lambda u=url: s.navigate(browse_handle, u))
         guarded(out, f"scroll {url}", lambda: s.content(browse_handle, SCROLL % 8, 60000))
@@ -636,7 +640,7 @@ def cycle(s, out, n, browse_handle, videos, idle_minutes, smoke=False):
     time.sleep(10)
     step("churn")
     guarded(out, "minimize", lambda: js(s.ch, WINDOW % json.dumps("minimized")))
-    time.sleep(idle_minutes * 60)
+    time.sleep((1 if smoke else idle_minutes) * 60)
     step("minimized")
     guarded(out, "restore", lambda: js(s.ch, WINDOW % json.dumps("normal")))
     time.sleep(30)
@@ -650,6 +654,11 @@ def open_kept(s, out):
         handles[name] = handle
         if video:
             played = guarded(out, f"play {name}", lambda h=handle: s.play(h))
+            if played is None:
+                # YouTube reloads a live page once it has loaded, which ends
+                # the script running in it.
+                time.sleep(5)
+                played = guarded(out, f"play {name}", lambda h=handle: s.play(h))
             log(out, f"{name}: {played}")
             videos[name] = handle
     browse = js(s.ch, NEW_TAB)
@@ -703,6 +712,8 @@ def main():
                 guarded(out, "GC and CC logs", lambda: cc_logs(s, out, label))
             elif n == 1:
                 guarded(out, "GC and CC logs", lambda: cc_logs(s, out, "warm"))
+            if args.smoke:
+                break
         except (ConnectionError, OSError) as err:
             # Sval quit or stopped answering: say when, and go on from the
             # session it restores, as a person would after a crash.

@@ -73,8 +73,10 @@ const done = arguments[0];
 (async () => {
   const deadline = Date.now() + 100000;
   const ready = () => {
-    const b = gBrowser.selectedBrowser;
+    // The channel answers as soon as a window exists, before its gBrowser.
+    const b = gBrowser?.selectedBrowser;
     return (
+      b &&
       b.currentURI.spec != "about:blank" &&
       !b.webProgress.isLoadingDocument &&
       performance.getEntriesByName("sval-panel-ready").length

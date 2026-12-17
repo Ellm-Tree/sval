@@ -5,7 +5,7 @@
 // X-rays to its objects, as Marionette's content scripts run. The script gets
 // arguments[0], the callback that answers, and click(selectors), which
 // presses the first visible match with mouse events the page sees as trusted
-// (nsIDOMWindowUtils.sendMouseEvent), as a person's click would be.
+// (Window.synthesizeMouseEvent), as a person's click would be.
 export class SvalSoakChild extends JSWindowActorChild {
   receiveMessage(message) {
     if (message.name != "run") {
@@ -26,10 +26,12 @@ export class SvalSoakChild extends JSWindowActorChild {
         }
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;
-        const utils = win.windowUtils;
-        utils.sendMouseEvent("mousemove", x, y, 0, 0, 0);
-        utils.sendMouseEvent("mousedown", x, y, 0, 1, 0);
-        utils.sendMouseEvent("mouseup", x, y, 0, 1, 0);
+        win.synthesizeMouseEvent("mousemove", x, y, { clickCount: 0 });
+        win.synthesizeMouseEvent("mousedown", x, y, {
+          button: 0,
+          clickCount: 1,
+        });
+        win.synthesizeMouseEvent("mouseup", x, y, { button: 0, clickCount: 1 });
         return selector;
       }
       return null;
