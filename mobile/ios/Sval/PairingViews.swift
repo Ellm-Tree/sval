@@ -59,7 +59,7 @@ struct PairingSheet: View {
             .sheetTitleMode("Sync with Another Device")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) { dismiss() }
+                    CloseButton { dismiss() }
                 }
             }
         }

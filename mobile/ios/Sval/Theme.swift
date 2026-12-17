@@ -398,13 +398,15 @@ private struct SheetTitleMode: ViewModifier {
     let subtitle: String?
 
     func body(content: Content) -> some View {
-        if typeSize.isAccessibilitySize {
+        // A bar with no subtitle of its own leaves the subtitle to the
+        // heading too.
+        if typeSize.isAccessibilitySize || (subtitle != nil && !barShowsSubtitle) {
             content
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) { Color.clear.accessibilityHidden(true) }
                 }
-                .safeAreaBar(edge: .top, spacing: 0) {
+                .barInset(edge: .top, spacing: 0) {
                     VStack(alignment: .leading, spacing: Space.lines) {
                         Text(title)
                             .font(.system(.title3, weight: .bold))
@@ -613,7 +615,13 @@ struct SheetGround: ViewModifier {
         let theme = Theme(appearance, tint: sheetTint)
         content
             .scrollContentBackground(.hidden)
-            .background(theme.ground.opacity(glass ? Theme.glassSheet : 1).ignoresSafeArea())
+            .background {
+                if glass {
+                    SheetGlassFill(ground: theme.ground).ignoresSafeArea()
+                } else {
+                    theme.ground.ignoresSafeArea()
+                }
+            }
     }
 }
 

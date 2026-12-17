@@ -121,13 +121,26 @@ struct BarShape: Equatable {
     var scale: Double { control / 48 }
 }
 
-/// The bar's glass in the Workspace's colour (round 6, 14i): Liquid Glass
-/// tinted with it, as `Glass.tint` does for prominence, so the colour
-/// belongs to the glass and morphs with it as the capsules merge. A
-/// Workspace with no colour has plain glass.
-func workspaceGlass(_ color: Color?, interactive: Bool = true) -> Glass {
-    let glass = color.map { Glass.regular.tint($0.opacity(BarColors.glassTint)) } ?? .regular
-    return interactive ? glass.interactive() : glass
+/// The kind of glass under a piece of Workspace glass: Apple's regular or
+/// clear Liquid Glass, or on iOS 18 the material nearest it.
+enum GlassBase {
+    case regular
+    case clear
+
+    @available(iOS 26, *)
+    var glass: Glass {
+        switch self {
+        case .regular: .regular
+        case .clear: .clear
+        }
+    }
+
+    var material: Material {
+        switch self {
+        case .regular: .regularMaterial
+        case .clear: .ultraThinMaterial
+        }
+    }
 }
 
 extension View {
@@ -140,7 +153,7 @@ extension View {
     /// `colors` to `to` at `progress`. A colour with a gradient is laid
     /// over the glass at the strength a tint has, since `Glass.tint` takes
     /// one colour alone.
-    func workspaceGlass(_ colors: BarColors?, to: BarColors? = nil, progress: Double = 0, base: Glass = .regular,
+    func workspaceGlass(_ colors: BarColors?, to: BarColors? = nil, progress: Double = 0, base: GlassBase = .regular,
                         interactive: Bool = true, in shape: some Shape) -> some View {
         modifier(WorkspaceGlass(from: colors, to: to, progress: progress, base: base, interactive: interactive,
                                 shape: shape))
@@ -184,7 +197,7 @@ private struct WorkspaceGlass<S: Shape>: ViewModifier {
     let from: BarColors?
     let to: BarColors?
     let progress: Double
-    let base: Glass
+    let base: GlassBase
     let interactive: Bool
     let shape: S
 
@@ -198,7 +211,6 @@ private struct WorkspaceGlass<S: Shape>: ViewModifier {
         case 1: flat[0].0.map { $0.layer.opacity(BarColors.glassTint * (fades.isEmpty ? 1 : flat[0].1)) }
         default: nil
         }
-        let glass = tint.map { base.tint($0) } ?? base
         content
             .background {
                 if !fades.isEmpty {
@@ -215,7 +227,7 @@ private struct WorkspaceGlass<S: Shape>: ViewModifier {
                     .clipShape(shape)
                 }
             }
-            .glassEffect(interactive ? glass.interactive() : glass, in: shape)
+            .modifier(GlassSurface(base: base, tint: tint, interactive: interactive, shape: shape))
     }
 
     /// The tint of an end, or plain glass's clear for an end with none.
@@ -240,5 +252,28 @@ private struct GlassFill: View {
                 .offset(x: extent.minX - own.minX, y: extent.minY - own.minY)
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Liquid Glass of `shape`, tinted, or on iOS 18 the material nearest it
+/// with the tint laid over it.
+private struct GlassSurface<S: Shape>: ViewModifier {
+    let base: GlassBase
+    let tint: Color?
+    let interactive: Bool
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            let glass = tint.map { base.glass.tint($0) } ?? base.glass
+            content.glassEffect(interactive ? glass.interactive() : glass, in: shape)
+        } else {
+            content.background {
+                ZStack {
+                    shape.fill(base.material)
+                    if let tint { shape.fill(tint) }
+                }
+            }
+        }
     }
 }

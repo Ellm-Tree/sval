@@ -421,7 +421,7 @@ final class Page: NSObject, WKNavigationDelegate {
         // The bar floats over the page's foot: the 48pt capsules 24pt above
         // the screen's edge. WebKit keeps fixed and sticky elements clear
         // of it.
-        view.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: Browser.barRoom + Browser.pageGap, right: 0)
+        if Browser.pageUnderBar { view.barCover = Browser.barRoom + Browser.pageGap }
         barFill.attach(to: view)
         let refresh = PullRefresh()
         refresh.addTarget(self, action: #selector(pulled(_:)), for: .valueChanged)
@@ -1106,12 +1106,12 @@ final class Page: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
         let asked = navigationAction.request.url.map { askedDownloads.remove($0) != nil } ?? false
-        onDownload?(download, download.isUserInitiated || asked)
+        onDownload?(download, download.startedByUser || asked)
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         let asked = navigationResponse.response.url.map { askedDownloads.remove($0) != nil } ?? false
-        onDownload?(download, download.isUserInitiated || asked)
+        onDownload?(download, download.startedByUser || asked)
     }
 
     /// A page that named no icon its document could show by the time it

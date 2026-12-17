@@ -283,6 +283,7 @@ struct SplitStage: View {
     /// The bar floats over the stage's foot: over the lower pane upright,
     /// less the stage's 5pt margin, and over both panes sideways, less 8.
     private func cover(_ id: String) -> CGFloat {
+        guard Browser.pageUnderBar else { return 0 }
         if sideways { return Browser.sidewaysBarRoom - 8 }
         return split.slots.last == id ? Browser.barRoom - 5 : 0
     }
@@ -779,11 +780,11 @@ struct SplitWithSheet: View {
             }
             .sheetGround()
             .navigationTitle("Split With…")
-            .navigationSubtitle(name(target))
+            .barSubtitle(name(target))
             .sheetTitleMode("Split With…", subtitle: name(target))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) { dismiss() }
+                    CloseButton { dismiss() }
                 }
             }
         }

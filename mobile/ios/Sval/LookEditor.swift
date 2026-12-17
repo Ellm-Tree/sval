@@ -190,11 +190,11 @@ struct LookEditor: View {
             .sheetTitleMode(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close, action: onClose)
+                    CloseButton(action: onClose)
                         .foregroundStyle(look.cancelInk)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(editing == nil ? "Create" : "Save", role: .confirm, action: save)
+                    ConfirmButton(editing == nil ? "Create" : "Save", action: save)
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
                 }
             }

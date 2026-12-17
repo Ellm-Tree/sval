@@ -41,7 +41,7 @@ extension WorkspaceSheet {
         if !editing {
             if !typeSize.isAccessibilitySize {
                 ToolbarItem(placement: .topBarLeading) { title(inBar: true) }
-                    .sharedBackgroundVisibility(.hidden)
+                    .withoutSharedBackground()
             }
             if let workspace {
                 // How the tabs are drawn, then the Workspace's own changes.
@@ -61,7 +61,7 @@ extension WorkspaceSheet {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(role: .close, action: close)
+                CloseButton(action: close)
             }
         } else {
             let tabs = editableTabs
@@ -73,7 +73,7 @@ extension WorkspaceSheet {
                 .disabled(tabs.isEmpty)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done", role: .confirm, action: endEditing)
+                ConfirmButton("Done", action: endEditing)
             }
         }
     }
@@ -109,7 +109,7 @@ extension WorkspaceSheet {
                     Button("New Group…", systemImage: "folder.badge.plus", action: group)
                 }
             }
-            ToolbarSpacer(.flexible, placement: .bottomBar)
+            BarSpace()
             ToolbarItem(placement: .bottomBar) {
                 Button("Move Selected…", systemImage: "folder") { movingMany = rows }
                     .disabled(rows.isEmpty)
@@ -136,7 +136,7 @@ extension WorkspaceSheet {
             ToolbarItem(placement: .bottomBar) {
                 Button("Exit", role: .destructive, action: exitPrivate)
             }
-            ToolbarSpacer(.flexible, placement: .bottomBar)
+            BarSpace()
             ToolbarItem(placement: .bottomBar) { newTabButton(tint: Theme.privateViolet) }
         } else {
             ToolbarItem(placement: .bottomBar) {
@@ -148,7 +148,7 @@ extension WorkspaceSheet {
                     if let root = model.favoritesRootId { path.append(.favorites(folder: root)) }
                 }
             }
-            ToolbarSpacer(.flexible, placement: .bottomBar)
+            BarSpace()
             ToolbarItem(placement: .bottomBar) { newTabButton(tint: Theme.blue) }
         }
     }
@@ -278,7 +278,7 @@ extension WorkspaceSheet {
             close()
             onNewTab()
         }
-        .buttonStyle(.glassProminent)
+        .glassProminentButtonStyle()
         .tint(tint)
         .contextMenu {
             Button("New Tab", systemImage: "plus") {

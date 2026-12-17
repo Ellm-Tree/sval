@@ -107,7 +107,7 @@ struct SiteMenuView: View {
         }
         .listSectionSpacing(.compact)
         // A bar keeps the rows' scroll edge effect under the header.
-        .safeAreaBar(edge: .top) {
+        .barInset(edge: .top) {
             header(title: site?.1 ?? "Sval", protections: site.map { rules.protectionsOn(for: $0.0) })
                 .padding(.horizontal, 20)
                 .padding(.top, 20)

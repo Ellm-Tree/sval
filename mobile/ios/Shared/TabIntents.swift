@@ -17,7 +17,10 @@ enum IntentLinks {
 struct NewTabIntent: AppIntent {
     static let title: LocalizedStringResource = "New Tab"
     static let description = IntentDescription("Opens a new tab in Sval.")
-    static let supportedModes: IntentModes = .foreground(.immediate)
+    @available(iOS 26, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+    /// iOS 18 has no modes: the intent opens the app to run.
+    static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -31,7 +34,10 @@ struct NewTabIntent: AppIntent {
 struct NewPrivateTabIntent: AppIntent {
     static let title: LocalizedStringResource = "New Private Tab"
     static let description = IntentDescription("Opens a new private tab in Sval.")
-    static let supportedModes: IntentModes = .foreground(.immediate)
+    @available(iOS 26, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+    /// iOS 18 has no modes: the intent opens the app to run.
+    static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {

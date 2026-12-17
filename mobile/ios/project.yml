@@ -8,7 +8,7 @@ options:
   bundleIdPrefix: app.sval
   preGenCommand: ./make-icons.sh
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "18.0"
 settings:
   base:
     DEVELOPMENT_TEAM: WN6TRJ4H8P

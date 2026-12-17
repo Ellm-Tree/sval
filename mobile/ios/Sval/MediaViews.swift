@@ -260,7 +260,7 @@ struct MediaCard: View {
                     .font(.system(size: 26))
                     .frame(width: RowMetrics.target, height: RowMetrics.target)
             }
-            .buttonStyle(.glassProminent)
+            .glassProminentButtonStyle()
             .buttonBorderShape(.circle)
             .accessibilityLabel(paused ? "Play" : "Pause")
             Spacer(minLength: 8)

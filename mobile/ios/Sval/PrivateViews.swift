@@ -82,7 +82,7 @@ struct EmptyHome: View {
                         .well(Theme.privateNight.opacity(0.55), edge: Theme.privateEdge.opacity(0.24), radius: Radius.well)
                 }
                 Button("New Tab", systemImage: "plus", action: onNewTab)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .tint(isPrivate ? Theme.privateViolet : Theme.blue)
                     .controlSize(.large)
                     .padding(.top, 8)

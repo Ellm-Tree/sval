@@ -10,6 +10,10 @@ import XCTest
 final class BarFoldTests: XCTestCase {
     private let start = BarFold.foldStart
 
+    override func setUpWithError() throws {
+        try XCTSkipUnless(Browser.pageUnderBar, "a bar on a band of its own never folds")
+    }
+
     /// Scrolls by `by` points, down when positive.
     private func drag(_ fold: BarFold, _ by: Double) {
         fold.pageScrolled(.moved(by: by, atTop: false))

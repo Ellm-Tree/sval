@@ -67,7 +67,7 @@ private struct DeviceHomeRest: View {
                 Button(action: onNewTab) {
                     Label("New Tab", systemImage: "plus")
                 }
-                .buttonStyle(.glassProminent)
+                .glassProminentButtonStyle()
                 .controlSize(.large)
                 .padding(.top, 8)
             }
@@ -197,13 +197,13 @@ private struct WalkthroughPages: View {
             Spacer()
             if last {
                 Button("Start Browsing", action: onNewTab)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .controlSize(.large)
             } else {
                 Button("Next") {
                     withAnimation(Motion.overlay) { page += 1 }
                 }
-                .buttonStyle(.glassProminent)
+                .glassProminentButtonStyle()
                 .controlSize(.large)
             }
         }

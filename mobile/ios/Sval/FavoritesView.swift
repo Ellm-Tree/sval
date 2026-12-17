@@ -64,7 +64,7 @@ struct FavoritesView: View {
         .sheetGround(glass: true)
         .sheetPage(title, onDone: onDone)
         .toolbar {
-            ToolbarSpacer(.flexible, placement: .bottomBar)
+            BarSpace()
             ToolbarItem(placement: .bottomBar) {
                 Button("New Folder…", systemImage: "folder.badge.plus") { editing = .newFolder(in: folder) }
             }
@@ -363,10 +363,10 @@ struct FavoriteEditor: View {
             .sheetTitleMode(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close, action: onClose)
+                    CloseButton(action: onClose)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(button, role: .confirm, action: save).disabled(blank)
+                    ConfirmButton(button, action: save).disabled(blank)
                 }
             }
         }
@@ -433,11 +433,11 @@ struct FavoritesMoveSheet: View {
             .foregroundStyle(theme.text)
             .sheetGround()
             .navigationTitle("Move to…")
-            .navigationSubtitle(item.kind == "separator" ? "Separator" : FavoritesView.name(item))
+            .barSubtitle(item.kind == "separator" ? "Separator" : FavoritesView.name(item))
             .sheetTitleMode("Move to…", subtitle: item.kind == "separator" ? "Separator" : FavoritesView.name(item))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) { dismiss() }
+                    CloseButton { dismiss() }
                 }
             }
         }

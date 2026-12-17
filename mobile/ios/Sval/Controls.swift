@@ -130,7 +130,7 @@ struct CloseCircle: View {
     let action: () -> Void
 
     var body: some View {
-        Button(role: .close, action: action) {
+        CloseRoleButton(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: diameter < RowMetrics.target ? 14 : Glyph.control, weight: .semibold))
                 .frame(width: diameter, height: diameter)

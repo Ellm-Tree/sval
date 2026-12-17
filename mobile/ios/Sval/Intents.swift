@@ -9,7 +9,10 @@ import Foundation
 struct OpenAddressIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Address"
     static let description = IntentDescription("Opens a web address in a new tab in Sval.")
-    static let supportedModes: IntentModes = .foreground(.immediate)
+    @available(iOS 26, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+    /// iOS 18 has no modes: the intent opens the app to run.
+    static let openAppWhenRun = true
 
     @Parameter(title: "Address")
     var address: URL

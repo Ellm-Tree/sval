@@ -14,6 +14,8 @@ final class PageEndTests: XCTestCase {
     private let cover: CGFloat = 100
 
     override func setUp() async throws {
+        // Only a page that runs under the bar has a foot it covers.
+        try XCTSkipUnless(Browser.pageUnderBar, "pages end at the bar's top on this system")
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         // In a window that fills the screen, as a page is, below the
@@ -24,7 +26,7 @@ final class PageEndTests: XCTestCase {
         let top = window.safeAreaInsets.top
         view = WKWebView(frame: CGRect(x: 0, y: top, width: window.bounds.width,
                                        height: window.bounds.height - top), configuration: configuration)
-        view.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: cover, right: 0)
+        view.barCover = cover
         window.addSubview(view)
         window.layoutIfNeeded()
         XCTAssertGreaterThan(view.safeAreaInsets.bottom, 0, "the screen's foot has no safe area to count")
@@ -32,7 +34,8 @@ final class PageEndTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        window.isHidden = true
+        // A skipped setUp leaves no window.
+        window?.isHidden = true
         window = nil
         view = nil
     }

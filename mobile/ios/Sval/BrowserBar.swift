@@ -196,7 +196,7 @@ struct BrowserBar: View {
     /// The sideways bar (12f1): the same capsules in one row, with the
     /// Workspace's name beside its emoji. It doesn't fold.
     private var sideways: some View {
-        GlassEffectContainer(spacing: 3) {
+        GlassGroup(spacing: 3) {
             HStack(spacing: BarShape.gap) {
                 HStack(spacing: 0) {
                     navButton("Back", "back", size: 22, frame: 40, enabled: facts.canGoBack) { browser.goBack() }

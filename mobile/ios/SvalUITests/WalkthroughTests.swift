@@ -397,6 +397,9 @@ final class WalkthroughTests: XCTestCase {
     /// demo's tab loads from the network, and a page still loading, or
     /// short, scrolls too little to fold the bar.
     func testFold() throws {
+        // Before iOS 26 the page ends at the bar's top and the bar never
+        // folds.
+        guard #available(iOS 26, *) else { throw XCTSkip("the bar never folds before iOS 26") }
         let local = try LocalPage.start()
         defer { local.stop() }
         waitForBar()

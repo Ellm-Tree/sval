@@ -453,11 +453,11 @@ struct PickCard: View {
                                 .labelStyle(.titleAndIcon)
                                 .lineLimit(1)
                         }
-                        .buttonStyle(.glass)
+                        .glassButtonStyle()
                     }
                     Spacer(minLength: 0)
                     Button("Remove", systemImage: "eraser", action: onRemove)
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                         // The app's main-action blue, as New Tab's.
                         .tint(Theme.blue)
                 }

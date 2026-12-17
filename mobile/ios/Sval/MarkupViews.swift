@@ -120,7 +120,7 @@ struct MarkupSheet: View {
         .listSectionSpacing(.compact)
         .task(id: markup.stored.map(\.id)) { shared = markup.shareItem() }
         // A bar keeps the rows' scroll edge effect under the header.
-        .safeAreaBar(edge: .top) {
+        .barInset(edge: .top) {
             HStack(spacing: Space.rowGap) {
                 // The desktop sidebar's glyph, in the site menu's well.
                 Image("markup")
@@ -330,7 +330,7 @@ struct MarkupCard: View {
                 // desktop (markup spec §7.2).
                 if !note.fromLink, markup.writes {
                     Button("Reply", systemImage: "arrowshape.turn.up.left") { markup.replying = note.id }
-                        .buttonStyle(.glass)
+                        .glassButtonStyle()
                 }
             }
             .padding(10)

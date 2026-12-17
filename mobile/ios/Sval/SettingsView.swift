@@ -204,7 +204,7 @@ struct SettingsView: View {
                     if sync.icon == .offline || sync.icon == .warning {
                         Button("Try Again") { Task { await model.sync() } }
                             .foregroundStyle(theme.text)
-                            .buttonStyle(.glass)
+                            .glassButtonStyle()
                             .padding(.top, 8)
                     }
                 }
@@ -242,7 +242,7 @@ private struct SheetPageBar: ViewModifier {
             .toolbar {
                 if let onDone {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(role: .close, action: onDone)
+                        CloseButton(action: onDone)
                     }
                 }
             }

@@ -29,12 +29,17 @@ struct BrowserView: View {
     @State private var swipe = BarSwipeSession()
     @State private var barFrame: CGRect = .zero
     private var barHeight: CGFloat { barFrame.height }
+    /// The room from the screen's foot to the top of the bar's band, which
+    /// what floats over the bar keeps above.
+    private var barTop: CGFloat { barHeight + Browser.bandRise }
     /// How much of the screen's foot the keyboard covers.
     @State private var keyboardHeight: CGFloat = 0
     /// Whether the bar gives its room to the page while a field on the
     /// page has the keyboard. A strip shorter than the bar, as a hardware
     /// keyboard's shortcuts are, takes less room than the bar would give.
-    private var barYields: Bool { entering == nil && keyboardHeight > barHeight }
+    /// A bar on a band of its own stays under the keyboard, which covers
+    /// it, so it is whole the moment the keyboard goes.
+    private var barYields: Bool { Browser.pageUnderBar && entering == nil && keyboardHeight > barHeight }
     @AppStorage(Walkthrough.doneKey) private var walkthroughDone = false
     /// The walkthrough's page, which the page and the bar's light share.
     @State private var walkthroughPage = 0
@@ -92,10 +97,18 @@ struct BrowserView: View {
         let theme = Theme(scheme, tint: token)
         ZStack(alignment: .bottom) {
             keyCommands
+            // A page that ends at the bar's top leaves the bar on the
+            // Workspace's colour.
+            if !Browser.pageUnderBar {
+                BarBand(session: swipe, theme: theme, width: barFrame.width)
+            }
             // The page runs to the screen's foot, under the bar's glass.
             page(theme)
                 .ignoresSafeArea(.container, edges: .bottom)
                 .modifier(SwipingPage(session: swipe))
+                // Outside the swipe, so the next Workspace's page, laid over
+                // this one, ends at the bar's top too.
+                .padding(.bottom, Browser.pageFoot(sideways: verticalSize == .compact))
                 .overlay {
                     // The page steps back while the strip is up.
                     Color.black.opacity(scrubs.isOpen ? 0.25 : 0)
@@ -107,8 +120,10 @@ struct BrowserView: View {
                            actions: bindBarActions(), mediaCard: mediaCard)
                     .padding(.horizontal, -sideInset)
                     // The Launcher's field grows out of the bar, which
-                    // steps aside while it's open.
-                    .opacity(entering == nil ? 1 : 0)
+                    // steps aside while it's open. A bar on a band of its
+                    // own stays under the field and the keyboard, so it is
+                    // in place as they go.
+                    .opacity(entering == nil || !Browser.pageUnderBar ? 1 : 0)
                     .opacity(barYields ? 0 : 1)
                     .allowsHitTesting(!barYields)
                     .accessibilityHidden(barYields)
@@ -117,7 +132,7 @@ struct BrowserView: View {
                                          isEnabled: !scrubs.isOpen))
                     .modifier(ScrubFeedback(session: scrubs))
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                        toasts.barHeight = $0.height
+                        toasts.barHeight = $0.height + Browser.bandRise
                         barFrame = $0
                     }
             }
@@ -129,8 +144,8 @@ struct BrowserView: View {
                     .transition(.opacity)
             }
             ScrubLayer(session: scrubs, theme: theme, colors: BarColors(token: token, dark: scheme == .dark),
-                       sideInset: sideInset, barHeight: barHeight)
-            SwipeHUDLayer(session: swipe, barHeight: barHeight, width: barFrame.width)
+                       sideInset: sideInset, barHeight: barTop)
+            SwipeHUDLayer(session: swipe, barHeight: barTop, width: barFrame.width)
             if let id = mediaCard {
                 Color.clear
                     .contentShape(.rect)
@@ -141,14 +156,12 @@ struct BrowserView: View {
                     // and the escape gesture closes it.
                     .accessibilityAddTraits(.isModal)
                     .accessibilityAction(.escape) { withAnimation(Motion.overlay) { mediaCard = nil } }
-                    .padding(.bottom, barHeight + Browser.overBarGap)
+                    .padding(.bottom, barTop + Browser.overBarGap)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
             pickCard
-            if let entering {
-                AddressEntry(newTab: entering == .newTab) { enter(nil) }
-                    // A dark keyboard in private, as Firefox's is.
-                    .environment(\.colorScheme, browser.privateInFront ? .dark : scheme)
+            if let entering, Browser.pageUnderBar {
+                launcher(entering)
             }
         }
         // What covers the main screen decides where toasts show.
@@ -185,7 +198,15 @@ struct BrowserView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardHeight = 0
         }
-        .ignoresSafeArea(.container, edges: .bottom)
+        // A page that ends at the bar's top keeps the page and the bar still
+        // under the keyboard. The Launcher alone rides on the keyboard, so
+        // it lies over them, outside what ignores it.
+        .ignoresSafeArea(Browser.bottomIgnored, edges: .bottom)
+        .overlay {
+            if let entering, !Browser.pageUnderBar {
+                launcher(entering)
+            }
+        }
         .overlay(alignment: .leading) {
             // Sideways, a sheet at 4/5 would leave the tree two rows, so the
             // Workspace opens as a panel from the leading edge (12f3).
@@ -205,7 +226,7 @@ struct BrowserView: View {
                         .background {
                             UnevenRoundedRectangle(bottomTrailingRadius: 32, topTrailingRadius: 32)
                                 .fill(.clear)
-                                .glassEffect(.regular, in: UnevenRoundedRectangle(bottomTrailingRadius: 32, topTrailingRadius: 32))
+                                .workspaceGlass(nil, interactive: false, in: UnevenRoundedRectangle(bottomTrailingRadius: 32, topTrailingRadius: 32))
                         }
                         // The panel runs to the screen's edges but keeps
                         // clear of the keyboard.
@@ -338,7 +359,7 @@ struct BrowserView: View {
     /// Remove from This Site's card, while the person picks.
     @ViewBuilder private var pickCard: some View {
         if let picking {
-            PickCard(pick: picking, bottomRoom: barHeight, onCancel: { self.picking = nil }, onRemove: { remove(picking) })
+            PickCard(pick: picking, bottomRoom: barTop, onCancel: { self.picking = nil }, onRemove: { remove(picking) })
         }
     }
 
@@ -487,6 +508,13 @@ struct BrowserView: View {
         }
     }
 
+    /// The Launcher, open for `entering`.
+    private func launcher(_ entering: Entry) -> some View {
+        AddressEntry(newTab: entering == .newTab) { enter(nil) }
+            // A dark keyboard in private, as Firefox's is.
+            .environment(\.colorScheme, browser.privateInFront ? .dark : scheme)
+    }
+
     @ViewBuilder private func page(_ theme: Theme) -> some View {
         ZStack {
             // Tabs playing behind stay in the window even with no tab in
@@ -545,7 +573,7 @@ struct BrowserView: View {
                 }
                 .foregroundStyle(theme.dangerText)
             }
-            .buttonStyle(.glass)
+            .glassButtonStyle()
             .padding(.top, 4)
         }
         .padding(.horizontal, NoticePage.side)
@@ -573,14 +601,14 @@ struct BrowserView: View {
             switch kind {
             case .tabs:
                 let items = TabScrub.items(in: workspace, model: model)
-                guard items.count > 1 || (items.count == 1 && !items[0].holds(browser.currentTabId)) else { return }
+                guard !items.isEmpty else { return }
                 opened = TabScrub(kind: kind, items: items,
                                   start: items.firstIndex { $0.holds(browser.currentTabId) } ?? 0)
             case .workspaces:
                 // The private session is one Workspace, and the bar's swipe
                 // passes it by (13b).
                 let items = TabScrub.workspaces(model: model)
-                guard !browser.privateInFront, items.count > 1 else { return }
+                guard !browser.privateInFront, !items.isEmpty else { return }
                 opened = TabScrub(kind: kind, items: items, start: items.firstIndex { $0.id == workspace } ?? 0)
             }
             withAnimation(reduceMotion ? Motion.reduced : .spring(duration: 0.3, bounce: 0.2)) {
@@ -805,6 +833,30 @@ private struct SwipingPage: ViewModifier {
     }
 }
 
+/// The Workspace's colour behind a bar on a band of its own
+/// (`Browser.pageUnderBar`). It holds still through a Workspace swipe,
+/// as the bar and the page slide over it, and takes the next Workspace's
+/// colour as the swipe's badge does.
+private struct BarBand: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.appearance) private var scheme
+    let session: BarSwipeSession
+    let theme: Theme
+    /// The swipe's full length, the bar's width.
+    let width: CGFloat
+
+    var body: some View {
+        ZStack {
+            theme.ground
+            if let target = session.target(in: model) {
+                Theme(scheme, tint: model.tint(of: target)).ground
+                    .opacity(BarSwipeSession.badgeProgress(offset: session.offset, width: width))
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
 /// While the bar is swiped, the swipe's badge just above the bar. The
 /// bar's measured height places it, so it keeps to the bar's top however
 /// the bar is laid out, and the bar's `width` is the swipe's full length.
@@ -860,8 +912,10 @@ private struct FoldingPageStage: View {
 
     var body: some View {
         // The sideways bar never folds.
-        let open = (sideways ? Browser.sidewaysBarRoom : Browser.barRoom) + Browser.pageGap
-        let folded = sideways ? open : Browser.foldedBarRoom + Browser.pageGap
+        // A page that ends at the bar's top has nothing under it.
+        let under = Browser.pageUnderBar
+        let open = under ? (sideways ? Browser.sidewaysBarRoom : Browser.barRoom) + Browser.pageGap : 0
+        let folded = sideways || !under ? open : Browser.foldedBarRoom + Browser.pageGap
         WebContainer(pages: pages, showsFront: showsFront,
                      bottomCover: model.browser.fold.folded ? folded : open,
                      smallestCover: folded, largestCover: open, tint: tint)

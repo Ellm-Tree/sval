@@ -27,6 +27,9 @@ final class BarFold {
     /// Folds the bar as the page scrolls down and opens it as the page
     /// scrolls up, at its start or at its end.
     func pageScrolled(_ report: ScrollReport) {
+        // A page that ends at the bar's top would change size with each
+        // fold, so such a bar stays open (`Browser.pageUnderBar`).
+        guard Browser.pageUnderBar else { return }
         switch report {
         case .touched:
             heldOpen = false

@@ -16,6 +16,8 @@ final class BarFillTests: XCTestCase {
     private let cover: CGFloat = 100
 
     override func setUp() async throws {
+        // Only a page that runs under the bar has a foot it covers.
+        try XCTSkipUnless(Browser.pageUnderBar, "pages end at the bar's top on this system")
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         fill = BarFill.make(for: configuration)
@@ -27,13 +29,14 @@ final class BarFillTests: XCTestCase {
         let top = window.safeAreaInsets.top
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 700 + top)
         view = WKWebView(frame: CGRect(x: 0, y: top, width: 390, height: 700), configuration: configuration)
-        view.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: cover, right: 0)
+        view.barCover = cover
         fill.attach(to: view)
         window.addSubview(view)
     }
 
     override func tearDown() async throws {
-        window.isHidden = true
+        // A skipped setUp leaves no window.
+        window?.isHidden = true
         window = nil
         view = nil
         fill = nil

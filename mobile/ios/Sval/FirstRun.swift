@@ -109,7 +109,7 @@ enum FirstRunStyle {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent)
+        .glassProminentButtonStyle()
         .controlSize(.extraLarge)
     }
 }
@@ -649,7 +649,7 @@ private struct BackupStep: View {
                 CopyButton(title: "Copy", text: backup, secret: true)
                 ShareLink(item: backup) { Label("Save…", systemImage: "square.and.arrow.up") }
             }
-            .buttonStyle(.glass)
+            .glassButtonStyle()
             .padding(.top, 4)
             Spacer()
             FirstRunStyle.primary("Continue") { Task { await model.finishStart() } }

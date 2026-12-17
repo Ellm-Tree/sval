@@ -142,7 +142,7 @@ final class BarFill: UIView {
     /// foot, and samples again, since the row above it moved.
     func refit() {
         guard let page else { return }
-        let cover = page.obscuredContentInsets.bottom
+        let cover = page.barCover
         frame = CGRect(x: 0, y: page.bounds.height - cover, width: page.bounds.width, height: cover)
         autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
         if edge == true { sample() }

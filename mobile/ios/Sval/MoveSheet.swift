@@ -82,11 +82,11 @@ struct MoveSheet: View {
             .foregroundStyle(theme.text)
             .sheetGround()
             .navigationTitle("Move to…")
-            .navigationSubtitle(subject)
+            .barSubtitle(subject)
             .sheetTitleMode("Move to…", subtitle: subject)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) { dismiss() }
+                    CloseButton { dismiss() }
                 }
             }
         }

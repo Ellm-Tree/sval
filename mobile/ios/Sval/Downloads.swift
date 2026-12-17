@@ -310,7 +310,7 @@ struct TabNotice<Actions: View>: View {
                         .foregroundStyle(theme.dangerText)
                     }
                 }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .padding(.top, 4)
             }
             .padding(.horizontal, NoticePage.side)

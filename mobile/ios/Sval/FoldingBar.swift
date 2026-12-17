@@ -63,7 +63,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         // Each capsule's controls are its glass's own content, so they move
         // with the glass when it answers a touch.
         return ZStack(alignment: .topLeading) {
-            GlassEffectContainer(spacing: 6) {
+            GlassGroup(spacing: 6) {
                 ZStack(alignment: .topLeading) {
                     // Folded, the pill is one button, and the other
                     // capsules' glass would answer a touch meant for it.
@@ -109,8 +109,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         content()
             .frame(width: frame.width, height: frame.height)
             .workspaceGlass(colors, interactive: interactive, in: .capsule)
-            .glassEffectID(id, in: glassSpace)
-            .glassEffectTransition(.matchedGeometry)
+            .glassIdentity(id, in: glassSpace)
             .offset(x: frame.minX, y: frame.minY)
     }
 

@@ -256,7 +256,7 @@ final class Browser {
     private func keepsInTab(_ action: WKNavigationAction, opener: String) -> Bool {
         guard action.navigationType == .linkActivated || action.navigationType == .formSubmitted,
               action.sourceFrame.isMainFrame,
-              action.modifierFlags.isEmpty,
+              action.withoutModifierKeys,
               let top = pages[opener]?.view.url?.host(),
               let url = action.request.url, let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme),

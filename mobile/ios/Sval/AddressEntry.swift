@@ -45,6 +45,15 @@ struct AddressEntry: View {
                 .onTapGesture(perform: onDone)
             suggestions
             field
+                .background {
+                    // Over a page that ends at the bar's top, the field
+                    // rides on a band of the Workspace's colour, as the bar
+                    // does.
+                    if !Browser.pageUnderBar {
+                        Theme(scheme, tint: model.tint(of: browser.workspaceId.flatMap(model.row))).ground
+                            .ignoresSafeArea(edges: .bottom)
+                    }
+                }
         }
         .background(theme.scrim.ignoresSafeArea().onTapGesture(perform: onDone))
         // Over the page, as a sheet is: VoiceOver stays in it, and the
@@ -438,7 +447,7 @@ struct AddressEntry: View {
     /// keyboard in the bar's place (14k3), with a
     /// round Close beside it.
     private var field: some View {
-        GlassEffectContainer(spacing: 6) {
+        GlassGroup(spacing: 6) {
             HStack(spacing: BarShape.gap) {
                 HStack(spacing: 2) {
                     if !newTab, let url = address {

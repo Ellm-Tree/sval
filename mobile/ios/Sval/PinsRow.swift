@@ -387,7 +387,7 @@ private struct PinFolderList: View {
             .sheetTitleMode(folder.name.isEmpty ? PinsRow.newPinFolderName : folder.name)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) { dismiss() }
+                    CloseButton { dismiss() }
                 }
             }
         }

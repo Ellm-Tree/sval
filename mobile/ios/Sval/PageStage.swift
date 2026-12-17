@@ -52,8 +52,8 @@ extension WKWebView {
     /// and sticky elements stay clear of it, and spans the page's fill
     /// across that room (`BarFill`).
     func coverFoot(_ cover: CGFloat) {
-        guard obscuredContentInsets.bottom != cover else { return }
-        obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: cover, right: 0)
+        guard barCover != cover else { return }
+        barCover = cover
         BarFill.of(self)?.refit()
     }
 

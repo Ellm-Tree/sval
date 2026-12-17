@@ -17,7 +17,7 @@ struct BarPreview: View {
     var body: some View {
         Group {
             if verticalSize == .compact {
-                GlassEffectContainer(spacing: 3) {
+                GlassGroup(spacing: 3) {
                     HStack(spacing: BarShape.gap) {
                         Color.clear.frame(width: model.browser.bar.canGoForward ? 80 : RowMetrics.target,
                                           height: RowMetrics.target).glassCapsule(colors)
@@ -41,7 +41,7 @@ struct BarPreview: View {
                 // Folded as the bar it stands beside is.
                 GlassFold(folded: model.browser.fold.folded, forward: model.browser.bar.canGoForward) { at, folded, shape in
                     ZStack(alignment: .topLeading) {
-                        GlassEffectContainer(spacing: 6) {
+                        GlassGroup(spacing: 6) {
                             ZStack(alignment: .topLeading) {
                                 ForEach(at.indices, id: \.self) { index in
                                     Color.clear
