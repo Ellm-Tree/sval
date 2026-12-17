@@ -1942,21 +1942,19 @@ async function clickOn(el, what, options = {}) {
 }
 
 /**
- * Clicks in the page `browser` shows, as a person does. A page's
+ * Clicks in the page `browser` shows, once it is in front. A page's
  * `beforeunload` handler may ask to stay only once its page has been used
- * (`dom.require_user_interaction_for_beforeunload`). The click lands on the
- * page's `<browser>`, which is no control and has no accessible of its own
- * to operate, so the accessibility checks' rule for one is off for the click.
+ * (`dom.require_user_interaction_for_beforeunload`), which the page's
+ * process records as it handles the mouseup (`Document::SetUserHasInteracted`).
+ * A click sent from this window reaches that process after this returns, so
+ * a close that follows can find the page unused. The click is sent from the
+ * page's process, and has been handled once it resolves.
  *
  * @param {Element} browser A tab's `<browser>`, on screen.
  */
 async function clickPage(browser) {
-  AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-  try {
-    await clickOn(browser, "the page");
-  } finally {
-    AccessibilityUtils.resetEnv();
-  }
+  await untilClickable(browser, "the page");
+  await BrowserTestUtils.synthesizeMouseAtCenter(":root", {}, browser);
 }
 
 /**
