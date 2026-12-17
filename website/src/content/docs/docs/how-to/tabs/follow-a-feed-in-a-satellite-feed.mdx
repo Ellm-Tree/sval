@@ -20,9 +20,13 @@ once the pull request is merged or closed.
 2. At the top of the dialog, choose **Satellite Feed**.
 3. Choose a service: **RSS**, **GitHub**, **Forgejo**, or **GitLab**.
 4. Fill in the service's fields:
-   - **RSS:** paste the feed's address in **Feed address**. If the feed
-     asks you to sign in, open **User name and password** at the bottom
-     of the dialog and type your **User name** and **Password**.
+   - **RSS:** paste the feed's address in **Feed address**. Sval reads an
+     address typed without `http://` or `https://` as `https://`. If the
+     feed asks you to sign in, open **User name and password** at the
+     bottom of the dialog and type your **User name** and **Password**.
+     Sval sends a user name and password only to an address that starts
+     with `https://`, so a feed whose address starts with `http://` has no
+     **User name** or **Password** to fill in.
    - **GitHub:** pick what to show in **Show**, or pick **Custom search**
      and type a GitHub search in **Search**, such as
      `is:issue is:open label:bug`. Then paste a token from **Open the token

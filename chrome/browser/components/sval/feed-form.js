@@ -158,6 +158,20 @@ const SvalFeedForm = (() => {
     return new URLSearchParams(params).toString();
   }
 
+  /**
+   * A feed address as typed, read as https when it names no scheme: a
+   * bare `example.com/feed.xml` is the secure address the user meant.
+   *
+   * @param {string} text
+   * @returns {string}
+   */
+  function feedAddress(text) {
+    const trimmed = text.trim();
+    return !trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+  }
+
   function isWebAddress(text) {
     try {
       return ["http:", "https:"].includes(new URL(text).protocol);
@@ -358,6 +372,12 @@ const SvalFeedForm = (() => {
         ),
         make(
           doc,
+          "p",
+          { class: "sval-nw-feed-insecure" },
+          "Sval can’t sign in to a feed whose address starts with http://, because Sval sends a user name and password only over https://."
+        ),
+        make(
+          doc,
           "sval-button",
           { class: "sval-nw-feed-forget" },
           "Delete saved sign-in"
@@ -440,6 +460,7 @@ const SvalFeedForm = (() => {
         user: q(".sval-nw-feed-user-field"),
         password: q(".sval-nw-feed-password-field"),
         forget: q(".sval-nw-feed-forget"),
+        insecure: q(".sval-nw-feed-insecure"),
         server: q(".sval-nw-feed-server-field"),
         show: q(".sval-nw-feed-show-field"),
         search: q(".sval-nw-feed-search-field"),
@@ -594,7 +615,7 @@ const SvalFeedForm = (() => {
         return false;
       };
       if (this.service === "rss") {
-        const address = this._input(this.els.address).value.trim();
+        const address = feedAddress(this._input(this.els.address).value);
         if (!address) {
           return refuse(this.els.address, "Type the feed’s address.");
         }
@@ -637,7 +658,7 @@ const SvalFeedForm = (() => {
       const secret = this._input(this.els.token).value.trim() || null;
       const everyMinutes = Number(this._input(this.els.every).value) || 30;
       if (this.service === "rss") {
-        const query = this._input(this.els.address).value.trim();
+        const query = feedAddress(this._input(this.els.address).value);
         // A feed that asks for a sign-in takes a user name and a password;
         // with no user name typed, the feed keeps what it has.
         const user = this._isSecureAddress()
@@ -670,7 +691,7 @@ const SvalFeedForm = (() => {
     _isSecureAddress() {
       try {
         return (
-          new URL(this._input(this.els.address).value.trim()).protocol ===
+          new URL(feedAddress(this._input(this.els.address).value)).protocol ===
           "https:"
         );
       } catch {
@@ -712,12 +733,14 @@ const SvalFeedForm = (() => {
       this.els.signIn.hidden = !feed || service !== "rss";
       this.els.forget.hidden =
         service !== "rss" || !this._signedIn || !!this.forgetSignIn;
-      // A password goes to an https feed alone (`requestFor`).
-      const secure = this._isSecureAddress();
+      // A password goes to an https feed alone (`requestFor`). An empty
+      // address is read as https, like one typed without a scheme.
+      const secure =
+        !this._input(this.els.address).value.trim() || this._isSecureAddress();
       for (const el of [this.els.user, this.els.password]) {
-        el.inert = !secure;
-        this._input(el).disabled = !secure;
+        el.hidden = !secure;
       }
+      this.els.insecure.hidden = secure;
       this.els.server.hidden = !(service in SERVERS);
       for (const option of this._input(this.els.show).querySelectorAll(
         "option"

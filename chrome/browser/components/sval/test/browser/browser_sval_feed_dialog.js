@@ -520,15 +520,21 @@ add_task(async function an_rss_feed_takes_a_user_name_and_password() {
     // eslint-disable-next-line sdl/no-insecure-url
     "http://example.com/feed.xml"
   );
+  const insecure = doc.querySelector(".sval-nw-feed-insecure");
   Assert.ok(
-    user.inert && password.inert,
-    "a password never goes to a plain http feed"
+    !shown(user) && !shown(password) && shown(insecure),
+    "a password never goes to a plain http feed, and the form says so"
+  );
+  typeInto(doc.querySelector(".sval-nw-feed-address-field"), "example.com");
+  Assert.ok(
+    shown(user) && shown(password) && !shown(insecure),
+    "an address with no scheme is read as https"
   );
   typeInto(
     doc.querySelector(".sval-nw-feed-address-field"),
-    FEED.replace("?posts", "?sign-in")
+    FEED.replace("?posts", "?sign-in").replace(/^https:\/\//, "")
   );
-  Assert.ok(!user.inert && !password.inert, "an https feed takes one");
+  Assert.ok(shown(user) && shown(password), "an https feed takes one");
   typeInto(user, "ann");
   typeInto(password, "pw");
   const create = doc.querySelector(".sval-nw-create");
