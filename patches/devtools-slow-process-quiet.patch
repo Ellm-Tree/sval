@@ -1,0 +1,56 @@
+Sval: DevTools logs nothing about a slow content process
+
+DevToolsProcessParent.sendQuery gives a content process one second to
+answer, then carries on without it until it does, and logs an error at both
+points. A busy process or a loaded machine is slow without anything having
+gone wrong, and DevTools recovers by itself, so neither line is logged. A
+query that fails still logs its error.
+
+diff --git a/devtools/server/connectors/js-process-actor/DevToolsProcessParent.sys.mjs b/devtools/server/connectors/js-process-actor/DevToolsProcessParent.sys.mjs
+index 981bfa5a26..369b435fb5 100644
+--- a/devtools/server/connectors/js-process-actor/DevToolsProcessParent.sys.mjs
++++ b/devtools/server/connectors/js-process-actor/DevToolsProcessParent.sys.mjs
+@@ -311,7 +311,7 @@ export class DevToolsProcessParent extends JSProcessActorParent {
+ 
+   /**
+    * JS Actor override of `sendQuery` method, whose main goal is the ignore possibly freezing processes.
+-   * This also prints a warning when the query failed to be sent, or when a process hangs.
++   * This also prints an error when the query failed to be sent.
+    *
+    * @param String msg
+    * @param Array<json> args
+@@ -327,19 +327,12 @@ export class DevToolsProcessParent extends JSProcessActorParent {
+       return Promise.resolve();
+     }
+ 
+-    // Cache `osPid` and avoid querying `this.manager` attribute later as it may result into
+-    // a `AssertReturnTypeMatchesJitinfo` assertion crash into GenericGetter .
+-    const { osPid } = this.manager;
+-
+     const { resolve, reject, promise } = Promise.withResolvers();
+ 
+     // The process may be slow to resolve the query, or even be completely frozen.
+     // Use a timeout to detect when it happens.
+     const timeout = setTimeout(() => {
+       this.#frozen = true;
+-      console.error(
+-        `Content process ${osPid} isn't responsive while sending "${msg}" request. DevTools will ignore this process for now.`
+-      );
+       // Do not consider timeout as an error as it may easily break the frontend.
+       resolve();
+     }, 1000);
+@@ -354,14 +347,6 @@ export class DevToolsProcessParent extends JSProcessActorParent {
+         error = e;
+       }
+ 
+-      // Ignore frozen processes when the JS Process Actor is destroyed.
+-      // Either the process was shut down or DevTools unregistered the Actor.
+-      if (this.#frozen && !this.#destroyed) {
+-        console.error(
+-          `Content process ${osPid} is responsive again. DevTools resumes operations against it.`
+-        );
+-      }
+-
+       clearTimeout(timeout);
+       // If any of the ongoing query resolved, consider the process as responsive again
+       this.#frozen = false;
