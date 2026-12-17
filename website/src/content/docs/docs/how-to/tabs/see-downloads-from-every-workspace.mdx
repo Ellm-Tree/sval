@@ -3,6 +3,8 @@ title: See downloads from every Workspace
 description: Switch the Downloads list from the Workspace you're in to every Workspace, and remove downloads from the list.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 The Downloads list shows the files you downloaded in the Workspace you're
 in. You can switch the list to show downloads from every Workspace.
 
@@ -39,6 +41,15 @@ Sval.
 - After you restart Sval, a download from a Workspace Sval doesn't know
   shows only under All Workspaces.
 - To open the list from the menu bar, choose **Tools** › **Downloads**.
+
+<Since v="0.1.0-rc.15">
+
+- When Sval opens a downloaded file such as a PDF, the file opens in the
+  same group as the tab you downloaded the file from. A file you
+  downloaded from a Peek, from another window, or from a page you've since
+  closed opens at the end of the Workspace, outside any group.
+
+</Since>
 
 ## Related pages
 

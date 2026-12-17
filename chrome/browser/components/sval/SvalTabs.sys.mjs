@@ -829,6 +829,24 @@ const chromeTabAdapter = {
   },
 
   /**
+   * For the tab a `TabOpen` announces that shows a downloaded file
+   * (`DownloadUIHelper.loadFileIn`, which marks it `fromDownload`), the tab
+   * of this window the download came from, and null when it came from
+   * anywhere else: a Peek, another window, or a page that has closed.
+   * `addTab` names that tab its `openerTab` only when the download's page is
+   * one of this window's tabs. Undefined for every other tab.
+   *
+   * @param {Event} event A `TabOpen`.
+   * @returns {object|null|undefined}
+   */
+  downloadSourceOf(event) {
+    if (event.detail?.fromDownload !== true) {
+      return undefined;
+    }
+    return event.target.openerTab ?? null;
+  },
+
+  /**
    * @param {DOMWindow} window A chrome window.
    */
   eventTargetOf(window) {
@@ -2507,7 +2525,7 @@ class SvalTabObserver {
         this.#openingAtTop = false;
         const into = this.#openingIn;
         this.#openingIn = null;
-        const outside = this.#adapter.isFromOutside?.(event) === true;
+        const { outside, beside } = this.#arrivedFrom(event);
         this.#markAdopted(event, outside);
         this.#reconcileArrival(tab, {
           restored: false,
@@ -2515,6 +2533,7 @@ class SvalTabObserver {
           atTop,
           into,
           outside,
+          beside,
         });
         this.#queueKeepInJar(tab);
         // The session store opens a split it restores with its tabs already
@@ -5111,6 +5130,24 @@ class SvalTabObserver {
       await this.#move(copy, before, after, parent);
     }
     this.#queueKeepInJar(tab);
+  }
+
+  /**
+   * Where the tab a `TabOpen` announces came from, as `#reconcile` takes it.
+   * A downloaded file belongs with the page that downloaded it, so the
+   * selection, which may have moved since the download started, says nothing
+   * of where it goes. From a page outside this window it is a page from
+   * outside.
+   *
+   * @param {Event} event A `TabOpen`.
+   * @returns {{outside: boolean, beside: object|null}}
+   */
+  #arrivedFrom(event) {
+    const source = this.#adapter.downloadSourceOf?.(event);
+    return {
+      outside: this.#adapter.isFromOutside?.(event) === true || source === null,
+      beside: source ?? null,
+    };
   }
 
   /**
