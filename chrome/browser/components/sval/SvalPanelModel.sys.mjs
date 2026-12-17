@@ -3032,7 +3032,14 @@ const CONTEXT_MENU_BLOCKS = [
   ],
   [
     "nameSeparator",
-    ["rename", "clearLabel", "edit", "duplicate", "copyMarkdownLink"],
+    [
+      "rename",
+      "clearLabel",
+      "edit",
+      "duplicate",
+      "copyMarkdownLink",
+      "copyCleanAddress",
+    ],
   ],
   ["keepSeparator", ["pin", "pinHere", "favorite", "moveGroupToFavorites"]],
   [
@@ -3095,6 +3102,7 @@ function baseContextMenuItems(kind) {
         "pinHere",
         "favorite",
         "copyMarkdownLink",
+        "copyCleanAddress",
         "isolateTab",
         "shareTab",
         "unload",

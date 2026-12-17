@@ -32,11 +32,14 @@ export const PANEL_MENU_ITEM_ID = "sval-menu-workspaces-panel";
  */
 export const NEW_WORKSPACE_KEY = "sval-key-new-workspace";
 
-/** Copy Address's `<key>`, Accel+Shift+C, the key Arc gives it. */
-export const COPY_ADDRESS_KEY = "sval-key-copy-address";
+/** Copy Clean Address's `<key>`, Accel+Shift+C, the key Arc gives Copy URL. */
+export const COPY_CLEAN_ADDRESS_KEY = "sval-key-copy-clean-address";
 
 /** The Tab menu's item for Copy Address (`SvalMenuBar`). */
 export const COPY_ADDRESS_MENU_ITEM_ID = "sval-menu-copy-address";
+
+/** The Tab menu's item for Copy Clean Address (`SvalMenuBar`). */
+export const COPY_CLEAN_ADDRESS_MENU_ITEM_ID = "sval-menu-copy-clean-address";
 
 /**
  * New Peek's `<key>`, Accel+Alt+N, the key Arc gives its Little Arc window.

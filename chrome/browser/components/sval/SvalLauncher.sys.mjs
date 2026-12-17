@@ -37,7 +37,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
   CLEAN_ADDRESS_NAME:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
-  COPY_ADDRESS_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+  COPY_CLEAN_ADDRESS_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   URLBAR_KEY_ID:
@@ -173,27 +173,28 @@ function buildCopies(win) {
     "clean-address",
     lazy.copyCleanAddress
   );
-  clean.title = lazy.CLEAN_ADDRESS_NAME;
+  const copy = button(COPY_ADDRESS_BUTTON_ID, "copy", lazy.copyAddress);
+  copy.title = "Copy Address";
   return htmlElement(
     doc,
     "div",
     { id: COPIES_ID, attrs: { role: "group", "aria-label": "Copy" } },
-    button(COPY_ADDRESS_BUTTON_ID, "copy", lazy.copyAddress),
+    copy,
     clean
   );
 }
 
 /**
- * Names Copy Address's button with its key as it is now, which Settings ›
- * Keyboard may have changed or cleared.
+ * Names Copy Clean Address's button with its key as it is now, which
+ * Settings › Keyboard may have changed or cleared.
  *
  * @param {Window} win
  */
 function refreshCopyTitle(win) {
   const doc = win.document;
-  const button = doc.getElementById(COPY_ADDRESS_BUTTON_ID);
-  const key = doc.getElementById(lazy.COPY_ADDRESS_KEY);
-  button.title = "Copy Address";
+  const button = doc.getElementById(COPY_CLEAN_ADDRESS_BUTTON_ID);
+  const key = doc.getElementById(lazy.COPY_CLEAN_ADDRESS_KEY);
+  button.title = lazy.CLEAN_ADDRESS_NAME;
   button.removeAttribute("aria-keyshortcuts");
   if (key?.getAttribute("key") || key?.getAttribute("keycode")) {
     button.title += ` (${lazy.shortcutText(lazy.keyOf(key))})`;

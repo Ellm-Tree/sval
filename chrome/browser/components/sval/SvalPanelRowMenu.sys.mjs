@@ -15,7 +15,10 @@
  * The panel makes one of these for its window.
  */
 
-import { MENU_KEYS } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+import {
+  COPY_CLEAN_ADDRESS_KEY,
+  MENU_KEYS,
+} from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   MENU_ID_ATTR,
   SvalMenu,
@@ -155,6 +158,9 @@ function rowItems(labels = {}) {
     item("edit", "Edit…"),
     item("duplicate", "Duplicate"),
     item("copyMarkdownLink", "Copy Markdown Link"),
+    item("copyCleanAddress", "Copy Clean Address", {
+      id: COPY_CLEAN_ADDRESS_KEY,
+    }),
     separator("keepSeparator"),
     // Firefox's "Pin Tab", which is a pin of Sval's (pins spec §8.1).
     item("pin", "Pin"),

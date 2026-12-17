@@ -44,7 +44,7 @@ import {
   displayName,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 import {
-  COPY_ADDRESS_KEY,
+  COPY_CLEAN_ADDRESS_KEY,
   NEW_PEEK_KEY,
   NEW_WORKSPACE_KEY,
   PANEL_TOGGLE_KEY,
@@ -470,7 +470,7 @@ export const COMMANDS = [
     l10nId: "launcher-command-copy-address",
     icon: "copy",
     synonymsL10nId: "launcher-command-copy-address-synonyms",
-    keyId: COPY_ADDRESS_KEY,
+    keyId: null,
     available: win => !!lazy.SvalTabs.currentURI(win)?.spec,
     run: win => lazy.copyAddress(win),
   },
@@ -479,7 +479,7 @@ export const COMMANDS = [
     l10nId: "launcher-command-copy-clean-address",
     icon: "clean-address",
     synonymsL10nId: "launcher-command-copy-clean-address-synonyms",
-    keyId: null,
+    keyId: COPY_CLEAN_ADDRESS_KEY,
     available: win => !!lazy.SvalTabs.currentURI(win)?.spec,
     run: win => lazy.copyCleanAddress(win),
   },

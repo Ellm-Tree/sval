@@ -3,16 +3,22 @@
 
 "use strict";
 
+/* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 
 // Copy Clean Address: the Address row in Site settings copies the page's
 // address without the tracking parameters Firefox's strip-on-share lists
-// name, keeps every other parameter, and pins a button to the address bar
-// that does the same.
+// name, keeps every other parameter, shows its key, and pins a button to
+// the address bar that does the same. A tab's row menu copies that tab's
+// clean address.
 
 const { CLEAN_ADDRESS_BUTTON_ID, PINS_PREF } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs"
 );
+const { COPY_CLEAN_ADDRESS_KEY, keyOf, shortcutText } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
+  );
 
 const PAGE_PATH =
   "/browser/browser/components/sval/test/browser/sval_site_styles.html";
@@ -154,6 +160,12 @@ add_task(async function the_row_copies_the_address_without_trackers() {
       "true",
       "the row says the address has some"
     );
+    const row = byId("sval-site-clean-address").closest(".sval-site-element");
+    is(
+      row.querySelector(".sval-keycap")?.textContent,
+      shortcutText(keyOf(byId(COPY_CLEAN_ADDRESS_KEY))),
+      "the row shows its key"
+    );
     const id = await copied(
       () => byId("sval-site-clean-address").click(),
       CLEAN
@@ -191,5 +203,28 @@ add_task(async function an_address_without_trackers_copies_as_it_is() {
       CLEAN
     );
     is(id, "launcher-command-copy-address-done", "Sval says it copied it");
+  });
+});
+
+add_task(async function a_tabs_row_menu_copies_its_clean_address() {
+  await withTrackedTab(async browser => {
+    const tracked = gBrowser.getTabForBrowser(browser);
+    const other = await within(
+      BrowserTestUtils.openNewForegroundTab(gBrowser, `${CLEAN}&other=1`),
+      10_000,
+      "another tab opening"
+    );
+    atTaskEnd(() => BrowserTestUtils.removeTab(other));
+    await within(SvalPanel.observer.settled(), 10_000, "the panel settling");
+    const row = SvalPanel._rowFor(SvalPanel.observer.nodeIdFor(tracked));
+    SvalPanel.rowMenu.sync(SvalPanel._els.contextMenu, row);
+    const item = menuItem(SvalPanel.rowMenu.menu, "copyCleanAddress");
+    ok(!item.hidden, "a tab's menu offers Copy Clean Address");
+    is(item.getAttribute("key"), COPY_CLEAN_ADDRESS_KEY, "with its key");
+    const id = await copied(
+      () => SvalPanel.run("copyCleanAddress", row),
+      CLEAN
+    );
+    is(id, "launcher-command-copy-clean-address-done", "Sval confirms it");
   });
 });

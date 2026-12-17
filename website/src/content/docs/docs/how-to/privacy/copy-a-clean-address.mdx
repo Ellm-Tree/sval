@@ -3,6 +3,8 @@ title: Copy a clean address
 description: Copy a page's address without the tracking parameters that sites add to links.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 Copy Clean Address copies the page's address without the tracking
 parameters that tell a site where you came from, like
 `utm_source=newsletter`.
@@ -30,6 +32,15 @@ For `https://example.com/recipe?id=7&utm_source=newsletter`, Sval copies
 - When a parameter holds another address, as a redirect link does, Sval
   cleans that address too.
 - Sval leaves out a user name or password written in the address.
+<Since v="0.1.0-rc.15">
+
+- <kbd>⇧⌘C</kbd> (Ctrl+Shift+C) copies a clean address too, and so does
+  **Copy Clean Address** in the menu bar's Tab menu.
+- To copy another tab's clean address, right-click the tab in the
+  Workspace, then choose **Copy Clean Address**.
+
+</Since>
+
 - The pin next to **Copy Clean Address** puts a Copy Clean Address button
   in the address bar, and the Launcher has Copy clean address too.
 

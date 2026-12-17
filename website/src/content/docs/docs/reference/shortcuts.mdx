@@ -4,6 +4,8 @@ description: Sval's own keyboard shortcuts on macOS, Windows, and Linux, the bro
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval has shortcuts of its own for the Launcher, the Workspace panel, pins, Splits,
 Favorites, and Peeks. Sval also changes some everyday shortcuts.
@@ -103,7 +105,7 @@ to tabs instead.
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | New tab | <kbd>⌘T</kbd> | <kbd>Ctrl+T</kbd> |
-| Copy the page's address | <kbd>⇧⌘C</kbd> | <kbd>Ctrl+Shift+C</kbd> |
+| <Since v="0.1.0-rc.15">Copy the page's address without tracking parameters</Since><Until v="0.1.0-rc.15">Copy the page's address</Until> | <kbd>⇧⌘C</kbd> | <kbd>Ctrl+Shift+C</kbd> |
 | Recent tabs | <kbd>⌃Tab</kbd> | <kbd>Ctrl+Tab</kbd> |
 | Previous tab in the Workspace | <kbd>⌃⇧Tab</kbd> | <kbd>Ctrl+Shift+Tab</kbd> |
 | New window | <kbd>⌘N</kbd> | <kbd>Ctrl+N</kbd> |
@@ -223,7 +225,7 @@ tab** does, and everywhere else the key opens a file.
 
 - Only on macOS does the Inspector in the developer tools have a key of
   its own: <kbd>⌥⌘C</kbd>. <kbd>⇧⌘C</kbd> (Ctrl+Shift+C) copies the page's
-  address.
+  address<Since v="0.1.0-rc.15"> without tracking parameters</Since>.
 - <kbd>⌘B</kbd>, <kbd>⇧⌘B</kbd>, and <kbd>⇧⌘D</kbd> (Ctrl+B, Ctrl+Shift+B,
   and Ctrl+Shift+D) open nothing in Sval. Sval has Favorites in place of
   bookmarks.

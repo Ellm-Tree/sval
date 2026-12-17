@@ -1612,6 +1612,13 @@ button.sval-prot-row {
   }
 }
 
+/* A row's key, in the row's text on a wash of it. */
+.sval-site-element-key {
+  --sval-keycap-ink: currentColor;
+  --sval-keycap-ring: color-mix(in srgb, currentColor 28%, transparent);
+  --sval-keycap-fill: color-mix(in srgb, currentColor 8%, transparent);
+}
+
 .sval-site-element-main {
   padding: 0;
   border: 0;

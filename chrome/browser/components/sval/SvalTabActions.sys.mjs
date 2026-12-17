@@ -129,13 +129,16 @@ export function copyAddress(win) {
 }
 
 /**
- * Copies the address of the page `win` shows without its tracking
- * parameters (`cleanAddressOf`). The hint says whether any came off.
+ * Copies the address of the page `win` shows, or `tab`'s, without its
+ * tracking parameters (`cleanAddressOf`). The hint says whether any came off.
  *
  * @param {Window} win A browser window.
+ * @param {object} [tab] A Firefox tab of `win`'s.
  */
-export function copyCleanAddress(win) {
-  const uri = lazy.SvalTabs.currentURI(win);
+export function copyCleanAddress(win, tab) {
+  const uri = tab
+    ? tab.linkedBrowser.currentURI
+    : lazy.SvalTabs.currentURI(win);
   if (!uri?.spec) {
     return;
   }

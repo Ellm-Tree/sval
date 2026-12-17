@@ -213,6 +213,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "sval-menu-reopen-tab",
       "-",
       "sval-menu-copy-address",
+      "sval-menu-copy-clean-address",
       "duplicate",
       "rename",
       "pin",
@@ -239,7 +240,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "sval-menu-markup",
       "sval-menu-screenshot",
     ],
-    "Copy Address, the row menu's entries for one tab, then the page's tools"
+    "Copy Address and Copy Clean Address, the row menu's entries for one tab, then the page's tools"
   );
   for (const id of Object.values(MODE_KEYS)) {
     Assert.ok(
@@ -267,6 +268,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "sval-menu-reopen-tab",
       "-",
       "sval-menu-copy-address",
+      "sval-menu-copy-clean-address",
       "pin",
       "unpin",
       "-",

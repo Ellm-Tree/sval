@@ -31,7 +31,7 @@
  * follow the layout's letters.
  */
 
-const { COPY_ADDRESS_KEY } = ChromeUtils.importESModule(
+const { COPY_CLEAN_ADDRESS_KEY } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
 );
 
@@ -50,7 +50,7 @@ const isMac = AppConstants.platform === "macosx";
  */
 const SHORTCUTS = [
   {
-    id: COPY_ADDRESS_KEY,
+    id: COPY_CLEAN_ADDRESS_KEY,
     at: "C",
     modifiers: { accelKey: true, shiftKey: true },
   },

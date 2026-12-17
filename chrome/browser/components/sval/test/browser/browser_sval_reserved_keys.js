@@ -10,12 +10,13 @@
  * it: each reserved key runs its command and never reaches the page, a key
  * the user gives a command stays reserved, and copy, paste, cut, undo,
  * select all, find and save still reach the page, as does the panel's
- * Control+Z on macOS. Copy Address copies the page's address and confirms it.
+ * Control+Z on macOS. Copy Clean Address copies the page's address without
+ * its tracking parameters and confirms it.
  */
 
 const {
-  COPY_ADDRESS_KEY,
-  COPY_ADDRESS_MENU_ITEM_ID,
+  COPY_CLEAN_ADDRESS_KEY,
+  COPY_CLEAN_ADDRESS_MENU_ITEM_ID,
   MODE_KEYS,
   NEW_WORKSPACE_KEY,
   STYLE_KEY,
@@ -37,7 +38,7 @@ registerCleanupFunction(() => CustomKeys.resetAll());
  * panel's key is reserved on Windows and Linux alone.
  */
 const RESERVED_KEY_IDS = [
-  COPY_ADDRESS_KEY,
+  COPY_CLEAN_ADDRESS_KEY,
   "focusURLBar",
   ...(isMac ? [] : ["toggleSidebarKb"]),
   "key_addTabSplitView",
@@ -167,13 +168,13 @@ add_task(async function sval_keys_run_and_never_reach_the_page() {
 });
 
 /**
- * The commands with no key until the user gives one, and Copy Address given
- * another, keep the key from the page: `CustomKeys` changes the key and
+ * The commands with no key until the user gives one, and Copy Clean Address
+ * given another, keep the key from the page: `CustomKeys` changes the key and
  * leaves `reserved`.
  */
 add_task(async function a_key_the_user_gives_stays_reserved() {
   const ids = [
-    COPY_ADDRESS_KEY,
+    COPY_CLEAN_ADDRESS_KEY,
     NEW_WORKSPACE_KEY,
     ...Object.values(MODE_KEYS),
     "key_separateTabSplitView",
@@ -306,8 +307,9 @@ add_task(
   }
 );
 
-add_task(async function copy_address_copies_the_page_address() {
-  const tab = await openTaker();
+add_task(async function the_copy_key_copies_the_clean_address() {
+  const tab = await openPage(`${TAKER}?utm_source=news`);
+  await focusTaker(tab.linkedBrowser);
   SpecialPowers.clipboardCopyString("nothing yet");
   const shown = BrowserTestUtils.waitForEvent(
     window,
@@ -320,13 +322,13 @@ add_task(async function copy_address_copies_the_page_address() {
   const panel = document.getElementById("confirmation-hint");
   Assert.equal(
     panel.getAttribute("data-message-id"),
-    "launcher-command-copy-address-done",
-    "Sval confirms the copy"
+    "launcher-command-copy-clean-address-done",
+    "Sval confirms the copy, without the tracking parameter"
   );
   Assert.equal(
     SpecialPowers.getClipboardData("text/plain"),
     TAKER,
-    "the clipboard holds the page's address"
+    "the clipboard holds the page's address without the tracking parameter"
   );
   const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
   panel.hidePopup();
@@ -338,9 +340,13 @@ add_task(async function copy_address_copies_the_page_address() {
   );
 });
 
-add_task(function the_tab_menu_names_copy_address() {
-  const item = document.getElementById(COPY_ADDRESS_MENU_ITEM_ID);
-  Assert.equal(item?.getAttribute("key"), COPY_ADDRESS_KEY, "with its key");
+add_task(function the_tab_menu_names_copy_clean_address() {
+  const item = document.getElementById(COPY_CLEAN_ADDRESS_MENU_ITEM_ID);
+  Assert.equal(
+    item?.getAttribute("key"),
+    COPY_CLEAN_ADDRESS_KEY,
+    "with its key"
+  );
   Assert.ok(item.closest("#sval-tab-menu"), "in the Tab menu");
 });
 

@@ -54,11 +54,15 @@ import {
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
 import {
+  COPY_CLEAN_ADDRESS_KEY,
   MODE_KEYS,
   MODE_NAMES,
   STYLE_KEY,
   STYLE_NAME,
   describeKey,
+  keyCapElement,
+  keyOf,
+  shortcutText,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import { SvalJavascript } from "moz-src:///browser/components/sval/SvalJavascript.sys.mjs";
 import {
@@ -2215,6 +2219,16 @@ class SiteControls {
       CLEAN_ADDRESS_NAME
     );
     main.ariaDescribedByElements = [words];
+    describeKey(main, COPY_CLEAN_ADDRESS_KEY, CLEAN_ADDRESS_NAME);
+    // The key Settings › Keyboard gives it as the row is drawn, which is
+    // each time the panel opens.
+    const key = doc.getElementById(COPY_CLEAN_ADDRESS_KEY);
+    const cap =
+      key?.hasAttribute("key") || key?.hasAttribute("keycode")
+        ? keyCapElement(doc, shortcutText(keyOf(key)))
+        : null;
+    cap?.classList.add("sval-site-element-key");
+    cap?.setAttribute("aria-hidden", "true");
     main.addEventListener("click", () => {
       this.pendingCopy = true;
       this.panel.hidePopup();
@@ -2240,6 +2254,7 @@ class SiteControls {
           main,
           words
         ),
+        cap,
         this.pinButton("clean-address", this.pins().includes("clean-address"))
       )
     );

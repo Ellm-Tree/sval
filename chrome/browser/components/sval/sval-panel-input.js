@@ -158,6 +158,7 @@ Object.assign(SvalPanel, {
       favorite: () => this._toggleFavorite(row),
       moveGroupToFavorites: () => this._keepGroup(row.id, "favorites"),
       copyMarkdownLink: () => this._copyMarkdownLink(row),
+      copyCleanAddress: () => this._copyCleanAddress(row),
       duplicate: () => this._duplicateTab(row),
       refresh: () =>
         this._modules.SvalFeeds.current?.refresh(row.id, { asked: true }),
@@ -324,6 +325,18 @@ Object.assign(SvalPanel, {
     const tab = this._observer?.tabFor(row.id);
     if (tab) {
       this._modules.copyMarkdownLink(tab);
+    }
+  },
+
+  /**
+   * Copies the address of `row`'s tab without its tracking parameters.
+   *
+   * @param {object} row A tab's row.
+   */
+  _copyCleanAddress(row) {
+    const tab = this._observer?.tabFor(row.id);
+    if (tab) {
+      this._modules.copyCleanAddress(tab.documentGlobal, tab);
     }
   },
 

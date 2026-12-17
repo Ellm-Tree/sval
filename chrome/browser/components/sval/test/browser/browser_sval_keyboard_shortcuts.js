@@ -28,7 +28,7 @@ const {
   PANEL_TOGGLE_KEY,
   PANEL_MENU_ITEM_ID,
   NEW_WORKSPACE_KEY,
-  COPY_ADDRESS_KEY,
+  COPY_CLEAN_ADDRESS_KEY,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
 );
@@ -321,8 +321,8 @@ add_task(async function the_pane_lists_sval_and_firefox_keys_in_sval_words() {
     "which lists nothing else"
   );
   Assert.ok(
-    listed.some(r => r.id === COPY_ADDRESS_KEY),
-    "Copy Address, which can be changed, is listed"
+    listed.some(r => r.id === COPY_CLEAN_ADDRESS_KEY),
+    "Copy Clean Address, which can be changed, is listed"
   );
   Assert.ok(
     listed.some(r => r.id === "key_reload"),

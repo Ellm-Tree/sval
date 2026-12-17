@@ -36,10 +36,13 @@ const { NEW_WORKSPACE_MENU_ITEM_ID, FAVORITE_PAGE_MENU_ITEM_ID } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs"
   );
-const { COPY_ADDRESS_MENU_ITEM_ID, NEW_PEEK_MENU_ITEM_ID } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
-  );
+const {
+  COPY_ADDRESS_MENU_ITEM_ID,
+  COPY_CLEAN_ADDRESS_MENU_ITEM_ID,
+  NEW_PEEK_MENU_ITEM_ID,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
+);
 
 const IS_MAC = AppConstants.platform == "macosx";
 
@@ -630,9 +633,14 @@ add_task(
       "Add to Favorites needs a page of the panel's"
     );
     showing("sval-tab-menu-popup", doc);
-    Assert.ok(
-      doc.getElementById(COPY_ADDRESS_MENU_ITEM_ID).hasAttribute("disabled"),
-      "the Tab menu names no tab"
-    );
+    for (const id of [
+      COPY_ADDRESS_MENU_ITEM_ID,
+      COPY_CLEAN_ADDRESS_MENU_ITEM_ID,
+    ]) {
+      Assert.ok(
+        doc.getElementById(id).hasAttribute("disabled"),
+        "the Tab menu names no tab"
+      );
+    }
   }
 );

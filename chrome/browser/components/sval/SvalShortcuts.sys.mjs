@@ -42,7 +42,7 @@
 
 import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
 import {
-  COPY_ADDRESS_KEY,
+  COPY_CLEAN_ADDRESS_KEY,
   LAUNCHER_KEY,
   MARKUP_KEY,
   MENU_KEYS,
@@ -64,7 +64,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   QUICK_PEEK_PREF: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   quickPeekClick: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-  copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalSiteControls:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
@@ -378,7 +378,9 @@ export const RENAMED_KEYS = {
   [MODE_KEYS.snip]: { title: MODE_NAMES.snip },
   [STYLE_KEY]: { title: STYLE_NAME },
   [MARKUP_KEY]: { title: "Create or exit Markup" },
-  [COPY_ADDRESS_KEY]: { title: "Copy the page’s address" },
+  [COPY_CLEAN_ADDRESS_KEY]: {
+    title: "Copy the page’s address without tracking parameters",
+  },
   // The View menu's item reads Enter or Exit by the state it finds.
   [ZERO_G_KEY]: { title: "Zero-G" },
 };
@@ -529,12 +531,12 @@ export const SvalShortcuts = {
       key.setAttribute("reserved", "true");
       keyset.append(key);
     }
-    const copyAddress = doc.createXULElement("key");
-    copyAddress.id = COPY_ADDRESS_KEY;
-    copyAddress.setAttribute("key", "C");
-    copyAddress.setAttribute("modifiers", "accel,shift");
-    copyAddress.setAttribute("reserved", "true");
-    keyset.append(copyAddress);
+    const copyClean = doc.createXULElement("key");
+    copyClean.id = COPY_CLEAN_ADDRESS_KEY;
+    copyClean.setAttribute("key", "C");
+    copyClean.setAttribute("modifiers", "accel,shift");
+    copyClean.setAttribute("reserved", "true");
+    keyset.append(copyClean);
     const newPeek = doc.createXULElement("key");
     newPeek.id = NEW_PEEK_KEY;
     newPeek.setAttribute("key", "N");
@@ -562,8 +564,8 @@ export const SvalShortcuts = {
         newWorkspace(win);
         return;
       }
-      if (event.target.id === COPY_ADDRESS_KEY) {
-        lazy.copyAddress(win);
+      if (event.target.id === COPY_CLEAN_ADDRESS_KEY) {
+        lazy.copyCleanAddress(win);
         return;
       }
       if (event.target.id === NEW_PEEK_KEY) {

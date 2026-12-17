@@ -791,6 +791,8 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
         copyMarkdownLink:
           "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+        copyCleanAddress:
+          "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
         unloadTabs: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
         ARCHIVE_TIMES: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
         AUTO_ARCHIVE_PREF:

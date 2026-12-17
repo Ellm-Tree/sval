@@ -43,8 +43,9 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import {
-  COPY_ADDRESS_KEY,
   COPY_ADDRESS_MENU_ITEM_ID,
+  COPY_CLEAN_ADDRESS_KEY,
+  COPY_CLEAN_ADDRESS_MENU_ITEM_ID,
   LAUNCHER_KEY,
   MODE_KEYS,
   MODE_NAMES,
@@ -104,6 +105,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   newWorkspace: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
   openCardDialog: "moz-src:///browser/components/sval/SvalCardArt.sys.mjs",
   setZeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
@@ -891,18 +893,25 @@ function tabMenu(win) {
     },
     "separator",
   ];
-  const copyAddress = {
-    id: "copyAddress",
-    label: "Copy Address",
-    key: { id: COPY_ADDRESS_KEY },
-    attributes: { id: COPY_ADDRESS_MENU_ITEM_ID },
-  };
+  const copies = [
+    {
+      id: "copyAddress",
+      label: "Copy Address",
+      attributes: { id: COPY_ADDRESS_MENU_ITEM_ID },
+    },
+    {
+      id: "copyCleanAddress",
+      label: "Copy Clean Address",
+      key: { id: COPY_CLEAN_ADDRESS_KEY },
+      attributes: { id: COPY_CLEAN_ADDRESS_MENU_ITEM_ID },
+    },
+  ];
   let rows = false;
   return {
     menu: TAB_MENU_ID,
     label: "Tab",
     accesskey: "b",
-    items: () => [...reopen, copyAddress, ...tools],
+    items: () => [...reopen, ...copies, ...tools],
     showing(popup) {
       const panel = win.SvalPanel;
       const item = id =>
@@ -913,7 +922,7 @@ function tabMenu(win) {
           rows = true;
           SvalMenu.fill(
             popup,
-            [...reopen, copyAddress, ...lazy.tabMenuItems(), ...tools],
+            [...reopen, ...copies, ...lazy.tabMenuItems(), ...tools],
             { look: null }
           );
         }
@@ -927,9 +936,11 @@ function tabMenu(win) {
         !panel || lazy.SessionStore.getClosedTabCount() == 0
       );
       const page = panel ? lazy.SvalTabs.currentURI(win)?.spec : null;
-      const copy = item("copyAddress");
-      copy.hidden = false;
-      copy.toggleAttribute("disabled", !page);
+      for (const id of ["copyAddress", "copyCleanAddress"]) {
+        const copy = item(id);
+        copy.hidden = false;
+        copy.toggleAttribute("disabled", !page);
+      }
       for (const { mode } of MODE_MENU_ITEMS) {
         const el = item(`mode:${mode}`);
         el.hidden = false;
@@ -966,6 +977,8 @@ function tabMenu(win) {
       const id = event.target.getAttribute(MENU_ID_ATTR) ?? "";
       if (id === "copyAddress") {
         lazy.copyAddress(win);
+      } else if (id === "copyCleanAddress") {
+        lazy.copyCleanAddress(win);
       } else if (id.startsWith("mode:")) {
         lazy.SvalSiteControls.toggleMode(
           win,

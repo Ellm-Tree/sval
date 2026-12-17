@@ -22,6 +22,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "clearLabel",
       "duplicate",
       "copyMarkdownLink",
+      "copyCleanAddress",
       "keepSeparator",
       "pin",
       "pinHere",
@@ -103,6 +104,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
     [
       "duplicate",
       "copyMarkdownLink",
+      "copyCleanAddress",
       "moveSeparator",
       "moveToGroup",
       "createSplit",
