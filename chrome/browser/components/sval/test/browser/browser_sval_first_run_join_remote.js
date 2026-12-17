@@ -8,7 +8,9 @@
  * server or in Dropbox, as Settings › Sync and devices does: the SMB panel
  * keeps the password and uses the server's folder, and the Dropbox panel
  * signs in, browses the Dropbox and keeps the sign-in for the folder used.
- * Escape closes a panel and gives focus back to the button that opened it.
+ * A folder Sval can't reach leaves its panel open with what was typed or
+ * browsed to, so a second try needs no retyping. Escape closes a panel and
+ * gives focus back to the button that opened it.
  *
  * Nothing reaches a server: Dropbox's sign-in and listings are stubbed, and
  * so is the panel's `chooseSharedFolder`, which would reach the folder.
@@ -39,12 +41,15 @@ const DROPBOX_FOLDERS = {
 /**
  * Stubs what reaches a server, for the rest of the file.
  *
- * @returns {{used: string[], signIn: object}} the folders the step used, and
- *   what the next Dropbox sign-in does: `{ token }` or `{ cancel: true }`.
+ * @returns {{used: string[], signIn: object, reach: object}} the folders
+ *   the step used, what the next Dropbox sign-in does (`{ token }` or
+ *   `{ cancel: true }`), and whether a server or Dropbox folder answers
+ *   (`{ fails: true }` for one that does not).
  */
 function stubServers() {
   const used = [];
   const signIn = { token: "token-1" };
+  const reach = { fails: false };
   const real = {
     chooseSharedFolder: SvalPanel.chooseSharedFolder,
     signIn: SvalDropbox.signIn,
@@ -61,9 +66,16 @@ function stubServers() {
     return signIn.token;
   };
   SvalSharedFolder.listFolders = async ({ root, auth }) => {
+    if (reach.fails) {
+      return { reachable: false, reason: "io-error", error: "NetworkError" };
+    }
+    const dropbox = SvalRemoteFolder.parseDropboxRoot(root);
+    if (!dropbox) {
+      Assert.equal(auth.password, "secret", "the server is asked as signed in");
+      return { reachable: true, folders: [] };
+    }
     Assert.equal(auth.refreshToken, signIn.token, "listed as signed in");
-    const { folder } = SvalRemoteFolder.parseDropboxRoot(root);
-    return { reachable: true, folders: DROPBOX_FOLDERS[folder] ?? [] };
+    return { reachable: true, folders: DROPBOX_FOLDERS[dropbox.folder] ?? [] };
   };
   registerCleanupFunction(async () => {
     SvalPanel.chooseSharedFolder = real.chooseSharedFolder;
@@ -71,7 +83,42 @@ function stubServers() {
     SvalSharedFolder.listFolders = real.listFolders;
     await SvalRemoteFolder.keepOnly(null);
   });
-  return { used, signIn };
+  return { used, signIn, reach };
+}
+
+/**
+ * Has the panel's folder not answer, then checks that the panel says so
+ * inside itself, stays open, and never chose the folder.
+ *
+ * @param {object} reach As `stubServers` returns it.
+ * @param {Element} section The folder step.
+ * @param {Element} go The panel's button that uses the folder.
+ * @param {string[]} used As `stubServers` returns it.
+ */
+async function failToReach(reach, section, go, used) {
+  const chosen = used.length;
+  reach.fails = true;
+  go.click();
+  const panel = go.closest(".sval-fr-connect");
+  const status = section.querySelector(".sval-fr-status");
+  Assert.ok(
+    panel.contains(section.querySelector(".sval-fr-working")),
+    "the panel shows it's connecting inside itself"
+  );
+  await TestUtils.waitForCondition(
+    () => status.dataset.said && !go.disabled && !go.closest("[inert]"),
+    "the folder doesn't answer"
+  );
+  reach.fails = false;
+  Assert.equal(
+    status.dataset.said,
+    "unreachable",
+    "the step says the folder can't be reached"
+  );
+  Assert.ok(panel.contains(status), "inside the panel");
+  Assert.ok(!panel.hidden, "which stays open");
+  Assert.ok(section.dataset.connecting, "in place of the folder zone");
+  Assert.deepEqual(used.slice(chosen), [], "and the folder isn't chosen");
 }
 
 /**
@@ -86,7 +133,7 @@ function listed(section) {
 
 add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   keepFirstRunPrefs();
-  const { used, signIn } = stubServers();
+  const { used, signIn, reach } = stubServers();
 
   const doc = await firstRunShown();
   await choosePath(doc, "join", STEPS.joinFolder);
@@ -122,13 +169,26 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   );
   Assert.ok(await pressReveal(field("password")), "the eye shows it");
   Assert.ok(!(await pressReveal(field("password"))), "and hides it again");
-  smb.querySelector(".sval-fr-smb-connect").click();
   const smbRoot = SvalRemoteFolder.smbRoot({
     server: "nas.local",
     share: "Shared",
     folder: "Sval",
     username: "me",
   });
+  const connect = smb.querySelector(".sval-fr-smb-connect");
+  await failToReach(reach, section, connect, used);
+  for (const [name, value] of [
+    ["host", "nas.local"],
+    ["share", "Shared"],
+    ["folder", "Sval"],
+    ["user", "me"],
+    ["password", "secret"],
+  ]) {
+    Assert.equal(field(name).value, value, `the ${name} field keeps its value`);
+    Assert.ok(!field(name).disabled, `and can be changed`);
+  }
+  Assert.ok(button(doc, "continue").disabled, "nothing is chosen yet");
+  connect.click();
   await TestUtils.waitForCondition(
     () => used.includes(smbRoot) && !button(doc, "continue").disabled,
     "the SMB folder is used"
@@ -199,11 +259,13 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     () => !use.disabled && listed(section).includes("Sval"),
     "Back goes up one level"
   );
+  const dropboxRoot = SvalRemoteFolder.dropboxRoot("Work");
+  await failToReach(reach, section, use, used);
+  Assert.ok(listed(section).includes("Sval"), "at the folder browsed to");
   use.click();
   const working = section.querySelector(".sval-fr-working");
   Assert.ok(!working.hidden, "the step shows it's setting up the folder");
   Assert.ok(dropboxButton.disabled, "and holds the ways to choose another");
-  const dropboxRoot = SvalRemoteFolder.dropboxRoot("Work");
   await TestUtils.waitForCondition(
     () => used.includes(dropboxRoot) && !button(doc, "continue").disabled,
     "the Dropbox folder is used"

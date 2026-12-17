@@ -20,7 +20,10 @@ const lazy = {};
 // Lazy, so the panel model can name a remote folder without loading the
 // secret store.
 ChromeUtils.defineESModuleGetters(lazy, {
+  folderProblem: "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
   SvalSecretStore: "moz-src:///browser/components/sval/SvalSecretStore.sys.mjs",
+  SvalSharedFolder:
+    "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
 });
 
 /** The secret that holds every remote root's sign-in. */
@@ -384,6 +387,71 @@ export const SvalRemoteFolder = {
     if (kept.size !== map.size) {
       await writeSignIns(kept);
     }
+  },
+
+  /**
+   * Lists `root` with `auth`, before the folder is chosen, so a server or a
+   * Dropbox folder Sval can't reach is said in the panel or dialog that
+   * names it, and is never made the sync folder.
+   *
+   * @param {string} root An SMB or Dropbox folder.
+   * @param {{password: string}|{refreshToken: string}} auth Its sign-in.
+   * @param {number} deadline When the helper must have answered.
+   * @returns {Promise<?{problem: string, text: string}>} null once the
+   *   folder answers; otherwise `problem`, `sign-in`, `denied`, `gone` or
+   *   `unreachable`, and the sentence that says it.
+   */
+  async reachProblem(root, auth, deadline) {
+    const answer = await lazy.SvalSharedFolder.listFolders({
+      root,
+      auth,
+      deadline,
+    });
+    if (answer.reachable) {
+      return null;
+    }
+    let problem = "unreachable";
+    if (answer.error === "SignInError") {
+      problem = "sign-in";
+    } else {
+      const kind = lazy.folderProblem(answer.reason, answer.error);
+      if (kind === "gone" || kind === "denied") {
+        problem = kind;
+      }
+    }
+    const smb = parseSmbRoot(root);
+    const host = smb?.host;
+    const text = {
+      "sign-in": smb
+        ? `${host} didn't accept the username and password you entered.`
+        : "Dropbox didn't accept Sval's sign-in.",
+      denied: smb
+        ? `${host} accepted the username and password, but the account ` +
+          `doesn't have access to the share or folder you entered.`
+        : "Your Dropbox doesn't let Sval open the folder you chose.",
+      gone: smb
+        ? `Sval can't find the share or folder you entered on ${host}.`
+        : "Sval can't find the folder you chose in your Dropbox.",
+      unreachable: smb
+        ? `Sval can't reach ${host}. Check the server address and make ` +
+          `sure this computer is on the same network as the server.`
+        : "Sval can't reach Dropbox. Check your internet connection.",
+    }[problem];
+    return { problem, text };
+  },
+
+  /**
+   * The note an SMB or Dropbox panel shows on a Mac whose secrets the
+   * Keychain keeps: saving the sign-in is what makes macOS ask.
+   *
+   * @param {string} button The label of the button that saves it.
+   * @returns {string}
+   */
+  keychainNote(button) {
+    return (
+      `Choose Always Allow if your Mac asks whether Sval can access ` +
+      `“${lazy.SvalSecretStore.userLabel()}” after you select ${button}.`
+    );
   },
 
   /** Forgets what was read, so a test starts from the store. */

@@ -158,15 +158,25 @@
         dropboxUse: byId("sval-dropbox-use"),
         storageWorking: byId("sval-storage-working"),
         storageWorkingText: byId("sval-storage-working-text"),
+        serverWorking: byId("sval-server-working"),
+        serverWorkingText: byId("sval-server-working-text"),
+        serverProblem: byId("sval-server-problem"),
+        serverCancel: byId("sval-server-cancel"),
+        serverConnect: byId("sval-server-connect"),
+        dropboxWorking: byId("sval-dropbox-working"),
+        dropboxWorkingText: byId("sval-dropbox-working-text"),
+        dropboxProblem: byId("sval-dropbox-problem"),
+        dropboxCancel: byId("sval-dropbox-cancel"),
       };
       this._els.folderReveal.textContent = revealLabel();
       // The Keychain asks as the sign-in is saved, so the dialog says so
       // first.
-      const keychainNote =
-        `When macOS asks whether Sval can access ` +
-        `“${lazy.SvalSecretStore.userLabel()}”, choose Always Allow.`;
-      for (const notice of [this._els.smbKeychain, this._els.dropboxKeychain]) {
-        notice.querySelector(".sval-keychain-note").textContent = keychainNote;
+      for (const [notice, button] of [
+        [this._els.smbKeychain, "Connect"],
+        [this._els.dropboxKeychain, "Use this folder"],
+      ]) {
+        notice.querySelector(".sval-keychain-note").textContent =
+          lazy.SvalRemoteFolder.keychainNote(button);
       }
       // Every control the page state offers runs through one place. A
       // dialog is the body's once it opens (`_openModal`), so the Change…
@@ -191,8 +201,6 @@
       this._els.dropboxDialog.addEventListener("close", () => {
         this._dropbox = null;
       });
-      // Its `data-button` closes the dialog; the folder is kept here first,
-      // while the browser's state is still there to read.
       this._els.dropboxUse.addEventListener("click", () =>
         this._useDropboxFolder()
       );
@@ -658,15 +666,17 @@
       els.serverFolder.value = current?.folder ?? "";
       els.serverUser.value = current?.username ?? "";
       els.serverPassword.value = "";
-      // Connect closes it through the form's submit, once the address
-      // reads as a server's (`_connectServerFolder`).
+      ui._say(els.serverProblem, "");
+      // Connect closes it once Sval reaches the server
+      // (`_connectServerFolder`).
       ui._openModal(els.serverDialog);
       (current ? els.serverPassword : els.serverHost).focus();
     },
 
     /**
-     * Keeps the password the server dialog was given, and has the panel
-     * share through the folder it names.
+     * Has the panel share through the folder the server dialog names, once
+     * the server answers with the password it was given. Until then the
+     * dialog stays open with everything typed, and says why it couldn't.
      */
     async _connectServerFolder() {
       const els = this._els;
@@ -681,24 +691,102 @@
         els.serverHost.focus();
         return;
       }
-      const password = els.serverPassword.value;
-      els.serverPassword.value = "";
-      els.serverDialog.close();
-      this._setWorking(root);
-      try {
-        await lazy.SvalRemoteFolder.keepSignIn(root, { password });
-      } catch (err) {
-        lazy.SvalLog.warn(
-          `keeping the server's password failed: ${lazy.SvalLog.errorName(err)}`
-        );
-        this._setWorking(null);
-        this._showStorageReport({
-          message:
-            "Sval couldn't save the password. The sync folder didn't change.",
-        });
+      const auth = { password: els.serverPassword.value };
+      const fields = [
+        els.serverHost,
+        els.serverShare,
+        els.serverFolder,
+        els.serverUser,
+        els.serverPassword,
+        els.serverCancel,
+        els.serverConnect,
+      ];
+      const kept = await this._reachInDialog("server", root, auth, fields);
+      if (!kept) {
         return;
       }
+      els.serverPassword.value = "";
+      els.serverDialog.close();
       await this._useFolder(panel, root);
+    },
+
+    /**
+     * Shows in an SMB or Dropbox dialog that its folder is being reached,
+     * holding `controls` meanwhile, then keeps the sign-in once the folder
+     * answers. A folder that does not answer, or a sign-in the store will
+     * not keep, is said in the dialog, which stays open.
+     *
+     * @param {string} kind `server` or `dropbox`, which names the dialog's
+     *   lines.
+     * @param {string} root The folder.
+     * @param {object} auth Its sign-in (`SvalRemoteFolder.keepSignIn`).
+     * @param {Element[]} controls What the dialog holds while it works.
+     * @returns {Promise<boolean>} whether the sign-in is kept, with the
+     *   dialog still open.
+     */
+    async _reachInDialog(kind, root, auth, controls) {
+      const els = this._els;
+      const dialog = els[`${kind}Dialog`];
+      const working = els[`${kind}Working`];
+      const problem = els[`${kind}Problem`];
+      ui._say(problem, "");
+      const smb = lazy.SvalRemoteFolder.parseSmbRoot(root);
+      ui._setText(
+        els[`${kind}WorkingText`],
+        `Connecting to ${smb ? smb.host : "Dropbox"}…`
+      );
+      working.hidden = false;
+      working.scrollIntoView({ block: "nearest" });
+      const from = document.activeElement;
+      // A list has no disabled state, so it is made inert.
+      const hold = held => {
+        for (const control of controls) {
+          if (control.localName === "sval-list") {
+            control.inert = held;
+          } else {
+            control.disabled = held;
+          }
+        }
+      };
+      hold(true);
+      let said = null;
+      try {
+        const unreached = await lazy.SvalRemoteFolder.reachProblem(
+          root,
+          auth,
+          Date.now() + LISTING_MS
+        );
+        if (unreached) {
+          said = unreached.text;
+        } else {
+          await lazy.SvalRemoteFolder.keepSignIn(root, auth);
+        }
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `keeping a sign-in failed: ${lazy.SvalLog.errorName(err)}`
+        );
+        said =
+          kind === "server"
+            ? "Sval couldn't save the password, so the sync folder didn't change."
+            : "Sval couldn't save the Dropbox sign-in, so the sync folder " +
+              "didn't change.";
+      } finally {
+        working.hidden = true;
+        hold(false);
+      }
+      // A dialog closed meanwhile was given up on.
+      if (!dialog.open) {
+        return false;
+      }
+      if (said) {
+        ui._say(problem, said);
+        problem.scrollIntoView({ block: "nearest" });
+        if (from?.isConnected) {
+          from.focus();
+        }
+        return false;
+      }
+      return true;
     },
 
     /**
@@ -722,6 +810,7 @@
         }
       }
       this._dropbox = { token, folder: current?.folder ?? "" };
+      ui._say(this._els.dropboxProblem, "");
       ui._openModal(this._els.dropboxDialog);
       await this._browseDropbox(this._dropbox.folder);
     },
@@ -833,33 +922,28 @@
     },
 
     /**
-     * Keeps the Dropbox sign-in for the folder the browser shows, and has the
-     * panel share through it.
+     * Has the panel share through the Dropbox folder the browser shows, once
+     * Dropbox answers for it. Until then the dialog stays open at that
+     * folder, and says why it couldn't.
      */
     async _useDropboxFolder() {
+      const els = this._els;
       const state = this._dropbox;
       const panel = profilePanel();
       if (!state || !panel) {
         return;
       }
       const root = lazy.SvalRemoteFolder.dropboxRoot(state.folder);
-      this._els.dropboxDialog.close();
-      this._setWorking(root);
-      try {
-        await lazy.SvalRemoteFolder.keepSignIn(root, {
-          refreshToken: state.token,
-        });
-      } catch (err) {
-        lazy.SvalLog.warn(
-          `keeping the Dropbox sign-in failed: ${lazy.SvalLog.errorName(err)}`
-        );
-        this._setWorking(null);
-        this._showStorageReport({
-          message:
-            "Sval couldn't save the Dropbox sign-in. The sync folder didn't change.",
-        });
+      const kept = await this._reachInDialog(
+        "dropbox",
+        root,
+        { refreshToken: state.token },
+        [els.dropboxUp, els.dropboxFolders, els.dropboxCancel, els.dropboxUse]
+      );
+      if (!kept || this._dropbox !== state) {
         return;
       }
+      els.dropboxDialog.close();
       await this._useFolder(panel, root);
     },
 

@@ -101,11 +101,9 @@ const {
   parseSmbRoot,
   remoteFolderPlace,
   smbRoot,
+  SvalRemoteFolder,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs"
-);
-const { SvalSecretStore } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalSecretStore.sys.mjs"
 );
 
 const { STEPS } = SvalFirstRunModel;
@@ -153,6 +151,8 @@ const STRINGS = Object.freeze({
   connectSmb: "Connect to SMB server…",
   connectDropbox: "Connect to Dropbox…",
   settingUp: where => `Setting up sync through ${where}…`,
+  // As Settings' SMB and Dropbox dialogs say it (`settings-storage.js`).
+  connecting: where => `Connecting to ${where}…`,
   // The SMB server's and the Dropbox folder's panels, worded as Settings'
   // dialogs are (`settings-panes.html`).
   smb: {
@@ -163,9 +163,6 @@ const STRINGS = Object.freeze({
     user: "Username",
     password: "Password",
     connect: "Connect",
-    keychain: label =>
-      `If your Mac asks whether Sval can access "${label}" after you ` +
-      `select Connect, choose Always Allow.`,
     notKept:
       "Sval couldn't save the password, so it didn't connect to the server.",
   },
@@ -178,9 +175,6 @@ const STRINGS = Object.freeze({
     signInFailed: "Sval couldn't sign in to Dropbox.",
     signInRefused: "Dropbox didn't accept Sval's sign-in.",
     unreachable: "Sval can't reach Dropbox. Check your internet connection.",
-    keychain: label =>
-      `If your Mac asks whether Sval can access "${label}" after you ` +
-      `select Use this folder, choose Always Allow.`,
     notKept:
       "Sval couldn't save the Dropbox sign-in, so it didn't use the folder.",
   },
@@ -1723,15 +1717,15 @@ const SvalFirstRunPage = {
    * saves the sign-in. `_openConnect` shows it on a Mac whose secrets the
    * system store keeps or will.
    *
-   * @param {Function} words The sentence, given the store's label.
+   * @param {string} button The label of the panel's button that saves it.
    * @returns {Element} the bar, hidden.
    */
-  _keychainBar(words) {
-    const bar = this._element("moz-message-bar", {
-      class: "sval-fr-keychain",
-      type: "warning",
-      message: words(SvalSecretStore.userLabel()),
-    });
+  _keychainBar(button) {
+    const bar = this._element(
+      "p",
+      { class: "sval-fr-keychain sval-fr-notice", "data-tone": "warn" },
+      SvalRemoteFolder.keychainNote(button)
+    );
     bar.hidden = true;
     return bar;
   },
@@ -1804,7 +1798,7 @@ const SvalFirstRunPage = {
         words.heading
       ),
       fields,
-      this._keychainBar(words.keychain),
+      this._keychainBar(words.connect),
       this._connectActions("smb", connect)
     );
     return panel;
@@ -1852,7 +1846,7 @@ const SvalFirstRunPage = {
         class: "sval-fr-dropbox-status",
         role: "status",
       }),
-      this._keychainBar(words.keychain),
+      this._keychainBar(words.use),
       this._connectActions(
         "dropbox",
         this._button("dropbox-use", words.use, { primary: true })
@@ -2101,17 +2095,18 @@ const SvalFirstRunPage = {
         canContinue = !!folder && !this._working;
         const working = section.querySelector(".sval-fr-working");
         working.hidden = !this._working;
-        const doing = this._working
-          ? STRINGS.settingUp(this._workingPlace(this._working))
-          : "";
+        const doing = this._working ? this._workingLine(this._working) : "";
         if (working.textContent !== doing) {
           working.textContent = doing;
         }
         for (const way of section.querySelectorAll(
-          ".sval-fr-folder-ways > button"
+          ".sval-fr-folder-ways > button, .sval-fr-smb :is(sval-field, button)"
         )) {
           way.disabled = !!this._working;
         }
+        // The Dropbox panel's buttons follow the folder shown, so the panel
+        // as a whole is held while its folder is set up.
+        section.querySelector(".sval-fr-dropbox").inert = !!this._working;
         // A key found in the folder opens the workspaces here, and the flow
         // goes on once they are open.
         if (this._facts.keyRecovered && this._join !== "landed") {
@@ -2862,14 +2857,24 @@ const SvalFirstRunPage = {
 
   /**
    * @param {string} root A folder being set up.
-   * @returns {string} where the busy line says sync is being set up.
+   * @returns {string} the working line: the server or Dropbox being
+   *   connected to, then sync being set up through it.
    */
-  _workingPlace(root) {
+  _workingLine(root) {
+    const smb = parseSmbRoot(root);
+    let where = "this folder";
     if (parseDropboxRoot(root)) {
-      return "Dropbox";
+      where = "Dropbox";
+    } else if (smb) {
+      where = smb.host;
     }
-    return isRemoteRoot(root) ? "the SMB server" : "this folder";
+    return this._reaching === root
+      ? STRINGS.connecting(where)
+      : STRINGS.settingUp(where);
   },
+
+  /** The remote folder `_reachThenKeep` is asking, while it is. */
+  _reaching: null,
 
   /**
    * Shows the SMB or Dropbox panel in the folder zone's place, with the
@@ -2884,6 +2889,8 @@ const SvalFirstRunPage = {
     const section = this._section(STEPS.joinFolder);
     const panel = section.querySelector(`.sval-fr-${which}`);
     section.dataset.connecting = which;
+    this._status("", STEPS.joinFolder);
+    this._holdLines(panel);
     panel.hidden = false;
     this._sync();
     (focus ?? panel.querySelector(":is(input, button):not(:disabled)")).focus();
@@ -2894,17 +2901,49 @@ const SvalFirstRunPage = {
   },
 
   /**
+   * Puts the step's working line and its one-line status inside `panel`,
+   * above its buttons, where the folder it names is being set up; or, with
+   * no panel, back under the folder zone.
+   *
+   * @param {?Element} panel The SMB or Dropbox panel open, or null.
+   */
+  _holdLines(panel) {
+    const section = this._section(STEPS.joinFolder);
+    const working = section.querySelector(".sval-fr-working");
+    const status = section.querySelector(".sval-fr-status");
+    if (panel) {
+      const actions = panel.querySelector(".sval-fr-connect-actions");
+      actions.before(working, status);
+    } else {
+      section.querySelector(".sval-fr-folder-zone").append(working);
+      section.querySelector(".sval-fr-dropbox").after(status);
+    }
+  },
+
+  /**
+   * Scrolls the open panel's line into view: the step scrolls, and the
+   * panel's foot is below the fold in a short window.
+   *
+   * @param {string} selector The line, `.sval-fr-working` or
+   *   `.sval-fr-status`.
+   */
+  _showLine(selector) {
+    this._in(selector, STEPS.joinFolder)?.scrollIntoView({ block: "nearest" });
+  },
+
+  /**
    * Puts the folder zone back in place of the panel open, with focus on the
    * button that opened it.
    */
   _closeConnect() {
     const section = this._section(STEPS.joinFolder);
     const which = section.dataset.connecting;
-    if (!which) {
+    if (!which || this._busy) {
       return;
     }
     delete section.dataset.connecting;
     section.querySelector(`.sval-fr-${which}`).hidden = true;
+    this._holdLines(null);
     this._dropbox = null;
     section.querySelector(`.sval-fr-connect-${which}`).focus();
   },
@@ -2935,7 +2974,9 @@ const SvalFirstRunPage = {
 
   /**
    * Keeps the password the SMB panel was given, and uses the folder it
-   * names.
+   * names. The panel stays open, with what was typed, until the folder is
+   * in use, so a server that can't be reached or a mistyped address is
+   * fixed in place.
    */
   async _connectSmb() {
     const panel = this._in(".sval-fr-smb", STEPS.joinFolder);
@@ -2951,9 +2992,43 @@ const SvalFirstRunPage = {
       return;
     }
     const password = field("password").value;
-    field("password").value = "";
-    this._closeConnect();
-    await this._takeFolder(() => this._keepSignIn(root, { password }), root);
+    const taking = this._takeFolder(
+      () => this._reachThenKeep(root, { password }),
+      root
+    );
+    this._showLine(".sval-fr-working");
+    await taking;
+    if (this._answers.folder === root) {
+      field("password").value = "";
+      this._closeConnect();
+    } else {
+      this._showLine(".sval-fr-status");
+    }
+  },
+
+  /**
+   * Keeps a remote folder's sign-in once the folder answers with it. A
+   * folder that does not answer is said in the step's line, which the open
+   * panel holds, and is never chosen.
+   *
+   * @param {string} root The SMB or Dropbox folder.
+   * @param {object} auth Its sign-in (`SvalRemoteFolder.keepSignIn`).
+   * @returns {Promise<?string>} `root` once its sign-in is kept, or null.
+   */
+  async _reachThenKeep(root, auth) {
+    this._reaching = root;
+    this._sync();
+    let unreached;
+    try {
+      unreached = await this._actions.reachProblem(root, auth);
+    } finally {
+      this._reaching = null;
+    }
+    if (unreached) {
+      this._status(unreached.text, STEPS.joinFolder, "warn", unreached.problem);
+      return null;
+    }
+    return this._keepSignIn(root, auth);
   },
 
   /**
@@ -3101,18 +3176,30 @@ const SvalFirstRunPage = {
     use.disabled = false;
   },
 
-  /** Keeps the Dropbox sign-in for the folder shown, and uses the folder. */
+  /**
+   * Keeps the Dropbox sign-in for the folder shown, and uses the folder. The
+   * panel stays open at the folder until it is in use.
+   */
   async _useDropboxFolder() {
     const state = this._dropbox;
     if (!state) {
       return;
     }
     const root = dropboxRoot(state.folder);
-    this._closeConnect();
-    await this._takeFolder(
-      () => this._keepSignIn(root, { refreshToken: state.token }),
+    const taking = this._takeFolder(
+      () => this._reachThenKeep(root, { refreshToken: state.token }),
       root
     );
+    this._showLine(".sval-fr-working");
+    await taking;
+    if (this._dropbox !== state) {
+      return;
+    }
+    if (this._answers.folder === root) {
+      this._closeConnect();
+    } else {
+      this._showLine(".sval-fr-status");
+    }
   },
 
   /** A join that cannot work here goes back to I'm new to Sval. */

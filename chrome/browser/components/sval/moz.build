@@ -355,6 +355,7 @@ BROWSER_CHROME_MANIFESTS += [
     "test/browser/browser-first-run-replaced.toml",
     "test/browser/browser-first-run-second-window.toml",
     "test/browser/browser-first-run-shared-new.toml",
+    "test/browser/browser-first-run-sync-after-import.toml",
     "test/browser/browser-first-run-tour.toml",
     "test/browser/browser-old-toolbar-layout.toml",
     "test/browser/browser-omarchy-theme.toml",

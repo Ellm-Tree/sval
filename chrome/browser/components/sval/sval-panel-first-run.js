@@ -212,16 +212,33 @@ Object.assign(SvalPanel, {
         `first run's workspace was not made: ${SvalLog.errorName(err)}`
       );
     }
-    // Opened only once the workspace is in place: a tab opened before it
-    // would be replaced along with the window's other tabs.
-    if (kagi?.page && !window.closed && !SvalKagi.signedIn()) {
+    this._firstRunOpensKagi = !!kagi?.page;
+  },
+
+  /** Whether the flow's end asked for Kagi's sign-in page. */
+  _firstRunOpensKagi: false,
+
+  /**
+   * Opens the pages the flow's end asked for: Kagi's sign-in and Settings ›
+   * Sync and devices. The panel's start calls this once it has restored the
+   * workspace, because the restore selects the tab the workspace last showed,
+   * such as one an import brought, and would put it in front of a page
+   * opened before it.
+   */
+  _openFirstRunPages() {
+    const { SvalKagi, SvalLog } = this._modules;
+    if (window.closed) {
+      return;
+    }
+    if (this._firstRunOpensKagi && !SvalKagi.signedIn()) {
       try {
         this._openKagi(SvalKagi.SIGNIN_URL);
       } catch (err) {
         SvalLog.warn(`Kagi's page did not open: ${SvalLog.errorName(err)}`);
       }
     }
-    if (this._firstRunOpensSync && !window.closed) {
+    this._firstRunOpensKagi = false;
+    if (this._firstRunOpensSync) {
       this._firstRunOpensSync = false;
       try {
         this.openSettingsPage();
@@ -449,6 +466,12 @@ Object.assign(SvalPanel, {
       keepSignIn: (root, auth) =>
         this._modules.SvalRemoteFolder.keepSignIn(root, auth),
       signInFor: root => this._modules.SvalRemoteFolder.authFor(root),
+      reachProblem: (root, auth) =>
+        this._modules.SvalRemoteFolder.reachProblem(
+          root,
+          auth,
+          Date.now() + this._firstRunListingMs
+        ),
       signInToDropbox: () => this._modules.SvalDropbox.signIn(),
       listDropboxFolders: (root, refreshToken) =>
         this._modules.SvalSharedFolder.listFolders({

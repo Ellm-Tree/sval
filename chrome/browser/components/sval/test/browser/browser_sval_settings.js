@@ -149,9 +149,10 @@ add_task(async function a_folder_sval_cannot_reach_yet_is_kept_and_explained() {
 
 /**
  * A folder on a server is chosen from the server dialog (desktop connectors
- * spec §4): its password is kept with the sync key, the page names the folder
- * without the username, and a server that does not answer leaves the choice
- * kept and explained, as an unmounted share's is.
+ * spec §4). A server that does not answer is said in the dialog, which stays
+ * open with everything typed, and the folder is not chosen. Once the server
+ * answers, its password is kept with the sync key, the dialog closes and the
+ * page names the folder without the username.
  */
 add_task(async function a_folder_on_a_server_is_chosen_with_its_password() {
   const { SvalRemoteFolder } = ChromeUtils.importESModule(
@@ -170,6 +171,53 @@ add_task(async function a_folder_on_a_server_is_chosen_with_its_password() {
   byId("sval-server-folder").value = "Sval";
   byId("sval-server-user").value = "me";
   byId("sval-server-password").value = "hunter2";
+  const before = device.settings.sharedFolder;
+  byId("sval-server-form").requestSubmit();
+  Assert.ok(
+    !byId("sval-server-working").hidden,
+    "the dialog shows it's connecting"
+  );
+  Assert.ok(byId("sval-server-connect").disabled, "and holds Connect");
+  const problem = byId("sval-server-problem");
+  await TestUtils.waitForCondition(
+    () => problem.textContent,
+    "the dialog says the server didn't answer"
+  );
+  Assert.ok(byId("sval-server-dialog").open, "the dialog stays open");
+  Assert.ok(byId("sval-server-working").hidden, "and has stopped connecting");
+  Assert.ok(
+    !byId("sval-server-connect").disabled,
+    "Connect can be tried again"
+  );
+  for (const [id, value] of [
+    ["sval-server-host", "127.0.0.1:9"],
+    ["sval-server-share", "Shared"],
+    ["sval-server-folder", "Sval"],
+    ["sval-server-user", "me"],
+    ["sval-server-password", "hunter2"],
+  ]) {
+    Assert.equal(byId(id).value, value, `${id} keeps what was typed`);
+  }
+  Assert.equal(
+    device.settings.sharedFolder,
+    before,
+    "the sync folder didn't change"
+  );
+  Assert.equal(ui.els.storageStatus.textContent, "", "nor did the page");
+
+  // The server answers this time, and the folder's first pass finds no
+  // network.
+  const { SvalSharedFolder } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
+  );
+  const run = SvalSharedFolder._run;
+  SvalSharedFolder._run = async request =>
+    request.op === "listFolders"
+      ? { reachable: true, folders: [] }
+      : { reachable: false, reason: "io-error", error: "NetworkError" };
+  atTaskEnd(() => {
+    SvalSharedFolder._run = run;
+  });
   byId("sval-server-form").requestSubmit();
   const root = "smb://me@127.0.0.1:9/Shared/Sval";
   await TestUtils.waitForCondition(
@@ -177,6 +225,7 @@ add_task(async function a_folder_on_a_server_is_chosen_with_its_password() {
     "the page said something about the folder"
   );
   Assert.ok(!byId("sval-server-dialog").open, "the dialog closed");
+  Assert.equal(problem.textContent, "", "with nothing left to say");
   Assert.equal(device.settings.sharedFolder, root, "the choice is kept");
   Assert.deepEqual(
     await SvalRemoteFolder.authFor(root),
@@ -280,10 +329,10 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
 
   byId("sval-dropbox-use").click();
   Assert.ok(
-    !byId("sval-storage-working").hidden,
-    "the card shows it's working"
+    !byId("sval-dropbox-working").hidden,
+    "the dialog shows it's connecting"
   );
-  Assert.ok(byId("sval-storage-dropbox").disabled, "and holds its buttons");
+  Assert.ok(byId("sval-dropbox-use").disabled, "and holds its buttons");
   await TestUtils.waitForCondition(
     () => ui.els.storageStatus.textContent,
     "the page said something about the folder"
@@ -309,11 +358,12 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
     throw new Error("a kept sign-in needs no new one");
   };
   await changeTheWay(ui, "chooseDropbox");
+  Assert.equal(listed[2].root, "dropbox:/Apps", "Use asked Dropbox first");
   await TestUtils.waitForCondition(
-    () => listed.length === 3,
+    () => listed.length === 4,
     "the browser opens again"
   );
-  Assert.equal(listed[2].root, "dropbox:/Apps", "on the folder in use");
+  Assert.equal(listed[3].root, "dropbox:/Apps", "on the folder in use");
   byId("sval-dropbox-cancel").click();
   Assert.ok(!byId("sval-dropbox-dialog").open, "Cancel closes it");
 });
@@ -419,6 +469,42 @@ add_task(async function a_token_dropbox_no_longer_takes_is_replaced() {
   );
   Assert.ok(!byId("sval-dropbox-use").disabled);
   byId("sval-dropbox-cancel").click();
+});
+
+add_task(async function a_dropbox_folder_that_stops_answering_is_not_used() {
+  const device = await panelOnAFolder("dropbox-drops");
+  let answers = true;
+  stubDropbox({
+    signIn: async () => "token",
+    list: () =>
+      answers
+        ? { reachable: true, folders: [] }
+        : { reachable: false, reason: "io-error", error: "NetworkError" },
+  });
+  const ui = await openSvalSettings();
+  const byId = id => ui.page.document.getElementById(id);
+  const use = byId("sval-dropbox-use");
+  byId("sval-storage-dropbox").click();
+  await TestUtils.waitForCondition(
+    () => byId("sval-dropbox-dialog").open && !use.disabled,
+    "the Dropbox's root is listed"
+  );
+  const before = device.settings.sharedFolder;
+  answers = false;
+  use.click();
+  const problem = byId("sval-dropbox-problem");
+  await TestUtils.waitForCondition(
+    () => problem.textContent && !use.disabled,
+    "the dialog says Dropbox didn't answer"
+  );
+  Assert.ok(byId("sval-dropbox-dialog").open, "the dialog stays open");
+  Assert.equal(
+    device.settings.sharedFolder,
+    before,
+    "the sync folder didn't change"
+  );
+  byId("sval-dropbox-cancel").click();
+  Assert.ok(!byId("sval-dropbox-dialog").open, "Cancel closes it");
 });
 
 add_task(async function an_unreachable_dropbox_holds_use_this_folder() {

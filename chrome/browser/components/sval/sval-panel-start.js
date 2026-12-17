@@ -759,6 +759,7 @@ Object.assign(SvalPanel, {
       this._landingPin = null;
       this._pins?.render();
     }
+    this._openFirstRunPages();
     performance.mark("sval-panel-ready");
     if (drawn) {
       // `_runPass` reports its own failure, and the observer's poll is the

@@ -421,6 +421,23 @@
               >
                 <p class="sval-keychain-note"></p>
               </div>
+              <!-- Where the folder this dialog names is being set up, and why
+                   it wasn't: the dialog stays open until Sval reaches it. -->
+              <p
+                id="sval-dropbox-working"
+                class="sval-storage-working"
+                role="status"
+                hidden="hidden"
+              >
+                <span class="sval-site-spinner" aria-hidden="true"></span>
+                <span id="sval-dropbox-working-text"></span>
+              </p>
+              <p
+                id="sval-dropbox-problem"
+                class="sval-status-line"
+                data-status="error"
+                role="alert"
+              ></p>
             </div>
             <sval-button
               slot="actions"
@@ -429,13 +446,10 @@
             >
               Cancel
             </sval-button>
-            <sval-button
-              slot="actions"
-              id="sval-dropbox-use"
-              data-button="ok"
-              type="primary"
-            >
-              Choose folder
+            <!-- No `data-button`: the dialog closes once Sval reaches the
+                 folder (`_useDropboxFolder`). -->
+            <sval-button slot="actions" id="sval-dropbox-use" type="primary">
+              Use this folder
             </sval-button>
           </sval-dialog>
         </dialog>
@@ -507,6 +521,23 @@
                 >
                   <p class="sval-keychain-note"></p>
                 </div>
+                <!-- Where the folder this dialog names is being set up, and why
+                     it wasn't: the dialog stays open until Sval reaches it. -->
+                <p
+                  id="sval-server-working"
+                  class="sval-storage-working"
+                  role="status"
+                  hidden="hidden"
+                >
+                  <span class="sval-site-spinner" aria-hidden="true"></span>
+                  <span id="sval-server-working-text"></span>
+                </p>
+                <p
+                  id="sval-server-problem"
+                  class="sval-status-line"
+                  data-status="error"
+                  role="alert"
+                ></p>
               </div>
               <sval-button
                 slot="actions"
@@ -515,8 +546,8 @@
               >
                 Cancel
               </sval-button>
-              <!-- No `data-button`: the dialog closes from the form's
-                   submit, once the server's address reads as one. -->
+              <!-- No `data-button`: the dialog closes once Sval reaches the
+                   server (`_connectServerFolder`). -->
               <sval-button
                 slot="actions"
                 id="sval-server-connect"

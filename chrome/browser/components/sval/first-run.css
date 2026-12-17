@@ -651,12 +651,12 @@ body {
 
 /* ---------------------------------------------------------------- folder */
 
-/* Where the other device's folder is chosen: a dashed zone with the button
- * and the folder chosen beside it. */
+/* Where the other device's folder is chosen: a dashed zone with the three
+ * ways stacked, as Settings' Sync card stacks them, and the folder chosen
+ * under them. */
 .sval-fr-folder-zone {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 12px;
   padding: 18px;
   border: 1px dashed var(--border-strong);
@@ -668,8 +668,12 @@ body {
    break: a folder's place in the user's storage is what tells it apart from
    another of the same name. */
 .sval-fr-folder-chosen {
-  flex: 1;
   min-width: 0;
+  margin: 0;
+
+  &:has(> .sval-fr-folder:empty) {
+    display: none;
+  }
 }
 
 .sval-fr-folder {
@@ -681,7 +685,7 @@ body {
 
 .sval-fr-folder-ways {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 10px;
 }
 
@@ -779,6 +783,10 @@ section[data-connecting] :is(.sval-fr-folder-zone, .sval-fr-actions) {
 
 .sval-fr-keychain {
   margin: 0;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 .sval-fr .sval-fr-content button.sval-fr-use-backup {
@@ -1193,7 +1201,7 @@ section[data-join="landed"] .sval-fr-join::before {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 12px 0 0;
+  margin: 0;
   color: var(--text-body);
   font-size: 14px;
 
@@ -1279,11 +1287,13 @@ section[data-join="landed"] .sval-fr-join::before {
   }
 }
 
-/* The three ways to name the other device's folder, alike. */
+/* The three ways to name the other device's folder, alike: full-width
+ * pills with their words at the start, as Settings' Sync card draws them. */
 .sval-fr .sval-fr-folder-ways > button {
   flex: none;
-  height: 44px;
-  padding: 0 20px;
+  justify-content: flex-start;
+  height: 52px;
+  padding: 0 24px;
 }
 
 .sval-fr-choose-folder > .sval-fr-glyph {

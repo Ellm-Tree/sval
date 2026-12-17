@@ -1952,7 +1952,9 @@ dialog .sval-smb-fields {
   }
 }
 
-.sval-pane .sval-storage-working {
+/* The Sync card's working line, and the SMB and Dropbox dialogs', which
+   `_openModal` moves to the body. */
+:is(.sval-pane, dialog) .sval-storage-working {
   display: flex;
   align-items: center;
   gap: var(--space-medium);
