@@ -187,6 +187,52 @@ add_task(async function a_tab_never_loaded_shows_its_title_alone() {
   await pointAway();
 });
 
+add_task(async function a_row_with_no_tab_yet_shows_its_name_and_site() {
+  // A row added to the Workspace this window shows, as a Satellite Feed adds
+  // a new item, has no tab until the user opens it.
+  const id = crypto.randomUUID();
+  await SvalPanel.engine.mutate({
+    kind: "addTab",
+    parent: SvalPanel._workspace.id,
+    name: "Never opened",
+    url: titledPage("Never opened"),
+    id,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  const row = await TestUtils.waitForCondition(
+    () => document.getElementById(`sval-row-${id}`),
+    "the row"
+  );
+  Assert.ok(!SvalPanel.observer.tabFor(id), "the row has no tab");
+
+  await pointAt(row);
+  const panel = previewPanel();
+  Assert.equal(
+    panel.querySelector(".tab-preview-title").textContent,
+    "Never opened",
+    "the preview names the row"
+  );
+  Assert.equal(
+    panel.querySelector(".tab-preview-uri").textContent,
+    "example.com",
+    "and its site"
+  );
+  Assert.ok(
+    panel
+      .querySelector(".tab-preview-thumbnail-container")
+      .classList.contains("hide-thumbnail"),
+    "with no picture"
+  );
+  Assert.ok(!SvalPanel.observer.tabFor(id), "and pointing made no tab");
+  await pointAway();
+  await within(
+    SvalPanel.engine.mutate({ kind: "remove", id }),
+    10_000,
+    "the row's removal"
+  );
+});
+
 add_task(async function the_tab_on_screen_shows_its_page_as_it_is() {
   await openPage(titledPage("First"));
   const shown = await openPage(titledPage("On screen"));

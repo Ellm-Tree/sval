@@ -5,26 +5,37 @@ own picture, for loaded tabs only. Sval hides the tab strip and shows the
 preview from the Workspace panel's rows, so TabPanel.activate takes an
 optional source naming the element to anchor to, the popup position and
 the picture to show, an element or none. A tab in the strip passes none
-and is drawn as before. No chrome API sets the anchor or the picture of
-the panel set Firefox owns.
+and is drawn as before. A row whose tab the window has not made yet
+previews too: with no tab, the source's anchor stands in for one and the
+source names the title and address to show. No chrome API sets the
+anchor or the picture of the panel set Firefox owns.
 
 diff --git a/browser/components/tabbrowser/content/tab-hover-preview.mjs b/browser/components/tabbrowser/content/tab-hover-preview.mjs
-index 6123b16c7c..2407a8a97f 100644
+index 6123b16c7..bef933941 100644
 --- a/browser/components/tabbrowser/content/tab-hover-preview.mjs
 +++ b/browser/components/tabbrowser/content/tab-hover-preview.mjs
-@@ -97,8 +97,10 @@ export default class TabHoverPanelSet {
+@@ -97,19 +97,26 @@ export default class TabHoverPanelSet {
     * type.
     *
     * @param {MozTabbrowserTab|MozTabbrowserTabGroup} tabOrGroup - The tab or group to activate the panel on.
 +   * @param {object} [source] Sval: where a tab's preview anchors and what
 +   *   picture it shows, for a tab drawn outside the tab strip (`TabPanel`).
++   *   With no tab, its anchor stands for one and it names the title and
++   *   address to show.
     */
 -  activate(tabOrGroup) {
 +  activate(tabOrGroup, source = null) {
      if (!this.shouldActivate()) {
        return;
      }
-@@ -109,7 +111,7 @@ export default class TabHoverPanelSet {
+ 
+-    if (this.#win.gBrowser.isTab(tabOrGroup)) {
++    if (!tabOrGroup && source) {
++      this.#setActivePanel(this.tabPanel);
++      this.tabPanel.activate(source.anchor, source);
++    } else if (this.#win.gBrowser.isTab(tabOrGroup)) {
+       // Don't activate tab preview if hovering over the note icon
+       if (tabOrGroup._noteIconHover) {
          return;
        }
        this.#setActivePanel(this.tabPanel);
@@ -33,14 +44,15 @@ index 6123b16c7c..2407a8a97f 100644
      } else if (this.#win.gBrowser.isTabGroup(tabOrGroup)) {
        if (!tabOrGroup.collapsed) {
          return;
-@@ -296,6 +298,15 @@ class TabPanel extends HoverPanel {
+@@ -296,6 +303,16 @@ class TabPanel extends HoverPanel {
    /** @type {DOMElement|null} */
    #addNoteButton;
  
 +  /**
 +   * Sval: the tab's row in the Workspace panel draws it, since the tab strip
 +   * is hidden: `{ anchor, position, x, y, thumbnail }`, the picture an
-+   * element or null. Null for a tab in the strip.
++   * element or null. Null for a tab in the strip. A row with no tab yet
++   * stands in for the tab and adds `title` and `uri`.
 +   *
 +   * @type {object|null}
 +   */
@@ -49,7 +61,7 @@ index 6123b16c7c..2407a8a97f 100644
    constructor(panel, panelSet) {
      super(panel, panelSet);
  
-@@ -368,12 +379,13 @@ class TabPanel extends HoverPanel {
+@@ -368,12 +385,13 @@ class TabPanel extends HoverPanel {
      }
    }
  
@@ -64,7 +76,7 @@ index 6123b16c7c..2407a8a97f 100644
  
      // Calling `moveToAnchor` in advance of the call to `openPopup` ensures
      // that race conditions can be avoided in cases where the user hovers
-@@ -403,7 +415,10 @@ class TabPanel extends HoverPanel {
+@@ -403,7 +421,10 @@ class TabPanel extends HoverPanel {
          if (!this.panelSet.shouldActivate()) {
            return;
          }
@@ -76,7 +88,7 @@ index 6123b16c7c..2407a8a97f 100644
        }, this);
        this.win.addEventListener("TabSelect", this);
        this.panelElement.addEventListener("popupshowing", this);
-@@ -439,6 +454,7 @@ class TabPanel extends HoverPanel {
+@@ -439,6 +460,7 @@ class TabPanel extends HoverPanel {
      this.win.removeEventListener("TabSelect", this);
      this.#tab?.removeEventListener("TabAttrModified", this);
      this.#tab = null;
@@ -84,7 +96,7 @@ index 6123b16c7c..2407a8a97f 100644
      this.#thumbnailElement = null;
    }
  
-@@ -448,7 +464,7 @@ class TabPanel extends HoverPanel {
+@@ -448,7 +470,7 @@ class TabPanel extends HoverPanel {
        targets.push(this.#interactiveArea);
      }
      if (this.#tab) {
@@ -93,7 +105,7 @@ index 6123b16c7c..2407a8a97f 100644
      }
      return targets;
    }
-@@ -503,6 +519,11 @@ class TabPanel extends HoverPanel {
+@@ -503,6 +525,11 @@ class TabPanel extends HoverPanel {
    #maybeRequestThumbnail() {
      let tab = this.#tab;
  
@@ -105,7 +117,27 @@ index 6123b16c7c..2407a8a97f 100644
      if (!this.#hasValidThumbnailState(tab)) {
        let wireframeElement = lazy.PageWireframes.getWireframeElementForTab(tab);
        if (wireframeElement) {
-@@ -626,8 +647,10 @@ class TabPanel extends HoverPanel {
+@@ -533,6 +560,9 @@ class TabPanel extends HoverPanel {
+   }
+ 
+   get #displayTitle() {
++    if (this.#source?.title != null) {
++      return this.#source.title;
++    }
+     if (!this.#tab) {
+       return "";
+     }
+@@ -540,6 +570,9 @@ class TabPanel extends HoverPanel {
+   }
+ 
+   get #displayURI() {
++    if (this.#source?.uri != null) {
++      return this.getPrettyURI(this.#source.uri);
++    }
+     if (!this.#tab || !this.#tab.linkedBrowser) {
+       return "";
+     }
+@@ -626,8 +659,10 @@ class TabPanel extends HoverPanel {
      );
      thumbnailContainer.classList.toggle(
        "hide-thumbnail",
@@ -118,7 +150,7 @@ index 6123b16c7c..2407a8a97f 100644
      );
      if (thumbnailContainer.firstChild != this.#thumbnailElement) {
        thumbnailContainer.replaceChildren();
-@@ -649,7 +672,7 @@ class TabPanel extends HoverPanel {
+@@ -649,7 +684,7 @@ class TabPanel extends HoverPanel {
    #movePanel() {
      if (this.#tab) {
        this.panelElement.moveToAnchor(
@@ -127,7 +159,7 @@ index 6123b16c7c..2407a8a97f 100644
          this.popupOptions.position,
          this.popupOptions.x,
          this.popupOptions.y
-@@ -658,6 +681,10 @@ class TabPanel extends HoverPanel {
+@@ -658,6 +693,10 @@ class TabPanel extends HoverPanel {
    }
  
    get popupOptions() {

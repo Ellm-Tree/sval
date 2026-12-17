@@ -15,6 +15,10 @@
  *   memory and drawn at the switcher's own moments, and the tab on screen is
  *   drawn afresh as its preview opens. A tab with no picture yet shows the
  *   panel's title and address alone.
+ * - **A row with no tab behind it previews too.** A window makes a tab for
+ *   each of its Workspace's rows when it shows the Workspace, and for a row
+ *   added later, such as a Satellite Feed's new item, only when the user
+ *   opens it. Such a row's preview shows its name and address.
  * - **It goes as Firefox's does:** when the pointer or focus leaves the row,
  *   on a click, as the panel scrolls, and on Escape. While it shows, Escape
  *   hides it and does nothing else.
@@ -75,17 +79,28 @@ export const SvalTabHoverPreview = {
     // The tab on screen is drawn as its preview opens, since its page is in
     // front of the user; every other tab shows the picture kept for it.
     const show = async row => {
+      if (!enabled() || moving()) {
+        return;
+      }
       const tab = tabOf(row);
-      if (!tab || !enabled() || moving()) {
+      const url = tab ? null : win.SvalPanel?._rowFor(row.dataset.nodeId)?.url;
+      if (!tab && !url) {
         return;
       }
       current = row;
-      const thumbnail = tab.selected ? await draw(tab) : keptPicture(tab);
+      const thumbnail = tab?.selected
+        ? await draw(tab)
+        : tab && keptPicture(tab);
       if (current !== row || !enabled()) {
         return;
       }
       lazy.SvalTabs.ensureTabPreviewPanelLoaded(win);
-      previewPanel().activate(tab, sourceFor(row, thumbnail));
+      const source = sourceFor(row, thumbnail);
+      if (!tab) {
+        source.title = row.querySelector(".sval-row-name").textContent;
+        source.uri = url;
+      }
+      previewPanel().activate(tab, source);
     };
 
     const keptPicture = tab => {
