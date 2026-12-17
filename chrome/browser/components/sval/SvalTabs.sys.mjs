@@ -5840,6 +5840,10 @@ class SvalTabObserver {
       ) {
         continue;
       }
+      // A Satellite Feed's item stays local at every page its tab goes to
+      // (feeds spec §1.2). The engine reads a new address sent unmarked as
+      // shared, and the feed's next fetch moves a shared tab out of the feed.
+      const local = this.#inCall(id) || !!nodes[node.placement?.parent]?.source;
       try {
         await this.#engine.mutate({
           kind: "setContent",
@@ -5847,7 +5851,7 @@ class SvalTabObserver {
           name,
           url,
           icon: held.icon ?? null,
-          ...(this.#inCall(id) ? { local: true } : {}),
+          ...(local && url ? { local: true } : {}),
           ...(trail && url ? trail : {}),
           now: this.#now(),
         });

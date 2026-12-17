@@ -390,3 +390,70 @@ add_task(async function a_touch_keeps_a_look_set_on_another_device() {
     Assert.greater(node.touched_at, 0, `and W is touched on ${device}`);
   }
 });
+
+/**
+ * A Satellite Feed's item whose tab the user takes to another page of the
+ * item and back stays in the feed: its node keeps the `local` mark, and the
+ * feed's next fetch keeps it as the item (feeds spec §1.2, §1.3).
+ */
+add_task(async function a_feed_items_tab_stays_in_the_feed_as_it_navigates() {
+  const { reconcile } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFeeds.sys.mjs"
+  );
+  const { engine, window, observer } = await harness();
+  const workspace = Object.entries(await nodes(engine)).find(
+    ([, node]) => node.kind === "workspace"
+  )[0];
+  const itemUrl = "https://git.example/o/r/pulls/7";
+  const tab = window.openTab("Pull request 7", itemUrl);
+  await within(observer.settled(), 10_000, "the item's tab filed");
+  const item = fakeAdapter.nodeId(tab);
+  const feed = crypto.randomUUID();
+  await engine.mutate({
+    kind: "batch",
+    now: Date.now(),
+    ops: [
+      { kind: "addGroup", parent: workspace, name: "Reviews", id: feed },
+      {
+        kind: "setSource",
+        id: feed,
+        service: "rss",
+        host: "git.example",
+        query: "https://git.example/feed.xml",
+        everyMinutes: 30,
+      },
+      { kind: "moveNode", id: item, newParent: feed },
+      { kind: "setLocal", id: item, local: true },
+    ],
+  });
+
+  window.navigate(tab, `${itemUrl}/files`, "Files changed");
+  await within(observer.settled(), 10_000, "the other page written");
+  Assert.ok(
+    (await nodes(engine))[item].content.local,
+    "the item stays local at another page"
+  );
+  window.navigate(tab, itemUrl, "Pull request 7");
+  await within(observer.settled(), 10_000, "the item's page written");
+
+  const after = await nodes(engine);
+  Assert.equal(after[item].placement.parent, feed, "the tab is in the feed");
+  Assert.ok(after[item].content.local, "and still local");
+  const { ops } = reconcile(
+    after,
+    feed,
+    [{ key: "7", title: "Pull request 7", url: itemUrl, detail: "" }],
+    { items: { 7: { node: item, title: "Pull request 7", url: itemUrl } } },
+    () => crypto.randomUUID()
+  );
+  Assert.ok(
+    !ops.some(
+      op => op.kind === "moveNode" && op.id === item && op.newParent !== feed
+    ),
+    "the next fetch keeps the tab in the feed"
+  );
+  Assert.ok(
+    !ops.some(op => op.kind === "remove" && op.id === item),
+    "and keeps it as the item"
+  );
+});
