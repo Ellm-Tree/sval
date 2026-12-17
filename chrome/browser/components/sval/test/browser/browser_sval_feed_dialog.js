@@ -486,6 +486,59 @@ add_task(async function a_page_that_names_a_feed_offers_it() {
   BrowserTestUtils.removeTab(tab);
 });
 
+add_task(
+  async function choosing_an_emoji_keeps_group_chosen_over_a_pages_feed() {
+    await withFreshPanel();
+    const tab = await openPage(
+      getRootDirectory(gTestPath).replace(
+        "chrome://mochitests/content",
+        "https://example.com"
+      ) + "sval_feed_page.html"
+    );
+    const done = SvalPanel.run("addGroup");
+    const doc = await dialogDocument(".sval-nw-kind");
+    const kind = doc.querySelector(".sval-nw-kind");
+    Assert.equal(kind.value, "feed", "the page's feed is offered first");
+    await clickOn(
+      kind.querySelector('sval-choice-option[value="group"]'),
+      "Group"
+    );
+    const emoji = doc.querySelector(".sval-nw-emoji");
+    await TestUtils.waitForCondition(
+      () => shown(emoji),
+      "a group has an emoji"
+    );
+    const name = doc.querySelector(".sval-nw-name");
+    name.value = "News";
+    name.dispatchEvent(new doc.defaultView.Event("input", { bubbles: true }));
+    emoji.click();
+
+    const picker = await dialogDocument(".sval-emoji-choice");
+    const choice = [...picker.querySelectorAll(".sval-emoji-choice")].find(
+      button => !button.hidden
+    );
+    const chosen = choice.textContent;
+    choice.click();
+
+    const reopened = await dialogDocument(".sval-nw-kind");
+    Assert.equal(
+      reopened.querySelector(".sval-nw-kind").value,
+      "group",
+      "Group is still chosen after the emoji picker"
+    );
+    reopened.querySelector(".sval-nw-create").click();
+    await dialogGone(reopened);
+    await within(done, 10_000, "the group being made");
+    const made = Object.values(SvalPanel.nodes).find(
+      n => n.content?.name === "News"
+    );
+    Assert.ok(made, "the group is made");
+    Assert.ok(!made.source, "as a plain group");
+    Assert.equal(made.appearance?.emoji, chosen, "with the emoji chosen");
+    BrowserTestUtils.removeTab(tab);
+  }
+);
+
 add_task(async function an_rss_feed_takes_a_user_name_and_password() {
   await withFreshPanel();
   // The panel's engine, which the fixture made, is the one feeds file in.

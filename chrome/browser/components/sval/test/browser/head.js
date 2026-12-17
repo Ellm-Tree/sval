@@ -172,6 +172,22 @@ async function releaseHiddenWorkspaces() {
     10_000,
     "releasing the workspaces the window left"
   );
+  // The release keeps a tab whose page is slow to answer (`flushState` in
+  // SvalFirefox.sys.mjs), which a busy machine's can be. Left hidden, the tab
+  // would count as one the next task began with, and fail the file at its
+  // end. This close leaves the tab's node, as the release's does.
+  const { SvalFirefox } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
+  );
+  for (const tab of Array.from(gBrowser.tabs)) {
+    if (SvalFirefox.isHiddenForWorkspace(tab)) {
+      gBrowser.removeTab(tab, {
+        animate: false,
+        skipSessionStore: true,
+        skipPermitUnload: true,
+      });
+    }
+  }
 }
 
 /**

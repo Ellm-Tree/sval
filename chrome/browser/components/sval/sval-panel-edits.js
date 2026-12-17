@@ -259,6 +259,8 @@ Object.assign(SvalPanel, {
         desktopStart:
           "desktopStart" in answer ? answer.desktopStart : start.desktopStart,
         ...(answer.lookError && { lookError: true }),
+        // The kind the user chose outlasts the feed the page offered.
+        ...(start.feed && { feed: { ...start.feed, on: !!answer.feed } }),
         ...(start.autoArchive && {
           autoArchive: {
             ...start.autoArchive,
