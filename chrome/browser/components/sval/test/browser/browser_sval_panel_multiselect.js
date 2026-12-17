@@ -248,8 +248,8 @@ add_task(async function a_menu_on_a_selection_offers_what_acts_on_it() {
   const single = await openContextMenu(rowOf(ids.loose));
   Assert.deepEqual(
     selectedIds(),
-    [ids.loose],
-    "a menu on another row clears the selection"
+    [ids.tab1],
+    "a menu on another row clears the selection, leaving the tab on screen"
   );
   Assert.ok(
     menuItem({ popup: single }, "groupSelection").hidden,

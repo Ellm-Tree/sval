@@ -28,6 +28,7 @@ import {
  * @property {object} settings The window's `SvalLocalSettings` store.
  * @property {?string} workspaceId The Workspace the panel draws.
  * @property {boolean} pinShown Whether a pin's page is selected over the tabs.
+ * @property {?string} shownId The node of the tab the window shows.
  * @property {Element} tree The rows' scrolled box.
  * @property {(id: string) => Element|null} rowElementFor A drawn row's element.
  * @property {(id: string) => string} movingId The node a move of a row moves.
@@ -88,14 +89,31 @@ export class SvalPanelSelection {
   }
 
   /**
-   * The tab whose page the window shows: the selection, unless a pin's page
-   * is selected over it. A pin's page is no row (pins spec §5), so with one
-   * shown no row is viewed, and a collapsed group draws no path to one
-   * (`SvalPanelModel.rows`).
+   * The tab whose page the window shows, read from the browser at each call.
+   * The row drawn as on screen is the browser's own selected tab: the
+   * recorded selection follows it through events, and a missed or
+   * reordered one would leave the page and its row apart.
+   *
+   * A pin's page is no row (pins spec §5), so with one shown no row is
+   * viewed, and a collapsed group draws no path to one
+   * (`SvalPanelModel.rows`). A tab kept from the workspace left has no row
+   * here either.
    *
    * @returns {string|null}
    */
   viewedId() {
+    const { nodes, pinShown, shownId, workspaceId } = this.#view;
+    return !pinShown && isWithin(nodes, shownId, workspaceId) ? shownId : null;
+  }
+
+  /**
+   * Where the user works: the node a new tab is filed beside or in. The
+   * recorded selection, which a row's context menu can set to a group, or
+   * nothing while a pin's page is shown.
+   *
+   * @returns {string|null}
+   */
+  workingId() {
     return this.#view.pinShown ? null : this.selectedId();
   }
 

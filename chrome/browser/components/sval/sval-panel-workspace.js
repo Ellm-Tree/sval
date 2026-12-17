@@ -67,7 +67,7 @@ Object.assign(SvalPanel, {
    * selection can name a node another device deleted between two tabs opening.
    *
    * Only inside the workspace this window shows, which is all
-   * `SvalPanelSelection.selectedId` answers with.
+   * `SvalPanelSelection.workingId` answers with.
    *
    * Never inside a delete held for Undo, which takes everything beneath it
    * when it is made. The home tab a delete opens to keep the window open
@@ -83,7 +83,7 @@ Object.assign(SvalPanel, {
     const { WORKSPACE, GROUP } = this._modules.SvalTree;
     const current = this._workspace.id;
     const nodes = this.undo.viewOf(this._nodes);
-    const selected = chosen ?? this.selection.viewedId();
+    const selected = chosen ?? this.selection.workingId();
     const node = selected ? nodes[selected] : null;
     let parent;
     if (node && (node.kind === WORKSPACE || node.kind === GROUP)) {

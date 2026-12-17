@@ -121,16 +121,25 @@ async function openTabs(count) {
 
 /**
  * Closes the tab rows `ids` as one selection, through the row menu's Close.
+ * Each is added as Accel-click adds it, which starts the selection from the
+ * tab on screen, and that tab is taken out again when it is not one of them.
  *
  * @param {string[]} ids
+ * @param {object} [panel] The window's `SvalPanel`.
  */
-async function closeRows(ids) {
-  await SvalPanel.selection.select(ids[0]);
-  for (const id of ids.slice(1)) {
-    SvalPanel.selection.toggle(id);
+async function closeRows(ids, panel = SvalPanel) {
+  const { selection } = panel;
+  for (const id of ids) {
+    if (!(selection.several && selection.has(id))) {
+      selection.toggle(id);
+    }
+  }
+  const viewed = selection.viewedId();
+  if (!ids.includes(viewed) && selection.has(viewed)) {
+    selection.toggle(viewed);
   }
   await within(
-    SvalPanel.run("close", SvalPanel._rowFor(ids.at(-1))),
+    panel.run("close", panel._rowFor(ids.at(-1))),
     10_000,
     "the close"
   );
@@ -771,9 +780,7 @@ add_task(async function closing_the_window_makes_the_delete() {
     const all = await nodes(panel._engine);
     return ids.every(id => id && all[id]);
   }, "both tabs are filed");
-  await panel.selection.select(ids[0]);
-  panel.selection.toggle(ids[1]);
-  await within(panel.run("close", panel._rowFor(ids[1])), 10_000, "the close");
+  await closeRows(ids, panel);
   Assert.ok(message(win), "Undo is offered");
 
   await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");

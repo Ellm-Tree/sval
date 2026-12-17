@@ -533,7 +533,7 @@ Object.assign(SvalPanel, {
     // Alt-click on a second tab splits it with the one being viewed, as
     // Firefox's tab strip does (split-view spec §6.3).
     if (event.altKey && row.kind === TAB) {
-      if (row.id !== this.selection.selectedId()) {
+      if (row.id !== this.selection.viewedId()) {
         this.run("altClickSplit", row);
       }
       return;

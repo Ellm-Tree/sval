@@ -9,8 +9,9 @@
 /* import-globals-from head.js */
 
 /**
- * The tab on screen's name stays readable on its row in the panel, in every
- * theme and workspace colour, loose or in a coloured group.
+ * The panel draws the tab on screen as its selected row, and that row's name
+ * stays readable in every theme and workspace colour, loose or in a coloured
+ * group.
  */
 
 /**
@@ -190,4 +191,25 @@ add_task(async function the_selected_tabs_name_is_readable() {
   }
   await setColor(workspace, null);
   Assert.deepEqual(failing, [], "the selection is readable");
+});
+
+/**
+ * The row drawn as selected is the tab whose page the window shows, even
+ * when the selection the panel recorded names another tab.
+ */
+add_task(async function the_selected_row_is_the_tab_on_screen() {
+  const { workspace, tabs, ids } = await fourTabs();
+  await show(tabs.looseA, ids.looseA);
+  SvalPanel.settings.setSelection(workspace, ids.looseB);
+  await SvalPanel.refresh();
+  Assert.equal(
+    row(ids.looseA).getAttribute("aria-selected"),
+    "true",
+    "the tab on screen's row is selected"
+  );
+  Assert.equal(
+    row(ids.looseB).getAttribute("aria-selected"),
+    "false",
+    "the recorded selection's row is not"
+  );
 });

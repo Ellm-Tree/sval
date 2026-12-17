@@ -206,6 +206,13 @@ var SvalPanel = {
         get pinShown() {
           return !!panel._pins?.pages.selectedGuid;
         },
+        get shownId() {
+          return (
+            panel._observer?.nodeIdFor(
+              panel._modules.SvalTabs.selectedTab(window)
+            ) ?? null
+          );
+        },
         get tree() {
           return panel._els.tree;
         },
@@ -715,7 +722,7 @@ var SvalPanel = {
     // Zero-G keeps the panel hidden: the key slides it in for a moment.
     if (this._modules.zeroG()) {
       if (this._modules.SvalPanelReveal.toggleMomentary(window)) {
-        this._focusRow(this.selection.selectedId());
+        this._focusRow(this.selection.viewedId());
       }
       return;
     }
@@ -725,7 +732,7 @@ var SvalPanel = {
     }
     this.toggleVisible();
     if (show) {
-      this._focusRow(this.selection.selectedId());
+      this._focusRow(this.selection.viewedId());
     }
   },
 

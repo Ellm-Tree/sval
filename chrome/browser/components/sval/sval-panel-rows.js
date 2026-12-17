@@ -235,7 +235,7 @@
 
       const hadFocus = tree.contains(document.activeElement);
       const drawsId = id => !!this._rowFor(id);
-      const selected = this.selection.selectedId();
+      const selected = this.selection.viewedId();
       if (!hadFocus && drawsId(selected)) {
         // The tree is entered on the tab being viewed (the ARIA tree pattern),
         // so Tab into the panel after Ctrl+Tab lands where the user is.

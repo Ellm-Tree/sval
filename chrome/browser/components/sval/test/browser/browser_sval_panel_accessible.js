@@ -148,8 +148,8 @@ add_task(async function the_tree_is_entered_on_the_selected_tab() {
   const before = SvalPanel._els.header.querySelector(
     '[data-command="addGroup"]'
   );
+  await viewTab(ids.tab3);
   before.focus();
-  settings.setSelection(SvalWindowWorkspace.of(window).id, ids.tab3);
   await SvalPanel.refresh();
 
   EventUtils.synthesizeKey("KEY_Tab");
