@@ -147,6 +147,40 @@ add_task(async function each_change_is_undone_in_the_document() {
   Assert.ok(!store.canUndo(), "an import is not on the stack");
 });
 
+/**
+ * A group pinned to one Workspace arrives as a pinned folder limited to it,
+ * its pins inside the folder with no scope of their own.
+ */
+add_task(async function a_pinned_tree_takes_its_scope_at_the_top() {
+  const { make } = await twoDevices();
+  const { store } = await make();
+  const [folder, inner] = await store.insertTree([], {
+    pins: [
+      { title: "G", children: [{ title: "Q", url: "https://q.example/" }] },
+    ],
+    pinScope: ["ws-1"],
+  });
+  Assert.deepEqual(store.pinScopeOf(folder), ["ws-1"], "the folder's scope");
+  Assert.ok(store.isPinned(inner), "its page is a pin inside it");
+  Assert.equal(store.pinScopeOf(inner), null, "with no scope of its own");
+});
+
+/**
+ * A tree written for the panel's Undo message is taken back whole by its
+ * entry, its folder with what is inside.
+ */
+add_task(async function a_tree_answering_its_entry_is_taken_back_whole() {
+  const { make } = await twoDevices();
+  const { engine, store } = await make();
+  const entry = await store.insertTree(
+    [{ title: "G", children: [{ title: "A", url: "https://a.example/" }] }],
+    { answerEntry: true }
+  );
+  Assert.equal(await outline(engine), ">G G>A", "the folder and its favorite");
+  Assert.ok(await store.undoChange(entry), "the entry takes it back");
+  Assert.equal(await outline(engine), "", "both go");
+});
+
 add_task(async function a_url_is_one_favorite_however_it_is_spelled() {
   const { make } = await twoDevices();
   const { store } = await make();

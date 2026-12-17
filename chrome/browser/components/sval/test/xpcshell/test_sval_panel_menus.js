@@ -65,6 +65,10 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "addGroup",
       "nameSeparator",
       "edit",
+      "keepSeparator",
+      "pin",
+      "pinHere",
+      "moveGroupToFavorites",
       "moveSeparator",
       "moveBefore",
       "moveAfter",
@@ -172,6 +176,15 @@ add_task(function context_menu_items_depend_on_row_kind() {
     !contextMenuItems(TAB, { pane: true }).some(item => item.startsWith("pin")),
     "a pane is its split's, and is not pinned"
   );
+  for (const options of [{ temporary: true }, { feed: true }]) {
+    Assert.ok(
+      !contextMenuItems(GROUP, options).some(item =>
+        ["pin", "pinHere", "moveGroupToFavorites"].includes(item)
+      ),
+      "a private window's group and a Satellite Feed are kept as neither " +
+        "pins nor favorites"
+    );
+  }
   for (const kind of [TAB, GROUP, WORKSPACE]) {
     Assert.ok(
       !contextMenuItems(kind).includes("addWorkspace"),
@@ -422,4 +435,58 @@ add_task(function archive_entries_fit_the_tabs_they_act_on() {
     !neverArchived(nodes, ["loose", "grouped"]),
     "a mixed selection is clear, so choosing it marks them all"
   );
+});
+
+/**
+ * A group kept as a folder of pins or favorites keeps its shape: its groups
+ * become folders and its tabs favorites, in the order the panel draws them.
+ * A split's tabs stand in its place, a tab's own name wins over its page's,
+ * a group with no name takes the untitled name, and a tab with no page to
+ * keep, or with another device's file, is left out.
+ */
+add_task(function a_group_becomes_a_folder_of_its_contents() {
+  const { favoritesTreeOf } = SvalPanelModel;
+  const { TAB, GROUP, SPLIT, WORKSPACE } = SvalTree;
+  const node = (kind, parent, order, extra = {}) => ({
+    kind,
+    placement: { parent, order },
+    ...extra,
+  });
+  const tab = (parent, order, url, name, label, local) =>
+    node(TAB, parent, order, {
+      content: { url, name, local },
+      ...(label ? { appearance: { label } } : {}),
+    });
+  const nodes = {
+    ws: node(WORKSPACE, null, "a"),
+    group: node(GROUP, "ws", "a", { content: { name: "Research" } }),
+    first: tab("group", "a", "https://a.example/", "A page"),
+    named: tab("group", "b", "https://b.example/", "B page", "My B"),
+    home: tab("group", "c", "about:home", "Home"),
+    inner: node(GROUP, "group", "d", { content: {} }),
+    deep: tab("inner", "a", "file:///notes.txt", "Notes", null, true),
+    elsewhere: tab("inner", "c", "file:///theirs.txt", "Theirs"),
+    empty: node(GROUP, "inner", "b", { content: { name: "Empty" } }),
+    split: node(SPLIT, "group", "e"),
+    left: tab("split", "a", "https://l.example/", "Left"),
+    right: tab("split", "b", "https://r.example/", "Right"),
+    outside: tab("ws", "b", "https://o.example/", "Outside"),
+  };
+
+  Assert.deepEqual(favoritesTreeOf(nodes, "group", "Untitled group"), {
+    title: "Research",
+    children: [
+      { title: "A page", url: "https://a.example/" },
+      { title: "My B", url: "https://b.example/" },
+      {
+        title: "Untitled group",
+        children: [
+          { title: "Notes", url: "file:///notes.txt", local: true },
+          { title: "Empty", children: [] },
+        ],
+      },
+      { title: "Left", url: "https://l.example/" },
+      { title: "Right", url: "https://r.example/" },
+    ],
+  });
 });

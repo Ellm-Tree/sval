@@ -147,9 +147,16 @@ Object.assign(SvalPanel, {
    */
   _dispatch(command, row) {
     const onRow = {
-      pin: () => this._pins?.pinTab(row.id, { thisWorkspace: false }),
-      pinHere: () => this._pins?.pinTab(row.id, { thisWorkspace: true }),
+      pin: () =>
+        row.kind === this._modules.SvalTree.GROUP
+          ? this._keepGroup(row.id, "pin")
+          : this._pins?.pinTab(row.id, { thisWorkspace: false }),
+      pinHere: () =>
+        row.kind === this._modules.SvalTree.GROUP
+          ? this._keepGroup(row.id, "pinHere")
+          : this._pins?.pinTab(row.id, { thisWorkspace: true }),
       favorite: () => this._toggleFavorite(row),
+      moveGroupToFavorites: () => this._keepGroup(row.id, "favorites"),
       copyMarkdownLink: () => this._copyMarkdownLink(row),
       duplicate: () => this._duplicateTab(row),
       refresh: () =>

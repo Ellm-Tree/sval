@@ -21,6 +21,7 @@ import {
   colorOf,
   DEFAULT_TRANSPARENCY,
 } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
+import { refusedAddress } from "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs";
 import {
   isRemoteRoot,
   parseDropboxRoot,
@@ -2929,6 +2930,9 @@ export function contextMenuItems(
   if (feed) {
     offered.delete("addTab");
     offered.delete("addGroup");
+    offered.delete("pin");
+    offered.delete("pinHere");
+    offered.delete("moveGroupToFavorites");
     offered.add("refresh");
     offered.add("showHidden");
     offered.add("openFeedSite");
@@ -2989,6 +2993,7 @@ export function contextMenuItems(
       "pin",
       "pinHere",
       "favorite",
+      "moveGroupToFavorites",
     ]) {
       offered.delete(command);
     }
@@ -3029,7 +3034,7 @@ const CONTEXT_MENU_BLOCKS = [
     "nameSeparator",
     ["rename", "clearLabel", "edit", "duplicate", "copyMarkdownLink"],
   ],
-  ["keepSeparator", ["pin", "pinHere", "favorite"]],
+  ["keepSeparator", ["pin", "pinHere", "favorite", "moveGroupToFavorites"]],
   [
     "moveSeparator",
     [
@@ -3104,6 +3109,9 @@ function baseContextMenuItems(kind) {
         "addTab",
         "edit",
         "addGroup",
+        "pin",
+        "pinHere",
+        "moveGroupToFavorites",
         "moveBefore",
         "moveAfter",
         "moveToGroup",
@@ -3145,6 +3153,66 @@ export function descendantCount(nodes, id) {
 export function descendantTabCount(nodes, id) {
   return descendantIds(nodes, id).filter(child => nodes[child]?.kind === TAB)
     .length;
+}
+
+/**
+ * Whether a tab's page can be kept as a pin or a favorite: a web page or a
+ * file, at an address this device may open (`refusedAddress`).
+ *
+ * @param {object|undefined} node A tab's node.
+ * @returns {boolean}
+ */
+export function keepableTab(node) {
+  return (
+    node?.kind === TAB &&
+    /^(https?|file):/i.test(node.content?.url ?? "") &&
+    !refusedAddress(node.content)
+  );
+}
+
+/**
+ * A group as the Favorites store's `insertTree` takes it: a folder named for
+ * the group, holding a folder for each group inside it and a favorite for
+ * each tab, in the order the panel draws them. A split's tabs stand in the
+ * split's place, since a folder of favorites has no split. A tab
+ * {@link keepableTab} refuses is left out.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {string} id A group id.
+ * @param {string} untitled What a group with no name is called.
+ * @returns {{title: string, children: object[]}}
+ */
+export function favoritesTreeOf(nodes, id, untitled) {
+  const byParent = childrenByParent(nodes);
+  const entriesIn = parent =>
+    (byParent.get(parent) ?? []).flatMap(child => {
+      const node = nodes[child];
+      switch (node?.kind) {
+        case GROUP:
+          return [folderOf(child)];
+        case SPLIT:
+          return entriesIn(child);
+        case TAB:
+          return keepableTab(node)
+            ? [
+                {
+                  title: displayName(node) || node.content.url,
+                  url: node.content.url,
+                  ...(typeof node.content.local === "boolean"
+                    ? { local: node.content.local }
+                    : {}),
+                },
+              ]
+            : [];
+        default:
+          return [];
+      }
+    });
+  const folderOf = group => ({
+    title: displayName(nodes[group]) || untitled,
+    children: entriesIn(group),
+  });
+  return folderOf(id);
 }
 
 /**

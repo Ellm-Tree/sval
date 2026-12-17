@@ -381,6 +381,123 @@ add_task(async function a_group_deleted_with_its_tabs_goes_on_commit() {
 });
 
 /**
+ * Chooses `command` on `group`'s row, which keeps the group as a folder of
+ * pins or favorites, and waits for the Undo message that holds it back. The
+ * folder it makes is deleted when the task ends.
+ *
+ * @param {string} group
+ * @param {string} command
+ * @returns {Promise<object>} the Favorites store.
+ */
+async function keepGroup(group, command) {
+  const { SvalFavoritesStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
+  );
+  const store = SvalFavoritesStore.readyInstance;
+  const before = new Set(store.all().map(row => row.guid));
+  atTaskEnd(async () => {
+    for (const row of store.all()) {
+      if (!before.has(row.guid) && store.get(row.guid)) {
+        await store.delete(row.guid, { undoable: false });
+      }
+    }
+  });
+  const earlier = message();
+  await chooseOnRow(group, command);
+  await TestUtils.waitForCondition(
+    () => message() && message() !== earlier,
+    "the Undo message for the move shows"
+  );
+  return store;
+}
+
+/**
+ * @param {object} store The Favorites store.
+ * @param {string} parent A folder's guid.
+ * @returns {object|undefined} the folder named "Reading" in `parent`.
+ */
+function readingIn(store, parent) {
+  return store.children(parent).find(row => row.name === "Reading");
+}
+
+add_task(
+  async function move_group_to_favorites_files_it_when_the_message_goes() {
+    messageLasts();
+    const { tabs, ids } = await openTabs(2);
+    const group = await aGroupOf(tabs);
+    const { FAVORITES_ROOT } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
+    );
+
+    const drawn = SvalPanel._rows
+      .filter(row => ids.includes(row.id))
+      .map(row => tabs[ids.indexOf(row.id)].linkedBrowser.currentURI.spec);
+    const store = await keepGroup(group, "moveGroupToFavorites");
+    await assertHeldBack(tabs, ids);
+    const folder = readingIn(store, FAVORITES_ROOT);
+    Assert.ok(
+      folder,
+      "Favorites ends with a folder named for the group while the message shows"
+    );
+    Assert.deepEqual(
+      store.children(folder.guid).map(row => row.url),
+      drawn,
+      "holding a favorite for each tab, in the order the group drew them"
+    );
+
+    await within(SvalPanel.undo.commit(), 10_000, "the commit");
+    Assert.ok(store.get(folder.guid), "the folder stays once the message goes");
+    const all = await nodes(SvalPanel.engine);
+    Assert.ok(!(group in all), "the group left the Workspace");
+    Assert.ok(
+      tabs.every(tab => !gBrowser.tabs.includes(tab)),
+      "and its tabs closed"
+    );
+  }
+);
+
+add_task(async function undo_keeps_the_group_and_takes_the_folder_back() {
+  messageLasts();
+  const { tabs, ids } = await openTabs(1);
+  const group = await aGroupOf(tabs);
+  const { FAVORITES_ROOT } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
+  );
+
+  const store = await keepGroup(group, "moveGroupToFavorites");
+  Assert.ok(readingIn(store, FAVORITES_ROOT), "Favorites holds the folder");
+  await pressUndo(() => SvalPanel._rowFor(group));
+  assertShownAgain(tabs, ids);
+  await TestUtils.waitForCondition(
+    () => !readingIn(store, FAVORITES_ROOT),
+    "Undo takes the folder out of Favorites"
+  );
+});
+
+add_task(async function pin_to_this_workspace_pins_the_group_as_a_folder() {
+  messageLasts();
+  const { tabs } = await openTabs(1);
+  const group = await aGroupOf(tabs);
+  const { PINS_ROOT } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
+  );
+
+  const store = await keepGroup(group, "pinHere");
+  const folder = readingIn(store, PINS_ROOT);
+  Assert.ok(folder, "the pins row holds a folder named for the group");
+  Assert.deepEqual(
+    store.pinScopeOf(folder.guid),
+    [SvalWindowWorkspace.of(window).id],
+    "limited to this Workspace"
+  );
+  Assert.deepEqual(
+    store.children(folder.guid).map(row => row.url),
+    [`${PAGE2}?0`],
+    "with a pin for the tab"
+  );
+});
+
+/**
  * Starts deleting `group` with its tabs, where the page in `tab` asks whether
  * to leave, and answers the page.
  *

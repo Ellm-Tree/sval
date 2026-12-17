@@ -1130,7 +1130,8 @@ export class SvalFavoritesStore {
   /**
    * Adds a tree of favorites and folders at the end of `parentGuid`, and a
    * tree of pins at the end of the row, in one batch (pins-root spec §7).
-   * Undo does not take it back, as it never took back an import.
+   * Undo takes it back only with `answerEntry`, as it never took back an
+   * import.
    *
    * @param {object[]} tree As `SvalImportModel.planFavorites` plans it:
    *   `{ title, url }` for a favorite, `{ title, children }` for a folder.
@@ -1138,14 +1139,28 @@ export class SvalFavoritesStore {
    * @param {object[]} [options.pins] The pins, in the same shape.
    * @param {string} [options.parentGuid] Where `tree` goes: Favorites by
    *   default.
-   * @returns {Promise<string[]>} Each entry's guid, parents before their
-   *   children, in order, the favorites' first.
+   * @param {string[]|null} [options.pinScope] The workspace ids each of
+   *   `pins`' top entries is limited to (pins spec §7).
+   * @param {boolean} [options.answerEntry] Undo takes it back, and the
+   *   write answers its Undo entry, for {@link undoChange}.
+   * @returns {Promise<string[]|object|null>} Each entry's guid, parents
+   *   before their children, in order, the favorites' first; with
+   *   `answerEntry`, the Undo entry, or null when nothing was written.
    */
-  insertTree(tree, { pins = [], parentGuid = FAVORITES_ROOT } = {}) {
+  insertTree(
+    tree,
+    {
+      pins = [],
+      parentGuid = FAVORITES_ROOT,
+      pinScope = null,
+      answerEntry = false,
+    } = {}
+  ) {
     return this.#write(async () => {
       const ops = [];
       const guids = [];
-      const walk = async (entries, parent) => {
+      const tops = [];
+      const walk = async (entries, parent, scope = null, top = true) => {
         const parentId = await this.#idOf(parent);
         for (const entry of entries) {
           const guid = mintGuid();
@@ -1157,20 +1172,35 @@ export class SvalFavoritesStore {
             parent: parentId,
             name: entry.title ?? "",
             ...(folder ? {} : { url: normalUrl(entry.url) }),
+            ...(typeof entry.local === "boolean" ? { local: entry.local } : {}),
           });
+          if (scope?.length) {
+            ops.push({
+              kind: "setPinScope",
+              id: await this.#idOf(guid),
+              scope: [...scope],
+            });
+          }
           guids.push(guid);
+          if (top) {
+            tops.push(guid);
+          }
           if (folder) {
-            await walk(entry.children, guid);
+            await walk(entry.children, guid, null, false);
           }
         }
       };
       if (this.get(parentGuid)?.kind !== "folder") {
-        return { ops: [], result: [] };
+        return { ops: [], result: [], answerEntry };
       }
       await walk(tree, parentGuid);
-      await walk(pins, PINS_ROOT);
-      return { ops, changed: guids, result: guids };
-    });
+      await walk(pins, PINS_ROOT, pinScope);
+      const undo = [];
+      for (const guid of tops) {
+        undo.push({ kind: "remove", id: await this.#idOf(guid) });
+      }
+      return { ops, undo, changed: guids, result: guids, answerEntry };
+    }, answerEntry);
   }
 
   /** @returns {boolean} Whether there is a change to undo. */

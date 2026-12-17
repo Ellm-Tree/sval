@@ -72,8 +72,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFavoriteIcons.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   LOCAL_TOOLTIP: "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs",
-  refusedAddress:
-    "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs",
   SvalFavoritesMenu:
     "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
@@ -2241,16 +2239,24 @@ export class SvalPinsRow {
    */
   canPin(id) {
     const panel = this.#panel;
-    const { isPane } = SvalPanelModel;
-    const { TAB } = SvalTree;
-    const node = id && panel.nodes?.[id];
+    const { isPane, keepableTab } = SvalPanelModel;
     return (
       this.#enabled &&
-      node?.kind === TAB &&
-      !isPane(panel.nodes, id) &&
-      /^(https?|file):/i.test(node.content?.url ?? "") &&
-      !lazy.refusedAddress(node.content)
+      !!id &&
+      keepableTab(panel.nodes?.[id]) &&
+      !isPane(panel.nodes, id)
     );
+  }
+
+  /**
+   * Whether the group `id` can be pinned, as a pin folder holding its
+   * contents: in a window that shows pins.
+   *
+   * @param {string} id A group's node id.
+   * @returns {boolean}
+   */
+  canPinGroup(id) {
+    return this.#enabled && this.#panel.nodes?.[id]?.kind === SvalTree.GROUP;
   }
 
   /** The tab node the panel's drag carries, when it can be pinned. */

@@ -1021,6 +1021,50 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * Pin, Pin to This Workspace and Move Group to Favorites on a group: the
+   * group becomes a folder in the pins row or at the end of Favorites,
+   * holding its groups as folders and its tabs as pins or favorites
+   * (`SvalPanelModel.favoritesTreeOf`), and leaves the Workspace as Delete
+   * Group takes it, behind the Undo message.
+   *
+   * The folder is written before the group's row leaves, and the group
+   * stays when the folder could not be written. Undo takes the folder back
+   * with the group's delete. The two live in separate documents, so the
+   * order makes a failure leave a copy in both and never lose the tabs.
+   *
+   * @param {string} id A group id.
+   * @param {"pin"|"pinHere"|"favorites"} where
+   */
+  async _keepGroup(id, where) {
+    const { GROUP } = this._modules.SvalTree;
+    const store = this._modules.SvalFavoritesStore.readyInstance;
+    if (this._nodes[id]?.kind !== GROUP || !store) {
+      return;
+    }
+    const folder = this._modules.SvalPanelModel.favoritesTreeOf(
+      this._nodes,
+      id,
+      this._untitled(GROUP)
+    );
+    const save = async () => {
+      const entry = await store.insertTree(
+        where === "favorites" ? [folder] : [],
+        {
+          pins: where === "favorites" ? [] : [folder],
+          pinScope: where === "pinHere" ? [this._workspace.id] : null,
+          answerEntry: true,
+        }
+      );
+      return entry && (() => store.undoChange(entry));
+    };
+    const text =
+      where === "favorites"
+        ? `Moved the “${folder.title}” group to Favorites`
+        : `Pinned the “${folder.title}” group`;
+    await this._deferRemoval(text, [id], { save });
+  },
+
+  /**
    * "Delete workspace": confirms, then deletes the workspace and everything in
    * it. The confirmation says the tabs go too, and offers no way to keep
    * them: a workspace is a root, with no level above it to move them to

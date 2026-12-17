@@ -3,6 +3,7 @@ title: Add a page to Favorites
 description: Keep a page in the Favorites menu, take it out again, and pin a Favorite.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
 import Screenshot from "../../../../../components/Screenshot.astro";
 
 Favorites are the pages you keep. You'll find them in the Favorites menu at
@@ -22,6 +23,20 @@ Sval says "Added to Favorites". The page is now in the Favorites menu.
 
 To take a page out of Favorites, right-click its tab and choose
 **Remove from Favorites**.
+
+<Since v="0.1.0-rc.15">
+
+## Move a group to Favorites
+
+1. In the Workspace, right-click the group, then choose
+   **Move Group to Favorites**.
+
+The group leaves the Workspace and the group's tabs close. A folder named for
+the group shows at the end of Favorites. Inside the folder, groups become
+folders and tabs become Favorites. **Undo**, in the message at the bottom of
+the Workspace panel, puts the group back and takes the folder out.
+
+</Since>
 
 ## Pin a Favorite
 

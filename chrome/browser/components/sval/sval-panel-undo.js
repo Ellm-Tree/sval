@@ -46,8 +46,12 @@ Object.assign(SvalPanel, {
    * @param {object} [options]
    * @param {boolean} [options.keepContents] The group's contents move out
    *   to its parent when the delete is made, and show there meanwhile.
+   * @param {Function} [options.save] Writes a copy of the nodes elsewhere
+   *   once their pages let go and before their rows leave, answering a
+   *   function that takes the copy back, which Undo calls. Nothing is held
+   *   back when it answers none.
    */
-  async _deferRemoval(text, ids, { keepContents = false } = {}) {
+  async _deferRemoval(text, ids, { keepContents = false, save = null } = {}) {
     await this.undo.commit();
     await this._observer?.settled();
     if (!keepContents && !(await this._pagesLetGo(ids))) {
@@ -57,6 +61,10 @@ Object.assign(SvalPanel, {
     const { WORKSPACE, descendantIds } = this._modules.SvalTree;
     const present = ids.filter(id => this._nodes[id]);
     if (!present.length) {
+      return;
+    }
+    const takeBackSave = save ? await save() : null;
+    if (save && !takeBackSave) {
       return;
     }
     const workspace = this._nodes[present[0]].kind === WORKSPACE;
@@ -77,7 +85,10 @@ Object.assign(SvalPanel, {
         ? (this._workspace.shownElsewhere().get(present[0]) ?? null)
         : null,
     };
-    pending.undo = () => this._undoTreeRemoval(pending);
+    pending.undo = async () => {
+      await takeBackSave?.();
+      await this._undoTreeRemoval(pending);
+    };
     pending.commit = options =>
       this._commitTreeRemoval(pending, going, options);
     await this.undo.defer(text, pending, async () => {

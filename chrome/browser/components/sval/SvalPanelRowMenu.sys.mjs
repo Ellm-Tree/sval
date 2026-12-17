@@ -38,6 +38,7 @@ import {
   splitTabs,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import {
+  GROUP,
   TAB,
   WORKSPACE,
   childrenByParent,
@@ -161,6 +162,7 @@ function rowItems(labels = {}) {
     // Labelled for the row's page on every `popupshowing`, as the favorite
     // button is (`#syncFavorite`).
     item("favorite", "Add to Favorites"),
+    item("moveGroupToFavorites", "Move Group to Favorites"),
     separator("moveSeparator"),
     item("moveBefore", "Move Up", keys.moveUp),
     item("moveAfter", "Move Down", keys.moveDown),
@@ -435,7 +437,10 @@ export class SvalPanelRowMenu {
     for (const command of ["pin", "pinHere"]) {
       const pin = item(command);
       if (pin && !pin.hidden && row) {
-        pin.hidden = !this.#view.pins?.canPin(row.id);
+        pin.hidden =
+          row.kind === GROUP
+            ? !this.#view.pins?.canPinGroup(row.id)
+            : !this.#view.pins?.canPin(row.id);
       }
     }
     const clearLabel = item("clearLabel");
