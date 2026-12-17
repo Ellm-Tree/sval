@@ -11,12 +11,18 @@
 
       /**
        * Registers `script` under a scope of its own and resolves once its install
-       * has finished.
+       * has finished. An install that fails rejects with what the worker said
+       * of it (`sval_sw_install_cache_sw.js`).
        *
        * @param {string} script
        * @param {string} scope
        */
       async function installed(script, scope) {
+        const run = new URL(script, location.href).searchParams.get("run");
+        const said = new Promise(resolve => {
+          new BroadcastChannel(`sval-sw-install:${run}`).onmessage = event =>
+            resolve(event.data);
+        });
         const registration = await navigator.serviceWorker.register(script, {
           scope,
         });
@@ -26,7 +32,13 @@
             if (worker.state === "installed" || worker.state === "activated") {
               resolve();
             } else if (worker.state === "redundant") {
-              reject(new Error("the install failed"));
+              // A worker killed as it installs says nothing.
+              const silent = new Promise(done =>
+                setTimeout(done, 1000, "the worker gave no reason")
+              );
+              Promise.race([said, silent]).then(why =>
+                reject(new Error(`the install failed: ${why}`))
+              );
             }
           })
         );

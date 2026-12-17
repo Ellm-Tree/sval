@@ -144,6 +144,28 @@ async function settledRefresh() {
 }
 
 /**
+ * What Places holds of the sites visited, as the connection that writes it
+ * and the one the module reads through each see it. They differ while a
+ * transaction is open on the first.
+ *
+ * @returns {Promise<string>}
+ */
+async function placesSays() {
+  const read = async db =>
+    (
+      await db.execute(
+        `SELECT url, frecency, recalc_frecency, visit_count
+         FROM moz_places WHERE url LIKE 'https://sval-%'`
+      )
+    ).map(row => [0, 1, 2, 3].map(i => row.getResultByIndex(i)));
+  return JSON.stringify({
+    threshold: PlacesUtils.history.pageFrecencyThreshold(30, 5, false),
+    reader: await read(await PlacesUtils.promiseDBConnection()),
+    writer: await read(await PlacesUtils.promiseUnsafeWritableDBConnection()),
+  });
+}
+
+/**
  * Visits `count` sites, the first most, each past the five visits that make
  * a page a top site (`TopSites.getLinksWithDefaults`' frecency threshold),
  * and has the module read history again (`TopSites.refresh`).
@@ -163,6 +185,9 @@ async function visitSites(count) {
   TopSites.frecentCache.expire();
   await within(TopSites.refresh(), 10_000, "the top sites refreshing");
   const sites = (await TopSites.getSites()).map(s => s.url);
+  if (sites.length !== count) {
+    info(`Places when the module missed a site: ${await placesSays()}`);
+  }
   Assert.deepEqual(
     sites,
     Array.from({ length: count }, (_, n) => site(n)),

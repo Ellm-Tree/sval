@@ -15,6 +15,9 @@
 const { createAgentTabs } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs"
 );
+const { TabStateFlusher } = ChromeUtils.importESModule(
+  "resource:///modules/sessionstore/TabStateFlusher.sys.mjs"
+);
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_take_control_helpers.js",
@@ -325,7 +328,14 @@ add_task(async function a_load_replaces_a_restore_load_not_yet_heard() {
   await selectTab(tab);
   const browser = tab.linkedBrowser;
 
-  SessionStore.setTabState(tab, SessionStore.getTabState(tab));
+  // `openTab` resolves as the page's `STATE_STOP` is still going out to the
+  // tab's listeners, before session store has the page's history entry. A
+  // restore asked for then has no entry to load, and takes that stop for its
+  // own end (`SessionStore._waitForStateStop`).
+  await within(TabStateFlusher.flush(browser), 10_000, "the tab's history");
+  const state = JSON.parse(SessionStore.getTabState(tab));
+  Assert.equal(state.entries.at(-1)?.url, PAGE, "the tab's state has its page");
+  SessionStore.setTabState(tab, state);
   Assert.ok(
     SessionStore.isTabRestoring(tab) &&
       !tab.hasAttribute("pending") &&

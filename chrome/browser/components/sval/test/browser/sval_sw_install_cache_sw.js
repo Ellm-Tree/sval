@@ -15,5 +15,15 @@ self.addEventListener("install", event => {
     { length: 12 },
     (_, n) => `sval_sw_install_slow.sjs?run=${run}&file=${n}${hold}`
   );
-  event.waitUntil(caches.open(run).then(cache => cache.addAll(files)));
+  event.waitUntil(
+    caches
+      .open(run)
+      .then(cache => cache.addAll(files))
+      .catch(error => {
+        new BroadcastChannel(`sval-sw-install:${run}`).postMessage(
+          `${error.name}: ${error.message}`
+        );
+        throw error;
+      })
+  );
 });

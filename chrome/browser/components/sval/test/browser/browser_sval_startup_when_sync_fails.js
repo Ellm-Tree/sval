@@ -340,10 +340,24 @@ add_task(async function new_workspace_after_a_failed_start_keeps_the_tabs() {
   );
   SessionStore.setCustomTabValue(session, SvalTabs.NODE_ID_KEY, planted.tab);
   const since = BrowserTestUtils.addTab(win.gBrowser, "https://example.org/");
-  await within(
-    BrowserTestUtils.browserLoaded(since.linkedBrowser),
-    10_000,
-    "the load of the page opened since"
+  await explained(
+    within(
+      BrowserTestUtils.browserLoaded(since.linkedBrowser),
+      10_000,
+      "the load of the page opened since"
+    ),
+    () => {
+      const { currentURI, documentURI, browsingContext } = since.linkedBrowser;
+      return {
+        shown: currentURI?.spec,
+        // An error page's address names the error.
+        document: documentURI?.spec,
+        loading: browsingContext?.webProgress?.isLoadingDocument,
+        busy: since.hasAttribute("busy"),
+        pending: since.hasAttribute("pending"),
+        open: since.isConnected,
+      };
+    }
   );
 
   const made = panel.run("addWorkspace", null);

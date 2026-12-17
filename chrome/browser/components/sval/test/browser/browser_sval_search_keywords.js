@@ -25,6 +25,10 @@ const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
 
+const { FLOATING } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalLauncher.sys.mjs"
+);
+
 /** Each engine's short keyword, by the engine's name. */
 const KEYWORDS = {
   DuckDuckGo: "@ddg",
@@ -370,6 +374,10 @@ add_task(async function backspace_and_escape_leave_search_mode() {
     "Escape leaves search mode"
   );
   await TestUtils.waitForCondition(() => !chip(), "the chip goes");
+  await TestUtils.waitForCondition(
+    () => !gURLBar.focused && !gURLBar.hasAttribute(FLOATING),
+    "Escape closes the Launcher"
+  );
 });
 
 add_task(async function a_keyword_set_in_settings_works_without_an_at() {

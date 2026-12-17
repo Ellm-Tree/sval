@@ -1869,6 +1869,28 @@ async function keyOn(target, key, what, options = {}) {
  * @param {string} what Names `el` in the failure.
  */
 async function untilClickable(el, what) {
+  // A click in a page drawn by this process, such as Settings, goes to
+  // whatever the window around the page draws over it, as the Launcher is,
+  // which the page's own hit test does not see.
+  const overThePage = rect => {
+    let x = rect.left + rect.width / 2;
+    let y = rect.top + rect.height / 2;
+    let win = el.documentGlobal;
+    let frame;
+    while ((frame = win.browsingContext.embedderElement)) {
+      const outer = frame.documentGlobal;
+      const box = frame.getBoundingClientRect();
+      const scale = win.devicePixelRatio / outer.devicePixelRatio;
+      x = box.left + frame.clientLeft + x * scale;
+      y = box.top + frame.clientTop + y * scale;
+      const hit = frame.getRootNode().elementFromPoint(x, y);
+      if (!holds(frame, hit)) {
+        return `${hit ? `${hit.localName}#${hit.id}` : "nothing"} is over its page`;
+      }
+      win = outer;
+    }
+    return null;
+  };
   const popupOf = node => {
     for (let at = node; at; at = at.parentNode ?? at.host) {
       if (at.localName === "panel" || at.localName === "menupopup") {
@@ -1918,7 +1940,7 @@ async function untilClickable(el, what) {
       } else if (!popup && !holds(el, hit)) {
         inTheWay = `${hit ? `${hit.localName}#${hit.id}` : "nothing"} is at its centre`;
       } else {
-        inTheWay = null;
+        inTheWay = popup ? null : overThePage(rect);
       }
     }
     return !inTheWay;

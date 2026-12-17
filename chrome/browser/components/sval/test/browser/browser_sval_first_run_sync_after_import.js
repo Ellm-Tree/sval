@@ -71,4 +71,15 @@ add_task(async function set_up_sync_shows_settings_over_restored_tabs() {
     "and has restored its tab"
   );
   Assert.equal(gBrowser.selectedTab, settings, "Settings is the tab shown");
+
+  // The task's end closes the imported tab and keeps its node, so a row
+  // closed on while its page loads turns its loading mark for good, and the
+  // harness fails a file that ends with an animation running
+  // (`ensureVsyncDisabled`).
+  await TestUtils.waitForCondition(
+    () =>
+      SvalPanel.observer.isLoaded(imported) &&
+      !SvalPanel.observer.isBusy(imported),
+    "the imported page has loaded"
+  );
 });
