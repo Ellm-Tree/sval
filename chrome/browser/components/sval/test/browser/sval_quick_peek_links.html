@@ -43,6 +43,15 @@
         >A page on another site</a
       >
     </p>
+    <p><button id="scripted">A page on another site, from script</button></p>
+    <p>
+      <button id="scripted-opener">
+        A page on another site that keeps its opener, from script
+      </button>
+    </p>
+    <p>
+      <button id="scripted-samesite">A page on this site, from script</button>
+    </p>
     <script>
       // Every click the page sees, so a test knows one arrived.
       window.clicks = 0;
@@ -51,6 +60,19 @@
         event.preventDefault();
         window.open(event.target.href, "_blank", "popup,width=400,height=400");
       };
+      // Buttons that open a page in a new tab from script, as a site does
+      // with a link it draws itself.
+      const elsewhere = document.getElementById("elsewhere").href;
+      document.getElementById("scripted").onclick = () =>
+        window.open(elsewhere + "?scripted", "_blank", "noopener");
+      document.getElementById("scripted-opener").onclick = () =>
+        window.open(elsewhere + "?opener", "_blank");
+      document.getElementById("scripted-samesite").onclick = () =>
+        window.open(
+          document.getElementById("blank").href + "&scripted",
+          "_blank",
+          "noopener"
+        );
     </script>
   </body>
 </html>

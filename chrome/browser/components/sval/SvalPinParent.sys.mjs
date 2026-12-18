@@ -11,7 +11,10 @@
 
 import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
 import { PINS_QUICK_PEEK_PREF } from "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs";
-import { answerFor } from "moz-src:///browser/components/sval/SvalPins.sys.mjs";
+import {
+  answerFor,
+  quickPeekFrom,
+} from "moz-src:///browser/components/sval/SvalPins.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -71,10 +74,7 @@ export class SvalPinParent extends JSWindowActorParent {
       !!page &&
       Services.prefs.getBoolPref(PINS_QUICK_PEEK_PREF, true) &&
       lazy.SvalQuickPeek.open(tab.linkedBrowser, load, {
-        from: {
-          name: page.name || "",
-          icon: tab.getAttribute("image") || null,
-        },
+        from: quickPeekFrom(tab, page),
       });
     if (quickPeeked) {
       return;

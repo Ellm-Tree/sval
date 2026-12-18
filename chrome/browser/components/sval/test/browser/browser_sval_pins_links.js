@@ -9,8 +9,9 @@
 
 /**
  * Links in a pin's page (pins spec §5, §12.6): one to another site opens in
- * Quick Peek with the pin named in its bar, ⌘-click opens a tab, and with the
- * setting off the link navigates the pin. A sandboxed frame's link does only
+ * Quick Peek with the pin named in its bar, as does one the page opens in a
+ * new tab from script, ⌘-click opens a tab, and with the setting off the link
+ * navigates the pin. A sandboxed frame's link does only
  * what its sandbox allows.
  */
 
@@ -171,6 +172,59 @@ add_task(async function a_link_the_site_opens_in_a_new_tab_is_outside_groups() {
     { parent: workspace, last: true },
     "the tab is at the end of the workspace, outside the group the panel last had selected"
   );
+  BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * A page the pin's page opens on another site in a new tab from script,
+ * after the user's click, opens in a Quick Peek as its link would, and keeps
+ * the page that opened it when the page asked for that.
+ */
+add_task(async function a_page_opened_from_script_opens_in_quick_peek() {
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  await clickElsewhere(page, {}, "#scripted");
+  await committed(
+    () => SvalQuickPeek.tabOf(window)?.linkedBrowser,
+    ELSEWHERE + "?scripted"
+  );
+  Assert.equal(gBrowser.selectedTab, page, "the pin stays selected under it");
+  const chip = document
+    .getElementById(SvalQuickPeek.tabOf(window).linkedPanel)
+    .querySelector(".sval-quick-peek-from");
+  Assert.ok(chip?.textContent.includes("Links"), "the bar names the pin");
+  SvalQuickPeek.close(window);
+  await TestUtils.waitForCondition(
+    () => !SvalQuickPeek.tabOf(window),
+    "the Quick Peek closes"
+  );
+
+  await clickElsewhere(page, {}, "#scripted-opener");
+  await committed(
+    () => SvalQuickPeek.tabOf(window)?.linkedBrowser,
+    ELSEWHERE + "?opener"
+  );
+  Assert.ok(
+    await SpecialPowers.spawn(
+      SvalQuickPeek.tabOf(window).linkedBrowser,
+      [],
+      () => !!content.opener
+    ),
+    "the page keeps the page that opened it"
+  );
+  SvalQuickPeek.close(window);
+});
+
+add_task(async function a_page_on_the_site_opened_from_script_is_a_tab() {
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  const opened = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    PAGE2 + "?blank&scripted"
+  );
+  await clickElsewhere(page, {}, "#scripted-samesite");
+  const tab = await within(opened, 10_000, "a tab opens");
+  Assert.ok(!SvalQuickPeek.tabOf(window), "no Quick Peek");
   BrowserTestUtils.removeTab(tab);
 });
 

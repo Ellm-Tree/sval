@@ -591,6 +591,7 @@ own-ctrl-tab.patch
 own-ctrl-tab.delete
 popup-notification-hidden-access-keys.patch
 isolated-tab-children.patch
+pin-quick-peek-new-tab.patch
 containers-are-isolated-workspaces.patch
 isolated-tab-popups.patch
 sval-downloads-panel.patch

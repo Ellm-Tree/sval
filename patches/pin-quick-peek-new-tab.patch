@@ -1,0 +1,32 @@
+Sval: a pin's page opens a page on another site in a Quick Peek
+
+A site such as Slack opens its links to other sites in a new tab from
+script, where the page's plain link would open in a Quick Peek over the
+pin. createContentWindowInFrame asks SvalPins first,
+before the isolated-tab routing, since a pin may have a jar of its own.
+
+diff --git a/browser/modules/BrowserDOMWindow.sys.mjs b/browser/modules/BrowserDOMWindow.sys.mjs
+index 022d489e25..593c96b4de 100644
+--- a/browser/modules/BrowserDOMWindow.sys.mjs
++++ b/browser/modules/BrowserDOMWindow.sys.mjs
+@@ -15,6 +15,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+     "moz-src:///browser/components/sval/SvalAgentRouting.sys.mjs",
+   SvalIsolatedTabs:
+     "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
++  SvalPins: "moz-src:///browser/components/sval/SvalPins.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
+ });
+@@ -440,6 +441,12 @@ export class BrowserDOMWindow {
+    * @type {nsIBrowserDOMWindow["createContentWindowInFrame"]}
+    */
+   createContentWindowInFrame(aURI, aParams, aWhere, aFlags, aName) {
++    // Sval: a tab a pin's page opens on another site from a click opens in
++    // a Quick Peek over the pin.
++    const svalQuickPeek = lazy.SvalPins.quickPeekNewTab(aURI, aParams, aWhere);
++    if (svalQuickPeek !== undefined) {
++      return svalQuickPeek;
++    }
+     // Sval: a tab a page in an isolated tab asks for opens in the window's
+     // jar, or as a popup window.
+     const svalIsland = lazy.SvalIsolatedTabs.routeNewTab(

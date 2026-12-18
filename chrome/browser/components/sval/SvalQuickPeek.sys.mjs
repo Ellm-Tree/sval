@@ -233,7 +233,9 @@ class QuickPeek {
   /**
    * Opens `load.href` in a new background tab in the owner's jar, with what
    * Firefox's own link click passes a new tab (`ClickHandlerParent`
-   * `contentAreaClick`), and shows its panel over the content area.
+   * `contentAreaClick`), and shows its panel over the content area. A tab a
+   * page asks for itself carries the page's `openWindowInfo`, and the page
+   * loads the address into the tab Gecko made for it.
    *
    * @param {object} load
    */
@@ -265,6 +267,8 @@ class QuickPeek {
         allowInheritPrincipal: true,
         hasValidUserGestureActivation: true,
         textDirectiveUserActivation: true,
+        openWindowInfo: load.openWindowInfo ?? null,
+        skipLoad: !!load.openWindowInfo,
       });
     } finally {
       win.removeEventListener("TabOpen", mark, { capture: true });
@@ -865,7 +869,8 @@ export const SvalQuickPeek = {
    * clicked in a pin's page (`SvalPinParent`), whose own setting decided.
    *
    * @param {Element} browser The page's top-level browser.
-   * @param {object} load What `SvalLinkClick` read of the click.
+   * @param {object} load What `SvalLinkClick` read of the click, or the tab
+   *   a pin's page asked for (`SvalPins` `quickPeekNewTab`).
    * @param {object} [options]
    * @param {object|null} [options.from] The pin the link was clicked in,
    *   `{ name, icon }`.
