@@ -651,7 +651,9 @@ export const SvalWindow = {
       }
       // A launch's window paints the look the user's last window wore, as its
       // panel's side above, until its panel draws its own Workspace's: its
-      // panel waits on the launch's first read of the Workspaces. Another of
+      // panel waits on the launch's first read of the Workspaces and on the
+      // session store reopening the last session's windows, so every window
+      // that reopening brings back is a launch's. Another of
       // the user's windows draws its panel as it loads (`load`). A private
       // window's Workspace and its first tab's row are made once it has
       // opened, so it stays hidden until its panel has drawn.
@@ -659,7 +661,7 @@ export const SvalWindow = {
       if (
         !isPrivate &&
         !pendingHandOffs().some(([handed]) => handed === win) &&
-        !usersWindowOpen(win)
+        (SvalWindowWorkspace.reopeningSession || !usersWindowOpen(win))
       ) {
         win.SvalPanel.paintKeptLook();
         showLaunchSplash(win);

@@ -359,6 +359,14 @@ Object.assign(SvalPanel, {
     if (handed) {
       this._workspace.remember(handed);
     }
+    // Until the session store has reopened the last session's windows, a
+    // window it reopens remembers nothing yet, and would land on the first
+    // workspace in the list. The store then gives the window the workspace
+    // it showed, and the tabs it held, on top of that one's.
+    await this._modules.SvalWindowWorkspace.untilSessionReopened();
+    if (window.closed) {
+      return;
+    }
 
     // **Read here, before anything else in this method can write it.** What
     // this window remembered on the way in is what tells a window Sval put on a

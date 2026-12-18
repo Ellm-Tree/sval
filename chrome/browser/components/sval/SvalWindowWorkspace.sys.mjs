@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
  * Copyright 2026 Ellm Tree, Inc. */
 
+import { SessionStore } from "resource:///modules/sessionstore/SessionStore.sys.mjs";
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -9,7 +11,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   MADE_WORKSPACE_KEY:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalDownloadWorkspaces:
     "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs",
@@ -35,6 +36,17 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /** Each window's workspace. */
 const windows = new WeakMap();
+
+/**
+ * Whether the session store is still reopening the last session's windows
+ * ({@link SvalWindowWorkspace.reopeningSession}).
+ */
+let reopening = true;
+
+/** Settles once it has ({@link SvalWindowWorkspace.untilSessionReopened}). */
+let reopened = SessionStore.promiseAllWindowsRestored.then(() => {
+  reopening = false;
+});
 
 /**
  * Which of `ids` this device looked at most recently, or the first of them
@@ -306,7 +318,7 @@ export class SvalWindowWorkspace {
    */
   rememberedOnLoad() {
     try {
-      const [state] = lazy.SessionStore.getWindowState(this.#win).windows;
+      const [state] = SessionStore.getWindowState(this.#win).windows;
       return state?.extData?.[lazy.CURRENT_WORKSPACE_KEY] || null;
     } catch (err) {
       lazy.SvalLog.warn(
@@ -370,7 +382,7 @@ export class SvalWindowWorkspace {
    */
   #read(key, failure) {
     try {
-      return lazy.SessionStore.getCustomWindowValue(this.#win, key) || null;
+      return SessionStore.getCustomWindowValue(this.#win, key) || null;
     } catch (err) {
       lazy.SvalLog.warn(`${failure}: ${lazy.describeError(err)}`);
       return null;
@@ -384,7 +396,7 @@ export class SvalWindowWorkspace {
    */
   #write(key, value, failure) {
     try {
-      lazy.SessionStore.setCustomWindowValue(this.#win, key, value);
+      SessionStore.setCustomWindowValue(this.#win, key, value);
     } catch (err) {
       lazy.SvalLog.warn(`${failure}: ${lazy.describeError(err)}`);
     }
@@ -424,6 +436,43 @@ export class SvalWindowWorkspace {
   }
 
   /**
+   * Whether the session store is still reopening the windows the last
+   * session left. A window it reopens holds the workspace it showed
+   * (`CURRENT_WORKSPACE_KEY`) only once the store has given the window its
+   * state: the launch's first window after that window's delayed startup
+   * (`SessionStoreInternal.initializeWindow`), and every other window once
+   * all of them have opened (`SessionStoreInternal.restoreWindows`).
+   *
+   * @returns {boolean}
+   */
+  static get reopeningSession() {
+    return reopening;
+  }
+
+  /**
+   * @returns {Promise<void>} Settles once the session store has reopened
+   *   the last session's windows, and at once after that.
+   */
+  static untilSessionReopened() {
+    return reopened;
+  }
+
+  /**
+   * Has the session's windows count as still reopening until the returned
+   * function is called, as they do at a launch.
+   *
+   * @returns {Function} Ends the reopening.
+   */
+  static holdSessionReopenForTests() {
+    reopening = true;
+    const { promise, resolve } = Promise.withResolvers();
+    reopened = promise.then(() => {
+      reopening = false;
+    });
+    return resolve;
+  }
+
+  /**
    * {@link shownElsewhere}'s answer, for every window but `except`.
    *
    * @param {?Window} except
@@ -449,7 +498,7 @@ export class SvalWindowWorkspace {
       let id = SvalWindowWorkspace.of(win).id;
       if (!id) {
         try {
-          id = lazy.SessionStore.getCustomWindowValue(
+          id = SessionStore.getCustomWindowValue(
             win,
             lazy.CURRENT_WORKSPACE_KEY
           );
