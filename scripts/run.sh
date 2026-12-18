@@ -43,18 +43,19 @@ MOZ_LOCAL_APP_DATA="$(cd "$MOZ_LOCAL_APP_DATA" && pwd)"
 
 # Dev-only profile prefs; never shipped in Sval's branding prefs.
 #
-#  - layers.gpu-process-executable.enabled: Gecko launches a GPU helper whose
-#    name comes from MOZ_GPU_PROCESS_NAME_BRANDED, a compile-time define. An
-#    artifact build links Mozilla's libxul, so the name it asks for is not the
-#    one this bundle contains. Disabling the path uses the child process
-#    bundle, MOZ_CHILD_PROCESS_BUNDLENAME.
+#  - layers.gpu-process-executable.enabled: on, as in a release, so the GPU
+#    process runs in its own helper app. In the child process's app, which
+#    registers with macOS as a UI element, its sandbox refuses the
+#    registration and macOS aborts it, and Gecko draws in software instead.
+#    It is written out because a profile keeps the `false` an earlier run.sh
+#    left in its prefs.js.
 #
 # Nothing here may set a pref Sval itself ships
 # (branding/sval/pref/app-sval-prefs.js): a user-branch value overrides the
 # default, so a dev profile that repeated one would hide a change to Sval's
 # default.
 cat > "$PROFILE/user.js" <<'USERJS'
-user_pref("layers.gpu-process-executable.enabled", false);
+user_pref("layers.gpu-process-executable.enabled", true);
 USERJS
 
 cd "$SRC"
