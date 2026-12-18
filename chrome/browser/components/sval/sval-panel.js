@@ -834,6 +834,7 @@ var SvalPanel = {
         DEVICE_NAMES_TOPIC:
           "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
         SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
+        liveOf: "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
         SvalMediaVideo:
           "moz-src:///browser/components/sval/SvalMediaVideo.sys.mjs",
         SvalFeeds: "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",

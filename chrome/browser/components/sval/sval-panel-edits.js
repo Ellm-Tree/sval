@@ -835,42 +835,114 @@ Object.assign(SvalPanel, {
    * (isolated tabs spec §4): the pass after the delete removes the tab's
    * own jar with its sign-ins, and Firefox forgets the jar's closed tabs
    * with it (`SessionStore._forgetTabsWithUserContextId`), so Undo Close
-   * Tab can't bring the tab back signed in. Any other tab closes at once.
+   * Tab can't bring the tab back signed in. A tab holding text the user
+   * typed waits too, with its page kept loaded ({@link _deferRemoval}), so
+   * Undo gives back what a reload can't rebuild. Any other tab closes at
+   * once.
    *
    * @param {string} id A tab's node id.
    * @returns {Promise<void>}
    */
-  _closeTab(id) {
-    return this._holdsClose(id)
-      ? this._deferRemoval("Closed an isolated tab", [id])
-      : this._close(id);
-  },
-
-  /**
-   * Whether closing tab `id` waits behind the Undo message
-   * ({@link _closeTab}). A pane closes with its split's own change
-   * (`SvalTabObserver`'s split act), which the held delete does not make.
-   *
-   * @param {string} id A node id.
-   * @returns {boolean}
-   */
-  _holdsClose(id) {
-    const { TAB } = this._modules.SvalTree;
-    return (
-      this._nodes[id]?.kind === TAB &&
-      this._modules.SvalWorkspaceJar.isIsolated(this._nodes, id) &&
-      !this._modules.SvalPanelModel.isPane(this._nodes, id)
+  async _closeTab(id) {
+    if (!(await this._holdsClose(id))) {
+      return this._close(id);
+    }
+    return this._deferRemoval(
+      this._modules.SvalWorkspaceJar.isIsolated(this._nodes, id)
+        ? "Closed an isolated tab"
+        : "Closed a page you typed on",
+      [id]
     );
   },
 
   /**
-   * Close Tab, from its key and the menu bar alike, on an isolated tab
-   * closes it as the panel's Close does ({@link _closeTab}). The command
-   * reaches Firefox's listener on `mainCommandSet` (browser-sets.js), so
-   * a capturing listener there runs before it, and after the window's
-   * own, such as a Quick Peek's. The window's last tab is left to Firefox:
-   * it takes the window with it, which keeps its node
-   * (`SvalTabObserver`).
+   * Whether closing tab `id` may wait behind the Undo message, before its
+   * page is asked whether it holds typed text ({@link _holdsClose}). A pane
+   * closes with its split's own change (`SvalTabObserver`'s split act),
+   * which the held delete does not make.
+   *
+   * @param {string} id A node id.
+   * @returns {boolean}
+   */
+  _mayHoldClose(id) {
+    const { TAB } = this._modules.SvalTree;
+    return (
+      this._nodes[id]?.kind === TAB &&
+      !this._modules.SvalPanelModel.isPane(this._nodes, id) &&
+      (!this._isPrivate ||
+        this._modules.SvalWorkspaceJar.isIsolated(this._nodes, id))
+    );
+  },
+
+  /**
+   * Whether closing tab `id` waits behind the Undo message
+   * ({@link _closeTab}): an isolated tab, or one holding text the user
+   * typed ({@link _keepsLoaded}). The session store collects a page's
+   * fields on a timer (`browser.sessionstore.interval`), so the page's
+   * state is flushed first, and text typed a moment before counts.
+   *
+   * @param {string} id A node id.
+   * @returns {Promise<boolean>}
+   */
+  async _holdsClose(id) {
+    if (!this._mayHoldClose(id)) {
+      return false;
+    }
+    if (this._modules.SvalWorkspaceJar.isIsolated(this._nodes, id)) {
+      return true;
+    }
+    const tab = this._observer?.tabFor(id);
+    if (!tab) {
+      return false;
+    }
+    await this._flushTyping(tab);
+    return this._mayHoldClose(id) && this._keepsLoaded(tab);
+  },
+
+  /**
+   * Brings the session store's record of `tab`'s page up to date, so
+   * {@link _keepsLoaded} reads the text typed a moment before.
+   *
+   * @param {object} tab A Firefox tab.
+   * @returns {Promise<void>}
+   */
+  async _flushTyping(tab) {
+    const { SvalFirefox } = this._modules;
+    if (!this._isPrivate && !SvalFirefox.isLazy(tab)) {
+      await SvalFirefox.flushState(window, tab);
+    }
+  },
+
+  /**
+   * Whether a held close keeps `tab`'s page loaded behind the Undo message:
+   * the page holds text the user typed (`SvalFirefox.hasTypedText`). A
+   * private window keeps no closed tab's text, so it holds none. A page
+   * using the camera, microphone or screen (`liveOf`) is unloaded, since a
+   * hidden page would go on capturing after the user closed it.
+   *
+   * @param {?object} tab A Firefox tab.
+   * @returns {boolean}
+   */
+  _keepsLoaded(tab) {
+    return (
+      !!tab &&
+      !tab.closing &&
+      !this._isPrivate &&
+      !this._modules.liveOf(tab.linkedBrowser).length &&
+      this._modules.SvalFirefox.hasTypedText(tab)
+    );
+  },
+
+  /**
+   * Close Tab, from its key and the menu bar alike, on a tab whose close is
+   * held ({@link _holdsClose}) closes it as the panel's Close does
+   * ({@link _closeTab}). The command reaches Firefox's listener on
+   * `mainCommandSet` (browser-sets.js), so a capturing listener there runs
+   * before it, and after the window's own, such as a Quick Peek's. Whether
+   * a tab's page holds typed text is known only once its state is flushed,
+   * so the command waits for that, then goes on to Firefox when the close
+   * is not held. The window's last tab is left to Firefox: it takes the
+   * window with it, which keeps its node (`SvalTabObserver`).
    */
   _watchCloseCommand() {
     if (this._closeCommandWatched) {
@@ -880,7 +952,11 @@ Object.assign(SvalPanel, {
     document.getElementById("mainCommandSet")?.addEventListener(
       "command",
       event => {
-        if (event.target?.id !== "cmd_close" || event.defaultPrevented) {
+        if (
+          event.target?.id !== "cmd_close" ||
+          event.defaultPrevented ||
+          this._passingCloseCommand
+        ) {
           return;
         }
         const { SvalTabs } = this._modules;
@@ -888,7 +964,7 @@ Object.assign(SvalPanel, {
         const id = this._observer?.nodeIdFor(tab);
         if (
           !id ||
-          !this._holdsClose(id) ||
+          !this._mayHoldClose(id) ||
           !SvalTabs.allTabs(window).some(
             other => other !== tab && !other.closing
           )
@@ -897,11 +973,28 @@ Object.assign(SvalPanel, {
         }
         event.preventDefault();
         event.stopImmediatePropagation();
-        this._closeTab(id).catch(err =>
-          this._modules.SvalLog.warn(
-            `an isolated tab did not close: ${this._modules.describeError(err)}`
-          )
-        );
+        const command = event.target;
+        this._holdsClose(id)
+          .then(held => {
+            if (held) {
+              return this._closeTab(id);
+            }
+            if (tab.closing || SvalTabs.selectedTab(window) !== tab) {
+              return undefined;
+            }
+            this._passingCloseCommand = true;
+            try {
+              command.doCommand();
+            } finally {
+              this._passingCloseCommand = false;
+            }
+            return undefined;
+          })
+          .catch(err =>
+            this._modules.SvalLog.warn(
+              `a tab did not close: ${this._modules.describeError(err)}`
+            )
+          );
       },
       true
     );

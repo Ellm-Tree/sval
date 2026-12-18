@@ -314,40 +314,32 @@ add_task(async function another_devices_archived_tab_is_listed_and_restores() {
     "the row is drawn under its day again"
   );
 
-  // A click on the row brings it back in a Peek of its own, on its page.
-  const opened = BrowserTestUtils.waitForNewWindow({ url: ours.url });
+  // A click on the row brings the tab back in the Workspace it came from.
+  const inWorkspace2 = async () => {
+    const { nodes } = await engine.tree();
+    return Object.values(nodes).some(
+      node =>
+        node.kind === "tab" && node.placement?.parent === ids.workspaces[1]
+    );
+  };
+  Assert.ok(!(await inWorkspace2()), "Workspace 2 holds no tab before");
   await clickIn(shown);
-  const peek = await within(opened, 20_000, "a Peek on its page");
-  atTaskEnd(() =>
-    within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
-  );
-  Assert.ok(SvalPeek.isPeek(peek), "the click opens a Peek");
-  Assert.equal(
-    SvalWindowWorkspace.of(window).id,
-    ids.workspaces[0],
-    "the window stays on its Workspace"
+  await TestUtils.waitForCondition(
+    inWorkspace2,
+    "the click brings the tab back into Workspace 2"
   );
   await quiet(engine, observer);
-  const nodes = (await engine.tree()).nodes;
-  Assert.ok(
-    !Object.keys(nodes).some(
-      id =>
-        nodes[id].kind === "tab" &&
-        nodes[id].placement?.parent === ids.workspaces[1]
-    ),
-    "and no tab comes back into Workspace 2"
-  );
 
   await within(window.SvalSidebar.hide(), 10_000, "the sidebar closes");
 });
 
-add_task(async function a_click_restores_an_archived_tab_into_a_peek() {
+add_task(async function a_click_restores_an_archived_tab_where_it_was() {
   const fixture = await withSwitcherTabs();
   const archive = await archiveFor(fixture);
-  const url = "https://example.com/into-a-peek";
+  const url = "https://example.com/where-it-was";
   const [entryId] = await archive.importEntries([
     {
-      title: "Into a Peek",
+      title: "Where it was",
       url,
       workspace: fixture.ids.workspaces[0],
       workspaceName: "Workspace 1",
@@ -357,15 +349,23 @@ add_task(async function a_click_restores_an_archived_tab_into_a_peek() {
   atTaskEnd(() => archive.forget(entry => entry.id === entryId));
   const { panel, row } = await showArchivedTabs(entryId);
   atTaskEnd(() => hideHistory());
-  const opened = BrowserTestUtils.waitForNewWindow({ url });
-  const tabs = gBrowser.tabs.length;
+  const windows = BrowserWindowTracker.orderedWindows.length;
   await clickIn(row);
-  const peek = await within(opened, 20_000, "a Peek on its page");
-  atTaskEnd(() =>
-    within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
+  const tab = await TestUtils.waitForCondition(
+    () =>
+      gBrowser.tabs.find(
+        each =>
+          each.linkedBrowser.currentURI?.spec === url ||
+          each.label === "Where it was"
+      ),
+    "the click brings the tab back in this window"
   );
-  Assert.ok(SvalPeek.isPeek(peek), "the click opens a Peek");
-  Assert.equal(gBrowser.tabs.length, tabs, "and the window gains no tab");
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  Assert.equal(
+    BrowserWindowTracker.orderedWindows.length,
+    windows,
+    "and opens no Peek"
+  );
   await TestUtils.waitForCondition(
     () =>
       [...panel.querySelectorAll(".sval-history-row")]

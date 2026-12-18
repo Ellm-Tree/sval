@@ -363,6 +363,53 @@ export const SvalFirefox = {
   },
 
   /**
+   * What was typed into a page's fields, as the session store keeps it in a
+   * tab's `formdata` (`SessionStoreHelper.buildRestoreData` reads the same
+   * shape): each text value of `id` and `xpath`, in its frames' too, a blank
+   * line between each. A checkbox's, a list's or a file field's value is no
+   * string, and an editable document's `innerHTML` is markup, so neither is
+   * typed text.
+   *
+   * @param {?object} formdata
+   * @returns {string} "" when nothing was typed.
+   */
+  typedTextOf(formdata) {
+    const texts = [];
+    const walk = data => {
+      if (!data || typeof data !== "object") {
+        return;
+      }
+      for (const fields of [data.id, data.xpath]) {
+        if (!fields || typeof fields !== "object") {
+          continue;
+        }
+        for (const value of Object.values(fields)) {
+          if (typeof value === "string" && value.trim()) {
+            texts.push(value);
+          }
+        }
+      }
+      if (Array.isArray(data.children)) {
+        data.children.forEach(walk);
+      }
+    };
+    walk(formdata);
+    return texts.join("\n\n");
+  },
+
+  /**
+   * Whether `tab`'s page holds text the user typed ({@link typedTextOf}).
+   *
+   * @param {object} tab An inserted tab.
+   * @returns {boolean}
+   */
+  hasTypedText(tab) {
+    return !!this.typedTextOf(
+      lazy.TabStateCache.get(tab.linkedBrowser.permanentKey)?.formdata
+    );
+  },
+
+  /**
    * Releases an inserted tab's content process and keeps the tab, even if it
    * is playing audio, unless the page would lose work by it
    * (`gBrowser.discardBrowser`, unforced). `_mayDiscardBrowser` then asks

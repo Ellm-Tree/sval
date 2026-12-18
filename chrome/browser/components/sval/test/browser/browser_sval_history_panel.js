@@ -208,8 +208,8 @@ add_task(async function the_panel_holds_its_parts_in_order() {
   const panel = await showHistory();
   atTaskEnd(() => hideHistory());
   const order = [
-    "#sval-history-lists",
     "#sval-history-search",
+    "#sval-history-lists",
     "#sval-history-scope",
     "#sval-history-list",
     "#sval-history-clear",

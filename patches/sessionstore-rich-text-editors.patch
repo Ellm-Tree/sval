@@ -1,0 +1,110 @@
+Sval: Save and restore the text typed into a page's rich text editors
+
+The session store saves the text typed into a page's text fields with
+its tab and puts it back when the tab is restored, or reopened after a
+close. It skips an element the page makes editable (`contenteditable`),
+which is how mail compose boxes, comment boxes and most rich text
+editors take typing, so their text was lost with the tab. Each such
+editor's text is saved as the page lays it out, line breaks included,
+in the same id and XPath entries as a text field's, and a card number
+is left out, as it is from a text field. An editor has no default value
+to compare with, so editors are saved only once the document's editor
+has made a change, which text a page sets by script never is. It is put back as
+plain text, and only into an editor that holds no text when the page
+loads, so it never replaces what the page has written there since.
+
+diff --git a/toolkit/components/sessionstore/SessionStoreUtils.cpp b/toolkit/components/sessionstore/SessionStoreUtils.cpp
+index d233319b3a..3fa3afc0e4 100644
+--- a/toolkit/components/sessionstore/SessionStoreUtils.cpp
++++ b/toolkit/components/sessionstore/SessionStoreUtils.cpp
+@@ -24,6 +24,8 @@
+ #include "mozilla/dom/HTMLElement.h"
+ #include "mozilla/dom/HTMLInputElement.h"
+ #include "mozilla/dom/HTMLSelectElement.h"
++#include "mozilla/HTMLEditor.h"
++#include "nsGenericHTMLElement.h"
+ #include "mozilla/dom/HTMLTextAreaElement.h"
+ #include "mozilla/dom/RootedDictionary.h"
+ #include "mozilla/dom/SessionStorageManager.h"
+@@ -742,6 +744,54 @@ static uint32_t CollectFormAssociatedCustomElement(
+   return size;
+ }
+ 
++// A rich text editor is an element the page makes editable
++// (`contenteditable`), outside a document in design mode, whose body the
++// caller saves whole. Its text is saved as the page lays it out, line
++// breaks included, so it comes back as plain text. An editor has no default
++// value to compare with, so the hosts are saved only once the document's
++// editor has made a change: a page that fills an editor by script makes none.
++static uint32_t CollectEditingHosts(Document* aDocument,
++                                    sessionstore::FormData& aFormData) {
++  if (aDocument->HasFlag(NODE_IS_EDITABLE)) {
++    return 0;
++  }
++  HTMLEditor* editor = aDocument->GetHTMLEditor();
++  int32_t changes = 0;
++  if (!editor || NS_FAILED(editor->GetModificationCount(&changes)) ||
++      !changes) {
++    return 0;
++  }
++  auto matchFunc = [](Element* aElement, int32_t aNamespace, nsAtom* aAtom,
++                      void* aData) -> bool {
++    return aElement->IsHTMLElement() && aElement->IsEditingHost();
++  };
++  RefPtr<ContentList> hosts =
++      new ContentList(aDocument, matchFunc, nullptr, nullptr);
++  uint32_t size = 0;
++  uint32_t length = hosts->Length();
++  for (uint32_t i = 0; i < length; ++i) {
++    RefPtr<nsGenericHTMLElement> host =
++        nsGenericHTMLElement::FromNodeOrNull(hosts->Item(i));
++    if (!host) {
++      continue;
++    }
++    nsAutoString id;
++    host->GetId(id);
++    if (id.IsEmpty() && (aFormData.xpath().Length() > kMaxTraversedXPaths)) {
++      continue;
++    }
++    DOMString value;
++    host->GetInnerText(value, IgnoreErrors());
++    nsAutoString words(value);
++    words.CompressWhitespace();
++    if (words.IsEmpty() || IsValidCCNumber(value)) {
++      continue;
++    }
++    size += AppendEntry(host, id, TextField{nsString(value)}, aFormData);
++  }
++  return size;
++}
++
+ /* static */
+ uint32_t SessionStoreUtils::CollectFormData(Document* aDocument,
+                                             sessionstore::FormData& aFormData) {
+@@ -751,6 +801,7 @@ uint32_t SessionStoreUtils::CollectFormData(Document* aDocument,
+   size += CollectInputElement(aDocument, aFormData);
+   size += CollectSelectElement(aDocument, aFormData);
+   size += CollectFormAssociatedCustomElement(aDocument, aFormData);
++  size += CollectEditingHosts(aDocument, aFormData);
+ 
+   aFormData.hasData() =
+       !aFormData.id().IsEmpty() || !aFormData.xpath().IsEmpty();
+@@ -1013,6 +1064,18 @@ static void SetElementAsString(Element* aElement, const nsAString& aValue) {
+     }
+     return;
+   }
++  // A rich text editor takes its text back only while it holds none, so
++  // the saved text never replaces what the page put there since.
++  if (auto* host = nsGenericHTMLElement::FromNode(aElement);
++      host && host->IsEditingHost()) {
++    nsAutoString current;
++    host->GetTextContent(current, IgnoreErrors());
++    current.CompressWhitespace();
++    if (current.IsEmpty()) {
++      MOZ_KnownLive(host)->SetInnerText(aValue);
++      nsContentUtils::DispatchInputEvent(aElement);
++    }
++  }
+ }
+ 
+ MOZ_CAN_RUN_SCRIPT

@@ -330,6 +330,7 @@ tab-hover-preview-anchor.patch
 tab-hover-preview-stale-popups.patch
 quick-peek-click.patch
 sessionstore-settings-form-data.patch
+sessionstore-rich-text-editors.patch
 artifact-symbols-replace.patch
 mach-logs-capped.patch
 wheel-event-gesture-flags.patch

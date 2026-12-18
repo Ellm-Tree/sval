@@ -497,7 +497,7 @@ export const KIND_NAMES = {
  * @returns {string[]} "camera", "microphone", "screen", "xr" and "serial",
  *   as are live.
  */
-function liveOf(browser) {
+export function liveOf(browser) {
   const sharing = browser._sharingState;
   const webRTC = sharing?.webRTC;
   const live = webRTC?.sharing

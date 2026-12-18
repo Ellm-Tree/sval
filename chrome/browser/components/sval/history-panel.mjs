@@ -5,26 +5,35 @@
  * Sval's History panel (`history-panel.html`), in the browser window's
  * sidebar. From the top:
  *
- * - History or Archived Tabs, a `sval-choice` switch. A private window keeps
- *   no archive, so it shows History alone and no switch.
  * - A search field, which filters the list showing. Down arrow moves into
  *   the list.
- * - This Workspace or All Workspaces, which scopes both lists, and Group By,
- *   History's grouping and its order, in a `SvalMenu`. A private window
- *   records no history and lists all of it, so it has no scope switch.
+ * - All, Closed, Archived or Drafts, a `sval-choice` filter. A private
+ *   window keeps no archive and no closed tab's text, and shows All alone
+ *   and no filter.
+ * - This Workspace or All Workspaces, which scopes every filter, and Group
+ *   By, the grouping and order of All and Archived, in a `SvalMenu`. A
+ *   private window records no history and lists all of it, so it has no
+ *   scope switch. Closed and Drafts have no grouping.
  * - The list, a tree of rows: headers for a day or a site, which open and
- *   close, and a row per page or archived tab.
+ *   close, and a row per page, archived tab or closed tab.
  * - Clear Recent History…, which runs Firefox's `Tools:Sanitize`.
  *
- * History comes from Places' queries, the grouped ones Firefox's sidebar
- * ran, each listing the pages of the window's Workspace and those visited in
- * none, or under All Workspaces every page (`SvalVisitWorkspaces`). A search
+ * All comes from Places' queries, the grouped ones Firefox's sidebar ran,
+ * each listing the pages of the window's Workspace and those visited in
+ * none, or under All Workspaces every page (`SvalVisitWorkspaces`). A page
+ * whose tab was closed or archived in the scope is marked so, and its row
+ * reopens that tab, the latest closed or archived first. A search
  * lists the pages it matches without headers, in the order chosen. Archived
  * Tabs lists `SvalArchive.entries()`, grouped as History is, under the
- * same day headers Places gives History.
+ * same day headers Places gives History. Closed lists the tabs Firefox
+ * keeps as recently closed in the window, of the scope's Workspace
+ * (`SvalHistorySidebar.closedTabs`), the latest first, and Drafts those
+ * whose page held typed text. Such a tab shows a mark, and the text comes
+ * back with the tab.
  *
- * A row's menu and click act through `SvalHistorySidebar`. A row is dragged
- * as the Workspace panel's tab rows are (`SvalTabDragOut`).
+ * A row's menu and click act through `SvalHistorySidebar`. A page's or an
+ * archived tab's row is dragged as the Workspace panel's tab rows are
+ * (`SvalTabDragOut`). A closed tab's row is not dragged.
  */
 
 import {
@@ -73,11 +82,23 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** The browser window the panel is in. */
 const win = window.browsingContext.topChromeWindow;
 
-/** The lists, as the top switch names them. */
+/** The lists, as the filter at the top names them. */
 export const LISTS = Object.freeze([
-  { value: "history", label: "History", icon: "history" },
-  { value: "archived", label: "Archived Tabs", icon: "archived" },
+  { value: "history", label: "All" },
+  { value: "closed", label: "Closed" },
+  { value: "archived", label: "Archived" },
+  { value: "typed", label: "Drafts" },
 ]);
+
+/**
+ * What a page's row says of a tab of its page closed or archived: a closed
+ * tab that held typed text is a draft.
+ */
+export const MARKS = Object.freeze({
+  draft: "Draft",
+  closed: "Closed",
+  archived: "Archived",
+});
 
 /** The scopes, as the Downloads panel names its own. */
 export const SCOPES = Object.freeze([
@@ -105,7 +126,12 @@ export const EMPTY = Object.freeze({
   all: "No history",
   matches: "No matches",
   archived: "No archived tabs",
+  closed: "No closed tabs",
+  typed: "No drafts",
 });
+
+/** What Firefox's session store tells of a change to its closed tabs. */
+const CLOSED_CHANGED_TOPIC = "sessionstore-closed-objects-changed";
 
 /**
  * The window's colours the panel draws with, read from its root: the
@@ -400,6 +426,25 @@ function archivedRow(entry, depth, parentKey) {
 }
 
 /**
+ * A closed tab's row.
+ *
+ * @param {object} entry As `SvalHistorySidebar.closedTabs` lists it.
+ * @returns {object}
+ */
+function closedRow(entry) {
+  return {
+    type: "closed",
+    key: `c:${entry.closedId}`,
+    url: entry.url,
+    title: entry.title,
+    time: entry.closedAt,
+    text: entry.text,
+    entry,
+    depth: 0,
+  };
+}
+
+/**
  * Archived tabs by site, as Places groups pages by site: by the address's
  * host, and an address with none under Places' own name for local files.
  *
@@ -483,6 +528,12 @@ export class SvalHistoryPanel extends MozLitElement {
   /** The archive's entries, newest first. */
   #entries = [];
 
+  /**
+   * By address, the latest tab of a page closed or archived in the scope,
+   * which All marks the page's row with: `{ type, entry }`.
+   */
+  #marks = new Map();
+
   /** Whether the list showing has been read once. */
   #loaded = false;
 
@@ -540,6 +591,15 @@ export class SvalHistoryPanel extends MozLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.#stop();
+  }
+
+  /**
+   * Drops the panel's listeners and timers. The sidebar unloads the page
+   * without disconnecting the element, and an observer left registered
+   * would wake a page with no window to run in.
+   */
+  #stop() {
     for (const cleanup of this.#cleanups.splice(0)) {
       cleanup();
     }
@@ -552,8 +612,8 @@ export class SvalHistoryPanel extends MozLitElement {
   // ------------------------------------------------------------ public
 
   /**
-   * Shows a list: "history" or "archived". A private window has only
-   * History.
+   * Shows a list: "history", "closed", "archived" or "typed". A private
+   * window has only "history".
    *
    * @param {string} list
    */
@@ -617,6 +677,9 @@ export class SvalHistoryPanel extends MozLitElement {
 
   /** Listens for what changes a list: Places, the Archive, the Workspace. */
   #listen() {
+    const unload = () => this.#stop();
+    window.addEventListener("unload", unload, { once: true });
+    this.#cleanups.push(() => window.removeEventListener("unload", unload));
     const refresh = () => this.#refreshSoon();
     const placesEvents = [
       "page-visited",
@@ -632,11 +695,17 @@ export class SvalHistoryPanel extends MozLitElement {
     PlacesObservers.addListener(placesEvents, refresh);
     PlacesObservers.addListener(["purge-caches"], purged);
     const archived = () => {
-      if (this.list === "archived") {
+      if (this.list === "archived" || this.list === "history") {
         this.#refreshSoon();
       }
     };
     Services.obs.addObserver(archived, lazy.ARCHIVE_CHANGED_TOPIC);
+    const closedChanged = () => {
+      if (this.list !== "archived") {
+        this.#refreshSoon();
+      }
+    };
+    Services.obs.addObserver(closedChanged, CLOSED_CHANGED_TOPIC);
     const shown = subject => {
       if (subject !== win) {
         // Another window's Workspace is renamed or recoloured as it shows
@@ -661,6 +730,7 @@ export class SvalHistoryPanel extends MozLitElement {
       PlacesObservers.removeListener(placesEvents, refresh);
       PlacesObservers.removeListener(["purge-caches"], purged);
       Services.obs.removeObserver(archived, lazy.ARCHIVE_CHANGED_TOPIC);
+      Services.obs.removeObserver(closedChanged, CLOSED_CHANGED_TOPIC);
       Services.obs.removeObserver(shown, lazy.WINDOW_WORKSPACE_TOPIC);
       window.removeEventListener("SvalSidebarFocused", focused);
     });
@@ -783,11 +853,65 @@ export class SvalHistoryPanel extends MozLitElement {
     return this.scope === "all" ? null : this.#shownWorkspace;
   }
 
+  /** Whether Closed or Drafts is showing: closed tabs, ungrouped. */
+  get #showsClosed() {
+    return this.list === "closed" || this.list === "typed";
+  }
+
+  /** The scope's closed tabs, the latest first. */
+  #closedEntries() {
+    return lazy.SvalHistorySidebar.closedTabs(win, {
+      workspace: this.#workspace,
+    });
+  }
+
+  /**
+   * Reads which pages All marks: the scope's closed tabs, then its archived
+   * ones. A private window keeps neither.
+   */
+  async #loadMarks() {
+    if (this.#private) {
+      return;
+    }
+    const marks = new Map();
+    for (const entry of this.#closedEntries()) {
+      if (!marks.has(entry.url)) {
+        marks.set(entry.url, { type: "closed", entry });
+      }
+    }
+    const archive = lazy.SvalArchive.instance;
+    const entries = archive?.ready ? await archive.entries() : [];
+    const workspace = this.#workspace;
+    for (const entry of entries) {
+      if (
+        entry.url &&
+        !entry.refused &&
+        (!workspace || entry.peek || entry.workspace === workspace) &&
+        !marks.has(entry.url)
+      ) {
+        marks.set(entry.url, { type: "archived", entry });
+      }
+    }
+    if (this.list === "history") {
+      this.#marks = marks;
+      this.requestUpdate();
+    }
+  }
+
   /** Reads the list showing again, keeping the headers open. */
   #reload() {
     clearTimeout(this.#refreshTimer);
     this.#reads++;
-    if (this.list === "archived") {
+    if (this.#showsClosed) {
+      this.#closeResult();
+      try {
+        this.#loadClosed();
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `history: closed tabs did not load: ${lazy.SvalLog.errorName(err)}`
+        );
+      }
+    } else if (this.list === "archived") {
       this.#closeResult();
       this.#loadArchived().catch(err =>
         lazy.SvalLog.warn(
@@ -837,6 +961,11 @@ export class SvalHistoryPanel extends MozLitElement {
     }
     this.#loaded = true;
     this.requestUpdate();
+    this.#loadMarks().catch(err =>
+      lazy.SvalLog.warn(
+        `history: closed and archived tabs did not load: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
   }
 
   /**
@@ -932,6 +1061,23 @@ export class SvalHistoryPanel extends MozLitElement {
         this.#todaySeeded.add(seedKey);
       }
     }
+    this.#loaded = true;
+    this.requestUpdate();
+  }
+
+  #loadClosed() {
+    const term = this.term.toLowerCase();
+    const typedOnly = this.list === "typed";
+    this.#items = this.#closedEntries()
+      .filter(
+        entry =>
+          (!typedOnly || entry.text) &&
+          (!term ||
+            entry.title.toLowerCase().includes(term) ||
+            entry.url.toLowerCase().includes(term) ||
+            entry.text.toLowerCase().includes(term))
+      )
+      .map(closedRow);
     this.#loaded = true;
     this.requestUpdate();
   }
@@ -1107,6 +1253,11 @@ export class SvalHistoryPanel extends MozLitElement {
     if (this.scope !== "all" || this.#private) {
       return null;
     }
+    if (row.type === "closed") {
+      return row.entry.workspace
+        ? chip(lazy.workspaceChip(win, row.entry.workspace))
+        : null;
+    }
     if (row.type === "archived") {
       return row.entry.peek
         ? chip({ name: "Peek", color: null, emoji: null, agent: false })
@@ -1243,16 +1394,34 @@ export class SvalHistoryPanel extends MozLitElement {
   // ------------------------------------------------------------ a row
 
   /**
-   * Opens a page's row as Firefox's sidebar did, by its click's modifiers
-   * (`PlacesUIUtils.openNodeWithEvent`), or restores an archived tab into a
-   * Peek.
+   * The closed or archived tab a row reopens: a closed tab's, an archived
+   * tab's, or the one its page is marked with. Null for an unmarked page.
+   *
+   * @param {object} row
+   * @returns {?{type: string, entry: object}}
+   */
+  #tabOf(row) {
+    if (row.type === "closed" || row.type === "archived") {
+      return { type: row.type, entry: row.entry };
+    }
+    return row.type === "page" ? (this.#marks.get(row.url) ?? null) : null;
+  }
+
+  /**
+   * Reopens the tab a row holds where it was: a closed tab in this window,
+   * an archived tab in its Workspace (`restoreToItsWorkspace`). An unmarked
+   * page opens as Firefox's sidebar opened it, by its click's modifiers
+   * (`PlacesUIUtils.openNodeWithEvent`).
    *
    * @param {object} row
    * @param {Event} event
    */
   #activate(row, event) {
-    if (row.type === "archived") {
-      lazy.SvalHistorySidebar.restoreToPeek(row.entry);
+    const tab = this.#tabOf(row);
+    if (tab?.type === "closed") {
+      lazy.SvalHistorySidebar.reopenClosed(win, tab.entry.closedId);
+    } else if (tab?.type === "archived") {
+      lazy.SvalHistorySidebar.restoreToItsWorkspace(win, tab.entry);
     } else {
       lazy.PlacesUIUtils.openNodeWithEvent(row.node, event);
     }
@@ -1295,6 +1464,9 @@ export class SvalHistoryPanel extends MozLitElement {
    * @returns {Promise<?string>}
    */
   async #workspaceOf(row) {
+    if (row.type === "closed") {
+      return null;
+    }
     if (row.type === "archived") {
       return row.entry.peek ? null : row.entry.workspace;
     }
@@ -1315,6 +1487,7 @@ export class SvalHistoryPanel extends MozLitElement {
       there,
       all: this.scope === "all",
       private: this.#private,
+      reopens: !!this.#tabOf(row),
     });
     this.#menu?.popup.remove();
     this.#menu = lazy.SvalMenu.create(document, {
@@ -1337,6 +1510,29 @@ export class SvalHistoryPanel extends MozLitElement {
     const archived = row.type === "archived";
     const fail = what => err =>
       lazy.SvalLog.warn(`history: ${what}: ${lazy.SvalLog.errorName(err)}`);
+    const hintAt = anchor.isConnected ? anchor : undefined;
+    if (id === lazy.MENU_IDS.reopen) {
+      this.#activate(row, null);
+      return;
+    }
+    if (row.type === "closed") {
+      switch (id) {
+        case lazy.MENU_IDS.copyText:
+          sidebar.copyTypedText(win, row.text, hintAt);
+          break;
+        case lazy.MENU_IDS.copy:
+          sidebar.copyAddress(win, row.url, { clean: false, anchor: hintAt });
+          break;
+        case lazy.MENU_IDS.delete:
+          try {
+            sidebar.deleteClosed(win, row.entry.closedId);
+          } catch (err) {
+            fail("a delete failed")(err);
+          }
+          break;
+      }
+      return;
+    }
     switch (id) {
       case lazy.MENU_IDS.openHere:
         if (archived) {
@@ -1386,7 +1582,7 @@ export class SvalHistoryPanel extends MozLitElement {
       case lazy.MENU_IDS.copyClean:
         sidebar.copyAddress(win, row.url, {
           clean: id === lazy.MENU_IDS.copyClean,
-          anchor: anchor.isConnected ? anchor : undefined,
+          anchor: hintAt,
         });
         break;
       case lazy.MENU_IDS.delete:
@@ -1419,7 +1615,12 @@ export class SvalHistoryPanel extends MozLitElement {
    * @param {object} row
    */
   #onDragStart(event, row) {
-    if (row.type === "header" || !row.url || row.entry?.refused) {
+    if (
+      row.type === "header" ||
+      row.type === "closed" ||
+      !row.url ||
+      row.entry?.refused
+    ) {
       event.preventDefault();
       return;
     }
@@ -1471,6 +1672,9 @@ export class SvalHistoryPanel extends MozLitElement {
     }
     if (this.term) {
       return "matches";
+    }
+    if (this.#showsClosed) {
+      return this.list;
     }
     if (this.list === "archived") {
       return "archived";
@@ -1530,6 +1734,9 @@ export class SvalHistoryPanel extends MozLitElement {
   #pageTemplate(row, { key, level, tabIndex, current }) {
     const archived = row.type === "archived";
     const restored = archived && !!row.entry.restored;
+    const typed = row.type === "closed" && !!row.text;
+    const tab = row.type === "page" ? this.#marks.get(row.url) : null;
+    const mark = tab?.type === "closed" && tab.entry.text ? "draft" : tab?.type;
     const time = rowTime(row.time, this.#formats);
     return html`<div
       class="sval-history-row sval-history-page"
@@ -1537,10 +1744,14 @@ export class SvalHistoryPanel extends MozLitElement {
       data-key=${key}
       data-kind=${row.type}
       ?data-restored=${restored}
+      ?data-typed=${typed}
+      data-mark=${mark ?? nothing}
       aria-level=${level}
       aria-selected=${current ? "true" : "false"}
       tabindex=${tabIndex}
-      draggable=${archived && row.entry.refused ? "false" : "true"}
+      draggable=${row.type === "closed" || (archived && row.entry.refused)
+        ? "false"
+        : "true"}
       title=${`${row.title}\n${row.url}`}
       style=${styleMap({ "--sval-history-depth": String(row.depth) })}
       @click=${event => this.#onRowClick(event, row)}
@@ -1552,6 +1763,16 @@ export class SvalHistoryPanel extends MozLitElement {
     >
       <img class="sval-history-icon" alt="" src=${this.#iconOf(row)} />
       <span class="sval-history-title">${row.title}</span>
+      ${typed
+        ? html`<img
+            class="sval-history-typed-mark"
+            alt=""
+            src=${lazy.iconURL("keyboard")}
+          />`
+        : nothing}
+      ${mark
+        ? html`<span class="sval-history-mark">${MARKS[mark]}</span>`
+        : nothing}
       ${this.#chipFor(row) ?? nothing}
       <span class="sval-history-time"
         >${restored ? `${time}, restored` : time}</span
@@ -1569,34 +1790,15 @@ export class SvalHistoryPanel extends MozLitElement {
   render() {
     const rows = this.#flatten();
     const empty = this.#emptyCase();
-    const archived = this.list === "archived";
+    const showsClosed = this.#showsClosed;
     return html`
       <div class="sval-history-head">
-        ${this.#private
-          ? nothing
-          : html`<sval-choice
-              id="sval-history-lists"
-              look="segments"
-              aria-label="List"
-              .value=${this.list}
-              @change=${this.#onListChange}
-            >
-              ${LISTS.map(
-                choice =>
-                  html`<sval-choice-option
-                    class="sval-history-segment"
-                    value=${choice.value}
-                    icon=${lazy.iconURL(choice.icon)}
-                    >${choice.label}</sval-choice-option
-                  >`
-              )}
-            </sval-choice>`}
         <div class="sval-history-search-row">
           <sval-field
             id="sval-history-search"
             type="search"
-            placeholder=${archived ? "Search Archived Tabs" : "Search History"}
-            aria-label=${archived ? "Search Archived Tabs" : "Search History"}
+            placeholder="Search History"
+            aria-label="Search History"
             aria-controls="sval-history-list"
             @input=${this.#onSearch}
             @keydown=${this.#onSearchKey}
@@ -1609,9 +1811,28 @@ export class SvalHistoryPanel extends MozLitElement {
             title="Group By"
             aria-haspopup="menu"
             aria-expanded="false"
+            ?hidden=${showsClosed}
             @click=${this.#openGroupBy}
           ></sval-button>
         </div>
+        ${this.#private
+          ? nothing
+          : html`<sval-choice
+              id="sval-history-lists"
+              look="segments"
+              aria-label="Show"
+              .value=${this.list}
+              @change=${this.#onListChange}
+            >
+              ${LISTS.map(
+                choice =>
+                  html`<sval-choice-option
+                    class="sval-history-segment"
+                    value=${choice.value}
+                    >${choice.label}</sval-choice-option
+                  >`
+              )}
+            </sval-choice>`}
         ${this.#private
           ? nothing
           : html`<sval-choice
@@ -1634,7 +1855,7 @@ export class SvalHistoryPanel extends MozLitElement {
       <div
         id="sval-history-list"
         role="tree"
-        aria-label=${archived ? "Archived Tabs" : "History"}
+        aria-label="History"
         ?hidden=${!!empty}
         @keydown=${this.#onListKey}
       >
@@ -1682,6 +1903,24 @@ export class SvalHistoryPanel extends MozLitElement {
 }
 
 /**
+ * A closed tab's row's menu: reopening it, its typed text and address, and
+ * taking it out of the list.
+ *
+ * @param {object} row
+ * @returns {Array<object|string>} `SvalMenu` items.
+ */
+function closedRowMenu(row) {
+  return [
+    { id: lazy.MENU_IDS.reopen, label: "Reopen Tab" },
+    { id: lazy.MENU_IDS.copyText, label: "Copy Typed Text", hidden: !row.text },
+    "separator",
+    { id: lazy.MENU_IDS.copy, label: "Copy Address", disabled: !row.url },
+    "separator",
+    { id: lazy.MENU_IDS.delete, label: "Delete Closed Tab" },
+  ];
+}
+
+/**
  * A row's menu: where to open its page, its address, and taking it away.
  * On an archived tab's row each place to open it restores it there. A
  * private window offers no Peek and no Forget, and names no Workspace.
@@ -1695,18 +1934,29 @@ export class SvalHistoryPanel extends MozLitElement {
  * @param {?string} context.there The row's Workspace.
  * @param {boolean} context.all Whether the list shows All Workspaces.
  * @param {boolean} context.private
+ * @param {boolean} [context.reopens] Whether the row holds a closed or
+ *   archived tab to reopen where it was.
  * @returns {Array<object|string>} `SvalMenu` items.
  */
 export function buildRowMenu(
   row,
-  { win: browserWin, there, all, private: priv }
+  { win: browserWin, there, all, private: priv, reopens = false }
 ) {
+  if (row.type === "closed") {
+    return closedRowMenu(row);
+  }
   const elsewhere = all && lazy.opensElsewhere(browserWin, there);
   const site = lazy.siteOf(row.url);
   // An archived tab at an address no web page could open opens nowhere
   // (`SvalArchive.openWith`).
   const refused = row.type === "archived" && !!row.entry.refused;
   return [
+    {
+      id: lazy.MENU_IDS.reopen,
+      label: "Reopen Tab",
+      hidden: !reopens,
+      disabled: refused,
+    },
     {
       id: lazy.MENU_IDS.openHere,
       label: "Open in This Workspace",

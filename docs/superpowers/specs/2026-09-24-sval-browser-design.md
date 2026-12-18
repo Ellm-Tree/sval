@@ -607,8 +607,15 @@ until the panel's Undo message goes: it times out after a few seconds, the
 user dismisses it, another delete replaces it, or the window closes or Sval
 quits. Undo cancels the delete, so nothing is rebuilt and no peer hears of a
 delete that was never made. Closing one tab is made at once, because Firefox's
-recently-closed list already hands it back. While closed tabs or a split wait
-on the message, undo close tab's key is its Undo.
+recently-closed list already hands it back, with the text typed into its
+fields and rich text editors. Two single closes wait on the message too: an
+isolated tab's, whose jar goes with its delete, and, outside a private window,
+a tab holding text the user typed. A tab holding typed text, in any held
+delete, is hidden with its page kept loaded, so Undo gives back what a
+reload can't rebuild, such as a mail app's open draft. A held page playing
+sound is muted until Undo, and the closed tab keeps no record of that mute,
+so it reopens with its sound. While closed
+tabs or a split wait on the message, undo close tab's key is its Undo.
 
 A tab another device sent and this window never opened is opened lazily and
 closed at once when its row closes, so the list holds it too.
@@ -1616,9 +1623,11 @@ leaves the tree and goes to the Archive (decision 0136).
   and each device drops entries older than the synced retention period (7, 30
   or 90 days, 30 by default). The tree keeps no closed record (§5.4); an entry
   is never a tree node.
-- The Archive shows in the History sidebar as "Archived tabs". Clicking an
-  entry restores the tab as a new tab, beside its old neighbours in its
-  workspace.
+- The Archive shows in the History sidebar under its Archived filter.
+  Clicking an entry restores the tab in its workspace as a new tab, beside
+  its old neighbours.
+- History's All filter marks a page whose tab was closed or archived in the
+  scope's workspace, and clicking that page reopens the tab where it was.
 - A tab the user closes goes to Firefox's own recently-closed list, which is
   local, and not to the Archive.
 

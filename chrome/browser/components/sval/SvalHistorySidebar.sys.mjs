@@ -15,6 +15,11 @@
  *   "Open in This Workspace" hands either row's page to the Workspace the
  *   window shows as a Peek's "Open In…" does, and a click on an archived
  *   tab's row restores it into a Peek.
+ * - Closed Tabs: the tabs Firefox keeps as recently closed in the window
+ *   (`SessionStore.getClosedTabDataForWindow`), of the Workspace it shows,
+ *   with what was typed into each page's fields (`SvalFirefox.typedTextOf`). A closed
+ *   tab reopens as Undo Close Tab's key reopens one (`SvalPanel`'s
+ *   `reopenClosedTab`).
  */
 
 import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
@@ -26,9 +31,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
+  SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   SvalLauncherEnter:
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalPreferences: "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWindowWorkspace:
@@ -54,6 +62,8 @@ export const PANEL_URL = "chrome://browser/content/sval/history-panel.html";
 
 /** A row's menu items, by id, in the menu's order (`history-panel.mjs`). */
 export const MENU_IDS = Object.freeze({
+  reopen: "sval-history-reopen",
+  copyText: "sval-history-copy-text",
   openHere: "sval-history-open-here",
   openThere: "sval-history-open-there",
   peek: "sval-history-open-peek",
@@ -71,6 +81,22 @@ export const DELETED_WORKSPACE = "Deleted Workspace";
 
 /** Windows that asked for the History panel on Archived Tabs. */
 const wantsArchived = new WeakSet();
+
+/**
+ * The address a closed tab's session state shows: its current history
+ * entry's.
+ *
+ * @param {?object} state
+ * @returns {string}
+ */
+function addressOf(state) {
+  const entries = state?.entries;
+  if (!Array.isArray(entries) || !entries.length) {
+    return "";
+  }
+  const index = Number.isInteger(state.index) ? state.index : entries.length;
+  return entries[index - 1]?.url ?? "";
+}
 
 /**
  * Brings the restored tab to the screen: in the window that shows its
@@ -470,6 +496,78 @@ export const SvalHistorySidebar = {
     run(archive).catch(err =>
       SvalLog.error(`history: a restore failed: ${SvalLog.errorName(err)}`)
     );
+  },
+
+  // ------------------------------------------------------------ closed tabs
+
+  /**
+   * The tabs Firefox keeps as recently closed in `win`, the latest first:
+   * those of `workspace`, or with null those of every Workspace. A tab that
+   * names no Workspace belongs to the one the window shows. Settings'
+   * fields are never put back (`SvalPreferences.restorableFormData`), so a
+   * closed Settings page holds no typed text.
+   *
+   * @param {Window} win A browser window.
+   * @param {object} [options]
+   * @param {?string} [options.workspace] The window's Workspace by default.
+   * @returns {Array<{closedId: number, workspace: string, title: string,
+   *   url: string, icon: ?string, closedAt: number, text: string}>}
+   */
+  closedTabs(win, { workspace = lazy.SvalWindowWorkspace.of(win).id } = {}) {
+    const shown = lazy.SvalWindowWorkspace.of(win).id;
+    return lazy.SessionStore.getClosedTabDataForWindow(win)
+      .map(entry => ({
+        entry,
+        of: entry.state?.extData?.[lazy.SvalTabs.FORMER_WORKSPACE_KEY] || shown,
+      }))
+      .filter(({ of }) => !workspace || of === workspace)
+      .map(({ entry, of }) => {
+        const url = addressOf(entry.state);
+        return {
+          closedId: entry.closedId,
+          workspace: of,
+          title: entry.title || url,
+          url,
+          icon: entry.image || null,
+          closedAt: entry.closedAt,
+          text: lazy.SvalFirefox.typedTextOf(
+            lazy.SvalPreferences.restorableFormData(entry.state?.formdata)
+          ),
+        };
+      });
+  },
+
+  /**
+   * Reopens a closed tab into `win`, in its place and its Split, as Undo
+   * Close Tab's key reopens one.
+   *
+   * @param {Window} win A browser window.
+   * @param {number} closedId As {@link closedTabs} lists it.
+   */
+  reopenClosed(win, closedId) {
+    win.SvalPanel?.reopenClosedTab(closedId);
+  },
+
+  /**
+   * Copies what was typed in a closed tab.
+   *
+   * @param {Window} win A browser window.
+   * @param {string} text
+   * @param {Element} [anchor] What the hint that confirms it points at.
+   */
+  copyTypedText(win, text, anchor) {
+    lazy.copyAndConfirm(win, text, "launcher-answer-copied", anchor);
+  },
+
+  /**
+   * Drops a closed tab from `win`'s recently-closed list, its typed text
+   * with it.
+   *
+   * @param {Window} win A browser window.
+   * @param {number} closedId As {@link closedTabs} lists it.
+   */
+  deleteClosed(win, closedId) {
+    lazy.SessionStore.forgetClosedTabById(closedId, win);
   },
 
   /**

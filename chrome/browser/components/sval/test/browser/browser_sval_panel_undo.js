@@ -1349,3 +1349,141 @@ add_task(async function the_undo_key_stays_the_fields() {
   await assertHeldBack(tabs, ids);
   EventUtils.synthesizeKey("KEY_Escape", {}, window);
 });
+
+/**
+ * A tab on the test page whose text area holds `text`, typed as a person
+ * types it a moment before the close, before the session store's own
+ * collection has the text.
+ *
+ * @param {string} text
+ * @returns {Promise<{tab: object, id: string}>}
+ */
+async function aTabWithTypedText(text) {
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      ROOT + "sval_typed_text.html"
+    ),
+    10_000,
+    "the page opening"
+  );
+  await filedAt(tab);
+  await SpecialPowers.spawn(tab.linkedBrowser, [text], typed => {
+    const note = content.document.getElementById("note");
+    note.focus();
+    note.value = typed;
+    note.dispatchEvent(new content.InputEvent("input", { bubbles: true }));
+  });
+  return { tab, id: SvalPanel.observer.nodeIdFor(tab) };
+}
+
+add_task(async function a_tab_with_typed_text_waits_loaded() {
+  messageLasts();
+  const { tab, id } = await aTabWithTypedText("Dear team,");
+
+  await within(
+    SvalPanel.run("close", SvalPanel._rowFor(id)),
+    10_000,
+    "the close"
+  );
+  await assertHeldBack([tab], [id]);
+  Assert.ok(message(), "Undo is offered");
+  Assert.ok(!SvalFirefox.isLazy(tab), "the page stays loaded");
+  Assert.ok(
+    !tab.linkedBrowser.audioMuted && !SvalPanel.undo.held?.muted?.length,
+    "a page playing no sound is left unmuted"
+  );
+
+  await pressUndo(() => SvalPanel._rowFor(id));
+  assertShownAgain([tab], [id]);
+  const kept = await SpecialPowers.spawn(
+    tab.linkedBrowser,
+    [],
+    () => content.document.getElementById("note").value
+  );
+  Assert.equal(kept, "Dear team,", "the page kept the text");
+  BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function a_held_tab_goes_to_the_closed_list_with_its_text() {
+  messageLasts();
+  const { tab, id } = await aTabWithTypedText("Half a reply");
+
+  await within(
+    SvalPanel.run("close", SvalPanel._rowFor(id)),
+    10_000,
+    "the close"
+  );
+  await assertHeldBack([tab], [id]);
+  await within(SvalPanel.undo.commit(), 10_000, "the close made");
+  await TestUtils.waitForCondition(
+    () =>
+      SessionStore.getClosedTabDataForWindow(window)[0]?.state?.formdata?.id
+        ?.note === "Half a reply",
+    "the closed tab keeps the text"
+  );
+  Assert.ok(
+    !SessionStore.getClosedTabDataForWindow(window)[0].state.muted,
+    "and comes back unmuted"
+  );
+});
+
+add_task(async function close_tab_holds_a_tab_with_typed_text() {
+  messageLasts();
+  const { tab, id } = await aTabWithTypedText("A draft");
+
+  document.getElementById("cmd_close").doCommand();
+  await TestUtils.waitForCondition(message, "Undo is offered");
+  await assertHeldBack([tab], [id]);
+
+  await pressUndo(() => SvalPanel._rowFor(id));
+  assertShownAgain([tab], [id]);
+  BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function a_tab_with_nothing_typed_closes_at_once() {
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      ROOT + "sval_typed_text.html"
+    ),
+    10_000,
+    "the page opening"
+  );
+  await filedAt(tab);
+  const id = SvalPanel.observer.nodeIdFor(tab);
+  const gone = within(
+    BrowserTestUtils.waitForTabClosing(tab),
+    10_000,
+    "the tab closing"
+  );
+
+  await within(
+    SvalPanel.run("close", SvalPanel._rowFor(id)),
+    10_000,
+    "the close"
+  );
+  await gone;
+  Assert.ok(!message(), "no Undo is offered");
+});
+
+add_task(async function a_tab_using_the_camera_closes_at_once() {
+  const { tab, id } = await aTabWithTypedText("Dear team,");
+  // The state Firefox's webrtcUI sets on a browser while its page captures.
+  tab.linkedBrowser._sharingState = {
+    webRTC: { sharing: "camera", camera: 1 },
+  };
+  const gone = within(
+    BrowserTestUtils.waitForTabClosing(tab),
+    10_000,
+    "the tab closing"
+  );
+
+  await within(
+    SvalPanel.run("close", SvalPanel._rowFor(id)),
+    10_000,
+    "the close"
+  );
+  await gone;
+  Assert.ok(!message(), "no Undo is offered");
+});

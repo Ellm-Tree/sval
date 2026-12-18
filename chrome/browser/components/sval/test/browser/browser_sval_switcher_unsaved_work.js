@@ -272,6 +272,10 @@ add_task(async function a_row_closed_then_leave_closes_the_tab_for_undo() {
   await typeInto(tab, "div", "a draft");
 
   await closeRowAndAnswer(tab, id, LEAVE);
+  // The page holds typed text, so its close waits behind the Undo message,
+  // and closes with no second question once the message goes.
+  Assert.ok(SvalPanel.undo.held, "Undo is offered");
+  await within(SvalPanel.undo.commit(), 10_000, "the close made");
   Assert.ok(!gBrowser.tabs.includes(tab), "the tab closed");
   Assert.ok(!SvalPanel._rowFor(id), "its row went");
   Assert.ok(!(id in (await nodes(engine))), "and its tab left the Workspace");

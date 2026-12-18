@@ -5,6 +5,7 @@ description: Put back tabs you closed together, or a group, pin, or Workspace yo
 
 import Screenshot from "../../../../../components/Screenshot.astro";
 import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When you close several tabs at once, or delete a group, a pin, or a
 Workspace, a message at the bottom of the Workspace panel offers
@@ -44,10 +45,43 @@ The tabs, group, pin, or Workspace come back where they were.
 
 - Your other devices hear about the change only once the message goes.
 
+<Until v="0.1.0-rc.15">
+
 - Closing a single isolated tab outside a Split shows the message too, and
   Undo brings the tab back signed in. Closing any other single tab shows no
   message, and <kbd>⇧⌘T</kbd> (<kbd>Ctrl+Shift+T</kbd> on Windows and
   Linux) reopens the tab you closed last.
+
+</Until>
+
+<Since v="0.1.0-rc.15">
+
+- Closing a single isolated tab outside a Split shows the message too, and
+  Undo brings the tab back signed in.
+- When a single tab outside a Split holds text you typed, such as an unsent
+  email, closing the tab shows "Closed a page you typed on". Undo brings the
+  page back as you left it. A private window closes the tab at once, and
+  so does a tab using your camera, microphone or screen.
+- Closing any other single tab shows no message. <kbd>⇧⌘T</kbd>
+  (<kbd>Ctrl+Shift+T</kbd> on Windows and Linux) reopens the tab you closed
+  last and puts your typed text back into the page's fields.
+- **Closed.** Select **Closed** at the top of History to see the tabs you
+  closed in this window, and select a closed tab to reopen the tab where the
+  tab was. Searching Closed matches the text you typed in a tab as well as
+  the tab's title and address.
+- **Drafts.** Select **Drafts** at the top of History to see only the
+  closed tabs that hold text you typed.
+- Closed and Drafts list the tabs from the Workspace you're in, or from
+  every Workspace under **All Workspaces**.
+- **All.** In History's **All** list, a page shows a Closed label when you
+  closed the page's tab, or a Draft label when that tab held text you typed.
+  Selecting the page reopens the tab where the tab was.
+- **The menu of a closed tab.** Right-click a closed tab for
+  **Reopen Tab**, **Copy Address**, and **Delete Closed Tab**, and for
+  **Copy Typed Text** when the tab holds text you typed.
+- A private window's History has no Closed or Drafts.
+
+</Since>
 
 <Since v="0.1.0">
 

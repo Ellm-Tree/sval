@@ -131,15 +131,35 @@ Object.assign(SvalPanel, {
     // The unload follows the message, since it waits for each page's
     // process to hand over the page's session state
     // (`SvalFirefox.unloadForDelete`). Undo, or the delete made first,
-    // leaves the tabs to them.
+    // leaves the tabs to them. A page holding text the user typed stays
+    // loaded, muted, so Undo gives it back as it was, rich text editors
+    // and the page's own state included ({@link _keepsLoaded}).
     if (pending.settled) {
       return;
     }
     const tabs = workspace ? this._tabsOfNodes(going) : pending.tabs;
+    pending.muted = [];
     await Promise.all(
-      tabs.map(tab =>
-        this._modules.SvalFirefox.unloadForDelete(tab.documentGlobal, tab)
-      )
+      tabs.map(async tab => {
+        await this._flushTyping(tab);
+        if (pending.settled) {
+          return null;
+        }
+        if (!this._keepsLoaded(tab)) {
+          return this._modules.SvalFirefox.unloadForDelete(
+            tab.documentGlobal,
+            tab
+          );
+        }
+        // Only a tab playing sound is muted, as Firefox's own tab close
+        // mutes one (`removeTab`), and transiently: the session store keeps
+        // no record of it (`TabState`), so the tab reopens with its sound.
+        if (tab.hasAttribute("soundplaying") && !tab.linkedBrowser.audioMuted) {
+          tab.linkedBrowser.mute(true);
+          pending.muted.push(tab);
+        }
+        return null;
+      })
     );
   },
 
@@ -215,6 +235,11 @@ Object.assign(SvalPanel, {
     for (const tab of pending.tabs) {
       if (!tab.closing && isHiddenForDelete(tab)) {
         SvalTabs.showTab(window, tab);
+      }
+    }
+    for (const tab of pending.muted ?? []) {
+      if (!tab.closing) {
+        tab.linkedBrowser.unmute();
       }
     }
     await this.refresh();

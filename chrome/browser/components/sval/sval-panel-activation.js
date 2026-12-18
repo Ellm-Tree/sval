@@ -456,16 +456,19 @@ Object.assign(SvalPanel, {
    * Undo close tab's key, which Firefox's
    * `SessionWindowUI.restoreLastClosedTabOrWindowOrSession` hands to a
    * window that shows a workspace: the observer reopens that workspace's
-   * last closed tab (`SvalTabs`' `reopenClosedTab`).
+   * last closed tab (`SvalTabs`' `reopenClosedTab`). The History panel's
+   * Closed Tabs names the closed tab by its `closedId`.
    *
+   * @param {number} [closedId] The session store's `closedId` of the closed
+   *   tab to reopen, in place of the workspace's last.
    * @returns {boolean} whether the window took the key, so Firefox reopens
    *   nothing of its own.
    */
-  reopenClosedTab() {
+  reopenClosedTab(closedId = null) {
     if (!this._observer) {
       return false;
     }
-    this._observer.reopenClosedTab();
+    this._observer.reopenClosedTab(closedId);
     return true;
   },
 

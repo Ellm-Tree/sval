@@ -76,7 +76,7 @@ sval-history-panel {
   padding: var(--sval-history-inset) var(--sval-history-inset) calc(var(--sval-set-gap) + 4px);
 }
 
-/* The two switches: segments on a track, the chosen one raised, as the
+/* The switches: segments on a track, the chosen one raised, as the
    Downloads panel's switch is (`sval-downloads.css`). */
 #sval-history-lists,
 #sval-history-scope {
@@ -134,8 +134,8 @@ sval-history-panel {
   --sval-field-focus-outline-offset: 2px;
 }
 
-/* The search field and Group By's circle, the set's gap apart. Archived
-   Tabs has no Group By, and its field takes the row. */
+/* The search field and Group By's circle, the set's gap apart. Closed Tabs
+   has no Group By, and its field takes the row. */
 .sval-history-search-row {
   display: flex;
   align-items: center;
@@ -220,7 +220,8 @@ sval-history-panel {
 }
 
 .sval-history-time,
-.sval-history-count {
+.sval-history-count,
+.sval-history-mark {
   flex: none;
   color: var(--sval-history-muted);
   font-size: 11px;
@@ -261,6 +262,15 @@ sval-history-panel {
 /* A restored tab is dimmed, and its time says so. */
 .sval-history-page[data-restored] > :is(.sval-history-icon, .sval-history-title, .sval-chip) {
   opacity: 0.5;
+}
+
+/* A closed tab whose page held typed text: a mark after its title. */
+.sval-history-typed-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  -moz-context-properties: fill;
+  fill: var(--sval-history-muted);
 }
 
 .sval-history-header {
@@ -328,7 +338,7 @@ sval-history-panel {
       background-color: Highlight;
       color: HighlightText;
 
-      > :is(.sval-history-title, .sval-history-time, .sval-history-count) {
+      > :is(.sval-history-title, .sval-history-time, .sval-history-count, .sval-history-mark) {
         color: HighlightText;
       }
     }

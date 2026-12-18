@@ -6162,6 +6162,13 @@ export const SvalTabs = {
   NODE_ID_KEY,
 
   /**
+   * The session-store key a closing tab's Workspace is filed under. A closed
+   * tab with none filed belongs to the Workspace its window shows
+   * (`reopenClosedTab`).
+   */
+  FORMER_WORKSPACE_KEY,
+
+  /**
    * Starts recording the tabs closed in `window` while no observer watches
    * it (`closedUnwatched`). A tab carried to another window keeps its node,
    * and so does one closing with its window, as an observer's `TabClose`
