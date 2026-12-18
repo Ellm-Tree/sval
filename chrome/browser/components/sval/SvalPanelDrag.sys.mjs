@@ -107,6 +107,8 @@ const AUTOSCROLL_STEP_PX = 8;
  * @property {object|null} observer The window's `SvalTabObserver`.
  * @property {(id: string) => object|null} rowFor A drawn row.
  * @property {(id: string) => Element|null} rowElementFor A drawn row's element.
+ * @property {(target: EventTarget, y: number) => Element|null} rowElementAt
+ *   The row an event over the tree is on, a card's margin included.
  * @property {(what: string, action: Function) => Promise} guard Runs a
  *   command, as a key's or a menu's runs.
  * @property {(plan: object) => Promise<boolean>} merge Makes a new group.
@@ -358,7 +360,9 @@ export class SvalPanelDrag {
       return;
     }
     this.#autoScroll(event);
-    const element = event.target.closest?.(".sval-row");
+    const element =
+      event.target.closest?.(".sval-row") ??
+      this.#view.rowElementAt(event.target, event.clientY);
     const over = element ? this.#view.rowFor(element.dataset.nodeId) : null;
     let intent = null;
     let halves = null;
@@ -488,11 +492,11 @@ export class SvalPanelDrag {
 
   /**
    * The part of `element` a drop on it is aimed at, in client px: the row
-   * past the indent of the groups it is in, and inside the card of the
-   * innermost coloured group it is in. A row's box spans the panel's width
-   * under every indent and the outer groups' colour, so the drop marks and
-   * the middle's two zones are drawn and measured on this box alone, which
-   * keeps a half under the pointer exactly where the pointer picks it.
+   * past the indent of the groups it is in. A row spans the card of the
+   * innermost coloured group it is in, or the panel's width outside one,
+   * under every indent, so the drop marks and the middle's two zones are
+   * drawn and measured on this box alone, which keeps a half under the
+   * pointer exactly where the pointer picks it.
    *
    * The indent ends where the row's padding, less one gap, says: the
    * column of the parent's twisty, which its rail runs down.
@@ -517,15 +521,6 @@ export class SvalPanelDrag {
       box.right -= indent;
     } else {
       box.left += indent;
-    }
-    const card = element
-      .querySelector(":scope > .sval-row-surface[data-inner]")
-      ?.getBoundingClientRect();
-    if (card) {
-      box.left = Math.max(box.left, card.left);
-      box.right = Math.min(box.right, card.right);
-      box.top = Math.max(box.top, card.top);
-      box.bottom = Math.min(box.bottom, card.bottom);
     }
     return box;
   }
@@ -971,7 +966,7 @@ export class SvalPanelDrag {
         break;
       case "end": {
         const last = this.#view.rowElementFor(this.#view.rows.at(-1)?.id);
-        this.#showLine(last ? last.offsetTop + last.offsetHeight : 0, 0);
+        this.#showLine(last ? this.#inTree(last).bottom : 0, 0);
         break;
       }
       case "before":
@@ -980,8 +975,7 @@ export class SvalPanelDrag {
         if (!overElement || !overRow) {
           break;
         }
-        const top = overElement.offsetTop;
-        const bottom = top + overElement.offsetHeight;
+        const { top, bottom } = this.#inTree(overElement);
         this.#showLine(
           kind === "before" ? top : bottom,
           overRow.depth + (kind === "firstChild" ? 1 : 0)
@@ -1116,23 +1110,30 @@ export class SvalPanelDrag {
   }
 
   /**
+   * Where `element` stands in the tree's scrolled content, which the drop
+   * marks are placed in: a row in a group's box is measured from the tree,
+   * whatever box it is drawn in.
+   *
+   * @param {Element} element A row.
+   * @returns {{top: number, bottom: number}}
+   */
+  #inTree(element) {
+    const tree = this.#view.els.tree;
+    const rect = element.getBoundingClientRect();
+    const at = tree.getBoundingClientRect().top - tree.scrollTop;
+    return { top: rect.top - at, bottom: rect.bottom - at };
+  }
+
+  /**
    * Draws `mark` in the colour of the row it is for: the innermost coloured
-   * group's ink inside one, its card's in a group nested in another colour,
-   * and the accent elsewhere.
+   * group's ink inside one, and the accent elsewhere.
    *
    * @param {Element} mark The drop mark, outline or bar.
    * @param {Element} element The row.
    */
   #ink(mark, element) {
-    const card = element.querySelector(
-      ":scope > .sval-row-surface[data-inner]"
-    );
     let ink = "";
-    if (card) {
-      ink = this.#window
-        .getComputedStyle(card)
-        .getPropertyValue("--sval-s-ink");
-    } else if (element.hasAttribute("data-sval-fill")) {
+    if (element.hasAttribute("data-sval-fill")) {
       ink = this.#window
         .getComputedStyle(element)
         .getPropertyValue("--sval-ink");

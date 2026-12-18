@@ -257,6 +257,7 @@ var SvalPanel = {
         },
         rowFor: id => panel._rowFor(id),
         rowElementFor: id => panel._rowElementFor(id),
+        rowElementAt: (target, y) => panel._rowElementAt(target, y),
         guard: (what, action) => panel._guard(what, action),
         merge: plan => panel._merge(plan),
         applyMove: (move, options) => panel._applyMove(move, options),

@@ -1220,9 +1220,11 @@ Object.assign(SvalPanel, {
     await this.refresh();
     // Focus lands where the removed row was, so closing several rows by
     // keyboard does not send focus back to the top of the tree each time.
+    // It leaves the tree where it is: the tab selected in the closed one's
+    // place has already scrolled the tree to its own row.
     if (index >= 0) {
       const landing = this._rows[Math.min(index, this._rows.length - 1)];
-      this._focusRow(landing?.id);
+      this._focusRow(landing?.id, { preventScroll: true });
     }
     this._publishSoon();
   },

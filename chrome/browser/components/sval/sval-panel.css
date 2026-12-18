@@ -30,8 +30,11 @@
  *   menu[data-workspace-id], has span.sval-switcher-elsewhere, shown while
  *   it carries data-elsewhere, then button.sval-switcher-audio the same
  *   way, then span.sval-switcher-caret, which opens its submenu.
- * - The last visible row of a coloured group's block carries
- *   data-sval-group-end, so the block's bottom corners round.
+ * - A group's row and the rows drawn under it sit in the group's
+ *   div.sval-group, the outermost coloured one marked data-sval-block and
+ *   each coloured one inside it data-sval-card. The last row drawn in a
+ *   block carries data-sval-group-end, and the last in a card
+ *   data-sval-nested-end.
  */
 
 /* ---------------------------------------------------------------- mount */
@@ -287,9 +290,12 @@
   --sval-hairline: var(--border-color-deemphasized, color-mix(in srgb, currentColor 16%, transparent));
   --sval-accent: var(--sval-border);
   --sval-accent-invert: var(--sval-border);
-  --sval-accent-pale: var(--background-color-dimmed);
-  --sval-accent-label: var(--color-gray-100);
-  --sval-indent: calc(var(--size-item-small) + var(--space-small));
+  /* Each level's indent, and the gutter a nested group's card keeps at its
+   * start, give up their room as the panel narrows: whole from 240px wide,
+   * none at 140px, so the narrowest panel draws its groups as one list in
+   * their colours. Measured against the panel (`sval-panel` above). */
+  --sval-indent: clamp(0px, (100cqi - 140px) * 0.24, calc(var(--size-item-small) + var(--space-small)));
+  --sval-gutter: clamp(0px, (100cqi - 140px) * 0.16, var(--size-item-small));
   --sval-row-h: var(--size-item-large);
   /* Never under 12px, the smallest chrome text should be: 0.9em of the
    * menu font is less on macOS and Windows. */
@@ -1401,18 +1407,30 @@
 .sval-row {
   --sval-ink: light-dark(var(--sval-accent), var(--sval-accent-invert));
   /* Where this row's rail runs: under its parent's twisty. */
-  --sval-rail-x: max(0px, calc(var(--space-xsmall) + (var(--sval-row-depth, 0) - 1) * var(--sval-indent) + var(--size-item-small) / 2 - 1px));
+  --sval-rail-x: calc(
+    max(0px, calc(var(--space-xsmall) + (var(--sval-row-depth, 0) - 1) * var(--sval-indent) + var(--size-item-small) / 2 - 1px)) - var(--sval-x0, 0px)
+  );
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
   gap: var(--space-small);
   box-sizing: border-box;
-  /* Fixed height: arrow keys step row by row. */
-  height: var(--sval-row-h);
+  /* Fixed height: arrow keys step row by row. A card's first and last rows
+     give the card's edge its room. */
+  height: calc(var(--sval-row-h) - var(--sval-trim-start, 0px) - var(--sval-trim-end, 0px));
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-inline: var(--sval-panel-start) max(var(--sval-panel-end), var(--sval-scrollbar-room, 0px));
-  padding-inline: calc(var(--space-xsmall) + var(--sval-row-depth, 0) * var(--sval-indent)) var(--space-xxsmall);
+  /* However deep, a row keeps room for its icon at its start. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-inline: max(
+      0px,
+      min(
+        calc(var(--space-xsmall) + var(--sval-row-depth, 0) * var(--sval-indent) - var(--sval-x0, 0px)),
+        calc(100% - var(--size-item-small) - var(--space-xsmall))
+      )
+    )
+    var(--space-xxsmall);
   border-radius: var(--border-radius-medium);
   outline: none;
   cursor: default;
@@ -1423,13 +1441,23 @@
   background: var(--sval-hover);
 }
 
+/* A group's box takes a row's place in the tree, and its rows fill it. */
+.sval-tree > .sval-group {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  margin-inline: var(--sval-panel-start) max(var(--sval-panel-end), var(--sval-scrollbar-room, 0px));
+}
+
+.sval-group > .sval-row {
+  margin-inline: 0;
+}
+
 /* You are here, as a surface: the panel's own colour, tinted or not, a step
  * toward its ink on a light window and away from it on a dark one, with a
  * little more of its hue. Hover is a neutral wash of the ink, so the two
  * never match, and hovering the selected row deepens its fill. A coloured
  * group's rows step their block instead (below). */
 @media not ((prefers-contrast) or (forced-colors)) {
-  .sval-row:is([aria-selected="true"], [data-sval-viewed]):not([data-sval-fill], [data-sval-nested]) {
+  .sval-row:is([aria-selected="true"], [data-sval-viewed]):not([data-sval-fill]) {
     --sval-selected-step: 1;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     background: oklch(from var(--sval-window-color) calc(l + var(--sval-selected-step) * (-0.12 + 0.29 * var(--sval-surface-dark))) calc(c + 0.02) h);
@@ -1465,6 +1493,7 @@
   content: "";
   position: absolute;
   inset-block: 0 var(--sval-rail-end, calc(var(--space-small) * 0));
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   inset-inline-start: var(--sval-rail-x);
   /* A hairline centred on the twisty: half a pixel has no token. */
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
@@ -1482,24 +1511,80 @@
   background: var(--sval-ink);
 }
 
-/* The last row of a coloured block stops its rail short of the block's edge,
- * so the line ends inside the colour and not on its border. */
-.sval-row[data-sval-group-end] {
+/* The last row of a coloured block or card stops its rail short of the
+ * colour's edge, so the line ends inside the colour and not on its border. */
+.sval-row:is([data-sval-group-end], [data-sval-nested-end]) {
   --sval-rail-end: var(--space-small);
 }
 
 /* ...and rounds off where it stops. */
-.sval-row[data-sval-group-end]::after,
-.sval-row[data-sval-group-end] > .sval-row-base-rail {
+.sval-row:is([data-sval-group-end], [data-sval-nested-end])::after {
   border-end-start-radius: var(--border-radius-xsmall);
   border-end-end-radius: var(--border-radius-xsmall);
 }
 
 /* The first child's rail rounds off where it starts, too. */
-.sval-row:not([aria-level="1"])[aria-posinset="1"]::after,
-.sval-row-base-rail[data-start] {
+.sval-row:not([aria-level="1"])[aria-posinset="1"]::after {
   border-start-start-radius: var(--border-radius-xsmall);
   border-start-end-radius: var(--border-radius-xsmall);
+}
+
+/* The rail of the colour a card sits on keeps running down the gutter
+ * beside the card: the card's box draws it in the margin it paints. */
+.sval-group[data-sval-card]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0 var(--sval-rail-stop, calc(var(--space-small) * 0));
+  inset-inline-start: calc(var(--space-xsmall) + var(--sval-block-depth) * var(--sval-indent) + var(--size-item-small) / 2 - 1px);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  width: 2px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  background: light-dark(var(--sval-under), var(--sval-under-invert));
+  pointer-events: none;
+}
+
+/* A card in a card starts where its parent card's rows do, so the parent's
+ * rail lies a fixed step in. */
+.sval-group[data-sval-card] .sval-group[data-sval-card]::before {
+  inset-inline-start: calc(var(--sval-indent) + var(--size-item-small) / 2 - var(--sval-gutter) - 1px);
+}
+
+/* Under 190px a level's indent is too narrow to hang a rail in: the rails
+ * would run through the icons, so the groups' colours alone mark them. */
+@container sval-panel (width < 190px) {
+  .sval-row::after,
+  .sval-group[data-sval-card]::before,
+  .sval-split-glyph {
+    display: none;
+  }
+
+  /* Nor is there room for the bar beside the row you are on: it would lie
+   * over the row's icon. The row's selected fill marks it. */
+  .sval-row:is([aria-selected="true"], [data-sval-viewed])::before {
+    display: none;
+  }
+}
+
+/* A coloured group's box holds what it draws, however narrow the panel. */
+.sval-group:is([data-sval-block], [data-sval-card]) {
+  overflow: clip;
+}
+
+/* It starts round where the card is the block's first child, and ends short
+ * and round where the card ends the block. */
+.sval-group[data-sval-block] > .sval-row:first-child + .sval-group[data-sval-card]::before {
+  border-start-start-radius: var(--border-radius-xsmall);
+  border-start-end-radius: var(--border-radius-xsmall);
+}
+
+.sval-group[data-sval-card]:has(.sval-row[data-sval-group-end])::before {
+  --sval-rail-stop: var(--space-small);
+  border-end-start-radius: var(--border-radius-xsmall);
+  border-end-end-radius: var(--border-radius-xsmall);
+}
+
+.sval-group[data-sval-card] > .sval-row:first-child::after {
+  display: none;
 }
 
 /* You are here: the rail thickens. At top level there is no rail, so the bar
@@ -1510,6 +1595,7 @@
   position: absolute;
   z-index: 1;
   inset-block: var(--space-xsmall);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   inset-inline-start: var(--sval-rail-x);
   margin-inline-start: -1px;
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
@@ -1553,10 +1639,9 @@
  * the formula.
  */
 .sval-row[data-sval-fill],
-.sval-row[data-sval-nested],
-.sval-row-surface {
+.sval-group[data-sval-card] {
   --sval-shift: 0;
-  --sval-on-l: var(--sval-tint-l);
+  --sval-on-l: var(--sval-row-on-l, var(--sval-tint-l));
   --sval-k-h: var(--sval-accent-h);
   --sval-k-bh: var(--sval-accent-bh, var(--sval-accent-h));
   --sval-k-bc: var(--sval-accent-bc);
@@ -1608,9 +1693,93 @@
   );
 }
 
-/* A coloured group is one block: header and tabs share it, and only the
- * block's outer corners round. Its text is solved on the block
- * (`SvalPanel.applyAccent`). */
+/* A coloured group is one block: its box holds its header and tabs, which
+ * each paint their stretch of it, and only the block's outer corners round.
+ * A block steps off the window it sits on. */
+.sval-group[data-sval-block] {
+  --sval-block-depth: var(--sval-group-depth);
+  margin-block: var(--space-xsmall);
+}
+
+/*
+ * A coloured group inside a coloured group is a surface inside a surface: a
+ * rounded card on the block, inset from the start by one level and from the
+ * end by a step per level, so the outer colour never breaks where the inner
+ * one starts. The card's box paints the colour it sits on, around and under
+ * the card, and its rows paint the card on that, so no fill is drawn over
+ * itself. Its rows are measured from the card's start (`--sval-x0`), and its
+ * first and last rows give up the room its edges keep, so their content
+ * centres in the card and not in the row.
+ *
+ * Each level of card steps one plain step further off the outer group's
+ * block at rest: `--sval-row-on-l` is what the card's rows stand on, and the
+ * box's own `--sval-on-l` what the card stands on.
+ */
+.sval-group[data-sval-card] {
+  --sval-x0: calc(var(--space-xsmall) + var(--sval-gutter) + (var(--sval-card-depth) - 1) * var(--sval-indent));
+  --sval-s-dir: calc(var(--sval-base-bdir) + (1 + var(--sval-base-bdir)) * var(--sval-block-dir));
+  --sval-row-on-l: calc(
+    var(--sval-tint-l) + (1 - var(--sval-surface-dark)) * (-0.075 * var(--sval-s-level) + 0.6 * var(--sval-base-bd)) + var(--sval-surface-dark) *
+      var(--sval-s-dir) * (0.085 * var(--sval-s-level) + var(--sval-base-bdd))
+  );
+  --sval-on-l: var(
+    --sval-frame-on-l,
+    calc(
+      var(--sval-tint-l) + sign(var(--sval-s-level) - 1) *
+        (
+          (1 - var(--sval-surface-dark)) * (-0.075 * (var(--sval-s-level) - 1) + 0.6 * var(--sval-base-bd)) + var(--sval-surface-dark) * var(--sval-s-dir) *
+            (0.085 * (var(--sval-s-level) - 1) + var(--sval-base-bdd))
+        )
+    )
+  );
+  --sval-k-h: var(--sval-under-h);
+  --sval-k-bh: var(--sval-under-bh, var(--sval-under-h));
+  --sval-k-bc: var(--sval-under-bc);
+  --sval-k-bd: var(--sval-under-bd);
+  --sval-k-bdd: var(--sval-under-bdd);
+  --sval-k-bdir: var(--sval-under-bdir);
+  --sval-k-cup: var(--sval-under-cup);
+  --sval-k-cdown: var(--sval-under-cdown);
+  --sval-k-lmin: var(--sval-under-lmin);
+  --sval-k-lmax: var(--sval-under-lmax);
+  --sval-k-fill: var(--sval-under-fill);
+  position: relative;
+  padding-block: var(--space-xsmall);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-inline: calc(
+      var(--sval-x0) - var(--sval-card-in-card) * (var(--space-xsmall) + var(--sval-gutter) + (var(--sval-card-from) - 1) * var(--sval-indent))
+    )
+    var(--space-xsmall);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  background: var(--sval-block);
+}
+
+.sval-group[data-sval-card] > .sval-group[data-sval-card]:last-child {
+  padding-block-end: 0;
+}
+
+/* The block's last stretch is a card's box when the card ends the block. */
+.sval-group[data-sval-block] > .sval-group[data-sval-card]:last-child {
+  border-end-start-radius: var(--border-radius-medium);
+  border-end-end-radius: var(--border-radius-medium);
+}
+
+.sval-group[data-sval-card] > .sval-row:first-child {
+  --sval-trim-start: var(--space-xsmall);
+}
+
+.sval-row[data-sval-nested-end] {
+  --sval-trim-end: var(--space-xsmall);
+}
+
+/* A collapsed card's header is also its last row, and stays as tall as it
+ * is when the card is open. */
+.sval-group[data-sval-card] > .sval-row:first-child[data-sval-nested-end] {
+  --sval-trim-end: 0px;
+}
+
+/* A row in a block paints its stretch of the block, and its text is solved
+ * on it (`SvalPanel.applyAccent`). */
 .sval-row[data-sval-fill] {
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   color: var(--sval-accent-text);
@@ -1633,34 +1802,14 @@
   --sval-k-fill: var(--sval-accent-fill-selected);
 }
 
-/* A group's name is in the panel's text colour, and its colour is in the
- * block, the rail and the folder: several palette colours fall below 4.5:1
- * as text on their own block, light or dark, tinted window or not. */
 .sval-row[data-sval-fill="own"] {
-  margin-top: var(--space-xsmall);
   border-start-start-radius: var(--border-radius-medium);
   border-start-end-radius: var(--border-radius-medium);
 }
 
-.sval-row:is([data-sval-fill="own"][aria-expanded="false"]:not([data-sval-shows-selection], [data-sval-nested]), [data-sval-group-end]) {
-  margin-bottom: var(--space-xsmall);
+.sval-row:is([data-sval-group-end], [data-sval-nested-end]) {
   border-end-start-radius: var(--border-radius-medium);
   border-end-end-radius: var(--border-radius-medium);
-}
-
-/* A block's last row that is closing keeps the block's end until it is gone,
-   so the row above it, the block's new end, joins it with no gap. */
-.sval-row[data-sval-group-end]:has(+ .sval-row-leaving[data-sval-group-end]) {
-  margin-bottom: 0;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-  --sval-rail-end: calc(var(--space-small) * 0);
-}
-
-.sval-row[data-sval-group-end]:has(+ .sval-row-leaving[data-sval-group-end])::after,
-.sval-row[data-sval-group-end]:has(+ .sval-row-leaving[data-sval-group-end]) > .sval-row-base-rail {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
 }
 
 .sval-row[data-sval-fill="own"] > :is(.sval-row-count, .sval-row-folder) {
@@ -1670,117 +1819,6 @@
 
 .sval-row[data-sval-fill="own"] > .sval-row-folder {
   background: var(--sval-ink);
-}
-
-/*
- * A coloured group inside a coloured group is a surface inside a surface. The
- * outermost colour keeps the whole width of every row it holds, so it never
- * breaks; each nested colour is a rounded card drawn on top of it by the row's
- * `.sval-row-surface` span, inset from the start by one level and from the end
- * by a step per level. Header and last row of a card carry a little padding so
- * their content centres in the card and not in the row.
- */
-.sval-row[data-sval-nested],
-.sval-row[data-sval-nested]:hover,
-.sval-row[data-sval-nested]:is([aria-selected="true"], [data-sval-viewed]) {
-  --sval-base-ink: light-dark(var(--sval-base), var(--sval-base-invert));
-  --sval-shift: 0;
-  --sval-k-h: var(--sval-base-h);
-  --sval-k-bh: var(--sval-base-bh, var(--sval-base-h));
-  --sval-k-bc: var(--sval-base-bc);
-  --sval-k-bd: var(--sval-base-bd);
-  --sval-k-bdd: var(--sval-base-bdd);
-  --sval-k-bdir: var(--sval-base-bdir);
-  --sval-k-cup: var(--sval-base-cup);
-  --sval-k-cdown: var(--sval-base-cdown);
-  --sval-k-lmin: var(--sval-base-lmin);
-  --sval-k-lmax: var(--sval-base-lmax);
-  --sval-k-fill: var(--sval-base-fill);
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  background: var(--sval-block);
-}
-
-.sval-row[data-sval-nested][data-sval-fill="own"]::after {
-  display: none;
-}
-
-/* The outer group's rail keeps running down the gutter beside the card. */
-.sval-row-base-rail {
-  position: absolute;
-  inset-block: 0 var(--sval-rail-end, calc(var(--space-small) * 0));
-  inset-inline-start: calc(var(--space-xsmall) + var(--sval-base-depth) * var(--sval-indent) + var(--size-item-small) / 2 - 1px);
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  width: 2px;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  background: var(--sval-base-ink);
-  pointer-events: none;
-}
-
-.sval-row[data-sval-nested][data-sval-fill="own"] {
-  margin-top: 0;
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-}
-
-.sval-row[data-sval-nested]:not([data-sval-group-end]) {
-  margin-bottom: 0;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-
-/* The row's end controls sit inside its innermost card, which stops a step
-   per level short of the row's end. */
-.sval-row[data-sval-nested] {
-  padding-inline-end: calc(var(--space-xxsmall) + var(--sval-cards) * var(--space-xsmall));
-}
-
-.sval-row[data-sval-nested-start] {
-  padding-block-start: var(--space-xsmall);
-}
-
-.sval-row[data-sval-nested-end] {
-  padding-block-end: var(--space-xsmall);
-}
-
-.sval-row-surface {
-  --sval-s-ink: light-dark(var(--sval-accent), var(--sval-accent-invert));
-  position: absolute;
-  z-index: -1;
-  inset-block: 0;
-  inset-inline-start: calc(var(--space-xsmall) + (var(--sval-s-depth) - 1) * var(--sval-indent) + var(--size-item-small));
-  inset-inline-end: calc(var(--sval-s-level) * var(--space-xsmall));
-  /* The outer group's block at rest, then one plain step per card between. */
-  --sval-s-dir: calc(var(--sval-base-bdir) + (1 + var(--sval-base-bdir)) * var(--sval-block-dir));
-  --sval-on-l: calc(
-    var(--sval-tint-l) + (1 - var(--sval-surface-dark)) * (-0.075 * var(--sval-s-level) + 0.6 * var(--sval-base-bd)) + var(--sval-surface-dark) *
-      var(--sval-s-dir) * (0.085 * var(--sval-s-level) + var(--sval-base-bdd))
-  );
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  background: var(--sval-block);
-  pointer-events: none;
-}
-
-.sval-row-surface[data-start] {
-  inset-block-start: var(--space-xsmall);
-  border-start-start-radius: var(--border-radius-medium);
-  border-start-end-radius: var(--border-radius-medium);
-}
-
-.sval-row-surface[data-end] {
-  inset-block-end: var(--space-xsmall);
-  border-end-start-radius: var(--border-radius-medium);
-  border-end-end-radius: var(--border-radius-medium);
-}
-
-.sval-row:hover > .sval-row-surface[data-inner] {
-  --sval-shift: 0.5;
-  --sval-k-fill: var(--sval-accent-fill-hover);
-}
-
-.sval-row:is([aria-selected="true"], [data-sval-viewed]) > .sval-row-surface[data-inner] {
-  --sval-shift: 1;
-  --sval-k-bc: calc(var(--sval-accent-bc) * 1.3);
-  --sval-k-fill: var(--sval-accent-fill-selected);
 }
 
 /*
@@ -2472,7 +2510,7 @@
   height: auto;
   min-height: var(--sval-row-h);
   gap: 2px;
-  padding: 2px 4px 2px calc(4px + var(--sval-row-depth, 0) * var(--sval-indent));
+  padding: 2px 4px 2px max(0px, min(calc(4px + var(--sval-row-depth, 0) * var(--sval-indent) - var(--sval-x0, 0px)), calc(100% - 48px)));
 }
 
 /* Inside a group, the split's tray and tiles are the group's colour. */
@@ -2482,23 +2520,6 @@
   --sval-split-cell: color-mix(in srgb, var(--sval-ink) 26%, transparent);
   --sval-split-cell-hover: color-mix(in srgb, var(--sval-ink) 42%, transparent);
   --sval-split-mark: var(--sval-ink);
-}
-
-/* The tile under the pointer washes, never the row. A viewed split keeps
- * its selected fill (tree). */
-.sval-row[data-kind="split"]:not([aria-selected="true"], [data-sval-viewed]):hover {
-  background: transparent;
-}
-
-.sval-row[data-kind="split"][data-sval-fill]:hover {
-  --sval-shift: 0;
-  --sval-k-fill: var(--sval-accent-fill);
-  background: var(--sval-block);
-}
-
-.sval-row[data-kind="split"][data-sval-fill][data-sval-viewed]:hover {
-  --sval-shift: 1;
-  --sval-k-fill: var(--sval-accent-fill-selected);
 }
 
 .sval-row[data-kind="split"].sval-row-dragging {
@@ -2562,18 +2583,22 @@
   border: 1px solid var(--sval-split-border);
   border-radius: var(--border-radius-medium);
   background: var(--sval-split-tray);
+  /* Past the room its tiles shrink into, the tray cuts them off. */
+  overflow: clip;
 }
 
 .sval-split-pane {
   position: relative;
-  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   box-sizing: border-box;
-  width: 28px;
-  min-width: 0;
+  /* A tile gives up its room around the favicon before the tray would
+   * overflow, down to the favicon and a 2px edge. */
+  flex: 0 1 28px;
+  min-width: 20px;
+  overflow: hidden;
   border-radius: 5px;
   background: var(--sval-split-cell);
   outline: none;
@@ -2651,6 +2676,45 @@
 @container sval-split (min-width: 390px) {
   .sval-split-tray[data-panes="4"] > .sval-split-pane > .sval-split-title {
     display: block;
+  }
+}
+
+/* A tray too narrow for the active tile's title beside the other tiles
+ * draws the active tile as a favicon too: the other tiles at 28px, their
+ * 2px gaps and 56px for the active tile's favicon and a few letters. */
+@container sval-split (width < 86px) {
+  .sval-split-tray[data-panes="2"] > .sval-split-pane[data-sval-active] {
+    flex: 0 1 28px;
+    justify-content: center;
+    padding: 0;
+
+    & > .sval-split-title {
+      display: none;
+    }
+  }
+}
+
+@container sval-split (width < 116px) {
+  .sval-split-tray[data-panes="3"] > .sval-split-pane[data-sval-active] {
+    flex: 0 1 28px;
+    justify-content: center;
+    padding: 0;
+
+    & > .sval-split-title {
+      display: none;
+    }
+  }
+}
+
+@container sval-split (width < 146px) {
+  .sval-split-tray[data-panes="4"] > .sval-split-pane[data-sval-active] {
+    flex: 0 1 28px;
+    justify-content: center;
+    padding: 0;
+
+    & > .sval-split-title {
+      display: none;
+    }
   }
 }
 
@@ -3676,14 +3740,28 @@ browser[sval-agent-layer] {
     animation: sval-row-new 450ms cubic-bezier(0.22, 0.8, 0.24, 1) 2;
   }
 
-  /* A tab opening and closing. The durations are `ROW_FADE_MS` in
-     sval-panel-rows.js, which keeps a closed row only that long. */
+  /* A tab opening and closing: the row unfolds or folds, so the rows
+     below move with it, and only its contents fade. The row itself stays
+     opaque: it carries its group's colour, and fading it would show the
+     window through. The durations are `ROW_FADE_MS` in sval-panel-rows.js,
+     which keeps a closed row only that long. */
   .sval-row.sval-row-opening {
+    overflow: hidden;
     animation: sval-row-opening 150ms cubic-bezier(0.22, 0.8, 0.24, 1);
+
+    /* Resumed where the row's fade had reached, when a redraw moves it. */
+    > * {
+      animation: sval-row-contents-in 150ms cubic-bezier(0.22, 0.8, 0.24, 1);
+      animation-delay: inherit;
+    }
   }
 
   .sval-row.sval-row-leaving {
     animation: sval-row-leaving 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+
+    > * {
+      animation: sval-read-post-fade 100ms ease-out forwards;
+    }
   }
 }
 
@@ -3736,14 +3814,23 @@ browser[sval-agent-layer] {
 
 @keyframes sval-row-opening {
   from {
+    height: 0;
+    min-height: 0;
+    padding-block: 0;
+  }
+}
+
+@keyframes sval-row-contents-in {
+  from {
     opacity: 0;
   }
 }
 
 @keyframes sval-row-leaving {
   to {
-    opacity: 0;
     height: 0;
+    min-height: 0;
+    padding-block: 0;
   }
 }
 
@@ -4589,8 +4676,34 @@ browser[sval-agent-layer] {
     padding-inline: var(--space-xsmall);
   }
 
-  .sval-row {
+  /* Out of sight but still the accessible names of their buttons,
+   * which `display: none` would take with them. */
+  .sval-switcher-name,
+  .sval-label {
+    position: absolute;
+    flex: none;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Under 140px, where no indent is left, the tree is one column of icons,
+ * as the 48px panel is: each name shows as its row's tooltip. */
+@container sval-panel (width < 140px) {
+  .sval-row,
+  .sval-tree > .sval-group {
     margin-inline: var(--space-xsmall);
+  }
+
+  /* While the tree scrolls, its rows and groups run up to the scrollbar. */
+  .sval-tree[sval-scrolls] > :is(.sval-row, .sval-group) {
+    margin-inline-end: 0;
+  }
+
+  .sval-row {
     padding-inline: 0;
     justify-content: center;
     gap: 0;
@@ -4637,27 +4750,39 @@ browser[sval-agent-layer] {
     }
   }
 
-  /* Out of sight but still the accessible names of their rows and buttons,
-   * which `display: none` would take with them. */
-  .sval-switcher-name,
-  .sval-label,
+  /* A row's name lies unseen over the whole row, so hovering the row shows
+   * the name's tooltip. */
   .sval-row > .sval-row-name {
     position: absolute;
-    flex: none;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    inset: 0;
+    opacity: 0;
   }
 
-  .sval-row:not([aria-level="1"])::after {
-    display: none;
+  /* One column has no room to nest in: a nested group's card lies flat in
+   * the group around it, each row in the colour of its nearest coloured
+   * group. */
+  .sval-group[data-sval-card] {
+    --sval-x0: 0px;
+    padding: 0;
+
+    &::before {
+      display: none;
+    }
+
+    > .sval-row:first-child {
+      --sval-trim-start: 0px;
+      border-start-start-radius: 0;
+      border-start-end-radius: 0;
+    }
   }
 
-  .sval-row[aria-selected="true"]::before {
-    inset-inline-start: 0;
-    margin: 0;
+  .sval-row[data-sval-nested-end] {
+    --sval-trim-end: 0px;
+
+    &:not([data-sval-group-end]) {
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
   }
 
   /* A split's panes stack in its one box, first on top, and the underline
@@ -4668,8 +4793,6 @@ browser[sval-agent-layer] {
     padding: 2px 0;
   }
 
-  .sval-row[data-kind="split"][data-sval-viewed]::before,
-  .sval-split-glyph,
   .sval-split-name {
     display: none;
   }
@@ -4716,10 +4839,6 @@ browser[sval-agent-layer] {
       background: SelectedItemText;
     }
 
-    > .sval-row-surface[data-inner] {
-      background: transparent;
-    }
-
     /* The selection's text reads on the selection itself. */
     &[data-sval-backed] > :is(.sval-row-name, .sval-row-count, .sval-row-close, .sval-row-audio, .sval-row-new-tab, .sval-twisty, .sval-row-folder) {
       background: transparent;
@@ -4734,14 +4853,14 @@ browser[sval-agent-layer] {
    * No background-color token is CanvasText, so the rails name the system
    * colour itself. */
   .sval-row:not([aria-level="1"])::after,
-  .sval-row-base-rail {
+  .sval-group[data-sval-card]::before {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     background: CanvasText;
   }
 
   /* A gradient is an image, which the system's colours do not replace. */
-  .sval-row:is([data-sval-fill], [data-sval-nested]),
-  .sval-row-surface {
+  .sval-row[data-sval-fill],
+  .sval-group[data-sval-card] {
     background-image: none;
   }
 

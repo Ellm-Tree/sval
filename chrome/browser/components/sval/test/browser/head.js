@@ -1968,6 +1968,25 @@ async function untilClickable(el, what) {
 }
 
 /**
+ * Waits for the rows of tabs just opened to unfold to their height: until
+ * then the tree is shorter than the rows it holds, and scrolls less far.
+ *
+ * @param {Window} [win]
+ */
+async function rowsUnfolded(win = window) {
+  await within(
+    Promise.all(
+      win.SvalPanel._els.tree
+        .getAnimations({ subtree: true })
+        .filter(each => each.animationName === "sval-row-opening")
+        .map(each => each.finished.catch(() => {}))
+    ),
+    5_000,
+    "the new rows unfolding"
+  );
+}
+
+/**
  * Clicks `el` once a person could ({@link untilClickable}).
  *
  * @param {Element} el

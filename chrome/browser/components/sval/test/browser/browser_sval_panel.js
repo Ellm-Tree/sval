@@ -717,7 +717,10 @@ add_task(async function a_collapsed_group_keeps_the_selected_tab_drawn() {
   );
   const header = SvalPanel._rowElementFor(ids.groupA);
   Assert.equal(header.getAttribute("aria-expanded"), "false", "collapsed");
-  Assert.ok(header.hasAttribute("data-sval-shows-selection"));
+  Assert.ok(
+    SvalPanel._rowFor(ids.groupA).showsSelection,
+    "and shows the selection"
+  );
   const row = SvalPanel._rowElementFor(ids.tab2);
   Assert.equal(row.getAttribute("aria-selected"), "true", "and selected");
   Assert.equal(row.getAttribute("aria-level"), "2", "at its own level");
@@ -732,9 +735,8 @@ add_task(async function a_collapsed_group_keeps_the_selected_tab_drawn() {
   );
   Assert.ok(settings.isCollapsed(ids.groupA), "and leaves the group folded");
   Assert.ok(
-    !SvalPanel._rowElementFor(ids.groupA).hasAttribute(
-      "data-sval-shows-selection"
-    )
+    !SvalPanel._rowFor(ids.groupA).showsSelection,
+    "and stops showing it"
   );
 
   await viewTab(ids.tab2);
@@ -1129,9 +1131,42 @@ add_task(async function every_row_starts_on_a_whole_pixel() {
 });
 
 /**
- * A group inside a group of another colour is a card drawn over the outer
- * colour, which keeps the whole width of every row, so the outer colour never
- * breaks where the inner one starts.
+ * Where a row is drawn follows the tree: a tab moved into a group is drawn
+ * in the group's box, and one moved out leaves it.
+ */
+add_task(async function a_row_is_drawn_in_its_groups_box() {
+  const { ids, engine } = await withFreshPanel();
+  const boxOf = id =>
+    SvalPanel._els.tree.querySelector(
+      `.sval-group[data-group-id="${CSS.escape(id)}"]`
+    );
+  const parentOf = id => SvalPanel._rowElementFor(id).parentElement;
+  Assert.equal(parentOf(ids.tab1), boxOf(ids.groupA), "a group's tab");
+  Assert.equal(parentOf(ids.loose), SvalPanel._els.tree, "a loose tab");
+
+  await engine.mutate({
+    kind: "moveNode",
+    id: ids.loose,
+    newParent: ids.groupA,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  Assert.equal(parentOf(ids.loose), boxOf(ids.groupA), "moved into a group");
+
+  await engine.mutate({
+    kind: "moveNode",
+    id: ids.loose,
+    newParent: ids.workspace,
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  Assert.equal(parentOf(ids.loose), SvalPanel._els.tree, "and out again");
+});
+
+/**
+ * A group's rows are drawn in its box, a group inside it in a box of its
+ * own, and a group inside a group of another colour is a card on the outer
+ * block, whose rows paint the card and keep their end room inside it.
  */
 add_task(async function a_nested_colour_is_a_card_over_the_outer_one() {
   const { ids, engine } = await withFreshPanel();
@@ -1168,49 +1203,47 @@ add_task(async function a_nested_colour_is_a_card_over_the_outer_one() {
   }
   await SvalPanel.refresh();
 
-  const header = SvalPanel._rowElementFor(inner);
+  const boxOf = id =>
+    SvalPanel._els.tree.querySelector(
+      `.sval-group[data-group-id="${CSS.escape(id)}"]`
+    );
+  const outer = boxOf(ids.groupA);
+  const card = boxOf(inner);
   const tab = SvalPanel._rowElementFor(deep);
   Assert.ok(
-    header.hasAttribute("data-sval-nested"),
-    "the inner header is nested"
+    outer.hasAttribute("data-sval-block"),
+    "the outer group is a block"
   );
-  Assert.ok(
-    header.hasAttribute("data-sval-nested-start"),
-    "and starts its card"
-  );
-  Assert.ok(
-    !SvalPanel._rowElementFor(ids.groupA).hasAttribute("data-sval-nested"),
-    "the outer header is not"
-  );
+  Assert.ok(card.hasAttribute("data-sval-card"), "the inner one is a card");
+  Assert.equal(card.parentElement, outer, "drawn in the outer block");
   Assert.equal(
-    tab.querySelectorAll(".sval-row-surface").length,
-    1,
-    "a row in the card carries one surface"
+    card.firstElementChild,
+    SvalPanel._rowElementFor(inner),
+    "led by its own row"
+  );
+  Assert.equal(tab.parentElement, card, "and its tab is drawn in it");
+  Assert.equal(
+    SvalPanel._rowElementFor(ids.tab1).parentElement,
+    outer,
+    "a tab of the outer group is drawn in the block"
   );
   Assert.ok(
-    tab.querySelector(".sval-row-surface").hasAttribute("data-inner"),
-    "which is the innermost"
-  );
-  Assert.ok(
-    tab.querySelector(".sval-row-surface").hasAttribute("data-end"),
-    "and ends the card at its last row"
-  );
-  Assert.strictEqual(
-    SvalPanel._rowElementFor(ids.tab1).querySelector(".sval-row-surface"),
-    null,
-    "a row beside the card has none"
+    tab.hasAttribute("data-sval-nested-end"),
+    "the card's last row ends the card"
   );
 
   const beside = SvalPanel._rowElementFor(ids.tab1);
   const endRoom = (close, end) =>
     end.getBoundingClientRect().right - close.getBoundingClientRect().right;
   sameLength(
-    endRoom(
-      tab.querySelector(".sval-row-close"),
-      tab.querySelector(".sval-row-surface[data-inner]")
-    ),
+    endRoom(tab.querySelector(".sval-row-close"), tab),
     endRoom(beside.querySelector(".sval-row-close"), beside),
     "a card's close button keeps the room inside the card a row keeps"
+  );
+  Assert.less(
+    tab.getBoundingClientRect().right,
+    beside.getBoundingClientRect().right,
+    "and the card stops short of the block's end"
   );
 });
 

@@ -53,7 +53,6 @@ add_task(function a_tab_an_extension_hid_has_no_row() {
     "the hidden tab is left out and nothing else is"
   );
   const next = rows.find(row => row.id === "t-2");
-  Assert.ok(next.firstShown, "the row after it starts its siblings' rail");
   Assert.deepEqual(
     [next.posinset, next.setsize],
     [1, 2],
@@ -221,7 +220,6 @@ add_task(function a_collapsed_group_still_draws_the_selected_tab() {
   Assert.equal(byId.get("g-a").expanded, false, "the group is still collapsed");
   Assert.ok(byId.get("g-a").showsSelection, "and shows the selection");
   Assert.ok(!byId.get("g-b").showsSelection, "a group without it does not");
-  Assert.ok(byId.get("t-2").firstShown, "the tab is the first row under it");
 
   Assert.deepEqual(
     SvalPanelModel.rows(nodes, {

@@ -1101,6 +1101,26 @@ add_task(async function a_split_on_a_tabs_middle_makes_a_group_of_both() {
   await untilSplits([ids], "and the split is whole, in the tree and on screen");
 });
 
+add_task(async function a_click_on_a_splits_icon_shows_its_active_tile() {
+  const { tabs: loose } = await openTabs(1);
+  const { split } = await shownSplit(2);
+  const row = SvalPanel._rowElementFor(split);
+  const active = row.querySelector(".sval-split-pane[data-sval-active]").dataset
+    .nodeId;
+  await selectTab(loose[0]);
+
+  await clickOn(row.querySelector(".sval-split-glyph"), "the split's icon");
+  await TestUtils.waitForCondition(
+    () => SvalPanel.observer.nodeIdFor(gBrowser.selectedTab) === active,
+    "the split's active tile on screen"
+  );
+  Assert.equal(
+    SvalPanel.observer.nodeIdFor(gBrowser.selectedTab),
+    active,
+    "the click shows the tile viewed last"
+  );
+});
+
 add_task(async function the_split_icon_carries_the_whole_split() {
   const { ids: loose } = await openTabs(1);
   const { ids, split } = await shownSplit(2);

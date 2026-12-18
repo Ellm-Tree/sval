@@ -159,12 +159,27 @@ export class SvalPanelSelection {
    * every scrolled box around it as well.
    */
   #scrollToViewed() {
+    const { tree } = this.#view;
+    // A row unfolding or folding moves the rows below it and changes how
+    // far the tree scrolls, so the row is found where it comes to rest.
+    const moving = tree
+      .getAnimations({ subtree: true })
+      .filter(
+        each =>
+          each.playState === "running" &&
+          ["sval-row-opening", "sval-row-leaving"].includes(each.animationName)
+      );
+    if (moving.length) {
+      Promise.all(moving.map(each => each.finished.catch(() => {}))).then(() =>
+        this.#scrollToViewed()
+      );
+      return;
+    }
     const viewed = this.viewedId();
     const row = this.#view.rows.find(
       each => each.id === viewed || each.panes?.some(p => p.id === viewed)
     );
     const element = row && this.#view.rowElementFor(row.id);
-    const { tree } = this.#view;
     if (!element || !tree.clientHeight) {
       return;
     }

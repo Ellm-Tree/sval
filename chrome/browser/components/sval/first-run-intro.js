@@ -368,7 +368,13 @@ const SvalFirstRunIntro = (() => {
       rows.push(splitRow(doc, workspace.split));
     }
     const { group } = workspace;
-    rows.push(
+    // The group's rows sit in its box, as `SvalPanel._paintGroup` paints it.
+    const box = make(doc, "div", {
+      class: "sval-group",
+      "data-sval-block": !!group.color,
+    });
+    box.style.setProperty("--sval-group-depth", "0");
+    box.append(
       panelRow(doc, panel, {
         kind: "group",
         name: group.name,
@@ -388,6 +394,7 @@ const SvalFirstRunIntro = (() => {
         })
       )
     );
+    rows.push(box);
     return rows;
   }
 

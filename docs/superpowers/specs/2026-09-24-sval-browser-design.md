@@ -1713,6 +1713,20 @@ is a screen anyone chose.
   and its page loads when it is selected.
 - **The panel virtualizes rows**, drawing only what is on screen. ARIA must report
   the full set size rather than the visible subset (see §10.5).
+- **A group's rows are drawn inside the group's own element**, its row first,
+  then the rows and groups drawn under it. A coloured group's block, and each
+  card of a coloured group nested in it, is that element's box, so a row is
+  always drawn inside the group the tree puts it in, and nothing the panel
+  keeps beside the tree says where a block ends. Each row still carries its
+  `aria-level`, `aria-setsize` and `aria-posinset` from the document, which
+  is what assistive technology reads.
+- **Nesting gives up its room as the panel narrows.** Each level's indent
+  and a nested card's gutter shrink with the panel's width, and are gone at
+  140px. Under 140px the tree is the 48px panel's single column of icons:
+  a nested group lies flat in the group around it, each row in the colour
+  of its nearest coloured group, and each name is its row's tooltip. However
+  narrow the panel, a row keeps room for its icon and a coloured group's box
+  clips what still does not fit.
 - **A materialized tab loads as its own site would.** Any device can write a
   tab's address, and the tree does not say which did. So a tab materializes
   only at an address a web page could navigate to, and loads it with a

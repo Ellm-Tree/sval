@@ -488,9 +488,8 @@ add_task(async function a_middles_mark_keeps_to_the_row_it_is_on() {
       Assert.greater(box.left, rowBox.left, `${what}: past the group's indent`);
       Assert.lessOrEqual(box.left, name.left, `${what}: from before its name`);
       Assert.lessOrEqual(box.right, rowBox.right, `${what}: within the row`);
-      const card = row
-        .querySelector(".sval-row-surface[data-inner]")
-        ?.getBoundingClientRect();
+      // A row in a card spans the card; its box's margin is the block's.
+      const card = row.closest(".sval-group[data-sval-card]") ? rowBox : null;
       if (card) {
         Assert.ok(
           box.left >= card.left &&

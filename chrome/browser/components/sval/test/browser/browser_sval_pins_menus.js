@@ -39,7 +39,15 @@ async function aTab(url = PAGE) {
     10_000,
     "SvalPanel.observer settling"
   );
-  return { tab, id: SvalPanel.observer.nodeIdFor(tab) };
+  const id = SvalPanel.observer.nodeIdFor(tab);
+  // The tab's row unfolds from no height as it opens; a person clicks or
+  // drags it once it has.
+  const row = await TestUtils.waitForCondition(
+    () => SvalPanel._rowElementFor(id),
+    "the tab's row"
+  );
+  await untilClickable(row, "the tab's row");
+  return { tab, id };
 }
 
 /**

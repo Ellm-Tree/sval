@@ -171,6 +171,8 @@ add_task(async function private_rows_are_drawn_as_normal_rows() {
 async function rowMenuOffers(win, row, command) {
   const menu = win.SvalPanel._els.contextMenu;
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  // A row just drawn unfolds to its height before a person could click it.
+  await untilClickable(row, "the row");
   EventUtils.synthesizeMouseAtCenter(row, { type: "contextmenu" }, win);
   await within(shown, 10_000, "the context menu opening");
   assertTidySeparators(menu, "the row's menu");

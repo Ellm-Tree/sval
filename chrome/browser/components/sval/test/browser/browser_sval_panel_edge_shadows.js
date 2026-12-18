@@ -39,6 +39,7 @@ add_task(async function the_edges_shade_the_rows_past_them() {
       gBrowser.tabs.length,
     "a row for every tab"
   );
+  await rowsUnfolded();
   Assert.greater(
     tree.scrollHeight,
     tree.clientHeight,

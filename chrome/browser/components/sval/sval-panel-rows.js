@@ -115,9 +115,17 @@
   const ISOLATED_TAB_TEXT =
     "Isolated: sites in this tab can’t see your other sign-ins";
 
-  /** What a card sets to step off a block of its own lightness. */
-  const CARD_STEP_PROPERTIES = [
-    "--sval-on-l",
+  /**
+   * What a card's box sets: where it starts, how deep it is, and how it
+   * steps off a block of its own lightness.
+   */
+  const CARD_PROPERTIES = [
+    "--sval-card-depth",
+    "--sval-card-from",
+    "--sval-card-in-card",
+    "--sval-s-level",
+    "--sval-row-on-l",
+    "--sval-frame-on-l",
     "--sval-surface-dark",
     "--sval-block-dir",
     "--sval-tint-alpha",
@@ -136,8 +144,9 @@
 
     /**
      * Rows of tabs that have closed, kept while they fade out: each with its
-     * element, the id of the drawn row it follows (null for the top), and when
-     * it started.
+     * element, the id of the group whose box held it (null for the tree), the
+     * id of the row or box it follows there (null for the first), and when it
+     * started.
      */
     _leavingRows: [],
 
@@ -146,6 +155,9 @@
      * by node id.
      */
     _rowEls: new Map(),
+
+    /** Each drawn group's box ({@link _groupBox}), by node id. */
+    _groupEls: new Map(),
 
     /**
      * Draws every row the collapse state says is visible.
@@ -230,7 +242,6 @@
       const drawn = this._rows;
       this._rows = this._rowsToDraw();
 
-      this._blockEnds = this._modules.SvalPanelModel.blockEnds(this._rows);
       this.selection.prune();
 
       const hadFocus = tree.contains(document.activeElement);
@@ -261,15 +272,32 @@
 
       const now = this._noteRowMotion(drawn);
       const drawnEls = new Map();
-      const wanted = [{ element: this._els.topEdge }];
-      const wantLeaving = after => {
+      const groupEls = new Map();
+      const surface = this.windowBlockSurface();
+      // What each parent holds, in order: the tree, then each group's box,
+      // which holds the group's row and the rows drawn under it.
+      const lists = new Map([[tree, [{ element: this._els.topEdge }]]]);
+      const keyOf = new Map([[tree, null]]);
+      const want = (parent, entry, key) => {
+        lists.get(parent).push(entry);
         for (const leaving of this._leavingRows) {
-          if (leaving.after === after) {
-            wanted.push({ element: leaving.element, since: leaving.since });
+          if (leaving.parent === keyOf.get(parent) && leaving.after === key) {
+            lists.get(parent).push({
+              element: leaving.element,
+              since: leaving.since,
+            });
           }
         }
       };
-      wantLeaving(null);
+      for (const leaving of this._leavingRows) {
+        if (leaving.parent === null && leaving.after === null) {
+          lists.get(tree).push({
+            element: leaving.element,
+            since: leaving.since,
+          });
+        }
+      }
+      const open = [];
       for (const row of this._rows) {
         const signature = this._rowSignature(row);
         const kept = this._rowEls.get(row.id);
@@ -311,45 +339,78 @@
         if (since === undefined) {
           element.style.removeProperty("animation-delay");
         }
-        wanted.push({ element, since });
-        wantLeaving(row.id);
-      }
-      wanted.push(
-        { element: this._els.dropLine },
-        { element: this._els.dropMark },
-        { element: this._els.dropBar },
-        { element: this._els.bottomEdge }
-      );
-      this._rowEls = drawnEls;
-
-      // An element is inserted only where it is not already in place. Inserting
-      // restarts its CSS animation, so one in the middle of a fade is resumed
-      // where it had reached by a negative delay.
-      const keep = new Set(wanted.map(({ element }) => element));
-      let next = tree.firstChild;
-      for (const { element, since } of wanted) {
-        while (next && !keep.has(next)) {
-          const gone = next;
-          next = next.nextSibling;
-          gone.remove();
+        while (open.length && open.at(-1).depth >= row.depth) {
+          open.pop();
         }
-        if (element === next) {
-          next = next.nextSibling;
+        const parent = open.at(-1)?.box ?? tree;
+        if (row.kind !== this._modules.SvalTree.GROUP) {
+          want(parent, { element, since }, row.id);
           continue;
         }
-        if (since !== undefined) {
-          element.style.animationDelay = `${since - now}ms`;
-        }
-        tree.insertBefore(element, next);
+        const box = this._groupEls.get(row.id) ?? this._groupBox(row.id);
+        this._paintGroup(box, row, surface);
+        groupEls.set(row.id, box);
+        lists.set(box, []);
+        keyOf.set(box, row.id);
+        want(box, { element, since }, row.id);
+        want(parent, { element: box }, row.id);
+        open.push({ depth: row.depth, box });
       }
-      while (next) {
-        const gone = next;
-        next = next.nextSibling;
-        gone.remove();
+      lists
+        .get(tree)
+        .push(
+          { element: this._els.dropLine },
+          { element: this._els.dropMark },
+          { element: this._els.dropBar },
+          { element: this._els.bottomEdge }
+        );
+      this._rowEls = drawnEls;
+      this._groupEls = groupEls;
+
+      // An element is inserted only where it is not already in place.
+      // Inserting restarts its CSS animation, so one in the middle of a fade
+      // is resumed where it had reached by a negative delay. An element that
+      // belongs in another parent is left for that parent's turn, which
+      // moves it.
+      const keep = new Set();
+      for (const list of lists.values()) {
+        for (const { element } of list) {
+          keep.add(element);
+        }
+      }
+      for (const [parent, list] of lists) {
+        const here = new Set(list.map(({ element }) => element));
+        const drop = gone => {
+          if (!keep.has(gone)) {
+            gone.remove();
+          }
+        };
+        let next = parent.firstChild;
+        for (const { element, since } of list) {
+          while (next && !here.has(next)) {
+            const gone = next;
+            next = next.nextSibling;
+            drop(gone);
+          }
+          if (element === next) {
+            next = next.nextSibling;
+            continue;
+          }
+          if (since !== undefined) {
+            element.style.animationDelay = `${since - now}ms`;
+          }
+          parent.insertBefore(element, next);
+        }
+        while (next) {
+          const gone = next;
+          next = next.nextSibling;
+          drop(gone);
+        }
       }
       this._leavingRows = this._leavingRows.filter(
         leaving => leaving.element.isConnected
       );
+      this._markGroupEnds();
       this.drag.paint();
       const onRow = document.activeElement?.closest?.(
         ".sval-row[data-node-id]"
@@ -402,14 +463,14 @@
 
     /**
      * Where this panel's own rows are drawn, as {@link _rowElement} reads
-     * it: the list's block ends (`SvalPanelModel.blockEnds`) and the window
-     * its group blocks step from (`windowBlockSurface`). Another
-     * workspace's list, drawn for a swipe's preview of it, has its own.
+     * it: the window its group blocks step from (`windowBlockSurface`).
+     * Another workspace's list, drawn for a swipe's preview of it, has its
+     * own.
      *
-     * @returns {{ends: ?Map, surface: object}}
+     * @returns {{surface: object}}
      */
     _drawnIn() {
-      return { ends: this._blockEnds, surface: this.windowBlockSurface() };
+      return { surface: this.windowBlockSurface() };
     },
 
     /**
@@ -427,8 +488,8 @@
      * with a null `id`.
      *
      * A change that leaves every row in the same coloured groups repaints
-     * only the group's rows, its cards and the base of the groups nested in
-     * it, and lays its gradient across the block again; the dialog sends
+     * only the group's rows and the boxes of the group and the groups
+     * nested in it, and lays its gradient under its rows again; the dialog sends
      * one on each frame of a drag. A change between a colour and none adds
      * or takes away the group's cards, so the rows are drawn again.
      *
@@ -461,6 +522,10 @@
             return;
           }
           this._paintAccents(drawn.element, row);
+          const box = this._groupEls.get(row.id);
+          if (box) {
+            this._paintGroup(box, row, this.windowBlockSurface());
+          }
           // The next draw keeps the row only if it would draw this colour.
           drawn.signature = this._rowSignature(row);
           this._rows[index] = row;
@@ -482,7 +547,6 @@
      * @returns {string}
      */
     _rowSignature(row) {
-      const ends = this._blockEnds?.get(row.id);
       // A row's name and address change on their own as its page loads and
       // retitles itself, which an open mail or chat tab does all day, so they
       // are painted into the kept row ({@link _paintRowText}). Its place among
@@ -501,7 +565,6 @@
           posinset: null,
           panes,
         },
-        ends ? [...ends].sort() : null,
         !!this._agentLabel,
         row.tint ? this._blockSurfaceKey() : null,
       ]);
@@ -523,6 +586,8 @@
             ? `\n${UNOPENABLE_TEXT}`
             : "";
         name.setAttribute("title", `${row.name}\n${row.url}${why}`);
+      } else if (row.name) {
+        name.setAttribute("title", row.name);
       } else {
         name.removeAttribute("title");
       }
@@ -1174,16 +1239,23 @@
       }
 
       const stillDrawn = new Set(this._rows.map(row => row.id));
-      let after = null;
       for (const row of drawn) {
         if (stillDrawn.has(row.id)) {
-          after = row.id;
           continue;
         }
         const element = this._rowElementFor(row.id);
         if (row.kind !== TAB || tabs.has(row.id) || !element) {
           continue;
         }
+        // It fades where it stood: in its group's box, after the row or box
+        // drawn before it.
+        let previous = element.previousElementSibling;
+        while (previous && !this._drawKeyOf(previous)) {
+          previous = previous.previousElementSibling;
+        }
+        const after = previous ? this._drawKeyOf(previous) : null;
+        const parent =
+          element.parentElement?.getAttribute("data-group-id") ?? null;
         element.removeAttribute("data-node-id");
         element.removeAttribute("role");
         element.removeAttribute("tabindex");
@@ -1192,12 +1264,14 @@
         element.inert = true;
         element.classList.remove("sval-row-opening");
         element.classList.add("sval-row-leaving");
-        const leaving = { element, after, since: now };
+        const leaving = { element, parent, after, since: now };
         this._leavingRows.push(leaving);
         setTimeout(
           () => {
             element.remove();
             this._leavingRows = this._leavingRows.filter(l => l !== leaving);
+            // The row above it ends its block once it has gone.
+            this._markGroupEnds();
           },
           element.hasAttribute("data-read-leaving")
             ? READ_POST_FOLD_MS
@@ -1247,10 +1321,6 @@
       if (row.hasChildren) {
         el.setAttribute("aria-expanded", row.expanded ? "true" : "false");
       }
-      // A collapsed group with the selection drawn under it is not a closed
-      // block: the stylesheet leaves its bottom edge to the row under it.
-      el.toggleAttribute("data-sval-shows-selection", row.showsSelection);
-      this._markBlocks(el, row, drawn.ends);
       // A workspace is not a row (spec §10.7), but one in a broken chain can be
       // drawn as one; it has no siblings here to be dragged among.
       if (row.kind !== this._modules.SvalTree.WORKSPACE) {
@@ -1476,7 +1546,6 @@
       if (row.name) {
         el.setAttribute("title", row.name);
       }
-      this._markBlocks(el, row, drawn.ends);
       this._paintAccents(el, row, drawn.surface);
 
       const glyph = this._html("span");
@@ -1657,13 +1726,43 @@
 
     /**
      * The row element an event happened in: a split's pane, which is a row of
-     * its own to every handler, or else the row.
+     * its own to every handler, or else the row. A card's box keeps a margin
+     * of the colour around it, beside and between rows, which belongs to the
+     * row level with the pointer, or the nearest.
      *
      * @param {EventTarget} target
+     * @param {?number} [y] The pointer's client y, for an event on a box.
      * @returns {Element|null}
      */
-    _rowElementAt(target) {
-      return target?.closest?.(".sval-split-pane, .sval-row") ?? null;
+    _rowElementAt(target, y = null) {
+      const row = target?.closest?.(".sval-split-pane, .sval-row");
+      if (row || y === null) {
+        return row ?? null;
+      }
+      const box = target?.closest?.(".sval-group[data-sval-card]");
+      return box ? this.rowElementNearest(box, y) : null;
+    },
+
+    /**
+     * The row drawn in `box` level with client y `y`, or else the one
+     * nearest it.
+     *
+     * @param {Element} box A group's box.
+     * @param {number} y
+     * @returns {Element|null}
+     */
+    rowElementNearest(box, y) {
+      let best = null;
+      let distance = Infinity;
+      for (const el of box.querySelectorAll(".sval-row[data-node-id]")) {
+        const rect = el.getBoundingClientRect();
+        const away = Math.max(0, rect.top - y, y - rect.bottom);
+        if (away < distance) {
+          best = el;
+          distance = away;
+        }
+      }
+      return best;
     },
 
     /**
@@ -1679,63 +1778,187 @@
     },
 
     /**
-     * Tells the stylesheet where a row sits in its coloured blocks.
+     * The node id a drawn row or group box stands for, or null for anything
+     * else in the tree, such as a row fading out.
      *
-     * The outermost block is the row's own background, so its last row only needs
-     * `data-sval-group-end`. Every block inside it is a card drawn by a
-     * `.sval-row-surface` span on each row it covers, which is what lets the
-     * outer colour run unbroken around a group nested in it.
-     *
-     * @param {Element} el The row.
-     * @param {object} row A row from `SvalPanelModel.rows`.
-     * @param {?Map} [blockEnds] The list's block ends
-     *   (`SvalPanelModel.blockEnds`).
+     * @param {Element} el
+     * @returns {?string}
      */
-    _markBlocks(el, row, blockEnds = this._blockEnds) {
-      const ends = blockEnds?.get(row.id);
-      const [outermost, ...inner] = row.chain;
-      if (outermost && ends?.has(outermost.id)) {
-        el.setAttribute("data-sval-group-end", "");
-      }
-      if (!inner.length) {
-        return;
-      }
-      el.setAttribute("data-sval-nested", "");
-      el.style.setProperty("--sval-base-depth", String(outermost.depth));
-      el.style.setProperty("--sval-cards", String(inner.length));
-      const rail = this._html("span");
-      rail.className = "sval-row-base-rail";
-      rail.setAttribute("aria-hidden", "true");
-      // The rail starts at the outer group's first child and nowhere else.
-      if (row.firstShown && row.depth === outermost.depth + 1) {
-        rail.setAttribute("data-start", "");
-      }
-      el.append(rail);
-      inner.forEach((block, index) => {
-        const surface = this._html("span");
-        surface.className = "sval-row-surface";
-        surface.setAttribute("aria-hidden", "true");
-        surface.style.setProperty("--sval-s-level", String(index + 1));
-        surface.style.setProperty("--sval-s-depth", String(block.depth));
-        if (block.id === row.id) {
-          surface.setAttribute("data-start", "");
-          el.setAttribute("data-sval-nested-start", "");
-        }
-        if (ends?.has(block.id)) {
-          surface.setAttribute("data-end", "");
-          el.setAttribute("data-sval-nested-end", "");
-        }
-        if (index === inner.length - 1) {
-          surface.setAttribute("data-inner", "");
-        }
-        el.append(surface);
-      });
+    _drawKeyOf(el) {
+      return (
+        el.getAttribute("data-group-id") ??
+        (el.classList.contains("sval-row")
+          ? el.getAttribute("data-node-id")
+          : null)
+      );
     },
 
     /**
-     * Paints a row's colours over the blocks {@link _markBlocks} drew: its
-     * own fill, the base of the outermost group it is nested in, and each
-     * card.
+     * A group's box: the element that holds the group's row and the rows
+     * drawn under it, so a coloured group's block is one element the
+     * stylesheet draws, around whatever its rows are doing.
+     *
+     * @param {string} id The group's node id.
+     * @returns {Element}
+     */
+    _groupBox(id) {
+      const box = this._html("div");
+      box.className = "sval-group";
+      box.setAttribute("data-group-id", id);
+      return box;
+    },
+
+    /**
+     * Paints a group's box from its colour. The outermost coloured group in
+     * a chain is a block, whose rows paint it and whose box carries its
+     * colour for the cards in it. Each coloured group
+     * inside it is a card, whose box paints the colour the card sits on
+     * (`--sval-under`) and whose rows paint the card.
+     *
+     * @param {Element} box The group's box ({@link _groupBox}).
+     * @param {object} row The group's row from `SvalPanelModel.rows`.
+     * @param {object} surface The window the blocks step from
+     *   (`windowBlockSurface`).
+     */
+    _paintGroup(box, row, surface) {
+      const { chain } = row;
+      const level = chain.length - 1;
+      const coloured = !!row.color;
+      const block = coloured && level === 0;
+      const card = coloured && level > 0;
+      box.toggleAttribute("data-sval-block", block);
+      box.toggleAttribute("data-sval-card", card);
+      box.style.setProperty("--sval-group-depth", String(row.depth));
+      // A card on a block of its own lightness steps off that block, on its
+      // side, and is as solid as the block; the card it sits in, if any,
+      // steps one level less.
+      const on = card ? this.cardSurface(chain, level) : null;
+      const under =
+        card && level > 1 ? this.cardSurface(chain, level - 1) : null;
+      const set = {};
+      if (card) {
+        // A card's start is measured from the card it sits in, if any.
+        Object.assign(set, {
+          "--sval-card-depth": String(row.depth),
+          "--sval-card-from": String(level > 1 ? chain[level - 1].depth : 0),
+          "--sval-card-in-card": level > 1 ? "1" : "0",
+          "--sval-s-level": String(level),
+        });
+      }
+      if (on) {
+        Object.assign(set, {
+          "--sval-row-on-l": String(on.l),
+          "--sval-surface-dark": on.surfaceDark ? "1" : "0",
+          "--sval-block-dir": String(on.dir),
+          "--sval-tint-alpha": "1",
+        });
+      }
+      if (under) {
+        set["--sval-frame-on-l"] = String(under.l);
+      }
+      for (const name of CARD_PROPERTIES) {
+        if (name in set) {
+          box.style.setProperty(name, set[name]);
+        } else {
+          box.style.removeProperty(name);
+        }
+      }
+      this._paintBoxAccent(
+        box,
+        "--sval-base",
+        block ? row.color : null,
+        surface
+      );
+      this._paintBoxAccent(
+        box,
+        "--sval-under",
+        card ? chain[level - 1].color : null,
+        under ?? surface
+      );
+      this._markGradient(box, card ? chain[level - 1] : null);
+    },
+
+    /**
+     * {@link applyAccent} for a group's box, or every member of `prefix`
+     * taken off it, so the rows and boxes inside inherit theirs.
+     *
+     * @param {Element} box
+     * @param {string} prefix
+     * @param {string|object|null} color
+     * @param {object} on
+     */
+    _paintBoxAccent(box, prefix, color, on) {
+      if (color) {
+        this.applyAccent(box, color, prefix, on);
+        return;
+      }
+      for (const member of this._accentMembers) {
+        box.style.removeProperty(member ? `${prefix}-${member}` : prefix);
+      }
+    },
+
+    /**
+     * Draws `rows` into `list` afresh, each group's rows in its box, for a
+     * list that is shown once and never redrawn, such as a swipe's preview
+     * of another workspace.
+     *
+     * @param {Element} list The tree the rows go in.
+     * @param {object[]} rows Rows from `SvalPanelModel.rows`.
+     * @param {object} drawn Where the rows are drawn ({@link _drawnIn}).
+     */
+    _drawNested(list, rows, drawn) {
+      const boxes = [];
+      const open = [];
+      for (const row of rows) {
+        const el = this._rowElement(row, drawn);
+        this._paintRowState(el, row);
+        while (open.length && open.at(-1).depth >= row.depth) {
+          open.pop();
+        }
+        const parent = open.at(-1)?.box ?? list;
+        if (row.kind !== this._modules.SvalTree.GROUP) {
+          parent.append(el);
+          continue;
+        }
+        const box = this._groupBox(row.id);
+        this._paintGroup(box, row, drawn.surface);
+        box.append(el);
+        parent.append(box);
+        boxes.push(box);
+        open.push({ depth: row.depth, box });
+      }
+      this._markGroupEnds(list, boxes);
+    },
+
+    /**
+     * Marks the last row drawn in each coloured box, a row fading out
+     * included, so the stylesheet ends the block's rail and trims a card's
+     * last row inside the card.
+     *
+     * @param {Element} [root] The tree the boxes are drawn in.
+     * @param {Iterable<Element>} [boxes] Its group boxes.
+     */
+    _markGroupEnds(root = this._els.tree, boxes = this._groupEls.values()) {
+      const ends = new Set();
+      const cardEnds = new Set();
+      for (const box of boxes) {
+        const card = box.hasAttribute("data-sval-card");
+        if (!card && !box.hasAttribute("data-sval-block")) {
+          continue;
+        }
+        const last = [...box.querySelectorAll(".sval-row")].at(-1);
+        (card ? cardEnds : ends).add(last);
+      }
+      for (const row of root.querySelectorAll(".sval-row")) {
+        row.toggleAttribute("data-sval-group-end", ends.has(row));
+        row.toggleAttribute("data-sval-nested-end", cardEnds.has(row));
+      }
+    },
+
+    /**
+     * Paints a row's own colours: the fill it wears hovered or selected,
+     * the rail it hangs from and its text, solved on the block or card it
+     * is drawn in.
      *
      * @param {Element} el The row.
      * @param {object} row A row from `SvalPanelModel.rows`.
@@ -1743,7 +1966,6 @@
      *   (`windowBlockSurface`).
      */
     _paintAccents(el, row, surface = this.windowBlockSurface()) {
-      const [outermost, ...inner] = row.chain;
       this.applyAccent(
         el,
         row.tint,
@@ -1757,42 +1979,14 @@
       } else {
         el.removeAttribute("data-sval-fill");
       }
-      this._markGradient(el, outermost);
-      if (!inner.length) {
-        return;
-      }
-      this.applyAccent(el, outermost.color, "--sval-base", surface);
-      const surfaces = el.querySelectorAll(":scope > .sval-row-surface");
-      inner.forEach((block, index) => {
-        const card = surfaces[index];
-        // A card in a block of its own lightness steps off that block, on
-        // its side, and is as solid as the block.
-        const on = this.cardSurface(row.chain, index + 1);
-        const steps = on
-          ? {
-              "--sval-on-l": String(on.l),
-              "--sval-surface-dark": on.surfaceDark ? "1" : "0",
-              "--sval-block-dir": String(on.dir),
-              "--sval-tint-alpha": "1",
-            }
-          : {};
-        for (const name of CARD_STEP_PROPERTIES) {
-          if (name in steps) {
-            card.style.setProperty(name, steps[name]);
-          } else {
-            card.style.removeProperty(name);
-          }
-        }
-        this.applyAccent(card, block.color, "--sval-accent", on ?? surface);
-        this._markGradient(card, block);
-      });
+      this._markGradient(el, row.chain.at(-1));
     },
 
     /**
-     * Names on `el` the block whose two-colour fill it draws, for
+     * Names on `el` the coloured group whose two-colour fill it draws, for
      * {@link _placeGradients}.
      *
-     * @param {Element} el A row, or a card drawn in one.
+     * @param {Element} el A row, or a group's box.
      * @param {{id: string, color: string|object}} [block] The coloured group
      *   whose fill `el` draws.
      */
@@ -1806,18 +2000,25 @@
     },
 
     /**
-     * Watches the rows that draw a two-colour fill, and lays each block's
-     * gradient across all of them ({@link _placeGradients}). A row grows or
-     * shrinks without a new draw, as a split's does and as a row does while
-     * it opens or leaves, so a `ResizeObserver` places them again.
+     * Watches the boxes of the groups whose two-colour fill is drawn, and
+     * lays each one's gradient across every row and box that paints a
+     * stretch of it ({@link _placeGradients}). A box grows or shrinks
+     * without a new draw, as it does while a row opens or leaves, so a
+     * `ResizeObserver` places them again.
      */
     _fitGradients() {
       const tree = this._els.tree;
       this._gradientEls = [...tree.querySelectorAll("[data-sval-gradient]")];
       this._gradientWatch ??= new ResizeObserver(() => this._placeGradients());
       this._gradientWatch.disconnect();
-      for (const el of this._gradientEls) {
-        this._gradientWatch.observe(el.closest(".sval-row") ?? el);
+      const ids = new Set(
+        this._gradientEls.map(el => el.getAttribute("data-sval-gradient"))
+      );
+      for (const id of ids) {
+        const box = this._groupEls.get(id);
+        if (box) {
+          this._gradientWatch.observe(box);
+        }
       }
       if (this._gradientEls.length) {
         this._placeGradients();
@@ -1825,29 +2026,42 @@
     },
 
     /**
-     * Sizes each two-colour fill to the whole of its block and moves it up
-     * by the element's place in the block, so a block's rows and cards draw
-     * one gradient between them, its corners the block's own.
+     * Sizes each two-colour fill to the whole of its group's block or card
+     * and moves it up by the element's place in it, so the rows and boxes
+     * that paint it draw one gradient between them, its corners the
+     * block's own. A card is the inside of its box, whose padding paints
+     * the colour around it.
      */
     _placeGradients() {
-      const blocks = new Map();
+      const areas = new Map();
+      const areaOf = id => {
+        if (!areas.has(id)) {
+          const box = this._groupEls.get(id);
+          let area = null;
+          if (box?.isConnected) {
+            const rect = box.getBoundingClientRect();
+            area = { top: rect.top, height: rect.height };
+            if (box.hasAttribute("data-sval-card")) {
+              const style = getComputedStyle(box);
+              const start = parseFloat(style.paddingBlockStart);
+              area.top += start;
+              area.height -= start + parseFloat(style.paddingBlockEnd);
+            }
+          }
+          areas.set(id, area);
+        }
+        return areas.get(id);
+      };
       for (const el of this._gradientEls ?? []) {
-        if (!el.isConnected) {
+        const area = el.isConnected
+          ? areaOf(el.getAttribute("data-sval-gradient"))
+          : null;
+        if (!area) {
           continue;
         }
-        const id = el.getAttribute("data-sval-gradient");
-        const rect = el.getBoundingClientRect();
-        const block = blocks.get(id) ?? { els: [], top: rect.top, bottom: 0 };
-        block.els.push([el, rect.top]);
-        block.top = Math.min(block.top, rect.top);
-        block.bottom = Math.max(block.bottom, rect.bottom);
-        blocks.set(id, block);
-      }
-      for (const { els, top, bottom } of blocks.values()) {
-        for (const [el, at] of els) {
-          el.style.setProperty("--sval-gradient-y", `${at - top}px`);
-          el.style.setProperty("--sval-gradient-h", `${bottom - top}px`);
-        }
+        const at = el.getBoundingClientRect().top - area.top;
+        el.style.setProperty("--sval-gradient-y", `${at}px`);
+        el.style.setProperty("--sval-gradient-h", `${area.height}px`);
       }
     },
 

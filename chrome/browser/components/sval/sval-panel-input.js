@@ -505,8 +505,8 @@ Object.assign(SvalPanel, {
 
   _onClick(event) {
     const button = event.target.closest?.("[data-command]");
-    const rowElement = this._rowElementAt(event.target);
-    const row = rowElement ? this._rowFor(rowElement.dataset.nodeId) : null;
+    const rowElement = this._rowElementAt(event.target, event.clientY);
+    let row = rowElement ? this._rowFor(rowElement.dataset.nodeId) : null;
     const { SPLIT, TAB } = this._modules.SvalTree;
 
     if (row) {
@@ -517,8 +517,16 @@ Object.assign(SvalPanel, {
       this.run(button.dataset.command, row);
       return;
     }
-    // The tray between a split's tiles is no pane.
-    if (!row || row.kind === SPLIT) {
+    // A click on a split's row away from its tiles is a click on its active
+    // tile, the one viewed last, as a click anywhere on a tab's row is one
+    // on the tab.
+    if (row?.kind === SPLIT) {
+      const active = rowElement.querySelector(
+        ".sval-split-pane[data-sval-active]"
+      );
+      row = this._rowFor(active?.dataset.nodeId ?? row.panes[0]?.id);
+    }
+    if (!row) {
       return;
     }
     // Accel-click and Shift-click select without showing anything (spec
@@ -564,7 +572,7 @@ Object.assign(SvalPanel, {
    * @param {Event} event A `dblclick` on the tree.
    */
   _onDoubleClick(event) {
-    const rowElement = this._rowElementAt(event.target);
+    const rowElement = this._rowElementAt(event.target, event.clientY);
     const row = rowElement ? this._rowFor(rowElement.dataset.nodeId) : null;
     // Two quick selecting clicks are two clicks.
     if (!row || event.shiftKey || event.getModifierState("Accel")) {
@@ -634,8 +642,9 @@ Object.assign(SvalPanel, {
    *
    * @param {string} [id] A node id. A missing or undrawn id is ignored, which
    *   is what makes Left at the top of the tree a no-op rather than a throw.
+   * @param {FocusOptions} [options] For `focus`.
    */
-  _focusRow(id) {
+  _focusRow(id, options) {
     id = this._focusIdFor(id);
     const element = this._rowElementFor(id);
     if (!element) {
@@ -647,7 +656,7 @@ Object.assign(SvalPanel, {
     }
     this._focusedId = id;
     this._setTabStop(element, true);
-    element.focus();
+    element.focus(options);
   },
 
   /**
@@ -664,7 +673,7 @@ Object.assign(SvalPanel, {
     if (state === "showing" || state === "open") {
       return;
     }
-    const rowElement = this._rowElementAt(event.target);
+    const rowElement = this._rowElementAt(event.target, event.clientY);
     let row = rowElement ? this._rowFor(rowElement.dataset.nodeId) : null;
     // A split's own menu is its panes': the tray between them stands for the
     // active one.

@@ -132,17 +132,11 @@ Object.assign(SvalPanel, {
     const list = this._html("div");
     list.className = "sval-tree";
     const rows = this._rowsOf(id, null);
-    const drawn = {
-      ends: this._modules.SvalPanelModel.blockEnds(rows),
+    this._drawNested(list, rows, {
       surface: this.windowBlockSurface(
         this._lookOf(...this._lookArgsOf(id)).look
       ),
-    };
-    for (const row of rows) {
-      const el = this._rowElement(row, drawn);
-      this._paintRowState(el, row);
-      list.append(el);
-    }
+    });
     const pins = this._pins?.previewOf(id);
     const header = this._els.header.cloneNode(true);
     header.style.removeProperty("transform");

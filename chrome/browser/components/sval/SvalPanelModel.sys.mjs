@@ -992,9 +992,9 @@ export function isDeviceWorkspace(nodes, id) {
  * Everything filed under the other workspaces is data this window does not
  * draw.
  *
- * The rows are flat because that is what makes `aria-level` meaningful and
- * what a virtualised list needs (spec §10.4). It is the shape
- * `devtools/client/shared/components/VirtualizedTree.js` uses.
+ * The rows come in drawing order, each with its depth, so the panel nests
+ * each group's rows in the group's own element by walking them once
+ * (spec §10.4).
  *
  * `setsize` and `posinset` count **every** sibling in the document, drawn or
  * not. Spec §10.4 requires that to stay true once rows virtualise, so they
@@ -1041,9 +1041,8 @@ export function isDeviceWorkspace(nodes, id) {
  *   place of the group's own and of a colour the Edit dialog tries
  *   (`SvalExtensionGroupColors`).
  * @returns {object[]} `{ id, kind, name, url, color, tint, emoji, depth, setsize,
- *   posinset, hasChildren, expanded, showsSelection, firstShown, count, chain }`,
- *   in the order they are drawn. `firstShown` marks the first row drawn among
- *   its siblings, which is where a rail starts. `chain` lists the coloured
+ *   posinset, hasChildren, expanded, showsSelection, count, chain }`,
+ *   in the order they are drawn. `chain` lists the coloured
  *   groups the row sits in, outermost first and including the row itself when
  *   it is one, as `{ id, color, depth }`. `count` is the number of tabs a
  *   container holds at any depth, which is what a collapsed group shows
@@ -1109,7 +1108,6 @@ export function rows(
     hasChildren: false,
     expanded: false,
     showsSelection: false,
-    firstShown: place.firstShown,
     count: panes.length,
     chain: place.chain,
     panes: panes.map((pane, index) => ({
@@ -1128,7 +1126,6 @@ export function rows(
       hasChildren: false,
       expanded: false,
       showsSelection: false,
-      firstShown: index === 0,
       count: 0,
       chain: place.chain,
       ...(nodes[pane].lifecycle?.isolated ? { isolated: true } : {}),
@@ -1169,7 +1166,6 @@ export function rows(
   const walk = (all, depth, inherited, outer, pathOnly = false) => {
     const siblings = drawnSiblings(all);
     const setsize = siblings.length;
-    let firstShown = true;
     siblings.forEach((sibling, index) => {
       const { id } = sibling;
       if (pathOnly && !onPath(sibling.split ?? id)) {
@@ -1181,12 +1177,10 @@ export function rows(
             depth,
             setsize,
             posinset: index + 1,
-            firstShown,
             tint: inherited,
             chain: outer,
           })
         );
-        firstShown = false;
         return;
       }
       const node = nodes[id];
@@ -1219,7 +1213,6 @@ export function rows(
         hasChildren,
         expanded,
         showsSelection,
-        firstShown,
         count: hasChildren ? countTabs(id) : 0,
         chain,
         ...(sibling.inSplit ? { inSplit: sibling.inSplit } : {}),
@@ -1233,7 +1226,6 @@ export function rows(
           ? { feedItem: node.placement.parent }
           : {}),
       });
-      firstShown = false;
       if (showsSelection) {
         walk(children, depth + 1, tint, chain, true);
       } else if (expanded) {
@@ -1298,37 +1290,6 @@ export function chosenOverName(ok, value) {
 }
 
 // ------------------------------------------------------------------ appearance
-
-/**
- * Which coloured blocks end at which row, in the order {@link rows} gave them.
- *
- * A coloured group is drawn as a block (its header and everything visible
- * under it), and a group inside it as a block inside that one. The stylesheet
- * rounds a block's bottom corners on its last row, which is a fact about the
- * rows as drawn (a collapsed group's children are not there), so it is derived
- * from them on every draw.
- *
- * A block ends at the row after which the next row is no longer inside it.
- *
- * @param {object[]} drawn The result of {@link rows}.
- * @returns {Map<string, Set<string>>} for each row that ends at least one
- *   block, the ids of the coloured groups whose blocks end there.
- */
-export function blockEnds(drawn) {
-  const ends = new Map();
-  drawn.forEach((row, index) => {
-    const next = drawn[index + 1];
-    for (const { id } of row.chain) {
-      if (!next || !next.chain.some(entry => entry.id === id)) {
-        if (!ends.has(row.id)) {
-          ends.set(row.id, new Set());
-        }
-        ends.get(row.id).add(id);
-      }
-    }
-  });
-  return ends;
-}
 
 /**
  * Splits text into grapheme clusters, which is what "one emoji" means.
