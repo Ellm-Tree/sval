@@ -225,6 +225,9 @@ struct SplitStage: View {
     @State private var dragging: Double?
     /// The divider's place when the drag began.
     @State private var dragStart: Double?
+    /// Whether a finger is on the divider. SwiftUI resets it when the
+    /// system takes the touch, and calls no `onEnded` then.
+    @GestureState private var dividerHeld = false
     /// Where the stacked divider rests, the first pane's share. Stacked
     /// heights are this phone's own, never synced (12b).
     @State private var stacked = 0.5
@@ -371,6 +374,7 @@ struct SplitStage: View {
         .contentShape(.rect.inset(by: -14))
         .gesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .updating($dividerHeld) { _, held, _ in held = true }
                 .onChanged { drag in
                     let origin = dragStart ?? start
                     if dragStart == nil { dragStart = start }
@@ -384,6 +388,13 @@ struct SplitStage: View {
                     dragging = nil
                     dragStart = nil
                 })
+        // A drag the system took leaves the divider where it was.
+        .onChange(of: dividerHeld) { _, held in
+            if !held, dragging != nil {
+                dragging = nil
+                dragStart = nil
+            }
+        }
         .onTapGesture(count: 2) {
             if sideways { writeShares(0.5) } else { stacked = 0.5 }
         }
@@ -587,6 +598,12 @@ struct PaneTray: View {
 
     /// A tray drag moves a whole pane in a short swipe (12d).
     private static let reach: CGFloat = 2.6
+    /// Whether a finger is on the tray's slide. SwiftUI resets it when the
+    /// system takes the touch, as the Home indicator's app switch does,
+    /// and calls no `onEnded` then.
+    @GestureState private var slideHeld = false
+    /// Whether a slide has moved the pane and not yet been let go.
+    @State private var slideLive = false
 
     private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var browser: Browser { model.browser }
@@ -615,6 +632,13 @@ struct PaneTray: View {
             }
             .contentShape(.rect)
             .gesture(slide)
+            .onChange(of: slideHeld) { _, held in
+                // A slide the system took puts the pane back.
+                if !held, slideLive {
+                    slideLive = false
+                    settleSlide(speed: 0)
+                }
+            }
             // In the bar the tray has no ‹ and ›, so the slide's steps are
             // actions of its own.
             .accessibilityElement(children: .contain)
@@ -691,39 +715,42 @@ struct PaneTray: View {
         DragGesture(minimumDistance: 6)
             .onChanged { drag in
                 guard !reduceMotion else { return }
+                slideLive = true
                 let moved = drag.translation.width * Self.reach
                 let target = browser.paneStep(moved < 0 ? 1 : -1)
                 browser.paneSlideTarget = target
                 browser.paneSlide = target == nil ? moved * 0.25 : moved
             }
             .onEnded { drag in
+                slideLive = false
                 let width = browser.focusedSlotWidth + 8
                 let moved = drag.translation.width * Self.reach
                 let velocity = (drag.predictedEndTranslation.width - drag.translation.width) * Self.reach
                 // At the ends the slide moves at a quarter of the finger's
                 // pace, so the pane lets go at the pace it was moving.
                 let speed = drag.velocity.width * Self.reach * (browser.paneSlideTarget == nil ? 0.25 : 1)
-                let from = browser.paneSlide
                 let direction = moved < 0 ? 1 : -1
                 guard let target = browser.paneStep(direction),
                       abs(moved) > browser.focusedSlotWidth * 0.3 || abs(velocity) > 120 && velocity.sign == moved.sign
-                else {
-                    withAnimation(Motion.page(velocity: Motion.releaseVelocity(speed, from: from, to: 0))) {
-                        browser.paneSlide = 0
-                    } completion: {
-                        browser.paneSlideTarget = nil
-                    }
-                    return
-                }
+                else { return settleSlide(speed: speed) }
                 guard !reduceMotion else {
                     withAnimation(Motion.disclose) { browser.select(target) }
                     return
                 }
                 let to = direction > 0 ? -width : width
-                withAnimation(Motion.page(velocity: Motion.releaseVelocity(speed, from: from, to: to))) {
+                withAnimation(Motion.page(velocity: Motion.releaseVelocity(speed, from: browser.paneSlide, to: to))) {
                     browser.paneSlide = to
                 } completion: { finish(target) }
             }
+    }
+
+    /// Slides the focused pane back into place.
+    private func settleSlide(speed: CGFloat) {
+        withAnimation(Motion.page(velocity: Motion.releaseVelocity(speed, from: browser.paneSlide, to: 0))) {
+            browser.paneSlide = 0
+        } completion: {
+            browser.paneSlideTarget = nil
+        }
     }
 
     private func finish(_ target: String) {

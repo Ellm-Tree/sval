@@ -27,6 +27,10 @@ struct BrowserView: View {
     @State private var entering: Entry?
     /// The bar's swipe toward another Workspace.
     @State private var swipe = BarSwipeSession()
+    /// Whether a finger is on the bar's Workspace swipe. SwiftUI resets it
+    /// when the system takes the touch, as the Home indicator's app switch
+    /// does, and calls no `onEnded` then.
+    @GestureState private var swipeHeld = false
     @State private var barFrame: CGRect = .zero
     private var barHeight: CGFloat { barFrame.height }
     /// The room from the screen's foot to the top of the bar's band, which
@@ -130,6 +134,10 @@ struct BrowserView: View {
                     .animation(reduceMotion ? Motion.reduced : Motion.overlay, value: barYields)
                     .modifier(SwipingBar(session: swipe, width: barFrame.width, gesture: workspaceSwipe, yields: trayInBar,
                                          isEnabled: !scrubs.isOpen))
+                    .onChange(of: swipeHeld) { _, held in
+                        // A swipe the system took puts the bar back.
+                        if !held, swipe.swipingTo == nil, swipe.offset != 0 { settleSwipe(speed: 0) }
+                    }
                     .modifier(ScrubFeedback(session: scrubs))
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                         toasts.barHeight = $0.height + Browser.bandRise
@@ -668,6 +676,7 @@ struct BrowserView: View {
 
     private var workspaceSwipe: some Gesture {
         DragGesture(minimumDistance: 14)
+            .updating($swipeHeld) { _, held, _ in held = true }
             .onChanged { drag in
                 // The private session is one Workspace, so the swipe does
                 // nothing there (13b).
@@ -685,13 +694,7 @@ struct BrowserView: View {
                                                    width: barFrame.width)
                 let speed = drag.velocity.width
                 guard far, let target = swipe.target(in: model) else {
-                    withAnimation(Motion.page(velocity: Motion.releaseVelocity(speed, from: swipe.offset, to: 0))) {
-                        swipe.offset = 0
-                    } completion: {
-                        // A swipe begun as this one settled keeps its badge.
-                        guard swipe.offset == 0 else { return }
-                        withAnimation(Self.badgeFade) { swipe.active = false }
-                    }
+                    settleSwipe(speed: speed)
                     return
                 }
                 swipe.swipes += 1
@@ -719,6 +722,17 @@ struct BrowserView: View {
                     withAnimation(Self.badgeFade) { swipe.active = false }
                 }
             }
+    }
+
+    /// Slides the bar back to the Workspace in front.
+    private func settleSwipe(speed: CGFloat) {
+        withAnimation(Motion.page(velocity: Motion.releaseVelocity(speed, from: swipe.offset, to: 0))) {
+            swipe.offset = 0
+        } completion: {
+            // A swipe begun as this one settled keeps its badge.
+            guard swipe.offset == 0 else { return }
+            withAnimation(Self.badgeFade) { swipe.active = false }
+        }
     }
 
     private static let badgeFade = Animation.smooth(duration: 0.25)

@@ -376,6 +376,9 @@ struct PickCard: View {
 
     @State private var atTop = false
     @State private var drag: CGFloat = 0
+    /// Whether a finger is on the card. SwiftUI resets it when the system
+    /// takes the touch, and calls no `onEnded` then.
+    @GestureState private var held = false
 
     private var colors: BarColors {
         BarColors(token: model.tint(of: model.browser.workspaceId.flatMap(model.row)), dark: scheme == .dark)
@@ -387,6 +390,7 @@ struct PickCard: View {
             card
                 .offset(y: drag)
                 .gesture(DragGesture(minimumDistance: 8)
+                    .updating($held) { _, held, _ in held = true }
                     .onChanged { drag = $0.translation.height }
                     .onEnded { end in
                         // A drag or a flick past `room` takes it to the
@@ -398,6 +402,10 @@ struct PickCard: View {
                             drag = 0
                         }
                     })
+                // A drag the system took puts the card back.
+                .onChange(of: held) { _, now in
+                    if !now, drag != 0 { withAnimation(reduceMotion ? nil : Motion.overlay) { drag = 0 } }
+                }
                 .accessibilityAction(named: atTop ? "Move to Bottom" : "Move to Top") {
                     withAnimation(reduceMotion ? nil : Motion.overlay) { atTop.toggle() }
                 }
