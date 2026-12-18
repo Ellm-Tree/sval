@@ -9,8 +9,8 @@
 /**
  * A Split in the Ctrl+Tab switcher (`SvalTabSwitcher`): one card holding a
  * preview of each pane, in the window's order, which picking shows at the
- * pane used last, and which Ctrl+W closes whole. A pane closed elsewhere
- * leaves the card with the others.
+ * pane used last, and which Ctrl+W closes whole behind the panel's Undo
+ * message. A pane closed elsewhere leaves the card with the others.
  */
 
 Services.scriptloader.loadSubScript(
@@ -82,19 +82,26 @@ add_task(async function a_split_is_one_card_that_shows_its_last_pane() {
 
 add_task(async function ctrl_w_closes_the_whole_split() {
   const [a, b, c] = await withSplit();
+  atTaskEnd(() =>
+    within(SvalPanel.undo.commit(), 10_000, "a close still held being made")
+  );
   await holdCtrlTab();
   Assert.ok(splitCard(), "the Split's card is selected");
-  const closed = Promise.all(
-    [a, b].map(tab => BrowserTestUtils.waitForEvent(tab, "TabClose"))
-  );
   EventUtils.synthesizeKey("w", { ctrlKey: true });
-  await within(closed, 10_000, "Ctrl+W closing the Split's panes");
-  Assert.ok(!a.isConnected && !b.isConnected, "both panes closed");
-  Assert.ok(c.isConnected, "and the tab after them stays");
-  Assert.ok(!splitCard(), "the Split's card is gone");
+  await TestUtils.waitForCondition(
+    () => a.hidden && b.hidden && !splitCard(),
+    "both panes and the Split's card going"
+  );
+  Assert.ok(!c.hidden, "the tab after them stays");
 
   await releaseCtrl();
   Assert.equal(gBrowser.selectedTab, c, "letting go picks the next card");
+
+  await within(SvalPanel.undo.take(), 10_000, "Undo");
+  await TestUtils.waitForCondition(
+    () => !a.hidden && a.splitview && a.splitview === b.splitview,
+    "Undo brings the Split back"
+  );
 });
 
 add_task(async function a_pane_closed_elsewhere_leaves_its_card() {

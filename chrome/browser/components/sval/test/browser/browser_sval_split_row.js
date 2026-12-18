@@ -482,6 +482,11 @@ add_task(async function rename_split_names_the_row_and_clearing_unnames_it() {
 add_task(async function close_all_closes_every_pane() {
   const { ids, split } = await shownSplit(3);
   await choose(await paneMenu(ids[2]), "closeSplit");
+  await TestUtils.waitForCondition(
+    () => SvalPanel.undo.held,
+    "the close waits on the Undo message"
+  );
+  await within(SvalPanel.undo.commit(), 10_000, "the close being made");
   await untilSplits([], "the split is closed");
   const nodes = await settledNodes();
   Assert.ok(

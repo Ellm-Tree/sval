@@ -320,6 +320,7 @@ var SvalPanel = {
         moveToWorkspace: (moving, workspace) =>
           panel.moveToWorkspace(moving, workspace),
         archive: ids => panel._archive(ids),
+        canReopenTab: () => panel.canReopenTab(),
         setNeverArchive: (ids, on) => panel._setNeverArchive(ids, on),
       });
     }
@@ -843,6 +844,8 @@ var SvalPanel = {
         signInPageFor:
           "moz-src:///browser/components/sval/SvalFeedServices.sys.mjs",
         slide: "moz-src:///browser/components/sval/SvalSlide.sys.mjs",
+        REOPEN_TAB_COMMAND:
+          "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
         SvalPanelRowMenu:
           "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs",
         SvalPanelSlide:

@@ -696,3 +696,4 @@ backport-bug-2097366-optional-package-constraints.patch
 update-drop-debug-print.patch
 webrtc-call-keeps-priority.patch
 macos-process-priority.patch
+tab-switcher-forgets-discarded-tab.patch

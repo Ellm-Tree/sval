@@ -1,0 +1,63 @@
+Sval: the tab switcher forgets a tab that is discarded
+
+AsyncTabSwitcher keeps a state for each tab it is warming or showing, and
+finishes only once none is still loading. gBrowser.discardBrowser destroys
+a tab's browser without telling it, so a tab warmed and then discarded
+stays loading for good: the switch never finishes, TabSwitchDone never
+fires and the command dispatcher stays locked. Ctrl+Tab warms the tab its
+selection is on, and Sval discards the tabs a delete holds behind its Undo
+message, so selecting a Split in Ctrl+Tab and closing it hit this.
+discardBrowser now tells the switcher, which drops the tab as unloaded,
+as it drops a removed one.
+
+diff --git a/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs b/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
+index 99f4347906..fe67352e2f 100644
+--- a/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
++++ b/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
+@@ -860,6 +860,21 @@ export class AsyncTabSwitcher {
+     this.lastVisibleTab = null;
+   }
+ 
++  onTabDiscarded(tab) {
++    this.handleEvent({ type: "tabDiscarded", tab });
++  }
++
++  // A discarded tab has no layers to send or clear, so it is unloaded, and
++  // neither warming nor cached.
++  onTabDiscardedImpl(tab) {
++    this.warmingTabs.delete(tab);
++    this.setTabStateNoAction(tab, this.STATE_UNLOADED);
++    let index = this.tabLayerCache.indexOf(tab);
++    if (index != -1) {
++      this.tabLayerCache.splice(index, 1);
++    }
++  }
++
+   onVisibilityChange() {
+     if (this.windowHidden) {
+       for (let [tab, state] of this.tabState) {
+@@ -1124,6 +1139,9 @@ export class AsyncTabSwitcher {
+         case "tabRemoved":
+           this.onTabRemovedImpl(event.tab);
+           break;
++        case "tabDiscarded":
++          this.onTabDiscardedImpl(event.tab);
++          break;
+         case "MozLayerTreeReady": {
+           let browser = event.originalTarget;
+           if (!browser.renderLayers) {
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index 10cc50c14e..dc2dc3856a 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -2920,6 +2920,10 @@
+ 
+       this._createLazyBrowser(aTab);
+ 
++      // A tab the switcher is warming would otherwise be waited on for
++      // layers a discarded browser never sends.
++      this._switcher?.onTabDiscarded(aTab);
++
+       let evt = new CustomEvent("TabBrowserDiscarded", { bubbles: true });
+       aTab.dispatchEvent(evt);
+       return true;

@@ -247,6 +247,27 @@ function addPaneToSplitOnCommand(doc) {
 }
 
 /**
+ * Has Close Both Tabs and Close All Tabs in the header's split menu offer
+ * Undo, as the panel's own Close All does (`SvalPanel.closeSplitOf`).
+ * Answered on the command element, before the listener Firefox closes the
+ * tabs from (`splitViewCommandSet`).
+ *
+ * @param {Document} doc A browser window's document.
+ */
+function closeSplitOnCommand(doc) {
+  const win = doc.defaultView;
+  doc
+    .getElementById("splitViewCmd_closeTabs")
+    ?.addEventListener("command", event => {
+      const tab = SvalTabs.selectedTab(win);
+      if (tab?.splitview && win.SvalPanel) {
+        event.stopImmediatePropagation();
+        win.SvalPanel.closeSplitOf(tab);
+      }
+    });
+}
+
+/**
  * Fills Firefox's split-view menu, which the toolbar's split button and each
  * pane's footer open, with the entries a pane's row menu has for its split,
  * and Reverse Tabs (split-view spec §6.4). From a footer they act on that
@@ -689,6 +710,7 @@ export const SvalWindow = {
     bindSplitViewKey(doc);
     openNewWindowOnNextWorkspace(doc);
     addPaneToSplitOnCommand(doc);
+    closeSplitOnCommand(doc);
     fitSplitViewMenu(doc);
     SvalFavorites.mount(win);
     SvalFullScreen.mount(win);

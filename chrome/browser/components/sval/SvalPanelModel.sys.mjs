@@ -2880,7 +2880,10 @@ export function mergeTarget(nodes, id, overId) {
  * A tab offers "Create Split…", which opens Firefox's picker beside it. A
  * pane of a split (split-view spec §6.3) offers its tab's entries, whose
  * moves move the whole split, with the split's own where a tab has Create
- * Split…, and Close All at the end.
+ * Split…, and Close All after Close.
+ *
+ * A tab's menu ends with Reopen Last Closed Tab, where a person who has just
+ * closed the wrong tab looks for a way back.
  *
  * Like commands are drawn together, each block after a separator
  * ({@link CONTEXT_MENU_BLOCKS}), and a block the row offers nothing from is
@@ -3065,7 +3068,14 @@ const CONTEXT_MENU_BLOCKS = [
   ],
   [
     "closeSeparator",
-    ["archive", "close", "closeSplit", "deleteGroup", "deleteWorkspace"],
+    [
+      "archive",
+      "close",
+      "closeSplit",
+      "reopenTab",
+      "deleteGroup",
+      "deleteWorkspace",
+    ],
   ],
 ];
 
@@ -3109,6 +3119,7 @@ function baseContextMenuItems(kind) {
         "keepLoaded",
         "media",
         "close",
+        "reopenTab",
         "archive",
         "neverArchive",
       ];

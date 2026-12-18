@@ -52,6 +52,22 @@ Each entry gives:
   the idle class on Windows, a background main thread on macOS.
 - **Evidence**: `browser_sval_call_priority.js` fails without the patch.
 - **Upstream**: the patch as it is.
+### A tab discarded while the tab switcher warms it stalls the switch
+
+- **Patch**: `patches/tab-switcher-forgets-discarded-tab.patch`
+- **Mozilla bug**: none found.
+- **Defect**: `gBrowser.discardBrowser`
+  (`browser/components/tabbrowser/content/tabbrowser.js`) destroys a tab's
+  browser without telling `AsyncTabSwitcher`. A tab the switcher is warming
+  stays in its loading state, waiting for layers a discarded browser never
+  sends, so `postActions` never calls `finish`: `TabSwitchDone` never
+  fires and the command dispatcher stays locked.
+- **Evidence**: in Sval, selecting a Split in the Ctrl+Tab switcher warms
+  its tabs, and closing it there discards them. The next tab switch never
+  finished in two of four runs of `browser_sval_ctrl_tab_splits.js`.
+- **Upstream**: the patch as it stands. The defect is in `discardBrowser`
+  itself, so every caller of it can reach this, `tabs.discard` and the tab
+  unloader among them.
 
 ### Startup after an update prints a debug line as an error
 

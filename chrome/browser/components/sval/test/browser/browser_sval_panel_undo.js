@@ -8,9 +8,9 @@
 /* import-globals-from sval_panel_helpers.js */
 
 /**
- * The panel's Undo message holds a delete back: closing several tabs,
- * deleting a group and deleting a Workspace hide what went at once, unload
- * its tabs, and leave the document alone until the message goes. Undo shows
+ * The panel's Undo message holds a delete back: closing several tabs or a
+ * split, deleting a group and deleting a Workspace hide what went at once,
+ * unload its tabs, and leave the document alone until the message goes. Undo shows
  * it all again; the message timing out, being dismissed, another delete, or
  * the window closing makes the delete.
  */
@@ -178,6 +178,19 @@ async function aGroupOf(tabs) {
     }
   });
   return group;
+}
+
+/**
+ * Chooses `command` in the menu of a split's pane.
+ *
+ * @param {string} id The pane's tab id.
+ * @param {string} command
+ */
+async function chooseOnPane(id, command) {
+  const pane = SvalPanel._els.tree.querySelector(
+    `.sval-split-pane[data-node-id="${CSS.escape(id)}"]`
+  );
+  await activateMenuItem(await openContextMenu(pane), command);
 }
 
 /**
@@ -1044,6 +1057,137 @@ add_task(async function one_pane_of_a_split_waits_on_the_message() {
     "the other is an ordinary tab"
   );
   Assert.less(splitOf(tabs[1]).length, 2, "shown alone");
+});
+
+/**
+ * A group holding a split of two tabs, named and with widths of its own, so
+ * a split rebuilt from its pages alone would differ from it.
+ *
+ * @returns {Promise<object>} `{ tabs, ids, split, group, before }`, `before`
+ *   being the split's node as the document holds it.
+ */
+async function aSplitInAGroup() {
+  // Firefox records the first split it shows, as its own tests clear.
+  atTaskEnd(() =>
+    Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed")
+  );
+  const { tabs, ids } = await openTabs(2);
+  const group = await aGroupOf(tabs);
+  const split = crypto.randomUUID();
+  const ops = [
+    { kind: "addSplit", parent: group, id: split, before: null, after: null },
+    ...ids.map((id, index) => ({
+      kind: "moveNode",
+      id,
+      newParent: split,
+      before: ids[index - 1] ?? null,
+      after: null,
+    })),
+    {
+      kind: "setContent",
+      id: split,
+      name: "Research",
+      shares: [30, 70],
+    },
+  ];
+  await SvalPanel.engine.mutate({ kind: "batch", ops, now: Date.now() });
+  await SvalPanel.refresh();
+  await TestUtils.waitForCondition(
+    () => splitOf(tabs[0]).includes(tabs[1]),
+    "the window shows the split"
+  );
+  await within(SvalPanel.observer.settled(), 10_000, "the observer settling");
+  const before = (await nodes(SvalPanel.engine))[split];
+  Assert.equal(before.content.name, "Research", "the split has a name");
+  return { tabs, ids, split, group, before };
+}
+
+/**
+ * Asserts that a split of {@link aSplitInAGroup} is back whole.
+ *
+ * @param {object} made What it answered.
+ */
+async function assertSplitIsBack(made) {
+  const { tabs, ids, split, group, before } = made;
+  await TestUtils.waitForCondition(
+    () =>
+      SvalPanel._rowFor(split) &&
+      !tabs[0].hidden &&
+      splitOf(tabs[0]).includes(tabs[1]),
+    "the split shows again"
+  );
+  const all = await nodes(SvalPanel.engine);
+  Assert.deepEqual(all[split], before, "with its name and widths");
+  Assert.equal(all[split].placement.parent, group, "in its group");
+  for (const id of ids) {
+    Assert.equal(all[id].placement.parent, split, "with each page in it");
+  }
+}
+
+add_task(async function close_all_on_a_split_waits_on_the_message() {
+  messageLasts();
+  const made = await aSplitInAGroup();
+  const { tabs, ids, split } = made;
+
+  await chooseOnPane(ids[0], "closeSplit");
+  await TestUtils.waitForCondition(() => message(), "Undo is offered");
+  await assertHeldBack(tabs, ids);
+  Assert.ok(!SvalPanel._rowFor(split), "the split's row went too");
+  await pressUndo(() => SvalPanel._rowFor(split));
+  await assertSplitIsBack(made);
+
+  await chooseOnPane(ids[0], "closeSplit");
+  await TestUtils.waitForCondition(() => message(), "Undo is offered again");
+  await within(SvalPanel.undo.commit(), 10_000, "the commit");
+  const all = await nodes(SvalPanel.engine);
+  Assert.ok(
+    [split, ...ids].every(id => !(id in all)),
+    "once the message goes, the split and its pages are deleted"
+  );
+  await TestUtils.waitForCondition(
+    () => tabs.every(tab => !tab.isConnected),
+    "and its tabs are closed"
+  );
+});
+
+add_task(async function the_headers_close_all_waits_on_the_message() {
+  messageLasts();
+  const made = await aSplitInAGroup();
+  await selectTab(made.tabs[0]);
+  document.getElementById("splitViewCmd_closeTabs").doCommand();
+  await TestUtils.waitForCondition(() => message(), "Undo is offered");
+  await assertHeldBack(made.tabs, made.ids);
+  await pressUndo(() => SvalPanel._rowFor(made.split));
+  await assertSplitIsBack(made);
+});
+
+add_task(async function reopen_last_closed_tab_undoes_a_close_held_back() {
+  messageLasts();
+  const { tabs: earlier } = await openTabs(1);
+  BrowserTestUtils.removeTab(earlier[0]);
+  const made = await aSplitInAGroup();
+  const [other] = (await openTabs(1)).ids;
+
+  await chooseOnPane(made.ids[0], "closeSplit");
+  await TestUtils.waitForCondition(() => message(), "Undo is offered");
+  const open = gBrowser.tabs.length;
+  await chooseOnRow(other, "reopenTab");
+  await assertSplitIsBack(made);
+  Assert.ok(!message(), "the message goes");
+  Assert.equal(gBrowser.tabs.length, open, "no tab closed earlier reopens");
+
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  await chooseOnRow(other, "reopenTab");
+  const { target: reopened } = await within(
+    opened,
+    10_000,
+    "the tab closed last reopening, with no close held back"
+  );
+  expectOpened(reopened);
+  await filedAt(reopened);
 });
 
 add_task(async function the_undo_key_undoes_with_focus_in_the_panel() {

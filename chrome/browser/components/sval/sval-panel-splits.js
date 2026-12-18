@@ -36,6 +36,43 @@ Object.assign(SvalPanel, {
   },
 
   /**
+   * Closes a split with every page in it, behind the Undo message
+   * (`SvalPanelUndo`). Reopening closed tabs brings back the pages alone, and
+   * Undo keeps the split, its name, its widths and its place.
+   *
+   * @param {string} split A split's id.
+   * @param {object} [options] As `_deferRemoval` takes them.
+   */
+  async closeSplit(split, options) {
+    await this._deferRemoval("Closed a Split", [split], options);
+  },
+
+  /**
+   * Closes the split `tab` is a pane of, for a control that knows the
+   * window's tabs: the header's split menu and the Ctrl+Tab switcher.
+   * Firefox closes a split the document does not hold, such as one the
+   * document could not take. Neither control is in the tree, so focus stays
+   * out of it.
+   *
+   * @param {object} tab A pane's tab.
+   * @returns {Promise<void>}
+   */
+  closeSplitOf(tab) {
+    return this._guard("closing a split", async () => {
+      // A split just made is written by the observer's queue.
+      await this._observer?.settled();
+      const id = this._observer?.nodeIdFor(tab);
+      if (id && this._modules.SvalPanelModel.isPane(this._nodes, id)) {
+        await this.closeSplit(this._nodes[id].placement.parent, {
+          focusTree: false,
+        });
+      } else {
+        tab.splitview?.close();
+      }
+    });
+  },
+
+  /**
    * Rename Split…: sets the split's name. Unlike every other name, an empty
    * one is an answer here: it takes the name away, and the row shows its
    * pages' titles again (split-view spec §6.3).

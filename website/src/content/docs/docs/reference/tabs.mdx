@@ -4,6 +4,7 @@ description: What each part of the Workspace panel does, from the Favorites butt
 ---
 
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 import Screenshot from "../../../../components/Screenshot.astro";
 
 Each Workspace keeps your tabs, groups, Splits, and pins. The Workspace
@@ -146,8 +147,20 @@ new tab, Back goes through those pages first.
 
 ## The Undo message
 
+<Until v="0.1.0">
+
 After you close several tabs, or delete a group, a pin, or a Workspace, a
 message at the bottom says what you removed.
+
+</Until>
+
+<Since v="0.1.0">
+
+When you close several tabs or a whole Split, a message at the bottom says
+what you removed. The message also shows when you delete a group, a pin, or a
+Workspace.
+
+</Since>
 
 - **Undo.** Sval puts back what you removed.
 - **Dismiss.** The message closes.
@@ -224,6 +237,15 @@ window's width and height together.
   a tab in a Split the item reads **Archive Split** and archives the whole
   Split, and with several tabs selected the item reads **Archive Tabs**.
 - **Close.** The tab closes.
+
+<Since v="0.1.0">
+
+- **Reopen Last Closed Tab.** You get back the tab you closed last in this
+  Workspace. While the Undo message shows after you close tabs or a Split,
+  you get back everything you closed. The item is dimmed when Sval has no
+  closed tab to reopen.
+
+</Since>
 
 - **An extension's items.** When an extension adds items for tabs, the
   extension's items show at the end of the menu. With several rows

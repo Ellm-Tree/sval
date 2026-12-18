@@ -48,6 +48,8 @@ import {
   NEW_PEEK_KEY,
   NEW_WORKSPACE_KEY,
   PANEL_TOGGLE_KEY,
+  REOPEN_TAB_COMMAND,
+  REOPEN_TAB_KEY,
   STYLE_KEY,
   ZERO_G_KEY,
   ariaShortcut,
@@ -83,7 +85,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs",
   QuickActionsLoaderDefault:
     "moz-src:///browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFavoritesEditor:
@@ -570,9 +571,9 @@ export const COMMANDS = [
     l10nId: "launcher-command-reopen-tab",
     synonymsL10nId: "launcher-command-reopen-tab-synonyms",
     // The key spec §3 calls Reopen closed tab.
-    keyId: "key_restoreLastClosedTabOrWindowOrSession",
-    available: () => lazy.SessionStore.getClosedTabCount() > 0,
-    run: win => doCommand(win, "History:UndoCloseTab"),
+    keyId: REOPEN_TAB_KEY,
+    available: win => !!win.SvalPanel?.canReopenTab(),
+    run: win => doCommand(win, REOPEN_TAB_COMMAND),
   },
   {
     id: "mute",

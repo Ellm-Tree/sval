@@ -35,6 +35,11 @@ export const NEW_WORKSPACE_KEY = "sval-key-new-workspace";
 /** Copy Clean Address's `<key>`, Accel+Shift+C, the key Arc gives Copy URL. */
 export const COPY_CLEAN_ADDRESS_KEY = "sval-key-copy-clean-address";
 
+/** Firefox's key for undo close tab, and the command it runs. */
+export const REOPEN_TAB_KEY = "key_restoreLastClosedTabOrWindowOrSession";
+export const REOPEN_TAB_COMMAND =
+  "History:RestoreLastClosedTabOrWindowOrSession";
+
 /** The Tab menu's item for Copy Address (`SvalMenuBar`). */
 export const COPY_ADDRESS_MENU_ITEM_ID = "sval-menu-copy-address";
 

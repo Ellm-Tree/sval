@@ -54,6 +54,8 @@ import {
   NEW_WORKSPACE_KEY,
   PANEL_MENU_ITEM_ID,
   PANEL_TOGGLE_KEY,
+  REOPEN_TAB_COMMAND,
+  REOPEN_TAB_KEY,
   MARKUP_KEY,
   STYLE_KEY,
   ZERO_G_KEY,
@@ -138,10 +140,6 @@ export const MARKUP_MENU_ITEM_ID = "sval-menu-markup";
 
 /** The Tab menu's item that reopens the tab closed last. */
 export const REOPEN_TAB_MENU_ITEM_ID = "sval-menu-reopen-tab";
-
-/** Firefox's key for undo close tab, and the command it runs. */
-const REOPEN_TAB_KEY = "key_restoreLastClosedTabOrWindowOrSession";
-const REOPEN_TAB_COMMAND = "History:RestoreLastClosedTabOrWindowOrSession";
 
 /** The Tab menu's item that opens Firefox's screenshot tool. */
 export const SCREENSHOT_MENU_ITEM_ID = "sval-menu-screenshot";
@@ -834,10 +832,10 @@ function historyMenu(win) {
 
 /**
  * The Tab menu: Reopen Last Closed Tab, which runs the command of the key
- * Firefox gives undo close tab, disabled while the session holds no closed tab as
- * History's Recently Closed Tabs is, then Copy Address, which copies the selected page's address
- * whether or not a row stands for it, so it shows for a pin's page too, then
- * the row menu's entries for the selected tab (`SvalPanelRowMenu.syncBar`),
+ * Firefox gives undo close tab, disabled while there is none to reopen
+ * (`SvalPanel.canReopenTab`), then Copy Address, which copies the selected
+ * page's address whether or not a row stands for it, so it shows for a pin's
+ * page too, then the row menu's entries for the selected tab (`SvalPanelRowMenu.syncBar`),
  * then the element picker's modes and the site style editor, each disabled
  * where the selected tab does not offer it, then Firefox's screenshot tool,
  * shown where its context menu item shows
@@ -931,10 +929,7 @@ function tabMenu(win) {
       }
       const reopenTab = item("reopenTab");
       reopenTab.hidden = false;
-      reopenTab.toggleAttribute(
-        "disabled",
-        !panel || lazy.SessionStore.getClosedTabCount() == 0
-      );
+      reopenTab.toggleAttribute("disabled", !panel?.canReopenTab());
       const page = panel ? lazy.SvalTabs.currentURI(win)?.spec : null;
       for (const id of ["copyAddress", "copyCleanAddress"]) {
         const copy = item(id);

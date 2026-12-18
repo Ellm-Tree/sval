@@ -2,10 +2,10 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The Workspace panel's Undo message: after closing several tabs, deleting a
- * group, a pin or a Workspace, or unpinning a pin, a message with Undo shows
- * at the panel's foot for a few seconds. It is the Undo message every timed
- * Undo shows (`SvalUndoMessage`).
+ * The Workspace panel's Undo message: after closing several tabs or a split,
+ * deleting a group, a pin or a Workspace, or unpinning a pin, a message with
+ * Undo shows at the panel's foot for a few seconds. It is the Undo message
+ * every timed Undo shows (`SvalUndoMessage`).
  *
  * **The delete waits on the message.** What the user deleted leaves the
  * panel at once, but the document and the Favorites store keep it until the
@@ -59,6 +59,8 @@ const XHTML = "http://www.w3.org/1999/xhtml";
  * @property {object} [tree] `{ ids, keepContents, workspace }`, document
  *   nodes every panel leaves out of its view.
  * @property {object[]} [tabs] The tabs hidden for it in its window.
+ * @property {boolean} [closesTabs] Whether it is tabs or a split the user
+ *   closed, which Reopen Last Closed Tab brings back as Undo does.
  * @property {string[]} [pins] Pins every window's row leaves out.
  */
 

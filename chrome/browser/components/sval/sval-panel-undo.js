@@ -3,9 +3,9 @@
 
 /**
  * Deleting document nodes behind the panel's Undo message
- * (`SvalPanelUndo`): several tabs, a group or a Workspace leave the panel at
- * once, their tabs hidden and unloaded, and the delete is made when the
- * message goes.
+ * (`SvalPanelUndo`): several tabs, a split, a group or a Workspace leave the
+ * panel at once, their tabs hidden and unloaded, and the delete is made when
+ * the message goes.
  *
  * `SvalWindow` loads this as a classic script after `sval-panel.js`; it adds
  * its methods to `SvalPanel`, whose state and helpers it shares.
@@ -27,8 +27,8 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Holds back the delete of nodes in the document: several tabs, a group,
-   * or a Workspace, with everything inside each.
+   * Holds back the delete of nodes in the document: several tabs, a split, a
+   * group, or a Workspace, with everything inside each.
    *
    * Their rows leave at once. Their tabs in this window are hidden, and
    * unloaded once the message shows, so a deleted tab plays nothing and
@@ -42,7 +42,8 @@ Object.assign(SvalPanel, {
    * (`_pagesLetGo`), and Stay on Page holds nothing back and deletes nothing.
    *
    * @param {string} text What went, in a few words.
-   * @param {string[]} ids Node ids, all tabs or one container.
+   * @param {string[]} ids Node ids, all tabs or one container, a split
+   *   among them.
    * @param {object} [options]
    * @param {boolean} [options.keepContents] The group's contents move out
    *   to its parent when the delete is made, and show there meanwhile.
@@ -50,15 +51,21 @@ Object.assign(SvalPanel, {
    *   once their pages let go and before their rows leave, answering a
    *   function that takes the copy back, which Undo calls. Nothing is held
    *   back when it answers none.
+   * @param {boolean} [options.focusTree] Gives focus to the row that takes
+   *   the place of what went.
    */
-  async _deferRemoval(text, ids, { keepContents = false, save = null } = {}) {
+  async _deferRemoval(
+    text,
+    ids,
+    { keepContents = false, save = null, focusTree = true } = {}
+  ) {
     await this.undo.commit();
     await this._observer?.settled();
     if (!keepContents && !(await this._pagesLetGo(ids))) {
       return;
     }
     const { rowIndexIn } = this._modules.SvalPanelModel;
-    const { WORKSPACE, descendantIds } = this._modules.SvalTree;
+    const { SPLIT, TAB, WORKSPACE, descendantIds } = this._modules.SvalTree;
     const present = ids.filter(id => this._nodes[id]);
     if (!present.length) {
       return;
@@ -77,6 +84,9 @@ Object.assign(SvalPanel, {
     const index = rowIndexIn(this._rows, present[0]);
     const pending = {
       tree: { ids: present, keepContents, workspace },
+      closesTabs: present.every(id =>
+        [SPLIT, TAB].includes(this._nodes[id].kind)
+      ),
       tabs: [],
       home: null,
       selected: null,
@@ -96,7 +106,7 @@ Object.assign(SvalPanel, {
         Object.assign(pending, this._hideTabsForDelete(going));
       }
       await this.refresh();
-      if (index >= 0 && !workspace) {
+      if (focusTree && index >= 0 && !workspace) {
         const landing = this._rows[Math.min(index, this._rows.length - 1)];
         this._focusRow(landing?.id);
         // The tab switch the delete started can end after this and give the
@@ -284,10 +294,17 @@ Object.assign(SvalPanel, {
     };
     // A group or a Workspace deleted with what is in it is backed up first,
     // so Restore Workspaces from Backup… brings it back once Undo has gone.
-    // The worker takes the backup before the delete posted after it.
+    // The worker takes the backup before the delete posted after it. Closed
+    // tabs and splits take none, since only the newest few are kept and
+    // everyday closes would push out a deleted Workspace's.
     const backUp = () => {
       const { ids, keepContents } = pending.tree;
-      if (this._inMemory || keepContents || going.length <= ids.length) {
+      if (
+        this._inMemory ||
+        keepContents ||
+        pending.closesTabs ||
+        going.length <= ids.length
+      ) {
         return [];
       }
       return [

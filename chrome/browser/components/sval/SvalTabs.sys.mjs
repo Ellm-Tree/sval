@@ -69,8 +69,10 @@ import {
   workspaceOfNode,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 import {
+  rejoinSplitOps,
   sharesOf,
   splitChanges,
+  splitRecord,
   splitWrites,
   widthsOf,
 } from "moz-src:///browser/components/sval/SvalSplits.sys.mjs";
@@ -197,6 +199,14 @@ const EXTENSION_VALUE_PREFIX = "extension:";
  * by then, deleted with the node, so the jar it closed in cannot say.
  */
 const FORMER_ISOLATED_KEY = "sval-former-isolated";
+
+/**
+ * The session-store key a closing pane's tab files its split under, as
+ * `SvalSplits.splitRecord` gives it in JSON, so the tab goes back into the
+ * split when the recently-closed list hands it back. Firefox drops it with
+ * the closed tab.
+ */
+const FORMER_SPLIT_KEY = "sval-former-split";
 
 /**
  * How long a burst of tab activity is allowed to keep coalescing before a sync
@@ -955,6 +965,40 @@ const chromeTabAdapter = {
    */
   setFormerIsolated(tab) {
     lazy.SessionStore.setCustomTabValue(tab, FORMER_ISOLATED_KEY, "true");
+  },
+
+  /**
+   * @param {object} tab A Firefox tab.
+   * @returns {object|null} what a closing pane's tab filed of its split
+   *   (`SvalSplits.splitRecord`).
+   */
+  formerSplit(tab) {
+    const json = lazy.SessionStore.getCustomTabValue(tab, FORMER_SPLIT_KEY);
+    try {
+      return json ? JSON.parse(json) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Files `record` on a closing `tab` as the split it was a pane of, or
+   * clears it for null.
+   *
+   * @param {object} tab A Firefox tab.
+   * @param {object|string|null} record `SvalSplits.splitRecord`'s answer,
+   *   or its JSON.
+   */
+  setFormerSplit(tab, record) {
+    if (record) {
+      lazy.SessionStore.setCustomTabValue(
+        tab,
+        FORMER_SPLIT_KEY,
+        typeof record === "string" ? record : JSON.stringify(record)
+      );
+    } else {
+      lazy.SessionStore.deleteCustomTabValue(tab, FORMER_SPLIT_KEY);
+    }
   },
 
   /**
@@ -2824,6 +2868,10 @@ class SvalTabObserver {
     if (parent) {
       this.#adapter.setFormerParent?.(tab, parent);
     }
+    const split = state?.extData?.[FORMER_SPLIT_KEY];
+    if (split) {
+      this.#adapter.setFormerSplit?.(tab, split);
+    }
     window.gBrowser.selectedTab = tab;
     return tab;
   }
@@ -2855,6 +2903,18 @@ class SvalTabObserver {
     }
     if (id && nodes?.[id]?.lifecycle?.isolated) {
       this.#adapter.setFormerIsolated?.(tab);
+    }
+    // A tab `closeNodes` closes has filed its split already, from the
+    // document as it was before the delete.
+    if (nodes?.[parent]?.kind === SPLIT && !this.#deletedClosing.has(id)) {
+      // Firefox closes a whole split one tab at a time, each marked closing
+      // first (`removeTabs`).
+      const closing = new Set(
+        childrenByParent(nodes)
+          .get(parent)
+          .filter(pane => pane === id || this.tabFor(pane)?.closing)
+      );
+      this.#adapter.setFormerSplit?.(tab, splitRecord(nodes, id, closing));
     }
     this.#adapter.setFormerWorkspace?.(
       tab,
@@ -3388,6 +3448,7 @@ class SvalTabObserver {
         }
       }
     }
+    const closing = new Set(list);
     const closed = [];
     for (const [index, id] of list.entries()) {
       const tab =
@@ -3402,6 +3463,10 @@ class SvalTabObserver {
       }
       if (nodes?.[id]?.lifecycle?.isolated) {
         this.#adapter.setFormerIsolated?.(tab);
+      }
+      const split = nodes && splitRecord(nodes, id, closing);
+      if (split) {
+        this.#adapter.setFormerSplit?.(tab, split);
       }
       this.#adapter.setFormerWorkspace?.(
         tab,
@@ -4780,25 +4845,7 @@ class SvalTabObserver {
         // workspace, and the document it attaches to may never have been
         // read, so a node missing from it says nothing of a close.
         //
-        // It goes back where it was only if that is within the workspace this
-        // window shows. A tab closed before this window filed it, such as one
-        // the user took from an agent's window and closed at once, was last
-        // somewhere else, and putting it back there would hand it to whoever
-        // works in that workspace.
-        const recorded = this.#adapter.formerParent?.(tab) ?? null;
-        this.#adapter.setFormerParent?.(tab, "");
-        const nodes = await this.#readTree();
-        // A tab joins a split only by the user splitting it (split-view
-        // spec §6.1), so a pane comes back beside its split.
-        const former = placeBeside(nodes, recorded);
-        const parent =
-          former && nodes[former] && isWithin(nodes, former, this.#workspaceId)
-            ? former
-            : this.#workspaceId;
-        if (this.#gone(tab)) {
-          return;
-        }
-        await this.#addTab(tab, existing, parent);
+        await this.#fileClosedTab(tab, existing);
         return;
       }
 
@@ -5321,9 +5368,12 @@ class SvalTabObserver {
    * @param {?{from: ?string}} [kept] Given for a tab the user stayed on, with
    *   the workspace it left, or null when that is unknown: an unknown origin
    *   is the user's.
+   * @param {object[]} [then] Operations written in the same batch, after the
+   *   add, when the tab is filed under `parent`.
    */
-  async #addTab(tab, id, parent, place = null, kept = null) {
+  async #addTab(tab, id, parent, place = null, kept = null, then = []) {
     filedIds.set(tab, id);
+    const planned = parent;
     // A tab opened at the end of the strip goes after its parent's last
     // child, which is where the engine puts a tab given no neighbours. One
     // opened in the middle, from a link say, is filed between its
@@ -5341,7 +5391,7 @@ class SvalTabObserver {
       }
       const { before, after } =
         place?.newParent === into ? place : this.#neighbours(tab, into);
-      return this.#engine.mutate({
+      const op = {
         kind: "addTab",
         parent: into,
         name: this.#adapter.name(tab),
@@ -5354,8 +5404,17 @@ class SvalTabObserver {
         // isolated pin's page made a tab.
         ...(this.#adapter.ownJarOf?.(tab) === id ? { isolated: true } : {}),
         ...(after ? { before, after } : {}),
-        now: this.#now(),
-      });
+      };
+      // What follows the add was planned for `parent`, so a retry under
+      // another parent files the tab alone.
+      const ops = into === planned ? then : [];
+      return ops.length
+        ? this.#engine.mutate({
+            kind: "batch",
+            ops: [op, ...ops],
+            now: this.#now(),
+          })
+        : this.#engine.mutate({ ...op, now: this.#now() });
     };
     // The add counts as done once it is read back, so from the moment it is
     // tagged until the latest tree holds it the node is `adding`, and no
@@ -5400,6 +5459,45 @@ class SvalTabObserver {
       this.#markActive(id);
       this.onTabSelected(id);
     }
+  }
+
+  /**
+   * Files a closed tab the recently-closed list handed back, under its own
+   * id, and puts a pane's tab back into its split
+   * (`SvalSplits.rejoinSplitOps`) in the same write.
+   *
+   * @param {object} tab The reopened tab.
+   * @param {string} id Its node id.
+   */
+  async #fileClosedTab(tab, id) {
+    // It goes back where it was only if that is within the workspace this
+    // window shows. A tab closed before this window filed it, such as one
+    // the user took from an agent's window and closed at once, was last
+    // somewhere else, and putting it back there would hand it to whoever
+    // works in that workspace.
+    const recorded = this.#adapter.formerParent?.(tab) ?? null;
+    this.#adapter.setFormerParent?.(tab, "");
+    const split = this.#adapter.formerSplit?.(tab) ?? null;
+    this.#adapter.setFormerSplit?.(tab, null);
+    const nodes = await this.#readTree();
+    const former = placeBeside(nodes, recorded);
+    const parent =
+      former && nodes[former] && isWithin(nodes, former, this.#workspaceId)
+        ? former
+        : this.#workspaceId;
+    if (this.#gone(tab)) {
+      return;
+    }
+    // A pane goes back into its split in the write that files it, planned
+    // on the tree as that write leaves it: the tab beside its split.
+    const filed = {
+      ...nodes,
+      [id]: { kind: TAB, placement: { parent, order: "\uffff" } },
+    };
+    const then = split
+      ? (rejoinSplitOps(filed, id, split, this.#workspaceId, this.#newId) ?? [])
+      : [];
+    await this.#addTab(tab, id, parent, null, null, then);
   }
 
   /**
@@ -7033,6 +7131,8 @@ export const SvalTabs = {
         ...adapter,
         formerParent: undefined,
         setFormerParent: undefined,
+        formerSplit: undefined,
+        setFormerSplit: undefined,
         setFormerWorkspace: undefined,
         setFormerIsolated: undefined,
       };

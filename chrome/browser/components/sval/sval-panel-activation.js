@@ -468,4 +468,40 @@ Object.assign(SvalPanel, {
     this._observer.reopenClosedTab();
     return true;
   },
+
+  /**
+   * Undo close tab's key while the Undo message holds back tabs or a split
+   * the user closed: Undo, since those are the tabs closed last.
+   *
+   * @returns {boolean} whether the key was taken.
+   */
+  undoHeldClose() {
+    if (!this._holdsClosedTabs()) {
+      return false;
+    }
+    this._guard("undoing a close", () => this.undo.take());
+    return true;
+  },
+
+  /**
+   * @returns {boolean} whether the Undo message holds back tabs or a split
+   *   the user closed.
+   */
+  _holdsClosedTabs() {
+    const { held } = this.undo;
+    return !!held?.closesTabs && !held.settled;
+  },
+
+  /**
+   * Whether a menu's Reopen Last Closed Tab has a tab to reopen, as
+   * {@link undoHeldClose} and Firefox's recently-closed list have it.
+   *
+   * @returns {boolean}
+   */
+  canReopenTab() {
+    return (
+      this._holdsClosedTabs() ||
+      this._modules.SessionStore.getClosedTabCount() > 0
+    );
+  },
 });

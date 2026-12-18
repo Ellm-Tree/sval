@@ -4,6 +4,7 @@ description: Put two to four tabs next to each other in one window, then resize,
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 A Split shows up to four tabs side by side in one window. In the Workspace, a
 Split is one row with a tile for each tab.
@@ -72,6 +73,19 @@ The link opens next to the page you're on.
 - **Separate.** The Split turns back into ordinary tabs in the same place,
   and when you close one tab in a Split of two, the other tab is separated
   the same way.
+<Since v="0.1.0">
+
+- **Reopen Last Closed Tab** puts a tab you closed from a Split back into
+  the Split. The shortcut is <kbd>⇧⌘T</kbd> (<kbd>Ctrl+Shift+T</kbd> on
+  Windows and Linux). A Split of two that ended when you closed the tab
+  comes back with the same name. After the Undo message for a closed Split
+  has gone, each tab you reopen rejoins the Split's other reopened tabs. The
+  panes get their sizes back with the last tab. A
+  reopened tab comes back as an ordinary tab when the Split is full, or when
+  you separated the Split after closing the tab.
+
+</Since>
+
 - A Split without a name shows the titles of its pages, and **Rename
   Split…** gives the Split a name. An empty name brings back the titles.
 - In a Quick Peek, **Open in Split** shows the page next to the tab it came from.

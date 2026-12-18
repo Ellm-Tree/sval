@@ -12,11 +12,17 @@
  * `SvalPanelModel.splitPanes`'s answer, the one the panel draws from.
  */
 
-import { splitPanes } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
+import {
+  SPLIT_MAX_PANES,
+  joinSplitOps,
+  splitPanes,
+  splitTabs,
+} from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import {
   SPLIT,
   TAB,
   childrenByParent,
+  isWithin,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 
 /**
@@ -311,6 +317,148 @@ export function splitWrites(
     });
   }
   return ops;
+}
+
+/**
+ * What a pane's closed tab keeps of its split, for the tab to go back into
+ * it when the recently-closed list hands it back ({@link rejoinSplitOps}).
+ *
+ * @param {object} nodes The document's `nodes` map, before the close.
+ * @param {string} id The closing tab.
+ * @param {Set<string>} closing The tabs closing with it, `id` among them.
+ * @returns {object|null} `{ split, panes, name, shares, remake }`: the
+ *   split's id, its tabs in pane order, its name and widths, and whether the
+ *   close leaves no split of them, so a reopen makes one again. Null for a
+ *   tab in no split.
+ */
+export function splitRecord(nodes, id, closing) {
+  const split = nodes[id]?.placement?.parent;
+  if (nodes[split]?.kind !== SPLIT) {
+    return null;
+  }
+  const panes = splitTabs(nodes, split);
+  return {
+    split,
+    panes,
+    name: nodes[split].content?.name ?? "",
+    shares: nodes[split].content?.shares ?? null,
+    remake: panes.filter(pane => !closing.has(pane)).length < 2,
+  };
+}
+
+/**
+ * The one batch that puts tab `id`, a pane's tab the recently-closed list
+ * handed back and filed beside its split, back into the split
+ * {@link splitRecord} kept:
+ *
+ * - into a split in `workspace` holding only panes of the record, at the
+ *   pane's place among them: the split it closed from, or one a later
+ *   close ended and a reopen made again;
+ * - when the close left no split and none has been made, into a new one,
+ *   named as the old one was, with the panes of the record that are
+ *   ordinary tabs in `workspace`, at the place of the first of them.
+ *
+ * A split the user separated after a pane closed from it is gone, and a
+ * close of that pane left a split, so the tab stays an ordinary tab. The
+ * widths come back once the split holds every pane of the record again.
+ *
+ * @param {object} nodes The document's `nodes` map, `id` filed.
+ * @param {string} id The reopened tab.
+ * @param {object} record What {@link splitRecord} kept.
+ * @param {string} workspace The workspace the tab was reopened in.
+ * @param {Function} newId Mints a split's id.
+ * @returns {object[]|null} the operations, or null when the tab stays where
+ *   it was filed: nothing of the split is left, or the split is full.
+ */
+export function rejoinSplitOps(nodes, id, record, workspace, newId) {
+  const order = record?.panes ?? [];
+  if (
+    nodes[id]?.kind !== TAB ||
+    nodes[nodes[id].placement?.parent]?.kind === SPLIT ||
+    !order.includes(id)
+  ) {
+    return null;
+  }
+  const others = order.filter(
+    pane =>
+      pane !== id &&
+      nodes[pane]?.kind === TAB &&
+      isWithin(nodes, pane, workspace)
+  );
+  const withWidths = (split, panes, name) =>
+    record.shares && panes.join(" ") === order.join(" ")
+      ? [
+          {
+            kind: "setContent",
+            id: split,
+            name,
+            url: nodes[split]?.content?.url ?? null,
+            icon: nodes[split]?.content?.icon ?? null,
+            shares: record.shares,
+          },
+        ]
+      : [];
+  const holders = new Set(
+    others
+      .map(pane => nodes[pane].placement?.parent)
+      .filter(parent => nodes[parent]?.kind === SPLIT)
+  );
+  for (const split of holders) {
+    const panes = splitTabs(nodes, split);
+    if (!panes.every(pane => order.includes(pane))) {
+      continue;
+    }
+    const at = panes.filter(
+      pane => order.indexOf(pane) < order.indexOf(id)
+    ).length;
+    const ops = joinSplitOps(nodes, split, id, { at });
+    if (!ops) {
+      return null;
+    }
+    const after = order.filter(pane => pane === id || panes.includes(pane));
+    return [
+      ...ops,
+      ...withWidths(split, after, nodes[split].content?.name ?? ""),
+    ];
+  }
+  const loose = others.filter(
+    pane => nodes[nodes[pane].placement?.parent]?.kind !== SPLIT
+  );
+  if (!record.remake || !loose.length) {
+    return null;
+  }
+  const panes = order.filter(pane => pane === id || loose.includes(pane));
+  if (panes.length > SPLIT_MAX_PANES) {
+    return null;
+  }
+  const [anchor] = loose;
+  const parent = nodes[anchor].placement?.parent ?? null;
+  const siblings = (childrenByParent(nodes).get(parent) ?? []).filter(
+    sibling => sibling !== id
+  );
+  const split = newId();
+  const ops = [
+    {
+      kind: "addSplit",
+      parent,
+      name: record.name ?? "",
+      id: split,
+      before: siblings[siblings.indexOf(anchor) - 1] ?? null,
+      after: anchor,
+    },
+  ];
+  let last = null;
+  for (const pane of panes) {
+    ops.push({
+      kind: "moveNode",
+      id: pane,
+      newParent: split,
+      before: last,
+      after: null,
+    });
+    last = pane;
+  }
+  return [...ops, ...withWidths(split, panes, record.name ?? "")];
 }
 
 /**

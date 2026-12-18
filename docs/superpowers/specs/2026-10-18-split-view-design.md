@@ -205,7 +205,7 @@ whole content group, with `shares` beside `name`, `url` and `icon`
 | Move a pane left or right | `moveNode` the pane within the split, to before its left neighbour or after its right one. |
 | Move the split (drag, Move to group, Move to workspace) | `moveNode` the split. |
 | Close one pane | `remove` the pane. If one tab is left, also `removeKeepingChildren` on the split. |
-| Close all | `remove` the split, which takes its tabs with it. |
+| Close all | `remove` the split, which takes its tabs with it, once the panel's Undo message goes (browser design spec §5.4). Undo writes nothing, so the split keeps its name, widths and place. |
 | Pick a tab in the picker | `remove` the picker's tab, then `moveNode` the chosen tab into the split at the picker's place. |
 | Drag one pane out | `moveNode` the pane to where it was dropped. If one tab is left, also `removeKeepingChildren` on the split. |
 | Rename the split | `rename` on the split. |
@@ -302,6 +302,18 @@ through any kind, so restore, close and the tab counts reach a split's tabs.
   workspace, `#keepInJar`'s reopen and `adoptKept`. Any of those may have
   emptied the wrapper, and the tree has not changed, so the tree is what
   rebuilds it.
+- **A closed pane comes back into its split.** A pane's tab, as it closes,
+  files its split in the session store: the split's id, its tabs in pane
+  order, its name and widths, and whether the close leaves no split
+  (`SvalSplits.splitRecord`). When the recently-closed list hands the tab
+  back, it is filed beside where the split was, then one batch puts it back
+  (`SvalSplits.rejoinSplitOps`): into a split holding only the record's
+  panes, the one it closed from or one an earlier reopen made again, or,
+  when the close left none, into a split remade with the record's panes
+  that are ordinary tabs in the workspace, named as before. A split the
+  user separated after the close is gone and not remade. The widths come
+  back once every pane is. Firefox drops the record with the closed tab, so
+  the document keeps nothing of a closed split (§5.4 of the browser design).
 - The `TabMove` events Firefox raises while it builds or swaps a wrapper are
   part of the act the batch already wrote. They must not add a write of
   their own that reorders the tabs against `gBrowser` neighbours.
@@ -344,7 +356,7 @@ The rest of this section holds:
 - **Clicking a pane selects that tab.** Firefox then activates the split.
 - **Row context menu.** A tab row has "Create Split…", and a split row has
   "Add Tab to Split…" in the same place, then "Separate", "Move Pane Left", "Move Pane Right" and "Rename Split…",
-  with "Close All" at the menu's end. Move Pane Left and Right act on the clicked pane and are
+  with "Close All" after "Close". Move Pane Left and Right act on the clicked pane and are
   hidden at the ends. "Close All" is "Close Both" when there are two. Rename Split sets
   the split's name, and clearing it shows the pages' titles again. Move Pane
   Left and Right also have keys, Alt+Left and Alt+Right. Rename, Move to group, Move to

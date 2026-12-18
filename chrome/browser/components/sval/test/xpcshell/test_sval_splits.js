@@ -18,10 +18,17 @@
 /** The document the tests sync, named as the panel names it. */
 const SYNC = "workspaces";
 
-const { sharesOf, splitChanges, splitWrites, splitsToShow, widthsOf } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalSplits.sys.mjs"
-  );
+const {
+  rejoinSplitOps,
+  sharesOf,
+  splitChanges,
+  splitRecord,
+  splitWrites,
+  splitsToShow,
+  widthsOf,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSplits.sys.mjs"
+);
 
 /**
  * An engine holding one workspace with `count` tabs, and when `split` is
@@ -463,8 +470,9 @@ add_task(function a_panes_keys_and_menu_are_its_splits() {
       "archive",
       "close",
       "closeSplit",
+      "reopenTab",
     ],
-    "a pane's menu is its tab's, with its split's entries where a tab has Create Split…, and Close All at the end"
+    "a pane's menu is its tab's, with its split's entries where a tab has Create Split…, and Close All after Close"
   );
   Assert.ok(
     !items.includes("createSplit") && !items.includes("addToSplit"),
@@ -1003,4 +1011,192 @@ add_task(async function splitting_a_pane_out_of_a_full_split_lands() {
     [tabs.slice(1, 4).join(" "), [tabs[0], tabs[4]].join(" ")].sort(),
     "both splits are in the tree"
   );
+});
+
+/**
+ * Closes the tabs `closing` as the user does: each records its split, the
+ * tabs go, and a split they leave holding one tab goes with them.
+ *
+ * @param {object} engine
+ * @param {string[]} closing
+ * @returns {Promise<Map<string, object>>} each tab's record, by id.
+ */
+async function closePanes(engine, closing) {
+  const nodes = (await engine.tree()).nodes;
+  const going = new Set(closing);
+  const records = new Map(
+    closing.map(id => [id, splitRecord(nodes, id, going)])
+  );
+  const split = nodes[closing[0]].placement.parent;
+  const left = SvalPanelModel.splitTabs(nodes, split).filter(
+    id => !going.has(id)
+  );
+  const ops = closing.map(id => ({ kind: "remove", id }));
+  if (left.length < 2) {
+    ops.push({ kind: "removeKeepingChildren", id: split });
+  }
+  await engine.mutate({ kind: "batch", ops, now: 2000 });
+  return records;
+}
+
+/**
+ * Hands closed tab `id` back as the recently-closed list does: filed at the
+ * end of `workspace`, then put back into its split by the one batch
+ * `rejoinSplitOps` gives.
+ *
+ * @param {object} engine
+ * @param {string} workspace
+ * @param {string} id
+ * @param {object} record
+ * @returns {Promise<boolean>} whether it went back into a split.
+ */
+async function reopen(engine, workspace, id, record) {
+  await engine.mutate({
+    kind: "addTab",
+    parent: workspace,
+    name: "Back",
+    url: "https://example.com/back",
+    id,
+    now: 3000,
+  });
+  const ops = rejoinSplitOps(
+    (await engine.tree()).nodes,
+    id,
+    record,
+    workspace,
+    () => crypto.randomUUID()
+  );
+  if (ops) {
+    await engine.mutate({ kind: "batch", ops, now: 3001 });
+  }
+  return !!ops;
+}
+
+/**
+ * @param {object} engine
+ * @param {string} tab A pane's tab.
+ * @returns {Promise<object>} its split's node.
+ */
+async function splitOfTab(engine, tab) {
+  const nodes = (await engine.tree()).nodes;
+  return nodes[nodes[tab].placement.parent];
+}
+
+add_task(async function a_reopened_pane_of_two_makes_its_split_again() {
+  const { engine, workspace, tabs, split } = await workspaceWith(3, {
+    split: [0, 1],
+    shares: [30, 70],
+  });
+  await engine.mutate({
+    kind: "setContent",
+    id: split,
+    name: "Research",
+    shares: [30, 70],
+    now: 1002,
+  });
+  const records = await closePanes(engine, [tabs[0]]);
+  Assert.deepEqual(
+    await shape(engine, workspace),
+    [tabs[1], tabs[2]],
+    "closing one pane of two leaves an ordinary tab"
+  );
+
+  Assert.ok(await reopen(engine, workspace, tabs[0], records.get(tabs[0])));
+  Assert.deepEqual(
+    await shape(engine, workspace),
+    [[tabs[0], tabs[1]], tabs[2]],
+    "the reopened tab makes the split again, where the other pane is"
+  );
+  const made = await splitOfTab(engine, tabs[0]);
+  Assert.equal(made.content.name, "Research", "with its name");
+  Assert.deepEqual(made.content.shares, [30, 70], "and its widths");
+});
+
+add_task(async function a_whole_split_comes_back_one_reopen_at_a_time() {
+  const { engine, workspace, tabs } = await workspaceWith(4, {
+    split: [0, 1, 2],
+    shares: [20, 30, 50],
+  });
+  const panes = tabs.slice(0, 3);
+  const records = await closePanes(engine, panes);
+
+  Assert.ok(
+    !(await reopen(engine, workspace, tabs[1], records.get(tabs[1]))),
+    "the first tab back has nothing to join"
+  );
+  Assert.ok(await reopen(engine, workspace, tabs[0], records.get(tabs[0])));
+  Assert.deepEqual(
+    await shape(engine, workspace),
+    [tabs[3], [tabs[0], tabs[1]]],
+    "the second makes a split of the two, in their order"
+  );
+  Assert.ok(
+    !(await splitOfTab(engine, tabs[0])).content?.shares,
+    "with equal widths while a pane is missing"
+  );
+
+  Assert.ok(await reopen(engine, workspace, tabs[2], records.get(tabs[2])));
+  Assert.deepEqual(
+    await shape(engine, workspace),
+    [tabs[3], [tabs[0], tabs[1], tabs[2]]],
+    "the third joins it"
+  );
+  Assert.deepEqual(
+    (await splitOfTab(engine, tabs[0])).content.shares,
+    [20, 30, 50],
+    "and the split has its widths again"
+  );
+});
+
+add_task(async function a_reopened_pane_goes_back_into_its_split() {
+  const { engine, workspace, tabs, split } = await workspaceWith(3, {
+    split: [0, 1, 2],
+  });
+  const records = await closePanes(engine, [tabs[1]]);
+  Assert.ok(await reopen(engine, workspace, tabs[1], records.get(tabs[1])));
+  Assert.deepEqual(
+    await shape(engine, workspace),
+    [[tabs[0], tabs[1], tabs[2]]],
+    "the split it closed from takes it back at its place"
+  );
+  Assert.equal(
+    (await engine.tree()).nodes[tabs[1]].placement.parent,
+    split,
+    "the same split"
+  );
+});
+
+add_task(async function panes_closed_one_at_a_time_come_back_together() {
+  const { engine, workspace, tabs } = await workspaceWith(3, {
+    split: [0, 1, 2],
+  });
+  const first = await closePanes(engine, [tabs[0]]);
+  const second = await closePanes(engine, [tabs[1]]);
+  Assert.deepEqual(
+    await shape(engine, workspace),
+    [tabs[2]],
+    "closing a pane of three, then one of the two left, ends the split"
+  );
+
+  Assert.ok(await reopen(engine, workspace, tabs[1], second.get(tabs[1])));
+  Assert.ok(
+    await reopen(engine, workspace, tabs[0], first.get(tabs[0])),
+    "the first tab closed joins the split the second made again"
+  );
+  Assert.deepEqual(await shape(engine, workspace), [
+    [tabs[0], tabs[1], tabs[2]],
+  ]);
+});
+
+add_task(async function a_split_the_user_separated_stays_separated() {
+  const { engine, workspace, tabs, split } = await workspaceWith(3, {
+    split: [0, 1, 2],
+  });
+  const records = await closePanes(engine, [tabs[1]]);
+  await engine.mutate({ kind: "removeKeepingChildren", id: split, now: 2500 });
+  Assert.ok(
+    !(await reopen(engine, workspace, tabs[1], records.get(tabs[1]))),
+    "the tab stays an ordinary tab"
+  );
+  Assert.deepEqual(await shape(engine, workspace), [tabs[0], tabs[2], tabs[1]]);
 });

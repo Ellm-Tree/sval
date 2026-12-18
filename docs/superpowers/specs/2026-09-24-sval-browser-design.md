@@ -600,14 +600,15 @@ Every one of these deletions is the same deletion: the nodes are removed, and
 the rest of this section is how that absence reaches every device.
 
 **The panel holds a delete back while it offers Undo.** Closing several tabs
-at once, deleting a group, deleting a workspace and deleting a pin each take
-what went out of the panel at once, and hide and unload its tabs, so none of
+at once, closing a split, deleting a group, deleting a workspace and deleting
+a pin each take what went out of the panel at once, and hide and unload its tabs, so none of
 them plays or holds memory. The document and the Favorites store keep it
 until the panel's Undo message goes: it times out after a few seconds, the
 user dismisses it, another delete replaces it, or the window closes or Sval
 quits. Undo cancels the delete, so nothing is rebuilt and no peer hears of a
 delete that was never made. Closing one tab is made at once, because Firefox's
-recently-closed list already hands it back.
+recently-closed list already hands it back. While closed tabs or a split wait
+on the message, undo close tab's key is its Undo.
 
 A tab another device sent and this window never opened is opened lazily and
 closed at once when its row closes, so the list holds it too.

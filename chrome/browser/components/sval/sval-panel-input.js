@@ -160,6 +160,8 @@ Object.assign(SvalPanel, {
       copyMarkdownLink: () => this._copyMarkdownLink(row),
       copyCleanAddress: () => this._copyCleanAddress(row),
       duplicate: () => this._duplicateTab(row),
+      reopenTab: () =>
+        document.getElementById(this._modules.REOPEN_TAB_COMMAND)?.doCommand(),
       refresh: () =>
         this._modules.SvalFeeds.current?.refresh(row.id, { asked: true }),
       showHidden: () => {
@@ -268,7 +270,7 @@ Object.assign(SvalPanel, {
       case "renameSplit":
         return this._renameSplit(row.split);
       case "closeSplit":
-        return this._close(row.split);
+        return this.closeSplit(row.split);
       case "altClickSplit":
         return this._altClickSplit(row);
       case "deleteGroup":

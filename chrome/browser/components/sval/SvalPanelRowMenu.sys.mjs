@@ -18,6 +18,7 @@
 import {
   COPY_CLEAN_ADDRESS_KEY,
   MENU_KEYS,
+  REOPEN_TAB_KEY,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   MENU_ID_ATTR,
@@ -204,6 +205,9 @@ function rowItems(labels = {}) {
     item("archive", ARCHIVE_LABELS.tab),
     item("close", "Close", keys.delete),
     item("closeSplit", "Close All"),
+    item("reopenTab", "Reopen Last Closed Tab", {
+      id: REOPEN_TAB_KEY,
+    }),
     item("deleteGroup", "Delete Group…", keys.delete),
     item("deleteWorkspace", "Delete Workspace…"),
   ];
@@ -289,6 +293,8 @@ export function splitMenuItems() {
  * @property {Function} joinSplit Adds a tab to a split.
  * @property {Function} moveToWorkspace Moves nodes to a Workspace.
  * @property {(ids: string[]) => Promise} archive Archives tabs now.
+ * @property {() => boolean} canReopenTab Whether a closed tab can be
+ *   reopened.
  * @property {(ids: string[], on: boolean) => Promise} setNeverArchive Sets
  *   or clears tabs' Never Archive.
  */
@@ -472,6 +478,7 @@ export class SvalPanelRowMenu {
     if (row) {
       this.#syncIsolation(menu, row);
     }
+    item("reopenTab")?.toggleAttribute("disabled", !this.#view.canReopenTab());
     if (several) {
       this.#syncSelection(menu, several);
       return;

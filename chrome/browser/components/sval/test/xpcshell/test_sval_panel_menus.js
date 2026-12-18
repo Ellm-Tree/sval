@@ -42,6 +42,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "closeSeparator",
       "archive",
       "close",
+      "reopenTab",
     ],
     "a tab's name and copies, where it is kept, where it goes, how it " +
       "runs, and what takes it away, each block after a separator"
@@ -115,6 +116,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "keepLoaded",
       "closeSeparator",
       "close",
+      "reopenTab",
     ],
     "a private window's tab keeps its blocks without what that window " +
       "lacks, a name of the user's included, and the Archive"

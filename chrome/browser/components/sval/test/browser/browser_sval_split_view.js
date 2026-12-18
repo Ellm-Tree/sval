@@ -551,6 +551,162 @@ add_task(async function a_reopened_pane_comes_back_once_in_one_split() {
   );
 });
 
+/**
+ * Reopens the tab closed last, as Reopen Last Closed Tab and its key do.
+ *
+ * @returns {Promise<object>} the reopened tab, filed.
+ */
+async function reopenLastClosed() {
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  document
+    .getElementById("History:RestoreLastClosedTabOrWindowOrSession")
+    .doCommand();
+  const { target: tab } = await within(opened, 10_000, "the tab reopening");
+  expectOpened(tab);
+  await settledNodes();
+  return tab;
+}
+
+/**
+ * Waits for Firefox to record `tab`'s close in its recently-closed list.
+ *
+ * @param {number} before The window's closed tab count before the close.
+ */
+async function closeRecorded(before) {
+  await TestUtils.waitForCondition(
+    () => SessionStore.getClosedTabCountForWindow(window) > before,
+    "Firefox keeps the closed tab"
+  );
+}
+
+add_task(async function a_reopened_pane_of_two_makes_its_split_again() {
+  const { tabs, ids } = await openTabs(2);
+  const split = await splitInTree(ids);
+  await SvalPanel.engine.mutate({
+    kind: "setContent",
+    id: split,
+    name: "Research",
+    shares: [30, 70],
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  await untilSplits([ids], "the split of two is shown");
+
+  const before = SessionStore.getClosedTabCountForWindow(window);
+  BrowserTestUtils.removeTab(tabs[1]);
+  await untilSplits([], "closing one pane of two ends the split");
+  await closeRecorded(before);
+
+  const reopened = await reopenLastClosed();
+  Assert.equal(
+    SvalPanel.observer.nodeIdFor(reopened),
+    ids[1],
+    "the tab comes back as its own node"
+  );
+  await untilSplits([ids], "and makes the split again, in its order");
+  const nodes = await settledNodes();
+  const made = nodes[nodes[ids[0]].placement.parent];
+  Assert.equal(made.content.name, "Research", "with its name");
+  Assert.deepEqual(made.content.shares, [30, 70], "and its widths");
+  forgetAtTaskEnd(() => [nodes[ids[0]].placement.parent]);
+});
+
+add_task(async function a_closed_split_comes_back_one_reopen_at_a_time() {
+  const { tabs, ids } = await openTabs(3);
+  const split = await splitInTree(ids);
+  await untilSplits([ids], "the split of three is shown");
+
+  const before = SessionStore.getClosedTabCountForWindow(window);
+  await within(SvalPanel.closeSplit(split), 10_000, "Close All");
+  // The tabs unload while the Undo message shows, as a person waits it out.
+  await TestUtils.waitForCondition(
+    () => tabs.every(tab => !tab.linkedPanel),
+    "the closed tabs unloading behind the message"
+  );
+  await within(SvalPanel.undo.commit(), 10_000, "the close being made");
+  await TestUtils.waitForCondition(
+    () => tabs.every(tab => !tab.isConnected),
+    "every pane's tab closing"
+  );
+  await closeRecorded(before + 2);
+  for (const { state } of SessionStore.getClosedTabDataForWindow(window).slice(
+    0,
+    3
+  )) {
+    Assert.ok(
+      state.extData?.["sval-former-split"],
+      "each closed tab keeps its split"
+    );
+  }
+
+  const first = SvalPanel.observer.nodeIdFor(await reopenLastClosed());
+  await reopenLastClosed();
+  const nodes = await settledNodes();
+  const back = ids.filter(id => nodes[id]);
+  Assert.ok(back.includes(first), "each reopen brings a pane back");
+  await untilSplits([back], "the second makes a split of the two");
+  await reopenLastClosed();
+  await untilSplits([ids], "the third joins it, in the split's order");
+  await TestUtils.waitForCondition(
+    () => panesOnScreen().length === 3,
+    "the split's three pages on screen"
+  );
+  const after = await settledNodes();
+  forgetAtTaskEnd(() => [after[ids[0]].placement.parent]);
+});
+
+add_task(async function the_key_pressed_quickly_brings_a_closed_split_back() {
+  const { tabs, ids } = await openTabs(3);
+  gBrowser.addTabSplitView(tabs);
+  await untilSplits([ids], "the split the user made is written");
+  const split = (await settledNodes())[ids[0]].placement.parent;
+
+  const before = SessionStore.getClosedTabCountForWindow(window);
+  await within(
+    SvalPanel.run("closeSplit", SvalPanel._rowFor(ids[0]) ?? { split }),
+    10_000,
+    "Close All"
+  );
+  await TestUtils.waitForCondition(
+    () => tabs.every(tab => !tab.linkedPanel),
+    "the closed tabs unloading behind the message"
+  );
+  SvalPanel.undo.dismiss();
+  await TestUtils.waitForCondition(
+    () => tabs.every(tab => !tab.isConnected),
+    "every pane's tab closing"
+  );
+  await closeRecorded(before + 2);
+  await settledNodes();
+
+  const opened = [];
+  const onOpen = event => opened.push(event.target);
+  gBrowser.tabContainer.addEventListener("TabOpen", onOpen);
+  // Each press as soon as the tab before it opens, without waiting for it
+  // to be filed.
+  for (let i = 0; i < 3; i++) {
+    document
+      .getElementById("History:RestoreLastClosedTabOrWindowOrSession")
+      .doCommand();
+    await TestUtils.waitForCondition(
+      () => opened.length === i + 1,
+      "the tab reopening"
+    );
+  }
+  gBrowser.tabContainer.removeEventListener("TabOpen", onOpen);
+  opened.forEach(tab => expectOpened(tab));
+  await untilSplits([ids], "the split comes back whole");
+  await TestUtils.waitForCondition(
+    () => panesOnScreen().length === 3,
+    "the split's three pages on screen"
+  );
+  const after = await settledNodes();
+  forgetAtTaskEnd(() => [after[ids[0]].placement.parent]);
+});
+
 add_task(async function three_and_four_panes_show_side_by_side() {
   for (const count of [3, 4]) {
     const { tabs, ids } = await openTabs(count);

@@ -185,12 +185,15 @@ export class SvalCtrlTab {
   }
 
   /**
-   * Closes the tabs a card stands for: a Split's panes, or the tab alone.
+   * Closes the tabs a card stands for: a Split's panes, which the panel's
+   * Undo message brings back, or the tab alone.
    *
    * @param {?Element} tab
    */
   closeCard(tab) {
-    if (tab) {
+    if (tab?.splitview && this.#win.SvalPanel) {
+      this.#win.SvalPanel.closeSplitOf(tab);
+    } else if (tab) {
       // `removeTabs` animates unless told not to, and the card goes at once.
       lazy.SvalTabs.removeTabs(this.#win, this.view.tabsOf(tab), {
         animate: false,
