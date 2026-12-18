@@ -67,8 +67,10 @@ async function pointAt(row) {
   // end, where a person scrolls to it before pointing. A scroll hides the
   // preview, so it is over before the pointer moves.
   await scrollToRow(row);
-  // A row just added unfolds from no height, beside a row folding away as
-  // its tab closes: the pointer goes to the row once a person could.
+  // A row just added unfolds from no height, and a row folds away as its
+  // tab closes, moving the rows below under a pointer that stays still: the
+  // pointer goes to the row once the rows are still, as a person's would.
+  await rowsSettled(win);
   await untilClickable(row, "the row");
   const shown = BrowserTestUtils.waitForPopupEvent(previewPanel(win), "shown");
   EventUtils.synthesizeMouseAtCenter(row, { type: "mousemove" }, win);

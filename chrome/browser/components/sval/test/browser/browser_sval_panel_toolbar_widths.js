@@ -433,9 +433,15 @@ async function checkPopoverBesideColumn(side, rtl = false, inPanel = true) {
   const gutterLeft =
     scroller && getComputedStyle(scroller).direction === "rtl" ? gutter : 0;
   const gutterRight = gutter - gutterLeft;
+  // While the tree scrolls, its rows run up to the scrollbar at the end of
+  // their text and stand off-centre on purpose, so only a still tree's row
+  // is centred.
+  const rows = document.querySelector(".sval-tree[sval-scrolls]")
+    ? []
+    : [["a row of the tree", box(rowEl), gutterLeft, gutterRight]];
   for (const [name, el, left, right] of [
     ["Favorites", button, 0, 0],
-    ["a row of the tree", box(rowEl), gutterLeft, gutterRight],
+    ...rows,
   ]) {
     const [edgeRoom, pageRoom] = atLeft
       ? [el.left - panel.left - left, page.left - el.right - right]

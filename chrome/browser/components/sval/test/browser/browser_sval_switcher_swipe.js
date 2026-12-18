@@ -383,7 +383,7 @@ add_task(async function a_gesture_keeps_to_the_axis_it_starts_on() {
     });
   }
   await SvalPanel.refresh();
-  await rowsUnfolded();
+  await rowsSettled();
   const tree = SvalPanel.container.querySelector(".sval-tree");
   Assert.greater(tree.scrollHeight, tree.clientHeight, "the tree scrolls");
   const prevented = [];

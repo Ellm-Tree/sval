@@ -407,6 +407,10 @@ async function aRowToDropOnAnotherWindow({ isolated = false } = {}) {
   const { id } = await filedTab(PAGE);
   await win.SvalPanel.refresh();
   await SvalPanel.refresh();
+  // The drop lands a quarter down the row under it, which is only there
+  // once the rows have unfolded to their height.
+  await rowsSettled(win);
+  await rowsSettled(window);
   const children = await childrenIn(workspace);
   Assert.greater(children.length, 1, "the other workspace holds rows");
   return { win, workspace, id, first: children[0], children };
