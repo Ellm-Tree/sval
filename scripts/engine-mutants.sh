@@ -34,10 +34,19 @@ fi
 cd "$(dirname "$0")/../engine"
 out="$(mktemp -d)"
 status=0
+# On a Mac a run takes every core while nobody is using it, and yields to the
+# apps a person is using. taskpolicy's clamp holds every process cargo starts
+# at the utility quality of service. Its -b flag would also throttle the run's
+# disk, and keep it on the efficiency cores while the Mac is idle.
+below_apps=()
+if [ "$(uname)" = Darwin ]; then
+  below_apps=(taskpolicy -c utility)
+fi
 # --caught and --unviable print a line for every mutant. cargo-mutants
 # otherwise prints only survivors and timeouts, and a shard can go most of an
 # hour without either, which CI's stall guard cannot tell from a hang.
-PROPTEST_CASES=64 PROPTEST_RNG_SEED=1 cargo mutants -j 2 --caught --unviable -o "$out" "$@" || status=$?
+PROPTEST_CASES=64 PROPTEST_RNG_SEED=1 ${below_apps[@]+"${below_apps[@]}"} \
+  cargo mutants -j 2 --caught --unviable -o "$out" "$@" || status=$?
 case "$status" in
   0 | 2 | 3) ;;
   *) exit "$status" ;;
