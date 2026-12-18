@@ -1,0 +1,177 @@
+Sval: on macOS the tab in front runs at an application's priority
+
+hal::SetProcessPriority does nothing on macOS, so no child process runs its
+threads above the default quality of service, whatever class they ask for.
+Under load, a call's threads and the GPU process's wait behind a compiler's.
+The function is written in hal/cocoa/CocoaProcessPriority.cpp.
+
+ProcessPriorityManager already says which content processes are in front. The
+GPU, network, decoding and plugin processes serve the tab in front and have
+no manager, so each is raised as it launches.
+
+The bundle the content, network and decoding processes run from is an
+LSUIElement app, as Chrome's helpers are. LaunchServices gives a process a
+role some time after it takes its name, over the one the parent set: the UI
+role to an LSUIElement app, and to an LSBackgroundOnly app the role of one
+with no windows, which keeps the cap. The other helpers' bundles stay
+LSBackgroundOnly: the GPU process restarts as it launches when its own is an
+LSUIElement one. A content process that is not in front is lowered again when
+it reads its first NotifyProcessPriorityChanged, after it has its name.
+
+browser.sval.processPriority.enabled turns the raise off. With it off no
+process takes a name, so LaunchServices raises none of them.
+
+diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
+index ab57391d82..65602c433b 100644
+--- a/dom/ipc/ContentChild.cpp
++++ b/dom/ipc/ContentChild.cpp
+@@ -249,6 +249,7 @@
+ #if defined(XP_MACOSX)
+ #  include <sys/qos.h>
+ 
++#  include "mozilla/CocoaProcessPriority.h"
+ #  include "nsMacUtilsImpl.h"
+ #endif /* XP_MACOSX */
+ 
+@@ -2903,6 +2904,12 @@ mozilla::ipc::IPCResult ContentChild::RecvLastPrivateDocShellDestroyed() {
+ 
+ mozilla::ipc::IPCResult ContentChild::RecvNotifyProcessPriorityChanged(
+     const hal::ProcessPriority& aPriority) {
++#ifdef XP_MACOSX
++  // The parent sets the role too, which reaches a process whose main thread is
++  // busy, but SetProcessName in Init can undo the one it set at launch.
++  hal::SetOwnProcessPriority(aPriority);
++#endif
++
+   nsCOMPtr<nsIObserverService> os = services::GetObserverService();
+   NS_ENSURE_TRUE(os, IPC_OK());
+ 
+diff --git a/hal/moz.build b/hal/moz.build
+index bb486ec1e4..906502988a 100644
+--- a/hal/moz.build
++++ b/hal/moz.build
+@@ -24,6 +24,11 @@ if CONFIG["OS_TARGET"] == "Linux":
+         "linux/UdevLib.h",
+     ]
+ 
++if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
++    EXPORTS.mozilla += [
++        "cocoa/CocoaProcessPriority.h",
++    ]
++
+ UNIFIED_SOURCES += [
+     "HalWakeLock.cpp",
+     "sandbox/SandboxHal.cpp",
+@@ -81,7 +86,7 @@ elif CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
+     UNIFIED_SOURCES += [
+         "cocoa/CocoaBattery.cpp",
+         "cocoa/CocoaHeterogeneousCpuInfo.cpp",
+-        "fallback/FallbackProcessPriority.cpp",
++        "cocoa/CocoaProcessPriority.cpp",
+         "fallback/FallbackScreenConfiguration.cpp",
+         "fallback/FallbackVibration.cpp",
+     ]
+diff --git a/ipc/app/Makefile.in b/ipc/app/Makefile.in
+index ab7f31bc6a..408b17d6d4 100644
+--- a/ipc/app/Makefile.in
++++ b/ipc/app/Makefile.in
+@@ -16,7 +16,7 @@ libs::
+ 	# plugin-container
+ 	$(NSINSTALL) -D $(DIST)/bin/$(PROGRAM).app
+ 	rsync -a -C --exclude '*.in' $(srcdir)/macbuild/Contents $(DIST)/bin/$(MOZ_CHILD_PROCESS_NAME).app
+-	$(call py_action,preprocessor $(MOZ_CHILD_PROCESS_NAME).app/Contents/Info.plist,-Fsubstitution -DEXECUTABLE='$(MOZ_CHILD_PROCESS_NAME)' -DBUNDLEID='$(MOZ_CHILD_PROCESS_BUNDLEID)' -DMOZ_DEVELOPER_REPO_PATH='$(topsrcdir)' -DMOZ_DEVELOPER_OBJ_PATH='$(topobjdir)' $(srcdir)/macbuild/Contents/Info.plist.in -o $(DIST)/bin/$(MOZ_CHILD_PROCESS_NAME).app/Contents/Info.plist)
++	$(call py_action,preprocessor $(MOZ_CHILD_PROCESS_NAME).app/Contents/Info.plist,-Fsubstitution -DEXECUTABLE='$(MOZ_CHILD_PROCESS_NAME)' -DBUNDLEID='$(MOZ_CHILD_PROCESS_BUNDLEID)' -DMOZ_UI_ELEMENT=1 -DMOZ_DEVELOPER_REPO_PATH='$(topsrcdir)' -DMOZ_DEVELOPER_OBJ_PATH='$(topobjdir)' $(srcdir)/macbuild/Contents/Info.plist.in -o $(DIST)/bin/$(MOZ_CHILD_PROCESS_NAME).app/Contents/Info.plist)
+ 	$(call py_action,preprocessor $(MOZ_CHILD_PROCESS_NAME).app/Contents/Resources/English.lproj/InfoPlist.strings,-Fsubstitution --output-encoding utf-16 -DAPP_NAME='$(MOZ_CHILD_PROCESS_APPNAME)' $(srcdir)/macbuild/Contents/Resources/English.lproj/InfoPlist.strings.in -o $(DIST)/bin/$(MOZ_CHILD_PROCESS_NAME).app/Contents/Resources/English.lproj/InfoPlist.strings)
+ 	$(NSINSTALL) -D $(DIST)/bin/$(MOZ_CHILD_PROCESS_NAME).app/Contents/MacOS
+ 	$(NSINSTALL) $(DIST)/bin/$(MOZ_CHILD_PROCESS_NAME) $(DIST)/bin/$(MOZ_CHILD_PROCESS_NAME).app/Contents/MacOS
+diff --git a/ipc/app/macbuild/Contents/Info.plist.in b/ipc/app/macbuild/Contents/Info.plist.in
+index 8bb5fe1ab3..e421068c1c 100644
+--- a/ipc/app/macbuild/Contents/Info.plist.in
++++ b/ipc/app/macbuild/Contents/Info.plist.in
+@@ -16,7 +16,11 @@
+ 	<string>????</string>
+ 	<key>CFBundleVersion</key>
+ 	<string>1.0</string>
++#ifdef MOZ_UI_ELEMENT
++	<key>LSUIElement</key>
++#else
+ 	<key>LSBackgroundOnly</key>
++#endif
+ 	<string>1</string>
+ 	<key>NSRequiresAquaSystemAppearance</key>
+ 	<false/>
+diff --git a/ipc/glue/GeckoChildProcessHost.cpp b/ipc/glue/GeckoChildProcessHost.cpp
+index 075f1ca913..4313f8658c 100644
+--- a/ipc/glue/GeckoChildProcessHost.cpp
++++ b/ipc/glue/GeckoChildProcessHost.cpp
+@@ -26,6 +26,7 @@
+ 
+ #include "GeckoProfiler.h"
+ #include "MainThreadUtils.h"
++#include "mozilla/Hal.h"
+ #include "mozilla/Preferences.h"
+ #include "mozilla/Sprintf.h"
+ #include "nsXPCOMPrivate.h"
+@@ -804,6 +805,16 @@ bool GeckoChildProcessHost::AsyncLaunch(
+                       mNodeChannel->SetMachTaskPort(this->mChildTask);
+ #endif
+                     }
++#ifdef XP_MACOSX
++                    // ProcessPriorityManager sets a content process's
++                    // priority. The other processes serve the tab in front,
++                    // so they run at its priority.
++                    if (mProcessType != GeckoProcessType_Content) {
++                      hal::SetProcessPriority(
++                          base::GetProcId(this->mChildProcessHandle),
++                          hal::PROCESS_PRIORITY_FOREGROUND);
++                    }
++#endif
+                   }
+ #if defined(XP_WIN) && defined(MOZ_SANDBOX)
+                   this->mSandboxBroker = std::move(aResults.mSandboxBroker);
+diff --git a/ipc/glue/ProcessUtils_mac.mm b/ipc/glue/ProcessUtils_mac.mm
+index bd0ec7650c..a30af57c15 100644
+--- a/ipc/glue/ProcessUtils_mac.mm
++++ b/ipc/glue/ProcessUtils_mac.mm
+@@ -8,6 +8,7 @@
+ #include "nsCocoaUtils.h"
+ #include "nsString.h"
+ #include "mozilla/Sprintf.h"
++#include "mozilla/StaticPrefs_browser.h"
+ 
+ #define UNDOCUMENTED_SESSION_CONSTANT ((int)-2)
+ 
+@@ -30,6 +31,11 @@ void SetThisProcessName(const char* aProcessName) {
+     return;
+   }
+ 
++  // LaunchServices raises the priority of a process that takes a name.
++  if (!StaticPrefs::browser_sval_processPriority_enabled()) {
++    return;
++  }
++
+   NSString* currentName = [[[NSBundle mainBundle] localizedInfoDictionary]
+       objectForKey:(NSString*)kCFBundleNameKey];
+ 
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 31b64a0f13..b5961ee285 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -1741,6 +1741,17 @@
+   mirror: always
+ #endif
+ 
++#if defined(XP_MACOSX)
++# Whether the tab in front and the processes that serve it run at an
++# application's priority. A change reaches a tab when it next comes to the
++# front or leaves it, and the other processes at the next start. With this
++# off, Activity Monitor shows those processes by their file names.
++- name: browser.sval.processPriority.enabled
++  type: RelaxedAtomicBool
++  value: true
++  mirror: always
++#endif
++
+ # The max url length we'll store in history.
+ #
+ # The default value is mostly a guess based on various facts:

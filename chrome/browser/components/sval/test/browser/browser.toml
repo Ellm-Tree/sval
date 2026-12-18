@@ -386,6 +386,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_button_shapes.js"]
 
+["browser_sval_call_priority.js"]
+
 ["browser_sval_camera_prompt.js"]
 
 ["browser_sval_card.js"]

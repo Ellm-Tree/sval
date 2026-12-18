@@ -694,3 +694,5 @@ webrtc-extension-sidebar-sharing.patch
 agent-tab-owner-inherited.patch
 backport-bug-2097366-optional-package-constraints.patch
 update-drop-debug-print.patch
+webrtc-call-keeps-priority.patch
+macos-process-priority.patch

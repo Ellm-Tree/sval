@@ -21,6 +21,38 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A busy Mac starves the tab in front
+
+- **Patch**: `patches/macos-process-priority.patch`, with
+  `chrome/hal/cocoa/CocoaProcessPriority.cpp`
+- **Mozilla bug**: 1394714, open since 2017 with no patch, under 1522879.
+- **Defect**: `hal::SetProcessPriority` does nothing on macOS. XNU holds an
+  application process with no role, or the role of one with no windows, to the
+  default quality of service (`task_policy_update_internal_locked`), so the
+  classes Gecko's threads ask for have no effect in any child process.
+  `LSBackgroundOnly` on plugin-container (Bug 1812567) also has LaunchServices
+  give each child the capped role after it launches.
+- **Evidence**: in a recording of a Google Meet call beside a Rust test run,
+  one 3.5 s cycle collection used 0.3 s of CPU. Afterwards every content
+  process and the GPU process ran at priority 31, the tests' own. With the
+  patch, the threads of the tab in front and the GPU process that ask for more
+  run at 37 and 46, and a tab left behind is back at 31. The browser tests
+  start Sval from a command line, where macOS doesn't class it as an
+  application and refuses the role, so they can't cover it.
+- **Upstream**: the patch without its pref. `PRIO_DARWIN_ROLE` is in XNU's
+  source and missing from the SDK.
+
+### A silent call behind another tab gets an idle tab's priority
+
+- **Patch**: `patches/webrtc-call-keeps-priority.patch`
+- **Mozilla bug**: none found.
+- **Defect**: `ParticularProcessPriorityManager::ComputePriority` keeps a
+  background process up only for a wake lock, and a peer connection takes
+  none, so a call making no sound drops to `PROCESS_PRIORITY_BACKGROUND`:
+  the idle class on Windows, a background main thread on macOS.
+- **Evidence**: `browser_sval_call_priority.js` fails without the patch.
+- **Upstream**: the patch as it is.
+
 ### Startup after an update prints a debug line as an error
 
 - **Patch**: `patches/update-drop-debug-print.patch`

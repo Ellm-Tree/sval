@@ -1,0 +1,49 @@
+Sval: a call behind another tab keeps its process's priority
+
+ProcessPriorityManager keeps a background process at a perceivable priority
+while it holds a wake lock it reads, such as "audio-playing", and lowers one
+with none to PROCESS_PRIORITY_BACKGROUND: the idle class on Windows, and on
+macOS a main thread at background quality of service. A call that makes no
+sound, such as one with every other participant muted, holds none, so its
+encoders and the page's main thread are starved under load.
+
+A window with an open RTCPeerConnection holds the "high-priority" wake lock,
+which the manager reads and nothing else does, from the first connection it
+opens until it has none.
+
+diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
+index d977f4b673..ec7c841ad2 100644
+--- a/dom/base/nsGlobalWindowInner.cpp
++++ b/dom/base/nsGlobalWindowInner.cpp
+@@ -59,6 +59,7 @@
+ #include "mozilla/ExtensionPolicyService.h"
+ #include "mozilla/FloatingPoint.h"
+ #include "mozilla/FlushType.h"
++#include "mozilla/Hal.h"
+ #include "mozilla/Likely.h"
+ #include "mozilla/Logging.h"
+ #include "mozilla/LookAndFeel.h"
+@@ -3027,6 +3028,12 @@ WindowContext* TopWindowContext(nsPIDOMWindowInner& aWindow) {
+ void nsPIDOMWindowInner::AddPeerConnection() {
+   MOZ_ASSERT(NS_IsMainThread());
+   ++mActivePeerConnections;
++  if (mActivePeerConnections == 1) {
++    // Keeps ProcessPriorityManager from lowering a call behind another tab to
++    // an idle page's priority.
++    hal::ModifyWakeLock(u"high-priority"_ns, hal::WAKE_LOCK_ADD_ONE,
++                        hal::WAKE_LOCK_NO_CHANGE);
++  }
+   if (mActivePeerConnections == 1 && mWindowGlobalChild) {
+     mWindowGlobalChild->SendUpdateActivePeerConnectionStatus(
+         /*aIsAdded*/ true);
+@@ -3044,6 +3051,10 @@ void nsPIDOMWindowInner::RemovePeerConnection() {
+   MOZ_ASSERT(NS_IsMainThread());
+   MOZ_ASSERT(mActivePeerConnections > 0);
+   --mActivePeerConnections;
++  if (mActivePeerConnections == 0) {
++    hal::ModifyWakeLock(u"high-priority"_ns, hal::WAKE_LOCK_REMOVE_ONE,
++                        hal::WAKE_LOCK_NO_CHANGE);
++  }
+   if (mActivePeerConnections == 0 && mWindowGlobalChild) {
+     mWindowGlobalChild->SendUpdateActivePeerConnectionStatus(
+         /*aIsAdded*/ false);
