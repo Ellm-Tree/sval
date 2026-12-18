@@ -112,10 +112,12 @@ to Home isn't there, and Gmail shows their work account.
   chip. Peek's "Open as tab" puts the page where Sval puts new tabs.
   Redirects the pin's own page makes (a login bounce) stay in the pin; only
   a navigation the user starts from a link goes to Peek.
-  A page on another site that the pin's page opens in a new tab from the
-  user's plain click, as Slack opens its links from script, opens in Peek
-  too. A tab the page opens with no click, with a modifier held, or on its
-  own site opens as a tab, and a window opened with features, such as a
+  A link or script that would open a new tab from the user's plain click
+  opens in Peek too, whatever its site: a new tab leaves the pin wherever
+  it goes, and its address is no guide, since Gmail swaps a link for a
+  redirect through google.com as the button goes down, and Slack opens its
+  links from script. A tab the page opens with no click, or with a modifier
+  held, opens as a tab, and a window opened with features, such as a
   sign-in, stays a popup window.
 - **Back to the saved page:** the refresh button at the end of the wide tile,
   shown while the pin is off its saved page and the tile is hovered or
@@ -293,8 +295,8 @@ Move to Favorites · Delete**
   reset.
 - A link to another site opens in Peek; ⌘-click opens a tab; with the
   setting off, the link navigates the pin.
-- A page on another site that the pin's page opens in a new tab from a
-  click opens in Peek.
+- A link or script that opens a new tab from a click opens in Peek, on the
+  pin's own site too.
 - Close a selected pin: the icon stays and the next click loads the saved
   address.
 - Limit a pin to one workspace: it leaves the row, the home page and ⌘1–9 in

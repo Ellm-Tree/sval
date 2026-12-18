@@ -10,10 +10,7 @@
  */
 
 import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
-import {
-  PINS_QUICK_PEEK_PREF,
-  leavesPin,
-} from "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs";
+import { PINS_QUICK_PEEK_PREF } from "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs";
 import { siteOf } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 
 const lazy = {};
@@ -79,9 +76,9 @@ export const SvalPins = {
 /**
  * Asked first by `BrowserDOMWindow.createContentWindowInFrame`
  * (`pin-quick-peek-new-tab.patch`), for a tab a page asks for. A pin's page
- * that opens a page on another site in a new tab from the user's plain click,
- * as a site opens its links from script, opens it in a Quick Peek over the
- * pin, as its plain link to the page does (`SvalPinChild`). A tab asked for
+ * that opens a page in a new tab from the user's plain click, as a site opens
+ * its links from script, opens it in a Quick Peek over the pin, as its plain
+ * link to a new tab does (`SvalPinChild`). A tab asked for
  * with a modifier held, or with no click, opens as Firefox opens it, and a
  * window with features is a popup window, which a sign-in needs.
  *
@@ -111,7 +108,7 @@ export function quickPeekNewTab(uri, params, where) {
     ? lazy.SvalTabs.tabForBrowser(win, opener)
     : undefined;
   const page = tab ? SvalPinPages.pageOfTab(tab) : null;
-  if (!page || !leavesPin(uri.spec, siteOfPage(page))) {
+  if (!page) {
     return undefined;
   }
   const from = quickPeekFrom(tab, page);

@@ -4,8 +4,8 @@
 /**
  * A pin's page, from inside it (pins spec §5): tells the parent the first
  * time the user touches the page, which settles its saved page, and hands a
- * plain click on a link to another site to the parent, which opens it in a
- * Quick Peek over the pin.
+ * plain click on a link to another site, or on any link that opens a new
+ * tab, to the parent, which opens it in a Quick Peek over the pin.
  *
  * Every web page's frames carry this actor, so a link in a frame of a pin's
  * page reaches Quick Peek too, and only a pin's page is told it is one, with the
@@ -118,11 +118,7 @@ export class SvalPinChild extends JSWindowActorChild {
       return;
     }
     const link = lazy.linkOfClick(event);
-    if (
-      !link ||
-      !lazy.leavesPin(link.href, pin.site) ||
-      link.node?.hasAttribute?.("download")
-    ) {
+    if (!link || link.node?.hasAttribute?.("download")) {
       return;
     }
     const { node, doc } = link;
@@ -135,7 +131,10 @@ export class SvalPinChild extends JSWindowActorChild {
     const blank = aimed === "_blank";
     const whole =
       aimed === "_top" || ((aimed === "" || aimed === "_self") && top);
-    if (!blank && !whole) {
+    // A new tab leaves the pin wherever it goes. Its address is no guide:
+    // Gmail swaps a link's address for a redirect on its own site as the
+    // button goes down.
+    if (!blank && !(whole && lazy.leavesPin(link.href, pin.site))) {
       return;
     }
     event.preventDefault();

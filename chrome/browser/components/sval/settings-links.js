@@ -176,7 +176,8 @@
               id: "svalPinsQuickPeek",
               controlAttrs: {
                 id: "sval-pins-quick-peek",
-                label: "Open links to other sites from a pin in a Quick Peek",
+                label:
+                  "Open a pin's links in a Quick Peek when a link leads to another site or opens a new tab",
               },
             },
             // Firefox's own setting, over `browser.tabs.loadInBackground`,

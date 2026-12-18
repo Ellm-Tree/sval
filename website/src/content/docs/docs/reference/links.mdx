@@ -3,6 +3,9 @@ title: Links
 description: What each control in Settings › Links and in a Peek does.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Settings › Links decides where your links open. It covers links from other
 apps, links in pages, and Link Docking, which sends a site's links to a
 Workspace.
@@ -35,8 +38,19 @@ These settings sync to your other devices.
   Settings › Keyboard shortcuts. When this setting is off, the click works
   the way it does without Sval, and **Open a link in a Quick Peek** in Settings ›
   Keyboard shortcuts reads **Off**.
+
+<Until v="0.1.0-rc.15">
+
 - **Open links to other sites from a pin in a Quick Peek.** When a link in a pin
   leads to another site, the link opens in a Quick Peek.
+
+</Until>
+<Since v="0.1.0-rc.15">
+
+- **Open a pin's links in a Quick Peek when a link leads to another site or opens a new tab.** When a link in a pin leads to
+  another site or opens a new tab, the link opens in a Quick Peek.
+
+</Since>
 
 - **When a link opens in a new tab, switch to the new tab.** When this
   setting is off, the new tab opens in the background and the current tab
