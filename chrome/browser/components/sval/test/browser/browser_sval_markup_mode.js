@@ -1403,5 +1403,18 @@ add_task(async function a_tab_shows_its_note_on_hover() {
   Assert.equal(shown.said, "Source?", "what the note says");
   Assert.ok(shown.by, "who wrote it");
   Assert.ok(shown.when, "and when");
+
+  // As the pointer comes onto the tab, Gecko sends the page's element a
+  // `mouseout`, after the `mousemove` as often as before it.
+  const out = (x, y) =>
+    SpecialPowers.spawn(browser, [x, y], (clientX, clientY) => {
+      content.document.body.dispatchEvent(
+        new content.MouseEvent("mouseout", { bubbles: true, clientX, clientY })
+      );
+    });
+  await out(at.x, at.y);
+  Assert.ok(await tip(), "the tip stays while the pointer is on its tab");
+  await out(at.x + 200, at.y + 200);
+  Assert.ok(!(await tip()), "and goes once the pointer is off it");
   await removeAll();
 });

@@ -1762,11 +1762,14 @@ export class SvalMarkupChild extends JSWindowActorChild {
    * @param {MouseEvent} event
    */
   #followTip(event) {
+    const shown = this.#layers.tips?.firstChild;
+    // Gecko sends a `mouseout` from the page's element as the pointer comes
+    // onto a tab, before or after the `mousemove` that reached it, so a
+    // `mouseout` takes the tip away only once the pointer is off its tab.
     const marker =
       event.type === "mousemove"
         ? this.#ours(event)?.closest?.(".marker")
-        : null;
-    const shown = this.#layers.tips?.firstChild;
+        : this.#markerAt(shown?.dataset.for, event.clientX, event.clientY);
     if (marker && shown?.dataset.for !== marker.dataset.id) {
       this.#showTip(marker);
     } else if (!marker && shown) {
@@ -1811,6 +1814,28 @@ export class SvalMarkupChild extends JSWindowActorChild {
 
   #find(id) {
     return this.#markup.find(c => c.id === id) ?? null;
+  }
+
+  /**
+   * @param {?string} id A note's id.
+   * @param {number} x
+   * @param {number} y A point in the page's viewport.
+   * @returns {?Element} the note's tab, if it lies under the point.
+   */
+  #markerAt(id, x, y) {
+    const marker = id
+      ? [...(this.#layers.markers?.children ?? [])].find(
+          each => each.dataset.id === id
+        )
+      : null;
+    const box = marker?.getBoundingClientRect();
+    return box &&
+      x >= box.left &&
+      x <= box.right &&
+      y >= box.top &&
+      y <= box.bottom
+      ? marker
+      : null;
   }
 
   // ------------------------------------------------------------ the mode
