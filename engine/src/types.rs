@@ -2446,7 +2446,7 @@ pub(crate) mod test_support {
     /// keys decide the paths of the files a pass reads, and so the order it
     /// merges them in, and node ids decide repair's choice of workspace. Drawn
     /// from entropy, they would let a test pass on one run and fail on the
-    /// next, and a mutant be caught on one run and missed on the next. The
+    /// next. The
     /// harness runs each test on a thread of its own, so a test sees the same
     /// sequence on every run whatever runs beside it.
     pub fn next_in_sequence() -> u64 {

@@ -137,18 +137,3 @@ target lacks (see `Timestamp` in `src/types.rs`).
 **`wasm-bindgen-cli` in `.forgejo/docker/Dockerfile` must match** this
 crate's `wasm-bindgen` exactly. A mismatch builds, then fails at
 instantiation.
-
-Mutation testing runs in CI. It mutates every function a pull
-request changes, and the nightly mutates the whole crate on Sundays, both
-through `scripts/engine-mutants.sh`, which fails on a mutant no test fails.
-`.cargo/mutants.toml` holds the settings every run shares (the `wasm` and
-`ffi` features, so both boundaries and their tests compile, and optimised
-dependencies) and the equivalent mutants, each with its reason.
-Run it on a branch's change before pushing, or on one file:
-
-    git diff --relative main... -- . > ../.scratch/change.diff
-    ../scripts/engine-mutants.sh --in-diff "$PWD/../.scratch/change.diff"
-    ../scripts/engine-mutants.sh -f src/merge.rs
-
-A surviving mutant is either equivalent (no behaviour changes), which goes in
-`exclude_re` with its reason, or a missing test; write the test.
