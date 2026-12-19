@@ -114,6 +114,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PanelMultiView:
     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SvalHeader: "moz-src:///browser/components/sval/SvalHeader.sys.mjs",
   SvalLauncher: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
   SvalPanelReveal: "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
@@ -229,6 +230,8 @@ const OVERFLOW_PANEL_ID = "widget-overflow";
 const CHIP_ID = "sval-live-chip";
 const CORNER_ID = "sval-panel-corner";
 const CORNER_BUTTON_ID = "sval-panel-corner-button";
+/** The window's buttons in Zero-G, where they stand apart from the corner. */
+const WINDOW_CORNER_ID = "sval-window-corner";
 const PAGE_LINE_ID = "sval-page-load-line";
 /** On the root while Zero-G floats the address over the page. */
 export const ZERO_G_ATTR = "sval-zero-g";
@@ -1430,6 +1433,7 @@ class Toolbar {
     }
     this.zeroG = on;
     this.doc.documentElement.toggleAttribute(ZERO_G_ATTR, on);
+    lazy.SvalHeader.showMenuBar(this.doc);
     if (on) {
       this.zeroGPill ??= this.makeZeroGPill();
       this.zeroGPill.append(...ZERO_G_SETS.map(set => this.sets[set]));
@@ -2787,6 +2791,18 @@ class Toolbar {
     );
     if (buttons) {
       pill.append(buttons.cloneNode(true));
+      // Windows and most GTK layouts keep them at the window's other side,
+      // where a pill of their own holds them in Zero-G (`sval-toolbar.css`,
+      // the window's buttons in Zero-G).
+      if (AppConstants.platform !== "macosx") {
+        const own = doc.createXULElement("hbox");
+        own.id = WINDOW_CORNER_ID;
+        own.className = "sval-corner-pill";
+        own.setAttribute("role", "group");
+        own.setAttribute("aria-label", "Window");
+        own.append(buttons.cloneNode(true));
+        browser.append(own);
+      }
     }
     // The panel's toggle while the panel is hidden, pressed as that toggle
     // is, wearing the window's Workspace as the panel's switcher does
@@ -2799,7 +2815,10 @@ class Toolbar {
     tile.className = "sval-switcher-emoji sval-corner-tile";
     const name = doc.createElementNS(HTML_NS, "span");
     name.className = "sval-corner-name";
-    toggle.append(tile, name);
+    // Zero-G's toggle wears the panel's own toggle's icon in their place.
+    const icon = doc.createElementNS(HTML_NS, "span");
+    icon.className = "sval-corner-icon";
+    toggle.append(tile, name, icon);
     toggle.addEventListener("click", () => this.win.SvalPanel?.toggleVisible());
     this.cornerToggle = toggle;
     // The switcher may have drawn the Workspace before the corner was built,
@@ -2853,9 +2872,13 @@ class Toolbar {
    */
   followToggleFocus(cornerToggle) {
     const container = this.container;
-    let hidden = container.hasAttribute("sval-collapsed");
+    // Slid in over the page, the hidden panel takes the corner's place.
+    const isHidden = () =>
+      container.hasAttribute("sval-collapsed") &&
+      container.getAttribute("sval-reveal") !== "shown";
+    let hidden = isHidden();
     const observer = new this.win.MutationObserver(() => {
-      const now = container.hasAttribute("sval-collapsed");
+      const now = isHidden();
       // The corner shows once the panel has slid out (`sval-toolbar.css`,
       // hidden panel), and its toggle takes the keyboard then.
       if (now === hidden || (now && this.panelMoving())) {
@@ -2871,7 +2894,7 @@ class Toolbar {
       }
     });
     observer.observe(container, {
-      attributeFilter: ["sval-collapsed", "sval-moving"],
+      attributeFilter: ["sval-collapsed", "sval-moving", "sval-reveal"],
     });
     this.lifetime.add(() => observer.disconnect());
   }
@@ -2915,32 +2938,15 @@ class Toolbar {
       this.clearCorner();
       return;
     }
+    const cornerIcon = this.zeroG ? ".sval-corner-icon" : ".sval-corner-tile";
     const iconOf = el =>
       el
-        .querySelector(":scope > :is(.toolbarbutton-icon, .sval-corner-tile)")
+        .querySelector(`:scope > :is(.toolbarbutton-icon, ${cornerIcon})`)
         .getBoundingClientRect();
     const buttonsIn = el =>
       el?.querySelector(":scope > .titlebar-buttonbox-container");
     const style = this.win.getComputedStyle(corner);
     const middle = rect => rect.top + rect.height / 2;
-    if (this.zeroG) {
-      // Zero-G shows no toggle (`sval-toolbar.css`, Zero-G): the window's
-      // buttons keep the height they have in the panel's window row.
-      const buttonsBox = el =>
-        buttonsIn(el)
-          ?.querySelector(":scope > .titlebar-buttonbox")
-          ?.getBoundingClientRect();
-      const pill = corner.querySelector(".sval-corner-pill");
-      // The gap that set the toggle beside them goes with the toggle.
-      buttonsIn(pill)?.style.removeProperty("margin-inline-end");
-      const shown = buttonsBox(this.sets[SETS.WINDOW]);
-      const drawn = buttonsBox(pill);
-      if (shown?.height && drawn?.height) {
-        corner.style.top = `${parseFloat(style.top) + middle(shown) - middle(drawn)}px`;
-      }
-      this.clearCorner();
-      return;
-    }
     const rtl = this.win.getComputedStyle(this.container).direction === "rtl";
     // How far the window's buttons stand before the toggle on its line, or
     // null where they stand elsewhere or show nothing.
@@ -2975,8 +2981,9 @@ class Toolbar {
 
   /**
    * Keeps Zero-G's pill clear of the hidden panel's corner, which stands
-   * over the page's top on the panel's side: the pill's start on that side
-   * stays past the corner's end (`sval-toolbar.css`, Zero-G).
+   * over the page's top on the panel's side, and of the window's buttons in
+   * a pill of their own at the other: the pill's start on each side stays
+   * past the end of what stands there (`sval-toolbar.css`, Zero-G).
    */
   clearCorner() {
     const pill = this.zeroGPill;
@@ -2985,8 +2992,11 @@ class Toolbar {
     }
     let left = 0;
     let right = 0;
-    const corner = this.doc.getElementById(CORNER_ID);
-    if (this.zeroG && corner?.checkVisibility()) {
+    for (const id of [CORNER_ID, WINDOW_CORNER_ID]) {
+      const corner = this.doc.getElementById(id);
+      if (!this.zeroG || !corner?.checkVisibility()) {
+        continue;
+      }
       const rect = corner.getBoundingClientRect();
       const page = pill.parentNode.getBoundingClientRect();
       if (rect.left + rect.right < page.left + page.right) {

@@ -42,6 +42,7 @@ import { SvalExtensionCompat } from "moz-src:///browser/components/sval/SvalExte
 import { SvalExtensionNotices } from "moz-src:///browser/components/sval/SvalExtensionNotices.sys.mjs";
 import { SvalExtensionGroupColors } from "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs";
 import { SvalTabVisits } from "moz-src:///browser/components/sval/SvalTabVisits.sys.mjs";
+import { SvalMenuBarReveal } from "moz-src:///browser/components/sval/SvalMenuBarReveal.sys.mjs";
 import { SvalReloadMenu } from "moz-src:///browser/components/sval/SvalReloadMenu.sys.mjs";
 import { SvalUpdateDelay } from "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs";
 import { SvalExtensionSites } from "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs";
@@ -51,6 +52,7 @@ import {
   EXTENSIONS_BUTTON_ID,
   PANEL_BUTTON_ID,
   SvalToolbar,
+  ZERO_G_ATTR,
 } from "moz-src:///browser/components/sval/SvalToolbar.sys.mjs";
 
 const lazy = {};
@@ -165,6 +167,7 @@ export const SvalHeader = {
     SvalMenu.loadSheet(win);
     this.init();
     SvalToolbar.mount(win);
+    SvalMenuBarReveal.mount(win);
     SvalReloadMenu.mount(win);
     SvalStem.mount(win);
     win.addEventListener("popupshowing", markStemHost, true);
@@ -173,15 +176,18 @@ export const SvalHeader = {
 
   /**
    * Shows the menu bar where it is drawn in the window, as a row above the
-   * header, always: with no app menu button, it is where the browser's
-   * commands are. macOS draws its menu bar natively, so there is nothing to
+   * header, outside Zero-G: with no app menu button, it is where the
+   * browser's commands are. macOS draws its menu bar natively, so there is nothing to
    * show.
    *
    * It is shown at every startup without persisting, over any `autohide` a
    * profile stored. A Peek keeps its one row: its menu bar hides, and Alt
    * shows it until it closes (`AutoHideMenubar`, which the
-   * `toolbarvisibilitychange` event tells). Its name goes, as the bookmarks
-   * toolbar's does (`SvalWindow`), so the toolbar context menu and View ›
+   * `toolbarvisibilitychange` event tells). Zero-G hides it the same way, and
+   * the pointer at the window's top shows it there too (`SvalMenuBarReveal`):
+   * `SvalToolbar.placeZeroG` calls this as Zero-G starts and ends.
+   *
+   * The menu bar's name goes, as the bookmarks toolbar's does (`SvalWindow`), so the toolbar context menu and View ›
    * Toolbars offer no toggle to hide it: they list only toolbars carrying
    * `toolbarname`, which Fluent would set from the `data-l10n-id`
    * `gBrowserInit` gives it.
@@ -208,7 +214,8 @@ export const SvalHeader = {
     }
     Services.prefs.clearUserPref(MENU_ACCESS_KEY_PREF);
     const win = doc.defaultView;
-    const visible = !lazy.isPeek(win);
+    const visible =
+      !lazy.isPeek(win) && !doc.documentElement.hasAttribute(ZERO_G_ATTR);
     menubar.toggleAttribute("autohide", !visible);
     menubar.dispatchEvent(
       new win.CustomEvent("toolbarvisibilitychange", {

@@ -7,8 +7,9 @@
 /* import-globals-from head.js */
 
 /**
- * Zero-G: the hidden panel's corner holding the window's buttons alone, and
- * the room a page slides into when scrolled up past its top
+ * Zero-G: the hidden panel's corner, whose toggle slides the panel in over
+ * the page; the menu bar that the pointer brings in (`SvalMenuBarReveal`);
+ * and the room a page slides into when scrolled up past its top
  * (`SvalZeroGRoom`).
  */
 
@@ -63,21 +64,6 @@ async function enterZeroG() {
         .getAnimations()
         .some(animation => animation.transitionProperty === "transform"),
     "the panel hiding as Zero-G starts"
-  );
-}
-
-/**
- * Whether the window's buttons stand outside Zero-G's corner, which then has
- * nothing to show (`sval-toolbar.css`, hidden panel): in the system's own
- * title bar, or in the menu bar Sval keeps shown where the menu bar is drawn
- * in the window (`SvalHeader.showMenuBar`).
- *
- * @returns {boolean}
- */
-function buttonsOutsideCorner() {
-  return (
-    !document.documentElement.hasAttribute("customtitlebar") ||
-    !Services.appinfo.nativeMenubar
   );
 }
 
@@ -142,38 +128,103 @@ add_task(
   }
 );
 
-add_task(async function corner_pads_the_window_buttons_evenly() {
+add_task(async function corner_toggle_slides_the_panel_over_the_page() {
   await enterZeroG();
-  const corner = document.getElementById("sval-panel-corner");
-  if (buttonsOutsideCorner()) {
-    Assert.ok(!corner.checkVisibility(), "Zero-G shows no empty corner");
-    return;
-  }
-  await TestUtils.waitForCondition(
-    () => corner.checkVisibility(),
-    "the corner showing with the panel hidden"
+  const container = document.getElementById("sval-panel-container");
+  const shown = () => container.getAttribute("sval-reveal") === "shown";
+  const page = gBrowser.selectedBrowser;
+  const before = page.getBoundingClientRect();
+  const toggle = document.getElementById("sval-panel-corner-button");
+  Assert.greaterOrEqual(
+    parseFloat(getComputedStyle(toggle).borderTopLeftRadius),
+    toggle.getBoundingClientRect().width / 2,
+    "the toggle, an icon alone, is a circle"
   );
-  const pill = corner.querySelector(".sval-corner-pill");
-  const buttons = pill.querySelector(".titlebar-buttonbox");
-  const outer = pill.getBoundingClientRect();
-  const inner = buttons.getBoundingClientRect();
-  const pad = {
-    start: inner.left - outer.left,
-    end: outer.right - inner.right,
-    top: inner.top - outer.top,
-    bottom: outer.bottom - inner.bottom,
-  };
-  sameLength(
-    pad.start,
-    pad.end,
-    "the pill pads the buttons as much at its end as at its start"
+  await clickOn(toggle, "the corner's toggle");
+  await TestUtils.waitForCondition(shown, "the panel sliding in");
+  const after = page.getBoundingClientRect();
+  sameLength(after.left, before.left, "the page keeps its place");
+  sameLength(after.width, before.width, "the page keeps its width");
+  await clickOn(
+    document.getElementById("sval-panel-button"),
+    "the panel's own toggle"
   );
-  sameLength(
-    pad.start,
-    pad.top,
-    "the pill pads the buttons as much at its sides as at its top"
+  await TestUtils.waitForCondition(() => !shown(), "the panel sliding out");
+  // Off the toggle, where a later task's panel would open under the pointer.
+  EventUtils.synthesizeMouseAtPoint(
+    window.innerWidth / 2,
+    window.innerHeight / 2,
+    { type: "mousemove" },
+    window
   );
 });
+
+// macOS draws its menu bar outside the window.
+add_task(
+  { skip_if: () => Services.appinfo.nativeMenubar },
+  async function pointer_at_the_top_brings_the_menu_bar_in() {
+    const bar = document.getElementById("toolbar-menubar");
+    const height = () => bar.getBoundingClientRect().height;
+    await enterZeroG();
+    Assert.equal(height(), 0, "Zero-G hides the menu bar");
+    const page = gBrowser.selectedBrowser;
+    const before = page.getBoundingClientRect().top;
+    const middle = window.innerWidth / 2;
+    EventUtils.synthesizeMouseAtPoint(middle, 2, { type: "mousemove" }, window);
+    await TestUtils.waitForCondition(
+      () => height() > 0,
+      "the menu bar showing for the pointer"
+    );
+    sameLength(
+      page.getBoundingClientRect().top,
+      before,
+      "the page keeps its place"
+    );
+    const pill = document.getElementById("sval-zero-g-pill");
+    const outer = pill.getBoundingClientRect();
+    const field = gURLBar.getBoundingClientRect();
+    Assert.greaterOrEqual(
+      outer.top,
+      bar.getBoundingClientRect().bottom,
+      "the address pill stands clear of the menu bar"
+    );
+    sameLength(
+      field.top + field.height / 2,
+      outer.top + outer.height / 2,
+      "the address stays in its pill"
+    );
+    EventUtils.synthesizeMouseAtPoint(
+      middle,
+      window.innerHeight / 2,
+      { type: "mousemove" },
+      window
+    );
+    await TestUtils.waitForCondition(
+      () => height() === 0,
+      "the menu bar hiding once the pointer leaves"
+    );
+  }
+);
+
+add_task(
+  { skip_if: () => Services.appinfo.nativeMenubar },
+  async function alt_brings_the_menu_bar_in() {
+    const bar = document.getElementById("toolbar-menubar");
+    const height = () => bar.getBoundingClientRect().height;
+    await enterZeroG();
+    gBrowser.selectedBrowser.focus();
+    await keyOn(window, "KEY_Alt", "Alt");
+    await TestUtils.waitForCondition(
+      () => height() > 0,
+      "the menu bar showing for Alt"
+    );
+    await keyOn(window, "KEY_Alt", "Alt again");
+    await TestUtils.waitForCondition(
+      () => height() === 0,
+      "Alt hiding the menu bar"
+    );
+  }
+);
 
 add_task(async function page_slides_into_room_when_scrolled_up_at_top() {
   await enterZeroG();

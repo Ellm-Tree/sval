@@ -202,6 +202,7 @@ MOZ_SRC_FILES += [
     "SvalMediaVideoChild.sys.mjs",
     "SvalMenu.sys.mjs",
     "SvalMenuBar.sys.mjs",
+    "SvalMenuBarReveal.sys.mjs",
     "SvalMirror.sys.mjs",
     "SvalMyFilters.sys.mjs",
     "SvalNewWorkspace.sys.mjs",

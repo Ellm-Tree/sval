@@ -674,6 +674,11 @@
     > .titlebar-buttonbox-container {
       order: 1;
       margin-inline: auto 0;
+
+      @media (-moz-gtk-csd-reversed-placement) {
+        order: -1;
+        margin-inline: 0;
+      }
     }
   }
 }
@@ -1107,9 +1112,7 @@
    on the panel's side, the window's buttons and the panel's toggle, then the
    live chip; and the loading line along the page's top, which Zero-G's pill
    draws along its foot instead. The panel slid in over the page stands in
-   their place. In Zero-G the corner holds the window's buttons alone, so it
-   has nothing to show where the system draws them, or where a menu bar that
-   stays shown holds them (`browser-shared.css`, `.titlebar-buttonbox-container`). */
+   their place. */
 #sval-panel-corner,
 #sval-page-load-line {
   display: none;
@@ -1118,12 +1121,19 @@
 :root[sval-toolbar-in-panel]:not([inDOMFullscreen], [sval-zero-g])
   #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"]))
   > #sval-page-load-line,
-:root[sval-toolbar-in-panel]:not([inDOMFullscreen]):not([sval-zero-g]:not([customtitlebar])):not(
-    [sval-zero-g]:not([chromehidden~="menubar"], [inFullscreen]):has(#toolbar-menubar:not([autohide], [collapsed]))
-  )
+:root[sval-toolbar-in-panel]:not([inDOMFullscreen])
   #browser:has(> #sval-panel-container[sval-collapsed]:not([sval-reveal="shown"], [sval-moving]))
   > #sval-panel-corner {
   display: flex;
+}
+
+/* A menu bar that stays shown holds the window's buttons
+   (`browser-shared.css`, `.titlebar-buttonbox-container`), so neither the
+   panel's row nor the corner draws a second set. */
+:root:not([chromehidden~="menubar"], [inFullscreen]):has(#toolbar-menubar:not([autohide], [collapsed]))
+  :is(#sval-panel-container, #sval-panel-corner)
+  .titlebar-buttonbox-container {
+  display: none;
 }
 
 /* The corner waits for the panel to come to rest, above, and the panel's
@@ -1171,13 +1181,22 @@
   background-color: var(--sval-window-color);
   box-shadow: var(--sval-float-box-shadow);
 
+  /* Windows and GTK pad their buttons themselves, and end the pill with
+     them. A GTK theme may show none, which leaves the toggle's circle. */
   > .titlebar-buttonbox-container {
-    margin-inline-end: var(--sval-lights-gap);
+    @media (-moz-platform: macos) {
+      margin-inline-end: var(--sval-lights-gap);
+    }
   }
 }
 
 #browser:has(> #sval-panel-container[sval-placement="right"]) > #sval-panel-corner {
   inset-inline: auto 8px;
+}
+
+/* Zero-G's, below. */
+.sval-corner-icon {
+  display: none;
 }
 
 /* The window's Workspace on the toggle: its tile in the toggle's circle,
@@ -1278,7 +1297,7 @@
   --sval-zero-g-w: min(560px, 100% - 2 * var(--sval-zero-g-side));
   display: flex;
   position: absolute;
-  top: calc(anchor(--sval-zero-g-page top, 0px) + var(--sval-frame-top, var(--sval-window-margin)) + 12px);
+  top: calc(anchor(--sval-zero-g-page top, 0px) + var(--sval-frame-top, var(--sval-window-margin)) + 12px + var(--sval-zero-g-drop, 0px));
   /* The pill's start on the panel's side stays 12px past the hidden
      panel's corner (`SvalToolbar.clearCorner`), which narrows the pill
      where the page has too little room for both. */
@@ -1302,45 +1321,177 @@
   }
 }
 
-/* Zero-G shows the panel only for a moment, from the window's edge or the
-   panel's key (`SvalPanelReveal`), so it draws no toggle: neither in the
-   hidden panel's corner, which keeps the window's buttons alone, nor in
-   the panel's window row. The glass draws the corner's one edge, inside
+/* The corner in Zero-G: the window's buttons where they stand on the
+   panel's side, and the panel's toggle, which slides the panel in over the
+   page (`SvalPanelReveal`) and wears the icon of the panel's own toggle,
+   which takes its place and slides the panel back out. The glass draws the corner's one edge, inside
    it: a border of its own would show the tint through a second ring
-   outside that edge. */
+   outside that edge, so the padding takes the border's 1px. */
 :root[sval-zero-g] {
-  #sval-panel-corner-button,
-  #sval-panel-container .sval-set[data-set="window"] > .sval-set-target {
-    display: none;
-  }
-
   .sval-corner-pill {
     border: 0;
+    padding: 4px;
+  }
 
-    > .titlebar-buttonbox-container {
-      margin-inline: 0;
+  #sval-panel-corner-button {
+    justify-content: center;
+    width: 28px;
+    padding: 0;
+    /* With its icon alone it is a circle, hover and focus ring included,
+       in place of the switcher's corners (`sval-panel.css`, switcher). */
+    border-radius: 999px;
+
+    > :is(.sval-corner-tile, .sval-corner-name) {
+      display: none;
+    }
+
+    > .sval-corner-icon {
+      display: block;
+      width: 28px;
+      height: 28px;
+      background: var(--sval-icon-panel) center / 16px no-repeat;
+      fill: currentColor;
+      -moz-context-properties: fill;
+    }
+  }
+}
+
+/* The window's buttons in Zero-G on Windows and Linux, where they stand at
+   the window's other side from the panel: a pill of their own at the side
+   the menu bar shows them, over the panel slid in too, so the corner and
+   the panel's row draw none. A GTK layout that puts them first
+   (`-moz-gtk-csd-reversed-placement`) swaps the sides. On the panel's own
+   side they stay beside the toggle. With a titlebar of the system's, which
+   `customtitlebar` is off for, the window draws none. */
+#sval-window-corner {
+  display: none;
+  position: absolute;
+  top: var(--sval-window-margin);
+  z-index: 4;
+  -moz-window-dragging: no-drag;
+}
+
+@media not (-moz-platform: macos) {
+  @media not (-moz-gtk-csd-reversed-placement) {
+    :root[sval-zero-g]:is([customtitlebar], [inFullscreen]):not([inDOMFullscreen]) #browser:has(> #sval-panel-container:not([sval-placement="right"])) {
+      > #sval-window-corner {
+        display: flex;
+        inset-inline-end: 8px;
+      }
+
+      > :is(#sval-panel-container, #sval-panel-corner) .titlebar-buttonbox-container {
+        display: none;
+      }
+    }
+
+    /* As far in from the window's side as the pill's. */
+    :root[sval-zero-g] #toolbar-menubar[autohide] > .titlebar-buttonbox-container {
+      margin-inline-end: 12px;
     }
   }
 
-  /* macOS's 16px buttons alone, as far from each of the pill's sides as
-     from its top and foot: the 36px pill less their height, halved.
-     The room before them (`--sval-lights-lead`) goes from inside the
-     pill, and the corner stands that much further out, so the buttons keep
-     their place: the corner's 8px from the window's edge, its 1px border
-     and 3px padding, and the room before them, less the pill's 10px. A
-     corner on the window's right keeps its edge's place there. */
-  @media (-moz-platform: macos) {
-    #sval-panel-corner {
-      inset-inline-start: calc(8px + 1px + 3px + var(--sval-lights-lead) - (36px - 16px) / 2);
-    }
+  @media (-moz-gtk-csd-reversed-placement) {
+    :root[sval-zero-g]:is([customtitlebar], [inFullscreen]):not([inDOMFullscreen]) #browser:has(> #sval-panel-container[sval-placement="right"]) {
+      > #sval-window-corner {
+        display: flex;
+        inset-inline-start: 8px;
+      }
 
-    .sval-corner-pill {
-      padding: calc((36px - 16px) / 2);
-
-      > .titlebar-buttonbox-container > .titlebar-buttonbox {
-        margin-inline: 0;
+      > :is(#sval-panel-container, #sval-panel-corner) .titlebar-buttonbox-container {
+        display: none;
       }
     }
+
+    :root[sval-zero-g] #toolbar-menubar[autohide] > .titlebar-buttonbox-container {
+      margin-inline-start: 12px;
+    }
+  }
+}
+
+/* Windows draws its buttons as full-height boxes, which the pill's ends cut. */
+@media (-moz-platform: windows) {
+  #sval-window-corner {
+    padding: 0;
+    overflow: clip;
+  }
+}
+
+/* A GTK layout may show no buttons, which leaves the pill nothing to hold. */
+@media (-moz-platform: linux) and (not (-moz-gtk-csd-minimize-button)) and (not (-moz-gtk-csd-maximize-button)) and (not (-moz-gtk-csd-close-button)) {
+  :root[sval-zero-g] #browser > #sval-window-corner.sval-corner-pill {
+    display: none !important;
+  }
+}
+
+/* The menu bar in Zero-G, where Gecko draws it: hidden until Alt, or the
+   pointer at the window's top (`SvalMenuBarReveal`), shows it over the
+   page, which keeps its place. The bar holds the window's buttons, so the
+   corner hides while the bar is in, and the address pill stands its 12px
+   below the bar. The pill moves by its `top`: the field stands in the top
+   layer, where a transform on the pill would leave it behind. */
+#sval-menu-bar-edge {
+  display: none;
+}
+
+@media not (-moz-platform: macos) {
+  :root[sval-zero-g]:not([inFullscreen]) {
+    --sval-zero-g-bar-h: 40px;
+
+    /* Alt reaches a menu bar only while it is visible
+       (`MenuBarListener::HandleEvent`), so the empty header stays drawn, at
+       no height: the bar is out of its flow. It stands over the panel slid
+       in and the hidden panel's strip. */
+    & #navigator-toolbox:has(+ #browser > #sval-panel-container > #sval-toolbar) {
+      visibility: visible;
+      z-index: 7;
+    }
+
+    #toolbar-menubar[autohide] {
+      position: fixed;
+      inset: 0 0 auto;
+
+      &:not([inactive]) {
+        height: var(--sval-zero-g-bar-h);
+        min-height: 0;
+        align-items: center;
+        background-color: var(--sval-window-color);
+        box-shadow: var(--sval-float-box-shadow);
+      }
+    }
+
+    /* Under the corner, which takes the pointer where the two meet. */
+    #sval-menu-bar-edge {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      height: var(--sval-window-margin);
+      z-index: 3;
+      -moz-window-dragging: drag;
+    }
+
+    &:has(#toolbar-menubar[autohide]:not([inactive])) {
+      --sval-zero-g-drop: calc(var(--sval-zero-g-bar-h) - var(--sval-window-margin));
+
+      #sval-menu-bar-edge {
+        display: none;
+      }
+
+      :is(#sval-panel-corner, #sval-window-corner) {
+        visibility: hidden;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root[sval-zero-g] #toolbar-menubar[autohide]:not([inactive]) {
+      animation: sval-menu-bar-in 160ms var(--sval-ease);
+    }
+  }
+}
+
+@keyframes sval-menu-bar-in {
+  from {
+    opacity: 0;
   }
 }
 
