@@ -174,6 +174,9 @@ async function openTabs(count) {
   await settledNodes();
   const ids = tabs.map(tab => SvalPanel.observer.nodeIdFor(tab));
   forgetAtTaskEnd(ids);
+  // A row still unfolding is too short to hold a split zone, and a click at
+  // its centre can land on the row below.
+  await rowsSettled();
   return { tabs, ids };
 }
 
