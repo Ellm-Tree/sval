@@ -815,12 +815,17 @@ add_task(async function the_row_fits_at_every_width_down_to_the_minimum() {
       main.clientWidth,
       `at ${width}px the open button shows all it holds`
     );
-    // A long name fills the row, so the button ends at the window's edge,
-    // which layout places a fraction of a device pixel either side.
+    // A long name fills the row, so the button ends where the row does.
+    const margin = parseFloat(
+      win
+        .getComputedStyle(doc.documentElement)
+        .getPropertyValue("--sval-window-margin")
+    );
+    Assert.greater(margin, 0, "the window has a margin");
     Assert.lessOrEqual(
       doc.getElementById("sval-peek-open").getBoundingClientRect().right,
-      win.innerWidth + 1,
-      `at ${width}px the open button is inside the window`
+      win.innerWidth - margin,
+      `at ${width}px the open button stays out of the window's margin`
     );
   }
 });
@@ -918,14 +923,17 @@ add_task(async function the_row_holds_only_what_a_glance_at_a_page_needs() {
     }
     // Under the system's titlebar, the window manager draws the buttons.
     if (doc.documentElement.hasAttribute("customtitlebar")) {
-      Assert.ok(
-        doc
-          .querySelector(
-            "#sval-toolbar .titlebar-buttonbox-container .titlebar-close"
-          )
-          ?.checkVisibility(),
-        "and keeps Close"
+      const close = doc.querySelector(
+        "#sval-toolbar .titlebar-buttonbox-container .titlebar-close"
       );
+      Assert.ok(close?.checkVisibility(), "and keeps Close");
+      const open = doc.getElementById("sval-peek-open").getBoundingClientRect();
+      const box = close.getBoundingClientRect();
+      if (win.matchMedia("(-moz-gtk-csd-reversed-placement)").matches) {
+        Assert.less(box.right, open.left, "Close starts the row");
+      } else {
+        Assert.greaterOrEqual(box.left, open.right, "Close ends the row");
+      }
     }
   }
 });

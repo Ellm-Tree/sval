@@ -119,18 +119,15 @@
   }
 }
 
-/* The window buttons close the row, except on macOS and under a GTK layout
-   that puts them first (`-moz-gtk-csd-reversed-placement`, Firefox's own
-   `browser.css`). Close is the only one: opening the page in a workspace is
-   the way to keep it big or to keep it for later. */
+/* Close ends the row, except on macOS and under a GTK layout that puts the
+   window's buttons first (`-moz-gtk-csd-reversed-placement`, Firefox's own
+   `browser.css`). It is the only one: opening the page in a workspace is the
+   way to keep it big or to keep it for later. */
 @media not (-moz-platform: macos) {
-  :root[svalpeek] .sval-set > .titlebar-buttonbox-container {
-    order: 1;
-    margin-inline-end: 0;
-  }
-
-  :root[svalpeek] #sval-toolbar-host {
-    padding-inline-end: 0;
+  @media not (-moz-gtk-csd-reversed-placement) {
+    :root[svalpeek] #sval-toolbar-host > #sval-toolbar > .sval-set[data-set="window"] {
+      order: 1;
+    }
   }
 
   :root[svalpeek] :is(.titlebar-min, .titlebar-max, .titlebar-restore) {
@@ -141,18 +138,6 @@
 @media (-moz-platform: macos) {
   :root[svalpeek] #sval-toolbar-host {
     padding-inline-start: 14px;
-  }
-}
-
-@media (-moz-platform: linux) {
-  :root[svalpeek] .sval-set > .titlebar-buttonbox-container {
-    margin-inline-start: 4px;
-  }
-
-  @media (-moz-gtk-csd-reversed-placement) {
-    :root[svalpeek] .sval-set > .titlebar-buttonbox-container {
-      order: -1;
-    }
   }
 }
 
