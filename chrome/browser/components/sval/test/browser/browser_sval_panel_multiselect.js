@@ -149,6 +149,9 @@ add_task(async function a_click_and_a_fold_leave_one_row_selected() {
 
   SvalPanel.settings.setCollapsed(ids.groupB, false);
   SvalPanel.render();
+  // The group's rows unfold from no height, and are clicked once they can
+  // be.
+  await rowsSettled();
   accelClick(ids.tab2, ids.tab4);
   SvalPanel.settings.setCollapsed(ids.groupB, true);
   SvalPanel.render();

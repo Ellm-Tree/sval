@@ -143,6 +143,12 @@
     _openingRows: new Map(),
 
     /**
+     * When each group's box started unfolding, by node id: a group shown
+     * inside one just opened.
+     */
+    _openingBoxes: new Map(),
+
+    /**
      * Rows of tabs that have closed, kept while they fade out: each with its
      * element, the id of the group whose box held it (null for the tree), the
      * id of the row or box it follows there (null for the first), and when it
@@ -297,6 +303,8 @@
           });
         }
       }
+      // Rows and boxes that start unfolding in this render.
+      const unfolding = [];
       const open = [];
       for (const row of this._rows) {
         const signature = this._rowSignature(row);
@@ -342,6 +350,9 @@
         while (open.length && open.at(-1).depth >= row.depth) {
           open.pop();
         }
+        if (since === now) {
+          unfolding.push(element);
+        }
         const parent = open.at(-1)?.box ?? tree;
         if (row.kind !== this._modules.SvalTree.GROUP) {
           want(parent, { element, since }, row.id);
@@ -353,7 +364,15 @@
         lists.set(box, []);
         keyOf.set(box, row.id);
         want(box, { element, since }, row.id);
-        want(parent, { element: box }, row.id);
+        const boxSince = this._openingBoxes.get(row.id);
+        if (boxSince === undefined) {
+          box.classList.remove("sval-row-opening");
+          box.style.removeProperty("height");
+          box.style.removeProperty("animation-delay");
+        } else if (boxSince === now) {
+          unfolding.push(box);
+        }
+        want(parent, { element: box, since: boxSince }, row.id);
         open.push({ depth: row.depth, box });
       }
       lists
@@ -411,6 +430,7 @@
         leaving => leaving.element.isConnected
       );
       this._markGroupEnds();
+      this._startUnfolding(unfolding);
       this.drag.paint();
       const onRow = document.activeElement?.closest?.(
         ".sval-row[data-node-id]"
@@ -1220,9 +1240,11 @@
       const before = this._drawnFrom;
       this._drawnFrom = { workspace: this._workspace.id, tabs };
 
-      for (const [id, since] of this._openingRows) {
-        if (now - since >= ROW_FADE_MS) {
-          this._openingRows.delete(id);
+      for (const opening of [this._openingRows, this._openingBoxes]) {
+        for (const [id, since] of opening) {
+          if (now - since >= ROW_FADE_MS) {
+            opening.delete(id);
+          }
         }
       }
       if (
@@ -1247,38 +1269,188 @@
         if (row.kind !== TAB || tabs.has(row.id) || !element) {
           continue;
         }
-        // It fades where it stood: in its group's box, after the row or box
-        // drawn before it.
-        let previous = element.previousElementSibling;
-        while (previous && !this._drawKeyOf(previous)) {
-          previous = previous.previousElementSibling;
-        }
-        const after = previous ? this._drawKeyOf(previous) : null;
-        const parent =
-          element.parentElement?.getAttribute("data-group-id") ?? null;
-        element.removeAttribute("data-node-id");
-        element.removeAttribute("role");
-        element.removeAttribute("tabindex");
-        element.removeAttribute("draggable");
-        element.setAttribute("aria-hidden", "true");
-        element.inert = true;
-        element.classList.remove("sval-row-opening");
-        element.classList.add("sval-row-leaving");
-        const leaving = { element, parent, after, since: now };
-        this._leavingRows.push(leaving);
-        setTimeout(
-          () => {
-            element.remove();
-            this._leavingRows = this._leavingRows.filter(l => l !== leaving);
-            // The row above it ends its block once it has gone.
-            this._markGroupEnds();
-          },
-          element.hasAttribute("data-read-leaving")
-            ? READ_POST_FOLD_MS
-            : ROW_FADE_MS
-        );
+        this._keepLeaving(element, now);
       }
+      this._noteGroupMotion(drawn, now);
       return now;
+    },
+
+    /**
+     * Works out which rows unfold and fold in the render about to happen
+     * because a group in it was opened or closed ({@link _noteRowMotion}
+     * calls it once that is allowed). The rows a group shows unfold, and the
+     * rows it hid fold away where they stood. A group's box moves as one with
+     * the rows it holds, so a group shown or hidden inside the one toggled
+     * goes as a block. Only what is in view moves: a row past the panel's
+     * edges is drawn or gone at once, where no one sees it, which keeps a
+     * group of hundreds of tabs as quick as a small one.
+     *
+     * @param {object[]} drawn The rows the last render drew.
+     * @param {number} now The time this render is drawn at.
+     */
+    _noteGroupMotion(drawn, now) {
+      const { GROUP } = this._modules.SvalTree;
+      const was = new Map(drawn.map(row => [row.id, row]));
+      const toggled = new Set();
+      for (const row of this._rows) {
+        const before = was.get(row.id);
+        if (
+          row.hasChildren &&
+          before?.hasChildren &&
+          before.expanded !== row.expanded
+        ) {
+          toggled.add(row.id);
+        }
+      }
+      if (!toggled.size) {
+        return;
+      }
+      const view = this._els.tree.getBoundingClientRect();
+      const inView = element => {
+        const box = element.getBoundingClientRect();
+        return box.bottom > view.top && box.top < view.bottom;
+      };
+
+      // A row folding from a group opened again goes at once: the group draws
+      // it afresh, unfolding.
+      this._leavingRows = this._leavingRows.filter(leaving => {
+        if (!toggled.has(leaving.parent)) {
+          return true;
+        }
+        leaving.element.remove();
+        return false;
+      });
+
+      // Each row's containers, and of those the group whose box holds it.
+      const walk = (rows, visit) => {
+        const above = [];
+        for (const row of rows) {
+          while (above.length && above.at(-1).row.depth >= row.depth) {
+            above.pop();
+          }
+          const box = above.findLast(each => each.row.kind === GROUP) ?? null;
+          const entry = visit(row, above, box) ?? {};
+          if (row.hasChildren) {
+            above.push({ row, ...entry });
+          }
+        }
+      };
+
+      walk(this._rows, (row, above, box) => {
+        const fresh =
+          !was.has(row.id) && above.some(each => toggled.has(each.row.id));
+        if (fresh && !box?.fresh) {
+          if (row.kind === GROUP) {
+            this._openingBoxes.set(row.id, now);
+          } else {
+            this._openingRows.set(row.id, now);
+          }
+        }
+        return { fresh };
+      });
+
+      const stillDrawn = new Set(this._rows.map(row => row.id));
+      walk(drawn, (row, above, box) => {
+        const hidden =
+          !stillDrawn.has(row.id) &&
+          !!this._nodes[row.id] &&
+          above.some(each => toggled.has(each.row.id));
+        // A row in a box that folds away goes with the box.
+        if (!hidden || (box && !stillDrawn.has(box.row.id))) {
+          return;
+        }
+        const element =
+          row.kind === GROUP
+            ? this._groupEls.get(row.id)
+            : this._rowElementFor(row.id);
+        if (!element || !inView(element)) {
+          return;
+        }
+        if (row.kind === GROUP) {
+          // A box has no height of its own to fold from.
+          element.style.height = `${element.getBoundingClientRect().height}px`;
+        }
+        this._keepLeaving(element, now);
+      });
+    },
+
+    /**
+     * Keeps a row or a group's box that has left the tree where it stood,
+     * in its group's box after the row or box drawn before it, while it
+     * folds away. It leaves the tree's semantics at once: no node id, no
+     * focus, inert and hidden from assistive technology.
+     *
+     * @param {Element} element
+     * @param {number} now The time this render is drawn at.
+     */
+    _keepLeaving(element, now) {
+      let previous = element.previousElementSibling;
+      while (previous && !this._drawKeyOf(previous)) {
+        previous = previous.previousElementSibling;
+      }
+      const after = previous ? this._drawKeyOf(previous) : null;
+      const parent =
+        element.parentElement?.getAttribute("data-group-id") ?? null;
+      for (const each of [
+        element,
+        ...element.querySelectorAll("[data-node-id], [data-group-id]"),
+      ]) {
+        each.removeAttribute("data-node-id");
+        each.removeAttribute("data-group-id");
+        each.removeAttribute("role");
+        each.removeAttribute("tabindex");
+        each.removeAttribute("draggable");
+      }
+      element.setAttribute("aria-hidden", "true");
+      element.inert = true;
+      element.classList.remove("sval-row-opening");
+      element.classList.add("sval-row-leaving");
+      const leaving = { element, parent, after, since: now };
+      this._leavingRows.push(leaving);
+      setTimeout(
+        () => {
+          element.remove();
+          this._leavingRows = this._leavingRows.filter(l => l !== leaving);
+          // The row above it ends its block once it has gone.
+          this._markGroupEnds();
+        },
+        element.hasAttribute("data-read-leaving")
+          ? READ_POST_FOLD_MS
+          : ROW_FADE_MS
+      );
+    },
+
+    /**
+     * Starts the rows and group boxes that unfold in this render. A row or
+     * box past the panel's edges is drawn at once, where no one sees it. A
+     * box, sized by its rows, has a height only once drawn: it unfolds from
+     * none to that.
+     *
+     * @param {Element[]} elements
+     */
+    _startUnfolding(elements) {
+      if (!elements.length) {
+        return;
+      }
+      const view = this._els.tree.getBoundingClientRect();
+      const boxes = elements.map(element => element.getBoundingClientRect());
+      elements.forEach((element, i) => {
+        const { top, bottom, height } = boxes[i];
+        const id = element.getAttribute("data-group-id");
+        if (bottom < view.top || top > view.bottom) {
+          if (id) {
+            this._openingBoxes.delete(id);
+          } else {
+            this._openingRows.delete(element.getAttribute("data-node-id"));
+            element.classList.remove("sval-row-opening");
+          }
+          return;
+        }
+        if (id) {
+          element.style.height = `${height}px`;
+          element.classList.add("sval-row-opening");
+        }
+      });
     },
 
     /**

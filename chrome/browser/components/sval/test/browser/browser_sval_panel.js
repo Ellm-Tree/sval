@@ -1092,6 +1092,12 @@ add_task(async function a_coloured_block_marks_its_last_row() {
 
   settings.setCollapsed(ids.groupA, true);
   await SvalPanel.refresh();
+  // The tabs fold away for a moment, and the block ends at the last of
+  // them until they have gone.
+  await TestUtils.waitForCondition(
+    () => ended()[0]?.dataset.nodeId === ids.groupA,
+    "the folding tabs leaving"
+  );
   Assert.deepEqual(
     ended().map(el => el.dataset.nodeId),
     [ids.groupA],

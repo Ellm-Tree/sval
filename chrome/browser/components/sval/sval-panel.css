@@ -3745,7 +3745,7 @@ browser[sval-agent-layer] {
      opaque: it carries its group's colour, and fading it would show the
      window through. The durations are `ROW_FADE_MS` in sval-panel-rows.js,
      which keeps a closed row only that long. */
-  .sval-row.sval-row-opening {
+  :is(.sval-row, .sval-group).sval-row-opening {
     overflow: hidden;
     animation: sval-row-opening 150ms cubic-bezier(0.22, 0.8, 0.24, 1);
 
@@ -3756,7 +3756,7 @@ browser[sval-agent-layer] {
     }
   }
 
-  .sval-row.sval-row-leaving {
+  :is(.sval-row, .sval-group).sval-row-leaving {
     animation: sval-row-leaving 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 
     > * {
@@ -3806,10 +3806,17 @@ browser[sval-agent-layer] {
 }
 
 /* A closed tab's row while it fades: it folds away as it goes, so the rows
-   below close the gap instead of jumping into it. */
-.sval-row.sval-row-leaving {
+   below close the gap instead of jumping into it. A group's box folds the
+   same way when the group around it closes. */
+:is(.sval-row, .sval-group).sval-row-leaving {
   overflow: hidden;
   pointer-events: none;
+}
+
+/* A group's box unfolds to, and folds from, the height it was drawn at,
+   which sval-panel-rows.js sets on it as its border box. */
+.sval-group:is(.sval-row-opening, .sval-row-leaving) {
+  box-sizing: border-box;
 }
 
 @keyframes sval-row-opening {
