@@ -1,0 +1,28 @@
+Sval: Keep Windows' title bar color out of a see-through window
+
+Windows keeps a caption behind a window that draws its own titlebar. With
+"Show accent color on title bars" on in Windows' settings, DWM paints that
+caption in the accent color over the backdrop, and a see-through Sval window
+shows it as a band along its top. The window asks for no caption color while
+it has the backdrop, and for the system's again without it. Only the window's
+own attributes reach the caption, so no chrome API can do this.
+
+diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
+index 5b2d5b424c..4e66f13f6f 100644
+--- a/widget/windows/nsWindow.cpp
++++ b/widget/windows/nsWindow.cpp
+@@ -2723,6 +2723,14 @@ void nsWindow::UpdateMicaBackdrop(bool aForce) {
+     ::DwmSetWindowAttribute(mWnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner,
+                             sizeof corner);
+     ::PostMessageW(mWnd, WM_NCACTIVATE, TRUE, -1);
++  } else {
++    // Sval: With the user's accent color on title bars, DWM paints the caption
++    // it keeps behind a custom titlebar, over the backdrop, and a see-through
++    // window shows it as a band along its top.
++    const COLORREF caption =
++        useBackdrop ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
++    ::DwmSetWindowAttribute(mWnd, DWMWA_CAPTION_COLOR, &caption,
++                            sizeof caption);
+   }
+ }
+ 
