@@ -488,6 +488,7 @@ extension Browser {
         } onScroll: { [weak self] tabId, report in
             guard let self, tabId == currentTabId else { return }
             fold.pageScrolled(report)
+            notePlace()
         }
         pages[id] = page
         page.markup.model = model

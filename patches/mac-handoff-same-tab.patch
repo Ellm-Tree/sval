@@ -1,0 +1,60 @@
+Sval: take a tab handed over from Sval on an iPhone or iPad
+
+macOS gives an app a Handoff activity only when the app's Info.plist
+names its type, and Firefox takes the standard web page activity alone,
+which carries an address. Sval on an iPhone offers the tab itself, as an
+app.sval.tab activity whose link names the tab in the Workspaces tree.
+The link goes on as any address from another app does, kept for a launch
+that is still starting, and SvalExternalLinks takes it there.
+
+diff --git a/browser/app/macbuild/Contents/Info.plist.in b/browser/app/macbuild/Contents/Info.plist.in
+index 6070d0cd96..64565aa3f3 100644
+--- a/browser/app/macbuild/Contents/Info.plist.in
++++ b/browser/app/macbuild/Contents/Info.plist.in
+@@ -254,6 +254,7 @@
+ 	<key>NSUserActivityTypes</key>
+ 	<array>
+ 		<string>NSUserActivityTypeBrowsingWeb</string>
++		<string>app.sval.tab</string>
+ 	</array>
+ 	<key>NSAppleScriptEnabled</key>
+ 	<true/>
+diff --git a/toolkit/xre/MacApplicationDelegate.mm b/toolkit/xre/MacApplicationDelegate.mm
+index 96652d0e54..4b23bee4fa 100644
+--- a/toolkit/xre/MacApplicationDelegate.mm
++++ b/toolkit/xre/MacApplicationDelegate.mm
+@@ -71,6 +71,9 @@ class AutoAutoreleasePool {
+ 
+ @end
+ 
++// Sval: a tab handed over from Sval on an iPhone or iPad.
++static NSString* const kSvalTabActivity = @"app.sval.tab";
++
+ enum class LaunchStatus {
+   Initial,
+   DelegateIsSetup,
+@@ -375,13 +378,23 @@ nsTArray<nsCString> TakeStartupURLs() { return std::move(StartupURLs()); }
+ 
+ - (BOOL)application:(NSApplication*)application
+     willContinueUserActivityWithType:(NSString*)userActivityType {
+-  return [userActivityType isEqualToString:NSUserActivityTypeBrowsingWeb];
++  return [userActivityType isEqualToString:NSUserActivityTypeBrowsingWeb] ||
++         [userActivityType isEqualToString:kSvalTabActivity];
+ }
+ 
+ - (BOOL)application:(NSApplication*)application
+     continueUserActivity:(NSUserActivity*)userActivity
+       restorationHandler:
+           (void (^)(NSArray<id<NSUserActivityRestoring>>*))restorationHandler {
++  // Sval: the link names the tab (SvalHandoff.sys.mjs).
++  if ([userActivity.activityType isEqualToString:kSvalTabActivity]) {
++    id link = userActivity.userInfo[@"link"];
++    NSURL* url = [link isKindOfClass:[NSString class]]
++                     ? [NSURL URLWithString:link]
++                     : userActivity.webpageURL;
++    return url ? [self openURLs:@[ url ]] : NO;
++  }
++
+   if (![userActivity.activityType
+           isEqualToString:NSUserActivityTypeBrowsingWeb]) {
+     return NO;

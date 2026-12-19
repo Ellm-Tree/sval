@@ -916,6 +916,22 @@ final class Browser {
         ["kind": "setContent", "id": id, "name": name, "url": url.absoluteString, "local": true]
     }
 
+    /// Brings tab `id` to the front at `url`, as another device handed it
+    /// over. A page let go is made afresh at `url`.
+    func show(_ id: String, at url: URL, title: String) async {
+        if let page = pages[id] {
+            if page.view.url != url {
+                visitTransition[id] = HistoryPage.link
+                page.load(url)
+            }
+        } else if let row = model.row(id), row.url != url.absoluteString {
+            offloaded.forget(id)
+            let name = title.isEmpty ? url.absoluteString : title
+            await model.edit(AppModel.content(row, name: name, url: url.absoluteString))
+        }
+        select(id)
+    }
+
     /// A feed's item whose page was let go while it showed another page
     /// loads its own page the next time it's shown, as on the desktop
     /// (feeds spec §1.3).
@@ -1204,6 +1220,50 @@ final class Browser {
     /// which every change of the page's address reaches.
     private(set) var currentURL: URL?
 
+    /// The tab in front as Handoff offers it to the user's other devices, or
+    /// nil for a private tab and where no web page is in front.
+    @ObservationIgnored private(set) var handoff: TabHandoff? {
+        didSet { if handoff != oldValue { offerHandoff() } }
+    }
+    @ObservationIgnored private var offered: NSUserActivity?
+
+    /// Offers `handoff` in place of what was offered before. Sval calls it
+    /// each time it comes to the front as well, where iOS may have made
+    /// another app's activity current.
+    func offerHandoff() {
+        offered?.invalidate()
+        offered = handoff?.activity()
+        offered?.delegate = handoffKeeper
+        offered?.becomeCurrent()
+        notePlace()
+    }
+
+    /// Holds the offered activity's delegate, which the activity holds
+    /// weakly. Each activity gets one of its own, so the last one's link
+    /// never reaches it.
+    @ObservationIgnored private var keeper: TabHandoff.Keeper?
+    private var handoffKeeper: TabHandoff.Keeper {
+        let keeper = TabHandoff.Keeper()
+        self.keeper = keeper
+        return keeper
+    }
+    @ObservationIgnored private var placing: Task<Void, Never>?
+
+    /// Reads where the page in front is read once it has been still for a
+    /// moment, and offers that with the tab.
+    func notePlace() {
+        placing?.cancel()
+        guard handoff != nil else { return }
+        placing = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self, let activity = offered, let keeper, let tab = handoff,
+                  let view = currentPage(), let place = await MarkupScript.place(in: view),
+                  activity === offered, !Task.isCancelled
+            else { return }
+            keeper.keep(tab.link(at: place), for: activity)
+        }
+    }
+
     /// What the bar shows, set only when it changes, so the bar redraws for
     /// what it shows alone. Every change of what it is worked out from
     /// calls `refreshBar` in the same turn: this type's own state as it is
@@ -1215,6 +1275,7 @@ final class Browser {
     private(set) var bar = BarFacts()
 
     func refreshBar() {
+        handoff = TabHandoff(self, model)
         let facts = BarFacts(self, model)
         guard facts != bar else { return }
         bar = facts

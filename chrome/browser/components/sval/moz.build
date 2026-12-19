@@ -139,6 +139,8 @@ MOZ_SRC_FILES += [
     "SvalFolderUpkeep.sys.mjs",
     "SvalForgetSite.sys.mjs",
     "SvalFullScreen.sys.mjs",
+    "SvalHandoff.sys.mjs",
+    "SvalHandoffChild.sys.mjs",
     "SvalHeader.sys.mjs",
     "SvalHeadless.sys.mjs",
     "SvalHistorySidebar.sys.mjs",

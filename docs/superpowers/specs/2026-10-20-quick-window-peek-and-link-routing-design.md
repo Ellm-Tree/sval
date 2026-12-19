@@ -108,6 +108,40 @@ workspace and jar:
 workspace (`a_link_from_another_app_loads_in_the_workspaces_jar`). That is
 the path when the quick window is off and no rule matches.
 
+### 3.1 A tab handed over from an iPhone or iPad
+
+The iPhone app offers the tab in front through Apple's Handoff, as an
+activity of type `app.sval.tab` (`TabHandoff.swift`). Handoff passes an
+activity's own data only between apps of one developer team, so a device
+without Sval gets the page's address alone, in its default browser. A private
+tab is never offered.
+
+The activity carries one `sval://tab` link, which names the page, the tab's
+node, its parent and the siblings either side of it, the Workspace and groups
+it is in, and where the page was being read. `MacApplicationDelegate` passes
+the link on as any address from another app (`mac-handoff-same-tab.patch`),
+and `SvalExternalLinks` gives it to `SvalHandoff`:
+
+- **The tree holds the tab:** its window comes forward on the tab, which loads
+  the page unless it shows the page already.
+- **The tree lacks it:** the tab is added under the iPhone's id, between the
+  same siblings, and the two merge into one by id when they sync. The
+  siblings matter because this write is the newer, so its placement wins. A
+  sync folder can take half an hour to bring a Workspace or group made on the
+  iPhone, so the link carries those the tab is in, with their names, looks and
+  places, and the same write adds the ones the tree lacks.
+- **The tab has no place here:** it is in a Split, or a device's or an agent's
+  own Workspace, that the tree lacks even after a pass, or the page is no tab
+  of the tree, such as a pin's page or a Satellite Feed's item. The page opens
+  as a new tab. One from an isolated tab or Workspace opens in an isolated
+  tab, so it never loads with the sign-ins other tabs share. An iPhone or
+  iPad, which has no isolated tabs, opens it as a new tab.
+
+The place is the first text on the iPhone's screen, recorded as a Markup Note
+records text, with the share of the page above it. A phone and a desktop lay a
+page out differently, so `SvalHandoffChild` finds the text and uses the share
+only where the page doesn't show it.
+
 ## 4. The quick window
 
 - **What it is:** a full browser window with one page, belonging to no

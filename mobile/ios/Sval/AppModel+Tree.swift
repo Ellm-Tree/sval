@@ -712,7 +712,7 @@ extension AppModel {
     /// A `setContent` op for tab `row`. The content group is written whole
     /// (`docs/host-contract.md` §3), so the icon and the local mark go back
     /// as the tree holds them.
-    private static func content(_ row: OutlineRow, name: String, url: String) -> [String: Any] {
+    static func content(_ row: OutlineRow, name: String, url: String) -> [String: Any] {
         var op: [String: Any] = ["kind": "setContent", "id": row.id, "name": name, "url": url, "local": row.local]
         if let icon = row.icon { op["icon"] = icon }
         return op
@@ -830,6 +830,57 @@ extension AppModel {
         guard let workspace = newTabWorkspace(from: nil) else { return }
         Diagnostics.log("links: a link from another app")
         await browser.openNewTab(url, in: workspace)
+    }
+
+    /// Goes to the tab another iPhone or iPad handed over, as the desktop
+    /// does (`SvalHandoff`): the same tab where the tree holds it, and one
+    /// added under its id where this device hasn't synced it yet. A page that
+    /// is no tab of the tree opens as a link from another app.
+    func openHandoff(_ activity: NSUserActivity) async {
+        guard let handoff = TabHandoff(activity) else {
+            if let url = activity.webpageURL { await openIncoming(url) }
+            return
+        }
+        await opening?.value
+        _ = await loadedSyncer()
+        guard let id = handoff.id else { return await openIncoming(handoff.url) }
+        if row(id) == nil {
+            if handoffOps(handoff, as: id) == nil { await sync() }
+            if row(id) == nil, let ops = handoffOps(handoff, as: id) { await edit(ops) }
+        }
+        guard row(id)?.kind == .tab else { return await openIncoming(handoff.url) }
+        settingUp = false
+        setUpRequested = false
+        Diagnostics.log("handoff: a tab from another device")
+        await browser.show(id, at: handoff.url, title: handoff.title)
+    }
+
+    /// The one write that adds a handed-over tab as `id`, with the Workspace
+    /// and groups this device hasn't synced yet. Nil when its place is neither
+    /// in the tree nor handed over with it, or is a Satellite Feed or an
+    /// agent's Workspace.
+    private func handoffOps(_ handoff: TabHandoff, as id: String) -> [[String: Any]]? {
+        func takesTabs(_ holder: String?) -> Bool {
+            guard let holder = holder.flatMap(row) else { return false }
+            return holder.kind != .tab && holder.source == nil
+                && workspace(of: holder.id).flatMap(row)?.agent == nil
+        }
+        guard let parent = handoff.parent, Self.opensHere(handoff.url.absoluteString) else { return nil }
+        let missing = handoff.containers.filter { row($0.id) == nil }
+        var added: Set<String> = []
+        for container in missing {
+            guard container.kind == .workspace || container.parent.map(added.contains) == true
+                    || takesTabs(container.parent) else { return nil }
+            added.insert(container.id)
+        }
+        guard added.contains(parent) || takesTabs(parent) else { return nil }
+        let address = handoff.url.absoluteString
+        var add: [String: Any] = ["kind": "addTab", "parent": parent, "id": id, "url": address,
+                                  "name": handoff.title.isEmpty ? address : handoff.title]
+        add["before"] = handoff.before
+        add["after"] = handoff.after
+        if handoff.isolated { add["isolated"] = true }
+        return missing.flatMap(\.ops) + [add]
     }
 
     /// Opens the Launcher for a new tab, asked for from outside the browser:

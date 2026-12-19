@@ -702,3 +702,4 @@ macos-process-priority.patch
 tab-switcher-forgets-discarded-tab.patch
 windows-no-caption-color-under-backdrop.patch
 windows-private-shortcut-name.patch
+mac-handoff-same-tab.patch

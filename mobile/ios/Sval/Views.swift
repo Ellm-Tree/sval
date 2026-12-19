@@ -78,6 +78,9 @@ struct RootView: View {
                                   set: { model.browser.downloads.preview = $0 }))
         // Sval is the default browser: a link another app opens comes here.
         .onOpenURL { url in Task { await model.openIncoming(url) } }
+        .onContinueUserActivity(TabHandoff.activityType) { activity in
+            Task { await model.openHandoff(activity) }
+        }
         .environment(\.appearance, systemScheme)
         .onChange(of: contrast, initial: true) { _, now in
             DesktopColor.contrast.more = now == .increased
@@ -86,6 +89,7 @@ struct RootView: View {
             // Passes run while the app is open: on opening, then on the
             // desktop's interval.
             guard scenePhase == .active else { return }
+            model.browser.offerHandoff()
             while !Task.isCancelled {
                 await model.sync()
                 try? await Task.sleep(for: AppModel.interval)

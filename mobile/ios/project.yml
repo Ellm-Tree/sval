@@ -74,6 +74,8 @@ targets:
         UIAppFonts: [Outfit.ttf, JetBrainsMono.ttf]
         # The bar's fold follows the finger at the screen's full rate.
         CADisableMinimumFrameDurationOnPhone: true
+        # A tab handed over from another iPhone or iPad (`TabHandoff`).
+        NSUserActivityTypes: [app.sval.tab]
         # Web links, which Sval opens as the default browser
         # (`com.apple.developer.web-browser`; `openIncoming`).
         CFBundleURLTypes:

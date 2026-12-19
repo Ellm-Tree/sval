@@ -15,7 +15,9 @@
  *
  * This handler runs before Firefox's, under an entry that sorts before
  * "m-browser", and takes each address whose page {@link destinationFor} sends
- * elsewhere, leaving the rest of the command line to Firefox. It is
+ * elsewhere, leaving the rest of the command line to Firefox. A tab handed
+ * over from an iPhone or iPad arrives the same way, as a link of Sval's own
+ * (`SvalHandoff`). It is
  * registered at `browser-before-ui-startup`, which runs before the first
  * command line
  * (`final-ui-startup` precedes `nsCommandLine::Run` in `XREMain::XRE_mainRun`).
@@ -28,6 +30,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ENABLED_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalHandoff: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   SvalLinkDownloads:
     "moz-src:///browser/components/sval/SvalLinkDownloads.sys.mjs",
   SvalLinkRules: "moz-src:///browser/components/sval/SvalLinkRules.sys.mjs",
@@ -88,6 +91,8 @@ export function destinationFor(uri) {
  * (`BrowserContentHandler` `handURIToExistingBrowser`).
  *
  * @param {nsIURI} uri
+ * @returns {?Window} the window the page opened in front in, or null when it
+ *   opened a window of its own.
  */
 function openAsFirefoxDoes(uri) {
   const win = lazy.BrowserWindowTracker.getTopWindow({ private: false });
@@ -99,7 +104,7 @@ function openAsFirefoxDoes(uri) {
     );
     args.data = uri.spec;
     lazy.BrowserWindowTracker.openWindow({ private: false, args });
-    return;
+    return null;
   }
   lazy.SvalLinkDownloads.opened(
     win.browserDOMWindow.openURI(
@@ -111,6 +116,7 @@ function openAsFirefoxDoes(uri) {
     )
   );
   lazy.SvalMacWindowOrder.bringForward(win);
+  return win;
 }
 
 /**
@@ -125,7 +131,8 @@ function peekOnly(destination) {
 }
 
 /**
- * Opens one page where {@link destinationFor} sent it: in a Peek, docked in
+ * Opens one page where {@link destinationFor} sent it, or the tab handed over
+ * from an iPhone where that tab is: in a Peek, docked in
  * the first of its rules' workspaces still there, or as a tab in that
  * workspace when its rule skips the Peek; in the first of those
  * workspaces; or else as Firefox does.
@@ -135,6 +142,18 @@ function peekOnly(destination) {
  * @returns {Promise<void>}
  */
 async function openAt(uri, destination) {
+  if (destination.kind === "handoff") {
+    const { handoff } = destination;
+    if (!(await lazy.SvalHandoff.goTo(handoff))) {
+      const win = handoff.apart
+        ? await lazy.SvalHandoff.openIsolated(uri)
+        : openAsFirefoxDoes(uri);
+      if (win) {
+        lazy.SvalHandoff.scrollNewTab(win, handoff);
+      }
+    }
+    return;
+  }
   if (destination.kind === "quick") {
     const workspaces = destination.rules.map(rule => rule.workspace);
     if (!peekOnly(destination)) {
@@ -213,16 +232,17 @@ const handler = {
         continue;
       }
       const at = isUrlFlag ? i + 1 : i;
-      let uri = null;
+      const spec = at < cmdLine.length ? cmdLine.getArgument(at) : "";
+      const handoff = lazy.SvalHandoff.parse(spec);
+      let uri = handoff?.uri ?? null;
       try {
-        uri =
-          at < cmdLine.length
-            ? Services.io.newURI(cmdLine.getArgument(at))
-            : null;
+        uri ??= spec ? Services.io.newURI(spec) : null;
       } catch {
         // Not an address on its own: Firefox's fix-up has the say.
       }
-      const destination = uri && destinationFor(uri);
+      const destination = handoff
+        ? { kind: "handoff", handoff }
+        : uri && destinationFor(uri);
       if (!destination) {
         leftToFirefox = true;
         i = at + 1;

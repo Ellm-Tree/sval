@@ -45,6 +45,20 @@ enum MarkupScript {
         await call("fragmentNamesElement()", [:], in: view) ?? false
     }
 
+    /// Where the page in `view` is read: the first line of text on screen, as
+    /// a note's quote, and the share of the page above the screen.
+    struct Place: Decodable, Equatable {
+        var at: Double
+        var quote: String?
+        var prefix: String?
+        var suffix: String?
+    }
+
+    @MainActor
+    static func place(in view: WKWebView) async -> Place? {
+        await call("reading()", [:], in: view)
+    }
+
     @MainActor
     private static func call<T: Decodable>(_ expression: String, _ arguments: [String: Any],
                                            in view: WKWebView) async -> T? {
@@ -203,6 +217,49 @@ enum MarkupScript {
           const out = notes.map(note => ({ id: note.id, ...place(index, note.selectors) }));
           watch();
           return { notes: out, width: document.documentElement.scrollWidth };
+        },
+        reading() {
+          const room = document.documentElement.scrollHeight - innerHeight;
+          const out = { at: room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0 };
+          if (!document.body || out.at === 0) return out;
+          // A header that stays on screen as the page scrolls says nothing
+          // of where the page is.
+          const stays = el => {
+            for (; el; el = el.parentElement) {
+              if (["fixed", "sticky"].includes(getComputedStyle(el).position)) return true;
+            }
+            return false;
+          };
+          for (let y = 8; y < innerHeight; y += 12) {
+            for (const x of [innerWidth / 2, innerWidth / 4, 24]) {
+              const caret = document.caretRangeFromPoint(x, y);
+              const node = caret?.startContainer;
+              if (node?.nodeType !== Node.TEXT_NODE || !node.data.trim() || stays(node.parentElement)) continue;
+              const index = pageText(document.body);
+              const i = index.nodes.indexOf(node);
+              if (i < 0) continue;
+              // From the start of the word under the point, to the end of
+              // its text node at most, since a desktop layout of the page
+              // may put other text after it.
+              let from = Math.min(caret.startOffset, node.data.length - 1);
+              while (from > 0 && /\S/.test(node.data[from - 1])) from--;
+              let exact = node.data.slice(from, from + 80).trimEnd();
+              if (exact.trim().length < 12) {
+                from = 0;
+                exact = node.data.slice(0, 80).trimEnd();
+              }
+              if (!exact.trim()) continue;
+              const line = document.createRange();
+              line.setStart(node, from);
+              line.setEnd(node, from + exact.length);
+              const box = line.getBoundingClientRect();
+              if (box.bottom <= 0 || box.top >= innerHeight) continue;
+              const start = index.starts[i] + from, end = start + exact.length;
+              return { ...out, quote: exact, prefix: index.text.slice(Math.max(0, start - CONTEXT), start),
+                       suffix: index.text.slice(end, end + CONTEXT) };
+            }
+          }
+          return out;
         },
         fragmentNamesElement() {
           const hash = location.hash.slice(1);
