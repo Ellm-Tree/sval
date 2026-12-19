@@ -1,0 +1,29 @@
+Sval: Play in a Picture-in-Picture window plays on a site that asks first
+
+On a site that asks first, a video plays only inside the user's press
+(AutoplayPolicy's IsAllowedToPlayByPress). A press of Play in the player's
+window reaches the page as a message, so a video that had not played yet
+could not be started there. The page handles it as the press it is, as
+SelectChild does for a choice made in a dropdown's popup.
+
+diff --git a/toolkit/actors/PictureInPictureChild.sys.mjs b/toolkit/actors/PictureInPictureChild.sys.mjs
+index 959f74adf0..2fa98c2817 100644
+--- a/toolkit/actors/PictureInPictureChild.sys.mjs
++++ b/toolkit/actors/PictureInPictureChild.sys.mjs
+@@ -2514,7 +2514,15 @@ export class PictureInPictureChild extends JSWindowActorChild {
+   play() {
+     let video = this.getWeakVideo();
+     if (video && this.videoWrapper) {
+-      this.videoWrapper.play(video);
++      // The press was in the player's window, and the page plays a video on
++      // a site that asks first only inside a press.
++      const press =
++        video.documentGlobal.windowUtils.setHandlingUserInput(true);
++      try {
++        this.videoWrapper.play(video);
++      } finally {
++        press.destruct();
++      }
+     }
+   }
+ 

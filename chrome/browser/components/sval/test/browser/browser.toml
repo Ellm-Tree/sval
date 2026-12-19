@@ -968,6 +968,9 @@ support-files = ["sval_typed_text.html"]
 
 ["browser_sval_pip_on_tab_switch.js"]
 
+["browser_sval_pip_play_press.js"]
+support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp4"]
+
 ["browser_sval_pip_toggle_size.js"]
 
 ["browser_sval_popover.js"]

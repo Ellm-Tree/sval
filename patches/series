@@ -519,6 +519,7 @@ package-linux-icons.patch
 confirmation-hint-leaves-keys.patch
 media-controller-position-state.patch
 pip-back-to-tab-stays.patch
+pip-play-is-a-press.patch
 remote-image-for-page.patch
 remove-firefox-results-view.patch
 remove-firefox-results-view.delete
