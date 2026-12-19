@@ -226,6 +226,11 @@ export class SvalPanelDrag {
       // The card lands itself: macOS would first slide a refused drag's
       // image back to where it started (`nsDragSession::InvokeDragSessionImpl`).
       event.dataTransfer.mozShowFailAnimation = false;
+      // Windows draws its no-drop cursor wherever no window takes the
+      // drag, which is where the drag opens a Peek; "default" keeps the
+      // arrow (`nsNativeDragSource::GiveFeedback`), as a Firefox tab's drag
+      // does.
+      event.dataTransfer.mozCursor = "default";
     } else {
       const image = this.#imageFor(row, element);
       if (image) {

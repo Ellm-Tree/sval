@@ -8,7 +8,8 @@
 /**
  * A tab dragged from the Workspace panel and let go outside every window
  * leaves its Workspace and opens in a Peek at the pointer, with its page as
- * it was, whatever is under the pointer. A drag let go inside a window
+ * it was, whatever is under the pointer. Move to Peek, in the tab's menu,
+ * moves it the same way. A drag let go inside a window
  * moves nothing, and the page goes on moving with the panel at once.
  * `browser_sval_split_row.js` covers a drop on the page.
  */
@@ -110,6 +111,112 @@ add_task(async function a_tab_let_go_outside_every_window_opens_in_a_peek() {
   );
   Assert.ok(!(await nodes(SvalPanel.engine))[id], "and it left the Workspace");
   Assert.ok(!document.querySelector(".sval-page-drop"), "the page is clear");
+});
+
+/**
+ * Waits for the Peek `opened` gives, and checks that tab `id` moved into it
+ * with its page.
+ *
+ * @param {Promise<Window>} opened The new window's wait, bounded by `within`.
+ * @param {object} tab
+ * @param {string} id
+ */
+async function movedIntoPeek(opened, tab, id) {
+  const peek = await opened;
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
+  );
+  Assert.ok(isPeek(peek), "it opens a Peek");
+  Assert.ok(tab.closing || !tab.isConnected, "the tab leaves the window");
+  Assert.equal(
+    peek.gBrowser.selectedBrowser.currentURI.spec,
+    DRAG_PAGE,
+    "the Peek shows its page"
+  );
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+  Assert.ok(!(await nodes(SvalPanel.engine))[id], "and it left the Workspace");
+}
+
+add_task(async function move_to_peek_opens_the_tab_in_a_peek() {
+  const { tab, id } = await openFiledTab();
+  const opened = within(
+    BrowserTestUtils.waitForNewWindow(),
+    20_000,
+    "the Peek"
+  );
+  const menu = await rightClickOpens(
+    SvalPanel._rowElementFor(id),
+    SvalPanel._els.contextMenu
+  );
+  await pickMenuItem({ popup: menu }, "moveToPeek");
+  await movedIntoPeek(opened, tab, id);
+});
+
+/**
+ * Windows and GTK give a `dragleave` to nowhere the point of no motion the
+ * pointer made, inside the window, so the leave alone says the drag left.
+ */
+add_task(async function a_leave_at_a_point_inside_still_leaves_the_window() {
+  if (AppConstants.platform == "macosx") {
+    return;
+  }
+  const { tab, id } = await openFiledTab();
+  const { x, y } = besideTheWindow();
+  const opened = within(
+    BrowserTestUtils.waitForNewWindow(),
+    20_000,
+    "the Peek"
+  );
+  const row = SvalPanel._rowElementFor(id);
+  const dataTransfer = new DataTransfer();
+  const send = (type, init = {}) =>
+    row.dispatchEvent(
+      new DragEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer,
+        ...init,
+      })
+    );
+  send("dragstart");
+  dragAt(window, "dragleave", dataTransfer, 0, 0);
+  send("dragend", { screenX: x, screenY: y });
+  await movedIntoPeek(opened, tab, id);
+});
+
+/**
+ * A window GTK draws with a shadow margin gets a last `dragover` in that
+ * margin, past the page's edge, after the `dragleave` to nowhere.
+ */
+add_task(async function a_dragover_past_the_page_edge_stays_outside() {
+  const { tab, id } = await openFiledTab();
+  const { x, y } = besideTheWindow();
+  const opened = within(
+    BrowserTestUtils.waitForNewWindow(),
+    20_000,
+    "the Peek"
+  );
+  const row = SvalPanel._rowElementFor(id);
+  const dataTransfer = new DataTransfer();
+  const send = (type, init = {}) =>
+    row.dispatchEvent(
+      new DragEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer,
+        ...init,
+      })
+    );
+  const margin = { x: window.innerWidth + 4, y: window.innerHeight / 2 };
+  send("dragstart");
+  dragAt(window, "dragleave", dataTransfer, margin.x, margin.y);
+  dragAt(window, "dragover", dataTransfer, margin.x, margin.y);
+  send("dragend", { screenX: x, screenY: y });
+  await movedIntoPeek(opened, tab, id);
 });
 
 add_task(async function a_drag_let_go_inside_the_window_moves_nothing() {

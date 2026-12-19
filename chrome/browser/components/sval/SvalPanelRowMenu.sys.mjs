@@ -82,6 +82,7 @@ const TAB_MENU_LABELS = {
   moveAfter: "Move Tab Down",
   moveToGroup: "Move to Group",
   moveToWorkspace: "Move to Workspace",
+  moveToPeek: "Move to Peek",
   copyMarkdownLink: "Copy Markdown Link",
   isolateSeparator: "",
   isolateTab: "Isolate Tab…",
@@ -181,6 +182,7 @@ function rowItems(labels = {}) {
     // "Move to Workspace" is filled the same way, because the workspaces it
     // lists change whenever a peer adds or removes one.
     submenu("moveToWorkspace", "Move to Workspace"),
+    item("moveToPeek", "Move to Peek"),
     item("createSplit", "Create Split…", splitKey),
     // Filled each time the menu opens, with the splits that have room.
     submenu("addToSplit", "Add to Split"),

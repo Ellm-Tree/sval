@@ -3,6 +3,8 @@ title: Move a tab into a Peek
 description: Drag a tab out of the Workspace to keep its page in a small window of its own.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 Drag a tab out of Sval's windows, and the tab's page moves into a Peek, a
 small window outside your Workspaces, where you drop the tab.
 
@@ -17,7 +19,22 @@ next to your work.
 The tab leaves the Workspace and opens in a Peek where you dropped the row,
 and the page stays signed in without reloading.
 
+<Since v="0.1.0-rc.15">
+
+To move a tab without dragging, right-click its row in the Workspace and
+choose **Move to Peek**. The Peek opens where **New Peek Window** puts a new
+Peek.
+
+</Since>
+
 ## Details
+
+<Since v="0.1.0-rc.15">
+
+- On Linux with Wayland, your desktop decides where every new window
+  appears, so a Peek can open away from where you dropped the row.
+
+</Since>
 
 - To put the page back as a tab, select the Peek's **Open in** button. See
   [Keep a page from a Peek in a Workspace](/docs/how-to/links/open-a-peek-in-a-workspace/).

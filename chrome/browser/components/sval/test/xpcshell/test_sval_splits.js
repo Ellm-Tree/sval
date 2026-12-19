@@ -454,6 +454,7 @@ add_task(function a_panes_keys_and_menu_are_its_splits() {
       "moveSeparator",
       "moveToGroup",
       "moveToWorkspace",
+      "moveToPeek",
       "addTabToSplit",
       "separate",
       "movePaneLeft",

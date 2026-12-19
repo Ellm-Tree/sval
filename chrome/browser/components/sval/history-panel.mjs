@@ -1642,6 +1642,9 @@ export class SvalHistoryPanel extends MozLitElement {
       dt.setDragImage(image, x, y);
       // The card lands itself, as a tab's does (`SvalPanelDrag`).
       dt.mozShowFailAnimation = false;
+      // The arrow over the drop that opens a Peek, as a tab's drag
+      // (`SvalPanelDrag`).
+      dt.mozCursor = "default";
     }
   }
 

@@ -31,9 +31,11 @@
  *   in a Peek at the pointer, whatever is under it: a tab leaves its
  *   Workspace (`unfile`) and moves into the Peek (`SvalPeek.openTab`), and
  *   a page opens there. The card grows into the Peek's window as it opens,
- *   in a popup opened as the pointer left the window, so the growing starts
- *   at the drop. A page the window showed stays drawn there until the Peek
- *   shows, then fades to the window's next tab.
+ *   in a popup opened as the pointer left the window where the platform
+ *   says where it left, so the growing starts at the drop. On Wayland the
+ *   compositor places the Peek, and no card grows. A page the window
+ *   showed stays drawn there until the Peek shows, then fades to the
+ *   window's next tab.
  * - **Anywhere else** the card shrinks back into the row it left.
  *
  * Motion is transforms and opacity alone, which the compositor runs at the
@@ -98,6 +100,26 @@ const FADE_MS = 140;
 const SHOW_WAIT_MS = 700;
 
 const EASE_OUT = "cubic-bezier(0.2, 0.9, 0.3, 1)";
+
+/**
+ * Whether a `dragleave` says where the pointer left the window. Only macOS
+ * does: Windows dispatches it at a point `nsNativeDragTarget::DragLeave`
+ * never sets, and GTK at the leave task's empty point
+ * (`nsDragSession::RunScheduledTask`).
+ */
+const LEAVE_POINT_KNOWN = AppConstants.platform == "macosx";
+
+/**
+ * Whether Sval draws on Wayland, where a window knows neither the pointer
+ * outside it nor its own place on screen, so a drag's end point and
+ * `screenX` say nothing of where it was let go, and a popup can't be placed
+ * outside its window.
+ *
+ * @returns {boolean}
+ */
+function onWayland() {
+  return AppConstants.platform == "linux" && Services.appinfo.isWayland;
+}
 
 /** The windows the stylesheet is loaded in. */
 const styled = new WeakSet();
@@ -715,8 +737,27 @@ export class SvalTabDragOut {
     if (this.#ended || this.#dropping) {
       return;
     }
-    this.#outside = false;
+    const win = this.#win;
     const at = this.#pointer(event);
+    // A window drawn with a shadow margin, as GTK draws one on Wayland, gets
+    // drag events across that margin. A `dragover` there is past the page's
+    // edge, and once the pointer leaves the window Gecko sends its leave to
+    // the element under that last `dragover`. The page's edge is measured in
+    // the window's own view, where every `dragover` here has its place.
+    if (
+      !inside(
+        { x: event.clientX, y: event.clientY },
+        {
+          left: 0,
+          top: 0,
+          width: win.innerWidth,
+          height: win.innerHeight,
+        }
+      )
+    ) {
+      return;
+    }
+    this.#outside = false;
     const panel = this.#panel._els?.container?.getBoundingClientRect();
     let look = inside(at, panel) ? "row" : "card";
     if (event.target?.closest?.(".sval-pins") && this.#subject.canPin()) {
@@ -745,9 +786,9 @@ export class SvalTabDragOut {
       return;
     }
     const win = this.#win;
-    const at = this.#pointer(event);
     if (
-      inside(at, {
+      LEAVE_POINT_KNOWN &&
+      inside(this.#pointer(event), {
         left: 0,
         top: 0,
         width: win.innerWidth,
@@ -760,7 +801,7 @@ export class SvalTabDragOut {
     this.#setLook("card");
     this.#at = null;
     this.#showRoom(null);
-    if (!this.#still) {
+    if (LEAVE_POINT_KNOWN && !this.#still) {
       this.#openGrow(event.screenX, event.screenY);
     }
   }
@@ -1000,11 +1041,13 @@ export class SvalTabDragOut {
     let peek = false;
     if (event && !this.#dropping) {
       const { screenX: x, screenY: y } = event;
+      // On Wayland, a drop another window took, Sval's or another app's,
+      // reports the effect it took.
       peek =
         this.#outside &&
         !!dt &&
         !dt.mozUserCancelled &&
-        outsideEveryWindow(x, y);
+        (onWayland() ? dt.dropEffect == "none" : outsideEveryWindow(x, y));
       const pinned = peek ? null : this.#panel.pins?.takeDropped();
       if (peek) {
         this.#openPeek(x, y);
@@ -1208,8 +1251,9 @@ export class SvalTabDragOut {
         .getService(Ci.nsIMacDockSupport)
         .activateApplication(true);
     }
-    const peekPlace = lazy.SvalPeek.dropPlace(win, x, y);
-    const landed = this.#growInto(peekPlace, x, y);
+    const wayland = onWayland();
+    const peekPlace = wayland ? null : lazy.SvalPeek.dropPlace(win, x, y);
+    const landed = wayland ? null : this.#growInto(peekPlace, x, y);
     const cover = this.#still ? null : this.#coverPage();
     const done = () => {
       this.#closeGrow();

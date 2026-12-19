@@ -160,6 +160,7 @@ Object.assign(SvalPanel, {
       copyMarkdownLink: () => this._copyMarkdownLink(row),
       copyCleanAddress: () => this._copyCleanAddress(row),
       duplicate: () => this._duplicateTab(row),
+      moveToPeek: () => this._moveToPeek(row),
       reopenTab: () =>
         document.getElementById(this._modules.REOPEN_TAB_COMMAND)?.doCommand(),
       refresh: () =>
@@ -353,6 +354,20 @@ Object.assign(SvalPanel, {
     if (tab) {
       window.duplicateTabIn(tab, "tab");
     }
+  },
+
+  /**
+   * Move to Peek: the tab leaves its Workspace for a Peek of its own, as a
+   * tab dragged out of every window does, at the place a new Peek takes.
+   *
+   * @param {object} row
+   */
+  _moveToPeek(row) {
+    const subject = this._modules.tabSubject(window, row.id);
+    if (subject?.canPeek()) {
+      return subject.openInPeek(null);
+    }
+    return null;
   },
 
   /**

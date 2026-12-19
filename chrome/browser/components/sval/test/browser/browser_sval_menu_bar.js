@@ -222,6 +222,7 @@ add_task(async function tab_acts_on_the_selected_tab() {
       "moveAfter",
       "moveToGroup",
       "moveToWorkspace",
+      "moveToPeek",
       "copyMarkdownLink",
       "-",
       "isolateTab",

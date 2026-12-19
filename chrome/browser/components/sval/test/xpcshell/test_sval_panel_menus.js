@@ -30,6 +30,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "moveSeparator",
       "moveToGroup",
       "moveToWorkspace",
+      "moveToPeek",
       "createSplit",
       "addToSplit",
       "loadSeparator",
@@ -57,6 +58,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "moveAfter",
       "moveToGroup",
       "moveToWorkspace",
+      "moveToPeek",
     ],
     "the menu bar's Tab menu moves a tab up and down too"
   );
@@ -108,6 +110,7 @@ add_task(function context_menu_items_depend_on_row_kind() {
       "copyCleanAddress",
       "moveSeparator",
       "moveToGroup",
+      "moveToPeek",
       "createSplit",
       "addToSplit",
       "loadSeparator",

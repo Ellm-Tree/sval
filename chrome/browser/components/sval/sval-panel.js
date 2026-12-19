@@ -924,6 +924,7 @@ var SvalPanel = {
         SvalPrivateSession:
           "moz-src:///browser/components/sval/SvalPrivateSession.sys.mjs",
         SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+        tabSubject: "moz-src:///browser/components/sval/SvalTabDragOut.sys.mjs",
         SvalPush: "moz-src:///browser/components/sval/SvalPush.sys.mjs",
         SvalRegion: "moz-src:///browser/components/sval/SvalRegion.sys.mjs",
         SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
