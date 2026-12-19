@@ -4,6 +4,7 @@
 
 -brand-shorter-name = Sval
 -brand-short-name = Sval
+-brand-shortcut-name = Sval
 -brand-full-name = Sval
 -brand-product-name = Sval
 -vendor-short-name = Sval

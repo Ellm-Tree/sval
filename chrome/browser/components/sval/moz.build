@@ -242,6 +242,7 @@ MOZ_SRC_FILES += [
     "SvalPrivateJars.sys.mjs",
     "SvalPrivateProcesses.sys.mjs",
     "SvalPrivateSession.sys.mjs",
+    "SvalPrivateShortcut.sys.mjs",
     "SvalPrivateZoom.sys.mjs",
     "SvalProfiler.sys.mjs",
     "SvalPromptButtons.sys.mjs",

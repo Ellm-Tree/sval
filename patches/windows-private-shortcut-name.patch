@@ -1,0 +1,28 @@
+Sval: Make a misnamed private browsing shortcut again
+
+Firefox makes the Start menu's private browsing shortcut once per profile and
+leaves it alone from then on, so one made while Sval's branding lacked the
+shortcut's brand term would keep its broken name. Sval removes that file
+before Firefox decides whether to make one (SvalPrivateShortcut.sys.mjs).
+
+diff --git a/browser/components/shell/StartupOSIntegration.sys.mjs b/browser/components/shell/StartupOSIntegration.sys.mjs
+index 37a484d927..8992002145 100644
+--- a/browser/components/shell/StartupOSIntegration.sys.mjs
++++ b/browser/components/shell/StartupOSIntegration.sys.mjs
+@@ -21,6 +21,8 @@ XPCOMUtils.defineLazyServiceGetters(lazy, {
+ ChromeUtils.defineESModuleGetters(lazy, {
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
++  SvalPrivateShortcut:
++    "moz-src:///browser/components/sval/SvalPrivateShortcut.sys.mjs",
+   WindowsGPOParser: "resource://gre/modules/policies/WindowsGPOParser.sys.mjs",
+ });
+ 
+@@ -162,6 +164,7 @@ export let StartupOSIntegration = {
+   // See https://bugzilla.mozilla.org/show_bug.cgi?id=1762994 for additional
+   // background.
+   async ensurePrivateBrowsingShortcutExists() {
++    await lazy.SvalPrivateShortcut.removeMisnamed();
+     if (
+       // If the feature is disabled, don't do this.
+       !Services.prefs.getBoolPref(
