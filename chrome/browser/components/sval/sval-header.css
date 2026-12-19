@@ -408,6 +408,15 @@
   background-color: var(--sval-scrim);
 }
 
+/* A dialog takes its own clicks. On Windows a press in the window's drag
+ * area goes to the system as a press on the titlebar, which moves the
+ * window and maximizes it on a double click, and the launch splash makes
+ * the whole window that area while first run is open over it. */
+#window-modal-dialog,
+.dialogOverlay {
+  -moz-window-dragging: no-drag;
+}
+
 /* The Edit dialog of a Workspace or group tries each colour on the window
  * or the group's rows (`SvalPanel.previewColor`,
  * `SvalPanel.previewGroupColor`), so the window behind it is seen as it is

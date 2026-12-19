@@ -543,9 +543,10 @@ export async function endLaunchSplash(win) {
 
 /**
  * Shows a window {@link holdWindow} kept hidden, and fades a launch's
- * window's splash ({@link showLaunchSplash}): once its panel's start has
- * ended, or as that start comes to wait on the user (`SvalPanel`'s first
- * run). A window that is neither is left as it is.
+ * window's splash ({@link showLaunchSplash}) once its panel's start has
+ * ended. First run's dialog fades the splash earlier, at the step whose
+ * choices change the window (`first-run.js`). A window that is neither is
+ * left as it is.
  *
  * @param {Window} win
  */

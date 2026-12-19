@@ -5227,3 +5227,23 @@ async function closeDownloadsPanel(win = window) {
   win.SvalDownloadsPanel.close(win);
   await within(hidden, 10_000, "the Downloads panel closing");
 }
+
+/**
+ * The box's `-moz-window-dragging`, which computed style leaves out: the
+ * value its last matching rule declares, as `getMatchingCSSRules` lists them
+ * in cascade order.
+ *
+ * @param {Element} el
+ * @param {string} [pseudo] A pseudo-element of `el`, such as `::before`.
+ * @returns {string}
+ */
+function dragging(el, pseudo = "") {
+  let value = "default";
+  for (const rule of InspectorUtils.getMatchingCSSRules(el, pseudo)) {
+    const declared = /-moz-window-dragging:\s*([\w-]+)/.exec(
+      rule.style?.cssText ?? ""
+    );
+    value = declared?.[1] ?? value;
+  }
+  return value;
+}

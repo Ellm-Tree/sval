@@ -492,6 +492,9 @@ Object.assign(SvalPanel, {
       previewWorkspace: async fields => this._previewFirstWorkspace(fields),
       movePanel: side => this.placePanel(side),
       placeToolbar: where => this._modules.setToolbarPlace(where),
+      revealWindow: async () => this._modules.endLaunchSplash(window),
+      // As File › Quit quits, asking first what may keep Sval open.
+      quit: async () => window.goQuitApplication({}),
       end: ended => this._endFirstRun(ended),
       runImport: (entries, onProgress) =>
         this._firstRunImport(entries, onProgress),

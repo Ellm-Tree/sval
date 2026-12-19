@@ -153,6 +153,8 @@ export const SvalFirstRun = {
    *   `chooseFolder()`, `useFolder(path)`, `recoverKey()`, `claim(code)`,
    *   `stopClaim()`, `adopt()`, `restore(text)`, `searchEngines()`,
    *   `apply(step, answers)`, `movePanel(side)`, `placeToolbar(where)`,
+   *   `revealWindow()`, which fades the launch splash so the window shows
+   *   behind the dialog, `quit()`,
    *   `previewWorkspace(fields)`,
    *   `end({ outcome, answers, completed })`, which answers
    *   `{ importing }`, `runImport(entries, onProgress)`,

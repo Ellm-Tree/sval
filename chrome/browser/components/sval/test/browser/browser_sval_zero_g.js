@@ -205,26 +205,6 @@ add_task(async function page_slides_into_room_when_scrolled_up_at_top() {
   );
 });
 
-/**
- * The box's `-moz-window-dragging`, which computed style leaves out: the
- * value its last matching rule declares, as `getMatchingCSSRules` lists them
- * in cascade order.
- *
- * @param {Element} el
- * @param {string} [pseudo] A pseudo-element of `el`, such as `::before`.
- * @returns {string}
- */
-function dragging(el, pseudo = "") {
-  let value = "default";
-  for (const rule of InspectorUtils.getMatchingCSSRules(el, pseudo)) {
-    const declared = /-moz-window-dragging:\s*([\w-]+)/.exec(
-      rule.style?.cssText ?? ""
-    );
-    value = declared?.[1] ?? value;
-  }
-  return value;
-}
-
 add_task(async function margin_and_band_above_the_page_move_the_window() {
   await enterZeroG();
   const panels = document.getElementById("tabbrowser-tabpanels");

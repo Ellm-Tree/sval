@@ -1360,6 +1360,7 @@ section[data-join="landed"] .sval-fr-join::before {
   flex: 1;
 }
 
+.sval-fr button.sval-fr-quit,
 .sval-fr button.sval-fr-later,
 .sval-fr button.sval-fr-skip {
   height: 44px;
@@ -1373,6 +1374,11 @@ section[data-join="landed"] .sval-fr-join::before {
     background: var(--surface-card);
     color: var(--text-strong);
   }
+}
+
+/* Quit Sval stands first, and what follows it keeps its own room. */
+.sval-fr button.sval-fr-quit + button {
+  margin-inline-start: 0;
 }
 
 .sval-fr button.sval-fr-back,

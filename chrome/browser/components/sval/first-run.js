@@ -141,6 +141,9 @@ const STRINGS = Object.freeze({
   title: "Welcome to Sval",
   back: "Back",
   later: "Skip setup",
+  // Every footer's first button. The dialog is modal, so the window's own
+  // buttons and menus take no clicks until first run ends.
+  quit: "Quit Sval",
   continue: "Continue",
   startBrowsing: "Start browsing",
   tryAgain: "Try again",
@@ -1193,6 +1196,7 @@ const SvalFirstRunPage = {
       class: "sval-fr-actions sval-edge-below",
     });
     actions.append(
+      this._button("quit", STRINGS.quit),
       this._button("later", STRINGS.later),
       this._element("span", { class: "sval-fr-spacer" }),
       this._button("back", STRINGS.back)
@@ -1303,6 +1307,7 @@ const SvalFirstRunPage = {
     });
     const actions = this._element("footer", { class: "sval-fr-actions" });
     actions.append(
+      this._button("quit", STRINGS.quit),
       dots,
       this._element("span", { class: "sval-fr-spacer" }),
       this._button("skip", words.skip),
@@ -1662,6 +1667,7 @@ const SvalFirstRunPage = {
 
     const actions = this._element("footer", { class: "sval-fr-actions" });
     actions.append(
+      this._button("quit", STRINGS.quit),
       this._element("span", { class: "sval-fr-spacer" }),
       this._button("start", STRINGS.startBrowsing, { primary: true })
     );
@@ -1985,6 +1991,15 @@ const SvalFirstRunPage = {
     }, 0);
     for (const section of this._main.querySelectorAll("section")) {
       section.hidden = section.dataset.step !== step;
+    }
+    // The launch splash stands behind the dialog until the step whose
+    // choices change the window, so the window shows as each is picked.
+    if (step === STEPS.more) {
+      this._actions.revealWindow().catch(err => {
+        SvalLog.warn(
+          `first run: the window did not show (${SvalLog.errorName(err)})`
+        );
+      });
     }
     // `SubDialog` makes the body the dialog; the shown step's heading names
     // it.
@@ -2380,6 +2395,9 @@ const SvalFirstRunPage = {
         break;
       case "sval-fr-skip":
         this._leaveIntro();
+        break;
+      case "sval-fr-quit":
+        this._actions.quit();
         break;
       case "sval-fr-continue":
         this._continue();

@@ -776,6 +776,8 @@ var SvalPanel = {
         toolbarPlace: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
         setToolbarPlace:
           "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
+        endLaunchSplash:
+          "moz-src:///browser/components/sval/SvalWindow.sys.mjs",
         LEVEL_PREF: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
         SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
         SvalFavorites:
