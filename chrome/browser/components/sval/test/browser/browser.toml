@@ -833,6 +833,11 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 
 ["browser_sval_menu_bar_contents.js"]
 
+["browser_sval_menu_bar_overflow.js"]
+skip-if = [
+  "os == 'mac'", # macOS draws the menu bar itself
+]
+
 ["browser_sval_my_filters.js"]
 
 ["browser_sval_my_filters_synced.js"]

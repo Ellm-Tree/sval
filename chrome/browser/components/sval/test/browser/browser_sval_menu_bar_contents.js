@@ -36,6 +36,9 @@ const { NEW_WORKSPACE_MENU_ITEM_ID, FAVORITE_PAGE_MENU_ITEM_ID } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs"
   );
+const { MENU_BAR_OVERFLOW_ID } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalMenuBarOverflow.sys.mjs"
+);
 const {
   COPY_ADDRESS_MENU_ITEM_ID,
   COPY_CLEAN_ADDRESS_MENU_ITEM_ID,
@@ -185,11 +188,12 @@ function showing(id, doc = document) {
 
 /**
  * @param {Document} doc
- * @returns {string[]} the ids of the bar's menus.
+ * @returns {string[]} the ids of the bar's menus, less the » that holds the
+ *   ones a narrow window has no room for (`SvalMenuBarOverflow`).
  */
 function menusOf(doc) {
   return Array.from(doc.getElementById("main-menubar").children)
-    .filter(el => el.localName === "menu")
+    .filter(el => el.localName === "menu" && el.id !== MENU_BAR_OVERFLOW_ID)
     .map(el => el.id);
 }
 

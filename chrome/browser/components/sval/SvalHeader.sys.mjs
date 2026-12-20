@@ -42,6 +42,7 @@ import { SvalExtensionCompat } from "moz-src:///browser/components/sval/SvalExte
 import { SvalExtensionNotices } from "moz-src:///browser/components/sval/SvalExtensionNotices.sys.mjs";
 import { SvalExtensionGroupColors } from "moz-src:///browser/components/sval/SvalExtensionGroupColors.sys.mjs";
 import { SvalTabVisits } from "moz-src:///browser/components/sval/SvalTabVisits.sys.mjs";
+import { SvalMenuBarOverflow } from "moz-src:///browser/components/sval/SvalMenuBarOverflow.sys.mjs";
 import { SvalMenuBarReveal } from "moz-src:///browser/components/sval/SvalMenuBarReveal.sys.mjs";
 import { SvalReloadMenu } from "moz-src:///browser/components/sval/SvalReloadMenu.sys.mjs";
 import { SvalUpdateDelay } from "moz-src:///browser/components/sval/SvalUpdateDelay.sys.mjs";
@@ -167,6 +168,7 @@ export const SvalHeader = {
     SvalMenu.loadSheet(win);
     this.init();
     SvalToolbar.mount(win);
+    SvalMenuBarOverflow.mount(win);
     SvalMenuBarReveal.mount(win);
     SvalReloadMenu.mount(win);
     SvalStem.mount(win);

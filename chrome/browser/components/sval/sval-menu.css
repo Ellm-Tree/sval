@@ -175,6 +175,29 @@ menupopup {
       background-color: var(--sval-wash-strong);
     }
   }
+
+  /* », whose name is for screen readers. */
+  > #sval-menu-bar-overflow {
+    align-items: center;
+
+    > .menu-text {
+      display: none;
+    }
+
+    &::after {
+      content: "";
+      width: 16px;
+      height: 16px;
+      background: var(--sval-icon-overflow) center / contain no-repeat;
+      -moz-context-properties: stroke, fill;
+      stroke: currentColor;
+      fill: currentColor;
+    }
+
+    &:-moz-locale-dir(rtl)::after {
+      transform: scaleX(-1);
+    }
+  }
 }
 
 /* A menu, a submenu, and every dropdown's open list: a XUL menulist's
