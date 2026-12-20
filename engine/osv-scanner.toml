@@ -46,3 +46,53 @@ reason = "basic-toml is unmaintained. The lockfile holds it as askama's optional
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0620"
 reason = "The bug is in curve25519-dalek's AVX-512 backend, which 4.1.3 uses only when built with nightly Rust. The engine builds with stable Rust for wasm32 and Apple arm64, so it runs the serial backend."
+
+# heapless 0.7.17 comes in through postcard 1.x, whose default heapless-cas
+# feature serde_columnar and loro-internal leave on. Loro calls only
+# postcard's from_bytes, take_from_bytes, to_allocvec, to_stdvec and to_io,
+# which serialize through alloc and io, never through heapless. postcard
+# touches heapless only in to_vec and its heapless flavor, which nothing in
+# the engine calls, so none of the advisories' functions run. heapless 0.7
+# lists atomic-polyfill only for avr, riscv32, thumbv6m and xtensa targets,
+# so it never compiles for wasm32 or Apple arm64. The entries go when
+# Loro's postcard no longer enables heapless 0.7.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2023-0089"
+reason = "atomic-polyfill is unmaintained. heapless 0.7 depends on it only for avr, riscv32, thumbv6m and xtensa targets; the engine builds for wasm32 and Apple arm64, so it is never compiled."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0574"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls sorted_linked_list::FindMutView::pop."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0575"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls spsc::Spsc::peek."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0576"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls IndexMap::truncate."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0577"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls the Deque, HistoryBuf and IndexMap clearing methods and vec::IntoIter's drop."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0578"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls SortedLinkedList::zeroize."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0579"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls Deque's TryFrom."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0580"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls the pool module's treiber stack."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0581"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls Deque::make_contiguous."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0582"
+reason = "heapless 0.7 is linked through postcard, which Loro calls only through its alloc and io serializers. No engine path calls IndexMap::insert."
