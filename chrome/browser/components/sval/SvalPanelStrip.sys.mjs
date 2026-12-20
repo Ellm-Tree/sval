@@ -29,9 +29,7 @@ import {
   AGENT_TEXT,
   ELSEWHERE_TEXT,
   ISOLATED_TEXT,
-  agentAppEntries,
   agentWorkspaceEntry,
-  labelAgentEntry,
   switcherItemLabel,
   usersOwn,
   workspaceIcon,
@@ -106,6 +104,9 @@ const SLIDE_BACK_MS = 3000;
  * @property {Function} switcherList The Workspaces, as the switcher lists
  *   them.
  * @property {Function} pickWorkspace Goes to a Workspace.
+ * @property {Function} agentAppEntries The entries of an agent app's
+ *   Workspaces, as the switcher's menu shows them.
+ * @property {Function} adoptList Makes a list of them act as that menu does.
  * @property {Function} openSwitcher Opens the switcher's menu.
  * @property {Function} openWorkspaceMenu Opens the workspace menu.
  * @property {Function} onSwitcherDrag Handles a drag of a Workspace.
@@ -1084,9 +1085,9 @@ export class SvalPanelStrip {
 
   /**
    * Opens the list of an agent app's Workspaces under its item, the one a
-   * session used last first, as the switcher's menu lists them
-   * (`appendAgentApps`). Picking one goes to it, and with Shift
-   * opens it in a new window.
+   * session used last first. Each is the entry the switcher's menu shows,
+   * submenu included, and acts as it does there
+   * (`SvalPanelSwitcher.adoptList`).
    *
    * @param {Element} el An agent app's strip item.
    */
@@ -1102,25 +1103,11 @@ export class SvalPanelStrip {
     const handle = SvalMenu.create(this.#window.document, {
       name: "sval-strip-app-menu",
       look: "panel",
-      className: "sval-agent-app-popup",
       // Grows from the app's tile, reaching past it as the header's
       // popovers do (`SvalStem`).
       stem: { hang: true },
       transient: true,
-      items: agentAppEntries(items, item => {
-        const entry = {
-          id: `workspace:${item.id}`,
-          data: item.id,
-          attributes: {
-            "data-workspace-id": item.id,
-            "aria-current": item.current ? "true" : null,
-          },
-        };
-        labelAgentEntry(entry, item);
-        return entry;
-      }),
-      onCommand: (id, workspace, event) =>
-        this.#view.pickWorkspace(workspace, event.shiftKey),
+      items: this.#view.agentAppEntries(items),
       onHidden: () => {
         el.setAttribute("aria-expanded", "false");
         if (this.#appMenu === menu) {
@@ -1134,6 +1121,7 @@ export class SvalPanelStrip {
     const menu = handle.popup;
     menu.setAttribute("consumeoutsideclicks", "true");
     menu.dataset.agentApp = label;
+    this.#view.adoptList(menu);
     this.#appMenuHandle = handle;
     this.#appMenu = menu;
     this.#hold();

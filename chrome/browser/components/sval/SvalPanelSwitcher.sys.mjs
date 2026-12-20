@@ -200,7 +200,7 @@ export class SvalPanelSwitcher {
    * A right-click on an entry of the switcher's menu, or inside its submenu,
    * is for its Workspace; elsewhere in the list there is none to act on.
    *
-   * @param {MouseEvent} event `contextmenu` in the switcher's menu.
+   * @param {MouseEvent} event `contextmenu` in a list of Workspaces.
    */
   #onMenuContextMenu(event) {
     if (this.#workspaceMenuUp()) {
@@ -226,8 +226,17 @@ export class SvalPanelSwitcher {
       "false"
     );
     this.#opener = null;
-    this.#pointer = null;
-    menu.removeAttribute("sval-keys");
+  }
+
+  /**
+   * @returns {Element|null} the list of Workspaces that is opening or open:
+   *   the switcher's menu, or an agent app's under the strip.
+   */
+  #openList() {
+    const lists = [this.#view.els?.switcherMenu, this.#view.strip.appMenu];
+    return (
+      lists.find(el => el?.state === "open" || el?.state === "showing") ?? null
+    );
   }
 
   /**
@@ -238,7 +247,8 @@ export class SvalPanelSwitcher {
    * aimed at the `menu` itself); `#onEntrySubmenuShowing` lets that open
    * through from the caret alone.
    *
-   * @param {MouseEvent} event `mousemove` or `mousedown` in the switcher.
+   * @param {MouseEvent} event `mousemove` or `mousedown` in a list of
+   *   Workspaces.
    */
   #onSwitcherPointer(event) {
     const entry = event.target.closest?.("menu[data-workspace-id]");
@@ -254,8 +264,8 @@ export class SvalPanelSwitcher {
         ? event.clientX <= box.right
         : event.clientX >= box.left;
     }
-    const menu = this.#view.els.switcherMenu;
-    for (const el of menu.querySelectorAll("menu[sval-caret-hover]")) {
+    const list = event.currentTarget;
+    for (const el of list.querySelectorAll("menu[sval-caret-hover]")) {
       if (el !== entry || !onCaret) {
         el.removeAttribute("sval-caret-hover");
       }
@@ -272,8 +282,8 @@ export class SvalPanelSwitcher {
    * workspace (`#onSwitcherMouseUp`), so Gecko's open from there is
    * cancelled before anything fills the submenu.
    *
-   * @param {Event} event `popupshowing` in the switcher, in the capture
-   *   phase.
+   * @param {Event} event `popupshowing` in a list of Workspaces, in the
+   *   capture phase.
    */
   #onEntrySubmenuShowing(event) {
     const entry = event.target.parentElement;
@@ -286,6 +296,62 @@ export class SvalPanelSwitcher {
       event.preventDefault();
       event.stopPropagation();
     }
+  }
+
+  /**
+   * Makes a list of Workspaces act on its entries (`#workspaceEntry`): a
+   * click or a command on one, its caret and submenu, and a right-click.
+   *
+   * @param {Element} list The switcher's menu, or an agent app's under the
+   *   strip.
+   */
+  #listenToEntries(list) {
+    list.addEventListener("contextmenu", event =>
+      this.#onMenuContextMenu(event)
+    );
+    list.addEventListener(
+      "popupshowing",
+      event => this.#onEntrySubmenuShowing(event),
+      true
+    );
+    for (const type of ["mousemove", "mousedown"]) {
+      list.addEventListener(type, event => this.#onSwitcherPointer(event));
+    }
+    list.addEventListener("command", event => this.#onSwitcherCommand(event));
+    list.addEventListener("mouseup", event => this.#onSwitcherMouseUp(event));
+    // The keyboard's ring shows from the first key pressed in the menu,
+    // and the pointer takes it away (`sval-panel.css`, menus).
+    list.addEventListener("mousemove", () => list.removeAttribute("sval-keys"));
+    list.addEventListener("popuphidden", event => {
+      if (event.target === list) {
+        this.#pointer = null;
+        list.removeAttribute("sval-keys");
+      }
+    });
+  }
+
+  /**
+   * The entries of an agent app's Workspaces, for the strip's list of them:
+   * the ones the switcher's menu shows for the app.
+   *
+   * @param {object[]} items The app's `switcherItems` entries.
+   * @returns {object[]} `SvalMenu` items.
+   */
+  agentAppEntries(items) {
+    return SvalWorkspaceEntries.agentAppEntries(items, item =>
+      this.#agentWorkspaceRow(item)
+    );
+  }
+
+  /**
+   * Makes the strip's list of an agent app's Workspaces, filled with
+   * `agentAppEntries`, act as the switcher's menu does.
+   *
+   * @param {Element} list
+   */
+  adoptList(list) {
+    this.#listenToEntries(list);
+    this.#finishEntries(list);
   }
 
   /**
@@ -313,26 +379,11 @@ export class SvalPanelSwitcher {
     // A panel's look from the start, which Gecko asks before `popupshowing`
     // fills it (`fill`), so it is never handed to a native menu.
     SvalMenu.fill(menu, [], { look: "panel" });
-    menu.addEventListener("contextmenu", event =>
-      this.#onMenuContextMenu(event)
-    );
-    menu.addEventListener(
-      "popupshowing",
-      event => this.#onEntrySubmenuShowing(event),
-      true
-    );
+    this.#listenToEntries(menu);
     menu.addEventListener("popupshowing", event =>
       this.#onSwitcherShowing(event)
     );
-    for (const type of ["mousemove", "mousedown"]) {
-      menu.addEventListener(type, event => this.#onSwitcherPointer(event));
-    }
     menu.addEventListener("popuphidden", event => this.#onMenuHidden(event));
-    menu.addEventListener("command", event => this.#onSwitcherCommand(event));
-    menu.addEventListener("mouseup", event => this.#onSwitcherMouseUp(event));
-    // The keyboard's ring shows from the first key pressed in the menu,
-    // and the pointer takes it away (`sval-panel.css`, menus).
-    menu.addEventListener("mousemove", () => menu.removeAttribute("sval-keys"));
     for (const type of [
       "dragstart",
       "dragover",
@@ -505,7 +556,17 @@ export class SvalPanelSwitcher {
       )
     );
     SvalMenu.fill(menu, entries, { look: "panel" });
-    for (const el of menu.querySelectorAll("menu[data-workspace-id]")) {
+    this.#finishEntries(menu);
+  }
+
+  /**
+   * Gives each entry of a filled list of Workspaces its window badge, media
+   * button and caret, and its submenu the commands that apply.
+   *
+   * @param {Element} list
+   */
+  #finishEntries(list) {
+    for (const el of list.querySelectorAll("menu[data-workspace-id]")) {
       // Shown while another window shows the workspace
       // (`markElsewhereItem`), before the media button.
       if (!el.querySelector(":scope > .sval-switcher-elsewhere")) {
@@ -630,18 +691,15 @@ export class SvalPanelSwitcher {
   }
 
   /**
-   * Paints every entry's media button while the switcher is open, and the
-   * strip's sound badges.
+   * Paints every entry's media button in an open list of Workspaces, and
+   * the strip's sound badges.
    */
   paintSound() {
     this.#view.strip.paintSounds();
-    const menu = this.#view.els?.switcherMenu;
-    if (menu?.state !== "open" && menu?.state !== "showing") {
-      return;
-    }
-    for (const el of menu.querySelectorAll(
-      ":scope > menu[data-workspace-id]"
-    )) {
+    const entries =
+      this.#openList()?.querySelectorAll(":scope > menu[data-workspace-id]") ??
+      [];
+    for (const el of entries) {
       this.#paintEntrySound(el);
     }
   }
@@ -738,7 +796,7 @@ export class SvalPanelSwitcher {
   }
 
   /**
-   * @param {Event} event `command` from the switcher: an entry's "Open in
+   * @param {Event} event `command` from a list of Workspaces: an entry's "Open in
    *   New Window" or one of its commands, or "New Workspace…".
    */
   #onSwitcherCommand(event) {
@@ -771,7 +829,7 @@ export class SvalPanelSwitcher {
    * A press released on a workspace entry that is a `menu`
    * (`fill`): the switch, or with Shift the new window.
    *
-   * @param {MouseEvent} event `mouseup` in the switcher.
+   * @param {MouseEvent} event `mouseup` in a list of Workspaces.
    */
   #onSwitcherMouseUp(event) {
     if (event.button !== 0) {
@@ -792,18 +850,16 @@ export class SvalPanelSwitcher {
     }
     // A release inside an entry's submenu is that item's own `command`.
     // An app's menu of agent workspaces holds entries of its own.
+    const list = event.currentTarget;
     const popup = event.target.closest?.("menupopup");
-    if (
-      popup !== this.#view.els.switcherMenu &&
-      !popup?.classList.contains("sval-agent-app-popup")
-    ) {
+    if (popup !== list && !popup?.classList.contains("sval-agent-app-popup")) {
       return;
     }
     const el = event.target.closest("menu[data-workspace-id]");
     if (!el) {
       return;
     }
-    this.#view.els.switcherMenu.hidePopup();
+    list.hidePopup();
     this.pick(el.dataset.workspaceId, event.shiftKey);
   }
 
@@ -817,13 +873,13 @@ export class SvalPanelSwitcher {
    * @param {KeyboardEvent} event `keydown` at the window.
    */
   #onSwitcherMenuKeyDown(event) {
-    const menu = this.#view.els.switcherMenu;
-    if (menu.state === "open") {
+    const menu = this.#openList();
+    if (menu?.state === "open") {
       menu.setAttribute("sval-keys", "");
       // The keyboard opens an entry's submenu wherever the pointer is.
       this.#pointer = null;
     }
-    if (event.key !== "Enter" || menu.state !== "open") {
+    if (event.key !== "Enter" || menu?.state !== "open") {
       return;
     }
     // A popup has no `activeChild` of its own (`XULMenuElement` is a
@@ -1660,7 +1716,7 @@ export class SvalPanelSwitcher {
 
   /**
    * Runs one of `#workspaceCommandItems` through `run`, closing the
-   * switcher first when it is open, since each opens a dialog. Each command
+   * open list of Workspaces first, since each opens a dialog. Each command
    * reads only the id from its row, and the workspace is not one.
    *
    * @param {string} command
@@ -1674,7 +1730,7 @@ export class SvalPanelSwitcher {
     if (command === "agentPermissions") {
       const agent = lazy.SvalAgents.store?.agentOfWorkspace(id);
       if (agent) {
-        this.#view.els.switcherMenu.hidePopup();
+        this.#openList()?.hidePopup();
         this.#window.openPreferences(
           `agents-agent?${new URLSearchParams({ id: agent.agentId })}`
         );
@@ -1696,7 +1752,7 @@ export class SvalPanelSwitcher {
     ) {
       return;
     }
-    this.#view.els.switcherMenu.hidePopup();
+    this.#openList()?.hidePopup();
     this.#view.run(command, { id });
   }
 

@@ -764,6 +764,103 @@ add_task(async function an_agent_apps_workspaces_share_one_item() {
 });
 
 /**
+ * Each Workspace in an agent app's list under the strip acts as its entry in
+ * the switcher's menu does: its name goes to it, its caret opens its
+ * commands, and a right-click opens its Workspace menu.
+ */
+add_task(async function an_agent_apps_list_acts_on_its_workspaces() {
+  await withSwitcherPanel({ workspaces: 1 });
+  const { engine } = SvalPanel;
+  const add = name =>
+    engine.mutate({
+      kind: "addAgentWorkspace",
+      name,
+      agentLabel: "Claude Code",
+      id: crypto.randomUUID(),
+      now: Date.now(),
+    });
+  const one = await add("Fix the build");
+  const two = await add("Write the docs");
+  leftWhenTheTaskEnds([one, two]);
+  await SvalPanel.refresh();
+  const strip = await useStrip();
+  await settled(strip);
+
+  const app = () => strip.querySelector(".sval-strip-item[data-agent-app]");
+  const openList = async () => {
+    await settled(strip);
+    await clickOn(app().querySelector(".sval-strip-tile"), "the app's tile");
+    await TestUtils.waitForCondition(
+      () => SvalPanel.strip.appMenu?.state === "open",
+      "the app's list"
+    );
+    return SvalPanel.strip.appMenuHandle;
+  };
+
+  info("the caret");
+  let list = await openList();
+  let entry = menuItem(list, `workspace:${one}`);
+  const submenu = entry.menupopup;
+  const shown = BrowserTestUtils.waitForPopupEvent(submenu, "shown");
+  await clickOn(
+    entry.querySelector(":scope > .sval-switcher-caret"),
+    "the caret"
+  );
+  await within(shown, 10_000, "the caret opening the submenu");
+  Assert.equal(list.popup.state, "open", "the list stays open");
+  const offered = id => !menuItem({ popup: submenu }, id).hidden;
+  Assert.ok(
+    ["openWorkspace", "edit", "isolateWorkspace", "deleteWorkspace"].every(
+      offered
+    ),
+    "the submenu opens, edits, isolates and deletes the Workspace"
+  );
+
+  info("Delete Workspace…");
+  await chooseMenuItem(
+    menuItem({ popup: submenu }, "deleteWorkspace"),
+    list.popup,
+    "Delete Workspace…"
+  );
+  let doc = await dialogDocument('sval-button[data-button="cancel"]');
+  doc.querySelector('sval-button[data-button="cancel"]').click();
+  await TestUtils.waitForCondition(
+    () => !gDialogBox.isOpen,
+    "the question closing"
+  );
+
+  info("a right-click");
+  list = await openList();
+  entry = menuItem(list, `workspace:${one}`);
+  const menu = await rightClickOpens(entry, SvalPanel._els.workspaceMenu);
+  await chooseMenuItem(
+    menuItem({ popup: menu }, "deleteWorkspace"),
+    menu,
+    "Delete Workspace… in the Workspace menu"
+  );
+  doc = await dialogDocument('sval-button[data-button="ok"]');
+  Assert.ok(!SvalPanel.strip.appMenu, "the list closes for the question");
+  doc.querySelector('sval-button[data-button="ok"]').click();
+  await TestUtils.waitForCondition(
+    () => !app() && itemOf(two) && !itemOf(one),
+    "the app's one Workspace left takes its place on the strip"
+  );
+  await TestUtils.waitForCondition(
+    () => !gDialogBox.isOpen,
+    "the question closing"
+  );
+
+  info("the name");
+  const three = await add("Read the mail");
+  leftWhenTheTaskEnds([three]);
+  await SvalPanel.refresh();
+  list = await openList();
+  await clickOn(menuItem(list, `workspace:${three}`), "the Workspace's name");
+  await switched(three);
+  Assert.ok(!SvalPanel.strip.appMenu, "the list closes on the pick");
+});
+
+/**
  * A Workspace another window shows wears the window badge, on its strip
  * tile and on its row in the switcher's list, and loses it once that window
  * moves on or closes.

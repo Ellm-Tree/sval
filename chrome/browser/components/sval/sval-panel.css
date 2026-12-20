@@ -2442,7 +2442,7 @@
  * events, so Gecko's hover and press reach the entry, and the entry
  * carries `sval-caret-hover` while the pointer is over it. It stands in for
  * the submenu arrow every other `menu` draws. */
-#sval-workspace-menu menu[data-workspace-id]::after {
+:is(#sval-workspace-menu, #sval-strip-app-menu) menu[data-workspace-id]::after {
   display: none;
 }
 
@@ -2481,7 +2481,7 @@
   }
 }
 
-#sval-workspace-menu menu:is([sval-caret-hover], [open]) > .sval-switcher-caret {
+:is(#sval-workspace-menu, #sval-strip-app-menu) menu:is([sval-caret-hover], [open]) > .sval-switcher-caret {
   background-color: var(--background-color-dimmed);
 }
 

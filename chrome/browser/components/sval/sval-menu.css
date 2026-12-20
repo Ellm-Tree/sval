@@ -759,14 +759,14 @@ menupopup[sval-menu="panel"] {
  * The pointer makes an item active too, so the Workspace menu rings it only
  * once a key is pressed in the menu (`sval-keys`, which the pointer's next
  * move clears). */
-:is(#sval-workspace-menu[sval-keys], #sval-favorites-menu) :is(menu, menuitem)[_moz-menuactive]:not([open]) {
+:is(:is(#sval-workspace-menu, #sval-strip-app-menu)[sval-keys], #sval-favorites-menu) :is(menu, menuitem)[_moz-menuactive]:not([open]) {
   outline: var(--focus-outline-width) solid var(--focus-outline-color);
   outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
 /* The window's own workspace, in its place in the switcher's list or an
    agent app's list under the strip. */
-:is(#sval-workspace-menu menu, .sval-agent-app-popup > menuitem)[aria-current="true"] {
+:is(#sval-workspace-menu, #sval-strip-app-menu) menu[aria-current="true"] {
   font-weight: var(--font-weight-semibold);
   /* The selected tab's marks: an accent bar at the start edge and a tinted
      fill, so the row reads as "you are here" at a glance. */
@@ -818,7 +818,7 @@ menupopup[sval-menu="panel"] {
  * contrast, and under forced colours the system's menu colours, with the
  * active item in the selection's pair and a disabled one in GrayText. */
 @media (prefers-contrast) {
-  :is(#sval-workspace-menu, #sval-favorites-menu) {
+  :is(#sval-workspace-menu, #sval-strip-app-menu, #sval-favorites-menu) {
     &,
     menupopup {
       --panel-border-color: currentColor;
@@ -827,7 +827,7 @@ menupopup[sval-menu="panel"] {
 }
 
 @media (forced-colors) {
-  :is(#sval-workspace-menu, #sval-favorites-menu) {
+  :is(#sval-workspace-menu, #sval-strip-app-menu, #sval-favorites-menu) {
     &,
     menupopup {
       --panel-background-color: Menu;

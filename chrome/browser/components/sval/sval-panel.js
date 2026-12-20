@@ -389,6 +389,8 @@ var SvalPanel = {
         },
         switcherList: () => panel.switcher.list(),
         pickWorkspace: (...args) => panel.switcher.pick(...args),
+        agentAppEntries: items => panel.switcher.agentAppEntries(items),
+        adoptList: list => panel.switcher.adoptList(list),
         openSwitcher: (...args) => panel.switcher.open(...args),
         openWorkspaceMenu: (...args) =>
           panel.switcher.openWorkspaceMenu(...args),
