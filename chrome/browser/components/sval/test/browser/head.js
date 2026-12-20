@@ -4289,6 +4289,13 @@ async function resizeWindow(win, width, height) {
 }
 
 /**
+ * Whether the windows are on Wayland, where the desktop alone places a window
+ * and says nothing of where it put it or of minimizing it.
+ */
+const ON_WAYLAND =
+  AppConstants.platform == "linux" && Services.appinfo.isWayland;
+
+/**
  * Keeps `win`'s content on the screen until the task ends, moving the window
  * there and putting it back afterwards. An earlier file can leave a window
  * reaching past the screen, and a native mouse event goes to a point on the

@@ -60,7 +60,8 @@ const PLACEMENT_ATTR = "sval-placement";
  */
 export const PANEL_WIDTH_KEY = "sval-width";
 /**
- * The window class an agent's window and a Peek carry on Linux. Gecko gives
+ * The window class an agent's window, a Peek and a Picture-in-Picture window
+ * carry on Linux. A video's names its own (`player.xhtml`). Gecko gives
  * a window's `windowclass` to Wayland as its app id and to X11 as its
  * `WM_CLASS` (`nsWindow::SetWindowClass`), reading it as the window's first
  * layout starts (`AppWindow::BeforeStartLayout`), before it shows. A tiling window
@@ -72,6 +73,7 @@ export const PANEL_WIDTH_KEY = "sval-width";
 export const WINDOW_CLASSES = Object.freeze({
   agent: "sval-agent",
   peek: "sval-peek",
+  pip: "sval-pip",
 });
 
 /**
@@ -637,6 +639,8 @@ export const SvalWindow = {
       if (isHandedToAgent(win)) {
         doc.documentElement.setAttribute("windowclass", WINDOW_CLASSES.agent);
         groupAgentWindow(win);
+      } else if (win.browsingContext.isDocumentPiP) {
+        doc.documentElement.setAttribute("windowclass", WINDOW_CLASSES.pip);
       }
       // Before the window's first tab exists, so every tab opened after it is
       // told from the one it was created with.

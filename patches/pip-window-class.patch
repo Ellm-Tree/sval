@@ -1,0 +1,17 @@
+Sval: Name the Picture-in-Picture window to the desktop
+
+Linux window rules tell windows apart by their class. An agent's window and a
+Peek have classes of their own, and this gives a video's window one too.
+
+diff --git a/toolkit/components/pictureinpicture/content/player.xhtml b/toolkit/components/pictureinpicture/content/player.xhtml
+index 09c9c5000d..bd113a2738 100644
+--- a/toolkit/components/pictureinpicture/content/player.xhtml
++++ b/toolkit/components/pictureinpicture/content/player.xhtml
+@@ -6,6 +6,7 @@
+ <html xmlns="http://www.w3.org/1999/xhtml"
+       xmlns:xul="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+       windowtype="Toolkit:PictureInPicture"
++      windowclass="sval-pip"
+       macnativefullscreen="true"
+       customtitlebar="true"
+       scrolling="false"

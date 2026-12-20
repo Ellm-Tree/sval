@@ -13,6 +13,7 @@ import { SvalAutoDownloads } from "moz-src:///browser/components/sval/SvalAutoDo
 import { SvalDownloadsButton } from "moz-src:///browser/components/sval/SvalDownloadsButton.sys.mjs";
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
 import { SvalLoadLine } from "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs";
+import { SvalPageBackground } from "moz-src:///browser/components/sval/SvalPageBackground.sys.mjs";
 import { SvalSearchFlip } from "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
 import { SvalStem } from "moz-src:///browser/components/sval/SvalStem.sys.mjs";
@@ -237,6 +238,7 @@ export const SvalHeader = {
   startWindow(win) {
     // The loading line first, which the toolbar puts in its pill.
     SvalLoadLine.startWindow(win);
+    SvalPageBackground.startWindow(win);
     SvalToolbar.startWindow(win);
     SvalFavorites.startWindow(win);
     SvalProtectionButton.startWindow(win);

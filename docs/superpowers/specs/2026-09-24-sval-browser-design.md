@@ -2459,6 +2459,11 @@ integration rather than invention. Linux ships as a tarball, a .deb and an
 .rpm, updated through signed APT and DNF repositories (decision 0094), and
 it is a third desktop in every acceptance walk.
 
+**On Wayland, Sval's windows are a GTK 4 program's**, `sval-window`, which
+starts Gecko and shows the pictures Gecko draws. Gecko opens its own windows
+on X11, and where GTK 4 is older than 4.14 or missing
+([3530](../../decisions/3530-a-gtk-4-program-opens-svals-windows-on-linux.md)).
+
 ---
 
 ## 13. Settled and open questions

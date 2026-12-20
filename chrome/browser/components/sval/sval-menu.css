@@ -103,15 +103,14 @@ menupopup {
  * region (`SetWindowRgn`) does not cut it to the stem's shape. A
  * menu that grows from its button keeps its stem, and the backdrop takes
  * the stem's shape in place of the window's (`SvalStem`,
- * `nsIWidget::SetWindowShape`), with no edge or shadow drawn round it. */
+ * `nsIWidget::SetWindowShape`). macOS draws that shape's edge and shadow
+ * itself; on Linux the menu draws them. */
 @media (not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux)) {
   /* With an id's weight, over a menu's own shadow (the Workspace menu's). */
   :root[data-sval-translucent] menupopup:not([customoptionstyling], #sval-menu-weight) {
     --panel-background-color: var(--sval-tint-accent);
     --sval-menu-bg: var(--sval-tint-accent);
     --sval-popup-image: var(--sval-tint-accent-image, none);
-    --sval-stem-edge: transparent;
-    --sval-stem-box-shadow: none;
     appearance: auto;
     -moz-default-appearance: menupopup;
     background-color: transparent;
@@ -126,6 +125,8 @@ menupopup {
       --panel-box-shadow-margin: 0px;
       --panel-border-color: transparent;
       --sval-menu-edge: transparent;
+      --sval-stem-edge: transparent;
+      --sval-stem-box-shadow: none;
       -moz-window-shadow: auto;
     }
   }

@@ -5,5 +5,6 @@ sval/* ${PKG_INSTALL_PATH}
 debian/${PKG_NAME}.desktop usr/share/applications
 debian/sval-agent.desktop usr/share/applications
 debian/sval-peek.desktop usr/share/applications
+debian/sval-pip.desktop usr/share/applications
 debian/app.sval.sval.xml usr/share/mime/packages
 debian/apparmor-profile usr/share/${PKG_NAME}

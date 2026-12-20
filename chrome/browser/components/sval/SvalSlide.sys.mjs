@@ -646,7 +646,7 @@ function pageBrowser(doc) {
  * @param {?Element} browser
  * @returns {?JSWindowActorParent}
  */
-function pageActor(browser) {
+export function pageActor(browser) {
   try {
     return (
       browser?.browsingContext?.currentWindowGlobal?.getActor(
@@ -706,7 +706,7 @@ function askPageColor(el) {
  * @param {*} color
  * @returns {?string}
  */
-function pageColor(color) {
+export function pageColor(color) {
   return typeof color == "string" &&
     /^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(,\s*[\d.]+\s*)?\)$/.test(
       color
@@ -951,7 +951,7 @@ function paintField(el) {
  * @param {boolean} light
  * @returns {string}
  */
-function defaultCanvas(light) {
+export function defaultCanvas(light) {
   return Services.prefs.getStringPref(
     light
       ? "browser.display.background_color"

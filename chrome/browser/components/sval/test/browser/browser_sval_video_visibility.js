@@ -237,6 +237,9 @@ add_task(async function a_video_in_an_agents_tab_plays_seen() {
   );
   timeUnchanged(behind.invisible, shown.invisible, "none of it unseen");
 
+  if (ON_WAYLAND) {
+    return; // No desktop says there that a window is minimized.
+  }
   const minimized = BrowserTestUtils.waitForEvent(win, "sizemodechange");
   win.minimize();
   atTaskEnd(() => win.restore());

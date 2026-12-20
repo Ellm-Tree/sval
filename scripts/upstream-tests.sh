@@ -19,6 +19,8 @@
 # Linux half also runs lint.sh after its suite, so the second takes the
 # groups with prefs.
 #
+# DESKTOP=wayland leaves out the tests marked x11-only.
+#
 # A test in scripts/upstream-test-known-failures.txt fails in Sval on purpose
 # and is never printed, so a line moved to that list stops it running.
 set -euo pipefail
@@ -59,6 +61,10 @@ known="$(entries "$KNOWN" | awk '{ print $1 }')"
 entries "$LIST" | while read -r test prefs; do
   if printf '%s\n' "$known" | grep -qxF "$test"; then
     continue
+  fi
+  if [[ " ${prefs:-} " == *" x11-only "* ]]; then
+    [[ "${DESKTOP:-}" != wayland ]] || continue
+    prefs="${prefs//x11-only/}"
   fi
   # The prefs, sorted so that one set is one key however a line orders it.
   # Each is computed in its own assignment, whose status is with_default's:

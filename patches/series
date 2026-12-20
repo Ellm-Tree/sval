@@ -700,6 +700,10 @@ update-drop-debug-print.patch
 webrtc-call-keeps-priority.patch
 macos-process-priority.patch
 tab-switcher-forgets-discarded-tab.patch
+no-narrow-window-rules.patch
+pip-window-class.patch
+gtk4-window.patch
+package-sval-window.patch
 windows-no-caption-color-under-backdrop.patch
 windows-private-shortcut-name.patch
 mac-handoff-same-tab.patch

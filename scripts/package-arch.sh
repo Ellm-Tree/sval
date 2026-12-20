@@ -64,13 +64,14 @@ fi
 linux="$REPO_ROOT/packaging/linux"
 cp "$linux/debian/sval.desktop" "$out/app.sval.sval.desktop"
 cp "$linux/debian/sval-agent.desktop" "$linux/debian/sval-peek.desktop" \
+  "$linux/debian/sval-pip.desktop" \
   "$linux/debian/app.sval.sval.xml" "$linux/debian/package-prefs.js" \
   "$linux/arch/distribution.ini" "$out/"
 cp "$REPO_ROOT/LICENSES/AdditionRef-sval-app-store.txt" "$out/"
 
 sums="'$tarball_sum'"
 for file in app.sval.sval.desktop sval-agent.desktop sval-peek.desktop \
-  app.sval.sval.xml distribution.ini package-prefs.js \
+  sval-pip.desktop app.sval.sval.xml distribution.ini package-prefs.js \
   AdditionRef-sval-app-store.txt; do
   sums+=$'\n'"            '$(sha256sum "$out/$file" | cut -d' ' -f1)'"
 done

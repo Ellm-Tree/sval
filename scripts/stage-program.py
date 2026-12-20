@@ -8,7 +8,9 @@ where the package manifest names it, beside the browser binary:
 - sval-folder, the helper the browser runs to read and write a shared folder
   (patches/package-sval-folder.patch);
 - sval-tailnet, the Go helper that holds Sval's node on the owner's tailnet
-  (patches/package-sval-tailnet.patch).
+  (patches/package-sval-tailnet.patch);
+- sval-window, the GTK 4 program that opens Sval's windows on Linux, with the
+  library beside it that does the work (patches/package-sval-window.patch).
 
 Each is built with the browser's build id, and the Rust programs with its
 version too, so Sval's own installer and updater ship it at the browser's
@@ -24,10 +26,15 @@ sval-tailnet is built by the Go toolchain on PATH, for the GOOS and GOARCH
 that match the tree's Rust target. Its module states the Go it needs, and Go
 fetches that toolchain when the one on PATH is older (GOTOOLCHAIN's default).
 
-Run through mach, which provides buildconfig: scripts/stage-sval-mcp.sh,
-scripts/stage-sval-folder.sh and scripts/stage-sval-tailnet.sh.
+sval-window is C, built by the Makefile beside it. It is compiled against the
+oldest GTK 4 it runs on, which the build image keeps in /opt/gtk4-sysroot and
+SVAL_GTK4_SYSROOT can name, or elsewhere against the system's own.
 
-    stage-program.py <sval-mcp|sval-folder|sval-tailnet>
+Run through mach, which provides buildconfig: scripts/stage-sval-mcp.sh,
+scripts/stage-sval-folder.sh, scripts/stage-sval-tailnet.sh and
+scripts/stage-sval-window.sh.
+
+    stage-program.py <sval-mcp|sval-folder|sval-tailnet|sval-window>
 """
 
 import os
@@ -41,7 +48,9 @@ from pathlib import Path
 import buildconfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PROGRAMS = ("sval-mcp", "sval-folder", "sval-tailnet")
+PROGRAMS = ("sval-mcp", "sval-folder", "sval-tailnet", "sval-window")
+
+GTK4_SYSROOT = Path(os.environ.get("SVAL_GTK4_SYSROOT", "/opt/gtk4-sysroot"))
 
 # GOOS and GOARCH for each Rust target Sval ships on.
 GO_TARGETS = {
@@ -69,6 +78,10 @@ def main():
         sys.exit(f"error: {objdir}/dist/bin/platform.ini has no BuildID; build the tree first")
 
     out = objdir / name
+    if name == "sval-window":
+        if substs.get("MOZ_WIDGET_TOOLKIT") == "gtk":
+            build_window(objdir, build_id, out)
+        return
     if name == "sval-tailnet":
         built = build_go(name, target, suffix, build_id, out)
     else:
@@ -79,14 +92,28 @@ def main():
     dest = objdir / "dist/bin"
     if substs.get("OS_ARCH") == "Darwin":
         dest = objdir / "dist" / substs["MOZ_MACBUNDLE_NAME"] / "Contents/MacOS"
+    stage(built, dest / f"{name}{suffix}")
+
+
+def stage(built, staged):
     # A new file swapped in under the name, because macOS kills a signed
     # program rewritten in place (exit 137) while the old one's signature
     # is still cached for that file.
-    staged = dest / f"{name}{suffix}"
-    fresh = dest / f".{name}{suffix}.new"
+    fresh = staged.with_name(f".{staged.name}.new")
     shutil.copy2(built, fresh)
     os.replace(fresh, staged)
-    print(f"==> Staged {dest}/{name}{suffix}")
+    print(f"==> Staged {staged}")
+
+
+def build_window(objdir, build_id, out):
+    out.mkdir(parents=True, exist_ok=True)
+    args = ["make", "-B", f"OUT={out}", f"SVAL_BUILD_ID={build_id}"]
+    if GTK4_SYSROOT.is_dir():
+        args.append(f"SYSROOT={GTK4_SYSROOT}")
+    print(f"==> Building sval-window, build {build_id}", flush=True)
+    subprocess.run(args, cwd=REPO_ROOT / "tools/sval-window", check=True)
+    for file in ("libsval-window.so", "sval-window"):
+        stage(out / file, objdir / "dist/bin" / file)
 
 
 def build_go(name, target, suffix, build_id, out):

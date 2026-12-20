@@ -179,6 +179,12 @@ echo "==> Staging sval-mcp"
 "$REPO_ROOT/scripts/stage-sval-mcp.sh" ||
   echo "warning: sval-mcp was not staged; Tailscale access can't start sessions until scripts/stage-sval-mcp.sh runs" >&2
 
+# On Linux Sval's windows are sval-window's, staged as the others are. Without
+# it Sval opens Gecko's own windows.
+echo "==> Staging sval-window"
+"$REPO_ROOT/scripts/stage-sval-window.sh" ||
+  echo "warning: sval-window was not staged; Sval opens Gecko's own windows until scripts/stage-sval-window.sh runs" >&2
+
 # A macOS artifact build leaves a bundle carrying the installed Sval's identity,
 # and any launch of it, scripted or not, takes the installed Sval's Local
 # Network permission (lib/launch.sh's sign_dev_bundle). The build gives it the

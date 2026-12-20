@@ -304,6 +304,8 @@ a comment. Brand art is reserved (`branding/sval/LICENSE`).
   (decision 1437).
 - `tools/sval-tailnet/`: the Go helper that holds Sval's node for Tailscale
   access (`tools/sval-tailnet/CLAUDE.md`).
+- `tools/sval-window/`: the GTK 4 program that opens Sval's windows on
+  Wayland (decision 3530).
 - `packaging/linux/`: templates for the .deb and .rpm.
 - `docs/`: the design specs, the decision records, the engine's host
   contract, CI, the fingerprinting catalogue and other references.

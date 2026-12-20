@@ -3511,6 +3511,13 @@ screenshots-buttons {
   > .dialogBox:not(.spotlightBox) {
     margin-top: clamp(16px, var(--chrome-offset, 20px) + 16px, calc(100vh - var(--subdialog-inner-height) - 16px));
   }
+
+  /* A card is at least as wide as the frame it is measured in, which starts at
+   * 34em of the system's text. Large text makes that wider than a small window,
+   * so it stops at the room and the box's 1px edges. */
+  > .dialogBox > .dialogFrame {
+    width: min(34em, 100vw - 34px);
+  }
 }
 
 .dialogStack:not(.content-prompt-dialog) > .dialogOverlay[topmost="true"]:has(> .dialogBox[sizeto="available"]) {

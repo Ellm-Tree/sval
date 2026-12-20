@@ -397,6 +397,25 @@ add_task(async function the_copy_button_confirms_on_the_button() {
   const { tab } = await openLinks();
   const quickPeek = await quickPeekAt(tab.linkedBrowser);
   const copy = buttonOf(quickPeek, "copy");
+  // The hint closes when the window loses the focus, so a hint that never
+  // shows is told apart by what came before it.
+  const seen = [];
+  const note = ({ type, target }) => {
+    if (target === window || target.id === "confirmation-hint") {
+      seen.push(`${type} ${Math.round(performance.now())}`);
+    }
+  };
+  const watched = [
+    "popupshowing",
+    "popuphiding",
+    "popuphidden",
+    "activate",
+    "deactivate",
+  ];
+  watched.forEach(type => window.addEventListener(type, note, true));
+  atTaskEnd(() =>
+    watched.forEach(type => window.removeEventListener(type, note, true))
+  );
   const shown = BrowserTestUtils.waitForEvent(
     window,
     "popupshown",
@@ -408,7 +427,7 @@ add_task(async function the_copy_button_confirms_on_the_button() {
     10_000,
     "the address on the clipboard"
   );
-  await within(shown, 10_000, "the confirmation");
+  await explained(within(shown, 10_000, "the confirmation"), () => ({ seen }));
   const hint = document.getElementById("confirmation-hint");
   Assert.equal(hint.anchorNode, copy, "the hint points at the copy button");
   Assert.equal(

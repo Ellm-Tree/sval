@@ -155,8 +155,9 @@ add_task(async function peeks_cascade_count_and_close_together() {
   // where it belongs, so the windows get there a moment after they show.
   await TestUtils.waitForCondition(
     () =>
-      second.screenX === first.screenX + 28 &&
-      second.screenY === first.screenY + 28,
+      ON_WAYLAND ||
+      (second.screenX === first.screenX + 28 &&
+        second.screenY === first.screenY + 28),
     "the second opens a step right and down from the first"
   );
   for (const win of [first, second]) {

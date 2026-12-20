@@ -12,7 +12,32 @@
 # (actions/checkout among them) with the `node` found inside the job container.
 # Node plays no part in building Sval; mach installs its own into the mozbuild
 # state directory.
-FROM node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d
+#
+# CI builds this twice. The Linux suites' image is on Debian 13 and has a
+# Wayland desktop, for sval-window needs a newer GTK than Debian 12 has. Everything a release ships is built on Debian 12, whose older C library
+# is the oldest Sval runs on.
+ARG BASE=node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d
+
+# GTK 4 to compile sval-window against (scripts/stage-program.py). It is
+# Ubuntu 24.04's, the oldest the window supports, so that what is built runs on
+# it and on every later one, and Debian 12's is older still. The headers, the
+# libraries to link and the C library's own files are all it keeps.
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS gtk4
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libc6-dev libgtk-4-dev \
+    && mkdir -p /sysroot/usr/lib /sysroot/usr/share \
+    && cp -a /usr/include /sysroot/usr/ \
+    && cp -a /usr/lib/x86_64-linux-gnu /sysroot/usr/lib/ \
+    && cp -a /usr/lib64 /sysroot/usr/ \
+    && cp -a /usr/share/pkgconfig /sysroot/usr/share/ \
+    && ln -s usr/lib /sysroot/lib && ln -s usr/lib64 /sysroot/lib64 \
+    && rm -rf /sysroot/usr/lib/x86_64-linux-gnu/dri \
+      /sysroot/usr/lib/x86_64-linux-gnu/libLLVM* \
+      /sysroot/usr/lib/x86_64-linux-gnu/libgallium*
+
+FROM ${BASE}
+ARG DESKTOP=
 
 ENV DEBIAN_FRONTEND=noninteractive \
     MOZBUILD_STATE_PATH=/mozbuild \
@@ -80,13 +105,15 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
       python3 python3-dev python3-venv python3-pip \
       tar unzip zip xz-utils zstd bzip2 \
       wine wine64 msitools libc6-i386 lib32gcc-s1 \
-      gcc libc6-dev \
+      gcc libc6-dev pkg-config \
       libgtk-3-0 libdbus-glib-1-2 libasound2 libxt6 libx11-xcb1 libxcb-shm0 \
       libgbm1 libgl1 libegl1 libpci3 libglx-mesa0 libgl1-mesa-dri \
       mesa-vulkan-drivers libvulkan1 \
       xvfb xauth x11-utils dbus-x11 mutter fonts-dejavu-core fontconfig \
-      pulseaudio pulseaudio-utils xdg-user-dirs \
+      pulseaudio pulseaudio-utils xdg-user-dirs ${DESKTOP} \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=gtk4 /sysroot /opt/gtk4-sysroot
 
 # libc6-i386 and lib32gcc-s1 are what the wine configure bootstraps for the
 # gecko runner's win64 compile needs to run MIDL, as in Mozilla's own build

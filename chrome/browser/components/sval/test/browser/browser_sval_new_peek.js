@@ -227,8 +227,8 @@ add_task(async function a_peek_opens_where_the_last_one_closed() {
   );
   await TestUtils.waitForCondition(
     () =>
-      first.screenX === place.left &&
-      first.screenY === place.top &&
+      (ON_WAYLAND ||
+        (first.screenX === place.left && first.screenY === place.top)) &&
       first.innerWidth === place.width &&
       first.innerHeight === place.height,
     "the user moves and sizes the Peek"
@@ -238,8 +238,8 @@ add_task(async function a_peek_opens_where_the_last_one_closed() {
   const second = await peekFrom(() => SvalPeek.openEmpty(window));
   await TestUtils.waitForCondition(
     () =>
-      second.screenX === place.left &&
-      second.screenY === place.top &&
+      (ON_WAYLAND ||
+        (second.screenX === place.left && second.screenY === place.top)) &&
       second.innerWidth === place.width &&
       second.innerHeight === place.height,
     "the next Peek opens there, at that size"

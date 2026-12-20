@@ -9,6 +9,11 @@
 override_dh_strip_nondeterminism:
 	dh_strip_nondeterminism -Xxpi
 
+# Sval opens Gecko's own windows where GTK 4 is missing or too old, so the
+# package only recommends it (control.in).
+override_dh_shlibdeps:
+	dh_shlibdeps -Xlibsval-window.so
+
 override_dh_strip:
 	:
 

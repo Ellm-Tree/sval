@@ -18,6 +18,10 @@
 # default for that pref, so "@default@,-Target" is Sval's fingerprinting
 # overrides with that target's switch turned off, as Gecko applies the
 # tokens in order.
+#
+# `x11-only` among the prefs marks a test of what no Wayland desktop tells or
+# allows: a window being minimized or moving itself, and on CI's, one window
+# showing over another in full screen. The day's run on X11 has it.
 accessible/tests/browser/e10s/browser_aria_activedescendant.js  # covers a11y-empty-relation-id
 accessible/tests/browser/e10s/browser_treeupdate_csscontentvisibility.js  # covers a11y-shadow-host-prune
 accessible/tests/browser/relations/browser_popover_and_command.js  # covers a11y-empty-relation-id
@@ -34,8 +38,8 @@ browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js  # cover
 browser/base/content/test/contextMenu/browser_strip_on_share_link.js  # covers own-page-menu
 browser/base/content/test/contextMenu/browser_view_image.js  # covers own-page-menu
 browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock_ctrltab.js  # covers own-ctrl-tab
-browser/base/content/test/fullscreen/browser_fullscreen_newwindow.js  # covers sval-fullscreen-menubar-shift
-browser/base/content/test/general/browser_minimize.js  # covers agent-page-shown-while-hidden
+browser/base/content/test/fullscreen/browser_fullscreen_newwindow.js x11-only  # covers sval-fullscreen-menubar-shift
+browser/base/content/test/general/browser_minimize.js x11-only  # covers agent-page-shown-while-hidden
 browser/base/content/test/general/browser_windowactivation.js  # covers agent-window-in-background
 browser/base/content/test/outOfProcess/browser_promisefocus.js  # covers agent-focus-emulation
 browser/base/content/test/permissions/browser_permission_delegate_geo.js  # covers fp-permissions-default-deny-prompt, geo-delegate-test-awaits-each-answer
@@ -139,8 +143,7 @@ browser/components/tabbrowser/test/browser/tabs/browser_discarded_tab_move.js  #
 browser/components/tabbrowser/test/browser/tabs/browser_lazy_tab_browser_events.js  # covers tabbrowser-siblings-of-a-lazy-tab
 browser/components/tabbrowser/test/browser/tabs/browser_replacewithwindow_commands.js  # covers tab-move-keeps-session-key, adopted-tab-keeps-default-jar
 browser/components/tabbrowser/test/browser/tabs/browser_replacewithwindow_dialog.js  # covers tab-move-keeps-session-key
-browser/components/tabbrowser/test/browser/tabs/browser_replacewithwindow_splitview.js  # covers split-view-footer-reconnect, tab-move-keeps-session-key, mochitest-files-start-without-leftovers
-browser/components/tabbrowser/test/browser/tabs/browser_switchtab_when_minimized.js  # covers agent-page-shown-while-hidden
+browser/components/tabbrowser/test/browser/tabs/browser_switchtab_when_minimized.js x11-only  # covers agent-page-shown-while-hidden
 browser/components/tabbrowser/test/browser/tabs/browser_tabSuccessors.js  # covers workspace-jar-for-new-tabs, tabbrowser-blur-past-modal
 browser/components/tabbrowser/test/browser/tabs/browser_tab_detach_restore.js  # covers tab-move-keeps-session-key, mochitest-files-start-without-leftovers
 browser/components/tabbrowser/test/browser/tabs/browser_tab_dragdrop2.js  # covers tab-move-keeps-session-key
@@ -187,7 +190,7 @@ dom/ipc/tests/JSProcessActor/browser_registerProcessActor.js  # covers backport-
 dom/media/autoplay/test/browser/browser_autoplay_policy_play_twice.js media.autoplay.site-permission-only.default=1  # covers media-autoplay-site-permission; Settings, Sites: "Allow sites to play video and audio" Always allow
 dom/media/autoplay/test/browser/browser_autoplay_policy_request_permission.js  # covers media-autoplay-site-permission
 dom/media/autoplay/test/mochitest/test_autoplay_policy_permission.html  # covers media-autoplay-site-permission
-dom/media/mediacontrol/tests/browser/browser_media_control_main_controller.js media.autoplay.site-permission-only.default=1  # covers agent-in-control; Settings, Sites: "Allow sites to play video and audio" Always allow
+dom/media/mediacontrol/tests/browser/browser_media_control_main_controller.js x11-only media.autoplay.site-permission-only.default=1  # covers agent-in-control; Settings, Sites: "Allow sites to play video and audio" Always allow
 dom/media/webaudio/test/test_OfflineAudioContext.html privacy.fingerprintingProtection.overrides=@default@,-AudioOutputRandomization  # covers fp-audio-output-randomization; Settings, Fingerprinting: "Audio noise" off
 dom/media/webaudio/test/test_dynamicsCompressorNode.html media.autoplay.site-permission-only.default=1 privacy.fingerprintingProtection.overrides=@default@,-AudioOutputRandomization  # covers fp-audio-output-randomization; Settings, Sites: "Allow sites to play video and audio" Always allow, so a realtime AudioContext runs; Settings, Fingerprinting: "Audio noise" off
 dom/media/webaudio/test/test_scriptProcessorNode.html media.autoplay.site-permission-only.default=1 privacy.fingerprintingProtection.overrides=@default@,-AudioOutputRandomization  # covers fp-audio-output-randomization; Settings, Sites: "Allow sites to play video and audio" Always allow, so a realtime AudioContext runs; Settings, Fingerprinting: "Audio noise" off
@@ -216,7 +219,7 @@ layout/style/test/test_font_loading_api.html  # covers font-load-cancel-is-no-er
 netwerk/test/browser/browser_accept_language_override.js privacy.fingerprintingProtection.overrides=@default@,-LanguagesPrimaryOnly  # covers fp-languages-primary-only; Settings, Fingerprinting: "Tell sites all my languages" on
 netwerk/test/unit/test_addr_in_use_error.js  # covers server-socket-exclusive-address
 netwerk/test/unit/test_header_Accept-Language.js  # covers fp-languages-primary-only
-remote/shared/test/browser/browser_WindowManager.js  # covers webdriver-jar-of-its-own
+remote/shared/test/browser/browser_WindowManager.js x11-only  # covers webdriver-jar-of-its-own
 security/manager/ssl/tests/unit/test_certDB_import.js  # covers certificate-alert-title
 security/manager/ssl/tests/unit/test_cert_override_read.js  # covers cert-overrides-per-jar
 security/manager/ssl/tests/unit/test_cert_overrides.js  # covers cert-overrides-per-jar, cert-override-test-per-jar

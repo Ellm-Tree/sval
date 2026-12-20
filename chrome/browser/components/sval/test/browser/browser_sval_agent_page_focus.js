@@ -405,6 +405,9 @@ function switcherFailures(win) {
  * minimised.
  */
 add_task(async function a_hidden_agents_window_keeps_its_page_visible() {
+  if (ON_WAYLAND) {
+    return; // No desktop says there that a window is minimized.
+  }
   const setup = await agentSetup({
     sites: { "example.com": "allow" },
     changes: { "example.com": "allow" },
@@ -478,6 +481,9 @@ add_task(async function a_hidden_agents_window_keeps_its_page_visible() {
  * `scroll_page`, which waits for the page to see its scroll, answers.
  */
 add_task(async function a_minimised_agents_window_goes_on_rendering() {
+  if (ON_WAYLAND) {
+    return; // No desktop says there that a window is minimized.
+  }
   const { call, tabs, agent, win } = await agentSetup({
     sites: { "example.com": "allow" },
     changes: { "example.com": "allow" },

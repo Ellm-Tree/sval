@@ -56,8 +56,10 @@ async function openFiledTab() {
  * @param {number} y
  * @param {object} [options]
  * @param {boolean} [options.taken] Whether what it was dropped on took it.
+ * @param {boolean} [options.back] Whether the drag came back over the window,
+ *   which is all that says so on Wayland.
  */
-function dragOutTo(id, x, y, { taken = false } = {}) {
+function dragOutTo(id, x, y, { taken = false, back = false } = {}) {
   const row = SvalPanel._rowElementFor(id);
   const dataTransfer = new DataTransfer();
   const send = (type, init = {}) =>
@@ -71,6 +73,15 @@ function dragOutTo(id, x, y, { taken = false } = {}) {
     );
   send("dragstart");
   dragAt(window, "dragleave", dataTransfer, -10, 40);
+  if (back) {
+    dragAt(
+      window,
+      "dragover",
+      dataTransfer,
+      x - window.mozInnerScreenX,
+      y - window.mozInnerScreenY
+    );
+  }
   if (taken) {
     dataTransfer.dropEffect = "move";
   }
@@ -90,8 +101,9 @@ add_task(async function a_tab_let_go_outside_every_window_opens_in_a_peek() {
   const { tab, id } = await openFiledTab();
   const { x, y } = besideTheWindow();
   const opened = BrowserTestUtils.waitForNewWindow();
-  // Another app's window under the pointer may take the drag.
-  dragOutTo(id, x, y, { taken: true });
+  // Another app's window under the pointer may take the drag, which on
+  // Wayland leaves the tab where it was.
+  dragOutTo(id, x, y, { taken: !ON_WAYLAND });
   const peek = await within(opened, 20_000, "the Peek");
   atTaskEnd(() =>
     within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
@@ -225,7 +237,7 @@ add_task(async function a_drag_let_go_inside_the_window_moves_nothing() {
     x: window.mozInnerScreenX + window.innerWidth / 2,
     y: window.mozInnerScreenY + window.innerHeight / 2,
   };
-  dragOutTo(id, inside.x, inside.y);
+  dragOutTo(id, inside.x, inside.y, { back: true });
   await within(
     SvalPanel.observer.settled(),
     10_000,
@@ -255,7 +267,9 @@ add_task(async function after_a_drag_the_page_moves_with_the_panel_at_once() {
   await SvalPanel.placePanel("left");
   await atRest();
 
-  dragOutTo(id, window.mozInnerScreenX + 40, window.mozInnerScreenY + 40);
+  dragOutTo(id, window.mozInnerScreenX + 40, window.mozInnerScreenY + 40, {
+    back: true,
+  });
   await within(
     SvalPanel.observer.settled(),
     10_000,
@@ -442,6 +456,9 @@ add_task(async function under_reduced_motion_nothing_grows() {
 });
 
 add_task(async function with_motion_the_card_grows_into_the_peek() {
+  if (ON_WAYLAND) {
+    return; // No popup can be placed outside its window there.
+  }
   await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
   const { id } = await openFiledTab();
   const { x, y } = besideTheWindow();

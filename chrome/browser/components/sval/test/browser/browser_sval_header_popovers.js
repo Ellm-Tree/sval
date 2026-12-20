@@ -594,6 +594,9 @@ add_task(async function each_header_popover_slides_along_the_screen() {
 });
 
 add_task(async function a_popover_at_the_screen_edge_stays_in_the_window() {
+  if (ON_WAYLAND) {
+    return; // Sval can't move its window there.
+  }
   const width = window.outerWidth;
   const was = { x: window.screenX, y: window.screenY };
   atTaskEnd(async () => {

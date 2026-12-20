@@ -1,0 +1,122 @@
+Sval: Remove Firefox's toolbar rules for narrow windows
+
+Firefox shrinks its toolbar buttons and address bar, and drops the picture
+from a tab's preview, at fixed window widths.
+Each media query that flips as a window is resized has Gecko rebuild the
+style rules and restyle the whole window, which takes more than a display
+refresh. Sval's own toolbar fits itself to the window.
+
+diff --git a/browser/themes/shared/tabbrowser/tab-hover-preview.css b/browser/themes/shared/tabbrowser/tab-hover-preview.css
+index 5ba0c0b153..3c4f617ea8 100644
+--- a/browser/themes/shared/tabbrowser/tab-hover-preview.css
++++ b/browser/themes/shared/tabbrowser/tab-hover-preview.css
+@@ -53,9 +53,6 @@
+   &.hide-thumbnail {
+     display: none;
+   }
+-  @media (width < 640px) {
+-    display: none;
+-  }
+   > canvas {
+     display: block;
+     width: 100%;
+diff --git a/browser/themes/shared/toolbarbuttons.css b/browser/themes/shared/toolbarbuttons.css
+index be7c625ce4..293619e12e 100644
+--- a/browser/themes/shared/toolbarbuttons.css
++++ b/browser/themes/shared/toolbarbuttons.css
+@@ -13,20 +13,6 @@
+     --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-touch);
+     --bookmark-block-padding: 7px;
+   }
+-  @media (width <= 900px) {
+-    --toolbarbutton-padding-outer: var(--toolbarbutton-padding-outer-narrow);
+-  }
+-  @media (width <= 800px) {
+-    --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-narrow);
+-    &:where([uidensity="touch"]) {
+-      --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-touch-narrow);
+-    }
+-  }
+-  /* 700px is just above half of the popular 1366px screen width, so two browser
+-     windows put next to each other will be below this threshold. */
+-  @media (width <= 700px) {
+-    --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-compact);
+-  }
+   &:where([uidensity="compact"]) {
+     --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-compact);
+     --bookmark-block-padding: 1px;
+@@ -37,9 +23,7 @@
+ #TabsToolbar {
+   /* Override the inner padding to ensure the dimensions match the tabs, but also making sure
+      different types of buttons (combined-buttons-dropmarker or text) still look correct. */
+-  @media (width > 900px) {
+-    --toolbarbutton-padding-inner: calc((var(--tab-min-height) - 16px) / 2);
+-  }
++  --toolbarbutton-padding-inner: calc((var(--tab-min-height) - 16px) / 2);
+ }
+ 
+ /* Primary toolbar buttons */
+diff --git a/browser/themes/shared/urlbar-searchbar.css b/browser/themes/shared/urlbar-searchbar.css
+index d2f63c3592..eb42271d59 100644
+--- a/browser/themes/shared/urlbar-searchbar.css
++++ b/browser/themes/shared/urlbar-searchbar.css
+@@ -22,12 +22,6 @@
+     --urlbar-icon-padding: calc((var(--urlbar-min-height) - 2px /* border */ - 2px /* padding */ - 16px /* icon */) / 2);
+     --urlbar-input-container-padding: round(up, 1px, env(hairline));
+   }
+-  @media (max-width: 770px) {
+-    --urlbar-container-min-width: 240px;
+-  }
+-  @media (max-width: 550px) {
+-    --urlbar-container-min-width: 176px;
+-  }
+   &[taskbartab] {
+     /* Taskbar tab windows are more size-constrained due to window controls
+        being in the nav bar, so we use the smaller not-yet-default value from
+@@ -38,12 +32,6 @@
+      in the nav bar. */
+   @media -moz-pref("sidebar.verticalTabs") {
+     --urlbar-container-min-width: 275px;
+-    @media (max-width: 770px) {
+-      --urlbar-container-min-width: 205px;
+-    }
+-    @media (max-width: 550px) {
+-      --urlbar-container-min-width: 140px;
+-    }
+   }
+ }
+ 
+@@ -538,33 +526,6 @@ toolbar[inactive="true"] .urlbar,
+   max-width: calc(30px + 13em);
+ }
+ 
+-@media (max-width: 770px) {
+-  #identity-icon-box {
+-    max-width: 80px;
+-  }
+-  /* This label expresses the non secure status. However, as the padlock icon is
+-     enough to tell the status to user, hide the label when window gets small.
+-     Except this usage, #identity-icon-label is used to show additional
+-     information that could not tell by only icons. */
+-  #identity-box[pageproxystate="valid"].notSecureText #identity-icon-label {
+-    display: none;
+-  }
+-  /* Contenxtual identity labels are user-customizable and can be very long,
+-     so we only show the colored icon when the window gets small. */
+-  #userContext-label {
+-    display: none;
+-  }
+-}
+-
+-@media (max-width: 550px) {
+-  #identity-icon-box {
+-    max-width: 70px;
+-  }
+-  #urlbar-zoom-button {
+-    display: none;
+-  }
+-}
+-
+ /* Allow shrinking the urlbar on popup windows */
+ :root[chromehidden~="toolbar"] :is(#urlbar-container, #wrapper-urlbar-container) {
+   flex-shrink: 1;

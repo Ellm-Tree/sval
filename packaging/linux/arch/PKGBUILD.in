@@ -13,7 +13,7 @@ pkgdesc="Web browser built on Firefox ESR that keeps your tabs in Workspaces"
 arch=('x86_64')
 url="https://sval.app"
 license=('MPL-2.0 AND AGPL-3.0-only WITH AdditionRef-sval-app-store')
-depends=('gtk3' 'libxt' 'mime-types' 'dbus-glib' 'nss' 'ttf-font' 'ffmpeg')
+depends=('gtk3' 'gtk4' 'libxt' 'mime-types' 'dbus-glib' 'nss' 'ttf-font' 'ffmpeg')
 optdepends=('libnotify: notifications'
             'pulse-native-provider: audio'
             'networkmanager: network status')
@@ -24,6 +24,7 @@ source=("sval-${_srcver}-linux-x86_64.tar.xz::https://download.sval.app/releases
         'app.sval.sval.desktop'
         'sval-agent.desktop'
         'sval-peek.desktop'
+        'sval-pip.desktop'
         'app.sval.sval.xml'
         'distribution.ini'
         'package-prefs.js'
@@ -44,7 +45,8 @@ package() {
   ln -s /opt/sval/sval "$pkgdir/usr/bin/sval"
 
   install -Dm644 -t "$pkgdir/usr/share/applications" \
-    app.sval.sval.desktop sval-agent.desktop sval-peek.desktop
+    app.sval.sval.desktop sval-agent.desktop sval-peek.desktop \
+    sval-pip.desktop
   install -Dm644 app.sval.sval.xml "$pkgdir/usr/share/mime/packages/app.sval.sval.xml"
 
   local size
