@@ -100,11 +100,10 @@ uuid = { version = "1.26.1", features = ["v4", "serde"] }
 async-trait = "0.1.92"
 
 [profile.release]
-# Sized for the WASM artifact the desktop fork ships: this crate has no CLI or
-# server consumer that wants a fast release build. `strip` drops debug info.
-# The rest is the standard smallest-binary recipe, because a small bundle is
-# one reason the engine uses no CRDT.
-opt-level = "z"
+# For the WASM engine the desktop ships. It is built for speed, because a pass
+# over a changed document decodes and exports every node, and "z" makes that
+# much slower. `strip`, `lto` and one codegen unit keep the file small.
+opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
