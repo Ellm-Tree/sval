@@ -140,8 +140,14 @@ extension WorkspaceSheet {
             ToolbarItem(placement: .bottomBar) { newTabButton(tint: Theme.privateViolet) }
         } else {
             ToolbarItem(placement: .bottomBar) {
-                Button("Settings", systemImage: "gearshape") { path.append(.settings) }
-                    .overlay(alignment: .topTrailing) { SyncProblemBadge(ring: theme.sheet) }
+                // While sync has a problem the gear carries a badge, so it
+                // shows without the moon, and Settings says what it is. The
+                // badge is the symbol's own: a view laid over a bar button
+                // leaves the button deaf to taps, and the bar drops one
+                // drawn inside its label.
+                let warning = model.stage == .ready && SyncIndicator(model, now: .now).icon == .warning
+                Button("Settings", systemImage: warning ? "gear.badge" : "gear") { path.append(.settings) }
+                    .accessibilityValue(warning ? "Sync needs attention" : "")
             }
             ToolbarItem(placement: .bottomBar) {
                 Button("Favorites", systemImage: "star") {
