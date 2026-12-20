@@ -1034,31 +1034,6 @@
   list-style-image: var(--sval-icon-clean-address);
 }
 
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
-  :is(
-    #sval-remove-button[aria-pressed="true"],
-    #sval-snip-button[aria-pressed="true"],
-    #sval-markup-button[aria-pressed="true"],
-    #sval-colorshift-button[aria-pressed="true"],
-    #reader-mode-button[readeractive]
-  )
-  > .toolbarbutton-icon {
-  background-color: var(--sval-on-bg);
-  fill: var(--sval-on-ink);
-}
-
-:is(#sval-toolbar, #sval-toolbar-records, #sval-overflow-list, #sval-zero-g-pill)
-  :is(
-    #sval-remove-button[aria-pressed="true"],
-    #sval-snip-button[aria-pressed="true"],
-    #sval-markup-button[aria-pressed="true"],
-    #sval-colorshift-button[aria-pressed="true"],
-    #reader-mode-button[readeractive]
-  ):hover
-  > .toolbarbutton-icon {
-  background-color: var(--sval-on-hover);
-}
-
 #sval-site-menu-button {
   list-style-image: var(--sval-icon-site-settings);
 }

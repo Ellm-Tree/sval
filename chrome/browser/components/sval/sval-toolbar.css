@@ -70,7 +70,15 @@
   }
 }
 
-:is(toolbarbutton.sval-control, #nav-bar :is(.toolbarbutton-1, .unified-extensions-item-action-button)):not([disabled], [aria-disabled="true"]) {
+/* A toggle that is on keeps its pressed look's chip (below) under the
+   pointer: the wash would put the glyph, in the window's colour, on a
+   fill the window's colour shows through. */
+:is(toolbarbutton.sval-control, #nav-bar :is(.toolbarbutton-1, .unified-extensions-item-action-button)):not(
+  [disabled],
+  [aria-disabled="true"],
+  [aria-pressed="true"],
+  [readeractive]
+) {
   &:hover > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
     background-color: var(--sval-wash);
   }

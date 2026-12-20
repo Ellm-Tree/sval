@@ -1324,6 +1324,8 @@ run-if = ["os == 'linux'", "os == 'mac'"]
 
 ["browser_sval_toolbar_gaps.js"]
 
+["browser_sval_toolbar_glyph_states.js"]
+
 ["browser_sval_toolbar_icons.js"]
 
 ["browser_sval_toolbar_settings.js"]
