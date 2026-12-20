@@ -2259,7 +2259,7 @@ a time:
 - **The iPhone's fraudulent website warning**, WebKit's own, on by default.
   The app's WebKit processes contact `token.safebrowsing.apple`,
   `proxy.safebrowsing.apple`, `safebrowsing.g.aaplimg.com`,
-  `configuration.apple.com`, `safebrowsing.googleapis.com` and
+  `safebrowsing-proxy.g.aaplimg.com`, `configuration.apple.com`, `safebrowsing.googleapis.com` and
   `proxy-safebrowsing.googleapis.com` for it. Apple's Safari privacy notice says the
   check sends Google Safe Browsing and Apple information calculated from the
   address, and never the address itself.

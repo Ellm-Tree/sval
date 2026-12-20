@@ -29,6 +29,7 @@ versioncheck-bg.addons.mozilla.org        allowed  extension update checks
 safebrowsing.googleapis.com               allowed  Safe Browsing lists: on the desktop under Sval's own key; on the iPhone, for the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
 token.safebrowsing.apple                  allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
 safebrowsing.g.aaplimg.com                allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
+safebrowsing-proxy.g.aaplimg.com          allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
 configuration.apple.com                   allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
 proxy.safebrowsing.apple                  allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
 proxy-safebrowsing.googleapis.com         allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
