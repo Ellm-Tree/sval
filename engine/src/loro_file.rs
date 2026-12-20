@@ -135,6 +135,28 @@ pub fn open(key: &Key, path: &str, sealed: &[u8]) -> Result<LoroFile, Error> {
     }
 }
 
+/// What a sealed file at `path` holds, as text a search for a string can see
+/// into: a `.json` file's JSON, a stub's empty body as empty text, and a
+/// `.loro` file's body with `snapshot` replaced by the document the export
+/// holds. Loro compresses part of an export, so its bytes do not show every
+/// string the document holds. Fails as [`crypto::open_format`] does, and as
+/// [`Error::Json`] or [`Error::Loro`] on a body that does not parse.
+pub fn readable(key: &Key, path: &str, sealed: &[u8]) -> Result<String, Error> {
+    let body = match crypto::open_format(key, path.as_bytes(), sealed)? {
+        (Format::Loro, body) if body.is_empty() => return Ok(String::new()),
+        (Format::Loro, body) => body,
+        (Format::Document, body) => {
+            return Ok(serde_json::from_slice::<serde_json::Value>(&body)?.to_string());
+        }
+    };
+    let file: LoroFile = serde_json::from_slice(&body)?;
+    let loro = loro::LoroDoc::new();
+    loro.import(&file.snapshot)?;
+    let mut out = serde_json::to_value(&file)?;
+    out["snapshot"] = loro::ToJson::to_json_value(&loro.get_deep_value());
+    Ok(out.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use loro::{ExportMode, LoroDoc};
@@ -219,6 +241,54 @@ mod tests {
             to_document(&loro).unwrap().nodes.keys().collect::<Vec<_>>(),
             doc.nodes.keys().collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn readable_shows_every_string_a_compressed_export_holds() {
+        let key = test_key();
+        let mut doc = base_doc();
+        let ws = ws_of(&doc);
+        for i in 0..200 {
+            let url = format!("https://example.com/page-{i}-mark{i}");
+            doc.add_tab(ws, "tab", &url, uid(100 + i), dev_a(), 5);
+        }
+        let loro = LoroDoc::new();
+        seed(&loro, &doc).unwrap();
+        let snapshot = loro.export(ExportMode::Snapshot).unwrap();
+        let raw = |mark: &str| snapshot.windows(mark.len()).any(|w| w == mark.as_bytes());
+        // The case this function exists for: a mark the export's bytes hide.
+        assert!((0..200).any(|i| !raw(&format!("-mark{i}"))));
+        let sealed = seal(&key, PATH, &LoroFile { snapshot, ..file() }).unwrap();
+
+        let text = readable(&key, PATH, &sealed).unwrap();
+
+        for i in 0..200 {
+            assert!(text.contains(&format!("-mark{i}")), "mark {i} is missing");
+        }
+        assert!(text.contains("https://mine.example/"));
+    }
+
+    #[test]
+    fn readable_shows_a_stub_as_empty_and_a_json_file_as_its_json() {
+        let key = test_key();
+        assert_eq!(
+            readable(
+                &key,
+                "sval/ws/abc/0001.json",
+                &crypto::stub(&key, "sval/ws/abc/0001.json").unwrap()
+            )
+            .unwrap(),
+            ""
+        );
+        let json = crypto::seal(&key, b"sval/ws/abc/0001.json", br#"{"a":"mark"}"#).unwrap();
+        assert_eq!(
+            readable(&key, "sval/ws/abc/0001.json", &json).unwrap(),
+            r#"{"a":"mark"}"#
+        );
+        assert!(matches!(
+            readable(&key, "sval/ws/abc/0002.json", &json),
+            Err(Error::DecryptionFailed)
+        ));
     }
 
     #[test]

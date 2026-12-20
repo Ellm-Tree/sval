@@ -242,6 +242,14 @@ pub fn sealed_with(
     Ok(crate::store::sealed_with(&key, dir, path, bytes))
 }
 
+/// What `bytes`, a file sealed with `key_bytes`'s key and read at `path`,
+/// holds, as text a search can see into (`crate::loro_file::readable`).
+#[wasm_bindgen(js_name = readableText)]
+pub fn readable_text(key_bytes: &[u8], path: &str, bytes: &[u8]) -> Result<String, JsValue> {
+    let key = Key::from_bytes(key_bytes).map_err(to_js_err)?;
+    crate::loro_file::readable(&key, path, bytes).map_err(to_js_err)
+}
+
 /// This device's own path within [`sync_prefix`]'s directory
 /// (`crate::host::own_device_path`).
 #[wasm_bindgen(js_name = devicePath)]

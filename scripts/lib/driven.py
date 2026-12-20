@@ -14,14 +14,14 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "network-contact"))
 from check import Marionette  # noqa: E402
 
-# Opens every file Sval sealed under the roots it is given, and writes each
-# one's plaintext into `out`, so a search reads what the files hold. It
-# mirrors `seal` in engine/src/crypto.rs: AES-256-GCM under the key
-# HKDF-SHA256 expands from the root key with "sval seal v1" and no salt, the
-# file being the header, a 12-byte nonce, then the ciphertext and tag, and
-# the associated data the header then the file's path under its root. A file
-# that starts with the header and opens under neither key is reported, since
-# the search cannot see into it.
+# Opens every file Sval sealed under the roots it is given, and writes what
+# each one holds into `out`, so a search reads what the files hold. The
+# engine opens them (`readable` in engine/src/loro_file.rs), because part of
+# a `.loro` file's Loro export is compressed and its bytes do not show every
+# string the document holds. Each file is sealed to its path under its root,
+# under the profile's key or the sync key. A file that starts with the sealed
+# header and opens under neither key is reported, since the search cannot see
+# into it.
 OPEN = r"""
 let done = arguments[0];
 (async () => {
@@ -31,16 +31,9 @@ let done = arguments[0];
   const { SvalIdentity } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalIdentity.sys.mjs"
   );
-  const raw = [await SvalIdentity.localKey(), engine.syncKey].filter(Boolean);
-  if (raw.length < 2) throw new Error("the window has no sync key");
-  const keys = await Promise.all(raw.map(async bytes => {
-    const base = await crypto.subtle.importKey("raw", bytes, "HKDF", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey(
-      { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(),
-        info: new TextEncoder().encode("sval seal v1") },
-      base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  }));
-  const header = new Uint8Array([0x73, 0x76, 0x6c, 1]);
+  const keys = [await SvalIdentity.localKey(), engine.syncKey].filter(Boolean);
+  if (keys.length < 2) throw new Error("the window has no sync key");
+  const magic = new TextEncoder().encode("svl");
   // The profile's `lock` is a symlink to nothing on Linux, which stat
   // cannot follow, and holds nothing Sval wrote.
   const files = async function* (dir) {
@@ -55,25 +48,24 @@ let done = arguments[0];
   for (const root of [%(roots)s]) {
     for await (const file of files(root)) {
       const bytes = await IOUtils.read(file);
-      if (bytes.length < 16 || !header.every((b, i) => bytes[i] === b)) continue;
-      // A device file's second copy, its backups and a damaged copy set
-      // aside each hold the file's own bytes, sealed to the file's name
-      // (`SECOND_COPY`, `BACKUP`, `SESSION_BACKUP`, `DELETE_BACKUP` and
-      // `SET_ASIDE`, `SvalSync.worker.mjs`).
+      if (bytes.length < 16 || !magic.every((b, i) => bytes[i] === b)) continue;
+      // A device file's second copy, its backups, a damaged copy set aside
+      // and the copy a move to Loro keeps of its `.json` each hold the
+      // file's own bytes, sealed to the file's name (`SECOND_COPY`,
+      // `BACKUP`, `SESSION_BACKUP`, `DELETE_BACKUP` and `SET_ASIDE`,
+      // `SvalSync.worker.mjs`, and `premigration_path`, engine/src/store.rs).
       const path = file.slice(root.length + 1).replaceAll("\\", "/")
-        .replace(/\.bak$|\.(?:backup|session|delete|damaged)-[0-9]+$/, "");
-      const aad = new Uint8Array([...header, ...new TextEncoder().encode(path)]);
-      let plain = null;
-      for (const key of keys) {
+        .replace(/\.bak$|\.(?:backup|session|delete|damaged)-[0-9]+$/, "")
+        .replace(/\.premigration$/, ".json");
+      let text = null;
+      for (const keyBytes of keys) {
         try {
-          plain = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv: bytes.subarray(4, 16), additionalData: aad },
-            key, bytes.subarray(16));
+          text = await engine.post("readableText", [{ keyBytes, path, bytes }]);
           break;
         } catch {}
       }
-      if (!plain) { unreadable.push(file); continue; }
-      await IOUtils.write(PathUtils.join(out, `${opened++}.json`), new Uint8Array(plain));
+      if (text === null) { unreadable.push(file); continue; }
+      await IOUtils.writeUTF8(PathUtils.join(out, `${opened++}.json`), text);
     }
   }
   done(JSON.stringify({ opened, unreadable }));

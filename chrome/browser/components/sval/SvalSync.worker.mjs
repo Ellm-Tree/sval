@@ -30,6 +30,7 @@ import initWasm, {
   sealPairing,
   openPairing,
   pairingExpiresAt,
+  readableText,
   markupPageId,
   favoriteId,
   settingId,
@@ -3458,6 +3459,25 @@ class SvalSyncWorker {
     await this.#ensureReady();
     try {
       return pairingExpiresAt(bytes);
+    } catch (err) {
+      throw new SvalError(`sval: ${describe(err)}`, err);
+    }
+  }
+
+  /**
+   * What a sealed file holds, as text a search can see into: the nightly
+   * scans that check what Sval's files hold read them through this.
+   *
+   * @param {object} options
+   * @param {Uint8Array} options.keyBytes The key the file is sealed with.
+   * @param {string} options.path The path the file is sealed to.
+   * @param {Uint8Array} options.bytes The sealed file's bytes.
+   * @returns {Promise<string>} The file's JSON, or empty text for a stub.
+   */
+  async readableText({ keyBytes, path, bytes }) {
+    await this.#ensureReady();
+    try {
+      return readableText(keyBytes, path, bytes);
     } catch (err) {
       throw new SvalError(`sval: ${describe(err)}`, err);
     }
