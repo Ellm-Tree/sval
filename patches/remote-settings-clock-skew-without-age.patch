@@ -27,10 +27,10 @@ index 34a7f9ca42..bdf944d1ef 100644
      // Age of data (time between publication and now).
      const ageSeconds = (serverTimeMillis - timestamp) / 1000;
 diff --git a/services/settings/test/unit/test_remote_settings_poll.js b/services/settings/test/unit/test_remote_settings_poll.js
-index 3f7fae2863..38eda2654c 100644
+index fc1100c9aa..886535e472 100644
 --- a/services/settings/test/unit/test_remote_settings_poll.js
 +++ b/services/settings/test/unit/test_remote_settings_poll.js
-@@ -938,11 +938,11 @@ add_task(async function test_check_clockskew_is_updated() {
+@@ -745,11 +745,11 @@ add_task(async function test_check_clockskew_is_updated() {
  });
  add_task(clear_state);
  
@@ -44,7 +44,7 @@ index 3f7fae2863..38eda2654c 100644
  
    function serverResponse(request, response) {
      response.setHeader("Content-Type", "application/json; charset=UTF-8");
-@@ -957,6 +957,7 @@ add_task(async function test_check_clockskew_takes_age_into_account() {
+@@ -764,6 +764,7 @@ add_task(async function test_check_clockskew_takes_age_into_account() {
  
    const clockSkew = Services.prefs.getIntPref(PREF_CLOCK_SKEW_SECONDS);
    Assert.greaterOrEqual(clockSkew, skewSeconds, `clockSkew is ${clockSkew}`);

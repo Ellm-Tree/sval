@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+# Devices on different builds of the sync engine, sharing one folder, for the
+# tests that prove an update never costs a device its tabs. It lives outside
+# engine/, whose tree the engine's version and build cache key hash, and is a
+# crate of its own so the WASM build never carries the old engine.
+[package]
+name = "fleet"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only WITH AdditionRef-sval-app-store"
+publish = false
+
+[dependencies]
+# This checkout's engine.
+sval-core = { path = "../../engine" }
+# The engine a release shipped, vendored by scripts/vendor-old-engine.sh. It
+# keeps its own manifest, pins included. Cargo.lock holds the versions both
+# engines build with. When either engine's dependencies change, run
+# `cargo build` here without --locked and commit the lock, or CI's --locked
+# run fails.
+sval-core-old = { path = "old-engine" }
+uuid = "1.26.1"
+
+[dev-dependencies]
+proptest = "1.11.0"
+
+# The fleet's property test runs thousands of passes of both engines; built
+# without optimisation they take many times as long.
+[profile.dev.package."*"]
+opt-level = 2

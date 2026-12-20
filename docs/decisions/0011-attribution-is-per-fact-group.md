@@ -4,7 +4,10 @@
 
 ## Context
 
-The absence rule needs to know who wrote a node. A single writer id per node
+This record holds for the old format, which the migration and the bridge
+read. A Loro document decides no absence and orders a group's edits by
+Lamport clock and peer id (decision 0009). The old format's absence rule
+needs to know who wrote a node. A single writer id per node
 would have to be synthesised by `merge`, and both ways of synthesising it are
 wrong. Choosing the newer side's writer picks arbitrarily between two devices
 on an equal-timestamp tie, and can then delete a node against a watermark for

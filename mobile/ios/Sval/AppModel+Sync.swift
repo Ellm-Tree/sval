@@ -8,8 +8,17 @@ import Observation
 import UIKit
 
 extension AppModel {
+    /// Clears what the app says about sync, for a new folder or key.
+    func clearMessages() {
+        message = nil
+        newerVersion = nil
+        announcedNewer = []
+    }
+
     func sync() async {
         guard source != nil else {
+            await loadedSyncer()?.useFolder(false)
+            await loadedSyncer()?.ageCopiesFromBeforeUpdate()
             // No pass can run, so each Delete Page ends in the own copy.
             do {
                 if let removed = try await loadedSyncer()?.finishDeletions(), removed > 0 { await refreshHistory() }
@@ -17,6 +26,8 @@ extension AppModel {
                 Diagnostics.log("history: a deleted page's visits were not removed: \(Diagnostics.name(error))")
             }
             await removeEmptySiteSettings()
+            newerVersion = nil
+            announcedNewer = []
             return
         }
         guard stage == .ready, let syncer = await loadedSyncer(), source != nil,
@@ -48,8 +59,28 @@ extension AppModel {
             // pass, so only a file that fails twice running is reported.
             let lasting = report.problems.intersection(lastProblems)
             lastProblems = report.problems
-            let problem = lasting.isEmpty ? nil : "\(lasting.count) file(s) in the folder couldn't be read."
+            let unreadable = lasting.isEmpty ? nil : "\(lasting.count) file(s) in the folder couldn't be read."
+            // The toast carries one message. A newer Sval's file is not
+            // damaged and updating this app fixes it, so that message wins
+            // while it applies. A file that couldn't be read is reported
+            // again on the next pass if it still can't be. Settings keeps
+            // the full sentence, which the toast is too short for.
+            let names = settings.reduce(into: [String: String]()) { names, setting in
+                if setting.key.hasPrefix("sval.device.name."), let name = setting.value as? String {
+                    names[String(setting.key.dropFirst("sval.device.name.".count))] = name
+                }
+            }
+            let newer = NewerVersion.devices(in: report)
+            let detail = NewerVersion.detail(devices: newer, names: names, model: UIDevice.current.model)
+            if detail != newerVersion { newerVersion = detail }
+            let announcement = NewerVersion.announcement(devices: newer, names: names, announced: announcedNewer)
+            announcedNewer = announcement.announced
+            let problem = announcement.toast ?? unreadable
             if problem != message { message = problem }
+        } catch SyncError.restoring {
+            // The syncer that refused is being replaced, and the next pass
+            // runs on the one that follows it.
+            return
         } catch {
             guard source == from else { return }
             Diagnostics.log("sync: failed \(Diagnostics.name(error))")
@@ -367,5 +398,45 @@ extension AppModel {
         if await editFavorites(ops) {
             Diagnostics.log("favorites: made \(missing.count) roots\(marked ? ", moved pins to their root" : "")")
         }
+    }
+
+    /// Whether Settings offers Restore Sync Data From Before the Update: the
+    /// own copy keeps this device's sync data from before the move to Loro.
+    func hasDataFromBeforeUpdate() async -> Bool {
+        await loadedSyncer()?.hasDataFromBeforeUpdate() ?? false
+    }
+
+    /// Restore Sync Data From Before the Update: the syncer puts each
+    /// document back as it was before the update moved it to Loro, in the
+    /// folder and the own copy (`Syncer.restoreFromBeforeUpdate`), and a new
+    /// syncer loads from the own copy and moves each document to Loro
+    /// again. The new syncer stands in for the desktop's restart, and
+    /// nothing can refuse it: a load that fails is made again by the next
+    /// call to `loadedSyncer`. Returns whether the restore was made.
+    @discardableResult
+    func restoreFromBeforeUpdate() async -> Bool {
+        guard let old = await loadedSyncer() else { return false }
+        do {
+            let shared = source == nil ? nil : try await sharedFolder()
+            try await old.restoreFromBeforeUpdate(shared: shared)
+        } catch {
+            Diagnostics.log("sync: the sync data from before the update was not restored: \(Diagnostics.name(error))")
+            message = "Sval couldn't restore the sync data from before the update. Sval keeps syncing with your data from after the update."
+            return false
+        }
+        Diagnostics.log("sync: the sync data from before the update was restored")
+        if syncer === old { syncer = nil }
+        do {
+            syncer = try await Task.detached { [ownCopy = edges.ownCopy, secrets] in
+                try Syncer.make(ownCopy: ownCopy, secrets: secrets)
+            }.value
+        } catch {
+            syncerLoadFailed = true
+            message = error.localizedDescription
+            return true
+        }
+        await refreshRows()
+        await sync()
+        return true
     }
 }

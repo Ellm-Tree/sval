@@ -3,6 +3,8 @@ title: What Sval keeps private
 description: What Sval keeps on your computer, every service it contacts and why, and what it does against tracking and fingerprinting.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+
 Sval sends no usage data. It contacts only the services named on this
 page. A test launches a fresh install of Sval and records every connection
 Sval makes. The test fails on any host that isn't on Sval's list.
@@ -85,6 +87,17 @@ Out of the box, Sval contacts these services, each for a reason:
   translation models and the breach list. Each request carries your IP
   address and nothing about your browsing, and Sval downloads nothing else
   from Remote Settings.
+
+<Since v="0.1.0-rc.15">
+
+- **The time, from Remote Settings.** Each time Sval starts, Sval checks
+  with Remote Settings at once and waits for the answer before archiving
+  idle tabs or doing anything else on a schedule. Until a check answers,
+  Sval asks again with up to 30 minutes between checks, and each of these
+  checks is the same as the hourly check.
+
+</Since>
+
 - **addons.mozilla.org.** Sval checks for updates to your extensions. The
   check tells addons.mozilla.org which extensions you have installed.
 - **Google Safe Browsing.** Sval uses Safe Browsing for the lists of

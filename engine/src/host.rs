@@ -20,7 +20,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 /// A [`StorageProvider`] over files a WASM host already fetched, and one
-/// write slot for whatever [`crate::sync::sync_to`] produces.
+/// write slot for whatever [`crate::sync::sync_remembering`] produces.
 pub(crate) struct PreloadedStore {
     files: BTreeMap<String, Vec<u8>>,
     written: RefCell<Option<PathAndBytes>>,
@@ -79,6 +79,7 @@ pub(crate) struct JsSyncReport {
     pub(crate) changed_ids: Vec<String>,
     pub(crate) removed_ids: Vec<String>,
     harmed_by_clock: Vec<String>,
+    stale_backups: Vec<String>,
     own_watermark: Timestamp,
 }
 
@@ -122,6 +123,7 @@ impl From<SyncReport> for JsSyncReport {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
+            stale_backups: report.stale_backups,
             own_watermark: report.own_watermark,
         }
     }
@@ -139,29 +141,6 @@ pub(crate) fn run_sync(
     peer_files: Vec<PathAndBytes>,
     now: f64,
 ) -> Result<(JsSyncReport, Option<PathAndBytes>), Failure> {
-    run_sync_expiring(
-        doc,
-        key_bytes,
-        device_id_bytes,
-        workspace,
-        peer_files,
-        now,
-        None,
-    )
-}
-
-/// [`run_sync_to`] on this device's profile copy, dropping Archive entries
-/// older than `retention` milliseconds.
-#[cfg(test)]
-pub(crate) fn run_sync_expiring(
-    doc: &mut Document,
-    key_bytes: &[u8],
-    device_id_bytes: &[u8],
-    workspace: &str,
-    peer_files: Vec<PathAndBytes>,
-    now: f64,
-    retention: Option<f64>,
-) -> Result<(JsSyncReport, Option<PathAndBytes>), Failure> {
     run_sync_to(
         doc,
         &mut crate::sync::FileCopies::default(),
@@ -170,14 +149,41 @@ pub(crate) fn run_sync_expiring(
         workspace,
         peer_files,
         now,
-        retention,
         Target::Profile,
         None,
     )
 }
 
+/// What a host keeps beside each document it holds, with nothing remembered
+/// yet: its passes move a document still in the old format to Loro
+/// ([`crate::sync::FileCopies::set_moves_to_loro`]), and a moved device
+/// takes in what devices still in the old format write.
+#[cfg(any(feature = "wasm", feature = "ffi"))]
+pub(crate) fn host_copies() -> crate::sync::FileCopies {
+    let mut copies = crate::sync::FileCopies::default();
+    copies.set_moves_to_loro(true);
+    copies
+}
+
+/// Hands the passes over one document the inputs a Loro document's trim
+/// takes from its host: timer time, `None` while the host has
+/// none, and whether it syncs the document through a shared folder, `None`
+/// while it cannot tell. Refuses a time that is no timestamp, and then
+/// changes nothing.
+#[cfg(any(feature = "wasm", feature = "ffi"))]
+pub(crate) fn give_trim_inputs(
+    copies: &mut crate::sync::FileCopies,
+    timer_now: Option<f64>,
+    shared_folder: Option<bool>,
+) -> Result<(), Failure> {
+    let timer_now = timer_now.map(parse_timestamp).transpose()?;
+    copies.set_timer_now(timer_now);
+    copies.shared_folder = shared_folder;
+    Ok(())
+}
+
 /// The pure-Rust core of one sync pass: builds a [`PreloadedStore`] from
-/// `peer_files`, runs [`crate::sync::sync_to`], and returns the JSON-ready
+/// `peer_files`, runs [`crate::sync::sync_remembering`], and returns the JSON-ready
 /// report plus whatever write it produced. It takes no `JsValue`, so the
 /// WASM sync path runs under plain `cargo test`.
 #[expect(clippy::too_many_arguments)]
@@ -189,18 +195,16 @@ pub(crate) fn run_sync_to(
     workspace: &str,
     peer_files: Vec<PathAndBytes>,
     now: f64,
-    retention: Option<f64>,
     target: Target,
     clamp_from: Option<f64>,
 ) -> Result<(JsSyncReport, Option<PathAndBytes>), Failure> {
     let key = Key::from_bytes(key_bytes)?;
     let device = parse_device_id(device_id_bytes)?;
     let now = parse_timestamp(now)?;
-    let retention = retention.map(parse_timestamp).transpose()?;
     let clamp_from = clamp_from.map(parse_timestamp).transpose()?;
     let store = PreloadedStore::new(peer_files);
     let report = crate::sync::sync_remembering(
-        &store, &key, device, workspace, doc, now, retention, target, clamp_from, copies,
+        &store, &key, device, workspace, doc, now, target, clamp_from, copies,
     )?;
     Ok((report.into(), store.into_written()))
 }
@@ -212,7 +216,8 @@ pub(crate) fn run_sync_to(
 struct JsSweep {
     default: String,
     #[serde(default)]
-    last_active: BTreeMap<String, f64>,
+    seen: BTreeMap<String, f64>,
+    at: f64,
     #[serde(default)]
     exempt: Vec<String>,
     #[serde(default)]
@@ -233,9 +238,9 @@ pub(crate) fn run_archive_idle(
         .map_err(|err| Invalid::new(Reason::BadSweep, format!("not a sweep: {err}")))?;
     let by = parse_device_id(device_id)?;
     let now = parse_timestamp(now)?;
-    let mut last_active = BTreeMap::new();
-    for (id, at) in sweep.last_active {
-        last_active.insert(parse_id(&id)?, parse_timestamp(at)?);
+    let mut seen = BTreeMap::new();
+    for (id, at) in sweep.seen {
+        seen.insert(parse_id(&id)?, parse_timestamp(at)?);
     }
     let exempt = sweep
         .exempt
@@ -247,7 +252,8 @@ pub(crate) fn run_archive_idle(
         archive,
         &crate::archive::Sweep {
             default: &sweep.default,
-            last_active: &last_active,
+            seen: &seen,
+            at: parse_timestamp(sweep.at)?,
             exempt: &exempt,
             groups_and_splits: sweep.groups_and_splits,
         },
@@ -255,6 +261,72 @@ pub(crate) fn run_archive_idle(
         now,
     )?;
     Ok(swept_json(&swept))
+}
+
+/// This device's record for `doc` ([`crate::timers`]), as JSON, brought up
+/// to `doc` at timer time `at`: the new record, or `None` when
+/// nothing in it changed. `record_json` is `"{}"` for a record not yet kept.
+/// `active_json`, when given, is the host's `lastActive` as `{ id: ms }`
+/// ([`crate::timers::note_changes`]).
+#[cfg(any(feature = "wasm", test))]
+pub(crate) fn run_note_changes(
+    doc: &Document,
+    record_json: &str,
+    at: f64,
+    active_json: Option<&str>,
+) -> Result<Option<String>, Failure> {
+    let mut record: crate::timers::Record = serde_json::from_str(record_json)
+        .map_err(|err| Invalid::new(Reason::BadSweep, format!("not a record: {err}")))?;
+    let at = parse_timestamp(at)?;
+    let active = match active_json {
+        Some(json) => {
+            let given: BTreeMap<String, f64> = serde_json::from_str(json)
+                .map_err(|err| Invalid::new(Reason::BadSweep, format!("not lastActive: {err}")))?;
+            let mut active = BTreeMap::new();
+            for (id, ms) in given {
+                active.insert(parse_id(&id)?, parse_timestamp(ms)?);
+            }
+            Some(active)
+        }
+        None => None,
+    };
+    if !crate::timers::note_changes(doc, &mut record, at, active.as_ref()) {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::to_string(&record).map_err(Error::from)?))
+}
+
+/// This device's record for `doc` ([`crate::timers`]), as JSON, without
+/// the nodes `doc` no longer holds ([`crate::timers::drop_gone`]): the new
+/// record, or `None` when it held none of them.
+#[cfg(any(feature = "wasm", test))]
+pub(crate) fn run_drop_gone(doc: &Document, record_json: &str) -> Result<Option<String>, Failure> {
+    let mut record: crate::timers::Record = serde_json::from_str(record_json)
+        .map_err(|err| Invalid::new(Reason::BadSweep, format!("not a record: {err}")))?;
+    if !crate::timers::drop_gone(doc, &mut record) {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::to_string(&record).map_err(Error::from)?))
+}
+
+/// Runs [`crate::archive::expire_seen`] on `archive` with this device's
+/// record for it, and answers the ids it removed as a JSON array.
+#[cfg(any(feature = "wasm", test))]
+pub(crate) fn run_expire_seen(
+    archive: &mut Document,
+    record_json: &str,
+    retention: f64,
+    at: f64,
+) -> Result<String, Failure> {
+    let record: crate::timers::Record = serde_json::from_str(record_json)
+        .map_err(|err| Invalid::new(Reason::BadSweep, format!("not a record: {err}")))?;
+    let removed = crate::archive::expire_seen(
+        archive,
+        parse_timestamp(retention)?,
+        &crate::timers::seen_at(&record),
+        parse_timestamp(at)?,
+    );
+    Ok(serde_json::to_string(&id_strings(&removed)).map_err(Error::from)?)
 }
 
 /// A sweep's answer to the host: `{ tabs, entries }`.
@@ -431,6 +503,31 @@ pub(crate) fn own_device_path(
     let key = Key::from_bytes(key_bytes)?;
     let device = parse_device_id(device_id_bytes)?;
     Ok(crate::store::device_path(&key, workspace, device))
+}
+
+/// This device's `.loro` file within the document's directory, beside its
+/// own `.json` file ([`own_device_path`]): the file a document that has
+/// moved to Loro keeps in each store.
+pub(crate) fn own_loro_path(
+    key_bytes: &[u8],
+    workspace: &str,
+    device_id_bytes: &[u8],
+) -> Result<String, Failure> {
+    let key = Key::from_bytes(key_bytes)?;
+    let device = parse_device_id(device_id_bytes)?;
+    Ok(crate::store::loro_path(&key, workspace, device))
+}
+
+/// What puts this device's document in the document directory `dir` back as
+/// it was before it moved to Loro, where `dir` lists `listed`
+/// ([`crate::store::restore_plan`]).
+pub(crate) fn own_restore_plan(
+    dir: &str,
+    device_id_bytes: &[u8],
+    listed: &[String],
+) -> Result<crate::store::RestorePlan, Failure> {
+    let device = parse_device_id(device_id_bytes)?;
+    Ok(crate::store::restore_plan(dir, device, listed))
 }
 
 /// Formats a bare 12-character code (as [`crate::pairing::generate_code`]
@@ -626,6 +723,7 @@ mod tests {
             changed: vec![],
             removed: vec![],
             harmed_by_clock: vec![crate::store::DeviceId::from_bytes([0xab; 16])],
+            stale_backups: vec!["sval/ws/x/a.premigration".into()],
             own_watermark: 5,
         };
         let json: serde_json::Value = serde_json::to_value(JsSyncReport::from(report)).unwrap();
@@ -638,6 +736,7 @@ mod tests {
             "changedIds",
             "removedIds",
             "harmedByClock",
+            "staleBackups",
             "ownWatermark",
         ] {
             assert!(json.get(field).is_some(), "missing field {field} in {json}");
@@ -652,6 +751,7 @@ mod tests {
             })
         );
         assert_eq!(json["harmedByClock"][0], "ab".repeat(16));
+        assert_eq!(json["staleBackups"][0], "sval/ws/x/a.premigration");
     }
 
     #[test]
@@ -675,7 +775,6 @@ mod tests {
                 "ws-1",
                 vec![],
                 20.0,
-                None,
                 target,
                 None,
             )
@@ -701,6 +800,7 @@ mod tests {
             changed: vec![],
             removed: vec![],
             harmed_by_clock: vec![],
+            stale_backups: vec![],
             own_watermark: 0,
         };
         let js_report: JsSyncReport = report.into();
@@ -725,6 +825,37 @@ mod tests {
         let actual = own_device_path(&key_bytes, workspace, &device_id_bytes).unwrap();
 
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn own_loro_path_matches_store_loro_path_for_the_same_inputs() {
+        let key_bytes = key_bytes();
+        let key = Key::from_bytes(&key_bytes).unwrap();
+        let device = StoreDeviceId::from_bytes([9u8; 16]);
+        assert_eq!(
+            own_loro_path(&key_bytes, "ws-1", &[9u8; 16]).unwrap(),
+            crate::store::loro_path(&key, "ws-1", device)
+        );
+        let err = own_loro_path(&key_bytes, "ws-1", &[0u8; 15]).unwrap_err();
+        assert_eq!(err.reason, Some(Reason::BadDeviceId), "{err:?}");
+    }
+
+    #[test]
+    fn own_restore_plan_is_the_stores_plan_for_the_same_inputs() {
+        let key_bytes = key_bytes();
+        let key = Key::from_bytes(&key_bytes).unwrap();
+        let device = StoreDeviceId::from_bytes([9u8; 16]);
+        let dir = crate::store::workspace_dir(&key, "ws-1");
+        let listed = vec![
+            crate::store::premigration_path(&key, "ws-1", device),
+            crate::store::loro_path(&key, "ws-1", device),
+        ];
+        assert_eq!(
+            own_restore_plan(&dir, &[9u8; 16], &listed).unwrap(),
+            crate::store::restore_plan(&dir, device, &listed)
+        );
+        let err = own_restore_plan(&dir, &[0u8; 15], &listed).unwrap_err();
+        assert_eq!(err.reason, Some(Reason::BadDeviceId), "{err:?}");
     }
 
     #[test]
@@ -965,6 +1096,16 @@ mod archive_bindings_tests {
         uuid::Uuid::from_u128(n).to_string()
     }
 
+    /// A record that saw every node of `tree` at time 1, as a device that
+    /// opened them then holds it.
+    fn seen_at_one(tree: &Document) -> serde_json::Value {
+        tree.nodes
+            .keys()
+            .map(|id| (id.to_string(), serde_json::json!(1.0)))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    }
+
     /// A tree holding workspace 1 with tabs 10 and 11, opened at time 1.
     fn tree() -> Document {
         let mut doc = Document::new();
@@ -994,9 +1135,12 @@ mod archive_bindings_tests {
     #[test]
     fn a_sweep_restore_and_listing_round_trip_as_json() {
         let (mut tree, mut archive) = (tree(), Document::new());
+        let mut seen = seen_at_one(&tree);
+        seen[uid(11)] = serde_json::json!(9.0 * DAY);
         let sweep = serde_json::json!({
             "default": "7d",
-            "lastActive": { uid(11): 9.0 * DAY },
+            "seen": seen,
+            "at": 9.0 * DAY,
             "exempt": [],
         });
         let swept: serde_json::Value = serde_json::from_str(
@@ -1082,12 +1226,29 @@ mod archive_bindings_tests {
     #[test]
     fn the_listing_is_newest_first_and_no_later_than_the_clock() {
         let (mut tree, mut archive) = (tree(), Document::new());
-        let sweep = |only: u128| {
+        let seen = seen_at_one(&tree);
+        let sweep = |only: u128, at: f64| {
             let other = if only == 10 { 11 } else { 10 };
-            serde_json::json!({ "default": "24h", "exempt": [uid(other)] }).to_string()
+            serde_json::json!({ "default": "24h", "seen": seen, "at": at,
+                "exempt": [uid(other)] })
+            .to_string()
         };
-        run_archive_idle(&mut tree, &mut archive, &sweep(10), &DEVICE, 2.0 * DAY).unwrap();
-        run_archive_idle(&mut tree, &mut archive, &sweep(11), &DEVICE, 900.0 * DAY).unwrap();
+        run_archive_idle(
+            &mut tree,
+            &mut archive,
+            &sweep(10, 2.0 * DAY),
+            &DEVICE,
+            2.0 * DAY,
+        )
+        .unwrap();
+        run_archive_idle(
+            &mut tree,
+            &mut archive,
+            &sweep(11, 2.0 * DAY),
+            &DEVICE,
+            900.0 * DAY,
+        )
+        .unwrap();
         let listed: serde_json::Value =
             serde_json::from_str(&archived_json(&archive, 5 * DAY_MS).unwrap()).unwrap();
         assert_eq!(
@@ -1133,6 +1294,7 @@ mod archive_bindings_tests {
         ]);
         apply_batch(&mut tree, &ops.to_string(), &DEVICE, 1.0).unwrap();
         let sweep = serde_json::json!({ "default": "24h", "groupsAndSplits": true,
+            "seen": seen_at_one(&tree), "at": 2.0 * DAY,
             "exempt": [uid(10), uid(11), uid(51)] });
         let swept: serde_json::Value = serde_json::from_str(
             &run_archive_idle(
@@ -1259,50 +1421,38 @@ mod archive_bindings_tests {
     }
 
     #[test]
-    fn a_pass_with_a_retention_period_expires_the_archive() {
-        let key = crate::types::test_support::test_key().to_bytes().to_vec();
+    fn the_record_and_expiry_round_trip_as_json() {
         let (mut tree, mut archive) = (tree(), Document::new());
-        let sweep = serde_json::json!({ "default": "24h" }).to_string();
-        run_archive_idle(&mut tree, &mut archive, &sweep, &DEVICE, 2.0 * DAY).unwrap();
-        run_sync_expiring(
-            &mut archive,
-            &key,
-            &DEVICE,
-            "archive",
-            vec![],
-            3.0 * DAY,
-            Some(30.0 * DAY),
-        )
-        .unwrap();
-        assert_eq!(archive.nodes.len(), 2);
-        let (report, _) = run_sync_expiring(
-            &mut archive,
-            &key,
-            &DEVICE,
-            "archive",
-            vec![],
-            32.0 * DAY,
-            Some(30.0 * DAY),
-        )
-        .unwrap();
-        assert!(archive.nodes.is_empty());
-        let report = serde_json::to_value(&report).unwrap();
-        assert_eq!(report["removedIds"].as_array().unwrap().len(), 2);
-        let bad = run_sync_expiring(
-            &mut archive,
-            &key,
-            &DEVICE,
-            "archive",
-            vec![],
-            1.0,
-            Some(f64::NAN),
+        run_archive_now(&mut tree, &mut archive, &[uid(11)], &DEVICE, DAY).unwrap();
+        let record = run_note_changes(&archive, "{}", 2.0 * DAY, None)
+            .unwrap()
+            .unwrap();
+        assert!(
+            run_note_changes(&archive, &record, 3.0 * DAY, None)
+                .unwrap()
+                .is_none()
         );
-        assert!(matches!(
-            bad,
-            Err(Failure {
-                reason: Some(Reason::TimestampNotFinite),
-                ..
-            })
-        ));
+        let looked = serde_json::json!({ uid(11): 5.0 }).to_string();
+        assert!(
+            run_note_changes(&tree, "{}", 2.0 * DAY, Some(&looked))
+                .unwrap()
+                .is_some()
+        );
+        assert!(run_drop_gone(&archive, &record).unwrap().is_none());
+        let emptied: crate::timers::Record =
+            serde_json::from_str(&run_drop_gone(&Document::new(), &record).unwrap().unwrap())
+                .unwrap();
+        assert!(emptied.is_empty());
+        assert!(run_drop_gone(&archive, "not json").is_err());
+        assert_eq!(
+            run_expire_seen(&mut archive, &record, 30.0 * DAY, 31.0 * DAY).unwrap(),
+            "[]"
+        );
+        let removed: Vec<String> = serde_json::from_str(
+            &run_expire_seen(&mut archive, &record, 30.0 * DAY, 32.0 * DAY).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(removed.len(), 1);
+        assert!(run_note_changes(&archive, "not json", 1.0, None).is_err());
     }
 }

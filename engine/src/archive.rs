@@ -187,8 +187,14 @@ pub fn set_never_archive(
 pub struct Sweep<'a> {
     /// The global choice, one of [`CHOICES`].
     pub default: &'a str,
-    /// This device's `lastActive` for each tab it has recorded one for.
-    pub last_active: &'a BTreeMap<NodeId, Timestamp>,
+    /// When this device last saw each node of the tree change, in timer
+    /// time: its own record, kept in its profile and never synced
+    /// ([`crate::timers`]). A node it has no record for is not idle.
+    pub seen: &'a BTreeMap<NodeId, Timestamp>,
+    /// Timer time now, which the sweep judges idleness at. A
+    /// synced stamp never decides it: it is a label a wrong clock may have
+    /// written.
+    pub at: Timestamp,
     /// Tabs only a live tab can say are in use: shown in a window, playing
     /// audio, in picture-in-picture or a call, using camera or mic, or
     /// holding form data (idle-tab archive spec §4.3).
@@ -219,20 +225,14 @@ struct Unit {
     split: bool,
 }
 
-/// The latest use of node `id`: the latest of its touch, its `placement_at`
-/// and this device's `lastActive`, each no later than `now` (idle-tab
-/// archive spec §4.2). `placement_at` gives a tab nobody has selected its
-/// full period from when it was opened or last moved.
-fn last_used(tree: &Document, id: NodeId, sweep: &Sweep, now: Timestamp) -> Timestamp {
-    let Some(node) = tree.node(id) else {
-        return now;
-    };
-    let local = sweep.last_active.get(&id).copied().unwrap_or(0);
-    [node.touched_at, node.placement_at, local]
-        .into_iter()
-        .map(|at| no_later_than(at, now))
-        .max()
-        .unwrap_or(0)
+/// The latest use of node `id`: when this device last saw it change (a
+/// touch, an open or a move), no later than the sweep's time (idle-tab
+/// archive spec §4.2). A node with no record counts as used now.
+fn last_used(id: NodeId, sweep: &Sweep) -> Timestamp {
+    sweep
+        .seen
+        .get(&id)
+        .map_or(sweep.at, |seen| no_later_than(*seen, sweep.at))
 }
 
 /// The period workspace `ws` archives after, or `None` when it archives
@@ -375,7 +375,7 @@ pub fn archive_idle(
             let mut nodes = split.into_iter().chain(unit.tabs.iter().copied());
             nodes.all(|id| {
                 !sweep.exempt.contains(&id)
-                    && now.saturating_sub(last_used(tree, id, sweep, now)) >= *period
+                    && sweep.at.saturating_sub(last_used(id, sweep)) >= *period
             })
         })
         .map(|(unit, _)| unit)
@@ -885,25 +885,24 @@ fn is_group_in(tree: &Document, group: NodeId, ws: NodeId) -> bool {
         && workspace_of(tree, group) == Some(ws)
 }
 
-/// Drops every entry of `archive` closed at least `retention` before `now`,
-/// and returns their ids (idle-tab archive spec §3.3). An entry closed later
-/// than `now` counts as closed now, so it is kept.
-///
-/// Runs on the sync path, after the merge and before the write decision,
-/// never inside `merge` (`engine/CLAUDE.md` rule 8): an expired entry a peer's later
-/// write made news again is dropped before anything publishes it.
-pub fn expire(archive: &mut Document, retention: Timestamp, now: Timestamp) -> Vec<NodeId> {
+/// Drops every entry of `archive` this device first saw at least
+/// `retention` before `at`, both timer time, and returns their
+/// ids (idle-tab archive spec §3.3). `seen` is this device's record of when
+/// it saw each entry ([`crate::timers`]); an entry with no record is kept.
+/// A host runs it as a local edit, so the deletes sync as a close does.
+pub fn expire_seen(
+    archive: &mut Document,
+    retention: Timestamp,
+    seen: &BTreeMap<NodeId, Timestamp>,
+    at: Timestamp,
+) -> Vec<NodeId> {
     let expired: Vec<NodeId> = archive
         .nodes
         .iter()
         .filter(|(_, n)| n.kind == NodeKind::Archived)
-        .filter(|(_, n)| {
-            let closed = n
-                .content
-                .archived
-                .as_ref()
-                .map_or(n.content_at, |a| a.closed_at);
-            no_later_than(closed, now).saturating_add(retention) <= now
+        .filter(|(id, _)| {
+            seen.get(id)
+                .is_some_and(|seen| no_later_than(*seen, at).saturating_add(retention) <= at)
         })
         .map(|(id, _)| *id)
         .collect();

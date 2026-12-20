@@ -101,14 +101,20 @@
 //! loop that ties them together into one call a host makes.
 
 pub mod archive;
+mod bridge;
 pub mod crypto;
 mod hex;
+pub mod loro_doc;
+pub mod loro_file;
 pub mod merge;
+mod migrate;
 pub mod pairing;
 pub mod pins;
 pub mod privacy_pass;
 pub mod store;
 pub mod sync;
+mod sync_loro;
+pub mod timers;
 pub mod tree;
 pub mod types;
 
@@ -126,6 +132,15 @@ mod history_tests;
 
 #[cfg(test)]
 mod local_tests;
+
+#[cfg(test)]
+mod loro_doc_tests;
+
+#[cfg(test)]
+mod migrate_tests;
+
+#[cfg(test)]
+mod sync_loro_tests;
 
 #[cfg(test)]
 mod sync_schedule_tests;

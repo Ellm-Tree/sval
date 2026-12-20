@@ -482,6 +482,31 @@ fn a_listing_names_the_copies_set_aside_of_this_device_s_file() {
 }
 
 #[test]
+fn a_listing_names_the_copies_set_aside_of_this_device_s_loro_file_too() {
+    let f = Fixture::new("set-aside-moved");
+    for name in [
+        "me.json",
+        "me.loro",
+        "me.loro.damaged-7",
+        "you.loro.damaged-5",
+    ] {
+        f.put(&format!("sval/ws/d/{name}"), b"x");
+    }
+    let read = f.ask(json!({
+        "op": "readDirs",
+        "dirs": [{ "path": "sval/ws/d", "suffix": "", "mine": "me.json", "moved": "me.loro" }],
+    }));
+    assert_eq!(read["dirs"][0]["setAside"], json!(["me.loro.damaged-7"]));
+    let names: Vec<&str> = read["dirs"][0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(&names[..2], ["me.json", "me.loro"], "both own files first");
+}
+
+#[test]
 fn a_batch_removes_files_once_it_has_written() {
     let f = Fixture::new("batch-remove");
     f.put("sval/ws/d/me.json.damaged-3", b"old");
@@ -580,6 +605,26 @@ fn assert_unreadable(path: &Path) {
         fs::read(path).is_err(),
         "{} still reads with no permissions; run the tests as an unprivileged user",
         path.display()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_own_loro_file_that_does_not_read_for_now_is_an_outage() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new("own-loro-denied");
+    f.put("sval/ws/abc/me.json", b"stub");
+    f.put("sval/ws/abc/me.loro", b"mine");
+    let mine = f.at("sval/ws/abc/me.loro");
+    fs::set_permissions(&mine, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_unreadable(&mine);
+    let read = f.ask(json!({
+        "op": "readDir", "path": "sval/ws/abc", "suffix": "", "mine": "me.json", "moved": "me.loro"
+    }));
+    fs::set_permissions(&mine, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(
+        read,
+        json!({ "reachable": false, "reason": "own-file-unreadable", "error": "NotAllowedError", "moved": true }),
     );
 }
 

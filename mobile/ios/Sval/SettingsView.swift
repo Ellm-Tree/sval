@@ -15,6 +15,9 @@ struct SettingsView: View {
     @State private var leaving = false
     @State private var pairing = false
     @State private var clearing = false
+    /// Whether the own copy keeps the sync data from before the update.
+    @State private var beforeUpdate = false
+    @State private var restoringBeforeUpdate = false
     @AppStorage(TabLayout.key) private var layout = TabLayout.list
 
     private var theme: Theme { Theme(scheme, tint: sheetTint) }
@@ -80,6 +83,13 @@ struct SettingsView: View {
                 .listRowBackground(theme.cell)
                 Section {
                     Button("Clear Browsing Data…") { clearing = true }
+                        .confirmationDialog("Clear Browsing Data?", isPresented: $clearing, titleVisibility: .visible) {
+                            Button("Clear Browsing Data", role: .destructive) {
+                                Task { await model.browser.clearBrowsingData() }
+                            }
+                        } message: {
+                            Text("Sval deletes cookies, site data, cached files, site icons, and tab pictures from this \(UIDevice.current.model). Sval keeps your tabs, history, and settings.")
+                        }
                 }
                 .listRowBackground(theme.cell)
                 Section {
@@ -110,6 +120,26 @@ struct SettingsView: View {
                     }
                     .listRowBackground(theme.cell)
                 }
+                if beforeUpdate {
+                    Section {
+                        Button("Restore Data From Before the Upgrade…") { restoringBeforeUpdate = true }
+                            .font(.system(.body))
+                            .confirmationDialog("Restore Data From Before the Upgrade?", isPresented: $restoringBeforeUpdate,
+                                                titleVisibility: .visible) {
+                                Button("Restore", role: .destructive) {
+                                    Task {
+                                        await model.restoreFromBeforeUpdate()
+                                        beforeUpdate = await model.hasDataFromBeforeUpdate()
+                                    }
+                                }
+                            } message: {
+                                Text("Sval goes back to the sync data this \(UIDevice.current.model) had before the update. Changes you made on this \(UIDevice.current.model) since the update, closed tabs included, are lost unless another device on this update has synced the changes.")
+                            }
+                    } footer: {
+                        footnote("Sval 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your sync data to the new system when you updated. If sync stopped working, you can restore the sync data this \(UIDevice.current.model) had before you updated.")
+                    }
+                    .listRowBackground(theme.cell)
+                }
                 Section {
                     NavigationLink("Licenses") {
                         LicensesView(onDone: onDone ?? { dismiss() })
@@ -126,28 +156,7 @@ struct SettingsView: View {
         .sheetGround(glass: true)
         .sheetPage("Settings", onDone: onDone ?? { dismiss() })
         .sheet(isPresented: $pairing) { PairingSheet().tintedSheet(sheetTint) }
-        .confirmationDialog("Leave This Folder?", isPresented: $leaving, titleVisibility: .visible) {
-            Button("Keep Workspaces on This \(UIDevice.current.model)") {
-                model.leaveFolder(startOver: false)
-                (onDone ?? { dismiss() })()
-            }
-            Button("Start Over", role: .destructive) {
-                model.leaveFolder(startOver: true)
-                // First run opens as on a first launch, once the sheet
-                // Settings is in has gone.
-                model.setUpRequested = true
-                (onDone ?? { dismiss() })()
-            }
-        } message: {
-            Text("This \(UIDevice.current.model) stops syncing with the folder, and your other devices keep syncing through the folder. Start Over also removes your Workspaces and Sval's copy of your sync key from this \(UIDevice.current.model). Any copy of the key in iCloud Keychain stays for your other devices.")
-        }
-        .confirmationDialog("Clear Browsing Data?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Clear Browsing Data", role: .destructive) {
-                Task { await model.browser.clearBrowsingData() }
-            }
-        } message: {
-            Text("Sval deletes cookies, site data, cached files, site icons, and tab pictures from this \(UIDevice.current.model). Sval keeps your tabs, history, and settings.")
-        }
+        .task { beforeUpdate = await model.hasDataFromBeforeUpdate() }
     }
 
     private var syncProblem: Bool { model.stage == .ready && SyncIndicator(model, now: .now).icon == .warning }
@@ -182,6 +191,21 @@ struct SettingsView: View {
             Button("Leave This Folder", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = true }
                 .font(.system(.body))
                 .foregroundStyle(theme.dangerText)
+                .confirmationDialog("Leave This Folder?", isPresented: $leaving, titleVisibility: .visible) {
+                    Button("Keep Workspaces on This \(UIDevice.current.model)") {
+                        model.leaveFolder(startOver: false)
+                        (onDone ?? { dismiss() })()
+                    }
+                    Button("Start Over", role: .destructive) {
+                        model.leaveFolder(startOver: true)
+                        // First run opens as on a first launch, once the sheet
+                        // Settings is in has gone.
+                        model.setUpRequested = true
+                        (onDone ?? { dismiss() })()
+                    }
+                } message: {
+                    Text("This \(UIDevice.current.model) stops syncing with the folder, and your other devices keep syncing through the folder. Start Over also removes your Workspaces and Sval's copy of your sync key from this \(UIDevice.current.model). Any copy of the key in iCloud Keychain stays for your other devices.")
+                }
         } header: {
             caption("Sync")
         }
@@ -201,7 +225,9 @@ struct SettingsView: View {
                             .font(.system(.subheadline))
                             .foregroundStyle(theme.body)
                     }
-                    if sync.icon == .offline || sync.icon == .warning {
+                    // Updating Sval is what clears a newer version's warning, and the
+                    // app has no updater to offer in its place.
+                    if sync.icon == .offline || (sync.icon == .warning && model.newerVersion == nil) {
                         Button("Try Again") { Task { await model.sync() } }
                             .foregroundStyle(theme.text)
                             .glassButtonStyle()

@@ -7,12 +7,14 @@
 A device holds values the user set before a pref synced, and those values must
 reach the user's other devices once.
 
-Seeding them at timestamp 0, so they lose to every real change, fails: they
-also lose to every watermark. The absence rule adopts a node only when its
-writer's watermark on the receiving side is older than the node (spec §5.4),
-and no watermark is older than 0. A seed that appears after a peer has read
-the seeder's file is read by that peer as a deletion, and the seeder's next
-merge drops it.
+Seeding them at timestamp 0, so they lose to every real change, fails in
+the old format, which documents keep until they move to Loro: they also
+lose to every watermark. The old format's absence rule adopts a node only
+when its writer's watermark on the receiving side is older than the node
+(spec §5.4), and no watermark is older than 0. A seed that appears after a
+peer has read the seeder's file is read by that peer as a deletion, and the
+seeder's next merge drops it. In a Loro document a seed is an add like any
+other, and no absence closes it.
 
 Seeding once per profile, behind one flag, fails for every pref added to the
 synced list later: the profile has seeded already, so the new pref is never
@@ -42,8 +44,9 @@ The engine does not change.
 - A value set before its pref synced reaches the other devices on the next
   pass.
 - A choice made on another device and already in the folder wins over this
-  device's earlier value. One made on a device that has not yet published,
-  and stamped before the seed, loses to the seed, as any two concurrent
-  changes are decided by their stamps.
+  device's earlier value. One made on a device that has not yet published
+  is concurrent with the seed. In a Loro document, Loro's order of the two
+  writes decides, whatever either device's clock read. In the old format,
+  the one stamped later wins.
 - A device without a folder publishes its earlier values only once it shares
   one.

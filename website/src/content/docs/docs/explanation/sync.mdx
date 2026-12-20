@@ -3,6 +3,8 @@ title: How sync works
 description: Sval syncs through a folder you choose, encrypted with a key only your devices have, and a one-time code brings that key to a new device.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+
 Sval syncs through any folder you choose, with no account and no sync
 service of Sval's. The folder can be in a cloud service such as iCloud Drive
 or Dropbox, or on a network drive or a USB drive of your own.
@@ -107,6 +109,42 @@ Some things stay on each device:
 - Whether AI assistants can use Sval on that device.
 - Which side of the window the Workspace panel is on.
 - Tabs in private windows, which are never saved or synced.
+
+<Since v="0.1.0-rc.15">
+
+## Closed tabs stay closed
+
+Once your devices have updated, a tab you close on one device closes on
+every device and stays closed. The close holds even when another device
+renamed or moved the tab before the close reached that device. Your devices'
+clocks play no part, so a computer whose clock is set wrong can't bring a
+closed tab back or make its changes win over yours. Devices still on an
+earlier version go by their clocks among themselves until they update.
+
+Sval uses the time for labels, such as when you last used a tab. Sval also
+uses the time for what happens on a schedule, like archiving idle tabs,
+deleting old archived tabs, and deleting old backups. Each time Sval starts,
+Sval checks the time with Mozilla's Remote Settings server and waits for the
+answer before doing anything on a schedule. A computer clock that changed
+while Sval was closed can't make Sval archive or delete anything early, and
+Sval keeps your newest backups until the answer comes.
+
+## When your devices update from an earlier version
+
+Your devices can update one at a time. A device on an earlier version keeps
+syncing with your other devices on earlier versions. The tabs you open and
+close on the earlier version reach your updated devices too. A rename, move,
+or other change on the earlier version reaches them unless an updated
+device has changed the same thing about that tab. The device on the earlier
+version doesn't get changes from your updated devices. On a computer, Sval
+on the earlier version names each device that updated from it and says to
+update Sval. On an iPhone or iPad, Sval on the earlier version says only
+that a file couldn't be read.
+
+If sync stops working on a device after the update, see
+[Restore sync data from before the update](/docs/how-to/sync/restore-sync-data-from-before-the-update/).
+
+</Since>
 
 ## Shutting out a device
 

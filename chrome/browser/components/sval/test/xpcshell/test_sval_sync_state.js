@@ -274,40 +274,6 @@ add_task(function clock_costs_make_a_run() {
   Assert.equal(state.clockHarm, null, "and so does leaving the folder");
 });
 
-/**
- * A step that held this device's changes for a time reading is no sync, and
- * the steps that do so in a row are one wait.
- */
-add_task(function a_step_that_held_this_devices_changes_is_no_sync() {
-  const engine = engineStub();
-  const state = SvalSyncState.of(engine);
-  const reached = { shared: "reached", sharedRan: true };
-  const held = { ...reached, heldForClock: true };
-  engine.step(held);
-  Assert.equal(state.folderState, "reached", "the folder answered");
-  Assert.equal(state.lastSynced, null, "and nothing of this device's went");
-  const since = state.heldSince;
-  Assert.notEqual(since, null, "the wait has a start");
-  engine.step(held);
-  Assert.equal(state.heldSince, since, "which a second such step keeps");
-  engine.pass({ shared: "reached", sharedRan: false });
-  Assert.equal(state.heldSince, since, "as a pass with no step does");
-  Assert.equal(state.lastSynced, null, "and that pass is no sync either");
-
-  engine.step(reached);
-  Assert.equal(state.heldSince, null, "a step that held nothing ends it");
-  Assert.notEqual(state.lastSynced, null, "and is a sync");
-
-  const synced = state.lastSynced;
-  engine.step(held);
-  Assert.equal(state.lastSynced, synced, "a later hold keeps the last sync");
-  engine.step({ shared: "unreachable", sharedRan: true, sharedFailures: 1 });
-  Assert.equal(state.heldSince, null, "a folder out of reach held nothing");
-  engine.step(held);
-  state.leftFolder();
-  Assert.equal(state.heldSince, null, "and leaving the folder forgets it");
-});
-
 add_task(function a_pass_that_saves_ends_a_failure() {
   const engine = engineStub();
   const state = SvalSyncState.of(engine);

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+#
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 90f6c838819719d732f993f421be744706fa728161b281bcebdb6d1467ec830b # shrinks to Case { devices: [(Old, Fixed(4102444800000)), (Old, Off(0)), (Old, Off(0)), (Old, Off(0))], server_time: false, ops: [OpenTab { at: 0, parent: 0 }, Round { at: 0 }, Round { at: 1 }, Update { at: 1 }, Round { at: 1 }, Close { at: 1, pick: 0 }] }
+cc 3b2f0e5cafc6da0af6987ed3b2d9bdc35d88c43bff3e060600f382ecf9a8e9a0 # shrinks to Case { devices: [(Old, Off(0)), (Old, Off(0)), (Old, Off(0))], server_time: false, ops: [Update { at: 1 }, OpenTab { at: 0, parent: 0 }, OpenTab { at: 0, parent: 0 }, Shared { at: 2 }, Update { at: 2 }, OpenTab { at: 0, parent: 0 }, Hide { at: 1, json: false }, Round { at: 0 }, OpenTab { at: 0, parent: 0 }, Update { at: 0 }, Round { at: 2 }, Round { at: 1 }, Round { at: 2 }, Close { at: 2, pick: 0 }, Round { at: 3 }, Shared { at: 3 }, Round { at: 1 }] }
+cc 864c22f27637882ee322ff8667d9d1cef04e538665677f4fde8101b927727f8f # shrinks to Case { devices: [(Old, Off(0)), (Old, Off(0)), (BornInLoro, Off(0))], server_time: true, ops: [Shared { at: 3 }, Update { at: 0 }, Round { at: 3 }, Shared { at: 0 }, Round { at: 2 }, Wait { ms: 3456000000 }, OpenTab { at: 2, parent: 0 }, OpenTab { at: 0, parent: 0 }, Crash { at: 3 }, Wait { ms: 3456000000 }, Wait { ms: 3456000000 }, Round { at: 2 }] }
+cc 1c8201edd5a87251c16a040005a56b517de0605bf6b5b2e97f95a689a04b3a38 # shrinks to Case { devices: [(Old, Off(0)), (Old, Off(0))], server_time: false, ops: [OpenTab { at: 0, parent: 0 }, Round { at: 2 }, Update { at: 2 }, OpenTab { at: 2, parent: 0 }, OpenTab { at: 0, parent: 0 }, Close { at: 2, pick: 0 }, Profile { at: 0 }, OpenTab { at: 0, parent: 0 }, Round { at: 2 }, Close { at: 2, pick: 29 }, Shared { at: 2 }, Crash { at: 0 }, OpenTab { at: 0, parent: 0 }] }
+cc a2b372d0aa45a0a13aec6faaa1baa2b8ab383b33130d1de174559a401f35f221 # shrinks to Case { devices: [(Old, Off(0)), (Old, Off(1261440000000))], server_time: false, ops: [Jump { at: 1, clock: Off(0) }, Round { at: 2 }, Update { at: 0 }, Round { at: 1 }, OpenTab { at: 0, parent: 0 }, Update { at: 1 }, OpenGroup { at: 1 }] }
+cc 0317e575bd10467f43443219d8361d583bddcc75e4fa6f0366af53cfeadbbf01 # shrinks to Case { devices: [(Old, Off(0)), (Old, Off(0)), (Old, Off(0))], server_time: false, ops: [Shared { at: 3 }, OpenTab { at: 0, parent: 0 }, Rename { at: 0, pick: 0 }, Round { at: 2 }, Jump { at: 2, clock: Off(-345600000) }, Round { at: 0 }, OpenTab { at: 2, parent: 0 }, Round { at: 2 }, Rename { at: 0, pick: 0 }] }
+cc 50ea9e4e8ee92fa037a9dd71d6ed557cd5b6385fe9868efbb539bd1b6f598617 # shrinks to Case { devices: [(Old, Off(0)), (Old, Off(0))], server_time: false, ops: [OpenTab { at: 2, parent: 0 }, Shared { at: 0 }, Crash { at: 0 }, OpenTab { at: 0, parent: 0 }, Round { at: 0 }] }

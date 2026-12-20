@@ -197,7 +197,7 @@ export class SvalArchive {
   #exempt;
   #prefs;
   #now;
-  #hasReading;
+  #timerNow;
   #requestPass;
 
   #started = false;
@@ -236,10 +236,11 @@ export class SvalArchive {
    *   keep; {@link liveExemptions} by default.
    * @param {object} [options.prefs] Where the two settings are read.
    * @param {() => number} [options.now] Milliseconds since the epoch.
-   * @param {() => boolean} [options.hasReading] Whether `now` is corrected
-   *   time. Until it is, `now` is the computer's clock as set, and one set
-   *   ahead makes every tab idle and every entry due to expire, so nothing
-   *   is archived or expired on the clock alone.
+   * @param {() => (number|null)} [options.timerNow] The time timers run
+   *   on, or null until there is one (`SvalClock.timerNow`). It
+   *   alone, with this device's record of when it saw each tab and entry,
+   *   decides what is idle and what expires; `now` only stamps what is
+   *   written. Until there is one nothing is archived or expired.
    * @param {Function} [options.requestPass] Asks for a pass soon.
    */
   constructor({
@@ -249,7 +250,7 @@ export class SvalArchive {
     exempt = liveExemptions,
     prefs = Services.prefs,
     now = () => SvalClock.now(),
-    hasReading = () => SvalClock.hasReading,
+    timerNow = () => SvalClock.timerNow(),
     requestPass = () => engine.requestPass(),
   }) {
     this.#engine = engine;
@@ -258,7 +259,7 @@ export class SvalArchive {
     this.#exempt = exempt;
     this.#prefs = prefs;
     this.#now = now;
-    this.#hasReading = hasReading;
+    this.#timerNow = timerNow;
     this.#requestPass = requestPass;
   }
 
@@ -298,7 +299,7 @@ export class SvalArchive {
       await this.#engine.openDocument(
         ARCHIVE_DOCUMENT,
         report => this.#afterPass(report),
-        { retention: () => this.#retention() }
+        { timed: true }
       );
     } catch (err) {
       // Tried again by the next pass that finds it may begin.
@@ -543,6 +544,10 @@ export class SvalArchive {
     // The last-active times are read once the exemptions are in, so a tab
     // the user selects while the open tabs are being checked counts as used.
     const exempt = await this.#exempt();
+    const at = this.#timerNow();
+    if (at === null) {
+      return { tabs: [], entries: [] };
+    }
     const swept = await this.#engine.archiveIdle(
       ARCHIVE_DOCUMENT,
       {
@@ -550,6 +555,7 @@ export class SvalArchive {
         lastActive: this.#settings.lastActiveTimes(),
         exempt,
         groupsAndSplits: this.#prefs.getBoolPref(GROUPS_AND_SPLITS_PREF, false),
+        at,
       },
       this.#now()
     );
@@ -557,6 +563,19 @@ export class SvalArchive {
       SvalLog.info(`archived ${swept.tabs.length} idle tabs`);
     }
     this.#afterArchiving(swept);
+    const retention = this.#retention();
+    if (retention !== undefined) {
+      const expired = await this.#engine.expireArchive(
+        ARCHIVE_DOCUMENT,
+        retention,
+        at
+      );
+      if (expired.length) {
+        SvalLog.info(`expired ${expired.length} archive entries`);
+        this.#notify();
+        this.#requestPass();
+      }
+    }
     return swept;
   }
 
@@ -717,14 +736,14 @@ export class SvalArchive {
 
   /**
    * Sweeps if none has begun in the last 30 minutes, or the clock went back.
-   * No sweep runs before the time is corrected: the pass after the reading
-   * arrives starts the first.
+   * No sweep runs before {@link SvalClock.timerNow} has a time: the first
+   * pass after that starts the first.
    */
   #sweepIfDue() {
-    if (!this.#started || !this.#hasReading()) {
+    const now = this.#timerNow();
+    if (!this.#started || now === null) {
       return;
     }
-    const now = this.#now();
     if (
       this.#lastSweep !== null &&
       now >= this.#lastSweep &&
@@ -739,12 +758,11 @@ export class SvalArchive {
   }
 
   /**
-   * @returns {number|undefined} how long a pass keeps entries, or undefined
-   *   until a pass this session has merged the settings document and the
-   *   time is corrected.
+   * @returns {number|undefined} how long an entry is kept, or undefined
+   *   until a pass this session has merged the settings document.
    */
   #retention() {
-    if (!this.#settingsMerged || !this.#hasReading()) {
+    if (!this.#settingsMerged) {
       return undefined;
     }
     // A value only about:config can give, such as 0, would expire the

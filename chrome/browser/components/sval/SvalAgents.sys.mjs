@@ -589,7 +589,10 @@ async function deleteAgentWorkspace(engine, id) {
  * session holds now, one whose agent is paused for the user, who has taken
  * control of it or been handed it, and one a window shows, which the user
  * may be looking at. The agents file is this device's alone, so only the
- * device whose sessions used a workspace ever deletes it.
+ * device whose sessions used a workspace ever deletes it. `now` is
+ * corrected time, and every use is recorded in it (spec §5.3): a
+ * workspace with no recorded use stays until a session uses it, since
+ * when its `sval-mcp` started is another clock's.
  *
  * @param {number} now
  * @returns {Promise<string[]>} The workspaces deleted.
@@ -606,11 +609,10 @@ async function sweepIdleWorkspaces(now) {
     ...current.store.agents().flatMap(agent => agent.workspaces),
     ...current.store.keptWorkspaces(),
   ];
-  for (const { workspaceId, lastUsed, started } of workspaces) {
-    const used = lastUsed ?? started;
+  for (const { workspaceId, lastUsed } of workspaces) {
     if (
-      used === null ||
-      used > before ||
+      lastUsed === null ||
+      lastUsed > before ||
       current.holders.has(workspaceId) ||
       lazy.isWorkspacePaused(workspaceId) ||
       lazy.SvalWindowWorkspace.isShown(workspaceId)
@@ -863,12 +865,17 @@ async function listen() {
   }
   SvalLog.info(`agent access listening on port ${server.port}`);
   // At once, then daily for as long as access stays on.
-  const sweep = () =>
-    sweepIdleWorkspaces(lazy.SvalClock.now()).catch(err =>
+  const sweep = () => {
+    const at = lazy.SvalClock.timerNow();
+    if (at === null) {
+      return;
+    }
+    sweepIdleWorkspaces(at).catch(err =>
       SvalLog.warn(
         `deleting unused agent workspaces failed: ${SvalLog.errorName(err)}`
       )
     );
+  };
   open.sweeper = lazy.setInterval(sweep, DAY_MS);
   sweep();
 }

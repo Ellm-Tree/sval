@@ -97,8 +97,14 @@ final class AppHarness {
         try await peerSyncs()
     }
 
+    /// The peer's passes over the folder. The peer is born in Loro, so the
+    /// pass after its first write leaves the stub at its `.json` path,
+    /// as its one write. A second pass here leaves it then, so the
+    /// peer's next edit is never held a pass behind it.
     func peerSyncs() async throws {
-        _ = try await peer.sync(shared: folder, syncKey: syncKey, starting: true)
+        for _ in 0..<2 {
+            _ = try await peer.sync(shared: folder, syncKey: syncKey, starting: true)
+        }
     }
 
     /// Launches the phone, as `init()` does with the app's own edges, and
@@ -176,7 +182,8 @@ final class AppHarness {
             .map { PeerFile(path: $0, bytes: try local.read($0)) }
         let document = SvalDocument()
         _ = try document.sync(key: key, deviceId: Data(repeating: 0xEE, count: 16), workspace: workspacesDocument,
-                              files: files, now: Date.now.timeIntervalSince1970 * 1000, shared: false)
+                              files: files, now: Date.now.timeIntervalSince1970 * 1000, shared: false,
+                              timerNow: nil, sharedFolder: nil)
         return document.outline()
     }
 

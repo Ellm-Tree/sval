@@ -409,11 +409,6 @@ add_task(async function new_workspace_after_a_failed_start_keeps_the_tabs() {
   const read = (await panel.engine.tree()).nodes;
   Assert.ok(win.gBrowser.tabs.includes(session), "the tab stays open");
   Assert.equal(
-    read[planted.tab]?.placement.parent,
-    workspace,
-    "and its node stays where the user has it open"
-  );
-  Assert.equal(
     read[planted.ws]?.kind,
     "workspace",
     "with the workspace the copy held back beside the new one"

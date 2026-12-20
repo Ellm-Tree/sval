@@ -121,9 +121,15 @@ const fakeRestoreAdapter = {
  * @param {object} [options] Launch options.
  * @param {Function} [options.show] Passed to `restore`.
  * @param {object} [options.adapter] Passed to `restore`.
+ * @param {string[]} [options.session] Node ids of the tabs Firefox's session
+ *   restore puts in the window before Sval starts, as a session saved
+ *   earlier holds them.
  * @returns {Promise<object>} `{ engine, window, observer, workspace, result }`.
  */
-async function launch(identity, { show, adapter = fakeRestoreAdapter } = {}) {
+async function launch(
+  identity,
+  { show, adapter = fakeRestoreAdapter, session = [] } = {}
+) {
   const engine = new SvalEngine(identity);
   await engine.sync(DOCUMENT, Date.now());
 
@@ -142,6 +148,11 @@ async function launch(identity, { show, adapter = fakeRestoreAdapter } = {}) {
 
   const window = new RestoreWindow();
   window.openBlankTab();
+  for (const id of session) {
+    const tab = new FakeTab("Restored", "https://example.com/restored");
+    tab.values.set(SvalTabs.NODE_ID_KEY, id);
+    window.tabs.push(tab);
+  }
 
   const result = await SvalRestore.restore(window, {
     engine,
@@ -540,6 +551,109 @@ add_task(async function a_node_already_open_is_adopted_not_reopened() {
   Assert.equal(first.window.tabs.length, 1, "and no duplicate appeared");
   await quit(first);
 });
+
+/**
+ * Sval quit without saving its session after a tab closed, as a crash or a
+ * killed process does, so Firefox restores the tab from a session saved
+ * before the close. The tree says the tab is closed, and it stays closed: it
+ * leaves the window, and its node does not come back.
+ */
+add_task(
+  async function a_tab_closed_after_the_last_session_save_stays_closed() {
+    const me = await device("restore-stale-close");
+
+    const first = await launch(me);
+    const kept = first.window.openTab("Kagi", "https://kagi.com/");
+    const closed = first.window.openTab("Closed", "https://example.com/closed");
+    await within(first.observer.settled(), 10_000, "first.observer settling");
+    const keptId = nodeIdOf(kept);
+    const closedId = nodeIdOf(closed);
+    first.window.closeTab(closed);
+    await quit(first);
+
+    const second = await launch(me, { session: [keptId, closedId] });
+    Assert.deepEqual(
+      second.window.tabs.map(nodeIdOf),
+      [keptId],
+      "the window holds the open tab alone"
+    );
+    Assert.deepEqual(
+      Object.keys(await quit(second)),
+      [keptId],
+      "and the closed tab's node stays closed"
+    );
+  }
+);
+
+/**
+ * A session saved before a tab opened, restored after a crash, lacks the tab.
+ * The tree holds it, so it opens.
+ */
+add_task(async function a_tab_the_session_lost_opens_from_the_tree() {
+  const me = await device("restore-stale-open");
+
+  const first = await launch(me);
+  const saved = first.window.openTab("Kagi", "https://kagi.com/");
+  const later = first.window.openTab("Later", "https://example.com/later");
+  await within(first.observer.settled(), 10_000, "first.observer settling");
+  const savedId = nodeIdOf(saved);
+  const laterId = nodeIdOf(later);
+  await quit(first);
+
+  const second = await launch(me, { session: [savedId] });
+  Assert.deepEqual(
+    second.result.adopted,
+    [savedId],
+    "the restored tab is kept"
+  );
+  Assert.deepEqual(second.result.opened, [laterId], "the lost tab opens");
+  Assert.deepEqual(
+    second.window.tabs.map(nodeIdOf).sort(),
+    [savedId, laterId].sort(),
+    "so the window holds both"
+  );
+  await quit(second);
+});
+
+/**
+ * Firefox can restore a session's values into a window Sval already watches
+ * (`SSTabCustomValuesRestored`). A tab it restores for a node the tree does
+ * not hold stays closed, as it does at launch.
+ */
+add_task(
+  async function a_tab_restored_in_place_for_a_closed_node_stays_closed() {
+    const me = await device("restore-in-place");
+
+    const session = await launch(me);
+    const open = session.window.openTab("Kagi", "https://kagi.com/");
+    const closed = session.window.openTab(
+      "Closed",
+      "https://example.com/closed"
+    );
+    await within(session.observer.settled(), 10_000, "observer settling");
+    const openId = nodeIdOf(open);
+    const closedId = nodeIdOf(closed);
+    session.window.closeTab(closed);
+    await within(session.observer.settled(), 10_000, "the close settling");
+
+    const restored = new FakeTab("Restored", "https://example.com/closed");
+    restored.values.set(SvalTabs.NODE_ID_KEY, closedId);
+    session.window.tabs.push(restored);
+    session.window.dispatch("SSTabCustomValuesRestored", restored);
+    await within(session.observer.settled(), 10_000, "the restore settling");
+
+    Assert.deepEqual(
+      session.window.tabs.map(nodeIdOf).filter(Boolean),
+      [openId],
+      "the restored tab left the window"
+    );
+    Assert.deepEqual(
+      Object.keys(await quit(session)),
+      [openId],
+      "and its node stays closed"
+    );
+  }
+);
 
 /**
  * Tabs inside groups are restored too, in the one ordered list the workspace's

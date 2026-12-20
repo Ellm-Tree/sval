@@ -43,9 +43,10 @@ final class FreshCopyTests: XCTestCase {
         folder.data.keys.filter { $0.contains(syncer.deviceHex) }
     }
 
-    /// What the folder holds as `syncer`'s file of the Workspaces document.
+    /// What the folder holds as `syncer`'s file of the Workspaces document:
+    /// its `.loro` file, since the phone holds no data in the old format.
     private func workspacesFile(of syncer: Syncer) throws -> Data? {
-        folder.data[try devicePath(key: syncKey, workspace: workspacesDocument, deviceId: syncer.device)]
+        folder.data[try loroPath(key: syncKey, workspace: workspacesDocument, deviceId: syncer.device)]
     }
 
     /// The phone with a tab of its own, and a computer that has synced it.

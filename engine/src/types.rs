@@ -121,7 +121,7 @@ pub fn archived_id(tab: NodeId) -> NodeId {
 /// or entropy source of its own. A JS host owns both, and coarsens the clock
 /// for Spectre mitigation (spec §5.3). Every constructor that needs a
 /// timestamp or a fresh id takes `now: Timestamp` and `id: NodeId` as
-/// parameters, as [`crate::sync::sync_to`] does for the `written_at` it stamps.
+/// parameters, as [`crate::sync::sync_remembering`] does for the `written_at` it stamps.
 /// A plain argument keeps every function pure and testable with fixed values.
 /// Native callers read `std::time::SystemTime` and `uuid::Uuid::new_v4()` at
 /// the call site, outside this crate.
@@ -170,6 +170,10 @@ pub enum Error {
     /// not open.
     #[error("malformed pairing file")]
     MalformedPairingFile,
+    /// Loro refused an operation on a synced document, or bytes it was
+    /// given to import.
+    #[error("loro error: {0}")]
+    Loro(#[from] loro::LoroError),
 }
 
 impl Error {
@@ -189,6 +193,7 @@ impl Error {
             Error::Poisoned => "poisoned",
             Error::BadPairingCode => "bad_pairing_code",
             Error::MalformedPairingFile => "malformed_pairing_file",
+            Error::Loro(_) => "loro",
         }
     }
 }
@@ -370,7 +375,7 @@ pub struct Content {
     /// held in this device's profile copy only. The host sets
     /// it on every write that carries an address; the engine never reads an
     /// address to decide it. Content, because the address decides it, so it
-    /// is replaced with the address. [`crate::sync::sync_to`] keeps a local
+    /// is replaced with the address. [`crate::sync::sync_remembering`] keeps a local
     /// node out of every shared file and drops the mark from every file but
     /// the profile copy.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -904,13 +909,21 @@ pub struct Document {
     /// the pass that found no file of its own. `0` when unknown. A file showing that
     /// id's writes from before then shows writes this copy never held, which
     /// its own watermark would otherwise claim.
-    /// [`crate::sync::sync_to`] sets it and reads it; `merge` ignores it.
+    /// [`crate::sync::sync_remembering`] sets it and reads it; `merge` ignores it.
     #[serde(default, skip_serializing_if = "is_unwritten")]
     pub began_at: Timestamp,
     /// How much of that id's writes from before `began_at` this copy has
     /// taken from other files: everything up to this time. `0` when none.
     #[serde(default, skip_serializing_if = "is_unwritten")]
     pub earlier_to: Timestamp,
+    /// The version of this device's Loro document a sync pass handed this
+    /// document back at, as Loro operation ids (`<counter>@<peer>`), for a
+    /// document that has moved to Loro. The next pass finds the host's edits
+    /// by comparing the document with Loro's state at this version. A
+    /// bookkeeping field of this device's copy: never synced, and `None` on
+    /// a document the old format holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loro_version: Option<Vec<String>>,
     pub nodes: BTreeMap<NodeId, Node>,
     /// Unrecognised fields outside any node, at the one level with no
     /// timestamp to arbitrate a conflict with. Merged per key by greater
@@ -935,6 +948,7 @@ impl Document {
             seen: BTreeMap::new(),
             began_at: 0,
             earlier_to: 0,
+            loro_version: None,
             nodes: BTreeMap::new(),
             extra: BTreeMap::new(),
         }
@@ -952,7 +966,7 @@ impl Document {
     /// copy, once it is removed, and the removal would be undone (spec §5.4).
     ///
     /// Keying our own write into `seen` stops our own stored file from
-    /// resurrecting a node we deleted since writing it: [`crate::sync::sync_to`]
+    /// resurrecting a node we deleted since writing it: [`crate::sync::sync_remembering`]
     /// merges this device's own file before any peer's, and that file
     /// predates the deletion. Its contents are not news, so the deletion
     /// stands. A device restored from a backup carries a rolled-back
@@ -981,7 +995,7 @@ impl Document {
     /// Archive entry it archived, `seen[device]`, and `written_at` when it
     /// wrote the document. Other devices' stamps are left as they are.
     ///
-    /// A host calls this through [`crate::sync::sync_to`] when a device's
+    /// A host calls this through [`crate::sync::sync_remembering`] when a device's
     /// first time reading arrives, on stamps taken from a clock that may run
     /// ahead and that it has never published. On published
     /// stamps it would make this device's copy disagree with its peers'.
@@ -1026,7 +1040,7 @@ impl Document {
     /// `written_at`, `written_by` and `seen` are excluded. They describe this
     /// device's relationship to the files, and they move on every poll that
     /// reads a peer's file, so including them would report a difference
-    /// whenever a peer wrote anything. [`crate::sync::sync_to`] compares this to
+    /// whenever a peer wrote anything. [`crate::sync::sync_remembering`] compares this to
     /// decide whether to write, which keeps an idle device silent (spec §5.4,
     /// §6.3).
     ///

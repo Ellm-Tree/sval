@@ -18,8 +18,8 @@
  * restores from; and a private window offers none of it.
  *
  * Time is the one thing a task cannot wait out, so the archive these tasks
- * sweep with reads a clock eight days ahead: every tab is then a week idle,
- * unless something keeps it.
+ * sweep with reads a timer time eight days ahead: every tab the device
+ * has seen is then a week idle, unless something keeps it.
  */
 
 // head.js's typing into a field, which the switcher's helpers' typing into
@@ -225,6 +225,7 @@ add_task(async function another_devices_archived_tab_is_listed_and_restores() {
     exempt: async () =>
       Object.keys((await peer.tree()).nodes).filter(id => id !== ids.tabs[1]),
     now: () => Date.now() + WEEK_AHEAD_MS,
+    timerNow: () => Date.now() + WEEK_AHEAD_MS,
     requestPass: () => {},
   });
   registerCleanupFunction(async () => {
@@ -442,34 +443,51 @@ add_task(async function another_devices_entry_at_a_file_offers_no_restore() {
 
   // The other device: the same folder and key, its own archive and clock,
   // and a tab of its own at a file, which it archives with the idle one.
+  const peerDevice = randomBytes(16);
   const peer = new SvalEngine({
     root: fixture.root,
     ...fixture.keys,
-    deviceId: randomBytes(16),
+    deviceId: peerDevice,
   });
   const peerArchive = new SvalArchive({
     engine: peer,
     settings: await SvalLocalSettings.open(
       tempPath("sval-archive-peer-settings", ".json")
     ),
-    // That device shows every tab but this task's idle one.
+    // That device shows every tab but this task's idle one and its own
+    // tab at a file.
     exempt: async () =>
-      Object.keys((await peer.tree()).nodes).filter(id => id !== ids.tabs[1]),
+      Object.entries((await peer.tree()).nodes)
+        .filter(
+          ([id, node]) => id !== ids.tabs[1] && node.content?.name !== "Notes"
+        )
+        .map(([id]) => id),
     now: () => Date.now() + WEEK_AHEAD_MS,
+    timerNow: () => Date.now() + WEEK_AHEAD_MS,
     requestPass: () => {},
   });
   registerCleanupFunction(async () => {
     peerArchive.stop();
     await stopEngine(peer);
   });
-  await peerArchive.start();
   await peer.sync(SYNC_DOCUMENT, Date.now());
-  await peer.mutate({
-    kind: "addTab",
-    parent: ids.workspaces[1],
-    name: "Notes",
-    url: "file:///Users/me/notes.html",
-  });
+  // A device whose build syncs every address: it writes the tab at a file
+  // without the mark that keeps it in its own copy, so its Archive entry
+  // reaches this device unmarked, which only the reader refuses.
+  await peer.post("mutate", [
+    {
+      kind: "addTab",
+      parent: ids.workspaces[1],
+      name: "Notes",
+      url: "file:///Users/me/notes.html",
+      local: false,
+      now: Date.now(),
+      deviceId: peerDevice,
+    },
+  ]);
+  // That device sees its new tab, a week before its sweep.
+  await peer.sync(SYNC_DOCUMENT, Date.now());
+  await peerArchive.start();
   await passAndSweep(peer, peerArchive);
   await peer.sync(SYNC_DOCUMENT, Date.now());
 

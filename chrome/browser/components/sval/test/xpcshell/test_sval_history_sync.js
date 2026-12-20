@@ -1230,10 +1230,12 @@ add_task(async function a_week_that_would_not_load_loads_at_the_next_visit() {
   const first = await launch();
   first.history.visit("https://first.example/", old);
   await first.pass();
-  const { prefix, mine } = await first.engine.post("layout", [
+  // The week's own file is its `.loro` file: the device holds no data in
+  // the old format.
+  const { prefix, moved } = await first.engine.post("layout", [
     { workspace: week, keyBytes, deviceId },
   ]);
-  const ownFile = PathUtils.join(root, ...prefix.split("/"), mine);
+  const ownFile = PathUtils.join(root, ...prefix.split("/"), moved);
   first.quit();
 
   // After a restart its file will not read, as an iCloud placeholder or a

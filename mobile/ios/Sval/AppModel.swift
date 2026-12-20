@@ -124,6 +124,13 @@ final class AppModel {
     /// Read by `sync` alone, so no view observes it.
     @ObservationIgnored var syncing = false
     var message: String?
+    /// What Settings says while other devices run a newer Sval than this
+    /// one reads (`NewerVersion.detail`). It stays through an edit, which
+    /// clears `message`, until a pass finds the files readable.
+    var newerVersion: String?
+    /// The devices `newerVersion` last put in a toast, so the same devices
+    /// never put it there twice.
+    @ObservationIgnored var announcedNewer: Set<String> = []
     /// The live pages. Made at the end of `init`, since it holds this model.
     @ObservationIgnored private(set) var browser: Browser!
     /// The Satellite Feeds this device fetches. Made with `browser`, whose

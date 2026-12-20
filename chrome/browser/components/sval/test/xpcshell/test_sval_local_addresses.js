@@ -58,6 +58,9 @@ add_task(async function a_tab_at_a_file_leaves_the_peer_and_comes_back() {
     now: 1000,
   });
   await here.sync(WORKSPACE, 2000);
+  // A device that starts on Loro leaves its stub in the folder in a pass
+  // of its own, which would hold back the change made next.
+  await here.sync(WORKSPACE, 2050);
   await there.sync(WORKSPACE, 2100);
   const order = (await nodeOf(there, tab)).placement.order;
 
@@ -133,6 +136,8 @@ add_task(async function a_local_favorite_never_reaches_the_peer() {
   });
   const web = await mine.add({ url: "https://example.com/", title: "Web" });
   await pass(here, mine);
+  // The pass that leaves this device's stub, as above.
+  await pass(here, mine);
   await pass(there, theirs);
 
   Assert.ok(mine.get(notes).local, "marked local here");
@@ -154,8 +159,9 @@ add_task(async function a_local_favorite_never_reaches_the_peer() {
 
 add_task(async function a_peers_address_that_stays_on_a_device_is_held() {
   const { shared, keyBytes, here } = await twoDevices("refused-favorite");
-  // A peer whose profile is the shared folder publishes its whole copy,
-  // local marks included, as a damaged or hostile device would.
+  // A peer publishes an address that stays on a device, unmarked, as a
+  // damaged or hostile device would. A device keeps the nodes it marks
+  // local out of what it publishes, so the address is planted unmarked.
   const planter = new SvalEngine({
     root: shared,
     keyBytes,
@@ -167,6 +173,7 @@ add_task(async function a_peers_address_that_stays_on_a_device_is_held() {
   const folder = await planted.newFolder(FAVORITES_ROOT, "Planted");
   const bad = await planted.add({
     url: "chrome://browser/content/browser.xhtml",
+    local: false,
     title: "Bad",
     parentGuid: folder,
   });
@@ -221,11 +228,14 @@ add_task(async function a_peers_tab_stays_refused_when_its_address_is_resent() {
     now: 1000,
   });
   const url = "chrome://browser/content/browser.xhtml";
+  // Planted unmarked, as a damaged or hostile device would publish it: a
+  // device keeps the nodes it marks local out of what it publishes.
   const tab = await planter.mutate({
     kind: "addTab",
     parent: ws,
     name: "Planted",
     url,
+    local: false,
     now: 1000,
   });
   await planter.sync(WORKSPACE, 2000);

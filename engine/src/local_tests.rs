@@ -5,7 +5,7 @@
 //! in its profile copy and in no file of the shared folder, and a pass over
 //! the shared folder neither deletes nor replaces it.
 
-use crate::archive::{archive_now, expire, restore};
+use crate::archive::{archive_now, expire_seen, restore};
 use crate::crypto::Key;
 use crate::store::{self, DeviceId, MemoryStore, StorageProvider};
 use crate::sync::{Target, sync_to};
@@ -29,7 +29,7 @@ fn pass(
     now: Timestamp,
     target: Target,
 ) -> crate::sync::SyncReport {
-    sync_to(store, key, device, name, doc, now, None, target, None).unwrap()
+    sync_to(store, key, device, name, doc, now, target, None).unwrap()
 }
 
 /// What `device`'s own file in `store` holds.
@@ -398,33 +398,7 @@ fn a_local_tab_archives_to_a_local_entry_and_restores_to_a_local_tab() {
     .tabs;
     assert!(tree.node(restored[0]).unwrap().content.local);
 
-    expire(&mut archive, 5, 100);
+    let seen = [(local, 10), (synced, 10)].into();
+    expire_seen(&mut archive, 5, &seen, 100);
     assert!(archive.node(local).is_none() && archive.node(synced).is_none());
-}
-
-#[test]
-fn a_shared_pass_expires_local_entries_too() {
-    let (shared, key) = (MemoryStore::new(), crate::types::test_support::test_key());
-    let mut tree = Document::new();
-    tree.add_workspace("W", None, uid(WS), dev_a(), 1);
-    tree.add_tab(uid(WS), "Notes", "file:///notes.html", uid(10), dev_a(), 1);
-    tree.node_mut(uid(10)).unwrap().content.local = true;
-    let mut archive = Document::new();
-    let entry = archive_now(&mut tree, &mut archive, &[uid(10)], dev_a(), 10)
-        .unwrap()
-        .entries[0];
-
-    sync_to(
-        &shared,
-        &key,
-        dev_a(),
-        ARCHIVE,
-        &mut archive,
-        100,
-        Some(50),
-        Target::Shared,
-        None,
-    )
-    .unwrap();
-    assert!(archive.node(entry).is_none());
 }

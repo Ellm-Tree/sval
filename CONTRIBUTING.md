@@ -153,9 +153,16 @@ The sections below are the project's working rules. Code comments cite them as
 - **What the user deletes is gone** from every copy Sval holds, the
   engine's state included. Sval never stores a deleted item, such as a list
   of deleted addresses, to keep the item from coming back. Sval purges the
-  copy that brings it back. The backups of the Workspaces are the one copy
-  that keeps a closed tab: on the device alone, deleted once seven days old,
-  and deleted by Forget and Clear Recent History.
+  copy that brings it back. The backups of the Workspaces keep closed
+  tabs: on the device alone, deleted once seven days old in timer time
+  (Loro sync spec, "Time decides nothing that syncs"), and deleted by
+  Forget and Clear Recent History. Until there is timer time, the count
+  limit alone deletes them. The
+  copies a move to Loro keeps of the sync data from before the update hold
+  closed tabs too, and so does the profile's file the move began from: the
+  profile's copy goes 30 days after the move, with that file, both copies
+  go with Forget, Clear Recent History and any page deleted from history,
+  the file with them, and the folder's goes once no device there needs it.
 - **The same input gives the same UI.** A control or gesture behaves the
   same way every time, and never shows, hides or swaps what it does on a
   condition the user can't see, such as a tab count. A branch like that in

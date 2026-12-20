@@ -2043,6 +2043,13 @@ class SvalTabObserver {
   #engine;
   #settings;
   #workspaceId;
+  /**
+   * Whether a pass had read this device's copy of the document before this
+   * observer attached. A window whose start failed attaches on a document
+   * that has never held the copy's nodes, so a node missing from it says
+   * nothing of a close.
+   */
+  #copyRead;
   #adapter;
   #debounceMs;
   #pollMs;
@@ -2255,6 +2262,7 @@ class SvalTabObserver {
     this.#engine = options.engine;
     this.#settings = options.settings ?? null;
     this.#workspaceId = options.workspaceId;
+    this.#copyRead = options.copyRead ?? true;
     this.#adapter = options.adapter ?? chromeTabAdapter;
     this.#debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
@@ -4832,6 +4840,9 @@ class SvalTabObserver {
         }
         return;
       }
+      if (await this.#releaseIfClosedSinceSaved(tab, existing, restored)) {
+        return;
+      }
       if (!adopted) {
         // Tagged, but the document does not hold the node, and the tab was not
         // carried in from another window: Firefox handed a closed tab back from
@@ -4840,10 +4851,10 @@ class SvalTabObserver {
         // life. **This is the only sanctioned way a deleted id comes back**,
         // because the user asked for that tab back.
         //
-        // A tab open before this observer attached is filed the same way. A
-        // window whose start failed gets its observer once it has a
-        // workspace, and the document it attaches to may never have been
-        // read, so a node missing from it says nothing of a close.
+        // A tab Firefox's session put in the window reaches here only on a
+        // document no pass had read (`#releaseIfClosedSinceSaved`): a window
+        // whose start failed gets its observer once it has a workspace, and
+        // a document never read says nothing of a close.
         //
         await this.#fileClosedTab(tab, existing);
         return;
@@ -5069,21 +5080,49 @@ class SvalTabObserver {
   }
 
   /**
+   * Takes `tab` out of the window when Firefox's session put it there
+   * (`restored`) carrying node id `id` for a tab closed since that session
+   * was saved. A session is saved every few seconds, so a crash or a killed
+   * process restores the tabs it held then, and a close made since, on this
+   * device or another, is in the document alone. The document decides which
+   * tabs exist, so the tab leaves the window as the orphan sweep takes one.
+   *
+   * A document no pass had read when this observer attached (`#copyRead`),
+   * or one not holding this window's workspace, says nothing of a close, as
+   * `closeOrphanTabs` reasons.
+   *
+   * @param {object} tab A Firefox tab in this window.
+   * @param {string} id The node id the tab carries.
+   * @param {boolean} restored As `#reconcile` takes it.
+   * @returns {Promise<boolean>} whether the tab was taken out.
+   */
+  async #releaseIfClosedSinceSaved(tab, id, restored) {
+    if (!restored || !this.#copyRead) {
+      return false;
+    }
+    const nodes = await this.#readTree();
+    if (!nodes[this.#workspaceId] || id in nodes || adding.has(id)) {
+      return false;
+    }
+    this.#releaseOrphans([[id, tab]]);
+    return true;
+  }
+
+  /**
    * Files a tab the session store has restored carrying node id `id`, which
    * no other tab carries and this observer filed it under nothing.
    *
-   * A tab Firefox restores into a window is never taken out of it.
    * `undoCloseTab` restores into a tab it has just opened, whose `TabOpen`
    * reconciliation is queued already. `setBrowserState`,
    * `setWindowState` and a session restore can reuse a tab the window
    * already had, which raises no `TabOpen`, so its reconciliation is queued
    * here, and until it has run the orphan sweep leaves the tab alone
-   * (`#arriving`). Either way a node the document does not hold comes back
-   * under the same id, as `#reconcile` gives a closed tab back, and the tab
-   * goes through `#keepInJar` as every filed tab does.
+   * (`#arriving`). That reconciliation takes the tab out of the window when
+   * the document does not hold its node (`#releaseIfClosedSinceSaved`), and
+   * otherwise the tab goes through `#keepInJar` as every filed tab does.
    *
-   * A tab restored in place for a node the document does not hold was in no
-   * workspace an agent was given, so its content is put in the user's
+   * A tab restored in place whose node is not in the tree as last read was in
+   * no workspace an agent was given, so its content is put in the user's
    * control at once (`#claimCopy` gives the reason). A tab that arrived
    * through `TabOpen` is left as it was: Sval opens those too, `SvalRestore`
    * materialising a node and `#keepInJar` reopening one, and this
@@ -7027,6 +7066,10 @@ export const SvalTabs = {
    * @param {object} options
    * @param {object} options.engine A `SvalEngine`.
    * @param {string} options.workspaceId The workspace new tabs are filed under.
+   * @param {boolean} [options.copyRead] Whether a pass has read this
+   *   device's copy of the document, so a tab the session restored for a
+   *   node it lacks was closed since the session was saved. Defaults to
+   *   true.
    *   Must already exist in the document.
    * @param {string} [options.syncDocument] The name of the document a
    *   debounced flush syncs: the same string on every device, so never a

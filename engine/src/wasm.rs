@@ -55,8 +55,9 @@
 use crate::crypto::Key;
 use crate::failure::{Failure, Invalid, Reason};
 use crate::host::{
-    group_code_for_display, own_device_path, run_archive_idle, run_archive_now, run_archive_peek,
-    run_import_archived, run_mark_restored, run_restore, run_sync_to, seal_pairing_core,
+    give_trim_inputs, group_code_for_display, own_device_path, run_archive_idle, run_archive_now,
+    run_archive_peek, run_drop_gone, run_expire_seen, run_import_archived, run_mark_restored,
+    run_note_changes, run_restore, run_sync_to, seal_pairing_core,
 };
 use crate::ops::{
     apply_json, parse_device_id, parse_favorite_guid, parse_markup_page, parse_timestamp, remove,
@@ -205,13 +206,25 @@ pub fn sync_prefix(key_bytes: &[u8], workspace: &str) -> Result<String, JsValue>
 }
 
 /// Whether `path` is a device's file in [`sync_prefix`]'s directory, the
-/// only files `sync` opens (`store::device_of`). A host asks before
+/// only files `sync` opens or keeps beside the rest (`store::is_document_file`):
+/// a device's `.json`, `.loro` and `.premigration`. A host asks before
 /// reporting a file it could not read, so a cloud client's leftovers are no
 /// more an error to it than they are to the engine.
 #[wasm_bindgen(js_name = isDeviceFile)]
 pub fn is_device_file(key_bytes: &[u8], workspace: &str, path: &str) -> Result<bool, JsValue> {
     let key = Key::from_bytes(key_bytes).map_err(to_js_err)?;
-    Ok(crate::store::device_of(&crate::store::workspace_dir(&key, workspace), path).is_some())
+    Ok(crate::store::is_document_file(
+        &crate::store::workspace_dir(&key, workspace),
+        path,
+    ))
+}
+
+/// Whether `bytes`, read at a device's `.json` path, are the stub a device
+/// on Loro leaves there (`crate::crypto::stub`): a file that holds none of
+/// the device's document.
+#[wasm_bindgen(js_name = isStub)]
+pub fn is_stub(bytes: &[u8]) -> bool {
+    crate::crypto::is_loro_format(bytes)
 }
 
 /// Whether `bytes`, read from `path` in `dir`, a directory of the shared
@@ -234,6 +247,30 @@ pub fn sealed_with(
 #[wasm_bindgen(js_name = devicePath)]
 pub fn device_path(key_bytes: &[u8], workspace: &str, device_id: &[u8]) -> Result<String, JsValue> {
     own_device_path(key_bytes, workspace, device_id).map_err(to_js_err)
+}
+
+/// This device's `.loro` file within [`sync_prefix`]'s directory
+/// (`crate::host::own_loro_path`), which a document that has moved to Loro
+/// keeps in place of its own `.json` file.
+#[wasm_bindgen(js_name = loroPath)]
+pub fn loro_path(key_bytes: &[u8], workspace: &str, device_id: &[u8]) -> Result<String, JsValue> {
+    crate::host::own_loro_path(key_bytes, workspace, device_id).map_err(to_js_err)
+}
+
+/// What puts this device's document in `dir`, a document directory under a
+/// store's `sval/ws/` that lists `listed`, back as it was before it moved to
+/// Loro (`crate::store::restore_plan`), as JSON: `{ restore: [[from, to]],
+/// copies: [path], remove: [path] }`. A host writes each `from`'s bytes at
+/// its `to`, removes each of `copies`, then each of `remove`.
+#[wasm_bindgen(js_name = restorePaths)]
+pub fn restore_paths(dir: &str, device_id: &[u8], listed: Vec<String>) -> Result<String, JsValue> {
+    let plan = crate::host::own_restore_plan(dir, device_id, &listed).map_err(to_js_err)?;
+    Ok(serde_json::json!({
+        "restore": plan.restore,
+        "copies": plan.copies,
+        "remove": plan.remove,
+    })
+    .to_string())
 }
 
 /// What one call to [`SvalDocument::sync`] produced: the report as JSON
@@ -275,15 +312,27 @@ impl SvalDocument {
     /// A fresh, empty document.
     #[wasm_bindgen(constructor)]
     pub fn new() -> SvalDocument {
-        SvalDocument(Document::new(), FileCopies::default())
+        SvalDocument(Document::new(), crate::host::host_copies())
     }
 
     /// Parses `json` as a full document.
     #[wasm_bindgen(js_name = loadJson)]
     pub fn load_json(json: &str) -> Result<SvalDocument, JsValue> {
         Document::from_json(json)
-            .map(|doc| SvalDocument(doc, FileCopies::default()))
+            .map(|doc| SvalDocument(doc, crate::host::host_copies()))
             .map_err(to_js_err)
+    }
+
+    /// Takes over what `other`'s sync passes remember, leaving `other` with
+    /// nothing remembered, so a copy that replaces `other` does not read
+    /// `other`'s files again on its first pass. A pass finds the host's
+    /// edits against Loro's state at the document's own `loro_version`,
+    /// reading it back from Loro's history when what is remembered belongs
+    /// to another version, so which document holds this state never changes
+    /// what a pass carries into Loro.
+    #[wasm_bindgen(js_name = takeSyncStateFrom)]
+    pub fn take_sync_state_from(&mut self, other: &mut SvalDocument) {
+        self.1 = std::mem::replace(&mut other.1, crate::host::host_copies());
     }
 
     /// Serialises the current document to compact JSON, for the host to
@@ -309,8 +358,10 @@ impl SvalDocument {
 
     /// The sweep (idle-tab archive spec §4.2), on this document as the tree
     /// and `archive` as the Archive, which must be another document.
-    /// `sweep_json` is `{ default, lastActive: { id: ms }, exempt: [id],
-    /// groupsAndSplits }`.
+    /// `sweep_json` is `{ default, seen: { id: ms }, at, exempt: [id],
+    /// groupsAndSplits }`: `seen` is this device's record of when it saw
+    /// each node change and `at` timer time, which alone decide
+    /// idleness ([`crate::timers`]). `now` stamps what the sweep writes.
     /// Answers `{ tabs, entries }`: the tabs it removed and the entries it
     /// added. Both documents change together or neither does.
     #[wasm_bindgen(js_name = archiveIdle)]
@@ -322,6 +373,43 @@ impl SvalDocument {
         now: f64,
     ) -> Result<String, JsValue> {
         run_archive_idle(&mut self.0, &mut archive.0, sweep_json, device_id, now).map_err(to_js_err)
+    }
+
+    /// This device's record for this document ([`crate::timers`]), as JSON,
+    /// brought up to it at timer time `at`, or `undefined` when
+    /// nothing changed. `record_json` is `"{}"` for a record not yet kept.
+    /// `active_json`, when given, is `{ id: ms }`, the host's `lastActive`:
+    /// a node whose value changed counts as changed.
+    #[wasm_bindgen(js_name = noteChanges)]
+    pub fn note_changes(
+        &self,
+        record_json: &str,
+        at: f64,
+        active_json: Option<String>,
+    ) -> Result<Option<String>, JsValue> {
+        run_note_changes(&self.0, record_json, at, active_json.as_deref()).map_err(to_js_err)
+    }
+
+    /// This device's record for this document ([`crate::timers`]), as JSON,
+    /// without the nodes it no longer holds, or `undefined` when the record
+    /// held none of them. It reads no time, so it runs before the host has
+    /// timer time too.
+    #[wasm_bindgen(js_name = dropGone)]
+    pub fn drop_gone(&self, record_json: &str) -> Result<Option<String>, JsValue> {
+        run_drop_gone(&self.0, record_json).map_err(to_js_err)
+    }
+
+    /// Drops every entry of this Archive document this device first saw at
+    /// least `retention` before timer time `at`, by its record
+    /// for it, as a local edit. Answers the removed ids as a JSON array.
+    #[wasm_bindgen(js_name = expireSeen)]
+    pub fn expire_seen(
+        &mut self,
+        record_json: &str,
+        retention: f64,
+        at: f64,
+    ) -> Result<String, JsValue> {
+        run_expire_seen(&mut self.0, record_json, retention, at).map_err(to_js_err)
     }
 
     /// Archives each tab of `ids` of this document into `archive` now, a
@@ -473,12 +561,7 @@ impl SvalDocument {
     /// `paths[i]` names `files[i]`'s bytes, and must include every file
     /// under [`sync_prefix`]'s result, **this device's own file included if
     /// it exists**. Omitting it can lose what this device wrote offline (see
-    /// [`crate::sync::sync_to`] on reading its own file first).
-    ///
-    /// `archive_retention`, in milliseconds, is for the Archive's document
-    /// only: entries closed at least that long ago are dropped after the
-    /// merge (idle-tab archive spec §3.3). Leave it out for every other
-    /// document.
+    /// [`crate::sync::sync_remembering`] on reading its own file first).
     ///
     /// `shared` is true for a snapshot of the folder devices exchange files
     /// through, and false or absent for this device's copy in its profile
@@ -486,8 +569,14 @@ impl SvalDocument {
     ///
     /// `clamp_from`, the time this device's first time reading arrived,
     /// pulls back the stamps it took before then, as
-    /// [`crate::sync::sync_to`] describes. Pass it on one pass of each
-    /// document.
+    /// [`crate::sync::sync_remembering`] describes, which says on which
+    /// passes to pass it.
+    ///
+    /// `timer_now` is timer time, absent while the host has
+    /// none, and `shared_folder` whether the host syncs this document
+    /// through a shared folder, absent while it cannot tell. Pass both on
+    /// every pass: a document that has moved to Loro trims its files by
+    /// them ([`crate::sync::FileCopies::set_timer_now`]).
     #[expect(clippy::too_many_arguments)]
     pub fn sync(
         &mut self,
@@ -497,9 +586,10 @@ impl SvalDocument {
         paths: Vec<String>,
         files: Array,
         now: f64,
-        archive_retention: Option<f64>,
         shared: Option<bool>,
         clamp_from: Option<f64>,
+        timer_now: Option<f64>,
+        shared_folder: Option<bool>,
     ) -> Result<SyncOutcome, JsValue> {
         if paths.len() != files.length() as usize {
             return Err(to_js_err(Invalid::new(
@@ -527,6 +617,7 @@ impl SvalDocument {
         } else {
             Target::Profile
         };
+        give_trim_inputs(&mut self.1, timer_now, shared_folder).map_err(to_js_err)?;
         let (report, write) = run_sync_to(
             &mut self.0,
             &mut self.1,
@@ -535,7 +626,6 @@ impl SvalDocument {
             workspace,
             peer_files,
             now,
-            archive_retention,
             target,
             clamp_from,
         )
@@ -638,6 +728,15 @@ mod tests {
     use crate::store::DeviceId as StoreDeviceId;
 
     #[test]
+    fn only_the_stub_is_a_stub() {
+        let key = Key::generate();
+        let path = "sval/ws/d/0a.json";
+        assert!(is_stub(&crate::crypto::stub(&key, path).unwrap()));
+        let (_, sealed) = crate::store::seal_document(&key, path, &Document::new()).unwrap();
+        assert!(!is_stub(&sealed));
+    }
+
+    #[test]
     fn a_write_with_an_address_carries_its_local_mark_and_one_without_cannot() {
         let device = [1; 16];
         let ws = "00000000-0000-0000-0000-000000000001";
@@ -701,6 +800,62 @@ mod binding_tests {
     /// Applies `op` through the binding and answers what it reports.
     fn apply(doc: &mut SvalDocument, op: serde_json::Value, now: f64) -> serde_json::Value {
         serde_json::from_str(&doc.apply(&op.to_string(), &DEVICE, now).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_copy_takes_the_sync_state_and_leaves_none_behind() {
+        let mut held = one_workspace();
+        held.1 = FileCopies::with_peer(5);
+        let mut copy = SvalDocument::load_json(&held.to_json().unwrap()).unwrap();
+        assert_eq!(copy.1.peer, None);
+        copy.take_sync_state_from(&mut held);
+        assert_eq!(copy.1.peer, Some(5));
+        assert_eq!(held.1.peer, None);
+    }
+
+    #[test]
+    fn the_browser_is_told_the_loro_file_beside_the_json_file() {
+        let key = [7u8; 32];
+        let path = loro_path(&key, "workspaces", &DEVICE).unwrap();
+        let store_key = Key::from_bytes(&key).unwrap();
+        let device = crate::store::DeviceId::from_bytes(DEVICE);
+        assert_eq!(
+            path,
+            crate::store::loro_path(&store_key, "workspaces", device)
+        );
+    }
+
+    #[test]
+    fn the_browser_is_told_what_restoring_from_before_the_update_writes_and_removes() {
+        let key = [7u8; 32];
+        let store_key = Key::from_bytes(&key).unwrap();
+        let device = crate::store::DeviceId::from_bytes(DEVICE);
+        let dir = crate::store::workspace_dir(&store_key, "workspaces");
+        let loro = crate::store::loro_path(&store_key, "workspaces", device);
+        let json = crate::store::device_path(&store_key, "workspaces", device);
+        let backup = crate::store::premigration_path(&store_key, "workspaces", device);
+        let listed = vec![loro.clone(), format!("{loro}.bak"), backup.clone()];
+        let plan: serde_json::Value =
+            serde_json::from_str(&restore_paths(&dir, &DEVICE, listed).unwrap()).unwrap();
+        assert_eq!(
+            plan,
+            serde_json::json!({
+                "restore": [[backup, json]],
+                "copies": [format!("{loro}.bak")],
+                "remove": [loro],
+            })
+        );
+    }
+
+    #[test]
+    fn every_document_the_browser_holds_moves_to_loro() {
+        let mut held = one_workspace();
+        assert!(held.1.moves_to_loro);
+        let mut copy = SvalDocument::load_json(&held.to_json().unwrap()).unwrap();
+        assert!(copy.1.moves_to_loro);
+        copy.take_sync_state_from(&mut held);
+        assert!(copy.1.moves_to_loro);
+        assert!(held.1.moves_to_loro, "what is left behind moves too");
     }
 
     /// A document holding workspace 1.
@@ -879,6 +1034,12 @@ mod binding_tests {
         assert!(is_device_file(&key_bytes, "ws-1", &own).unwrap());
         assert!(is_device_file(&key_bytes, "ws-1", &own.replace(".json", " (1).json")).unwrap());
         assert!(!is_device_file(&key_bytes, "ws-1", &own.replace(".json", ".tmp")).unwrap());
+        for kept in [".loro", " (1).loro", ".premigration"] {
+            assert!(
+                is_device_file(&key_bytes, "ws-1", &own.replace(".json", kept)).unwrap(),
+                "{kept}"
+            );
+        }
 
         let dir = sync_prefix(&key_bytes, "ws-1").unwrap();
         let sealed = crate::crypto::seal(&key, own.as_bytes(), b"{}").unwrap();
@@ -972,7 +1133,16 @@ mod binding_tests {
         )
         .unwrap();
         assert_eq!(now["tabs"], serde_json::json!([id(11)]));
-        let sweep = serde_json::json!({ "default": "7d", "lastActive": {}, "exempt": [] });
+        let record = tree.note_changes("{}", HOUR, None).unwrap().unwrap();
+        let seen: serde_json::Value = serde_json::from_str(&record).unwrap();
+        assert_eq!(seen[id(10)]["at"], 3_600_000);
+        assert!(
+            tree.note_changes(&record, 2.0 * HOUR, None)
+                .unwrap()
+                .is_none()
+        );
+        let sweep = serde_json::json!({ "default": "7d", "seen": { id(10): HOUR }, "at": 24.0 * HOUR,
+            "exempt": [] });
         let idle: serde_json::Value = serde_json::from_str(
             &tree
                 .archive_idle(&mut archive, &sweep.to_string(), &DEVICE, 24.0 * HOUR)
@@ -980,6 +1150,11 @@ mod binding_tests {
         )
         .unwrap();
         assert_eq!(idle["tabs"], serde_json::json!([id(10)]));
+        let dropped = tree.drop_gone(&record).unwrap().unwrap();
+        let left: serde_json::Value = serde_json::from_str(&dropped).unwrap();
+        assert!(left.get(id(10)).is_none(), "the archived tab leaves");
+        assert_eq!(left[id(1)], seen[id(1)], "the workspace stays as it was");
+        assert!(tree.drop_gone(&dropped).unwrap().is_none());
         assert_eq!(
             archive.archived(24.0 * HOUR).unwrap(),
             archived_json(&archive.0, 24 * 3_600_000).unwrap()

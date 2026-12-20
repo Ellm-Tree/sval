@@ -1,0 +1,63 @@
+---
+title: Restore sync data from before the update
+description: Put this device's sync data back the way the update found it, if sync stopped working after the update.
+since: 0.1.0-rc.15
+---
+
+import Since from "../../../../../components/docs/Since.astro";
+
+When Sval updates, Sval copies this device's sync data before changing the
+data to the new version's format. If sync stops working after the update,
+Sval can put that copy back, on this device and in your sync folder.
+
+You update Sval on your laptop, and afterwards your Workspaces on the laptop
+stop matching your other computer, even after both have synced.
+
+## Steps
+
+1. On the computer where sync stopped working, open Settings › Sync and
+   devices.
+2. Under "Sync data from before the update", select
+   **Restore Sync Data From Before the Update**.
+3. In the dialog, select **Restore and Restart**.
+
+Sval quits, puts the sync data back as Sval starts again, and then syncs
+with your other devices.
+
+## Details
+
+- Changes you made on this device since the update are lost, closed tabs
+  included, unless another device on the new version has already synced
+  the changes.
+- After the restore, Sval updates the sync data to the new version's format
+  again, the same way the update did the first time.
+- Your backups of your Workspaces stay. See
+  [Restore your Workspaces from a backup](/docs/how-to/workspaces/restore-your-workspaces-from-a-backup/).
+- Sval keeps the copy from before the update for 30 days after this
+  device first finds it, and shows the button only until then. On a
+  computer, Sval counts the days only after checking the time with
+  Mozilla's Remote Settings server, which Sval does each time Sval starts.
+  Deleting any page from your history deletes the copy, and so do Forget
+  About This Site and Clear Recent History.
+- If you choose Stay on Page when a page asks before Sval quits, Sval
+  doesn't quit and nothing is restored.
+
+<Since v="ios-0.2.0">
+
+## On your iPhone or iPad
+
+1. Open Sval's Settings.
+2. Select **Restore Sync Data From Before the Update**.
+3. In the dialog, select **Restore**.
+
+</Since>
+
+## If something goes wrong
+
+If the restore can't finish, Sval says so when Sval starts again, and keeps
+syncing with your sync data from after the update.
+
+## Related pages
+
+- [How sync works](/docs/explanation/sync/)
+- [Sync settings and controls](/docs/reference/sync/)

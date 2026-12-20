@@ -154,7 +154,7 @@ change, not a redesign.
 | A credential store of Sval's own, including Firefox's | **Rejected.** The user's password manager owns every credential. See §7.1. |
 | Published format spec + CLI decryptor | Parked as scope creep. In-app export already satisfies principle 1. See §6.8. |
 | Key rotation / device revocation | Dropped as features. Setting up sync again with a new sync key shuts out a lost device (§6.6). See §13. |
-| CRDTs, including Automerge | **Rejected, do not reintroduce.** See §5.3. |
+| Automerge | **Rejected.** Each synced document is a Loro document instead. See §5.3. |
 
 ---
 
@@ -251,13 +251,12 @@ later build adds beside `pinned` must merge without competing with a rename.
 
 **The touch stamp records work inside a node, and holds nothing.** Filing a
 tab under a workspace is not an edit to the workspace's own facts, but it is
-work in it, and a peer deleting the workspace without having seen that work
-must lose its delete (§5.4, decision 0106). A stamp in any of the fact groups
-would replace that group's value, and so could lose an edit made elsewhere that
-the stamping device had not seen yet. A stamp with no value competes with
-nothing: it merges like a group whose content is always equal, so the later
-stamp wins and a tie goes to the writer. It is written only when the host
-touches a node, and a node never touched carries no key for it.
+work in it, and it makes the workspace one somebody touched (decision 0101,
+decision 0106). A stamp in any of the fact groups would replace that group's
+value, and so could lose an edit made elsewhere that the stamping device had
+not seen yet. A stamp with no value competes with nothing. It is written only
+when the host touches a node, and a node never touched carries no key for
+it.
 
 **Appearance is its own group, for the reason lifecycle is.** Colour and emoji
 describe how a workspace or group *looks*; the name describes what it *is*, and
@@ -325,32 +324,35 @@ keys. Nesting keeps each bucket unambiguously inside its own group.
 files are machine-written and machine-read; matching the Rust field names keeps
 one spelling in the system rather than two.
 
-**Closing a tab deletes the node.** The record is removed from the document —
-there is no closed state, no tombstone, no deletion record and no marker of any
-kind. A node is visible exactly when it is present. Groups and workspaces are
-never closed, only deleted by an action that says so (§5.4).
+**Closing a tab deletes the node.** The close is a delete in Loro's log,
+which every device takes in, and it beats an edit made without seeing it
+(decision 0017). There is no closed state and no marker Sval keeps of its own.
+A node is visible exactly when it is present. Groups and workspaces are never
+closed, only deleted by an action that says so (§5.4).
 
 **Sval keeps no history of closed tabs.** Firefox's own recently-closed list
 already does that, locally, and it is not Sval's job; a shared, synced graveyard
 of everything every device ever closed is a cost paid forever for a feature the
-browser already has. What stops a device whose file predates a deletion from
-re-inserting the node is the version vector of §5.4, not a record left in its
-place.
+browser already has. Loro keeps a close in its log only until every device
+holds it, and trimming then removes the closed tab from every version a file
+keeps (decision 0013, Loro sync spec, "Trimming").
 
 **Collapse state is not here.** Folding a group is a per-machine visual
 treatment, so it lives in the device-local settings of §5.6 alongside panel
 placement. A 34-inch monitor has room to leave open what a laptop folds away.
 
 - `id` is a UUID, assigned once and never reused.
-- `content_at`, `placement_at`, `lifecycle_at` and `appearance_at` are the four independently
-  updated timestamps described above. Together they are the entire basis of
-  conflict resolution. See §5.3.
+- `content_at`, `placement_at`, `lifecycle_at` and `appearance_at` are the four
+  independently updated timestamps described above. In a Loro document they
+  are labels, carried in their group's value and deciding nothing (§5.3). In
+  the old format they are the whole basis of conflict resolution.
 - `content_by`, `placement_by`, and `lifecycle_by` name the device that last wrote
   each group. When and by whom are the same kind of fact about the same group,
-  so they travel together and are replaced together; the writer is what lets a
-  node's absence be judged against that writer's own watermark rather than
-  somebody else's (§5.4). A host supplies it, exactly as it supplies ids and
-  timestamps — the engine knows no identity of its own (§8.4).
+  so they travel together and are replaced together. In the old format the
+  writer is what lets a node's absence be judged against that writer's own
+  watermark rather than somebody else's (§5.4). A host supplies it, exactly as
+  it supplies ids and timestamps — the engine knows no identity of its own
+  (§8.4).
 - `icon` is an optional emoji on workspaces and groups. Tabs use the site favicon.
 - **A tab's node carries six pages of its Back and Forward history** each
   way, as `content.trail`, beside the address they were read at (decision
@@ -446,12 +448,34 @@ device.
 
 The engine implements and tests this pass.
 
-### 5.3 Merge semantics — latest action wins, per fact
+### 5.3 Merge semantics: one value per fact group, ordered by Loro
 
-**Deliberately boring.** Sval does not use a CRDT. Each fact group is a
-last-writer-wins register, and the merge is a max over four of them.
+Each synced document is a Loro document (decision 0008), specified in
+`2026-12-16-loro-sync-design.md`. A node is a map under its UUID, and each
+fact group is one value in it:
 
-The whole algorithm:
+1. **Nodes are matched by UUID.** Two devices that create a node under one
+   UUID hold one node.
+2. **Each fact group merges on its own** (decision 0009). Edits to two groups
+   both stand. Of two edits to one group, the one Loro orders later stands:
+   its Lamport clock, then the device's peer id on a tie. The group is replaced
+   whole (decision 0010).
+3. **A close is an operation in the log**, and it beats an edit made without
+   seeing it (decision 0017). A device that never held a node never closes
+   it, so no absence is read as a close (decision 0014).
+4. **No time decides anything.** A group's `_at` and `_by` are labels it
+   carries, and no clock, right or wrong, changes which value stands
+   (decisions 0135 and 1714).
+
+Any two devices that hold the same operations hold the same document,
+whatever order the files arrived in.
+
+**The old format.** A document a build from before Loro writes, the
+`<device>.json` file, merges by the rules below. This build runs them only to
+read such files: while a document moves to Loro, and in the bridge that takes
+an old device's changes into Loro (Loro sync spec, "The bridge"). Each fact
+group is a last-writer-wins register, and the merge is a max over four of
+them:
 
 1. **Nodes are matched by UUID.**
 2. **For each of the four fact groups independently**, take the side whose
@@ -502,17 +526,23 @@ The cases, which are the tests:
   rename does not drag the tab back to where it used to be.
 - The seven deletion scenarios of §5.4, which are the contract for rule 4.
 
-**Explicitly rejected: Automerge and CRDTs generally.** Automerge earns its keep
-on collaborative rich text with character-level merging and many simultaneous
-editors. Sval has one user, a handful of devices, and coarse-grained changes to a
-small tree. It dragged in a history-bearing binary format, a mandatory compaction
-subsystem, a megabyte of WASM, and a dependency on a small team — to deliver what
-three timestamps already provide. **Do not reintroduce it.**
+**Rejected: Automerge.** It earns its keep on collaborative rich text, and its
+documents can't merge two nodes created under one id on two devices: its
+object ids are its own. Loro's `ensure_mergeable_map` gives the same key the
+same container on every device, and its history can be trimmed to a version
+every device holds (decision 0008).
 
-**Also rejected: one timestamp per record.** It loses a rename to an unrelated
+**Also rejected: one value per record.** It loses a rename to an unrelated
 pin or move. See §5.1.
 
-**On clocks:** wall-clock timestamps, corrected against a server's clock
+**On clocks, in a Loro document:** a stamp is a label, written with the
+device's corrected time and published at once. A timer, such as the idle-tab
+archive, the Archive's expiry or the sweep of idle agent Workspaces, reads
+this device's own record of when it saw each item, on that corrected time
+once Remote Settings has measured the clock in this session, never a
+synced stamp (Loro sync spec, "Time decides nothing that syncs").
+
+**On clocks, in the old format:** wall-clock timestamps, corrected against a server's clock
 (decision 1714), never a logical or hybrid clock. A wrong clock does not correct
 itself: one set back stamps a new tab below every peer's watermark for its
 device, and one set ahead leaves stamps in the files that win every conflict
@@ -529,19 +559,14 @@ within about a second are ordered by the tie-break. The host supplies every
 (`SvalClock.sys.mjs`). In the browser, clocks are coarsened for Spectre
 mitigation, which is why rule 3 is load-bearing rather than theoretical.
 
-A device that has never had a reading stamps with its wall clock and publishes
-nothing to the shared folder; it still reads and merges what the folder holds.
-Until the first reading, Sval polls Remote Settings itself on a backoff (§10.9).
-When the reading arrives, the device's first pass of each document pulls every
-stamp of its own later than corrected time back to it. Those stamps were never
-published, so no peer sees a difference. The engine records which documents it has pulled
-back in its own folder, so a restart in between changes nothing. Joining
-another device's key does not wait for the reading: the join stores the key
-and merges the folder, and the gate holds this device's own changes until
-the reading arrives. A step that held them back does not count as a sync, so
-the last-synced time stays where it was. Once such steps have run for thirty
-minutes, the sync indicator shows "Sync stopped" and Settings › Sync says
-that this device's changes are waiting for the time from the internet.
+A device that has never had a reading stamps with its wall clock, and
+publishes and merges as any device does: a stamp is a label in a Loro
+document, so nothing waits on a reading. Until the first reading, Sval polls
+Remote Settings itself on a backoff (§10.9). When the reading arrives, the
+device's first pass of each document pulls every stamp of its own later than
+corrected time back to it, and the next pass publishes the corrected labels.
+The engine records which documents it has pulled back in its own folder, so
+a restart in between changes nothing.
 
 A peer file whose `written_at` is more than ten minutes past corrected time
 comes from a device stamping with an uncorrected clock. Sval keeps everything
@@ -557,7 +582,7 @@ A fast clock's reading also lands in every peer's version vector, as that
 device's watermark (§5.4), where it would outlive the fix: the device's new
 nodes would be news to nobody, and it would delete them itself, until real
 time caught up. A reader therefore drops any watermark more than a minute
-later than its own corrected time (decision 0135). What the device closes after
+later than its own corrected time. What the device closes after
 the fix lingers on its peers until real time passes the fast reading; nothing is
 lost. A watermark less than a minute ahead is taken: two corrected clocks differ
 by a second or two, and dropping a truthful watermark would leave a peer's close
@@ -627,7 +652,14 @@ peer reads as news, so the tab returns on the device that closed it. A tab in
 a call is local (decision 1372) for as long as the call lasts, so no other
 device shows it. Decision 2237 has the reasons.
 
-That leaves one problem, which is the whole of this section: **a device whose
+**In a Loro document, a delete is an operation.** Every device that imports
+the file holding it deletes the node, and a device that never held a node
+reads nothing from its absence. Trimming removes the delete once every device
+holds it (Loro sync spec, "Trimming"). The rest of
+this section is the old format's, which the bridge reads old devices' files
+by.
+
+In the old format that leaves one problem, which is the whole of this section: **a device whose
 file predates the deletion still has the node, so absence has to carry
 evidence.** Without it, `merge` re-inserts the node from that file, the deleting
 device publishes it again, and the tab returns, live, on every subsequent sync,
@@ -663,7 +695,7 @@ device and that device's own file in the folder is dropped from the file
 before it is merged: no device has made that write, or its file has not
 arrived yet, and either way taking the claim on would delete or block nodes
 on its strength. So is one more than a minute past the reader's corrected
-time (§5.3, decision 0135). The phone above therefore learns of the 3pm write once the
+time (§5.3). The phone above therefore learns of the 3pm write once the
 laptop's 3pm file has reached it too.
 
 **Each fact group also records who wrote it** — `content_by`, `placement_by`,
@@ -2184,11 +2216,14 @@ a time:
   site on the device, and synced only while breach warnings are on (decision
   0131).
   Sval polls for changes every hour (`services.settings.poll_interval`). Each
-  poll also measures the device's clock, and a device publishes nothing to
-  its shared folder before its first measurement (§5.3, decision 1714). Until
-  then Sval polls at startup, again after 30 seconds, then at doubling
-  intervals up to 30 minutes, and at once when the network comes back or the
-  computer wakes, never inside a backoff the server asked for.
+  poll also measures the device's clock, which corrects the labels a device
+  stamps (§5.3, decision 1714). Until the session's first measurement Sval
+  polls at startup, again after 30 seconds, then at doubling intervals up
+  to 30 minutes, and at once when the network comes back or the computer
+  wakes, never inside a backoff the server asked for. It measures at every
+  start because a clock moved while Sval was closed leaves the last
+  measurement stale, and the timers that archive or delete data wait for
+  this session's.
   Each request carries an IP address and nothing about browsing. Without the
   revocation collections Sval falls back to asking each certificate authority
   about each site visited, which is worse. The list fails closed, so it is

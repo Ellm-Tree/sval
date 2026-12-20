@@ -10,10 +10,9 @@
 # running then. Sval runs no sync pass of its own (`_passOnItsOwn`), so the
 # document moves only when a test acts; a task about those passes turns them
 # on for itself. Allow and Pair stay disabled for the dialog delay; the tasks
-# about that delay set it back for themselves. A device publishes nothing
-# before its first time reading, and the harness reaches no
-# Remote Settings server, so every profile starts with a reading of no
-# difference. The harness drives the browser through Marionette, which draws
+# about that delay set it back for themselves. The harness reaches no
+# Remote Settings server, so every profile starts with a time reading of no
+# difference, and its stamps are never pulled back mid-test. The harness drives the browser through Marionette, which draws
 # the address bar's remote-control cue (`gRemoteControl`), a button no window
 # of a person's has, so a test would measure a fuller row than theirs.
 # Battery Saver would follow the test machine's own power source, which

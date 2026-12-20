@@ -32,6 +32,13 @@
       "enabled": false
     },
     {
+      "description": "The vendored release engine builds the dependencies its release shipped with, which is what the tests that run it beside this engine prove.",
+      "matchFileNames": [
+        "tools/engine-fleet/old-engine/Cargo.toml"
+      ],
+      "enabled": false
+    },
+    {
       "description": "The CI image's base is the Gecko compile's build environment, and scripts/gecko-key.sh hashes its Dockerfile, so it moves by hand.",
       "matchManagers": [
         "dockerfile"

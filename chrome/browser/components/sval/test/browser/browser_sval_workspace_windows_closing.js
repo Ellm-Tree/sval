@@ -516,82 +516,66 @@ add_task(async function a_tab_selected_as_its_window_closes_is_remembered() {
 });
 
 /**
- * A workspace another device took up and worked in while offline survives
- * this device closing its window on it untouched. The close deletes the
- * workspace, because nothing this device can see has touched it. The other
- * device's browsing is an edit to the workspace this one never saw, so once
- * the two sync the workspace is back with that device's tabs in it.
+ * A workspace this device closes its window on untouched stays closed when
+ * another device opened a tab in it offline. The close deletes the
+ * workspace, because nothing this device can see has touched it, and a
+ * close beats an edit made without seeing it (Loro sync spec, "What changes
+ * in behaviour"). The other device's tab is kept: once the two sync it is
+ * in one workspace on both, as a node whose parent is gone is filed.
  */
-add_task(
-  async function a_workspace_another_device_worked_in_survives_the_close() {
-    const { engine, win, shown, home } = await withNewWindowOnNewWorkspace();
-    const keys = await svalKeys();
-    await engine.sync(SYNC_DOCUMENT, Date.now());
-    const peer = new SvalEngine({
-      root: engine.root,
-      ...keys,
-      deviceId: randomBytes(16),
-    });
-    atTaskEnd(() => stopEngine(peer));
-    await peer.sync(SYNC_DOCUMENT, Date.now());
-    Assert.ok(
-      shown in (await nodes(peer)),
-      "test setup: the other device has the workspace"
+add_task(async function a_workspace_another_device_worked_in_stays_closed() {
+  const { engine, win, shown } = await withNewWindowOnNewWorkspace();
+  const keys = await svalKeys();
+  await engine.sync(SYNC_DOCUMENT, Date.now());
+  const peer = new SvalEngine({
+    root: engine.root,
+    ...keys,
+    deviceId: randomBytes(16),
+  });
+  atTaskEnd(() => stopEngine(peer));
+  await peer.sync(SYNC_DOCUMENT, Date.now());
+  Assert.ok(
+    shown in (await nodes(peer)),
+    "test setup: the other device has the workspace"
+  );
+
+  // The other device opens a tab in the workspace and runs no pass, so
+  // this device's close cannot have seen it.
+  const opened = await peer.mutate({
+    kind: "addTab",
+    parent: shown,
+    name: "Example",
+    url: "https://example.org/",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+
+  await closeWindowBy(win, "window");
+  Assert.ok(
+    !(shown in (await nodes(engine))),
+    "the close deleted the workspace this device saw untouched"
+  );
+
+  await peer.sync(SYNC_DOCUMENT, Date.now());
+  await engine.sync(SYNC_DOCUMENT, Date.now());
+  await SvalPanel.refresh();
+
+  const theirs = await nodes(peer);
+  const ours = await nodes(engine);
+  for (const [device, held] of [
+    ["the other device", theirs],
+    ["this device", ours],
+  ]) {
+    Assert.ok(!(shown in held), `the workspace stays closed on ${device}`);
+    Assert.equal(
+      held[held[opened]?.placement.parent]?.kind,
+      "workspace",
+      `and the tab opened there is in a workspace on ${device}`
     );
-
-    // The other device browses in the workspace and runs no pass, so this
-    // device's close cannot have seen it.
-    await peer.mutate({
-      kind: "setContent",
-      id: home,
-      name: "Example",
-      url: "https://example.com/",
-      icon: null,
-      now: Date.now(),
-    });
-    const opened = await peer.mutate({
-      kind: "addTab",
-      parent: shown,
-      name: "Example",
-      url: "https://example.org/",
-      id: crypto.randomUUID(),
-      now: Date.now(),
-    });
-
-    await closeWindowBy(win, "window");
-    Assert.ok(
-      !(shown in (await nodes(engine))),
-      "the close deleted the workspace this device saw untouched"
-    );
-
-    await peer.sync(SYNC_DOCUMENT, Date.now());
-    await engine.sync(SYNC_DOCUMENT, Date.now());
-    await SvalPanel.refresh();
-
-    for (const [device, held] of [
-      ["the other device", await nodes(peer)],
-      ["this device", await nodes(engine)],
-    ]) {
-      Assert.equal(
-        held[shown]?.kind,
-        "workspace",
-        `the workspace is one on ${device}`
-      );
-      Assert.equal(
-        held[opened]?.placement.parent,
-        shown,
-        `with the tab opened there, on ${device}`
-      );
-      Assert.equal(
-        held[home]?.placement.parent,
-        shown,
-        `and the tab browsed in, on ${device}`
-      );
-      Assert.equal(
-        held[home]?.content.url,
-        "https://example.com/",
-        `where it was taken, on ${device}`
-      );
-    }
   }
-);
+  Assert.equal(
+    ours[opened].placement.parent,
+    theirs[opened].placement.parent,
+    "the same one on both"
+  );
+});

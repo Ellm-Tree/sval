@@ -21,6 +21,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
   SEND_REPORT_LABEL:
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
+  RESTORE_FAILED_PREF: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
+  SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
   SvalBackups: "moz-src:///browser/components/sval/SvalBackups.sys.mjs",
   SvalFeedbackForm:
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
@@ -196,6 +198,19 @@ export const SvalCritical = {
    * `quit-application-requested` may veto it first.
    */
   restart() {
+    if (this.mayRestart()) {
+      this.restartNow();
+    }
+  },
+
+  /**
+   * Asks every observer of `quit-application-requested` whether Sval may
+   * restart, as {@link restart} does first. One may veto it, as Firefox's
+   * downloads do while one is running and the user keeps it.
+   *
+   * @returns {boolean} whether none vetoed it.
+   */
+  mayRestart() {
     const cancel = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
       Ci.nsISupportsPRBool
     );
@@ -204,11 +219,43 @@ export const SvalCritical = {
       "quit-application-requested",
       "restart"
     );
-    if (!cancel.data) {
-      Services.startup.quit(
-        Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart
-      );
+    return !cancel.data;
+  },
+
+  /**
+   * Restarts once {@link mayRestart} has answered yes. Each window may still
+   * refuse to close (`nsAppStartup::Quit` asks every window's `CanClose`),
+   * as a page does whose user chooses to stay on it.
+   *
+   * @returns {boolean} whether the restart was granted.
+   */
+  restartNow() {
+    return Services.startup.quit(
+      Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart
+    );
+  },
+
+  /**
+   * Says, in `win`, once, that the Restore Sync Data From Before the Update
+   * this start ran failed, as `RESTORE_FAILED_PREF` keeps it.
+   *
+   * @param {Window} win A browser window, drawn.
+   */
+  async reportRestoreFromBeforeUpdate(win) {
+    await lazy.SvalEngine.sharedInstance?.restoredAtStart;
+    if (!Services.prefs.getBoolPref(lazy.RESTORE_FAILED_PREF, false)) {
+      return;
     }
+    Services.prefs.clearUserPref(lazy.RESTORE_FAILED_PREF);
+    await lazy.openSvalDialog(win, {
+      icon: "critical",
+      tone: "critical",
+      state: "restore-before-update-failed",
+      title: "Sval couldn't restore the sync data from before the update",
+      body: "Sval keeps syncing with your data from after the update.",
+      primary: "OK",
+      secondary: null,
+    });
   },
 
   /**

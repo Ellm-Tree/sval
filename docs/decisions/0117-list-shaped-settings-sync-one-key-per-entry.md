@@ -57,6 +57,8 @@ The engine does not change.
 - Entries changed on different devices between passes all hold everywhere,
   and a removal reaches every device.
 - A site's entry removed on one device and changed on another before the two
-  sync comes back, since the change is news to the device that removed it.
+  sync stays removed in a Loro document, since a delete beats an edit made
+  without seeing it (decision 0017). In the old format it comes back, since
+  the change is news to the device that removed it.
 - A new list-shaped setting is a branch added to `SYNCED_BRANCHES`, not a JSON
   pref in `SYNCED_PREFS`.

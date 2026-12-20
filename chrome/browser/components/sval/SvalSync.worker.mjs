@@ -21,7 +21,10 @@ import initWasm, {
   init as installPanicHook,
   syncPrefix,
   devicePath,
+  loroPath,
+  restorePaths,
   isDeviceFile,
+  isStub,
   sealedWith,
   generatePairingCode,
   sealPairing,
@@ -103,20 +106,24 @@ function toAbsolute(root, relative) {
 }
 
 /**
- * This device's own file in a document's directory, by the engine's answer:
- * `devicePath` is engine-relative and `/`-separated like `syncPrefix`
- * ({@link toAbsolute}), so its last segment is the file's name, and the
- * extension every file shares is that name's.
+ * This device's own files in a document's directory, by the engine's
+ * answers: `devicePath` and `loroPath` are engine-relative and
+ * `/`-separated like `syncPrefix` ({@link toAbsolute}), so each one's last
+ * segment is the file's name. `mine` is the `.json` file and `moved` the
+ * `.loro` file a document keeps once it has moved to Loro. `suffix` is
+ * empty: a directory holds files of more than one kind, and the engine
+ * names those it reads (`isDeviceFile`).
  *
  * @param {Uint8Array} keyBytes
  * @param {string} workspace
  * @param {Uint8Array} deviceId
- * @returns {{mine: string, suffix: string}}
+ * @returns {{mine: string, moved: string, own: string[], suffix: string}}
  */
 function ownFile(keyBytes, workspace, deviceId) {
-  const relative = devicePath(keyBytes, workspace, deviceId);
-  const mine = relative.slice(relative.lastIndexOf("/") + 1);
-  return { mine, suffix: mine.slice(mine.lastIndexOf(".")) };
+  const fileName = relative => relative.slice(relative.lastIndexOf("/") + 1);
+  const mine = fileName(devicePath(keyBytes, workspace, deviceId));
+  const moved = fileName(loroPath(keyBytes, workspace, deviceId));
+  return { mine, moved, own: [mine, moved], suffix: "" };
 }
 
 /**
@@ -191,7 +198,6 @@ function mergeScratch({
       paths,
       files,
       now,
-      undefined,
       shared
     );
     // Freed unread: `sync` is the only way to fold a snapshot into a
@@ -210,14 +216,81 @@ function mergeScratch({
 
 /**
  * What a second copy of this device's own file is named: the file's name and
- * this. It ends past the suffix every device file shares, so no pass lists it.
+ * this. No device's file has such a name (`isDeviceFile`), so no pass lists
+ * it.
  */
+/**
+ * The name the tree's timer record is kept under, whatever the tree's own
+ * document name: a worker holds one tree.
+ */
+const TREE_RECORD = "tree";
+
+/** The name the record of when this device saw each backup is kept under. */
+const BACKUPS_RECORD = "backups";
+
+/**
+ * The record name of document `name`, apart from {@link TREE_RECORD} and
+ * {@link BACKUPS_RECORD}. Every document name Sval registers is a plain
+ * file name.
+ *
+ * @param {string} docName The document name.
+ * @returns {string}
+ */
+function documentRecord(docName) {
+  return `doc-${docName}`;
+}
+
+/**
+ * A device id as the folder its records are kept in names it.
+ *
+ * @param {Uint8Array} deviceId
+ * @returns {string}
+ */
+function deviceFolder(deviceId) {
+  return Array.from(deviceId, byte => byte.toString(16).padStart(2, "0")).join(
+    ""
+  );
+}
+
+/**
+ * Where device `deviceId`'s timer record of document `name` is kept: the
+ * profile's own folder, outside the documents' directories, so no pass
+ * reads it as a document and nothing syncs it.
+ *
+ * @param {string} root Absolute path of the profile's storage.
+ * @param {Uint8Array} deviceId This device's 16 bytes.
+ * @param {string} recordName The record's name: {@link TREE_RECORD},
+ *   {@link BACKUPS_RECORD} or {@link documentRecord}'s.
+ * @returns {string}
+ */
+function recordPath(root, deviceId, recordName) {
+  return PathUtils.join(
+    root,
+    "sval",
+    "timers",
+    deviceFolder(deviceId),
+    `${recordName}.json`
+  );
+}
+
+/**
+ * A timer record's times alone, `{ id: at }`, as a sweep takes them.
+ *
+ * @param {string} json The record, as the engine's `noteChanges` answers.
+ * @returns {object}
+ */
+function seenTimes(json) {
+  return Object.fromEntries(
+    Object.entries(JSON.parse(json)).map(([id, seen]) => [id, seen.at])
+  );
+}
+
 const SECOND_COPY = ".bak";
 
 /**
  * What a backup of this device's own file of the tree is named: the file's
- * name, this, and the time it was taken, in milliseconds. It ends past the
- * suffix every device file shares, so no pass lists it.
+ * name, this, and the time it was taken, in milliseconds. No device's file
+ * has such a name (`isDeviceFile`), so no pass lists it.
  */
 const BACKUP = ".backup-";
 
@@ -232,6 +305,13 @@ const BACKUPS_KEPT = 7;
  * has since closed, and this bounds how long.
  */
 const BACKUP_KEPT_MS = 7 * BACKUP_EVERY_MS;
+
+/**
+ * How long the profile keeps this device's copy of a document from before
+ * the move to Loro (Loro sync spec, "Keeping the old data safe"). The copy
+ * holds every tab open at the update, closed since or not.
+ */
+const BEFORE_UPDATE_KEPT_MS = 30 * BACKUP_EVERY_MS;
 
 /**
  * What a damaged own file is renamed with, before the time it was set aside.
@@ -279,6 +359,96 @@ async function backupsOf(path, mark = BACKUP) {
     })
     .filter(Boolean)
     .sort((a, b) => b.at - a.at);
+}
+
+/**
+ * The backups of both of this device's own files of a document, each with
+ * the engine-relative path of the file it copies, newest first.
+ *
+ * @param {object} own `{ paths }`, each `{ path, relative }`.
+ * @param {string} [mark] As {@link backupsOf} takes it.
+ * @returns {Promise<Array<{at: number, path: string, relative: string}>>}
+ */
+async function ownBackups(own, mark = BACKUP) {
+  const found = [];
+  for (const { path, relative } of own.paths) {
+    for (const backup of await backupsOf(path, mark)) {
+      found.push({ ...backup, relative });
+    }
+  }
+  return found.sort((a, b) => b.at - a.at);
+}
+
+/**
+ * The damaged files set aside from either of this device's own files of
+ * every document in the profile ({@link setAsides}).
+ *
+ * @param {object} own `{ paths }`, each `{ path, relative }`.
+ * @returns {Promise<Array<{at: number, path: string}>>}
+ */
+async function ownSetAsides(own) {
+  const found = [];
+  for (const { path } of own.paths) {
+    found.push(...(await setAsides(path)));
+  }
+  return found;
+}
+
+/**
+ * This device's copy, from before the move to Loro, of every document in
+ * the profile that keeps one. Each document's directory is beside the
+ * tree's, and the copy is named for the device alone, as the `.json` file
+ * is.
+ *
+ * `withIt` holds the document's `.json` file and its second copy once the
+ * document has moved: the file the move began from, which an older build
+ * installed again would open, holds every tab the copy holds. They go
+ * whenever the copy does, and before it, so a stop between the two leaves
+ * the copy for the next deletion. Before the move the `.json` file is the
+ * document itself and stays.
+ *
+ * @param {object} own From `#ownFile`.
+ * @returns {Promise<Array<{path: string, withIt: string[]}>>}
+ */
+async function ownCopiesFromBeforeUpdate(own) {
+  const json = PathUtils.filename(own.paths[0].path);
+  const loro = PathUtils.filename(own.paths[1].path);
+  const copyName = `${json.replace(/\.json$/, "")}.premigration`;
+  const dirs = await IOUtils.getChildren(
+    PathUtils.parent(PathUtils.parent(own.paths[0].path)),
+    {
+      ignoreAbsent: true,
+    }
+  );
+  const found = [];
+  for (const dir of dirs) {
+    const path = PathUtils.join(dir, copyName);
+    if (!(await IOUtils.exists(path))) {
+      continue;
+    }
+    // Any copy of the `.loro` file says the document has moved, as
+    // `#ownFile` reads it.
+    const moved =
+      (await IOUtils.exists(PathUtils.join(dir, loro))) ||
+      (await IOUtils.exists(PathUtils.join(dir, `${loro}${SECOND_COPY}`)));
+    const withIt = moved
+      ? [`${json}${SECOND_COPY}`, json].map(file => PathUtils.join(dir, file))
+      : [];
+    found.push({ path, withIt });
+  }
+  return found;
+}
+
+/**
+ * Deletes `copy`, from {@link ownCopiesFromBeforeUpdate}, with the files
+ * that go with it, the copy last.
+ *
+ * @param {{path: string, withIt: string[]}} copy
+ */
+async function removeCopyFromBeforeUpdate(copy) {
+  for (const path of [...copy.withIt, copy.path]) {
+    await IOUtils.remove(path, { ignoreAbsent: true });
+  }
 }
 
 /**
@@ -478,6 +648,12 @@ class SvalSyncWorker {
   #extra = new Map();
 
   /**
+   * Each timer record as JSON ({@link #record}), by its name:
+   * {@link TREE_RECORD}, {@link BACKUPS_RECORD} or {@link documentRecord}'s.
+   */
+  #records = new Map();
+
+  /**
    * The bytes of each shared-folder file the last merge of each document
    * read, by document name and then path, with their SHA-256. The browser
    * names a file this worker holds, and the helper then sends no copy of it.
@@ -497,6 +673,21 @@ class SvalSyncWorker {
    * path, so a save lists the directory once a session.
    */
   #backedUpAt = new Map();
+
+  /**
+   * The own files this session took a backup of, by path.
+   *
+   * @type {Set<string>}
+   */
+  #backedUpThisSession = new Set();
+
+  /**
+   * The timer time this session last aged the backups of each
+   * own file at ({@link #pruneBackups}), by path.
+   *
+   * @type {Map<string, number>}
+   */
+  #agedAt = new Map();
 
   /**
    * The own files whose backups were deleted and which could not be saved
@@ -656,12 +847,16 @@ class SvalSyncWorker {
    * @param {number} [options.now] Milliseconds since the epoch.
    * @param {boolean} [options.ownOnly] Merge only this device's own file,
    *   as a document being loaded does.
-   * @param {number} [options.archiveRetention] For the Archive alone: drop
-   *   the entries closed at least this many milliseconds before `now`
-   *   (host contract §10, "The Archive").
+   * @param {number} [options.timerNow] Timer time (spec §5.3), for a
+   *   document whose changes this device records for a timer: the pass
+   *   brings that record up to the document ({@link #noteChanges}).
    * @param {number} [options.clampFrom] When this device's first time
    *   reading arrived, on this document's first pass since: the engine pulls
    *   back the stamps taken before it.
+   * @param {object} [options.trim] `{ timerNow, sharedFolder }`: timer
+   *   time, absent until there is one, and whether this device
+   *   exchanges files through a shared folder, which the engine trims the
+   *   document's files by.
    * @returns {Promise<object>} the engine's report, plus `wrote` and
    *   `unreadable`.
    */
@@ -677,9 +872,10 @@ class SvalSyncWorker {
    * @param {string} options.workspace The document name.
    * @param {Uint8Array} options.keyBytes The 32-byte document key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
-   * @returns {Promise<object>} `{ prefix, mine, suffix, top }`: the
-   *   engine-relative directory, this device's file name, the extension every
-   *   file shares, and the top-level directory a published folder holds.
+   * @returns {Promise<object>} `{ prefix, mine, moved, own, suffix, top }`:
+   *   the engine-relative directory, this device's `.json` and `.loro` file
+   *   names and both together, the suffix a listing reads by ({@link
+   *   ownFile}), and the top-level directory a published folder holds.
    */
   async layout({ workspace, keyBytes, deviceId }) {
     await this.#ensureReady();
@@ -741,9 +937,18 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The 32-byte document key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} [options.now] Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @param {number} [options.clampFrom] When this device's first time
+   *   reading arrived, once it has: a pass that runs the old format over the
+   *   folder, as while a move to Loro waits, pulls back the stamps taken
+   *   before it.
+   * @param {object} [options.trim] As {@link sync} takes it.
+   * @param {object} options.profile `{ root, keyBytes }`: the profile and
+   *   its key, where this device keeps its own copy of the document.
    * @returns {Promise<object>} the engine's report, plus `unreadable` and
-   *   `write`: `{ path, bytes }` for the browser to publish, or null.
+   *   `write`: `{ path, bytes, stub }` for the browser to publish, or null,
+   *   `stub` set when the write is the stub a document on Loro leaves. Its
+   *   `staleBackups` keeps only the folder's copies from before the move
+   *   that the browser may delete ({@link #profileKeepsBackup}).
    */
   async mergeSnapshot({
     paths,
@@ -754,7 +959,9 @@ class SvalSyncWorker {
     keyBytes,
     deviceId,
     now,
-    archiveRetention,
+    clampFrom,
+    trim,
+    profile,
   }) {
     return this.#enqueue(async () => {
       const held = this.#sharedCopies.get(workspace);
@@ -780,13 +987,46 @@ class SvalSyncWorker {
         keyBytes,
         deviceId,
         now,
-        archiveRetention,
+        clampFrom,
+        trim,
         shared: true,
         write: async (path, bytes) => {
           write = { path, bytes };
         },
       });
       delete report.wrote;
+      // A document on Loro writes its `.json` path in the folder only to
+      // leave the stub, which publishes none of the document's changes.
+      if (
+        write &&
+        write.path.endsWith(".json") &&
+        (await IOUtils.exists(
+          toAbsolute(
+            profile.root,
+            loroPath(profile.keyBytes, workspace, deviceId)
+          )
+        ))
+      ) {
+        write.stub = true;
+      }
+      if (
+        report.staleBackups?.length &&
+        (await this.#profileKeepsBackup(profile, workspace, deviceId))
+      ) {
+        report.staleBackups = [];
+      }
+      // Other devices' files the engine reads, by name: a `.json` or a
+      // `.loro` file. A `.premigration` copy is a backup, which no pass
+      // merges, and a stub holds none of its device's document.
+      const { own } = ownFile(keyBytes, workspace, deviceId);
+      const peerFiles = paths
+        .filter(
+          (path, index) =>
+            isDeviceFile(keyBytes, workspace, path) &&
+            !(path.endsWith(".json") && isStub(read[index]))
+        )
+        .map(path => path.slice(path.lastIndexOf("/") + 1))
+        .filter(file => !own.includes(file) && !file.endsWith(".premigration"));
       this.#sharedCopies.set(
         workspace,
         new Map(
@@ -796,8 +1036,30 @@ class SvalSyncWorker {
           ])
         )
       );
-      return { ...report, write };
+      return { ...report, write, peerFiles };
     });
+  }
+
+  /**
+   * Whether the profile holds this device's copy of `workspace` from before
+   * the move to Loro. While it does, Restore Sync Data From Before the
+   * Update can put the document back, and the folder's copy has to be
+   * there to go back with it: a folder without one would keep this
+   * device's `.loro` file and stub after the restore.
+   *
+   * @param {object} profile This device's own copy.
+   * @param {string} profile.root The profile.
+   * @param {Uint8Array} profile.keyBytes The profile's key.
+   * @param {string} workspace The document name.
+   * @param {Uint8Array} deviceId This device's 16 bytes.
+   * @returns {Promise<boolean>}
+   */
+  async #profileKeepsBackup({ root, keyBytes }, workspace, deviceId) {
+    // The copy sits beside the `.json` file, under the device's name
+    // (`restorePaths`).
+    const json = devicePath(keyBytes, workspace, deviceId);
+    const backup = `${json.slice(0, -".json".length)}.premigration`;
+    return IOUtils.exists(toAbsolute(root, backup));
   }
 
   /**
@@ -965,7 +1227,9 @@ class SvalSyncWorker {
   async loadTree(json) {
     return this.#enqueue(() => {
       try {
-        this.#doc = SvalDocument.loadJson(json);
+        const next = SvalDocument.loadJson(json);
+        this.#doc.free();
+        this.#doc = next;
       } catch (err) {
         throw new SvalError(
           `sval: could not load the document: ${describe(err)}`,
@@ -995,13 +1259,15 @@ class SvalSyncWorker {
       throw new SvalError(`sval: ${describe(err)}`, err);
     }
     const dir = toAbsolute(root, prefix);
-    let mine;
-    let suffix;
+    let own;
     try {
-      ({ mine, suffix } = ownFile(keyBytes, workspace, deviceId));
+      ({ own } = ownFile(keyBytes, workspace, deviceId));
     } catch (err) {
       throw new SvalError(`sval: ${describe(err)}`, err);
     }
+    // This device's `.json` and `.loro` files, and the copy a move to Loro
+    // keeps beside them, all start with the device's own name.
+    const stem = own[0].slice(0, own[0].lastIndexOf(".") + 1);
 
     // `ignoreAbsent`: the directory not existing yet is the ordinary
     // first-run case, and a separate `exists` check leaves a window in which
@@ -1016,28 +1282,35 @@ class SvalSyncWorker {
       );
     }
 
-    // Only files sharing the engine's own extension are candidates. A leftover
-    // `.tmp` from a write interrupted by a crash is not a peer's state, and
-    // handed to the engine it would be a decryption error on every later sync.
+    // Only the files the engine reads are candidates. A leftover `.tmp`
+    // from a write interrupted by a crash is not a peer's state, and handed
+    // to the engine it would be a decryption error on every later sync.
     const paths = [];
     const files = [];
     const unreadable = [];
     let hasMine = false;
     for (const child of children) {
       const filename = PathUtils.filename(child);
-      if (!filename.endsWith(suffix)) {
+      let candidate;
+      try {
+        candidate = isDeviceFile(keyBytes, workspace, `${prefix}/${filename}`);
+      } catch (err) {
+        throw new SvalError(`sval: ${describe(err)}`, err);
+      }
+      if (!candidate) {
         continue;
       }
-      if (filename === mine) {
+      const mine = own.includes(filename);
+      if (mine) {
         hasMine = true;
-      } else if (ownOnly) {
+      } else if (ownOnly && !filename.startsWith(stem)) {
         continue;
       }
       let bytes;
       try {
         bytes = await IOUtils.read(child);
       } catch (err) {
-        if (filename === mine) {
+        if (mine) {
           // A file absent from the snapshot reads as `NotFound` to the engine
           // (`PreloadedStore::read` is a map lookup), and `NotFound` on this
           // device's own file is the one case `sync` treats as "first run,
@@ -1164,12 +1437,23 @@ class SvalSyncWorker {
     deviceId,
     now = Date.now(),
     ownOnly = false,
-    archiveRetention,
+    timerNow,
     clampFrom,
+    trim,
     doc,
+    // Called once the engine's pass has run and its write, if any, has
+    // landed, before the steps after it, which may throw.
+    passed,
   }) {
     const from = { root, workspace, keyBytes, deviceId, ownOnly };
-    const own = this.#ownFile({ root, workspace, keyBytes, deviceId, now });
+    const own = await this.#ownFile({
+      root,
+      workspace,
+      keyBytes,
+      deviceId,
+      now,
+      timerNow,
+    });
     // Read before the pass: a write in it clears the mark, and the bytes the
     // pass read are still the file from before.
     const fromBefore = this.#forgotten.has(own.path);
@@ -1180,8 +1464,8 @@ class SvalSyncWorker {
         keyBytes,
         deviceId,
         now,
-        archiveRetention,
         clampFrom,
+        trim,
         doc,
         write: async (relative, bytes) => {
           const target = toAbsolute(root, relative);
@@ -1210,7 +1494,12 @@ class SvalSyncWorker {
       });
 
     let snapshot = await this.#collect(from);
-    if (!snapshot.hasMine && (await this.#putSecondCopyBack(own))) {
+    // The own file, the `.loro` one once the document has moved, whatever
+    // the profile holds beside it.
+    if (
+      !(await IOUtils.exists(own.path)) &&
+      (await this.#putSecondCopyBack(own))
+    ) {
       snapshot = await this.#collect(from);
     }
     let report = await pass(snapshot);
@@ -1218,6 +1507,31 @@ class SvalSyncWorker {
       await this.#replaceDamaged(own);
       snapshot = await this.#collect(from);
       report = await pass(snapshot);
+    }
+    passed?.();
+    const noted = doc ?? this.#docFor(workspace);
+    const recordName =
+      noted === this.#doc ? TREE_RECORD : documentRecord(workspace);
+    // The pass's own file has landed. A record that does not save only
+    // makes a timer late, so it never fails the pass.
+    try {
+      if (timerNow !== undefined) {
+        await this.#noteChanges(
+          { root, deviceId },
+          recordName,
+          noted,
+          timerNow
+        );
+      } else {
+        await this.#dropGone({ root, deviceId }, recordName, noted);
+      }
+    } catch (err) {
+      SvalLog.warn(
+        `could not save this device's timer record: ${SvalLog.errorName(err)}`
+      );
+    }
+    if (noted === this.#doc) {
+      await this.#ageIfDue(own);
     }
     if (!report.refusedWrite) {
       // A file marked as from before a request to forget is never copied.
@@ -1238,8 +1552,115 @@ class SvalSyncWorker {
   }
 
   /**
+   * What puts this device's document in `dir` back as it was before it
+   * moved to Loro, where `dir`, a document directory under a store's
+   * `sval/ws/`, lists `listed` (`restorePaths`).
+   *
+   * @param {object} options
+   * @param {string} options.dir The directory, engine-relative.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {string[]} options.listed Engine-relative paths.
+   * @returns {Promise<{restore: string[][], copies: string[],
+   *   remove: string[]}>} each `[from, to]` in `restore` is written first,
+   *   then each of `copies` removed, then each of `remove`.
+   */
+  async restorePlan({ dir, deviceId, listed }) {
+    await this.#ensureReady();
+    try {
+      return JSON.parse(restorePaths(dir, deviceId, listed));
+    } catch (err) {
+      throw new SvalError(`sval: ${describe(err)}`, err);
+    }
+  }
+
+  /**
+   * Each document directory in the profile, engine-relative, with the
+   * engine-relative paths of the files in it, for every one that holds
+   * this device's copy from before the move to Loro: what Restore Sync Data
+   * From Before the Update acts on. Each document's directory is beside the
+   * tree's, as {@link setAsides} finds them, so a document not opened this
+   * session is among them.
+   *
+   * @param {object} options
+   * @param {string} options.root The profile.
+   * @param {string} options.workspacesDir The engine-relative directory
+   *   every document's directory is in.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @returns {Promise<Array<{dir: string, plan: object}>>}
+   */
+  async #restorable({ root, workspacesDir: parent, deviceId }) {
+    const found = [];
+    const dirs = await IOUtils.getChildren(toAbsolute(root, parent), {
+      ignoreAbsent: true,
+    });
+    for (const absolute of dirs.sort()) {
+      const dir = `${parent}/${PathUtils.filename(absolute)}`;
+      const listed = (await IOUtils.getChildren(absolute)).map(
+        child => `${dir}/${PathUtils.filename(child)}`
+      );
+      const plan = await this.restorePlan({ dir, deviceId, listed });
+      if (plan.restore.length) {
+        found.push({ dir, plan });
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Whether the profile holds this device's copy, from before the move to
+   * Loro, of any document: what Restore Sync Data From Before the Update
+   * goes back to.
+   *
+   * @param {object} options As {@link #restorable} takes them.
+   * @returns {Promise<boolean>}
+   */
+  async hasDataFromBeforeUpdate(options) {
+    return this.#enqueue(
+      async () => !!(await this.#restorable(options)).length
+    );
+  }
+
+  /**
+   * Restore Sync Data From Before the Update, in the profile: for each
+   * document directory holding this device's copy from before the move to
+   * Loro ({@link #restorable}), writes the copy back in place of the
+   * `.json` file, takes the `.loro` file's second copy away, then removes
+   * the `.loro` file (`restorePaths`). Backups and files set aside as
+   * damaged stay. It runs at start, before any pass has loaded a document,
+   * and the passes after it move each document that went back to Loro
+   * again from its `.json` file.
+   *
+   * @param {object} options As {@link #restorable} takes them.
+   * @returns {Promise<void>}
+   */
+  async restoreFromBeforeUpdate(options) {
+    return this.#enqueue(async () => {
+      const { root } = options;
+      for (const { plan } of await this.#restorable(options)) {
+        for (const [from, to] of plan.restore) {
+          const target = toAbsolute(root, to);
+          await IOUtils.write(
+            target,
+            await IOUtils.read(toAbsolute(root, from)),
+            { tmpPath: `${target}.tmp`, flush: true }
+          );
+        }
+        for (const path of [...plan.copies, ...plan.remove]) {
+          await IOUtils.remove(toAbsolute(root, path), {
+            ignoreAbsent: true,
+          });
+        }
+      }
+    });
+  }
+
+  /**
    * This device's own file of a document in the profile, for the steps that
-   * keep its second copy.
+   * keep its second copy and its backups: the `.loro` file once the
+   * document has moved to Loro, which the profile holds, or its second copy
+   * does, and the `.json` file until then. The `.json` file stays beside
+   * the `.loro` file, for an older build installed again, and the backups
+   * of both are this device's.
    *
    * @param {object} options
    * @param {string} options.root The profile.
@@ -1247,21 +1668,40 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The 32-byte document key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now The pass's time, in milliseconds.
-   * @returns {object} `{ path, relative, now, opens }`: the absolute path,
-   *   the engine-relative one, the pass's time, and a function saying whether
-   *   bytes open as it.
+   * @param {number} [options.timerNow] Timer time, which the
+   *   backups' ages are counted by.
+   * @returns {Promise<object>} `{ path, relative, moved, paths, now, opens }`:
+   *   the absolute path, the engine-relative one, whether it is the `.loro`
+   *   file, both own files as `{ path, relative }`, the pass's time, and a
+   *   function saying whether bytes open as it.
    */
-  #ownFile({ root, workspace, keyBytes, deviceId, now }) {
-    let relative;
+  async #ownFile({ root, workspace, keyBytes, deviceId, now, timerNow }) {
+    let paths;
     try {
-      relative = devicePath(keyBytes, workspace, deviceId);
+      paths = [
+        devicePath(keyBytes, workspace, deviceId),
+        loroPath(keyBytes, workspace, deviceId),
+      ].map(relative => ({ path: toAbsolute(root, relative), relative }));
     } catch (err) {
       throw new SvalError(`sval: ${describe(err)}`, err);
     }
+    const [json, loro] = paths;
+    // Either copy of the `.loro` file says the document has moved, so a
+    // `.loro` file gone in a crash between a pass's two writes is put back
+    // from its second copy and the move never runs again from the `.json`
+    // file.
+    const moved =
+      (await IOUtils.exists(loro.path)) ||
+      (await IOUtils.exists(`${loro.path}${SECOND_COPY}`));
+    const { path, relative } = moved ? loro : json;
     return {
-      path: toAbsolute(root, relative),
+      path,
       relative,
+      moved,
+      paths,
       now,
+      where: { root, deviceId },
+      timerNow,
       opens: bytes =>
         opensAsOwnFile({ bytes, relative, workspace, keyBytes, deviceId, now }),
     };
@@ -1402,11 +1842,11 @@ class SvalSyncWorker {
         return;
       }
       if (!this.#backedUpAt.has(own.path)) {
-        const [newest] = await backupsOf(own.path);
+        const [newest] = await ownBackups(own);
         this.#backedUpAt.set(own.path, newest?.at ?? null);
       }
       const last = this.#backedUpAt.get(own.path);
-      if (!always && last !== null && own.now - last < BACKUP_EVERY_MS) {
+      if (!always && !(await this.#backupDue(own, last))) {
         return;
       }
       if (!(await IOUtils.exists(own.path))) {
@@ -1429,6 +1869,7 @@ class SvalSyncWorker {
       // Written in place, as the session's backup is and for its reason.
       await IOUtils.write(`${own.path}${BACKUP}${at}`, bytes);
       this.#backedUpAt.set(own.path, at);
+      this.#backedUpThisSession.add(own.path);
       await this.#pruneBackups(own, keep);
     } catch (err) {
       SvalLog.warn(
@@ -1441,11 +1882,71 @@ class SvalSyncWorker {
   }
 
   /**
+   * Whether a save of `own`, whose newest backup is named for `last`, takes
+   * a backup first. The name is the time of the clock that took it, which
+   * may since have been set back past it, so the newest backup's age is
+   * read from when this device first saw it in timer time
+   * ({@link BACKUPS_RECORD}) where that is known. Without it, a clock
+   * behind the name says nothing of the backup's age, and one backup a
+   * session is taken.
+   *
+   * @param {object} own From {@link #ownFile}.
+   * @param {number|null} last The newest backup's time, or null for none.
+   * @returns {Promise<boolean>}
+   */
+  async #backupDue(own, last) {
+    if (last === null) {
+      return true;
+    }
+    if (own.timerNow !== undefined) {
+      const seen = JSON.parse(await this.#record(own.where, BACKUPS_RECORD));
+      const first = seen[`${PathUtils.filename(own.path)}${BACKUP}${last}`];
+      if (first !== undefined) {
+        return own.timerNow - first >= BACKUP_EVERY_MS;
+      }
+    }
+    if (own.now < last) {
+      return !this.#backedUpThisSession.has(own.path);
+    }
+    return own.now - last >= BACKUP_EVERY_MS;
+  }
+
+  /**
+   * Ages the backups, the set-asides and the copies from before the move
+   * to Loro ({@link #pruneBackups}) on a pass that takes no backup, at most
+   * once a day of timer time: without it, a day with no save, or with no
+   * backup due, would keep each of them past its time. With no timer time
+   * nothing is old, so nothing is aged.
+   *
+   * @param {object} own From {@link #ownFile}.
+   */
+  async #ageIfDue(own) {
+    const at = own.timerNow;
+    if (at === undefined) {
+      return;
+    }
+    const last = this.#agedAt.get(own.path);
+    if (last !== undefined && at - last < BACKUP_EVERY_MS) {
+      return;
+    }
+    try {
+      await this.#pruneBackups(own);
+    } catch (err) {
+      SvalLog.warn(
+        `could not delete this device's old backups: ${SvalLog.errorName(err)}`
+      );
+    }
+  }
+
+  /**
    * Deletes the backups of `own` past the newest `BACKUPS_KEPT`, those taken
-   * before a delete past the newest `DELETE_BACKUPS_KEPT`, and each one older
-   * than `BACKUP_KEPT_MS`, with the damaged files set aside that long ago
-   * from this device's file of any document ({@link setAsides}): each holds
-   * tabs closed or pages visited since.
+   * before a delete past the newest `DELETE_BACKUPS_KEPT`, and each one
+   * older than `BACKUP_KEPT_MS`, the session's among them, with the damaged
+   * files set aside that long ago from this device's file of any document
+   * ({@link setAsides}), and each
+   * copy from before the move to Loro older than `BEFORE_UPDATE_KEPT_MS`
+   * ({@link ownCopiesFromBeforeUpdate}): each holds tabs closed or pages
+   * visited since.
    *
    * @param {object} own From {@link #ownFile}.
    * @param {number|null} [keep] A backup's time, never deleted: the one
@@ -1455,39 +1956,95 @@ class SvalSyncWorker {
    *   taken before a delete among them, newest first.
    */
   async #pruneBackups(own, keep = null) {
+    // How old a file is counts from when this device first saw it, in
+    // timer time ({@link BACKUPS_RECORD}): the time in its name
+    // is the clock's that wrote it, and a clock moved would make every file
+    // old at once. A file seen with no timer time yet is not old.
+    const at = own.timerNow;
+    if (at !== undefined) {
+      this.#agedAt.set(own.path, at);
+    }
+    const seen = JSON.parse(await this.#record(own.where, BACKUPS_RECORD));
+    const kept = new Set();
+    let changed = false;
+    // Each document's set-aside file has the same file name, so a set-aside
+    // is recorded by its path under the profile's storage.
+    const asideName = path => path.slice(own.where.root.length);
+    const old = (
+      file,
+      fileName = PathUtils.filename(file.path),
+      keptFor = BACKUP_KEPT_MS
+    ) => {
+      kept.add(fileName);
+      if (at === undefined) {
+        return false;
+      }
+      if (!(fileName in seen)) {
+        seen[fileName] = at;
+        changed = true;
+        return false;
+      }
+      return at - seen[fileName] > keptFor;
+    };
+    const gone = (file, fileName = PathUtils.filename(file.path)) =>
+      kept.delete(fileName);
     const left = [];
-    for (const backup of await backupsOf(own.path)) {
-      const stale =
-        left.length >= BACKUPS_KEPT || own.now - backup.at > BACKUP_KEPT_MS;
+    for (const backup of await ownBackups(own)) {
+      // Every file is looked at, so one kept past the count keeps its age.
+      const aged = old(backup);
+      const stale = left.length >= BACKUPS_KEPT || aged;
       if (stale && backup.at !== keep) {
         await IOUtils.remove(backup.path, { ignoreAbsent: true });
+        gone(backup);
       } else {
         left.push(backup);
       }
     }
     const beforeDelete = [];
-    for (const backup of await backupsOf(own.path, DELETE_BACKUP)) {
-      const stale =
-        beforeDelete.length >= DELETE_BACKUPS_KEPT ||
-        own.now - backup.at > BACKUP_KEPT_MS;
+    for (const backup of await ownBackups(own, DELETE_BACKUP)) {
+      const aged = old(backup);
+      const stale = beforeDelete.length >= DELETE_BACKUPS_KEPT || aged;
       if (stale && backup.at !== keep) {
         await IOUtils.remove(backup.path, { ignoreAbsent: true });
+        gone(backup);
       } else {
         beforeDelete.push({ ...backup, beforeDelete: true });
       }
     }
     left.push(...beforeDelete);
-    for (const file of await backupsOf(own.path, SESSION_BACKUP)) {
-      if (own.now - file.at > BACKUP_KEPT_MS && file.at !== keep) {
+    for (const file of await ownBackups(own, SESSION_BACKUP)) {
+      if (old(file) && file.at !== keep) {
         await IOUtils.remove(file.path, { ignoreAbsent: true });
+        gone(file);
       } else {
         left.push({ ...file, session: true });
       }
     }
-    for (const aside of await setAsides(own.path)) {
-      if (own.now - aside.at > BACKUP_KEPT_MS) {
+    for (const aside of await ownSetAsides(own)) {
+      const fileName = asideName(aside.path);
+      if (old(aside, fileName)) {
         await IOUtils.remove(aside.path, { ignoreAbsent: true });
+        gone(aside, fileName);
       }
+    }
+    // Recorded by its path, as a set-aside is: each document's copy has the
+    // same file name.
+    for (const copy of await ownCopiesFromBeforeUpdate(own)) {
+      const fileName = asideName(copy.path);
+      if (old(copy, fileName, BEFORE_UPDATE_KEPT_MS)) {
+        await removeCopyFromBeforeUpdate(copy);
+        gone(copy, fileName);
+      }
+    }
+    // A file gone leaves the record, with timer time or without.
+    for (const fileName of Object.keys(seen)) {
+      if (!kept.has(fileName)) {
+        delete seen[fileName];
+        changed = true;
+      }
+    }
+    if (changed) {
+      await this.#saveRecord(own.where, BACKUPS_RECORD, JSON.stringify(seen));
     }
     return left.sort((a, b) => b.at - a.at);
   }
@@ -1520,7 +2077,7 @@ class SvalSyncWorker {
       } finally {
         held.free();
       }
-      for (const last of await backupsOf(own.path, SESSION_BACKUP)) {
+      for (const last of await ownBackups(own, SESSION_BACKUP)) {
         await IOUtils.remove(last.path, { ignoreAbsent: true });
       }
       // Written in place: a temp file left by a crash would carry a name no
@@ -1551,10 +2108,10 @@ class SvalSyncWorker {
    */
   async backups(options) {
     return this.#enqueue(async () => {
-      const own = this.#ownFile(options);
+      const own = await this.#ownFile(options);
       const found = [];
       for (const backup of await this.#pruneBackups(own)) {
-        const earlier = await this.#openBackup(own, backup.path, options);
+        const earlier = await this.#openBackup(own, backup, options);
         if (!earlier) {
           continue;
         }
@@ -1577,25 +2134,26 @@ class SvalSyncWorker {
   }
 
   /**
-   * The document the backup of `own` at `path` holds, or null when it does
-   * not read or open. The caller frees it.
+   * The document `backup`, a backup of one of `own`'s files, holds, or
+   * null when it does not read or open. The caller frees it.
    *
    * @param {object} own From {@link #ownFile}.
-   * @param {string} path The backup's absolute path.
+   * @param {object} backup `{ path, relative }`: the backup's absolute path
+   *   and the own file it copies, as {@link ownBackups} gives them.
    * @param {object} options
    * @param {string} options.workspace The tree's document name.
    * @param {Uint8Array} options.keyBytes The 32-byte local key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @returns {Promise<SvalDocument|null>}
    */
-  async #openBackup(own, path, options) {
+  async #openBackup(own, backup, options) {
     let bytes;
     try {
-      bytes = await IOUtils.read(path);
+      bytes = await IOUtils.read(backup.path);
     } catch {
       return null;
     }
-    return this.#openAs(own, bytes, options);
+    return this.#openAs(own, bytes, options, backup.relative);
   }
 
   /**
@@ -1608,16 +2166,23 @@ class SvalSyncWorker {
    * @param {string} options.workspace The tree's document name.
    * @param {Uint8Array} options.keyBytes The 32-byte local key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {string} [relative] The own file the bytes are a copy of, when
+   *   it is not `own`'s: a backup taken before the document moved to Loro.
    * @returns {SvalDocument|null}
    */
-  #openAs(own, bytes, { workspace, keyBytes, deviceId }) {
+  #openAs(
+    own,
+    bytes,
+    { workspace, keyBytes, deviceId },
+    relative = own.relative
+  ) {
     const earlier = new SvalDocument();
     try {
       const outcome = earlier.sync(
         keyBytes,
         deviceId,
         workspace,
-        [own.relative],
+        [relative],
         [bytes],
         own.now
       );
@@ -1648,7 +2213,7 @@ class SvalSyncWorker {
    */
   async backUpBeforeDelete(options) {
     return this.#enqueue(async () => {
-      const own = this.#ownFile(options);
+      const own = await this.#ownFile(options);
       if (this.#forgotten.has(own.path)) {
         return;
       }
@@ -1660,6 +2225,7 @@ class SvalSyncWorker {
           deviceId: options.deviceId,
           now: options.now,
           ownOnly: true,
+          trim: options.trim,
         });
         if (!(await IOUtils.exists(own.path))) {
           return;
@@ -1676,7 +2242,7 @@ class SvalSyncWorker {
         } finally {
           held.free();
         }
-        const [newest] = await backupsOf(own.path, DELETE_BACKUP);
+        const [newest] = await ownBackups(own, DELETE_BACKUP);
         // A clock set back since the last one must not write over it.
         const at = newest ? Math.max(own.now, newest.at + 1) : own.now;
         // Written in place, as the session's backup is and for its reason.
@@ -1710,12 +2276,11 @@ class SvalSyncWorker {
    */
   async restoreBackup(options) {
     return this.#enqueue(async () => {
-      const own = this.#ownFile(options);
+      const own = await this.#ownFile(options);
       const chosen = (await this.#pruneBackups(own, options.at)).find(
         backup => backup.at === options.at
       );
-      const earlier =
-        chosen && (await this.#openBackup(own, chosen.path, options));
+      const earlier = chosen && (await this.#openBackup(own, chosen, options));
       if (!earlier || !holdingsOf(earlier).workspaces) {
         earlier?.free();
         throw new SvalError("sval: the backup does not open", {
@@ -1738,6 +2303,16 @@ class SvalSyncWorker {
               noOverwrite: true,
             });
             await removeSecondCopy(`${own.path}${SECOND_COPY}`);
+            // A backup of the `.loro` file takes its place as it is, so the
+            // next pass reads exactly the backup's document and the move
+            // never runs again from the `.json` file, which would merge the
+            // restore into it by clock.
+            if (own.moved && chosen.relative === own.relative) {
+              await this.#writeOwnFile(own, await IOUtils.read(chosen.path));
+            }
+            // The restored document is the one the next pass writes, and no
+            // copy is put back in its place.
+            this.#opened.add(own.path);
           }
         }
         this.#doc.revertTo(earlier, options.deviceId, options.now);
@@ -1753,25 +2328,31 @@ class SvalSyncWorker {
   }
 
   /**
-   * Deletes every backup of the tree, and every damaged file set aside from
-   * this device's file of any document ({@link setAsides}): each may hold
-   * what the user has since asked Sval to forget. The tree is then saved ({@link #saveAfterForgetting}).
+   * Deletes every backup of the tree, every damaged file set aside from
+   * this device's file of any document ({@link setAsides}), and every copy
+   * from before the move to Loro ({@link ownCopiesFromBeforeUpdate}): each
+   * may hold what the user has since asked Sval to forget. The tree is then saved ({@link #saveAfterForgetting}).
    *
    * @param {object} options `{ root, workspace, keyBytes, deviceId, now }`,
    *   as {@link #ownFile} takes them.
    */
   async removeBackups(options) {
     return this.#enqueue(async () => {
-      const own = this.#ownFile(options);
+      const own = await this.#ownFile(options);
       for (const mark of [BACKUP, SESSION_BACKUP, DELETE_BACKUP]) {
-        for (const file of await backupsOf(own.path, mark)) {
+        for (const file of await ownBackups(own, mark)) {
           await IOUtils.remove(file.path, { ignoreAbsent: true });
         }
       }
-      for (const aside of await setAsides(own.path)) {
-        await IOUtils.remove(aside.path, { ignoreAbsent: true });
+      for (const file of await ownSetAsides(own)) {
+        await IOUtils.remove(file.path, { ignoreAbsent: true });
+      }
+      for (const copy of await ownCopiesFromBeforeUpdate(own)) {
+        await removeCopyFromBeforeUpdate(copy);
       }
       this.#backedUpAt.set(own.path, null);
+      // Takes the deleted files out of their timer record.
+      await this.#pruneBackups(own);
       await this.#saveAfterForgetting(own, options);
     });
   }
@@ -1781,7 +2362,8 @@ class SvalSyncWorker {
    * address or a page in its trail: the user deleted those pages from
    * history. A backup that does not open goes too, since nothing says what
    * it holds, and so does every damaged file set aside from this device's
-   * file of any document ({@link setAsides}).
+   * file of any document ({@link setAsides}), and every copy from before
+   * the move to Loro ({@link ownCopiesFromBeforeUpdate}).
    * The tree is then saved ({@link #saveAfterForgetting}).
    *
    * @param {object} options `{ root, workspace, keyBytes, deviceId, now }`,
@@ -1789,9 +2371,9 @@ class SvalSyncWorker {
    */
   async removeBackupsNaming(options) {
     return this.#enqueue(async () => {
-      const own = this.#ownFile(options);
+      const own = await this.#ownFile(options);
       for (const backup of await this.#pruneBackups(own)) {
-        const earlier = await this.#openBackup(own, backup.path, options);
+        const earlier = await this.#openBackup(own, backup, options);
         let names = true;
         if (earlier) {
           try {
@@ -1806,9 +2388,14 @@ class SvalSyncWorker {
           this.#backedUpAt.delete(own.path);
         }
       }
-      for (const aside of await setAsides(own.path)) {
-        await IOUtils.remove(aside.path, { ignoreAbsent: true });
+      for (const file of await ownSetAsides(own)) {
+        await IOUtils.remove(file.path, { ignoreAbsent: true });
       }
+      for (const copy of await ownCopiesFromBeforeUpdate(own)) {
+        await removeCopyFromBeforeUpdate(copy);
+      }
+      // As in removeBackups.
+      await this.#pruneBackups(own);
       await this.#saveAfterForgetting(own, options);
     });
   }
@@ -1829,10 +2416,11 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The 32-byte local key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now Milliseconds since the epoch.
+   * @param {object} [options.trim] As {@link sync} takes it.
    */
   async #saveAfterForgetting(
     own,
-    { root, workspace, keyBytes, deviceId, now }
+    { root, workspace, keyBytes, deviceId, now, trim }
   ) {
     this.#forgotten.add(own.path);
     try {
@@ -1843,6 +2431,7 @@ class SvalSyncWorker {
         deviceId,
         now,
         ownOnly: true,
+        trim,
       });
       this.#forgotten.delete(own.path);
     } catch (err) {
@@ -1866,7 +2455,11 @@ class SvalSyncWorker {
     if (this.#opened.has(own.path)) {
       return;
     }
-    this.#opened.add(own.path);
+    // Both own files: the pass that moves the document to Loro writes the
+    // `.loro` file in the session that read the `.json` one.
+    for (const { path } of own.paths) {
+      this.#opened.add(path);
+    }
     const bytes = snapshot.files[snapshot.paths.indexOf(own.relative)];
     if (report.wrote || !bytes) {
       return;
@@ -1895,8 +2488,8 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The 32-byte document key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} [options.now] Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
    * @param {number} [options.clampFrom] As {@link sync} takes it.
+   * @param {object} [options.trim] As {@link sync} takes it.
    * @param {SvalDocument} [options.doc] The document to merge into, when it
    *   is not the one `workspace` names: a copy not yet put in its place.
    * @param {boolean} [options.shared] Whether `snapshot` is the shared
@@ -1912,8 +2505,8 @@ class SvalSyncWorker {
     keyBytes,
     deviceId,
     now = Date.now(),
-    archiveRetention,
     clampFrom,
+    trim = {},
     doc = this.#docFor(workspace),
     shared = false,
     write,
@@ -1933,9 +2526,10 @@ class SvalSyncWorker {
         paths,
         files,
         now,
-        archiveRetention,
         shared,
-        clampFrom
+        clampFrom,
+        trim.timerNow,
+        trim.sharedFolder
       );
     } catch (err) {
       throw new SvalError(`sval: sync failed: ${describe(err)}`, err);
@@ -2222,24 +2816,173 @@ class SvalSyncWorker {
    *
    * @param {object} options
    * @param {string} options.archive The Archive's document name.
-   * @param {object} options.sweep `{ default, lastActive, exempt,
-   *   groupsAndSplits }`.
+   * @param {object} options.sweep `{ default, exempt, groupsAndSplits }`,
+   *   as the engine's sweep takes them, and `lastActive`.
+   * @param {object} [options.sweep.lastActive] Each tab's last-active time.
+   *   A tab whose `lastActive` changed since the record last saw it counts
+   *   as used now.
    * @param {string} options.root Absolute path of the profile's storage.
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
-   * @param {number} options.now Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @param {number} options.now Milliseconds since the epoch, which stamps
+   *   what the sweep writes.
+   * @param {number} options.timerNow Timer time, which alone
+   *   decides which tabs are idle.
    * @returns {Promise<object>} `{ tabs, entries }`, as the engine answers.
    */
-  async archiveIdle({ archive, sweep, ...written }) {
-    return this.#archiveWith(archive, written, (tree, entries) =>
-      tree.archiveIdle(
-        entries,
-        JSON.stringify(sweep),
-        written.deviceId,
-        written.now
-      )
+  async archiveIdle({
+    archive,
+    sweep: { lastActive = {}, ...sweep },
+    ...written
+  }) {
+    const { timerNow: at } = written;
+    const where = { root: written.root, deviceId: written.deviceId };
+    // The tree's record says when this device saw each tab change.
+    const treeName = TREE_RECORD;
+    await this.#record(where, treeName);
+    let noted;
+    return this.#archiveWith(
+      archive,
+      written,
+      (tree, entries) => {
+        // Brought up to the tree as it is now, so a tab used since the last
+        // pass is not idle.
+        noted = tree.noteChanges(
+          this.#records.get(treeName),
+          at,
+          JSON.stringify(lastActive)
+        );
+        const seen = seenTimes(noted ?? this.#records.get(treeName));
+        return tree.archiveIdle(
+          entries,
+          JSON.stringify({ ...sweep, seen, at }),
+          written.deviceId,
+          written.now
+        );
+      },
+      async () => {
+        if (noted !== undefined) {
+          await this.#saveRecord(where, treeName, noted);
+        }
+      }
     );
+  }
+
+  /**
+   * Drops every entry of the Archive `archive` this device first saw at
+   * least `retention` before `timerNow`, by its record for the Archive
+   * ({@link #noteChanges}), as a local edit the next pass writes and
+   * publishes (idle-tab archive spec §3.3).
+   *
+   * @param {object} options
+   * @param {string} options.archive The Archive's document name.
+   * @param {string} options.root Absolute path of the profile's storage.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {number} options.retention How long an entry is kept, in
+   *   milliseconds.
+   * @param {number} options.timerNow Timer time.
+   * @returns {Promise<string[]>} the ids removed.
+   */
+  async expireArchive({ archive, root, deviceId, retention, timerNow }) {
+    return this.#enqueue(async () => {
+      const held = this.#registered(archive);
+      const record = await this.#record(
+        { root, deviceId },
+        documentRecord(archive)
+      );
+      try {
+        return JSON.parse(held.expireSeen(record, retention, timerNow));
+      } catch (err) {
+        throw new SvalError(`sval: expiring failed: ${describe(err)}`, err);
+      }
+    });
+  }
+
+  /**
+   * This device's record of when it saw each node of document `name`
+   * change, as the engine's `timers` keeps it: JSON, `"{}"` when none is
+   * kept yet. It lives in the profile beside the documents and is never
+   * synced: the timers that archive or delete data read it in place of a
+   * synced stamp, which another device's wrong clock may have written
+   * (spec §5.3). One that does not read is started afresh, which only
+   * delays a timer.
+   *
+   * @param {object} where `{ root, deviceId }`: the profile's storage and
+   *   this device's 16 bytes.
+   * @param {string} recordName The document name.
+   * @returns {Promise<string>}
+   */
+  async #record(where, recordName) {
+    if (!this.#records.has(recordName)) {
+      let json = "{}";
+      try {
+        json = await IOUtils.readUTF8(
+          recordPath(where.root, where.deviceId, recordName)
+        );
+        JSON.parse(json);
+      } catch (err) {
+        if (err?.name !== "NotFoundError") {
+          SvalLog.warn(
+            `a timer record did not read: ${SvalLog.errorName(err)}`
+          );
+        }
+        json = "{}";
+      }
+      this.#records.set(recordName, json);
+    }
+    return this.#records.get(recordName);
+  }
+
+  /**
+   * Brings the record of document `name` ({@link #record}) up to `doc` at
+   * timer time `at`, and writes it when it changed.
+   *
+   * @param {object} where As {@link #record} takes it.
+   * @param {string} recordName The document name.
+   * @param {SvalDocument} doc
+   * @param {number} at Timer time.
+   */
+  async #noteChanges(where, recordName, doc, at) {
+    const next = doc.noteChanges(await this.#record(where, recordName), at);
+    if (next !== undefined) {
+      await this.#saveRecord(where, recordName, next);
+    }
+  }
+
+  /**
+   * Drops from the record of document `name` ({@link #record}) every node
+   * `doc` no longer holds. It reads no time, so a node the user closed or
+   * forgot leaves the record at the next pass, with timer time or without.
+   *
+   * @param {object} where As {@link #record} takes it.
+   * @param {string} recordName The record's name.
+   * @param {SvalDocument} doc
+   */
+  async #dropGone(where, recordName, doc) {
+    const record = await this.#record(where, recordName);
+    if (record === "{}") {
+      return;
+    }
+    const next = doc.dropGone(record);
+    if (next !== undefined) {
+      await this.#saveRecord(where, recordName, next);
+    }
+  }
+
+  /**
+   * Keeps `json` as document `name`'s record, and writes it to the profile.
+   *
+   * @param {object} where As {@link #record} takes it.
+   * @param {string} recordName The document name.
+   * @param {string} json
+   */
+  async #saveRecord(where, recordName, json) {
+    const path = recordPath(where.root, where.deviceId, recordName);
+    await IOUtils.makeDirectory(PathUtils.parent(path));
+    await IOUtils.writeUTF8(path, json, { tmpPath: `${path}.tmp` });
+    // Once on disk, so a write that fails leaves the cache as the file is
+    // and the next noting writes again.
+    this.#records.set(recordName, json);
   }
 
   /**
@@ -2254,7 +2997,7 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @param {number} [options.timerNow] As {@link sync} takes it.
    * @returns {Promise<object>} `{ tabs, entries }`, as the engine answers.
    */
   async archiveNow({ archive, ids, ...written }) {
@@ -2277,7 +3020,7 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @param {number} [options.timerNow] As {@link sync} takes it.
    * @returns {Promise<string[]>} the entries' ids.
    */
   async importArchived({ archive, entries, ...written }) {
@@ -2311,7 +3054,7 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @param {number} [options.timerNow] As {@link sync} takes it.
    * @returns {Promise<string[]>} the ids of the entries removed.
    */
   async forgetArchived({ archive, ids, ...written }) {
@@ -2344,7 +3087,7 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @param {number} [options.timerNow] As {@link sync} takes it.
    * @returns {Promise<string>} the entry's id.
    */
   async archivePeek({ archive, peek, ...written }) {
@@ -2370,7 +3113,7 @@ class SvalSyncWorker {
    * @param {Uint8Array} options.keyBytes The profile's 32-byte key.
    * @param {Uint8Array} options.deviceId This device's 16 bytes.
    * @param {number} options.now Milliseconds since the epoch.
-   * @param {number} [options.archiveRetention] As {@link sync} takes it.
+   * @param {number} [options.timerNow] As {@link sync} takes it.
    * @returns {Promise<void>}
    */
   async markRestored({ archive, entry, ...written }) {
@@ -2393,32 +3136,40 @@ class SvalSyncWorker {
    *
    * @param {string} archive The Archive's document name.
    * @param {object} written `{ root, keyBytes, deviceId, now,
-   *   archiveRetention }`, as {@link archiveIdle} takes them.
+   *   timerNow }`, as {@link archiveIdle} takes them.
    * @param {string} what What the step does, for its error.
    * @param {(copy: object) => { result: *, changed: boolean }} step
    * @returns {Promise<*>} the step's `result`.
    */
   async #onArchiveCopy(archive, written, what, step) {
-    const { root, keyBytes, deviceId, now, archiveRetention } = written;
+    const { root, keyBytes, deviceId, now, timerNow } = written;
     return this.#enqueue(async () => {
       const held = this.#registered(archive);
       let copy = null;
       try {
         copy = SvalDocument.loadJson(held.toJson());
+        // Saves the copy's first pass reading the held document's files
+        // again.
+        copy.takeSyncStateFrom(held);
         const { result, changed } = step(copy);
         if (changed) {
+          // In place once its pass has written it, so a step after the
+          // write that throws cannot leave the held document behind the
+          // file.
           await this.#syncOnce({
             root,
             workspace: archive,
             keyBytes,
             deviceId,
             now,
-            archiveRetention,
+            timerNow,
             doc: copy,
+            passed: () => {
+              this.#extra.set(archive, copy);
+              held.free();
+              copy = null;
+            },
           });
-          this.#extra.set(archive, copy);
-          held.free();
-          copy = null;
         }
         return result;
       } catch (err) {
@@ -2436,13 +3187,15 @@ class SvalSyncWorker {
    *
    * @param {string} archive The Archive's document name.
    * @param {object} written `{ root, keyBytes, deviceId, now,
-   *   archiveRetention }`, as {@link archiveIdle} takes them.
+   *   timerNow }`, as {@link archiveIdle} takes them.
    * @param {(tree: object, entries: object) => string} step Answers the
    *   engine's `{ tabs, entries }` as JSON.
+   * @param {() => Promise<void>} [after] Runs in the same queued step once
+   *   both copies are in place, so no pass reads what it writes half done.
    * @returns {Promise<object>} `{ tabs, entries }`.
    */
-  async #archiveWith(archive, written, step) {
-    const { root, keyBytes, deviceId, now, archiveRetention } = written;
+  async #archiveWith(archive, written, step, after = null) {
+    const { root, keyBytes, deviceId, now, timerNow } = written;
     return this.#enqueue(async () => {
       const held = this.#registered(archive);
       let tree = null;
@@ -2450,23 +3203,31 @@ class SvalSyncWorker {
       try {
         tree = SvalDocument.loadJson(this.#doc.toJson());
         entries = SvalDocument.loadJson(held.toJson());
+        // As in #onArchiveCopy.
+        tree.takeSyncStateFrom(this.#doc);
+        entries.takeSyncStateFrom(held);
         const swept = JSON.parse(step(tree, entries));
         if (swept.tabs.length) {
+          // As in #onArchiveCopy: both in place once the Archive's pass has
+          // written it, so a tab is never both open and in the Archive.
           await this.#syncOnce({
             root,
             workspace: archive,
             keyBytes,
             deviceId,
             now,
-            archiveRetention,
+            timerNow,
             doc: entries,
+            passed: () => {
+              this.#doc.free();
+              this.#doc = tree;
+              this.#extra.set(archive, entries);
+              held.free();
+              tree = entries = null;
+            },
           });
-          this.#doc.free();
-          this.#doc = tree;
-          this.#extra.set(archive, entries);
-          held.free();
-          tree = entries = null;
         }
+        await after?.();
         return swept;
       } catch (err) {
         throw new SvalError(`sval: archiving failed: ${describe(err)}`, err);

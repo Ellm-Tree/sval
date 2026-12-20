@@ -443,6 +443,7 @@ fn a_step_past_its_limit_is_too_large() {
         path: "sval/ws",
         suffix: Some(".json"),
         mine: None,
+        moved: None,
         max_bytes: super::MAX_FILE_BYTES,
         held: Default::default(),
     };

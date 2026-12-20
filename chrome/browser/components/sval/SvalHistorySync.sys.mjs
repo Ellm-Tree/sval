@@ -1388,7 +1388,9 @@ export class SvalHistorySync {
     for (const [device, since] of Object.entries(waits)) {
       if (
         now - since >= AWAITED_FILE_MS ||
-        peers.includes(await this.#engine.fileOf(name, device))
+        (await this.#engine.filesOf(name, device)).some(file =>
+          peers.includes(file)
+        )
       ) {
         delete waits[device];
       }

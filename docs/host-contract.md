@@ -71,8 +71,12 @@ into JS.** Instead:
    files, now)` once, with parallel arrays: `paths[i]` names `files[i]`'s bytes.
    Every path is exactly what `list()` returned in step 2 — full sealed
    ciphertext, not decoded, not filtered further. The engine opens only the
-   device files among them (`<device>.json`, or a cloud client's copy such
-   as `<device> (1).json`) and passes over the rest, such as a `.DS_Store`. A host that could not read a file reports
+   device files among them (`<device>.json`, `<device>.loro` and
+   `<device>.premigration`, or a cloud client's copy such as
+   `<device> (1).json`) and passes over the rest, such as a `.DS_Store`.
+   This device's own files are its `.json` file and its `.loro` file
+   (`loroPath`): one that exists and cannot be read stops the pass, as
+   step 2 says of the own file. A host that could not read a file reports
    it only when `isDeviceFile(keyBytes, workspace, path)` says it is one.
 4. The call returns a `SyncOutcome`. If `writePath`/`writeBytes` are
    present, the host writes those bytes to that path, **atomically** (a
@@ -520,10 +524,12 @@ without a trailing `/`.
 isDeviceFile(key_bytes: Uint8Array, workspace: string, path: string) -> boolean
 ```
 
-Whether `path` is a device's file directly in that directory, the only kind
-of file `sync` opens. A device file that will not open is a peer this key
-cannot read, and is reported; anything else is a cloud client's or the
-operating system's, and is not.
+Whether `path` is a device's file directly in that directory: its `.json`,
+its `.loro` (a device that has moved to Loro) or its `.premigration` backup,
+under its own name or a cloud client's copy of it. These are the only files
+`sync` opens or keeps beside the rest. A device file that will not open is a
+peer this key cannot read, and is reported; anything else is a cloud
+client's or the operating system's, and is not.
 
 ```
 devicePath(key_bytes: Uint8Array, workspace: string, device_id: Uint8Array) -> string
@@ -534,6 +540,16 @@ Returns this device's own file within that directory. A host that must tell
 read" (stop, and write nothing) uses this rather than rebuilding the name.
 
 ```
+loroPath(key_bytes: Uint8Array, workspace: string, device_id: Uint8Array) -> string
+```
+
+Returns this device's `.loro` file within that directory: the file a
+document keeps once it has moved to Loro, and a document with no data in
+the old format from its first pass. The host guards it as it guards
+`devicePath`'s file, and once its profile holds it, takes the second copy
+and the backups of the Workspaces of it.
+
+```
 SvalDocument.sync(
   key_bytes:    Uint8Array,   // 32 bytes
   device_id:    Uint8Array,   // 16 bytes
@@ -541,11 +557,19 @@ SvalDocument.sync(
   paths:        string[],     // paths[i] names files[i]
   files:        Uint8Array[],
   now:          number,       // milliseconds, validated like every other timestamp (§3)
-  archiveRetention?: number, // milliseconds; the Archive's document only (§10)
   shared?:      boolean,      // true for the shared folder's files
   clampFrom?:   number,       // when the first time reading arrived; one pass per document
+  timerNow?:    number,       // timer time; absent until the host has checked its clock this session
+  sharedFolder?: boolean,     // whether this device syncs through a shared folder
 ) -> SyncOutcome
 ```
+
+`timerNow` and `sharedFolder` go with every pass. A document that has moved
+to Loro trims its files by them: a peer counts as quiet only on timer
+time, the host's corrected clock once it has checked that clock in this
+session, and a device with no shared folder trims its profile's file to
+its head. Absent, no peer is quiet and the profile's file is trimmed no
+further than the folder's.
 
 `paths` and `files` must be the same length, or the call is rejected with an
 `Err` before anything is touched. Every entry is one sealed (encrypted) file
@@ -574,7 +598,7 @@ unable to convince any peer of a deletion.
 deletes the node outright (spec §5.4); recovering a tab the user closed is
 Firefox's own recently-closed list, which is local and already exists. The one
 retention window is the Archive's, a document of its own (§10, decision
-0136): `archiveRetention` is passed for that document and no other. `remove(id)` is
+0136), which expires outside any pass (`expireSeen`). `remove(id)` is
 the call, and `{ kind: "remove", id }` the same deletion as an operation. It
 deletes the node and everything beneath it, so deleting a group
 or a workspace with its contents is the same one call.
@@ -623,6 +647,7 @@ host reading the old name:
 | `removedIds` | `string[]` | node ids the document held before this pass and no longer does, because another device deleted them |
 | `ownWatermark` | `number` | this device's own watermark once the pass is done (`seen[device]`, `0` for none): a host keeps its next stamps above it, unless it is more than a minute past its corrected time (decision 1714) |
 | `harmedByClock` | `string[]` | hex ids of the devices whose file was written more than ten minutes after `now` and whose merge replaced a value this device held with a fact stamped after `now`, or brought back a node this device's own file holds and its document had closed, so a host can warn that the device's clock is set ahead. Everything in such a file is merged (decision 1714) |
+| `staleBackups` | `string[]` | engine-relative paths of this device's own `.premigration` copies in the shared folder that no device still in the old format needs: the folder lists no other device's `.json` file in the old format. Only a shared pass sets it. A host deletes each one unless its own copy still holds the same document's `.premigration`. Restore Sync Data From Before the Update puts the folder's copy back beside the profile's, and a folder that no longer holds one would keep this device's `.loro` file and stub after a restore |
 
 A `FileProblem` is `{ path, own, device, reason }`: the file's
 engine-relative path, whether it is this device's own file, the hex id of the
@@ -775,6 +800,16 @@ system in bindgen attributes that mirrors `src/types.rs` is one more thing
 to keep in sync with the first, for no benefit to a consumer that is
 JavaScript either way. A host parses the JSON it needs and otherwise treats
 `SvalDocument` as opaque.
+
+A `SvalDocument` also holds what its sync passes remember of the files they
+read, and for a document that has moved to Loro, the Loro document itself.
+A host that edits a copy loaded from `toJson`'s output and swaps it in may
+call `copy.takeSyncStateFrom(held)`, which saves the copy's first pass
+reading the files again. It is never needed for correctness. Each
+document a pass hands back records the Loro version it holds
+(`loro_version`, kept by `toJson` and `loadJson`), and the next pass finds
+the host's edits against Loro's state at that version, whichever
+`SvalDocument` holds it.
 
 A node's `kind` is `"workspace"`, `"group"`, `"tab"`, `"split"`, `"setting"`,
 `"favorite"`, `"folder"`, `"separator"`, `"visit"`, `"shard"`, `"archived"`, or a name
@@ -976,7 +1011,7 @@ which must be a different object.
 - `archived(now)`, on the Archive, returns `[{ id, url, title, icon,
   workspace, workspaceName, closedAt, device, restored, split, pane, group,
   peek, restoreIds, local }]`, newest first. `closedAt` is no later than
-  `now` (decision 0135). `split` and `pane` are a pane's split id and place,
+  `now`, so a label a fast clock wrote reads as now. `split` and `pane` are a pane's split id and place,
   null for a tab. `group` is the id of the group the tab or its split was
   in, null at a workspace's top level. `peek` is `{ jar }` for a Peek's
   entry, `jar` null for the shared jar, and null for every other entry. A
@@ -997,10 +1032,12 @@ which must be a different object.
   `invalid_argument` (`peek_entry`), and a missing `current`
   `no_such_parent`. A host opens a Peek's entry itself and calls
   `markRestored`.
-- `sync(..., now, archiveRetention)` on the Archive drops every entry
-  closed at least `archiveRetention` milliseconds before `now`, after the
-  merge and before the write decision, so an entry this device has expired
-  is never published or listed again. Expired ids are in `removedIds`.
+- `expireSeen(recordJson, retention, at)` on the Archive drops every entry
+  this device first saw at least `retention` milliseconds before timer
+  time `at`, by its own record of when it saw each entry change
+  (`noteChanges`), as a local edit the next pass publishes. It answers the
+  removed ids as a JSON array. No stamp in the document, and no other
+  device's clock, decides an expiry.
 
 ## 11. Which engine this is: `engineVersion()`
 

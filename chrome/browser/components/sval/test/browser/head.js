@@ -4612,6 +4612,7 @@ async function panelOnAFolder(label, { shared = false } = {}) {
         SvalPanel.syncState.folderState === "reached"
       );
     }, "a pass reached the shared folder");
+    await finishPanelMoveInFolder(sharedRoot);
   }
 
   return {
@@ -4622,6 +4623,71 @@ async function panelOnAFolder(label, { shared = false } = {}) {
     workspace,
     tab,
   };
+}
+
+/**
+ * Runs `pass` until `engine`'s device has finished moving each of
+ * `documents` to Loro in the shared folder `root`. A pass makes one write,
+ * so a device's first pass there publishes its `.loro` file and a later one
+ * leaves the stub at its `.json` path, and a change made in between goes
+ * out a pass later. A task that asserts what one pass carries to another
+ * device starts once the stubs are there.
+ *
+ * @param {string} root The shared folder.
+ * @param {object} engine The device's `SvalEngine`.
+ * @param {Function} pass Runs one pass of the device's through `root`.
+ * @param {string[]} [documents] The documents the task syncs.
+ */
+async function finishMoveInFolder(root, engine, pass, documents) {
+  const { SYNC_DOCUMENT } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalTree.sys.mjs"
+  );
+  const stubs = [];
+  for (const name of documents ?? [SYNC_DOCUMENT]) {
+    stubs.push((await engine.filesOf(name, engine.deviceIdHex))[0]);
+  }
+  const top = PathUtils.join(root, "sval", "ws");
+  const stubbed = async () => {
+    const held = new Set();
+    for (const dir of await IOUtils.getChildren(top)) {
+      for (const path of await IOUtils.getChildren(dir)) {
+        held.add(PathUtils.filename(path));
+      }
+    }
+    return stubs.every(stub => held.has(stub));
+  };
+  // The first pass publishes the `.loro` file, the next the stub.
+  for (let made = 0; made < 2 && !(await stubbed()); made++) {
+    await pass();
+  }
+  Assert.ok(
+    await stubbed(),
+    "test setup: the device's move to Loro in the folder is finished"
+  );
+}
+
+/**
+ * Runs this window's passes until its device has finished moving
+ * `documents` to Loro in the shared folder `root` (`finishMoveInFolder`).
+ *
+ * @param {string} root The shared folder.
+ * @param {string[]} [documents] As `finishMoveInFolder` takes them.
+ */
+async function finishPanelMoveInFolder(root, documents) {
+  const { SvalSharedFolder } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
+  );
+  // One helper at a time: a step still winding down answers "busy".
+  await finishMoveInFolder(
+    root,
+    SvalPanel.engine,
+    () =>
+      TestUtils.waitForCondition(async () => {
+        await SvalSharedFolder._whenIdle();
+        return (await SvalPanel.syncWithFolder()) === "reached";
+      }, "test setup: a pass reached the shared folder"),
+    documents
+  );
 }
 
 /**

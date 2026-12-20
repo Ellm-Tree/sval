@@ -10,7 +10,10 @@
 //! OneDrive or plain folder is ciphertext at an unreadable path.
 //!
 //! Layout is one file per device per document, `sval/ws/<hashed>/<device>.json`.
-//! Two devices never write the same file. A cloud sync client resolves a
+//! A device that has moved to Loro also keeps `<device>.loro` there, and
+//! beside it a `<device>.premigration` copy of the `.json` it replaced
+//! ([`loro_path`], [`premigration_path`]). Two devices never write the same
+//! file. A cloud sync client resolves a
 //! same-file race by keeping both writes as a "conflicted copy", so this
 //! layout leaves it no race to resolve for workspace data.
 
@@ -121,12 +124,73 @@ pub fn shared_root_of(path: &str) -> String {
     }
 }
 
-pub(crate) fn workspace_dir(key: &Key, workspace: &str) -> String {
+/// The directory in the shared folder that holds `workspace`'s files, named
+/// by the workspace's keyed hash.
+pub fn workspace_dir(key: &Key, workspace: &str) -> String {
     format!("{TOP_DIR}/ws/{}", crypto::hashed_name(key, workspace))
 }
 
-pub(crate) fn device_path(key: &Key, workspace: &str, device: DeviceId) -> String {
+/// Where `device`'s own `.json` file for `workspace` lives.
+pub fn device_path(key: &Key, workspace: &str, device: DeviceId) -> String {
     format!("{}/{device}.json", workspace_dir(key, workspace))
+}
+
+/// Where a device that has moved to Loro keeps the document: beside its
+/// `.json` file, which a stub replaces. The listing a build that reads only
+/// `.json` makes never matches it.
+pub fn loro_path(key: &Key, workspace: &str, device: DeviceId) -> String {
+    format!("{}/{device}.loro", workspace_dir(key, workspace))
+}
+
+/// Where the migration keeps the byte-for-byte copy of the device's `.json`
+/// it replaces.
+pub fn premigration_path(key: &Key, workspace: &str, device: DeviceId) -> String {
+    format!("{}/{device}.premigration", workspace_dir(key, workspace))
+}
+
+/// What puts `device`'s document in one store back as it was before it moved
+/// to Loro: Restore Sync Data From Before the Update (Loro sync spec,
+/// "Keeping the old data safe").
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RestorePlan {
+    /// Each `(from, to)`: the bytes at `from` written at `to`, written first.
+    /// `from` stays.
+    pub restore: Vec<(String, String)>,
+    /// The `.loro` file's second copy, which a host would put back as the
+    /// `.loro` file, removed once every restore is written. Backups and
+    /// damaged files set aside stay.
+    pub copies: Vec<String>,
+    /// The files removed once every copy is: the `.loro` file.
+    pub remove: Vec<String>,
+}
+
+/// The [`RestorePlan`] for `device`'s document in the directory `dir` of a
+/// store, a document directory under `sval/ws/`, which lists `listed`: its
+/// `.premigration` copy written back at its `.json` path, the `.loro` file's
+/// second copy removed, then the `.loro` file. Empty when
+/// the directory holds no `.premigration` copy of the device's, so a
+/// document with nothing to go back to stays as it is.
+///
+/// A host treats the `.loro` file, and a copy of it it would put back, as a
+/// sign the document has moved, so the `.loro` file goes last. Until it
+/// goes, the document is still on Loro; once it has, nothing of the move is
+/// left, and the next pass moves the document again from the `.json` file.
+/// A stop at any point leaves one of the two. A stop after the `.json` file
+/// is written leaves the `.premigration` bytes there beside the `.loro`
+/// file, which no Loro pass over the profile reads.
+pub fn restore_plan(dir: &str, device: DeviceId, listed: &[String]) -> RestorePlan {
+    let backup = format!("{dir}/{device}.premigration");
+    let loro = format!("{dir}/{device}.loro");
+    if !listed.contains(&backup) {
+        return RestorePlan::default();
+    }
+    let second = format!("{loro}.bak");
+    let present = |path: &String| listed.contains(path).then(|| path.clone());
+    RestorePlan {
+        restore: vec![(backup, format!("{dir}/{device}.json"))],
+        copies: present(&second).into_iter().collect(),
+        remove: present(&loro).into_iter().collect(),
+    }
 }
 
 /// Seals `doc` and writes it to this device's own file for `workspace`.
@@ -183,10 +247,60 @@ pub(crate) fn load_document<S: StorageProvider>(
 /// device's name that will not open is a peer's state that this key cannot
 /// read, and `sync` reports it.
 pub(crate) fn device_of(dir: &str, path: &str) -> Option<DeviceId> {
+    device_named(dir, path, ".json")
+}
+
+/// The device whose Loro file `path` is, in the way [`device_of`] reads a
+/// `.json` file: `<device>.loro` directly inside `dir`, or that name with a
+/// cloud client's copy suffix before `.loro`.
+pub(crate) fn loro_device_of(dir: &str, path: &str) -> Option<DeviceId> {
+    device_named(dir, path, ".loro")
+}
+
+/// Whether `path` is a file a host hands the engine for the document in
+/// `dir`: a device's `.json`, `.loro` or `.premigration`, under its own name
+/// or a cloud client's copy of it. Hosts copy and list the shared folder
+/// through this, so a file kind the engine reads or keeps beside the rest
+/// has to be named here.
+pub fn is_document_file(dir: &str, path: &str) -> bool {
+    [".json", ".loro", ".premigration"]
+        .into_iter()
+        .any(|extension| device_named(dir, path, extension).is_some())
+}
+
+/// Whether the directory `dir` of `store` holds an entry that is not
+/// `me`'s: another device's file of any kind, a cloud client's placeholder
+/// for one, or a name this build does not read. `me`'s own files, their
+/// copies and temporary files start with its name, and iCloud's placeholder
+/// for one with a dot before it. The rest of [`SYSTEM_FILES`], and macOS's
+/// `._` companions, are the system's.
+pub(crate) fn holds_others<S: StorageProvider>(
+    store: &S,
+    dir: &str,
+    me: DeviceId,
+) -> Result<bool, Error> {
+    let mine = me.to_string();
+    Ok(store.list(&format!("{dir}/"))?.iter().any(|path| {
+        let name = path
+            .strip_prefix(dir)
+            .unwrap_or(path)
+            .trim_start_matches('/');
+        let own = name.starts_with(&mine)
+            || name
+                .strip_prefix('.')
+                .is_some_and(|rest| rest.starts_with(&mine));
+        !(own || name.starts_with("._") || SYSTEM_FILES.contains(&name))
+    }))
+}
+
+/// Files an operating system or a file manager leaves in any folder.
+const SYSTEM_FILES: [&str; 4] = [".DS_Store", "Icon\r", "desktop.ini", "Thumbs.db"];
+
+fn device_named(dir: &str, path: &str, extension: &str) -> Option<DeviceId> {
     let name = path
         .strip_prefix(dir)?
         .strip_prefix('/')?
-        .strip_suffix(".json")?;
+        .strip_suffix(extension)?;
     let (hex, suffix) = name.split_at_checked(DEVICE_HEX_LEN)?;
     is_copy_suffix(suffix).then(|| DeviceId::from_hex(hex))?
 }
@@ -194,15 +308,19 @@ pub(crate) fn device_of(dir: &str, path: &str) -> Option<DeviceId> {
 /// Whether `bytes`, read from `path`, a file in the directory `dir` of the
 /// shared folder's `sval/ws/`, is sealed with `key`: `Some(true)` when it
 /// opens, `Some(false)` when it will not, and `None` when the file says
-/// nothing about the key. A file is sealed to its device's own path, so a
-/// cloud client's copy is opened as the file it copies (`device_of`).
+/// nothing about the key. A file is sealed to its device's own path, its
+/// `.json` or its `.loro` one, so a cloud client's copy is opened as the
+/// file it copies (`device_of`, `loro_device_of`).
 ///
 /// A file that is no device's says nothing, and neither does one from a
-/// newer format: [`crypto::open`] refuses it before trying the key.
+/// newer format: [`crypto::open_format`] refuses it before trying the key.
 pub fn sealed_with(key: &Key, dir: &str, path: &str, bytes: &[u8]) -> Option<bool> {
-    let device = device_of(dir, path)?;
-    let context = format!("{dir}/{device}.json");
-    match crypto::open(key, context.as_bytes(), bytes) {
+    let context = match (device_of(dir, path), loro_device_of(dir, path)) {
+        (Some(device), _) => format!("{dir}/{device}.json"),
+        (None, Some(device)) => format!("{dir}/{device}.loro"),
+        (None, None) => return None,
+    };
+    match crypto::open_format(key, context.as_bytes(), bytes) {
         Ok(_) => Some(true),
         Err(Error::SchemaTooNew { .. }) => None,
         Err(_) => Some(false),
@@ -255,6 +373,43 @@ pub fn peer_files<S: StorageProvider>(
         .collect())
 }
 
+/// [`peer_files`] for Loro files: every other device's `<device>.loro` for
+/// `workspace`, with the device each one's name gives.
+pub fn peer_loro_files<S: StorageProvider>(
+    store: &S,
+    key: &Key,
+    me: DeviceId,
+    workspace: &str,
+) -> Result<Vec<(String, DeviceId)>, Error> {
+    let dir = workspace_dir(key, workspace);
+    Ok(store
+        .list(&format!("{dir}/"))?
+        .into_iter()
+        .filter_map(|path| {
+            let device = loro_device_of(&dir, &path)?;
+            (device != me).then_some((path, device))
+        })
+        .collect())
+}
+
+/// Whether the directory for `workspace` in `store` lists another
+/// device's `.json` file still in the old format: one that is not the stub
+/// a moved device leaves. A file that can't be read counts as one.
+pub(crate) fn holds_old_devices<S: StorageProvider>(
+    store: &S,
+    key: &Key,
+    me: DeviceId,
+    workspace: &str,
+) -> Result<bool, Error> {
+    Ok(peer_files(store, key, me, workspace)?
+        .iter()
+        .any(|(path, _)| {
+            store
+                .read(path)
+                .map_or(true, |sealed| !crate::crypto::is_loro_format(&sealed))
+        }))
+}
+
 /// An in-memory [`StorageProvider`], so the merge and sync tests never touch
 /// a disk. Kept outside `#[cfg(test)]` so a host can use it as a
 /// dependency-free backend.
@@ -266,6 +421,15 @@ pub struct MemoryStore {
 impl MemoryStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Deletes the file at `path`, as a user or a cloud client may.
+    #[cfg(test)]
+    pub(crate) fn remove(&self, path: &str) {
+        self.files
+            .lock()
+            .expect("no test panics holding it")
+            .remove(path);
     }
 }
 
@@ -365,6 +529,134 @@ mod tests {
     }
 
     #[test]
+    fn a_loro_file_is_named_like_a_json_file_with_its_own_extension() {
+        let dev = DeviceId::new();
+        let dir = "sval/ws/abc";
+        for suffix in ["", " (1)", "(1)(2)"] {
+            assert_eq!(
+                loro_device_of(dir, &format!("{dir}/{dev}{suffix}.loro")),
+                Some(dev),
+                "{suffix:?}"
+            );
+        }
+        assert_eq!(loro_device_of(dir, &format!("{dir}/{dev}.json")), None);
+        assert_eq!(loro_device_of(dir, &format!("{dir}/{dev}.loro.tmp")), None);
+        assert_eq!(loro_device_of(dir, &format!("{dir}/x/{dev}.loro")), None);
+        assert_eq!(device_of(dir, &format!("{dir}/{dev}.loro")), None);
+    }
+
+    #[test]
+    fn a_restore_writes_the_copy_back_names_the_hosts_files_and_removes_the_loro_file() {
+        let key = crate::types::test_support::test_key();
+        let dev = DeviceId::from_bytes([1; 16]);
+        let peer = DeviceId::from_bytes([2; 16]);
+        let dir = workspace_dir(&key, "ws-1");
+        let loro = loro_path(&key, "ws-1", dev);
+        let json = device_path(&key, "ws-1", dev);
+        let backup = premigration_path(&key, "ws-1", dev);
+        let listed = vec![
+            loro.clone(),
+            format!("{loro}.session-5"),
+            format!("{loro}.bak"),
+            format!("{loro}.backup-3"),
+            json.clone(),
+            format!("{json}.bak"),
+            backup.clone(),
+            loro_path(&key, "ws-1", peer),
+            format!("{}.bak", loro_path(&key, "ws-1", peer)),
+            format!("{dir}/{dev}.lorox"),
+        ];
+
+        let plan = restore_plan(&dir, dev, &listed);
+
+        assert_eq!(plan.restore, vec![(backup, json)]);
+        assert_eq!(plan.copies, vec![format!("{loro}.bak")]);
+        assert_eq!(plan.remove, vec![loro.clone()]);
+    }
+
+    #[test]
+    fn a_store_with_no_copy_from_before_the_move_has_nothing_to_restore() {
+        let key = crate::types::test_support::test_key();
+        let dev = DeviceId::from_bytes([1; 16]);
+        let loro = loro_path(&key, "ws-1", dev);
+        let listed = vec![
+            loro.clone(),
+            format!("{loro}.bak"),
+            device_path(&key, "ws-1", dev),
+        ];
+        assert_eq!(
+            restore_plan(&workspace_dir(&key, "ws-1"), dev, &listed),
+            RestorePlan::default()
+        );
+    }
+
+    #[test]
+    fn a_restore_with_no_loro_file_left_writes_the_copy_back_alone() {
+        let key = crate::types::test_support::test_key();
+        let dev = DeviceId::from_bytes([1; 16]);
+        let backup = premigration_path(&key, "ws-1", dev);
+        let plan = restore_plan(
+            &workspace_dir(&key, "ws-1"),
+            dev,
+            std::slice::from_ref(&backup),
+        );
+        assert_eq!(plan.restore, vec![(backup, device_path(&key, "ws-1", dev))]);
+        assert!(plan.copies.is_empty() && plan.remove.is_empty());
+    }
+
+    #[test]
+    fn a_host_hands_the_engine_json_loro_and_premigration_files_only() {
+        let key = crate::types::test_support::test_key();
+        let dev = DeviceId::new();
+        let dir = workspace_dir(&key, "ws-1");
+        assert!(is_document_file(&dir, &device_path(&key, "ws-1", dev)));
+        assert!(is_document_file(&dir, &loro_path(&key, "ws-1", dev)));
+        assert!(is_document_file(
+            &dir,
+            &premigration_path(&key, "ws-1", dev)
+        ));
+        assert!(is_document_file(&dir, &format!("{dir}/{dev} (1).loro")));
+        assert!(is_document_file(
+            &dir,
+            &format!("{dir}/{dev} (1).premigration")
+        ));
+        for other in [".bak", ".tmp", ".loro.tmp", ".json.premigration", ""] {
+            assert!(
+                !is_document_file(&dir, &format!("{dir}/{dev}{other}")),
+                "{other:?}"
+            );
+        }
+        assert!(!is_document_file(&dir, &format!("{dir}/.DS_Store")));
+        assert!(!is_document_file(&dir, &format!("{dir} (1)/{dev}.loro")));
+    }
+
+    #[test]
+    fn peers_are_listed_by_their_json_files_and_by_their_loro_files_apart() {
+        let store = MemoryStore::new();
+        let key = crate::types::test_support::test_key();
+        let (me, json_peer, loro_peer) = (DeviceId::new(), DeviceId::new(), DeviceId::new());
+        save_document(&store, &key, json_peer, "ws-1", &base_doc()).unwrap();
+        for device in [me, loro_peer] {
+            store
+                .write(&loro_path(&key, "ws-1", device), b"loro")
+                .unwrap();
+        }
+        store
+            .write(&premigration_path(&key, "ws-1", json_peer), b"backup")
+            .unwrap();
+
+        assert_eq!(
+            peer_files(&store, &key, me, "ws-1").unwrap(),
+            vec![(device_path(&key, "ws-1", json_peer), json_peer)],
+            "the old-format listing never sees a Loro or premigration file"
+        );
+        assert_eq!(
+            peer_loro_files(&store, &key, me, "ws-1").unwrap(),
+            vec![(loro_path(&key, "ws-1", loro_peer), loro_peer)]
+        );
+    }
+
+    #[test]
     fn a_peers_file_says_whether_it_is_sealed_with_this_key() {
         let store = MemoryStore::new();
         let ours = crate::types::test_support::test_key();
@@ -393,12 +685,44 @@ mod tests {
             None
         );
         let mut newer = bytes.clone();
-        newer[3] += 1;
+        newer[3] = 3;
         assert_eq!(
             sealed_with(&theirs, &dir, &path, &newer),
             None,
             "a newer format is refused before the key is tried"
         );
+    }
+
+    #[test]
+    fn a_stub_says_whether_it_is_sealed_with_this_key() {
+        let ours = crate::types::test_support::test_key();
+        let peer = DeviceId::new();
+        let path = device_path(&ours, "markup", peer);
+        let dir = workspace_dir(&ours, "markup");
+        let stub = crypto::stub(&ours, &path).unwrap();
+
+        assert_eq!(sealed_with(&ours, &dir, &path, &stub), Some(true));
+        assert_eq!(
+            sealed_with(&Key::generate(), &dir, &path, &stub),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn a_loro_file_says_whether_it_is_sealed_with_this_key() {
+        let ours = crate::types::test_support::test_key();
+        let peer = DeviceId::new();
+        let path = loro_path(&ours, "markup", peer);
+        let dir = workspace_dir(&ours, "markup");
+        let bytes = crypto::seal_loro(&ours, path.as_bytes(), b"{}").unwrap();
+
+        assert_eq!(sealed_with(&ours, &dir, &path, &bytes), Some(true));
+        assert_eq!(
+            sealed_with(&Key::generate(), &dir, &path, &bytes),
+            Some(false)
+        );
+        let copy = format!("{dir}/{peer} (1).loro");
+        assert_eq!(sealed_with(&ours, &dir, &copy, &bytes), Some(true));
     }
 
     #[test]

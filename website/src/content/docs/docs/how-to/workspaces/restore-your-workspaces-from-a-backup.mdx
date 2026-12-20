@@ -3,6 +3,9 @@ title: Restore your Workspaces from a backup
 description: Return your Workspaces, groups, and tabs to an earlier time.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 Restoring a backup returns every Workspace, group, and tab to an earlier
 time. Sval backs up your Workspaces once a day while you use Sval, and keeps
 the last seven backups on your computer. Sval also takes a backup each time
@@ -36,8 +39,22 @@ backup Sval made then undoes the restore.
   History aren't part of a backup.
 - Sval keeps backups on your computer and never syncs a backup to another
   device.
+<Until v="0.1.0-rc.15">
+
 - Sval deletes a backup once the backup is seven days old, so a tab you
   close stays in the backups for about a week.
+
+</Until>
+
+<Since v="0.1.0-rc.15">
+
+- Sval deletes a backup once the backup is seven days old, so a tab you
+  close stays in the backups for about a week. Each time Sval starts, Sval
+  checks the time with Mozilla's Remote Settings server before counting
+  any backup's age. Until that check answers, Sval keeps the newest
+  backups and deletes the oldest backup each time Sval takes a new one.
+
+</Since>
 - In the list, a backup Sval took before a delete reads "before you
   deleted a group or Workspace." Sval keeps the three newest backups taken
   before a delete, on top of the seven daily backups.

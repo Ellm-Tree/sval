@@ -167,7 +167,6 @@ add_task(function problems_fall_in_three_kinds() {
       { newerSchema: ["iPhone"] },
       { newerSchemaOwn: true },
       { folder: { problem: "too-large", since: NOW } },
-      { heldSince: AWAY },
     ],
     "Can't reach sync folder": [
       { folder: { problem: "gone", cause: "missing", since: NOW } },
@@ -349,6 +348,21 @@ add_task(function newer_schema() {
     "and several devices are each named"
   );
   Assert.equal(
+    got.detail,
+    "iPhone is running a newer version of Sval, so this Mac can't sync with iPhone. Update Sval on this Mac.",
+    "Settings says which device and what to do"
+  );
+  Assert.equal(
+    indicatorFor({ newerSchema: [null] }).detail,
+    "Another device is running a newer version of Sval, so this Mac can't sync with the newer version. Update Sval on this Mac.",
+    "a device with no name yet is called another device"
+  );
+  Assert.equal(
+    several.detail,
+    "iPhone and Work Laptop are running a newer version of Sval, so this Mac can't sync with the newer version. Update Sval on this Mac.",
+    "and several devices read as a list"
+  );
+  Assert.equal(
     indicatorFor({ newerSchemaOwn: true }).state,
     "newer-schema",
     "this device's own file from a newer build warns too"
@@ -395,33 +409,6 @@ add_task(function a_clock_cost_shows_once_it_lasts() {
   Assert.ok(
     !showsClockHarm({ first: NOW - 2 * LIMIT, last: NOW - LIMIT }, NOW),
     "a run that ended"
-  );
-});
-
-/**
- * A device whose changes wait for its first time reading says so once they
- * have waited as long as an unreached folder does, and never before.
- */
-add_task(function changes_held_for_a_time_reading_show_once_they_last() {
-  const LIMIT = SvalPanelModel.FOLDER_NOTICE_AFTER_MS;
-  Assert.equal(indicatorFor({ heldSince: null }).state, "synced", "no wait");
-  Assert.equal(
-    indicatorFor({ heldSince: NOW - LIMIT + 1 }).state,
-    "synced",
-    "a shorter wait"
-  );
-  const got = indicatorFor({ heldSince: NOW - LIMIT });
-  assertFooterProblem(got, "waiting-for-time", "warning");
-  Assert.ok(got.title, "Settings has a title for it");
-  Assert.equal(
-    indicatorFor({ heldSince: NOW - LIMIT, lastSynced: null }).state,
-    "waiting-for-time",
-    "on a device that has never synced too"
-  );
-  Assert.equal(
-    indicatorFor({ heldSince: NOW - LIMIT, keyState: "missing" }).state,
-    "key-gone",
-    "an error outranks it"
   );
 });
 
@@ -1103,25 +1090,6 @@ add_task(function sync_page_joining() {
     primary: "enterCode",
     secondary: ["restore"],
   });
-});
-
-add_task(function sync_page_waiting_for_a_time_reading() {
-  const waiting = pageFor({ heldSince: AWAY });
-  Assert.deepEqual(pageShape(waiting), {
-    state: "waiting-for-time",
-    tone: "waiting",
-    said: { title: true, detail: true },
-    via: "folder",
-    shows: ["reveal", "change", "stop", ...ADVANCED],
-    primary: null,
-    secondary: [],
-  });
-  Assert.equal(
-    pageFor({ heldSince: AWAY, lastSynced: null }).state,
-    "waiting-for-time",
-    "on a device that has never synced too"
-  );
-  Assert.equal(pageFor({ heldSince: NOW }).state, "synced", "not before");
 });
 
 add_task(function sync_page_footer_warnings() {

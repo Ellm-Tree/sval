@@ -166,13 +166,10 @@ async function joinOnce(engine, keyBytes, { offerPath, retiring }) {
     };
   }
 
-  // A device publishes nothing before its first time reading (decision
-  // 1714). Without one, the candidate reads and merges the folder and
-  // publishes nothing, and the profile's engine publishes this device's
-  // workspaces once the reading arrives. With one, the stamps taken before it
-  // are pulled back before the candidate carries them.
-  const publishHeld = !lazy.SvalClock.hasReading;
-  if (!publishHeld) {
+  // With a time reading, the stamps taken before it are pulled back before
+  // the candidate carries them. Without one, they are labels the clamp
+  // pulls back once a reading arrives, and the candidate publishes them.
+  if (lazy.SvalClock.hasReading) {
     try {
       await engine.settleClock(lazy.SvalTree.SYNC_DOCUMENT);
     } catch (err) {
@@ -216,7 +213,6 @@ async function joinOnce(engine, keyBytes, { offerPath, retiring }) {
   let joined = null;
   let failure = null;
   let problem = null;
-  let reached = false;
   try {
     try {
       await candidate.loadTree(carried);
@@ -225,7 +221,6 @@ async function joinOnce(engine, keyBytes, { offerPath, retiring }) {
         lazy.SvalClock.now()
       );
       problem = passed?.sharedReason ?? null;
-      reached = passed?.shared === "reached";
       if (leftBehind.length) {
         // The workspaces a window left behind can go to, which this device's
         // document holds only once the swap has merged the folder.
@@ -238,11 +233,8 @@ async function joinOnce(engine, keyBytes, { offerPath, retiring }) {
       failure = err?.message ?? String(err);
     }
     // Asked of the folder on every path, the ones that threw included: a
-    // write can land and everything after it fail. A held publish leaves
-    // nothing to ask about, so the folder having been read is enough.
-    published = publishHeld
-      ? reached
-      : await isPublished(candidate, publishable);
+    // write can land and everything after it fail.
+    published = await isPublished(candidate, publishable);
   } finally {
     candidate.terminate();
   }

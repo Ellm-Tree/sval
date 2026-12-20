@@ -98,9 +98,9 @@ add_task(async function a_week_announced_before_its_file_is_merged_later() {
  * leaves it.
  *
  * @param {string} label Distinguishes this task's folder.
- * @returns {Promise<object>} `{ a, week, old, bob, putBack }`: the folder,
- *   the week and a time in it, a second device that has loaded nothing, and
- *   a function that puts the file back.
+ * @returns {Promise<object>} `{ a, alice, week, old, bob, putBack }`: the
+ *   folder, the device whose file it is, the week and a time in it, a second
+ *   device that has loaded nothing, and a function that puts the file back.
  */
 async function aWeekWhoseFileHasNotArrived(label) {
   const a = await device(label);
@@ -125,17 +125,26 @@ async function aWeekWhoseFileHasNotArrived(label) {
   registerCleanupFunction(() => bob.terminate());
   // An engine that has loaded nothing names the week's directory alone.
   const [dir] = await bob.workspaceDirsOf(a.keyBytes, [week]);
-  const inFolder = PathUtils.join(
-    a.shared,
-    "sval",
-    "ws",
-    dir,
-    await bob.fileOf(week, alice.deviceIdHex)
-  );
-  Assert.ok(await IOUtils.exists(inFolder), "the week's file is in the folder");
+  // The file Alice keeps the week in: her `.loro` file, since she holds no
+  // data in the old format.
+  let inFolder = null;
+  for (const name of await bob.filesOf(week, alice.deviceIdHex)) {
+    const path = PathUtils.join(a.shared, "sval", "ws", dir, name);
+    if (await IOUtils.exists(path)) {
+      inFolder = path;
+    }
+  }
+  Assert.ok(inFolder, "the week's file is in the folder");
   const notYet = `${a.shared}-not-yet`;
   await IOUtils.move(inFolder, notYet);
-  return { a, week, old, bob, putBack: () => IOUtils.move(notYet, inFolder) };
+  return {
+    a,
+    alice,
+    week,
+    old,
+    bob,
+    putBack: () => IOUtils.move(notYet, inFolder),
+  };
 }
 
 /**

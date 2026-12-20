@@ -348,5 +348,20 @@ async function pinsOnTwoDevices() {
   });
   registerCleanupFunction(() => stopEngine(there));
   await there.openDocument("favorites", null);
+  const { SYNC_DOCUMENT } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalTree.sys.mjs"
+  );
+  const documents = [SYNC_DOCUMENT, "favorites"];
+  await finishPanelMoveInFolder(shared, documents);
+  await finishMoveInFolder(
+    shared,
+    there,
+    async () => {
+      for (const document of documents) {
+        await within(there.sync(document), 20_000, "the other device's pass");
+      }
+    },
+    documents
+  );
   return { store: pinsFixture.store, here: SvalPanel, there };
 }

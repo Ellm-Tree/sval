@@ -56,6 +56,64 @@ async function savedDevice(name) {
 }
 
 /**
+ * A device with no sync folder whose document moved to Loro from an
+ * old-format file, which the profile keeps beside the `.loro` file, and
+ * that has saved a workspace since.
+ *
+ * @param {string} name Distinguishes this task's profile.
+ * @returns {Promise<object>} `{ engine, make, kept, since, own }`: as
+ *   {@link savedDevice} gives them, `since` being the workspace saved after
+ *   the move and `own` the `.loro` file.
+ */
+async function movedDevice(name) {
+  const root = await makeTempDir(`sval-own-copy-moved-${name}`);
+  const make = () =>
+    new SvalEngine({ root, keyBytes: OLD_KEY, deviceId: OLD_DEVICE });
+  const engine = make();
+  const { prefix, mine, moved } = await engine.post("layout", [
+    { workspace: WORKSPACE, keyBytes: OLD_KEY, deviceId: OLD_DEVICE },
+  ]);
+  const dir = PathUtils.join(root, ...prefix.split("/"));
+  await IOUtils.makeDirectory(dir);
+  const bytes = Uint8Array.from(atob(OLD_FILE), c => c.charCodeAt(0));
+  await IOUtils.write(PathUtils.join(dir, mine), bytes);
+  const own = PathUtils.join(dir, moved);
+  // The first pass backs the `.json` file up, and the next moves it.
+  for (let pass = 0; pass < 3 && !(await IOUtils.exists(own)); pass++) {
+    await engine.sync(WORKSPACE);
+  }
+  Assert.ok(await IOUtils.exists(own), "the document moved to Loro");
+  Assert.ok(
+    await IOUtils.exists(PathUtils.join(dir, mine)),
+    "beside the `.json` file it moved from"
+  );
+  const since = await engine.mutate({ kind: "addWorkspace", name: "Since" });
+  const saved = await engine.sync(WORKSPACE);
+  Assert.notEqual(saved.wrote, null, "the device saved after the move");
+  return { engine, make, kept: OLD_KEPT, since, own };
+}
+
+/**
+ * Starts `make`'s device again and asserts it holds `ids`.
+ *
+ * @param {Function} make
+ * @param {string[]} ids
+ * @param {string} what
+ */
+async function restartHolds(make, ids, what) {
+  const restarted = make();
+  try {
+    await restarted.sync(WORKSPACE);
+    const held = await idsOf(restarted);
+    for (const id of ids) {
+      Assert.ok(held.includes(id), `${what}: ${id} is there`);
+    }
+  } finally {
+    restarted.terminate();
+  }
+}
+
+/**
  * @param {string} own This device's own file.
  * @returns {Promise<string[]>} the other files Sval keeps beside it.
  */
@@ -135,6 +193,81 @@ add_task(async function a_missing_own_file_opens_from_its_second_copy() {
     );
   } finally {
     restarted.terminate();
+  }
+});
+
+/**
+ * A document that moved to Loro keeps the `.json` file it moved from. With
+ * the `.loro` file missing, the device opens its second copy, never the
+ * `.json` file, which would lose everything since the move.
+ */
+add_task(
+  async function a_moved_devices_missing_file_opens_from_its_second_copy() {
+    const { engine, make, kept, since, own } = await movedDevice("missing");
+    engine.terminate();
+    await IOUtils.remove(own);
+    await restartHolds(make, [kept, since], "after a restart");
+    await restartHolds(make, [kept, since], "after another restart");
+  }
+);
+
+add_task(
+  async function a_moved_devices_damaged_file_opens_from_its_second_copy() {
+    for (const [what, damage] of Object.entries(DAMAGE)) {
+      const { engine, make, kept, since, own } = await movedDevice("damaged");
+      engine.terminate();
+      await IOUtils.write(own, damage(await IOUtils.read(own)));
+      await restartHolds(make, [kept, since], what);
+    }
+  }
+);
+
+/**
+ * A backup restored over a moved device's damaged `.loro` file is the
+ * document that device holds afterwards, whatever its clock says. Moving
+ * again from the `.json` file would merge the restore into that file by
+ * clock, and a clock behind would bring back what was there before the
+ * move.
+ */
+add_task(async function a_restore_on_a_moved_device_with_its_clock_behind() {
+  const { engine, make, kept, own } = await movedDevice("restore-behind");
+  await engine.mutate({ kind: "rename", id: kept, name: "Renamed in Loro" });
+  await engine.sync(WORKSPACE);
+  engine.terminate();
+  // A session's first pass backs up the file as it read it.
+  await restartHolds(make, [kept], "before the damage");
+  const nothing = new Uint8Array(64);
+  await IOUtils.write(own, nothing);
+  await IOUtils.write(`${own}.bak`, nothing);
+
+  const nameOf = async device =>
+    (await device.tree()).nodes[kept]?.content.name;
+  const restarted = make();
+  try {
+    await Assert.rejects(
+      restarted.sync(WORKSPACE),
+      err => err.reason === "own_file_damaged",
+      "the pass rejected over this device's own file"
+    );
+    const session = (await restarted.backups(WORKSPACE)).find(b => b.session);
+    Assert.ok(session, "the session's backup is offered");
+    // A clock behind every stamp the `.json` file holds.
+    await restarted.restoreBackup(WORKSPACE, session.at, 500);
+    await restarted.sync(WORKSPACE, 600);
+    Assert.equal(
+      await nameOf(restarted),
+      "Renamed in Loro",
+      "the backup's name"
+    );
+  } finally {
+    restarted.terminate();
+  }
+  const again = make();
+  try {
+    await again.sync(WORKSPACE, 700);
+    Assert.equal(await nameOf(again), "Renamed in Loro", "after a restart too");
+  } finally {
+    again.terminate();
   }
 });
 
@@ -327,9 +460,11 @@ add_task(async function an_own_file_damaged_while_running_is_written_again() {
 add_task(async function a_newer_builds_own_file_is_left_alone() {
   const { engine, make, own } = await savedDevice("newer");
   engine.terminate();
-  // The byte after the magic is the format version (`crypto::open`).
+  // The byte after the magic is the format version (`crypto::open`). One
+  // above the old format is the Loro format this build reads, so the test
+  // takes the highest a byte holds.
   const newer = Uint8Array.from(await IOUtils.read(own));
-  newer[3] += 1;
+  newer[3] = 0xff;
   await IOUtils.write(own, newer);
 
   const restarted = make();

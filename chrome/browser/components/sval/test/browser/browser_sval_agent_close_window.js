@@ -71,13 +71,14 @@ add_task(async function the_sweep_keeps_an_agent_workspace_a_window_shows() {
     isolated: false,
   });
   await SvalPanel.refresh();
-  // Paired long ago, and held by no session since.
+  // Paired long ago, last used then, and held by no session since.
   const { agentId } = await SvalAgents.store.pair({
     label: "Old Agent",
     workspaceId,
     client: "claude-code",
     dir: "/work/sval",
     started: 1_700_000_000_000,
+    lastUsed: 1_700_000_000_000,
   });
   atTaskEnd(async () => {
     await SvalAgents.unpair(agentId);
@@ -175,6 +176,35 @@ add_task(async function the_sweep_keeps_a_recent_or_held_workspace() {
   const { nodes } = await SvalPanel.engine.tree();
   Assert.ok(!(idleWs in nodes) && heldWs in nodes, "in the document too");
   Assert.deepEqual(workspaces(), [heldWs], "and on the agent's record");
+});
+
+/**
+ * A workspace's age counts from its uses on record. One with no use on
+ * record is kept, however long ago its session says it started.
+ */
+add_task(async function the_sweep_counts_only_recorded_uses() {
+  const agent = await connectAgent();
+  const paired = await pairAgent(agent);
+  agent.client.close();
+  // A workspace of the agent that no session has held, so only the record
+  // decides.
+  const legacy = await SvalPanel.engine.mutate({
+    kind: "addAgentWorkspace",
+    name: "Legacy",
+    agentLabel: paired.record.label ?? "Agent",
+    id: crypto.randomUUID(),
+  });
+  atTaskEnd(async () => {
+    await removeWorkspace(legacy);
+    await SvalAgents.store?.workspaceDeleted(legacy);
+  });
+  await SvalAgents.store.addWorkspace(paired.agentId, legacy, { started: 1 });
+  const deleted = await within(
+    SvalAgents.sweepIdleWorkspaces(Date.now() + 31 * DAY_MS),
+    20_000,
+    "the sweep"
+  );
+  Assert.ok(!deleted.includes(legacy), "no use on record: it stays");
 });
 
 /**

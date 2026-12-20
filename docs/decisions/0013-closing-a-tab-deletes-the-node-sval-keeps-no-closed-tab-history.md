@@ -1,14 +1,14 @@
 # 0013. Closing a tab deletes the node; the tree keeps no closed-tab history
 
-**Status:** Accepted on 2026-10-07.
+**Status:** Accepted on 2026-12-16. Specified in
+`2026-12-16-loro-sync-design.md`.
 
 ## Context
 
-A closed record, kept to out-argue a device whose file predates the close,
-destroys data once a retention window strips it: the device holding the older
-file brings the tab back live on every later sync, and it republishes itself
-everywhere. Kept forever, it is a permanent graveyard of everything every
-device ever closed.
+A closed record, kept to out-argue a device that has not seen the close,
+either expires, after which a device holding the node brings it back live,
+or is kept forever, a permanent graveyard of everything every device ever
+closed.
 
 Prior art agrees. Firefox's tab engine has one writer per record and never
 merges; remote tabs are a list you click. Chromium's saved tab groups keep
@@ -17,15 +17,19 @@ been deleted on another client". Sval has no server.
 
 ## Decision
 
-`Document::remove` removes the record. No closed state, no tombstone, no
-retention window (engine/CLAUDE.md rule 5). Firefox's own recently-closed list is how
-a tab the user closed comes back, locally. A tab Sval archives for being idle
-is kept in the Archive, a separate synced list
+`Document::remove` removes the record, and the pass writes the removal into
+Loro as a delete, an operation every device imports (decision 0008). Sval
+keeps no closed state and no marker of its own (engine/CLAUDE.md rule 5). A
+close first clears every value of the node but its kind and placement, and
+once every device holds the close, trimming removes it and the node from
+every version a file keeps. Firefox's own recently-closed list is how a tab
+the user closed comes back, locally. A tab Sval archives for being idle is
+kept in the Archive, a separate synced list
 ([0136](0136-idle-tabs-are-archived-to-a-synced-list-that-expires-itself.md)).
-Deletion propagates through the version vector (spec §5.4), where a node's
-absence can be read as a deletion instead of ignorance.
 
 ## Consequences
 
-Do not reintroduce a closed record or `retention`. Some deletes lose to
-concurrent edits (see [0017](0017-the-bias-is-toward-keeping-data.md)).
+Do not reintroduce a closed record or `retention` in the tree. A close holds
+against an edit made without seeing it
+([0017](0017-a-close-beats-a-concurrent-edit.md)), and what the user closed
+leaves every file once every device has seen the close.

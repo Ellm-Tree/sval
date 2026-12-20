@@ -48,8 +48,9 @@ export const SvalStartup = {
     // whenever something first uses storage. This asks for the same removal
     // before any window opens.
     Services.qms.clearStoragesForPrivateBrowsing();
-    // A device publishes nothing to the shared folder before its first time
-    // reading, so it asks for one now.
+    // The labels a device stamps take corrected time once it has a reading,
+    // and the timers that archive or delete data wait for this session's,
+    // so it asks for one now.
     SvalClock.start();
     SvalAddonsNav.start();
     // Before SessionStartup's read of the session resolves.

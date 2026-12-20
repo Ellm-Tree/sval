@@ -29,6 +29,7 @@ import {
 import { splitMenuItems } from "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs";
 import { SvalPanelReveal } from "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs";
 import { SvalToolbar } from "moz-src:///browser/components/sval/SvalToolbar.sys.mjs";
+import { SvalCritical } from "moz-src:///browser/components/sval/SvalCritical.sys.mjs";
 import { SvalRestore } from "moz-src:///browser/components/sval/SvalRestore.sys.mjs";
 import { SvalPeek } from "moz-src:///browser/components/sval/SvalPeek.sys.mjs";
 import { SvalPagePopup } from "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs";
@@ -768,6 +769,12 @@ export const SvalWindow = {
         // shows then.
         win.SvalPanel.init().finally(() => showHeldWindow(win));
         win.SvalPanel.drawn.then(() => SvalToolbar.startPanel(win));
+        // A restore of the sync data from before the update runs as Sval
+        // starts, with no window to answer in, so a window says when it
+        // failed.
+        win.SvalPanel.drawn.then(() =>
+          SvalCritical.reportRestoreFromBeforeUpdate(win)
+        );
       }
       SvalFirefox.announceTabStripHidden(win);
       SvalHeader.startWindow(win);

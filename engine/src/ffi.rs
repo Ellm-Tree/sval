@@ -12,7 +12,7 @@
 
 use crate::crypto::Key;
 use crate::failure::Failure;
-use crate::host::{JsSyncReport, own_device_path, run_sync_to};
+use crate::host::{JsSyncReport, give_trim_inputs, own_device_path, run_sync_to};
 use crate::ops::{apply_batch, parse_device_id, parse_markup_page, parse_timestamp};
 use crate::sync::Target;
 use crate::tree;
@@ -417,7 +417,11 @@ pub struct SvalDocument(
 
 impl SvalDocument {
     fn holding(doc: Document) -> Self {
-        SvalDocument(Mutex::new(doc), Mutex::default(), Mutex::default())
+        SvalDocument(
+            Mutex::new(doc),
+            Mutex::new(crate::host::host_copies()),
+            Mutex::default(),
+        )
     }
 
     fn revisions(&self) -> MutexGuard<'_, Revisions> {
@@ -537,6 +541,13 @@ impl SvalDocument {
     /// false, the shared folder when it is true (`crate::sync::Target`).
     /// `files` is every file the app read under [`sync_prefix`], this
     /// device's own included (`docs/host-contract.md` §1).
+    ///
+    /// `timer_now` is timer time, nil while the app has none,
+    /// and `shared_folder` whether the app syncs through a shared folder,
+    /// nil while it cannot tell. Pass both on every pass: a document that
+    /// has moved to Loro trims its files by them
+    /// ([`crate::sync::FileCopies::set_timer_now`]).
+    #[expect(clippy::too_many_arguments)]
     pub fn sync(
         &self,
         key: Vec<u8>,
@@ -545,6 +556,8 @@ impl SvalDocument {
         files: Vec<PeerFile>,
         now: f64,
         shared: bool,
+        timer_now: Option<f64>,
+        shared_folder: Option<bool>,
     ) -> Result<SyncResult, EngineError> {
         let target = if shared {
             Target::Shared
@@ -556,19 +569,20 @@ impl SvalDocument {
             .map(|file| (file.path, file.bytes))
             .collect();
         let mut doc = self.doc();
+        let mut copies = self
+            .1
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        give_trim_inputs(&mut copies, timer_now, shared_folder)?;
         let before = doc.nodes.clone();
         let ran = run_sync_to(
             &mut doc,
-            &mut self
-                .1
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            &mut copies,
             &key,
             &device_id,
             &workspace,
             files,
             now,
-            None,
             target,
             None,
         );
@@ -784,11 +798,15 @@ pub fn sync_prefix(key: Vec<u8>, workspace: String) -> Result<String, EngineErro
     Ok(crate::store::workspace_dir(&key, &workspace))
 }
 
-/// Whether `path` is a device's file in [`sync_prefix`]'s directory.
+/// Whether `path` is a device's `.json`, `.loro` or `.premigration` file in
+/// [`sync_prefix`]'s directory.
 #[uniffi::export]
 pub fn is_device_file(key: Vec<u8>, workspace: String, path: String) -> Result<bool, EngineError> {
     let key = Key::from_bytes(&key).map_err(refused)?;
-    Ok(crate::store::device_of(&crate::store::workspace_dir(&key, &workspace), &path).is_some())
+    Ok(crate::store::is_document_file(
+        &crate::store::workspace_dir(&key, &workspace),
+        &path,
+    ))
 }
 
 /// This device's own file within [`sync_prefix`]'s directory.
@@ -799,6 +817,55 @@ pub fn device_path(
     device_id: Vec<u8>,
 ) -> Result<String, EngineError> {
     own_device_path(&key, &workspace, &device_id).map_err(EngineError::from)
+}
+
+/// This device's `.loro` file within [`sync_prefix`]'s directory, which a
+/// document that has moved to Loro keeps in place of its own `.json` file.
+#[uniffi::export]
+pub fn loro_path(
+    key: Vec<u8>,
+    workspace: String,
+    device_id: Vec<u8>,
+) -> Result<String, EngineError> {
+    crate::host::own_loro_path(&key, &workspace, &device_id).map_err(EngineError::from)
+}
+
+/// One file a restore writes back: `from`'s bytes, written at `to`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RestoreCopy {
+    pub from: String,
+    pub to: String,
+}
+
+/// What puts this device's document back as it was before it moved to Loro
+/// in one store (`crate::store::restore_plan`): the app writes every copy in
+/// `restore`, removes each of `copies`, then each of `remove`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RestorePaths {
+    pub restore: Vec<RestoreCopy>,
+    pub copies: Vec<String>,
+    pub remove: Vec<String>,
+}
+
+/// [`RestorePaths`] for this device's document in `dir`, a document
+/// directory under a store's `sval/ws/` that lists `listed`.
+#[uniffi::export]
+pub fn restore_paths(
+    dir: String,
+    device_id: Vec<u8>,
+    listed: Vec<String>,
+) -> Result<RestorePaths, EngineError> {
+    let plan =
+        crate::host::own_restore_plan(&dir, &device_id, &listed).map_err(EngineError::from)?;
+    Ok(RestorePaths {
+        restore: plan
+            .restore
+            .into_iter()
+            .map(|(from, to)| RestoreCopy { from, to })
+            .collect(),
+        copies: plan.copies,
+        remove: plan.remove,
+    })
 }
 
 /// The sync key a pairing offer holds, given the code the other device shows
@@ -890,6 +957,33 @@ mod tests {
     const WORKSPACE: &str = "11111111-1111-4111-8111-111111111111";
     const GROUP: &str = "22222222-2222-4222-8222-222222222222";
     const TAB: &str = "33333333-3333-4333-8333-333333333333";
+
+    #[test]
+    fn every_document_the_app_holds_moves_to_loro() {
+        let doc = SvalDocument::new();
+        assert!(doc.1.lock().unwrap().moves_to_loro);
+    }
+
+    #[test]
+    fn the_app_is_told_what_restoring_from_before_the_update_writes_and_removes() {
+        let loro = loro_path(KEY.to_vec(), "workspaces".into(), PHONE.to_vec()).unwrap();
+        let json = device_path(KEY.to_vec(), "workspaces".into(), PHONE.to_vec()).unwrap();
+        let dir = sync_prefix(KEY.to_vec(), "workspaces".into()).unwrap();
+        let backup = json.replace(".json", ".premigration");
+        let listed = vec![format!("{loro}.bak"), loro.clone(), backup.clone()];
+        assert_eq!(
+            restore_paths(dir.clone(), PHONE.to_vec(), listed).unwrap(),
+            RestorePaths {
+                restore: vec![RestoreCopy {
+                    from: backup,
+                    to: json.clone()
+                }],
+                copies: vec![format!("{loro}.bak")],
+                remove: vec![loro],
+            }
+        );
+        assert!(restore_paths(dir, vec![1; 3], vec![]).is_err());
+    }
 
     /// [`SvalDocument::outline`] read through [`tree::children`], a scan of
     /// every node for each parent: what the index's reads must equal.
@@ -1217,7 +1311,7 @@ mod tests {
                     .map(|(path, bytes)| PeerFile { path: path.clone(), bytes: bytes.clone() })
                     .collect();
                 let result = doc
-                    .sync(key.to_vec(), device.to_vec(), "workspaces".into(), files, now, shared)
+                    .sync(key.to_vec(), device.to_vec(), "workspaces".into(), files, now, shared, None, None)
                     .unwrap();
                 if let (Some(path), Some(bytes)) = (result.write_path, result.write_bytes) {
                     store.insert(path, bytes);
@@ -1309,6 +1403,8 @@ mod tests {
                         vec![],
                         now,
                         true,
+                        None,
+                        None,
                     )
                     .unwrap();
                 PeerFile {
@@ -1326,6 +1422,8 @@ mod tests {
                     vec![first],
                     3_000.0,
                     true,
+                    None,
+                    None,
                 )
                 .unwrap();
             assert!(phone.outline().iter().any(|row| row.id == TAB));
@@ -1346,6 +1444,8 @@ mod tests {
                     vec![moved],
                     6_000.0,
                     true,
+                    None,
+                    None,
                 )
                 .unwrap();
             let changes = phone.changes_since(held).unwrap();
@@ -1387,6 +1487,43 @@ mod tests {
             Vec::<String>::new()
         );
         assert_eq!(phone.changes_since(phone.revision() + 1), None);
+    }
+
+    #[test]
+    fn a_pass_hands_the_trim_its_timer_now_and_folder() {
+        let doc = SvalDocument::new();
+        let copies = |doc: &SvalDocument| {
+            let held = doc.1.lock().unwrap();
+            (held.timer_now, held.shared_folder)
+        };
+        let pass = |timer_now, shared_folder| {
+            doc.sync(
+                KEY.to_vec(),
+                PHONE.to_vec(),
+                "workspaces".into(),
+                Vec::new(),
+                1_000.0,
+                false,
+                timer_now,
+                shared_folder,
+            )
+        };
+        pass(Some(5_000.0), Some(true)).unwrap();
+        assert_eq!(copies(&doc), (Some(5_000), Some(true)));
+        pass(None, Some(false)).unwrap();
+        assert_eq!(
+            copies(&doc),
+            (None, Some(false)),
+            "a time taken away is gone"
+        );
+        pass(Some(6_000.0), None).unwrap();
+        assert_eq!(copies(&doc), (Some(6_000), None));
+        assert!(pass(Some(f64::NAN), Some(true)).is_err());
+        assert_eq!(
+            copies(&doc),
+            (Some(6_000), None),
+            "a refused time changes nothing"
+        );
     }
 
     #[test]
@@ -1448,6 +1585,8 @@ mod tests {
                 vec![],
                 2.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
         assert_eq!(phone.revision(), held);
@@ -1459,7 +1598,9 @@ mod tests {
                     "workspaces".into(),
                     vec![],
                     3.0,
-                    true
+                    true,
+                    None,
+                    None
                 )
                 .is_err()
         );
@@ -1504,6 +1645,8 @@ mod tests {
                 vec![],
                 2_000.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
         PeerFile {
@@ -1613,6 +1756,8 @@ mod tests {
                 vec![],
                 2_000.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
         let phone = SvalDocument::new();
@@ -1627,6 +1772,8 @@ mod tests {
                 }],
                 3_000.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
         let settings: serde_json::Value =
@@ -1650,11 +1797,14 @@ mod tests {
                 vec![file],
                 3_000.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
+        // A phone with no data in the old format keeps a `.loro` file.
         assert_eq!(
             result.write_path.unwrap(),
-            device_path(KEY.to_vec(), "workspaces".into(), PHONE.to_vec()).unwrap()
+            loro_path(KEY.to_vec(), "workspaces".into(), PHONE.to_vec()).unwrap()
         );
         let rows: Vec<_> = phone
             .outline()
@@ -1764,6 +1914,8 @@ mod tests {
                 vec![],
                 1.0,
                 true,
+                None,
+                None,
             )
             .unwrap_err();
         assert!(matches!(
@@ -1785,6 +1937,8 @@ mod tests {
                 vec![first.clone()],
                 3_000.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
         const ADDED: &str = "44444444-4444-4444-8444-444444444444";
@@ -1806,6 +1960,8 @@ mod tests {
                 vec![first.clone()],
                 5_000.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
         let phone_file = PeerFile {
@@ -1821,6 +1977,8 @@ mod tests {
                 vec![first, phone_file],
                 6_000.0,
                 true,
+                None,
+                None,
             )
             .unwrap();
         let rows: Vec<_> = desktop
@@ -1866,6 +2024,8 @@ mod tests {
                     files,
                     now,
                     shared,
+                    None,
+                    None,
                 )
                 .unwrap();
             if let (Some(path), Some(bytes)) = (result.write_path, result.write_bytes) {
@@ -1913,7 +2073,12 @@ mod tests {
             false,
             6_500.0,
         );
-        pass(&fresh, &again, &mut folder, &KEY, true, 7_000.0);
+        // Its document moves to Loro: a first pass over the folder backs up
+        // the phone's own file there, if it has one, and the next meets the
+        // folder.
+        for now in [7_000.0, 7_100.0] {
+            pass(&fresh, &again, &mut folder, &KEY, true, now);
+        }
         assert_eq!(
             names(&fresh),
             ["Work", "News"],
@@ -1951,6 +2116,8 @@ mod tests {
                     files,
                     now,
                     shared,
+                    None,
+                    None,
                 )
                 .unwrap();
             if let (Some(path), Some(bytes)) = (result.write_path, result.write_bytes) {
@@ -1998,7 +2165,12 @@ mod tests {
             false,
             6_500.0,
         );
-        pass(&fresh, &again, &mut folder, &KEY, true, 7_000.0);
+        // Its document moves to Loro: a first pass over the folder backs up
+        // the phone's own file there, if it has one, and the next meets the
+        // folder.
+        for now in [7_000.0, 7_100.0] {
+            pass(&fresh, &again, &mut folder, &KEY, true, now);
+        }
         assert_eq!(
             names(&fresh),
             ["Work", "News"],
@@ -2311,6 +2483,10 @@ mod tests {
         let prefix = sync_prefix(KEY.to_vec(), "workspaces".into()).unwrap();
         let copy = file.path.replace(".json", " (1).json");
         assert!(is_device_file(KEY.to_vec(), "workspaces".into(), copy).unwrap());
+        for kept in [".loro", ".premigration"] {
+            let path = file.path.replace(".json", kept);
+            assert!(is_device_file(KEY.to_vec(), "workspaces".into(), path).unwrap());
+        }
         for path in [
             format!("{prefix}/.DS_Store"),
             format!("{prefix} (1)/{}", file.path.rsplit('/').next().unwrap()),

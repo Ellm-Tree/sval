@@ -38,7 +38,7 @@ final class TwoDevices {
         now += 1_000
         let files = folder.map { PeerFile(path: $0.key, bytes: $0.value) }
         let result = try! document.sync(key: key, deviceId: device, workspace: "workspaces", files: files, now: now,
-                                         shared: true)
+                                         shared: true, timerNow: nil, sharedFolder: nil)
         if let path = result.writePath, let bytes = result.writeBytes { folder[path] = bytes }
     }
 }

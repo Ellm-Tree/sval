@@ -85,6 +85,9 @@ struct Listing<'a> {
     path: &'a str,
     suffix: Option<&'a str>,
     mine: Option<&'a str>,
+    /// This device's other own file: the `.loro` file a document keeps once
+    /// it has moved to Loro, which is read and guarded as `mine` is.
+    moved: Option<&'a str>,
     max_bytes: u64,
     /// The SHA-256, in hex, of each file the browser already holds by name.
     held: BTreeMap<&'a str, &'a str>,
@@ -157,11 +160,19 @@ fn contained<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key)?.as_str().filter(|path| is_contained(path))
 }
 
+impl Listing<'_> {
+    /// Whether `name` is one of this device's own files.
+    fn is_own(&self, name: &str) -> bool {
+        [self.mine, self.moved].contains(&Some(name))
+    }
+}
+
 fn listing(value: &Value) -> Option<Listing<'_>> {
     Some(Listing {
         path: contained(value, "path")?,
         suffix: optional_str(value, "suffix")?,
         mine: optional_str(value, "mine")?,
+        moved: optional_str(value, "moved")?,
         max_bytes: file_cap(value)?,
         held: held(value)?,
     })
@@ -192,12 +203,14 @@ fn candidates<T>(items: Vec<T>, listing: &Listing, name: impl Fn(&T) -> &str) ->
         })
         .collect();
     items.sort_by(|a, b| utf16_cmp(name(a), name(b)));
-    if let Some(own) = items
-        .iter()
-        .position(|item| Some(name(item)) == listing.mine)
-    {
-        let entry = items.remove(own);
-        items.insert(0, entry);
+    for own in [listing.moved, listing.mine] {
+        if let Some(at) = items
+            .iter()
+            .position(|item| own.is_some() && Some(name(item)) == own)
+        {
+            let entry = items.remove(at);
+            items.insert(0, entry);
+        }
     }
     items
 }
@@ -247,9 +260,14 @@ impl<'a> Listed<'a> {
                 self.entries.push((name, entry));
             }
             Err(problem) => {
-                if Some(name.as_str()) == self.listing.mine && !LASTING_PROBLEMS.contains(&problem)
-                {
-                    return Ok(Some(unreachable("own-file-unreadable", Some(problem))));
+                if self.listing.is_own(&name) && !LASTING_PROBLEMS.contains(&problem) {
+                    // Which own file, without its name: the browser sets
+                    // that one aside once it has stayed so.
+                    let mut answer = unreachable("own-file-unreadable", Some(problem));
+                    if Some(name.as_str()) == self.listing.moved {
+                        answer["moved"] = true.into();
+                    }
+                    return Ok(Some(answer));
                 }
                 if self.unreadable.len() < MAX_UNREADABLE_LISTED {
                     self.unreadable
@@ -292,20 +310,23 @@ impl<'a> Listed<'a> {
 }
 
 /// The names in `items`, a directory's whole listing, of the copies the
-/// browser set aside of this device's file: its name, `.damaged-` and a time
-/// in digits. The browser removes them with the write of a fresh file, and
-/// no listing reads one, since none ends in the suffix.
+/// browser set aside of this device's files, `mine` and `moved`: a file's
+/// name, `.damaged-` and a time in digits. The browser removes them with the
+/// write of a fresh file, and the engine reads none of them.
 fn set_asides<T>(items: &[T], listing: &Listing, name: impl Fn(&T) -> &str) -> Vec<String> {
-    let Some(mine) = listing.mine else {
-        return Vec::new();
-    };
+    let owns: Vec<&str> = [listing.mine, listing.moved]
+        .into_iter()
+        .flatten()
+        .collect();
     let mut found: Vec<String> = items
         .iter()
         .map(name)
         .filter(|name| {
-            name.strip_prefix(mine)
-                .and_then(|rest| rest.strip_prefix(".damaged-"))
-                .is_some_and(|at| !at.is_empty() && at.bytes().all(|b| b.is_ascii_digit()))
+            owns.iter().any(|own| {
+                name.strip_prefix(own)
+                    .and_then(|rest| rest.strip_prefix(".damaged-"))
+                    .is_some_and(|at| !at.is_empty() && at.bytes().all(|b| b.is_ascii_digit()))
+            })
         })
         .map(str::to_owned)
         .collect();

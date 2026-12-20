@@ -265,68 +265,6 @@ add_task(async function sync_now_answers_with_a_gone_folder() {
 });
 
 /**
- * A device with no time reading reaches the folder and publishes nothing of
- * its own, so it has not synced. Once its changes have waited as long as the
- * indicator waits on an unreached folder, the footer shows a label that
- * opens Settings, where the Sync card says why. The first step with a
- * reading puts the moon back.
- */
-add_task(async function changes_held_for_a_time_reading_are_said_in_settings() {
-  await within(SvalPanel.started, 40_000, "the panel's startup");
-  const { SKEW_PREF } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalClock.sys.mjs"
-  );
-  // A device that Remote Settings has never answered has no reading.
-  await SpecialPowers.pushPrefEnv({ clear: [[SKEW_PREF]] });
-  await panelOnAFolder("no-reading", { shared: true });
-  const ui = await openSvalSettings();
-  const state = SvalPanel.syncState;
-  Assert.equal(await SvalPanel.syncWithFolder(), "reached", "a step reaches");
-  Assert.strictEqual(state.lastSynced, null, "and this device has not synced");
-  Assert.notEqual(state.heldSince, null, "its changes are waiting");
-  const { indicator, syncLabel, syncActions } = SvalPanel._els;
-  Assert.equal(indicator.dataset.state, "synced", "and nothing shows yet");
-  Assert.equal(ui.state, "synced", "in Settings either");
-
-  // The changes have waited for as long as the indicator waits.
-  const { FOLDER_NOTICE_AFTER_MS } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
-  );
-  state.heldSince -= FOLDER_NOTICE_AFTER_MS;
-  SvalPanel._drawSyncState();
-  Assert.equal(indicator.dataset.state, "waiting-for-time", "the footer's");
-  Assert.equal(indicator.dataset.severity, "warning", "a warning");
-  Assert.ok(syncLabel.textContent, "with a label");
-  Assert.equal(
-    syncActions.querySelectorAll(".sval-sync-action").length,
-    0,
-    "and no button of its own"
-  );
-  Assert.equal(
-    indicator.dataset.command,
-    "openSyncSettings",
-    "the indicator opens Settings › Sync"
-  );
-  await TestUtils.waitForCondition(
-    () => ui.state === "waiting-for-time",
-    "the Sync card is in the footer's state"
-  );
-  Assert.equal(ui.els.syncState.dataset.state, "waiting", "as a wait");
-  Assert.ok(ui.els.syncStatus.textContent, "with a title");
-  Assert.ok(ui.els.syncLast.textContent, "and the reason under it");
-
-  await SpecialPowers.popPrefEnv();
-  Assert.equal(await SvalPanel.syncWithFolder(), "reached", "the next step");
-  Assert.equal(state.heldSince, null, "holds nothing");
-  Assert.notEqual(state.lastSynced, null, "so this device has synced");
-  Assert.equal(indicator.dataset.state, "synced", "the moon is back");
-  await TestUtils.waitForCondition(
-    () => ui.state === "synced",
-    "and the Sync card says so"
-  );
-});
-
-/**
  * The sentence about a folder Sval could not reach goes when the folder
  * answers, without the page being reloaded.
  */
@@ -402,3 +340,216 @@ add_task(
     );
   }
 );
+
+/**
+ * Restore data from before the upgrade… shows while the profile keeps
+ * this device's copy from before the move to Loro, and its one dialog asks
+ * before anything changes. The copy is planted beside the profile's own
+ * `.loro` file of a document; no build of this engine writes the old
+ * format, so the profile has none of its own.
+ */
+add_task(
+  async function the_restore_from_before_the_update_shows_while_a_copy_is_kept() {
+    await within(SvalPanel.started, 40_000, "the panel's startup");
+    const { engine } = SvalPanel;
+    let ui = await openSvalSettings();
+    const card = () => ui.page.document.getElementById("sval-before-update");
+    await within(
+      ui.page.SvalStorageSettings._readBeforeUpdate(),
+      10_000,
+      "the page asking for the copy"
+    );
+    Assert.ok(card().hidden, "with nothing from before the update, no restore");
+    await ui.view.close();
+
+    const ws = PathUtils.join(engine.root, "sval", "ws");
+    let planted = null;
+    for (const dir of await IOUtils.getChildren(ws)) {
+      const loro = (await IOUtils.getChildren(dir)).find(path =>
+        path.endsWith(".loro")
+      );
+      if (loro) {
+        planted = loro.replace(/\.loro$/, ".premigration");
+        break;
+      }
+    }
+    Assert.ok(planted, "the profile holds a document that moved to Loro");
+    await IOUtils.write(planted, new Uint8Array([1]));
+    atTaskEnd(() => IOUtils.remove(planted, { ignoreAbsent: true }));
+
+    ui = await openSvalSettings();
+    await TestUtils.waitForCondition(
+      () => !card().hidden,
+      "the restore shows once the copy is kept"
+    );
+    const button = ui.page.document.getElementById(
+      "sval-before-update-restore"
+    );
+    // In a small window the card sits below the fold.
+    button.scrollIntoView({ block: "center" });
+    await clickOn(button, "Restore data from before the upgrade…");
+    Assert.ok(
+      await ui.view.confirmation("restore-before-update"),
+      "one dialog asks first"
+    );
+    await ui.view.answer("cancel", "restore-before-update");
+    const loro = planted.replace(/\.premigration$/, ".loro");
+    Assert.ok(await IOUtils.exists(planted), "Cancel keeps the copy");
+    Assert.ok(await IOUtils.exists(loro), "and the document where it moved");
+
+    // A restart something refuses, as a download in progress may: the
+    // restore never begins, and passes run on.
+    const { SYNC_DOCUMENT } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalTree.sys.mjs"
+    );
+    let asked = 0;
+    const veto = subject => {
+      asked++;
+      subject.QueryInterface(Ci.nsISupportsPRBool).data = true;
+    };
+    Services.obs.addObserver(veto, "quit-application-requested");
+    atTaskEnd(() =>
+      Services.obs.removeObserver(veto, "quit-application-requested")
+    );
+    button.scrollIntoView({ block: "center" });
+    await clickOn(button, "Restore data from before the upgrade…");
+    await ui.view.answer("ok", "restore-before-update");
+    const refused = await svalDialogAsking(
+      window,
+      "restore-before-update-not-restarted"
+    );
+    Assert.equal(asked, 1, "the restart was asked for first");
+    Assert.ok(await IOUtils.exists(loro), "the document stays where it moved");
+    Assert.ok(await IOUtils.exists(planted), "with its copy kept");
+    await clickOn(refused.ok, "OK");
+    await svalDialogClosed(window, refused, "the dialog closing");
+    Assert.notEqual(
+      await engine.sync(SYNC_DOCUMENT, Date.now(), { shared: "skip" }),
+      null,
+      "passes run on"
+    );
+    await ui.view.close();
+  }
+);
+
+/**
+ * The profile's own `.loro` file of a document, with a copy from before
+ * the update planted beside it, so Settings offers the restore. The copy
+ * goes when the task ends.
+ *
+ * @param {object} engine The profile's engine.
+ * @returns {Promise<{planted: string, loro: string}>}
+ */
+async function copyFromBeforeUpdate(engine) {
+  const ws = PathUtils.join(engine.root, "sval", "ws");
+  for (const dir of await IOUtils.getChildren(ws)) {
+    const loro = (await IOUtils.getChildren(dir)).find(path =>
+      path.endsWith(".loro")
+    );
+    if (loro) {
+      const planted = loro.replace(/\.loro$/, ".premigration");
+      await IOUtils.write(planted, new Uint8Array([1]));
+      atTaskEnd(() => IOUtils.remove(planted, { ignoreAbsent: true }));
+      return { planted, loro };
+    }
+  }
+  throw new Error("the profile holds no document that moved to Loro");
+}
+
+/**
+ * A page whose user chooses to stay on it refuses the restart, as
+ * `nsAppStartup::Quit` asks every window's `CanClose`: the restore is
+ * never asked for, and no file changes.
+ */
+add_task(async function a_page_that_asks_to_stay_refuses_the_restart() {
+  await within(SvalPanel.started, 40_000, "the panel's startup");
+  const { engine } = SvalPanel;
+  const { RESTORE_REQUESTED_PREF } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
+  );
+  const { PromptTestUtils } = ChromeUtils.importESModule(
+    "resource://testing-common/PromptTestUtils.sys.mjs"
+  );
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.require_user_interaction_for_beforeunload", false]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const { planted, loro } = await copyFromBeforeUpdate(engine);
+  const before = await IOUtils.read(loro);
+
+  const dir = getChromeDir(getResolvedURI(gTestPath));
+  dir.append("sval_prompts_page.html");
+  dir.normalize();
+  const page = await openPage(Services.io.newFileURI(dir).spec);
+  const browser = page.linkedBrowser;
+  await SpecialPowers.spawn(browser, [], () => {
+    content.document.getElementById("leave").checked = true;
+  });
+  atTaskEnd(() =>
+    SpecialPowers.spawn(browser, [], () => {
+      content.document.getElementById("leave").checked = false;
+    })
+  );
+
+  const ui = await openSvalSettings();
+  const card = ui.page.document.getElementById("sval-before-update");
+  await TestUtils.waitForCondition(
+    () => !card.hidden,
+    "the restore shows once the copy is kept"
+  );
+  // The user stays on the page when it asks.
+  const asked = PromptTestUtils.waitForPrompt(browser, {
+    modalType: Services.prompt.MODAL_TYPE_CONTENT,
+    promptType: "confirmEx",
+  }).then(async dialog => {
+    const doc = dialog.ui.button0.ownerDocument;
+    await clickOn(doc.querySelector("dialog").getButton("cancel"), "Stay");
+  });
+  const restore = ui.page.document.getElementById("sval-before-update-restore");
+  restore.scrollIntoView({ block: "center" });
+  await clickOn(restore, "Restore data from before the upgrade…");
+  await ui.view.answer("ok", "restore-before-update");
+  await within(asked, 20_000, "the page asking to stay");
+  const refused = await svalDialogAsking(
+    window,
+    "restore-before-update-not-restarted"
+  );
+  Assert.ok(
+    !Services.prefs.prefHasUserValue(RESTORE_REQUESTED_PREF),
+    "no restore was asked for"
+  );
+  Assert.ok(await IOUtils.exists(planted), "the copy is kept");
+  Assert.ok(
+    (await IOUtils.read(loro)).every((byte, at) => byte === before[at]),
+    "and the document's file is as it was"
+  );
+  await clickOn(refused.ok, "OK");
+  await svalDialogClosed(window, refused, "the dialog closing");
+  await ui.view.close();
+});
+
+/**
+ * A restore that failed at this start is said once, in the first window
+ * drawn.
+ */
+add_task(async function the_start_says_when_the_restore_failed() {
+  await within(SvalPanel.started, 40_000, "the panel's startup");
+  const { RESTORE_FAILED_PREF } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
+  );
+  Services.prefs.setBoolPref(RESTORE_FAILED_PREF, true);
+  atTaskEnd(() => Services.prefs.clearUserPref(RESTORE_FAILED_PREF));
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    20_000,
+    "a window's opening"
+  );
+  expectWorkspaceTabs(win);
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(win), 20_000, "the window closing")
+  );
+  const told = await svalDialogAsking(win, "restore-before-update-failed");
+  Assert.ok(!Services.prefs.prefHasUserValue(RESTORE_FAILED_PREF), "said once");
+  await clickOn(told.ok, "OK");
+  await svalDialogClosed(win, told, "the dialog closing");
+});

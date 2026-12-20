@@ -329,6 +329,11 @@ async function syncedSettings({ keys = [], branches = [] }) {
   };
   await pass(here);
   await settle();
+  // The first pass seeds this device's values, and the next one publishes
+  // them, as the pass a seed requests does. A change the other device makes
+  // to a value it has not seen is concurrent with the seed, and Loro picks
+  // between the two by peer id.
+  await pass(here);
 
   const there = engineIn();
   await there.addDocument(SETTINGS_DOCUMENT);

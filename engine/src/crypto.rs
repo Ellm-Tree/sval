@@ -35,19 +35,57 @@ use crate::types::Error;
 /// from arbitrary bytes before trusting its version.
 const MAGIC: &[u8; 3] = b"svl";
 
-/// The byte after [`MAGIC`]. Raise it for any change to the layout, the
-/// associated data, or how the subkeys are derived.
+/// The byte after [`MAGIC`] in a sealed JSON document. Raise it for any change
+/// to the layout, the associated data, or how the subkeys are derived.
 const FORMAT_VERSION: u8 = 1;
 
-/// [`MAGIC`] then [`FORMAT_VERSION`]: the plain header every sealed file
-/// starts with.
-const HEADER: [u8; 4] = [MAGIC[0], MAGIC[1], MAGIC[2], FORMAT_VERSION];
+/// The byte after [`MAGIC`] in a file a Loro device writes: a `.loro` file
+/// ([`seal_loro`]) and the stub that replaces the device's `.json` ([`stub`]).
+/// The layout is [`FORMAT_VERSION`]'s. A build that reads only byte 1 refuses
+/// the file as [`Error::SchemaTooNew`] before it decrypts anything, which is
+/// how it learns to skip the file and keep syncing the others.
+const LORO_FORMAT_VERSION: u8 = 2;
+
+/// What a sealed file holds, by its format byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// A JSON document, format byte 1.
+    Document,
+    /// A Loro file or a stub, format byte 2.
+    Loro,
+}
+
+impl Format {
+    const fn byte(self) -> u8 {
+        match self {
+            Format::Document => FORMAT_VERSION,
+            Format::Loro => LORO_FORMAT_VERSION,
+        }
+    }
+
+    fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            FORMAT_VERSION => Some(Format::Document),
+            LORO_FORMAT_VERSION => Some(Format::Loro),
+            _ => None,
+        }
+    }
+
+    /// [`MAGIC`] then the format byte: the plain header a sealed file starts
+    /// with.
+    const fn header(self) -> [u8; 4] {
+        [MAGIC[0], MAGIC[1], MAGIC[2], self.byte()]
+    }
+}
 
 const NONCE_LEN: usize = 12;
 
 /// The length of what [`seal`] makes of `plaintext_len` bytes.
 pub(crate) const fn sealed_len(plaintext_len: usize) -> usize {
-    HEADER.len() + NONCE_LEN + plaintext_len + <Aes256Gcm as AeadCore>::TagSize::USIZE
+    Format::Document.header().len()
+        + NONCE_LEN
+        + plaintext_len
+        + <Aes256Gcm as AeadCore>::TagSize::USIZE
 }
 
 /// HKDF `info` labels, one per subkey.
@@ -119,14 +157,14 @@ impl Key {
     }
 }
 
-fn associated_data(context: &[u8]) -> Vec<u8> {
-    [&HEADER[..], context].concat()
+fn associated_data(format: Format, context: &[u8]) -> Vec<u8> {
+    [&format.header()[..], context].concat()
 }
 
 /// Encrypts `plaintext` under `key`, bound to `context`, using a fresh
 /// random nonce.
 ///
-/// The sealed layout is the 4-byte `HEADER`, a 12-byte nonce, then the GCM
+/// The sealed layout is the 4-byte header, a 12-byte nonce, then the GCM
 /// ciphertext and tag. The header and `context` are authenticated as
 /// associated data, so [`open`] fails unless it is given
 /// the same `context`. For a stored document that is its storage path, which
@@ -137,6 +175,29 @@ fn associated_data(context: &[u8]) -> Vec<u8> {
 /// one is drawn on every call. A counter can be reset by a reinstalled app,
 /// and a truncated timestamp can collide.
 pub fn seal(key: &Key, context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
+    seal_as(Format::Document, key, context, plaintext)
+}
+
+/// [`seal`] with format byte 2, for a `.loro` file.
+pub fn seal_loro(key: &Key, context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
+    seal_as(Format::Loro, key, context, plaintext)
+}
+
+/// Whether `sealed` is in format 2, a Loro file or a stub, by its header
+/// alone, without the key.
+pub(crate) fn is_loro_format(sealed: &[u8]) -> bool {
+    sealed.starts_with(&Format::Loro.header())
+}
+
+/// The file a Loro device leaves at its `<device>.json` path: format byte 2
+/// and an empty body, sealed and bound to `path` like any file. Builds that
+/// read only byte 1 skip it as a file from a newer build, and no one without
+/// the key can write one, because the tag covers the header and the path.
+pub fn stub(key: &Key, path: &str) -> Result<Vec<u8>, Error> {
+    seal_loro(key, path.as_bytes(), &[])
+}
+
+fn seal_as(format: Format, key: &Key, context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
     let cipher = Aes256Gcm::new(&key.seal);
     // On `wasm32-unknown-unknown` the `wasm_js` `getrandom` backend can fail
     // at call time (the host has no `crypto.getRandomValues`, or the call
@@ -144,7 +205,7 @@ pub fn seal(key: &Key, context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Erro
     // write `sync` makes, so an `Err` lets `sync` report it instead of
     // taking down the module.
     let nonce = Nonce::<Aes256Gcm>::try_generate().map_err(|_| Error::NoEntropy)?;
-    let aad = associated_data(context);
+    let aad = associated_data(format, context);
     let ciphertext = cipher
         .encrypt(
             &nonce,
@@ -154,8 +215,9 @@ pub fn seal(key: &Key, context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Erro
             },
         )
         .map_err(|_| Error::EncryptionFailed)?;
-    let mut out = Vec::with_capacity(HEADER.len() + NONCE_LEN + ciphertext.len());
-    out.extend_from_slice(&HEADER);
+    let header = format.header();
+    let mut out = Vec::with_capacity(header.len() + NONCE_LEN + ciphertext.len());
+    out.extend_from_slice(&header);
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&ciphertext);
     Ok(out)
@@ -167,26 +229,46 @@ pub fn seal(key: &Key, context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Erro
 /// GCM tag covers the whole ciphertext and the associated data, so a single
 /// flipped bit anywhere rejects it. A Sval file whose version is newer than
 /// this build's is [`Error::SchemaTooNew`], so a caller can say "update Sval"
-/// instead of "this file is damaged".
+/// instead of "this file is damaged". A file in format 2 is newer to this
+/// function, which reads JSON documents and the files built on them: only
+/// [`open_format`] reads the Loro files.
 pub fn open(key: &Key, context: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Error> {
+    open_up_to(Format::Document, key, context, sealed).map(|(_, plaintext)| plaintext)
+}
+
+/// [`open`] for the callers that read Loro files and stubs too, with the
+/// [`Format`] the file was sealed in.
+pub fn open_format(key: &Key, context: &[u8], sealed: &[u8]) -> Result<(Format, Vec<u8>), Error> {
+    open_up_to(Format::Loro, key, context, sealed)
+}
+
+fn open_up_to(
+    newest: Format,
+    key: &Key,
+    context: &[u8],
+    sealed: &[u8],
+) -> Result<(Format, Vec<u8>), Error> {
     let Some(rest) = sealed.strip_prefix(&MAGIC[..]) else {
         return Err(Error::DecryptionFailed);
     };
     let Some((&version, rest)) = rest.split_first() else {
         return Err(Error::DecryptionFailed);
     };
-    if version > FORMAT_VERSION {
+    if version > newest.byte() {
         return Err(Error::SchemaTooNew {
             major: u32::from(version),
-            supported: u32::from(FORMAT_VERSION),
+            supported: u32::from(newest.byte()),
         });
     }
-    if version != FORMAT_VERSION || rest.len() < NONCE_LEN {
+    let Some(format) = Format::from_byte(version) else {
+        return Err(Error::DecryptionFailed);
+    };
+    if rest.len() < NONCE_LEN {
         return Err(Error::DecryptionFailed);
     }
     let (nonce_bytes, ciphertext) = rest.split_at(NONCE_LEN);
     let nonce = Nonce::<Aes256Gcm>::try_from(nonce_bytes).map_err(|_| Error::DecryptionFailed)?;
-    let aad = associated_data(context);
+    let aad = associated_data(format, context);
     Aes256Gcm::new(&key.seal)
         .decrypt(
             &nonce,
@@ -195,6 +277,7 @@ pub fn open(key: &Key, context: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Error> 
                 aad: &aad,
             },
         )
+        .map(|plaintext| (format, plaintext))
         .map_err(|_| Error::DecryptionFailed)
 }
 
@@ -342,6 +425,73 @@ mod tests {
                 if major == u32::from(FORMAT_VERSION) + 1
                     && supported == u32::from(FORMAT_VERSION)
         ));
+        sealed[3] = LORO_FORMAT_VERSION + 1;
+        assert!(matches!(
+            open_format(&key, CONTEXT, &sealed),
+            Err(Error::SchemaTooNew { major, supported })
+                if major == u32::from(LORO_FORMAT_VERSION) + 1
+                    && supported == u32::from(LORO_FORMAT_VERSION)
+        ));
+    }
+
+    #[test]
+    fn a_document_reader_finds_a_loro_file_too_new_before_decrypting_it() {
+        let key = Key::generate();
+        let loro = seal_loro(&key, CONTEXT, b"loro").unwrap();
+        assert!(matches!(
+            open(&Key::generate(), CONTEXT, &loro),
+            Err(Error::SchemaTooNew {
+                major: 2,
+                supported: 1
+            })
+        ));
+    }
+
+    #[test]
+    fn a_loro_seal_opens_as_format_two_and_a_document_seal_as_format_one() {
+        let key = Key::generate();
+        let loro = seal_loro(&key, CONTEXT, b"loro").unwrap();
+        assert_eq!(&loro[..4], b"svl\x02");
+        assert_eq!(
+            open_format(&key, CONTEXT, &loro).unwrap(),
+            (Format::Loro, b"loro".to_vec())
+        );
+        let document = seal(&key, CONTEXT, b"json").unwrap();
+        assert_eq!(
+            open_format(&key, CONTEXT, &document).unwrap(),
+            (Format::Document, b"json".to_vec())
+        );
+    }
+
+    #[test]
+    fn the_format_byte_is_authenticated() {
+        let key = Key::generate();
+        let mut sealed = seal(&key, CONTEXT, b"secret").unwrap();
+        sealed[3] = LORO_FORMAT_VERSION;
+        assert!(matches!(
+            open_format(&key, CONTEXT, &sealed),
+            Err(Error::DecryptionFailed)
+        ));
+    }
+
+    #[test]
+    fn a_stub_is_an_empty_format_two_file_bound_to_its_path() {
+        let key = Key::generate();
+        let stub = stub(&key, "sval/ws/abc/0001.json").unwrap();
+        assert_eq!(&stub[..4], b"svl\x02");
+        assert_eq!(stub.len(), sealed_len(0));
+        assert_eq!(
+            open_format(&key, b"sval/ws/abc/0001.json", &stub).unwrap(),
+            (Format::Loro, Vec::new())
+        );
+        assert!(matches!(
+            open_format(&key, b"sval/ws/abc/0002.json", &stub),
+            Err(Error::DecryptionFailed)
+        ));
+        assert!(matches!(
+            open_format(&Key::generate(), b"sval/ws/abc/0001.json", &stub),
+            Err(Error::DecryptionFailed)
+        ));
     }
 
     #[test]
@@ -416,7 +566,7 @@ mod tests {
             sealed[at] ^= flip;
             // A flip in the version byte can raise it past ours, which is
             // refused as too new before the tag is ever checked.
-            let opened = open(&key, CONTEXT, &sealed);
+            let opened = open_format(&key, CONTEXT, &sealed);
             proptest::prop_assert!(
                 matches!(opened, Err(Error::DecryptionFailed | Error::SchemaTooNew { .. })),
                 "{:?}",

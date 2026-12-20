@@ -15,7 +15,7 @@ use crate::store::{self, DeviceId, StorageProvider};
 use crate::tree;
 use crate::types::{Document, Error, Node, NodeId, Timestamp};
 
-/// What one call to [`sync_to`] did.
+/// What one call to [`sync_remembering`] did.
 ///
 /// Every peer file is accounted for in exactly one of `merged`, `errors` or
 /// `schema_too_new`. A single bad file never aborts the run: the user could
@@ -36,7 +36,7 @@ pub struct SyncReport {
     /// and "this peer is ahead of you, update your app" differently.
     pub schema_too_new: Vec<FileProblem>,
     /// Whether this device's own file exists but could not be read, so
-    /// [`sync_to`] did not overwrite it. A device in this state publishes
+    /// [`sync_remembering`] did not overwrite it. A device in this state publishes
     /// nothing until the file is readable again.
     pub refused_write: bool,
     /// Ids [`tree::repair_unreachable_ancestry`] reparented while bringing
@@ -63,19 +63,23 @@ pub struct SyncReport {
     /// not listed. Everything in such a file is merged, and its `written_at`
     /// is no watermark.
     pub harmed_by_clock: Vec<DeviceId>,
+    /// This device's own files the host may delete: its `.premigration`
+    /// copy in the shared folder, a backup kept while any device whose file
+    /// there is still in the old format remains.
+    pub stale_backups: Vec<String>,
     /// This device's own watermark once the pass is done, `seen[device]`:
     /// the latest time it has written under, or published, which a host
     /// keeps its next stamps above. `0` when it has none.
     pub own_watermark: Timestamp,
 }
 
-/// How far past `now` a peer's `written_at` may be before [`sync_to`] takes
+/// How far past `now` a peer's `written_at` may be before [`sync_remembering`] takes
 /// its device's clock for one set ahead ([`SyncReport::harmed_by_clock`]):
 /// ten minutes, far wider than the few seconds between two devices stamping
 /// with corrected time.
 pub const CLOCK_AHEAD_MARGIN: Timestamp = 10 * 60 * 1000;
 
-/// One file [`sync_to`] could not use, and why.
+/// One file [`sync_remembering`] could not use, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileProblem {
     /// The file's path in the store.
@@ -89,7 +93,7 @@ pub struct FileProblem {
     pub reason: String,
 }
 
-/// A file being read in one [`sync_to`] pass.
+/// A file being read in one [`sync_remembering`] pass.
 #[derive(Clone, Copy)]
 struct Source<'a> {
     /// Where the file was read from.
@@ -287,32 +291,41 @@ fn clock_cost(
     })
 }
 
+/// What [`open_and_decode`] made of a file.
+enum Opened {
+    /// The document's JSON.
+    Json(String),
+    /// The stub a device that moved to Loro leaves at its `.json` path
+    /// ([`crypto::stub`]). The file says nothing wrong: its writer keeps the
+    /// document in a `.loro` file, which this reader does not read.
+    Stub,
+    /// A failure, recorded in the report.
+    Failed,
+}
+
 /// Decrypts `sealed`, read from `source`, and reads it as UTF-8 JSON. A
 /// failure of either is recorded in `report` and skips this one file, like a
 /// failure to parse. A file sealed in a newer format goes in
-/// `report.schema_too_new`, like a newer document schema.
-fn open_and_decode(
-    sealed: &[u8],
-    key: &Key,
-    source: Source,
-    report: &mut SyncReport,
-) -> Option<String> {
-    let plaintext = match crypto::open(key, source.sealed_for.as_bytes(), sealed) {
-        Ok(bytes) => bytes,
+/// `report.schema_too_new`, like a newer document schema. A file in format 2,
+/// which this reader finds only as a device's stub, records nothing.
+fn open_and_decode(sealed: &[u8], key: &Key, source: Source, report: &mut SyncReport) -> Opened {
+    let plaintext = match crypto::open_format(key, source.sealed_for.as_bytes(), sealed) {
+        Ok((crypto::Format::Loro, _)) => return Opened::Stub,
+        Ok((crypto::Format::Document, bytes)) => bytes,
         Err(err @ Error::SchemaTooNew { .. }) => {
             report.schema_too_new.push(source.problem(err));
-            return None;
+            return Opened::Failed;
         }
         Err(err) => {
             report.errors.push(source.problem(err));
-            return None;
+            return Opened::Failed;
         }
     };
     match String::from_utf8(plaintext) {
-        Ok(json) => Some(json),
+        Ok(json) => Opened::Json(json),
         Err(_) => {
             report.errors.push(source.problem(Error::NotUtf8));
-            None
+            Opened::Failed
         }
     }
 }
@@ -327,21 +340,6 @@ pub(crate) fn sync<S: StorageProvider>(
     doc: &mut Document,
     now: Timestamp,
 ) -> Result<SyncReport, Error> {
-    sync_expiring(store, key, device, workspace, doc, now, None)
-}
-
-/// [`sync_to`] on this device's profile copy, expiring Archive entries older
-/// than `retention`.
-#[cfg(test)]
-pub(crate) fn sync_expiring<S: StorageProvider>(
-    store: &S,
-    key: &Key,
-    device: DeviceId,
-    workspace: &str,
-    doc: &mut Document,
-    now: Timestamp,
-    retention: Option<Timestamp>,
-) -> Result<SyncReport, Error> {
     sync_to(
         store,
         key,
@@ -349,7 +347,6 @@ pub(crate) fn sync_expiring<S: StorageProvider>(
         workspace,
         doc,
         now,
-        retention,
         Target::Profile,
         None,
     )
@@ -358,17 +355,40 @@ pub(crate) fn sync_expiring<S: StorageProvider>(
 /// What the passes over one document last read or wrote of each file, one
 /// set for each [`Target`].
 ///
-/// Every pass reads its own file back before any peer's ([`sync_to`] says
-/// why), and that file is usually the one the last pass wrote or read. A
-/// peer's file is usually the one the last pass read too, since a peer
+/// Every pass reads its own file back before any peer's
+/// ([`sync_remembering`] says why), and that file is usually the one the
+/// last pass wrote or read. A peer's file is usually the one the last pass read too, since a peer
 /// publishes far less often than this device passes. The same bytes always
 /// open and parse to the same document, so a pass that finds them takes what
 /// is kept here and still merges it as it would have. The path is derived
 /// from the key, so a file under another key never matches.
+///
+/// A document that has moved to Loro keeps its Loro state here too, one for
+/// both targets (the module `sync_loro`), with the Loro peer id this
+/// [`FileCopies`] writes under.
 #[derive(Debug, Default)]
 pub struct FileCopies {
     profile: TargetCopies,
     shared: TargetCopies,
+    pub(crate) peer: Option<u64>,
+    pub(crate) loro: Option<crate::sync_loro::LoroState>,
+    /// The timer time, as the host last gave it, or `None` while
+    /// it has none. A Loro document's trim takes no other clock.
+    pub(crate) timer_now: Option<Timestamp>,
+    /// Whether the host syncs this document through a shared folder, or
+    /// `None` while it has not said.
+    pub(crate) shared_folder: Option<bool>,
+    /// Whether the passes move an old-format document to Loro
+    /// ([`FileCopies::set_moves_to_loro`]).
+    pub(crate) moves_to_loro: bool,
+    /// Whether the last profile pass found the document yet to move, so a
+    /// shared pass keeps to the old format until it has.
+    pub(crate) migrating: bool,
+    /// Whether a profile pass has run over this document. A host passes
+    /// over the profile first, so a shared pass before one is a reader's
+    /// that holds no profile at all, such as one reading what the folder
+    /// publishes.
+    pub(crate) profile_passed: bool,
 }
 
 /// [`FileCopies`] for one [`Target`]. Its peers are the ones the last pass
@@ -377,9 +397,45 @@ pub struct FileCopies {
 struct TargetCopies {
     own: Option<OwnCopy>,
     peers: PeerCopies,
+    loro: crate::sync_loro::TargetFiles,
 }
 
 impl FileCopies {
+    /// A [`FileCopies`] whose Loro edits are written under `peer`. A host
+    /// leaves the peer to be drawn at random (the module `sync_loro` says
+    /// why); a test pins it so two runs give the same bytes.
+    pub fn with_peer(peer: u64) -> Self {
+        FileCopies {
+            peer: Some(peer),
+            ..FileCopies::default()
+        }
+    }
+
+    /// Gives the passes the timer time, or takes it away. Until
+    /// a host gives one, no peer of a Loro document counts as quiet, so no
+    /// trim passes what any peer was last seen to hold.
+    pub fn set_timer_now(&mut self, at: Option<Timestamp>) {
+        self.timer_now = at;
+    }
+
+    /// Tells the passes whether the host syncs this document through a
+    /// shared folder. With none, a Loro document has no peer to hold its
+    /// trim back, and its profile file is trimmed to its head.
+    pub fn set_shared_folder(&mut self, configured: bool) {
+        self.shared_folder = Some(configured);
+    }
+
+    /// Tells the passes whether to move a document still in the old format
+    /// to Loro, one profile pass at a time (`migrate`). A document that has
+    /// moved syncs through Loro either way.
+    pub fn set_moves_to_loro(&mut self, moves: bool) {
+        self.moves_to_loro = moves;
+    }
+
+    pub(crate) fn loro_files(&mut self, target: Target) -> &mut crate::sync_loro::TargetFiles {
+        &mut self.slot(target).loro
+    }
+
     fn slot(&mut self, target: Target) -> &mut TargetCopies {
         match target {
             Target::Profile => &mut self.profile,
@@ -463,6 +519,33 @@ fn set_aside_local(doc: &mut Document) -> std::collections::BTreeMap<NodeId, Nod
     local
 }
 
+/// [`sync_remembering`] with nothing remembered, as a first pass over a
+/// document would run.
+#[cfg(test)]
+#[expect(clippy::too_many_arguments)]
+pub(crate) fn sync_to<S: StorageProvider>(
+    store: &S,
+    key: &Key,
+    device: DeviceId,
+    workspace: &str,
+    doc: &mut Document,
+    now: Timestamp,
+    target: Target,
+    clamp_from: Option<Timestamp>,
+) -> Result<SyncReport, Error> {
+    sync_remembering(
+        store,
+        key,
+        device,
+        workspace,
+        doc,
+        now,
+        target,
+        clamp_from,
+        &mut FileCopies::default(),
+    )
+}
+
 /// Reads this device's own stored file (if any) and every other device's
 /// file for `workspace`, merges each into `doc`, repairs reachability, and
 /// writes `doc` back under `device`'s own file unless nothing changed.
@@ -517,11 +600,7 @@ fn set_aside_local(doc: &mut Document) -> std::collections::BTreeMap<NodeId, Nod
 /// without it, merging our own stored file would re-insert everything we
 /// have deleted since writing it (see [`crate::merge::merge`]).
 ///
-/// `retention`, when given, drops every Archive entry closed at least that
-/// long before `now` once the merge is done and before the write decision
-/// ([`crate::archive::expire`], idle-tab archive spec §3.3). A host passes
-/// the retention period for the Archive's document and `None` for every
-/// other. `target` says which copy the pass reads and writes.
+/// `target` says which copy the pass reads and writes.
 ///
 /// `clamp_from`, the time a device's first time reading arrived, pulls back
 /// the stamps it took before then from a clock that may run ahead, which it
@@ -530,40 +609,20 @@ fn set_aside_local(doc: &mut Document) -> std::collections::BTreeMap<NodeId, Nod
 /// `clamp_from` before that file is merged, so a change made since the
 /// reading, stamped later, still wins over what the file held. Once every
 /// file is merged, the document's stamps later than `now` go back to `now`.
-/// A host passes it on one pass of each document. It runs here on the read
-/// path, never inside `merge` (rule 8).
-#[expect(clippy::too_many_arguments)]
-pub fn sync_to<S: StorageProvider>(
-    store: &S,
-    key: &Key,
-    device: DeviceId,
-    workspace: &str,
-    doc: &mut Document,
-    now: Timestamp,
-    retention: Option<Timestamp>,
-    target: Target,
-    clamp_from: Option<Timestamp>,
-) -> Result<SyncReport, Error> {
-    sync_remembering(
-        store,
-        key,
-        device,
-        workspace,
-        doc,
-        now,
-        retention,
-        target,
-        clamp_from,
-        &mut FileCopies::default(),
-    )
-}
-
-/// [`sync_to`], taking what `copies` remembers of each file from the last
-/// pass over `doc` in place of decrypting and parsing the same bytes again,
-/// and leaving there what this pass read or wrote.
+/// A host passes it on the profile's first pass of each document after the
+/// reading and on every pass over the shared folder, where a waiting move
+/// runs the old format on every pass. A repeat moves nothing a change made
+/// since the reading holds: the document's stamps go back only past `now`,
+/// and the document's own stamp outranks the stored file's pulled back one.
+/// It runs here on the read
+/// path, never inside `merge` (rule 8), and only on an old-format pass,
+/// where stamps decide: a document in Loro takes its stamps as labels and
+/// leaves them as written (rule 10).
 ///
-/// A host keeps one [`FileCopies`] beside each document it holds, for as long
-/// as it holds that document.
+/// `copies` holds what the passes over `doc` remember of each file, which a
+/// pass takes in place of decrypting and parsing the same bytes again, and
+/// where it leaves what it read or wrote. A host keeps one [`FileCopies`]
+/// beside each document it holds, for as long as it holds that document.
 #[expect(clippy::too_many_arguments)]
 pub fn sync_remembering<S: StorageProvider>(
     store: &S,
@@ -572,11 +631,76 @@ pub fn sync_remembering<S: StorageProvider>(
     workspace: &str,
     doc: &mut Document,
     now: Timestamp,
-    retention: Option<Timestamp>,
     target: Target,
     clamp_from: Option<Timestamp>,
     copies: &mut FileCopies,
 ) -> Result<SyncReport, Error> {
+    if copies.loro.is_none() && copies.moves_to_loro {
+        match target {
+            Target::Profile => {
+                copies.profile_passed = true;
+                if crate::migrate::born_in_loro(store, key, workspace, device) {
+                    crate::sync_loro::begin(copies)?;
+                }
+                copies.migrating =
+                    copies.loro.is_none() && crate::migrate::pending(store, key, workspace, device);
+                if copies.migrating {
+                    return crate::migrate::profile_pass(
+                        store, key, device, workspace, doc, now, clamp_from, copies,
+                    );
+                }
+            }
+            // Until the profile's copy moves, a `.loro` file of this
+            // device's in the folder is one an earlier copy of this profile
+            // wrote, which the move reconciles with once it commits.
+            Target::Shared if copies.migrating => {
+                return old_pass(
+                    store, key, device, workspace, doc, now, target, clamp_from, copies, true,
+                );
+            }
+            // A reader with no profile, given a folder that holds none of
+            // this device's files, reads it as a device born in Loro does:
+            // every device's `.loro` file, and through the bridge every
+            // `.json` file.
+            Target::Shared => {
+                if !copies.profile_passed
+                    && crate::migrate::born_in_loro(store, key, workspace, device)
+                {
+                    crate::sync_loro::begin(copies)?;
+                }
+            }
+        }
+    }
+    if copies.loro.is_some() || has_own_loro(store, key, workspace, device) {
+        return crate::sync_loro::pass(
+            store, key, device, workspace, doc, now, target, clamp_from, copies,
+        );
+    }
+    old_pass(
+        store, key, device, workspace, doc, now, target, clamp_from, copies, true,
+    )
+}
+
+/// [`sync_remembering`] for a document in the old format. With `write`
+/// unset, it reads and merges as ever and writes nothing, for a pass whose
+/// one write is the move to Loro's.
+#[expect(clippy::too_many_arguments)]
+pub(crate) fn old_pass<S: StorageProvider>(
+    store: &S,
+    key: &Key,
+    device: DeviceId,
+    workspace: &str,
+    doc: &mut Document,
+    now: Timestamp,
+    target: Target,
+    clamp_from: Option<Timestamp>,
+    copies: &mut FileCopies,
+    write: bool,
+) -> Result<SyncReport, Error> {
+    // A version of a Loro document this device no longer syncs through
+    // would otherwise reach a `.json` file, where every build reads an
+    // unknown document field as shared.
+    doc.loro_version = None;
     let mut report = SyncReport::default();
     let before = doc.nodes.clone();
     let mut known = tree::KnownPlaces::default();
@@ -608,15 +732,18 @@ pub fn sync_remembering<S: StorageProvider>(
     let mut kept = None;
     match store.read(&own_path) {
         Ok(sealed) => {
-            let (json, read) = match remembered.filter(|copy| copy.sealed == sealed) {
+            let (opened, read) = match remembered.filter(|copy| copy.sealed == sealed) {
                 Some(copy) => (
-                    Some(copy.json),
+                    Opened::Json(copy.json),
                     copy.read.map(|(stored, snapshot)| (stored, Some(snapshot))),
                 ),
                 None => (open_and_decode(&sealed, key, own, &mut report), None),
             };
-            match json {
-                Some(json) => {
+            match opened {
+                // This device's own stub holds nothing to read, and nothing
+                // in it to protect: the write below replaces it.
+                Opened::Stub => {}
+                Opened::Json(json) => {
                     let read = match read {
                         Some(read) => Some(read),
                         None => match read_document(&json, own, &mut report) {
@@ -666,7 +793,7 @@ pub fn sync_remembering<S: StorageProvider>(
                         });
                     }
                 }
-                None => refuse_write = true,
+                Opened::Failed => refuse_write = true,
             }
         }
         // A copy that has never written under this id begins here, holding
@@ -710,7 +837,7 @@ pub fn sync_remembering<S: StorageProvider>(
             kept_peers.insert(path, copy);
             continue;
         }
-        let Some(json) = open_and_decode(&sealed, key, peer, &mut report) else {
+        let Opened::Json(json) = open_and_decode(&sealed, key, peer, &mut report) else {
             continue;
         };
         if let Some(mut remote) = read_document(&json, peer, &mut report)
@@ -761,9 +888,6 @@ pub fn sync_remembering<S: StorageProvider>(
         doc.pull_back_own_stamps(device, now);
     }
 
-    if let Some(retention) = retention {
-        crate::archive::expire(doc, retention, now);
-    }
     report.repaired = tree::repair_unreachable_ancestry_knowing(doc, &known);
     report.changed = doc
         .nodes
@@ -796,7 +920,7 @@ pub fn sync_remembering<S: StorageProvider>(
         }
         None => false,
     };
-    if !unchanged && !refuse_write {
+    if write && !unchanged && !refuse_write {
         // Stamped over every node, local ones included: a node that went
         // local was last written here, and a watermark that covers that write
         // is what lets each peer read its absence as a delete (spec §5.4).
@@ -816,15 +940,123 @@ pub fn sync_remembering<S: StorageProvider>(
     Ok(report)
 }
 
+/// Every device's `.json` file for `workspace` in `store` that is still in
+/// the old format, this device's own among them, read as
+/// [`old_pass`] reads a peer's, each with
+/// its watermarks bounded by the newest write `vouched` and these files
+/// show of each device. No clock reading of this device bounds them: the
+/// stamps they cover were read off the same old devices' clocks. A stub holds
+/// nothing and is passed over. A file that fails is recorded in `report` as
+/// the old format records it. What a pass reads is kept in `copies` for the
+/// folder, so a file that has not changed is not opened again.
+pub(crate) fn old_peers<S: StorageProvider>(
+    store: &S,
+    key: &Key,
+    device: DeviceId,
+    workspace: &str,
+    vouched: &std::collections::BTreeMap<DeviceId, Timestamp>,
+    copies: &mut FileCopies,
+    report: &mut SyncReport,
+) -> Result<Vec<Document>, Error> {
+    let mut remembered = copies.take_peers(Target::Shared);
+    let mut kept = PeerCopies::new();
+    let mut peers = Vec::new();
+    let own = store::device_path(key, workspace, device);
+    let dir = store::workspace_dir(key, workspace);
+    let listed = store
+        .list(&format!("{dir}/"))?
+        .into_iter()
+        .filter_map(|path| {
+            let writer = store::device_of(&dir, &path)?;
+            (writer != device || path == own).then_some((path, writer))
+        });
+    for (path, writer) in listed {
+        let sealed_for = store::device_path(key, workspace, writer);
+        let peer = Source {
+            path: &path,
+            sealed_for: &sealed_for,
+            own: writer == device,
+            device: writer,
+        };
+        let sealed = match store.read(&path) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                report.errors.push(peer.problem(err));
+                continue;
+            }
+        };
+        if let Some(copy) = remembered
+            .remove(&path)
+            .filter(|copy| copy.sealed == sealed)
+        {
+            peers.push(copy.read.clone());
+            kept.insert(path, copy);
+            continue;
+        }
+        let Opened::Json(json) = open_and_decode(&sealed, key, peer, report) else {
+            continue;
+        };
+        if let Some(mut remote) = read_document(&json, peer, report)
+            && written_by_its_path(&remote, peer, report)
+        {
+            drop_foreign_marks(&mut remote, peer, Target::Shared);
+            peers.push(remote.clone());
+            kept.insert(
+                path,
+                PeerCopy {
+                    sealed,
+                    read: remote,
+                },
+            );
+        }
+    }
+    copies.put_peers(Target::Shared, kept);
+    let mut newest = vouched.clone();
+    for remote in &peers {
+        if let Some(writer) = remote.written_by {
+            let entry = newest.entry(writer).or_insert(remote.written_at);
+            *entry = (*entry).max(remote.written_at);
+        }
+    }
+    for remote in &mut peers {
+        remote
+            .seen
+            .retain(|writer, at| newest.get(writer).is_some_and(|newest| *at <= *newest));
+    }
+    Ok(peers)
+}
+
+/// Whether `store` lists this device's own `.loro` file for `workspace`, so
+/// the document has moved to Loro. A listing that fails leaves the document
+/// on the old pass, which lists the same directory and reports the failure.
+fn has_own_loro<S: StorageProvider>(
+    store: &S,
+    key: &Key,
+    workspace: &str,
+    device: DeviceId,
+) -> bool {
+    let own = store::loro_path(key, workspace, device);
+    store
+        .list(&format!("{}/", store::workspace_dir(key, workspace)))
+        .is_ok_and(|paths| paths.contains(&own))
+}
+
 /// Serialises `doc` to plaintext JSON for export: the user's way to get
 /// their data back out, independent of the encrypted sync path.
 ///
 /// Returns the serialisation error. An empty `"{}"` on failure would hand
 /// the user a worthless backup without telling them the export failed.
 ///
-/// Indented, because a person reads it.
+/// Indented, because a person reads it. Leaves out
+/// [`Document::loro_version`]: an export loaded again is no document a pass
+/// handed back, and a version would pair it with Loro's state at a moment
+/// it no longer matches.
 pub fn export_json(doc: &Document) -> Result<String, Error> {
-    Ok(serde_json::to_string_pretty(doc)?)
+    let mut out = serde_json::to_value(doc)?;
+    if let serde_json::Value::Object(fields) = &mut out {
+        fields.remove("loro_version");
+    }
+    Ok(serde_json::to_string_pretty(&out)?)
 }
 
 #[cfg(test)]
@@ -1506,7 +1738,7 @@ mod tests {
             base_doc().to_json().unwrap().as_bytes(),
         );
         let mut sealed = store.read(&path).unwrap();
-        sealed[3] += 1;
+        sealed[3] = 3;
         store.write(&path, &sealed).unwrap();
 
         let report = sync(&store, &key, me, "ws-1", &mut doc, 500).unwrap();
@@ -1516,6 +1748,112 @@ mod tests {
         assert_eq!(report.schema_too_new[0].path, path);
         assert!(!report.schema_too_new[0].own);
         assert!(!report.refused_write);
+    }
+
+    /// A peer that moved to Loro leaves a stub at its `.json` path. Reading
+    /// it records no problem, and the other peers' files still merge.
+    #[test]
+    fn a_peers_stub_is_skipped_with_no_problem_and_the_rest_still_merge() {
+        let (store, key, (dev_a, dev_b), (mut a, _), tab) = two_devices_in_sync();
+        let mover = DeviceId::new();
+        store
+            .write(
+                &store::device_path(&key, "ws-1", mover),
+                &crate::crypto::stub(&key, &store::device_path(&key, "ws-1", mover)).unwrap(),
+            )
+            .unwrap();
+        let mut b = base_doc();
+        let other = b.add_tab(
+            ws_of(&b),
+            "U",
+            "https://u.example",
+            Uuid::from_u128(2_000),
+            dev_b,
+            140,
+        );
+        sync(&store, &key, dev_b, "ws-1", &mut b, 150).unwrap();
+
+        let report = sync(&store, &key, dev_a, "ws-1", &mut a, 160).unwrap();
+
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert!(report.schema_too_new.is_empty());
+        assert!(!report.refused_write);
+        assert!(a.node(other).is_some(), "B's file still merges");
+        assert!(a.node(tab).is_some());
+    }
+
+    /// A device's own stub holds nothing to read, so the pass neither
+    /// records a problem nor refuses to write: it replaces the stub.
+    #[test]
+    fn an_own_stub_is_replaced_by_the_write() {
+        let store = MemoryStore::new();
+        let key = crate::types::test_support::test_key();
+        let me = DeviceId::new();
+        let path = store::device_path(&key, "ws-1", me);
+        store
+            .write(&path, &crate::crypto::stub(&key, &path).unwrap())
+            .unwrap();
+        let mut doc = base_doc();
+
+        let report = sync(&store, &key, me, "ws-1", &mut doc, 500).unwrap();
+
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert!(report.schema_too_new.is_empty());
+        assert!(!report.refused_write);
+        let (format, json) =
+            crate::crypto::open_format(&key, path.as_bytes(), &store.read(&path).unwrap()).unwrap();
+        assert_eq!(format, crate::crypto::Format::Document);
+        assert_eq!(
+            Document::from_json(std::str::from_utf8(&json).unwrap())
+                .unwrap()
+                .written_by,
+            Some(me)
+        );
+    }
+
+    /// A stub is sealed like any file, so one that is not sealed with this
+    /// key is damage, not a device's move to Loro.
+    #[test]
+    fn a_stub_sealed_with_another_key_is_an_error() {
+        let store = MemoryStore::new();
+        let key = crate::types::test_support::test_key();
+        let me = DeviceId::new();
+        let peer = store::device_path(&key, "ws-1", DeviceId::new());
+        store
+            .write(
+                &peer,
+                &crate::crypto::stub(&Key::generate(), &peer).unwrap(),
+            )
+            .unwrap();
+        let mut doc = base_doc();
+
+        let report = sync(&store, &key, me, "ws-1", &mut doc, 500).unwrap();
+
+        assert_eq!(report.errors.len(), 1);
+        assert_eq!(report.errors[0].path, peer);
+    }
+
+    /// A Loro file and a premigration copy sit in the directory the
+    /// old-format pass lists, and it reads neither.
+    #[test]
+    fn a_loro_and_a_premigration_file_are_never_read() {
+        let store = MemoryStore::new();
+        let key = crate::types::test_support::test_key();
+        let me = DeviceId::new();
+        let peer = DeviceId::new();
+        store
+            .write(&store::loro_path(&key, "ws-1", peer), b"not sealed")
+            .unwrap();
+        store
+            .write(&store::premigration_path(&key, "ws-1", peer), b"not sealed")
+            .unwrap();
+        let mut doc = base_doc();
+
+        let report = sync(&store, &key, me, "ws-1", &mut doc, 500).unwrap();
+
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert!(report.schema_too_new.is_empty());
+        assert_eq!(report.merged, 0);
     }
 
     #[test]
@@ -1733,18 +2071,7 @@ mod tests {
         let key = Key::generate();
         let (dev_a, dev_b) = (DeviceId::new(), DeviceId::new());
         let shared = |doc: &mut Document, device, now| {
-            sync_to(
-                &store,
-                &key,
-                device,
-                "ws-1",
-                doc,
-                now,
-                None,
-                Target::Shared,
-                None,
-            )
-            .unwrap()
+            sync_to(&store, &key, device, "ws-1", doc, now, Target::Shared, None).unwrap()
         };
         let mut a = base_doc();
         let tab = a.add_tab(
@@ -2014,7 +2341,7 @@ mod tests {
         // The reading arrives at `at`; the next stamp is later.
         doc.rename(mine, "Renamed", me, at + 1);
         let pass = |store: &MemoryStore, doc: &mut Document, now, clamp, target| {
-            sync_to(store, &key, me, "ws-1", doc, now, None, target, clamp).unwrap()
+            sync_to(store, &key, me, "ws-1", doc, now, target, clamp).unwrap()
         };
         pass(&profile, &mut doc, at + 5, Some(at), Target::Profile);
         pass(&shared, &mut doc, at + 10, None, Target::Shared);
@@ -3507,7 +3834,7 @@ mod tests {
         now: Timestamp,
         target: Target,
     ) -> SyncReport {
-        sync_to(store, key, device, "ws-1", doc, now, None, target, None).unwrap()
+        sync_to(store, key, device, "ws-1", doc, now, target, None).unwrap()
     }
 
     /// A copies `folder`'s file of `device` into `into`.
@@ -3536,7 +3863,6 @@ mod tests {
             "ws-1",
             &mut b,
             320,
-            None,
             Target::Shared,
             None,
         )
@@ -3589,7 +3915,6 @@ mod tests {
             "ws-1",
             &mut b,
             320,
-            None,
             Target::Shared,
             None,
         )
@@ -3620,7 +3945,6 @@ mod tests {
             "ws-1",
             &mut b,
             320,
-            None,
             Target::Shared,
             None,
         )
@@ -3635,7 +3959,6 @@ mod tests {
             "ws-1",
             &mut b,
             410,
-            None,
             Target::Shared,
             None,
         )
@@ -3668,7 +3991,6 @@ mod tests {
             "ws-1",
             &mut b,
             410,
-            None,
             Target::Shared,
             None,
         )
@@ -3772,7 +4094,6 @@ mod file_copy_tests {
             workspace,
             doc,
             now,
-            None,
             Target::Profile,
             clamp_from,
             own,
@@ -3946,7 +4267,6 @@ mod file_copy_tests {
             "ws-2",
             &mut base_doc(),
             120,
-            None,
             Target::Profile,
             None,
             &mut own,

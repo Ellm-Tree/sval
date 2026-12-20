@@ -32,11 +32,10 @@ to life on every sync
   entries are nodes of an `archived` kind with no parent.
 - Entries are only added. The one later write is a restored mark, in the
   entry's lifecycle group.
-- Each device drops entries older than the retention period, measured from
-  closed time, inside each sync pass after the merge. The period is one
-  synced setting, 30 days by default. So a device never publishes or shows
-  an entry it has expired, and a drop on one device is a drop every device
-  makes at the same moment.
+- Each device drops an entry once the retention period has passed since it
+  first saw the entry, in timer time, by its own record (decision
+  1714). The period is one synced setting, 30 days by default. A drop is a
+  delete in the Archive's document, which every device takes.
 - A restore creates a new tab with a new id. The archived tab's id stays
   deleted.
 
@@ -47,13 +46,12 @@ to life on every sync
 - The sweep removes a tab from one document and adds an entry to another. A
   host writes the Archive first and swaps both in once it is written, so a
   crash leaves a tab in both places, never in neither.
-- Selecting a tab touches it (0106), at most once an hour. A tab in use on
-  another device whose use this device had not seen when it archived the tab
-  comes back to the tree by that touch (0017), and its entry stays in the
-  Archive until it expires. The same touch beats a close by the user on
-  another device that had not seen it: a use is real work, and 0017 keeps it.
+- Selecting a tab touches it (0106), at most once an hour, and the touch
+  restarts every device's wait. A tab archived by a device that had not seen
+  a use stays archived, as any close beats a concurrent edit (0017), and its
+  entry is a click away.
 - The engine gains the `archived` kind, `Content::archived`,
   `Lifecycle::restored`, `Lifecycle::auto_archive` and
   `Lifecycle::never_archive`.
-- The Never archive mark is a lifecycle write on the tab, so a peer that
-  sweeps without having seen it loses its delete (0017), as with a touch.
+- The Never archive mark is a lifecycle write on the tab. A peer that sweeps
+  without having seen it archives the tab, as with a touch (0017).

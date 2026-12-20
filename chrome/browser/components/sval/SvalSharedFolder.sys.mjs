@@ -422,6 +422,8 @@ export const SvalSharedFolder = {
    * @param {string} request.path The directory, relative to `root`.
    * @param {string|null} request.suffix Only names ending in this are read.
    * @param {string|null} request.mine This device's own file name.
+   * @param {string|null} [request.moved] This device's other own file name:
+   *   the `.loro` file a document keeps once it has moved to Loro.
    * @param {number} [request.maxBytes] The most one file may hold;
    *   `MAX_FILE_BYTES` when absent.
    * @param {string|null} request.requireTop A directory below `root` that
@@ -429,9 +431,18 @@ export const SvalSharedFolder = {
    * @param {number} request.deadline When the helper must have answered.
    * @returns {Promise<object>}
    */
-  readDir({ root, path, suffix, mine, maxBytes, requireTop, deadline }) {
+  readDir({
+    root,
+    path,
+    suffix,
+    mine,
+    moved = null,
+    maxBytes,
+    requireTop,
+    deadline,
+  }) {
     return this._run(
-      { op: "readDir", root, path, suffix, mine, maxBytes, requireTop },
+      { op: "readDir", root, path, suffix, mine, moved, maxBytes, requireTop },
       deadline
     );
   },
@@ -450,7 +461,7 @@ export const SvalSharedFolder = {
    *
    * @param {object} request
    * @param {string} request.root The folder.
-   * @param {object[]} request.dirs `{ path, suffix, mine }` each, as
+   * @param {object[]} request.dirs `{ path, suffix, mine, moved }` each, as
    *   `readDir` takes them.
    * @param {string|null} request.requireTop As `readDir` takes it.
    * @param {number} request.deadline When the helper must have answered.
@@ -604,13 +615,18 @@ export const SvalSharedFolder = {
    * @param {string} request.path Relative to `root`.
    * @param {string|null} [request.holding] A file name: the answer also says
    *   which of the directories listed hold an entry by that name.
+   * @param {string|null} [request.requireTop] A top-level directory the
+   *   folder must hold, or the answer is unreachable: an absent directory
+   *   lists empty, and so does every directory of a folder whose mount is
+   *   gone.
    * @param {number} request.deadline When the helper must have answered.
    * @returns {Promise<object>} `{ reachable: true, names, holding }`, `holding`
-   *   only when asked, or the helper's unreachable answer.
+   *   only when asked, or the helper's unreachable answer. At most
+   *   {@link MAX_ENTRIES} names are listed.
    */
-  listNames({ root, path, holding = null, deadline }) {
+  listNames({ root, path, holding = null, requireTop = null, deadline }) {
     return this._run(
-      { op: "listNames", root, path, holding, requireTop: null },
+      { op: "listNames", root, path, holding, requireTop },
       deadline
     );
   },
@@ -1001,6 +1017,11 @@ export const SvalSharedFolder = {
     }
     if (Number.isInteger(response.dir) && response.dir >= 0) {
       failed.dir = response.dir;
+    }
+    // Which of this device's own files did not read: its `.loro` file when
+    // set, its `.json` file otherwise.
+    if (response.moved === true) {
+      failed.moved = true;
     }
     return failed;
   },

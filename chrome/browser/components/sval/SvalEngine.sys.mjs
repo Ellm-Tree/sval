@@ -303,6 +303,46 @@ function checkedKey(value, consequence) {
 export const BACKUPS_OWED_PREF = "browser.sval.backups.owed";
 
 /**
+ * Whether Forget, Clear Recent History or a page deleted from history has
+ * deleted this device's copies from before the move to Loro in the profile
+ * and still owes the shared folder's: the next shared step that reaches the
+ * folder deletes them, once (`#removeFolderCopiesFromBeforeUpdate`).
+ */
+export const FOLDER_COPIES_OWED_PREF =
+  "browser.sval.sync.beforeUpdateCopiesOwed";
+
+/**
+ * Set as Sval quits for a restart that Restore Sync Data From Before the
+ * Update asked for and that was granted
+ * ({@link SvalEngine#armRestoreFromBeforeUpdate}). The next start runs the
+ * restore once, before the profile's first pass, and clears it.
+ */
+export const RESTORE_REQUESTED_PREF = "browser.sval.sync.restoreRequested";
+
+/**
+ * Set when the last Restore Sync Data From Before the Update failed, for
+ * the start that ran it to say (`SvalCritical.reportRestoreFromBeforeUpdate`).
+ */
+export const RESTORE_FAILED_PREF = "browser.sval.sync.restoreFailed";
+
+/**
+ * The worker's calls that read or write the own files, which wait for a
+ * restore run at start ({@link SvalEngine#restoreAtStart}).
+ */
+const RESTORE_GATED = new Set([
+  "sync",
+  "mergeSnapshot",
+  "backUpBeforeDelete",
+  "restoreBackup",
+  "removeBackups",
+  "removeBackupsNaming",
+  "archiveIdle",
+  "archiveNow",
+  "importArchived",
+  "forgetArchived",
+]);
+
+/**
  * One instance drives one worker, which holds one document for one device.
  */
 export class SvalEngine extends SvalWorkerClient {
@@ -401,9 +441,10 @@ export class SvalEngine extends SvalWorkerClient {
   #clampWritten = Promise.resolve();
 
   /**
-   * The `now` of the first shared step that found each document's own file
-   * in the folder unreadable, by document name, until a step reads it or it
-   * is set aside. In memory only: a restart gives the file its full
+   * The monotonic time of the first shared step that found each document's
+   * own file in the folder unreadable, by document name, until a step reads
+   * it or it is set aside. Monotonic, so a wall clock moved never cuts the
+   * wait short. In memory only: a restart gives the file its full
    * `OWN_FILE_SET_ASIDE_MS` again.
    */
   #ownUnreadSince = new Map();
@@ -443,11 +484,42 @@ export class SvalEngine extends SvalWorkerClient {
   #documentTurns = new Map();
 
   /**
-   * How long each extra document that expires its entries keeps them, by
-   * name: a function answering milliseconds, or undefined while nothing
-   * should expire. Only the Archive has one (host contract §10).
+   * The extra documents whose changes this device records for a timer
+   * that archives or deletes data, besides the tree: the Archive (spec
+   * §5.3, host contract §10).
    */
-  #retention = new Map();
+  #timed = new Set();
+
+  /**
+   * {@link SvalClock.timerNow} for a pass of `workspace`, when it is the
+   * tree or a timed document: the pass brings this device's record of the
+   * document up to it. Undefined otherwise, and while that has no time, so
+   * nothing is recorded before it has.
+   *
+   * @param {string} workspace The document name.
+   * @returns {number|undefined}
+   */
+  #timerNowFor(workspace) {
+    // A name the worker holds no document for is the tree's.
+    if (this.hasDocument(workspace) && !this.#timed.has(workspace)) {
+      return undefined;
+    }
+    return SvalClock.timerNow() ?? undefined;
+  }
+
+  /**
+   * What every pass hands the engine for trimming a document's files:
+   * {@link SvalClock.timerNow}, undefined until it has a time, and whether
+   * this device exchanges files through a shared folder.
+   *
+   * @returns {object} `{ timerNow, sharedFolder }`.
+   */
+  #trimInputs() {
+    return {
+      timerNow: SvalClock.timerNow() ?? undefined,
+      sharedFolder: !!this.#sharedRoot && this.#sharedRoot !== this.#root,
+    };
+  }
 
   /**
    * The least time between two of this device's writes of an extra document
@@ -512,6 +584,18 @@ export class SvalEngine extends SvalWorkerClient {
   /** Set by `terminate`; a terminated engine runs no further final pass. */
   #terminated = false;
 
+  /**
+   * A restore of the sync data from before the update run at start
+   * ({@link restoreAtStart}). While it runs, every worker call that reads or
+   * writes the own files waits for it ({@link RESTORE_GATED}), so no
+   * document is loaded, and none written, until the profile is what the
+   * restore leaves.
+   */
+  #restoredAtStart = null;
+
+  /** {@link restoredAtStart}'s restore while it runs, then null. */
+  #restoreGate = null;
+
   /** Work a closing window handed over for the shutdown blocker to await. */
   #pendingFlushes = new Set();
 
@@ -523,6 +607,9 @@ export class SvalEngine extends SvalWorkerClient {
 
   /** How long a requested pass waits; a test shortens it. */
   #passRequestDelayMs = PASS_REQUEST_DELAY_MS;
+
+  /** The monotonic clock, in milliseconds from any origin. */
+  #monotonic = () => ChromeUtils.now();
 
   /**
    * `settings()` answers by document name, while no change or pass has been
@@ -577,6 +664,10 @@ export class SvalEngine extends SvalWorkerClient {
         prestarted = null;
       } else {
         sharedEngine = new SvalEngine(identity);
+      }
+      // Before anything asks for a pass: each pass waits for it.
+      if (SvalEngine.takeRestoreRequest()) {
+        sharedEngine.restoreAtStart();
       }
     } else if (sharedEngine.sharedRoot !== sharedRoot) {
       sharedEngine.setSharedRoot(sharedRoot);
@@ -720,6 +811,8 @@ export class SvalEngine extends SvalWorkerClient {
    *   a shared step again after one that did not reach the folder.
    * @param {number} [identity.passRequestDelayMs] How long a requested pass
    *   waits for others to join it.
+   * @param {Function} [identity.monotonic] The monotonic clock, in
+   *   milliseconds from any origin. A test moves it by hand.
    * @param {Uint8Array} identity.localKey The 32 bytes this device's own copy
    *   is encrypted under.
    * @param {Uint8Array|null} [identity.syncKey] The 32 bytes the shared folder
@@ -736,12 +829,14 @@ export class SvalEngine extends SvalWorkerClient {
     sharedIntervalMs = SHARED_INTERVAL_MS,
     sharedRetryMs = SHARED_RETRY_MS,
     passRequestDelayMs = PASS_REQUEST_DELAY_MS,
+    monotonic = () => ChromeUtils.now(),
     keyBytes = null,
     localKey = keyBytes,
     syncKey = keyBytes,
     deviceId,
   }) {
     this.#root = root;
+    this.#monotonic = monotonic;
     this.#passRequestDelayMs = passRequestDelayMs;
     this.#sharedRoot = sharedRoot;
     this.#sharedStepTimeoutMs = sharedStepTimeoutMs;
@@ -850,6 +945,9 @@ export class SvalEngine extends SvalWorkerClient {
           `the worker would not take a log level: ${describeError(err)}`
         );
       });
+    }
+    if (this.#restoreGate && RESTORE_GATED.has(args[0])) {
+      return this.#restoreGate.then(() => super.post(...args));
     }
     return super.post(...args);
   }
@@ -1158,7 +1256,9 @@ export class SvalEngine extends SvalWorkerClient {
       deadline: Date.now() + this.#sharedStepTimeoutMs,
       dirs: unknown.map(name => ({
         path: `${WORKSPACES_DIR}/${name}`,
-        suffix: ".json",
+        // Every file: a device's `.json` or `.loro` file answers which key
+        // the directory is under (`sealedWith`).
+        suffix: "",
         mine: null,
       })),
       consume: async ({ dirs, first }) => {
@@ -1376,7 +1476,14 @@ export class SvalEngine extends SvalWorkerClient {
     const layout = await this.post("layout", [identity]);
     const read = await SvalSharedFolder.readDirs({
       root: this.#sharedRoot,
-      dirs: [{ path: layout.prefix, suffix: layout.suffix, mine: layout.mine }],
+      dirs: [
+        {
+          path: layout.prefix,
+          suffix: layout.suffix,
+          mine: layout.mine,
+          moved: layout.moved,
+        },
+      ],
       requireTop: layout.top,
       deadline: Date.now() + this.#sharedStepTimeoutMs,
       consume: async ({ dirs: [listed] }) => ({
@@ -1394,7 +1501,7 @@ export class SvalEngine extends SvalWorkerClient {
               files: listed.entries.map(entry => entry.file),
               unreadable: listed.unreadable.map(file => ({
                 path: `${layout.prefix}/${file.name}`,
-                own: file.name === layout.mine,
+                own: layout.own.includes(file.name),
                 reason: file.reason,
               })),
             },
@@ -1472,9 +1579,7 @@ export class SvalEngine extends SvalWorkerClient {
    *   folder, `sharedCause` the helper's own reason, and `sharedFailures` how
    *   many steps in a row have not reached it. `sharedRan` is whether this
    *   report carries a shared step's outcome. `sharedWrote` is the engine-relative
-   *   path written to the shared folder, or null. `heldForClock` is whether
-   *   that step kept back a file of this device's for want of a time
-   *   reading (`SvalClock.hasReading`). `unreadable` names files
+   *   path written to the shared folder, or null. `unreadable` names files
    *   that could not be read at all, which never abort a pass; it,
    *   `errors` and `schemaTooNew` include the last shared step's per-file
    *   problems until the next shared step replaces them, as `harmedByClock`
@@ -1712,8 +1817,9 @@ export class SvalEngine extends SvalWorkerClient {
         deviceId: this.#deviceId,
         now,
         ownOnly,
-        archiveRetention: this.#retention.get(workspace)?.(),
+        timerNow: this.#timerNowFor(workspace),
         clampFrom,
+        trim: this.#trimInputs(),
       },
     ]);
     this.#heardPeerRemovals(local.removedIds);
@@ -1971,9 +2077,7 @@ export class SvalEngine extends SvalWorkerClient {
    *   published there, the change count its merge held every change up to.
    *   `sharedRead` names every document whose files it merged from the
    *   folder, published or not, and `sharedPeers` gives, for each, the names
-   *   of the other devices' files it read ({@link fileOf}). `heldForClock`
-   *   is whether the step kept back a file of this device's that it would
-   *   have published with a time reading.
+   *   of the other devices' files it read ({@link fileOf}).
    */
   async #runSharedStep(step, now) {
     const { workspace, names, generation } = step;
@@ -2003,10 +2107,11 @@ export class SvalEngine extends SvalWorkerClient {
       root,
       requireTop,
       deadline,
-      dirs: layouts.map(({ prefix, suffix, mine }, index) => ({
-        path: prefix,
-        suffix,
-        mine,
+      dirs: layouts.map((layout, index) => ({
+        path: layout.prefix,
+        suffix: layout.suffix,
+        mine: layout.mine,
+        moved: layout.moved,
         held: this.#sharedHeld.get(names[index]) ?? {},
       })),
       consume: async ({ dirs, first }) => {
@@ -2068,6 +2173,7 @@ export class SvalEngine extends SvalWorkerClient {
           root,
           requireTop,
           deadline,
+          file: read.moved ? layouts[read.dir].moved : layouts[read.dir].mine,
         });
         if (moved()) {
           return this.#localPasses(workspace, now);
@@ -2089,6 +2195,7 @@ export class SvalEngine extends SvalWorkerClient {
         root,
         requireTop,
         deadline,
+        file: outcome.ownUnread,
       });
       if (moved()) {
         return this.#localPasses(workspace, now);
@@ -2114,7 +2221,13 @@ export class SvalEngine extends SvalWorkerClient {
         return this.#unreachable(workspace, now, wrote);
       }
       for (const [name, { merged, saw }] of outcomes) {
-        if (!merged.write || !this.#publishEvery.has(name)) {
+        // The stub carries none of the document's changes, so the next
+        // step still owes them.
+        if (
+          !merged.write ||
+          merged.write.stub ||
+          !this.#publishEvery.has(name)
+        ) {
           continue;
         }
         this.#publishedAt.set(name, now);
@@ -2122,6 +2235,18 @@ export class SvalEngine extends SvalWorkerClient {
           this.#publishNow.delete(name);
         }
       }
+    }
+
+    await this.#removeStaleBackups(
+      [...outcomes.values()].flatMap(({ merged }) => merged.staleBackups ?? []),
+      { root, requireTop, deadline }
+    );
+    if (Services.prefs.getBoolPref(FOLDER_COPIES_OWED_PREF, false)) {
+      await this.#removeFolderCopiesFromBeforeUpdate({
+        root,
+        requireTop,
+        deadline,
+      });
     }
 
     this.#sharedState = "reached";
@@ -2149,9 +2274,6 @@ export class SvalEngine extends SvalWorkerClient {
       sharedRan: true,
       sharedWrote: own.merged.write?.path ?? null,
       sharedAt: now,
-      heldForClock: [...outcomes.values()].some(
-        ({ heldForClock }) => heldForClock
-      ),
       exchanged: Object.fromEntries(
         [...outcomes]
           .filter(([, { saw }]) => saw !== null)
@@ -2162,6 +2284,38 @@ export class SvalEngine extends SvalWorkerClient {
         [...outcomes].map(([name, { peers }]) => [name, peers])
       ),
     };
+  }
+
+  /**
+   * Deletes this device's copies from before the move to Loro that the
+   * engine offers (`staleBackups`): no device in the folder is still in the
+   * old format, so none can need them, and they hold closed tabs. One that
+   * cannot be deleted is offered again by the next step.
+   *
+   * @param {string[]} paths Engine-relative.
+   * @param {object} where The folder, as the step reaches it.
+   * @param {string} where.root The folder.
+   * @param {string|null} where.requireTop As `SvalSharedFolder.remove` takes it.
+   * @param {number} where.deadline When the helper must have answered.
+   */
+  async #removeStaleBackups(paths, { root, requireTop, deadline }) {
+    let kept = 0;
+    for (const path of paths) {
+      const removed = await SvalSharedFolder.remove({
+        root,
+        path,
+        requireTop,
+        deadline,
+      }).catch(() => null);
+      if (removed?.reachable !== true) {
+        kept++;
+      }
+    }
+    if (kept) {
+      SvalLog.warn(
+        `${kept} copies from before the update were not deleted from the shared folder`
+      );
+    }
   }
 
   /**
@@ -2176,13 +2330,12 @@ export class SvalEngine extends SvalWorkerClient {
    * @param {object} step The step this is part of; `step.saw` is set as the
    *   first merge is asked for.
    * @param {number} now Milliseconds since the epoch.
-   * @returns {Promise<object>} `{ merged, peersMerged, saw, ownUnread,
-   *   heldForClock }`: the worker's merge report, how many other devices'
-   *   files it was handed, the change count it holds every change up to, or
-   *   null when this device's own file there did not read and nothing is
-   *   published, whether that file is one to set aside once it has stayed so
-   *   (`#ownFileUnread`), and, where set, that the merge named a file to
-   *   publish which waits for this device's time reading.
+   * @returns {Promise<object>} `{ merged, peersMerged, saw, ownUnread }`:
+   *   the worker's merge report, how many other devices' files it was
+   *   handed, the change count it holds every change up to, or null when
+   *   this device's own file there did not read and nothing is published,
+   *   and whether that file is one to set aside once it has stayed so
+   *   (`#ownFileUnread`).
    */
   async #mergeOne(name, layout, listed, step, now) {
     // The worker answers in order, so this merge, and the file it names,
@@ -2193,19 +2346,25 @@ export class SvalEngine extends SvalWorkerClient {
     // Until the merge answers, no file of the document counts as held: a
     // merge that fails leaves the worker holding what it held before.
     this.#sharedHeld.delete(name);
+    await this.#clampState();
     const merged = await this.post("mergeSnapshot", [
       {
         workspace: name,
         keyBytes: this.#syncKey,
         deviceId: this.#deviceId,
         now,
-        archiveRetention: this.#retention.get(name)?.(),
+        // On every folder pass: while a move waits, each one writes the
+        // folder's `.json` file for the devices still on the old format,
+        // and the profile pass leaves a moved document's stamps alone.
+        clampFrom: this.#clampFrom ?? undefined,
+        trim: this.#trimInputs(),
+        profile: { root: this.#root, keyBytes: this.#localKey },
         paths: listed.entries.map(entry => `${layout.prefix}/${entry.name}`),
         files: listed.entries.map(entry => entry.file),
         sha256s: listed.entries.map(entry => entry.sha256),
         unreadable: listed.unreadable.map(file => ({
           path: `${layout.prefix}/${file.name}`,
-          own: file.name === layout.mine,
+          own: layout.own.includes(file.name),
           reason: file.reason,
         })),
       },
@@ -2218,9 +2377,7 @@ export class SvalEngine extends SvalWorkerClient {
     );
     this.#heardPeerRemovals(merged.removedIds);
     SvalClock.atLeast(merged.ownWatermark ?? 0);
-    const peers = listed.entries
-      .map(entry => entry.name)
-      .filter(file => file !== layout.mine);
+    const peers = merged.peerFiles ?? [];
     const peersMerged = peers.length;
     // Kept as soon as the worker has merged, since the document holds the
     // merge from then on: a step that stops before it publishes, out of reach
@@ -2236,11 +2393,19 @@ export class SvalEngine extends SvalWorkerClient {
         removedIds: merged.removedIds ?? [],
       });
     }
-    const ownEntry = listed.unreadable.find(file => file.name === layout.mine);
+    // Either of this device's own files, its `.json` or the `.loro` file
+    // a move to Loro leaves, holds what only it may hold.
+    const ownEntry = listed.unreadable.find(file =>
+      layout.own.includes(file.name)
+    );
+    const refused = merged.errors?.find(file => file.own)?.path ?? "";
+    // The name of the own file to set aside, or false.
     const ownUnread = ownEntry
-      ? !NOT_SET_ASIDE.has(ownEntry.reason)
+      ? !NOT_SET_ASIDE.has(ownEntry.reason) && ownEntry.name
       : // A file a newer build wrote is intact, and that build's to replace.
-        !!merged.refusedWrite && !merged.schemaTooNew?.some(file => file.own);
+        !!merged.refusedWrite &&
+        !merged.schemaTooNew?.some(file => file.own) &&
+        refused.slice(refused.lastIndexOf("/") + 1);
     if (ownEntry) {
       // This device's own file is there and does not read, so the merge took
       // it for absent and names a first write. Nothing is written over it,
@@ -2254,23 +2419,6 @@ export class SvalEngine extends SvalWorkerClient {
         peers,
         saw: null,
         ownUnread,
-      };
-    }
-    await this.#clampState();
-    if (
-      !SvalClock.hasReading ||
-      (this.#clampFrom !== null && !this.#clamped.has(name))
-    ) {
-      // Nothing is published before this device's first time reading, nor
-      // before the pass that pulls back the stamps taken before it (decision
-      // 1714). What the folder holds is still merged.
-      return {
-        merged: { ...merged, write: null },
-        peersMerged,
-        peers,
-        saw: null,
-        ownUnread,
-        heldForClock: !!merged.write,
       };
     }
     if (merged.write && this.#publishHeld(name, now)) {
@@ -2304,17 +2452,25 @@ export class SvalEngine extends SvalWorkerClient {
    * @param {string} folder.root The shared folder.
    * @param {string} folder.requireTop As `readDirs` took it.
    * @param {number} folder.deadline The step's deadline.
+   * @param {string} [folder.file] Which of this device's own files did not
+   *   read: its `.json` file unless named.
    */
-  async #ownFileUnread(name, layout, now, { root, requireTop, deadline }) {
+  async #ownFileUnread(
+    name,
+    layout,
+    now,
+    { root, requireTop, deadline, file = layout.mine }
+  ) {
     const since = this.#ownUnreadSince.get(name);
+    const mono = this.#monotonic();
     if (since === undefined) {
-      this.#ownUnreadSince.set(name, now);
+      this.#ownUnreadSince.set(name, mono);
       return;
     }
-    if (now - since < OWN_FILE_SET_ASIDE_MS) {
+    if (mono - since < OWN_FILE_SET_ASIDE_MS) {
       return;
     }
-    const own = `${layout.prefix}/${layout.mine}`;
+    const own = `${layout.prefix}/${file}`;
     const answer = await SvalSharedFolder.moveFile({
       root,
       from: own,
@@ -2454,7 +2610,14 @@ export class SvalEngine extends SvalWorkerClient {
     const layout = await this.post("layout", [identity]);
     const read = await SvalSharedFolder.readDirs({
       root: this.#sharedRoot,
-      dirs: [{ path: layout.prefix, suffix: layout.suffix, mine: layout.mine }],
+      dirs: [
+        {
+          path: layout.prefix,
+          suffix: layout.suffix,
+          mine: layout.mine,
+          moved: layout.moved,
+        },
+      ],
       requireTop: layout.top,
       deadline: Date.now() + this.#sharedStepTimeoutMs,
       consume: async ({ dirs: [listed] }) => ({
@@ -2602,15 +2765,259 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
+   * The profile's directories, as {@link restoreAtStart} hands
+   * them to the worker.
+   *
+   * @returns {object}
+   */
+  #profileForRestore() {
+    return {
+      root: this.#root,
+      workspacesDir: WORKSPACES_DIR,
+      deviceId: this.#deviceId,
+    };
+  }
+
+  /**
+   * Whether the profile holds this device's copy, from before the move to
+   * Loro, of any document, opened this session or not: what Restore Sync
+   * Data From Before the Update goes back to.
+   *
+   * @returns {Promise<boolean>}
+   */
+  async hasDataFromBeforeUpdate() {
+    return this.post("hasDataFromBeforeUpdate", [this.#profileForRestore()]);
+  }
+
+  /**
+   * Arms Restore Sync Data From Before the Update for the restart the
+   * caller asks for next. Once the restart is granted,
+   * `quit-application-granted`, which `nsAppStartup::Quit` notifies after
+   * every window's `CanClose` has said yes, a page's request to stay
+   * included, the request is kept in {@link RESTORE_REQUESTED_PREF} and
+   * written to disk, and the next start runs the restore
+   * ({@link restoreAtStart}). A restart refused fires nothing, so nothing is
+   * kept. The restore runs at the next start, where the folder's helper,
+   * which stops as Sval quits, and the worker are both there, and no
+   * shutdown deadline applies.
+   *
+   * @returns {Function} disarms it, for a restart that was refused.
+   */
+  armRestoreFromBeforeUpdate() {
+    const granted = () => {
+      disarm();
+      Services.prefs.setBoolPref(RESTORE_REQUESTED_PREF, true);
+      Services.prefs.savePrefFile(null);
+    };
+    const disarm = () =>
+      Services.obs.removeObserver(granted, "quit-application-granted");
+    Services.obs.addObserver(granted, "quit-application-granted");
+    return disarm;
+  }
+
+  /**
+   * Whether a restart asked for Restore Sync Data From Before the Update,
+   * as {@link armRestoreFromBeforeUpdate} keeps it; clears the request, and
+   * writes the clearing to disk, so a restore that fails is never tried
+   * again at every start.
+   *
+   * @returns {boolean}
+   */
+  static takeRestoreRequest() {
+    if (!Services.prefs.getBoolPref(RESTORE_REQUESTED_PREF, false)) {
+      return false;
+    }
+    Services.prefs.clearUserPref(RESTORE_REQUESTED_PREF);
+    Services.prefs.savePrefFile(null);
+    return true;
+  }
+
+  /**
+   * Restore Sync Data From Before the Update (Loro sync spec, "Keeping the
+   * old data safe"), run at start before the profile's first pass: puts
+   * each of this device's documents back as its `.json` file was before
+   * the update moved it to Loro, in the shared folder and then in the
+   * profile, and removes this device's `.loro` file of each. Every worker
+   * call that reads or writes the own files waits for it, so no document is
+   * loaded before it ends, and the passes after it move each document that
+   * went back to Loro again. A failure is kept in
+   * {@link RESTORE_FAILED_PREF} for the start to say; the request itself is
+   * already gone, so it is never tried again.
+   *
+   * A stop between the two halves leaves the profile on Loro, and its next
+   * pass over the folder writes the device's `.loro` file there again.
+   *
+   * @returns {Promise<string|null>} why the restore stopped, when it did.
+   */
+  restoreAtStart() {
+    this.#restoredAtStart = this.#restore().then(failed => {
+      if (failed === null) {
+        Services.prefs.clearUserPref(RESTORE_FAILED_PREF);
+      } else {
+        SvalLog.error(
+          `the sync data from before the update was not restored: ${failed}`
+        );
+        Services.prefs.setBoolPref(RESTORE_FAILED_PREF, true);
+      }
+      return failed;
+    });
+    this.#restoreGate = this.#restoredAtStart.finally(() => {
+      this.#restoreGate = null;
+    });
+    return this.#restoredAtStart;
+  }
+
+  /**
+   * Settles once a restore run at start ({@link restoreAtStart}) has ended,
+   * at once when none runs.
+   *
+   * @returns {Promise<void>}
+   */
+  get restoredAtStart() {
+    return (this.#restoredAtStart ?? Promise.resolve()).then(() => {});
+  }
+
+  /**
+   * The two halves of {@link restoreAtStart}.
+   *
+   * @returns {Promise<string|null>} why the restore stopped, when it did.
+   */
+  async #restore() {
+    try {
+      if (this.#sharedRoot) {
+        await this.#restoreInFolder();
+      }
+      await this.post("restoreFromBeforeUpdate", [this.#profileForRestore()]);
+      return null;
+    } catch (err) {
+      return describeError(err);
+    }
+  }
+
+  /**
+   * {@link restoreAtStart} in the shared folder: in each document
+   * directory of this sync key that holds this device's copy from before
+   * the move, the copy written back at this device's `.json` path, over the
+   * stub, then this device's `.loro` file removed. Damaged files set aside
+   * there stay. Every directory is read and checked before any is
+   * written, so a copy that does not read fails the restore with the
+   * folder as it was.
+   */
+  async #restoreInFolder() {
+    const root = this.#sharedRoot;
+    const deadline = Date.now() + this.#sharedStepTimeoutMs;
+    const answered = answer => {
+      if (answer?.reachable !== true) {
+        throw new Error(
+          `sval: the shared folder did not answer the restore: ${answer?.reason ?? "no answer"}`
+        );
+      }
+      return answer;
+    };
+    // This device's file is named for the device alone, whatever the
+    // document, so any name answers what it is called.
+    const { mine, top } = await this.post("layout", [
+      {
+        workspace: WORKSPACES_DIR,
+        keyBytes: this.#syncKey,
+        deviceId: this.#deviceId,
+      },
+    ]);
+    // A document's copy from before the move sits beside this device's
+    // `.json` file, which the stub keeps in place.
+    // The top directory is checked in the listing's own request: a folder
+    // whose mount is gone lists empty, which would leave this device's Loro
+    // files there.
+    const { holding } = answered(
+      await SvalSharedFolder.listNames({
+        root,
+        path: WORKSPACES_DIR,
+        holding: mine,
+        requireTop: top,
+        deadline,
+      })
+    );
+    const fileName = path => path.slice(path.lastIndexOf("/") + 1);
+    const readFile = async (dir, name) => {
+      const read = answered(
+        await SvalSharedFolder.readDir({
+          root,
+          path: dir,
+          suffix: name,
+          mine: name,
+          requireTop: top,
+          deadline,
+        })
+      );
+      const entry = read.entries.find(found => found.name === name);
+      return entry
+        ? new Uint8Array(
+            ChromeUtils.base64URLDecode(entry.data, { padding: "require" })
+          )
+        : null;
+    };
+    const steps = [];
+    for (const name of holding ?? []) {
+      const dir = `${WORKSPACES_DIR}/${name}`;
+      const { names } = answered(
+        await SvalSharedFolder.listNames({ root, path: dir, deadline })
+      );
+      const plan = await this.post("restorePlan", [
+        {
+          dir,
+          deviceId: this.#deviceId,
+          listed: names.map(entry => `${dir}/${entry}`),
+        },
+      ]);
+      if (!plan.restore.length) {
+        continue;
+      }
+      const copies = [];
+      for (const [from, to] of plan.restore) {
+        const bytes = await readFile(dir, fileName(from));
+        if (!bytes) {
+          throw new Error("sval: the copy from before the update did not read");
+        }
+        copies.push({ to, bytes });
+      }
+      steps.push({ copies, remove: plan.remove });
+    }
+    for (const { copies, remove } of steps) {
+      for (const { to, bytes } of copies) {
+        answered(
+          await SvalSharedFolder.writeFile({
+            root,
+            path: to,
+            bytes,
+            requireTop: top,
+            deadline,
+          })
+        );
+      }
+      for (const path of remove) {
+        answered(
+          await SvalSharedFolder.remove({
+            root,
+            path,
+            requireTop: top,
+            deadline,
+          })
+        );
+      }
+    }
+  }
+
+  /**
    * Deletes every backup of the Workspaces: what the user asks Sval to
    * forget must not stay in one.
    *
    * @param {string} workspace The tree's document name.
    */
   async removeBackups(workspace) {
-    return this.post("removeBackups", [
+    await this.post("removeBackups", [
       this.#ownTree(workspace, SvalClock.now()),
     ]);
+    this.#oweFolderCopies();
   }
 
   /**
@@ -2621,9 +3028,84 @@ export class SvalEngine extends SvalWorkerClient {
    * @param {string[]} urls The pages' addresses.
    */
   async removeBackupsNaming(workspace, urls) {
-    return this.post("removeBackupsNaming", [
+    await this.post("removeBackupsNaming", [
       { ...this.#ownTree(workspace, SvalClock.now()), urls },
     ]);
+    this.#oweFolderCopies();
+  }
+
+  /**
+   * Notes that the shared folder still holds this device's copies from
+   * before the move to Loro, which the profile's went without
+   * ({@link FOLDER_COPIES_OWED_PREF}). The profile's go first, so a restore
+   * never finds the profile's copy of a document whose folder copy is
+   * gone. The folder's wait for a shared step that reaches the folder, so
+   * no request waits on a folder out of reach, and none is made again.
+   *
+   * A device that shares with no folder owes nothing: no shared step runs
+   * to meet the debt, and the mark would stay set for good.
+   */
+  #oweFolderCopies() {
+    if (this.#sharedRoot && this.#sharedRoot !== this.#root) {
+      Services.prefs.setBoolPref(FOLDER_COPIES_OWED_PREF, true);
+    }
+  }
+
+  /**
+   * Deletes this device's copy, from before the move to Loro, of every
+   * document in the shared folder, under any sync key, in a shared step
+   * that has reached the folder: each holds every tab open at the update,
+   * which the user asked Sval to forget. Once every copy is gone, nothing
+   * is owed; a copy that did not go is tried again by the next step.
+   *
+   * @param {object} where The folder, as the step reaches it.
+   * @param {string} where.root The folder.
+   * @param {string|null} where.requireTop As `SvalSharedFolder.remove` takes it.
+   * @param {number} where.deadline When the helper must have answered.
+   */
+  async #removeFolderCopiesFromBeforeUpdate({ root, requireTop, deadline }) {
+    // This device's file is named for the device alone, whatever the
+    // document, and its copy from before the move beside it.
+    const { mine, top } = await this.post("layout", [
+      {
+        workspace: WORKSPACES_DIR,
+        keyBytes: this.#syncKey,
+        deviceId: this.#deviceId,
+      },
+    ]);
+    const copy = `${mine.replace(/\.json$/, "")}.premigration`;
+    // The top directory is checked in the listing's own request: a folder
+    // whose mount went since lists empty, which would clear the debt with
+    // nothing deleted.
+    const listed = await SvalSharedFolder.listNames({
+      root,
+      path: WORKSPACES_DIR,
+      holding: copy,
+      requireTop: requireTop ?? top,
+      deadline,
+    }).catch(() => null);
+    if (listed?.reachable !== true) {
+      return;
+    }
+    let left = 0;
+    for (const name of listed.holding ?? []) {
+      const removed = await SvalSharedFolder.remove({
+        root,
+        path: `${WORKSPACES_DIR}/${name}/${copy}`,
+        requireTop,
+        deadline,
+      }).catch(() => null);
+      if (removed?.reachable !== true) {
+        left++;
+      }
+    }
+    if (left) {
+      SvalLog.warn(
+        `${left} copies from before the update were not deleted from the shared folder`
+      );
+      return;
+    }
+    Services.prefs.clearUserPref(FOLDER_COPIES_OWED_PREF);
   }
 
   /** Whether {@link #meetOwedForgetting} has looked. */
@@ -2668,9 +3150,12 @@ export class SvalEngine extends SvalWorkerClient {
     return {
       root: this.#root,
       now,
+      timerNow: SvalClock.timerNow() ?? undefined,
       workspace,
       keyBytes: this.#localKey,
       deviceId: this.#deviceId,
+      // A save these steps run trims the file as any pass does.
+      trim: this.#trimInputs(),
     };
   }
 
@@ -2721,25 +3206,25 @@ export class SvalEngine extends SvalWorkerClient {
    * @param {string} name The document name.
    * @param {Function} onPass As {@link addDocument} takes it.
    * @param {object} [options]
-   * @param {Function} [options.retention] For a document that expires its
-   *   entries, the Archive: answers how many milliseconds a pass keeps them,
-   *   or undefined for a pass that expires none.
+   * @param {boolean} [options.timed] Whether this device records when it
+   *   sees each node of the document change, for a timer that archives or
+   *   deletes data: the Archive.
    * @param {number} [options.publishEveryMs] The least time between two
    *   writes of this device's file to the shared folder. The first step
    *   after the document opens writes it, and so does the next after
    *   {@link publishSoon}.
    * @returns {Promise<object>} the loading pass's report.
    */
-  openDocument(name, onPass, { retention, publishEveryMs } = {}) {
+  openDocument(name, onPass, { timed = false, publishEveryMs } = {}) {
     return this.#documentTurn(name, () =>
-      this.#openDocument(name, onPass, retention, publishEveryMs)
+      this.#openDocument(name, onPass, timed, publishEveryMs)
     );
   }
 
-  async #openDocument(name, onPass, retention, publishEveryMs) {
+  async #openDocument(name, onPass, timed, publishEveryMs) {
     await this.post("addDocument", [name]);
-    if (retention) {
-      this.#retention.set(name, retention);
+    if (timed) {
+      this.#timed.add(name);
     }
     if (publishEveryMs) {
       this.#publishEvery.set(name, publishEveryMs);
@@ -2833,7 +3318,7 @@ export class SvalEngine extends SvalWorkerClient {
     if (!this.#extraDocuments.delete(name)) {
       return;
     }
-    this.#retention.delete(name);
+    this.#timed.delete(name);
     this.#publishEvery.delete(name);
     this.#publishedAt.delete(name);
     this.#publishNow.delete(name);
@@ -3051,17 +3536,48 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
+   * Drops every entry of the Archive document `name` this device first saw
+   * at least `retention` before `at`, as a local edit
+   * the next pass publishes (idle-tab archive spec §3.3).
+   *
+   * @param {string} name The Archive's document name.
+   * @param {number} retention How long an entry is kept, in milliseconds.
+   * @param {number} at {@link SvalClock.timerNow}.
+   * @returns {Promise<string[]>} the ids removed.
+   */
+  async expireArchive(name, retention, at) {
+    const removed = await this.post("expireArchive", [
+      {
+        archive: name,
+        root: this.#root,
+        deviceId: this.#deviceId,
+        retention,
+        timerNow: at,
+      },
+    ]);
+    if (removed.length) {
+      this.#changed();
+    }
+    return removed;
+  }
+
+  /**
    * The sweep over the tree and the Archive document `name` (idle-tab
    * archive spec §4.2), which writes the Archive to the profile before
    * either document changes (spec §6.3).
    *
    * @param {string} name The Archive's document name.
-   * @param {object} sweep `{ default, lastActive, exempt, groupsAndSplits }`.
-   * @param {number} [now] Milliseconds since the epoch.
+   * @param {object} sweep `{ default, lastActive, exempt, groupsAndSplits,
+   *   at }`.
+   * @param {number} sweep.at {@link SvalClock.timerNow}, which with this
+   *   device's record of the tree alone decides which tabs are idle (spec
+   *   §5.3).
+   * @param {number} [now] Milliseconds since the epoch, which stamps what
+   *   the sweep writes.
    * @returns {Promise<object>} `{ tabs, entries }`: the tabs it removed, and
    *   the entries it added.
    */
-  async archiveIdle(name, sweep, now = SvalClock.now()) {
+  async archiveIdle(name, { at, ...sweep }, now = SvalClock.now()) {
     const swept = await this.post("archiveIdle", [
       {
         archive: name,
@@ -3070,7 +3586,7 @@ export class SvalEngine extends SvalWorkerClient {
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,
         now,
-        archiveRetention: this.#retention.get(name)?.(),
+        timerNow: at,
       },
     ]);
     if (swept.tabs.length) {
@@ -3098,7 +3614,7 @@ export class SvalEngine extends SvalWorkerClient {
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,
         now,
-        archiveRetention: this.#retention.get(name)?.(),
+        timerNow: this.#timerNowFor(name),
       },
     ]);
     if (swept.tabs.length) {
@@ -3128,7 +3644,7 @@ export class SvalEngine extends SvalWorkerClient {
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,
         now,
-        archiveRetention: this.#retention.get(name)?.(),
+        timerNow: this.#timerNowFor(name),
       },
     ]);
   }
@@ -3152,7 +3668,7 @@ export class SvalEngine extends SvalWorkerClient {
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,
         now,
-        archiveRetention: this.#retention.get(name)?.(),
+        timerNow: this.#timerNowFor(name),
       },
     ]);
   }
@@ -3179,7 +3695,7 @@ export class SvalEngine extends SvalWorkerClient {
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,
         now,
-        archiveRetention: this.#retention.get(name)?.(),
+        timerNow: this.#timerNowFor(name),
       },
     ]);
   }
@@ -3203,7 +3719,7 @@ export class SvalEngine extends SvalWorkerClient {
         keyBytes: this.#localKey,
         deviceId: this.#deviceId,
         now,
-        archiveRetention: this.#retention.get(name)?.(),
+        timerNow: this.#timerNowFor(name),
       },
     ]);
   }
@@ -3252,15 +3768,17 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
-   * What device `deviceHex`'s file for document `name` is called in the
-   * shared folder, as a step's `sharedPeers` names the files it read.
+   * What device `deviceHex`'s files for document `name` are called in the
+   * shared folder, as a step's `sharedPeers` names the files it read: its
+   * `.json` file, and the `.loro` file it keeps once the document has moved
+   * to Loro.
    *
    * @param {string} name The document name.
    * @param {string} deviceHex The device's id, as hex.
-   * @returns {Promise<string>}
+   * @returns {Promise<string[]>}
    */
-  async fileOf(name, deviceHex) {
-    const { mine } = await this.post("layout", [
+  async filesOf(name, deviceHex) {
+    const { own } = await this.post("layout", [
       {
         workspace: name,
         keyBytes: this.#syncKey,
@@ -3269,7 +3787,7 @@ export class SvalEngine extends SvalWorkerClient {
         ),
       },
     ]);
-    return mine;
+    return own;
   }
 
   /** This device's id as the engine spells it: 32 lowercase hex digits. */

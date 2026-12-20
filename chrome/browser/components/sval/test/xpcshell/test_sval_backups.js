@@ -14,6 +14,30 @@
 
 const DAY = 24 * 60 * 60 * 1000;
 
+const { SvalClock } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalClock.sys.mjs"
+);
+
+/**
+ * The process's timer time. A backup's age counts on it, from when the
+ * device first saw the backup (spec §5.3). The tasks write each step's time
+ * as `now`, and timer time follows it unless `timer.fixed` holds one.
+ */
+const timer = { at: null, fixed: null };
+const realTimerNow = SvalClock.swapTimerNowForTests(
+  () => timer.fixed ?? timer.at ?? Date.now()
+);
+registerCleanupFunction(() => SvalClock.swapTimerNowForTests(realTimerNow));
+for (const method of ["sync", "backups", "backUpBeforeDelete"]) {
+  const call = SvalEngine.prototype[method];
+  SvalEngine.prototype[method] = function (workspace, now, ...rest) {
+    if (now !== undefined) {
+      timer.at = now;
+    }
+    return call.call(this, workspace, now, ...rest);
+  };
+}
+
 /** A time every task counts from, past any stamp the engine has taken. */
 const START = Date.now() + DAY;
 
@@ -38,7 +62,22 @@ async function savedDevice(name) {
   });
   const saved = await engine.sync(WORKSPACE, START);
   Assert.notEqual(saved.wrote, null, "the device saved its copy");
-  return { engine, make, kept, own: resolve(root, saved.wrote) };
+  return { engine, make, kept, own: resolve(root, saved.wrote), root };
+}
+
+/**
+ * @param {string} root The profile's storage.
+ * @returns {Promise<string[]>} the files this device's timer record of its
+ *   backups names, or none when it keeps no record.
+ */
+async function backupsRecorded(root) {
+  const timers = PathUtils.join(root, "sval", "timers");
+  const [folder] = await IOUtils.getChildren(timers);
+  const path = PathUtils.join(folder, "backups.json");
+  if (!(await IOUtils.exists(path))) {
+    return [];
+  }
+  return Object.keys(await IOUtils.readJSON(path)).sort();
 }
 
 /**
@@ -218,6 +257,68 @@ add_task(async function a_backup_is_deleted_once_it_is_a_week_old() {
       "and with no save since, asking for the backups deletes the rest"
     );
   } finally {
+    engine.terminate();
+  }
+});
+
+/**
+ * A clock moved any way between saves deletes no backup early: each one's
+ * age counts on timer time from when this device first saw it.
+ */
+add_task(async function a_moved_clock_deletes_no_backup_early() {
+  const { engine } = await savedDevice("moved");
+  const year = 365 * DAY;
+  try {
+    timer.fixed = START;
+    let day = 0;
+    for (const label of [
+      START + 40 * year,
+      START - 40 * year,
+      START + 4 * DAY,
+      START + 3 * year,
+      Date.UTC(2100, 0, 1),
+      1,
+    ]) {
+      day++;
+      timer.fixed = START + day * DAY;
+      await addAndSave(engine, `Day ${day}`, label);
+    }
+    timer.fixed = START + 6 * DAY;
+    const listed = await engine.backups(WORKSPACE, START + 40 * year);
+    Assert.greater(listed.length, 0, "no backup is a week old by timer time");
+    timer.fixed = START + 30 * DAY;
+    Assert.deepEqual(
+      await offered(engine, 1),
+      [],
+      "a month of timer time on, they all are"
+    );
+  } finally {
+    timer.fixed = null;
+    engine.terminate();
+  }
+});
+
+/**
+ * A backup taken while the clock ran days ahead is named for that time.
+ * Once the clock is put right, the next day's save still takes the day's
+ * backup: its age counts on timer time.
+ */
+add_task(async function a_backup_named_ahead_stops_no_later_backup() {
+  const { engine } = await savedDevice("ahead");
+  try {
+    timer.fixed = START;
+    await addAndSave(engine, "Ahead", START + 4 * DAY);
+    Assert.deepEqual(await offered(engine, START), [1], "one backup");
+
+    timer.fixed = START + DAY + 1000;
+    await addAndSave(engine, "Right", START + DAY);
+    Assert.deepEqual(
+      await offered(engine, START + DAY + 2000),
+      [2, 1],
+      "the next day's save took the day's backup"
+    );
+  } finally {
+    timer.fixed = null;
     engine.terminate();
   }
 });
@@ -434,8 +535,11 @@ add_task(async function a_backup_restores_when_no_copy_opens() {
     Assert.equal(found.workspaces, 1, "the backup is offered");
 
     await restarted.restoreBackup(WORKSPACE, found.at, START + 3000);
+    // The backup takes the damaged file's place as it is, and the pass
+    // after reads it.
     const saved = await restarted.sync(WORKSPACE, START + 3001);
-    Assert.notEqual(saved.wrote, null, "the device saves again");
+    Assert.deepEqual(saved.errors, [], "the device reads its file again");
+    Assert.ok(await IOUtils.exists(own), "which the backup's bytes are");
     Assert.deepEqual(await namesOf(restarted), ["Kept"], "from the backup");
     Assert.ok(
       await IOUtils.exists(`${own}.damaged-${START + 3000}`),
@@ -681,12 +785,18 @@ add_task(
   }
 );
 
+/**
+ * Another document's damaged file goes a week after the tree's backups
+ * first see it, on timer time.
+ */
 add_task(async function another_document_s_damaged_file_goes_in_a_week() {
   const { engine, asides } = await deviceWithAnotherDocumentSetAside("week");
   try {
     await addAndSave(engine, "Third", START + 3 * DAY);
-    Assert.equal((await asides()).length, 1, "at three days it is kept");
+    Assert.equal((await asides()).length, 1, "first seen at three days");
     await addAndSave(engine, "Fourth", START + 8 * DAY);
+    Assert.equal((await asides()).length, 1, "five days on it is kept");
+    await addAndSave(engine, "Fifth", START + 11 * DAY);
     Assert.deepEqual(await asides(), [], "past a week it is deleted");
   } finally {
     engine.terminate();
@@ -752,6 +862,71 @@ add_task(async function removing_the_backups_leaves_none() {
       await offered(engine, START + 2500),
       [2],
       "and the next save takes one again"
+    );
+  } finally {
+    engine.terminate();
+  }
+});
+
+/**
+ * Forget and Clear Recent History delete the backups, and the timer record
+ * of when this device first saw each goes with them: it names files the
+ * user had deleted.
+ */
+add_task(async function deleting_the_backups_leaves_no_record_of_them() {
+  const { engine, root, own } = await savedDevice("record");
+  try {
+    await addAndSave(engine, "Second", START + 1000);
+    await addAndSave(engine, "Third", START + 2 * DAY);
+    Assert.equal((await offered(engine, START + 2 * DAY + 5)).length, 2);
+    Assert.deepEqual(
+      await backupsRecorded(root),
+      (await backupFiles(own)).map(path => PathUtils.filename(path)).sort(),
+      "each backup is recorded"
+    );
+
+    const withTime = SvalClock.swapTimerNowForTests(() => null);
+    try {
+      await engine.removeBackups(WORKSPACE);
+    } finally {
+      SvalClock.swapTimerNowForTests(withTime);
+    }
+    Assert.deepEqual(
+      await backupsRecorded(root),
+      [],
+      "with no timer time, the record names none of them"
+    );
+  } finally {
+    engine.terminate();
+  }
+});
+
+add_task(async function a_backup_deleted_for_a_page_leaves_the_record() {
+  const { engine, kept, root, own } = await savedDevice("record-naming");
+  try {
+    const page = "https://example.com/deleted";
+    const tab = await engine.mutate({
+      kind: "addTab",
+      parent: kept,
+      name: "Deleted later",
+      url: page,
+      now: START + 1000,
+    });
+    await engine.sync(WORKSPACE, START + 1001);
+    await engine.mutate({ kind: "remove", id: tab, now: START + DAY + 2000 });
+    await engine.sync(WORKSPACE, START + DAY + 2001);
+    await addAndSave(engine, "Second", START + 3 * DAY);
+    Assert.equal((await offered(engine, START + 3 * DAY + 5000)).length, 3);
+
+    await engine.removeBackupsNaming(WORKSPACE, [page]);
+    const left = (await backupFiles(own))
+      .map(path => PathUtils.filename(path))
+      .sort();
+    Assert.equal(left.length, 2, "the page's backup is gone");
+    Assert.deepEqual(
+      await backupsRecorded(root),
+      left,
+      "and so is its name in the record"
     );
   } finally {
     engine.terminate();

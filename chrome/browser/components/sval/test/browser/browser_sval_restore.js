@@ -789,23 +789,20 @@ add_task(async function a_blank_tab_opened_before_restoring_is_kept() {
 
 /**
  * A tab the session store restores in place, carrying the node id of a node
- * that is gone, is filed again under that id, as a closed tab Firefox hands
- * back is. `setTabState` restores into a tab the window already had, so no
- * `TabOpen` announces it, and the orphan sweep a redraw runs must leave it
- * alone from the moment its id lands.
+ * that is gone, leaves the window: the tree says which tabs exist, and a
+ * session saved before a close does not bring the tab back. `setTabState`
+ * restores into a tab the window already had, so no `TabOpen` announces it.
  */
-add_task(async function a_tab_restored_in_place_for_a_gone_node_is_kept() {
+add_task(async function a_tab_restored_in_place_for_a_gone_node_leaves() {
   // A new window's blank startup tab is one its observer holds and never
   // filed (`a_blank_tab_open_before_attach_gets_no_node`).
   const win = await aWindowOnAnEmptyWorkspace();
   const { engine, observer } = win.SvalPanel;
-  const workspace = SvalWindowWorkspace.of(win).id;
   const tab = win.gBrowser.tabs[0];
   is(taggedId(tab), null, "the blank tab is filed under nothing");
 
   const gone = crypto.randomUUID();
-  const nodes = (await engine.tree()).nodes;
-  const restored = BrowserTestUtils.waitForEvent(tab, "SSTabRestored");
+  const closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
   SessionStore.setTabState(
     tab,
     JSON.stringify({
@@ -818,23 +815,15 @@ add_task(async function a_tab_restored_in_place_for_a_gone_node_is_kept() {
       extData: { [SvalTabs.NODE_ID_KEY]: gone },
     })
   );
-  Assert.deepEqual(
-    observer.closeOrphanTabs(nodes),
-    [],
-    "the orphan sweep leaves the tab alone as its id lands"
-  );
-  await within(restored, 10_000, "the tab's restore");
+  await within(closed, 10_000, "the restored tab's close");
   await within(observer.settled(), 10_000, "observer settling");
 
-  const after = (await engine.tree()).nodes;
-  ok(win.gBrowser.tabs.includes(tab), "the tab is still open");
-  is(taggedId(tab), gone, "under the id it was restored with");
-  is(
-    after[gone]?.placement?.parent,
-    workspace,
-    "filed again in the window's workspace"
+  ok(!win.gBrowser.tabs.includes(tab), "the tab left the window");
+  ok(
+    !win.gBrowser.tabs.some(t => taggedId(t) === gone),
+    "no tab carries the gone node's id"
   );
-  Assert.deepEqual(observer.closeOrphanTabs(after), [], "and kept");
+  ok(!(await engine.tree()).nodes[gone], "and the node stays gone");
 });
 
 /**

@@ -5,12 +5,12 @@
 //! expiry, and how the Archive and the tree converge across devices.
 
 use crate::archive::{
-    ArchiveError, HOUR, Imported, Peek, Sweep, add_imported, add_peek, archive_idle, archive_now,
-    expire, mark_restored, mark_used, period, restore, set_auto_archive, set_never_archive,
+    ArchiveError, HOUR, Imported, Peek, Sweep, Swept, add_imported, add_peek, archive_now,
+    expire_seen, mark_restored, mark_used, period, restore, set_auto_archive, set_never_archive,
 };
 use crate::crypto::Key;
 use crate::store::{DeviceId, MemoryStore};
-use crate::sync::{sync, sync_expiring};
+use crate::sync::sync;
 use crate::tree::children;
 use crate::types::test_support::{TREE, dev_a, dev_b, read_both_ways, uid};
 use crate::types::{ARCHIVE, Document, NodeId, NodeKind, Timestamp, archived_id};
@@ -37,12 +37,22 @@ fn tree_with_tabs() -> Document {
     doc
 }
 
+/// A sweep as these tests give it: `last_active`, a use this device saw of
+/// each tab, on top of the record the device would hold had it seen every
+/// change when its stamp says ([`archive_idle`]).
+struct TestSweep<'a> {
+    default: &'a str,
+    last_active: &'a BTreeMap<NodeId, Timestamp>,
+    exempt: &'a BTreeSet<NodeId>,
+    groups_and_splits: bool,
+}
+
 fn sweep_at<'a>(
     default: &'a str,
     last_active: &'a BTreeMap<NodeId, Timestamp>,
     exempt: &'a BTreeSet<NodeId>,
-) -> Sweep<'a> {
-    Sweep {
+) -> TestSweep<'a> {
+    TestSweep {
         default,
         last_active,
         exempt,
@@ -50,13 +60,49 @@ fn sweep_at<'a>(
     }
 }
 
+/// [`crate::archive::archive_idle`] at timer time `now`, with
+/// the record a device would keep had it seen each touch and placement of
+/// `tree` at the time its stamp says, and each use `sweep.last_active`
+/// names. These tests write stamps as the times things happened; the
+/// labels-never-decide tests below give a record that differs from them.
+fn archive_idle(
+    tree: &mut Document,
+    archive: &mut Document,
+    sweep: &TestSweep,
+    by: DeviceId,
+    now: Timestamp,
+) -> Result<Swept, ArchiveError> {
+    let mut seen: BTreeMap<NodeId, Timestamp> = tree
+        .nodes
+        .iter()
+        .map(|(id, n)| (*id, n.touched_at.max(n.placement_at)))
+        .collect();
+    for (id, at) in sweep.last_active {
+        let entry = seen.entry(*id).or_insert(*at);
+        *entry = (*entry).max(*at);
+    }
+    crate::archive::archive_idle(
+        tree,
+        archive,
+        &Sweep {
+            default: sweep.default,
+            seen: &seen,
+            at: now,
+            exempt: sweep.exempt,
+            groups_and_splits: sweep.groups_and_splits,
+        },
+        by,
+        now,
+    )
+}
+
 /// [`sweep_at`] with groups and splits archived too.
 fn sweep_all_at<'a>(
     default: &'a str,
     last_active: &'a BTreeMap<NodeId, Timestamp>,
     exempt: &'a BTreeSet<NodeId>,
-) -> Sweep<'a> {
-    Sweep {
+) -> TestSweep<'a> {
+    TestSweep {
         groups_and_splits: true,
         ..sweep_at(default, last_active, exempt)
     }
@@ -113,7 +159,10 @@ fn pass(
     sync(store, key, device, name, doc, now).unwrap();
 }
 
-/// One sync pass of an Archive, expiring at `retention`.
+/// One sync pass of an Archive, after expiring each entry `retention`
+/// after this device saw it, as the host's sweep does before it asks for a
+/// pass. Every device's clock is right in these tests, so a device saw each
+/// entry when it was archived.
 fn archive_pass(
     store: &MemoryStore,
     key: &Key,
@@ -122,7 +171,13 @@ fn archive_pass(
     now: Timestamp,
     retention: Timestamp,
 ) {
-    sync_expiring(store, key, device, ARCHIVE, doc, now, Some(retention)).unwrap();
+    let seen: BTreeMap<NodeId, Timestamp> = doc
+        .nodes
+        .iter()
+        .filter_map(|(id, node)| Some((*id, node.content.archived.as_ref()?.closed_at)))
+        .collect();
+    expire_seen(doc, retention, &seen, now);
+    sync(store, key, device, ARCHIVE, doc, now).unwrap();
 }
 
 /// Both merge directions, each repaired as a device reads it. Asserts the two
@@ -525,55 +580,16 @@ fn an_entry_older_than_the_retention_period_is_dropped_and_stays_dropped() {
 }
 
 #[test]
-fn an_expired_entry_a_peer_marked_restored_is_not_added_back() {
-    let (store, key) = (MemoryStore::new(), crate::types::test_support::test_key());
-    let (mut a_tree, mut a) = (tree_with_tabs(), Document::new());
-    sweep(&mut a_tree, &mut a, "7d", 10 * DAY);
-    archive_pass(&store, &key, dev_a(), &mut a, 10 * DAY, 30 * DAY);
-    let (mut b_tree, mut b) = (tree_with_tabs(), Document::new());
-    archive_pass(&store, &key, dev_b(), &mut b, 10 * DAY + 1, 30 * DAY);
-
-    archive_pass(&store, &key, dev_a(), &mut a, 41 * DAY, 30 * DAY);
-    assert!(a.nodes.is_empty());
-    // B's clock is two days slow: it restores an entry A has expired, and
-    // publishes the mark, news to A.
-    let entry = archived_id(uid(10));
-    restore(
-        &mut b_tree,
-        &mut b,
-        entry,
-        uid(WS),
-        &[uid(90)],
-        dev_b(),
-        39 * DAY,
-    )
-    .unwrap();
-    sync(&store, &key, dev_b(), ARCHIVE, &mut b, 39 * DAY).unwrap();
-
-    let report = sync_expiring(
-        &store,
-        &key,
-        dev_a(),
-        ARCHIVE,
-        &mut a,
-        41 * DAY + 1,
-        Some(30 * DAY),
-    )
-    .unwrap();
-    assert!(
-        a.nodes.is_empty(),
-        "the restored mark did not bring it back"
-    );
-    assert!(report.changed.is_empty() && report.removed.is_empty());
-}
-
-#[test]
-fn an_entry_closed_later_than_the_clock_is_kept() {
+fn an_entry_seen_later_than_the_clock_is_kept() {
     let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
     sweep(&mut tree, &mut archive, "7d", 400 * DAY);
-    assert!(expire(&mut archive, 30 * DAY, 100 * DAY).is_empty());
+    let seen = noted(&archive, 400 * DAY);
+    assert!(expire_seen(&mut archive, 30 * DAY, &seen, 100 * DAY).is_empty());
     assert_eq!(archive.nodes.len(), 3);
-    assert_eq!(expire(&mut archive, 30 * DAY, 430 * DAY).len(), 3);
+    assert_eq!(
+        expire_seen(&mut archive, 30 * DAY, &seen, 430 * DAY).len(),
+        3
+    );
 }
 
 #[test]
@@ -1258,8 +1274,7 @@ fn an_import_naming_a_held_or_repeated_tab_adds_nothing() {
 }
 
 #[test]
-fn an_imported_tab_expires_by_its_own_closed_time() {
-    let (store, key) = (MemoryStore::new(), crate::types::test_support::test_key());
+fn an_imported_tab_expires_a_period_after_it_was_imported() {
     let mut archive = Document::new();
     add_imported(
         &mut archive,
@@ -1268,11 +1283,14 @@ fn an_imported_tab_expires_by_its_own_closed_time() {
         25 * DAY,
     )
     .unwrap();
-    archive_pass(&store, &key, dev_a(), &mut archive, 31 * DAY, 30 * DAY);
+    let seen = noted(&archive, 25 * DAY);
+    assert!(
+        expire_seen(&mut archive, 30 * DAY, &seen, 31 * DAY).is_empty(),
+        "the time the other browser closed it starts no period"
+    );
     assert_eq!(
-        archive.nodes.keys().copied().collect::<Vec<_>>(),
-        vec![archived_id(uid(41))],
-        "the one closed 30 days before the pass is dropped"
+        expire_seen(&mut archive, 30 * DAY, &seen, 55 * DAY).len(),
+        2
     );
 }
 
@@ -1848,8 +1866,12 @@ fn a_peeks_entry_is_marked_restored_and_never_restored_into_the_tree() {
 fn a_peeks_entry_expires_like_any_entry() {
     let mut archive = Document::new();
     let entry = add_peek(&mut archive, &peek(40, None), dev_a(), DAY).unwrap();
-    assert!(expire(&mut archive, 30 * DAY, 31 * DAY - 1).is_empty());
-    assert_eq!(expire(&mut archive, 30 * DAY, 31 * DAY), vec![entry]);
+    let seen = noted(&archive, DAY);
+    assert!(expire_seen(&mut archive, 30 * DAY, &seen, 31 * DAY - 1).is_empty());
+    assert_eq!(
+        expire_seen(&mut archive, 30 * DAY, &seen, 31 * DAY),
+        vec![entry]
+    );
 }
 
 #[test]
@@ -1867,4 +1889,237 @@ fn a_peek_and_a_group_round_trip_through_a_build_that_lacks_them() {
     assert_eq!(record_of(&read, 21).group, None, "unknown, so held aside");
     let as_value = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
     assert_eq!(as_value(&read.to_json().unwrap()), as_value(&older));
+}
+
+/// Labels a wrong clock writes: the right time, a second either way, four
+/// days, three years and forty years either way, the epoch, and past 2100.
+fn wrong_labels(right: Timestamp) -> Vec<Timestamp> {
+    let year = 365 * DAY;
+    let mut labels = vec![1, 4_200_000_000_000];
+    for off in [0, 1000, 4 * DAY, 3 * year, 40 * year] {
+        labels.push(right + off);
+        labels.push(right.saturating_sub(off).max(1));
+    }
+    labels
+}
+
+/// The record a device keeps of `doc`, seen at timer time `at`.
+fn noted(doc: &Document, at: Timestamp) -> BTreeMap<NodeId, Timestamp> {
+    let mut record = crate::timers::Record::new();
+    crate::timers::note_changes(doc, &mut record, at, None);
+    crate::timers::seen_at(&record)
+}
+
+/// A sweep at timer time `at` over the record `seen`.
+fn sweep_seen(
+    tree: &mut Document,
+    archive: &mut Document,
+    seen: &BTreeMap<NodeId, Timestamp>,
+    at: Timestamp,
+    label: Timestamp,
+) -> Vec<NodeId> {
+    let empty = BTreeSet::new();
+    crate::archive::archive_idle(
+        tree,
+        archive,
+        &Sweep {
+            default: "7d",
+            seen,
+            at,
+            exempt: &empty,
+            groups_and_splits: false,
+        },
+        dev_a(),
+        label,
+    )
+    .unwrap()
+    .tabs
+}
+
+const CONFIRMED: Timestamp = 1_765_000_000_000;
+
+/// Tabs opened, moved and touched under any wrong clock, before or after a
+/// jump, archive a period after this device saw them, on timer time.
+#[test]
+fn no_label_makes_a_tab_idle_early() {
+    for label in wrong_labels(CONFIRMED) {
+        let mut tree = Document::new();
+        tree.add_workspace("W", None, uid(WS), dev_a(), label);
+        tree.add_tab(uid(WS), "T", "https://t.example/", uid(10), dev_b(), label);
+        tree.touch(uid(10), dev_b(), label);
+        let seen = noted(&tree, CONFIRMED);
+        let mut archive = Document::new();
+        let early = CONFIRMED + 7 * DAY - 1;
+        assert!(
+            sweep_seen(&mut tree, &mut archive, &seen, early, label).is_empty(),
+            "label {label}"
+        );
+        // The sweep stamps what it writes with the device's own label.
+        let swept = sweep_seen(&mut tree, &mut archive, &seen, CONFIRMED + 7 * DAY, label);
+        assert_eq!(swept, vec![uid(10)], "label {label}");
+    }
+}
+
+/// Archive entries closed under any wrong clock expire the retention period
+/// after this device saw them, on timer time.
+#[test]
+fn no_label_makes_an_entry_expire_early() {
+    for label in wrong_labels(CONFIRMED) {
+        let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+        archive_now(&mut tree, &mut archive, &[uid(10)], dev_b(), label).unwrap();
+        let seen = noted(&archive, CONFIRMED);
+        let retention = 30 * DAY;
+        let at = CONFIRMED + retention;
+        assert!(crate::archive::expire_seen(&mut archive, retention, &seen, at - 1).is_empty());
+        assert_eq!(
+            crate::archive::expire_seen(&mut archive, retention, &seen, at).len(),
+            1,
+            "label {label}"
+        );
+    }
+}
+
+/// Timer time moves on while a device is off: the first expiry after 40
+/// days away drops what it saw before, on schedule.
+#[test]
+fn a_device_off_for_forty_days_expires_on_schedule() {
+    let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+    archive_now(&mut tree, &mut archive, &[uid(10)], dev_a(), CONFIRMED).unwrap();
+    let seen = noted(&archive, CONFIRMED);
+    let removed = crate::archive::expire_seen(&mut archive, 30 * DAY, &seen, CONFIRMED + 40 * DAY);
+    assert_eq!(removed.len(), 1);
+}
+
+/// An entry learned from another device waits its full period from when it
+/// arrived here, whatever its own label says.
+#[test]
+fn an_entry_from_a_peer_waits_from_its_arrival() {
+    let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+    archive_now(&mut tree, &mut archive, &[uid(10)], dev_b(), CONFIRMED).unwrap();
+    let arrived = CONFIRMED + 20 * DAY;
+    let mut record = crate::timers::Record::new();
+    crate::timers::note_changes(&archive, &mut record, arrived, None);
+    let seen = crate::timers::seen_at(&record);
+    assert!(
+        crate::archive::expire_seen(&mut archive, 30 * DAY, &seen, CONFIRMED + 31 * DAY).is_empty()
+    );
+    assert_eq!(
+        crate::archive::expire_seen(&mut archive, 30 * DAY, &seen, arrived + 30 * DAY).len(),
+        1
+    );
+}
+
+/// A node with no record yet is never idle and never expires.
+#[test]
+fn a_node_with_no_record_waits() {
+    let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+    let none = BTreeMap::new();
+    assert!(sweep_seen(&mut tree, &mut archive, &none, CONFIRMED, CONFIRMED).is_empty());
+    archive_now(&mut tree, &mut archive, &[uid(10)], dev_a(), 1).unwrap();
+    assert!(crate::archive::expire_seen(&mut archive, DAY, &none, CONFIRMED).is_empty());
+}
+
+/// A device whose clock runs forty years ahead writes its stamps forty
+/// years on, and its expiry still waits the retention period from when it
+/// saw each entry, on timer time: the entries, its own and another
+/// device's, survive on both devices. Expiry by the stamps would have
+/// dropped the other device's entry.
+#[test]
+fn a_far_future_clock_expires_nothing_it_did_not_write() {
+    let (store, key) = (MemoryStore::new(), crate::types::test_support::test_key());
+    let ahead = CONFIRMED + 40 * 365 * DAY;
+    let retention = 30 * DAY;
+    let (mut a_tree, mut a) = (tree_with_tabs(), Document::new());
+    let (mut b_tree, mut b) = (tree_with_tabs(), Document::new());
+    archive_now(&mut a_tree, &mut a, &[uid(10)], dev_a(), CONFIRMED).unwrap();
+    archive_now(&mut b_tree, &mut b, &[uid(12)], dev_b(), ahead).unwrap();
+    pass(&store, &key, dev_a(), ARCHIVE, &mut a, CONFIRMED);
+    pass(&store, &key, dev_b(), ARCHIVE, &mut b, ahead);
+    pass(&store, &key, dev_a(), ARCHIVE, &mut a, CONFIRMED + 1);
+    let both: BTreeSet<NodeId> = [10, 12].map(|n| archived_id(uid(n))).into();
+    for doc in [&a, &b] {
+        assert_eq!(doc.nodes.keys().copied().collect::<BTreeSet<_>>(), both);
+    }
+    let b_seen = noted(&b, CONFIRMED);
+    assert!(crate::archive::expire_seen(&mut b, retention, &b_seen, CONFIRMED + DAY).is_empty());
+    pass(&store, &key, dev_b(), ARCHIVE, &mut b, ahead + DAY);
+    let a_seen = noted(&a, CONFIRMED + 1);
+    assert!(crate::archive::expire_seen(&mut a, retention, &a_seen, CONFIRMED + DAY).is_empty());
+    pass(&store, &key, dev_a(), ARCHIVE, &mut a, CONFIRMED + DAY);
+    for doc in [&a, &b] {
+        assert_eq!(
+            doc.nodes.keys().copied().collect::<BTreeSet<_>>(),
+            both,
+            "every entry survives"
+        );
+    }
+}
+
+/// The device clock jumps either way between passes: a tab used after the
+/// jump, stamped by the jumped clock, waits its period from when this
+/// device saw the use, the tab untouched since before the jump waits from
+/// then, and an Archive entry expires on the record alone. Nothing goes
+/// before its time on timer time, and each goes on it.
+#[test]
+fn a_clock_jumped_either_way_mid_run_moves_no_timer() {
+    let year = 365 * DAY;
+    for size in [1000, 4 * DAY, 3 * year, 40 * year] {
+        for forward in [true, false] {
+            let before = CONFIRMED;
+            let after = if forward {
+                CONFIRMED + size
+            } else {
+                CONFIRMED - size
+            };
+            let why = format!("jump from {before} to {after}");
+            let (mut tree, mut archive) = (tree_with_tabs(), Document::new());
+            archive_now(&mut tree, &mut archive, &[uid(12)], dev_a(), before).unwrap();
+            let (mut tree_record, mut archive_record) =
+                (crate::timers::Record::new(), crate::timers::Record::new());
+            crate::timers::note_changes(&tree, &mut tree_record, CONFIRMED, None);
+            crate::timers::note_changes(&archive, &mut archive_record, CONFIRMED, None);
+
+            // A day on, after the jump, tab 10 is used.
+            tree.touch(uid(10), dev_a(), after + DAY);
+            let used = CONFIRMED + DAY;
+            crate::timers::note_changes(&tree, &mut tree_record, used, None);
+            crate::timers::note_changes(&archive, &mut archive_record, used, None);
+            let mut sweep_at = |at: Timestamp, label| {
+                let seen = crate::timers::seen_at(&tree_record);
+                let swept = sweep_seen(&mut tree, &mut archive, &seen, at, label);
+                crate::timers::note_changes(&archive, &mut archive_record, at, None);
+                swept
+            };
+            assert!(sweep_at(CONFIRMED + 7 * DAY - 1, after).is_empty(), "{why}");
+            assert_eq!(
+                sweep_at(CONFIRMED + 7 * DAY, after),
+                vec![uid(11)],
+                "{why}: the untouched tab on its day"
+            );
+            assert!(sweep_at(used + 7 * DAY - 1, before).is_empty(), "{why}");
+            assert_eq!(
+                sweep_at(used + 7 * DAY, before),
+                vec![uid(10)],
+                "{why}: the used tab a week after its use"
+            );
+
+            let retention = 30 * DAY;
+            let seen = crate::timers::seen_at(&archive_record);
+            assert!(
+                crate::archive::expire_seen(
+                    &mut archive,
+                    retention,
+                    &seen,
+                    CONFIRMED + retention - 1
+                )
+                .is_empty(),
+                "{why}"
+            );
+            assert_eq!(
+                crate::archive::expire_seen(&mut archive, retention, &seen, CONFIRMED + retention),
+                vec![archived_id(uid(12))],
+                "{why}: the entry on its thirtieth day, the later ones kept"
+            );
+        }
+    }
 }

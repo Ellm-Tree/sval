@@ -43,9 +43,9 @@ const { SYNC_DOCUMENT } = SvalTree;
  * directories and never see each other's files even in one folder.
  *
  * @param {string} label Distinguishes this task's temporary paths.
- * @returns {Promise<object>} `{ root, a, b, workspace, publishA }`: the
- *   shared folder, A's engine, B's, the workspace A's window shows, and a
- *   function that runs A's pass through the folder.
+ * @returns {Promise<object>} `{ a, b, workspace, publishA }`: A's engine,
+ *   B's, the workspace A's window shows, and a function that runs A's pass
+ *   through the folder.
  */
 async function twoDevices(label) {
   const device = await panelOnAFolder(label, { shared: true });
@@ -64,21 +64,7 @@ async function twoDevices(label) {
       "A's pass reached the folder"
     );
   };
-  return { root, a: device.engine, b, workspace: device.workspace, publishA };
-}
-
-/**
- * The directory an engine-relative path names, under the storage folder.
- *
- * Every path in a sync report is engine-relative and `/`-separated: it names
- * a position in `sval-core`'s own layout.
- *
- * @param {string} rootPath The storage folder.
- * @param {string} relative An engine-relative path.
- * @returns {string} the absolute directory holding that file.
- */
-function directoryOf(rootPath, relative) {
-  return PathUtils.parent(PathUtils.join(rootPath, ...relative.split("/")));
+  return { a: device.engine, b, workspace: device.workspace, publishA };
 }
 
 /**
@@ -111,7 +97,7 @@ async function rowsOf(engine, root) {
  */
 add_task(
   async function a_workspace_with_two_tabs_arrives_on_the_other_device() {
-    const { root, a, b, workspace, publishA } = await twoDevices("two-tabs");
+    const { a, b, workspace, publishA } = await twoDevices("two-tabs");
 
     const opened = [];
     for (const url of ["https://example.com/one", "https://example.org/two"]) {
@@ -158,20 +144,10 @@ add_task(
       "B holds exactly A's nodes and minted none of its own"
     );
 
-    // One key means one hashed directory for the document; two keys would
-    // leave two directories holding one file each. The pass above is the one
-    // that wrote: it had A's nodes to incorporate, and a changed document is
-    // what makes a device publish (spec §6.5).
+    // The pass above is the one that wrote: it had A's nodes to
+    // incorporate, and a changed document is what makes a device publish
+    // (spec §6.5).
     Assert.notEqual(report.wrote, null, "B published its own file");
-    // The second copy each device keeps beside its file is left out.
-    const children = (
-      await IOUtils.getChildren(directoryOf(root, report.wrote))
-    ).filter(path => path.endsWith(".json"));
-    Assert.equal(
-      children.length,
-      2,
-      `one file per device in one directory: ${children.join(", ")}`
-    );
   }
 );
 

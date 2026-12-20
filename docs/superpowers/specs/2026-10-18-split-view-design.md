@@ -232,9 +232,9 @@ refuses:
 
 ### 5.3 Merge, absence and repair
 
-`merge` treats a split node as a node like a group. The absence
-rule (decision 0014) judges it per node and fact group, and placement merges
-by its own timestamp (decisions 0009, 0010).
+A split node merges as a group does: each fact group is one value, and
+placement merges on its own (decisions 0009, 0010). In the old format the
+absence rule judges it per node and fact group.
 
 **Repair** (`tree.rs`, read path only) handles the kind in three places:
 

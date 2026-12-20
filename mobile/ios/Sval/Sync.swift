@@ -47,6 +47,15 @@ actor Syncer {
         mergedAt: "historyMergedAt", unpublished: "historyUnpublished", deletions: "historyDeletions")
 
     private nonisolated let deviceId: Data
+    /// The time the timers that delete data run on: the phone's own clock,
+    /// since it contacts no time server (Loro sync spec, "Time decides
+    /// nothing that syncs"). A document that has moved to Loro trims its
+    /// files by it.
+    private nonisolated let timerNow: @Sendable () -> Double
+    /// Whether the app syncs through a shared folder, or nil while it has
+    /// not said. With none, a document that has moved to Loro trims its
+    /// own copy's file to its head.
+    private(set) var folder: Bool?
     private let localKey: Data
     /// Every stamp this device's documents take (`docs/host-contract.md`
     /// §3).
@@ -73,8 +82,10 @@ actor Syncer {
 
     /// This device's syncer over the own copy in `root`, under the keys
     /// `secrets` holds.
-    init(ownCopy root: URL = .applicationSupportDirectory, secrets: Secrets = .keychain) throws {
+    init(ownCopy root: URL = .applicationSupportDirectory, secrets: Secrets = .keychain,
+         timerNow: @escaping @Sendable () -> Double = { Date.now.timeIntervalSince1970 * 1000 }) throws {
         self.root = root
+        self.timerNow = timerNow
         local = Folder(root: root)
         // No own copy yet, as on first run, after leaving the folder or after
         // the app is deleted and installed again. The Keychain's id outlives
@@ -126,9 +137,10 @@ actor Syncer {
     /// `sval.damaged-<time>`, renamed and never deleted, and a fresh copy
     /// starts and takes everything back from the shared folder (decision
     /// 2232).
-    static func make(ownCopy root: URL = .applicationSupportDirectory, secrets: Secrets = .keychain) throws -> Syncer {
+    static func make(ownCopy root: URL = .applicationSupportDirectory, secrets: Secrets = .keychain,
+                     timerNow: @escaping @Sendable () -> Double = { Date.now.timeIntervalSince1970 * 1000 }) throws -> Syncer {
         do {
-            return try Syncer(ownCopy: root, secrets: secrets)
+            return try Syncer(ownCopy: root, secrets: secrets, timerNow: timerNow)
         } catch is OwnCopyRefused {
             let copy = root.appending(path: topDir, directoryHint: .isDirectory)
             let aside = root.appending(
@@ -136,7 +148,7 @@ actor Syncer {
             // `moveItem` stops when anything is at `aside`.
             try FileManager.default.moveItem(at: copy, to: aside)
             Diagnostics.log("sync: this device's own copy was set aside")
-            return try Syncer(ownCopy: root, secrets: secrets)
+            return try Syncer(ownCopy: root, secrets: secrets, timerNow: timerNow)
         }
     }
 
@@ -281,11 +293,155 @@ actor Syncer {
     /// can take seconds, so they run off the actor: it holds only the merge,
     /// and a change the user makes meanwhile never waits on the network.
     nonisolated func sync(shared: SharedFolder, syncKey: Data, starting: Bool = false) async throws -> SyncReport {
+        try await beginPass()
+        await ageCopiesFromBeforeUpdate()
+        do {
+            let report = try await syncOnce(shared: shared, syncKey: syncKey, starting: starting)
+            await endPass()
+            return report
+        } catch {
+            await endPass()
+            throw error
+        }
+    }
+
+    /// How many passes over the shared folder are running.
+    private var running = 0
+    /// Whether Restore Sync Data From Before the Update has begun
+    /// (`restoreFromBeforeUpdate`). The documents this syncer holds still
+    /// hold what the move to Loro made, and a pass would write it back, so
+    /// no pass reads or writes a file again.
+    private var heldForRestore = false
+    /// Each restore waiting for the passes that were running to end.
+    private var drained: [CheckedContinuation<Void, Never>] = []
+
+    private func beginPass() throws {
+        if heldForRestore { throw SyncError.restoring }
+        running += 1
+    }
+
+    private func endPass() {
+        running -= 1
+        guard running == 0 else { return }
+        drained.forEach { $0.resume() }
+        drained = []
+    }
+
+    /// Holds every later pass, and returns once the passes running have
+    /// ended: a pass publishes what it merged after the merge, so the folder
+    /// is touched only after it.
+    private func holdForRestore() async {
+        heldForRestore = true
+        if running > 0 { await withCheckedContinuation { drained.append($0) } }
+    }
+
+    /// Each document directory in `folder` that holds this device's copy
+    /// from before the move to Loro, with what puts it back
+    /// (`restorePaths`). Every directory beside the Workspaces' is walked,
+    /// so a document no pass has loaded is among them.
+    private nonisolated static func restorable(in folder: SharedFolder, deviceId: Data) throws -> [RestorePaths] {
+        var found: [RestorePaths] = []
+        // A name with a dot is a file, such as one the system keeps, and
+        // no document's directory.
+        for dir in try folder.list("\(topDir)/ws").sorted()
+        where !(dir.split(separator: "/").last ?? "").contains(".") {
+            let plan = try restorePaths(dir: dir, deviceId: deviceId, listed: try folder.list(dir))
+            guard !plan.restore.isEmpty else { continue }
+            found.append(plan)
+        }
+        return found
+    }
+
+    /// Writes each copy `plan` names back, takes the `.loro` file's second
+    /// copy away, which a pass would put back as the `.loro` file, and
+    /// removes the `.loro` file last, so a stop at any point leaves the
+    /// document on Loro or back on its `.json` file. A file set aside as
+    /// damaged stays.
+    private nonisolated static func apply(_ plan: RestorePaths, in folder: SharedFolder) throws {
+        for copy in plan.restore { try folder.write(copy.to, try folder.read(copy.from)) }
+        for path in plan.copies + plan.remove { try folder.delete(path) }
+    }
+
+    /// Whether the own copy keeps this device's copy, from before the move
+    /// to Loro, of any document: what Restore Sync Data From Before the
+    /// Update goes back to.
+    func hasDataFromBeforeUpdate() -> Bool {
+        (try? Self.restorable(in: local, deviceId: deviceId))?.isEmpty == false
+    }
+
+    /// How long the own copy keeps a document's copy from before the move
+    /// to Loro: 30 days from when this device wrote it (Loro sync spec,
+    /// "Keeping the old data safe"). The copy holds every tab open at the
+    /// update, closed since or not.
+    static let beforeUpdateKept: Double = 30 * 24 * 60 * 60 * 1000
+
+    /// Deletes each of the own copy's copies from before the move to Loro
+    /// once `beforeUpdateKept` has passed since it was written.
+    func ageCopiesFromBeforeUpdate() {
+        guard !heldForRestore else { return }
+        let plans = (try? Self.restorable(in: local, deviceId: deviceId)) ?? []
+        let now = timerNow()
+        for copy in Set(plans.flatMap { $0.restore.map(\.from) }) {
+            guard let written = try? root.appending(path: copy)
+                    .resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  now - written.timeIntervalSince1970 * 1000 > Self.beforeUpdateKept else { continue }
+            do {
+                for plan in plans {
+                    for restore in plan.restore where restore.from == copy {
+                        try deleteFromBeforeUpdate(restore)
+                    }
+                }
+            } catch {
+                Diagnostics.log("sync: a copy from before the update was not deleted: \(Diagnostics.name(error))")
+            }
+        }
+    }
+
+    /// Restore Sync Data From Before the Update (Loro sync spec, "Keeping
+    /// the old data safe"): puts each document back as its `.json` file was
+    /// before the update moved it to Loro, in the shared folder, when there
+    /// is one, and then in the own copy, and removes this device's `.loro`
+    /// file of each. This syncer passes and saves no more, and the app makes
+    /// a new one, which moves each document to Loro again. A stop before
+    /// the own copy is done leaves the own copy on Loro, and its next pass
+    /// over the folder writes the device's `.loro` file there again.
+    ///
+    /// On a failure the syncer passes again: each document the own copy
+    /// still holds on Loro syncs on as before, and each one put back is
+    /// written to Loro again from what this syncer holds.
+    nonisolated func restoreFromBeforeUpdate(shared: SharedFolder?) async throws {
+        await holdForRestore()
+        do {
+            if let shared {
+                // A folder that is out of view lists empty, which would
+                // leave this device's Loro files there.
+                guard try shared.exists(topDir) else { throw SyncError.notASvalFolder }
+                for plan in try Self.restorable(in: shared, deviceId: deviceId) {
+                    try Self.apply(plan, in: shared)
+                }
+            }
+            for plan in try Self.restorable(in: local, deviceId: deviceId) {
+                try Self.apply(plan, in: local)
+            }
+        } catch {
+            await release()
+            throw error
+        }
+    }
+
+    private func release() {
+        heldForRestore = false
+    }
+
+    private nonisolated func syncOnce(shared: SharedFolder, syncKey: Data, starting: Bool) async throws -> SyncReport {
         // A folder this phone starts syncing in has no Sval data until its
         // first pass writes some.
         guard try starting || shared.exists(topDir) else {
             throw SyncError.notASvalFolder
         }
+        await useFolder(true)
+        // A starting pass has not seen the folder in view.
+        if !starting { await removeFolderCopiesFromBeforeUpdate(in: shared) }
         // The Workspaces document's report is the one the app shows; the
         // others' problems are added to it.
         var report: SyncReport?
@@ -309,6 +465,11 @@ actor Syncer {
         if report!.unreadable.isEmpty { await settle() }
         if let refused { throw refused }
         return report!
+    }
+
+    /// Tells the passes whether the app syncs through a shared folder.
+    func useFolder(_ configured: Bool) {
+        folder = configured
     }
 
     /// Notes that a pass read every file the folder lists, so the copy
@@ -341,7 +502,9 @@ actor Syncer {
         } catch SyncError.ownFileUnreadable {
             // Only this document's own file was seen this pass.
             await clearOwnUnread(except: name)
-            try await setAsideIfDue(name, in: shared, key: syncKey)
+            let owns = try Self.ownFiles(name, key: syncKey, deviceId: deviceId)
+            let unread = owns.first { (try? shared.exists($0)) == true && (try? shared.read($0)) == nil }
+            try await setAsideIfDue(name, unread ?? owns[0], in: shared)
             throw SyncError.ownFileUnreadable
         }
         var (this, write) = try await merge(name, read: read, key: syncKey)
@@ -360,7 +523,16 @@ actor Syncer {
             }
         }
         this.wrote = write != nil && publish && refused == nil
-        try await passed(name, wrote: this.wrote, held: write != nil && !this.wrote)
+        // A document on Loro writes its `.json` path only to leave the
+        // stub, which publishes none of its changes, so the next pass still
+        // owes them.
+        var stub = false
+        if let write, write.path.hasSuffix(".json") { stub = try await onLoro(name) }
+        try await passed(name, wrote: this.wrote && !stub, held: write != nil && !this.wrote)
+        // A copy this pass can't tell about stays: the restore may need it.
+        if !this.staleBackups.isEmpty, (try? await keepsBackup(name)) == false {
+            removeStaleBackups(this.staleBackups, in: shared)
+        }
         if var first = report {
             first.errors += this.errors
             first.schemaTooNew += this.schemaTooNew
@@ -371,11 +543,46 @@ actor Syncer {
             report = this
         }
         if this.refusesWrites {
-            try await setAsideIfDue(name, in: shared, key: syncKey)
+            // The engine names the own file that does not open.
+            let damaged = try this.errors.first(where: \.own)?.path
+                ?? devicePath(key: syncKey, workspace: name, deviceId: deviceId)
+            try await setAsideIfDue(name, damaged, in: shared)
         } else {
             await clearOwnUnread(name)
         }
         return refused
+    }
+
+    /// Whether the own copy holds document `name` on Loro: its `.loro`
+    /// file is there.
+    private func onLoro(_ name: String) throws -> Bool {
+        local.exists(try loroPath(key: localKey, workspace: name, deviceId: deviceId))
+    }
+
+    /// Whether the own copy holds this device's copy of document `name`
+    /// from before the move to Loro. While it does, Restore Sync Data From
+    /// Before the Update can put the document back, and the folder's copy
+    /// has to be there to go back with it: a folder without one would keep
+    /// this device's `.loro` file and stub after the restore.
+    private func keepsBackup(_ name: String) throws -> Bool {
+        // The copy sits beside the `.json` file, under the device's name
+        // (`restorePaths`).
+        let json = try devicePath(key: localKey, workspace: name, deviceId: deviceId)
+        return local.exists(String(json.dropLast(".json".count)) + ".premigration")
+    }
+
+    /// Deletes this device's copies from before the move to Loro that the
+    /// engine offers (`staleBackups`): no device in the folder is still in
+    /// the old format, so none can need them, and they hold closed tabs. One
+    /// that cannot be deleted is offered again by the next pass.
+    private nonisolated func removeStaleBackups(_ paths: [String], in shared: SharedFolder) {
+        for path in paths {
+            do {
+                try shared.delete(path)
+            } catch {
+                Diagnostics.log("sync: a copy from before the update was not deleted from the folder: \(Diagnostics.name(error))")
+            }
+        }
     }
 
     /// How long each document's own file in the shared folder has been
@@ -403,17 +610,16 @@ actor Syncer {
         return clock.now()
     }
 
-    /// Renames this device's own file of document `name` to
-    /// `<name>.damaged-<time>` once it has stayed unreadable for
+    /// Renames `own`, this device's own file of document `name`, to
+    /// `<own>.damaged-<time>` once it has stayed unreadable for
     /// `ownFileSetAside`, so the next pass writes a fresh one from the own
     /// copy, which holds everything it did. Nothing is
     /// replaced or deleted, so each set-aside keeps a copy of its own. The
     /// name ends past the suffix every device file shares, so no pass reads
     /// it as a device's file. The user is told nothing: only Sval can
     /// repair it.
-    private nonisolated func setAsideIfDue(_ name: String, in shared: SharedFolder, key: Data) async throws {
+    private nonisolated func setAsideIfDue(_ name: String, _ own: String, in shared: SharedFolder) async throws {
         guard let at = await ownUnreadDue(name) else { return }
-        let own = try devicePath(key: key, workspace: name, deviceId: deviceId)
         do {
             try shared.move(own, to: "\(own).damaged-\(Int64(at))")
             await clearOwnUnread(name)
@@ -430,9 +636,16 @@ actor Syncer {
         let unreadable: [String]
     }
 
+    /// This device's own files of document `name`: its `.json` file, and the
+    /// `.loro` file it keeps once the document has moved to Loro.
+    private nonisolated static func ownFiles(_ name: String, key: Data, deviceId: Data) throws -> [String] {
+        [try devicePath(key: key, workspace: name, deviceId: deviceId),
+         try loroPath(key: key, workspace: name, deviceId: deviceId)]
+    }
+
     private nonisolated static func read(_ name: String, in folder: SharedFolder, key: Data, deviceId: Data) throws -> Read {
         let prefix = try syncPrefix(key: key, workspace: name)
-        let own = try devicePath(key: key, workspace: name, deviceId: deviceId)
+        let owns = try ownFiles(name, key: key, deviceId: deviceId)
         var files: [PeerFile] = []
         var unreadable: [String] = []
         for path in try folder.list(prefix)
@@ -443,7 +656,7 @@ actor Syncer {
                 // This device's own file that exists and cannot be read stops
                 // the pass: merging without it would publish a state that has
                 // lost what only it holds (`docs/host-contract.md` §1).
-                if path == own {
+                if owns.contains(path) {
                     // A folder out of reach says nothing of the file.
                     switch error as? ConnectorError {
                     case .Unreachable?, .DropboxUnreachable?: throw error
@@ -460,12 +673,13 @@ actor Syncer {
     /// on this device's disk: what the folder's files bring, and the file to
     /// write back there, if any.
     private func merge(_ name: String, read: Read, key: Data) throws -> (SyncReport, (path: String, bytes: Data)?) {
+        if heldForRestore { throw SyncError.restoring }
         _ = try pass(name)
         history.merging(name)
         let before = HistoryWeeks.isWeek(name) ? weekReads.visits(of: name, in: documents[name]!).visits : []
         let result = try documents[name]!.sync(
             key: key, deviceId: deviceId, workspace: name,
-            files: read.files, now: clock.now(), shared: true)
+            files: read.files, now: clock.now(), shared: true, timerNow: timerNow(), sharedFolder: folder)
         var report = try JSONDecoder().decode(SyncReport.self, from: Data(result.reportJson.utf8))
         clock.atLeast(report.ownWatermark)
         report.unreadable = read.unreadable
@@ -502,13 +716,19 @@ actor Syncer {
     /// a second copy of the own file and reads it when the file is
     /// damaged (local-copy spec §4.7).
     private func pass(_ name: String) throws -> SyncReport {
-        guard !left else {
+        guard !left, !heldForRestore else {
             return SyncReport(merged: 0, errors: [], schemaTooNew: [], ownWatermark: 0, refusedWrite: false)
         }
-        let own = try devicePath(key: localKey, workspace: name, deviceId: deviceId)
+        // The own file is the `.loro` one once the document has moved to
+        // Loro, which the profile holds, or its second copy does.
+        let owns = try Self.ownFiles(name, key: localKey, deviceId: deviceId)
+        let moved = local.exists(owns[1]) || local.exists(owns[1] + Self.secondCopySuffix)
+        let own = moved ? owns[1] : owns[0]
         if !opened.contains(name), !local.exists(own) { try putSecondCopyBack(own, of: name) }
         var (report, read) = try ownPass(name)
-        if report.refusesWrites, try replaceDamaged(own, of: name) {
+        // The engine names the own file that does not open.
+        if report.refusesWrites,
+           try replaceDamaged(report.errors.first(where: \.own)?.path ?? own, of: name) {
             (report, read) = try ownPass(name)
         }
         // The first pass to read the own file makes sure its copy holds the
@@ -526,7 +746,7 @@ actor Syncer {
         let read = try Self.read(name, in: local, key: localKey, deviceId: deviceId)
         let result = try documents[name]!.sync(
             key: localKey, deviceId: deviceId, workspace: name,
-            files: read.files, now: clock.now(), shared: false)
+            files: read.files, now: clock.now(), shared: false, timerNow: timerNow(), sharedFolder: folder)
         if let path = result.writePath, let bytes = result.writeBytes {
             // The copy first: a write that fails here leaves the own file
             // and its copy holding the same earlier document.
@@ -585,7 +805,8 @@ actor Syncer {
         guard let bytes = try? local.read(own + Self.secondCopySuffix),
               let result = try? SvalDocument().sync(
                 key: localKey, deviceId: deviceId, workspace: name,
-                files: [PeerFile(path: own, bytes: bytes)], now: clock.now(), shared: false),
+                files: [PeerFile(path: own, bytes: bytes)], now: clock.now(), shared: false,
+                timerNow: nil, sharedFolder: nil),
               let report = try? JSONDecoder().decode(SyncReport.self, from: Data(result.reportJson.utf8)),
               !report.refusedWrite, report.merged > 0
         else { return nil }
@@ -626,6 +847,8 @@ actor Syncer {
     /// or none, and saves the own copy at once. The shared folder gets it on
     /// the next pass.
     func edit(_ name: String, opsJson: String) throws {
+        // A held syncer saves nothing again, so the change would be lost.
+        if heldForRestore { throw SyncError.restoring }
         try open(name)
         try documents[name]!.applyBatch(
             opsJson: opsJson, deviceId: deviceId, now: clock.now())
@@ -713,7 +936,96 @@ actor Syncer {
         }
         history.deletions.append(HistoryLedger.Deletion(url: url, done: []))
         saveLedger()
+        deleteCopiesFromBeforeUpdate()
         return count
+    }
+
+    /// Where a Delete Page notes that the folder still holds this device's
+    /// copies from before the move to Loro: the next pass that reaches the
+    /// folder deletes them, once.
+    static let folderCopiesOwedMark = "\(topDir)/timers/before-update-owed"
+
+    /// Deletes the own copy's copies from before the move to Loro, and owes
+    /// the folder's (Loro sync spec, "Keeping the old data safe"): each
+    /// holds every tab open at the update, closed since or not, and a copy
+    /// is not opened to tell which pages it holds.
+    private func deleteCopiesFromBeforeUpdate() {
+        for plan in (try? Self.restorable(in: local, deviceId: deviceId)) ?? [] {
+            for copy in plan.restore {
+                do {
+                    try deleteFromBeforeUpdate(copy)
+                } catch {
+                    Diagnostics.log("sync: a copy from before the update was not deleted: \(Diagnostics.name(error))")
+                }
+            }
+        }
+        do {
+            try local.write(Self.folderCopiesOwedMark, Data())
+        } catch {
+            Diagnostics.log("sync: the folder's copies from before the update were not owed: \(Diagnostics.name(error))")
+        }
+    }
+
+    /// Deletes the own copy's `copy` from before the move to Loro, and,
+    /// once the document has moved, the `.json` file the move began from
+    /// with its second copy: an older build installed again would open
+    /// it, and it holds every tab the copy holds. They go first, so a stop
+    /// between leaves the copy for the next deletion. Before the move the
+    /// `.json` file is the document itself and stays.
+    private func deleteFromBeforeUpdate(_ copy: RestoreCopy) throws {
+        // Any copy of the `.loro` file, named as the `.json` file is, says
+        // the document has moved.
+        let loro = String(copy.to.dropLast(".json".count)) + ".loro"
+        if local.exists(loro) || local.exists(loro + Self.secondCopySuffix) {
+            for path in [copy.to + Self.secondCopySuffix, copy.to] where local.exists(path) {
+                try local.delete(path)
+            }
+        }
+        try local.delete(copy.from)
+    }
+
+    private func folderCopiesOwed() -> Bool {
+        local.exists(Self.folderCopiesOwedMark)
+    }
+
+    private func folderCopiesPaid() {
+        do {
+            try local.delete(Self.folderCopiesOwedMark)
+        } catch {
+            Diagnostics.log("sync: the folder's copies from before the update stay owed: \(Diagnostics.name(error))")
+        }
+    }
+
+    /// Deletes this device's copy from before the move to Loro of every
+    /// document in the folder, under any sync key, when a Delete Page owes
+    /// it. A copy that does not go, or a look that fails, keeps the debt for
+    /// the next pass. A folder out of view lists empty, so the debt is paid
+    /// only when the folder is in view after the listing as well as before
+    /// it, where the caller's pass checked.
+    private nonisolated func removeFolderCopiesFromBeforeUpdate(in shared: SharedFolder) async {
+        guard await folderCopiesOwed() else { return }
+        let name = "\(deviceHex).premigration"
+        var left = 0
+        do {
+            for dir in try shared.list("\(topDir)/ws")
+            where !(dir.split(separator: "/").last ?? "").contains(".") {
+                let path = "\(dir)/\(name)"
+                do {
+                    guard try shared.exists(path) else { continue }
+                    try shared.delete(path)
+                } catch {
+                    left += 1
+                }
+            }
+        } catch {
+            Diagnostics.log("sync: the folder's copies from before the update were not listed: \(Diagnostics.name(error))")
+            return
+        }
+        if left > 0 {
+            Diagnostics.log("sync: \(left) copies from before the update were not deleted from the folder")
+            return
+        }
+        await folderCopiesPaid()
     }
 
     /// Sets a visit's title, in the week it was made.
@@ -784,6 +1096,9 @@ struct SyncReport: Decodable {
     var merged: Int
     var errors: [Problem]
     var schemaTooNew: [Problem]
+    /// This device's own copies from before the move to Loro, in the
+    /// shared folder, that no device there still needs.
+    var staleBackups: [String] = []
     /// This device's own watermark once the pass is done, which its next
     /// stamps stay above.
     var ownWatermark: Double
@@ -805,17 +1120,21 @@ struct SyncReport: Decodable {
     var problems: Set<String> {
         // This device's own file is set aside without a word (decision
         // 1144), so it is never one the user is told about.
-        Set(errors.filter { !$0.own }.map(\.path) + schemaTooNew.map(\.path) + unreadable)
+        // Another device's file from a newer Sval is not damaged. It has its
+        // own message (`NewerVersion`).
+        Set(errors.filter { !$0.own }.map(\.path) + unreadable)
     }
 
     struct Problem: Decodable {
         var path: String
         /// Whether it is this device's own file.
         var own: Bool
+        /// The hex id of the device the file belongs to.
+        var device: String
     }
 
     enum CodingKeys: String, CodingKey {
-        case merged, errors, schemaTooNew, ownWatermark, refusedWrite
+        case merged, errors, schemaTooNew, staleBackups, ownWatermark, refusedWrite
     }
 }
 
@@ -825,6 +1144,9 @@ private struct OwnCopyRefused: Error {}
 enum SyncError: LocalizedError {
     case notASvalFolder
     case ownFileUnreadable
+    /// The sync data from before the update is being put back, and a new
+    /// syncer takes over.
+    case restoring
 
     var errorDescription: String? {
         switch self {
@@ -834,6 +1156,8 @@ enum SyncError: LocalizedError {
             // Read by AppModel alone, on the main actor.
             let device = MainActor.assumeIsolated { UIDevice.current.model }
             return "This \(device)'s own file in the folder can't be read yet. Sval will try again."
+        case .restoring:
+            return "Sval is restoring the sync data from before the update. Try again once the restore is done."
         }
     }
 }

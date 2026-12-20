@@ -125,6 +125,7 @@ export class CorrectedClock {
   /** `{ wall, mono }` at the first sleep since the last wake, or null. */
   #asleep = null;
   #hadReading;
+  #freshReading = false;
   #firstReadingListeners = new Set();
 
   /**
@@ -149,6 +150,15 @@ export class CorrectedClock {
   /** Whether a time reading exists. */
   get hasReading() {
     return this.#reading !== null;
+  }
+
+  /**
+   * Whether a reading arrived since this clock was made. The reading saved
+   * from an earlier session is stale once the computer's clock was moved
+   * while Sval was closed.
+   */
+  get hasFreshReading() {
+    return this.#freshReading;
   }
 
   /**
@@ -209,8 +219,10 @@ export class CorrectedClock {
       // reading, so the next reading is a first one.
       this.#anchor = null;
       this.#hadReading = false;
+      this.#freshReading = false;
       return;
     }
+    this.#freshReading = true;
     const first = !this.#hadReading;
     this.#hadReading = true;
     this.#anchorAt(this.#wall(), this.#monotonic());
@@ -291,7 +303,7 @@ export class CorrectedClock {
 }
 
 /**
- * Polls Remote Settings until the first reading exists, on a backoff, so one
+ * Polls Remote Settings until `hasReading` answers true, on a backoff, so one
  * failed poll does not leave the device waiting for the update timer
  * (`services.settings.poll_interval`). The first attempt runs at once. A
  * poll that leaves no reading schedules the next after a delay that doubles
@@ -417,12 +429,13 @@ export class ReadingRetry {
 
 const clock = new CorrectedClock();
 let retry = null;
+let timerNow = () => (clock.hasFreshReading ? clock.now() : null);
 
 const observer = {
   observe(subject, topic, data) {
     if (topic === "nsPref:changed") {
       clock.readingChanged();
-      if (clock.hasReading) {
+      if (clock.hasFreshReading) {
         retry?.stop();
       }
       return;
@@ -469,6 +482,31 @@ export const SvalClock = {
   },
 
   /**
+   * The time the timers that archive or delete data run on: corrected
+   * time, or null until Remote Settings has measured this device's clock
+   * in this session, so a computer clock moved while Sval was closed
+   * makes no timer act early.
+   *
+   * @returns {number|null}
+   */
+  timerNow() {
+    return timerNow();
+  },
+
+  /**
+   * Puts `next` in the place of {@link SvalClock.timerNow}'s source, for
+   * a test.
+   *
+   * @param {Function} next
+   * @returns {Function} The source it replaced, to put back.
+   */
+  swapTimerNowForTests(next) {
+    const previous = timerNow;
+    timerNow = next;
+    return previous;
+  },
+
+  /**
    * As {@link CorrectedClock#atLeast}.
    *
    * @param {number} at
@@ -488,16 +526,16 @@ export const SvalClock = {
   },
 
   /**
-   * Watches for readings and wakes, and polls Remote Settings until the
-   * first reading exists. Called once, at startup.
+   * Watches for readings and wakes, and polls Remote Settings until this
+   * session's first reading arrives. Called once, at startup.
    */
   start() {
-    if (retry || clock.hasReading) {
+    if (retry) {
       return;
     }
     retry = new ReadingRetry({
       poll: () => lazy.RemoteSettings.pollChanges({ trigger: "manual" }),
-      hasReading: () => clock.hasReading,
+      hasReading: () => clock.hasFreshReading,
       backoffUntil: () =>
         parseInt(Services.prefs.getStringPref(SERVER_BACKOFF_PREF, "0"), 10) ||
         0,

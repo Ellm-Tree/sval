@@ -69,16 +69,15 @@ The rest:
   split's panes, in their order.
 - **Idleness is the latest use on any device.** Using a tab stamps its touch
   (decision 0106), at most once an hour per tab (§4.1). The touch holds no
-  value, so it costs no edit made elsewhere, and its merge keeps the later
-  stamp. It also lets a peer that archived a tab without seeing that use lose
-  its delete (decision 0017).
-- **The sweep uses the latest of the tab's touch, its device-local
-  `lastActive` (decision 0024) and its `placement_at`.** A tab nobody has
-  selected has neither of the first two, so an imported or background tab
-  gets its full time from when it was opened or last moved.
-- **A time later than this device's clock counts as now,** for touch stamps,
-  `placement_at` and closed times. This is the bound decision 0135 puts on
-  watermarks. There is no other skew protection.
+  value, so it costs no edit made elsewhere. A peer that archived the tab
+  without seeing that use still archives it: a close beats a concurrent edit
+  (decision 0017).
+- **The sweep reads when this device saw the tab change,** in timer
+  time (Loro sync spec, "Time decides nothing that syncs"), from its own record that never syncs (decision 1714). A touch,
+  a move or an edit on any device is a change, seen when its file arrives.
+  A tab never changed since it arrived gets its full time from then.
+- **A record later than timer time counts as now.** No synced
+  stamp, and no other device's clock, decides when a tab is idle.
 - **Off by default.** The choices are 12 hours, 24 hours, 7 days, 30 days and
   Never. Turning it on preselects 7 days.
 - **The global choice is a synced setting, and each workspace can override
@@ -166,11 +165,11 @@ merge and before the write decision, on the sync path and never inside
   their next merge, because this device has seen it and no longer holds it
   (spec §5.4). They would drop it at that moment anyway, since the period is
   one synced setting.
-- An entry a peer wrote to after this device last saw it, such as a restored
-  mark, comes back as news in the merge. The pass drops it again before
-  writing, so it is never published or listed.
-- An entry closed later than this device's clock counts as closed now
-  (decision 0135), so it is kept.
+- An entry expires its period after this device first saw it, in timer
+  time, by its own record (decision 1714). An entry it learns of from
+  another device is recorded when it arrives, so a late arrival only delays
+  its expiry. The expiry is a delete in the Archive's document, which every
+  device takes.
 
 ## 4. Idleness
 
@@ -203,13 +202,12 @@ How the touch behaves:
   there.
 - A touch merges by keeping the later stamp. That is the latest use on any
   device.
-- The absence rule judges the touch like a fact group. A device that removes
-  a tab without seeing a peer's newer touch loses its delete, and the tab
-  comes back (decision 0017). For a sweep that is the right answer: the tab
-  was in use.
-- A tab one device closes comes back when another device selected it in the
-  hour before and the closing device had not read that yet (decision 0136):
-  it is 0017's bias toward keeping data, and a use is real work.
+- A touch is a change to the tab, so every device's record of it moves,
+  and its sweep waits its full period from then.
+- A tab one device archives stays archived, even when another device used it
+  in the hour before and the archiving device had not read that yet: a close
+  beats a concurrent edit (decision 0017). The tab is in the Archive, a click
+  away.
 - It costs a tree write per tab per hour of use. A pass with nothing else
   to write writes once.
 
@@ -365,18 +363,18 @@ worker runs it as §6.3 says, through `archiveIdle` on `SvalEngine` and the
 worker. Any Firefox tab whose node the sweep removed is then closed, as §4.2
 says.
 
-No sweep runs and no entry expires until the device's clock has a reading
-(`SvalClock.hasReading`, main spec §5.3). Until then the time is the
-computer's clock as set, and a clock set ahead makes every tab idle and
-every entry past its period. The pass after the reading arrives starts the
-first sweep. A device that never gets a reading archives nothing by itself
-and expires nothing. Archive Tab still works there.
+No sweep runs and no entry expires until there is timer time (Loro sync
+spec, "Time decides nothing that syncs"). Idleness and expiry read this
+device's own record of the timer time at which it saw each node change,
+never a stamp in a synced document. The pass after there is timer time
+starts the first sweep. A device that never measures its clock archives nothing by itself and expires nothing. Archive Tab still works
+there.
 
-The Archive is an extra document registered like `settings`. Every call that
-syncs it passes the retention period as `archiveRetention`: the profile
-pass, `mergeSnapshot` and the shared step. Expiry waits for the first pass
-this session that merged `settings`, so a device starting with a stale
-period does not drop entries a longer period keeps. A device that has not
+The Archive is an extra document registered like `settings`. Expiry runs
+in the sweep, outside any pass (`expireSeen`), and the pass after it
+publishes the removals. Expiry waits for the first pass this session that
+merged `settings`, so a device starting with a stale period does not drop
+entries a longer period keeps. A device that has not
 yet merged a change of the period can still drop entries under the old one.
 That is accepted: it lasts one pass, and lowering the period is the only
 change that loses entries.

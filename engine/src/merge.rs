@@ -289,7 +289,7 @@ pub(crate) fn merge_fact<T: Clone + PartialEq + serde::Serialize>(
 /// is undone (spec §5.4).
 ///
 /// **Our own stored file is exempt from the drop half.** Merging it is how
-/// [`crate::sync::sync_to`] recovers what this device wrote before a
+/// [`crate::sync::sync_remembering`] recovers what this device wrote before a
 /// restore-from-backup rolled its document back, and its `seen[me]` keeps it
 /// from re-inserting what we deleted since. A node we hold and it lacks was
 /// added since that write, so the drop half has nothing to conclude.

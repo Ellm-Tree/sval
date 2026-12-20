@@ -44,6 +44,12 @@ Object.assign(SvalPanel, {
   _startRetryTimer: null,
 
   /**
+   * Whether a start pass has read this device's copy, as `SvalTabs.attach`
+   * takes it (`copyRead`).
+   */
+  _copyRead: false,
+
+  /**
    * Says that startup did not finish, in the critical dialog (messages spec
    * §4). A sync key that cannot be read never gets here: the panel starts
    * without syncing and its indicator says so. Nothing tries startup again
@@ -579,6 +585,7 @@ Object.assign(SvalPanel, {
       ownPass = await this.syncNow();
       synced = !!ownPass;
     }
+    this._copyRead ||= synced;
     if (!synced) {
       // The pass failed, so this device cannot know whether the folder already
       // holds a workspace: an own file that exists but cannot be read yet is
@@ -896,6 +903,7 @@ Object.assign(SvalPanel, {
     this._observer = await SvalTabs.attach(window, {
       engine: this._engine,
       workspaceId: this._workspace.id,
+      copyRead: this._copyRead,
       keep,
       syncDocument: SvalTree.SYNC_DOCUMENT,
       settings: this._settings,

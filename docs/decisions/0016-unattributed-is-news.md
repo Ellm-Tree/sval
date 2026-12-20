@@ -4,8 +4,8 @@
 
 ## Context
 
-The absence rule checks a group's timestamp against its writer's watermark
-([0014](0014-absence-is-judged-per-node-and-fact-group-against-the-group-writers-watermark.md)).
+The old format's absence rule checks a group's timestamp against its
+writer's watermark (spec §5.4).
 A node can hold a group nobody has written, with no timestamp and no writer,
 such as a group added to the model after the node was written. A group can
 also carry a timestamp with no writer: on a byte-identical tie an

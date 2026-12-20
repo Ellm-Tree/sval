@@ -248,8 +248,10 @@ add_task(async function a_pass_asked_for_here_still_reports_in_the_panel() {
   Assert.notEqual(wrote, null, "the peer published its file");
   const file = PathUtils.join(root, ...wrote.split("/"));
   const bytes = await IOUtils.read(file);
-  // The magic, then the format's version byte.
-  bytes[3] += 1;
+  // The magic, then the format's version byte. One above the old format is
+  // the Loro format this build reads, so the test takes the highest a byte
+  // holds.
+  bytes[3] = 0xff;
   await IOUtils.write(file, bytes);
 
   const ui = await openSvalSettings();

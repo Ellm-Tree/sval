@@ -155,6 +155,15 @@ add_task(function the_first_reading_lets_stamps_fall_back_and_says_from_when() {
   Assert.equal(heard.length, 1, "a later reading is no first reading");
 });
 
+add_task(function a_reading_saved_before_this_session_is_not_fresh() {
+  const { at, clock } = sources({ skew: 0 });
+  Assert.ok(clock.hasReading, "the saved reading corrects stamps");
+  Assert.ok(!clock.hasFreshReading, "but no timer may run on it");
+  at.skew = 3 * 24 * 60 * 60;
+  clock.readingChanged();
+  Assert.ok(clock.hasFreshReading, "a reading this session is fresh");
+});
+
 /** Waits for every promise already settling: a task runs after them all. */
 function settle() {
   return new Promise(resolve => Services.tm.dispatchToMainThread(resolve));

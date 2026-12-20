@@ -26,7 +26,9 @@
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
+    SvalCritical: "moz-src:///browser/components/sval/SvalCritical.sys.mjs",
     SvalDropbox: "moz-src:///browser/components/sval/SvalDropbox.sys.mjs",
+    SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
     SvalFeedbackForm:
       "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -158,6 +160,8 @@
         dropboxUse: byId("sval-dropbox-use"),
         storageWorking: byId("sval-storage-working"),
         storageWorkingText: byId("sval-storage-working-text"),
+        beforeUpdate: byId("sval-before-update"),
+        beforeUpdateRestore: byId("sval-before-update-restore"),
         serverWorking: byId("sval-server-working"),
         serverWorkingText: byId("sval-server-working-text"),
         serverProblem: byId("sval-server-problem"),
@@ -185,6 +189,7 @@
         this._els.storageSection,
         this._els.syncKey,
         this._els.locationDialog,
+        this._els.beforeUpdate,
       ]) {
         holder.addEventListener("click", event => {
           const command =
@@ -224,6 +229,7 @@
       const redraw = () => {
         this._drawSyncPage();
         this._readKeyStore();
+        this._readBeforeUpdate();
       };
       window.addEventListener("focus", redraw);
       redraw();
@@ -400,6 +406,8 @@
           return this.saveBackup();
         case "stop":
           return this._confirmStop();
+        case "restoreBeforeUpdate":
+          return this.restoreBeforeUpdate();
       }
       // The panel's own commands, as the footer runs them.
       const panelCommand = {
@@ -431,6 +439,70 @@
         this._keyInProfile = inProfile;
         this._drawSyncPage();
       }
+    },
+
+    /**
+     * Shows the card of Restore Sync Data From Before the Update while the
+     * profile keeps this device's sync data from before the move to Loro.
+     */
+    async _readBeforeUpdate() {
+      const engine = lazy.SvalEngine.sharedInstance;
+      const held = engine
+        ? await engine.hasDataFromBeforeUpdate().catch(err => {
+            lazy.SvalLog.warn(
+              `could not tell whether the sync data from before the update is kept: ${lazy.describeError(err)}`
+            );
+            return false;
+          })
+        : false;
+      this._els.beforeUpdate.hidden = !held;
+    },
+
+    /**
+     * Restore Sync Data From Before the Update: one dialog confirms, then
+     * Sval asks to restart. Only once the restart is granted is the restore
+     * asked for, and the next start runs it before its first pass
+     * (`SvalEngine.restoreAtStart`), moves each document to Loro again, and
+     * says so if the restore failed
+     * (`SvalCritical.reportRestoreFromBeforeUpdate`). A restart refused
+     * leaves everything as it was: a restore with no restart after it would
+     * lose what the rest of the session does.
+     */
+    async restoreBeforeUpdate() {
+      const engine = lazy.SvalEngine.sharedInstance;
+      if (!engine) {
+        return;
+      }
+      const { ok } = await ui._confirm({
+        title: "Restore data from before the upgrade?",
+        body:
+          "Sval restarts with the sync data this device had before the update. " +
+          "Changes you made on this device since the update, closed tabs included, " +
+          "are lost unless another device on this update has synced the changes.",
+        ok: "Restore and Restart",
+        state: "restore-before-update",
+      });
+      if (!ok) {
+        return;
+      }
+      const chrome = window.browsingContext.topChromeWindow;
+      // The restore is asked for only once the restart is granted, and
+      // runs at the next start, so a restart refused touches nothing.
+      if (lazy.SvalCritical.mayRestart()) {
+        const disarm = engine.armRestoreFromBeforeUpdate();
+        if (lazy.SvalCritical.restartNow()) {
+          return;
+        }
+        disarm();
+      }
+      await lazy.openSvalDialog(chrome, {
+        icon: "sval",
+        state: "restore-before-update-not-restarted",
+        title: "Sval can't restart right now",
+        body: "Your sync data from before the update wasn't restored.",
+        primary: "OK",
+        secondary: null,
+      });
     },
 
     /** Shows the sync key's backup, through the panel that owns the key. */

@@ -300,18 +300,25 @@ async function device(name, { chosen = true } = {}) {
 }
 
 /**
- * The nodes a fresh device holding `keyBytes` reads from `root`, read as its
- * profile (no helper involved).
+ * The nodes a device holding `keyBytes` reads from `root`, read as its
+ * profile (no helper involved). A profile pass reads other devices' files
+ * in the new format alone, so an old-format file is read as its own
+ * device's, `deviceId`.
  *
  * @param {string} root The folder to read.
  * @param {Uint8Array} keyBytes The document key.
+ * @param {Uint8Array} [deviceId] The reading device, a fresh one by default.
  * @returns {Promise<object>} The nodes by id.
  */
-async function readBack(root, keyBytes) {
+async function readBack(
+  root,
+  keyBytes,
+  deviceId = crypto.getRandomValues(new Uint8Array(16))
+) {
   const reader = new SvalEngine({
     root,
     keyBytes,
-    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+    deviceId,
   });
   try {
     return JSON.parse(await reader.publishedTree(WORKSPACE)).nodes;
@@ -351,6 +358,32 @@ async function peerPublishes(shared, keyBytes) {
     peer.terminate();
   }
 }
+
+/** The key and device an old-format file below was written under. */
+const OLD_KEY = new Uint8Array(32).fill(0x4b);
+const OLD_DEVICE = new Uint8Array(16).fill(0x5a);
+
+/** The one workspace the old-format file holds. */
+const OLD_KEPT = "5eed0000-0000-4000-8000-000000000001";
+
+/**
+ * This device's own `.json` file of {@link WORKSPACE} as a build from before
+ * the move to Loro wrote it, holding {@link OLD_KEPT}: no build of this
+ * engine writes one, so the bytes are kept here, as base64.
+ */
+const OLD_FILE =
+  "c3ZsAWQyQuq0j1ZC8L0rks6Cs3Y6QcOMqrMu/abX6qRuteWqDsE9L09ierYC+xTOcSO4G/NO" +
+  "aXRlcd2zG/E6MsidUKT7/NVnu2ssrKAj7+6k0MoKiJniCIRRBjBYhiA7nHvdDIwjEOvygHmg" +
+  "2n9RRdgrpsqME4xSHzEQy7SaspZhhh6ZdRgcJp5yVB1q5RKVynRf51XyEoPB71vlp7tgiCMM" +
+  "a5DufGpofrepQl0/uIiwK/sNdgp8dX4xoAN/cKG7pVuePu7qc9zw/3mvKJwzEvnJpCPoR30e" +
+  "HhvXys+uRr/oPZjhbotJXPRQGXpePrE/ug07tBAg2xhUk8pNp43e8/VYui/Tocp0ojHW5+lB" +
+  "Gvy5pIClY7H39xAHoCiKJWVhMpNc69TorsbksXRnKqo3Fy5Neylt5HLElMkhDSbgllomXOla" +
+  "iXzz/EeU9Z0dGibKDYRbFBqnphDYmJzaSYikrQQkUpGPzQiWZkeJdMPiPEBFEQ83u2kuC8Sb" +
+  "LBfL5Y/bGFHaz/a59ojg8g47M0iVatfccWW1KEq8k79nLfAuxi9usFpnd4Ize01hijc25yiA" +
+  "azWEdkXJxucluARPPXDAwAUrs5+YsQ0ocHmQBZg80pSwk4osh1LGcHOE9ChSqhhjCozXCxnw" +
+  "od1e23Q2GDp7IadBjsDzy2vVHykCQ4ROLOZEaoNU91+IzzRH0/YIAlbiYbd+omVcuTocQRqm" +
+  "16zGStaQSoLRJEZzOu2j4e0hTf5EBMQGK3kcAny6jrkjfECD0c28nLJFDyRrYOTXL0FgCSt4" +
+  "Q2oxAQJudgr5/LkS2YGyKlYSFzsmEE0w/CwRVhEWGoIH";
 
 /**
  * The footer indicator a pass's report gives a healthy, paired device.

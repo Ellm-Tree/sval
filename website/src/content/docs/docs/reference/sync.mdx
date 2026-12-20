@@ -4,6 +4,8 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -67,10 +69,14 @@ missing or belongs to another copy of Sval, Sval can't unlock the saved
 sync key.
 
 When Sval's sync helper stops responding, the Sync card says **Sval's sync
-helper isn't responding** and offers **Try again**. When another device's
-clock has been set ahead for 30 minutes, the Sync card says the device's
-clock is ahead and offers **Sync now**. When more than one device's clock is
-ahead, the Sync card says **Check your devices' clocks**.
+helper isn't responding** and offers **Try again**.
+
+<Until v="0.1.0-rc.15">
+
+When another device's clock has been set ahead for 30 minutes, the Sync
+card says the device's clock is ahead and offers **Sync now**. When more
+than one device's clock is ahead, the Sync card says **Check your devices'
+clocks**.
 
 Sval checks the time with `firefox.settings.services.mozilla.com` before
 sending this computer's changes to your other devices. When Sval hasn't
@@ -78,6 +84,22 @@ reached that server for 30 minutes, the Sync card says this computer's
 changes aren't syncing yet. This computer can still get changes from your
 other devices, and this computer's changes sync once Sval reaches the
 server.
+
+</Until>
+
+<Since v="0.1.0-rc.15">
+
+Until this computer's sync data has moved to the new version's format, a
+device's clock can still decide which change wins. In that time, when
+another device's clock has been set ahead for 30 minutes, the Sync card
+says the device's clock is ahead and offers **Sync now**. When more than
+one device's clock is ahead, the Sync card says **Check your devices'
+clocks**. Once the move is done, no device's clock decides anything, and
+the Sync card says nothing about clocks.
+
+This computer's changes sync whether or not Sval has checked the time.
+
+</Since>
 
 - **Set up folder again.** Sval makes Sval's files in the folder again.
 - **Start over with a new sync key…** After you confirm, Sval makes a new
@@ -102,6 +124,24 @@ dialog.
 **Restore from a backup…** opens a dialog with a **Backup key** field. Then
 **Restore** checks the backup key against the Workspaces in the sync folder
 and closes the dialog once Sval restores the sync key.
+
+<Since v="0.1.0-rc.15">
+
+## Sync data from before the update
+
+The card shows while this computer keeps a copy of the sync data Sval had
+before the update. Sval deletes the copy 30 days after this computer first
+finds it, and counts the days only after checking the time with Mozilla's
+Remote Settings server. Sval checks the time each time Sval starts.
+
+- **Restore Sync Data From Before the Update.** A dialog asks first, and
+  **Restore and Restart** quits Sval and puts the copy back as Sval starts
+  again, on this computer and in the sync folder. Changes you made on this
+  computer since the update are lost unless another updated device has
+  synced the changes. See
+  [Restore sync data from before the update](/docs/how-to/sync/restore-sync-data-from-before-the-update/).
+
+</Since>
 
 ## Your devices
 
@@ -158,8 +198,19 @@ something needs you, the indicator says one of these:
   replacing this computer's for 30 minutes. **✕** puts away the note about
   the other sync key.
 
+<Since v="0.1.0-rc.15">
+
+  A clock set ahead can replace this computer's changes only until this
+  computer's sync data has moved to the new version's format.
+
+</Since>
+
+<Until v="0.1.0-rc.15">
+
 The indicator also says **Sync stopped** when this computer's changes have
 waited 30 minutes for Sval to check the time.
+
+</Until>
 
 In a private window, pointing at the indicator shows that tabs in private
 windows aren't saved or synced.

@@ -560,6 +560,35 @@
           </form>
         </dialog>
       </section>
+
+      <!-- Shown while the profile keeps the copy of this device's sync data
+           from before the move to Loro (Loro sync spec, "Keeping the old
+           data safe"). `settings-storage.js` asks the engine, and the
+           button's one dialog confirms before anything changes. -->
+      <section
+        class="sval-card"
+        id="sval-before-update"
+        aria-labelledby="sval-before-update-heading"
+        hidden="hidden"
+      >
+        <h2 id="sval-before-update-heading" data-sval-icon="folder-sync">
+          Your sync data moved to a new system
+        </h2>
+        <p class="sval-note">
+          Sval 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your
+          sync data to the new system when you updated. If anything looks wrong,
+          tell us through Help › Send Feedback…. If sync stopped working, you
+          can restore the sync data this device had before you updated.
+        </p>
+        <div class="sval-actions">
+          <sval-button
+            id="sval-before-update-restore"
+            data-command="restoreBeforeUpdate"
+          >
+            Restore data from before the upgrade…
+          </sval-button>
+        </div>
+      </section>
     </section>
 
     <!-- The Devices section's own parts (`settings-devices.js` declares

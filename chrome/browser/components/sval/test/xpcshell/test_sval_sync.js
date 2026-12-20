@@ -280,15 +280,17 @@ add_task(async function a_merged_group_reaches_a_peer_whole() {
  * both devices.
  */
 add_task(async function a_tab_filed_into_a_deleted_group_lands_at_its_place() {
-  const root = await makeTempDir("sval-deleted-group");
+  const root = await chosenFolder("deleted-group-shared");
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
   const alice = new SvalEngine({
-    root,
+    root: await makeTempDir("sval-deleted-group-alice"),
+    sharedRoot: root,
     keyBytes,
     deviceId: crypto.getRandomValues(new Uint8Array(16)),
   });
   const bob = new SvalEngine({
-    root,
+    root: await makeTempDir("sval-deleted-group-bob"),
+    sharedRoot: root,
     keyBytes,
     deviceId: crypto.getRandomValues(new Uint8Array(16)),
   });
@@ -435,18 +437,12 @@ add_task(async function two_devices_converge_on_one_folder() {
       "the converged tree actually holds the two workspaces"
     );
 
-    Assert.notEqual(
-      aliceTree.written_by,
-      bobTree.written_by,
-      "each file still records the device that wrote it"
-    );
-
     // One file per device, per workspace: the guarantee that keeps a cloud
     // client from ever seeing two writers race on one path (spec §6.2).
     const prefix = PathUtils.parent(resolve(root, alicePublished.wrote));
     // The second copy each device keeps beside its file is its own too.
     const children = (await IOUtils.getChildren(prefix)).filter(path =>
-      path.endsWith(".json")
+      path.endsWith(".loro")
     );
     Assert.equal(children.length, 2, "exactly two files, one per device");
   } finally {
@@ -509,16 +505,19 @@ add_task(
  * still merges. One bad file must never cost the user the rest of the folder.
  */
 add_task(async function one_corrupt_peer_does_not_stop_the_others() {
-  const root = await makeTempDir("sval-corrupt-peer");
+  const root = await chosenFolder("corrupt-peer-shared");
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
 
+  const publisherId = crypto.getRandomValues(new Uint8Array(16));
   const publisher = new SvalEngine({
-    root,
+    root: await makeTempDir("sval-corrupt-peer-publisher"),
+    sharedRoot: root,
     keyBytes,
-    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+    deviceId: publisherId,
   });
   const reader = new SvalEngine({
-    root,
+    root: await makeTempDir("sval-corrupt-peer-reader"),
+    sharedRoot: root,
     keyBytes,
     deviceId: crypto.getRandomValues(new Uint8Array(16)),
   });
@@ -528,11 +527,14 @@ add_task(async function one_corrupt_peer_does_not_stop_the_others() {
       kind: "addWorkspace",
       name: "Readable",
     });
-    const published = await publisher.sync(WORKSPACE);
+    await publisher.sync(WORKSPACE);
 
     // A file in the right place, with a device-id-shaped name, holding bytes
     // that are not a sealed document.
-    const dir = PathUtils.parent(resolve(root, published.wrote));
+    const { prefix } = await publisher.post("layout", [
+      { workspace: WORKSPACE, keyBytes, deviceId: publisherId },
+    ]);
+    const dir = resolve(root, prefix);
     await IOUtils.writeUTF8(
       PathUtils.join(dir, "00000000000000000000000000000099.json"),
       "this is not a sealed sval document"
@@ -540,7 +542,7 @@ add_task(async function one_corrupt_peer_does_not_stop_the_others() {
 
     const report = await reader.sync(WORKSPACE);
 
-    Assert.equal(report.merged, 1, "the readable peer still merged");
+    Assert.greater(report.merged, 0, "the readable peer still merged");
     Assert.equal(
       report.errors.length,
       1,
@@ -587,10 +589,15 @@ add_task(async function a_cloud_copy_merges_and_leftovers_are_not_reported() {
     const published = await publisher.sync(WORKSPACE);
     const own = resolve(root, published.wrote);
     const dir = PathUtils.parent(own);
-    const name = PathUtils.filename(own).replace(/\.json$/, "");
-    await IOUtils.copy(own, PathUtils.join(dir, `${name} (1).json`));
+    // The file's kind, `.loro` for a device with no data in the old format.
+    const file = PathUtils.filename(own);
+    const extension = file.slice(file.lastIndexOf("."));
+    const name = file.slice(0, -extension.length);
+    await IOUtils.copy(own, PathUtils.join(dir, `${name} (1)${extension}`));
     // A placeholder that will not read, as a directory will not.
-    await IOUtils.makeDirectory(PathUtils.join(dir, `.${name}.json.icloud`));
+    await IOUtils.makeDirectory(
+      PathUtils.join(dir, `.${name}${extension}.icloud`)
+    );
     await IOUtils.writeUTF8(PathUtils.join(dir, ".DS_Store"), "Bud1");
 
     const report = await reader.sync(WORKSPACE);

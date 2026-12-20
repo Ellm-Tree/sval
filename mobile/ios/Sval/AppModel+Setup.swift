@@ -103,12 +103,12 @@ extension AppModel {
         joinTask?.cancel()
         joinSleep?.cancel()
         waitingForOffer = false
-        message = nil
+        clearMessages()
     }
 
     private func runJoin(code: String) async {
         guard source != nil else { return }
-        message = nil
+        clearMessages()
         joinFailure = nil
         defer { waitingForOffer = false }
         do {
@@ -136,7 +136,7 @@ extension AppModel {
             } else {
                 throw JoinError.notACode
             }
-            message = nil
+            clearMessages()
             keyUnconfirmed = false
             welcoming = true
             stage = .ready
@@ -333,7 +333,7 @@ extension AppModel {
             return
         }
         source = .files(url)
-        message = nil
+        clearMessages()
         settle(look)
     }
 
@@ -341,7 +341,7 @@ extension AppModel {
     /// folder once it holds Sval's data.
     @discardableResult
     func connectSmb(_ picked: SmbLocation) async -> Error? {
-        message = nil
+        clearMessages()
         let secrets = secrets
         // A path to Sval's own directory names the folder that holds it
         // (spec §6.4), and that folder is what is kept and shown.
@@ -369,7 +369,7 @@ extension AppModel {
     /// shared folder once it holds Sval's data.
     @discardableResult
     func connectDropbox(root picked: String, token: String) async -> Error? {
-        message = nil
+        clearMessages()
         let secrets = secrets
         // As `connectSmb` keeps its path.
         let root = sharedRootOf(path: picked)

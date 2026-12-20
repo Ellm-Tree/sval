@@ -81,12 +81,6 @@ add_task(async function adopting_a_key_keeps_this_devices_workspaces() {
     "and neither workspace is out of reach"
   );
 
-  const children = await deviceFiles(them.directory);
-  Assert.equal(
-    children.length,
-    2,
-    `one file per device in the directory the adopted key names: ${children.join(", ")}`
-  );
   await them.engine.sync(SYNC_DOCUMENT, Date.now());
   const theirs = await nodes(them.engine);
   Assert.ok(
@@ -138,10 +132,10 @@ add_task(async function a_wrong_code_changes_nothing_at_all() {
   );
   const ours = await nodes(us.engine);
   Assert.ok(!(them.id in ours), "this device holds nothing of theirs");
-  Assert.equal(
-    (await deviceFiles(them.directory)).length,
-    1,
-    "and has published nothing into the other device's directory"
+  await them.engine.sync(SYNC_DOCUMENT, Date.now());
+  Assert.ok(
+    !(us.workspace in (await nodes(them.engine))),
+    "and has published nothing into the other device's document"
   );
 });
 
@@ -185,10 +179,11 @@ add_task(async function adopting_twice_is_harmless() {
     after,
     "the tree is what it was"
   );
-  Assert.equal(
-    (await deviceFiles(them.directory)).length,
-    2,
-    "still one file per device, with no third file minted"
+  await them.engine.sync(SYNC_DOCUMENT, Date.now());
+  Assert.deepEqual(
+    Object.keys(await nodes(them.engine)).sort(),
+    after,
+    "and the other device holds the same tree"
   );
 });
 
@@ -276,13 +271,13 @@ add_task(async function a_failed_join_changes_nothing_and_can_be_retried() {
   const seenByPeer = await nodes(onOurKey);
   Assert.ok(us.workspace in seenByPeer, "this device's peers see its tree");
   Assert.ok(!(them.id in seenByPeer), "and nothing of the other document");
-  Assert.equal(
-    (await deviceFiles(them.directory)).length,
-    1,
-    "nothing of this device's is in the other document's folder"
-  );
 
   await SvalTestDeny.allow(them.directory);
+  await them.engine.sync(SYNC_DOCUMENT, Date.now());
+  Assert.ok(
+    !(us.workspace in (await nodes(them.engine))),
+    "nothing of this device's is in the other document"
+  );
   retry.click();
   await TestUtils.waitForCondition(
     () => ui.els.storageStatus.dataset.outcome === "adopted",
@@ -297,19 +292,6 @@ add_task(async function a_failed_join_changes_nothing_and_can_be_retried() {
   await within(SvalSharedFolder._whenIdle(), 20_000, "the withdrawal");
   Assert.ok(!(await IOUtils.exists(path)), "and only now is the offer gone");
 });
-
-/**
- * The device files in `dir`, one for each device that has published there.
- * The second copy a device keeps beside its own file is left out.
- *
- * @param {string} dir A document's directory.
- * @returns {Promise<string[]>}
- */
-async function deviceFiles(dir) {
-  return (await IOUtils.getChildren(dir)).filter(path =>
-    path.endsWith(".json")
-  );
-}
 
 /**
  * The store's file, which holds the profile's sync key

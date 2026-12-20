@@ -20,7 +20,7 @@
 #             SVAL_NETWORK_STRICT run; a failure in the default run,
 #             because there it would mean contact the user never chose.
 
-firefox.settings.services.mozilla.com     allowed  Remote Settings, allowlisted collections only; polled hourly, and until the first poll answers at startup and on a backoff from 30 seconds to 30 minutes, since a device publishes nothing before that poll measures its clock
+firefox.settings.services.mozilla.com     allowed  Remote Settings, allowlisted collections only; polled hourly, and at every start until the session's first poll answers, on a backoff from 30 seconds to 30 minutes, since that poll corrects the clock the desktop stamps its labels with and lets the timers that archive or delete data run (spec §5.3)
 firefox-settings-attachments.cdn.mozilla.net allowed Remote Settings attachments
 content-signature-2.cdn.mozilla.net       allowed  Remote Settings signature chains
 ciscobinary.openh264.org                  allowed  OpenH264, once per release; Cisco must distribute it

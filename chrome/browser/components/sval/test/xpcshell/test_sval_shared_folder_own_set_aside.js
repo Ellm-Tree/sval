@@ -12,14 +12,37 @@ const { OWN_FILE_SET_ASIDE_MS } = ChromeUtils.importESModule(
 /**
  * This device's own file in the shared folder that stays unreadable for
  * `OWN_FILE_SET_ASIDE_MS` is renamed `<name>.damaged-<now>`, and the next step
- * writes a fresh one from the profile and removes the copy. The clock is the
- * `now` each pass is given.
+ * writes a fresh one from the profile and removes the copy. The ten minutes
+ * run on the monotonic clock, which every engine here takes from the `now`
+ * each step is given, unless a task moves it itself.
  */
 
 const MINUTE = 60 * 1000;
 
 /** Far past the passes `publishedDevice` runs, so no interval interferes. */
 const T0 = 100 * MINUTE;
+
+/** The engines' monotonic clock. */
+const mono = { at: 0, follows: true };
+
+/**
+ * An engine whose monotonic clock follows each step's `now` while
+ * `mono.follows`.
+ *
+ * @param {Function} make As `device` answers it.
+ * @returns {SvalEngine}
+ */
+function stepping(make) {
+  const engine = make({ monotonic: () => mono.at });
+  const sync = engine.sync.bind(engine);
+  engine.sync = (workspace, now, options) => {
+    if (mono.follows) {
+      mono.at = now;
+    }
+    return sync(workspace, now, options);
+  };
+  return engine;
+}
 
 /**
  * A device that has published once beside a peer, the path of its own file in
@@ -30,7 +53,7 @@ const T0 = 100 * MINUTE;
  */
 async function publishedDevice(name) {
   const { local, shared, keyBytes, make } = await device(name);
-  const engine = make();
+  const engine = stepping(make);
   await engine.mutate({ kind: "addWorkspace", name: "Mine", now: 1000 });
   const peer = await peerPublishes(shared, keyBytes);
   const first = await engine.sync(WORKSPACE, 2000);
@@ -97,6 +120,28 @@ add_task(async function own_file_unreadable_for_ten_minutes_is_set_aside() {
   );
 });
 
+/**
+ * The ten minutes run on the monotonic clock: a wall clock that jumps a
+ * week on between two steps cuts the wait short by nothing.
+ */
+add_task(async function the_ten_minutes_run_on_the_monotonic_clock() {
+  const { engine, own } = await publishedDevice("monotonic");
+  await IOUtils.write(own, GARBAGE);
+  mono.follows = false;
+  try {
+    mono.at = 0;
+    await engine.sync(WORKSPACE, T0);
+    mono.at = MINUTE;
+    await engine.sync(WORKSPACE, T0 + 7 * 24 * 60 * MINUTE);
+    Assert.deepEqual(await copiesOf(own), [], "a minute on, nothing moves");
+    mono.at = OWN_FILE_SET_ASIDE_MS;
+    await engine.sync(WORKSPACE, T0 + 7 * 24 * 60 * MINUTE + MINUTE);
+    Assert.equal((await copiesOf(own)).length, 1, "ten minutes on, it does");
+  } finally {
+    mono.follows = true;
+  }
+});
+
 add_task(async function a_file_that_recovers_is_never_moved() {
   const { engine, own, healthy } = await publishedDevice("recovers");
   await IOUtils.write(own, GARBAGE);
@@ -118,9 +163,11 @@ add_task(async function a_file_that_recovers_is_never_moved() {
 
 add_task(async function a_newer_schema_own_file_is_never_moved() {
   const { engine, own, healthy } = await publishedDevice("newer");
-  // The byte after the magic is the format version (`crypto::open`).
+  // The byte after the magic is the format version (`crypto::open`). This
+  // build reads 1, a JSON document, and 2, a Loro file or the stub a Loro
+  // device leaves at its JSON path; 3 is a newer build's.
   const newer = Uint8Array.from(healthy);
-  newer[3] += 1;
+  newer[3] = 3;
   await IOUtils.write(own, newer);
 
   await engine.sync(WORKSPACE, T0);
@@ -233,7 +280,7 @@ add_task(async function an_own_file_the_folder_will_not_read_is_set_aside() {
 
 add_task(async function a_stop_at_another_document_restarts_the_ten_minutes() {
   const { shared, keyBytes, make } = await device("two-docs");
-  const engine = make();
+  const engine = stepping(make);
   const other = "two-docs-settings";
   await engine.addDocument(other);
   await engine.mutate({ kind: "addWorkspace", name: "Mine", now: 1000 });

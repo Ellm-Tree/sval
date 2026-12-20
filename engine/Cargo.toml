@@ -29,6 +29,15 @@ hkdf = "0.13.0"
 hmac = "0.13.0"
 http = "1.5.0"
 js-sys = { version = "0.3.106", optional = true }
+# The CRDT a synced document's nodes live in (`src/loro_doc.rs`). Its default
+# feature is the counter container, which nothing here uses. On wasm it draws
+# its peer-id entropy through getrandom 0.2, whose browser gate the wasm
+# target block below already sets. Pinned exactly: finding the closed
+# nodes whose maps hold values reads Loro's internal state
+# (`loro_doc::closed_holding_values`), so a bump must keep
+# `a_crossed_edit_leaves_nothing_after_a_trim` and the other closed-map
+# tests in `sync_loro_tests` passing.
+loro = { version = "=1.21.1", default-features = false }
 # Kagi's Privacy Pass (`privacypass`): the batched VOPRF over ristretto255,
 # at the exact revision Kagi's own `privacypass-lib` pins, because Kagi's
 # issuer is only known to accept what that revision sends. `kat` exposes

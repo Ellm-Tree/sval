@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+#
+# The Rust both engines build with here, the one engine/rust-toolchain.toml
+# names. rustup reads the file nearest the directory cargo runs in, so this
+# crate needs its own copy, which moves with the engine's.
+
+[toolchain]
+channel = "1.94.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

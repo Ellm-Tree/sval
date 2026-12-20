@@ -1493,6 +1493,9 @@ add_task(async function protections_sync_on_and_never_off() {
   b.prefs.setBoolPref(phishing, false);
   await b.settle();
   await b.pass();
+  // A takes B's change in before it makes its own: two changes made at once
+  // get one winner on every device, which no clock decides.
+  await a.pass();
   a.prefs.setBoolPref(phishing, true);
   await a.settle();
   await a.pass();

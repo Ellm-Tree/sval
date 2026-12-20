@@ -113,12 +113,19 @@ LICENSE_MARKERS = [
 ]
 
 # The license text of each crate whose published package carries none, from
-# scripts/app-license/. flatbuffers' and uniffi-rs's are their repositories'
-# LICENSE files at the commit each crate's .cargo_vcs_info.json names.
-# seahash's repository has no license file either, so its text is MIT's with
-# the authors its Cargo.toml names.
+# scripts/app-license/. append-only-bytes', arref's, columnar's (for
+# serde_columnar), flatbuffers', loro's (for loro-internal and
+# generic-btree, which live in its repository) and uniffi-rs's are their
+# repositories' LICENSE files at the commit each crate's .cargo_vcs_info.json
+# names. seahash's repository has no license file either, so its text is
+# MIT's with the authors its Cargo.toml names.
 HAND_WRITTEN = {
+    "append-only-bytes": "append-only-bytes/LICENSE",
+    "arref": "arref/LICENSE",
     "flatbuffers": "flatbuffers/LICENSE",
+    "generic-btree": "loro/LICENSE",
+    "loro-internal": "loro/LICENSE",
+    "serde_columnar": "columnar/LICENSE",
     "seahash": "seahash/LICENSE",
     "uniffi": "uniffi-rs/LICENSE",
     "uniffi_core": "uniffi-rs/LICENSE",

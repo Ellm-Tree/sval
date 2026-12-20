@@ -8,9 +8,9 @@
 # it. They get twice the time.
 
 # First run is off for every suite, as every harness profile is a fresh one.
-# A device publishes nothing before its first time reading,
-# and the harness reaches no Remote Settings server, so every profile starts
-# with a reading of no difference.
+# The harness reaches no Remote Settings server, so every profile starts
+# with a time reading of no difference, and its stamps are never pulled back
+# mid-test.
 [DEFAULT]
 firefox-appdir = "browser"
 prefs = [
@@ -165,8 +165,10 @@ requesttimeoutfactor = 2
 ["test_sval_history_stops_before_places.js"]
 head = "history_head.js"
 
+# Syncs an import-sized history of 5005 visits between two devices.
 ["test_sval_history_sync.js"]
 head = "history_head.js"
+requesttimeoutfactor = 2
 
 ["test_sval_icloud_keychain.js"]
 
@@ -479,6 +481,9 @@ head = "tabs_head.js panel_model_head.js"
 ["test_sval_sync.js"]
 head = "shared_folder_head.js"
 
+["test_sval_sync_migration.js"]
+head = "shared_folder_head.js"
+
 ["test_sval_sync_state.js"]
 
 ["test_sval_syncable_address.js"]
@@ -503,6 +508,9 @@ head = "tabs_head.js"
 ["test_sval_tracker_owners.js"]
 
 ["test_sval_translations_collections.js"]
+
+["test_sval_trim_inputs.js"]
+head = "shared_folder_head.js"
 
 ["test_sval_update_delay.js"]
 

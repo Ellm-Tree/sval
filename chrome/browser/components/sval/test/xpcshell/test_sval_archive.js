@@ -9,6 +9,11 @@
 // and splits are the prefs Settings writes. No window is open, so no tab is
 // on screen. For every way a tab leaves, a task shows it leaving when it
 // should and one shows what keeps it.
+//
+// Idleness and expiry run on timer time and each device's own record of
+// when it saw a node change (spec §5.3). The process's timer time is the
+// test's: a change written with a time in the past is seen by
+// its device at that time, as one that happened then.
 
 const { makeTempDir, tempPath } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestTemp.sys.mjs"
@@ -34,7 +39,82 @@ const { within } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestWait.sys.mjs"
 );
 
+const { SvalClock } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalClock.sys.mjs"
+);
+
 do_get_profile();
+
+/**
+ * The process's timer time: `at`, or the wall clock's when null, or none
+ * while `known` is false.
+ */
+const timer = { at: null, known: true };
+const realTimerNow = SvalClock.swapTimerNowForTests(() =>
+  timer.known ? (timer.at ?? Date.now()) : null
+);
+registerCleanupFunction(() => SvalClock.swapTimerNowForTests(realTimerNow));
+
+// A sweep runs from a pass and reports a failure only to the log, so a task
+// whose sweep threw would otherwise pass on what the sweep never did.
+const sweepFailures = [];
+const consoleStorage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(
+  Ci.nsIConsoleAPIStorage
+);
+const onConsole = message => {
+  const text = Array.from(message.arguments ?? [], String).join(" ");
+  if (text.includes("the sweep failed")) {
+    sweepFailures.push(text);
+  }
+};
+consoleStorage.addLogEventListener(
+  onConsole,
+  Cc["@mozilla.org/systemprincipal;1"].createInstance(Ci.nsIPrincipal)
+);
+registerCleanupFunction(() => {
+  consoleStorage.removeLogEventListener(onConsole);
+  Assert.deepEqual(sweepFailures, [], "no sweep failed");
+});
+
+/**
+ * Waits for `archive`'s sweeps to end, and fails on any that threw.
+ *
+ * @param {SvalArchive} archive
+ */
+async function sweptCleanly(archive) {
+  await within(archive.whenIdle(), 10_000, "archive going idle");
+  Assert.deepEqual(sweepFailures.splice(0), [], "no sweep failed");
+}
+
+/**
+ * Makes `engine` see each change a mutation writes when it writes it: a
+ * pass right after, at timer time `now` for a change written with a time
+ * in the past, so the device's record holds it as one that happened then,
+ * unless a task has set the timer time itself.
+ *
+ * @param {SvalEngine} engine
+ * @param {SvalArchive} [archive] Waited on, so no sweep runs at that time.
+ */
+function seeingEachChange(engine, archive) {
+  const mutate = engine.mutate.bind(engine);
+  engine.mutate = async op => {
+    const id = await mutate(op);
+    const past = op.now !== undefined && op.now < Date.now() - 60_000;
+    const was = timer.at;
+    if (past && timer.at === null) {
+      timer.at = op.now;
+    }
+    try {
+      await engine.sync(TREE, Date.now());
+      if (archive) {
+        await sweptCleanly(archive);
+      }
+    } finally {
+      timer.at = was;
+    }
+    return id;
+  };
+}
 
 const TREE = "workspace-under-test";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -69,6 +149,7 @@ function devices() {
       requestPass: () => {},
     });
     await archive.start();
+    seeingEachChange(engine, archive);
     const device = {
       engine,
       archive,
@@ -76,7 +157,7 @@ function devices() {
       // A pass, and the sweep it may start.
       pass: async () => {
         await engine.sync(TREE, Date.now());
-        await within(archive.whenIdle(), 10_000, "archive going idle");
+        await sweptCleanly(archive);
       },
       nodes: async () => (await engine.tree()).nodes ?? {},
       add: (op, now = Date.now()) =>
@@ -395,9 +476,11 @@ add_task(async function a_split_is_archived_whole_and_restored_as_a_split() {
 add_task(async function archive_now_takes_a_tab_in_use_and_lists_it() {
   // Archiving idle tabs is off, as it is by default, and the tab is in use.
   const device = devices();
-  const laptop = await device({ exempt: async () => [tab] });
+  // The window shows the tab once it is open.
+  let tab = null;
+  const laptop = await device({ exempt: async () => (tab ? [tab] : []) });
   const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
-  const tab = await laptop.add({
+  tab = await laptop.add({
     kind: "addTab",
     parent: home,
     name: "Reading",
@@ -701,7 +784,12 @@ add_task(async function an_import_waits_for_the_archive_to_open() {
   );
 });
 
-add_task(async function nothing_leaves_before_the_time_is_corrected() {
+/**
+ * Nothing is archived or expires before there is timer time, whatever
+ * the tabs' and entries' own times say. Once it is, each counts from when
+ * this device first saw it with timer time.
+ */
+add_task(async function nothing_leaves_before_there_is_timer_time() {
   archiveAfterSevenDays();
   const engine = new SvalEngine({
     root: await makeTempDir("sval-archive-no-reading"),
@@ -711,14 +799,17 @@ add_task(async function nothing_leaves_before_the_time_is_corrected() {
   await engine.sync(TREE, Date.now());
   // Entries expire only once a pass has merged the settings.
   await engine.openDocument(SvalSettingsRegistry.SETTINGS_DOCUMENT, () => {});
-  let corrected = false;
+  timer.known = false;
+  registerCleanupFunction(() => {
+    timer.known = true;
+    timer.at = null;
+  });
   const archive = new SvalArchive({
     engine,
     settings: await SvalLocalSettings.open(
       tempPath("sval-archive-settings", ".json")
     ),
     exempt: async () => [],
-    hasReading: () => corrected,
     requestPass: () => {},
   });
   registerCleanupFunction(async () => {
@@ -728,7 +819,7 @@ add_task(async function nothing_leaves_before_the_time_is_corrected() {
   await archive.start();
   const pass = async () => {
     await engine.sync(TREE, Date.now());
-    await within(archive.whenIdle(), 10_000, "archive going idle");
+    await sweptCleanly(archive);
   };
   const add = (op, now = Date.now()) =>
     engine.mutate({ ...op, id: crypto.randomUUID(), now });
@@ -760,27 +851,193 @@ add_task(async function nothing_leaves_before_the_time_is_corrected() {
   await pass();
   Assert.ok(
     idle in ((await engine.tree()).nodes ?? {}),
-    "the idle tab stays while the time is the computer's clock alone"
+    "the idle tab stays while there is no timer time"
   );
   Assert.deepEqual(
     await listed(),
     ["https://old.example/"],
-    "and the entry past its period stays"
+    "and the entry closed last year stays"
   );
 
-  corrected = true;
+  timer.known = true;
+  const known = Date.now();
+  timer.at = known;
+  await pass();
+  await pass();
+  Assert.ok(
+    idle in ((await engine.tree()).nodes ?? {}),
+    "once there is, the tab counts from now"
+  );
+  Assert.deepEqual(
+    await listed(),
+    ["https://old.example/"],
+    "so does the entry"
+  );
+
+  timer.at = known + 8 * DAY_MS;
   await pass();
   await pass();
   Assert.ok(
     !(idle in ((await engine.tree()).nodes ?? {})),
-    "with the time corrected, the idle tab is archived"
+    "eight days of timer time on, the idle tab is archived"
   );
+  Assert.deepEqual(
+    (await listed()).sort(),
+    ["https://idle.example/", "https://old.example/"],
+    "and the entry is kept for its period"
+  );
+
+  timer.at = known + 31 * DAY_MS;
+  await pass();
+  await pass();
   Assert.deepEqual(
     await listed(),
     ["https://idle.example/"],
-    "and the entry past its period is gone"
+    "thirty days on, the entry seen then is gone"
   );
 });
+
+/**
+ * A device clock off by each of the offsets either way, jumped the other
+ * way mid-session and back again across a restart, archives and expires
+ * nothing early: an idle tab goes seven days of timer time after this
+ * device saw it, and an Archive entry thirty, whatever the clock said
+ * while it waited. The device clock is the Archive's `now`, the one its
+ * stamps are written with; timer time is the test's.
+ */
+add_task(
+  async function a_jumped_device_clock_archives_and_expires_on_schedule() {
+    archiveAfterSevenDays();
+    const year = 365 * DAY_MS;
+    const HOUR_MS = 60 * 60 * 1000;
+    const offsets = [1000, 4 * DAY_MS, 3 * year, 40 * year];
+    registerCleanupFunction(() => {
+      timer.at = null;
+    });
+    for (const size of offsets) {
+      for (const sign of [1, -1]) {
+        const offset = sign * size;
+        const why = `clock off by ${offset}`;
+        const root = await makeTempDir("sval-archive-jumps");
+        const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+        const deviceId = crypto.getRandomValues(new Uint8Array(16));
+        const settingsPath = tempPath("sval-archive-settings", ".json");
+        const start = Date.now();
+        timer.at = start;
+        let off = offset;
+        const device = () => timer.at + off;
+        const open = async () => {
+          const engine = new SvalEngine({ root, keyBytes, deviceId });
+          await engine.sync(TREE, device());
+          await engine.openDocument(
+            SvalSettingsRegistry.SETTINGS_DOCUMENT,
+            () => {}
+          );
+          SvalLocalSettings.forgetCachedValues();
+          const archive = new SvalArchive({
+            engine,
+            settings: await SvalLocalSettings.open(settingsPath),
+            exempt: async () => [],
+            requestPass: () => {},
+            now: device,
+          });
+          await archive.start();
+          return { engine, archive };
+        };
+        const close = async ({ engine, archive }) => {
+          archive.stop();
+          await engine.terminate();
+        };
+        // Timer time moves to `at` and two passes run. A sweep follows a
+        // pass once half an hour of timer time has passed since the last,
+        // so each check comes at least that long after the one before.
+        const passAt = async ({ engine, archive }, at) => {
+          timer.at = at;
+          await engine.sync(TREE, device());
+          await sweptCleanly(archive);
+          await engine.sync(TREE, device());
+          await sweptCleanly(archive);
+        };
+
+        let running = await open();
+        const home = await running.engine.mutate({
+          kind: "addWorkspace",
+          name: "Home",
+          id: crypto.randomUUID(),
+          now: device(),
+        });
+        const idle = await running.engine.mutate({
+          kind: "addTab",
+          parent: home,
+          name: "Idle page",
+          url: "https://idle.example/",
+          id: crypto.randomUUID(),
+          now: device(),
+        });
+        await running.archive.importEntries([
+          {
+            title: "Closed",
+            url: "https://closed.example/",
+            workspace: home,
+            workspaceName: "Home",
+            closedAt: device() - DAY_MS,
+          },
+        ]);
+        const state = async () => ({
+          open: idle in ((await running.engine.tree()).nodes ?? {}),
+          listed: (await running.archive.entries()).map(e => e.url).sort(),
+        });
+        await passAt(running, start);
+        await passAt(running, start + 1);
+
+        // The clock jumps the other way mid-session.
+        off = -offset;
+        await passAt(running, start + 3 * HOUR_MS);
+        Assert.deepEqual(
+          await state(),
+          { open: true, listed: ["https://closed.example/"] },
+          `${why}, jumped back: nothing leaves`
+        );
+
+        // And back again across a restart.
+        await close(running);
+        off = offset;
+        running = await open();
+        await passAt(running, start + 7 * DAY_MS - HOUR_MS);
+        Assert.deepEqual(
+          await state(),
+          { open: true, listed: ["https://closed.example/"] },
+          `${why}, restarted: still nothing an hour before the week`
+        );
+
+        await passAt(running, start + 7 * DAY_MS);
+        Assert.deepEqual(
+          await state(),
+          {
+            open: false,
+            listed: ["https://closed.example/", "https://idle.example/"],
+          },
+          `${why}: the tab is archived on the week`
+        );
+
+        await passAt(running, start + 30 * DAY_MS - HOUR_MS);
+        Assert.deepEqual(
+          (await state()).listed,
+          ["https://closed.example/", "https://idle.example/"],
+          `${why}: the entry stays an hour before its thirty days`
+        );
+        await passAt(running, start + 30 * DAY_MS);
+        Assert.deepEqual(
+          (await state()).listed,
+          ["https://idle.example/"],
+          `${why}: and goes on them, the tab's entry kept for its own`
+        );
+        await close(running);
+        timer.at = null;
+      }
+    }
+  }
+);
 
 add_task(async function groups_and_splits_on_takes_idle_tabs_at_any_depth() {
   archiveAfterSevenDays();
@@ -841,7 +1098,7 @@ add_task(async function a_split_with_one_pane_in_use_stays_whole() {
   const device = devices();
   let panes = [];
   // A window keeps one pane, as the pane it shows.
-  const laptop = await device({ exempt: async () => [panes[1]] });
+  const laptop = await device({ exempt: async () => panes.slice(1, 2) });
   const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
   let split;
   ({ split, panes } = await addSplit(laptop, home, LONG_AGO));
@@ -860,7 +1117,9 @@ add_task(async function the_live_checks_keep_a_grouped_tab_with_groups_on() {
   archiveGroupsAndSplits();
   const device = devices();
   let playing = null;
-  const laptop = await device({ exempt: async () => [playing] });
+  const laptop = await device({
+    exempt: async () => (playing ? [playing] : []),
+  });
   const home = await laptop.add({ kind: "addWorkspace", name: "Home" });
   const group = await laptop.add({ kind: "addGroup", parent: home, name: "G" });
   playing = await laptop.add(
@@ -1086,3 +1345,117 @@ add_task(function groups_and_splits_syncs_as_a_setting() {
     "off by default"
   );
 });
+
+/**
+ * A tab closed leaves this device's timer record at the next pass, with no
+ * timer time: the record keeps nothing of what the user closed.
+ */
+add_task(async function a_closed_tab_leaves_the_record_without_timer_time() {
+  const root = await makeTempDir("sval-record-closed");
+  const engine = new SvalEngine({
+    root,
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  registerCleanupFunction(() => engine.terminate());
+  registerCleanupFunction(() => {
+    timer.known = true;
+  });
+  const add = op =>
+    engine.mutate({ ...op, id: crypto.randomUUID(), now: Date.now() });
+  const home = await add({ kind: "addWorkspace", name: "Home" });
+  const tab = await add({
+    kind: "addTab",
+    parent: home,
+    name: "Closed",
+    url: "https://closed.example/",
+  });
+  await engine.sync(TREE, Date.now());
+  const timers = PathUtils.join(root, "sval", "timers");
+  const [folder] = await IOUtils.getChildren(timers);
+  const recorded = async () =>
+    Object.keys(
+      await IOUtils.readJSON(PathUtils.join(folder, "tree.json"))
+    ).sort();
+  Assert.deepEqual(await recorded(), [home, tab].sort(), "both are recorded");
+
+  timer.known = false;
+  await engine.mutate({ kind: "remove", id: tab, now: Date.now() });
+  await engine.sync(TREE, Date.now());
+  timer.known = true;
+  Assert.deepEqual(
+    await recorded(),
+    [home],
+    "the closed tab is gone from the record"
+  );
+});
+
+/**
+ * Archive entries the user forgets leave this device's record of the
+ * Archive with the forgetting, with no timer time.
+ */
+add_task(
+  async function forgotten_entries_leave_the_record_without_timer_time() {
+    const root = await makeTempDir("sval-record-forgotten");
+    const engine = new SvalEngine({
+      root,
+      keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+      deviceId: crypto.getRandomValues(new Uint8Array(16)),
+    });
+    await engine.sync(TREE, Date.now());
+    const archive = new SvalArchive({
+      engine,
+      settings: await SvalLocalSettings.open(
+        tempPath("sval-archive-settings", ".json")
+      ),
+      exempt: async () => [],
+      requestPass: () => {},
+    });
+    registerCleanupFunction(async () => {
+      timer.known = true;
+      archive.stop();
+      await engine.terminate();
+    });
+    await archive.start();
+    const home = await engine.mutate({
+      kind: "addWorkspace",
+      name: "Home",
+      id: crypto.randomUUID(),
+      now: Date.now(),
+    });
+    const entry = url => ({
+      title: "Page",
+      url,
+      workspace: home,
+      workspaceName: "Home",
+      closedAt: Date.now() - DAY_MS,
+    });
+    await archive.importEntries([
+      entry("https://forgotten.example/"),
+      entry("https://kept.example/"),
+    ]);
+    await engine.sync(TREE, Date.now());
+    const [folder] = await IOUtils.getChildren(
+      PathUtils.join(root, "sval", "timers")
+    );
+    const recorded = async () =>
+      Object.keys(
+        await IOUtils.readJSON(PathUtils.join(folder, "doc-archive.json"))
+      ).sort();
+    const ids = async () => (await archive.entries()).map(row => row.id).sort();
+    Assert.deepEqual(await recorded(), await ids(), "both are recorded");
+
+    timer.known = false;
+    const removed = await archive.forget(row =>
+      row.url.startsWith("https://forgotten.example/")
+    );
+    timer.known = true;
+    Assert.equal(removed.length, 1);
+    Assert.deepEqual(
+      await recorded(),
+      await ids(),
+      "the forgotten entry is gone from the record"
+    );
+    Assert.equal((await recorded()).length, 1);
+  }
+);

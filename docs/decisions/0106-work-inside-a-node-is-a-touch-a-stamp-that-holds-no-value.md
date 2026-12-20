@@ -1,40 +1,30 @@
 # 0106. Work inside a node is a touch, a stamp that holds no value
 
-**Status:** Accepted on 2026-10-15.
+**Status:** Accepted on 2026-12-16. Specified in
+`2026-09-24-sval-browser-design.md`, §5.1.
 
 ## Context
 
 Closing a window deletes its workspace when nobody touched it
-([0101](0101-closing-a-window-deletes-its-workspace-if-nobody-touched-it.md)). Each
-device judges that from its own document. Another device can show the same
-untouched workspace while offline and browse in it. Its tabs are facts about
-the tabs, not edits to the workspace, so when the first device closes its
-window, the delete wins and repair moves the tabs to another workspace
-(spec §5.2).
-
-For a delete to lose, the workspace itself has to carry a write the deleting
-device never saw ([0017](0017-the-bias-is-toward-keeping-data.md)). Each of the four fact groups holds a value, and a
-write replaces its whole group. Stamping one of them would rewrite a name,
-isolation, colour or emoji that another device had changed and this one had
-not seen yet. That loses the user's edit, which is what 0017 exists to
-prevent. Bringing a deleted container back whenever something new sits under
-it fails too: it reverses §5.2 for every explicit delete of a group or
-workspace, and the case needs no such reach.
+([0101](0101-closing-a-window-deletes-its-workspace-if-nobody-touched-it.md)).
+Each device judges that from its own document, so whether a workspace was
+touched has to sync. Filing a tab under a workspace is work in it, but no
+edit to the workspace's own facts. Stamping one of its four fact groups
+would rewrite a name, isolation, colour or emoji another device had changed
+and this one had not seen yet, and lose the user's edit.
 
 ## Decision
 
-A node carries a touch stamp, `touched_at` and `touched_by`, which holds no
-value. A host stamps it with `touch(id, deviceId, now)` when work inside the
-node should count as an edit to it. Sval stamps a workspace when work in it
-first takes it from untouched to touched.
-
-The absence rule judges the stamp exactly as it judges a fact group (spec
-§5.4). An unwritten stamp is skipped, so a node nobody touched stays droppable. In a merge, the later stamp wins and a tie goes to the
-writer. No fact group moves when a node is touched.
+A node carries a touch stamp, `touched`, a value of its own beside the fact
+groups that holds a time and a device and nothing else. A host stamps it with
+`touch(id, deviceId, now)` when work inside the node should count as using
+it. Sval stamps a workspace when work in it first takes it from untouched to
+touched. No fact group moves when a node is touched.
 
 ## Consequences
 
-- A workspace a peer deleted without seeing the touch comes back with the work
-  in it, and with every fact group as the deleting peer last saw it.
-- A peer that had seen the touch deleted the workspace knowing of it, and its
-  delete propagates.
+Every device reads a touched workspace as touched, and closing its window
+keeps it. The touch decides nothing in a merge: a delete of the workspace
+by a device that had not seen the touch stands, as any close does
+([0017](0017-a-close-beats-a-concurrent-edit.md)), and the tabs filed
+under it are written where the workspace stood (spec §5.2).

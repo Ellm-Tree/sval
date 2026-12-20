@@ -24,6 +24,11 @@ struct SyncIndicator {
             line = label
             title = label
             detail = "Can't reach your sync folder"
+        } else if let update = model.newerVersion {
+            icon = .warning
+            line = "Can't sync with another device"
+            title = "Can't sync with another device"
+            detail = update
         } else if let problem = model.message {
             icon = .warning
             line = "Sync problem"

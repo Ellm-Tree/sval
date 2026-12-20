@@ -24,6 +24,17 @@ const { ARCHIVE_MENU_ITEM_ID: ARCHIVE_MENU_ID } = ChromeUtils.importESModule(
 
 const WEEK_AHEAD_MS = 8 * 24 * 60 * 60 * 1000;
 
+// The sweeps and the engine's record of what it saw wait for this
+// session's reading of the clock, which the harness never takes, since it
+// reaches no Remote Settings server. This stands in for one, at the
+// difference of none every profile starts with.
+Services.obs.notifyObservers(
+  null,
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalClock.sys.mjs"
+  ).POLL_END_TOPIC
+);
+
 /** The tree's document, which a pass syncs. */
 const TREE_DOCUMENT = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
@@ -57,10 +68,24 @@ async function restoreProfileArchive() {
 async function archiveFor(fixture, options = {}) {
   await SvalArchive.stopShared();
   registerCleanupFunction(restoreProfileArchive);
+  if (options.now) {
+    // The device sees each use when it is made: a sweep at the present
+    // time records the tabs looked at since the last, so a sweep a week
+    // ahead finds them a week old.
+    const present = await SvalArchive.startFor(fixture.engine, {
+      canBegin: () => true,
+      settings: fixture.settings,
+      requestPass: () => {},
+    });
+    await passAndSweep(fixture.engine, present);
+    await SvalArchive.stopShared();
+  }
   return SvalArchive.startFor(fixture.engine, {
     canBegin: () => true,
     settings: fixture.settings,
     requestPass: () => {},
+    // A clock a task moves ahead is the timer time the sweep judges by.
+    ...(options.now && { timerNow: options.now }),
     ...options,
   });
 }
