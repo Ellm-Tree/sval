@@ -289,6 +289,8 @@ final class AppModel {
                 Diagnostics.log("launch: audio session refused: \(Diagnostics.name(error))")
             }
         }
+        let info = Bundle.main.infoDictionary
+        Diagnostics.log("launch: Sval \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")) from \(BuildInfo.commit)")
         #if DEBUG
         let options = LaunchOption.all
         Diagnostics.log("launch: developer options \(options.isEmpty ? "none" : options.joined(separator: " "))")

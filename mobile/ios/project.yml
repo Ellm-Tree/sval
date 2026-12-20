@@ -6,7 +6,7 @@
 name: Sval
 options:
   bundleIdPrefix: app.sval
-  preGenCommand: ./make-icons.sh
+  preGenCommand: ./make-icons.sh && ./write-build-info.sh
   deploymentTarget:
     iOS: "18.0"
 settings:
@@ -29,6 +29,7 @@ targets:
       - path: Sval
       - path: Shared
       - path: Generated/swift
+      - path: Generated/BuildInfo.swift
       - path: Generated/Icons.xcassets
       # The home screen icon, which make-icons.sh writes.
       - path: Generated/AppIcon.icon
