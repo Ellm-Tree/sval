@@ -180,15 +180,24 @@ class InputMethod(EngineTest):
         self.assertEqual(self.window.page(VALUE), "nialpha beta gamma")
 
     def test_the_method_learns_where_the_caret_is(self):
+        # Between the text's two ends: the place the caret had as the page
+        # opened can arrive after the mark.
+        inside = 40 + self.window.page(
+            "return field.getBoundingClientRect().left"
+        ) + self.window.chrome(
+            "return gBrowser.selectedBrowser.getBoundingClientRect().left"
+        )
         since = self.window.mark()
         self.keys.press("End")
         self.window.until(AT, [16, 16])
-        first, _ = self.window.wait_for("MSG_INPUT_PLACE", since=since)
-        self.assertGreater(first.height, 0)
+        end, _ = self.window.wait_for(
+            "MSG_INPUT_PLACE", lambda m: m.x > inside, since
+        )
+        self.assertGreater(end.height, 0)
         since = self.window.mark()
         self.keys.press("Home")
         self.window.wait_for(
-            "MSG_INPUT_PLACE", lambda m: m.x < first.x and m.y == first.y, since
+            "MSG_INPUT_PLACE", lambda m: m.x < inside and m.y == end.y, since
         )
 
     def test_a_password_is_named_as_one(self):
