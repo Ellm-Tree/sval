@@ -251,6 +251,19 @@ extension AppModel {
         row.parentId.flatMap(self.row)?.kind == .split
     }
 
+    /// Where a new tab goes right after tab `id`: in its group, or after
+    /// the split or Satellite Feed that holds it. A tab joins a split only
+    /// by the user splitting it, and a feed holds its own items alone (the
+    /// desktop's `placeBeside`).
+    func placeBeside(_ id: String) -> Place? {
+        guard var beside = row(id) else { return nil }
+        while let parent = beside.parentId.flatMap(row), parent.kind == .split || parent.source != nil {
+            beside = parent
+        }
+        guard let place = place(of: beside) else { return nil }
+        return Place(parent: place.parent, previous: beside.id, next: place.next)
+    }
+
     /// Where a closed tab goes back: where it was, or for a split's pane
     /// beside its split, since a tab joins a split only by the user
     /// splitting it (split-view spec §6.1, the desktop's `placeBeside`).

@@ -213,10 +213,9 @@ final class Browser {
     private var openers: [String: String] = [:]
 
     /// Opens a link with a target, or a script's `window.open`, in a new
-    /// tab at the end of the opener's Workspace, its own Workspace for
-    /// another device's. WebKit requires the page made with the
-    /// configuration it passes (`UIDelegate::UIClient::createNewPage`),
-    /// which keeps the opener's session and its `window.opener`, so a
+    /// tab right after its opener (`addWindowTab`). WebKit requires the
+    /// page made with the configuration it passes
+    /// (`UIDelegate::UIClient::createNewPage`), which keeps the opener's session and its `window.opener`, so a
     /// sign-in window can hand its result back. The window's page is in
     /// `store`, its opener's jar, until its tab is in the tree, and is made
     /// again in the jar of its tab's Workspace if that is another
@@ -268,13 +267,19 @@ final class Browser {
         return model.siteRules(private: model.isPrivate(opener)).keepLinks(on: top)
     }
 
+    /// Adds the tab of a window a page opened right after its opener, in
+    /// the opener's group. A pin has no place in the tree, and another
+    /// device's Workspace takes no new tabs here, so a tab opened from
+    /// either goes at the end of the Workspace `openWindow` chose.
     private func addWindowTab(_ id: String, url: URL) {
         guard var opening = windowsOpening[id] else { return }
         opening.adding = true
         windowsOpening[id] = opening
         Task {
-            let last = model.children(of: opening.parent).last?.id
-            let added = await model.addTab(to: opening.parent, url: url, after: last, id: id)
+            let beside = model.workspace(of: opening.opener) == opening.parent ? model.placeBeside(opening.opener) : nil
+            let place = beside ?? AppModel.Place(parent: opening.parent,
+                                                 previous: model.children(of: opening.parent).last?.id)
+            let added = await model.addTab(to: place.parent, url: url, after: place.previous, before: place.next, id: id)
             windowsOpening[id] = nil
             guard added != nil else {
                 closePage(id)
@@ -878,11 +883,9 @@ final class Browser {
         }
     }
 
-    /// Opens `url` in a new tab in Workspace `workspace`: right after the
-    /// tab in front, in its group, when that tab is in the Workspace.
     /// Opens the user's own new tab at the end of the Workspace's top level,
-    /// where the desktop files a new tab it is not told where to put
-    /// (`SvalTabs`' `#reconcile`, `atTop`).
+    /// where the desktop files a tab that no other tab's page opened
+    /// (`SvalTabs`' `#newTabParent`).
     func openNewTab(_ url: URL, in workspace: String, transition: UInt32 = HistoryPage.link) async {
         guard AppModel.opensHere(url.absoluteString) else { return }
         let last = model.children(of: workspace).last?.id
@@ -946,11 +949,9 @@ final class Browser {
     /// address right after the feed, in front, the item left in its feed
     /// (feeds spec §1.3).
     func openItemInNewTab(_ item: OutlineRow) async {
-        guard let feed = item.parentId.flatMap(model.row), let parent = feed.parentId,
-              let url = item.url.flatMap(URL.init(string:)) else { return }
-        let siblings = model.children(of: parent)
-        let next = siblings.firstIndex { $0.id == feed.id }.flatMap { siblings.indices.contains($0 + 1) ? siblings[$0 + 1].id : nil }
-        if let id = await model.addTab(to: parent, url: url, after: feed.id, before: next, name: item.name) {
+        guard let place = model.placeBeside(item.id), let url = item.url.flatMap(URL.init(string:)) else { return }
+        if let id = await model.addTab(to: place.parent, url: url, after: place.previous, before: place.next,
+                                       name: item.name) {
             select(id)
         }
     }
