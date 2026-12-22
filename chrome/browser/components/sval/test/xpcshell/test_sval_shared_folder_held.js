@@ -108,3 +108,49 @@ add_task(
     Assert.ok(nodes[one], "beside what she had");
   }
 );
+
+add_task(async function a_change_reaches_a_document_opened_again() {
+  const SETTINGS = "settings";
+  const a = await device("held-again");
+  const alice = a.make();
+  const bob = new SvalEngine({
+    root: await makeTempDir("sval-held-again-b-local"),
+    sharedRoot: a.shared,
+    keyBytes: a.keyBytes,
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  registerCleanupFunction(() => bob.terminate());
+  const set = (engine, key, now) =>
+    engine.mutate({
+      kind: "setSetting",
+      document: SETTINGS,
+      key,
+      valueJson: "true",
+      now,
+    });
+  const step = async (engine, now) =>
+    Assert.equal(
+      (await engine.sync(WORKSPACE, now, { shared: "wait" })).shared,
+      "reached"
+    );
+  await alice.addDocument(SETTINGS);
+  await bob.addDocument(SETTINGS);
+  await set(alice, "hers", 1000);
+  await set(bob, "his", 1000);
+  await step(alice, 2000);
+  await step(bob, 3000);
+  await step(alice, 4000);
+  await step(alice, 5000);
+  Assert.deepEqual(await alice.settings(SETTINGS), { hers: true, his: true });
+
+  await alice.removeDocument(SETTINGS);
+  await set(bob, "later", 6000);
+  await step(bob, 7000);
+  await alice.addDocument(SETTINGS);
+  await step(alice, 8000);
+  Assert.deepEqual(
+    await alice.settings(SETTINGS),
+    { hers: true, his: true, later: true },
+    "the first step after it opens again brings in bob's change"
+  );
+});
