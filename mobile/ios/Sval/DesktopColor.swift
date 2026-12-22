@@ -271,12 +271,19 @@ enum DesktopColor {
         guard let context, let color = filtered(stored, kind: "group", in: context),
               let value = context.objectForKeyedSubscript("phoneOwnBlock")?.call(withArguments: [color, more])
         else { return nil }
+        // A property read on null from Swift throws in the context, so the
+        // null answer of a colour that steps from its window is caught
+        // before any read.
+        guard value.isObject else {
+            owns[key] = .some(nil)
+            return nil
+        }
         func stops(_ name: String) -> [UInt32] {
             (value.forProperty(name)?.toArray() as? [[NSNumber]] ?? []).map { rgbHex($0.map(\.doubleValue)) }
         }
         var own: OwnBlock?
         let rest = stops("rest"), selected = stops("selected")
-        if value.isObject, !rest.isEmpty, !selected.isEmpty, let text = rgb(value.forProperty("text")?.toString()),
+        if !rest.isEmpty, !selected.isEmpty, let text = rgb(value.forProperty("text")?.toString()),
            let muted = rgb(value.forProperty("muted")?.toString()), let mark = rgb(value.forProperty("mark")?.toString()) {
             let backing = value.forProperty("backing").flatMap { $0.isString ? rgb($0.toString()) : nil }
             own = OwnBlock(rest: rest, selected: selected, text: text, muted: muted, mark: mark, backing: backing,
