@@ -3,7 +3,7 @@
 
 /// The tree's rows with the lookups views make on every frame answered from
 /// tables built once per change: a row by id, a row's children, the
-/// Workspace a row is in and a Workspace's tabs.
+/// Workspace a row is in, a Workspace's tabs and the rows at the top.
 struct OutlineIndex {
     private(set) var rows: [OutlineRow]
     /// Each id's first row: an id the tree holds twice answers as the
@@ -12,6 +12,7 @@ struct OutlineIndex {
     private let childrenOf: [String: [Int]]
     private let workspaceOf: [String: String]
     private let tabsIn: [String: [Int]]
+    private let top: [Int]
     /// The tabs and the groups below each row, at any depth.
     private let inside: [String: (tabs: Int, groups: Int)]
 
@@ -50,6 +51,7 @@ struct OutlineIndex {
         self.childrenOf = childrenOf
         self.workspaceOf = workspaceOf
         self.tabsIn = tabsIn
+        self.top = rows.indices.filter { rows[$0].depth == 0 }
         self.inside = inside
     }
 
@@ -80,6 +82,11 @@ struct OutlineIndex {
     /// The tabs in `workspace`, at any depth, in tree order.
     func tabs(in workspace: String) -> [OutlineRow] {
         (tabsIn[workspace] ?? []).map { rows[$0] }
+    }
+
+    /// The rows at the top of the tree, the Workspaces, in tree order.
+    var tops: [OutlineRow] {
+        top.map { rows[$0] }
     }
 
     /// How many tabs and groups `id` holds, at any depth.

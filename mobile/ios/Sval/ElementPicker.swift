@@ -397,17 +397,17 @@ struct PickCard: View {
                         // other end.
                         let moved = end.predictedEndTranslation.height
                         let room: CGFloat = 120
-                        withAnimation(reduceMotion ? nil : Motion.overlay) {
+                        withAnimation(Motion.unless(reduceMotion, Motion.overlay)) {
                             if atTop && moved > room { atTop = false } else if !atTop && moved < -room { atTop = true }
                             drag = 0
                         }
                     })
                 // A drag the system took puts the card back.
                 .onChange(of: held) { _, now in
-                    if !now, drag != 0 { withAnimation(reduceMotion ? nil : Motion.overlay) { drag = 0 } }
+                    if !now, drag != 0 { withAnimation(Motion.unless(reduceMotion, Motion.overlay)) { drag = 0 } }
                 }
                 .accessibilityAction(named: atTop ? "Move to Bottom" : "Move to Top") {
-                    withAnimation(reduceMotion ? nil : Motion.overlay) { atTop.toggle() }
+                    withAnimation(Motion.unless(reduceMotion, Motion.overlay)) { atTop.toggle() }
                 }
             if atTop { Spacer(minLength: 0) }
         }

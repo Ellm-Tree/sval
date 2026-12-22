@@ -134,7 +134,7 @@ struct MoveSheet: View {
             .disabled(current)
             if !groups(in: workspace.id).isEmpty || model.makesGroups(in: workspace.id) {
                 Button {
-                    withAnimation(reduceMotion ? nil : Motion.disclose) {
+                    withAnimation(Motion.unless(reduceMotion, Motion.disclose)) {
                         if open { openWorkspaces.remove(workspace.id) } else { openWorkspaces.insert(workspace.id) }
                     }
                 } label: {

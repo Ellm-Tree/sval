@@ -1072,19 +1072,28 @@ final class Browser {
     /// which would otherwise outlive its session.
     @discardableResult
     func close(_ row: OutlineRow) async -> ClosedTab? {
-        guard row.kind == .tab else { return nil }
-        // Asked before the close, which drops the tab from the private
+        await close([row])?.first
+    }
+
+    /// Closes the tabs among `rows` as one write, keeping what reopens
+    /// each. Returns the entries in tree order, with none for a private
+    /// tab, or nil when the tabs didn't close.
+    func close(_ rows: [OutlineRow]) async -> [ClosedTab]? {
+        let tabs = model.outermost(rows.filter { $0.kind == .tab })
+        // Asked before the close, which drops the tabs from the private
         // session's ids.
-        let entry = model.isPrivate(row.id) ? nil : ClosedTab(
-            row: row, place: model.closedPlace(of: row), workspace: model.workspace(of: row.id),
-            history: ClosedHistory(keptHistory(row.id)))
-        guard await model.closeTab(row) else { return nil }
-        offloaded.forget(row.id)
-        if let entry, Self.openable(row) != nil {
-            recentlyClosed.insert(entry, at: 0)
-            recentlyClosed = Array(recentlyClosed.prefix(Self.recentlyClosedLimit))
+        let entries = zip(tabs, model.closedPlaces(of: tabs)).compactMap { row, place in
+            model.isPrivate(row.id) ? nil : ClosedTab(
+                row: row, place: place, workspace: model.workspace(of: row.id),
+                history: ClosedHistory(keptHistory(row.id)))
         }
-        return entry
+        guard await model.closeTabs(tabs) else { return nil }
+        for tab in tabs { offloaded.forget(tab.id) }
+        let kept = entries.filter { Self.openable($0.row) != nil }
+        if !kept.isEmpty {
+            recentlyClosed = Array((kept.reversed() + recentlyClosed).prefix(Self.recentlyClosedLimit))
+        }
+        return entries
     }
 
     /// A split closed on this phone: what reopens it, each pane with its
@@ -1145,20 +1154,33 @@ final class Browser {
     /// Opens a closed tab again where it was, its history with it, and
     /// brings it to the front.
     func reopen(_ entry: ClosedTab) async {
-        recentlyClosed.removeAll { $0.id == entry.id }
-        let place = entry.place ?? entry.workspace.map { AppModel.Place(parent: $0, previous: nil) }
+        await reopen([entry])
+    }
+
+    /// Opens tabs closed together again where they were, as one write,
+    /// each with its history, and brings the first to the front.
+    func reopen(_ entries: [ClosedTab]) async {
+        let closed = Set(entries.map(\.id))
+        recentlyClosed.removeAll { closed.contains($0.id) }
+        let tabs = entries.compactMap { entry in
+            (entry.place ?? entry.workspace.map { AppModel.Place(parent: $0, previous: nil) })
+                .map { (row: entry.row, place: $0, workspace: entry.workspace) }
+        }
         // `close` keeps no entry for a private tab.
-        guard let place, let id = await model.reopen(entry.row, at: place, workspace: entry.workspace,
-                                                     wasPrivate: false) else {
+        let ids = Set(await model.reopen(tabs, wasPrivate: false))
+        let back = entries.filter { ids.contains($0.row.id) }
+        guard let first = back.first else {
             Diagnostics.log("tabs: a closed tab could not reopen")
             return
         }
-        if let state = entry.history.state {
-            keepOffloaded(id, state: state, address: entry.row.url, pages: entry.history.pages,
-                          jar: entry.history.jar)
+        for entry in back {
+            if let state = entry.history.state {
+                keepOffloaded(entry.row.id, state: state, address: entry.row.url, pages: entry.history.pages,
+                              jar: entry.history.jar)
+            }
+            Diagnostics.log("tabs: a closed tab reopened, history \(entry.history.state == nil ? "lost" : "kept")")
         }
-        Diagnostics.log("tabs: a closed tab reopened, history \(entry.history.state == nil ? "lost" : "kept")")
-        select(id)
+        select(first.row.id)
     }
 
     /// Lets go of the pages of tabs that are gone, and moves off the tab in

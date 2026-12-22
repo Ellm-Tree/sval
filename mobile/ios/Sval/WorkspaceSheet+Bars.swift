@@ -173,17 +173,13 @@ extension WorkspaceSheet {
         // session's ids.
         let wasPrivate = model.isPrivate(rows.first?.id ?? "")
         Task {
-            var entries: [Browser.ClosedTab] = []
-            for row in rows where row.kind == .tab {
-                if let entry = await browser.close(row), Browser.openable(row) != nil { entries.append(entry) }
-            }
+            guard let closed = await browser.close(rows) else { return }
+            let entries = closed.filter { Browser.openable($0.row) != nil }
             guard !wasPrivate else {
                 toasts.show(.closed(rows.count))
                 return
             }
-            toasts.show(.closed(rows.count) {
-                Task { for entry in entries.reversed() { await browser.reopen(entry) } }
-            })
+            toasts.show(.closed(rows.count) { Task { await browser.reopen(entries) } })
         }
     }
 

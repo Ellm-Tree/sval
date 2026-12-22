@@ -11,7 +11,6 @@ struct PinsRow: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.theme) private var theme
     @Environment(\.sheetTint) private var sheetTint
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Closes the sheet once a pin is in front.
     let onOpened: () -> Void
@@ -110,7 +109,7 @@ struct PinsRow: View {
         let travel = max(scroll[1] - scroll[2], 1)
         let current = min(pages - 1, max(0, Int((scroll[0] / travel * CGFloat(pages - 1)).rounded())))
         return PageDots(count: pages, current: current, on: theme.accent, off: theme.muted.opacity(Dim.pageDot))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.28), value: current)
+            .motion(.easeOut(duration: 0.28), value: current)
             .accessibilityHidden(true)
     }
 

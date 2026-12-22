@@ -188,6 +188,25 @@ extension AppModel {
         return await edit(op) ? id : nil
     }
 
+    /// Adds a tab for each of `urls` at the end of `parent`, in their
+    /// order, as one write, and returns the tabs' ids.
+    func addTabs(to parent: String, urls: [URL]) async -> [String] {
+        var previous = children(of: parent).last?.id
+        var ids: [String] = []
+        let ops = urls.filter { Self.opensHere($0.absoluteString) }.map { url in
+            let id = UUID().uuidString.lowercased()
+            var op: [String: Any] = [
+                "kind": "addTab", "parent": parent, "name": url.absoluteString, "url": url.absoluteString, "id": id,
+            ]
+            op["before"] = previous
+            previous = id
+            ids.append(id)
+            return op
+        }
+        guard !ops.isEmpty, await edit(ops) else { return [] }
+        return ids
+    }
+
     /// Where a row sits: its parent and the siblings either side of it,
     /// so an undo can put it back between the two, as the desktop's moves
     /// name both (`moveNode`'s `before` and `after`). With `previous` alone
@@ -239,11 +258,22 @@ extension AppModel {
         Self.closedPlace(of: row, in: tree)
     }
 
-    nonisolated static func closedPlace(of row: OutlineRow, in tree: OutlineIndex) -> Place? {
+    /// Where each of `rows` goes back when they close together: the next
+    /// sibling each names is one that stays, and the one before it may be
+    /// another of `rows`, which `reopen` puts back ahead of it in tree
+    /// order.
+    func closedPlaces(of rows: [OutlineRow]) -> [Place?] {
+        let ids = Set(rows.map(\.id))
+        return rows.map { Self.closedPlace(of: $0, in: tree, skipping: ids) }
+    }
+
+    nonisolated static func closedPlace(of row: OutlineRow, in tree: OutlineIndex, skipping: Set<String> = [])
+        -> Place? {
         guard let parent = row.parentId, let split = tree.row(parent), split.kind == .split else {
-            return place(of: row, in: tree)
+            return place(of: row, in: tree, skipping: skipping)
         }
-        return place(of: split, in: tree).map { Place(parent: $0.parent, previous: split.id, next: $0.next) }
+        return place(of: split, in: tree, skipping: skipping)
+            .map { Place(parent: $0.parent, previous: split.id, next: $0.next) }
     }
 
     /// Opens a closed tab again where it was, under its own id, as the
@@ -255,23 +285,40 @@ extension AppModel {
     /// back into its own session or nowhere: the Workspace shown may be
     /// one that syncs.
     func reopen(_ row: OutlineRow, at place: Place, workspace: String?, wasPrivate: Bool) async -> String? {
-        guard let address = row.url, let url = URL(string: address) else { return nil }
-        let parent: String
-        let previous: String?
-        var next: String?
-        if self.row(place.parent) != nil {
-            parent = place.parent
-            previous = sibling(place.previous, in: parent)
-            next = sibling(place.next, in: parent)
-        } else if let home = [workspace, wasPrivate ? nil : browser.workspaceId].compactMap({ $0 })
-                    .first(where: { self.row($0) != nil }) {
-            parent = home
-            previous = children(of: home).last?.id
-        } else {
-            return nil
+        await reopen([(row, place, workspace)], wasPrivate: wasPrivate).first
+    }
+
+    /// Opens closed tabs again, in tree order, as one write, each as
+    /// `reopen` opens one. A tab's place may name the tab put back before
+    /// it. Returns the ids of the tabs that came back.
+    func reopen(_ tabs: [(row: OutlineRow, place: Place, workspace: String?)], wasPrivate: Bool) async -> [String] {
+        var ops: [[String: Any]] = []
+        var parents: [String: String] = [:]
+        var ends: [String: String] = [:]
+        var ids: [String] = []
+        for tab in tabs {
+            guard let address = tab.row.url, let url = URL(string: address) else { continue }
+            let parent: String
+            let previous: String?
+            var next: String?
+            if row(tab.place.parent) != nil {
+                parent = tab.place.parent
+                previous = tab.place.previous.flatMap { parents[$0] == parent ? $0 : sibling($0, in: parent) }
+                next = sibling(tab.place.next, in: parent)
+            } else if let home = [tab.workspace, wasPrivate ? nil : browser.workspaceId].compactMap({ $0 })
+                        .first(where: { row($0) != nil }) {
+                parent = home
+                previous = ends[home] ?? children(of: home).last?.id
+                ends[home] = tab.row.id
+            } else {
+                continue
+            }
+            ops += Self.tabOps(tab.row, url: url.absoluteString, parent: parent, previous: previous, next: next)
+            parents[tab.row.id] = parent
+            ids.append(tab.row.id)
         }
-        let ops = Self.tabOps(row, url: url.absoluteString, parent: parent, previous: previous, next: next)
-        return await edit(ops) ? row.id : nil
+        guard !ops.isEmpty, await edit(ops) else { return [] }
+        return ids
     }
 
     /// The ops that add tab `row` again under its own id, at `url`, with
@@ -910,7 +957,7 @@ extension AppModel {
     }
 
     var workspaces: [OutlineRow] {
-        rows.filter { $0.depth == 0 && !privateIds.contains($0.id) }
+        tree.tops.filter { !privateIds.contains($0.id) }
     }
 
     /// The Workspaces as the Workspace sheet's strip shows them: this
@@ -941,13 +988,21 @@ extension AppModel {
     /// deleted by name on the desktop.
     @discardableResult
     func closeTab(_ row: OutlineRow) async -> Bool {
-        guard row.kind == .tab else { return false }
-        let wasPrivate = isPrivate(row.id)
+        await closeTabs([row])
+    }
+
+    /// Closes the tabs among `rows`, as one write.
+    @discardableResult
+    func closeTabs(_ rows: [OutlineRow]) async -> Bool {
+        let tabs = rows.filter { $0.kind == .tab }
+        guard !tabs.isEmpty else { return false }
         // The page goes before the edit drops the tab from the session's
         // ids, so nothing it reports later can be taken for the user's.
-        if wasPrivate { browser.closePage(row.id) }
-        guard await edit([["kind": "remove", "id": row.id]] + splitShapeOps(leaving: row)) else { return false }
-        TitleHold.shared.forget(row.id)
+        for tab in tabs where isPrivate(tab.id) { browser.closePage(tab.id) }
+        guard await edit(tabs.map { ["kind": "remove", "id": $0.id] } + splitShapeOps(leaving: tabs)) else {
+            return false
+        }
+        for tab in tabs { TitleHold.shared.forget(tab.id) }
         return true
     }
 

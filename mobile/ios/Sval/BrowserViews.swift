@@ -139,7 +139,7 @@ struct BrowserView: View {
                     .opacity(barYields ? 0 : 1)
                     .allowsHitTesting(!barYields)
                     .accessibilityHidden(barYields)
-                    .animation(reduceMotion ? Motion.reduced : Motion.overlay, value: barYields)
+                    .motion(Motion.overlay, reduced: Motion.reduced, value: barYields)
                     .modifier(SwipingBar(session: swipe, width: barFrame.width, gesture: workspaceSwipe, yields: trayInBar,
                                          isEnabled: !scrubs.isOpen))
                     .onChange(of: swipeHeld) { _, held in
@@ -174,7 +174,7 @@ struct BrowserView: View {
                     .accessibilityAddTraits(.isModal)
                     .accessibilityAction(.escape) { withAnimation(Motion.overlay) { mediaCard = nil } }
                     .padding(.bottom, barTop + Browser.overBarGap)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+                    .motionTransition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
             pickCard
         }
@@ -253,11 +253,11 @@ struct BrowserView: View {
                         .gesture(DragGesture(minimumDistance: 20).onEnded { drag in
                             if drag.translation.width < -60 { showingTabs = false }
                         })
-                        .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                        .motionTransition(.move(edge: .leading))
                 }
             }
         }
-        .animation(reduceMotion ? Motion.reduced : .easeOut(duration: 0.22), value: showingTabs && verticalSize == .compact)
+        .motion(.easeOut(duration: 0.22), reduced: Motion.reduced, value: showingTabs && verticalSize == .compact)
         // Turning the phone sideways swaps the sheet for the panel. That
         // close is the app's own, so it leaves the Workspace open; only the
         // user's closing the sheet closes it.
@@ -634,7 +634,7 @@ struct BrowserView: View {
                 guard !browser.privateInFront, !items.isEmpty else { return }
                 opened = TabScrub(kind: kind, items: items, start: items.firstIndex { $0.id == workspace } ?? 0)
             }
-            withAnimation(reduceMotion ? Motion.reduced : .spring(duration: 0.3, bounce: 0.2)) {
+            withAnimation(Motion.unless(reduceMotion, .spring(duration: 0.3, bounce: 0.2), else: Motion.reduced)) {
                 scrubs.open(opened)
             }
             runAtEdges()
@@ -652,7 +652,7 @@ struct BrowserView: View {
         scrubs.stopRun()
         guard let ended = scrubs.scrub else { return }
         let item = ended.items[ended.index]
-        withAnimation(reduceMotion ? Motion.reduced : .smooth(duration: 0.22)) {
+        withAnimation(Motion.unless(reduceMotion, .smooth(duration: 0.22), else: Motion.reduced)) {
             scrubs.close()
         }
         // The page is a web view swapped in at once, so the switch sits
@@ -750,7 +750,7 @@ struct BrowserView: View {
         }
     }
 
-    private static let badgeFade = Animation.smooth(duration: 0.25)
+    private static let badgeFade = Motion.swap
 }
 
 /// The bar's Workspace swipe under way. The bar's offset, the next
@@ -891,7 +891,6 @@ private struct BarBand: View {
 /// the bar is laid out, and the bar's `width` is the swipe's full length.
 private struct SwipeHUDLayer: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: BarSwipeSession
     let barHeight: CGFloat
     let width: CGFloat
@@ -902,7 +901,7 @@ private struct SwipeHUDLayer: View {
                               progress: BarSwipeSession.badgeProgress(offset: session.offset, width: width),
                               leftward: session.offset < 0, order: model.workspaceSections.swipes)
                 .padding(.bottom, barHeight + Browser.overBarGap)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
+                .motionTransition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
         }
     }
 }
@@ -910,7 +909,6 @@ private struct SwipeHUDLayer: View {
 /// The strip over the bar while a scrub is under way. It alone reads the
 /// scrub's steps, so a step redraws it and leaves the screen be.
 private struct ScrubLayer: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: ScrubSession
     let theme: Theme
     let colors: BarColors
@@ -923,8 +921,7 @@ private struct ScrubLayer: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.stripFrame = $0 }
                 .padding(.horizontal, 12 + sideInset)
                 .padding(.bottom, barHeight + Browser.overBarGap)
-                .transition(reduceMotion ? .opacity
-                    : .opacity.combined(with: .scale(scale: 0.4, anchor: .bottom)))
+                .motionTransition(.opacity.combined(with: .scale(scale: 0.4, anchor: .bottom)))
         }
     }
 }

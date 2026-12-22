@@ -153,7 +153,7 @@ extension WorkspaceSheet {
 
     /// Opens or closes a group, and keeps which are closed.
     func toggle(_ group: OutlineRow) {
-        withAnimation(reduceMotion ? nil : Motion.disclose) {
+        withAnimation(Motion.unless(reduceMotion, Motion.disclose)) {
             if collapsed.contains(group.id) { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
         }
         UserDefaults.standard.set(Array(collapsed.filter { !model.isPrivate($0) }), forKey: Self.collapsedKey)

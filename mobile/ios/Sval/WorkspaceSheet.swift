@@ -103,8 +103,8 @@ struct WorkspaceSheet: View {
                         }
                     }
                 }
-                .animation(reduceMotion ? nil : Motion.disclose, value: workspace?.id)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: layout)
+                .motion(Motion.disclose, value: workspace?.id)
+                .motion(.easeInOut(duration: 0.2), value: layout)
             }
             // The sheet has no field of its own, and a keyboard over the
             // page behind it would lift the Workspaces off the sheet's foot.

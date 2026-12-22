@@ -9,7 +9,6 @@ import SwiftUI
 struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, WorkspaceLabel: View, OtherMedia: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearance) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The capsules' glass identities, by which the fold morphs them into
     /// the pill and back.
     @Namespace private var glassSpace
@@ -84,11 +83,11 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
             }
             if scrubbing == .tabs && !folded {
                 lifted(address) { addressCapsule(address, folded: false, shape: shape) }
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.87).combined(with: .opacity))
+                    .motionTransition(.scale(scale: 0.87).combined(with: .opacity))
             }
             if scrubbing == .workspaces && !folded {
                 lifted(at[3]) { workspaceLabel }
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.87).combined(with: .opacity))
+                    .motionTransition(.scale(scale: 0.87).combined(with: .opacity))
             }
             // Media playing is marked in the address capsule, so it never
             // covers the page. Folded, another tab's is its icon beside
@@ -99,7 +98,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
             }
         }
         .foregroundStyle(colors.ink)
-        .animation(.spring(duration: 0.35, bounce: 0.2), value: scrubbing)
+        .motion(.spring(duration: 0.35, bounce: 0.2), reduced: Motion.reduced, value: scrubbing)
     }
 
     /// One capsule: its content centred in its frame, on glass of the
@@ -263,6 +262,7 @@ struct ProgressLine: View {
 /// done. It draws nothing.
 struct ProgressFollower: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var line: Double
     @Binding var shown: Bool
 
@@ -275,7 +275,9 @@ struct ProgressFollower: View {
                     line = 0
                     shown = true
                 }
-                withAnimation(.easeOut(duration: 0.3)) { line = max(line, progress) }
+                withAnimation(Motion.unless(reduceMotion, .easeOut(duration: 0.3), else: Motion.overlay)) {
+                    line = max(line, progress)
+                }
             }
             .onChange(of: browser.loading) { _, loading in
                 guard !loading, shown else { return }

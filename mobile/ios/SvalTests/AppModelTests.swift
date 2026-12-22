@@ -449,6 +449,61 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertEqual(model.row(tab)?.parentId, shown.id, "the Workspace shown takes a tab that wasn't private")
     }
 
+    /// Tabs closed together go in one write and come back in one: each
+    /// where it was, the first in front, and all of them in the recently
+    /// closed list until then.
+    func testTabsClosedTogetherCloseAndReopenInOneWrite() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let syncer = try XCTUnwrap(model.syncer)
+        let tabs = (0..<4).map { _ in AppHarness.id() }
+        let added = await model.editTree(tabs.enumerated().map { n, id in
+            ["kind": "addTab", "parent": desk.workspace, "name": "Page \(n)", "url": "https://example.invalid/\(n)",
+             "id": id]
+        })
+        XCTAssertTrue(added)
+        let order = model.children(of: desk.workspace).map(\.id)
+        let closing = try [tabs[3], tabs[0], tabs[1]].map { try XCTUnwrap(model.row($0)) }
+
+        var before = await syncer.revisions().workspaces
+        let closed = await model.browser.close(closing)
+        var after = await syncer.revisions().workspaces
+        XCTAssertEqual(after, before + 1, "the tabs closed in one write")
+        let entries = try XCTUnwrap(closed)
+        XCTAssertEqual(entries.map(\.row.id), [tabs[0], tabs[1], tabs[3]], "in the tree's order")
+        XCTAssertEqual(model.children(of: desk.workspace).map(\.id), order.filter { !entries.map(\.row.id).contains($0) })
+        XCTAssertEqual(model.browser.recentlyClosed.map(\.row.id), [tabs[3], tabs[1], tabs[0]])
+        try assertShowsWhole(model, "after the close")
+
+        before = await syncer.revisions().workspaces
+        await model.browser.reopen(entries)
+        after = await syncer.revisions().workspaces
+        XCTAssertEqual(after, before + 1, "the Undo put them back in one write")
+        XCTAssertEqual(model.children(of: desk.workspace).map(\.id), order, "each where it was")
+        XCTAssertEqual(model.row(tabs[1])?.name, "Page 1")
+        XCTAssertTrue(model.browser.recentlyClosed.isEmpty)
+        XCTAssertEqual(model.browser.currentTabId, tabs[0], "the first is in front")
+        try assertShowsWhole(model, "after the Undo")
+    }
+
+    /// Open All's tabs go in as one write, at the end of the Workspace, in
+    /// the order given.
+    func testTabsOpenedTogetherOpenInOneWrite() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let syncer = try XCTUnwrap(model.syncer)
+        let urls = try (0..<3).map { try XCTUnwrap(URL(string: "https://example.invalid/\($0)")) }
+        let order = model.children(of: desk.workspace).map(\.id)
+        let before = await syncer.revisions().workspaces
+        let ids = await model.addTabs(to: desk.workspace, urls: urls)
+        let after = await syncer.revisions().workspaces
+        XCTAssertEqual(after, before + 1, "the tabs opened in one write")
+        XCTAssertEqual(ids.count, 3)
+        XCTAssertEqual(model.children(of: desk.workspace).map(\.id), order + ids)
+        XCTAssertEqual(ids.compactMap { model.row($0)?.url }, urls.map(\.absoluteString))
+        try assertShowsWhole(model, "after the tabs opened")
+    }
+
     /// A new tab asked for from a quick action or a shortcut shows this
     /// phone's own Workspace, whatever was in front, and a new private tab
     /// the private session. Each leaves the ask for the browser's Launcher.

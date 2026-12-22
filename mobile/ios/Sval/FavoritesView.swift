@@ -245,13 +245,7 @@ struct FavoritesView: View {
     private func openAll(_ urls: [URL]) async {
         guard let workspace = browser.workspaceId else { return }
         onDone()
-        var first: String?
-        for url in urls {
-            let last = model.children(of: workspace).last?.id
-            let id = await model.addTab(to: workspace, url: url, after: last)
-            first = first ?? id
-        }
-        if let first { browser.select(first) }
+        if let first = await model.addTabs(to: workspace, urls: urls).first { browser.select(first) }
     }
 
     /// Deletes at once, and offers Undo, which puts it all back.

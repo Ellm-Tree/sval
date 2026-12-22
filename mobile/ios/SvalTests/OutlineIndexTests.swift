@@ -58,6 +58,21 @@ final class OutlineIndexTests: XCTestCase {
         return (inside.filter { $0.kind == .tab }.count, inside.filter { $0.kind == .group }.count)
     }
 
+    /// The rows at the top are the ones a walk of every row finds, as they
+    /// stand after a change of content.
+    func testTheTopRowsMatchTheWalk() {
+        let rows = rows
+        var index = OutlineIndex(rows)
+        XCTAssertEqual(index.tops, rows.filter { $0.depth == 0 })
+        XCTAssertEqual(index.tops.map(\.id), ["w1", "w2", "w3"])
+        var renamed = row("w2", nil, .workspace)
+        renamed.name = "Renamed"
+        index.replace([renamed])
+        XCTAssertEqual(index.tops, index.rows.filter { $0.depth == 0 })
+        XCTAssertEqual(index.tops[1].name, "Renamed")
+        XCTAssertTrue(OutlineIndex().tops.isEmpty)
+    }
+
     func testLookupsMatchTheWalks() {
         let rows = rows
         let index = OutlineIndex(rows)

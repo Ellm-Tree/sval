@@ -100,6 +100,27 @@ enum FirstRunStyle {
             .lineSpacing(-4)
     }
 
+    /// A step's headline, `top` below what is above it.
+    static func title(_ text: String, size: CGFloat = 30, top: CGFloat = FirstRunStyle.top) -> some View {
+        headline(text, size: size)
+            .padding(.horizontal, textInset)
+            .padding(.top, top)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Text in the lead colour: what a page says under its headline.
+    static func lead(_ text: String, font: Font = .system(.body)) -> some View {
+        Text(text)
+            .font(font)
+            .foregroundStyle(lead)
+    }
+
+    /// A step's lead text, inset as its headline is.
+    static func stepLead(_ text: String, font: Font = .system(.body)) -> some View {
+        lead(text, font: font)
+            .padding(.horizontal, textInset)
+    }
+
     /// The primary button at the foot of each step.
     static func primary(_ title: String, busy: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -149,6 +170,60 @@ private struct StepBar: View {
     }
 }
 
+/// A step's page: Back and the dots over the step's parts, within the
+/// step's margins.
+private struct FirstRunStep<Content: View>: View {
+    let step: Int
+    let onBack: (() -> Void)?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
+            StepBar(step: step, onBack: onBack)
+            content
+        }
+        .padding(.horizontal, FirstRunStyle.side)
+        .padding(.bottom, FirstRunStyle.side)
+    }
+}
+
+/// A page that opens or ends first run: the app's icon over a large
+/// headline and its lead, centred, with the page's buttons at the foot
+/// and Not Now last.
+private struct FirstRunHero<Headline: View, Foot: View>: View {
+    let lead: String
+    let onNotNow: () -> Void
+    @ViewBuilder let headline: Headline
+    @ViewBuilder let foot: Foot
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 28) {
+                Image("app-icon")
+                    .resizable()
+                    .frame(width: 112, height: 112)
+                    .clipShape(.rect(cornerRadius: 26))
+                    .shadow(color: Color(hex: Palette.neon, opacity: 0.35), radius: 30)
+                    .accessibilityHidden(true)
+                headline
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                FirstRunStyle.lead(lead)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxHeight: .infinity)
+            VStack(spacing: 14) {
+                foot
+                Button("Not Now", action: onNotNow)
+                    .foregroundStyle(FirstRunStyle.cyan)
+                    .frame(minHeight: RowMetrics.target)
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, FirstRunStyle.side)
+    }
+}
+
 // MARK: The folder
 
 private struct FolderSteps: View {
@@ -176,60 +251,35 @@ private struct FolderSteps: View {
     }
 
     private var welcome: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 28) {
-                Image("app-icon")
-                    .resizable()
-                    .frame(width: 112, height: 112)
-                    .clipShape(.rect(cornerRadius: 26))
-                    .shadow(color: Color(hex: Palette.neon, opacity: 0.35), radius: 30)
-                    .accessibilityHidden(true)
-                VStack(spacing: 0) {
-                    FirstRunStyle.headline("Your Workspaces.", size: 40)
-                    FirstRunStyle.headline("Now in your pocket.", size: 40)
-                        .foregroundStyle(LinearGradient(
-                            colors: [.white, Color(hex: Palette.neon), Color(hex: 0x0AA0FF)],
-                            startPoint: .top, endPoint: .bottom))
-                }
+        FirstRunHero(
+            lead: "Sval syncs through a folder you already have, with no account and no Sval cloud.",
+            // Sval browses without a folder, so setup can wait.
+            onNotNow: {
+                model.message = nil
+                model.settingUp = false
+            }
+        ) {
+            VStack(spacing: 0) {
+                FirstRunStyle.headline("Your Workspaces.", size: 40)
+                FirstRunStyle.headline("Now in your pocket.", size: 40)
+                    .foregroundStyle(LinearGradient(
+                        colors: [.white, Color(hex: Palette.neon), Color(hex: 0x0AA0FF)],
+                        startPoint: .top, endPoint: .bottom))
+            }
+            .accessibilityElement(children: .combine)
+        } foot: {
+            FirstRunStyle.primary("Choose Your Folder") { step = .choose }
+            Text("Choose the folder your other devices sync to, or an empty folder to start syncing from this \(UIDevice.current.model).")
+                .font(.system(.footnote))
+                .foregroundStyle(FirstRunStyle.muted)
                 .multilineTextAlignment(.center)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                Text("Sval syncs through a folder you already have, with no account and no Sval cloud.")
-                    .font(.system(.body))
-                    .foregroundStyle(FirstRunStyle.lead)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxHeight: .infinity)
-            VStack(spacing: 14) {
-                FirstRunStyle.primary("Choose Your Folder") { step = .choose }
-                Text("Choose the folder your other devices sync to, or an empty folder to start syncing from this \(UIDevice.current.model).")
-                    .font(.system(.footnote))
-                    .foregroundStyle(FirstRunStyle.muted)
-                    .multilineTextAlignment(.center)
-                // Sval browses without a folder, so setup can wait.
-                Button("Not Now") {
-                    model.message = nil
-                    model.settingUp = false
-                }
-                .foregroundStyle(FirstRunStyle.cyan)
-                .frame(minHeight: RowMetrics.target)
-            }
         }
-        .padding(.horizontal, 28)
-        .padding(.bottom, FirstRunStyle.side)
     }
 
     private var choose: some View {
-        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            StepBar(step: 0) { step = .welcome }
-            FirstRunStyle.headline("Where's your Sval folder?")
-                .padding(.horizontal, FirstRunStyle.textInset)
-                .padding(.top, FirstRunStyle.top)
-                .accessibilityAddTraits(.isHeader)
-            Text("Pick the folder your other devices sync to, or an empty one.")
-                .font(.system(.body))
-                .foregroundStyle(FirstRunStyle.lead)
-                .padding(.horizontal, FirstRunStyle.textInset)
+        FirstRunStep(step: 0, onBack: { step = .welcome }) {
+            FirstRunStyle.title("Where's your Sval folder?")
+            FirstRunStyle.stepLead("Pick the folder your other devices sync to, or an empty one.")
                 .padding(.bottom, 14)
             List {
                 Section {
@@ -249,8 +299,6 @@ private struct FolderSteps: View {
                 WarningBox(title: message, detail: "")
             }
         }
-        .padding(.horizontal, FirstRunStyle.side)
-        .padding(.bottom, FirstRunStyle.side)
     }
 
     private func option(icon: String, title: String, detail: String, action: @escaping () -> Void) -> some View {
@@ -313,8 +361,7 @@ private struct ServerStep: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            StepBar(step: 1, onBack: onBack)
+        FirstRunStep(step: 1, onBack: onBack) {
             Form {
                 Section {
                     FirstRunStyle.headline("Connect to your server")
@@ -358,8 +405,6 @@ private struct ServerStep: View {
         }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-        .padding(.horizontal, FirstRunStyle.side)
-        .padding(.bottom, FirstRunStyle.side)
         .onAppear { if host.isEmpty { serverFocused = true } }
     }
 
@@ -414,24 +459,15 @@ private struct DropboxStep: View {
     @State private var failure: Error?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            StepBar(step: 1, onBack: back)
+        FirstRunStep(step: 1, onBack: back) {
             if browser == nil { signIn } else { chooser }
         }
-        .padding(.horizontal, FirstRunStyle.side)
-        .padding(.bottom, FirstRunStyle.side)
     }
 
     private var signIn: some View {
         VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            FirstRunStyle.headline("Sign in to Dropbox")
-                .padding(.horizontal, FirstRunStyle.textInset)
-                .padding(.top, FirstRunStyle.top)
-                .accessibilityAddTraits(.isHeader)
-            Text("Dropbox asks you to let Sval read and change your files. Sval reads and writes only the folder you choose next.")
-                .font(.system(.body))
-                .foregroundStyle(FirstRunStyle.lead)
-                .padding(.horizontal, FirstRunStyle.textInset)
+            FirstRunStyle.title("Sign in to Dropbox")
+            FirstRunStyle.stepLead("Dropbox asks you to let Sval read and change your files. Sval reads and writes only the folder you choose next.")
             if let failure { problem(failure) }
             Spacer()
             FirstRunStyle.primary("Sign In to Dropbox", busy: working, action: startSignIn)
@@ -441,14 +477,9 @@ private struct DropboxStep: View {
 
     private var chooser: some View {
         VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            FirstRunStyle.headline("Choose your Sval folder")
-                .padding(.horizontal, FirstRunStyle.textInset)
-                .padding(.top, FirstRunStyle.top)
-                .accessibilityAddTraits(.isHeader)
-            Text((["Dropbox"] + path.split(separator: "/").map(String.init)).joined(separator: " › "))
-                .font(.system(.subheadline, weight: .medium))
-                .foregroundStyle(FirstRunStyle.lead)
-                .padding(.horizontal, FirstRunStyle.textInset)
+            FirstRunStyle.title("Choose your Sval folder")
+            FirstRunStyle.stepLead((["Dropbox"] + path.split(separator: "/").map(String.init)).joined(separator: " › "),
+                                   font: .system(.subheadline, weight: .medium))
             if let failure { problem(failure) }
             List {
                 Section {
@@ -599,24 +630,16 @@ private struct StartStep: View {
     }
 
     private var start: some View {
-        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            StepBar(step: 2) { model.leaveFolder(startOver: false) }
-            FirstRunStyle.headline("Start syncing here")
-                .padding(.horizontal, FirstRunStyle.textInset)
-                .padding(.top, FirstRunStyle.top)
-                .accessibilityAddTraits(.isHeader)
-            Text("This folder doesn't hold any Sval Workspaces yet. Sval on this \(UIDevice.current.model) can start syncing to this folder. Your other devices can then join this folder.")
-                .font(.system(.subheadline))
-                .foregroundStyle(FirstRunStyle.lead)
-                .padding(.horizontal, FirstRunStyle.textInset)
+        FirstRunStep(step: 2, onBack: { model.leaveFolder(startOver: false) }) {
+            FirstRunStyle.title("Start syncing here")
+            FirstRunStyle.stepLead("This folder doesn't hold any Sval Workspaces yet. Sval on this \(UIDevice.current.model) can start syncing to this folder. Your other devices can then join this folder.",
+                                   font: .system(.subheadline))
             if let message = model.message {
                 WarningBox(title: message, detail: "")
             }
             Spacer()
             FirstRunStyle.primary("Start Syncing") { model.startSync() }
         }
-        .padding(.horizontal, FirstRunStyle.side)
-        .padding(.bottom, FirstRunStyle.side)
     }
 }
 
@@ -627,16 +650,10 @@ private struct BackupStep: View {
     let backup: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            StepBar(step: 2, onBack: nil)
-            FirstRunStyle.headline("Back up your sync key")
-                .padding(.horizontal, FirstRunStyle.textInset)
-                .padding(.top, FirstRunStyle.top)
-                .accessibilityAddTraits(.isHeader)
-            Text("Keep it in your password manager. With this key, a new device can open your Workspaces in this folder, even if you lose this \(UIDevice.current.model).")
-                .font(.system(.subheadline))
-                .foregroundStyle(FirstRunStyle.lead)
-                .padding(.horizontal, FirstRunStyle.textInset)
+        FirstRunStep(step: 2, onBack: nil) {
+            FirstRunStyle.title("Back up your sync key")
+            FirstRunStyle.stepLead("Keep it in your password manager. With this key, a new device can open your Workspaces in this folder, even if you lose this \(UIDevice.current.model).",
+                                   font: .system(.subheadline))
             Text(backup)
                 .font(SvalFont.code(.body, .medium))
                 .textSelection(.enabled)
@@ -654,8 +671,6 @@ private struct BackupStep: View {
             Spacer()
             FirstRunStyle.primary("Continue") { Task { await model.finishStart() } }
         }
-        .padding(.horizontal, FirstRunStyle.side)
-        .padding(.bottom, FirstRunStyle.side)
     }
 }
 
@@ -683,18 +698,13 @@ private struct CodeStep: View {
     }
 
     private var entry: some View {
-        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            StepBar(step: 2) { model.leaveFolder(startOver: false) }
-            FirstRunStyle.headline(backup ? "Enter the backup key" : "Enter the pairing code")
-                .padding(.horizontal, FirstRunStyle.textInset)
-                .padding(.top, FirstRunStyle.top)
-                .accessibilityAddTraits(.isHeader)
-            Text(backup
-                 ? "Type the 52-character key you saved when you set up sync. Spaces and dashes don't matter."
-                 : "On a computer, open Settings › Sync and devices › Devices › Add a device… This will show a code.")
-                .font(.system(.subheadline))
-                .foregroundStyle(FirstRunStyle.lead)
-                .padding(.horizontal, FirstRunStyle.textInset)
+        FirstRunStep(step: 2, onBack: { model.leaveFolder(startOver: false) }) {
+            FirstRunStyle.title(backup ? "Enter the backup key" : "Enter the pairing code")
+            FirstRunStyle.stepLead(
+                backup
+                    ? "Type the 52-character key you saved when you set up sync. Spaces and dashes don't matter."
+                    : "On a computer, open Settings › Sync and devices › Devices › Add a device… This will show a code.",
+                font: .system(.subheadline))
             if backup { keyField } else { codeField }
             if let failure, let message = failure.errorDescription {
                 HStack(alignment: .top, spacing: Space.rowGap) {
@@ -720,8 +730,6 @@ private struct CodeStep: View {
             FirstRunStyle.primary("Join", action: join)
                 .disabled(!ready)
         }
-        .padding(.horizontal, FirstRunStyle.side)
-        .padding(.bottom, FirstRunStyle.side)
         .hidesKeyboard()
         .onAppear { focus() }
     }
@@ -862,14 +870,9 @@ private struct ArrivalStep: View {
         // had before it joined.
         let reading = model.lastSynced == nil
         VStack(alignment: .leading, spacing: 10) {
-            FirstRunStyle.headline("You're in.", size: 40)
-                .padding(.horizontal, FirstRunStyle.textInset)
-                .padding(.top, 60)
-                .accessibilityAddTraits(.isHeader)
-            Text(reading ? "Reading your Workspaces from the folder…" : "Your Workspaces are arriving from the folder.")
-                .font(.system(.body))
-                .foregroundStyle(FirstRunStyle.lead)
-                .padding(.horizontal, FirstRunStyle.textInset)
+            FirstRunStyle.title("You're in.", size: 40, top: 60)
+            FirstRunStyle.stepLead(reading ? "Reading your Workspaces from the folder…"
+                                       : "Your Workspaces are arriving from the folder.")
                 .padding(.bottom, 12)
             if workspaces.isEmpty {
                 ProgressView().tint(FirstRunStyle.cyan).frame(maxWidth: .infinity)
@@ -882,9 +885,7 @@ private struct ArrivalStep: View {
                         if reading {
                             HStack(spacing: Space.rowGap) {
                                 ProgressView().tint(FirstRunStyle.cyan).frame(width: Tile.heading)
-                                Text("Reading the folder…")
-                                    .font(.system(.body))
-                                    .foregroundStyle(FirstRunStyle.lead)
+                                FirstRunStyle.lead("Reading the folder…")
                             }
                             .frame(minHeight: RowMetrics.chooser)
                         }
@@ -945,35 +946,17 @@ private struct DefaultBrowserStep: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 28) {
-                Image("app-icon")
-                    .resizable()
-                    .frame(width: 112, height: 112)
-                    .clipShape(.rect(cornerRadius: 26))
-                    .shadow(color: Color(hex: Palette.neon, opacity: 0.35), radius: 30)
-                    .accessibilityHidden(true)
-                FirstRunStyle.headline("Make Sval your default browser.", size: 40)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text("In iOS Settings, tap Default Browser App, then Sval, so links you tap in other apps open in Sval.")
-                    .font(.system(.body))
-                    .foregroundStyle(FirstRunStyle.lead)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxHeight: .infinity)
-            VStack(spacing: 14) {
-                FirstRunStyle.primary("Open Settings") {
-                    model.offeringDefaultBrowser = false
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-                Button("Not Now") { model.offeringDefaultBrowser = false }
-                    .foregroundStyle(FirstRunStyle.cyan)
-                    .frame(minHeight: RowMetrics.target)
+        FirstRunHero(
+            lead: "In iOS Settings, tap Default Browser App, then Sval, so links you tap in other apps open in Sval.",
+            onNotNow: { model.offeringDefaultBrowser = false }
+        ) {
+            FirstRunStyle.headline("Make Sval your default browser.", size: 40)
+        } foot: {
+            FirstRunStyle.primary("Open Settings") {
+                model.offeringDefaultBrowser = false
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
         }
-        .padding(.horizontal, 28)
-        .padding(.bottom, FirstRunStyle.side)
     }
 }
 
@@ -990,9 +973,7 @@ private struct WarningBox: View {
             VStack(alignment: .leading, spacing: Space.lines) {
                 Text(title).font(.system(.subheadline, weight: .semibold))
                 if !detail.isEmpty {
-                    Text(detail)
-                        .font(.system(.subheadline))
-                        .foregroundStyle(FirstRunStyle.lead)
+                    FirstRunStyle.lead(detail, font: .system(.subheadline))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

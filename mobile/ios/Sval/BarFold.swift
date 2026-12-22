@@ -68,7 +68,7 @@ final class BarFold {
         run = 0
         guard folded != end else { return }
         // Under Reduce Motion the bar goes to its fold at once.
-        withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : Motion.glide) { folded = end }
+        withAnimation(Motion.unless(UIAccessibility.isReduceMotionEnabled, Motion.glide)) { folded = end }
     }
 }
 

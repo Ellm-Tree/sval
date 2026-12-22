@@ -116,7 +116,8 @@ final class Toasts {
         timer = nil
         if windowed { attach() }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        let animation = toast.notice ? (reduceMotion ? Motion.overlay : .spring(duration: 0.35)) : Motion.overlay
+        let animation = toast.notice ? Motion.unless(reduceMotion, .spring(duration: 0.35), else: Motion.overlay)
+            : Motion.overlay
         let timed = toast.undo == nil || !assistive()
         withAnimation(animation) {
             current = toast
@@ -197,7 +198,7 @@ private struct ToastStage: View {
                 // At the top each toast comes in as the one before goes
                 // out; at the foot a new one takes the old one's place.
                 .id(top ? AnyHashable(toast.id) : AnyHashable("foot"))
-                .transition(reduceMotion ? .opacity : .move(edge: top ? .top : .bottom).combined(with: .opacity))
+                .motionTransition(.move(edge: top ? .top : .bottom).combined(with: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: top ? .top : .bottom)

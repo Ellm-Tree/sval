@@ -43,7 +43,7 @@ struct WorkspaceSwipeHUD: View {
             if order.count <= 12 {
                 PageDots(count: order.count, current: order.firstIndex { $0.id == nearer.id } ?? 0,
                          on: blend(from.ink, to.ink), off: blend(from.muted, to.muted).opacity(Dim.pageDot), height: 6)
-                    .animation(.smooth(duration: 0.25), value: nearer.id)
+                    .motion(Motion.swap, value: nearer.id)
             }
         }
         .padding(.horizontal, Space.glassInset)

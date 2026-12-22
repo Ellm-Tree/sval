@@ -482,6 +482,9 @@ enum Motion {
     /// The bar folding or opening, and the walkthrough's ring moving
     /// along the bar.
     static let glide = Animation.smooth(duration: 0.4)
+    /// The Workspace swipe's badge coming and going, and its dots passing
+    /// to the next Workspace.
+    static let swap = Animation.smooth(duration: 0.25)
     /// The bar or a split pane going where a swipe let go of it, at the
     /// speed the finger left it with (`releaseVelocity`).
     static func page(velocity: Double) -> Animation {
@@ -495,6 +498,46 @@ enum Motion {
     static func releaseVelocity(_ speed: CGFloat, from: CGFloat, to: CGFloat) -> Double {
         let left = to - from
         return left == 0 ? 0 : Double(speed / left)
+    }
+
+    /// `animation`, or under Reduce Motion `reduced`, which is none unless
+    /// the caller gives one. For `withAnimation`; a view's own animation
+    /// and transition take `motion` and `motionTransition`.
+    static func unless(_ reduceMotion: Bool, _ animation: Animation, else reduced: Animation? = nil) -> Animation? {
+        reduceMotion ? reduced : animation
+    }
+}
+
+private struct MotionAnimation<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let animation: Animation
+    let reduced: Animation?
+    let value: Value
+
+    func body(content: Content) -> some View {
+        content.animation(Motion.unless(reduceMotion, animation, else: reduced), value: value)
+    }
+}
+
+private struct MotionTransition: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let transition: AnyTransition
+
+    func body(content: Content) -> some View {
+        content.transition(reduceMotion ? .opacity : transition)
+    }
+}
+
+extension View {
+    /// Animates a change of `value` with `animation`, or under Reduce
+    /// Motion with `reduced`, which is none unless the caller gives one.
+    func motion<Value: Equatable>(_ animation: Animation, reduced: Animation? = nil, value: Value) -> some View {
+        modifier(MotionAnimation(animation: animation, reduced: reduced, value: value))
+    }
+
+    /// Comes and goes by `transition`, or by a fade under Reduce Motion.
+    func motionTransition(_ transition: AnyTransition) -> some View {
+        modifier(MotionTransition(transition: transition))
     }
 }
 

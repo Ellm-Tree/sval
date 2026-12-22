@@ -60,9 +60,7 @@ private struct DeviceHomeRest: View {
                 FirstRunStyle.headline("Your \(UIDevice.current.model)'s Workspace")
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text(WalkthroughPages.purpose)
-                    .font(.system(.body))
-                    .foregroundStyle(FirstRunStyle.lead)
+                FirstRunStyle.lead(WalkthroughPages.purpose)
                     .multilineTextAlignment(.center)
                 Button(action: onNewTab) {
                     Label("New Tab", systemImage: "plus")
@@ -181,9 +179,7 @@ private struct WalkthroughPages: View {
     }
 
     private func lead(_ text: String) -> some View {
-        Text(text)
-            .font(.system(.body))
-            .foregroundStyle(FirstRunStyle.lead)
+        FirstRunStyle.lead(text)
             .lineSpacing(Space.noticeLeading)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -225,7 +221,7 @@ private struct WalkthroughMark: View {
             .shadow(color: Color(hex: Palette.navy).opacity(0.6), radius: 20)
             .shadow(color: .black.opacity(0.65), radius: 28, y: 22)
             .offset(x: shift)
-            .animation(.bouncy(duration: 0.5, extraBounce: 0.25), value: shift)
+            .motion(.bouncy(duration: 0.5, extraBounce: 0.25), value: shift)
             .accessibilityHidden(true)
     }
 }
@@ -266,7 +262,7 @@ struct BarSpotlight: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .animation(reduceMotion ? nil : Motion.glide, value: capsule)
+        .motion(Motion.glide, value: capsule)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { pulsing = true }
