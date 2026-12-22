@@ -5,7 +5,8 @@
  * How Sval reads and saves the JSON files it keeps in the profile, so a
  * damaged file is treated one way in every store, and every store writes
  * its file the one way a crash or a power cut cannot damage
- * ({@link writeJSONAtomic}).
+ * ({@link writeJSONAtomic}). A file of text Sval keeps is written the same
+ * way ({@link writeUTF8Atomic}).
  *
  * A file that is not there is a first run, and every store starts empty. A
  * file that is there and will not read is one of two kinds:
@@ -145,6 +146,19 @@ export async function readJSONOrDiscard(path, what) {
  */
 export async function writeJSONAtomic(path, value, { flush = true } = {}) {
   await IOUtils.writeJSON(path, value, { tmpPath: `${path}.tmp`, flush });
+}
+
+/**
+ * Writes `text` to `path` as UTF-8, whole or not at all, as
+ * {@link writeJSONAtomic} writes a value: to `<path>.tmp`, with the bytes
+ * on disk before that file takes the name.
+ *
+ * @param {string} path
+ * @param {string} text
+ * @returns {Promise<void>}
+ */
+export async function writeUTF8Atomic(path, text) {
+  await IOUtils.writeUTF8(path, text, { tmpPath: `${path}.tmp`, flush: true });
 }
 
 /**

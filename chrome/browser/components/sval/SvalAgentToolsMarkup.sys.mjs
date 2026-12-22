@@ -234,45 +234,24 @@ function find(notes, id) {
   throw new ToolError("note_not_found");
 }
 
-/**
- * Refuses a call whose tab left the page it was about while the user
- * answered Sval's question: a note goes on the page the agent read, or
- * nowhere.
- *
- * @param {object} call The `ToolCall`.
- * @param {object} windowGlobal The page the call began on.
- * @param {string} tool The tool's name, for the agent to call again.
- */
-function stillOn(call, windowGlobal, tool) {
-  call.refuseIfDialogOpen();
-  if (call.browser.browsingContext?.currentWindowGlobal !== windowGlobal) {
-    throw new ToolError(
-      "page_changed",
-      `The tab moved to another page while the user decided. Call ${tool} again.`
-    );
-  }
-  call.checkPage();
-}
-
 /** @param {object} call The `ToolCall`. */
 const pageNow = call => call.browser.browsingContext?.currentWindowGlobal;
 
 /**
  * Asks the user, the first time on a site, whether the agent may read and
  * add the Markup Notes on the site's pages (markup spec §6.1), then refuses
- * the call if its tab left the page meanwhile.
+ * the call if its tab left the page meanwhile: a note goes on the page the
+ * agent read, or nowhere.
  *
  * @param {object} call The `ToolCall`.
  * @param {object} windowGlobal The page the call began on.
- * @param {string} tool The tool's name, for the agent to call again.
  */
-async function allowOnPage(call, windowGlobal, tool) {
-  await call.sites.allowMarkup(
-    call.agent,
-    hostOfDocument(windowGlobal),
-    call.task
+function allowOnPage(call, windowGlobal) {
+  return call.permitOnPage(
+    "allowMarkup",
+    windowGlobal,
+    hostOfDocument(windowGlobal)
   );
-  stillOn(call, windowGlobal, tool);
 }
 
 /** The tabs where an agent's change to a note has the note's card open. */
@@ -368,7 +347,7 @@ export const getMarkup = {
     if (!page) {
       return call.reply({ tab, ...call.shown(), notes: [], format: FORMAT });
     }
-    await allowOnPage(call, windowGlobal, "get_markup_notes");
+    await allowOnPage(call, windowGlobal);
     const now = await SvalMarkupStore.instance.markup(page);
     const { anchors } = await pageActor(browser).markupAnchors(
       now.map(note => note.record?.target?.selector ?? null)
@@ -462,7 +441,7 @@ export const addNote = {
     if (!page) {
       throw new ToolError("no_markup");
     }
-    await allowOnPage(call, windowGlobal, "add_markup_note");
+    await allowOnPage(call, windowGlobal);
     const id = await SvalMarkupStore.instance.add(page, {
       selector: target.selector,
       label: target.label,
@@ -535,7 +514,7 @@ export const replyToNote = {
             quote ? { quote } : { ref }
           )
         : null;
-    await allowOnPage(call, windowGlobal, "reply_to_markup_note");
+    await allowOnPage(call, windowGlobal);
     const reply = await SvalMarkupStore.instance.reply(page, id, {
       text: text ?? "",
       status: status ?? null,
@@ -569,10 +548,10 @@ export const removeNote = {
     // others'.
     const removing = [entry, ...under(note, id)];
     const others = removing.some(each => !isAgents(each, me));
-    await allowOnPage(call, windowGlobal, "remove_markup_note");
+    await allowOnPage(call, windowGlobal);
     if (others) {
       await call.sites.allowRemovingNotes(call.agent, call.task);
-      stillOn(call, windowGlobal, "remove_markup_note");
+      call.stillOn(windowGlobal);
     }
     try {
       await SvalMarkupStore.instance.remove(page, id);

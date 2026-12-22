@@ -17,6 +17,7 @@
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { writeUTF8Atomic } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -204,9 +205,7 @@ ${strings}
     await IOUtils.makeDirectory(PathUtils.parent(path), {
       createAncestors: true,
     });
-    await IOUtils.writeUTF8(path, this.plist(id, argv), {
-      tmpPath: `${path}.tmp`,
-    });
+    await writeUTF8Atomic(path, this.plist(id, argv));
     // launchd reads a plist only when it loads it, so the old job is booted
     // out to load the new one. Its bootout fails when none is loaded, which
     // leaves nothing to undo. The new job loads only once `print` fails for
@@ -296,7 +295,7 @@ WantedBy=default.target
     await IOUtils.makeDirectory(PathUtils.parent(path), {
       createAncestors: true,
     });
-    await IOUtils.writeUTF8(path, this.unit(argv), { tmpPath: `${path}.tmp` });
+    await writeUTF8Atomic(path, this.unit(argv));
     // `enable --now` starts a stopped service and leaves a running one
     // alone, so one an earlier entry started is restarted on the new unit.
     try {

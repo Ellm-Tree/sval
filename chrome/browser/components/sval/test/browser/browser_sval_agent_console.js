@@ -81,6 +81,30 @@ add_task(async function a_denied_site_gives_no_messages() {
   Assert.equal(alerts.opened, 1, "without asking again");
 });
 
+/**
+ * The messages are read from the page the user was asked about, or not at
+ * all: a tab that moved to another page while the user decided is refused,
+ * and the refusal names the tool to call again.
+ */
+add_task(async function a_tab_that_moved_on_meanwhile_gives_no_messages() {
+  const { call, tab, browser } = await consoleSetup();
+  const asking = call("get_console_messages", { tab });
+  const doc = await alertIn();
+  const elsewhere = `${CONSOLE_PAGE.replace("://example.com/", "://example.org/")}?moved`;
+  const loaded = BrowserTestUtils.browserLoaded(browser, false, elsewhere);
+  loadPastLayer(browser, elsewhere);
+  await within(loaded, 10_000, "the tab's load");
+  await choose(doc, "allow");
+  await Assert.rejects(
+    asking,
+    e =>
+      e.code === "page_changed" &&
+      e.message.includes("get_console_messages") &&
+      !("messages" in (e.details ?? {})),
+    "the read stops with page_changed, naming its tool, and no messages"
+  );
+});
+
 add_task(async function an_allowed_site_gives_the_pages_messages() {
   const { call, alerts, store, agent, tab } = await consoleSetup();
   const asking = call("get_console_messages", { tab });

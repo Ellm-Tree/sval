@@ -197,6 +197,18 @@ export const SvalMarkupUI = {
       );
     });
     widths.observe(tab.querySelector(`#${TAB_ID}-label`));
+    // A page's cards wear the window's colours (`SvalMarkupParent.colors`),
+    // which the window's root carries in its style and attributes and which
+    // follow the system's appearance.
+    const recolor = () => {
+      for (const browser of lazy.SvalTabs.browsers(win)) {
+        SvalMarkupParent.of(browser)?.windowLookChanged();
+      }
+    };
+    const look = new win.MutationObserver(recolor);
+    look.observe(doc.documentElement, { attributes: true });
+    const scheme = win.matchMedia("(prefers-color-scheme: dark)");
+    scheme.addEventListener("change", recolor);
     win.addEventListener(
       "unload",
       () => {
@@ -208,6 +220,8 @@ export const SvalMarkupUI = {
         lazy.SvalTabs.removeTabsProgressListener(win, files);
         watching.disconnect();
         widths.disconnect();
+        look.disconnect();
+        scheme.removeEventListener("change", recolor);
       },
       { once: true }
     );

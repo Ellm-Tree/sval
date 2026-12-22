@@ -399,6 +399,42 @@ export class ToolCall {
   }
 
   /**
+   * Refuses the call once its tab has left the page it began on while the
+   * user answered a question about that page: the call reads, or acts on,
+   * the page the answer was about, or nothing.
+   *
+   * @param {object} windowGlobal The page the call began on.
+   * @param {string} [also] A sentence the refusal says before it tells the
+   *   agent to call again, ending in a space.
+   */
+  stillOn(windowGlobal, also = "") {
+    this.refuseIfDialogOpen();
+    if (this.browser.browsingContext?.currentWindowGlobal !== windowGlobal) {
+      throw new ToolError(
+        "page_changed",
+        `The tab moved to another page while the user decided. ${also}Call ${this.tool.name} again.`
+      );
+    }
+    this.checkPage();
+  }
+
+  /**
+   * Asks the user's answer for `site`, the first time on it, through the
+   * gate's `ask`, then refuses the call if its tab left the page meanwhile
+   * (`stillOn`).
+   *
+   * @param {"allowDevtools"|"allowMarkup"} ask The gate's question.
+   * @param {object} windowGlobal The page the call began on.
+   * @param {string} site That page's site.
+   * @param {string} [also] As `stillOn` takes it.
+   * @returns {Promise<void>} Every refusal throws a `ToolError`.
+   */
+  async permitOnPage(ask, windowGlobal, site, also = "") {
+    await this.sites[ask](this.agent, site, this.task);
+    this.stillOn(windowGlobal, also);
+  }
+
+  /**
    * Refuses the tool on a tab whose page asks for human verification, or
    * does not answer. Either refusal names the tab and what it shows, so a
    * tool that has opened or moved the tab still tells the agent where it

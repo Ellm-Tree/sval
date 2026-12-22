@@ -40,6 +40,7 @@ import {
 import {
   readJSONOrSetAside,
   writeJSONAtomic,
+  writeUTF8Atomic,
 } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { sha256HexSync } from "moz-src:///browser/components/sval/SvalBytes.sys.mjs";
 import { HOST } from "moz-src:///browser/components/sval/SvalElementRules.sys.mjs";
@@ -1503,16 +1504,15 @@ class ListLoader {
   }
 
   /**
-   * Replaces a copy whole, so a crash leaves the last good one.
+   * Replaces a copy whole, so a crash or a power cut leaves the last good
+   * one or the new one (`writeUTF8Atomic`).
    *
    * @param {string} id
    * @param {string} text
    */
   async #store(id, text) {
     await IOUtils.makeDirectory(this.dir, { ignoreExisting: true });
-    await IOUtils.writeUTF8(this.#path(id), text, {
-      tmpPath: this.#path(id) + ".tmp",
-    });
+    await writeUTF8Atomic(this.#path(id), text);
   }
 
   /**

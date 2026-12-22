@@ -12,6 +12,7 @@
  */
 
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import { UPLOADS } from "moz-src:///browser/components/sval/SvalAgentPermissions.sys.mjs";
 import { noDialog } from "moz-src:///browser/components/sval/SvalAgentPageDialogs.sys.mjs";
 import {
   pageActor,
@@ -373,10 +374,7 @@ export const uploadFile = {
         );
       }
       if (call.sites.uploadAllowed(call.agent, allowedFor) !== true) {
-        throw new ToolError(
-          "policy_denied",
-          `The user has not allowed this agent to upload files to ${allowedFor}.`
-        );
+        throw UPLOADS.refused({ site: allowedFor });
       }
     };
     // Before the input too, so a page that moved on while the user decided

@@ -110,7 +110,7 @@ function mixedDocument() {
  */
 add_task(function a_default_slot_puts_groups_after_groups_and_tabs_last() {
   const { defaultSlot } = SvalPanelModel;
-  const nodes = mixedDocument();
+  let nodes = mixedDocument();
   // ws: t-top(20) g-a(40) t-mid(80) g-b(c0) g-c(e0)
 
   nodes["g-new"] = node({
@@ -125,13 +125,16 @@ add_task(function a_default_slot_puts_groups_after_groups_and_tabs_last() {
     "with groups last already, a new group goes after the last of them"
   );
 
-  nodes["t-new"] = node({
-    kind: "tab",
-    name: "New tab",
-    parent: "ws",
-    order: "fc",
-    url: "https://example.com/new",
-  });
+  nodes = {
+    ...nodes,
+    "t-new": node({
+      kind: "tab",
+      name: "New tab",
+      parent: "ws",
+      order: "fc",
+      url: "https://example.com/new",
+    }),
+  };
   Assert.deepEqual(
     defaultSlot(nodes, "ws", "g-new"),
     { before: "g-c", after: "t-new" },
@@ -353,7 +356,7 @@ add_task(function a_drop_zone_depends_on_the_pointers_place_on_the_row() {
  */
 add_task(function a_drop_lands_between_the_rows_it_was_aimed_at() {
   const { dropTarget } = SvalPanelModel;
-  const nodes = mixedDocument();
+  let nodes = mixedDocument();
   // ws: t-top(20) g-a(40) t-mid(80) g-b(c0) g-c(e0)
 
   Assert.deepEqual(
@@ -415,7 +418,7 @@ add_task(function a_drop_lands_between_the_rows_it_was_aimed_at() {
  */
 add_task(function a_merge_makes_a_group_where_the_target_was() {
   const { mergeTarget } = SvalPanelModel;
-  const nodes = mixedDocument();
+  let nodes = mixedDocument();
   // ws: t-top(20) g-a(40) t-mid(80) g-b(c0) g-c(e0)
 
   Assert.deepEqual(

@@ -8,6 +8,7 @@
  */
 
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import { DEVTOOLS } from "moz-src:///browser/components/sval/SvalAgentPermissions.sys.mjs";
 import { pageActor } from "moz-src:///browser/components/sval/SvalAgentPageParent.sys.mjs";
 import { hostOfDocument } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
 import { settled } from "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs";
@@ -33,16 +34,6 @@ const MAX_PROPERTIES = 100;
 
 /** What the script's input answers when the gate holds one of its writes. */
 const HELD = Object.freeze({ heldWrite: true });
-
-/**
- * @param {string} site
- * @returns {ToolError}
- */
-const denied = site =>
-  new ToolError(
-    "devtools_denied",
-    `The user has not allowed this agent to use developer tools on ${site}.`
-  );
 
 export const evaluateScript = {
   name: "evaluate_script",
@@ -74,19 +65,14 @@ export const evaluateScript = {
       // run in.
       throw new ToolError("no_document");
     }
-    await call.sites.allowDevtools(call.agent, site, call.task);
-    // The user can take a while, and the tab can move on meanwhile: the
-    // script runs in the page the answer was about, or not at all.
-    call.refuseIfDialogOpen();
+    await call.permitOnPage(
+      "allowDevtools",
+      windowGlobal,
+      site,
+      "Nothing ran. "
+    );
     const moved = () =>
       browser.browsingContext?.currentWindowGlobal !== windowGlobal;
-    if (moved()) {
-      throw new ToolError(
-        "page_changed",
-        "The tab moved to another page while the user decided. Nothing ran. Call evaluate_script again."
-      );
-    }
-    call.checkPage();
     // A script can wait on its own write, which the gate holds until the
     // action window closes, so the input ends at the first held write and
     // the user is asked about it. The script's value is then lost to the
@@ -104,7 +90,7 @@ export const evaluateScript = {
           );
         }
         if (!call.sites.devtoolsAllowed(call.agent, site)) {
-          throw denied(site);
+          throw DEVTOOLS.refused({ site });
         }
         return call.answered(
           Promise.race([
@@ -121,7 +107,7 @@ export const evaluateScript = {
     }
     const { writes, held: count } = done;
     if (!call.sites.devtoolsAllowed(call.agent, site)) {
-      const err = denied(site);
+      const err = DEVTOOLS.refused({ site });
       return call.replyFailed(err.code, err.message, {
         tab,
         writes,

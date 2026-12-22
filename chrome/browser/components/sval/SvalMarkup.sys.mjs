@@ -40,7 +40,11 @@ export {
 /** The engine document markup live in. */
 export const MARKUP_DOCUMENT = "markup";
 
-/** Notified after every change to markup, local or from a pass. */
+/**
+ * Notified after every change to markup. The subject of a change this
+ * device wrote wraps `{ pages }`, the addresses whose notes it changed. A
+ * change with no subject, such as a pass's, may be to any page.
+ */
 export const MARKUP_CHANGED_TOPIC = "sval-markup-changed";
 
 /**
@@ -287,10 +291,12 @@ export class SvalMarkupStore {
   }
 
   /**
-   * Calls `fn()` after each change: the store's own writes, and each pass
-   * that changed the document. A listener reads the page it shows again.
+   * Calls `fn(pages)` after each change: the store's own writes, with the
+   * addresses whose notes they changed, and each pass that changed the
+   * document, with null, since a pass names no page. A listener reads the
+   * page it shows again.
    *
-   * @param {Function} fn
+   * @param {(pages: ?string[]) => void} fn
    * @returns {Function} removes `fn`.
    */
   addChangeListener(fn) {
@@ -333,19 +339,20 @@ export class SvalMarkupStore {
    */
   async removeOn(site) {
     await this.#ready;
-    await this.#queue.run(async () => {
-      const pages = await this.#pagesOn(site);
-      if (!pages.length) {
-        return;
+    const pages = await this.#queue.run(async () => {
+      const found = await this.#pagesOn(site);
+      if (!found.length) {
+        return [];
       }
       const ops = [];
-      for (const { page } of pages) {
+      for (const { page } of found) {
         // A page node takes its notes and their replies with it.
         ops.push({ kind: "remove", id: await this.#engine.markupPageId(page) });
       }
       await this.#apply(ops);
+      return found.map(row => row.page);
     });
-    this.#changed();
+    this.#changed(pages);
   }
 
   async #pagesOn(site) {
@@ -452,7 +459,7 @@ export class SvalMarkupStore {
         : {}),
       ...(todo ? { "sval:status": OPEN } : {}),
     };
-    await this.#write([
+    await this.#write(page, [
       {
         kind: "addMarkupNote",
         id,
@@ -512,6 +519,7 @@ export class SvalMarkupStore {
       this.#unreviewed.delete(to);
     }
     await this.#write(
+      page,
       [
         {
           kind: "addMarkupNote",
@@ -521,7 +529,7 @@ export class SvalMarkupStore {
           annotationJson: JSON.stringify(record),
         },
       ],
-      { page, ids: [to] }
+      [to]
     );
     return id;
   }
@@ -593,10 +601,7 @@ export class SvalMarkupStore {
    * @returns {Promise<void>}
    */
   async move(page, id, { x, y }) {
-    await this.#write([{ kind: "setMarkupNoteOffset", id, x, y }], {
-      page,
-      ids: [id],
-    });
+    await this.#write(page, [{ kind: "setMarkupNoteOffset", id, x, y }], [id]);
   }
 
   /**
@@ -623,7 +628,7 @@ export class SvalMarkupStore {
       }
       await this.#apply(ops);
     });
-    this.#changed();
+    this.#changed([page]);
   }
 
   /**
@@ -683,7 +688,7 @@ export class SvalMarkupStore {
         await this.#apply(ops);
       }
     });
-    this.#changed();
+    this.#changed([page]);
   }
 
   /**
@@ -705,7 +710,7 @@ export class SvalMarkupStore {
         { kind: "remove", id: await this.#engine.markupPageId(page) },
       ]);
     });
-    this.#changed();
+    this.#changed([page]);
   }
 
   #fresh(id, author) {
@@ -746,19 +751,21 @@ export class SvalMarkupStore {
       return true;
     });
     if (changed) {
-      this.#changed();
+      this.#changed([page]);
     }
     return changed;
   }
 
   /**
-   * Applies `ops` as one write. `on` names the notes the ops act on, which
-   * must be on `on.page`: a page only ever changes its own notes.
+   * Applies `ops`, which change `page`'s notes, as one write. `ids` names
+   * the notes the ops act on, which must be on `page`: a page only ever
+   * changes its own notes.
    *
+   * @param {string} page
    * @param {object[]} ops
-   * @param {?{page: string, ids: string[]}} on
+   * @param {?string[]} ids
    */
-  async #write(ops, on = null) {
+  async #write(page, ops, ids = null) {
     for (const op of ops) {
       if (op.kind === "addMarkupNote" && !takesMarkup(op.page)) {
         throw new DOMException(
@@ -769,12 +776,12 @@ export class SvalMarkupStore {
     }
     await this.#ready;
     await this.#queue.run(async () => {
-      if (on) {
-        requireOnPage(await this.#read(on.page), on.ids);
+      if (ids) {
+        requireOnPage(await this.#read(page), ids);
       }
       await this.#apply(ops);
     });
-    this.#changed();
+    this.#changed([page]);
   }
 
   #apply(ops) {
@@ -786,9 +793,10 @@ export class SvalMarkupStore {
     });
   }
 
-  #changed() {
+  /** @param {string[]} pages The addresses whose notes a write changed. */
+  #changed(pages) {
     this.#requestPass();
-    this.#notify();
+    this.#notify(pages);
   }
 
   async #afterPass(report) {
@@ -800,15 +808,22 @@ export class SvalMarkupStore {
     }
   }
 
-  #notify() {
+  /**
+   * @param {?string[]} [pages] The addresses whose notes changed, or null
+   *   when the change names none.
+   */
+  #notify(pages = null) {
     for (const fn of this.#listeners) {
       try {
-        fn();
+        fn(pages);
       } catch (err) {
         SvalLog.warn(`markup: a listener failed: ${SvalLog.errorName(err)}`);
       }
     }
-    Services.obs.notifyObservers(null, MARKUP_CHANGED_TOPIC);
+    Services.obs.notifyObservers(
+      pages ? { wrappedJSObject: { pages } } : null,
+      MARKUP_CHANGED_TOPIC
+    );
   }
 
   /** @returns {?object} `{ engine, sync }` for the process's instance. */

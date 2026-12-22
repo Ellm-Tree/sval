@@ -81,6 +81,34 @@ add_task(function the_switcher_lists_every_workspace_in_sibling_order() {
  * control that names a workspace is the only workspace-level affordance the
  * panel has.
  */
+/**
+ * Every reader of one document shares one child index, and a changed
+ * document, which is a new `nodes` object, gets its own.
+ */
+add_task(function one_document_is_indexed_once() {
+  const { childrenByParent, workspaceIds } = SvalTree;
+  const nodes = {
+    a: node({ kind: "workspace", name: "First", order: "40" }),
+    t: node({ kind: "tab", name: "A tab", parent: "a", order: "80" }),
+  };
+  const index = childrenByParent(nodes);
+  Assert.equal(childrenByParent(nodes), index, "the same document, one index");
+  Assert.deepEqual(workspaceIds(nodes), ["a"], "the roots come from it");
+
+  const changed = {
+    ...nodes,
+    b: node({ kind: "workspace", name: "Second", order: "20" }),
+    u: node({ kind: "tab", name: "Another", parent: "a", order: "40" }),
+  };
+  Assert.deepEqual(workspaceIds(changed), ["b", "a"], "a new document's roots");
+  Assert.deepEqual(
+    childrenByParent(changed).get("a"),
+    ["u", "t"],
+    "and its children, in order"
+  );
+  Assert.deepEqual(index.get("a"), ["t"], "the first document's answer stands");
+});
+
 add_task(function one_workspace_still_makes_a_switcher_entry() {
   const nodes = {
     ws: node({ kind: "workspace", name: "Only", order: "80" }),

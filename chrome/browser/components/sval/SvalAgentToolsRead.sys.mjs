@@ -7,6 +7,7 @@
  */
 
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import { DEVTOOLS } from "moz-src:///browser/components/sval/SvalAgentPermissions.sys.mjs";
 import {
   image,
   json,
@@ -411,18 +412,7 @@ export const getConsoleMessages = {
         more: false,
       });
     }
-    await call.sites.allowDevtools(call.agent, site, call.task);
-    // The user can take a while, and the tab can move on meanwhile: the
-    // messages are read from the page the answer was about, or not at all.
-    call.refuseIfDialogOpen();
-    const now = browser.browsingContext?.currentWindowGlobal;
-    if (now !== windowGlobal) {
-      throw new ToolError(
-        "page_changed",
-        "The tab moved to another page while the user decided. Call get_console_messages again."
-      );
-    }
-    call.checkPage();
+    await call.permitOnPage("allowDevtools", windowGlobal, site);
     // A cursor names its page, so one from an earlier page reads this
     // page from its first message.
     const [cursorPage, cursorSeq] = String(cursor ?? "").split(":");
@@ -438,10 +428,7 @@ export const getConsoleMessages = {
       browser.browsingContext?.currentWindowGlobal !== windowGlobal ||
       !call.sites.devtoolsAllowed(call.agent, site)
     ) {
-      throw new ToolError(
-        "devtools_denied",
-        `The user has not allowed this agent to use developer tools on ${site}.`
-      );
+      throw DEVTOOLS.refused({ site });
     }
     const messages = [];
     let size = 0;

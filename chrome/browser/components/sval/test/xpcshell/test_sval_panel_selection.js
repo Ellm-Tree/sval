@@ -36,7 +36,12 @@ function mixedDocument() {
  * @returns {Map<string, string[]>} each parent's children afterwards.
  */
 function applied(nodes, moves) {
-  const byParent = SvalTree.childrenByParent(nodes);
+  const byParent = new Map(
+    [...SvalTree.childrenByParent(nodes)].map(([parent, children]) => [
+      parent,
+      [...children],
+    ])
+  );
   for (const { id, newParent, before, after } of moves) {
     for (const children of byParent.values()) {
       const at = children.indexOf(id);

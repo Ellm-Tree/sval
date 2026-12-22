@@ -81,6 +81,40 @@ add_task(async function a_denied_site_runs_no_script() {
   Assert.equal(alerts.opened, 1);
 });
 
+/**
+ * The script runs in the page the user was asked about, or not at all: a
+ * tab that moved to another page while the user decided runs nothing.
+ */
+add_task(async function a_tab_that_moved_on_meanwhile_runs_no_script() {
+  const { call, tab, browser, store, agent } = await scriptSetup({
+    devtools: false,
+  });
+  await store.setSiteOpen(agent.agentId, "example.org", "allow");
+  const asking = call("evaluate_script", {
+    tab,
+    expression: "window.ran = true",
+  });
+  const doc = await alertIn();
+  const elsewhere = SCRIPT_PAGE.replace("://example.com/", "://example.org/");
+  const loaded = BrowserTestUtils.browserLoaded(browser, false, elsewhere);
+  loadPastLayer(browser, elsewhere);
+  await within(loaded, 10_000, "the tab's load");
+  await choose(doc, "allow");
+  await Assert.rejects(
+    asking,
+    e => e.code === "page_changed" && e.message.includes("evaluate_script"),
+    "the call stops with page_changed, naming its tool"
+  );
+  Assert.ok(
+    !(await SpecialPowers.spawn(
+      browser,
+      [],
+      () => "ran" in content.wrappedJSObject
+    )),
+    "and the script never ran"
+  );
+});
+
 add_task(async function a_script_answers_its_value() {
   const { run } = await scriptSetup();
   const number = await run("1 + 2");

@@ -16,10 +16,10 @@
 const { SvalMarkupUI } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs"
 );
-const { SvalMarkupStore } = ChromeUtils.importESModule(
+const { SvalMarkupStore, MARKUP_CHANGED_TOPIC } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkup.sys.mjs"
 );
-const { SvalMarkupParent } = ChromeUtils.importESModule(
+const { SvalMarkupParent, PAGE_MARKUP_TOPIC } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkupParent.sys.mjs"
 );
 
@@ -1085,6 +1085,74 @@ add_task(async function a_done_to_do_leaves_the_page_unless_asked_for() {
   await leave(browser);
   await removeAll();
   BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * A change to one page's notes reaches the tabs on that page. A tab on
+ * another page keeps the notes it was told of, whether the change names its
+ * page, as a write here does, or names none, as a pass's does.
+ */
+add_task(async function a_change_reaches_only_its_own_page_s_tabs() {
+  await removeAll();
+  const otherPage = MARKUP_PAGE.replace("example.com", "example.org");
+  const shownOn = page =>
+    TestUtils.topicObserved(
+      PAGE_MARKUP_TOPIC,
+      subject => SvalMarkupParent.of(subject)?.page === page
+    );
+  const opened = [shownOn(MARKUP_PAGE), shownOn(otherPage)];
+  const browser = (await openPage(MARKUP_PAGE)).linkedBrowser;
+  const other = (await openPage(otherPage)).linkedBrowser;
+  await within(Promise.all(opened), 10_000, "both pages' notes shown");
+  const toldOf = count =>
+    BrowserTestUtils.waitForCondition(
+      () => SvalMarkupParent.of(browser).markup.length === count,
+      `the page is told of ${count} of its notes`
+    );
+  const held = SvalMarkupParent.of(other).markup;
+
+  await store().add(MARKUP_PAGE, { text: "only here" });
+  await toldOf(1);
+  Assert.equal(
+    SvalMarkupParent.of(other).markup,
+    held,
+    "a write to one page tells another page's tab nothing"
+  );
+
+  Services.obs.notifyObservers(null, MARKUP_CHANGED_TOPIC);
+  await store().add(MARKUP_PAGE, { text: "and this" });
+  await toldOf(2);
+  Assert.equal(
+    SvalMarkupParent.of(other).markup,
+    held,
+    "a change that names no page tells a tab whose notes are the same nothing"
+  );
+
+  // The window's colour changes, as a Workspace's does, with no note
+  // changed: each page's cards take it.
+  const surface = () =>
+    SpecialPowers.spawn(browser, [], () =>
+      content.windowGlobalChild
+        .getActor("SvalMarkup")
+        .drawn?.querySelector(".markup")
+        ?.style.getPropertyValue("--ws-surface")
+    );
+  const rootStyle = document.documentElement.style;
+  const before = rootStyle.getPropertyValue("--sval-window-color");
+  atTaskEnd(() =>
+    before
+      ? rootStyle.setProperty("--sval-window-color", before)
+      : rootStyle.removeProperty("--sval-window-color")
+  );
+  rootStyle.setProperty("--sval-window-color", "rgb(120, 30, 90)");
+  await BrowserTestUtils.waitForCondition(
+    async () => (await surface()) === "rgb(120, 30, 90)",
+    "the cards of a tab with no note change take the window's new colour"
+  );
+
+  await removeAll();
+  BrowserTestUtils.removeTab(gBrowser.getTabForBrowser(other));
+  BrowserTestUtils.removeTab(gBrowser.getTabForBrowser(browser));
 });
 
 add_task(async function a_page_s_notes_show_again_after_a_reload() {

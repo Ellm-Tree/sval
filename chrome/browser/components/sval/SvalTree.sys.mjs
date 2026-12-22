@@ -36,6 +36,9 @@ export const GROUP = "group";
 export const TAB = "tab";
 export const SPLIT = "split";
 
+/** @type {WeakMap<object, Map<string|null, string[]>>} */
+const indexes = new WeakMap();
+
 /**
  * Groups a document's nodes by parent, each sibling list in tree order.
  *
@@ -56,11 +59,30 @@ export const SPLIT = "split";
  * subtree (`Document::remove`). `loadTree` is handed only what `tree`
  * produced.
  *
+ * The answer is built once for each `nodes` object and shared by every
+ * caller that passes it, so a caller edits neither the map nor a list in it,
+ * and nobody edits a `nodes` it has asked about: a changed document is a new
+ * object, as `SvalTreeSnapshot` hands one out.
+ *
  * @param {object} nodes The document's `nodes` map, id to node.
  * @returns {Map<string|null, string[]>} parent id (null for roots) to its
  *   children's ids, in order.
  */
 export function childrenByParent(nodes) {
+  let byParent = indexes.get(nodes);
+  if (!byParent) {
+    byParent = builtIndex(nodes);
+    indexes.set(nodes, byParent);
+  }
+  return byParent;
+}
+
+/**
+ * @param {object} nodes The document's `nodes` map.
+ * @returns {Map<string|null, string[]>} {@link childrenByParent}'s answer,
+ *   built from `nodes`.
+ */
+function builtIndex(nodes) {
   const byParent = new Map();
   for (const [id, node] of Object.entries(nodes)) {
     const parent = node.placement?.parent ?? null;

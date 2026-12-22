@@ -92,7 +92,7 @@ export const PAGE_MARKUP_TOPIC = "sval-page-markup";
 /** Notified with the browser as subject when Esc in its page leaves the mode. */
 export const ESCAPE_TOPIC = "sval-markup-escape";
 
-/** Every live actor, each told when markup change. */
+/** Every live actor, each told of a change that may be to its page. */
 const live = new Set();
 let observing = false;
 
@@ -100,9 +100,21 @@ const SHOWN_PREF = "browser.sval.markup.shown";
 const OPEN_PREF = "browser.sval.markup.open";
 const SHOW_DONE_PREF = "browser.sval.markup.showDone";
 
-function onMarkupChanged() {
+/**
+ * @param {?nsISupports} subject `MARKUP_CHANGED_TOPIC`'s: the pages a write
+ *   changed, or nothing for a change that names none.
+ */
+function onMarkupChanged(subject) {
+  const pages = subject?.wrappedJSObject?.pages ?? null;
   for (const actor of live) {
-    actor.refresh();
+    actor.storeChanged(pages);
+  }
+}
+
+/** One of the prefs every page's notes are drawn by changed. */
+function onLookChanged() {
+  for (const actor of live) {
+    actor.lookChanged();
   }
 }
 
@@ -167,6 +179,9 @@ export class SvalMarkupParent extends JSWindowActorParent {
   /** The markup the page was last told of. */
   #markup = [];
 
+  /** The window's colours the page was last told of ({@link colors}). */
+  #colors = null;
+
   /**
    * Where the page found each note: `{ order, lost, hidden }` of ids, the
    * found in page order, those the page no longer has, and those whose
@@ -214,9 +229,9 @@ export class SvalMarkupParent extends JSWindowActorParent {
     if (!observing) {
       observing = true;
       Services.obs.addObserver(onMarkupChanged, lazy.MARKUP_CHANGED_TOPIC);
-      Services.prefs.addObserver(SHOWN_PREF, onMarkupChanged);
-      Services.prefs.addObserver(OPEN_PREF, onMarkupChanged);
-      Services.prefs.addObserver(SHOW_DONE_PREF, onMarkupChanged);
+      Services.prefs.addObserver(SHOWN_PREF, onLookChanged);
+      Services.prefs.addObserver(OPEN_PREF, onLookChanged);
+      Services.prefs.addObserver(SHOW_DONE_PREF, onLookChanged);
     }
   }
 
@@ -510,8 +525,53 @@ export class SvalMarkupParent extends JSWindowActorParent {
       : { file: lazy.shareFile(notes) };
   }
 
-  /** Reads the page's markup again and tells the page. */
-  async refresh() {
+  /**
+   * The store's notes changed: on `pages`, or on any page when a pass
+   * brought the change, which names none. A page the change leaves as it
+   * was is told nothing.
+   *
+   * @param {?string[]} pages
+   */
+  storeChanged(pages) {
+    // Such a page shows no note of the store's.
+    if (!this.#page || this.#private) {
+      return;
+    }
+    if (!pages) {
+      this.refresh({ unlessSame: true });
+    } else if (pages.includes(this.#page)) {
+      this.refresh();
+    }
+  }
+
+  /** Tells the page the notes it holds with the prefs they are drawn by. */
+  lookChanged() {
+    this.#show();
+  }
+
+  /**
+   * The window's root changed, which may have changed the colours the
+   * page's cards wear: a page whose colours differ from those it was last
+   * told of is told the notes it holds with them.
+   */
+  windowLookChanged() {
+    // A page that takes no markup draws no card.
+    if (!this.#page) {
+      return;
+    }
+    if (JSON.stringify(this.colors) !== JSON.stringify(this.#colors)) {
+      this.#show();
+    }
+  }
+
+  /**
+   * Reads the page's markup again and tells the page.
+   *
+   * @param {object} [options]
+   * @param {boolean} [options.unlessSame] Tell the page only when the notes
+   *   read differ from those it was last told of.
+   */
+  async refresh({ unlessSame = false } = {}) {
     const store = this.#store;
     let markup = [];
     if (this.#page && store && !this.#private) {
@@ -541,13 +601,21 @@ export class SvalMarkupParent extends JSWindowActorParent {
     if (!live.has(this)) {
       return;
     }
+    if (unlessSame && JSON.stringify(markup) === JSON.stringify(this.#markup)) {
+      return;
+    }
     this.#markup = markup;
+    this.#show();
+  }
+
+  #show() {
+    this.#colors = this.colors;
     this.sendAsyncMessage("Markup:Show", {
-      markup,
+      markup: this.#markup,
       shown: Services.prefs.getBoolPref(SHOWN_PREF, true),
       open: Services.prefs.getBoolPref(OPEN_PREF, false),
       showDone: Services.prefs.getBoolPref(SHOW_DONE_PREF, false),
-      colors: this.colors,
+      colors: this.#colors,
     });
     this.#tellWindow();
   }

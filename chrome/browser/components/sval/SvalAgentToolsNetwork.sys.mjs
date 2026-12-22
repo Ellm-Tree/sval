@@ -15,6 +15,7 @@
  */
 
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
+import { DEVTOOLS } from "moz-src:///browser/components/sval/SvalAgentPermissions.sys.mjs";
 import { hostOfDocument } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
 import { MAX_REQUESTS } from "moz-src:///browser/components/sval/SvalAgentNetwork.sys.mjs";
 import { PAGE } from "moz-src:///browser/components/sval/SvalAgentToolCall.sys.mjs";
@@ -142,10 +143,9 @@ function bodyOf(body, offset, mask) {
  * moved on while the user decided.
  *
  * @param {object} call The `ToolCall`.
- * @param {string} tool The tool's name, for the agent to call again.
  * @returns {Promise<{windowGlobal: object, site: string|null}>}
  */
-async function allowedPage(call, tool) {
+async function allowedPage(call) {
   const { browser } = call;
   const windowGlobal = browser.browsingContext?.currentWindowGlobal;
   const site = hostOfDocument(windowGlobal);
@@ -154,20 +154,9 @@ async function allowedPage(call, tool) {
     // to ask about, and no request of a site's kept.
     return { windowGlobal, site };
   }
-  await call.sites.allowDevtools(call.agent, site, call.task);
-  call.refuseIfDialogOpen();
-  if (browser.browsingContext?.currentWindowGlobal !== windowGlobal) {
-    throw new ToolError(
-      "page_changed",
-      `The tab moved to another page while the user decided. Call ${tool} again.`
-    );
-  }
-  call.checkPage();
+  await call.permitOnPage("allowDevtools", windowGlobal, site);
   if (!call.sites.devtoolsAllowed(call.agent, site)) {
-    throw new ToolError(
-      "devtools_denied",
-      `The user has not allowed this agent to use developer tools on ${site}.`
-    );
+    throw DEVTOOLS.refused({ site });
   }
   return { windowGlobal, site };
 }
@@ -199,10 +188,7 @@ export const listNetworkRequests = {
   activity: "Reading network requests",
   did: "Finished reading network requests",
   async run(call, { tab, cursor, max_requests: limit = LIST_LIMIT_DEFAULT }) {
-    const { windowGlobal, site } = await allowedPage(
-      call,
-      "list_network_requests"
-    );
+    const { windowGlobal, site } = await allowedPage(call);
     const page = windowGlobal.innerWindowId;
     if (site === null) {
       return call.reply({
@@ -287,10 +273,7 @@ export const getNetworkRequest = {
   activity: "Reading a network request",
   did: "Finished reading a network request",
   async run(call, { tab, request, response_offset = 0, request_offset = 0 }) {
-    const { windowGlobal, site } = await allowedPage(
-      call,
-      "get_network_request"
-    );
+    const { windowGlobal, site } = await allowedPage(call);
     const { browserId } = call.browser.browsingContext;
     const record =
       site === null

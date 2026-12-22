@@ -55,13 +55,14 @@ async function twoDevices() {
       deviceId: crypto.getRandomValues(new Uint8Array(16)),
     });
     const store = new SvalMarkupStore({ engine, requestPass: () => {}, now });
-    let heard = 0;
-    store.addChangeListener(() => heard++);
+    const heard = [];
+    store.addChangeListener(pages => heard.push(pages));
     await store.start();
     const device = {
       engine,
       store,
-      heard: () => heard,
+      heard: () => heard.length,
+      lastHeard: () => heard.at(-1),
       pass: async () => {
         await engine.sync(TREE, now());
         await within(store.whenIdle(), 10_000, "store going idle");
@@ -87,6 +88,11 @@ add_task(async function a_note_made_on_one_device_shows_on_another() {
     text: "check this claim",
     offset: { x: 12, y: -4 },
   });
+  Assert.deepEqual(
+    laptop.lastHeard(),
+    [PAGE],
+    "a write names the page it changed"
+  );
   await laptop.pass();
   const heardBefore = phone.heard();
   await phone.pass();
@@ -100,6 +106,7 @@ add_task(async function a_note_made_on_one_device_shows_on_another() {
   Assert.deepEqual(note.offset, { x: 12, y: -4 });
   Assert.equal(note.todo, null, "a note is no to-do");
   Assert.greater(phone.heard(), heardBefore, "the pass is heard");
+  Assert.equal(phone.lastHeard(), null, "and names no page");
 });
 
 add_task(async function a_highlight_is_a_note_with_no_text() {
