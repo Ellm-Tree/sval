@@ -1,0 +1,24 @@
+Sval: Keep the Picture-in-Picture window's minimum size within the screen
+
+On Linux, Player.computeAndSetMinimumSize scales the window's shape up to at
+least 120 by 80 pixels. The window of a video with no picture can open with
+almost no width, and the minimum height then came to 36,000 pixels or more.
+WebRender panics on a window that size (window_size_sanity_check), which
+takes the whole browser down. Each minimum stops at the screen's size.
+
+diff --git a/toolkit/components/pictureinpicture/content/player.js b/toolkit/components/pictureinpicture/content/player.js
+index 7a4b16be0e..bc1260535f 100644
+--- a/toolkit/components/pictureinpicture/content/player.js
++++ b/toolkit/components/pictureinpicture/content/player.js
+@@ -1466,6 +1466,11 @@ let Player = {
+       resultWidth = Math.round(MIN_HEIGHT * aspectRatio);
+     }
+ 
++    // The window of a video with no picture can open with almost no width,
++    // and its aspect ratio then asks for a minimum far taller than the screen.
++    resultWidth = Math.min(resultWidth, screen.availWidth);
++    resultHeight = Math.min(resultHeight, screen.availHeight);
++
+     document.documentElement.style.minWidth = resultWidth + "px";
+     document.documentElement.style.minHeight = resultHeight + "px";
+   },

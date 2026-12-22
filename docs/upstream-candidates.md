@@ -1024,6 +1024,21 @@ Each entry gives:
   `sessionstore/test/marionette/test_log_files.py` fail without the patch.
 - **Upstream**: file a bug with the patch.
 
+### A video with no picture can ask for a Picture-in-Picture window taller than any screen
+
+- **Patch**: `patches/pip-minimum-size-fits-screen.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: on Linux, `Player.computeAndSetMinimumSize` scales the player
+  window's shape up to a minimum of 120 by 80 pixels with no upper limit. A
+  video with no picture can open a window with almost no width, whose minimum
+  height comes to tens of thousands of pixels. WebRender panics on a window
+  that size. The fix stops each minimum at the screen's size.
+- **Evidence**: Mozilla's `browser_improved_controls.js`
+  (`testInvalidDuration`) crashes Sval on Wayland without the patch,
+  "Attempting to create a 120x36000 window/document". Whether Firefox's own
+  GTK window reaches WebRender at that size has not been checked.
+- **Upstream**: file a bug in Toolkit :: Picture-in-Picture with the patch.
+
 ### macOS utility processes never start from a path with a symlink in it
 
 - **Patch**: `patches/macos-child-real-path.patch`

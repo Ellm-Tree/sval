@@ -259,6 +259,7 @@ toolkit/components/pdfjs/test/browser_pdfjs_download_button.js  # covers sval-ag
 toolkit/components/pdfjs/test/browser_pdfjs_editing_contextmenu.js  # covers own-page-menu
 toolkit/components/pdfjs/test/browser_pdfjs_pages_contextmenu.js  # covers own-page-menu
 toolkit/components/pictureinpicture/tests/browser_contextMenu.js media.autoplay.site-permission-only.default=1  # covers agent-pip-player-refused, remove-firefox-pip-urlbar-button; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_improved_controls.js media.autoplay.site-permission-only.default=1  # covers pip-minimum-size-fits-screen; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
 toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js  # covers agent-pip-player-refused, pip-single-shortcut, remove-firefox-pip-urlbar-button
 toolkit/components/pictureinpicture/tests/browser_removeVideoElement.js  # covers remove-firefox-pip-urlbar-button
 toolkit/components/pictureinpicture/tests/browser_toggleOnInsertedVideo.js  # covers remove-firefox-pip-urlbar-button
