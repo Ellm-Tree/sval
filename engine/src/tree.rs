@@ -165,7 +165,11 @@ pub fn key_between(
 
 /// An order key between the siblings `before` (the one this sorts after) and
 /// `after` (the one this sorts before), by [`key_between`]. A neighbour
-/// missing from the document is ignored.
+/// missing from the document is ignored. With one neighbour named, the key
+/// goes right beside it: the sibling on its other side bounds the key too.
+/// A host names neighbours from what it sees, such as a window's tabs, which
+/// leave groups out, and an unbounded key would land past the groups beside
+/// the named sibling, or share a key with one.
 pub fn order_between(
     doc: &Document,
     before: Option<NodeId>,
@@ -175,7 +179,39 @@ pub fn order_between(
         id.and_then(|id| doc.node(id))
             .map(|n| n.placement.order.clone())
     };
-    key_between(key(before).as_ref(), key(after).as_ref())
+    let (low, high) = (key(before), key(after));
+    match (
+        before.filter(|_| low.is_some()),
+        after.filter(|_| high.is_some()),
+    ) {
+        (Some(named), None) => {
+            let next = neighbour(doc, named, true);
+            key_between(low.as_ref(), next.as_ref())
+        }
+        (None, Some(named)) => {
+            let previous = neighbour(doc, named, false);
+            key_between(previous.as_ref(), high.as_ref())
+        }
+        _ => key_between(low.as_ref(), high.as_ref()),
+    }
+}
+
+/// The key of the sibling of `id` nearest to it on one side: the next one
+/// when `later`, else the previous one. A sibling holding `id`'s own key
+/// gives no room beside it, so it is passed over.
+fn neighbour(doc: &Document, id: NodeId, later: bool) -> Option<FractionalIndex> {
+    let at = &doc.node(id)?.placement;
+    let beside = doc
+        .nodes
+        .iter()
+        .filter(|(other, node)| **other != id && node.placement.parent == at.parent)
+        .map(|(_, node)| &node.placement.order);
+    if later {
+        beside.filter(|order| *order > &at.order).min()
+    } else {
+        beside.filter(|order| *order < &at.order).max()
+    }
+    .cloned()
 }
 
 /// Moves `id` to be a child of `new_parent`, ordered between `before` and
@@ -1113,6 +1149,66 @@ mod tests {
         );
 
         assert_eq!(children(&doc, ws), vec![a, b, c]);
+    }
+
+    /// The Workspace of the field report: groups first, then tabs, at the top
+    /// level, with the ids each test places a new tab against.
+    fn groups_then_tabs() -> (Document, NodeId, [NodeId; 4]) {
+        let mut doc = Document::new();
+        let id = crate::types::test_support::test_id;
+        let ws = doc.add_workspace("W", None, id(), test_device(), 0);
+        let g1 = doc.add_group(ws, "G1", None, id(), test_device(), 0);
+        let g2 = doc.add_group(ws, "G2", None, id(), test_device(), 0);
+        let t1 = doc.add_tab(ws, "T1", "https://t1.example", id(), test_device(), 0);
+        let t2 = doc.add_tab(ws, "T2", "https://t2.example", id(), test_device(), 0);
+        (doc, ws, [g1, g2, t1, t2])
+    }
+
+    /// A host that names only the sibling a tab goes before, as the desktop
+    /// does when nothing above the tab in its window is a top-level tab,
+    /// gets the tab directly above that sibling, below the groups above it.
+    #[test]
+    fn a_tab_placed_before_a_sibling_alone_goes_directly_above_it() {
+        let (mut doc, ws, [g1, g2, t1, t2]) = groups_then_tabs();
+        let new = insert_tab_between(
+            &mut doc,
+            ws,
+            None,
+            Some(t1),
+            "N",
+            "https://n.example",
+            crate::types::test_support::test_id(),
+            test_device(),
+            0,
+        );
+        assert_eq!(children(&doc, ws), vec![g1, g2, new, t1, t2]);
+    }
+
+    /// The mirror case: named only the sibling it goes after, a tab goes
+    /// directly below that sibling, above the one that follows it.
+    #[test]
+    fn a_tab_placed_after_a_sibling_alone_goes_directly_below_it() {
+        let (mut doc, ws, [g1, g2, t1, t2]) = groups_then_tabs();
+        let new = insert_tab_between(
+            &mut doc,
+            ws,
+            Some(g1),
+            None,
+            "N",
+            "https://n.example",
+            crate::types::test_support::test_id(),
+            test_device(),
+            0,
+        );
+        assert_eq!(children(&doc, ws), vec![g1, new, g2, t1, t2]);
+    }
+
+    /// A move named by one sibling lands beside it in the same way.
+    #[test]
+    fn a_move_before_a_sibling_alone_goes_directly_above_it() {
+        let (mut doc, ws, [g1, g2, t1, t2]) = groups_then_tabs();
+        move_node(&mut doc, t2, ws, None, Some(t1), test_device(), 1).unwrap();
+        assert_eq!(children(&doc, ws), vec![g1, g2, t2, t1]);
     }
 
     #[test]
