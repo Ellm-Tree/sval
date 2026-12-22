@@ -76,6 +76,13 @@ export const HIDE_READ_PREF = "browser.sval.feeds.hideRead";
 /** The largest response a feed reads (feeds spec §3). */
 export const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
+/**
+ * How long a request may take. Necko times out only a response it waits for
+ * over TCP (`network.http.response.timeout`), so an HTTP/3 request can stay
+ * open for as long as its connection does.
+ */
+const REQUEST_TIMEOUT_MS = 30 * 1000;
+
 const STATE_FILE = "sval-feeds.json";
 const SECRET_PREFIX = "feed-token:";
 const MINUTE_MS = 60 * 1000;
@@ -109,15 +116,21 @@ function textOf(bytes, charset) {
  *
  * Resolves with the response's status, headers and text whatever the
  * status, and rejects only when there is no response to read: no
- * connection, or one past `MAX_RESPONSE_BYTES`.
+ * connection, one past `MAX_RESPONSE_BYTES`, one that took longer than
+ * `timeoutMs`, or a request `signal` cancelled.
  *
  * @param {string} url
  * @param {object} options
  * @param {object} options.headers Request headers.
  * @param {number} options.userContextId The jar whose cookies go with it.
+ * @param {AbortSignal} [options.signal] Cancels the request.
+ * @param {number} [options.timeoutMs]
  * @returns {Promise<{status: number, headers: Headers, text: string}>}
  */
-export function fetchSource(url, { headers, userContextId }) {
+export function fetchSource(
+  url,
+  { headers, userContextId, signal = null, timeoutMs = REQUEST_TIMEOUT_MS }
+) {
   return new Promise((resolve, reject) => {
     if (!/^https?:/i.test(url)) {
       reject(new Error("bad address"));
@@ -169,6 +182,18 @@ export function fetchSource(url, { headers, userContextId }) {
     const chunks = [];
     let size = 0;
     let tooLarge = false;
+    let timer = null;
+    // Rejects here because a channel suspended inside Necko holds back its
+    // `onStopRequest` after a cancel.
+    const giveUp = reason => {
+      reject(new Error(reason));
+      channel.cancel(Cr.NS_BINDING_ABORTED);
+    };
+    const onAbort = () => giveUp("cancelled");
+    const finished = () => {
+      lazy.clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
     channel.asyncOpen({
       onStartRequest(request) {
         // A channel that failed before any response has no response head,
@@ -195,6 +220,7 @@ export function fetchSource(url, { headers, userContextId }) {
         chunks.push(new Uint8Array(data));
       },
       onStopRequest(request, status) {
+        finished();
         if (tooLarge) {
           reject(new Error("response too large"));
           return;
@@ -229,6 +255,8 @@ export function fetchSource(url, { headers, userContextId }) {
         });
       },
     });
+    timer = lazy.setTimeout(() => giveUp("timed out"), timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -397,6 +425,8 @@ export class Feeds {
   #sources = new Map();
   /** feed id to the fetch running for it. */
   #busy = new Map();
+  /** feed id to what cancels the request running for it. */
+  #cancels = new Map();
   /**
    * feed id to the item whose page its service turned away for want of a
    * browser sign-in, held until one of its items opens (feeds spec §4).
@@ -547,7 +577,9 @@ export class Feeds {
   /**
    * Fetches feed `feedId` now, as Refresh does. Asked while a fetch runs,
    * it fetches again once that one ends, since the source or the sign-in
-   * may have changed since that one began.
+   * may have changed since that one began. One the user asks for cancels
+   * the running request first, so a request that hangs never holds up
+   * Refresh or Try Again.
    *
    * A pause a service asked for holds every fetch but one the user asks
    * for, with Refresh or Try Again.
@@ -562,6 +594,7 @@ export class Feeds {
     if (running) {
       if (asked) {
         this.#askedAgain.add(feedId);
+        this.#cancels.get(feedId)?.abort();
       }
       let again = this.#again.get(feedId);
       if (!again) {
@@ -979,14 +1012,22 @@ export class Feeds {
       request.headers["If-Modified-Since"] = record.lastModified;
     }
     let response;
+    const cancel = new AbortController();
+    this.#cancels.set(feedId, cancel);
     try {
       response = await this.#fetch(request.url, {
         headers: request.headers,
         userContextId: lazy.SvalWorkspaceJar.userContextIdFor(nodes, workspace),
+        signal: cancel.signal,
       });
     } catch {
-      this.#settle(feedId, { status: FeedStatus.OFFLINE });
+      // A request the user's own replaced says nothing of the service.
+      if (!cancel.signal.aborted) {
+        this.#settle(feedId, { status: FeedStatus.OFFLINE });
+      }
       return;
+    } finally {
+      this.#cancels.delete(feedId);
     }
     const pause = pauseFrom(response.status, response.headers, Date.now());
     if (pause) {

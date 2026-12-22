@@ -258,6 +258,9 @@ sign in with Basic auth; Data Center takes personal access tokens. It waits.
   is a success that changes nothing.
 - **A service that asks for a pause gets it:** `Retry-After`, or GitHub's
   rate-limit reset. The feed shows "Can't connect" until then.
+- **A request has 30 seconds to finish.** One that takes longer is cancelled,
+  the feed shows "Can't connect" and the schedule goes on. Refresh and Try
+  Again cancel a request still running and send a new one.
 - **A response over 5 MB is refused,** and at most 25 items are kept,
   newest first by the service's update time.
 

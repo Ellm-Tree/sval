@@ -840,6 +840,42 @@ add_task(async function try_again_fetches_through_a_pause() {
   Assert.equal(feeds.statusOf(feed).status, FeedStatus.OK);
 });
 
+add_task(async function try_again_replaces_a_request_that_hangs() {
+  let hang = false;
+  let hung;
+  const hanging = new Promise(resolve => (hung = resolve));
+  const { feed, feeds, requests } = await aFeed(
+    "feed-hung",
+    (url, { signal }) => {
+      if (!hang) {
+        return served(RSS);
+      }
+      hang = false;
+      hung();
+      return new Promise((_, reject) =>
+        signal.addEventListener("abort", () => reject(new Error("cancelled")))
+      );
+    }
+  );
+  await feeds.start();
+  await feeds.refresh(feed);
+  const before = requests.length;
+  hang = true;
+  const stuck = feeds.refresh(feed);
+  await within(hanging, 10_000, "the request hanging");
+  const again = feeds.refresh(feed, { asked: true });
+  await within(stuck, 10_000, "the hung request ending");
+  Assert.equal(
+    feeds.statusOf(feed).status,
+    FeedStatus.OK,
+    "a request the user replaced does not mark the feed offline"
+  );
+  await within(again, 10_000, "Try Again's own request");
+  Assert.equal(requests.length, before + 2, "Try Again sends its own");
+  Assert.equal(feeds.statusOf(feed).status, FeedStatus.OK);
+  Assert.ok(!feeds.statusOf(feed).busy, "the feed stops spinning");
+});
+
 add_task(async function an_item_tab_the_user_moved_on_is_left_alone() {
   const { engine, feed, feeds } = await aFeed("feed-browsed", () =>
     served(RSS)
@@ -960,6 +996,44 @@ add_task(async function a_response_past_the_limit_is_refused() {
     fetchSource(`${origin}/big`, { headers: {}, userContextId: 0 }),
     /too large/
   );
+});
+
+add_task(async function a_server_that_never_answers_is_given_up_on() {
+  const { server, origin } = aServer();
+  const held = [];
+  let reached;
+  server.registerPathHandler("/hang", (request, response) => {
+    response.processAsync();
+    held.push(response);
+    reached?.();
+  });
+  const release = () => held.splice(0).forEach(response => response.finish());
+  // The server stops only once its responses end.
+  registerCleanupFunction(release);
+
+  await Assert.rejects(
+    fetchSource(`${origin}/hang`, {
+      headers: {},
+      userContextId: 0,
+      timeoutMs: 100,
+    }),
+    /timed out/
+  );
+
+  const asked = new Promise(resolve => (reached = resolve));
+  const cancel = new AbortController();
+  const cancelled = fetchSource(`${origin}/hang`, {
+    headers: {},
+    userContextId: 0,
+    signal: cancel.signal,
+  });
+  await within(asked, 10_000, "the server being asked");
+  cancel.abort();
+  await Assert.rejects(
+    within(cancelled, 10_000, "the request ending"),
+    /cancelled/
+  );
+  release();
 });
 
 add_task(async function a_token_is_never_carried_through_a_redirect() {
