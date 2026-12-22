@@ -14,7 +14,7 @@ use crate::ops::parse_id;
 use crate::ops::{MAX_SAFE_TIMESTAMP, parse_device_id, parse_timestamp};
 use crate::store::StorageProvider;
 use crate::sync::{FileProblem, SyncReport, Target};
-use crate::types::{Document, Error, NodeId, Timestamp};
+use crate::types::{Document, Error, GroupWrite, NodeId, Timestamp};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -77,6 +77,7 @@ pub(crate) struct JsSyncReport {
     refused_write: bool,
     repaired_ids: Vec<String>,
     pub(crate) changed_ids: Vec<String>,
+    written: Vec<Vec<JsGroupWrite>>,
     pub(crate) removed_ids: Vec<String>,
     harmed_by_clock: Vec<String>,
     stale_backups: Vec<String>,
@@ -103,6 +104,25 @@ impl From<FileProblem> for JsFileProblem {
     }
 }
 
+/// One [`GroupWrite`], as a host reads it: `by` is the device's id in hex,
+/// or null for a stamp that names none.
+#[derive(Serialize)]
+pub(crate) struct JsGroupWrite {
+    group: &'static str,
+    by: Option<String>,
+    at: Timestamp,
+}
+
+impl From<GroupWrite> for JsGroupWrite {
+    fn from(write: GroupWrite) -> Self {
+        JsGroupWrite {
+            group: write.group,
+            by: write.by.map(|by| by.to_string()),
+            at: write.at,
+        }
+    }
+}
+
 /// Node ids as the host reads them.
 fn id_strings<'a>(ids: impl IntoIterator<Item = &'a NodeId>) -> Vec<String> {
     ids.into_iter().map(NodeId::to_string).collect()
@@ -117,6 +137,11 @@ impl From<SyncReport> for JsSyncReport {
             refused_write: report.refused_write,
             repaired_ids: id_strings(&report.repaired),
             changed_ids: id_strings(&report.changed),
+            written: report
+                .written
+                .into_iter()
+                .map(|groups| groups.into_iter().map(Into::into).collect())
+                .collect(),
             removed_ids: id_strings(&report.removed),
             harmed_by_clock: report
                 .harmed_by_clock
@@ -721,6 +746,7 @@ mod tests {
             refused_write: true,
             repaired: vec![],
             changed: vec![],
+            written: vec![],
             removed: vec![],
             harmed_by_clock: vec![crate::store::DeviceId::from_bytes([0xab; 16])],
             stale_backups: vec!["sval/ws/x/a.premigration".into()],
@@ -734,6 +760,7 @@ mod tests {
             "refusedWrite",
             "repairedIds",
             "changedIds",
+            "written",
             "removedIds",
             "harmedByClock",
             "staleBackups",
@@ -798,6 +825,7 @@ mod tests {
             refused_write: false,
             repaired: vec![id],
             changed: vec![],
+            written: vec![],
             removed: vec![],
             harmed_by_clock: vec![],
             stale_backups: vec![],

@@ -141,7 +141,20 @@ Debug build also writes the same lines to `Library/Caches/diagnostics.log`
 in its container (`Diagnostics.swift`). The log never names a page, a site,
 or a Workspace. The app logs any line that only private browsing causes at
 the debug level and leaves that line out of the file, so iOS keeps the line
-in memory only. To launch the app and follow its log:
+in memory only.
+
+Every build keeps a line for each change to the Workspaces and the pins in
+`Library/Caches/tree.log`. A change this phone made names the code that
+asked for the change, and a change a sync brought in names the device that
+made the change. The file holds only node ids, device ids, and operations,
+and moves to `tree-old.log` past a megabyte. Copy `tree.log` off the phone
+with:
+
+    xcrun devicectl device copy from --device "$DEVICE" \
+      --domain-type appDataContainer --domain-identifier app.sval.ios \
+      --source Library/Caches/tree.log --destination tree.log
+
+To launch the app and follow its log:
 
     mobile/ios/watch-log.sh "$DEVICE" phone.log --launch
 

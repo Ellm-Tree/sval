@@ -59,6 +59,17 @@ to Google, and Sval keeps that check off.
   and got. The log never includes a Workspace, group, or tab name, a URL, or
   a secret. The log can name your audio and video devices.
 
+<Since v="0.1.0-rc.15">
+
+- **The Workspaces log.** Sval also keeps `sval-tree-log.txt` in its data
+  folder, with a line for each change to your Workspaces and pins. A change
+  made on this computer names the part of Sval that made the change, and a
+  change from a sync names the device that made the change. Each tab,
+  group, and Workspace appears in the file as an ID, and the file never
+  includes a name or a web address.
+
+</Since>
+
 - **Crash reports.** A crash report leaves your computer only when you check
   the box to send it. It goes to Sval's feedback server, which stores no IP
   address and no identifier. A crash report can include parts of pages you

@@ -25,12 +25,13 @@ const {
   describeError,
   SVAL_LOG_FILE,
   SVAL_LOG_FILE_OLD,
+  SVAL_TREE_LOG_FILE,
   _SvalLogFileForTests,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLog.sys.mjs"
 );
 
-const { SvalEngine } = ChromeUtils.importESModule(
+const { SvalEngine, logMerge } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
 );
 
@@ -170,10 +171,11 @@ add_task(async function the_level_follows_the_pref() {
  * @param {Function} run What to log, with the file written to a directory of
  *   the test's own.
  * @param {number} [cap] The size the file rotates at.
+ * @param {string} [file] Which of the files to read.
  * @returns {Promise<{dir: string, text: string}>} the directory and the
  *   file's text.
  */
-async function keptInFile(run, cap) {
+async function keptInFile(run, cap, file = SVAL_LOG_FILE) {
   const dir = await makeTempDir("sval-log-file");
   _SvalLogFileForTests.use(dir, cap);
   try {
@@ -182,10 +184,88 @@ async function keptInFile(run, cap) {
   } finally {
     _SvalLogFileForTests.use(null);
   }
-  const path = PathUtils.join(dir, SVAL_LOG_FILE);
+  const path = PathUtils.join(dir, file);
   const text = (await IOUtils.exists(path)) ? await IOUtils.readUTF8(path) : "";
   return { dir, text };
 }
+
+/**
+ * A change to the Workspaces is kept at the shipped level, in a file of its
+ * own, with the node ids it names and the code that asked for it, and never
+ * the name or the address it carries.
+ */
+add_task(async function a_write_is_kept_with_its_ids_and_the_code_that_asked() {
+  const root = await makeTempDir("sval-tree-log");
+  const engine = new SvalEngine({
+    root,
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+  });
+  let workspace;
+  let tab;
+  try {
+    const { text } = await keptInFile(
+      async function addTheTab() {
+        workspace = await engine.mutate({
+          kind: "addWorkspace",
+          name: "Secret Workspace",
+          now: 1000,
+        });
+        tab = await engine.mutate({
+          kind: "addTab",
+          parent: workspace,
+          name: "Secret Title",
+          url: "https://secret.example.com/page",
+          now: 1001,
+        });
+      },
+      undefined,
+      SVAL_TREE_LOG_FILE
+    );
+    const kept = text.trimEnd().split("\n");
+    Assert.equal(kept.length, 2, `a line for each write: ${text}`);
+    Assert.ok(
+      kept[1].includes(`addTab parent=${workspace} made ${tab}`),
+      `the tab's line names its parent and the tab it made: ${kept[1]}`
+    );
+    Assert.ok(
+      kept[1].includes("from addTheTab@test_sval_log.js#"),
+      `and the code that asked for it: ${kept[1]}`
+    );
+    Assert.ok(!/Secret|example/.test(text), `and no name or address: ${text}`);
+  } finally {
+    engine.terminate();
+  }
+});
+
+/**
+ * A merge's line names each node it brought, the fact groups written and
+ * which device stamped each, so the log of two devices tells who wrote a
+ * change one of them shows.
+ */
+add_task(async function a_merge_names_who_wrote_what_it_brought() {
+  const changed = "00000000-0000-4000-8000-000000000001";
+  const removed = "00000000-0000-4000-8000-000000000002";
+  const { text } = await keptInFile(
+    () =>
+      logMerge("workspaces", "folder", {
+        changedIds: [changed],
+        written: [[{ group: "placement", by: "ab".repeat(16), at: 5 }]],
+        removedIds: [removed],
+        repairedIds: [],
+      }),
+    undefined,
+    SVAL_TREE_LOG_FILE
+  );
+  Assert.ok(
+    text
+      .trimEnd()
+      .endsWith(
+        `tree sval: merge workspaces folder: changed 1 ${changed}[placement=abababab@5] removed 1 ${removed}`
+      ),
+    `the line: ${text}`
+  );
+});
 
 add_task(async function warnings_and_errors_are_kept_in_the_profile() {
   Services.prefs.setStringPref(SVAL_LOG_LEVEL_PREF, "Debug");
@@ -558,7 +638,7 @@ const ERRORS = new Set(["err", "error", "e", "ex", "exn", "reason"]);
 const BARE_ERRORS = new Set(["err", "error", "ex", "exn"]);
 
 /** The levels a logger call can be at, plus the guard that precedes one. */
-const LEVELS = "error|warn|info|debug|log|trace|shouldLog";
+const LEVELS = "error|warn|info|debug|tree|log|trace|shouldLog";
 
 /**
  * The text between the parentheses of the call starting at `open`.

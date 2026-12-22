@@ -683,6 +683,7 @@ actor Syncer {
         var report = try JSONDecoder().decode(SyncReport.self, from: Data(result.reportJson.utf8))
         clock.atLeast(report.ownWatermark)
         report.unreadable = read.unreadable
+        Self.logTree(report, of: name, from: "folder")
         if !before.isEmpty { noteDeletedPages(name, before: before) }
         _ = try pass(name)
         guard let path = result.writePath, let bytes = result.writeBytes else { return (report, nil) }
@@ -758,7 +759,16 @@ actor Syncer {
         clock.atLeast(report.ownWatermark)
         report.unreadable = read.unreadable
         report.wrote = result.writePath != nil
+        Self.logTree(report, of: name, from: "profile")
         return (report, read)
+    }
+
+    /// Keeps what a merge brought into the Workspaces or the favorites,
+    /// which hold the pins, in `Diagnostics.tree`.
+    private static func logTree(_ report: SyncReport, of name: String, from place: String) {
+        guard name == workspacesDocument || name == favoritesDocument,
+              let line = report.treeLine(name, from: place) else { return }
+        Diagnostics.tree(line)
     }
 
     /// What a second copy of an own file is named: the file's name and
@@ -1108,6 +1118,39 @@ struct SyncReport: Decodable {
     /// The peer files that exist and could not be read.
     var unreadable: [String] = []
     var wrote = false
+    /// The nodes the merge added or changed, and for each, in the same
+    /// order, the fact groups written and the device that stamped each.
+    var changedIds: [String] = []
+    var written: [[GroupWrite]] = []
+    var removedIds: [String] = []
+    var repairedIds: [String] = []
+
+    struct GroupWrite: Decodable {
+        var group: String
+        /// The writer's device id in hex, when the stamp names one.
+        var by: String?
+        var at: Double
+    }
+
+    /// The line `Diagnostics.tree` keeps for this merge of document `name`
+    /// from `place`'s files, or nil when it changed nothing: each node it
+    /// brought, with who wrote each group, and each it removed.
+    func treeLine(_ name: String, from place: String) -> String? {
+        guard !changedIds.isEmpty || !removedIds.isEmpty || !repairedIds.isEmpty else { return nil }
+        let shown = 200
+        let nodes = changedIds.prefix(shown).enumerated().map { at, id in
+            let groups = (at < written.count ? written[at] : []).map {
+                "\($0.group)=\($0.by.map { String($0.prefix(8)) } ?? "?")@\(Int64($0.at))"
+            }
+            return "\(id)[\(groups.joined(separator: " "))]"
+        }
+        var parts = ["merge \(name) \(place): changed \(changedIds.count)"] + nodes
+        if changedIds.count > shown { parts.append("and \(changedIds.count - shown) more") }
+        parts.append("removed \(removedIds.count)")
+        parts += removedIds.prefix(shown)
+        if !repairedIds.isEmpty { parts.append("repaired \(repairedIds.joined(separator: ","))") }
+        return parts.joined(separator: " ")
+    }
 
     /// Whether this device's own file reads and does not open, which the
     /// engine never writes over. One a newer build wrote is that build's
@@ -1135,6 +1178,7 @@ struct SyncReport: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case merged, errors, schemaTooNew, staleBackups, ownWatermark, refusedWrite
+        case changedIds, written, removedIds, repairedIds
     }
 }
 

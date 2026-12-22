@@ -876,6 +876,101 @@ impl Node {
             (*touched_by, *touched_at),
         ]
     }
+
+    /// The fact groups that differ from `before`, each with the device and
+    /// time its stamp names: what a pass's log says about who wrote a node.
+    /// For a node `before` lacks, every group that carries a stamp is
+    /// listed. Otherwise a group counts as written when its value or its
+    /// stamp differs.
+    pub fn written_groups(&self, before: Option<&Node>) -> Vec<GroupWrite> {
+        let Node {
+            kind,
+            content,
+            content_at,
+            content_by,
+            placement,
+            placement_at,
+            placement_by,
+            lifecycle,
+            lifecycle_at,
+            lifecycle_by,
+            appearance,
+            appearance_at,
+            appearance_by,
+            source,
+            touched_at,
+            touched_by,
+            agent,
+            device_home,
+            extra,
+        } = self;
+        let source_stamp = |node: &Node| {
+            node.source
+                .as_ref()
+                .map_or((None, 0), |s| (Some(s.by), s.at))
+        };
+        let groups = [
+            (
+                "content",
+                before
+                    .is_none_or(|b| b.kind != *kind || b.content != *content || b.extra != *extra),
+                (*content_by, *content_at),
+                before.map(|b| (b.content_by, b.content_at)),
+            ),
+            (
+                "placement",
+                before.is_none_or(|b| b.placement != *placement),
+                (*placement_by, *placement_at),
+                before.map(|b| (b.placement_by, b.placement_at)),
+            ),
+            (
+                "lifecycle",
+                before.is_none_or(|b| {
+                    b.lifecycle != *lifecycle || b.agent != *agent || b.device_home != *device_home
+                }),
+                (*lifecycle_by, *lifecycle_at),
+                before.map(|b| (b.lifecycle_by, b.lifecycle_at)),
+            ),
+            (
+                "appearance",
+                before.is_none_or(|b| b.appearance != *appearance),
+                (*appearance_by, *appearance_at),
+                before.map(|b| (b.appearance_by, b.appearance_at)),
+            ),
+            (
+                "source",
+                before.is_none_or(|b| b.source != *source),
+                source_stamp(self),
+                before.map(source_stamp),
+            ),
+            (
+                "touched",
+                false,
+                (*touched_by, *touched_at),
+                before.map(|b| (b.touched_by, b.touched_at)),
+            ),
+        ];
+        groups
+            .into_iter()
+            .filter(|(_, differs, stamp, was)| match was {
+                Some(was) => *differs || was != stamp,
+                None => stamp.0.is_some() || stamp.1 != 0,
+            })
+            .map(|(group, _, (by, at), _)| GroupWrite { group, by, at })
+            .collect()
+    }
+}
+
+/// One fact group a pass found written, as [`Node::written_groups`] lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupWrite {
+    /// The group's name: `content`, `placement`, `lifecycle`, `appearance`,
+    /// `source` or `touched`.
+    pub group: &'static str,
+    /// The device its stamp names, when the file carried one.
+    pub by: Option<crate::store::DeviceId>,
+    /// The time its stamp names.
+    pub at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

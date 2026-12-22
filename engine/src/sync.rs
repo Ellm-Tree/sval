@@ -49,6 +49,10 @@ pub struct SyncReport {
     /// the host's own mutations, so only what the merge and repair brought
     /// is here.
     pub changed: Vec<NodeId>,
+    /// For each node of `changed`, in the same order, the fact groups the
+    /// pass found written and who stamped each, so a host's log can say
+    /// which device wrote what it shows.
+    pub written: Vec<Vec<crate::types::GroupWrite>>,
     /// Nodes the document held before this pass and no longer does, because
     /// another device deleted them, so a host removes them from its store
     /// too.

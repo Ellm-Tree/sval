@@ -185,8 +185,8 @@ extension AppModel {
     }
 
     @discardableResult
-    func edit(_ op: [String: Any]) async -> Bool {
-        await edit([op])
+    func edit(_ op: [String: Any], file: String = #fileID, function: String = #function, line: Int = #line) async -> Bool {
+        await edit([op], file: file, function: function, line: line)
     }
 
     /// Every change the user makes, to any document, comes through here:
@@ -194,7 +194,10 @@ extension AppModel {
     /// that carries it to the shared folder runs behind it, since a pass can
     /// take seconds and nothing on screen waits for it.
     @discardableResult
-    func edit(_ ops: [[String: Any]], in document: String = workspacesDocument) async -> Bool {
+    func edit(
+        _ ops: [[String: Any]], in document: String = workspacesDocument,
+        file: String = #fileID, function: String = #function, line: Int = #line
+    ) async -> Bool {
         if document == workspacesDocument, touchesPrivate(ops) { return await editPrivate(ops) }
         guard let syncer = await loadedSyncer() else { return false }
         // Titles held back go out with any other change to the tree, as
@@ -207,6 +210,9 @@ extension AppModel {
         do {
             let json = try JSONSerialization.data(withJSONObject: ops)
             try await syncer.edit(document, opsJson: String(decoding: json, as: UTF8.self))
+            if document == workspacesDocument || document == favoritesDocument {
+                Diagnostics.tree("write \(document): \(Diagnostics.opsForLog(ops)) from \(function)@\(file)#\(line)")
+            }
             Diagnostics.log("edit: \(document) \(kind) in \((ContinuousClock.now - started).components.attoseconds / 1_000_000_000_000_000 + (ContinuousClock.now - started).components.seconds * 1000) ms")
             if message != nil { message = nil }
         } catch {

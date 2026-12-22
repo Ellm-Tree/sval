@@ -94,10 +94,25 @@ export const SVAL_LOG_FILE_OLD = "sval-log-old.txt";
 const SVAL_LOG_FILE_CAP = 256 * 1024;
 
 /**
- * The warnings and errors Sval has printed, and its info lines while the level
- * lets them through, kept on disk so that a failure is still there to read
- * after the console that showed it is gone. Debug lines stay out: they come
- * every pass, and would push a session's history out of the capped file.
+ * The file each change to the Workspaces is kept in, in the profile, beside
+ * {@link SVAL_LOG_FILE}: what this device wrote and why, and what a sync
+ * brought in from which device. It has a file of its own because it takes a
+ * line for every change, which would push the warnings out of theirs.
+ */
+export const SVAL_TREE_LOG_FILE = "sval-tree-log.txt";
+
+/** Where {@link SVAL_TREE_LOG_FILE} moves when it is full. */
+export const SVAL_TREE_LOG_FILE_OLD = "sval-tree-log-old.txt";
+
+/**
+ * A capped file of log lines in the profile, kept on disk so that what Sval
+ * logged is still there to read after the console that showed it is gone:
+ * {@link SVAL_LOG_FILE} and {@link SVAL_TREE_LOG_FILE}.
+ *
+ * {@link SVAL_LOG_FILE} holds the warnings and errors Sval has printed, and
+ * its info lines while the level lets them through. Debug lines stay out:
+ * they come every pass, and would push a session's history out of the
+ * capped file.
  *
  * Firefox's persistent logging, `LogManager` and its `FlushableStorageAppender`
  * (`toolkit/modules/LogManager.sys.mjs`), serves `Log.sys.mjs` loggers rather
@@ -116,7 +131,16 @@ const SVAL_LOG_FILE_CAP = 256 * 1024;
  * disk goes through {@link forTheFile} first, so one call is one line and
  * names no address. The console keeps the message whole.
  */
-const svalLogFile = {
+class LogFile {
+  /**
+   * @param {string} name The file's name in the profile.
+   * @param {string} old Where it moves when it is full, replacing the last.
+   */
+  constructor(name, old) {
+    this.name = name;
+    this.old = old;
+  }
+
   /**
    * The directory the files are in, decided at the first line: `null` where
    * nothing is written, which is a test run (unless a test asks, through
@@ -125,17 +149,17 @@ const svalLogFile = {
    *
    * @type {string|null|undefined}
    */
-  dir: undefined,
-  cap: SVAL_LOG_FILE_CAP,
-  queue: [],
+  dir = undefined;
+  cap = SVAL_LOG_FILE_CAP;
+  queue = [];
   /**
    * The length of the queued text. Lines beyond the cap while a write is
    * slow are dropped, so neither memory nor one batch outgrows a file.
    */
-  queued: 0,
+  queued = 0;
   /** The batch being written, until the queue is empty. */
-  writing: null,
-  blocking: false,
+  writing = null;
+  blocking = false;
 
   /**
    * @param {string} level `"info"`, `"warn"` or `"error"`.
@@ -167,7 +191,7 @@ const svalLogFile = {
       this.queued += line.length;
       this.writing ??= this.drain();
     } catch {}
-  },
+  }
 
   defaultDir() {
     if (
@@ -181,7 +205,7 @@ const svalLogFile = {
     } catch {
       return undefined;
     }
-  },
+  }
 
   async drain() {
     this.blockShutdown();
@@ -196,17 +220,17 @@ const svalLogFile = {
       } catch {}
     }
     this.writing = null;
-  },
+  }
 
   async write(text) {
-    const path = PathUtils.join(this.dir, SVAL_LOG_FILE);
+    const path = PathUtils.join(this.dir, this.name);
     const bytes = new TextEncoder().encode(text);
     const info = await IOUtils.stat(path).catch(() => null);
     if (info && info.size + bytes.length > this.cap) {
-      await IOUtils.move(path, PathUtils.join(this.dir, SVAL_LOG_FILE_OLD));
+      await IOUtils.move(path, PathUtils.join(this.dir, this.old));
     }
     await IOUtils.write(path, bytes, { mode: "appendOrCreate" });
-  },
+  }
 
   /** The lines still queued at shutdown are written before the profile goes. */
   blockShutdown() {
@@ -216,12 +240,16 @@ const svalLogFile = {
     this.blocking = true;
     try {
       lazy.AsyncShutdown.profileBeforeChange.addBlocker(
-        "SvalLog: writing its file",
+        `SvalLog: writing ${this.name}`,
         () => this.writing
       );
     } catch {}
-  },
-};
+  }
+}
+
+const svalLogFile = new LogFile(SVAL_LOG_FILE, SVAL_LOG_FILE_OLD);
+
+const treeLogFile = new LogFile(SVAL_TREE_LOG_FILE, SVAL_TREE_LOG_FILE_OLD);
 
 /**
  * Sval's console. System modules share a global, so every importer gets this
@@ -249,6 +277,18 @@ export const SvalLog = Object.freeze({
   },
   debug(...args) {
     svalConsole.debug(...args);
+  },
+  /**
+   * A change to the Workspaces, kept in {@link SVAL_TREE_LOG_FILE} at every
+   * level, so the file can tell afterwards which device wrote a tab where
+   * and why. The line names node ids, device ids, operations and the code
+   * that asked, under this module's rule.
+   *
+   * @param {...*} args What was logged.
+   */
+  tree(...args) {
+    svalConsole.debug(...args);
+    treeLogFile.record("tree", args);
   },
   shouldLog(level) {
     return svalConsole.shouldLog(level);
@@ -457,21 +497,23 @@ export function startConsoleCapture() {
 }
 
 /**
- * For tests: write the log file into `dir`, rotated at `cap` bytes, or stop
- * writing it, and wait for the lines logged so far to be written.
+ * For tests: write the log files into `dir`, rotated at `cap` bytes, or stop
+ * writing them, and wait for the lines logged so far to be written.
  */
 export const _SvalLogFileForTests = {
   /**
    * @param {string|null} dir Where to write, or `null` to write nothing.
-   * @param {number} [cap] The size the file rotates at.
+   * @param {number} [cap] The size each file rotates at.
    */
   use(dir, cap = SVAL_LOG_FILE_CAP) {
-    svalLogFile.dir = dir;
-    svalLogFile.cap = cap;
+    for (const file of [svalLogFile, treeLogFile]) {
+      file.dir = dir;
+      file.cap = cap;
+    }
   },
   /** @returns {Promise} once every line logged so far is written. */
   async written() {
-    await svalLogFile.writing;
+    await Promise.all([svalLogFile.writing, treeLogFile.writing]);
   },
 };
 

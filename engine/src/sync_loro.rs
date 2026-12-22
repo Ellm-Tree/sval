@@ -464,12 +464,12 @@ fn run<S: StorageProvider>(
     let unrepaired = synced_part(doc);
     report.repaired = tree::repair_unreachable_ancestry_knowing(doc, &places_of(&placing));
     write_refiled(&state.doc, &unrepaired, doc, &placing)?;
-    report.changed = doc
+    (report.changed, report.written) = doc
         .nodes
         .iter()
         .filter(|(id, node)| before.get(id) != Some(node))
-        .map(|(id, _)| *id)
-        .collect();
+        .map(|(id, node)| (*id, node.written_groups(before.get(id))))
+        .unzip();
     report.removed = before
         .keys()
         .filter(|id| !doc.nodes.contains_key(id))

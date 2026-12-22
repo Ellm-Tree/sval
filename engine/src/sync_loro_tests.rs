@@ -730,6 +730,41 @@ fn a_pass_reports_what_it_brought_and_its_peers() {
 }
 
 #[test]
+fn a_pass_names_the_groups_it_brought_and_the_device_that_wrote_each() {
+    let mut w = World::new(&true_clock);
+    let base = base_doc();
+    let mut a = w.migrated(dev_a(), 0, &base);
+    let mut b = w.migrated(dev_b(), 1, &base);
+    w.add_tab(&mut a, 10);
+    w.round(&mut a);
+    w.round(&mut b);
+    w.rename(&mut a, uid(10), "Renamed");
+    w.add_tab(&mut a, 12);
+    w.round(&mut a);
+
+    let report = w.shared(&mut b);
+    assert_eq!(report.changed, [uid(10), uid(12)]);
+    let groups = |at: usize| -> Vec<(&str, Option<DeviceId>)> {
+        report.written[at].iter().map(|g| (g.group, g.by)).collect()
+    };
+    assert_eq!(
+        groups(0),
+        [("content", Some(dev_a()))],
+        "a rename writes content alone"
+    );
+    assert_eq!(
+        groups(1),
+        [
+            ("content", Some(dev_a())),
+            ("placement", Some(dev_a())),
+            ("lifecycle", Some(dev_a())),
+            ("appearance", Some(dev_a())),
+        ],
+        "a new tab lists every group it carries"
+    );
+}
+
+#[test]
 fn a_bad_or_newer_peer_file_is_reported_and_the_rest_still_merge() {
     let mut w = World::new(&true_clock);
     let base = base_doc();

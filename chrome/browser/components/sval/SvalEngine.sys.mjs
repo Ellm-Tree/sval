@@ -61,7 +61,122 @@ function markLocal(op) {
   return op;
 }
 
-/** Host contract §4: `Key` is 32 raw bytes. */
+/**
+ * The documents whose changes {@link SvalLog.tree} keeps besides the
+ * Workspaces: the favorites hold the pins.
+ */
+const TREE_LOGGED_DOCUMENTS = new Set(["favorites"]);
+
+/** A node id as the engine writes one. */
+const NODE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The fields of an operation that name nodes, as the engine's ops call them. */
+const NODE_FIELDS = [
+  "id",
+  "ids",
+  "parent",
+  "newParent",
+  "before",
+  "after",
+  "workspace",
+  "scope",
+];
+
+/**
+ * An operation as {@link SvalLog.tree} keeps it: its kind and the node ids
+ * it names, and nothing else it carries, which holds names and addresses.
+ *
+ * @param {object} op As {@link SvalEngine#mutate} takes it.
+ * @returns {string}
+ */
+export function opForLog(op) {
+  if (op.kind === "batch") {
+    return op.ops.map(opForLog).join("; ");
+  }
+  const fields = NODE_FIELDS.flatMap(field => {
+    const ids = [op[field]]
+      .flat()
+      .filter(id => typeof id === "string" && NODE_ID.test(id));
+    return ids.length ? [`${field}=${ids.join(",")}`] : [];
+  });
+  return [String(op.kind), ...fields].join(" ");
+}
+
+/**
+ * The code that asked for a write, as the first frames of `stack` outside
+ * this module: `function@File.sys.mjs#line`, by file name alone. A colon
+ * after a file name would read as an address to the log file's scrubbing.
+ *
+ * @param {string} stack An `Error`'s stack.
+ * @returns {string}
+ */
+export function callerForLog(stack) {
+  return String(stack)
+    .split("\n")
+    .map(frame => /^(?:async\*)?([^@]*)@.*\/([^/]+):(\d+):\d+$/.exec(frame))
+    .filter(frame => frame && frame[2] !== "SvalEngine.sys.mjs")
+    .slice(0, 3)
+    .map(([, fn, file, line]) => `${fn || "?"}@${file}#${line}`)
+    .join(" < ");
+}
+
+/**
+ * The node ids of `ids` as {@link SvalLog.tree} keeps them, anything else
+ * left out.
+ *
+ * @param {Array} ids
+ * @returns {string}
+ */
+function idsForLog(ids) {
+  return (
+    (ids ?? [])
+      .filter(id => typeof id === "string" && NODE_ID.test(id))
+      .join(",") || "none"
+  );
+}
+
+/** The most nodes one pass's line in {@link SvalLog.tree} names. */
+const PASS_LOG_NODES = 200;
+
+/**
+ * Logs what a merge brought into document `doc`: each node it added or
+ * changed, with the fact groups written and the device and time each
+ * group's stamp names, and each node it removed.
+ *
+ * @param {string} doc The document's name.
+ * @param {string} where `"profile"` or `"folder"`: whose files it merged.
+ * @param {object} report The engine's report.
+ */
+export function logMerge(doc, where, report) {
+  const changed = report?.changedIds ?? [];
+  const removed = report?.removedIds ?? [];
+  const repaired = report?.repairedIds ?? [];
+  if (!changed.length && !removed.length && !repaired.length) {
+    return;
+  }
+  const nodes = changed.slice(0, PASS_LOG_NODES).map((id, at) => {
+    const groups = (report.written?.[at] ?? []).map(
+      ({ group, by, at: stamp }) =>
+        `${group}=${by ? by.slice(0, 8) : "?"}@${stamp}`
+    );
+    return `${id}[${groups.join(" ")}]`;
+  });
+  const more = changed.length - nodes.length;
+  SvalLog.tree(
+    [
+      `merge ${doc} ${where}:`,
+      `changed ${changed.length}`,
+      ...nodes,
+      ...(more > 0 ? [`and ${more} more`] : []),
+      `removed ${removed.length}`,
+      ...removed.slice(0, PASS_LOG_NODES),
+      ...(repaired.length ? [`repaired ${repaired.join(",")}`] : []),
+    ].join(" ")
+  );
+}
+
+/** Host contract §4: `Key` is 32 raw bytes. */ /** Host contract §4: `Key` is 32 raw bytes. */
 const KEY_BYTES = 32;
 
 /**
@@ -1459,6 +1574,9 @@ export class SvalEngine extends SvalWorkerClient {
     { landing = {}, keyBytes = null, workspace = null } = {}
   ) {
     this.#changed();
+    SvalLog.tree(
+      `leave untouched workspaces: ${idsForLog(ids)} from ${callerForLog(new Error().stack)}`
+    );
     if (
       !keyBytes ||
       !workspace ||
@@ -1530,6 +1648,7 @@ export class SvalEngine extends SvalWorkerClient {
    */
   async loadTree(json) {
     this.#changed();
+    SvalLog.tree(`load a whole tree from ${callerForLog(new Error().stack)}`);
     return this.post("loadTree", [json]);
   }
 
@@ -1822,6 +1941,12 @@ export class SvalEngine extends SvalWorkerClient {
         trim: this.#trimInputs(),
       },
     ]);
+    if (
+      !this.#extraDocuments.has(workspace) ||
+      TREE_LOGGED_DOCUMENTS.has(workspace)
+    ) {
+      logMerge(workspace, "profile", local);
+    }
     this.#heardPeerRemovals(local.removedIds);
     if (clampFrom !== undefined) {
       this.#clamped.add(workspace);
@@ -2375,6 +2500,9 @@ export class SvalEngine extends SvalWorkerClient {
         listed.entries.map(entry => [entry.name, entry.sha256])
       )
     );
+    if (!this.#extraDocuments.has(name) || TREE_LOGGED_DOCUMENTS.has(name)) {
+      logMerge(name, "folder", merged);
+    }
     this.#heardPeerRemovals(merged.removedIds);
     SvalClock.atLeast(merged.ownWatermark ?? 0);
     const peers = merged.peerFiles ?? [];
@@ -2759,6 +2887,7 @@ export class SvalEngine extends SvalWorkerClient {
     // The restore's stamps must be later than every stamp a file published
     // during the save carries, or a peer holding that file's watermark does
     // not take a restored node it lacks as news (spec §5.4).
+    SvalLog.tree(`restore a backup from ${callerForLog(new Error().stack)}`);
     return this.post("restoreBackup", [
       { ...this.#ownTree(workspace, now ?? SvalClock.now()), at },
     ]);
@@ -2887,6 +3016,7 @@ export class SvalEngine extends SvalWorkerClient {
       if (this.#sharedRoot) {
         await this.#restoreInFolder();
       }
+      SvalLog.tree("restore the data from before the update");
       await this.post("restoreFromBeforeUpdate", [this.#profileForRestore()]);
       return null;
     } catch (err) {
@@ -3167,13 +3297,24 @@ export class SvalEngine extends SvalWorkerClient {
    */
   async mutate(op) {
     this.#changed();
-    return this.post("mutate", [
+    const logged =
+      op.document === undefined || TREE_LOGGED_DOCUMENTS.has(op.document);
+    const caller = logged ? callerForLog(new Error().stack) : "";
+    const id = await this.post("mutate", [
       {
         ...markLocal(op),
         now: op.now ?? SvalClock.now(),
         deviceId: this.#deviceId,
       },
     ]);
+    if (logged) {
+      SvalLog.tree(
+        `write ${op.document ?? "workspaces"}: ${opForLog(op)}`,
+        id && id !== op.id ? `made ${id}` : "",
+        `from ${caller}`
+      );
+    }
+    return id;
   }
 
   /**
@@ -3591,6 +3732,7 @@ export class SvalEngine extends SvalWorkerClient {
     ]);
     if (swept.tabs.length) {
       this.#changed();
+      SvalLog.tree(`archive idle: removed ${idsForLog(swept.tabs)}`);
     }
     return swept;
   }
@@ -3606,6 +3748,7 @@ export class SvalEngine extends SvalWorkerClient {
    * @returns {Promise<object>} `{ tabs, entries }`, as {@link archiveIdle}.
    */
   async archiveNow(name, ids, now = SvalClock.now()) {
+    const caller = callerForLog(new Error().stack);
     const swept = await this.post("archiveNow", [
       {
         archive: name,
@@ -3619,6 +3762,9 @@ export class SvalEngine extends SvalWorkerClient {
     ]);
     if (swept.tabs.length) {
       this.#changed();
+      SvalLog.tree(
+        `archive now: removed ${idsForLog(swept.tabs)} from ${caller}`
+      );
     }
     return swept;
   }
@@ -3741,9 +3887,14 @@ export class SvalEngine extends SvalWorkerClient {
    */
   async restore(name, { entry, current, ids }, now = SvalClock.now()) {
     this.#changed();
-    return this.post("restore", [
+    const caller = callerForLog(new Error().stack);
+    const restored = await this.post("restore", [
       { archive: name, entry, current, ids, deviceId: this.#deviceId, now },
     ]);
+    SvalLog.tree(
+      `restore from archive: entry ${idsForLog([entry])} made ${idsForLog(ids)} workspace ${idsForLog([restored?.workspace])} from ${caller}`
+    );
+    return restored;
   }
 
   /**
