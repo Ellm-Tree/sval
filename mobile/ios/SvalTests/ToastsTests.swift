@@ -90,6 +90,19 @@ final class ToastsTests: XCTestCase {
         XCTAssertTrue(presenter(assistive: true).showing(Toast(text: "Closed 1 tab")).timed)
     }
 
+    /// The countdown runs from when the toast came up, wherever it moves.
+    func testMovingAToastKeepsItsCountdown() {
+        let toasts = Toasts(windowed: false, wait: { _ in try? await Task.sleep(for: .seconds(3600)) }, assistive: { false })
+        toasts.show(Toast(text: "Closed 1 tab", undo: {}))
+        let started = toasts.started
+        toasts.covered(by: .workspace)
+        XCTAssertEqual(toasts.started, started, "moved to the top")
+        toasts.covered(by: .none)
+        XCTAssertEqual(toasts.started, started, "moved back above the bar")
+        toasts.show(Toast(text: "Closed 2 tabs", undo: {}))
+        XCTAssertGreaterThan(toasts.started, started, "a new toast starts full")
+    }
+
     func testUndoStaysWhileVoiceOverRuns() async {
         let toasts = presenter(assistive: true)
         let undoable = Toast(text: "Closed 1 tab", undo: {})

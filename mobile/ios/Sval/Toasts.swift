@@ -63,6 +63,9 @@ final class Toasts {
     private(set) var current: Toast?
     /// Whether the toast showing goes by itself once its seconds are up.
     private(set) var timed = false
+    /// When the toast showing came up. The countdown runs from here, since
+    /// a toast that moves between the top and the foot gets a new view.
+    private(set) var started = Date.now
     /// What covers the main screen.
     private(set) var cover: ToastCover = .none
     /// The bar's height, which changes as the bar folds and turns sideways.
@@ -122,6 +125,7 @@ final class Toasts {
         withAnimation(animation) {
             current = toast
             self.timed = timed
+            started = .now
         }
         AccessibilityNotification.Announcement(toast.text).post()
         guard timed else { return }
@@ -191,7 +195,8 @@ private struct ToastStage: View {
         VStack {
             if let toast = toasts.current {
                 ToastView(toast: toast, colors: BarColors(token: toasts.tint, dark: toasts.dark),
-                          countsDown: Toasts.countsDown(toast, timed: toasts.timed, reduceMotion: reduceMotion)) {
+                          countsDown: Toasts.countsDown(toast, timed: toasts.timed, reduceMotion: reduceMotion),
+                          started: toasts.started) {
                     toasts.dismiss(toast.id)
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { toasts.frame = $0 }
@@ -212,6 +217,8 @@ struct ToastView: View {
     let toast: Toast
     let colors: BarColors
     var countsDown = false
+    /// When the toast came up, which its countdown runs from.
+    let started: Date
     let onDone: () -> Void
 
     var body: some View {
@@ -245,7 +252,7 @@ struct ToastView: View {
             if countsDown {
                 // At the foot one view shows each toast in turn, so the
                 // bar's identity is the toast's, and each starts full.
-                ToastCountdown(seconds: toast.seconds, color: colors.muted)
+                ToastCountdown(start: started, seconds: toast.seconds, color: colors.muted)
                     .id(toast.id)
                     .clipShape(.capsule)
             }
@@ -258,9 +265,9 @@ struct ToastView: View {
 /// The time a toast has left: a bar along its foot that empties over its
 /// seconds, without a label.
 private struct ToastCountdown: View {
+    let start: Date
     let seconds: Double
     let color: Color
-    @State private var start = Date.now
 
     var body: some View {
         ProgressView(timerInterval: start...start.addingTimeInterval(seconds), countsDown: true) {
