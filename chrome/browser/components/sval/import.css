@@ -34,7 +34,6 @@
   --action-primary: var(--sval-palette-blue);
   --action-primary-hover: light-dark(var(--sval-palette-blue-600), var(--sval-palette-blue-400));
   --action-primary-press: light-dark(var(--sval-palette-blue-700), var(--sval-palette-blue-600));
-  --action-primary-text: #ffffff;
   --focus-ring: light-dark(var(--sval-palette-blue), var(--sval-palette-neon));
   --status-security: light-dark(#c2410a, #ffc22a);
   /* Messages spec §9.6's result colours. */
@@ -366,20 +365,11 @@ html[data-sized] {
   }
 }
 
-/* A pill: Open System Settings, Show steps. */
-.sval-im-picker .sval-im-pill,
-.sval-im-handoff .sval-im-pill {
-  height: 34px;
-  padding: 0 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-strong);
-  font: 700 13px var(--sval-font);
-
-  &:hover {
-    background: var(--surface-card-hover);
-  }
+/* The picker's buttons are the dialog's (`sval-dialog.css`), at the height
+ * its rows leave them. */
+.sval-im-picker,
+.sval-im-handoff {
+  --sval-button-block-size: 34px;
 }
 
 /* Under the name: 14px padding, 16px checkbox, 12px gap, 28px logo, 12px
@@ -544,42 +534,46 @@ html[data-sized] {
   }
 }
 
-/* A window's isolated switch, drawn as the panel's Isolated mark: outlined
- * while off, filled while on. */
-.sval-im-picker .sval-im-isolate {
-  display: inline-flex;
+/* A chip that is on or off: a window's Isolated switch, drawn as the
+ * panel's Isolated mark, and a group's. Outlined while off, filled while
+ * on. */
+.sval-im-picker :is(.sval-im-isolate, .sval-im-group) {
+  --sval-im-chip-edge: var(--border-default);
   flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 10px 0 8px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-muted);
-  font: 600 12px var(--sval-font);
-
-  &::before {
-    content: "";
-    width: 12px;
-    height: 12px;
-    background: currentColor;
-    mask: url("chrome://browser/content/sval/workspace-isolated.svg") center / contain no-repeat;
-  }
-
-  &:hover:not(:disabled) {
-    color: var(--text-strong);
-  }
+  --sval-button-block-size: 26px;
+  --sval-button-padding-inline: 10px;
+  --sval-button-font-size: 12px;
+  --sval-button-display: inline-flex;
+  --sval-button-gap: 6px;
+  --sval-button-secondary-fill: transparent;
+  --sval-button-secondary-border: var(--sval-im-chip-edge);
+  --sval-button-secondary-hover-border: var(--sval-im-chip-edge);
+  --sval-button-secondary-ink: var(--text-body);
 
   &[aria-pressed="true"] {
-    border-color: var(--text-accent);
-    background: var(--surface-card-hover);
-    color: var(--text-strong);
+    --sval-im-chip-edge: var(--text-accent);
+    --sval-button-secondary-fill: var(--surface-card-hover);
+    --sval-button-secondary-hover-fill: var(--surface-card-hover);
   }
+}
 
-  &:disabled {
-    opacity: 0.5;
+.sval-im-picker .sval-im-isolate {
+  --sval-button-gap: 4px;
+  --sval-button-padding-inline-start: 8px;
+  --sval-button-secondary-ink: var(--text-muted);
+  --sval-button-secondary-hover-ink: var(--text-strong);
+
+  &[aria-pressed="true"] {
+    --sval-button-secondary-ink: var(--text-strong);
   }
+}
+
+.sval-im-isolate-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  mask: url("chrome://browser/content/sval/workspace-isolated.svg") center / contain no-repeat;
 }
 
 /* A window's preview: read-only, and never a scroll region of its own. */
@@ -597,24 +591,6 @@ html[data-sized] {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.sval-im-picker .sval-im-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-body);
-  font: 600 12px var(--sval-font);
-
-  &[aria-pressed="true"] {
-    border-color: var(--text-accent);
-    background: var(--surface-card-hover);
-  }
 }
 
 .sval-im-group-dot {
@@ -747,10 +723,9 @@ html[data-sized] {
     margin: 0;
   }
 
-  .sval-im-pill {
+  sval-button {
     flex: none;
-    height: 30px;
-    padding: 0 12px;
+    --sval-button-block-size: 30px;
   }
 }
 
@@ -1033,33 +1008,7 @@ html[data-sized] {
   gap: 8px;
   margin-block-start: 8px;
   padding-inline-start: 26px;
-
-  > button {
-    appearance: none;
-    height: 32px;
-    min-height: 0;
-    margin: 0;
-    padding: 0 14px;
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--text-strong);
-    font: 600 13px var(--sval-font);
-
-    &:hover:not(:disabled) {
-      background: var(--surface-card-hover);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--focus-ring);
-      outline-offset: 2px;
-    }
-
-    &:disabled {
-      cursor: default;
-      opacity: 0.45;
-    }
-  }
+  --sval-button-block-size: 32px;
 }
 
 /* ---------------------------------------------------------------- forced colours */
@@ -1087,7 +1036,6 @@ html[data-sized] {
     --action-primary: ButtonText;
     --action-primary-hover: SelectedItem;
     --action-primary-press: SelectedItem;
-    --action-primary-text: ButtonFace;
     --focus-ring: CanvasText;
     --status-security: CanvasText;
     --result-success: CanvasText;
@@ -1100,13 +1048,11 @@ html[data-sized] {
     background: Canvas;
   }
 
-  .sval-im-picker .sval-im-group[aria-pressed="true"],
-  .sval-im-picker .sval-im-isolate[aria-pressed="true"] {
-    border-color: Highlight;
-    outline: 1px solid Highlight;
+  .sval-im-picker :is(.sval-im-group, .sval-im-isolate)[aria-pressed="true"] {
+    --sval-im-chip-edge: Highlight;
+    --sval-button-border-width: 2px;
   }
 
-  .sval-im-result-actions > button,
   .sval-im-picker button,
   .sval-im-handoff button {
     color: ButtonText;

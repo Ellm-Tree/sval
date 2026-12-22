@@ -25,6 +25,9 @@
 
 {
   const { counted } = window.SvalSettingsHelpers;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     brandURL: "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs",
@@ -631,7 +634,8 @@
           ...this._tailnetWho(seen.status, seen.settings.allowed),
           ...this._tailnetRules(seen.settings.rules),
           ...this._tailnetEntriesList(seen.entries),
-          this._el(
+          htmlElement(
+            document,
             "p",
             { className: "sval-note", id: "sval-tailnet-helper" },
             "Sval's Tailscale helper keeps agent access through Tailscale on after you quit Sval and starts again when you log in to this computer."
@@ -700,7 +704,8 @@
      */
     _tailnetStatus(status, signedIn) {
       const say = words =>
-        this._el(
+        htmlElement(
+          document,
           "p",
           { id: "sval-tailnet-state", dataset: { state: status.state } },
           words
@@ -714,7 +719,8 @@
       // The sign-in, and the auth key, which also gets a node out of a
       // failed sign-in, such as one on a bad key.
       const signIn = () => {
-        const button = this._el(
+        const button = htmlElement(
+          document,
           "sval-button",
           {
             id: "sval-tailnet-sign-in",
@@ -727,7 +733,8 @@
         return button;
       };
       const keyInAdvanced = () => {
-        const key = this._el(
+        const key = htmlElement(
+          document,
           "sval-button",
           { id: "sval-tailnet-key", dataset: { svalKey: "tailnet-key" } },
           "Sign In with an Auth Key File…"
@@ -769,14 +776,16 @@
             marks: APP_MARKS.map(lazy.brandURL),
           },
           ...appConfigs(url).flatMap(app => [
-            this._el(
+            htmlElement(
+              document,
               "p",
               { className: "sval-note sval-app-line" },
               this._appMark(app.label),
-              this._el(
+              htmlElement(
+                document,
                 "span",
                 {},
-                this._el("strong", {}, app.label),
+                htmlElement(document, "strong", {}, app.label),
                 ` ${app.note}`
               )
             ),
@@ -894,7 +903,7 @@
      */
     _copyRow(id, text, label) {
       const lines = text.split("\n").length;
-      const field = this._el("sval-field", {
+      const field = htmlElement(document, "sval-field", {
         id,
         className: "sval-add-input",
         size: "compact",
@@ -902,16 +911,17 @@
         readOnly: true,
         spellcheck: false,
         multiline: lines > 1,
-        ariaLabel: label,
+        attrs: { "aria-label": label },
         value: text,
         ...(lines > 1 ? { rows: lines } : {}),
       });
-      const copy = this._el(
+      const copy = htmlElement(
+        document,
         "sval-button",
         {
           className: "sval-agent-small",
           id: `${id}-copy`,
-          ariaLabel: `Copy ${label}`,
+          attrs: { "aria-label": `Copy ${label}` },
         },
         "Copy"
       );
@@ -930,7 +940,13 @@
           field.select();
         }
       });
-      return this._el("div", { className: "sval-code-row" }, field, copy);
+      return htmlElement(
+        document,
+        "div",
+        { className: "sval-code-row" },
+        field,
+        copy
+      );
     },
 
     /**
@@ -1008,8 +1024,14 @@
         lines.filter(line => keys.has(entryKey(line.entry)));
       const kinds = new Set(picked(people, held).map(line => line.entry.kind));
       return [
-        this._el("h3", { id: "sval-tailnet-who-heading" }, "Who can connect"),
-        this._el(
+        htmlElement(
+          document,
+          "h3",
+          { id: "sval-tailnet-who-heading" },
+          "Who can connect"
+        ),
+        htmlElement(
+          document,
           "div",
           { id: "sval-tailnet-who", className: "sval-tailnet-who" },
           this._tailnetPicker(
@@ -1047,21 +1069,25 @@
      * @returns {Element}
      */
     _tailnetPicker(id, name, lines, held, summarize) {
-      const label = this._el(
+      const label = htmlElement(
+        document,
         "span",
         { className: "sval-agent-label", id: `sval-tailnet-${id}-label` },
         name
       );
-      const button = this._el(
+      const button = htmlElement(
+        document,
         "button",
         {
           type: "button",
           id: `sval-tailnet-${id}`,
           className: "sval-tailnet-pick",
-          ariaHaspopup: "menu",
-          ariaExpanded: "false",
-          ariaLabelledby: `sval-tailnet-${id}-label sval-tailnet-${id}`,
           dataset: { svalKey: `tailnet-${id}` },
+          attrs: {
+            "aria-haspopup": "menu",
+            "aria-expanded": "false",
+            "aria-labelledby": `sval-tailnet-${id}-label sval-tailnet-${id}`,
+          },
         },
         summarize(held)
       );
@@ -1154,7 +1180,8 @@
         menu.popup.style.minWidth = `${button.getBoundingClientRect().width}px`;
         menu.openFrom(button);
       });
-      return this._el(
+      return htmlElement(
+        document,
         "div",
         { className: "sval-tailnet-picker", dataset: { picker: id } },
         label,
@@ -1181,7 +1208,7 @@
       note = null,
       noteId = `${id}-note`
     ) {
-      const toggle = this._el("sval-switch", {
+      const toggle = htmlElement(document, "sval-switch", {
         id,
         label,
         checked,
@@ -1189,12 +1216,18 @@
       });
       toggle.addEventListener("change", () => onChange(toggle.checked, toggle));
       const words = note
-        ? this._el("p", { className: "sval-note", id: noteId }, note)
+        ? htmlElement(
+            document,
+            "p",
+            { className: "sval-note", id: noteId },
+            note
+          )
         : null;
       if (words) {
         toggle.setAttribute("aria-describedby", words.id);
       }
-      return this._el(
+      return htmlElement(
+        document,
         "div",
         { className: "sval-tailnet-switch-row" },
         toggle,
@@ -1234,10 +1267,10 @@
           id: "sval-tailnet-access",
           name: "sval-tailnet-access",
           look: "list",
-          ariaLabel: "What agents can do on sites",
+          attrs: { "aria-label": "What agents can do on sites" },
         },
         ACCESS.map(([value, label, description]) =>
-          this._el("sval-choice-option", {
+          htmlElement(document, "sval-choice-option", {
             value,
             label,
             description,
@@ -1285,7 +1318,7 @@
       warning.id = "sval-tailnet-combination";
       warning.hidden = rules.isolated || rules.access !== "full";
       return [
-        this._el("h3", {}, "What agents can do on sites"),
+        htmlElement(document, "h3", {}, "What agents can do on sites"),
         access,
         this._ruleSwitch("downloads", "Agents can download files", rules),
         uploads,
@@ -1311,7 +1344,8 @@
      */
     _tailnetSites(rules) {
       const button = (label, props, run) => {
-        const made = this._el(
+        const made = htmlElement(
+          document,
           "sval-button",
           { size: "small", ...props },
           label
@@ -1330,26 +1364,39 @@
           };
         });
       const row = (site, words, ...buttons) =>
-        this._el(
+        htmlElement(
+          document,
           "sval-row",
           { className: "sval-tailnet-site", dataset: { site } },
-          this._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-agent-words" },
-            this._el("span", { className: "sval-agent-label" }, site),
-            words ? this._el("span", { className: "sval-note" }, words) : null
+            htmlElement(
+              document,
+              "span",
+              { className: "sval-agent-label" },
+              site
+            ),
+            words
+              ? htmlElement(document, "span", { className: "sval-note" }, words)
+              : null
           ),
           ...buttons
         );
       const list = (id, label, rows, empty) => {
         if (!rows.length) {
-          return this._el(
+          return htmlElement(
+            document,
             "p",
             { className: "sval-note", id: `${id}-empty` },
             empty
           );
         }
-        const made = this._el("sval-list", { id, ariaLabel: label });
+        const made = htmlElement(document, "sval-list", {
+          id,
+          attrs: { "aria-label": label },
+        });
         made.append(...rows);
         return made;
       };
@@ -1363,7 +1410,7 @@
             "Edit…",
             {
               slot: "end",
-              ariaLabel: `Edit ${site}`,
+              attrs: { "aria-label": `Edit ${site}` },
               dataset: { action: "edit", svalKey: `tailnet-edit:${site}` },
             },
             () => this._tailnetSiteDialog("use", rules, site)
@@ -1372,7 +1419,7 @@
             "Remove",
             {
               slot: "end",
-              ariaLabel: `Remove ${site}`,
+              attrs: { "aria-label": `Remove ${site}` },
               dataset: { action: "remove", svalKey: `tailnet-remove:${site}` },
             },
             () => removeSite(site)
@@ -1387,7 +1434,7 @@
             "Remove",
             {
               slot: "end",
-              ariaLabel: `Remove ${site}`,
+              attrs: { "aria-label": `Remove ${site}` },
               dataset: {
                 action: "remove",
                 svalKey: `tailnet-unblock:${site}`,
@@ -1398,14 +1445,15 @@
         )
       );
       return [
-        this._el("h3", {}, "Sites agents can use"),
+        htmlElement(document, "h3", {}, "Sites agents can use"),
         list(
           "sval-tailnet-sites",
           "Sites agents can use",
           own,
           "Agents follow the settings above on every site. Add a site to give the site settings of its own."
         ),
-        this._el(
+        htmlElement(
+          document,
           "p",
           { className: "sval-note" },
           "To let agents reach a device on your local network, add the device's address, such as 192.168.1.7."
@@ -1415,7 +1463,7 @@
           { id: "sval-tailnet-add-site", dataset: { svalKey: "tailnet-add" } },
           () => this._tailnetSiteDialog("use", rules, null)
         ),
-        this._el("h3", {}, "Sites agents can't open"),
+        htmlElement(document, "h3", {}, "Sites agents can't open"),
         list(
           "sval-tailnet-blocked",
           "Sites agents can't open",
@@ -1446,7 +1494,6 @@
      * @returns {Promise<void>}
      */
     _tailnetSiteDialog(which, rules, editing) {
-      const el = (...args) => this._el(...args);
       const start = editing
         ? rules.sites[editing]
         : {
@@ -1456,7 +1503,7 @@
             uploadsFolder: rules.uploadsFolder,
           };
       let folder = start.uploadsFolder;
-      const field = el("sval-field", {
+      const field = htmlElement(document, "sval-field", {
         id: "sval-tailnet-site-name",
         label: "Site",
         spellcheck: false,
@@ -1466,9 +1513,9 @@
       });
       const segments = (id, label, options, value) =>
         this._choice(
-          { id, name: id, ariaLabel: label },
+          { id, name: id, attrs: { "aria-label": label } },
           options.map(([key, words]) =>
-            el("sval-choice-option", { value: key }, words)
+            htmlElement(document, "sval-choice-option", { value: key }, words)
           ),
           value
         );
@@ -1498,10 +1545,16 @@
               return [
                 kind,
                 choice,
-                el(
+                htmlElement(
+                  document,
                   "div",
                   { className: "sval-tailnet-site-choice" },
-                  el("span", { className: "sval-agent-label" }, label),
+                  htmlElement(
+                    document,
+                    "span",
+                    { className: "sval-agent-label" },
+                    label
+                  ),
                   choice
                 ),
               ];
@@ -1509,12 +1562,13 @@
           : [];
       const chosen = new Map(choices.map(([kind, choice]) => [kind, choice]));
       const uploads = chosen.get("uploads");
-      const ok = el(
+      const ok = htmlElement(
+        document,
         "sval-button",
         { slot: "actions", id: "sval-tailnet-site-ok", type: "primary" },
         editing ? "Save" : "Add"
       );
-      const folderNote = el("p", {
+      const folderNote = htmlElement(document, "p", {
         className: "sval-note",
         id: "sval-tailnet-site-folder",
       });
@@ -1544,15 +1598,18 @@
         showFolder();
       });
 
-      const cancel = el(
+      const cancel = htmlElement(
+        document,
         "sval-button",
         { slot: "actions", dataset: { button: "cancel" } },
         "Cancel"
       );
-      const card = el(
+      const card = htmlElement(
+        document,
         "sval-dialog",
         { icon: "agent" },
-        el(
+        htmlElement(
+          document,
           "h2",
           { slot: "title", id: "sval-tailnet-site-dialog-title" },
           which === "use" ? "Sites agents can use" : "Sites agents can't open"
@@ -1565,13 +1622,14 @@
         ok
       );
       card.defaultFocus = field;
-      const dialog = el(
+      const dialog = htmlElement(
+        document,
         "dialog",
         {
           id: "sval-tailnet-site-dialog",
           className: "sval-tailnet-dialog",
-          ariaLabelledby: "sval-tailnet-site-dialog-title",
           dataset: { list: which },
+          attrs: { "aria-labelledby": "sval-tailnet-site-dialog-title" },
         },
         card
       );
@@ -1627,16 +1685,17 @@
      * @returns {Element[]}
      */
     _tailnetEntriesList(entries) {
-      const list = this._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         id: "sval-tailnet-entries",
-        ariaLabel: "Apps that have connected",
+        attrs: { "aria-label": "Apps that have connected" },
       });
       list.append(...entries.map(entry => this._tailnetEntryRow(entry)));
       return [
-        this._el("h3", {}, "Apps that have connected"),
+        htmlElement(document, "h3", {}, "Apps that have connected"),
         entries.length
           ? list
-          : this._el(
+          : htmlElement(
+              document,
               "p",
               { className: "sval-note", id: "sval-tailnet-no-entries" },
               "No app has connected yet."
@@ -1653,14 +1712,17 @@
      */
     _tailnetEntryRow(entry) {
       const count = entry.workspaceIds.length;
-      const stop = this._el(
+      const stop = htmlElement(
+        document,
         "sval-button",
         {
           slot: "end",
           size: "small",
           disabled: !count,
-          ariaLabel: `${entry.stopped ? "Resume" : "Stop"} ${entry.name}`,
           dataset: { svalKey: `tailnet-stop:${entry.name}`, action: "stop" },
+          attrs: {
+            "aria-label": `${entry.stopped ? "Resume" : "Stop"} ${entry.name}`,
+          },
         },
         entry.stopped ? "Resume" : "Stop"
       );
@@ -1669,25 +1731,27 @@
           lazy.stopWorkspace(id, !entry.stopped);
         }
       });
-      const remove = this._el(
+      const remove = htmlElement(
+        document,
         "sval-button",
         {
           slot: "end",
           size: "small",
           type: "danger",
           disabled: !count,
-          ariaLabel: `Delete the Workspaces of ${entry.name}`,
           dataset: {
             svalKey: `tailnet-delete:${entry.name}`,
             action: "delete",
           },
+          attrs: { "aria-label": `Delete the Workspaces of ${entry.name}` },
         },
         "Delete Workspaces"
       );
       remove.addEventListener("click", () =>
         this._deleteTailnetWorkspaces(entry)
       );
-      return this._el(
+      return htmlElement(
+        document,
         "sval-row",
         {
           className: "sval-tailnet-entry",
@@ -1697,11 +1761,18 @@
             stopped: entry.stopped,
           },
         },
-        this._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-words" },
-          this._el("span", { className: "sval-agent-label" }, entry.name),
-          this._el(
+          htmlElement(
+            document,
+            "span",
+            { className: "sval-agent-label" },
+            entry.name
+          ),
+          htmlElement(
+            document,
             "span",
             { className: "sval-note" },
             count === 1 ? "1 Workspace" : `${count} Workspaces`

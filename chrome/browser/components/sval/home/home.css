@@ -13,8 +13,6 @@
 @import url("chrome://browser/content/sval/sval-icons.css");
 
 :root {
-  --sval-blue: var(--sval-palette-blue);
-  --sval-neon: var(--sval-palette-neon);
   --ink-950: var(--sval-palette-ink-950);
   --ink-850: var(--sval-palette-ink-850);
   --ink-500: var(--sval-palette-ink-500);
@@ -23,10 +21,8 @@
   --border-strong: rgb(var(--sval-palette-wash-dark) / 0.34);
   --text-strong: #ffffff;
   --text-muted: var(--sval-palette-ink-400);
-  --action-primary: var(--sval-blue);
   --action-primary-hover: var(--sval-palette-blue-400);
   --action-primary-press: var(--sval-palette-blue-600);
-  --action-primary-text: #ffffff;
   --focus-ring: var(--sval-neon);
 
   /* Each field's outer stop is its frame's colour, so the page meets the
@@ -47,7 +43,6 @@
   --glow-blue: 0 0 0 1px rgba(92, 242, 255, 0.25), 0 10px 36px rgba(31, 107, 255, 0.55);
   --inset-hairline: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --blur-glass: 16px;
-  --ease-orbit: cubic-bezier(0.22, 0.8, 0.24, 1);
   --dur-fast: 160ms;
 
   --space-5: 20px;
@@ -72,7 +67,7 @@
   --home-input-border: var(--border-strong);
   --home-input-shadow: var(--inset-hairline), var(--shadow-md);
   --home-caret: var(--sval-neon);
-  --home-switch-on: var(--action-primary);
+  --home-switch-on: var(--sval-action);
   --home-wash: rgb(var(--sval-palette-wash-dark) / 0.1);
 
   /* The Favorites row (home-favorites spec §11). The system's values as
@@ -337,8 +332,8 @@ main {
   caret-color: var(--home-caret);
   box-shadow: var(--home-input-shadow);
   transition:
-    border-color var(--dur-fast) var(--ease-orbit),
-    box-shadow var(--dur-fast) var(--ease-orbit);
+    border-color var(--dur-fast) var(--sval-ease),
+    box-shadow var(--dur-fast) var(--sval-ease);
 }
 
 .search input::placeholder {
@@ -459,11 +454,11 @@ main {
   width: 40px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--action-primary);
-  color: var(--action-primary-text);
+  background: var(--sval-action);
+  color: var(--sval-action-text);
   display: grid;
   place-items: center;
-  transition: background-color var(--dur-fast) var(--ease-orbit);
+  transition: background-color var(--dur-fast) var(--sval-ease);
 }
 
 .search button:hover {
@@ -593,7 +588,7 @@ main {
   border-radius: 14px;
   cursor: default;
   white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease-orbit);
+  transition: background-color var(--dur-fast) var(--sval-ease);
 }
 
 .suggestions .icon {
@@ -894,9 +889,9 @@ main {
   backdrop-filter: blur(16px);
   box-shadow: var(--home-tile-shadow);
   transition:
-    transform var(--dur-fast) var(--ease-orbit),
-    background-color var(--dur-fast) var(--ease-orbit),
-    box-shadow var(--dur-fast) var(--ease-orbit);
+    transform var(--dur-fast) var(--sval-ease),
+    background-color var(--dur-fast) var(--sval-ease),
+    box-shadow var(--dur-fast) var(--sval-ease);
 }
 
 .fav-icon {
@@ -992,7 +987,7 @@ main {
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform var(--dur-fast) var(--ease-orbit);
+  transition: transform var(--dur-fast) var(--sval-ease);
 }
 
 .fav-tile:hover .fav-well,
@@ -1219,7 +1214,6 @@ main {
   --sval-field-focus-outline: 2px solid var(--focus-ring);
   --sval-field-focus-outline-offset: 2px;
   --sval-dur: var(--dur-fast);
-  --sval-ease: var(--ease-orbit);
 }
 
 @media (prefers-reduced-motion: reduce) {

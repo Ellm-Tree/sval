@@ -71,14 +71,9 @@ const SvalFavoritesEditorPage = {
     const args = window.arguments[0];
     const doc = document;
     const $ = selector => doc.querySelector(selector);
-    const HTML_NS = "http://www.w3.org/1999/xhtml";
-    const make = (tag, attrs = {}) => {
-      const el = doc.createElementNS(HTML_NS, tag);
-      for (const [name, value] of Object.entries(attrs)) {
-        el.setAttribute(name, value);
-      }
-      return el;
-    };
+    const { htmlElement } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+    );
     const store = SvalFavoritesStore.readyInstance;
     const settings = SvalLocalSettings.openedProfile();
     const isMac = AppConstants.platform === "macosx";
@@ -174,24 +169,26 @@ const SvalFavoritesEditorPage = {
     const rowId = guid => `sval-fe-row-${guid}`;
 
     const drawRow = (row, i) => {
-      const el = make("div", {
-        class: "sval-fe-row",
-        role: "treeitem",
-        // A roving `tabindex`, as the Workspace panel's rows have: the
-        // focused row holds the focus, and the rest are a click away.
-        tabindex: state.focus === row.guid ? "0" : "-1",
-        id: rowId(row.guid),
-        "data-guid": row.guid,
-        "data-kind": row.kind,
-        "aria-level": String(row.depth + 1),
-        "aria-selected": String(state.selected.has(row.guid)),
-        // Only the rows in view are drawn, so each says where it stands.
-        "aria-setsize": String(
-          state.query
-            ? state.rows.length
-            : store.children(row.parentGuid).length
-        ),
-        "aria-posinset": String(state.query ? i + 1 : row.index + 1),
+      const el = htmlElement(doc, "div", {
+        attrs: {
+          class: "sval-fe-row",
+          role: "treeitem",
+          // A roving `tabindex`, as the Workspace panel's rows have: the
+          // focused row holds the focus, and the rest are a click away.
+          tabindex: state.focus === row.guid ? "0" : "-1",
+          id: rowId(row.guid),
+          "data-guid": row.guid,
+          "data-kind": row.kind,
+          "aria-level": String(row.depth + 1),
+          "aria-selected": String(state.selected.has(row.guid)),
+          // Only the rows in view are drawn, so each says where it stands.
+          "aria-setsize": String(
+            state.query
+              ? state.rows.length
+              : store.children(row.parentGuid).length
+          ),
+          "aria-posinset": String(state.query ? i + 1 : row.index + 1),
+        },
       });
       el.style.top = `${i * ROW}px`;
       if (state.renaming?.guid !== row.guid && !state.query) {
@@ -210,56 +207,74 @@ const SvalFavoritesEditorPage = {
       if (state.drag?.guids.includes(row.guid)) {
         el.classList.add("sval-fe-dragged");
       }
-      const name = make("div", { class: "sval-fe-name" });
+      const name = htmlElement(doc, "div", {
+        attrs: { class: "sval-fe-name" },
+      });
       if (row.kind === "separator") {
-        name.append(make("hr", { class: "sval-fe-separator" }));
+        name.append(
+          htmlElement(doc, "hr", { attrs: { class: "sval-fe-separator" } })
+        );
         el.append(name);
         return el;
       }
       if (row.kind === "folder" && !state.query) {
-        const twisty = make("span", {
-          class: "sval-fe-twisty",
-          "aria-hidden": "true",
+        const twisty = htmlElement(doc, "span", {
+          attrs: {
+            class: "sval-fe-twisty",
+            "aria-hidden": "true",
+          },
         });
         if (row.empty) {
           twisty.classList.add("sval-fe-twisty-none");
         }
         name.append(twisty);
       }
-      const icon = make("img", {
-        class: "sval-fe-icon",
-        alt: "",
-        src:
-          row.kind === "folder"
-            ? "chrome://global/skin/icons/folder.svg"
-            : (iconOf(row.url) ??
-              "chrome://global/skin/icons/defaultFavicon.svg"),
+      const icon = htmlElement(doc, "img", {
+        attrs: {
+          class: "sval-fe-icon",
+          alt: "",
+          src:
+            row.kind === "folder"
+              ? "chrome://global/skin/icons/folder.svg"
+              : (iconOf(row.url) ??
+                "chrome://global/skin/icons/defaultFavicon.svg"),
+        },
       });
-      const label = make("span", { class: "sval-fe-label" });
+      const label = htmlElement(doc, "span", {
+        attrs: { class: "sval-fe-label" },
+      });
       label.textContent = row.name || row.url || "";
       name.append(icon, label);
       if (row.kind === "folder") {
-        const count = make("span", { class: "sval-fe-count" });
+        const count = htmlElement(doc, "span", {
+          attrs: { class: "sval-fe-count" },
+        });
         count.textContent = String(store.countIn(row.guid));
         name.append(count);
       }
-      const address = make("div", {
-        class: "sval-fe-address",
+      const address = htmlElement(doc, "div", {
+        attrs: {
+          class: "sval-fe-address",
+        },
       });
       address.textContent = row.url ?? "";
       el.append(name, address);
       if (state.query) {
-        const folder = make("div", {
-          class: "sval-fe-folder",
+        const folder = htmlElement(doc, "div", {
+          attrs: {
+            class: "sval-fe-folder",
+          },
         });
         folder.textContent = row.folder;
         el.append(folder);
       }
       if (state.renaming?.guid === row.guid) {
-        const field = make("input", {
-          class: "sval-fe-rename",
-          type: "text",
-          "aria-label": state.renaming.field === "url" ? "Address" : "Name",
+        const field = htmlElement(doc, "input", {
+          attrs: {
+            class: "sval-fe-rename",
+            type: "text",
+            "aria-label": state.renaming.field === "url" ? "Address" : "Name",
+          },
         });
         field.value = state.renaming.value;
         (state.renaming.field === "url" ? address : label).replaceWith(field);
@@ -550,9 +565,12 @@ const SvalFavoritesEditorPage = {
     const showUndo = text => {
       undoMessage?.countdown.stop();
       const host = $(".sval-fe-undo-host");
-      const { el, undoButton, dismissButton, bar } = buildUndoMessage(make, {
-        text,
-      });
+      const { el, undoButton, dismissButton, bar } = buildUndoMessage(
+        (tag, attrs) => htmlElement(doc, tag, { attrs }),
+        {
+          text,
+        }
+      );
       const countdown = new UndoCountdown({
         bar,
         reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -1173,9 +1191,11 @@ const SvalFavoritesEditorPage = {
         return;
       }
       const at = indexOf(place.guid) + (place.zone === "after" ? 1 : 0);
-      const line = make("div", {
-        class: "sval-fe-drop-line",
-        "aria-hidden": "true",
+      const line = htmlElement(doc, "div", {
+        attrs: {
+          class: "sval-fe-drop-line",
+          "aria-hidden": "true",
+        },
       });
       line.style.top = `${at * ROW}px`;
       line.style.setProperty("--depth", place.depth);
@@ -1352,11 +1372,13 @@ const SvalFavoritesEditorPage = {
         [shortcutText({ modifiers: "accel", key: "Z" }), "Undo"],
         [shortcutText({ keycode: "VK_ESCAPE" }), "Close"],
       ].map(([keys, does]) => {
-        const pair = make("span", { class: "sval-fe-key" });
+        const pair = htmlElement(doc, "span", {
+          attrs: { class: "sval-fe-key" },
+        });
         for (const key of [keys].flat()) {
           pair.append(keyCapElement(doc, key));
         }
-        const label = make("span");
+        const label = htmlElement(doc, "span");
         label.textContent = does;
         pair.append(label);
         return pair;

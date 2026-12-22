@@ -16,8 +16,8 @@ export const HTML_NS = "http://www.w3.org/1999/xhtml";
  * @param {string} tag
  * @param {object} [props] Properties to set, with `dataset` and with
  *   attributes given as `attrs`.
- * @param {...(Node|string|null|undefined)} children Null and undefined are
- *   left out.
+ * @param {...(Node|string|null|undefined|false)} children Null, undefined
+ *   and false are left out.
  * @returns {Element}
  */
 export function htmlElement(doc, tag, props = {}, ...children) {
@@ -28,7 +28,9 @@ export function htmlElement(doc, tag, props = {}, ...children) {
     node.setAttribute(name, value);
   }
   Object.assign(node.dataset, dataset ?? {});
-  node.append(...children.filter(c => c !== null && c !== undefined));
+  node.append(
+    ...children.filter(c => c !== null && c !== undefined && c !== false)
+  );
   return node;
 }
 

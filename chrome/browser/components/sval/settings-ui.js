@@ -3,7 +3,7 @@
 
 /**
  * The parts every section of Settings drawn by script is built from, so a
- * kind of thing is drawn one way everywhere: the element builder, icons, an
+ * kind of thing is drawn one way everywhere: icons, an
  * empty list, a notice, a status line with an Undo, a confirmation, an
  * Advanced, an add row, a list's search and filter with its "N of M", field
  * labels, choices, and the redraw that keeps the keyboard's place.
@@ -15,6 +15,9 @@
 "use strict";
 
 {
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
@@ -25,45 +28,16 @@
 
   const SvalSettingsUI = {
     /**
-     * @param {string} tag
-     * @param {object} [props] Properties to set, `dataset`, and `attrs` to
-     *   set as attributes. `role` and `aria…` names are set as attributes:
-     *   `ariaLabel` as `aria-label`.
-     * @param {...(Node|string|null|false)} children Null and false are left
-     *   out.
-     * @returns {Element}
-     */
-    _el(tag, props = {}, ...children) {
-      const el = document.createElement(tag);
-      const { dataset, attrs, ...rest } = props;
-      for (const [name, value] of Object.entries(rest)) {
-        if (name === "role" || name.startsWith("aria")) {
-          el.setAttribute(
-            name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`),
-            value
-          );
-        } else {
-          el[name] = value;
-        }
-      }
-      for (const [name, value] of Object.entries(attrs ?? {})) {
-        el.setAttribute(name, value);
-      }
-      Object.assign(el.dataset, dataset ?? {});
-      el.append(...children.filter(child => child != null && child !== false));
-      return el;
-    },
-
-    /**
      * A `sval-choice` in the segments look of `options`, `value` chosen.
      *
-     * @param {object} props As `_el` takes them.
+     * @param {object} props As `htmlElement` takes them.
      * @param {Element[]} options Its `sval-choice-option` children.
      * @param {string} value
      * @returns {Element}
      */
     _choice(props, options, value) {
-      const choice = this._el(
+      const choice = htmlElement(
+        document,
         "sval-choice",
         { look: "segments", ...props },
         ...options
@@ -81,11 +55,12 @@
      * @returns {Element}
      */
     _emptyState(title, note) {
-      return this._el(
+      return htmlElement(
+        document,
         "div",
         { className: "sval-empty" },
-        this._el("p", { className: "sval-empty-title" }, title),
-        this._el("p", { className: "sval-note" }, note)
+        htmlElement(document, "p", { className: "sval-empty-title" }, title),
+        htmlElement(document, "p", { className: "sval-note" }, note)
       );
     },
 
@@ -101,16 +76,24 @@
      * @returns {Element}
      */
     _notice(tone, { title } = {}, ...lines) {
-      return this._el(
+      return htmlElement(
+        document,
         "div",
         {
           className: "sval-notice",
-          role: tone === "note" ? "note" : "alert",
           dataset: { tone },
+          attrs: { role: tone === "note" ? "note" : "alert" },
         },
-        title ? this._el("p", { className: "sval-notice-title" }, title) : null,
+        title
+          ? htmlElement(
+              document,
+              "p",
+              { className: "sval-notice-title" },
+              title
+            )
+          : null,
         ...lines.map(line =>
-          typeof line === "string" ? this._el("p", {}, line) : line
+          typeof line === "string" ? htmlElement(document, "p", {}, line) : line
         )
       );
     },
@@ -119,14 +102,13 @@
      * A card's status line: where what a change did is said, with its Undo,
      * through `_say`.
      *
-     * @param {object} [props] As `_el` takes them, such as its `id`.
+     * @param {object} [props] As `htmlElement` takes them, such as its `id`.
      * @returns {Element}
      */
     _statusLine(props = {}) {
-      return this._el("p", {
+      return htmlElement(document, "p", {
         className: "sval-status-line",
-        role: "status",
-        ariaLive: "polite",
+        attrs: { role: "status", "aria-live": "polite" },
         ...props,
       });
     },
@@ -134,12 +116,12 @@
     /**
      * An Advanced disclosure holding `children` (`sval-advanced`).
      *
-     * @param {object} [props] As `_el` takes them: `note`, `label`, `id`.
+     * @param {object} [props] As `htmlElement` takes them: `note`, `label`, `id`.
      * @param {...Node} children
      * @returns {Element}
      */
     _advanced(props = {}, ...children) {
-      return this._el("sval-advanced", props, ...children);
+      return htmlElement(document, "sval-advanced", props, ...children);
     },
 
     /**
@@ -247,13 +229,14 @@
     }) {
       const id = `sval-confirm-${++confirmCount}`;
       const box = checkbox
-        ? this._el("sval-checkbox", {
+        ? htmlElement(document, "sval-checkbox", {
             id: `${id}-check`,
             checked: !!checkbox.checked,
           })
         : null;
       const button = (answer, label, type) =>
-        this._el(
+        htmlElement(
+          document,
           "sval-button",
           {
             slot: "actions",
@@ -263,37 +246,48 @@
           },
           label
         );
-      const card = this._el(
+      const card = htmlElement(
+        document,
         "sval-dialog",
         { tone, ...(icon ? { icon } : {}) },
-        this._el("h2", { slot: "title", id: `${id}-title` }, title),
-        body ? this._el("p", { slot: "body", id: `${id}-body` }, body) : null,
+        htmlElement(
+          document,
+          "h2",
+          { slot: "title", id: `${id}-title` },
+          title
+        ),
+        body
+          ? htmlElement(document, "p", { slot: "body", id: `${id}-body` }, body)
+          : null,
         details
-          ? this._el(
+          ? htmlElement(
+              document,
               "div",
               { className: "sval-well", id: `${id}-details` },
               details
             )
           : null,
         box
-          ? this._el(
+          ? htmlElement(
+              document,
               "label",
               { className: "sval-checkbox-row" },
               box,
-              this._el("span", {}, checkbox.label)
+              htmlElement(document, "span", {}, checkbox.label)
             )
           : null,
         button("cancel", "Cancel"),
         extra ? button("extra", extra) : null,
         button("ok", ok, tone === "danger" ? "danger" : "primary")
       );
-      const dialog = this._el(
+      const dialog = htmlElement(
+        document,
         "dialog",
         {
           className: "sval-confirm",
           id,
-          ariaLabelledby: `${id}-title`,
           dataset: state ? { state } : {},
+          attrs: { "aria-labelledby": `${id}-title` },
         },
         card
       );
@@ -338,15 +332,15 @@
      *
      * @param {string} icon Its name in `SvalIcons`.
      * @param {string} label What it does, with what: "Remove example.com".
-     * @param {object} [props] As `_el` takes them, such as `dataset`.
+     * @param {object} [props] As `htmlElement` takes them, such as `dataset`.
      * @returns {Element}
      */
     _iconButton(icon, label, props = {}) {
-      return this._el("sval-button", {
+      return htmlElement(document, "sval-button", {
         type: "icon",
         size: "small",
         icon: lazy.iconURL(icon),
-        ariaLabel: label,
+        attrs: { "aria-label": label },
         title: label,
         ...props,
       });
@@ -395,7 +389,7 @@
       onAdd,
       onCancel,
     }) {
-      const input = this._el("sval-field", {
+      const input = htmlElement(document, "sval-field", {
         size: "compact",
         mono,
         className: "sval-add-input",
@@ -405,7 +399,8 @@
         value: text,
         dataset: { svalKey: key },
       });
-      const add = this._el(
+      const add = htmlElement(
+        document,
         "sval-button",
         {
           type: "primary",
@@ -414,15 +409,16 @@
         },
         "Add"
       );
-      const cancel = this._el(
+      const cancel = htmlElement(
+        document,
         "sval-button",
         { size: "small", dataset: { svalKey: `${key}-cancel` } },
         "Cancel"
       );
-      const preview = this._el("p", {
+      const preview = htmlElement(document, "p", {
         className: "sval-note",
         id: `${id}-preview`,
-        ariaLive: "polite",
+        attrs: { "aria-live": "polite" },
       });
       input.setAttribute("aria-describedby", preview.id);
       const describe = () => {
@@ -455,10 +451,19 @@
       const beside = inputs.filter(each => Element.isInstance(each));
       const lines = inputs.filter(each => !Element.isInstance(each));
       const line = (...children) =>
-        this._el("div", { className: "sval-add-row-controls" }, ...children);
-      const row = this._el(
+        htmlElement(
+          document,
+          "div",
+          { className: "sval-add-row-controls" },
+          ...children
+        );
+      const row = htmlElement(
+        document,
         "div",
-        { className: "sval-add-row", role: "group", ariaLabel: name },
+        {
+          className: "sval-add-row",
+          attrs: { role: "group", "aria-label": name },
+        },
         this._fieldLabel(input, label),
         ...(lines.length
           ? [
@@ -495,21 +500,21 @@
      * @returns {Element}
      */
     _listTools({ search, filter, button = null }) {
-      const field = this._el("sval-field", {
+      const field = htmlElement(document, "sval-field", {
         type: "search",
         size: "compact",
         id: search.id,
         className: "sval-list-search",
         placeholder: search.label,
-        ariaLabel: search.label,
         spellcheck: false,
         value: search.value,
         dataset: { svalKey: search.id },
+        attrs: { "aria-label": search.label },
       });
       field.addEventListener("input", () => search.onInput(field.value));
       let select = null;
       if (filter) {
-        select = this._el("sval-select", {
+        select = htmlElement(document, "sval-select", {
           id: filter.id,
           dataset: { svalKey: filter.id },
         });
@@ -517,15 +522,22 @@
         select.value = filter.value;
         select.addEventListener("change", () => filter.onChange(select.value));
       }
-      return this._el(
+      return htmlElement(
+        document,
         "div",
         { className: "sval-list-tools" },
         field,
         select
-          ? this._el(
+          ? htmlElement(
+              document,
               "span",
               { className: "sval-list-filter" },
-              this._el("label", { htmlFor: select.id }, filter.label),
+              htmlElement(
+                document,
+                "label",
+                { htmlFor: select.id },
+                filter.label
+              ),
               select
             )
           : null,
@@ -559,7 +571,8 @@
      * @returns {HTMLLabelElement}
      */
     _fieldLabel(input, text) {
-      return this._el(
+      return htmlElement(
+        document,
         "label",
         { className: "sval-field-label", htmlFor: input.id },
         text
@@ -572,9 +585,9 @@
      * @returns {Element} The icon, drawn in the element's text colour.
      */
     _glyph(name, extra = "") {
-      return this._el("span", {
+      return htmlElement(document, "span", {
         className: `sval-glyph sval-glyph-${name} ${extra}`.trim(),
-        ariaHidden: "true",
+        attrs: { "aria-hidden": "true" },
       });
     },
 
@@ -609,11 +622,12 @@
         line.dataset.said = said;
         line.replaceChildren();
         if (words) {
-          line.append(this._el("span", {}, words));
+          line.append(htmlElement(document, "span", {}, words));
         }
         if (words && onUndo) {
           line.append(
-            this._el(
+            htmlElement(
+              document,
               "sval-button",
               {
                 type: "quiet",
@@ -754,7 +768,8 @@
         });
         backButton.addEventListener("click", () => onBack());
       }
-      const heading = this._el(
+      const heading = htmlElement(
+        document,
         "h1",
         { className: "sval-pane-title", id: `${id}-title`, tabIndex: -1 },
         title
@@ -762,7 +777,8 @@
       if (icon) {
         heading.style.setProperty("--sval-pane-icon", `url("${icon}")`);
       }
-      return this._el(
+      return htmlElement(
+        document,
         "header",
         {
           className: back

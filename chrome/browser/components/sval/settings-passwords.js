@@ -14,6 +14,9 @@
 
 {
   const ui = window.SvalSettingsUI;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -65,7 +68,8 @@
       const group = this._els.passwordManager;
       group.append(
         ...SvalPasswordManager.choices().map(key =>
-          ui._el(
+          htmlElement(
+            document,
             "sval-choice-option",
             { value: key },
             SvalPasswordManager.managerFor(key)?.name ?? "None of these"

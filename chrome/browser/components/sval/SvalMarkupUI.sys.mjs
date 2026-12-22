@@ -12,6 +12,7 @@
  * Closing the sidebar leaves the mode.
  */
 
+import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
   MARKUP_SIDEBAR,
@@ -466,22 +467,22 @@ export const SvalMarkupUI = {
  */
 function buildTab(win) {
   const doc = win.document;
-  const html = (tag, attrs = {}, ...children) => {
-    const el = doc.createElementNS("http://www.w3.org/1999/xhtml", tag);
-    for (const [name, value] of Object.entries(attrs)) {
-      el.setAttribute(name, value);
-    }
-    el.append(...children);
-    return el;
-  };
-  const count = html("button", { class: "count", type: "button" });
-  const open = html("button", { class: "open-all", type: "button" });
-  const shown = html("button", { class: "shown", type: "button" });
-  const share = html("button", {
-    class: "share",
-    type: "button",
-    "aria-label": "Share Markup Notes",
-    title: "Share Markup Notes",
+  const count = htmlElement(doc, "button", {
+    attrs: { class: "count", type: "button" },
+  });
+  const open = htmlElement(doc, "button", {
+    attrs: { class: "open-all", type: "button" },
+  });
+  const shown = htmlElement(doc, "button", {
+    attrs: { class: "shown", type: "button" },
+  });
+  const share = htmlElement(doc, "button", {
+    attrs: {
+      class: "share",
+      type: "button",
+      "aria-label": "Share Markup Notes",
+      title: "Share Markup Notes",
+    },
   });
   share.addEventListener("click", () =>
     SvalMarkupUI.share(lazy.SvalTabs.selectedBrowser(win), share)
@@ -499,10 +500,19 @@ function buildTab(win) {
       !Services.prefs.getBoolPref(SHOWN_PREF, true)
     )
   );
-  return html(
+  return htmlElement(
+    doc,
     "div",
-    { id: TAB_ID, mirror: "", inactive: "", hidden: "" },
-    html("div", { id: `${TAB_ID}-label` }, count, open, shown, share)
+    { attrs: { id: TAB_ID, mirror: "", inactive: "", hidden: "" } },
+    htmlElement(
+      doc,
+      "div",
+      { attrs: { id: `${TAB_ID}-label` } },
+      count,
+      open,
+      shown,
+      share
+    )
   );
 }
 

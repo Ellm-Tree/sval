@@ -121,6 +121,7 @@
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { WORKSPACES_MENU_ID } from "moz-src:///browser/components/sval/SvalMenuBar.sys.mjs";
 import { MENU_ID_ATTR } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
@@ -166,8 +167,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
-
-const HTML = "http://www.w3.org/1999/xhtml";
 
 /** On a `<browser>` under the overlay; `sval-panel.css` keys on it. */
 export const LAYER_ATTRIBUTE = "sval-agent-layer";
@@ -829,23 +828,14 @@ export class AgentWindowMarking {
   }
 
   /**
-   * @param {string} tag
-   * @param {string} className
-   * @returns {Element}
-   */
-  #html(tag, className) {
-    const el = this.#win.document.createElementNS(HTML, tag);
-    el.className = className;
-    return el;
-  }
-
-  /**
    * The robot face, for sighted users only: the text beside it says the same.
    *
    * @returns {Element}
    */
   #robot() {
-    const robot = this.#html("span", "sval-agent-glyph sval-agent-robot");
+    const robot = htmlElement(this.#win.document, "span", {
+      className: "sval-agent-glyph sval-agent-robot",
+    });
     robot.setAttribute("aria-hidden", "true");
     return robot;
   }
@@ -1466,21 +1456,31 @@ export class AgentWindowMarking {
    */
   #makeOverlay() {
     const doc = this.#win.document;
-    const overlay = this.#html("div", "sval-agent-overlay");
+    const overlay = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-overlay",
+    });
     overlay.hidden = true;
-    const titlebar = this.#html("div", "sval-agent-titlebar");
+    const titlebar = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-titlebar",
+    });
     // A dialog, modal over the window, so moving focus to it announces what
     // it says and, through `aria-describedby`, the button it holds. Focus
     // lands on the card and not the button, so a key the user meant for
     // something else cannot take control by accident.
-    const card = this.#html("div", "sval-agent-card");
+    const card = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-card",
+    });
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-modal", "true");
     card.tabIndex = -1;
-    const text = this.#html("span", "sval-agent-text");
+    const text = htmlElement(this.#win.document, "span", {
+      className: "sval-agent-text",
+    });
     text.id = `sval-agent-text-${++nextId}`;
     card.setAttribute("aria-labelledby", text.id);
-    const take = this.#html("button", "sval-agent-take");
+    const take = htmlElement(this.#win.document, "button", {
+      className: "sval-agent-take",
+    });
     take.id = `sval-agent-take-${nextId}`;
     take.textContent = "Take control";
     take.title =
@@ -1489,27 +1489,39 @@ export class AgentWindowMarking {
     // `click` comes from a press of the mouse, or from Enter or Space on the
     // focused button, and from nothing else.
     take.addEventListener("click", () => this.#take());
-    const stop = this.#html("button", "sval-agent-stop");
+    const stop = htmlElement(this.#win.document, "button", {
+      className: "sval-agent-stop",
+    });
     stop.textContent = "Stop agent";
     stop.title =
       "Stop the agent and end what it's doing. It can't act again until you press Resume.";
     stop.addEventListener("click", () => this.#setStopped(true));
-    const resume = this.#html("button", "sval-agent-resume");
+    const resume = htmlElement(this.#win.document, "button", {
+      className: "sval-agent-resume",
+    });
     resume.textContent = "Resume";
     resume.title = "Let the agent act in this Workspace again.";
     resume.hidden = true;
     resume.addEventListener("click", () => this.#setStopped(false));
-    const challenge = this.#html("p", "sval-agent-challenge");
+    const challenge = htmlElement(this.#win.document, "p", {
+      className: "sval-agent-challenge",
+    });
     challenge.id = `sval-agent-challenge-${nextId}`;
     challenge.textContent = CHALLENGE_TEXT;
     challenge.hidden = true;
     // What the agent is doing now (`AGENT_ACTIVITY_TOPIC`), read out as it
     // changes.
-    const status = this.#html("span", "sval-agent-status");
+    const status = htmlElement(this.#win.document, "span", {
+      className: "sval-agent-status",
+    });
     status.setAttribute("aria-live", "polite");
     // Only the user can untick this: no tool reaches `setPolite`.
-    const polite = this.#html("label", "sval-agent-polite");
-    const tick = this.#html("input", "sval-agent-polite-box");
+    const polite = htmlElement(this.#win.document, "label", {
+      className: "sval-agent-polite",
+    });
+    const tick = htmlElement(this.#win.document, "input", {
+      className: "sval-agent-polite-box",
+    });
     tick.type = "checkbox";
     tick.addEventListener("change", () => {
       const agentId = this.#agentId();
@@ -1517,18 +1529,33 @@ export class AgentWindowMarking {
         setPolite(agentId, tick.checked);
       }
     });
-    polite.append(tick, this.#html("span", "sval-agent-polite-text"));
-    const avatar = this.#html("span", "sval-agent-avatar");
+    polite.append(
+      tick,
+      htmlElement(this.#win.document, "span", {
+        className: "sval-agent-polite-text",
+      })
+    );
+    const avatar = htmlElement(this.#win.document, "span", {
+      className: "sval-agent-avatar",
+    });
     avatar.append(this.#robot());
-    const copy = this.#html("div", "sval-agent-copy");
+    const copy = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-copy",
+    });
     copy.append(text, status, challenge);
-    const label = this.#html("div", "sval-agent-label");
+    const label = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-label",
+    });
     label.append(avatar, copy);
-    const actions = this.#html("div", "sval-agent-actions");
+    const actions = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-actions",
+    });
     actions.append(take, stop, resume);
     // Who is acting and what it is doing in one block, the user's controls
     // in another, apart from it.
-    const controls = this.#html("div", "sval-agent-controls");
+    const controls = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-controls",
+    });
     controls.append(actions, polite);
     card.append(label, controls);
     overlay.append(titlebar, card);
@@ -1595,14 +1622,24 @@ export class AgentWindowMarking {
    * @returns {Element} The bar.
    */
   #makeBar(container, stack) {
-    const bar = this.#html("div", "sval-agent-bar");
+    const bar = htmlElement(this.#win.document, "div", {
+      className: "sval-agent-bar",
+    });
     bar.setAttribute("role", "group");
-    const text = this.#html("span", "sval-agent-text");
+    const text = htmlElement(this.#win.document, "span", {
+      className: "sval-agent-text",
+    });
     text.id = `sval-agent-text-${++nextId}`;
     text.textContent = "You control this Workspace.";
     bar.setAttribute("aria-labelledby", text.id);
-    const give = this.#html("button", "sval-agent-give");
-    give.append(this.#html("span", "sval-agent-give-text"));
+    const give = htmlElement(this.#win.document, "button", {
+      className: "sval-agent-give",
+    });
+    give.append(
+      htmlElement(this.#win.document, "span", {
+        className: "sval-agent-give-text",
+      })
+    );
     give.addEventListener("click", () => this.giveBack());
     bar.append(this.#robot(), text, give);
     container.insertBefore(bar, stack);
@@ -1619,7 +1656,9 @@ export class AgentWindowMarking {
    */
   #announce(text, state) {
     if (!this.#announcer) {
-      this.#announcer = this.#html("div", "sval-agent-announcer");
+      this.#announcer = htmlElement(this.#win.document, "div", {
+        className: "sval-agent-announcer",
+      });
       this.#announcer.setAttribute("role", "status");
       this.#win.document.body.append(this.#announcer);
     }

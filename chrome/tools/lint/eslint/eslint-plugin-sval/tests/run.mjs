@@ -48,6 +48,7 @@ for (const file of [
   "./frame-wait.mjs",
   "./hand-rolled-queue.mjs",
   "./hand-rolled-tolerance.mjs",
+  "./local-element-builder.mjs",
   "./native-input.mjs",
   "./numbered-name.mjs",
   "./panel-getter.mjs",

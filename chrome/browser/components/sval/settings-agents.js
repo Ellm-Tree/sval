@@ -22,6 +22,9 @@
 
 {
   const { counted, prefSetting, profilePanel } = window.SvalSettingsHelpers;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     APPROVAL_WAIT_PREF:
@@ -389,11 +392,13 @@
         clientsGnome: this._notice(
           "note",
           {},
-          this._el(
+          htmlElement(
+            document,
             "p",
             {},
             "GNOME brings every new window to the front, so when an AI app starts Sval, Sval opens over the window you're in. To keep Sval behind the window you're in, run ",
-            this._el(
+            htmlElement(
+              document,
               "code",
               {},
               "gsettings set org.gnome.desktop.wm.preferences focus-new-windows strict"
@@ -557,15 +562,22 @@
           "Sval can't read this app's settings, so it leaves them as they are.";
         state = "unreadable";
       }
-      const row = this._el(
+      const row = htmlElement(
+        document,
         "sval-row",
         { className: "sval-agent-client", dataset: { state } },
         this._appMark(client.label),
-        this._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-words" },
-          this._el("span", { className: "sval-agent-label" }, client.label),
-          this._el("span", { className: "sval-note" }, note)
+          htmlElement(
+            document,
+            "span",
+            { className: "sval-agent-label" },
+            client.label
+          ),
+          htmlElement(document, "span", { className: "sval-note" }, note)
         )
       );
       if (!reading && client.available && !client.problem) {
@@ -574,14 +586,15 @@
         if (client.state === "broken") {
           word = "Fix";
         }
-        const button = this._el(
+        const button = htmlElement(
+          document,
           "sval-button",
           {
             slot: "end",
             type: connected ? "secondary" : "primary",
             size: "small",
-            ariaLabel: `${word} ${client.label}`,
             dataset: { svalKey: `client:${client.id}` },
+            attrs: { "aria-label": `${word} ${client.label}` },
           },
           word
         );
@@ -602,7 +615,7 @@
      * @returns {Element}
      */
     _appMark(label) {
-      return this._el("img", {
+      return htmlElement(document, "img", {
         className: "sval-app-mark",
         src: lazy.agentMarkURL(lazy.agentBrandOf(label)),
         alt: "",
@@ -946,7 +959,8 @@
         "--sval-pane-icon",
         `url("${lazy.agentMarkURL(lazy.agentBrandOf(agent.label))}")`
       );
-      const unpair = this._el(
+      const unpair = htmlElement(
+        document,
         "sval-button",
         { type: "danger", dataset: { svalKey: `page-unpair:${id}` } },
         `Unpair ${agent.label}`
@@ -954,18 +968,24 @@
       unpair.addEventListener("click", () => this.askToUnpair(agent));
       this._keepFocus(els.agentCards, () =>
         els.agentCards.replaceChildren(
-          this._el(
+          htmlElement(
+            document,
             "section",
             {
               className: "sval-card sval-site-card",
-              ariaLabel: "Permissions",
+              attrs: { "aria-label": "Permissions" },
             },
             this._agentEditor(agent, policies[at])
           ),
-          this._el(
+          htmlElement(
+            document,
             "section",
-            { className: "sval-card sval-site-card", ariaLabel: "Unpair" },
-            this._el(
+            {
+              className: "sval-card sval-site-card",
+              attrs: { "aria-label": "Unpair" },
+            },
+            htmlElement(
+              document,
               "p",
               { className: "sval-note" },
               "Unpairing disconnects the agent and deletes its permissions."

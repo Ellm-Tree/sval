@@ -18,12 +18,13 @@ Object.assign(SvalPanel, {
    * The message's live region, always in the panel so a screen reader
    * announces what is put in it (`role="status"`, as the picker's toast).
    *
-   * @param {Function} make As `_build` makes an element.
    * @returns {Element}
    */
-  _buildUndoRegion(make) {
+  _buildUndoRegion() {
     this.undo.watch();
-    return make("div", { class: "sval-undo-region", role: "status" });
+    return this._modules.htmlElement(document, "div", {
+      attrs: { class: "sval-undo-region", role: "status" },
+    });
   },
 
   /**

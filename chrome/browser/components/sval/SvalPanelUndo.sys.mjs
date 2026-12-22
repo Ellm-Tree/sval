@@ -26,6 +26,7 @@
  * shown again is the caller's: this holds the delete and shows the message.
  */
 
+import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import {
   SvalLog,
@@ -44,8 +45,6 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
-
-const XHTML = "http://www.w3.org/1999/xhtml";
 
 /**
  * A delete held back behind the message.
@@ -452,17 +451,10 @@ export class SvalPanelUndo {
     const { region } = this.#view;
     this.#remove();
     const win = this.#window;
-    const make = (tag, attrs = {}) => {
-      const el = win.document.createElementNS(XHTML, tag);
-      for (const [name, value] of Object.entries(attrs)) {
-        el.setAttribute(name, value);
-      }
-      return el;
-    };
-    const { el, undoButton, dismissButton, bar } = buildUndoMessage(make, {
-      text,
-      shortcut: undoShortcut(win),
-    });
+    const { el, undoButton, dismissButton, bar } = buildUndoMessage(
+      (tag, attrs) => htmlElement(win.document, tag, { attrs }),
+      { text, shortcut: undoShortcut(win) }
+    );
     undoButton.dataset.command = "undo";
     dismissButton.dataset.command = "dismissUndo";
     const offer = { el, countdown: null };

@@ -30,6 +30,9 @@
   const ui = window.SvalSettingsUI;
   const { counted, currentSiteSession, inPrivateWindow, profilePanel } =
     window.SvalSettingsHelpers;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
@@ -314,22 +317,23 @@
       });
       // Holds Add an address while the page has no "Applies to" select
       // (host-scoped rules spec §5).
-      const more = ui._el("moz-button", {
+      const more = htmlElement(document, "moz-button", {
         id: "sval-site-more",
         className: "sval-site-more",
         type: "icon ghost",
         iconSrc: "chrome://global/skin/icons/more.svg",
-        ariaLabel: "More for this site",
         title: "More",
-        ariaHaspopup: "menu",
         hidden: true,
+        attrs: { "aria-label": "More for this site", "aria-haspopup": "menu" },
       });
-      const addHost = ui._el(
+      const addHost = htmlElement(
+        document,
         "panel-item",
         { id: "sval-site-add-host" },
         "Add an address…"
       );
-      const moreMenu = ui._el(
+      const moreMenu = htmlElement(
+        document,
         "panel-list",
         { id: "sval-site-more-menu" },
         addHost
@@ -888,11 +892,11 @@
     _siteScopeParts(site, hosts) {
       const page = this._sitePage;
       const current = page.address ?? ALL;
-      const select = ui._el("sval-select", {
+      const select = htmlElement(document, "sval-select", {
         id: "sval-site-scope-select",
         className: "sval-site-scope-select",
-        ariaLabel: "Applies to",
         dataset: { svalKey: "site-scope" },
+        attrs: { "aria-label": "Applies to" },
       });
       select.options = [
         [ALL, "Whole site"],
@@ -909,12 +913,17 @@
         this._setSiteScope(select.value === ALL ? null : select.value);
       });
 
-      const row = ui._el(
+      const row = htmlElement(
+        document,
         "div",
         { className: "sval-site-scope-row" },
-        ui._el(
+        htmlElement(
+          document,
           "span",
-          { className: "sval-site-scope-label", ariaHidden: "true" },
+          {
+            className: "sval-site-scope-label",
+            attrs: { "aria-hidden": "true" },
+          },
           "Applies to"
         ),
         select,
@@ -922,7 +931,8 @@
         // address has the heading over the cards of choices to say whose
         // they are.
         page.scope && page.scope === page.address
-          ? ui._el(
+          ? htmlElement(
+              document,
               "span",
               { className: "sval-site-scope-hint" },
               lazy.followsWords(page.scope)
@@ -1013,18 +1023,21 @@
      */
     _siteWhole(name, key) {
       const { site } = this._sitePage;
-      return ui._el(
+      return htmlElement(
+        document,
         "div",
         {
           className: "sval-site-whole",
           dataset: { siteCard: key },
         },
-        ui._el(
+        htmlElement(
+          document,
           "h2",
           { className: "sval-eyebrow sval-site-whole-title" },
           name === site ? "Whole site" : `For ${name}`
         ),
-        ui._el(
+        htmlElement(
+          document,
           "p",
           { className: "sval-site-whole-note" },
           name === site
@@ -1296,8 +1309,9 @@
      * @returns {Element}
      */
     _siteName(icon, text, { heading = false } = {}) {
-      const words = ui._el("span", {}, text);
-      return ui._el(
+      const words = htmlElement(document, "span", {}, text);
+      return htmlElement(
+        document,
         heading ? "h2" : "span",
         {
           className: `${heading ? "sval-site-card-title" : "sval-site-row-label"} sval-site-named`,
@@ -1321,7 +1335,12 @@
       const subId = `sval-site-${key}-sub`;
       const words =
         typeof label === "string"
-          ? ui._el("span", { className: "sval-site-row-label" }, label)
+          ? htmlElement(
+              document,
+              "span",
+              { className: "sval-site-row-label" },
+              label
+            )
           : label;
       words.id = labelId;
       if (control.localName === "sval-select") {
@@ -1332,16 +1351,19 @@
           control.setAttribute("aria-describedby", subId);
         }
       }
-      return ui._el(
+      return htmlElement(
+        document,
         "sval-row",
         { className: "sval-site-row", dataset: { row: key } },
-        ui._el(
+        htmlElement(
+          document,
           "div",
           { className: "sval-site-row-words" },
           words,
           ...(sub
             ? [
-                ui._el(
+                htmlElement(
+                  document,
                   "span",
                   { className: "sval-site-row-sub", id: subId },
                   sub
@@ -1363,7 +1385,8 @@
      * @returns {Element}
      */
     _sitePageValue(key, text, value) {
-      return ui._el(
+      return htmlElement(
+        document,
         "span",
         {
           className: "sval-site-value",
@@ -1381,7 +1404,7 @@
      * @returns {Element}
      */
     _sitePageSelect(key, choices, value, onChange) {
-      const select = ui._el("sval-select", {
+      const select = htmlElement(document, "sval-select", {
         className: "sval-site-select",
         options: choices,
         value,
@@ -1460,12 +1483,13 @@
       );
       mediaRow.dataset.fallback = sp.mediaDefault();
 
-      const card = ui._el(
+      const card = htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-protections-label",
           dataset: { siteCard: "protections" },
+          attrs: { "aria-labelledby": "sval-site-protections-label" },
         },
         this._sitePageRow(
           "protections",
@@ -1508,7 +1532,8 @@
         sub = sp.UNWRITABLE_NOTE;
       }
       const ids = rule.exceptions ?? [];
-      const head = ui._el(
+      const head = htmlElement(
+        document,
         "div",
         {
           className: "sval-site-exceptions-head",
@@ -1516,7 +1541,7 @@
           dataset: { why },
         },
         this._siteName("pr-fingerprint", "Fingerprinting exceptions"),
-        ui._el("span", { className: "sval-site-row-sub" }, sub)
+        htmlElement(document, "span", { className: "sval-site-row-sub" }, sub)
       );
       return [
         head,
@@ -1573,7 +1598,7 @@
       disabled = false,
       onChange,
     }) {
-      const input = ui._el("sval-switch", {
+      const input = htmlElement(document, "sval-switch", {
         checked: on,
         disabled: disabled || inPrivateWindow(),
         dataset: { svalKey },
@@ -1629,12 +1654,13 @@
       if (!own) {
         control.dataset.default = "";
       }
-      return ui._el(
+      return htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-javascript-label",
           dataset: { siteCard: "javascript" },
+          attrs: { "aria-labelledby": "sval-site-javascript-label" },
         },
         this._sitePageRow(
           "javascript",
@@ -1660,12 +1686,13 @@
       const scope = this._sitePage.scope;
       const name = scope ?? site;
       const own = store.ruleFor(name);
-      return ui._el(
+      return htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-keep-links-label",
           dataset: { siteCard: "keepLinks" },
+          attrs: { "aria-labelledby": "sval-site-keep-links-label" },
         },
         this._siteSwitchRow({
           key: "keep-links",
@@ -1695,12 +1722,13 @@
       const parts = address
         ? lazy.permissionsAt(address).map(row => this._sitePermissionRow(row))
         : this._sitePermissionGroups(site);
-      return ui._el(
+      return htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-permissions-label",
           dataset: { siteCard: "permissions" },
+          attrs: { "aria-labelledby": "sval-site-permissions-label" },
         },
         this._siteCardHead(
           "permissions",
@@ -1720,7 +1748,8 @@
     _sitePermissionGroups(site) {
       const groups = lazy.savedPermissions(site);
       const parts = groups.flatMap(({ address, rows }) => {
-        const link = ui._el(
+        const link = htmlElement(
+          document,
           "sval-link",
           {
             look: "plain",
@@ -1735,13 +1764,19 @@
           this._focusScopeSelect();
         });
         return [
-          ui._el("h3", { className: "sval-site-address-head" }, link),
+          htmlElement(
+            document,
+            "h3",
+            { className: "sval-site-address-head" },
+            link
+          ),
           ...rows.map(row => this._sitePermissionRow(row, { named: true })),
         ];
       });
       if (!groups.length) {
         parts.push(
-          ui._el(
+          htmlElement(
+            document,
             "p",
             {
               className: "sval-site-perm-none",
@@ -1767,14 +1802,27 @@
     _siteCardHead(key, title, sub = "", icon = "") {
       const heading = icon
         ? this._siteName(icon, title, { heading: true })
-        : ui._el("h2", { className: "sval-site-card-title" }, title);
+        : htmlElement(
+            document,
+            "h2",
+            { className: "sval-site-card-title" },
+            title
+          );
       heading.id = `sval-site-${key}-label`;
-      return ui._el(
+      return htmlElement(
+        document,
         "div",
         { className: "sval-site-card-head" },
         heading,
         ...(sub
-          ? [ui._el("span", { className: "sval-site-row-sub" }, sub)]
+          ? [
+              htmlElement(
+                document,
+                "span",
+                { className: "sval-site-row-sub" },
+                sub
+              ),
+            ]
           : [])
       );
     },
@@ -1837,7 +1885,8 @@
         });
       }
 
-      const shown = ui._el(
+      const shown = htmlElement(
+        document,
         "span",
         { className: "sval-site-row-label sval-site-perm-name" },
         ui._glyph(
@@ -1851,7 +1900,12 @@
       // each row says which of the two it is.
       if (row.scheme) {
         shown.append(
-          ui._el("span", { className: "sval-site-host" }, row.scheme)
+          htmlElement(
+            document,
+            "span",
+            { className: "sval-site-host" },
+            row.scheme
+          )
         );
       }
       let sub = "";
@@ -1892,12 +1946,13 @@
       if (!policies.length) {
         return null;
       }
-      const card = ui._el(
+      const card = htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-extensions-label",
           dataset: { siteCard: "extensions" },
+          attrs: { "aria-labelledby": "sval-site-extensions-label" },
         },
         this._siteCardHead("extensions", "Extensions", "", "puzzle")
       );
@@ -1944,19 +1999,21 @@
       const inherited = scope ? lazy.linesForScope(text, site).length : 0;
       const foot = inherited
         ? [
-            ui._el(
+            htmlElement(
+              document,
               "p",
               { className: "sval-site-hidden-foot" },
               `${scope} also follows ${counted(inherited, "rule")} for the whole site.`
             ),
           ]
         : [];
-      const card = ui._el(
+      const card = htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-hidden-label",
           dataset: { siteCard: "hidden" },
+          attrs: { "aria-labelledby": "sval-site-hidden-label" },
         },
         this._siteCardHead(
           "hidden",
@@ -1977,9 +2034,9 @@
         );
         return card;
       }
-      const list = ui._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         className: "sval-site-hidden-list",
-        ariaLabelledby: "sval-site-hidden-label",
+        attrs: { "aria-labelledby": "sval-site-hidden-label" },
       });
       lines.forEach((entry, at) =>
         list.append(
@@ -2040,12 +2097,13 @@
         return null;
       }
       const pages = this._sitePage.markup ?? [];
-      const card = ui._el(
+      const card = htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-markup-label",
           dataset: { siteCard: "markup" },
+          attrs: { "aria-labelledby": "sval-site-markup-label" },
         },
         this._siteCardHead("markup", "Markup Notes", "", "markup")
       );
@@ -2058,17 +2116,18 @@
         );
         return card;
       }
-      const list = ui._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         className: "sval-site-markup-list",
-        ariaLabelledby: "sval-site-markup-label",
+        attrs: { "aria-labelledby": "sval-site-markup-label" },
       });
       for (const { page, notes } of pages) {
-        const open = ui._el(
+        const open = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
-            ariaLabel: `Open ${page}`,
             dataset: { svalKey: `markup-open:${page}` },
+            attrs: { "aria-label": `Open ${page}` },
           },
           "Open"
         );
@@ -2076,18 +2135,22 @@
           window.browsingContext.topChromeWindow?.openTrustedLinkIn(page, "tab")
         );
         list.append(
-          ui._el(
+          htmlElement(
+            document,
             "sval-row",
             { className: "sval-site-markup-row" },
-            ui._el(
+            htmlElement(
+              document,
               "span",
               { className: "sval-sites-hidden-words-col" },
-              ui._el(
+              htmlElement(
+                document,
                 "span",
                 { className: "sval-site-markup-page", title: page },
                 page.replace(/^https?:\/\//, "")
               ),
-              ui._el(
+              htmlElement(
+                document,
                 "span",
                 { className: "sval-note sval-sites-hidden-sub" },
                 counted(notes, "note")
@@ -2097,7 +2160,8 @@
           )
         );
       }
-      const all = ui._el(
+      const all = htmlElement(
+        document,
         "sval-button",
         {
           type: "quiet",
@@ -2110,7 +2174,12 @@
       all.addEventListener("click", () => this._askDeleteMarkup(site));
       card.append(
         list,
-        ui._el("div", { className: "sval-site-markup-foot" }, all)
+        htmlElement(
+          document,
+          "div",
+          { className: "sval-site-markup-foot" },
+          all
+        )
       );
       return card;
     },
@@ -2164,17 +2233,19 @@
       const own = applied?.scope === name ? applied.values : null;
       const removed = this._sitePage.removedStyle;
       const section = (state, ...children) =>
-        ui._el(
+        htmlElement(
+          document,
           "section",
           {
             className: "sval-card sval-site-card",
-            ariaLabelledby: "sval-site-style-label",
             dataset: { siteCard: "style", style: state },
+            attrs: { "aria-labelledby": "sval-site-style-label" },
           },
           ...children
         );
       const row = (state, sub, label, act) => {
-        const button = ui._el(
+        const button = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
@@ -2294,7 +2365,8 @@
       const total = rows.reduce((sum, row) => sum + row.usage, 0);
       const live = !inPrivateWindow();
 
-      const head = ui._el(
+      const head = htmlElement(
+        document,
         "div",
         { className: "sval-site-data-head" },
         this._siteCardHead(
@@ -2306,7 +2378,8 @@
       );
       let everywhere = null;
       if (live && (!ready || rows.length)) {
-        everywhere = ui._el(
+        everywhere = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
@@ -2325,37 +2398,39 @@
         });
       }
 
-      const card = ui._el(
+      const card = htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: "sval-site-data-label",
           dataset: { siteCard: "data" },
+          attrs: { "aria-labelledby": "sval-site-data-label" },
         },
         head
       );
       if (!ready) {
         card.setAttribute("aria-busy", "true");
         card.append(
-          ui._el(
+          htmlElement(
+            document,
             "p",
             {
               className: "sval-site-data-status",
-              role: "status",
               dataset: { state: this._sitePage.slow ? "slow" : "reading" },
+              attrs: { role: "status" },
             },
-            ui._el("span", {
+            htmlElement(document, "span", {
               className: "sval-site-spinner",
-              ariaHidden: "true",
+              attrs: { "aria-hidden": "true" },
             }),
             this._sitePage.slow
               ? "Stored data is taking a while to read."
               : "Still reading stored data. Workspaces and sizes appear here when it's done."
           ),
           ...Array.from({ length: 3 }, () =>
-            ui._el("div", {
+            htmlElement(document, "div", {
               className: "sval-site-skeleton",
-              ariaHidden: "true",
+              attrs: { "aria-hidden": "true" },
             })
           )
         );
@@ -2373,7 +2448,12 @@
       }
       if (everywhere) {
         card.append(
-          ui._el("div", { className: "sval-site-data-foot" }, everywhere)
+          htmlElement(
+            document,
+            "div",
+            { className: "sval-site-data-foot" },
+            everywhere
+          )
         );
       }
 
@@ -2426,11 +2506,17 @@
         label = name;
       } else if (row.kind === "isolated") {
         name = row.name || UNTITLED;
-        label = ui._el(
+        label = htmlElement(
+          document,
           "span",
           { className: "sval-site-row-label sval-site-data-name" },
           name,
-          ui._el("span", { className: "sval-iso-pill" }, "Isolated")
+          htmlElement(
+            document,
+            "span",
+            { className: "sval-iso-pill" },
+            "Isolated"
+          )
         );
       } else {
         name = "Removed Workspace";
@@ -2438,7 +2524,8 @@
         sub = "Its Workspace was deleted";
       }
       if (failed) {
-        sub = ui._el(
+        sub = htmlElement(
+          document,
           "span",
           { className: "sval-site-data-failed" },
           ui._glyph("sc-alert"),
@@ -2446,10 +2533,12 @@
         );
       }
 
-      const control = ui._el(
+      const control = htmlElement(
+        document,
         "div",
         { className: "sval-site-data-controls" },
-        ui._el(
+        htmlElement(
+          document,
           "span",
           {
             className: "sval-site-data-size",
@@ -2460,13 +2549,16 @@
         )
       );
       if (!inPrivateWindow()) {
-        const clear = ui._el(
+        const clear = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
             className: "sval-site-data-clear",
-            ariaLabel: `${failed ? "Try clearing again" : "Clear"}: ${name}`,
             dataset: { svalKey: clearKey(key) },
+            attrs: {
+              "aria-label": `${failed ? "Try clearing again" : "Clear"}: ${name}`,
+            },
           },
           failed ? "Try again" : "Clear"
         );
@@ -2615,7 +2707,8 @@
         return null;
       }
       const none = this._sitePage.held === false;
-      const button = ui._el(
+      const button = htmlElement(
+        document,
         "sval-button",
         {
           className: "sval-site-forget",
@@ -2634,16 +2727,18 @@
           this._askForgetSite(site);
         }
       });
-      return ui._el(
+      return htmlElement(
+        document,
         "section",
         {
           className: `sval-card sval-site-card${none ? " sval-site-forget-none" : ""}`,
-          ariaLabelledby: "sval-site-forget-label",
           dataset: { siteCard: "forget" },
+          attrs: { "aria-labelledby": "sval-site-forget-label" },
         },
         this._sitePageRow(
           "forget",
-          ui._el(
+          htmlElement(
+            document,
             "h2",
             { className: "sval-site-card-title" },
             "Forget this site"
@@ -2686,7 +2781,9 @@
         waiting: asked => this._forgetWaiting(asked),
         extra: { at },
         ask: ({ hold, ...spec }) => {
-          const details = ui._el("div", { className: "sval-forget-details" });
+          const details = htmlElement(document, "div", {
+            className: "sval-forget-details",
+          });
           const { answer, dialog } = window.SvalBlockingSettings._ask(
             { ...spec, details },
             hold
@@ -2783,7 +2880,8 @@
       if (page.failed) {
         const { failed, counts } = page.failed;
         const n = failed.length;
-        const again = ui._el(
+        const again = htmlElement(
+          document,
           "sval-button",
           { size: "small", className: "sval-site-alert-again" },
           "Try again"
@@ -2803,12 +2901,14 @@
           },
           ...failed.map(({ part }) => {
             const figure = lazy.figureOf(part, counts);
-            return ui._el(
+            return htmlElement(
+              document,
               "p",
               { className: "sval-site-alert-line", dataset: { part } },
-              ui._el("span", {}, lazy.LABELS[part]),
-              figure ? ui._el("span", {}, figure) : null,
-              ui._el(
+              htmlElement(document, "span", {}, lazy.LABELS[part]),
+              figure ? htmlElement(document, "span", {}, figure) : null,
+              htmlElement(
+                document,
                 "span",
                 { className: "sval-site-alert-reason" },
                 lazy.FAILED_REASON

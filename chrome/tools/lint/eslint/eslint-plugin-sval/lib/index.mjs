@@ -23,6 +23,7 @@ import errorName from "./rules/error-name.mjs";
 import frameWait from "./rules/frame-wait.mjs";
 import handRolledQueue from "./rules/hand-rolled-queue.mjs";
 import handRolledTolerance from "./rules/hand-rolled-tolerance.mjs";
+import localElementBuilder from "./rules/local-element-builder.mjs";
 import nativeInput from "./rules/native-input.mjs";
 import numberedName from "./rules/numbered-name.mjs";
 import panelGetter from "./rules/panel-getter.mjs";
@@ -45,6 +46,7 @@ export const BASELINED_RULES = {
   "cleanup-wait": cleanupWait,
   "frame-wait": frameWait,
   "hand-rolled-tolerance": handRolledTolerance,
+  "local-element-builder": localElementBuilder,
   "native-input": nativeInput,
   "tab-switch": tabSwitch,
   "tick-loop": tickLoop,

@@ -29,6 +29,9 @@
   const { prefSetting } = window.SvalSettingsHelpers;
   const ui = window.SvalSettingsUI;
   const PANE = "keyboard";
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
@@ -266,10 +269,14 @@
       const groups = await this._translated(arranged);
       const sections = groups.map((group, g) => {
         const headingId = `sval-keys-group-${g}`;
-        return ui._el(
+        return htmlElement(
+          document,
           "section",
-          { className: "sval-card sval-keys-group", ariaLabelledby: headingId },
-          ui._el("h2", { id: headingId }, group.title),
+          {
+            className: "sval-card sval-keys-group",
+            attrs: { "aria-labelledby": headingId },
+          },
+          htmlElement(document, "h2", { id: headingId }, group.title),
           this.table(
             headingId,
             group.entries.map((entry, i) =>
@@ -292,14 +299,25 @@
      */
     table(labelledBy, rows) {
       const header = text =>
-        ui._el("th", { scope: "col", className: "sval-visually-hidden" }, text);
-      return ui._el(
+        htmlElement(
+          document,
+          "th",
+          { scope: "col", className: "sval-visually-hidden" },
+          text
+        );
+      return htmlElement(
+        document,
         "table",
-        { className: "sval-keys-table", ariaLabelledby: labelledBy },
-        ui._el(
+        {
+          className: "sval-keys-table",
+          attrs: { "aria-labelledby": labelledBy },
+        },
+        htmlElement(
+          document,
           "thead",
           {},
-          ui._el(
+          htmlElement(
+            document,
             "tr",
             {},
             header("Command"),
@@ -307,7 +325,7 @@
             header("Actions")
           )
         ),
-        ui._el("tbody", {}, ...rows)
+        htmlElement(document, "tbody", {}, ...rows)
       );
     },
 
@@ -321,17 +339,18 @@
      * @returns {Element} the `<tr>`.
      */
     row(id, title, shortcut = "") {
-      const cell = ui._el("td", {
+      const cell = htmlElement(document, "td", {
         className: "sval-keys-shortcut",
         id: `${id}-key`,
       });
       this._showShortcut(cell, shortcut);
-      return ui._el(
+      return htmlElement(
+        document,
         "tr",
         { className: "sval-keys-row" },
-        ui._el("th", { scope: "row", id: `${id}-name` }, title),
+        htmlElement(document, "th", { scope: "row", id: `${id}-name` }, title),
         cell,
-        ui._el("td", { className: "sval-keys-actions" })
+        htmlElement(document, "td", { className: "sval-keys-actions" })
       );
     },
 
@@ -341,17 +360,21 @@
      *
      * @param {Element} row From {@link row}.
      * @param {string} id The row's id.
-     * @param {object} field The field's `ariaLabel` and `placeholder`.
+     * @param {object} field The field's `attrs` and `placeholder`.
      * @returns {Element} the field.
      */
     buttons(row, id, field) {
       const button = (action, label) =>
-        ui._el(
+        htmlElement(
+          document,
           "sval-button",
-          { dataset: { action }, ariaDescribedby: `${id}-name ${id}-key` },
+          {
+            dataset: { action },
+            attrs: { "aria-describedby": `${id}-name ${id}-key` },
+          },
           label
         );
-      const input = ui._el("sval-field", {
+      const input = htmlElement(document, "sval-field", {
         className: "sval-keys-new",
         readOnly: true,
         hidden: true,
@@ -364,7 +387,8 @@
       row
         .querySelector(".sval-keys-actions")
         .append(
-          ui._el(
+          htmlElement(
+            document,
             "div",
             { className: "sval-keys-buttons" },
             button("change", "Change"),
@@ -396,7 +420,7 @@
       }
       row.dataset.id = entry.id;
       this.buttons(row, id, {
-        ariaLabel: `New shortcut for ${entry.title}`,
+        attrs: { "aria-label": `New shortcut for ${entry.title}` },
         placeholder: "Press the new key",
       });
       this._update(row, entry);
@@ -415,7 +439,7 @@
     _clickRow(row, entry, id) {
       row.classList.add("sval-keys-quick-peek");
       const input = this.buttons(row, id, {
-        ariaLabel: `New click for ${entry.title}`,
+        attrs: { "aria-label": `New click for ${entry.title}` },
         placeholder: "Hold the keys and click here",
       });
       input.addEventListener("mousedown", event =>
@@ -651,8 +675,8 @@
           .capsOf(keys)
           .flatMap((cap, i) => [
             i ? lazy.CAPS_JOINER : null,
-            i ? ui._el("wbr") : null,
-            ui._el("kbd", { className: "sval-keycap" }, cap),
+            i ? htmlElement(document, "wbr") : null,
+            htmlElement(document, "kbd", { className: "sval-keycap" }, cap),
           ])
           .filter(Boolean),
         click

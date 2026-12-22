@@ -21,6 +21,9 @@
 {
   const { isPrivateOnly, profilePanel } = window.SvalSettingsHelpers;
   const ui = window.SvalSettingsUI;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
@@ -341,7 +344,8 @@
         this._shownSyncActions = actionsKey;
         els.syncButtons.replaceChildren(
           ...actions.map((action, index) =>
-            ui._el(
+            htmlElement(
+              document,
               "sval-button",
               {
                 ...(index === 0 && action === page.primary
@@ -975,7 +979,8 @@
       }
       els.dropboxFolders.replaceChildren(
         ...answer.folders.map(name => {
-          const open = ui._el(
+          const open = htmlElement(
+            document,
             "sval-button",
             {
               type: "quiet",
@@ -987,7 +992,7 @@
           open.addEventListener("click", () =>
             this._browseDropbox(folder ? `${folder}/${name}` : name)
           );
-          return ui._el("sval-row", {}, open);
+          return htmlElement(document, "sval-row", {}, open);
         })
       );
       els.dropboxUse.disabled = false;
@@ -1213,7 +1218,8 @@
         actionsEl.replaceChildren();
         return;
       }
-      const button = ui._el(
+      const button = htmlElement(
+        document,
         "sval-button",
         { dataset: { command: action.command } },
         action.label

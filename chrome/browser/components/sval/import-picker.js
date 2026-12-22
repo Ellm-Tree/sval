@@ -38,7 +38,7 @@ const SvalImportPicker = (() => {
   const { iconURL } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
   );
-  const { shadeScrollEdges } = ChromeUtils.importESModule(
+  const { htmlElement, shadeScrollEdges } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
   const { SvalLog } = ChromeUtils.importESModule(
@@ -50,8 +50,6 @@ const SvalImportPicker = (() => {
   const { ARCHIVE_TIMES, DEFAULT_CHOICE, NEVER } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
   );
-
-  const HTML_NS = "http://www.w3.org/1999/xhtml";
 
   const { AppConstants } = ChromeUtils.importESModule(
     "resource://gre/modules/AppConstants.sys.mjs"
@@ -120,24 +118,6 @@ const SvalImportPicker = (() => {
   const capitalized = text => text.charAt(0).toUpperCase() + text.slice(1);
 
   /**
-   * @param {Document} doc
-   * @param {string} tag
-   * @param {object} [props] Properties to set.
-   * @param {object} [props.attrs] Attributes to set.
-   * @param {...(Node|string)} children
-   * @returns {Element}
-   */
-  function make(doc, tag, { attrs = {}, ...props } = {}, ...children) {
-    const el = doc.createElementNS(HTML_NS, tag);
-    Object.assign(el, props);
-    for (const [name, value] of Object.entries(attrs)) {
-      el.setAttribute(name, value);
-    }
-    el.append(...children);
-    return el;
-  }
-
-  /**
    * One of Sval's Lucide glyphs, drawn in its element's `fill`.
    *
    * @param {Document} doc
@@ -146,7 +126,7 @@ const SvalImportPicker = (() => {
    * @returns {Element}
    */
   function glyph(doc, name, className) {
-    return make(doc, "img", {
+    return htmlElement(doc, "img", {
       className,
       src: iconURL(name),
       alt: "",
@@ -162,7 +142,7 @@ const SvalImportPicker = (() => {
    * @returns {Element}
    */
   function logo(doc, source, className) {
-    const img = make(doc, "img", {
+    const img = htmlElement(doc, "img", {
       className,
       src: LOGOS[source] ?? NO_LOGO,
       alt: "",
@@ -222,7 +202,7 @@ const SvalImportPicker = (() => {
 
       const doc = this._doc;
       const status = (className, icon, text) =>
-        make(
+        htmlElement(
           doc,
           "p",
           { className: `sval-im-status ${className}` },
@@ -234,7 +214,7 @@ const SvalImportPicker = (() => {
         // once access is given, a file added. Its text is changed in place,
         // which a screen reader announces, and a picker on a step not yet
         // shown announces nothing.
-        announce: make(doc, "p", {
+        announce: htmlElement(doc, "p", {
           className: "sval-visually-hidden",
           attrs: { role: "status" },
         }),
@@ -248,24 +228,27 @@ const SvalImportPicker = (() => {
           "info",
           "No other browsers found on this device."
         ),
-        sources: make(doc, "ul", {
+        sources: htmlElement(doc, "ul", {
           className: "sval-im-sources",
           attrs: { "aria-label": "Browsers" },
         }),
-        addFile: make(
+        addFile: htmlElement(
           doc,
-          "button",
-          { type: "button", className: "sval-im-pill sval-im-add-file" },
+          "sval-button",
+          { className: "sval-im-add-file" },
           "Import a bookmarks file…"
         ),
-        logins: make(doc, "div", { className: "sval-im-logins", hidden: true }),
+        logins: htmlElement(doc, "div", {
+          className: "sval-im-logins",
+          hidden: true,
+        }),
       };
       this._els.none.hidden = true;
       const term = (word, rest) => [
-        make(doc, "dt", {}, word),
-        make(doc, "dd", {}, rest),
+        htmlElement(doc, "dt", {}, word),
+        htmlElement(doc, "dd", {}, rest),
       ];
-      const defs = make(
+      const defs = htmlElement(
         doc,
         "dl",
         { className: "sval-im-defs" },
@@ -275,12 +258,12 @@ const SvalImportPicker = (() => {
         ),
         ...term("Favorites", "Links you can open from any Workspace.")
       );
-      this._els.file = make(
+      this._els.file = htmlElement(
         doc,
         "div",
         { className: "sval-im-file", hidden: true },
         this._els.addFile,
-        make(
+        htmlElement(
           doc,
           "p",
           { className: "sval-im-file-hint" },
@@ -289,13 +272,13 @@ const SvalImportPicker = (() => {
         )
       );
       const marker = () =>
-        make(doc, "div", {
+        htmlElement(doc, "div", {
           className: "sval-im-end",
           attrs: { "aria-hidden": "true" },
         });
       const topMarker = marker();
       const bottomMarker = marker();
-      const list = make(
+      const list = htmlElement(
         doc,
         "div",
         { className: "sval-im-list" },
@@ -309,10 +292,10 @@ const SvalImportPicker = (() => {
       // The list's hairlines cast the shadows of the rows past them. Each
       // is a box of no height of its own, which a scroller's border cannot
       // be.
-      const top = make(doc, "div", {
+      const top = htmlElement(doc, "div", {
         className: "sval-im-edge sval-edge-above",
       });
-      const bottom = make(doc, "div", {
+      const bottom = htmlElement(doc, "div", {
         className: "sval-im-edge sval-edge-below",
       });
       shadeScrollEdges(list, { topMarker, bottomMarker, top, bottom });
@@ -534,7 +517,7 @@ const SvalImportPicker = (() => {
       // Every browser ticked has none: the notice says so, and there are no
       // steps to follow.
       if (!sources.length) {
-        return make(
+        return htmlElement(
           doc,
           "div",
           {
@@ -545,22 +528,22 @@ const SvalImportPicker = (() => {
               "data-without": without.join(" "),
             },
           },
-          make(
+          htmlElement(
             doc,
             "div",
             { className: "sval-im-handoff-head" },
             glyph(doc, "password", "sval-im-handoff-glyph"),
-            make(
+            htmlElement(
               doc,
               "div",
               { className: "sval-im-handoff-words" },
-              make(
+              htmlElement(
                 doc,
                 "span",
                 { className: "sval-im-handoff-title" },
                 "No saved passwords to move"
               ),
-              make(
+              htmlElement(
                 doc,
                 "span",
                 { className: "sval-im-handoff-sub" },
@@ -574,7 +557,7 @@ const SvalImportPicker = (() => {
       // Sval can say a browser has logins only when none of the sources
       // is one whose logins are never counted.
       const counted = !sources.some(source => UNCOUNTED_LOGINS.has(source));
-      const note = make(doc, "div", {
+      const note = htmlElement(doc, "div", {
         className: "sval-im-handoff",
         attrs: {
           role: "note",
@@ -582,17 +565,17 @@ const SvalImportPicker = (() => {
           "data-without": without.join(" "),
         },
       });
-      const words = make(
+      const words = htmlElement(
         doc,
         "div",
         { className: "sval-im-handoff-words" },
-        make(
+        htmlElement(
           doc,
           "span",
           { className: "sval-im-handoff-title" },
           "Move your passwords to your password manager"
         ),
-        make(
+        htmlElement(
           doc,
           "span",
           { className: "sval-im-handoff-sub" },
@@ -607,7 +590,7 @@ const SvalImportPicker = (() => {
               : "")
         )
       );
-      const head = make(
+      const head = htmlElement(
         doc,
         "div",
         { className: "sval-im-handoff-head" },
@@ -616,12 +599,11 @@ const SvalImportPicker = (() => {
       );
       note.append(head);
       if (onToggle) {
-        const toggle = make(
+        const toggle = htmlElement(
           doc,
-          "button",
+          "sval-button",
           {
-            type: "button",
-            className: "sval-im-pill sval-im-handoff-toggle",
+            className: "sval-im-handoff-toggle",
             attrs: { "aria-expanded": String(open) },
           },
           open ? "Hide steps" : "Show steps"
@@ -634,11 +616,11 @@ const SvalImportPicker = (() => {
       }
 
       const step = (n, ...content) =>
-        make(
+        htmlElement(
           doc,
           "li",
           {},
-          make(
+          htmlElement(
             doc,
             "span",
             {
@@ -647,19 +629,24 @@ const SvalImportPicker = (() => {
             },
             String(n)
           ),
-          make(doc, "div", { className: "sval-im-step-words" }, ...content)
+          htmlElement(
+            doc,
+            "div",
+            { className: "sval-im-step-words" },
+            ...content
+          )
         );
       const exports = sources.map(source =>
-        make(
+        htmlElement(
           doc,
           "div",
           { className: "sval-im-export" },
           logo(doc, source, "sval-im-export-logo"),
-          make(
+          htmlElement(
             doc,
             "span",
             {},
-            make(doc, "strong", {}, Sources.SOURCE_NAMES[source]),
+            htmlElement(doc, "strong", {}, Sources.SOURCE_NAMES[source]),
             ` ${capitalized(Sources.EXPORT_STEPS[source])}`
           )
         )
@@ -667,7 +654,7 @@ const SvalImportPicker = (() => {
       const into = manager
         ? [
             `Import the file into ${manager.name}`,
-            make(
+            htmlElement(
               doc,
               "span",
               { className: "sval-im-step-detail" },
@@ -683,7 +670,7 @@ const SvalImportPicker = (() => {
       const second = step(2, ...into);
       second.dataset.manager = manager?.key ?? "";
       note.append(
-        make(
+        htmlElement(
           doc,
           "ol",
           { className: "sval-im-steps" },
@@ -854,10 +841,6 @@ const SvalImportPicker = (() => {
       readable[0].ticked = true;
     }
 
-    _el(tag, props, ...children) {
-      return make(this._doc, tag, props, ...children);
-    }
-
     /**
      * A row's name: its browser's, or for a bookmarks file, the file's, since
      * two files' rows must be told apart.
@@ -995,12 +978,12 @@ const SvalImportPicker = (() => {
       const doc = this._doc;
       const problem = !row.harvest;
       const open = row.ticked && !row.folded && !problem;
-      const li = this._el("li", { className: "sval-im-source" });
+      const li = htmlElement(this._doc, "li", { className: "sval-im-source" });
       li.toggleAttribute("data-ticked", row.ticked && !problem);
       li.toggleAttribute("data-problem", problem);
       li.dataset.source = row.browser.source;
 
-      const box = this._el("sval-checkbox", {
+      const box = htmlElement(this._doc, "sval-checkbox", {
         className: "sval-im-tick",
         checked: row.ticked && !problem,
         disabled: problem,
@@ -1011,18 +994,22 @@ const SvalImportPicker = (() => {
         this._redraw(row, ".sval-im-tick");
         this._sync();
       });
-      const head = this._el(
+      const head = htmlElement(
+        this._doc,
         "div",
         { className: "sval-im-source-head" },
-        this._el(
+        htmlElement(
+          this._doc,
           "label",
           { className: "sval-im-source-label" },
           box,
           logo(doc, row.browser.source, "sval-im-logo"),
-          this._el(
+          htmlElement(
+            this._doc,
             "span",
             { className: "sval-im-source-words" },
-            this._el(
+            htmlElement(
+              this._doc,
               "span",
               {
                 className: "sval-im-source-name",
@@ -1030,7 +1017,8 @@ const SvalImportPicker = (() => {
               },
               this._rowTitle(row)
             ),
-            this._el(
+            htmlElement(
+              this._doc,
               "span",
               { className: "sval-im-source-summary" },
               this._summary(row)
@@ -1039,7 +1027,8 @@ const SvalImportPicker = (() => {
         )
       );
       if (row.ticked && !problem) {
-        const fold = this._el(
+        const fold = htmlElement(
+          this._doc,
           "button",
           {
             type: "button",
@@ -1060,13 +1049,16 @@ const SvalImportPicker = (() => {
       li.append(head);
 
       if (row.needsAccess) {
-        const button = this._el(
-          "button",
-          { type: "button", className: "sval-im-pill sval-im-access-open" },
+        const button = htmlElement(
+          this._doc,
+          "sval-button",
+          { className: "sval-im-access-open" },
           "Open System Settings"
         );
         button.addEventListener("click", () => this._openFullDiskAccess());
-        li.append(this._el("div", { className: "sval-im-access" }, button));
+        li.append(
+          htmlElement(this._doc, "div", { className: "sval-im-access" }, button)
+        );
       }
       if (open) {
         li.append(this._renderDetails(row));
@@ -1087,18 +1079,20 @@ const SvalImportPicker = (() => {
       const { harvest } = row;
       // A group named for its browser, so two open rows' History boxes say
       // whose they are.
-      const details = this._el("div", {
+      const details = htmlElement(this._doc, "div", {
         className: "sval-im-details",
         attrs: { role: "group", "aria-labelledby": this._nameId(row) },
       });
       if (harvest.encryptedSession) {
         const browser = Sources.SOURCE_NAMES[row.browser.source];
         details.append(
-          this._el(
+          htmlElement(
+            this._doc,
             "p",
             { className: "sval-im-note", attrs: { role: "note" } },
             glyph(doc, "info", "sval-im-note-glyph"),
-            this._el(
+            htmlElement(
+              this._doc,
               "span",
               {},
               `${browser} keeps open tabs encrypted, so those tabs don't ` +
@@ -1115,7 +1109,7 @@ const SvalImportPicker = (() => {
           unit === WORKSPACE_UNITS[0]
             ? "Workspaces"
             : `Each ${unit} becomes a Workspace`;
-        const list = this._el("ul", {
+        const list = htmlElement(this._doc, "ul", {
           className: "sval-im-windows",
           attrs: { "aria-label": title },
         });
@@ -1123,16 +1117,19 @@ const SvalImportPicker = (() => {
           list.append(this._renderWindow(row, win, i));
         });
         details.append(
-          this._el(
+          htmlElement(
+            this._doc,
             "div",
             { className: "sval-im-section" },
-            this._el(
+            htmlElement(
+              this._doc,
               "span",
               { className: "sval-im-label", attrs: { "aria-hidden": "true" } },
               title
             ),
             list,
-            this._el(
+            htmlElement(
+              this._doc,
               "p",
               { className: "sval-im-hint" },
               "Isolated Workspaces have their own sign-ins. A site in one " +
@@ -1147,7 +1144,7 @@ const SvalImportPicker = (() => {
       if (harvest.file) {
         return details;
       }
-      const historyBox = this._el("sval-checkbox", {
+      const historyBox = htmlElement(this._doc, "sval-checkbox", {
         checked: row.history,
       });
       historyBox.addEventListener("change", () => {
@@ -1155,7 +1152,8 @@ const SvalImportPicker = (() => {
         this._sync();
       });
       details.append(
-        this._el(
+        htmlElement(
+          this._doc,
           "label",
           { className: "sval-im-check" },
           historyBox,
@@ -1175,17 +1173,22 @@ const SvalImportPicker = (() => {
      * @returns {Element}
      */
     _renderAutoArchive(row) {
-      const box = this._el("sval-checkbox", {
+      const box = htmlElement(this._doc, "sval-checkbox", {
         className: "sval-im-archive",
         checked: row.autoArchive.on,
       });
       const browser = Sources.SOURCE_NAMES[row.browser.source];
-      const after = this._el("sval-select", {
+      const after = htmlElement(this._doc, "sval-select", {
         className: "sval-im-archive-after",
         attrs: { "aria-label": "Archive tabs unused for" },
       });
       for (const time of ARCHIVE_TIMES) {
-        const option = this._el("option", { value: time.value }, time.label);
+        const option = htmlElement(
+          this._doc,
+          "option",
+          { value: time.value },
+          time.label
+        );
         option.selected = time.value === row.autoArchive.choice;
         after.append(option);
       }
@@ -1199,10 +1202,12 @@ const SvalImportPicker = (() => {
         row.autoArchive.choice = after.value;
         this._sync();
       });
-      return this._el(
+      return htmlElement(
+        this._doc,
         "div",
         { className: "sval-im-archive-row" },
-        this._el(
+        htmlElement(
+          this._doc,
           "label",
           { className: "sval-im-check" },
           box,
@@ -1216,11 +1221,11 @@ const SvalImportPicker = (() => {
       const doc = this._doc;
       const choice = row.windows[i];
       const view = row.views[i];
-      const li = this._el("li", { className: "sval-im-window" });
-      const box = this._el("sval-checkbox", {
+      const li = htmlElement(this._doc, "li", { className: "sval-im-window" });
+      const box = htmlElement(this._doc, "sval-checkbox", {
         checked: choice.import,
       });
-      const name = this._el("sval-field", {
+      const name = htmlElement(this._doc, "sval-field", {
         size: "compact",
         value: choice.name,
         className: "sval-im-window-name",
@@ -1244,18 +1249,19 @@ const SvalImportPicker = (() => {
       });
       // The word the panel marks an isolated workspace with, so the user
       // meets it here first (isolated workspaces spec §8, §10).
-      const isolate = this._el(
-        "button",
+      const isolate = htmlElement(
+        this._doc,
+        "sval-button",
         {
-          type: "button",
           className: "sval-im-isolate",
           disabled: !choice.import,
+          // The inner button takes the title, which describes it.
           attrs: {
             "aria-pressed": String(this._windowIsolated(row, i)),
             title: ISOLATED_TEXT,
-            "aria-description": ISOLATED_TEXT,
           },
         },
+        htmlElement(this._doc, "span", { className: "sval-im-isolate-mark" }),
         "Isolated"
       );
       isolate.addEventListener("click", () => {
@@ -1269,7 +1275,8 @@ const SvalImportPicker = (() => {
 
       const c = Model.countHarvest({ windows: [win], bookmarks: null });
       const folders = this._folders(row);
-      const disclose = this._el(
+      const disclose = htmlElement(
+        this._doc,
         "button",
         {
           type: "button",
@@ -1282,12 +1289,14 @@ const SvalImportPicker = (() => {
             : ""),
         glyph(doc, "expand", "sval-im-chevron")
       );
-      const head = this._el(
+      const head = htmlElement(
+        this._doc,
         "div",
         { className: "sval-im-window-head" },
         box,
         win.emoji
-          ? this._el(
+          ? htmlElement(
+              this._doc,
               "span",
               { className: "sval-im-emoji", attrs: { "aria-hidden": "true" } },
               win.emoji
@@ -1328,11 +1337,12 @@ const SvalImportPicker = (() => {
       const doc = this._doc;
       const { groups, loose } = Model.windowPreview(win);
       const folders = this._folders(row);
-      const box = this._el("div", { className: "sval-im-contents" });
+      const box = htmlElement(this._doc, "div", {
+        className: "sval-im-contents",
+      });
       let list = this._renderTabs(groups, loose, view, folders);
       const chips = groups.map((group, i) => {
-        const chip = this._el("button", {
-          type: "button",
+        const chip = htmlElement(this._doc, "sval-button", {
           className: "sval-im-group",
           attrs: { "aria-pressed": String(view.group === i) },
         });
@@ -1340,13 +1350,16 @@ const SvalImportPicker = (() => {
           chip.append(glyph(doc, "bookmark-folder", "sval-im-group-folder"));
         } else if (Color.isPreset(group.color)) {
           chip.dataset.color = group.color;
-          const dot = this._el("span", { className: "sval-im-group-dot" });
+          const dot = htmlElement(this._doc, "span", {
+            className: "sval-im-group-dot",
+          });
           dot.style.backgroundColor = Color.markOf(group.color);
           chip.append(dot);
         }
         chip.append(
           group.path.join(" › "),
-          this._el(
+          htmlElement(
+            this._doc,
             "span",
             { className: "sval-im-group-count" },
             String(group.tabs.length)
@@ -1365,7 +1378,8 @@ const SvalImportPicker = (() => {
       });
       if (chips.length) {
         box.append(
-          this._el(
+          htmlElement(
+            this._doc,
             "div",
             {
               className: "sval-im-nodes",
@@ -1408,23 +1422,26 @@ const SvalImportPicker = (() => {
         title = `Pick a ${kind} to see its tabs.`;
         tabs = [];
       }
-      const list = this._el(
+      const list = htmlElement(
+        this._doc,
         "div",
         { className: "sval-im-tabs" },
-        this._el("span", { className: "sval-im-label" }, title)
+        htmlElement(this._doc, "span", { className: "sval-im-label" }, title)
       );
       for (const tab of tabs.slice(0, PREVIEW_TABS)) {
         list.append(
-          this._el(
+          htmlElement(
+            this._doc,
             "div",
             { className: "sval-im-tab" },
-            this._el("span", {}, tab.title || tab.url)
+            htmlElement(this._doc, "span", {}, tab.title || tab.url)
           )
         );
       }
       if (tabs.length > PREVIEW_TABS) {
         list.append(
-          this._el(
+          htmlElement(
+            this._doc,
             "span",
             { className: "sval-im-more" },
             `and ${(tabs.length - PREVIEW_TABS).toLocaleString()} more`
@@ -1436,7 +1453,9 @@ const SvalImportPicker = (() => {
 
     _renderBookmarks(row) {
       const browser = Sources.SOURCE_NAMES[row.browser.source];
-      const fieldset = this._el("fieldset", { className: "sval-im-bookmarks" });
+      const fieldset = htmlElement(this._doc, "fieldset", {
+        className: "sval-im-bookmarks",
+      });
       const count = plural(
         Model.countHarvest(row.harvest).bookmarks,
         "bookmark"
@@ -1448,13 +1467,14 @@ const SvalImportPicker = (() => {
           : `${browser}'s ${count}`;
       const group = `sval-im-bm-${this._rows.indexOf(row)}`;
       fieldset.append(
-        this._el(
+        htmlElement(
+          this._doc,
           "legend",
           { id: `${group}-legend` },
           `Choose how to import ${whose}:`
         )
       );
-      const name = this._el("sval-field", {
+      const name = htmlElement(this._doc, "sval-field", {
         size: "compact",
         value: row.bookmarksName,
         className: "sval-im-bookmarks-name",
@@ -1466,7 +1486,8 @@ const SvalImportPicker = (() => {
       name.addEventListener("input", () => {
         row.bookmarksName = name.value;
       });
-      const choices = this._el(
+      const choices = htmlElement(
+        this._doc,
         "sval-choice",
         {
           className: "sval-im-choices",
@@ -1479,7 +1500,7 @@ const SvalImportPicker = (() => {
           [Model.BOOKMARKS_TO.workspace, "Into a Workspace"],
           [Model.BOOKMARKS_TO.none, "Don't import"],
         ].map(([value, text]) =>
-          this._el("sval-choice-option", { value }, text)
+          htmlElement(this._doc, "sval-choice-option", { value }, text)
         )
       );
       choices.value = row.bookmarks;
@@ -1707,13 +1728,17 @@ const SvalImportPicker = (() => {
    * @returns {Element}
    */
   function resultLine(doc, status, text, actions, act, item = null) {
-    const line = make(doc, "div", { className: "sval-im-result-line" });
+    const line = htmlElement(doc, "div", { className: "sval-im-result-line" });
     line.dataset.status = status;
-    line.append(make(doc, "p", { className: "sval-im-result-text" }, text));
+    line.append(
+      htmlElement(doc, "p", { className: "sval-im-result-text" }, text)
+    );
     if (actions.length) {
-      const row = make(doc, "div", { className: "sval-im-result-actions" });
+      const row = htmlElement(doc, "div", {
+        className: "sval-im-result-actions",
+      });
       for (const action of actions) {
-        const button = make(doc, "button", { type: "button" }, action.label);
+        const button = htmlElement(doc, "sval-button", {}, action.label);
         button.dataset.command = action.command;
         button.addEventListener("click", () =>
           Promise.resolve(act(action.command, button, item)).catch(err =>

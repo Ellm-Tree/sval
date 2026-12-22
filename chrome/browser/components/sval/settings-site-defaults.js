@@ -22,6 +22,9 @@
 "use strict";
 
 {
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     MEDIA_CHOICES:
@@ -67,7 +70,7 @@
    * reads the value of.
    */
   class SvalPermissionDefault extends HTMLElement {
-    #select = window.SvalSettingsUI._el("sval-select", {
+    #select = htmlElement(document, "sval-select", {
       className: "sval-site-select",
     });
 
@@ -88,7 +91,12 @@
       });
       this.append(
         ui._glyph(this.getAttribute("icon"), "sval-site-perm-icon"),
-        ui._el("span", { className: "sval-default-name" }, label),
+        htmlElement(
+          document,
+          "span",
+          { className: "sval-default-name" },
+          label
+        ),
         this.#select
       );
     }

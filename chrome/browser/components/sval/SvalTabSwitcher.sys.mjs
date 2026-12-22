@@ -33,6 +33,11 @@
  * **No title or address is ever logged** (`CONTRIBUTING.md` rule 10).
  */
 
+import {
+  HTML_NS,
+  htmlElement,
+} from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   switcherItemLabel:
@@ -58,7 +63,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const SHEET = "chrome://browser/content/sval/sval-tab-switcher.css";
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const ROOT_ID = "sval-tab-switcher";
 const LIST_ID = "sval-tab-switcher-list";
@@ -823,14 +827,9 @@ export class SvalTabSwitcher {
    */
   #item(index) {
     const doc = this.#win.document;
-    const el = (tag, className) => {
-      const node = doc.createElementNS(HTML_NS, tag);
-      node.className = className;
-      return node;
-    };
     const tab = this.#tabs[index];
     const panes = this.#panes[index];
-    const item = el("div", "sval-switcher-item");
+    const item = htmlElement(doc, "div", { className: "sval-switcher-item" });
     item.id = `${LIST_ID}-${index}`;
     item.dataset.index = index;
     item.hidden = true;
@@ -838,22 +837,32 @@ export class SvalTabSwitcher {
     item.setAttribute("aria-selected", "false");
     item.setAttribute("aria-label", this.#nameOf(index));
 
-    const tile = el("div", "sval-switcher-tile");
+    const tile = htmlElement(doc, "div", { className: "sval-switcher-tile" });
     tile.setAttribute("aria-hidden", "true");
     for (const pane of panes) {
-      const preview = el("div", "sval-switcher-preview");
+      const preview = htmlElement(doc, "div", {
+        className: "sval-switcher-preview",
+      });
       const shown = keptPreview(pane);
       if (shown) {
-        const img = el("img", "sval-switcher-picture");
+        const img = htmlElement(doc, "img", {
+          className: "sval-switcher-picture",
+        });
         img.setAttribute("alt", "");
         img.src = shown;
         preview.append(img);
         preview.dataset.preview = "snapshot";
       } else {
-        const placeholder = el("div", "sval-switcher-placeholder");
-        const siteIcon = el("img", "sval-switcher-icon");
+        const placeholder = htmlElement(doc, "div", {
+          className: "sval-switcher-placeholder",
+        });
+        const siteIcon = htmlElement(doc, "img", {
+          className: "sval-switcher-icon",
+        });
         siteIcon.setAttribute("alt", "");
-        const site = el("span", "sval-switcher-site");
+        const site = htmlElement(doc, "span", {
+          className: "sval-switcher-site",
+        });
         site.textContent =
           this.#win.SvalPanel?.tabPlaceholder(this.#urlOf(pane)) ?? "";
         placeholder.append(siteIcon, site);
@@ -982,11 +991,6 @@ export class SvalTabSwitcher {
    */
   #fillCaption() {
     const doc = this.#win.document;
-    const el = (tag, className) => {
-      const node = doc.createElementNS(HTML_NS, tag);
-      node.className = className;
-      return node;
-    };
     const panes = this.#panes[this.#index];
     if (!panes) {
       this.#caption.replaceChildren();
@@ -995,16 +999,22 @@ export class SvalTabSwitcher {
     const parts = [];
     const name = panes.length > 1 && this.#splitName(panes[0]);
     if (name) {
-      const named = el("span", "sval-switcher-split-name");
+      const named = htmlElement(doc, "span", {
+        className: "sval-switcher-split-name",
+      });
       named.textContent = name;
       parts.push(named);
     }
     for (const pane of panes) {
-      const part = el("span", "sval-switcher-caption-pane");
-      const icon = el("img", "sval-switcher-icon");
+      const part = htmlElement(doc, "span", {
+        className: "sval-switcher-caption-pane",
+      });
+      const icon = htmlElement(doc, "img", { className: "sval-switcher-icon" });
       icon.setAttribute("alt", "");
       this.#fillIcon(icon, pane);
-      const title = el("span", "sval-switcher-title");
+      const title = htmlElement(doc, "span", {
+        className: "sval-switcher-title",
+      });
       title.textContent = this.#titleOf(pane);
       part.append(icon, title);
       parts.push(part);
@@ -1012,7 +1022,7 @@ export class SvalTabSwitcher {
     const tab = this.#tabs[this.#index];
     if (panes.length === 1) {
       if (lazy.isPin(tab)) {
-        const mark = el("span", "sval-mark");
+        const mark = htmlElement(doc, "span", { className: "sval-mark" });
         mark.dataset.mark = "pin";
         parts.push(mark);
       } else {

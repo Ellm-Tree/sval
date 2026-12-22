@@ -750,6 +750,7 @@ var SvalPanel = {
     if (!this.__modules) {
       this.__modules = {};
       ChromeUtils.defineESModuleGetters(this.__modules, {
+        htmlElement: "moz-src:///browser/components/sval/SvalDom.sys.mjs",
         shadeScrollEdges: "moz-src:///browser/components/sval/SvalDom.sys.mjs",
         askNewContainer:
           "moz-src:///browser/components/sval/SvalNewWorkspace.sys.mjs",
@@ -1006,14 +1007,7 @@ var SvalPanel = {
    * @param {Element} container `#sval-panel-container`.
    */
   _build(container) {
-    const make = (tag, attrs = {}) => {
-      const el = this._html(tag);
-      for (const [name, value] of Object.entries(attrs)) {
-        el.setAttribute(name, value);
-      }
-      return el;
-    };
-
+    const { htmlElement } = this._modules;
     this.undo.dismiss();
     // Only what this build makes: the toolbar shares the container
     // (`SvalToolbar`), which owns it.
@@ -1023,7 +1017,9 @@ var SvalPanel = {
       child.remove();
     }
 
-    const root = make("div", { class: "sval-panel" });
+    const root = htmlElement(document, "div", {
+      attrs: { class: "sval-panel" },
+    });
 
     // A window shows one workspace and the switcher is how the user goes to
     // another (spec §10.7). It sits above the tree because it names what the
@@ -1035,13 +1031,17 @@ var SvalPanel = {
     // the list has to be able to carry each workspace's colour and emoji
     // (§10.7), which a native dropdown cannot, and a XUL popup brings
     // keyboard navigation, dismissal and platform placement with it.
-    const switcher = make("button", {
-      class: "sval-switcher",
-      "data-command": "switchWorkspace",
-      "aria-haspopup": "menu",
-      "aria-expanded": "false",
+    const switcher = htmlElement(document, "button", {
+      attrs: {
+        class: "sval-switcher",
+        "data-command": "switchWorkspace",
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+      },
     });
-    const switcherBar = make("div", { class: "sval-switcher-bar" });
+    const switcherBar = htmlElement(document, "div", {
+      attrs: { class: "sval-switcher-bar" },
+    });
     // The strip of Workspaces stands in for the button when Settings ›
     // Workspaces picks it (`SvalPanelStrip.applyKind`).
     const strip = this.strip.build();
@@ -1051,12 +1051,14 @@ var SvalPanel = {
     // What the panel draws of the workspace it shows: its pins, the header
     // and its tabs, the page a switch turns as one (`SvalPanelSlide`). The
     // page moves, so the tab list, which scrolls, never does itself.
-    const page = make("div", { class: "sval-page" });
+    const page = htmlElement(document, "div", {
+      attrs: { class: "sval-page" },
+    });
     root.append(page);
 
     // The pins sit under the workspace, which decides which of them show
     // (pins spec §4), and above the tabs. `SvalPinsRow` fills it.
-    const pins = make("div");
+    const pins = htmlElement(document, "div");
     pins.hidden = true;
     page.append(pins);
 
@@ -1064,25 +1066,37 @@ var SvalPanel = {
     // place of their own: a favorite opens from any workspace (import spec §2), so it
     // belongs to none. A private window's panel has no Favorites, because
     // nothing it does may be kept.
-    const favorites = make("button", {
-      class: "sval-favorites",
-      "data-command": "openFavorites",
-      "aria-haspopup": "menu",
-      "aria-expanded": "false",
+    const favorites = htmlElement(document, "button", {
+      attrs: {
+        class: "sval-favorites",
+        "data-command": "openFavorites",
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+      },
     });
-    const favoritesLabel = make("span", { class: "sval-label" });
+    const favoritesLabel = htmlElement(document, "span", {
+      attrs: { class: "sval-label" },
+    });
     favoritesLabel.textContent = "Favorites";
     favorites.append(favoritesLabel);
-    const favoritesBar = make("div", { class: "sval-favorites-bar" });
+    const favoritesBar = htmlElement(document, "div", {
+      attrs: { class: "sval-favorites-bar" },
+    });
     favoritesBar.append(favorites);
     favoritesBar.hidden = this._inMemory;
 
-    const header = make("div", { class: "sval-panel-header sval-edge-above" });
-    const addTab = make("button", {
-      class: "sval-newtab",
-      "data-command": "addTab",
+    const header = htmlElement(document, "div", {
+      attrs: { class: "sval-panel-header sval-edge-above" },
     });
-    const addTabLabel = make("span", { class: "sval-label" });
+    const addTab = htmlElement(document, "button", {
+      attrs: {
+        class: "sval-newtab",
+        "data-command": "addTab",
+      },
+    });
+    const addTabLabel = htmlElement(document, "span", {
+      attrs: { class: "sval-label" },
+    });
     addTabLabel.textContent = "New tab";
     addTab.append(addTabLabel);
     this._modules.keepKeyDescribed(addTab, "key_newNavigatorTab", "New tab");
@@ -1090,12 +1104,16 @@ var SvalPanel = {
     // chosen, the switcher (`SvalPanelSwitcher.fill`).
     // Named in its tooltip as New tab is, which is all the 48px panel shows
     // of either name.
-    const addGroup = make("button", {
-      class: "sval-newtab is-folder",
-      "data-command": "addGroup",
-      title: "New group",
+    const addGroup = htmlElement(document, "button", {
+      attrs: {
+        class: "sval-newtab is-folder",
+        "data-command": "addGroup",
+        title: "New group",
+      },
     });
-    const addGroupLabel = make("span", { class: "sval-label" });
+    const addGroupLabel = htmlElement(document, "span", {
+      attrs: { class: "sval-label" },
+    });
     addGroupLabel.textContent = "New group";
     addGroup.append(addGroupLabel);
     // New tab first: with Firefox's strip gone the panel is the only tab
@@ -1107,50 +1125,70 @@ var SvalPanel = {
     // a heading above it would cost every user a row of chrome to say so.
     // `_renderSwitcher` names it for the workspace it shows.
     // Several rows can be selected at once (spec §10.5).
-    const tree = make("div", {
-      class: "sval-tree",
-      role: "tree",
-      "aria-multiselectable": "true",
+    const tree = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-tree",
+        role: "tree",
+        "aria-multiselectable": "true",
+      },
     });
 
     // Marks at the tree's two ends. While one is out of view, rows lie past
     // that edge, and the part across it casts a shadow over them.
-    const topEdge = make("div", {
-      class: "sval-tree-edge",
-      "aria-hidden": "true",
+    const topEdge = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-tree-edge",
+        "aria-hidden": "true",
+      },
     });
-    const bottomEdge = make("div", {
-      class: "sval-tree-edge",
-      "aria-hidden": "true",
+    const bottomEdge = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-tree-edge",
+        "aria-hidden": "true",
+      },
     });
 
-    const footer = make("div", { class: "sval-panel-footer sval-edge-below" });
+    const footer = htmlElement(document, "div", {
+      attrs: { class: "sval-panel-footer sval-edge-below" },
+    });
     // The sync indicator (spec §3) and the dismiss button a state may have.
     // `drawIndicator` fills it, and hides the row with no folder chosen.
-    const syncRow = make("div", { class: "sval-sync-row" });
+    const syncRow = htmlElement(document, "div", {
+      attrs: { class: "sval-sync-row" },
+    });
     syncRow.hidden = true;
-    const indicator = make("button", { class: "sval-sync-indicator" });
+    const indicator = htmlElement(document, "button", {
+      attrs: { class: "sval-sync-indicator" },
+    });
     // A polite status region, so a state that needs a label is announced
     // when it appears; `drawIndicator` leaves an unchanged one alone, so it
     // is said once.
-    const syncLabel = make("span", {
-      class: "sval-sync-label",
-      role: "status",
-      "aria-live": "polite",
+    const syncLabel = htmlElement(document, "span", {
+      attrs: {
+        class: "sval-sync-label",
+        role: "status",
+        "aria-live": "polite",
+      },
     });
     indicator.append(
-      make("span", { class: "sval-sync-icon", "aria-hidden": "true" }),
+      htmlElement(document, "span", {
+        attrs: { class: "sval-sync-icon", "aria-hidden": "true" },
+      }),
       syncLabel
     );
-    const syncActions = make("span", { class: "sval-sync-actions" });
+    const syncActions = htmlElement(document, "span", {
+      attrs: { class: "sval-sync-actions" },
+    });
     syncRow.append(indicator, syncActions);
     // Send Feedback (feedback spec §2), across from the indicator and on its
     // own when no folder is chosen.
-    const feedback = make("button", {
-      class: "sval-feedback-button",
-      "data-command": "toggleFeedback",
-      title: "Send Feedback",
-      "aria-label": "Send Feedback",
+    const feedback = htmlElement(document, "button", {
+      attrs: {
+        class: "sval-feedback-button",
+        "data-command": "toggleFeedback",
+        title: "Send Feedback",
+        "aria-label": "Send Feedback",
+      },
     });
     // The window's now-playing card (spec §10.7), across the top of the
     // footer, drawn by `_paintMediaBar` and hidden while nothing plays
@@ -1158,79 +1196,101 @@ var SvalPanel = {
     // Picture-in-Picture, at the controls' start, opens its video in a
     // player of its own; Stop, at their end, ends the media and puts the
     // card away.
-    const mediaBar = make("div", {
-      class: "sval-media-bar",
-      role: "group",
-      "aria-label": "Now Playing",
+    const mediaBar = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-media-bar",
+        role: "group",
+        "aria-label": "Now Playing",
+      },
     });
     mediaBar.hidden = true;
-    const mediaTab = make("button", {
-      class: "sval-media-tab",
-      "data-command": "mediaGoToTab",
+    const mediaTab = htmlElement(document, "button", {
+      attrs: {
+        class: "sval-media-tab",
+        "data-command": "mediaGoToTab",
+      },
     });
-    const mediaIcon = make("span", {
-      class: "sval-media-icon",
-      "aria-hidden": "true",
+    const mediaIcon = htmlElement(document, "span", {
+      attrs: {
+        class: "sval-media-icon",
+        "aria-hidden": "true",
+      },
     });
     mediaIcon.append(
-      make("img", { class: "sval-media-favicon", alt: "" }),
-      make("span", { class: "sval-media-badge" })
+      htmlElement(document, "img", {
+        attrs: { class: "sval-media-favicon", alt: "" },
+      }),
+      htmlElement(document, "span", { attrs: { class: "sval-media-badge" } })
     );
     // Artwork that fails to load, as one the page's rules refuse, gives way
     // to the tab's icon.
     mediaIcon.firstChild.addEventListener("error", () =>
       this._mediaArtRefused()
     );
-    const mediaText = make("span", { class: "sval-media-text" });
+    const mediaText = htmlElement(document, "span", {
+      attrs: { class: "sval-media-text" },
+    });
     mediaText.append(
-      make("span", { class: "sval-media-title" }),
-      make("span", { class: "sval-media-place" })
+      htmlElement(document, "span", { attrs: { class: "sval-media-title" } }),
+      htmlElement(document, "span", { attrs: { class: "sval-media-place" } })
     );
     mediaTab.append(mediaIcon, mediaText);
     // Where the media is, and its length; dragging the scrubber moves it
     // there on release (`_scrubMedia`).
-    const mediaPosition = make("div", { class: "sval-media-position" });
-    const mediaScrubber = make("input", {
-      class: "sval-media-scrubber",
-      type: "range",
-      min: "0",
-      step: "any",
-      "aria-label": "Position",
+    const mediaPosition = htmlElement(document, "div", {
+      attrs: { class: "sval-media-position" },
+    });
+    const mediaScrubber = htmlElement(document, "input", {
+      attrs: {
+        class: "sval-media-scrubber",
+        type: "range",
+        min: "0",
+        step: "any",
+        "aria-label": "Position",
+      },
     });
     mediaScrubber.addEventListener("input", () => this._scrubMedia(false));
     mediaScrubber.addEventListener("change", () => this._scrubMedia(true));
     mediaPosition.append(
-      make("span", { class: "sval-media-time" }),
+      htmlElement(document, "span", { attrs: { class: "sval-media-time" } }),
       mediaScrubber,
-      make("span", { class: "sval-media-time" })
+      htmlElement(document, "span", { attrs: { class: "sval-media-time" } })
     );
-    const mediaControls = make("div", { class: "sval-media-controls" });
+    const mediaControls = htmlElement(document, "div", {
+      attrs: { class: "sval-media-controls" },
+    });
     mediaControls.append(
-      make("button", {
-        class: "sval-media-control",
-        "data-command": "mediaPictureInPicture",
-        title: "Watch in Picture-in-Picture",
-        "aria-label": "Watch in Picture-in-Picture",
-        disabled: "",
+      htmlElement(document, "button", {
+        attrs: {
+          class: "sval-media-control",
+          "data-command": "mediaPictureInPicture",
+          title: "Watch in Picture-in-Picture",
+          "aria-label": "Watch in Picture-in-Picture",
+          disabled: "",
+        },
       })
     );
     for (const command of ["mediaPrevious", "mediaToggle", "mediaNext"]) {
       mediaControls.append(
-        make("button", { class: "sval-media-control", "data-command": command })
+        htmlElement(document, "button", {
+          attrs: { class: "sval-media-control", "data-command": command },
+        })
       );
     }
     mediaControls.append(
-      make("button", {
-        class: "sval-media-control",
-        "data-command": "mediaStop",
-        title: "Stop",
-        "aria-label": "Stop",
+      htmlElement(document, "button", {
+        attrs: {
+          class: "sval-media-control",
+          "data-command": "mediaStop",
+          title: "Stop",
+          "aria-label": "Stop",
+        },
       })
     );
     mediaBar.append(mediaTab, mediaPosition, mediaControls);
     footer.append(mediaBar, favoritesBar, syncRow, feedback);
 
-    const undoRegion = this._buildUndoRegion(make);
+    const undoRegion = this._buildUndoRegion();
     page.append(header, tree);
     root.append(undoRegion, footer);
     container.append(root, this._buildResizer(container));
@@ -1240,38 +1300,48 @@ var SvalPanel = {
 
     // One marker for every between-rows drop, moved rather than re-made, and
     // kept after the last row by each render.
-    const dropLine = make("div", {
-      class: "sval-drop-line",
-      "aria-hidden": "true",
+    const dropLine = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-drop-line",
+        "aria-hidden": "true",
+      },
     });
     dropLine.hidden = true;
     // The two halves a drop in a row's middle draws over the row, New group
     // then the split, and the bar a page reordered in its split draws between
     // tiles. Overlays, like the line, so no row moves under the pointer.
-    const dropMark = make("div", {
-      class: "sval-drop-mark",
-      "aria-hidden": "true",
+    const dropMark = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-drop-mark",
+        "aria-hidden": "true",
+      },
     });
     for (const half of ["group", "split"]) {
-      const element = make("div", {
-        class: "sval-drop-half",
-        "data-half": half,
+      const element = htmlElement(document, "div", {
+        attrs: {
+          class: "sval-drop-half",
+          "data-half": half,
+        },
       });
       element.append(
-        make("span", { class: "sval-drop-icon" }),
-        make("span", { class: "sval-drop-label" })
+        htmlElement(document, "span", { attrs: { class: "sval-drop-icon" } }),
+        htmlElement(document, "span", { attrs: { class: "sval-drop-label" } })
       );
       dropMark.append(element);
     }
     dropMark.hidden = true;
-    const dropBar = make("div", {
-      class: "sval-drop-bar",
-      "aria-hidden": "true",
+    const dropBar = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-drop-bar",
+        "aria-hidden": "true",
+      },
     });
     dropBar.hidden = true;
-    const dropAnnounce = make("div", {
-      class: "sval-visually-hidden",
-      "aria-live": "polite",
+    const dropAnnounce = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-visually-hidden",
+        "aria-live": "polite",
+      },
     });
     root.append(dropAnnounce);
 

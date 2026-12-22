@@ -47,7 +47,7 @@ const { iconURL } = ChromeUtils.importESModule(
 const { TOOLBAR_PLACES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalToolbar.sys.mjs"
 );
-const { shadeScrollEdges } = ChromeUtils.importESModule(
+const { htmlElement, shadeScrollEdges } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 );
 const { SvalLog } = ChromeUtils.importESModule(
@@ -753,9 +753,11 @@ const SvalFirstRunPage = {
     document.title = STRINGS.title;
 
     this._main = document.querySelector("sval-dialog");
-    this._announcer = this._element("p", {
-      class: "sval-visually-hidden",
-      "aria-live": "polite",
+    this._announcer = htmlElement(document, "p", {
+      attrs: {
+        class: "sval-visually-hidden",
+        "aria-live": "polite",
+      },
     });
     for (const step of DRAWN) {
       this._main.append(this._buildSection(step));
@@ -845,21 +847,28 @@ const SvalFirstRunPage = {
     );
   },
 
-  _element(tag, attrs = {}, text = null) {
-    const el = document.createElementNS("http://www.w3.org/1999/xhtml", tag);
-    for (const [name, value] of Object.entries(attrs)) {
-      el.setAttribute(name, value);
-    }
-    if (text !== null) {
-      el.textContent = text;
-    }
-    return el;
-  },
-
-  _button(kind, text, { primary = false } = {}) {
-    return this._element(
-      "button",
-      { class: `sval-fr-${kind}${primary ? " primary" : ""}`, type: "button" },
+  /**
+   * One of the sheet's buttons, a `sval-button` named by its class.
+   *
+   * @param {string} kind The button's name, which follows `sval-fr-` in its
+   *   class.
+   * @param {?string} [text] Its label.
+   * @param {object} [options]
+   * @param {string} [options.type] `sval-button`'s `type`.
+   * @param {boolean} [options.submit] Whether it submits its form.
+   * @returns {Element}
+   */
+  _button(kind, text = null, { type = "secondary", submit = false } = {}) {
+    return htmlElement(
+      document,
+      "sval-button",
+      {
+        attrs: {
+          class: `sval-fr-${kind}`,
+          type,
+          ...(submit ? { submit: "" } : {}),
+        },
+      },
       text
     );
   },
@@ -882,9 +891,11 @@ const SvalFirstRunPage = {
    */
   _buildSection(step) {
     const headingId = `sval-fr-${step}-heading`;
-    const section = this._element("section", {
-      "data-step": step,
-      "aria-labelledby": headingId,
+    const section = htmlElement(document, "section", {
+      attrs: {
+        "data-step": step,
+        "aria-labelledby": headingId,
+      },
     });
     section.hidden = true;
     if (step === STEPS.intro) {
@@ -897,26 +908,40 @@ const SvalFirstRunPage = {
     const bodyId = `sval-fr-${step}-body`;
     const alwaysId = `sval-fr-${step}-always`;
 
-    const head = this._element("header", {
-      class: "sval-fr-head sval-edge-above",
+    const head = htmlElement(document, "header", {
+      attrs: {
+        class: "sval-fr-head sval-edge-above",
+      },
     });
-    const bar = this._element("div", {
-      class: "sval-fr-progress",
-      role: "progressbar",
-      "aria-label": STRINGS.progress,
-      "aria-valuemin": "0",
-      "aria-valuemax": "100",
+    const bar = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-progress",
+        role: "progressbar",
+        "aria-label": STRINGS.progress,
+        "aria-valuemin": "0",
+        "aria-valuemax": "100",
+      },
     });
-    bar.append(this._element("div", { class: "sval-fr-progress-fill" }));
+    bar.append(
+      htmlElement(document, "div", {
+        attrs: { class: "sval-fr-progress-fill" },
+      })
+    );
     head.append(
       bar,
-      this._element("h1", { id: headingId, tabindex: "-1" }, words.heading)
+      htmlElement(
+        document,
+        "h1",
+        { attrs: { id: headingId, tabindex: "-1" } },
+        words.heading
+      )
     );
     if (SUBTITLED.includes(step)) {
       head.append(
-        this._element(
+        htmlElement(
+          document,
           "p",
-          { id: bodyId, class: "sval-fr-body" },
+          { attrs: { id: bodyId, class: "sval-fr-body" } },
           words.body ?? ""
         )
       );
@@ -927,9 +952,11 @@ const SvalFirstRunPage = {
     // Every step's content holds a control, and focus on one scrolls this
     // box from the keyboard (`PresShell::GetContentForScrolling`), so a
     // step that scrolls costs no extra Tab before its first control.
-    const content = this._element("div", {
-      class: "sval-fr-content",
-      tabindex: "-1",
+    const content = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-content",
+        tabindex: "-1",
+      },
     });
     const choice = CHOICES[step];
     if (choice) {
@@ -942,11 +969,13 @@ const SvalFirstRunPage = {
       if (words.alwaysOn) {
         described.push(alwaysId);
       }
-      const group = this._element("sval-choice", {
-        class: "sval-fr-options",
-        name: `sval-fr-${step}`,
-        look: "cards",
-        "aria-labelledby": headingId,
+      const group = htmlElement(document, "sval-choice", {
+        attrs: {
+          class: "sval-fr-options",
+          name: `sval-fr-${step}`,
+          look: "cards",
+          "aria-labelledby": headingId,
+        },
       });
       if (described.length) {
         group.setAttribute("aria-describedby", described.join(" "));
@@ -966,7 +995,9 @@ const SvalFirstRunPage = {
       if (step === STEPS.passwordManager) {
         // The list scrolls on its own while the logins hand-off shows below
         // it, so it carries its own ends for the edge shadows.
-        const list = this._element("div", { class: "sval-fr-list" });
+        const list = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-list" },
+        });
         list.append(this._edgeMarker(), group, this._edgeMarker());
         content.append(list);
       } else {
@@ -977,24 +1008,32 @@ const SvalFirstRunPage = {
     // Every step says what went wrong in one line (spec §8). It is always
     // present and filled in when due: a live region announces a change to its
     // text, and may say nothing when it is itself shown.
-    let status = this._element("p", {
-      class: "sval-fr-status sval-fr-notice",
-      role: "status",
-      "data-tone": "warn",
+    let status = htmlElement(document, "p", {
+      attrs: {
+        class: "sval-fr-status sval-fr-notice",
+        role: "status",
+        "data-tone": "warn",
+      },
     });
 
     switch (step) {
       case STEPS.joinFolder: {
-        const zone = this._element("div", { class: "sval-fr-folder-zone" });
-        const ways = this._element("div", { class: "sval-fr-folder-ways" });
-        const choose = this._button("choose-folder", "");
+        const zone = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-folder-zone" },
+        });
+        const ways = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-folder-ways" },
+        });
+        const choose = this._button("choose-folder");
         choose.append(this._glyph("choose-folder"), STRINGS.chooseFolder);
-        const dropbox = this._button("connect-dropbox", "");
+        const dropbox = this._button("connect-dropbox");
         dropbox.append(
-          this._element("img", {
-            class: "sval-fr-brand",
-            src: "chrome://browser/content/sval/sync-services/dropbox.svg",
-            alt: "",
+          htmlElement(document, "img", {
+            attrs: {
+              class: "sval-fr-brand",
+              src: "chrome://browser/content/sval/sync-services/dropbox.svg",
+              alt: "",
+            },
           }),
           STRINGS.connectDropbox
         );
@@ -1005,16 +1044,22 @@ const SvalFirstRunPage = {
         );
         // The folder is said as it is shown: the native picker hands focus
         // back to the button with nothing else announced.
-        const chosen = this._element("p", {
-          class: "sval-fr-folder-chosen",
-          role: "status",
+        const chosen = htmlElement(document, "p", {
+          attrs: {
+            class: "sval-fr-folder-chosen",
+            role: "status",
+          },
         });
-        chosen.append(this._element("span", { class: "sval-fr-folder" }));
+        chosen.append(
+          htmlElement(document, "span", { attrs: { class: "sval-fr-folder" } })
+        );
         // Saving a sign-in may wait on the Keychain, and reaching a remote
         // folder on the network: the step says it is working meanwhile.
-        const working = this._element("p", {
-          class: "sval-fr-working",
-          role: "status",
+        const working = htmlElement(document, "p", {
+          attrs: {
+            class: "sval-fr-working",
+            role: "status",
+          },
         });
         working.hidden = true;
         zone.append(ways, chosen, working);
@@ -1022,99 +1067,122 @@ const SvalFirstRunPage = {
         break;
       }
       case STEPS.joinCode: {
-        const field = this._element("div", { class: "sval-fr-field" });
+        const field = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-field" },
+        });
         const inputId = "sval-fr-code-input";
         const statusId = "sval-fr-code-status";
-        status = this._element("p", {
-          id: statusId,
-          class: "sval-fr-status sval-fr-error",
-          role: "alert",
+        status = htmlElement(document, "p", {
+          attrs: {
+            id: statusId,
+            class: "sval-fr-status sval-fr-error",
+            role: "alert",
+          },
         });
-        const input = this._element("sval-field", {
-          id: inputId,
-          class: "sval-fr-code",
-          size: "code",
-          autocomplete: "off",
-          spellcheck: "false",
-          placeholder: STRINGS.codePlaceholder,
-          "aria-describedby": statusId,
+        const input = htmlElement(document, "sval-field", {
+          attrs: {
+            id: inputId,
+            class: "sval-fr-code",
+            size: "code",
+            autocomplete: "off",
+            spellcheck: "false",
+            placeholder: STRINGS.codePlaceholder,
+            "aria-describedby": statusId,
+          },
         });
         groupCodeField(input);
         field.append(
-          this._element(
+          htmlElement(
+            document,
             "label",
-            { class: "sval-fr-label", for: inputId },
+            { attrs: { class: "sval-fr-label", for: inputId } },
             STRINGS.codeLabel
           ),
           input,
           status
         );
-        const join = this._element("p", {
-          class: "sval-fr-join",
-          role: "status",
+        const join = htmlElement(document, "p", {
+          attrs: {
+            class: "sval-fr-join",
+            role: "status",
+          },
         });
         join.hidden = true;
         content.append(
           field,
-          this._button("use-backup", STRINGS.useBackup),
+          this._button("use-backup", STRINGS.useBackup, { type: "quiet" }),
           join,
-          this._element("p", {
-            class: "sval-fr-note sval-fr-notice",
-            role: "status",
-            "data-tone": "neutral",
+          htmlElement(document, "p", {
+            attrs: {
+              class: "sval-fr-note sval-fr-notice",
+              role: "status",
+              "data-tone": "neutral",
+            },
           })
         );
         break;
       }
       case STEPS.joinBackup: {
-        const field = this._element("div", { class: "sval-fr-field" });
+        const field = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-field" },
+        });
         const inputId = "sval-fr-backup-input";
         const statusId = "sval-fr-backup-status";
-        status = this._element("p", {
-          id: statusId,
-          class: "sval-fr-status sval-fr-error",
-          role: "alert",
+        status = htmlElement(document, "p", {
+          attrs: {
+            id: statusId,
+            class: "sval-fr-status sval-fr-error",
+            role: "alert",
+          },
         });
         // A backup is thirteen groups of four, too long for one line of the
         // code field's type, so it wraps in a box of two.
-        const input = this._element("sval-field", {
-          id: inputId,
-          class: "sval-fr-code sval-fr-backup-key",
-          size: "code",
-          multiline: "",
-          rows: "2",
-          autocomplete: "off",
-          spellcheck: "false",
-          "aria-describedby": statusId,
+        const input = htmlElement(document, "sval-field", {
+          attrs: {
+            id: inputId,
+            class: "sval-fr-code sval-fr-backup-key",
+            size: "code",
+            multiline: "",
+            rows: "2",
+            autocomplete: "off",
+            spellcheck: "false",
+            "aria-describedby": statusId,
+          },
         });
         field.append(
-          this._element(
+          htmlElement(
+            document,
             "label",
-            { class: "sval-fr-label", for: inputId },
+            { attrs: { class: "sval-fr-label", for: inputId } },
             STRINGS.backupLabel
           ),
           input,
           status
         );
-        const join = this._element("p", {
-          class: "sval-fr-join",
-          role: "status",
+        const join = htmlElement(document, "p", {
+          attrs: {
+            class: "sval-fr-join",
+            role: "status",
+          },
         });
         join.hidden = true;
         content.append(field, join);
         break;
       }
       case STEPS.search: {
-        const kagi = this._element("div", {
-          class: "sval-fr-kagi sval-fr-notice",
-          role: "note",
-          "data-tone": "info",
+        const kagi = htmlElement(document, "div", {
+          attrs: {
+            class: "sval-fr-kagi sval-fr-notice",
+            role: "note",
+            "data-tone": "info",
+          },
         });
         kagi.hidden = true;
         kagi.append(
-          this._element(
+          htmlElement(
+            document,
             "p",
-            { class: "sval-fr-kagi-then", role: "status" },
+            { attrs: { class: "sval-fr-kagi-then", role: "status" } },
             words.kagi
           ),
           this._button("kagi-signin", words.kagiSignIn)
@@ -1124,9 +1192,10 @@ const SvalFirstRunPage = {
       }
       case STEPS.privacy:
         content.append(
-          this._element(
+          htmlElement(
+            document,
             "p",
-            { id: alwaysId, class: "sval-fr-always" },
+            { attrs: { id: alwaysId, class: "sval-fr-always" } },
             words.alwaysOn
           )
         );
@@ -1135,13 +1204,18 @@ const SvalFirstRunPage = {
         // The import page's own picker (import spec §5), with the logins
         // hand-off left to the password manager step, where the manager is
         // chosen.
-        const host = this._element("div", { class: "sval-im-picker" });
-        const arc = this._element(
+        const host = htmlElement(document, "div", {
+          attrs: { class: "sval-im-picker" },
+        });
+        const arc = htmlElement(
+          document,
           "p",
           {
-            class: "sval-fr-arc-card sval-fr-notice",
-            role: "note",
-            "data-tone": "card",
+            attrs: {
+              class: "sval-fr-arc-card sval-fr-notice",
+              role: "note",
+              "data-tone": "card",
+            },
           },
           words.arcCard
         );
@@ -1164,10 +1238,14 @@ const SvalFirstRunPage = {
         this._buildWorkspace(content);
         break;
       case STEPS.passwordManager: {
-        const host = this._element("div", {
-          class: "sval-fr-logins-host sval-edge-below",
+        const host = htmlElement(document, "div", {
+          attrs: {
+            class: "sval-fr-logins-host sval-edge-below",
+          },
         });
-        const logins = this._element("div", { class: "sval-fr-logins" });
+        const logins = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-logins" },
+        });
         logins.hidden = true;
         host.append(logins);
         content.append(host);
@@ -1182,7 +1260,9 @@ const SvalFirstRunPage = {
     }
     // What the user can do about a join that failed, under its line.
     if (JOINING.includes(step)) {
-      const problem = this._element("div", { class: "sval-fr-problem" });
+      const problem = htmlElement(document, "div", {
+        attrs: { class: "sval-fr-problem" },
+      });
       problem.hidden = true;
       problem.append(
         this._button("choose-another", STRINGS.chooseAnother),
@@ -1192,17 +1272,21 @@ const SvalFirstRunPage = {
       content.append(problem);
     }
 
-    const actions = this._element("footer", {
-      class: "sval-fr-actions sval-edge-below",
+    const actions = htmlElement(document, "footer", {
+      attrs: {
+        class: "sval-fr-actions sval-edge-below",
+      },
     });
     actions.append(
-      this._button("quit", STRINGS.quit),
-      this._button("later", STRINGS.later),
-      this._element("span", { class: "sval-fr-spacer" }),
+      this._button("quit", STRINGS.quit, { type: "quiet" }),
+      this._button("later", STRINGS.later, { type: "quiet" }),
+      htmlElement(document, "span", { attrs: { class: "sval-fr-spacer" } }),
       this._button("back", STRINGS.back)
     );
     if (JOINING.includes(step)) {
-      const retry = this._button("retry", STRINGS.tryAgain, { primary: true });
+      const retry = this._button("retry", STRINGS.tryAgain, {
+        type: "primary",
+      });
       retry.hidden = true;
       actions.append(retry);
     }
@@ -1213,7 +1297,7 @@ const SvalFirstRunPage = {
       actions.append(cancel);
     }
     actions.append(
-      this._button("continue", STRINGS.continue, { primary: true })
+      this._button("continue", STRINGS.continue, { type: "primary" })
     );
     const topMarker = this._edgeMarker();
     const bottomMarker = this._edgeMarker();
@@ -1243,9 +1327,11 @@ const SvalFirstRunPage = {
    *   `shadeScrollEdges` watches.
    */
   _edgeMarker() {
-    return this._element("div", {
-      class: "sval-fr-edge",
-      "aria-hidden": "true",
+    return htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-edge",
+        "aria-hidden": "true",
+      },
     });
   },
 
@@ -1265,54 +1351,74 @@ const SvalFirstRunPage = {
     const caps = this._launcherCaps();
     this._intro = SvalFirstRunIntro.build(document, { content: words.scenes });
     // The welcome's hero: Sval's mark and wordmark on the night sky.
-    const welcome = this._element("div", {
-      class: "sval-fr-intro-welcome",
-      "aria-hidden": "true",
+    const welcome = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-intro-welcome",
+        "aria-hidden": "true",
+      },
     });
-    const wordmark = this._element("span", { class: "sval-fr-wordmark" });
+    const wordmark = htmlElement(document, "span", {
+      attrs: { class: "sval-fr-wordmark" },
+    });
     wordmark.append(
-      this._element("img", { src: FIRST_RUN_WORDMARK_URL, alt: "" })
+      htmlElement(document, "img", {
+        attrs: { src: FIRST_RUN_WORDMARK_URL, alt: "" },
+      })
     );
     welcome.append(
-      this._element("img", {
-        class: "sval-fr-mark",
-        src: FIRST_RUN_MARK_URL,
-        alt: "",
+      htmlElement(document, "img", {
+        attrs: {
+          class: "sval-fr-mark",
+          src: FIRST_RUN_MARK_URL,
+          alt: "",
+        },
       }),
       wordmark
     );
     this._heroes = [welcome, ...this._intro.heroes];
-    const heroes = this._element("div", { class: "sval-fr-heroes" });
+    const heroes = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-heroes" },
+    });
     heroes.append(...this._heroes);
     // The heading says each frame as it changes: focus stays on the button
     // that moved it.
-    const text = this._element("div", {
-      class: "sval-fr-intro-text",
-      "aria-live": "polite",
+    const text = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-intro-text",
+        "aria-live": "polite",
+      },
     });
     text.append(
-      this._element("h1", { id: headingId, tabindex: "-1" }),
-      this._element("p", { class: "sval-fr-body" })
+      htmlElement(document, "h1", { attrs: { id: headingId, tabindex: "-1" } }),
+      htmlElement(document, "p", { attrs: { class: "sval-fr-body" } })
     );
-    const dots = this._element("div", { class: "sval-fr-dots" });
+    const dots = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-dots" },
+    });
     words.frames.forEach((frame, i) => {
-      const dot = this._element("button", {
-        class: "sval-fr-dot",
-        type: "button",
-        "data-frame": String(i),
-        "aria-label": this._headingText(frame.heading, caps),
+      const dot = htmlElement(document, "button", {
+        attrs: {
+          class: "sval-fr-dot",
+          type: "button",
+          "data-frame": String(i),
+          "aria-label": this._headingText(frame.heading, caps),
+        },
       });
-      dot.append(this._element("span", { class: "sval-fr-dot-mark" }));
+      dot.append(
+        htmlElement(document, "span", { attrs: { class: "sval-fr-dot-mark" } })
+      );
       dots.append(dot);
     });
-    const actions = this._element("footer", { class: "sval-fr-actions" });
+    const actions = htmlElement(document, "footer", {
+      attrs: { class: "sval-fr-actions" },
+    });
     actions.append(
-      this._button("quit", STRINGS.quit),
+      this._button("quit", STRINGS.quit, { type: "quiet" }),
       dots,
-      this._element("span", { class: "sval-fr-spacer" }),
-      this._button("skip", words.skip),
+      htmlElement(document, "span", { attrs: { class: "sval-fr-spacer" } }),
+      this._button("skip", words.skip, { type: "quiet" }),
       this._button("intro-back", words.back),
-      this._button("next", words.next, { primary: true })
+      this._button("next", words.next, { type: "primary" })
     );
     section.append(heroes, text, actions);
     return section;
@@ -1356,10 +1462,17 @@ const SvalFirstRunPage = {
         if (typeof part === "string") {
           return part;
         }
-        const keys = this._element("span", { class: "sval-fr-keys" });
+        const keys = htmlElement(document, "span", {
+          attrs: { class: "sval-fr-keys" },
+        });
         keys.append(
           ...this._launcherCaps().map(cap =>
-            this._element("kbd", { class: "sval-fr-keycap" }, cap)
+            htmlElement(
+              document,
+              "kbd",
+              { attrs: { class: "sval-fr-keycap" } },
+              cap
+            )
           )
         );
         return keys;
@@ -1417,16 +1530,20 @@ const SvalFirstRunPage = {
    */
   _buildWorkspace(content) {
     const words = STRINGS.steps.workspace;
-    const preview = this._element("div", {
-      class: "sval-fr-ws-preview",
-      "aria-hidden": "true",
+    const preview = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-ws-preview",
+        "aria-hidden": "true",
+      },
     });
     preview.append(
-      this._element("span", { class: "sval-fr-ws-tile" }),
-      this._element("span", { class: "sval-fr-ws-name" }),
+      htmlElement(document, "span", { attrs: { class: "sval-fr-ws-tile" } }),
+      htmlElement(document, "span", { attrs: { class: "sval-fr-ws-name" } }),
       this._glyph("expand", "sval-fr-ws-glyph")
     );
-    const form = this._element("div", { class: "sval-fr-ws-form" });
+    const form = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-ws-form" },
+    });
     form.append(...SvalWorkspaceForm.fields(document));
     content.append(preview, form);
     this._workspaceForm = new SvalWorkspaceForm(form, {
@@ -1507,9 +1624,11 @@ const SvalFirstRunPage = {
     const section = this._section(STEPS.workspace);
     const form = this._workspaceForm;
     // Made as it opens and removed as it closes, so no empty frame loads.
-    const frame = this._element("iframe", {
-      class: "sval-fr-emoji",
-      title: "Emoji",
+    const frame = htmlElement(document, "iframe", {
+      attrs: {
+        class: "sval-fr-emoji",
+        title: "Emoji",
+      },
     });
     section.dataset.picking = "true";
     showInline(frame, form.emoji, ({ ok, value }) => {
@@ -1536,7 +1655,9 @@ const SvalFirstRunPage = {
    */
   _buildMore(content) {
     const words = STRINGS.steps.more;
-    const cards = this._element("div", { class: "sval-fr-cards" });
+    const cards = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-cards" },
+    });
     for (const [setting, choice] of Object.entries(MORE)) {
       if (setting === "defaultBrowser" && this._facts.isDefaultBrowser) {
         continue;
@@ -1544,42 +1665,55 @@ const SvalFirstRunPage = {
       const card = words[setting];
       const titleId = `sval-fr-more-${setting}-title`;
       const textId = `sval-fr-more-${setting}-text`;
-      const el = this._element("div", {
-        class: "sval-fr-card",
-        "data-setting": setting,
+      const el = htmlElement(document, "div", {
+        attrs: {
+          class: "sval-fr-card",
+          "data-setting": setting,
+        },
       });
-      const main = this._element("div", { class: "sval-fr-card-main" });
-      const tile = this._element("span", { class: "sval-fr-tile" });
+      const main = htmlElement(document, "div", {
+        attrs: { class: "sval-fr-card-main" },
+      });
+      const tile = htmlElement(document, "span", {
+        attrs: { class: "sval-fr-tile" },
+      });
       const glyph = MORE_GLYPHS[setting];
       tile.append(this._glyph(typeof glyph === "string" ? glyph : glyph.left));
-      const cardWords = this._element("span", {
-        class: "sval-fr-option-words",
+      const cardWords = htmlElement(document, "span", {
+        attrs: {
+          class: "sval-fr-option-words",
+        },
       });
       cardWords.append(
-        this._element(
+        htmlElement(
+          document,
           "span",
-          { id: titleId, class: "sval-fr-option-label" },
+          { attrs: { id: titleId, class: "sval-fr-option-label" } },
           card.title
         ),
-        this._element(
+        htmlElement(
+          document,
           "span",
-          { id: textId, class: "sval-fr-option-detail" },
+          { attrs: { id: textId, class: "sval-fr-option-detail" } },
           card.text
         )
       );
-      const group = this._element("sval-choice", {
-        class: "sval-fr-segments",
-        name: `sval-fr-more-${setting}`,
-        look: "segments",
-        "data-setting": setting,
-        "aria-labelledby": titleId,
-        "aria-describedby": textId,
+      const group = htmlElement(document, "sval-choice", {
+        attrs: {
+          class: "sval-fr-segments",
+          name: `sval-fr-more-${setting}`,
+          look: "segments",
+          "data-setting": setting,
+          "aria-labelledby": titleId,
+          "aria-describedby": textId,
+        },
       });
       for (const value of choice.values) {
         group.append(
-          this._element(
+          htmlElement(
+            document,
             "sval-choice-option",
-            { value: String(value) },
+            { attrs: { value: String(value) } },
             card.options[String(value)]
           )
         );
@@ -1587,19 +1721,36 @@ const SvalFirstRunPage = {
       main.append(tile, cardWords, group);
       el.append(main);
       if (setting === "agents") {
-        const check = this._element("label", { class: "sval-fr-check" });
-        const box = this._element("sval-checkbox", {
-          class: "sval-fr-tools",
-          "aria-describedby": "sval-fr-tools-detail",
+        const check = htmlElement(document, "label", {
+          attrs: { class: "sval-fr-check" },
         });
-        const checkWords = this._element("span", {
-          class: "sval-fr-option-words",
+        const box = htmlElement(document, "sval-checkbox", {
+          attrs: {
+            class: "sval-fr-tools",
+            "aria-describedby": "sval-fr-tools-detail",
+          },
+        });
+        const checkWords = htmlElement(document, "span", {
+          attrs: {
+            class: "sval-fr-option-words",
+          },
         });
         checkWords.append(
-          this._element("span", { class: "sval-fr-check-label" }, words.tools),
-          this._element(
+          htmlElement(
+            document,
             "span",
-            { id: "sval-fr-tools-detail", class: "sval-fr-option-detail" },
+            { attrs: { class: "sval-fr-check-label" } },
+            words.tools
+          ),
+          htmlElement(
+            document,
+            "span",
+            {
+              attrs: {
+                id: "sval-fr-tools-detail",
+                class: "sval-fr-option-detail",
+              },
+            },
             words.toolsDetail
           )
         );
@@ -1625,51 +1776,80 @@ const SvalFirstRunPage = {
     const words = STRINGS.steps.welcome;
     section.classList.add("sval-fr-welcome");
     // The greeting on the left of the night sky, and the card on its right.
-    const hero = this._element("div", { class: "sval-fr-card-hero" });
-    const text = this._element("div", { class: "sval-fr-welcome-text" });
+    const hero = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-card-hero" },
+    });
+    const text = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-welcome-text" },
+    });
     text.append(
-      this._element("h1", { id: headingId, tabindex: "-1" }),
-      this._element("p", { class: "sval-fr-body" })
+      htmlElement(document, "h1", { attrs: { id: headingId, tabindex: "-1" } }),
+      htmlElement(document, "p", { attrs: { class: "sval-fr-body" } })
     );
-    hero.append(text, this._element("div", { class: "sval-fr-card-slot" }));
+    hero.append(
+      text,
+      htmlElement(document, "div", { attrs: { class: "sval-fr-card-slot" } })
+    );
 
-    const rows = this._element("div", { class: "sval-fr-rows" });
-    const importRow = this._element("div", {
-      class: "sval-fr-row sval-fr-import",
-      role: "status",
+    const rows = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-rows" },
+    });
+    const importRow = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-row sval-fr-import",
+        role: "status",
+      },
     });
     importRow.hidden = true;
-    const importHead = this._element("div", { class: "sval-fr-import-head" });
-    importHead.append(
-      this._element("span", { class: "sval-fr-import-logos" }),
-      this._element("p", { class: "sval-fr-import-text" })
-    );
-    const importBar = this._element("div", {
-      class: "sval-fr-import-bar",
-      "aria-hidden": "true",
+    const importHead = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-import-head" },
     });
-    importBar.append(this._element("div", { class: "sval-fr-progress-fill" }));
+    importHead.append(
+      htmlElement(document, "span", {
+        attrs: { class: "sval-fr-import-logos" },
+      }),
+      htmlElement(document, "p", { attrs: { class: "sval-fr-import-text" } })
+    );
+    const importBar = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-import-bar",
+        "aria-hidden": "true",
+      },
+    });
+    importBar.append(
+      htmlElement(document, "div", {
+        attrs: { class: "sval-fr-progress-fill" },
+      })
+    );
     importRow.append(
       importHead,
       importBar,
-      this._element("div", { class: "sval-fr-import-result" })
+      htmlElement(document, "div", {
+        attrs: { class: "sval-fr-import-result" },
+      })
     );
 
-    const syncRow = this._element("div", { class: "sval-fr-row sval-fr-sync" });
+    const syncRow = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-row sval-fr-sync" },
+    });
     syncRow.append(
       this._glyph("folder-sync", "sval-fr-row-glyph"),
-      this._element("p", { class: "sval-fr-sync-text" }),
+      htmlElement(document, "p", { attrs: { class: "sval-fr-sync-text" } }),
       this._button("set-up-sync", words.setUpSync)
     );
-    const tipRow = this._element("div", { class: "sval-fr-row" });
+    const tipRow = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-row" },
+    });
     tipRow.append(this._launcherTip(STRINGS.tip));
     rows.append(importRow, syncRow, tipRow);
 
-    const actions = this._element("footer", { class: "sval-fr-actions" });
+    const actions = htmlElement(document, "footer", {
+      attrs: { class: "sval-fr-actions" },
+    });
     actions.append(
-      this._button("quit", STRINGS.quit),
-      this._element("span", { class: "sval-fr-spacer" }),
-      this._button("start", STRINGS.startBrowsing, { primary: true })
+      this._button("quit", STRINGS.quit, { type: "quiet" }),
+      htmlElement(document, "span", { attrs: { class: "sval-fr-spacer" } }),
+      this._button("start", STRINGS.startBrowsing, { type: "primary" })
     );
     section.append(hero, rows, actions);
     return section;
@@ -1688,7 +1868,7 @@ const SvalFirstRunPage = {
       window.browsingContext.topChromeWindow.document.getElementById(
         LAUNCHER_KEY
       );
-    const tip = this._element("p", { class: "sval-fr-tip" });
+    const tip = htmlElement(document, "p", { attrs: { class: "sval-fr-tip" } });
     this._launcherL10n ??= new DOMLocalization(["sval/launcher.ftl"]);
     this._launcherL10n.setAttributes(tip, id, {
       key: shortcutText(keyOf(key)),
@@ -1711,10 +1891,12 @@ const SvalFirstRunPage = {
    * @returns {Element} the image.
    */
   _glyph(name, className = "sval-fr-glyph") {
-    return this._element("img", {
-      class: className,
-      src: iconURL(name),
-      alt: "",
+    return htmlElement(document, "img", {
+      attrs: {
+        class: className,
+        src: iconURL(name),
+        alt: "",
+      },
     });
   },
 
@@ -1727,9 +1909,15 @@ const SvalFirstRunPage = {
    * @returns {Element} the bar, hidden.
    */
   _keychainBar(button) {
-    const bar = this._element(
+    const bar = htmlElement(
+      document,
       "p",
-      { class: "sval-fr-keychain sval-fr-notice", "data-tone": "warn" },
+      {
+        attrs: {
+          class: "sval-fr-keychain sval-fr-notice",
+          "data-tone": "warn",
+        },
+      },
       SvalRemoteFolder.keychainNote(button)
     );
     bar.hidden = true;
@@ -1744,9 +1932,11 @@ const SvalFirstRunPage = {
    * @returns {Element} the row.
    */
   _connectActions(kind, go) {
-    const row = this._element("div", { class: "sval-fr-connect-actions" });
+    const row = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-connect-actions" },
+    });
     row.append(
-      this._element("span", { class: "sval-fr-spacer" }),
+      htmlElement(document, "span", { attrs: { class: "sval-fr-spacer" } }),
       this._button(`${kind}-cancel`, STRINGS.cancel),
       go
     );
@@ -1763,12 +1953,16 @@ const SvalFirstRunPage = {
    */
   _buildSmb() {
     const words = STRINGS.smb;
-    const panel = this._element("form", {
-      class: "sval-fr-connect sval-fr-smb",
-      "aria-labelledby": "sval-fr-smb-heading",
+    const panel = htmlElement(document, "form", {
+      attrs: {
+        class: "sval-fr-connect sval-fr-smb",
+        "aria-labelledby": "sval-fr-smb-heading",
+      },
     });
     panel.hidden = true;
-    const fields = this._element("div", { class: "sval-fr-smb-fields" });
+    const fields = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-smb-fields" },
+    });
     for (const [name, attrs] of [
       ["host", { required: "required", placeholder: "nas.local" }],
       ["share", { required: "required", placeholder: "Shared" }],
@@ -1778,29 +1972,38 @@ const SvalFirstRunPage = {
     ]) {
       const id = `sval-fr-smb-${name}`;
       fields.append(
-        this._element(
+        htmlElement(
+          document,
           "label",
-          { class: "sval-fr-label", for: id },
+          { attrs: { class: "sval-fr-label", for: id } },
           words[name]
         ),
-        this._element("sval-field", {
-          id,
-          class: "sval-fr-input",
-          name,
-          spellcheck: "false",
-          autocomplete: "off",
-          ...attrs,
+        htmlElement(document, "sval-field", {
+          attrs: {
+            id,
+            class: "sval-fr-input",
+            name,
+            spellcheck: "false",
+            autocomplete: "off",
+            ...attrs,
+          },
         })
       );
     }
     const connect = this._button("smb-connect", words.connect, {
-      primary: true,
+      type: "primary",
+      submit: true,
     });
-    connect.type = "submit";
     panel.append(
-      this._element(
+      htmlElement(
+        document,
         "h2",
-        { id: "sval-fr-smb-heading", class: "sval-fr-connect-heading" },
+        {
+          attrs: {
+            id: "sval-fr-smb-heading",
+            class: "sval-fr-connect-heading",
+          },
+        },
         words.heading
       ),
       fields,
@@ -1820,42 +2023,58 @@ const SvalFirstRunPage = {
    */
   _buildDropbox() {
     const words = STRINGS.dropbox;
-    const panel = this._element("div", {
-      class: "sval-fr-connect sval-fr-dropbox",
-      role: "group",
-      "aria-labelledby": "sval-fr-dropbox-heading",
+    const panel = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-connect sval-fr-dropbox",
+        role: "group",
+        "aria-labelledby": "sval-fr-dropbox-heading",
+      },
     });
     panel.hidden = true;
-    const where = this._element("div", { class: "sval-fr-dropbox-where" });
+    const where = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-dropbox-where" },
+    });
     where.append(
       this._button("dropbox-up", words.up),
-      this._element("span", {
-        id: "sval-fr-dropbox-place",
-        class: "sval-fr-dropbox-place",
+      htmlElement(document, "span", {
+        attrs: {
+          id: "sval-fr-dropbox-place",
+          class: "sval-fr-dropbox-place",
+        },
       })
     );
     panel.append(
-      this._element(
+      htmlElement(
+        document,
         "h2",
-        { id: "sval-fr-dropbox-heading", class: "sval-fr-connect-heading" },
+        {
+          attrs: {
+            id: "sval-fr-dropbox-heading",
+            class: "sval-fr-connect-heading",
+          },
+        },
         words.heading
       ),
       where,
       // Its folders are buttons, so the list takes no Tab stop of its own
       // when it scrolls, as the step's content takes none.
-      this._element("ul", {
-        class: "sval-fr-dropbox-folders",
-        "aria-labelledby": "sval-fr-dropbox-place",
-        tabindex: "-1",
+      htmlElement(document, "ul", {
+        attrs: {
+          class: "sval-fr-dropbox-folders",
+          "aria-labelledby": "sval-fr-dropbox-place",
+          tabindex: "-1",
+        },
       }),
-      this._element("p", {
-        class: "sval-fr-dropbox-status",
-        role: "status",
+      htmlElement(document, "p", {
+        attrs: {
+          class: "sval-fr-dropbox-status",
+          role: "status",
+        },
       }),
       this._keychainBar(words.use),
       this._connectActions(
         "dropbox",
-        this._button("dropbox-use", words.use, { primary: true })
+        this._button("dropbox-use", words.use, { type: "primary" })
       )
     );
     return panel;
@@ -1876,22 +2095,28 @@ const SvalFirstRunPage = {
    * @returns {Element} the option.
    */
   _option(step, value, label, { detail, icon, glyph } = {}) {
-    const option = this._element("sval-choice-option", {
-      class: "sval-fr-option",
-      value: String(value),
+    const option = htmlElement(document, "sval-choice-option", {
+      attrs: {
+        class: "sval-fr-option",
+        value: String(value),
+      },
     });
     if (glyph) {
-      const tile = this._element("span", {
-        class: "sval-fr-tile",
-        slot: "icon",
+      const tile = htmlElement(document, "span", {
+        attrs: {
+          class: "sval-fr-tile",
+          slot: "icon",
+        },
       });
       tile.append(this._glyph(glyph));
       option.append(tile);
     } else if (icon !== undefined) {
-      const img = this._element("img", {
-        alt: "",
-        class: "sval-fr-icon",
-        slot: "icon",
+      const img = htmlElement(document, "img", {
+        attrs: {
+          alt: "",
+          class: "sval-fr-icon",
+          slot: "icon",
+        },
       });
       if (icon) {
         img.setAttribute("src", icon);
@@ -1901,9 +2126,10 @@ const SvalFirstRunPage = {
     option.append(label);
     if (detail) {
       option.append(
-        this._element(
+        htmlElement(
+          document,
           "span",
-          { class: "sval-fr-option-detail", slot: "description" },
+          { attrs: { class: "sval-fr-option-detail", slot: "description" } },
           detail
         )
       );
@@ -2115,7 +2341,7 @@ const SvalFirstRunPage = {
           working.textContent = doing;
         }
         for (const way of section.querySelectorAll(
-          ".sval-fr-folder-ways > button, .sval-fr-smb :is(sval-field, button)"
+          ".sval-fr-folder-ways > sval-button, .sval-fr-smb :is(sval-field, sval-button)"
         )) {
           way.disabled = !!this._working;
         }
@@ -2186,7 +2412,9 @@ const SvalFirstRunPage = {
         this._in(".sval-fr-kagi", step).hidden =
           this._answers.search !== "kagi";
         // Signed in, Kagi needs neither its sign-in nor its trial.
-        for (const button of section.querySelectorAll(".sval-fr-kagi button")) {
+        for (const button of section.querySelectorAll(
+          ".sval-fr-kagi sval-button"
+        )) {
           button.hidden = this._kagiSignedIn;
         }
         break;
@@ -2374,7 +2602,7 @@ const SvalFirstRunPage = {
   },
 
   _onClick(event) {
-    const button = event.target.closest?.("button");
+    const button = event.target.closest?.("sval-button, button");
     // The second click of a double click is not a second press.
     if (!button || button.disabled || event.detail > 1) {
       return;
@@ -2543,7 +2771,7 @@ const SvalFirstRunPage = {
       event.preventDefault();
       return;
     }
-    const onButton = event.target.localName === "button";
+    const onButton = ["sval-button", "button"].includes(event.target.localName);
     // An open SMB or Dropbox panel keeps Enter for its own fields and
     // buttons, and Escape is its Cancel.
     if (this._section(this._step)?.dataset.connecting) {
@@ -2911,7 +3139,12 @@ const SvalFirstRunPage = {
     this._holdLines(panel);
     panel.hidden = false;
     this._sync();
-    (focus ?? panel.querySelector(":is(input, button):not(:disabled)")).focus();
+    (
+      focus ??
+      [...panel.querySelectorAll("sval-button, button:not([slot])")].find(
+        control => !control.disabled
+      )
+    ).focus();
     const asks = await this._actions.keychainAsks().catch(() => false);
     if (section.dataset.connecting === which) {
       panel.querySelector(".sval-fr-keychain").hidden = !asks;
@@ -3179,15 +3412,21 @@ const SvalFirstRunPage = {
     status.textContent = answer.folders.length ? "" : words.empty;
     status.dataset.said = answer.folders.length ? "" : "empty";
     for (const name of answer.folders) {
-      const open = this._button("dropbox-folder", "");
+      const open = htmlElement(document, "button", {
+        attrs: {
+          class: "sval-fr-dropbox-folder",
+          type: "button",
+        },
+      });
       open.dataset.name = name;
-      const label = this._element(
+      const label = htmlElement(
+        document,
         "span",
-        { class: "sval-fr-dropbox-folder-name" },
+        { attrs: { class: "sval-fr-dropbox-folder-name" } },
         name
       );
       open.append(this._glyph("folder"), label);
-      const row = this._element("li");
+      const row = htmlElement(document, "li");
       row.append(open);
       list.append(row);
     }

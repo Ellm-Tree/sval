@@ -30,6 +30,9 @@
     { global: "current" }
   );
 
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     ENABLED_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
@@ -364,9 +367,9 @@
      * @returns {Element}
      */
     _tile(choice) {
-      const tile = ui()._el("span", {
+      const tile = htmlElement(document, "span", {
         className: "sval-links-tile",
-        ariaHidden: "true",
+        attrs: { "aria-hidden": "true" },
       });
       if (choice.mark) {
         tile.style.setProperty("--sval-tile-mark", `url("${choice.mark}")`);
@@ -392,16 +395,17 @@
      * @returns {Element}
      */
     _list(rules, byId) {
-      const list = ui()._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         className: "sval-links-rules",
-        ariaLabel: "Rules, in order",
+        attrs: { "aria-label": "Rules, in order" },
       });
       const ids = new Set(byId.keys());
       const rows = [];
       rules.forEach((rule, at) => {
         if (this._key("edit", rule) === this._view.editing?.key) {
           list.append(
-            ui()._el(
+            htmlElement(
+              document,
               "sval-row",
               { className: "sval-links-editing" },
               this._form(rules, byId, this._view.editing, at, false)
@@ -423,7 +427,7 @@
      * @param {string} icon
      * @param {string} label
      * @param {string} key Its `data-sval-key`.
-     * @param {object} [more] As `_el` takes them.
+     * @param {object} [more] As `htmlElement` takes them.
      * @returns {Element}
      */
     _iconButton(icon, label, key, more = {}) {
@@ -446,7 +450,6 @@
      */
     _row(rules, at, byId, ids, rows) {
       const lr = lazy.SvalLinkRules;
-      const el = (...args) => ui()._el(...args);
       const rule = rules[at];
       const n = at + 1;
       const choice = byId.get(rule.workspace);
@@ -471,18 +474,30 @@
         this._move(at, to, this._key("grip", rule));
       });
 
-      const value = el("span", { className: "sval-agent-site" }, rule.value);
+      const value = htmlElement(
+        document,
+        "span",
+        { className: "sval-agent-site" },
+        rule.value
+      );
       value.title = rule.value;
-      const what = el("span", { className: "sval-links-value" }, value);
+      const what = htmlElement(
+        document,
+        "span",
+        { className: "sval-links-value" },
+        value
+      );
       if (by >= 0) {
-        const mark = el(
+        const mark = htmlElement(
+          document,
           "span",
           { className: "sval-links-mark" },
           ui()._glyph("triangle-alert"),
-          el(
+          htmlElement(
+            document,
             "span",
             {},
-            el("strong", {}, "This rule never applies."),
+            htmlElement(document, "strong", {}, "This rule never applies."),
             ` Rule ${by + 1}, ${lr.describe(rules[by])}, always matches first.`
           )
         );
@@ -495,12 +510,13 @@
         what.append(mark);
       }
 
-      const where = el("span", {
+      const where = htmlElement(document, "span", {
         className: "sval-links-workspace",
         dataset: { workspace: choice?.id ?? "" },
       });
       if (choice) {
-        const name = el(
+        const name = htmlElement(
+          document,
           "span",
           { className: "sval-links-workspace-name" },
           lazy.workspaceTitle(choice.name)
@@ -508,11 +524,13 @@
         where.append(
           this._tile(choice),
           rule.tab
-            ? el(
+            ? htmlElement(
+                document,
                 "span",
                 { className: "sval-agent-words" },
                 name,
-                el(
+                htmlElement(
+                  document,
                   "span",
                   { className: "sval-note sval-links-tab" },
                   "Opens as a tab"
@@ -522,7 +540,7 @@
         );
         if (choice.isolated) {
           where.append(
-            el("span", {
+            htmlElement(document, "span", {
               className: "sval-links-isolated",
               title: ISOLATED_TEXT,
             })
@@ -532,12 +550,22 @@
         const peekOn = Services.prefs.getBoolPref(lazy.ENABLED_PREF, true);
         where.classList.add("sval-links-none");
         where.append(
-          el("span", { className: "sval-links-tile-none", ariaHidden: "true" }),
-          el(
+          htmlElement(document, "span", {
+            className: "sval-links-tile-none",
+            attrs: { "aria-hidden": "true" },
+          }),
+          htmlElement(
+            document,
             "span",
             { className: "sval-agent-words" },
-            el("span", { className: "sval-links-none-title" }, "No Workspace"),
-            el(
+            htmlElement(
+              document,
+              "span",
+              { className: "sval-links-none-title" },
+              "No Workspace"
+            ),
+            htmlElement(
+              document,
               "span",
               { className: "sval-note" },
               `Its Workspace was deleted. Choose another, or links open ${
@@ -589,12 +617,19 @@
         this._write(list, "rule-undo");
       });
 
-      const row = el(
+      const row = htmlElement(
+        document,
         "sval-row",
         { className: "sval-links-rule", draggable: true },
         grip,
-        el("span", { className: "sval-links-number" }, String(n)),
-        el(
+        htmlElement(
+          document,
+          "span",
+          { className: "sval-links-number" },
+          String(n)
+        ),
+        htmlElement(
+          document,
           "span",
           { className: "sval-links-kind" },
           rule.kind === lr.SITE ? "Site" : "Address contains"
@@ -714,25 +749,24 @@
      */
     _form(rules, byId, draft, at, isAdd) {
       const lr = lazy.SvalLinkRules;
-      const el = (...args) => ui()._el(...args);
       const which = isAdd ? "adding" : "editing";
       // Apart from the Add rule button's `add-rule`, so the keyboard's place
       // in the row is found again after a redraw.
       const prefix = isAdd ? "adding-rule" : "editing-rule";
 
-      const kind = el("sval-select", {
-        ariaLabel: "Match by",
+      const kind = htmlElement(document, "sval-select", {
         dataset: { svalKey: `${prefix}-kind` },
+        attrs: { "aria-label": "Match by" },
       });
       kind.options = [
         [lr.SITE, "Site"],
         [lr.CONTAINS, "Address contains"],
       ];
       kind.value = draft.kind;
-      const workspace = el("sval-select", {
+      const workspace = htmlElement(document, "sval-select", {
         className: "sval-links-workspace-select",
-        ariaLabel: "Workspace",
         dataset: { svalKey: `${prefix}-workspace` },
+        attrs: { "aria-label": "Workspace" },
       });
       workspace.options = [
         ...(draft.workspace ? [] : [["", "Choose a Workspace", true]]),
@@ -745,7 +779,7 @@
       ];
       workspace.value = draft.workspace;
       const peekOn = Services.prefs.getBoolPref(lazy.ENABLED_PREF, true);
-      const tab = el("sval-switch", {
+      const tab = htmlElement(document, "sval-switch", {
         label: "Skip the Peek",
         checked: draft.tab,
         disabled: !peekOn,

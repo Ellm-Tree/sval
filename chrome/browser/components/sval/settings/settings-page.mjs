@@ -50,6 +50,9 @@ for (const url of [
   ChromeUtils.importESModule(url, { global: "current" });
 }
 
+const { htmlElement } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+);
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -135,15 +138,6 @@ const PANE_SCRIPTS = [
   ["settings-extensions.js", "SvalExtensionsSettings"],
   ["settings-links.js", "SvalLinksSettings"],
 ];
-
-/**
- * Builds an element as every section of Settings does
- * (`SvalSettingsUI._el`), once the section scripts have loaded.
- *
- * @param {...any} args
- * @returns {Element}
- */
-const make = (...args) => window.SvalSettingsUI._el(...args);
 
 /** Every category and page by its id. */
 const ALL = new Map(
@@ -758,14 +752,20 @@ function matches(el, words) {
  */
 function sectionElement(entry) {
   if (entry.advanced) {
-    return make(
+    return htmlElement(
+      document,
       "sval-advanced",
       { kind: "category" },
       ...entry.advanced.map(sectionElement)
     );
   }
   if (entry.heading) {
-    return make("h2", { className: "sval-settings-heading" }, entry.heading);
+    return htmlElement(
+      document,
+      "h2",
+      { className: "sval-settings-heading" },
+      entry.heading
+    );
   }
   const markup = SvalSettingsPage.markup.get(entry);
   if (markup) {
@@ -778,7 +778,7 @@ function sectionElement(entry) {
     lazy.SvalLog.warn(`settings has no section ${entry}`);
     return null;
   }
-  return make("sval-settings-section", {
+  return htmlElement(document, "sval-settings-section", {
     groupId: entry,
     getSetting: Preferences.getSetting.bind(Preferences),
     config,
@@ -801,7 +801,8 @@ function paneElement(pane) {
     title: pane.title,
     icon: icon ? lazy.iconURL(icon) : "",
   });
-  const sections = make(
+  const sections = htmlElement(
+    document,
     "div",
     { className: "sval-settings-sections" },
     ...pane.sections.map(sectionElement)
@@ -810,14 +811,15 @@ function paneElement(pane) {
   if (advanced) {
     advanced.id = `sval-${pane.id}-advanced`;
   }
-  return make(
+  return htmlElement(
+    document,
     "section",
     {
       className: "sval-pane sval-settings-pane",
       id: `sval-pane-${pane.id}`,
       hidden: true,
-      ariaLabelledby: `sval-pane-${pane.id}-title`,
       dataset: { pane: pane.id },
+      attrs: { "aria-labelledby": `sval-pane-${pane.id}-title` },
     },
     head,
     sections
@@ -830,19 +832,27 @@ function paneElement(pane) {
  */
 function drawNav() {
   const nav = document.getElementById("sval-settings-nav");
-  const brand = make("h1", { className: "sval-settings-brand" }, "Settings");
-  const list = make("ul", { className: "sval-settings-nav-list" });
+  const brand = htmlElement(
+    document,
+    "h1",
+    { className: "sval-settings-brand" },
+    "Settings"
+  );
+  const list = htmlElement(document, "ul", {
+    className: "sval-settings-nav-list",
+  });
   for (const pane of PANES) {
     if (pane.separator) {
       list.append(
-        make("li", {
+        htmlElement(document, "li", {
           className: "sval-settings-nav-separator",
-          role: "separator",
+          attrs: { role: "separator" },
         })
       );
       continue;
     }
-    const link = make(
+    const link = htmlElement(
+      document,
       "a",
       {
         href: `#${pane.id}`,
@@ -852,7 +862,12 @@ function drawNav() {
         title: pane.title,
         dataset: { pane: pane.id },
       },
-      make("span", { className: "sval-settings-nav-label" }, pane.title)
+      htmlElement(
+        document,
+        "span",
+        { className: "sval-settings-nav-label" },
+        pane.title
+      )
     );
     link.style.setProperty(
       "--sval-nav-icon",
@@ -865,7 +880,7 @@ function drawNav() {
       event.preventDefault();
       SvalSettingsPage.open(pane.id);
     });
-    list.append(make("li", {}, link));
+    list.append(htmlElement(document, "li", {}, link));
   }
   nav.append(brand, policiesNotice(), list, ...cardButtons());
 }

@@ -24,16 +24,9 @@ const SvalWorkspaceForm = (() => {
       "moz-src:///browser/components/sval/SvalTransparency.sys.mjs"
     );
 
-  const HTML_NS = "http://www.w3.org/1999/xhtml";
-
-  function make(doc, tag, attrs = {}, ...children) {
-    const el = doc.createElementNS(HTML_NS, tag);
-    for (const [name, value] of Object.entries(attrs)) {
-      el.setAttribute(name, value);
-    }
-    el.append(...children);
-    return el;
-  }
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
 
   return class {
     /**
@@ -45,52 +38,65 @@ const SvalWorkspaceForm = (() => {
      */
     static fields(doc) {
       return [
-        make(
+        htmlElement(
           doc,
           "div",
-          { class: "sval-nw-row" },
-          make(
+          { attrs: { class: "sval-nw-row" } },
+          htmlElement(
             doc,
             "div",
-            { class: "sval-dialog-field sval-nw-name-field" },
-            make(
+            { attrs: { class: "sval-dialog-field sval-nw-name-field" } },
+            htmlElement(
               doc,
               "label",
-              { class: "sval-dialog-label", for: "sval-nw-name" },
+              { attrs: { class: "sval-dialog-label", for: "sval-nw-name" } },
               "Name"
             ),
-            make(doc, "sval-field", {
-              class: "sval-dialog-input sval-nw-name",
-              id: "sval-nw-name",
-              autocomplete: "off",
+            htmlElement(doc, "sval-field", {
+              attrs: {
+                class: "sval-dialog-input sval-nw-name",
+                id: "sval-nw-name",
+                autocomplete: "off",
+              },
             })
           ),
-          make(
+          htmlElement(
             doc,
             "div",
-            { class: "sval-dialog-field" },
-            make(
+            { attrs: { class: "sval-dialog-field" } },
+            htmlElement(
               doc,
               "span",
-              { class: "sval-dialog-label", id: "sval-nw-emoji-label" },
+              {
+                attrs: {
+                  class: "sval-dialog-label",
+                  id: "sval-nw-emoji-label",
+                },
+              },
               "Emoji"
             ),
-            make(
+            htmlElement(
               doc,
               "sval-button",
               {
-                class: "sval-nw-emoji",
-                "aria-labelledby": "sval-nw-emoji-label sval-nw-emoji-value",
+                attrs: {
+                  class: "sval-nw-emoji",
+                  "aria-labelledby": "sval-nw-emoji-label sval-nw-emoji-value",
+                },
               },
-              make(doc, "span", {
-                class: "sval-nw-emoji-value",
-                id: "sval-nw-emoji-value",
+              htmlElement(doc, "span", {
+                attrs: {
+                  class: "sval-nw-emoji-value",
+                  id: "sval-nw-emoji-value",
+                },
               })
             )
           )
         ),
         // Filled by the colour section (`SvalColorPicker`).
-        make(doc, "div", { class: "sval-dialog-field sval-nw-color" }),
+        htmlElement(doc, "div", {
+          attrs: { class: "sval-dialog-field sval-nw-color" },
+        }),
       ];
     }
 

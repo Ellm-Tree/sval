@@ -17,6 +17,9 @@
   const ui = window.SvalSettingsUI;
   const { isPrivateOnly } = window.SvalSettingsHelpers;
 
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     DEVICE_NAME_PREF:
@@ -156,15 +159,19 @@
       const shown = () =>
         Services.prefs.getStringPref(lazy.DEVICE_NAME_PREF, "") ||
         lazy.computerName();
-      const field = ui._el("sval-field", {
+      const field = htmlElement(document, "sval-field", {
         id: "sval-device-name",
         className: "sval-device-name",
         value: shown(),
         placeholder: lazy.computerName(),
-        attrs: { maxlength: "64", spellcheck: "false", autocomplete: "off" },
         disabled: isPrivateOnly(),
-        ariaLabel: "This device's name",
-        ariaDescribedby: "sval-device-this",
+        attrs: {
+          maxlength: "64",
+          spellcheck: "false",
+          autocomplete: "off",
+          "aria-label": "This device's name",
+          "aria-describedby": "sval-device-this",
+        },
       });
       field.addEventListener("change", () => {
         const name = field.value.replace(/\s+/g, " ").trim();
@@ -174,12 +181,14 @@
         );
         field.value = shown();
       });
-      return ui._el(
+      return htmlElement(
+        document,
         "sval-row",
         { className: "sval-device-row", dataset: { device: "this" } },
         ui._glyph("laptop"),
         field,
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-note", id: "sval-device-this", slot: "end" },
           "This device"
@@ -206,11 +215,12 @@
         }
         deviceList.append(
           ...others.map(name =>
-            ui._el(
+            htmlElement(
+              document,
               "sval-row",
               { className: "sval-device-row" },
               ui._glyph("laptop"),
-              ui._el("span", { className: "sval-lead" }, name)
+              htmlElement(document, "span", { className: "sval-lead" }, name)
             )
           )
         );

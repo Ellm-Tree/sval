@@ -18,6 +18,9 @@
 {
   const ui = window.SvalSettingsUI;
   const { counted, prefSetting } = window.SvalSettingsHelpers;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
@@ -478,7 +481,8 @@
 
       // A level chooses its own lists, which only Custom shows and changes.
       if (custom) {
-        const add = ui._el(
+        const add = htmlElement(
+          document,
           "sval-button",
           { size: "small", dataset: { svalKey: "add-list" } },
           "Add list"
@@ -490,10 +494,11 @@
           body.querySelector(".sval-add-input")?.focus();
         });
         body.append(
-          ui._el(
+          htmlElement(
+            document,
             "div",
             { className: "sval-blocking-head" },
-            ui._el("h3", {}, "Filter lists"),
+            htmlElement(document, "h3", {}, "Filter lists"),
             add
           )
         );
@@ -509,19 +514,22 @@
           );
         }
         // One list per category, named by its heading.
-        const lists = ui._el("div", { className: "sval-blocking-lists" });
+        const lists = htmlElement(document, "div", {
+          className: "sval-blocking-lists",
+        });
         let list = null;
         const labels = new Map(bb.CATEGORIES.map(c => [c.id, c.label]));
         for (const entry of shown) {
           if (entry.category !== list?.dataset.category) {
             const id = `sval-blocking-category-${entry.category}`;
-            list = ui._el("sval-list", {
+            list = htmlElement(document, "sval-list", {
               className: "sval-blocking-list",
-              ariaLabelledby: id,
               dataset: { category: entry.category },
+              attrs: { "aria-labelledby": id },
             });
             lists.append(
-              ui._el(
+              htmlElement(
+                document,
                 "h4",
                 { className: "sval-eyebrow sval-blocking-category", id },
                 labels.get(entry.category) ?? "Other"
@@ -572,21 +580,38 @@
       const bb = lazy.SvalBlocking;
       const status = bb.listStatus(entry.id);
       const name = status?.title || entry.title;
-      const head = ui._el(
+      const head = htmlElement(
+        document,
         "span",
         { className: "sval-blocking-name" },
-        ui._el("span", { className: "sval-blocking-label" }, name)
+        htmlElement(
+          document,
+          "span",
+          { className: "sval-blocking-label" },
+          name
+        )
       );
       if (entry.user) {
         head.append(
-          ui._el("span", { className: "sval-agent-new" }, "Added by you")
+          htmlElement(
+            document,
+            "span",
+            { className: "sval-agent-new" },
+            "Added by you"
+          )
         );
       }
-      const words = ui._el("span", { className: "sval-blocking-words" }, head);
+      const words = htmlElement(
+        document,
+        "span",
+        { className: "sval-blocking-words" },
+        head
+      );
       const source = entry.license || entry.url || "";
       if (source) {
         words.append(
-          ui._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-note sval-blocking-source", title: source },
             source
@@ -606,18 +631,20 @@
       const troubleId = `sval-blocking-trouble-${entry.id}`;
       if (trouble) {
         words.append(
-          ui._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-blocking-trouble", id: troubleId },
             ui._glyph("circle-alert"),
-            ui._el("span", {}, trouble)
+            htmlElement(document, "span", {}, trouble)
           )
         );
       }
       // A list added on another device downloads here only once the user
       // allows it on this one (SvalBlockingLists.CONFIRMED_LISTS_PREF).
       if (status?.state === "unconfirmed") {
-        const allow = ui._el(
+        const allow = htmlElement(
+          document,
           "sval-button",
           {
             type: "quiet",
@@ -637,7 +664,8 @@
           }
         });
         words.append(
-          ui._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-note" },
             "You added this list on another device. Sval downloads it here once you allow it. ",
@@ -650,7 +678,8 @@
       // through the same switch and confirmation.
       if (entry.trustedElsewhere && status?.state !== "unconfirmed") {
         words.append(
-          ui._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-note", dataset: { note: "trusted-elsewhere" } },
             "You trusted this list on another device. Trust it here too to let it run trusted scriptlets on this device."
@@ -660,10 +689,10 @@
 
       // Trusting asks first; withdrawing trust does not.
       if (entry.user) {
-        const trust = ui._el("sval-switch", {
+        const trust = htmlElement(document, "sval-switch", {
           checked: !!entry.trusted,
-          ariaLabel: `Trust this list: ${name}`,
           dataset: { svalTrust: entry.id, svalKey: `trust:${entry.id}` },
+          attrs: { "aria-label": `Trust this list: ${name}` },
         });
         trust.addEventListener("change", () => {
           if (trust.checked) {
@@ -674,20 +703,26 @@
           }
         });
         words.append(
-          ui._el(
+          htmlElement(
+            document,
             "label",
             { className: "sval-switch-row" },
-            ui._el("span", { className: "sval-note" }, "Trust this list"),
+            htmlElement(
+              document,
+              "span",
+              { className: "sval-note" },
+              "Trust this list"
+            ),
             trust
           )
         );
       }
 
-      const control = ui._el("sval-switch", {
+      const control = htmlElement(document, "sval-switch", {
         checked: on,
         disabled: !custom,
-        ariaLabel: name,
         dataset: { svalList: entry.id, svalKey: `list:${entry.id}` },
+        attrs: { "aria-label": name },
       });
       if (trouble) {
         control.setAttribute("aria-describedby", troubleId);
@@ -701,7 +736,8 @@
           this._blockingSwitched(switchedFrom);
         })
       );
-      const row = ui._el(
+      const row = htmlElement(
+        document,
         "sval-row",
         {
           className: "sval-blocking-row",
@@ -743,9 +779,9 @@
     _blockingAddRow(catalog) {
       const bb = lazy.SvalBlocking;
       const adding = this._blockingView.adding;
-      const category = ui._el("sval-select", {
-        ariaLabel: "What the list blocks",
+      const category = htmlElement(document, "sval-select", {
         dataset: { svalKey: "adding-list-category" },
+        attrs: { "aria-label": "What the list blocks" },
       });
       category.options = bb.CATEGORIES.map(({ id, label }) => [id, label]);
       category.value = adding.category;
@@ -895,7 +931,8 @@
       const body = this._els.allowed;
       body.textContent = "";
 
-      const add = ui._el(
+      const add = htmlElement(
+        document,
         "sval-button",
         { size: "small", dataset: { svalKey: "add-domain" } },
         "Add domain"
@@ -909,13 +946,15 @@
         body.querySelector(".sval-add-input")?.focus();
       });
       body.append(
-        ui._el(
+        htmlElement(
+          document,
           "div",
           { className: "sval-blocking-head" },
-          ui._el("h3", {}, "Allowed domains"),
+          htmlElement(document, "h3", {}, "Allowed domains"),
           add
         ),
-        ui._el(
+        htmlElement(
+          document,
           "p",
           { className: "sval-note" },
           `${
@@ -942,10 +981,10 @@
         ...recent,
         ...domains.filter(d => !recent.includes(d)).sort(),
       ];
-      const list = ui._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         className: "sval-blocking-list",
         id: "sval-allowed-list",
-        ariaLabel: "Allowed domains",
+        attrs: { "aria-label": "Allowed domains" },
       });
       for (const domain of order) {
         const remove = ui._iconButton("close", `Remove ${domain}`, {
@@ -964,20 +1003,28 @@
             true
           );
         });
-        const words = ui._el(
+        const words = htmlElement(
+          document,
           "span",
           { className: "sval-blocking-words" },
-          ui._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-agent-site", title: domain },
             domain
           ),
           recent.includes(domain)
-            ? ui._el("span", { className: "sval-agent-new" }, "Just added")
+            ? htmlElement(
+                document,
+                "span",
+                { className: "sval-agent-new" },
+                "Just added"
+              )
             : null
         );
         list.append(
-          ui._el(
+          htmlElement(
+            document,
             "sval-row",
             {
               className: "sval-blocking-row",

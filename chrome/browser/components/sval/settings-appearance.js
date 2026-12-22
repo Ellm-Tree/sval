@@ -16,6 +16,9 @@
   const { prefSetting, profilePanel } = window.SvalSettingsHelpers;
   const ui = window.SvalSettingsUI;
 
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AUTOHIDE_PREF: "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs",
@@ -178,13 +181,14 @@
    * @returns {Element}
    */
   function preview(dataset, ...children) {
-    return ui._el(
+    return htmlElement(
+      document,
       "span",
       {
         slot: "preview",
         className: "sval-pick-preview",
-        ariaHidden: "true",
         dataset,
+        attrs: { "aria-hidden": "true" },
       },
       ...children
     );
@@ -313,7 +317,7 @@
       this._sideStatus = ui._statusLine({ id: "sval-side-status" });
       Preferences.addSetting({ id: "svalPanelSideStatus" });
       const el = (className, ...children) =>
-        ui._el("span", { className }, ...children);
+        htmlElement(document, "span", { className }, ...children);
 
       SettingGroupManager.registerGroups({
         // The Workspace panel: its side, the hidden panel's edge, and how
@@ -723,7 +727,7 @@
     _buildSwitcherPreview(box) {
       const kind = box.dataset.preview;
       const make = (className, parent) => {
-        const el = ui._el("span", { className });
+        const el = htmlElement(document, "span", { className });
         parent.append(el);
         return el;
       };
@@ -910,11 +914,11 @@
         );
       const on = key => shown.includes(key) && sourced(key) && limitOf(key) > 0;
       const toggleOf = (key, checked, label, write) => {
-        const toggle = ui._el("sval-switch", {
+        const toggle = htmlElement(document, "sval-switch", {
           checked,
           slot: "end",
-          ariaLabel: label,
           dataset: { key, role: "show", svalKey: `${key}-show` },
+          attrs: { "aria-label": label },
         });
         toggle.addEventListener("change", () => write(toggle.checked));
         return toggle;
@@ -922,11 +926,16 @@
       const rows = keys.flatMap(key => {
         const name = names.get(key);
         const listed = on(key);
-        const limit = ui._el("sval-select", {
+        const limit = htmlElement(document, "sval-select", {
           slot: "end",
           hidden: !listed,
-          ariaLabel: attributeOf(limitLabels[keys.indexOf(key)], "aria-label"),
           dataset: { key, role: "limit", svalKey: `${key}-limit` },
+          attrs: {
+            "aria-label": attributeOf(
+              limitLabels[keys.indexOf(key)],
+              "aria-label"
+            ),
+          },
         });
         limit.options = Array.from(
           { length: Math.max(10, limitOf(key)) },
@@ -953,7 +962,8 @@
             );
           }
         });
-        const row = ui._el(
+        const row = htmlElement(
+          document,
           "sval-row",
           {
             className: "sval-launcher-section",
@@ -962,11 +972,18 @@
             fixed: !shown.includes(key),
             dataset: { section: key },
           },
-          ui._el(
+          htmlElement(
+            document,
             "div",
             { className: "sval-launcher-words" },
-            ui._el("span", { className: "sval-lead" }, name),
-            notes[key] && ui._el("span", { className: "sval-note" }, notes[key])
+            htmlElement(document, "span", { className: "sval-lead" }, name),
+            notes[key] &&
+              htmlElement(
+                document,
+                "span",
+                { className: "sval-note" },
+                notes[key]
+              )
           ),
           limit,
           toggle
@@ -976,7 +993,8 @@
         }
         return [
           row,
-          ui._el(
+          htmlElement(
+            document,
             "sval-row",
             {
               className: "sval-launcher-section",
@@ -984,7 +1002,12 @@
               fixed: true,
               dataset: { section: "suggestions-private" },
             },
-            ui._el("span", { className: "sval-lead" }, privately),
+            htmlElement(
+              document,
+              "span",
+              { className: "sval-lead" },
+              privately
+            ),
             toggleOf(
               "suggestions-private",
               Services.prefs.getBoolPref(LAUNCHER_PRIVATE_PREF, false),

@@ -29,6 +29,9 @@
 
 {
   const { inPrivateWindow } = window.SvalSettingsHelpers;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
@@ -502,31 +505,33 @@
      * @returns {Element} The add-on's row in the other devices' list.
      */
     _otherRow(entry) {
-      const ui = this._ui;
       const adding = this._adding.has(entry.id);
-      const button = ui._el(
+      const button = htmlElement(
+        document,
         "sval-button",
         {
           slot: "end",
           type: "primary",
           size: "small",
           disabled: adding,
-          ariaLabel: `Add ${entry.name}`,
           dataset: { svalKey: `add:${entry.id}` },
+          attrs: { "aria-label": `Add ${entry.name}` },
         },
         adding ? "Adding…" : "Add"
       );
       button.addEventListener("click", () => this.addFromOtherDevice(entry));
-      return ui._el(
+      return htmlElement(
+        document,
         "sval-row",
         {
           className: "sval-extension-other",
           dataset: { extensionId: entry.id, state: adding ? "adding" : "" },
         },
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-tile sval-extension-tile" },
-          ui._el("img", {
+          htmlElement(document, "img", {
             src:
               entry.type === "theme"
                 ? lazy.iconURL("colorshift")
@@ -534,10 +539,16 @@
             alt: "",
           })
         ),
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-words" },
-          ui._el("span", { className: "sval-agent-label" }, entry.name)
+          htmlElement(
+            document,
+            "span",
+            { className: "sval-agent-label" },
+            entry.name
+          )
         ),
         button
       );
@@ -587,7 +598,7 @@
      * @returns {Element} The add-on's icon, or `generic`.
      */
     _icon(addon, size, generic = GENERIC_ICON) {
-      return this._ui._el("img", {
+      return htmlElement(document, "img", {
         src:
           lazy.AddonManager.getPreferredIconURL(addon, size, window) || generic,
         alt: "",
@@ -604,7 +615,7 @@
      */
     _enabledSwitch(addon, key, label) {
       const { AddonManager } = lazy;
-      const input = this._ui._el("sval-switch", {
+      const input = htmlElement(document, "sval-switch", {
         checked: !addon.userDisabled,
         disabled: !can(
           addon,
@@ -613,7 +624,7 @@
             : AddonManager.PERM_CAN_DISABLE
         ),
         dataset: { svalKey: key },
-        ...(label ? { ariaLabel: label } : {}),
+        ...(label ? { attrs: { "aria-label": label } } : {}),
       });
       input.addEventListener("change", () => {
         // The switch shows the add-on's state until it changes.
@@ -633,8 +644,8 @@
      *   page.
      */
     _row(addon) {
-      const ui = this._ui;
-      const link = ui._el(
+      const link = htmlElement(
+        document,
         "sval-link",
         {
           className: "sval-sites-link sval-extension-link",
@@ -642,7 +653,12 @@
           href: `#${CATEGORY}-${subcategoryOf(addon.id)}`,
           dataset: { svalKey: `extension:${addon.id}` },
         },
-        ui._el("span", { className: "sval-agent-site" }, addon.name)
+        htmlElement(
+          document,
+          "span",
+          { className: "sval-agent-site" },
+          addon.name
+        )
       );
       link.addEventListener("click", event => {
         event.preventDefault();
@@ -654,24 +670,28 @@
         addon.name
       );
       toggle.slot = "end";
-      const row = ui._el(
+      const row = htmlElement(
+        document,
         "sval-row",
         {
           className: "sval-extension",
           clickable: true,
           dataset: { extensionId: addon.id },
         },
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-tile sval-extension-tile" },
           this._icon(addon, 18)
         ),
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-words" },
           link,
           addon.description
-            ? ui._el(
+            ? htmlElement(
+                document,
                 "span",
                 { className: "sval-note sval-extension-line" },
                 addon.description
@@ -742,24 +762,25 @@
      * @returns {Element}
      */
     _themeRow(addon) {
-      const ui = this._ui;
       const toggle = this._enabledSwitch(
         addon,
         `theme-enabled:${addon.id}`,
         addon.name
       );
-      const end = ui._el(
+      const end = htmlElement(
+        document,
         "span",
         { slot: "end", className: "sval-agent-row-end" },
         toggle
       );
       if (can(addon, lazy.AddonManager.PERM_CAN_UNINSTALL)) {
-        const remove = ui._el(
+        const remove = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
-            ariaLabel: `Remove ${addon.name}`,
             dataset: { svalKey: `theme-remove:${addon.id}` },
+            attrs: { "aria-label": `Remove ${addon.name}` },
           },
           "Remove"
         );
@@ -771,23 +792,32 @@
         );
         end.append(remove);
       }
-      return ui._el(
+      return htmlElement(
+        document,
         "sval-row",
         {
           className: "sval-extension",
           dataset: { themeId: addon.id, shows: this._themeShows(addon) },
         },
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-tile sval-extension-tile" },
           this._icon(addon, 18, lazy.iconURL("colorshift"))
         ),
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-words" },
-          ui._el("span", { className: "sval-agent-label" }, addon.name),
+          htmlElement(
+            document,
+            "span",
+            { className: "sval-agent-label" },
+            addon.name
+          ),
           addon.description
-            ? ui._el(
+            ? htmlElement(
+                document,
                 "span",
                 { className: "sval-note sval-extension-line" },
                 addon.description
@@ -1180,19 +1210,25 @@
      * @returns {Element}
      */
     _card(key, title, ...rows) {
-      const ui = this._ui;
       const id = `sval-extension-${key}-title`;
-      return ui._el(
+      return htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabelledby: id,
           dataset: { extensionCard: key },
+          attrs: { "aria-labelledby": id },
         },
-        ui._el(
+        htmlElement(
+          document,
           "div",
           { className: "sval-site-card-head" },
-          ui._el("h2", { className: "sval-site-card-title", id }, title)
+          htmlElement(
+            document,
+            "h2",
+            { className: "sval-site-card-title", id },
+            title
+          )
         ),
         ...rows
       );
@@ -1205,7 +1241,6 @@
      * @returns {Promise<Element>}
      */
     async _generalCard(addon) {
-      const ui = this._ui;
       const rows = [];
       const enabled = this._enabledSwitch(addon, "page-enabled");
       rows.push(
@@ -1249,7 +1284,7 @@
         const allowed = perms.permissions.includes(
           PRIVATE_BROWSING.permissions[0]
         );
-        const input = ui._el("sval-switch", {
+        const input = htmlElement(document, "sval-switch", {
           checked: allowed,
           dataset: { svalKey: "page-private" },
         });
@@ -1277,7 +1312,8 @@
 
       const waiting = lazy.SvalUpdateDelay.waiting(addon.id);
       if (waiting) {
-        const button = ui._el(
+        const button = htmlElement(
+          document,
           "sval-button",
           {
             dataset: { svalKey: "page-update-now" },
@@ -1314,7 +1350,8 @@
         addon.isActive &&
         addon.optionsType !== AddonManager.OPTIONS_TYPE_INLINE_BROWSER
       ) {
-        const button = ui._el(
+        const button = htmlElement(
+          document,
           "sval-button",
           {
             dataset: { svalKey: "page-options" },
@@ -1348,7 +1385,6 @@
      * @returns {Element}
      */
     _autoUpdateRow(addon) {
-      const ui = this._ui;
       const { AddonManager } = lazy;
       // The default follows `extensions.update.autoUpdateDefault`, which no
       // control in Sval changes, so the switch shows what it means.
@@ -1356,7 +1392,7 @@
         addon.applyBackgroundUpdates == AddonManager.AUTOUPDATE_DEFAULT
           ? AddonManager.autoUpdateDefault
           : addon.applyBackgroundUpdates == AddonManager.AUTOUPDATE_ENABLE;
-      const input = ui._el("sval-switch", {
+      const input = htmlElement(document, "sval-switch", {
         checked: on,
         disabled: inPrivateWindow(),
         dataset: { svalKey: "page-auto-update" },
@@ -1386,8 +1422,8 @@
      * @returns {Element}
      */
     _checkRow(addon) {
-      const ui = this._ui;
-      const button = ui._el(
+      const button = htmlElement(
+        document,
         "sval-button",
         {
           dataset: { svalKey: "page-check-updates" },
@@ -1470,7 +1506,8 @@
       if (inPrivateWindow() && addon.incognito === "not_allowed") {
         this._options = { id: addon.id, instance, card, addon: null };
         advanced.append(
-          ui._el(
+          htmlElement(
+            document,
             "p",
             { className: "sval-note" },
             `${addon.name} can't run in private windows, so the extension's settings show only when you open Settings in a window that isn't private.`
@@ -1517,7 +1554,7 @@
           if (advanced.querySelector("inline-options-browser")) {
             return null;
           }
-          const options = this._ui._el("inline-options-browser");
+          const options = htmlElement(document, "inline-options-browser");
           options.setAddon(addon);
           advanced.append(options);
           return options.render();
@@ -1536,15 +1573,15 @@
      * @param {object} addon
      */
     _drawFacts(addon) {
-      const ui = this._ui;
       const facts = [];
       const fact = (key, label, value) =>
         facts.push(
-          ui._el(
+          htmlElement(
+            document,
             "div",
             { className: "sval-extension-fact", dataset: { fact: key } },
-            ui._el("dt", {}, label),
-            ui._el("dd", {}, value)
+            htmlElement(document, "dt", {}, label),
+            htmlElement(document, "dd", {}, value)
           )
         );
       if (addon.creator?.name) {
@@ -1564,7 +1601,8 @@
       }
       const homepage = this._webURL(addon.homepageURL);
       if (homepage) {
-        const link = ui._el(
+        const link = htmlElement(
+          document,
           "sval-link",
           {
             attrs: { href: homepage },
@@ -1608,7 +1646,6 @@
      * @returns {?Element} None before any Workspace is known.
      */
     _workspacesRow(addon) {
-      const ui = this._ui;
       const scopes = lazy.SvalExtensionWorkspaces;
       const offered = scopes.offered();
       if (!offered.length) {
@@ -1632,33 +1669,40 @@
           )
         );
       };
-      const list = ui._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         className: "sval-extension-workspaces",
-        ariaLabel: "Run in these Workspaces",
+        attrs: { "aria-label": "Run in these Workspaces" },
       });
       for (const { id, name, emoji } of offered) {
-        const toggle = ui._el("sval-switch", {
+        const toggle = htmlElement(document, "sval-switch", {
           slot: "end",
           checked: scope.includes(id),
-          ariaLabel: name,
           disabled: inPrivateWindow(),
           dataset: { svalKey: `page-workspace-${id}`, workspace: id },
+          attrs: { "aria-label": name },
         });
         toggle.addEventListener("change", apply);
         toggles.push(toggle);
         list.append(
-          ui._el(
+          htmlElement(
+            document,
             "sval-row",
             { dataset: { workspace: id } },
             // Every row keeps the emoji's column, so the names line up.
-            ui._el("span", { className: "sval-im-emoji" }, emoji ?? ""),
-            ui._el("span", {}, name),
+            htmlElement(
+              document,
+              "span",
+              { className: "sval-im-emoji" },
+              emoji ?? ""
+            ),
+            htmlElement(document, "span", {}, name),
             toggle
           )
         );
       }
       const all = (key, label, checked) => {
-        const button = ui._el(
+        const button = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
@@ -1679,10 +1723,12 @@
         "extension-workspaces",
         "Run in these Workspaces",
         `${addon.name} can read and change the pages in your tabs only in the Workspaces you turn on`,
-        ui._el(
+        htmlElement(
+          document,
           "div",
           { className: "sval-ext-workspaces" },
-          ui._el(
+          htmlElement(
+            document,
             "div",
             { className: "sval-ext-workspaces-all" },
             all("page-workspaces-all", "Turn all on", true),
@@ -1740,13 +1786,14 @@
       const rows = [];
       if (lines.length) {
         rows.push(
-          ui._el(
+          htmlElement(
+            document,
             "sval-list",
             {
               className: "sval-extension-permissions",
-              ariaLabelledby: "sval-extension-permissions-title",
+              attrs: { "aria-labelledby": "sval-extension-permissions-title" },
             },
-            ...lines.map(line => ui._el("sval-row", {}, line))
+            ...lines.map(line => htmlElement(document, "sval-row", {}, line))
           )
         );
       }
@@ -1765,7 +1812,7 @@
         ),
       ];
       optionalEntries.forEach(([perm, text, type], i) => {
-        const input = ui._el("sval-switch", {
+        const input = htmlElement(document, "sval-switch", {
           checked: lazy.Extension.isAllSitesPermission(perm)
             ? allSitesGranted
             : granted.permissions.includes(perm) ||
@@ -1833,16 +1880,22 @@
         ["only", "Only these sites"],
       ];
       const title = `Sites ${addon.name} runs on`;
-      const list = ui._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         className: "sval-blocking-list",
-        ariaLabel: title,
+        attrs: { "aria-label": title },
       });
       const listRow = (site, remove) =>
         list.append(
-          ui._el(
+          htmlElement(
+            document,
             "sval-row",
             { dataset: { extensionSite: site } },
-            ui._el("span", { className: "sval-agent-site", title: site }, site),
+            htmlElement(
+              document,
+              "span",
+              { className: "sval-agent-site", title: site },
+              site
+            ),
             remove
           )
         );
@@ -1857,7 +1910,8 @@
             mode
           ),
           ...(mode === "every" ? [] : [list]),
-          ui._el(
+          htmlElement(
+            document,
             "p",
             { className: "sval-note" },
             "You can't change these sites in a private window."
@@ -1905,19 +1959,22 @@
           remove.addEventListener("click", () => switchOff(site, offByDefault));
           listRow(site, remove);
         });
-        const entry = ui._el("sval-field", {
+        const entry = htmlElement(document, "sval-field", {
           size: "compact",
           mono: true,
           className: "sval-add-input",
           placeholder: "example.com",
           spellcheck: false,
-          ariaLabel:
-            mode === "only"
-              ? `A site ${addon.name} runs on`
-              : `A site ${addon.name} doesn't run on`,
           dataset: { svalKey: "sites-entry" },
+          attrs: {
+            "aria-label":
+              mode === "only"
+                ? `A site ${addon.name} runs on`
+                : `A site ${addon.name} doesn't run on`,
+          },
         });
-        const add = ui._el(
+        const add = htmlElement(
+          document,
           "sval-button",
           {
             dataset: { svalKey: "sites-add" },
@@ -1941,7 +1998,13 @@
         });
         rows.push(
           list,
-          ui._el("div", { className: "sval-site-entry" }, entry, add)
+          htmlElement(
+            document,
+            "div",
+            { className: "sval-site-entry" },
+            entry,
+            add
+          )
         );
       }
       return this._card("sites", title, ...rows);
@@ -1956,10 +2019,10 @@
       if (!can(addon, lazy.AddonManager.PERM_CAN_UNINSTALL)) {
         return null;
       }
-      const ui = this._ui;
       // The agent page's Unpair card (`settings-agents.js`): a line on what
       // removing does, and a button that names the extension.
-      const button = ui._el(
+      const button = htmlElement(
+        document,
         "sval-button",
         {
           type: "danger",
@@ -1968,14 +2031,16 @@
         `Remove ${addon.name}`
       );
       button.addEventListener("click", () => this.askToRemove(addon));
-      return ui._el(
+      return htmlElement(
+        document,
         "section",
         {
           className: "sval-card sval-site-card",
-          ariaLabel: "Remove",
           dataset: { extensionCard: "remove" },
+          attrs: { "aria-label": "Remove" },
         },
-        ui._el(
+        htmlElement(
+          document,
           "p",
           { className: "sval-note" },
           `Removing ${addon.name} deletes the extension and its data from this device.`
@@ -2150,7 +2215,7 @@
      */
     _editableRow(row, id, addon, command) {
       const input = window.SvalKeyboardSettings.buttons(row, id, {
-        ariaLabel: `New shortcut for ${command.title}`,
+        attrs: { "aria-label": `New shortcut for ${command.title}` },
         placeholder: "Press the new shortcut",
       });
       const action = name => row.querySelector(`[data-action="${name}"]`);
@@ -2304,7 +2369,6 @@
      * @returns {Promise<Element[]>}
      */
     async _shortcutCards(extensions) {
-      const ui = this._ui;
       const cards = [];
       for (const addon of extensions) {
         const commands = await this._commands(addon);
@@ -2312,11 +2376,12 @@
           continue;
         }
         const headingId = `sval-keys-extension-${cards.length}`;
-        const change = ui._el(
+        const change = htmlElement(
+          document,
           "sval-button",
           {
-            ariaDescribedby: headingId,
             dataset: { svalKey: `keys-change:${addon.id}` },
+            attrs: { "aria-describedby": headingId },
           },
           "Change"
         );
@@ -2327,17 +2392,19 @@
           )
         );
         cards.push(
-          ui._el(
+          htmlElement(
+            document,
             "section",
             {
               className: "sval-card sval-keys-group",
-              ariaLabelledby: headingId,
               dataset: { extensionId: addon.id },
+              attrs: { "aria-labelledby": headingId },
             },
-            ui._el(
+            htmlElement(
+              document,
               "div",
               { className: "sval-keys-group-head" },
-              ui._el("h2", { id: headingId }, addon.name),
+              htmlElement(document, "h2", { id: headingId }, addon.name),
               change
             ),
             this._commandTable(headingId, commands, null)

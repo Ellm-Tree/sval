@@ -19,6 +19,9 @@
   const ui = window.SvalSettingsUI;
   const { counted, currentSiteSession, inPrivateWindow } =
     window.SvalSettingsHelpers;
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
@@ -268,7 +271,8 @@
     /** @returns {Element} The search field, the filter and Add site. */
     _siteTools() {
       const view = this._sitesView;
-      const add = ui._el(
+      const add = htmlElement(
+        document,
         "sval-button",
         { size: "small", dataset: { svalKey: "add-site" } },
         "Add site"
@@ -365,13 +369,15 @@
       const shown =
         filtering || view.showAll ? matches : matches.slice(0, SITES_SHOWN);
 
-      const wrap = ui._el("div", { className: "sval-sites-list" });
+      const wrap = htmlElement(document, "div", {
+        className: "sval-sites-list",
+      });
       // A plain list, as Firefox's own preference lists are
       // (`moz-box-group`): every row's controls are reached by Tab, and a
       // host's level tells assistive technology it sits under its site.
-      const list = ui._el("sval-list", {
+      const list = htmlElement(document, "sval-list", {
         className: "sval-sites-rows",
-        ariaLabel: "Your sites",
+        attrs: { "aria-label": "Your sites" },
       });
       for (const site of shown) {
         const hosts = hostsOf.get(site) ?? [];
@@ -384,7 +390,8 @@
       }
       wrap.append(list);
       if (!matches.length) {
-        const clear = ui._el(
+        const clear = htmlElement(
+          document,
           "sval-button",
           {
             type: "quiet",
@@ -407,7 +414,8 @@
         wrap.append(empty);
       }
       if (matches.length > shown.length) {
-        const more = ui._el(
+        const more = htmlElement(
+          document,
           "sval-button",
           {
             type: "quiet",
@@ -434,7 +442,8 @@
      * @returns {Element} The site's name, leading to its page.
      */
     _siteLink(site, key) {
-      const link = ui._el(
+      const link = htmlElement(
+        document,
         "sval-link",
         {
           className: "sval-sites-link",
@@ -442,7 +451,12 @@
           href: `#sites-site?${new URLSearchParams({ host: site })}`,
           dataset: { svalKey: key },
         },
-        ui._el("span", { className: "sval-agent-site", title: site }, site)
+        htmlElement(
+          document,
+          "span",
+          { className: "sval-agent-site", title: site },
+          site
+        )
       );
       link.addEventListener("click", event => {
         event.preventDefault();
@@ -465,7 +479,8 @@
       const under = bare === site ? "" : bare.slice(0, -site.length - 1);
       // An IPv6 literal is in brackets before a port, as an address has it.
       const shownSite = port && site.includes(":") ? `[${site}]` : site;
-      const link = ui._el(
+      const link = htmlElement(
+        document,
         "sval-link",
         {
           className: "sval-sites-link",
@@ -473,11 +488,13 @@
           href: `#sites-site?${new URLSearchParams({ host: site, scope: host })}`,
           dataset: { svalKey: key },
         },
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-site", title: host },
           under,
-          ui._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-sites-host-site" },
             under ? `.${site}` : shownSite
@@ -521,7 +538,8 @@
         ? []
         : window.SvalSitePageSettings._siteStoredParts(name);
       const differs = differences.length || stored.length || !hosts;
-      const row = ui._el(
+      const row = htmlElement(
+        document,
         "sval-row",
         {
           className: "sval-sites-row",
@@ -529,11 +547,13 @@
           clickable: true,
           dataset: site ? { site: name, parent: site } : { site: name },
         },
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-agent-words" },
           link,
-          ui._el(
+          htmlElement(
+            document,
             "span",
             {
               className: "sval-note sval-sites-summary",
@@ -555,7 +575,9 @@
         own,
         currentSiteSession()
       );
-      const cell = ui._el("span", { className: "sval-sites-reset-cell" });
+      const cell = htmlElement(document, "span", {
+        className: "sval-sites-reset-cell",
+      });
       if (resettable) {
         let title = `Puts ${name} back to the defaults. Cookies and logins stay.`;
         if (site) {
@@ -563,14 +585,15 @@
         } else if (hosts) {
           title = `Puts ${name} back to the defaults. Addresses on ${name} keep their choices. Cookies and logins stay.`;
         }
-        const reset = ui._el(
+        const reset = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
             className: "sval-sites-reset",
-            ariaLabel: `Remove choices for ${name}`,
             title,
             dataset: { svalKey: `remove-site:${name}` },
+            attrs: { "aria-label": `Remove choices for ${name}` },
           },
           "Remove"
         );
@@ -745,10 +768,12 @@
      * @returns {Element}
      */
     _hiddenRow(site, entry, at, showAgain) {
-      const words = ui._el(
+      const words = htmlElement(
+        document,
         "span",
         { className: "sval-sites-hidden-words-col" },
-        ui._el(
+        htmlElement(
+          document,
           "span",
           { className: "sval-sites-hidden-rule", title: entry.line },
           entry.shown
@@ -756,26 +781,29 @@
       );
       if (entry.kind === "network") {
         words.append(
-          ui._el(
+          htmlElement(
+            document,
             "span",
             { className: "sval-note sval-sites-hidden-sub" },
             "Stops a download"
           )
         );
       }
-      const row = ui._el(
+      const row = htmlElement(
+        document,
         "sval-row",
         { className: "sval-sites-hidden-row", dataset: { kind: entry.kind } },
         words
       );
       if (!inPrivateWindow()) {
-        const show = ui._el(
+        const show = htmlElement(
+          document,
           "sval-button",
           {
             size: "small",
             className: "sval-sites-hidden-show",
-            ariaLabel: `Show ${entry.shown} again`,
             dataset: { svalKey: `hidden-show:${site}:${at}` },
+            attrs: { "aria-label": `Show ${entry.shown} again` },
           },
           "Show again"
         );
@@ -790,7 +818,8 @@
      * @returns {Element} The link to My filters, in Privacy and protection.
      */
     _hiddenOpenLink(open) {
-      const link = ui._el(
+      const link = htmlElement(
+        document,
         "sval-link",
         { className: "sval-sites-hidden-open", href: "#privacy" },
         "Open in My filters"
@@ -885,7 +914,8 @@
         tone: "danger",
         icon: "trash",
         state: exceptions ? "reset-with-exceptions" : "reset",
-        details: ui._el(
+        details: htmlElement(
+          document,
           "p",
           { className: "sval-reset-keep" },
           ui._glyph("check"),

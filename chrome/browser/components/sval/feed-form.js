@@ -22,7 +22,9 @@ const SvalFeedForm = (() => {
     "moz-src:///browser/components/sval/SvalFeedServices.sys.mjs"
   );
 
-  const HTML_NS = "http://www.w3.org/1999/xhtml";
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
 
   /** The services, in the order the switch shows them. */
   const SERVICES = [
@@ -91,22 +93,18 @@ const SvalFeedForm = (() => {
 
   const CUSTOM = "custom";
 
-  function make(doc, tag, attrs = {}, ...children) {
-    const el = doc.createElementNS(HTML_NS, tag);
-    for (const [name, value] of Object.entries(attrs)) {
-      el.setAttribute(name, value);
-    }
-    el.append(...children);
-    return el;
-  }
-
   function choice(doc, attrs, options) {
-    return make(
+    return htmlElement(
       doc,
       "sval-choice",
-      { look: "segments", ...attrs },
+      { attrs: { look: "segments", ...attrs } },
       ...options.map(({ value, label, icon }) =>
-        make(doc, "sval-choice-option", { value, icon: iconURL(icon) }, label)
+        htmlElement(
+          doc,
+          "sval-choice-option",
+          { attrs: { value, icon: iconURL(icon) } },
+          label
+        )
       )
     );
   }
@@ -114,11 +112,16 @@ const SvalFeedForm = (() => {
   function field(doc, cls, label, input) {
     const id = `sval-nw-${cls}`;
     input.id = id;
-    return make(
+    return htmlElement(
       doc,
       "div",
-      { class: `sval-dialog-field sval-nw-${cls}-field` },
-      make(doc, "label", { class: "sval-dialog-label", for: id }, label),
+      { attrs: { class: `sval-dialog-field sval-nw-${cls}-field` } },
+      htmlElement(
+        doc,
+        "label",
+        { attrs: { class: "sval-dialog-label", for: id } },
+        label
+      ),
       input
     );
   }
@@ -218,18 +221,20 @@ const SvalFeedForm = (() => {
      * @returns {Element}
      */
     static about(doc) {
-      return make(
+      return htmlElement(
         doc,
         "p",
-        { class: "sval-nw-feed-about" },
+        { attrs: { class: "sval-nw-feed-about" } },
         "A Satellite Feed is a group that fills itself with a tab for each post, pull request or issue it follows. ",
-        make(
+        htmlElement(
           doc,
           "sval-link",
           {
-            href: `${Services.urlFormatter.formatURLPref(
-              "app.support.baseURL"
-            )}satellite-feeds`,
+            attrs: {
+              href: `${Services.urlFormatter.formatURLPref(
+                "app.support.baseURL"
+              )}satellite-feeds`,
+            },
           },
           "Learn more"
         )
@@ -244,19 +249,24 @@ const SvalFeedForm = (() => {
      */
     static fields(doc) {
       const presets = () =>
-        make(
+        htmlElement(
           doc,
           "sval-select",
           {},
           ...Object.entries(PRESET_LABELS).map(([value, label]) =>
-            make(doc, "option", { value }, label)
+            htmlElement(doc, "option", { attrs: { value } }, label)
           ),
-          make(doc, "option", { value: CUSTOM }, "Custom search")
+          htmlElement(
+            doc,
+            "option",
+            { attrs: { value: CUSTOM } },
+            "Custom search"
+          )
         );
-      return make(
+      return htmlElement(
         doc,
         "div",
-        { class: "sval-nw-feed" },
+        { attrs: { class: "sval-nw-feed" } },
         choice(
           doc,
           { class: "sval-nw-service", "aria-label": "Service" },
@@ -266,21 +276,25 @@ const SvalFeedForm = (() => {
           doc,
           "feed-address",
           "Feed address",
-          make(doc, "sval-field", {
-            type: "url",
-            mono: "",
-            autocomplete: "off",
-            "data-service": "rss",
+          htmlElement(doc, "sval-field", {
+            attrs: {
+              type: "url",
+              mono: "",
+              autocomplete: "off",
+              "data-service": "rss",
+            },
           })
         ),
         field(
           doc,
           "feed-server",
           "Server",
-          make(doc, "sval-field", {
-            mono: "",
-            autocomplete: "off",
-            "data-service": "server",
+          htmlElement(doc, "sval-field", {
+            attrs: {
+              mono: "",
+              autocomplete: "off",
+              "data-service": "server",
+            },
           })
         ),
         field(doc, "feed-show", "Show", presets()),
@@ -288,52 +302,66 @@ const SvalFeedForm = (() => {
           doc,
           "feed-type",
           "Type",
-          make(
+          htmlElement(
             doc,
             "sval-select",
             {},
-            make(doc, "option", { value: "pulls" }, "Pull requests"),
-            make(doc, "option", { value: "issues" }, "Issues")
+            htmlElement(
+              doc,
+              "option",
+              { attrs: { value: "pulls" } },
+              "Pull requests"
+            ),
+            htmlElement(doc, "option", { attrs: { value: "issues" } }, "Issues")
           )
         ),
         field(
           doc,
           "feed-search",
           "Search",
-          make(doc, "sval-field", {
-            mono: "",
-            autocomplete: "off",
-            "data-service": "github",
+          htmlElement(doc, "sval-field", {
+            attrs: {
+              mono: "",
+              autocomplete: "off",
+              "data-service": "github",
+            },
           })
         ),
-        make(doc, "p", { class: "sval-nw-feed-search-note" }),
+        htmlElement(doc, "p", { attrs: { class: "sval-nw-feed-search-note" } }),
         field(
           doc,
           "feed-token",
           "Access token",
-          make(doc, "sval-field", {
-            type: "password",
-            mono: "",
-            autocomplete: "off",
+          htmlElement(doc, "sval-field", {
+            attrs: {
+              type: "password",
+              mono: "",
+              autocomplete: "off",
+            },
           })
         ),
-        make(doc, "p", { class: "sval-nw-feed-note" }),
-        make(
+        htmlElement(doc, "p", { attrs: { class: "sval-nw-feed-note" } }),
+        htmlElement(
           doc,
           "sval-button",
-          { class: "sval-nw-feed-token-page" },
+          { attrs: { class: "sval-nw-feed-token-page" } },
           "Open the token page"
         ),
         field(
           doc,
           "feed-every",
           "Refresh every",
-          make(
+          htmlElement(
             doc,
             "sval-select",
             {},
             ...INTERVALS.map(([minutes, label]) =>
-              make(doc, "option", { value: String(minutes) }, label)
+              htmlElement(
+                doc,
+                "option",
+                { attrs: { value: String(minutes) } },
+                label
+              )
             )
           )
         )
@@ -348,38 +376,40 @@ const SvalFeedForm = (() => {
      * @returns {Element}
      */
     static signInSection(doc) {
-      return make(
+      return htmlElement(
         doc,
         "details",
-        { class: "sval-nw-feed-signin" },
-        make(
+        { attrs: { class: "sval-nw-feed-signin" } },
+        htmlElement(
           doc,
           "summary",
-          { class: "sval-dialog-label" },
+          { attrs: { class: "sval-dialog-label" } },
           "User name and password"
         ),
         field(
           doc,
           "feed-user",
           "User name",
-          make(doc, "sval-field", { autocomplete: "off" })
+          htmlElement(doc, "sval-field", { attrs: { autocomplete: "off" } })
         ),
         field(
           doc,
           "feed-password",
           "Password",
-          make(doc, "sval-field", { type: "password", autocomplete: "off" })
+          htmlElement(doc, "sval-field", {
+            attrs: { type: "password", autocomplete: "off" },
+          })
         ),
-        make(
+        htmlElement(
           doc,
           "p",
-          { class: "sval-nw-feed-insecure" },
+          { attrs: { class: "sval-nw-feed-insecure" } },
           "Sval can’t sign in to a feed whose address starts with http://, because Sval sends a user name and password only over https://."
         ),
-        make(
+        htmlElement(
           doc,
           "sval-button",
-          { class: "sval-nw-feed-forget" },
+          { attrs: { class: "sval-nw-feed-forget" } },
           "Delete saved sign-in"
         )
       );
@@ -392,23 +422,27 @@ const SvalFeedForm = (() => {
      * @returns {Element}
      */
     static hideReadToggle(doc) {
-      return make(
+      return htmlElement(
         doc,
         "label",
-        { class: "sval-dialog-check sval-nw-feed-hide-read" },
-        make(doc, "sval-checkbox", {
-          "aria-labelledby": "sval-nw-feed-hide-read-title",
+        { attrs: { class: "sval-dialog-check sval-nw-feed-hide-read" } },
+        htmlElement(doc, "sval-checkbox", {
+          attrs: {
+            "aria-labelledby": "sval-nw-feed-hide-read-title",
+          },
         }),
-        make(
+        htmlElement(
           doc,
           "span",
-          { class: "sval-dialog-check-words" },
-          make(
+          { attrs: { class: "sval-dialog-check-words" } },
+          htmlElement(
             doc,
             "span",
             {
-              class: "sval-dialog-check-title",
-              id: "sval-nw-feed-hide-read-title",
+              attrs: {
+                class: "sval-dialog-check-title",
+                id: "sval-nw-feed-hide-read-title",
+              },
             },
             "Hide posts after you read them"
           )

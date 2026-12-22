@@ -306,7 +306,7 @@ function resultLines(doc) {
     line.dataset.status == "success"
       ? line.querySelector(".sval-im-result-text").textContent
       : `${line.dataset.source}:${line.dataset.kind}`,
-    ...[...line.querySelectorAll("button")].map(b => b.dataset.command),
+    ...[...line.querySelectorAll("sval-button")].map(b => b.dataset.command),
   ]);
 }
 

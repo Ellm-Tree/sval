@@ -15,6 +15,7 @@
  * these: Forget is never offered there (spec §5).
  */
 
+import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
@@ -554,24 +555,6 @@ export function hostsWithChoices(site, session = null) {
 }
 
 /**
- * Makes an element in `doc`, as Settings' `_el` does.
- *
- * @param {Document} doc
- * @param {string} tag
- * @param {object} props Properties, with `dataset` as an object.
- * @param {...(Node|string|null)} children
- * @returns {Element}
- */
-function el(doc, tag, props, ...children) {
-  const element = doc.createElement(tag);
-  const { dataset = {}, ...rest } = props;
-  Object.assign(element, rest);
-  Object.assign(element.dataset, dataset);
-  element.append(...children.filter(child => child !== null));
-  return element;
-}
-
-/**
  * Draws the confirm's list in its well, in two groups, and its foot line,
  * with its answer unavailable while stored data is still being counted.
  * Drawn in place, so focus in the dialog stays where it is.
@@ -595,12 +578,17 @@ function drawConfirm(view) {
       continue;
     }
     groups[SYNCED_PARTS.has(part) ? 0 : 1][2].push(
-      el(
+      htmlElement(
         doc,
         "sval-row",
         { className: "sval-forget-row", dataset: { part } },
-        el(doc, "span", { className: "sval-forget-part" }, LABELS[part]),
-        el(
+        htmlElement(
+          doc,
+          "span",
+          { className: "sval-forget-part" },
+          LABELS[part]
+        ),
+        htmlElement(
           doc,
           "span",
           {
@@ -616,7 +604,7 @@ function drawConfirm(view) {
   // synced parts count, and names them.
   if (view.hosts.length) {
     groups[0][2].push(
-      el(
+      htmlElement(
         doc,
         "sval-row",
         {
@@ -624,13 +612,13 @@ function drawConfirm(view) {
           dataset: { part: "hosts" },
           title: view.hosts.join(", "),
         },
-        el(
+        htmlElement(
           doc,
           "span",
           { className: "sval-forget-part" },
           `Settings for addresses on ${site}`
         ),
-        el(
+        htmlElement(
           doc,
           "span",
           { className: "sval-forget-count" },
@@ -642,11 +630,11 @@ function drawConfirm(view) {
   const lists = groups
     .filter(([, , rows]) => rows.length)
     .map(([device, head, rows]) =>
-      el(
+      htmlElement(
         doc,
         "div",
         { className: "sval-forget-group", dataset: { device } },
-        el(
+        htmlElement(
           doc,
           "p",
           {
@@ -655,7 +643,7 @@ function drawConfirm(view) {
           },
           head
         ),
-        el(
+        htmlElement(
           doc,
           "sval-list",
           {
@@ -673,7 +661,7 @@ function drawConfirm(view) {
     : "";
   details.replaceChildren(
     ...lists,
-    el(
+    htmlElement(
       doc,
       "p",
       { className: "sval-forget-foot", dataset: { unsynced: !!unsynced } },

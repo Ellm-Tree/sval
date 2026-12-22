@@ -11,6 +11,7 @@
  * The panel makes one of these for its window.
  */
 
+import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalMenu } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
 import {
   STRIP_FOLDED_PREF,
@@ -42,8 +43,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
 });
-
-const XHTML = "http://www.w3.org/1999/xhtml";
 
 /**
  * Each item's size along the strip, in CSS pixels, as `sval-panel.css`
@@ -157,14 +156,6 @@ export class SvalPanelStrip {
   }
 
   /**
-   * @param {string} tag
-   * @returns {Element} An HTML element.
-   */
-  #html(tag) {
-    return this.#window.document.createElementNS(XHTML, tag);
-  }
-
-  /**
    * The strip's state between renders: where it was last placed
    * (`{ width, total, first, last, items, x, w }`, as `stripTranslate` takes
    * them), the room each Workspace takes along it on average, the wheel's
@@ -198,21 +189,21 @@ export class SvalPanelStrip {
    * @returns {Element}
    */
   build() {
-    const strip = this.#html("div");
+    const strip = htmlElement(this.#window.document, "div");
     strip.className = "sval-strip";
     this.#el = strip;
     strip.hidden = true;
-    const track = this.#html("div");
+    const track = htmlElement(this.#window.document, "div");
     track.className = "sval-strip-track";
-    const view = this.#html("div");
+    const view = htmlElement(this.#window.document, "div");
     view.className = "sval-strip-view";
-    const row = this.#html("div");
+    const row = htmlElement(this.#window.document, "div");
     row.className = "sval-strip-row";
-    const tabs = this.#html("div");
+    const tabs = htmlElement(this.#window.document, "div");
     tabs.className = "sval-strip-tabs";
     tabs.setAttribute("role", "tablist");
     tabs.setAttribute("aria-label", "Workspaces");
-    const add = this.#html("button");
+    const add = htmlElement(this.#window.document, "button");
     add.className = "sval-strip-add";
     add.dataset.command = "addWorkspace";
     add.setAttribute("tabindex", "-1");
@@ -221,7 +212,7 @@ export class SvalPanelStrip {
     // The current Workspace's fill, one for the row, which glides from the
     // Workspace left to the one switched to (`#place`). Before the items,
     // which draw over it.
-    const marker = this.#html("span");
+    const marker = htmlElement(this.#window.document, "span");
     marker.className = "sval-strip-current";
     marker.setAttribute("aria-hidden", "true");
     marker.hidden = true;
@@ -230,21 +221,21 @@ export class SvalPanelStrip {
     track.append(view);
     // Where the current Workspace stands among them all, where dots don't
     // fit: a line with a thumb, under the track.
-    const line = this.#html("div");
+    const line = htmlElement(this.#window.document, "div");
     line.className = "sval-strip-line";
     line.setAttribute("aria-hidden", "true");
     line.hidden = true;
-    line.append(this.#html("span"));
+    line.append(htmlElement(this.#window.document, "span"));
     // The current Workspace's name, where the items show none. A tab's
     // accessible name carries it.
-    const caption = this.#html("div");
+    const caption = htmlElement(this.#window.document, "div");
     caption.className = "sval-strip-caption";
     caption.setAttribute("aria-hidden", "true");
     caption.hidden = true;
-    const dots = this.#html("div");
+    const dots = htmlElement(this.#window.document, "div");
     dots.className = "sval-strip-dots";
     dots.setAttribute("aria-hidden", "true");
-    const hairline = this.#html("div");
+    const hairline = htmlElement(this.#window.document, "div");
     hairline.className = "sval-strip-hairline";
     strip.append(this.#buildLabel(), track, caption, dots, line, hairline);
 
@@ -298,23 +289,23 @@ export class SvalPanelStrip {
    * @returns {Element}
    */
   #buildLabel() {
-    const label = this.#html("div");
+    const label = htmlElement(this.#window.document, "div");
     label.className = "sval-strip-label";
-    const heading = this.#html("span");
+    const heading = htmlElement(this.#window.document, "span");
     heading.className = "sval-strip-heading";
     heading.textContent = "Workspaces";
-    const peek = this.#html("span");
+    const peek = htmlElement(this.#window.document, "span");
     peek.className = "sval-strip-peek";
-    const tile = this.#html("span");
+    const tile = htmlElement(this.#window.document, "span");
     tile.className = "sval-strip-peek-tile";
-    const face = this.#html("span");
+    const face = htmlElement(this.#window.document, "span");
     face.className = "sval-strip-face";
     face.setAttribute("aria-hidden", "true");
     tile.append(face);
-    const name = this.#html("span");
+    const name = htmlElement(this.#window.document, "span");
     name.className = "sval-strip-peek-name";
     peek.append(tile, name);
-    const fold = this.#html("button");
+    const fold = htmlElement(this.#window.document, "button");
     fold.className = "sval-strip-fold";
     fold.addEventListener("click", () => {
       Services.prefs.setBoolPref(
@@ -569,7 +560,7 @@ export class SvalPanelStrip {
    * @returns {Element} the line before that part's items.
    */
   #divider(part) {
-    const el = this.#html("div");
+    const el = htmlElement(this.#window.document, "div");
     el.className = "sval-strip-divider";
     el.dataset.divider = part;
     el.setAttribute("aria-hidden", "true");
@@ -620,32 +611,32 @@ export class SvalPanelStrip {
    *   `#paintItem`.
    */
   #item(key) {
-    const el = this.#html("div");
+    const el = htmlElement(this.#window.document, "div");
     el.className = "sval-strip-item";
     el.setAttribute("role", "tab");
     el.dataset.stripKey = key;
-    const tile = this.#html("span");
+    const tile = htmlElement(this.#window.document, "span");
     tile.className = "sval-strip-tile";
-    const face = this.#html("span");
+    const face = htmlElement(this.#window.document, "span");
     face.className = "sval-strip-face";
     face.setAttribute("aria-hidden", "true");
-    const isolated = this.#html("span");
+    const isolated = htmlElement(this.#window.document, "span");
     isolated.className = "sval-strip-isolated";
     isolated.setAttribute("aria-hidden", "true");
     // Pressed without picking the Workspace (`#onClick`); the
     // Workspace's menu has the keyboard's way to the same command.
-    const audio = this.#html("button");
+    const audio = htmlElement(this.#window.document, "button");
     audio.className = "sval-strip-audio";
     audio.setAttribute("tabindex", "-1");
     audio.setAttribute("aria-hidden", "true");
-    const count = this.#html("span");
+    const count = htmlElement(this.#window.document, "span");
     count.className = "sval-strip-count";
     count.setAttribute("aria-hidden", "true");
-    const elsewhere = this.#html("span");
+    const elsewhere = htmlElement(this.#window.document, "span");
     elsewhere.className = "sval-strip-elsewhere";
     elsewhere.setAttribute("aria-hidden", "true");
     tile.append(face, isolated, audio, count, elsewhere);
-    const name = this.#html("span");
+    const name = htmlElement(this.#window.document, "span");
     name.className = "sval-strip-name";
     el.append(tile, name);
     return el;
@@ -952,7 +943,7 @@ export class SvalPanelStrip {
       dots.lastElementChild.remove();
     }
     while (dots.childElementCount < workspaces.length) {
-      dots.append(this.#html("span"));
+      dots.append(htmlElement(this.#window.document, "span"));
     }
     workspaces.forEach((el, i) =>
       dots.children[i].toggleAttribute(

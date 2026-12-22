@@ -19,22 +19,23 @@
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   });
 
+  const { htmlElement } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+  );
   const { readCard } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalCard.sys.mjs"
   );
   const card = readCard();
   if (card) {
-    const html = tag =>
-      document.createElementNS("http://www.w3.org/1999/xhtml", tag);
     // Placed before the window first lays out, at the card's own size
     // (`about-dialog.css`), because the window takes its size from that
     // layout and never again.
-    const button = html("button");
+    const button = htmlElement(document, "button");
     button.id = "svalCard";
     button.type = "button";
     button.title = "Your Sval Card";
     button.setAttribute("aria-label", "Your Sval Card");
-    const name = html("p");
+    const name = htmlElement(document, "p");
     name.id = "svalCardName";
     name.textContent = lazy.cardName(card);
     document.getElementById("leftBox").append(button, name);

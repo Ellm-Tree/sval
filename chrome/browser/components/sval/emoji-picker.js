@@ -33,7 +33,7 @@ const { SKIN_TONE_LABELS, emojiAtTone, searchEmoji } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
   );
-const { shadeScrollEdges } = ChromeUtils.importESModule(
+const { htmlElement, shadeScrollEdges } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 );
 const { drawableEmojiGroups } = ChromeUtils.importESModule(
@@ -94,25 +94,19 @@ const SvalEmojiPicker = {
     this._els.search.focus();
   },
 
-  _element(tag, attrs = {}) {
-    const el = document.createElementNS("http://www.w3.org/1999/xhtml", tag);
-    for (const [name, value] of Object.entries(attrs)) {
-      el.setAttribute(name, value);
-    }
-    return el;
-  },
-
   _buildTones() {
     SWATCHES.forEach((swatch, i) => {
       const label = i === 0 ? "Default" : SKIN_TONE_LABELS[i - 1];
-      const button = this._element("button", {
-        class: "sval-emoji-tone",
-        type: "button",
-        role: "radio",
-        "aria-checked": "false",
-        "aria-label": `${label} skin tone`,
-        title: label,
-        "data-tone": i === 0 ? "" : String(i - 1),
+      const button = htmlElement(document, "button", {
+        attrs: {
+          class: "sval-emoji-tone",
+          type: "button",
+          role: "radio",
+          "aria-checked": "false",
+          "aria-label": `${label} skin tone`,
+          title: label,
+          "data-tone": i === 0 ? "" : String(i - 1),
+        },
       });
       button.textContent = swatch;
       this._els.tones.append(button);
@@ -126,27 +120,35 @@ const SvalEmojiPicker = {
   _buildGrid() {
     this._els.grid.style.setProperty("--sval-emoji-columns", String(COLUMNS));
     for (const group of this._groups) {
-      const section = this._element("div", {
-        class: "sval-emoji-group",
-        role: "rowgroup",
-        "aria-label": group.name,
+      const section = htmlElement(document, "div", {
+        attrs: {
+          class: "sval-emoji-group",
+          role: "rowgroup",
+          "aria-label": group.name,
+        },
       });
-      const heading = this._element("div", {
-        class: "sval-emoji-heading",
-        "aria-hidden": "true",
+      const heading = htmlElement(document, "div", {
+        attrs: {
+          class: "sval-emoji-heading",
+          "aria-hidden": "true",
+        },
       });
       heading.textContent = group.name;
       // The emoji a search hides; `_layRows` puts the rest in rows before it.
-      const stash = this._element("div", { hidden: "hidden" });
+      const stash = htmlElement(document, "div", {
+        attrs: { hidden: "hidden" },
+      });
       section.append(heading, stash);
       for (const entry of group.emoji) {
-        const button = this._element("button", {
-          class: "sval-emoji-choice",
-          type: "button",
-          role: "gridcell",
-          tabindex: "-1",
-          "aria-label": entry[1],
-          title: entry[1],
+        const button = htmlElement(document, "button", {
+          attrs: {
+            class: "sval-emoji-choice",
+            type: "button",
+            role: "gridcell",
+            tabindex: "-1",
+            "aria-label": entry[1],
+            title: entry[1],
+          },
         });
         button.textContent = entry[0];
         stash.append(button);
@@ -157,13 +159,17 @@ const SvalEmojiPicker = {
     }
     // Marks at the grid's two ends. While one is out of view, emoji lie past
     // that edge, and the part across it casts a shadow over them.
-    const topMarker = this._element("div", {
-      class: "sval-emoji-edge",
-      "aria-hidden": "true",
+    const topMarker = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-emoji-edge",
+        "aria-hidden": "true",
+      },
     });
-    const bottomMarker = this._element("div", {
-      class: "sval-emoji-edge",
-      "aria-hidden": "true",
+    const bottomMarker = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-emoji-edge",
+        "aria-hidden": "true",
+      },
     });
     this._els.grid.prepend(topMarker);
     this._els.grid.append(bottomMarker);
@@ -196,9 +202,11 @@ const SvalEmojiPicker = {
       }
       const buttons = shown.get(section) ?? [];
       for (let i = 0; i < buttons.length; i += COLUMNS) {
-        const row = this._element("div", {
-          class: "sval-emoji-row",
-          role: "row",
+        const row = htmlElement(document, "div", {
+          attrs: {
+            class: "sval-emoji-row",
+            role: "row",
+          },
         });
         row.append(...buttons.slice(i, i + COLUMNS));
         stash.before(row);

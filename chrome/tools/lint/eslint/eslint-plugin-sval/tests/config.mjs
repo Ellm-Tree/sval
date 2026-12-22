@@ -41,6 +41,8 @@ const queue = "let q;\nq = q.then(() => {});\n";
 const frame = "requestAnimationFrame(() => {});\n";
 const raw = 'TestUtils.waitForCondition(() => true, "x");\n';
 const tabs = "win.gBrowser.selectedTab;\n";
+const builder =
+  "function make(doc, tag) {\n  return doc.createElementNS(HTML_NS, tag);\n}\n";
 
 const cases = [
   [
@@ -122,6 +124,19 @@ const cases = [
     "bare-gbrowser in a test",
     `${SVAL}/test/browser/browser_sval_x.js`,
     tabs,
+    [],
+  ],
+  [
+    "local-element-builder in a module",
+    `${SVAL}/SvalX.sys.mjs`,
+    builder,
+    ["sval/local-element-builder"],
+  ],
+  ["local-element-builder in SvalDom", `${SVAL}/SvalDom.sys.mjs`, builder, []],
+  [
+    "local-element-builder in a test",
+    `${SVAL}/test/browser/browser_sval_x.js`,
+    builder,
     [],
   ],
   [

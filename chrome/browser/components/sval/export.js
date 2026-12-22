@@ -15,6 +15,9 @@
 
 "use strict";
 
+const { htmlElement } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalDom.sys.mjs"
+);
 const { SvalLog } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLog.sys.mjs"
 );
@@ -24,22 +27,20 @@ const SvalExportPage = {
     const args = window.arguments[0];
     const doc = document;
     const $ = selector => doc.querySelector(selector);
-    const HTML_NS = "http://www.w3.org/1999/xhtml";
-    const make = (tag, props = {}, ...children) => {
-      const el = doc.createElementNS(HTML_NS, tag);
-      Object.assign(el, props);
-      el.append(...children);
-      return el;
-    };
     // A workspace's icon (`SvalWorkspaceEntries.workspaceIcon`).
     const icon = workspace => {
       if (workspace.mark) {
-        const mark = make("span", { className: "sval-im-mark" });
+        const mark = htmlElement(doc, "span", { className: "sval-im-mark" });
         mark.style.setProperty("--sval-im-mark", `url("${workspace.mark}")`);
         return mark;
       }
       return workspace.emoji
-        ? make("span", { className: "sval-im-emoji" }, workspace.emoji)
+        ? htmlElement(
+            doc,
+            "span",
+            { className: "sval-im-emoji" },
+            workspace.emoji
+          )
         : "";
     };
     const state = { target: args.target };
@@ -75,7 +76,7 @@ const SvalExportPage = {
     for (const target of args.targets) {
       const logo =
         target.key === "sval"
-          ? make("img", {
+          ? htmlElement(doc, "img", {
               className: "sval-im-logo",
               src: "chrome://browser/content/sval/sval-glyph.svg",
               alt: "",
@@ -83,7 +84,8 @@ const SvalExportPage = {
           : SvalImportPicker.logo(doc, target.key, "sval-im-logo");
       logo.slot = "icon";
       targets.append(
-        make(
+        htmlElement(
+          doc,
           "sval-choice-option",
           { className: "sval-ex-target", value: target.key },
           logo,
@@ -99,17 +101,19 @@ const SvalExportPage = {
 
     const list = $(".sval-ex-workspaces");
     for (const workspace of args.workspaces) {
-      const box = make("sval-checkbox", {
+      const box = htmlElement(doc, "sval-checkbox", {
         className: "sval-ex-workspace",
         value: workspace.id,
         checked: true,
       });
       box.addEventListener("change", sync);
       list.append(
-        make(
+        htmlElement(
+          doc,
           "li",
           { className: "sval-im-window" },
-          make(
+          htmlElement(
+            doc,
             "label",
             { className: "sval-im-check" },
             box,
@@ -155,10 +159,17 @@ const SvalExportPage = {
       const box = $(".sval-ex-notice");
       box.replaceChildren(
         ...(failed
-          ? [make("p", {}, "Couldn't save the file. Try another place.")]
+          ? [
+              htmlElement(
+                doc,
+                "p",
+                {},
+                "Couldn't save the file. Try another place."
+              ),
+            ]
           : [
-              make("p", { className: "sval-ex-saved" }, "Saved."),
-              ...notice.map(line => make("p", {}, line)),
+              htmlElement(doc, "p", { className: "sval-ex-saved" }, "Saved."),
+              ...notice.map(line => htmlElement(doc, "p", {}, line)),
             ])
       );
       box.hidden = false;

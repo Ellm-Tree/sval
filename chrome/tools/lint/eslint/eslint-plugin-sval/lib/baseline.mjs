@@ -3,7 +3,8 @@
 
 /**
  * @file The files not yet migrated: tests to the helpers in the browser
- * tests' head.js, and modules to `SvalTabs` (`bare-gbrowser`). For each, by
+ * tests' head.js, and modules to `SvalTabs` (`bare-gbrowser`) and to
+ * `SvalDom` (`local-element-builder`). For each, by
  * path from the top of the tree, how many hits of each baselined rule it
  * still has.
  *
@@ -23,6 +24,111 @@
  */
 
 export default {
+  "browser/components/sval/SvalAddressDisplay.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalAgentPageChild.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalCardArt.sys.mjs": {
+    "local-element-builder": 3,
+  },
+  "browser/components/sval/SvalColorPicker.sys.mjs": {
+    "local-element-builder": 2,
+  },
+  "browser/components/sval/SvalEdge.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalElementPointing.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalEmojiPicker.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalExtensionsMenu.sys.mjs": {
+    "local-element-builder": 6,
+  },
+  "browser/components/sval/SvalHistorySync.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalHomeSearchParent.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalKeys.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalLauncher.sys.mjs": {
+    "local-element-builder": 2,
+  },
+  "browser/components/sval/SvalLauncherView.mjs": {
+    "local-element-builder": 2,
+  },
+  "browser/components/sval/SvalMenuBarReveal.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalPanelDrag.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalPanelReveal.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalPanelSlide.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalPanelSwitcher.sys.mjs": {
+    "local-element-builder": 4,
+  },
+  "browser/components/sval/SvalPinPages.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalSidebar.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalSlide.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalStem.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalTabDragOut.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalTabHoverPreview.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalToolbar.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalWindow.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalWindowEdges.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/SvalZeroGRoom.sys.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/elements/sval-button.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/elements/sval-launcher.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/first-run-intro.js": {
+    "local-element-builder": 2,
+  },
+  "browser/components/sval/home/home.js": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/markup-sidebar.mjs": {
+    "local-element-builder": 1,
+  },
+  "browser/components/sval/new-workspace.js": {
+    "local-element-builder": 2,
+  },
+  "browser/components/sval/sval-panel.js": {
+    "local-element-builder": 2,
+  },
   "browser/components/sval/test/browser/browser_sval_addons_page.js": {
     "bare-key": 1,
   },

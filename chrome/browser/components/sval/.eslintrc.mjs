@@ -110,4 +110,17 @@ export default [
       "sval/stale-baseline": "warn",
     },
   },
+  {
+    // SvalDom has the one element builder and the namespace's one name.
+    files: ["**/*.js", "**/*.mjs"],
+    ignores: [
+      `${HERE}/test/**`,
+      `${HERE}/sval_core.mjs`,
+      `${HERE}/SvalDom.sys.mjs`,
+    ],
+    plugins: { sval },
+    rules: {
+      "sval/local-element-builder": "error",
+    },
+  },
 ];
