@@ -88,6 +88,7 @@ struct FeedSignInSheet: View {
     let onOpen: (URL) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
     @State private var token = ""
     @State private var user = ""
     @State private var password = ""
@@ -109,7 +110,7 @@ struct FeedSignInSheet: View {
         NavigationStack {
             Form {
                 if service == "rss" {
-                    Section {
+                    SheetSection {
                         TextField("User name", text: $user)
                             .textContentType(.username)
                             .textInputAutocapitalization(.never)
@@ -119,29 +120,29 @@ struct FeedSignInSheet: View {
                             .textContentType(.password)
                     }
                 } else {
-                    Section {
+                    SheetSection(footnote: service.flatMap { Self.tokenNotes[$0] } ?? "") {
                         SecureField("Access token", text: $token)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .focused($focused)
-                    } footer: {
-                        Text(service.flatMap { Self.tokenNotes[$0] } ?? "")
                     }
                     if let page = feeds.tokenPage(of: feed) {
-                        Section {
+                        SheetSection {
                             Button("Open the token page") { onOpen(page) }
                         }
                     }
                 }
             }
+            .foregroundStyle(theme.text)
+            .sheetGround()
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitleMode(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    CloseButton { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    ConfirmButton("Save") {
                         let secret = service == "rss"
                             ? FeedServices.basicCredential(user: user, password: password)
                             : token.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -10,8 +10,7 @@ import WebKit
 struct SiteMenuView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     /// Told when protections go off for a site, so the browser can say so
     /// once the page has reloaded.
     var onProtectionsOff: (String) -> Void = { _ in }
@@ -24,7 +23,6 @@ struct SiteMenuView: View {
     /// How many elements each hiding rule matches on the page, by line.
     @State private var ruleCounts: [String: Int?] = [:]
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var host: String? { model.browser.currentURL?.host() }
     private var rules: SiteRules { model.siteRules(private: inPrivate) }
     private var inPrivate: Bool { model.browser.privateInFront }
@@ -47,7 +45,7 @@ struct SiteMenuView: View {
                 if let (host, scope, _) = site {
                     let protections = rules.protectionsOn(for: host)
                     let javaScript = rules.javaScriptEnabled(on: host)
-                    Section {
+                    SheetSection {
                         toggleRow(
                             icon: "pr-shield", title: "Protections",
                             detail: protections ? "Blocks ads and trackers on this site." : "Protections are off, so ads and trackers load on this site.",
@@ -105,13 +103,9 @@ struct SiteMenuView: View {
                         .disabled(inPrivate)
                         removalRules(on: host)
                     }
-                    .listRowBackground(theme.cell)
-                    Section {
+                    SheetSection("Zoom") {
                         zoomRow
-                    } header: {
-                        SectionCaption("Zoom", color: theme.muted)
                     }
-                    .listRowBackground(theme.cell)
                 }
         }
         .listSectionSpacing(.compact)
@@ -209,7 +203,7 @@ struct SiteMenuView: View {
         let tab = browser.currentTabId.flatMap(model.row).flatMap { $0.kind == .tab ? $0 : nil }
         let star = StarState(model)
         if !browser.privateInFront, tab != nil || browser.currentPin != nil {
-            Section {
+            SheetSection {
                 if let tab, let home = model.workspace(of: tab.id).flatMap(model.row) {
                     pageRow(icon: "folder", title: "Move to Workspace…", detail: "In \(WorkspaceTile.name(home))",
                             chevron: true) { act(.move(tab)) }
@@ -237,7 +231,6 @@ struct SiteMenuView: View {
                     EmptyView()
                 }
             }
-            .listRowBackground(theme.cell)
         }
     }
 

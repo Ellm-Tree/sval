@@ -122,10 +122,10 @@ final class OwnCopyTests: XCTestCase {
     /// The keys, device and own `.json` file of the Workspaces a build from
     /// before the move to Loro wrote, holding one workspace, `oldKept`. No
     /// build of this engine writes one, so the bytes are kept here.
-    private static let oldKey = Data(repeating: 0x4b, count: 32)
-    private static let oldDevice = Data(repeating: 0x5a, count: 16)
-    private static let oldKept = "5eed0000-0000-4000-8000-000000000001"
-    private static let oldFile = Data(base64Encoded:
+    static let oldKey = Data(repeating: 0x4b, count: 32)
+    static let oldDevice = Data(repeating: 0x5a, count: 16)
+    static let oldKept = "5eed0000-0000-4000-8000-000000000001"
+    static let oldFile = Data(base64Encoded:
         "c3ZsAYt1ntX8kyWZfz5HW+GBnnpx0zkPYyY0mz9xSFuzH3yTxYd/VFPRjWcEuV5Pll6MRTgQfhZwzX5m" +
         "WSBNGXaD+hK3vt8IMuNyOJxqz0CfpiFlIomolF7RkN57NkkMP1ZJa2T8Ys20bz2DwmmgJUAwFxns2m6U" +
         "aieC4bfB74IF10PpWyQrRYzW7Aj5ajqBlhYq8y0srHkCVQwMyov31UX9Z7ela+0EUzoG63IUhGndw7E9" +

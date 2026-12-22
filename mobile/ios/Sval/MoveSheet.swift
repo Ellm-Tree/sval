@@ -10,8 +10,7 @@ struct MoveSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(Toasts.self) private var toasts
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let rows: [OutlineRow]
@@ -43,7 +42,6 @@ struct MoveSheet: View {
         let go: () -> Void
     }
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var home: String? { rows.first.flatMap { model.workspace(of: $0.id) } }
 
     /// This Workspace, then the others. A private tab never leaves the
@@ -57,7 +55,7 @@ struct MoveSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                SheetSection {
                     ForEach(targets, id: \.id) { workspace in
                         workspaceRow(workspace)
                         if openWorkspaces.contains(workspace.id) {
@@ -74,21 +72,13 @@ struct MoveSheet: View {
                     }
                 }
                 .listRowInsets(EdgeInsets())
-                .listRowBackground(theme.cell)
             }
             // A Workspace's row holds two buttons, the move and its ›; a
             // List row would otherwise run both on any tap.
             .buttonStyle(.borderless)
             .foregroundStyle(theme.text)
             .sheetGround()
-            .navigationTitle("Move to…")
-            .barSubtitle(subject)
-            .sheetTitleMode("Move to…", subtitle: subject)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    CloseButton { dismiss() }
-                }
-            }
+            .sheetPage("Move to…", subtitle: subject, onDone: { dismiss() })
         }
         .onAppear {
             // The groups of the Workspace the rows are in are open, as the

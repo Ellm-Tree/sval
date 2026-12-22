@@ -58,17 +58,15 @@ struct MarkupCapsule: View {
 struct MarkupSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     let markup: PageMarkup
     /// The page's notes as a link or a file, once made.
     @State private var shared: URL?
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
 
     var body: some View {
         Form {
-            Section {
+            SheetSection {
                 Toggle(isOn: Binding(get: { markup.shown }, set: { shown in
                     Task { await model.setSetting(Markup.shownSetting, to: shown) }
                 })) {
@@ -87,33 +85,25 @@ struct MarkupSheet: View {
                     .buttonStyle(.plain)
                 }
             }
-            .listRowBackground(theme.cell)
             if !markup.shared.isEmpty {
-                Section {
+                SheetSection("Shared notes") {
                     ForEach(markup.shared) { row($0) }
-                } header: {
-                    SectionCaption("Shared notes", color: theme.muted)
                 }
-                .listRowBackground(theme.cell)
                 if markup.writes {
-                    Section {
+                    SheetSection {
                         Button { Task { await markup.keep() } } label: {
                             rowLabel(icon: "tray.and.arrow.down", title: "Keep Shared Notes")
                         }
                         .buttonStyle(.plain)
                     }
-                    .listRowBackground(theme.cell)
                 }
             }
             ForEach(Markup.Section.allCases, id: \.self) { section in
                 let notes = markup.stored.filter { $0.section == section }
                 if !notes.isEmpty {
-                    Section {
+                    SheetSection(section.title) {
                         ForEach(notes) { row($0) }
-                    } header: {
-                        SectionCaption(section.title, color: theme.muted)
                     }
-                    .listRowBackground(theme.cell)
                 }
             }
         }

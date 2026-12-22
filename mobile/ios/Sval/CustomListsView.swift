@@ -11,15 +11,13 @@ import SwiftUI
 /// makes, so either device's edit shows on the other.
 struct CustomListsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     /// Closes the sheet the page was pushed onto, as Settings' Done does.
     let onDone: () -> Void
     /// The category an address is being added under.
     @State private var adding: String?
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         let settings = model.settings
         let on = BlockingLevel.shownOn(settings: settings)
         let added = BlockingLevel.added(settings: settings)
@@ -29,7 +27,7 @@ struct CustomListsView: View {
             ForEach(BlockingCatalog.categories, id: \.id) { category in
                 let known = BlockingCatalog.lists.filter { $0.category == category.id }
                 let own = added.filter { $0.category == category.id }
-                Section {
+                SheetSection(category.label) {
                     ForEach(known) { list in
                         Toggle(list.title, isOn: binding(list.id, on: on))
                     }
@@ -55,10 +53,7 @@ struct CustomListsView: View {
                         }
                     }
                     Button("Add List by Address") { adding = category.id }
-                } header: {
-                    SectionCaption(category.label, color: theme.muted)
                 }
-                .listRowBackground(theme.cell)
             }
         }
         .foregroundStyle(theme.text)

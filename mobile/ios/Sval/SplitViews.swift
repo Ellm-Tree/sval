@@ -44,8 +44,7 @@ struct SplitColors {
 /// order. It never collapses. A tap on a tile opens the split at that pane.
 struct SplitRow<Menu: View>: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
 
     let split: OutlineRow
     /// The panes this row draws: the split's, or one run of up to four of
@@ -67,7 +66,6 @@ struct SplitRow<Menu: View>: View {
     /// A tile narrower than this drops its title (12a).
     private static var titledWidth: CGFloat { 88 }
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var browser: Browser { model.browser }
     private var named: Bool { !split.name.isEmpty }
     /// The pane whose tile keeps its title when the others can't.
@@ -209,8 +207,7 @@ extension View {
 /// drags.
 struct SplitStage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     @Environment(\.verticalSizeClass) private var verticalSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -234,7 +231,6 @@ struct SplitStage: View {
     private static let snaps = [1.0 / 3, 0.5, 2.0 / 3]
 
     private var sideways: Bool { verticalSize == .compact }
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var browser: Browser { model.browser }
 
     var body: some View {
@@ -515,12 +511,10 @@ final class TouchDown: UIGestureRecognizer {
 /// (12e3). Typing an address in the bar loads it here instead.
 struct PickPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
 
     let pane: OutlineRow
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
 
     var body: some View {
         let workspace = model.workspace(of: pane.id).flatMap(model.row)
@@ -582,6 +576,7 @@ struct PickPage: View {
 struct PaneTray: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearance) private var scheme
+    @Environment(\.theme) private var theme
     @Environment(\.sheetTint) private var sheetTint
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -601,7 +596,6 @@ struct PaneTray: View {
     /// Whether a slide has moved the pane and not yet been let go.
     @State private var slideLive = false
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var browser: Browser { model.browser }
     /// In the bar, the tray is one of its glass capsules.
     private var glass: BarColors? { inBar ? BarColors(token: sheetTint, dark: scheme == .dark) : nil }
@@ -766,12 +760,10 @@ struct PaneTray: View {
 struct SplitWithSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
 
     let target: OutlineRow
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
 
     var body: some View {
         NavigationStack {
@@ -802,14 +794,7 @@ struct SplitWithSheet: View {
                 .listRowBackground(theme.cell)
             }
             .sheetGround()
-            .navigationTitle("Split With…")
-            .barSubtitle(name(target))
-            .sheetTitleMode("Split With…", subtitle: name(target))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    CloseButton { dismiss() }
-                }
-            }
+            .sheetPage("Split With…", subtitle: name(target), onDone: { dismiss() })
         }
     }
 

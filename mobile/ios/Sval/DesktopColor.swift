@@ -16,7 +16,7 @@ import UIKit
 enum DesktopColor {
     /// A Workspace window's colours in one appearance (`windowLook`), each
     /// role solved on the window's colour.
-    struct Window {
+    struct Window: Equatable {
         /// The window's colour: one, or a gradient's middle.
         let tint: UInt32
         /// Every colour the window shows: `tint` alone, or the places along

@@ -10,8 +10,7 @@ import UniformTypeIdentifiers
 struct PairingSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     @State private var offer: Join.Offer?
     @State private var taken = false
     @State private var failure: String?
@@ -21,7 +20,6 @@ struct PairingSheet: View {
     static let poll: Duration = .seconds(5)
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         NavigationStack {
             Form {
                 Group {
@@ -55,13 +53,7 @@ struct PairingSheet: View {
             }
             .foregroundStyle(theme.text)
             .sheetGround()
-            .navigationTitle("Sync with Another Device")
-            .sheetTitleMode("Sync with Another Device")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    CloseButton { dismiss() }
-                }
-            }
+            .sheetPage("Sync with Another Device", onDone: { dismiss() })
         }
         .task {
             // The offer lives exactly as long as this task: the sheet

@@ -9,7 +9,7 @@ import UIKit
 /// in a Workspace's colour, preset or custom, takes every colour from the
 /// desktop's own maths ([`DesktopColor`]), which solves each one on the
 /// surface so it reads there.
-struct Theme {
+struct Theme: Equatable {
     /// Whether the surface reads dark, which picks the ink: the scheme's,
     /// or for a tinted surface the side its colour's text is solved on.
     let dark: Bool
@@ -426,7 +426,40 @@ private struct SheetTitleMode: ViewModifier {
     }
 }
 
+/// A sheet's bar, or that of a page pushed in one: the system's navigation
+/// bar with the title, a subtitle where there is one, and, where the page
+/// closes the sheet, the close button.
+private struct SheetPageBar: ViewModifier {
+    let title: String
+    let subtitle: String?
+    let onDone: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        titled(content)
+            .sheetTitleMode(title, subtitle: subtitle)
+            .toolbar {
+                if let onDone {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        CloseButton(action: onDone)
+                    }
+                }
+            }
+    }
+
+    @ViewBuilder private func titled(_ content: Content) -> some View {
+        if let subtitle {
+            content.navigationTitle(title).barSubtitle(subtitle)
+        } else {
+            content.navigationTitle(title)
+        }
+    }
+}
+
 extension View {
+    func sheetPage(_ title: String, subtitle: String? = nil, onDone: (() -> Void)? = nil) -> some View {
+        modifier(SheetPageBar(title: title, subtitle: subtitle, onDone: onDone))
+    }
+
     func sheetTitleMode(_ title: String, subtitle: String? = nil) -> some View {
         modifier(SheetTitleMode(title: title, subtitle: subtitle))
     }
@@ -574,6 +607,12 @@ extension EnvironmentValues {
     /// colour reads on, for the system's controls (`Theme.colorScheme`);
     /// this stays the phone's, so the colours don't flip with it.
     @Entry var appearance: ColorScheme = .light
+
+    /// The colours of the surface a view is on: its sheet's Workspace
+    /// colour (`sheetTint`) solved for the phone's appearance. A view on a
+    /// sheet or under the browser reads this, and builds a `Theme` itself
+    /// only for a colour that is not its surface's.
+    var theme: Theme { Theme(appearance, tint: sheetTint) }
 }
 
 /// Puts a sheet in a Workspace's colour: its views take the colour
@@ -607,12 +646,10 @@ struct TintedSheet: ViewModifier {
 /// a list that draws none of its own. The Workspace sheet is glass with
 /// its colour thin over it, so a page pushed in it takes the same.
 struct SheetGround: ViewModifier {
-    @Environment(\.appearance) private var appearance
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     var glass = false
 
     func body(content: Content) -> some View {
-        let theme = Theme(appearance, tint: sheetTint)
         content
             .scrollContentBackground(.hidden)
             .background {

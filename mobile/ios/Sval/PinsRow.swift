@@ -9,7 +9,7 @@ import SwiftUI
 struct PinsRow: View {
     @Environment(AppModel.self) private var model
     @Environment(Toasts.self) private var toasts
-    @Environment(\.appearance) private var scheme
+    @Environment(\.theme) private var theme
     @Environment(\.sheetTint) private var sheetTint
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -36,7 +36,6 @@ struct PinsRow: View {
     /// How long the refresh glyph waits for its tap.
     private static let revealFor: Duration = .seconds(4)
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var browser: Browser { model.browser }
 
     var body: some View {
@@ -357,8 +356,7 @@ struct PinsRow: View {
 /// A pin folder's pins, each a pin as one in the row is (pins spec §6).
 private struct PinFolderList: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     let folder: PinRow
     let pins: [PinRow]
     let onPick: (PinRow) -> Void
@@ -366,7 +364,6 @@ private struct PinFolderList: View {
     let onMoveOut: (PinRow) -> Void
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         NavigationStack {
             List(pins, id: \.id) { pin in
                 Button { onPick(pin) } label: {
@@ -389,13 +386,7 @@ private struct PinFolderList: View {
                 }
             }
             .sheetGround()
-            .navigationTitle(folder.name.isEmpty ? PinsRow.newPinFolderName : folder.name)
-            .sheetTitleMode(folder.name.isEmpty ? PinsRow.newPinFolderName : folder.name)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    CloseButton { dismiss() }
-                }
-            }
+            .sheetPage(folder.name.isEmpty ? PinsRow.newPinFolderName : folder.name, onDone: { dismiss() })
         }
     }
 }

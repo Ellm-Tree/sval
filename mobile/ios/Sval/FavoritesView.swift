@@ -16,7 +16,7 @@ enum SheetPage: Hashable {
 /// Pins are left out, since the pins row shows them (pins spec §8.2).
 struct FavoritesView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
+    @Environment(\.theme) private var theme
     @Environment(\.sheetTint) private var sheetTint
 
     let folder: String
@@ -34,7 +34,6 @@ struct FavoritesView: View {
     /// (`browser.tabs.maxOpenBeforeWarn`).
     private static let openAllWarnAt = 15
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var browser: Browser { model.browser }
     private var isRoot: Bool { folder == model.favoritesRootId }
     private var title: String { isRoot ? "Favorites" : (model.favorite(folder).map(Self.name) ?? "Favorites") }
@@ -281,8 +280,7 @@ enum FavoriteEdit: Identifiable {
 /// New Folder and Edit Address: one field in a sheet. Titles and buttons are the desktop's (`SvalFavoritesMenu`).
 struct FavoriteEditor: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
 
     let edit: FavoriteEdit
     let onClose: () -> Void
@@ -336,10 +334,9 @@ struct FavoriteEditor: View {
 
     var body: some View {
         let blank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let theme = Theme(scheme, tint: sheetTint)
         NavigationStack {
             Form {
-                Section {
+                SheetSection {
                     TextField(isAddress ? "Address" : "Name", text: $text, axis: isAddress ? .vertical : .horizontal)
                         .font(isAddress ? SvalFont.code(.callout) : .body)
                         .keyboardType(isAddress ? .URL : .default)
@@ -354,7 +351,6 @@ struct FavoriteEditor: View {
                     Text(refused ? "That isn't an address Sval can open." : line)
                         .foregroundStyle(refused ? theme.error : theme.muted)
                 }
-                .listRowBackground(theme.cell)
             }
             .foregroundStyle(theme.text)
             .sheetGround()
@@ -402,19 +398,18 @@ struct FavoritesMoveSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(Toasts.self) private var toasts
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
+    @Environment(\.theme) private var theme
     @Environment(\.sheetTint) private var sheetTint
 
     let item: Favorite
     /// New Folder…'s editor, open over the sheet.
     @State private var naming: FavoriteEdit?
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                SheetSection("Favorites") {
                     if let root = model.favoritesRootId {
                         destination(root, text: "Top level", icon: "list.bullet", depth: 0)
                     }
@@ -424,22 +419,12 @@ struct FavoritesMoveSheet: View {
                     NewDestinationRow(text: "New Folder…", indent: 14, theme: theme) {
                         naming = model.favoritesRootId.map { .newFolder(in: $0) }
                     }
-                } header: {
-                    SectionCaption("Favorites", color: theme.muted)
                 }
                 .listRowInsets(EdgeInsets())
-                .listRowBackground(theme.cell)
             }
             .foregroundStyle(theme.text)
             .sheetGround()
-            .navigationTitle("Move to…")
-            .barSubtitle(item.kind == "separator" ? "Separator" : FavoritesView.name(item))
-            .sheetTitleMode("Move to…", subtitle: item.kind == "separator" ? "Separator" : FavoritesView.name(item))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    CloseButton { dismiss() }
-                }
-            }
+            .sheetPage("Move to…", subtitle: item.kind == "separator" ? "Separator" : FavoritesView.name(item), onDone: { dismiss() })
         }
         // The folder is named first, as the desktop's New folder is, and an
         // empty name or Cancel writes nothing.

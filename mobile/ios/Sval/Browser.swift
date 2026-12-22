@@ -1191,6 +1191,10 @@ final class Browser {
         if splitSlots.keys.contains(where: { !exists($0) }) { splitSlots = splitSlots.filter { exists($0.key) } }
         visits = visits.filter { live($0.key) }
         openers = openers.filter { live($0.key) }
+        // A closed tab reopens under its own id (`AppModel.reopen`), and
+        // `forgetPages` reaches only the tabs in the tree.
+        borrowed = borrowed.filter { live($0.key) }
+        steppingBorrowed = steppingBorrowed.filter(live)
         // The launch shows this phone's own Workspace once the tree holds
         // it. A tab put in front before then would get a page the launch
         // leaves behind.

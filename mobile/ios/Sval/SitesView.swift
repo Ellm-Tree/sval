@@ -8,13 +8,11 @@ import SwiftUI
 /// takes the choice away, and the site off the list.
 struct SitesView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     let onDone: () -> Void
     @State private var query = ""
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         let rules = SiteRules(settings: model.settings)
         let names = rules.namesWithMediaChoice.filter {
             query.isEmpty || $0.localizedCaseInsensitiveContains(query)

@@ -195,6 +195,24 @@ final class PageTrailTests: AppModelTestCase {
         XCTAssertNil(entry.history.state, "and the Undo's copy holds no history")
     }
 
+    /// A closed tab loses the pages its page borrowed, so the tab reopened
+    /// offers none of them in Back: a page deleted from history while the
+    /// tab was closed is not among them.
+    func testAClosedTabLosesItsBorrowedPages() async throws {
+        let (model, tab) = try await launched()
+        try await show(model, tab, at: "here")
+        XCTAssertEqual(pages(model.browser.borrowed[tab]?.back ?? []), ["one", "zero"])
+        let row = try XCTUnwrap(model.row(tab))
+        let closed = await model.browser.close(row)
+        let entry = try XCTUnwrap(closed)
+        XCTAssertNil(model.browser.borrowed[tab], "the closed tab's borrowed pages went")
+
+        await model.deleteFromHistory(server.url("one").absoluteString)
+        await model.browser.reopen(entry)
+        try await until(model, tab, at: "here")
+        XCTAssertNil(model.browser.borrowed[tab], "the tab reopened borrows nothing")
+    }
+
     /// A closed split's pane that holds a deleted page loses its history,
     /// for the split's Undo too.
     func testAPageDeletedFromHistoryForgetsAClosedSplitsHistory() async throws {

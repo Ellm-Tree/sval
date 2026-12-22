@@ -39,8 +39,7 @@ struct Licenses: Decodable {
 /// site opens in a new tab and closes the sheet, as a favorite does.
 struct LicensesView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     let onDone: () -> Void
     @State private var query = ""
     /// Read when the page appears. `NavigationLink` builds this view each
@@ -50,44 +49,34 @@ struct LicensesView: View {
     private static let source = URL(string: "https://gitlab.com/sval-browser/sval")!
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         List {
             if let licenses {
                 let sval = licenses.sval.filter(matches)
                 if query.isEmpty || !sval.isEmpty {
-                    Section {
+                    SheetSection("Sval") {
                         if query.isEmpty { intro(theme) }
                         ForEach(sval) { row($0, texts: licenses.texts, theme: theme) }
-                    } header: {
-                        SectionCaption("Sval", color: theme.muted)
                     }
-                    .listRowBackground(theme.cell)
                 }
                 let components = licenses.components.filter(matches)
                 if !components.isEmpty {
-                    Section {
+                    SheetSection("Components") {
                         ForEach(components) { row($0, texts: licenses.texts, theme: theme) }
-                    } header: {
-                        SectionCaption("Components", color: theme.muted)
                     } footer: {
                         if query.isEmpty {
-                            footnote("This app is built with these components. Each row names the component's licenses.", theme)
+                            SheetFootnote("This app is built with these components. Each row names the component's licenses.")
                         }
                     }
-                    .listRowBackground(theme.cell)
                 }
                 let data = licenses.data.filter(matches)
                 if !data.isEmpty {
-                    Section {
+                    SheetSection("Fonts and data") {
                         ForEach(data) { row($0, texts: licenses.texts, theme: theme) }
-                    } header: {
-                        SectionCaption("Fonts and data", color: theme.muted)
                     } footer: {
                         if query.isEmpty {
-                            footnote("This app includes these fonts and data. Each row opens the matching license.", theme)
+                            SheetFootnote("This app includes these fonts and data. Each row opens the matching license.")
                         }
                     }
-                    .listRowBackground(theme.cell)
                 }
             }
         }
@@ -127,12 +116,6 @@ struct LicensesView: View {
         }
     }
 
-    private func footnote(_ text: String, _ theme: Theme) -> some View {
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(theme.muted)
-    }
-
     private func open(_ url: URL) {
         guard let workspace = model.browser.workspaceId else { return }
         Task { await model.browser.openNewTab(url, in: workspace) }
@@ -143,15 +126,13 @@ struct LicensesView: View {
 /// One entry's notice: its copyright, what Sval changed, where its source
 /// is, and the full text of each license file that covers it.
 private struct LicenseDetail: View {
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     let entry: Licenses.Entry
     let texts: [String]
     let open: (URL) -> Void
     let onDone: () -> Void
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if let copyright = entry.copyright { Text(copyright) }

@@ -574,8 +574,7 @@ extension LauncherRow where Trailing == EmptyView {
 /// A site's tile: its icon once this phone has learned it, else the letter
 /// of its host on a well.
 struct SiteTile: View {
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     let url: String?
     let name: String
     let size: CGFloat
@@ -591,7 +590,6 @@ struct SiteTile: View {
     }
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         let host = url.flatMap { URL(string: $0)?.host() } ?? name
         let letter = (SiteRules.site(of: host) ?? host).prefix(1).uppercased()
         Group {

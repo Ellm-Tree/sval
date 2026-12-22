@@ -441,6 +441,9 @@ extension AppModel {
             message = error.localizedDescription
             return true
         }
+        // The new syncer's revisions count afresh, and a read no newer than
+        // the revision held is dropped (`TreeStore.install`).
+        treeStore.reset()
         await refreshRows()
         await sync()
         return true

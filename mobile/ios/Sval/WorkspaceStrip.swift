@@ -10,8 +10,7 @@ import SwiftUI
 /// switches Workspace and leaves the sheet open on it.
 struct WorkspaceStrip: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
 
     let onNew: () -> Void
     /// The Private tile asks to open the session, add a tab to it, or
@@ -41,7 +40,6 @@ struct WorkspaceStrip: View {
     /// The Workspace whose delete the strip is asking about.
     @State private var deleting: OutlineRow?
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
     private var browser: Browser { model.browser }
 
     var body: some View {

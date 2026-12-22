@@ -64,3 +64,27 @@ final class ChangeWatcherTests: XCTestCase {
         wait(for: [ended], timeout: 1)
     }
 }
+
+/// A change that names only this device's own writes starts no pass, so
+/// each name the device writes in the folder reads as its own.
+final class OwnWriteTests: XCTestCase {
+    private let device = "0123456789abcdef0123456789abcdef"
+    private let peer = "fedcba9876543210fedcba9876543210"
+
+    func testEachFileThisDeviceWritesIsItsOwn() {
+        for name in ["\(device).json", "\(device).loro", "\(device).premigration", ".\(device).loro.writing"] {
+            XCTAssertTrue(AppModel.isOwnWrite("sval/ws/abc/\(name)", device: device), name)
+        }
+    }
+
+    func testAnotherDevicesFileIsNotThisDevicesOwn() {
+        for name in ["\(peer).json", "\(peer).loro", "\(peer).premigration", "\(device).loro.bak", "\(device) 2.loro"] {
+            XCTAssertFalse(AppModel.isOwnWrite("sval/ws/abc/\(name)", device: device), name)
+        }
+    }
+
+    func testWithNoEngineOnlyATemporaryFileIsThisDevicesOwn() {
+        XCTAssertFalse(AppModel.isOwnWrite("sval/ws/abc/\(device).loro", device: nil))
+        XCTAssertTrue(AppModel.isOwnWrite("sval/ws/abc/.x.writing", device: nil))
+    }
+}

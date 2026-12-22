@@ -7,7 +7,7 @@ import SwiftUI
 /// An agent's or a device's own wears its mark (`AppModel.markImage`).
 struct WorkspaceTile: View {
     @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var surface
     let workspace: OutlineRow?
     let size: CGFloat
     /// The tile's fill where it sits on the Workspace's own tint, as in the
@@ -34,7 +34,6 @@ struct WorkspaceTile: View {
         let dark = scheme == .dark
         // The surface the tile sits on, for its edge and a colourless
         // tile's fill.
-        let surface = Theme(scheme, tint: sheetTint)
         let corner = radius ?? Radius.tile(size)
         return Group {
             if let fill {

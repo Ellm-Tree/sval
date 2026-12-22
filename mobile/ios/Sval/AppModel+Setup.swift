@@ -249,17 +249,22 @@ extension AppModel {
         }
     }
 
-    /// The names this device writes in the folder: its own file in each
-    /// document (`own_device_path`), and the temporary file an SMB write
-    /// renames into place. The device id is the syncer's, read from the
-    /// Keychain as it was made: only the syncer writes the own file.
-    private var ownName: String? {
-        syncer.map { $0.deviceHex + ".json" }
+    /// Whether device `device` wrote the file at `path` in the folder: one
+    /// of its own files in a document, the `.json` one, the `.loro` one a
+    /// document on Loro keeps and the `.premigration` copy the move leaves
+    /// (`device_path`, `loro_path`, `premigration_path`), or the temporary
+    /// file an SMB write renames into place.
+    nonisolated static func isOwnWrite(_ path: String, device: String?) -> Bool {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        if name.hasPrefix("."), name.hasSuffix(".writing") { return true }
+        guard let device else { return false }
+        return [".json", ".loro", ".premigration"].contains { name == device + $0 }
     }
 
+    /// The device id is the syncer's, read from the Keychain as it was
+    /// made: only the syncer writes the own files.
     private func isOwn(_ path: String) -> Bool {
-        let name = path.split(separator: "/").last.map(String.init) ?? path
-        return name == ownName || (name.hasPrefix(".") && name.hasSuffix(".writing"))
+        Self.isOwnWrite(path, device: syncer?.deviceHex)
     }
 
     /// A change the watcher reported. One that names only this device's own

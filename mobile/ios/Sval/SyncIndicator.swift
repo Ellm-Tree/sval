@@ -73,8 +73,7 @@ struct SyncIndicator {
 /// syncing, it dims with a pause badge offline, and a warning carries the
 /// bang badge. Each badge is ringed in the surface under it.
 struct SyncMoon: View {
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let icon: SyncIndicator.Icon
     var size: CGFloat = 24
@@ -82,7 +81,6 @@ struct SyncMoon: View {
     let ring: Color
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         ZStack {
             MoonGlyph()
                 .opacity(icon == .offline ? 0.5 : 1)

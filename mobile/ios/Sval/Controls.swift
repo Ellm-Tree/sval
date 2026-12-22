@@ -258,6 +258,70 @@ struct SectionCaption: View {
     }
 }
 
+/// A form's or a list's section on a sheet: its rows on the surface's
+/// cell colour, under `caption` when there is one, over `footer`.
+struct SheetSection<Content: View, Footer: View>: View {
+    @Environment(\.theme) private var theme
+    private let caption: String?
+    private let content: Content
+    private let footer: Footer
+
+    init(_ caption: String? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.caption = caption
+        self.content = content()
+        self.footer = footer()
+    }
+
+    var body: some View {
+        if let caption {
+            Section {
+                content
+            } header: {
+                SectionCaption(caption, color: theme.muted)
+            } footer: {
+                footer
+            }
+            .listRowBackground(theme.cell)
+        } else {
+            Section {
+                content
+            } footer: {
+                footer
+            }
+            .listRowBackground(theme.cell)
+        }
+    }
+}
+
+extension SheetSection where Footer == EmptyView {
+    init(_ caption: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(caption, content: content) { EmptyView() }
+    }
+}
+
+extension SheetSection where Footer == SheetFootnote {
+    /// A section over the footnote `footnote`.
+    init(_ caption: String? = nil, footnote: String, @ViewBuilder content: () -> Content) {
+        self.init(caption, content: content) { SheetFootnote(footnote) }
+    }
+}
+
+/// A section's footnote on a sheet, in the surface's muted ink.
+struct SheetFootnote: View {
+    @Environment(\.theme) private var theme
+    private let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(theme.muted)
+    }
+}
+
 /// A place a Move to… sheet can move to: its glyph and name, indented
 /// for its depth, and Current where what's moving already is, which it
 /// can't move to.

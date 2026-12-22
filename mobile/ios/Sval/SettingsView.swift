@@ -7,7 +7,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appearance) private var scheme
+    @Environment(\.theme) private var theme
     @Environment(\.sheetTint) private var sheetTint
     @Environment(\.openURL) private var openURL
     /// Closes the sheet Settings was pushed onto.
@@ -20,7 +20,6 @@ struct SettingsView: View {
     @State private var restoringBeforeUpdate = false
     @AppStorage(TabLayout.key) private var layout = TabLayout.list
 
-    private var theme: Theme { Theme(scheme, tint: sheetTint) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,31 +27,21 @@ struct SettingsView: View {
                 // A sync problem is what the Settings button's badge
                 // pointed at, so it comes first.
                 if syncProblem { syncSection }
-                Section {
+                SheetSection("Show Tabs As", footnote: "Your choice applies only to this \(UIDevice.current.model).") {
                     Picker("Show Tabs As", selection: $layout) {
                         ForEach(TabLayout.allCases, id: \.self) { $0.label.tag($0) }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
-                } header: {
-                    caption("Show Tabs As")
-                } footer: {
-                    footnote("Your choice applies only to this \(UIDevice.current.model).")
                 }
-                .listRowBackground(theme.cell)
-                Section {
+                SheetSection("Ad and Tracker Blocking", footnote: "The level applies to every site with Protections on. A new level takes a moment to start working.") {
                     BlockingLevelPicker()
                         .padding(.vertical, 4)
                     NavigationLink("Custom Lists") {
-                        CustomListsView(onDone: onDone ?? { dismiss() })
+                        CustomListsView(onDone: done)
                     }
-                } header: {
-                    caption("Ad and Tracker Blocking")
-                } footer: {
-                    footnote("The level applies to every site with Protections on. A new level takes a moment to start working.")
                 }
-                .listRowBackground(theme.cell)
-                Section {
+                SheetSection("Video and Audio") {
                     // The choice for every site without one of its own, as
                     // the desktop's Settings › Sites sets it; it syncs.
                     Picker("All sites", selection: Binding(
@@ -71,17 +60,14 @@ struct SettingsView: View {
                     let sites = SiteRules(settings: model.settings).namesWithMediaChoice.count
                     if sites > 0 {
                         NavigationLink {
-                            SitesView(onDone: onDone ?? { dismiss() })
+                            SitesView(onDone: done)
                         } label: {
                             LabeledContent("Sites", value: "\(sites)")
                         }
                         .font(.system(.body))
                     }
-                } header: {
-                    caption("Video and Audio")
                 }
-                .listRowBackground(theme.cell)
-                Section {
+                SheetSection {
                     Button("Clear Browsing Data…") { clearing = true }
                         .confirmationDialog("Clear Browsing Data?", isPresented: $clearing, titleVisibility: .visible) {
                             Button("Clear Browsing Data", role: .destructive) {
@@ -91,37 +77,26 @@ struct SettingsView: View {
                             Text("Sval deletes cookies, site data, cached files, site icons, and tab pictures from this \(UIDevice.current.model). Sval keeps your tabs, history, and settings.")
                         }
                 }
-                .listRowBackground(theme.cell)
-                Section {
+                SheetSection("Default Browser", footnote: "In iOS Settings, tap Default Browser App, then Sval, so links you tap in other apps open in Sval.") {
                     // iOS lets only the user choose the default browser, on
                     // Sval's page in Settings.
                     Button("Open iOS Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
-                } header: {
-                    caption("Default Browser")
-                } footer: {
-                    footnote("In iOS Settings, tap Default Browser App, then Sval, so links you tap in other apps open in Sval.")
                 }
-                .listRowBackground(theme.cell)
                 if model.stage == .ready {
                     if !syncProblem { syncSection }
                 } else {
-                    Section {
+                    SheetSection("Sync", footnote: "Your devices share your Workspaces through one folder in iCloud Drive, Dropbox, or on your network.") {
                         Button("Set Up Sync…") {
                             model.setUpRequested = true
-                            (onDone ?? { dismiss() })()
+                            done()
                         }
                         .font(.system(.body))
-                    } header: {
-                        caption("Sync")
-                    } footer: {
-                        footnote("Your devices share your Workspaces through one folder in iCloud Drive, Dropbox, or on your network.")
                     }
-                    .listRowBackground(theme.cell)
                 }
                 if beforeUpdate {
-                    Section {
+                    SheetSection(footnote: "Sval 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your sync data to the new system when you updated. If sync stopped working, you can restore the sync data this \(UIDevice.current.model) had before you updated.") {
                         Button("Restore Data From Before the Upgrade…") { restoringBeforeUpdate = true }
                             .font(.system(.body))
                             .confirmationDialog("Restore Data From Before the Upgrade?", isPresented: $restoringBeforeUpdate,
@@ -135,26 +110,22 @@ struct SettingsView: View {
                             } message: {
                                 Text("Sval goes back to the sync data this \(UIDevice.current.model) had before the update. Changes you made on this \(UIDevice.current.model) since the update, closed tabs included, are lost unless another device on this update has synced the changes.")
                             }
-                    } footer: {
-                        footnote("Sval 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your sync data to the new system when you updated. If sync stopped working, you can restore the sync data this \(UIDevice.current.model) had before you updated.")
                     }
-                    .listRowBackground(theme.cell)
                 }
-                Section {
+                SheetSection {
                     NavigationLink("Licenses") {
-                        LicensesView(onDone: onDone ?? { dismiss() })
+                        LicensesView(onDone: done)
                     }
                     .font(.system(.body))
                     Button("Privacy Policy") { openPrivacyPolicy() }
                         .font(.system(.body))
                         .foregroundStyle(theme.text)
                 }
-                .listRowBackground(theme.cell)
             }
         }
         .foregroundStyle(theme.text)
         .sheetGround(glass: true)
-        .sheetPage("Settings", onDone: onDone ?? { dismiss() })
+        .sheetPage("Settings", onDone: done)
         .sheet(isPresented: $pairing) { PairingSheet().tintedSheet(sheetTint) }
         .task { beforeUpdate = await model.hasDataFromBeforeUpdate() }
     }
@@ -164,17 +135,17 @@ struct SettingsView: View {
     private func openPrivacyPolicy() {
         guard let workspace = model.browser.workspaceId else { return }
         Task { await model.browser.openNewTab(Self.privacyPolicy, in: workspace) }
-        (onDone ?? { dismiss() })()
+        done()
     }
 
     private static let privacyPolicy = URL(string: "https://sval.app/privacy/")!
 
     private var syncSection: some View {
-        Section {
+        SheetSection("Sync") {
             syncRow
             if let place = model.folderPlace {
                 NavigationLink {
-                    FolderDetail(place: place, onDone: onDone ?? { dismiss() })
+                    FolderDetail(place: place, onDone: done)
                 } label: {
                     LabeledContent {
                         Text(place.short)
@@ -194,22 +165,19 @@ struct SettingsView: View {
                 .confirmationDialog("Leave This Folder?", isPresented: $leaving, titleVisibility: .visible) {
                     Button("Keep Workspaces on This \(UIDevice.current.model)") {
                         model.leaveFolder(startOver: false)
-                        (onDone ?? { dismiss() })()
+                        done()
                     }
                     Button("Start Over", role: .destructive) {
                         model.leaveFolder(startOver: true)
                         // First run opens as on a first launch, once the sheet
                         // Settings is in has gone.
                         model.setUpRequested = true
-                        (onDone ?? { dismiss() })()
+                        done()
                     }
                 } message: {
                     Text("This \(UIDevice.current.model) stops syncing with the folder, and your other devices keep syncing through the folder. Start Over also removes your Workspaces and Sval's copy of your sync key from this \(UIDevice.current.model). Any copy of the key in iCloud Keychain stays for your other devices.")
                 }
-        } header: {
-            caption("Sync")
         }
-        .listRowBackground(theme.cell)
     }
 
     private var syncRow: some View {
@@ -240,73 +208,28 @@ struct SettingsView: View {
         }
     }
 
-    private func caption(_ text: String) -> some View {
-        SectionCaption(text, color: theme.muted)
-    }
-
-    private func footnote(_ text: String) -> some View {
-        Text(text)
-            .font(.system(.footnote))
-            .foregroundStyle(theme.muted)
-    }
-}
-
-/// A sheet's own top row, drawn in place of the navigation bar so a pushed
-/// page lays out once: the bar a pushed page gains while the sheet's root
-/// hides it arrives only once the push ends. Back on the left, the title,
-/// and Done on the right.
-/// A page pushed in a sheet: the system's navigation bar, with its back
-/// button and, where the page closes the sheet, Done.
-private struct SheetPageBar: ViewModifier {
-    let title: String
-    let onDone: (() -> Void)?
-
-    func body(content: Content) -> some View {
-        content
-            .navigationTitle(title)
-            .sheetTitleMode(title)
-            .toolbar {
-                if let onDone {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        CloseButton(action: onDone)
-                    }
-                }
-            }
-    }
-}
-
-extension View {
-    func sheetPage(_ title: String, onDone: (() -> Void)? = nil) -> some View {
-        modifier(SheetPageBar(title: title, onDone: onDone))
-    }
+    /// Closes the sheet Settings is in.
+    private var done: () -> Void { onDone ?? { dismiss() } }
 }
 
 /// The sync folder's whole address, and who it signs in as.
 private struct FolderDetail: View {
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     let place: (short: String, full: String, user: String?)
     /// Closes the sheet the page was pushed onto, as Settings' Done does.
     let onDone: () -> Void
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         Form {
-            Section {
+            SheetSection("Address") {
                 Text(place.full)
                     .font(SvalFont.code(.callout))
                     .textSelection(.enabled)
-            } header: {
-                SectionCaption("Address", color: theme.muted)
             }
-            .listRowBackground(theme.cell)
             if let user = place.user {
-                Section {
+                SheetSection("User name") {
                     Text(user).textSelection(.enabled)
-                } header: {
-                    SectionCaption("User name", color: theme.muted)
                 }
-                .listRowBackground(theme.cell)
             }
         }
         .foregroundStyle(theme.text)
@@ -320,15 +243,13 @@ private struct FolderDetail: View {
 /// rules compile, the note says so; open pages reload once they're ready.
 struct BlockingLevelPicker: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearance) private var scheme
-    @Environment(\.sheetTint) private var sheetTint
+    @Environment(\.theme) private var theme
     /// The curated level a confirmation asks to leave Custom for.
     @State private var leaving: String?
 
     private var level: String { BlockingLevel.level(settings: model.settings) }
 
     var body: some View {
-        let theme = Theme(scheme, tint: sheetTint)
         VStack(alignment: .leading, spacing: 10) {
             Picker("Ad and Tracker Blocking", selection: Binding(
                 get: { level },
