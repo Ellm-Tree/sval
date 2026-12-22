@@ -35,12 +35,25 @@ final class TabHandoffTests: AppModelTestCase {
     }
 
     func testThePlaceReadIsTheTextAtTheTopOfTheScreen() async throws {
+        // In a window, as a page is, so WebKit draws it.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.addSubview(view)
         let body = "<header style='position:fixed;top:0;left:0;right:0;background:white'>Site header always here</header>"
             + (0..<20).map { "<p style='height:600px;margin:0'>This is paragraph number \($0).</p>" }.joined()
         view.loadHTMLString("<meta name=viewport content='width=device-width'>" + body, baseURL: nil)
         try await harness.until("the page loads") { !view.isLoading }
-        _ = try await view.callAsyncJavaScript("scrollTo(0, 600 * 7 - 40)", contentWorld: .defaultClient)
+        // A load ends before the page is first drawn, and a scroll made in
+        // between can be lost.
+        _ = try await view.callAsyncJavaScript("""
+            const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            await drawn();
+            scrollTo(0, 600 * 7 - 40);
+            await drawn();
+            """, contentWorld: .defaultClient)
         let read = await MarkupScript.place(in: view)
         let place = try XCTUnwrap(read)
         XCTAssertTrue(try XCTUnwrap(place.quote).hasSuffix("paragraph number 7."), "read \(place)")

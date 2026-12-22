@@ -640,9 +640,9 @@ function rowNameIn(win, id) {
  */
 async function nodeOfTab(tab) {
   const observer = tab.documentGlobal.SvalPanel.observer;
+  await within(observer.settled(), 10_000, "observer settling");
   let id;
-  await TestUtils.waitForCondition(async () => {
-    await within(observer.settled(), 10_000, "observer settling");
+  await TestUtils.waitForCondition(() => {
     id = observer.nodeIdFor(tab);
     return id;
   }, "the tab is filed");

@@ -1399,9 +1399,25 @@ async function viewingAGroupedTab() {
  *   whether it ends that parent's list.
  */
 async function filedAt(tab) {
+  // A step of its own, so a failure says whether the observer's queue or the
+  // engine is what stopped answering.
+  await explained(
+    within(SvalPanel.observer.settled(), 10_000, "the observer settling"),
+    async () => ({
+      ...loadState(tab.linkedBrowser),
+      tagged: !!SvalPanel.observer.nodeIdFor(tab),
+      engine: await within(
+        nodes(SvalPanel.engine),
+        1000,
+        "the engine answering"
+      ).then(
+        () => "answers",
+        err => err.message
+      ),
+    })
+  );
   let id;
   await TestUtils.waitForCondition(async () => {
-    await within(SvalPanel.observer.settled(), 10_000, "the observer settling");
     id = SvalPanel.observer.nodeIdFor(tab);
     return id && (await nodes(SvalPanel.engine))[id];
   }, "the tab is filed");

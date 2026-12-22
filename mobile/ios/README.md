@@ -184,6 +184,11 @@ because a wait that spins on `Task.yield()` holds the main thread and a
 core. A page load waits for a web content process to launch, and that
 launch needs both, taking longer the busier the Mac is.
 
+A page that has finished loading may not be drawn yet, and a scroll made
+before it is can be lost. A test that scrolls puts its web view in a window
+and waits for a frame or two before and after the scroll, as
+`TabHandoffTests` does.
+
 CI's `mobile-ios` job runs the same tests on the Mac runners whenever a
 pull request changes what the app is built from: `mobile/`, `engine/`,
 and the desktop's files the app takes its icons and art from. A change to
