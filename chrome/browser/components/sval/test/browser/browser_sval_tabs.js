@@ -1353,12 +1353,9 @@ async function viewingInAGroup({ loose = false } = {}) {
 
 /**
  * The user's own new tab (⌘T, or the panel's New tab button)
- * opens at the top of the workspace, never inside a group, whatever group the
- * tab beside it is in. A link opened in a new tab is filed where the panel
- * says, beside the page it came from, and so is a row's own New tab.
- *
- * The user is viewing a grouped tab, so the panel files a tab opened from a
- * page in that group.
+ * opens at the end of the workspace, never inside a group, whatever group the
+ * tab beside it is in. A link opened in a new tab is filed beside the page it
+ * came from, and a group's own New tab in the group.
  */
 add_task(async function a_new_tab_opens_outside_every_group() {
   const { engine, workspace, group, grouped } = await viewingInAGroup();
@@ -1379,7 +1376,9 @@ add_task(async function a_new_tab_opens_outside_every_group() {
     return expectOpened(gBrowser.tabs.find(tab => !before.has(tab)));
   };
 
-  const linked = BrowserTestUtils.addTab(gBrowser, "about:blank");
+  const linked = BrowserTestUtils.addTab(gBrowser, "about:blank", {
+    relatedToCurrent: true,
+  });
   is(
     await parentOf(linked),
     group,
@@ -1405,9 +1404,9 @@ add_task(async function a_new_tab_opens_outside_every_group() {
 
   await selectTab(linked);
   const fromRow = await newTabFrom(() =>
-    SvalPanel.observer.openNewTab({ inSelection: true })
+    SvalPanel.observer.openNewTab({ parent: group })
   );
-  is(await parentOf(fromRow), group, "a row's own New tab goes in the group");
+  is(await parentOf(fromRow), group, "a group's own New tab goes in the group");
 
   await selectTab(grouped);
   const after = await newTabFrom(() =>
@@ -1415,8 +1414,8 @@ add_task(async function a_new_tab_opens_outside_every_group() {
   );
   is(
     await parentOf(after),
-    group,
-    "and no verdict outlives the tab it was made for"
+    workspace,
+    "and the next tab does not follow it there"
   );
 });
 

@@ -279,9 +279,9 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Opens a tab: at the top of the workspace from the header's button, as
+   * Opens a tab: at the end of the workspace from the header's button, as
    * Firefox's new-tab command does, and inside the row from a row's context
-   * menu, which selects the row before running the command.
+   * menu.
    *
    * Nothing is written here and no node is minted: the tab is opened in the
    * window, and the `TabOpen` that follows is what files it. One path for "a
@@ -291,7 +291,7 @@ Object.assign(SvalPanel, {
    * @param {object|null} row The row the command was aimed at, if any.
    */
   _addTab(row) {
-    this._observer?.openNewTab({ inSelection: !!row });
+    this._observer?.openNewTab({ parent: row?.id });
   },
 
   /**
@@ -314,7 +314,7 @@ Object.assign(SvalPanel, {
   async _addGroup(row) {
     const { defaultSlot } = this._modules.SvalPanelModel;
     const { GROUP } = this._modules.SvalTree;
-    const chosenParent = await this._newTabParent();
+    const chosenParent = this._newGroupParent();
     if (!chosenParent) {
       return;
     }

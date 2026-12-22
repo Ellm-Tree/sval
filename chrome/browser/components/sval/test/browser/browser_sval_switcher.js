@@ -365,9 +365,9 @@ add_task(async function a_switch_keeps_new_tabs_in_the_workspace_shown() {
 
   await SvalPanel.selection.select(ids.tabs[0]);
   Assert.equal(
-    await SvalPanel._newTabParent(),
+    SvalPanel._newGroupParent(),
     first,
-    "a tab selected in the first workspace files beside itself"
+    "a group made beside a tab in the first workspace goes there"
   );
 
   Assert.ok(
@@ -375,8 +375,8 @@ add_task(async function a_switch_keeps_new_tabs_in_the_workspace_shown() {
     "the window switched"
   );
   await assertNoHandOverFailure();
-  // One of the browser's own pages is filed in the workspace the tab observer
-  // was told the window shows, whatever is selected (`SvalTabs`' `fileTab`).
+  // A new tab is filed in the workspace the tab observer was told the window
+  // shows, whatever is selected.
   const page = await within(
     BrowserTestUtils.openNewForegroundTab(gBrowser, "about:license"),
     10_000,
@@ -398,9 +398,9 @@ add_task(async function a_switch_keeps_new_tabs_in_the_workspace_shown() {
     "which is not the window's selection"
   );
   Assert.equal(
-    await SvalPanel._newTabParent(),
+    SvalPanel._newGroupParent(),
     second,
-    "and a new tab is filed in the workspace the window shows, not there"
+    "and a new group is filed in the workspace the window shows, not there"
   );
 });
 

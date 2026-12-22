@@ -878,7 +878,6 @@ Object.assign(SvalPanel, {
         debounceMs: 0,
         pollMs: 0,
         onFlush: () => {},
-        newTabParent: id => this._newTabParent(id),
         onTreeChanged: nodes => this.refresh(nodes),
         onTabSelected: id => {
           this.selection.select(id);
@@ -918,9 +917,6 @@ Object.assign(SvalPanel, {
       // here made is the one the user has not been told about.
       onFlush: ({ idleWithinMs = 0 } = {}) =>
         this._passOnItsOwn({ idleWithinMs }),
-      // Selection belongs to the panel, so where a new tab is filed is asked
-      // of the panel per tab rather than fixed at attach time.
-      newTabParent: id => this._newTabParent(id),
       // What keeps the panel from being stale about its own window: a tab
       // opened, closed or dragged in the browser changes the tree, and the tree
       // is what the rows are drawn from.

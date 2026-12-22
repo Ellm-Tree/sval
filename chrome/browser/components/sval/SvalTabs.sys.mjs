@@ -142,7 +142,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  REOPENED_DETAIL: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
@@ -310,14 +309,6 @@ const SVAL_UNFILED_ATTRIBUTE = "sval-unfiled";
  * so the distinction holds by construction.
  */
 const SVAL_ADOPTED_ATTRIBUTE = "sval-adopted";
-
-/**
- * The ids of Firefox's new-tab commands. See `watchNewTabCommand`.
- */
-const NEW_TAB_COMMANDS = new Set([
-  "cmd_newNavigatorTab",
-  "cmd_newNavigatorTabNoEvent",
-]);
 
 /**
  * The tab events this observer listens for, all of which bubble from the tab to
@@ -820,40 +811,37 @@ const chromeTabAdapter = {
   },
 
   /**
-   * Whether the tab a `TabOpen` announces comes from outside every
-   * workspace: a link from another app (`fromExternal`, which
-   * `BrowserDOMWindow` sets for `OPEN_EXTERNAL`), or a Peek's page
-   * moved in (`adoptedTab`, which `gBrowser.adoptTab` passes) or opened again
-   * (`REOPENED_DETAIL`).
+   * Whether the tab a `TabOpen` announces is a Peek's page moved in
+   * (`adoptedTab`, which `gBrowser.adoptTab` passes).
    *
    * @param {Event} event A `TabOpen`.
    * @returns {boolean}
    */
-  isFromOutside(event) {
-    const { fromExternal, adoptedTab } = event.detail ?? {};
-    return (
-      fromExternal === true ||
-      event.detail?.[lazy.REOPENED_DETAIL] === true ||
-      (!!adoptedTab && lazy.isPeek(adoptedTab.documentGlobal))
-    );
+  isFromPeek(event) {
+    const adopted = event.detail?.adoptedTab;
+    return !!adopted && lazy.isPeek(adopted.documentGlobal);
   },
 
   /**
-   * For the tab a `TabOpen` announces that shows a downloaded file
-   * (`DownloadUIHelper.loadFileIn`, which marks it `fromDownload`), the tab
-   * of this window the download came from, and null when it came from
-   * anywhere else: a Peek, another window, or a page that has closed.
-   * `addTab` names that tab its `openerTab` only when the download's page is
-   * one of this window's tabs. Undefined for every other tab.
+   * The tab whose page opened `tab`, as `addTab` records it (`openerTab`): a
+   * link's page, a script's, or the page a downloaded file came from. A tab
+   * the user or another app opened has none.
    *
-   * @param {Event} event A `TabOpen`.
-   * @returns {object|null|undefined}
+   * @param {object} tab A Firefox tab.
+   * @returns {object|null}
    */
-  downloadSourceOf(event) {
-    if (event.detail?.fromDownload !== true) {
-      return undefined;
-    }
-    return event.target.openerTab ?? null;
+  openerOf(tab) {
+    return tab.openerTab ?? null;
+  },
+
+  /**
+   * Moves `tab` to the end of the strip.
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @param {object} tab One of its tabs.
+   */
+  moveToEnd(window, tab) {
+    window.gBrowser.moveTabToEnd(tab);
   },
 
   /**
@@ -1067,33 +1055,6 @@ const chromeTabAdapter = {
     } else {
       lazy.SessionStore.deleteCustomTabValue(tab, FORMER_PARENT_KEY);
     }
-  },
-
-  /**
-   * Calls `onStart` as Firefox's new-tab command begins and `onEnd` once it
-   * has run, so the `TabOpen` it raises can be told from every other.
-   *
-   * The keyboard's ⌘T and the File menu's New Tab both run as a `command`
-   * event on a `<command>` element in `mainCommandSet`, whose own listener
-   * opens the tab synchronously (`browser-sets.js`'s `cmd_newNavigatorTab`
-   * and `cmd_newNavigatorTabNoEvent` cases). A capturing listener on the
-   * window runs before that one and a bubbling one after it, so the two
-   * bracket the `TabOpen` the command dispatches.
-   *
-   * @param {DOMWindow} window A chrome window.
-   * @param {Function} onStart
-   * @param {Function} onEnd
-   * @returns {Function} stops listening.
-   */
-  watchNewTabCommand(window, onStart, onEnd) {
-    const start = event => NEW_TAB_COMMANDS.has(event.target.id) && onStart();
-    const end = event => NEW_TAB_COMMANDS.has(event.target.id) && onEnd();
-    window.addEventListener("command", start, true);
-    window.addEventListener("command", end);
-    return () => {
-      window.removeEventListener("command", start, true);
-      window.removeEventListener("command", end);
-    };
   },
 
   /**
@@ -1487,20 +1448,6 @@ const chromeTabAdapter = {
         store.all().filter(row => store.isPinned(row.guid))
       );
     }
-  },
-
-  /**
-   * Whether `tab` opens one of the browser's own pages, such as settings,
-   * add-ons or downloads: an `about:` address other than the ones Firefox
-   * opens a new tab or window on (`isInitialPage`), which are the home page
-   * and the blank tab.
-   *
-   * @param {object} tab A Firefox tab.
-   * @returns {boolean}
-   */
-  opensBrowserPage(tab) {
-    const url = this.openingUrl(tab);
-    return url.startsWith("about:") && !tab.documentGlobal.isInitialPage(url);
   },
 
   /**
@@ -2055,7 +2002,6 @@ class SvalTabObserver {
   #pollMs;
   #newId;
   #now;
-  #newTabParent;
   /** Ids of the tabs `closeNodes` is closing, whose nodes are already gone. */
   #deletedClosing = new Set();
   #syncDocument;
@@ -2138,18 +2084,6 @@ class SvalTabObserver {
   #openingUnfiled = null;
 
   /**
-   * Whether the tab now being opened is the user's own new tab (the panel's
-   * New tab button, or Firefox's new-tab command from the keyboard or the
-   * menu), which is filed at the top of the workspace, outside every group.
-   * False at every other moment.
-   *
-   * Read synchronously in `handleEvent`, for the reason `#openingUnfiled`
-   * gives. `newTabParent` answers for every other tab the user opens, such as
-   * a link opened in a new tab, which belongs beside the page it came from.
-   */
-  #openingAtTop = false;
-
-  /**
    * The node the command opening a tab named for it (`openNewTab`'s
    * `parent`), or null. Read at dispatch for the reason `#openingUnfiled`
    * gives.
@@ -2192,7 +2126,6 @@ class SvalTabObserver {
 
   /** Stops `watchClosing`, or null before `start`. */
   #stopWatchingClosing = null;
-  #stopWatchingNewTabCommand = null;
   #syncTimer = null;
   #pollTimer = null;
 
@@ -2271,7 +2204,6 @@ class SvalTabObserver {
     this.#now = options.now ?? (() => SvalClock.now());
     // Where a tab the user just opened is filed. Only the panel knows the
     // group the user is working in; with no panel, the workspace itself.
-    this.#newTabParent = options.newTabParent ?? (() => this.#workspaceId);
     this.#syncDocument = options.syncDocument ?? null;
     this.#keepAtAttach = options.keep ? new Set(options.keep) : null;
     // The document Sval syncs is named separately from the workspace tabs are
@@ -2340,16 +2272,6 @@ class SvalTabObserver {
     this.#stopWatchingClosing =
       this.#adapter.watchClosing?.(this.#window, event =>
         this.#noteFormerParent(event)
-      ) ?? null;
-    this.#stopWatchingNewTabCommand =
-      this.#adapter.watchNewTabCommand?.(
-        this.#window,
-        () => {
-          this.#openingAtTop = true;
-        },
-        () => {
-          this.#openingAtTop = false;
-        }
       ) ?? null;
     this.#stopWatchingUse =
       this.#adapter.watchUse?.(this.#window, tab => {
@@ -2443,8 +2365,6 @@ class SvalTabObserver {
     this.#stopWatchingTitles = null;
     this.#stopWatchingClosing?.();
     this.#stopWatchingClosing = null;
-    this.#stopWatchingNewTabCommand?.();
-    this.#stopWatchingNewTabCommand = null;
     this.#stopWatchingSplitters?.();
     this.#stopWatchingSplitters = null;
     this.#stopWatchingUse?.();
@@ -2573,19 +2493,13 @@ class SvalTabObserver {
         }
         // Consumed by the one tab it was set for, so a command that opened
         // its tab in another window cannot hand the verdict to a later one.
-        const atTop = this.#openingAtTop;
-        this.#openingAtTop = false;
         const into = this.#openingIn;
         this.#openingIn = null;
-        const { outside, beside } = this.#arrivedFrom(event);
-        this.#markAdopted(event, outside);
+        this.#markAdopted(event);
         this.#reconcileArrival(tab, {
           restored: false,
           unrequested,
-          atTop,
           into,
-          outside,
-          beside,
         });
         this.#queueKeepInJar(tab);
         // The session store opens a split it restores with its tabs already
@@ -3192,98 +3106,70 @@ class SvalTabObserver {
 
   /**
    * Opens a new tab in this window. The node is filed by the `TabOpen` that
-   * follows: at the top of the workspace, as the keyboard's new tab is, or
-   * under whatever the panel names as the place new tabs go.
+   * follows, where `#reconcile` files every new tab.
    *
    * @param {object} [options]
-   * @param {boolean} [options.inSelection] File it where `newTabParent` says,
-   *   as a link opened in a new tab is, rather than at the top. For a command
-   *   aimed at one row, such as the row's context menu.
-   * @param {string} [options.parent] File it in this node, whatever the
-   *   panel has selected, as a group's own New tab button does.
+   * @param {string} [options.parent] The row the command was aimed at, whose
+   *   group the tab goes in. See `#openingIn`.
    */
-  openNewTab({ inSelection = false, parent = null } = {}) {
-    this.#openingAtTop = !inSelection && !parent;
+  openNewTab({ parent = null } = {}) {
     this.#openingIn = parent;
     try {
       this.#adapter.openNewTab(this.#window);
     } finally {
-      this.#openingAtTop = false;
       this.#openingIn = null;
     }
   }
 
   /**
    * Runs `open`, which opens tabs in this window synchronously, and files
-   * each tab it opens as the keyboard's new tab is filed, at the top of the
-   * workspace, or in the node `parent` when given. A favorite opened from a
-   * Favorites menu is a page the user chose to open, which says nothing of
-   * the tab they were on or its group.
+   * each tab it opens in `parent`: a favorite's Open in a Workspace or group.
    *
+   * @param {string} parent A group, or the workspace.
    * @param {Function} open
-   * @param {object} [options]
-   * @param {string} [options.parent] A group, or the workspace.
    * @returns {*} What `open` answers.
    */
-  openingAsNewTabs(open, { parent = null } = {}) {
-    let done = false;
-    // Each `TabOpen` consumes the flags at the tab container, so they are
-    // set again as the same event bubbles on to the window, before `open`
-    // adds its next tab.
+  openingIn(parent, open) {
+    // Each `TabOpen` consumes the parent at the tab container, so it is set
+    // again as the same event bubbles on to the window, before `open` adds
+    // its next tab.
     const arm = () => {
-      this.#openingAtTop = !parent;
       this.#openingIn = parent;
     };
-    const rearm = () => {
-      if (!done) {
-        arm();
-      }
-    };
-    this.#window.addEventListener("TabOpen", rearm);
+    this.#window.addEventListener("TabOpen", arm);
     arm();
     try {
       return open();
     } finally {
-      done = true;
-      this.#window.removeEventListener("TabOpen", rearm);
-      this.#openingAtTop = false;
+      this.#window.removeEventListener("TabOpen", arm);
       this.#openingIn = null;
     }
   }
 
   /**
    * Files `tab`, a tab of this window's that no node describes, as `TabOpen`
-   * files a tab the user opens: where `newTabParent` says, between its
-   * neighbours in the strip, in its workspace's jar. A Quick Peek's tab is filed
-   * this way when the user keeps it (`SvalQuickPeek`), as `TabOpen` left it.
+   * files a tab the user opens (`#newTabParent`), in its workspace's jar. A
+   * Quick Peek's tab is filed this way when the user keeps it
+   * (`SvalQuickPeek`).
    *
    * @param {object} tab A Firefox tab in this window.
    * @param {object} [options]
-   * @param {object} [options.beside] A tab of this window's to file it beside,
-   *   under that tab's parent, whatever the panel has selected.
-   * @param {boolean} [options.atTop] File it in the workspace itself, as the
-   *   user's own new tab is, between its neighbours in the strip.
    * @param {object} [options.place] File it at a drop's place, as
    *   `SvalPanelModel.dropTarget` names one: `{ newParent, before, after }`.
-   *   A place no longer within the workspace is passed over for the top.
-   * @param {string} [options.workspace] With `atTop`, the workspace to file
-   *   it in, the one the window shows unless the tree holds this one. A tab
-   *   filed in a workspace the window does not show is hidden, as a switch
-   *   leaves one, once it is no longer in front.
+   *   A place no longer within the workspace is passed over.
+   * @param {string} [options.workspace] The workspace to file it in, the one
+   *   the window shows unless the tree holds this one. A tab filed in a
+   *   workspace the window does not show is hidden, as a switch leaves one,
+   *   once it is no longer in front.
    * @returns {Promise<string|null>} the tab's node id once it is filed, or
    *   null when it left the window first.
    */
-  fileTab(
-    tab,
-    { beside = null, atTop = false, place = null, workspace = null } = {}
-  ) {
+  fileTab(tab, { place = null, workspace = null } = {}) {
     this.#arriving.add(tab);
     return this.#queue.run(async () => {
       try {
         await this.#reconcile(tab, {
           restored: false,
-          beside,
-          atTop: atTop || !!place,
           place,
           workspace,
         });
@@ -4722,9 +4608,8 @@ class SvalTabObserver {
    * The window's own async work stops at its next `await` once the window is
    * gone, so its promise may never settle. A wait therefore also ends when
    * the observer detaches, with no answer. One that starts after it ends a
-   * microtask later: an answer the window has already given, such as
-   * `newTabParent`'s, is queued ahead of that and still wins, so a tab filed
-   * as its window closes keeps the parent the panel chose.
+   * microtask later: an answer the window has already given is queued ahead
+   * of that and still wins.
    *
    * @param {*} result What the callback returned.
    * @returns {Promise<*>} its value, or undefined once detached.
@@ -4772,15 +4657,7 @@ class SvalTabObserver {
    *   opened.
    * @param {boolean} [options.unrequested] Whether Sval opened `tab` because a
    *   window must have one, rather than because anyone asked for a tab.
-   * @param {boolean} [options.atTop] Whether `tab` is the user's own new tab,
-   *   filed at the top of the workspace. See `#openingAtTop`.
-   * @param {string} [options.into] The node the command that opened `tab`
-   *   named, which `newTabParent` is asked about in place of the panel's
-   *   selection. See `#openingIn`.
-   * @param {boolean} [options.outside] Whether `tab` came from outside every
-   *   workspace (`isFromOutside`), and so belongs to no group in this one.
-   * @param {object} [options.beside] A tab of this window's that `tab` is
-   *   filed beside, under its parent, in place of where `newTabParent` says.
+   * @param {string} [options.into] As `#newTabParent` takes it.
    * @param {object} [options.place] As `fileTab` takes it.
    * @param {string} [options.workspace] As `fileTab` takes it.
    */
@@ -4789,10 +4666,7 @@ class SvalTabObserver {
     {
       restored,
       unrequested = false,
-      atTop = false,
       into = null,
-      outside = false,
-      beside = null,
       place: dropPlace = null,
       workspace = null,
     }
@@ -4885,30 +4759,6 @@ class SvalTabObserver {
       return;
     }
 
-    // A tab that arrived through `TabOpen` is one the user just opened, and
-    // belongs where new tabs go: the user's own new tab at the top, anything
-    // else where the panel says. A tab that was already open when Sval started
-    // is a stray, and a stray belongs to the workspace itself. So does a page
-    // from outside every workspace: whatever the user has selected here says
-    // nothing about where it goes, so it opens at the end of the workspace's
-    // own list, where the engine puts a tab at the end of the strip, and the
-    // user files it from there. And so does one of the browser's own pages
-    // (`opensBrowserPage`), such as settings, which says nothing of the page
-    // the user was on or its group.
-    //
-    // The workspace *is* the catch-all: a workspace holds tabs and groups as
-    // siblings in one ordered list, the way loose files sit beside folders, so
-    // a tab that belongs to no group is a child of the workspace. There
-    // is no "Unsorted" group and no node invented to stand in for one.
-    let parent = this.#workspaceId;
-    if (beside) {
-      parent = await this.#parentBeside(beside);
-    } else if (
-      !(restored || atTop || outside || this.#adapter.opensBrowserPage?.(tab))
-    ) {
-      parent =
-        (await this.#fromWindow(this.#newTabParent(into))) ?? this.#workspaceId;
-    }
     // A window whose workspace the document no longer holds is about to show
     // another one or none (`SvalWindowWorkspace.resolve`). The tab `keepOneTab`
     // opens meanwhile stays unfiled: filed under the gone workspace, it would
@@ -4918,10 +4768,13 @@ class SvalTabObserver {
       return;
     }
     const at = dropPlace && placeIn(latest, dropPlace, this.#workspaceId);
+    let parent;
     if (at) {
       parent = at.newParent;
     } else if (workspace && latest[workspace]) {
       parent = workspace;
+    } else {
+      parent = this.#newTabParent(tab, latest, into);
     }
     // A tab opened in a jar of its own takes the id that jar is named for
     // (`SvalIsolatedTabs.openLinkIsolated`), once, as does an isolated pin's
@@ -5163,20 +5016,53 @@ class SvalTabObserver {
   }
 
   /**
-   * The parent a tab filed beside `tab` goes under: `tab`'s own, or its
-   * split's (`placeBeside`), when that is within this window's workspace,
-   * and the workspace itself otherwise.
+   * The parent a new tab is filed under. Every tab that opens in the window
+   * is placed here, whatever opened it:
+   *
+   * 1. In the group of the row whose own New Tab opened it (`into`).
+   * 2. Beside the tab whose page opened it, under that tab's parent.
+   *    `addTab` has put it after that tab in the strip.
+   * 3. At the end of the workspace, outside every group.
+   *
+   * The panel's selection has no say: the command that opened the tab may
+   * have nothing to do with the row selected, and the selection can change
+   * before the tab is filed.
+   *
+   * A tab whose opener has no place in this workspace, such as a pin's page,
+   * is moved to the end of the strip, because `addTab` puts a second tab from
+   * one opener after the first. It carries no id yet, so its `TabMove` writes
+   * nothing. Any other tab is at the end already, unless an extension named
+   * an index for it, and `#addTab` files it between its neighbours.
    *
    * @param {object} tab A Firefox tab in this window.
-   * @returns {Promise<string>} a node id.
+   * @param {object} nodes The document's nodes, by id.
+   * @param {string|null} into A node id. See `#openingIn`.
+   * @returns {string} a node id.
    */
-  async #parentBeside(tab) {
-    const nodes = await this.#readTree();
-    const id = this.#adapter.nodeId(tab);
-    const parent = placeBeside(nodes, nodes[id]?.placement?.parent);
-    return isWithin(nodes, parent, this.#workspaceId)
-      ? parent
-      : this.#workspaceId;
+  #newTabParent(tab, nodes, into) {
+    const besideOf = id => {
+      const parent = placeBeside(nodes, nodes[id]?.placement?.parent);
+      return nodes[parent] && isWithin(nodes, parent, this.#workspaceId)
+        ? parent
+        : null;
+    };
+    if (into) {
+      const holdsTabs =
+        nodes[into] &&
+        placeBeside(nodes, into) === into &&
+        nodes[into].kind !== TAB &&
+        isWithin(nodes, into, this.#workspaceId);
+      return holdsTabs ? into : (besideOf(into) ?? this.#workspaceId);
+    }
+    const opener = this.#adapter.openerOf?.(tab);
+    if (opener) {
+      const parent = besideOf(this.#adapter.nodeId(opener));
+      if (parent) {
+        return parent;
+      }
+      this.#adapter.moveToEnd(this.#window, tab);
+    }
+    return this.#workspaceId;
   }
 
   /**
@@ -5219,24 +5105,6 @@ class SvalTabObserver {
   }
 
   /**
-   * Where the tab a `TabOpen` announces came from, as `#reconcile` takes it.
-   * A downloaded file belongs with the page that downloaded it, so the
-   * selection, which may have moved since the download started, says nothing
-   * of where it goes. From a page outside this window it is a page from
-   * outside.
-   *
-   * @param {Event} event A `TabOpen`.
-   * @returns {{outside: boolean, beside: object|null}}
-   */
-  #arrivedFrom(event) {
-    const source = this.#adapter.downloadSourceOf?.(event);
-    return {
-      outside: this.#adapter.isFromOutside?.(event) === true || source === null,
-      beside: source ?? null,
-    };
-  }
-
-  /**
    * Marks the tab a `TabOpen` from `adoptTab` announces as one that moved
    * between windows (`SVAL_ADOPTED_ATTRIBUTE`). A tab from a Peek is
    * left as the close side marks it: a workspace's tab Reopen Closed Tab put
@@ -5244,11 +5112,9 @@ class SvalTabObserver {
    * passes on to an ordinary window.
    *
    * @param {Event} event A `TabOpen`.
-   * @param {boolean} outside Whether the tab came from outside every
-   *   workspace (`isFromOutside`).
    */
-  #markAdopted(event, outside) {
-    if (event.detail?.adoptedTab && !outside) {
+  #markAdopted(event) {
+    if (event.detail?.adoptedTab && !this.#adapter.isFromPeek?.(event)) {
       this.#adapter.markAdopted?.(event.target);
     }
   }
@@ -7139,12 +7005,6 @@ export const SvalTabs = {
    *   a tab that started or stopped playing sound or media, or was muted or
    *   unmuted.
    *   Defaults to doing nothing.
-   * @param {Function} [options.newTabParent] Returns, or resolves to, the node
-   *   id a newly-opened tab is filed under (the group the user is working
-   *   in), unless it is the user's own new tab, which is filed at the top.
-   *   Passed the node `openNewTab` named, when it named one.
-   *   Supplied by the panel, which is what owns selection; defaults to
-   *   `workspaceId`.
    * @param {Iterable<string>} [options.keep] The node ids the window goes on
    *   holding, for a caller that lets the rest go with `releaseTabsOutside`
    *   once this resolves. A tab open at attach carrying another node's id is

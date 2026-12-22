@@ -446,8 +446,7 @@ export const SvalFavorites = {
    * @param {string} [how.where] `tab` or `window`, without an event.
    * @param {boolean} [how.isPrivate] Whether a new window is private.
    * @param {string} [how.parent] The group a new tab is filed in. Without
-   *   one, a new tab is filed where the keyboard's new tab is
-   *   (`SvalTabs.openingAsNewTabs`).
+   *   one, a new tab goes at the end of the workspace.
    */
   open(
     win,
@@ -485,8 +484,8 @@ export const SvalFavorites = {
     };
     try {
       const observer = win.SvalPanel?.observer;
-      if (observer) {
-        observer.openingAsNewTabs(load, { parent });
+      if (parent && observer) {
+        observer.openingIn(parent, load);
       } else {
         load();
       }

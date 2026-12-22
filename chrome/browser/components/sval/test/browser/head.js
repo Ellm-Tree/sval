@@ -1384,9 +1384,9 @@ async function viewingAGroupedTab() {
     await within(SvalPanel.observer.settled(), 10_000, "the observer settling");
   });
   Assert.equal(
-    await SvalPanel._newTabParent(),
-    group,
-    "a link opened in a new tab here goes in the group"
+    SvalPanel.selection.selectedId(),
+    SvalPanel.observer.nodeIdFor(tab),
+    "the panel has the grouped tab selected"
   );
   return { workspace, group };
 }

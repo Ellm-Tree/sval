@@ -2796,10 +2796,9 @@ export function mergeTarget(nodes, id, overId) {
  * drawn.
  *
  * A group and a workspace get "New Tab", filed inside the row the menu was
- * opened on, through `_newTabParent`: the context menu selects the row before
- * running the command. The header's button runs the same command with no row,
- * and its tab opens at the top of the workspace, so a tab's menu leaves it to
- * the header.
+ * opened on. The header's button runs the same command with no row, and its
+ * tab opens at the end of the workspace, so a tab's menu leaves it to the
+ * header.
  *
  * Beyond that a tab is a leaf, so it gets only Rename and Close, and Remove
  * Name on a tab with a label. A group can

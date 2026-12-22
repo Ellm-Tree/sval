@@ -186,8 +186,6 @@ Object.assign(SvalPanel, {
       unload: () => this._modules.unloadTabs(window, this._tabsUnder(row)),
       keepLoaded: () => this._toggleKeepLoaded(row),
       clearLabel: () => this.setTabLabel(row.id, null),
-      // Names the group outright: selecting the row first would draw it
-      // selected until the new tab takes the selection.
       addTabInRow: () => this._observer?.openNewTab({ parent: row.id }),
       media: () => {
         this._modules.SvalFirefox.actOnMedia(this._tabsUnder(row));

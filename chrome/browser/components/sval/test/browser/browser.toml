@@ -846,6 +846,8 @@ skip-if = [
 
 ["browser_sval_new_peek.js"]
 
+["browser_sval_new_tab_place.js"]
+
 ["browser_sval_new_workspace.js"]
 
 ["browser_sval_no_about_protections.js"]

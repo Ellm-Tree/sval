@@ -2162,7 +2162,7 @@ export class SvalPinsRow {
         const observer = this.#panel.observer;
         for (const { tab } of released.toReversed()) {
           lazy.SvalWorkspaceJar.givePinJarToTab(tab.userContextId);
-          await observer?.fileTab(tab, place ? { place } : { atTop: true });
+          await observer?.fileTab(tab, { place });
         }
       } else {
         // The pin stayed as it was, so its pages stay its pages.
@@ -2528,7 +2528,7 @@ export class SvalPinsRow {
       if (page) {
         // An isolated pin's page goes back an isolated tab, signed in.
         lazy.SvalWorkspaceJar.givePinJarToTab(page.userContextId);
-        await this.#panel.observer?.fileTab(page, { atTop: true });
+        await this.#panel.observer?.fileTab(page);
       }
     };
     const parentGuid = folderGuid ?? lazy.PINS_ROOT;

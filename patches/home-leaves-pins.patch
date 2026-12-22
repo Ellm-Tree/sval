@@ -1,0 +1,29 @@
+Sval: open Home in a new tab from a pin
+
+BrowserCommands.home loads the home page in the selected tab unless the
+tab is pinned or hidden. A pin's page is hidden only once it has been left,
+so Home on a page just opened took the pin off its site, and opened a new
+tab on any later visit.
+
+diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
+index 710f0c4357..1e32c51833 100644
+--- a/browser/base/content/browser-commands.js
++++ b/browser/base/content/browser-commands.js
+@@ -161,10 +161,15 @@ var BrowserCommands = {
+     const homePage = HomePage.get(window);
+     let where = BrowserUtils.whereToOpenLink(aEvent, false, true);
+ 
+-    // Don't load the home page in pinned or hidden tabs (e.g. Firefox View).
++    // Don't load the home page in pinned or hidden tabs (e.g. Firefox View),
++    // nor in a pin's page of Sval's.
+     if (
+       where == "current" &&
+-      (gBrowser?.selectedTab.pinned || gBrowser?.selectedTab.hidden)
++      (gBrowser?.selectedTab.pinned ||
++        gBrowser?.selectedTab.hidden ||
++        ChromeUtils.importESModule(
++          "moz-src:///browser/components/sval/SvalPinTab.sys.mjs"
++        ).isPin(gBrowser?.selectedTab))
+     ) {
+       where = "tab";
+     }

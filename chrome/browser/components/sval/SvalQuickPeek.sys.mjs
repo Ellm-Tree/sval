@@ -701,20 +701,16 @@ class QuickPeek {
     this.kept = true;
     this.teardown();
     lazy.SvalTabs.showTab(win, tab);
-    // A pin's page is in no place in the tree, so a page kept from it goes
-    // where the user's own new tab goes, outside every group (pins spec §5).
-    const fromPin = isPin(owner);
-    if (!fromPin) {
+    // A pin's page has no place in the strip to follow (pins spec §5), and
+    // the observer files a page kept from it at the end of the workspace.
+    if (!isPin(owner)) {
       lazy.SvalTabs.moveTabAfter(win, tab, owner);
     }
     unmarkQuickPeek(tab);
     if (!split) {
       lazy.SvalTabs.selectTab(win, tab);
     }
-    const id = await observer.fileTab(
-      tab,
-      fromPin ? { atTop: true } : { beside: owner }
-    );
+    const id = await observer.fileTab(tab);
     // The tab it came from may have closed, or gone to another window, in
     // the meantime; the page is then kept as a tab.
     const ownerId =

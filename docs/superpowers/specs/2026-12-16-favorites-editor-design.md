@@ -60,7 +60,7 @@ along the way.
 | **Cmd+Shift+O opens the editor**, titled Manage Favorites. | That key was Firefox's Library key. The panel's Favorites button still opens the menu. |
 | **One list of Favorites commands, in one order, for both context menus** (`favoriteMenuItems`): the Favorites menu's and the editor's. Each leaves out only what it has no use for: Cut and Paste need the editor's selection; Show in ›, Move Left and Move Right act on pins, which the editor does not show. | The two menus act on the same things, so they read the same. |
 | **Move Up and Move Down are in both menus,** with the panel's Alt+Up and Alt+Down, which move the editor's whole selection. | Every move a drag makes is also reachable from the keyboard and a screen reader. |
-| **A favorite opened as a new tab is filed where the keyboard's new tab is**, at the top of the Workspace, never in the group of the tab in front (`SvalTabs.openingAsNewTabs`). Open in › files it in the place chosen. | A favorite is a page the user chose to open, which says nothing of the tab they were on. |
+| **A favorite opened as a new tab is filed where the keyboard's new tab is**, at the end of the Workspace, never in the group of the tab in front. Open in › files it in the place chosen. | A favorite is a page the user chose to open, which says nothing of the tab they were on. |
 
 ## 4. The editor
 

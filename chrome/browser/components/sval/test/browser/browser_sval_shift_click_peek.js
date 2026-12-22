@@ -268,6 +268,8 @@ add_task(async function shift_with_open_image_opens_it_in_a_peek() {
 });
 
 add_task(async function shift_click_on_home_opens_the_home_page_in_a_peek() {
+  // Home is disabled on the home page itself.
+  await openPage(PAGE2);
   const button = document.getElementById("home-button");
   const home = window.HomePage.get(window).split("|")[0];
   const before = await nodeCount();

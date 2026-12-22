@@ -462,7 +462,7 @@ async function askThenClose(tab, stillGone) {
     const released = pages.releaseTab(tab);
     // An isolated pin's page becomes an isolated tab, signed in.
     lazy.SvalWorkspaceJar.givePinJarToTab(released.userContextId);
-    await observer.fileTab(released, { atTop: true, workspace });
+    await observer.fileTab(released, { workspace });
   } finally {
     page.asking = false;
   }

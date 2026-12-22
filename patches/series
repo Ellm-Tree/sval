@@ -255,7 +255,6 @@ geo-delegate-test-awaits-each-answer.patch
 cert-override-test-per-jar.patch
 hsts-test-per-jar.patch
 download-open-from-closing-popup.patch
-download-tab-source.patch
 allowlist-principal-test-private-jars.patch
 sessionstore-test-windows-without-leftovers.patch
 sessionstore-test-490040-restore-wait.patch
@@ -709,3 +708,4 @@ windows-no-caption-color-under-backdrop.patch
 windows-private-shortcut-name.patch
 mac-handoff-same-tab.patch
 address-while-restoring.patch
+home-leaves-pins.patch

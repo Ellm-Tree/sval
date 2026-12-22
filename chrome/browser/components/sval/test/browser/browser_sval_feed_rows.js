@@ -539,9 +539,9 @@ add_task(async function a_copy_of_an_items_tab_goes_beside_the_feed() {
 });
 
 /**
- * A tab or group added while a feed's item is open goes beside the feed.
+ * A group added while a feed's item is open goes beside the feed.
  */
-add_task(async function what_is_added_beside_an_item_goes_beside_its_feed() {
+add_task(async function a_group_added_beside_an_item_goes_beside_its_feed() {
   const { feed, ids } = await aFeedRow("posts");
   const [first] = itemRows(feed);
   const id = first.dataset.nodeId;
@@ -555,7 +555,7 @@ add_task(async function what_is_added_beside_an_item_goes_beside_its_feed() {
     "the item is selected"
   );
   Assert.equal(
-    await SvalPanel._newTabParent(),
+    SvalPanel._newGroupParent(),
     ids.workspace,
     "beside the feed, never inside it"
   );

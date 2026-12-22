@@ -89,12 +89,6 @@ add_task(async function a_pdf_opens_beside_the_tab_that_downloaded_it() {
     now: Date.now(),
   });
   await SvalPanel.refresh();
-  Assert.equal(
-    await SvalPanel._newTabParent(),
-    workspace,
-    "the selected tab is outside the group"
-  );
-
   const fileTab = fileTabOpens();
   // A person's click, as a person downloads: a download a page starts on
   // its own is asked about after its site's first (`SvalAutoDownloads`).

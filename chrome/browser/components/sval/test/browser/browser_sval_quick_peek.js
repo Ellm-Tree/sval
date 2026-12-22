@@ -637,8 +637,8 @@ add_task(
       10_000,
       "the switch back"
     );
-    // A right-click on a group's row selects it for the menu, which is where a
-    // new tab from a link goes from then on.
+    // A right-click on a group's row selects it for the menu, and it stays
+    // selected once the menu closes.
     const menu = await rightClickOpens(
       SvalPanel._rowElementFor(group),
       SvalPanel._els.contextMenu
@@ -647,9 +647,9 @@ add_task(
     menu.hidePopup();
     await within(hidden, 10_000, "the menu closing");
     Assert.equal(
-      await SvalPanel._newTabParent(),
+      SvalPanel.selection.selectedId(),
       group,
-      "a new tab from a link would go in the group"
+      "the panel has the group selected"
     );
 
     const quickPeek = await quickPeekAt(first.tab.linkedBrowser);

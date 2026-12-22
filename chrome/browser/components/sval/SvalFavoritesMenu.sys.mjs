@@ -738,10 +738,9 @@ export const SvalFavoritesMenu = {
       urls.forEach((url, i) =>
         win.openTrustedLinkIn(url, "tab", { inBackground: i > 0 })
       );
-    // Each a new tab where the keyboard's new tab goes, or in `parent`.
     const observer = win.SvalPanel?.observer;
-    if (observer) {
-      observer.openingAsNewTabs(load, { parent });
+    if (parent && observer) {
+      observer.openingIn(parent, load);
     } else {
       load();
     }

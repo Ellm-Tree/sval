@@ -1192,12 +1192,6 @@ function mayReopen(tab) {
 }
 
 /**
- * The `TabOpen` detail key that marks a Peek's page opened again in
- * a workspace, which `SvalTabs` reads as a tab from outside every workspace.
- */
-export const REOPENED_DETAIL = "svalReopenedFromPeek";
-
-/**
  * Opens a Peek's page again as the selected tab of `target`, in the
  * jar of the workspace it shows, at the address it shows: Reader View's
  * address names the page it reads, so the page opens in Reader View. A
@@ -1217,7 +1211,6 @@ function reopenIn(target, tab) {
       triggeringPrincipal: reopeningPrincipal(tab, userContextId),
       forceAllowDataURI: true,
       inBackground: false,
-      eventDetail: { [REOPENED_DETAIL]: true },
     }
   );
   lazy.SvalTabs.selectTab(target, reopened);
@@ -1233,7 +1226,7 @@ function reopenIn(target, tab) {
  * ({@link unshownAddress}) opens again in any workspace, the way a link from
  * another app opens there, since moving it would move the blank or error
  * page in its place. Every way, the window's tab observer files it at the end
- * of the workspace's own list, in no group (`SvalTabs` `isFromOutside`).
+ * of the workspace's own list, in no group.
  *
  * @param {Window} win A Peek.
  * @param {string} workspaceId

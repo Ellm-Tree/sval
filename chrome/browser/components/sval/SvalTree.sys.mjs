@@ -289,8 +289,7 @@ export function descendantIds(nodes, id, byParent = childrenByParent(nodes)) {
 }
 
 /**
- * Whether a tab on `url` is on one of the browser's own pages, the rule
- * `SvalTabs`' `opensBrowserPage` applies: an `about:` address, which takes in
+ * Whether a tab on `url` is on one of the browser's own pages: an `about:` address, which takes in
  * the home page, the blank tab and Settings. A tab with no address yet has
  * gone nowhere either.
  *

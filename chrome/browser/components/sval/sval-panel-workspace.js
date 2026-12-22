@@ -52,38 +52,25 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Where a tab opened from inside the user's work goes (a link opened in a
-   * new tab, or a row's own New tab): the selected node if it can hold
-   * children, that node's parent if the selection is itself a tab, the
-   * split's parent if that tab is in a split, which a tab joins only by the
-   * user splitting it (split-view spec §6.1), and the workspace this window
-   * shows otherwise. A pin's page is in no place in the tree, so with one
-   * shown the selection kept under it says nothing of where its links go,
-   * and they go in the workspace (pins spec §5). The user's own new tab,
-   * from the header's button or the keyboard, is not asked: it opens at the
-   * top of the workspace (`SvalTabs`' `openNewTab`).
-   *
-   * Resolved against the tree on every call rather than cached, because a
-   * selection can name a node another device deleted between two tabs opening.
+   * Where New group puts a group: the selected node if it can hold children,
+   * that node's parent if the selection is itself a tab, the split's parent
+   * if that tab is in a split, and the workspace this window shows
+   * otherwise. A pin's page is in no place in the tree, so with one shown the
+   * selection kept under it has no say (pins spec §5).
    *
    * Only inside the workspace this window shows, which is all
-   * `SvalPanelSelection.workingId` answers with.
+   * `SvalPanelSelection.workingId` answers with, and never inside a delete
+   * held for Undo (`SvalPanelUndo.viewOf`), which takes everything beneath it
+   * when it is made.
    *
-   * Never inside a delete held for Undo, which takes everything beneath it
-   * when it is made. The home tab a delete opens to keep the window open
-   * is filed before the redraw that drops the deleted rows from `_nodes`,
-   * so the held view is read here (`SvalPanelUndo.viewOf`).
-   *
-   * @param {string} [chosen] A node the command named, such as a group's
-   *   New tab button, asked about in place of the selection.
-   * @returns {Promise<string>} a node id that exists and can hold a tab.
+   * @returns {string} a node id that exists and can hold a group.
    */
-  async _newTabParent(chosen) {
+  _newGroupParent() {
     const { isPane } = this._modules.SvalPanelModel;
     const { WORKSPACE, GROUP } = this._modules.SvalTree;
     const current = this._workspace.id;
     const nodes = this.undo.viewOf(this._nodes);
-    const selected = chosen ?? this.selection.workingId();
+    const selected = this.selection.workingId();
     const node = selected ? nodes[selected] : null;
     let parent;
     if (node && (node.kind === WORKSPACE || node.kind === GROUP)) {

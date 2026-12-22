@@ -108,8 +108,10 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   FLOATING: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
+  HomePage: "resource:///modules/HomePage.sys.mjs",
   SvalDownloadsPanel:
     "moz-src:///browser/components/sval/SvalDownloadsPanel.sys.mjs",
+  SvalHomePage: "moz-src:///browser/components/sval/SvalHomePage.sys.mjs",
   SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   PanelMultiView:
     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
@@ -124,6 +126,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
+
+/** The address Home opens, which `HomePage.get` answers from. */
+const HOMEPAGE_PREF = "browser.startup.homepage";
 
 /** Whether this device draws the toolbar in the Workspace panel. */
 export const IN_PANEL_PREF = "browser.sval.toolbar.inPanel";
@@ -823,6 +828,28 @@ const BUILDERS = {
         }),
     }),
 };
+
+/**
+ * Disables Home, its button and its key, while the selected tab shows the
+ * page Home opens.
+ *
+ * @param {Window} win A browser window.
+ */
+function describeHome(win) {
+  const page = lazy.HomePage.get(win);
+  const url = lazy.SvalTabs.currentURI(win).spec;
+  const shown = lazy.SvalHomePage.isHomePage(page)
+    ? lazy.SvalHomePage.isHomePage(url)
+    : URL.parse(page)?.href === url;
+  for (const id of ["home-button", "goHome"]) {
+    const node = win.document.getElementById(id);
+    if (shown) {
+      node?.setAttribute("disabled", "true");
+    } else {
+      node?.removeAttribute("disabled");
+    }
+  }
+}
 
 /**
  * Draws the JavaScript button for the selected tab's host: `sval-js` is `on`
@@ -1583,7 +1610,10 @@ class Toolbar {
       ["sval-showing"],
       sidebar => sidebar.getAttribute("sval-showing") === HISTORY_SIDEBAR
     );
-    const update = () => describeJavascript(this.win);
+    const update = () => {
+      describeJavascript(this.win);
+      describeHome(this.win);
+    };
     const listener = {
       onLocationChange: update,
       QueryInterface: ChromeUtils.generateQI([
@@ -1599,6 +1629,7 @@ class Toolbar {
     // `SvalJavascript` has applied the branch.
     this.lifetime.topic(APPLIED_TOPIC, update);
     this.lifetime.pref(ENABLED_PREF, update);
+    this.lifetime.pref(HOMEPAGE_PREF, update);
     update();
     this.fit();
   }

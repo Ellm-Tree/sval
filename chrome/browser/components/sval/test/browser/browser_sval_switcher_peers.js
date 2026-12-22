@@ -48,7 +48,6 @@ add_task(async function a_new_tab_stays_when_a_peer_deleted_its_group() {
     now: Date.now(),
   });
   await SvalPanel.refresh();
-  Assert.equal(await SvalPanel._newTabParent(), group, "a new tab goes in it");
 
   // The peer's delete, merged without the panel redrawing.
   await engine.mutate({
@@ -60,17 +59,15 @@ add_task(async function a_new_tab_stays_when_a_peer_deleted_its_group() {
     now: Date.now(),
   });
   await engine.mutate({ kind: "remove", id: group });
-  Assert.equal(
-    await SvalPanel._newTabParent(),
-    group,
-    "the panel still names the group"
-  );
+  Assert.ok(SvalPanel.nodes[group], "the panel still holds the group");
 
-  const tab = await within(
-    BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE),
-    10_000,
-    "a new tab opening"
+  // The group's own New tab, from the row the panel still draws.
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
   );
+  observer.openNewTab({ parent: group });
+  const tab = (await within(opened, 10_000, "a new tab opening")).target;
   atTaskEnd(async () => {
     for (const each of [tab, viewed]) {
       if (gBrowser.tabs.includes(each)) {
@@ -113,8 +110,8 @@ add_task(async function the_observer_is_told_when_a_peer_moves_the_window() {
     "the window fell back to the first workspace in sibling order"
   );
   await assertNoHandOverFailure();
-  // One of the browser's own pages is filed in the workspace the tab observer
-  // was told the window shows, whatever is selected (`SvalTabs`' `fileTab`).
+  // A new tab is filed in the workspace the tab observer was told the window
+  // shows, whatever is selected.
   const page = await within(
     BrowserTestUtils.openNewForegroundTab(gBrowser, "about:license"),
     10_000,
