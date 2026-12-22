@@ -22,6 +22,9 @@ struct WebContainer: UIViewRepresentable {
     /// (`WKWebView.setMinimumViewportInset(_:maximumViewportInset:)`).
     var smallestCover: CGFloat = Browser.foldedBarRoom + Browser.pageGap
     var largestCover: CGFloat = Browser.barRoom + Browser.pageGap
+    /// The room each page keeps clear at its end: the open bar's, as the
+    /// page's end is where the bar opens (`BarFold`).
+    var endRoom: CGFloat = Browser.barRoom + Browser.pageGap
     /// The Workspace's colour, which pull to refresh's spinner takes
     /// where it reads on the page (`Page.spinnerColor`).
     let tint: WorkspaceTint?
@@ -40,9 +43,7 @@ struct WebContainer: UIViewRepresentable {
             page.setMinimumViewportInset(smallest, maximumViewportInset: largest)
         }
         for page in pages { (page.scrollView.refreshControl as? PullRefresh)?.tint = tint }
-        // The page's end is where the bar opens, so the room is the open
-        // bar's (`BarFold`).
-        stage.endRoom = largestCover
+        stage.endRoom = endRoom
         stage.show(pages, showsFront: showsFront)
     }
 }

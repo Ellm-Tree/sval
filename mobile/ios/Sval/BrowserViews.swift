@@ -35,7 +35,7 @@ struct BrowserView: View {
     private var barHeight: CGFloat { barFrame.height }
     /// The room from the screen's foot to the top of the bar's band, which
     /// what floats over the bar keeps above.
-    private var barTop: CGFloat { barHeight + Browser.bandRise }
+    private var barTop: CGFloat { barHeight + Browser.bandRise + keyboard.lift }
     /// How much of the screen's foot the keyboard covers.
     @State private var keyboardHeight: CGFloat = 0
     /// Whether the bar gives its room to the page while a field on the
@@ -44,6 +44,14 @@ struct BrowserView: View {
     /// A bar on a band of its own stays under the keyboard, which covers
     /// it, so it is whole the moment the keyboard goes.
     private var barYields: Bool { Browser.pageUnderBar && entering == nil && keyboardHeight > barHeight }
+    /// What the keyboard does to the bar and the page's foot. The screen
+    /// ignores the keyboard, so the bar rises over a strip shorter than
+    /// itself and stays at the foot under a taller keyboard. A bar on a
+    /// band of its own stays still under either.
+    private var keyboard: KeyboardCover {
+        guard Browser.pageUnderBar, entering == nil, keyboardHeight > 0 else { return KeyboardCover() }
+        return barYields ? KeyboardCover(barGone: true) : KeyboardCover(lift: keyboardHeight)
+    }
     @AppStorage(Walkthrough.doneKey) private var walkthroughDone = false
     /// The walkthrough's page, which the page and the bar's light share.
     @State private var walkthroughPage = 0
@@ -144,6 +152,7 @@ struct BrowserView: View {
                         barFrame = $0
                     }
             }
+            .padding(.bottom, keyboard.lift)
             // The walkthrough's light on the capsule its page names.
             if !walkthroughDone, let capsule = Walkthrough.capsule(on: walkthroughPage),
                browser.currentTabId == nil, workspace?.id == model.ownWorkspace?.id, entering == nil,
@@ -168,9 +177,6 @@ struct BrowserView: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
             pickCard
-            if let entering, Browser.pageUnderBar {
-                launcher(entering)
-            }
         }
         // What covers the main screen decides where toasts show.
         .onChange(of: covering, initial: true) { toasts.covered(by: covering) }
@@ -206,12 +212,17 @@ struct BrowserView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardHeight = 0
         }
-        // A page that ends at the bar's top keeps the page and the bar still
-        // under the keyboard. The Launcher alone rides on the keyboard, so
-        // it lies over them, outside what ignores it.
-        .ignoresSafeArea(Browser.bottomIgnored, edges: .bottom)
+        // The page and the bar keep their place under the keyboard: a
+        // web view resized with the keyboard can be left short when a
+        // page loads as the keyboard goes, and WebKit keeps a focused
+        // field clear of the keyboard itself. One modifier ignores the
+        // container and the keyboard: ignored apart, the screen still
+        // shifts by the home indicator's inset as the keyboard leaves.
+        // The Launcher alone rides on the keyboard, so it lies over them,
+        // outside what ignores it.
+        .ignoresSafeArea(.all, edges: .bottom)
         .overlay {
-            if let entering, !Browser.pageUnderBar {
+            if let entering {
                 launcher(entering)
             }
         }
@@ -529,12 +540,12 @@ struct BrowserView: View {
             // front, so switching to an empty Workspace doesn't stop them.
             let split = browser.splitInFront
             FoldingPageStage(pages: browser.stagedPages(), showsFront: split == nil,
-                             sideways: verticalSize == .compact, tint: theme.tint)
+                             sideways: verticalSize == .compact, keyboard: keyboard, tint: theme.tint)
             if let picking {
                 PickSurface(pick: picking, tint: UIColor(theme.accent))
             }
             if let split {
-                SplitStage(split: split)
+                SplitStage(split: split, keyboard: keyboard)
             } else if browser.onPrivateHome {
                 EmptyHome(workspace: workspace) { enter(.newTab) }
             } else if let id = browser.currentTabId, let file = browser.downloads.tabs[id],
@@ -922,6 +933,7 @@ private struct FoldingPageStage: View {
     let pages: [WKWebView]
     let showsFront: Bool
     let sideways: Bool
+    let keyboard: KeyboardCover
     let tint: WorkspaceTint?
 
     var body: some View {
@@ -931,8 +943,8 @@ private struct FoldingPageStage: View {
         let open = under ? (sideways ? Browser.sidewaysBarRoom : Browser.barRoom) + Browser.pageGap : 0
         let folded = sideways || !under ? open : Browser.foldedBarRoom + Browser.pageGap
         WebContainer(pages: pages, showsFront: showsFront,
-                     bottomCover: model.browser.fold.folded ? folded : open,
-                     smallestCover: folded, largestCover: open, tint: tint)
+                     bottomCover: keyboard.cover(model.browser.fold.folded ? folded : open),
+                     smallestCover: folded, largestCover: open, endRoom: keyboard.cover(open), tint: tint)
     }
 }
 

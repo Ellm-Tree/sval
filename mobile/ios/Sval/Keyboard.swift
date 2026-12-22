@@ -92,3 +92,20 @@ final class FocusingTextField: UITextField {
         super.pressesEnded(presses, with: event)
     }
 }
+
+/// How the keyboard changes what covers a page's foot. The page keeps its
+/// full height under the keyboard, and WebKit keeps a focused field clear
+/// of the keyboard itself, so a page counts only what Sval puts over it.
+struct KeyboardCover: Equatable {
+    /// Whether the bar has given its room to the page, under a keyboard
+    /// taller than the bar.
+    var barGone = false
+    /// How far the bar rises over a keyboard strip shorter than itself,
+    /// as a hardware keyboard's shortcuts are.
+    var lift: CGFloat = 0
+
+    /// What covers a page's foot where the bar alone covers `bar`.
+    func cover(_ bar: CGFloat) -> CGFloat {
+        barGone || bar == 0 ? 0 : bar + lift
+    }
+}

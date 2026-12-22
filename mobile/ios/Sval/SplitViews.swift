@@ -220,6 +220,7 @@ struct SplitStage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let split: Browser.SplitInFront
+    let keyboard: KeyboardCover
     /// The divider's place while it drags, as the first pane's share of
     /// the room.
     @State private var dragging: Double?
@@ -287,8 +288,8 @@ struct SplitStage: View {
     /// less the stage's 5pt margin, and over both panes sideways, less 8.
     private func cover(_ id: String) -> CGFloat {
         guard Browser.pageUnderBar else { return 0 }
-        if sideways { return Browser.sidewaysBarRoom - 8 }
-        return split.slots.last == id ? Browser.barRoom - 5 : 0
+        if sideways { return keyboard.cover(Browser.sidewaysBarRoom - 8) }
+        return keyboard.cover(split.slots.last == id ? Browser.barRoom - 5 : 0)
     }
 
     private func card(_ id: String) -> some View {

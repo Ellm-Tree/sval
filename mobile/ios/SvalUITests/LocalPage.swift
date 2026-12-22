@@ -5,8 +5,9 @@ import Network
 import XCTest
 
 /// A page the UI tests serve themselves over HTTP on the loopback, which
-/// the simulator's app shares: every request gets the same page, a line
-/// of text at its top and a long stretch below. A test that scrolls a
+/// the simulator's app shares: each path a test names gets the page it
+/// gives, and every other request a line of text at its top and a long
+/// stretch below. A test that scrolls a
 /// page needs one it controls, since the demo's tabs load from the
 /// network, where a slow or failed load leaves a page too short to scroll.
 final class LocalPage {
@@ -22,8 +23,9 @@ final class LocalPage {
         address = "http://127.0.0.1:\(port)/"
     }
 
-    /// Starts serving, and returns once the listener has its port.
-    static func start() throws -> LocalPage {
+    /// Starts serving, and returns once the listener has its port. `pages`
+    /// maps a path, such as "/form", to the HTML served for it.
+    static func start(pages: [String: String] = [:]) throws -> LocalPage {
         let listener = try NWListener(using: .tcp, on: .any)
         let queue = DispatchQueue(label: "app.sval.ios.uitests.page")
         let ready = XCTestExpectation(description: "the page's listener is ready")
@@ -38,7 +40,7 @@ final class LocalPage {
             default: break
             }
         }
-        listener.newConnectionHandler = { serve($0, on: queue) }
+        listener.newConnectionHandler = { serve($0, pages: pages, on: queue) }
         listener.start(queue: queue)
         guard XCTWaiter().wait(for: [ready], timeout: 10) == .completed else {
             listener.cancel()
@@ -55,10 +57,13 @@ final class LocalPage {
 
     func stop() { listener.cancel() }
 
-    private static func serve(_ connection: NWConnection, on queue: DispatchQueue) {
+    private static func serve(_ connection: NWConnection, pages: [String: String], on queue: DispatchQueue) {
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
-            let body = """
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+            // The request line: "GET /path?query HTTP/1.1".
+            let target = data.flatMap { String(decoding: $0, as: UTF8.self).split(separator: " ").dropFirst().first }
+            let path = target.map { String($0.split(separator: "?", omittingEmptySubsequences: false)[0]) }
+            let body = path.flatMap { pages[$0] } ?? """
                 <!doctype html><meta name="viewport" content="width=device-width">
                 <title>Tall page</title><p>\(top)</p><div style="height: 6000px"></div><p>The end.</p>
                 """

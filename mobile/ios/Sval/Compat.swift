@@ -31,18 +31,6 @@ extension Browser {
     static var bandRise: CGFloat {
         pageUnderBar ? 0 : pageGap
     }
-
-    /// The safe area the browser screen ignores at its foot, where the
-    /// bar sits clear of it by its own margin. A page that ends at the
-    /// bar's top also stays full height under the keyboard, as WebKit
-    /// keeps a focused field clear of it itself, and the bar stays at its
-    /// foot. Moved with the keyboard, both come back after the keyboard
-    /// has gone, and the band between them shows bare. One modifier
-    /// ignores both: ignored apart, the screen still shifts by the home
-    /// indicator's inset as the keyboard leaves.
-    static var bottomIgnored: SafeAreaRegions {
-        pageUnderBar ? .container : .all
-    }
 }
 
 extension WKWebView {
