@@ -202,6 +202,11 @@ final class Page: NSObject, WKNavigationDelegate {
     private var crashes = Crashes()
     /// The load that failed and left this page empty, until another starts.
     private(set) var failure: LoadFailure?
+    /// Where the page was loading when the user stopped it, until its next
+    /// load. WebKit forgets the address of a load stopped before it commits.
+    private var stoppedAt: URL?
+    /// Where the page is, or where the load that left it empty was going.
+    var address: URL? { view.url ?? failure?.url ?? stoppedAt }
     /// Told when a load fails and leaves this page empty.
     var onFailure: (@MainActor () -> Void)?
     /// Told the system's reason when a load fails and the page it left
@@ -456,11 +461,25 @@ final class Page: NSObject, WKNavigationDelegate {
         if !view.isLoading { refresh.endRefreshing() }
     }
 
-    /// Loads the page again. An empty page left by a failed load has
-    /// nothing of its own to reload, so that load starts over.
+    /// Stops the page's load.
+    func stop() {
+        stoppedAt = view.url ?? stoppedAt
+        view.stopLoading()
+    }
+
+    /// Loads the page again. An empty page left by a load that failed or
+    /// was stopped has nothing of its own to reload, so that load starts
+    /// over, in the history entry it was for if a restore made one.
     func reload() {
         if let failure {
             load(failure.url)
+        } else if view.url == nil, let stoppedAt {
+            if let step = restoredStep(to: stoppedAt) {
+                lift([.hold])
+                view.go(to: step)
+            } else {
+                load(stoppedAt)
+            }
         } else {
             lift([.hold])
             view.reload()
@@ -483,6 +502,7 @@ final class Page: NSObject, WKNavigationDelegate {
         appLoading = true
         restored = false
         failure = nil
+        stoppedAt = nil
         crashes = Crashes()
         lift([.hold])
         #if DEBUG
@@ -1153,6 +1173,7 @@ final class Page: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         appLoading = false
         failure = nil
+        stoppedAt = nil
         webView.pageZoom = webView.url?.host().map { PageZoom.level(for: $0, isPrivate: isPrivate) } ?? 1
         if guarding == .block { suspend(.deny) } else { lift([.deny]) }
         typedInto = false
@@ -1241,7 +1262,7 @@ final class Page: NSObject, WKNavigationDelegate {
     var keptState: (state: Any, address: String?, pages: [String])? {
         if let pendingRestore { return pendingRestore }
         guard view.backForwardList.currentItem != nil, let state = view.interactionState else { return nil }
-        return (state, view.url?.absoluteString, historyPages)
+        return (state, address?.absoluteString, historyPages)
     }
 
     /// The addresses of the page's Back and Forward lists: the state's it

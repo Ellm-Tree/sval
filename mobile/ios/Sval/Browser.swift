@@ -1343,7 +1343,7 @@ final class Browser {
 
     /// Loads the page in front again.
     func reload() { pages[currentTabId ?? ""]?.reload() }
-    func stopLoading() { pages[currentTabId ?? ""]?.view.stopLoading() }
+    func stopLoading() { pages[currentTabId ?? ""]?.stop() }
 
     /// Each tab's media, for tabs that have played.
     var media: [String: TabMedia] = [:] {
@@ -1475,7 +1475,7 @@ final class Browser {
         if failure != loadFailure { loadFailure = failure }
         currentTitle = view?.title
         pinOffSaved = currentTabId.flatMap { pin(for: $0) == nil ? nil : pages[$0] }?.offSaved ?? false
-        currentURL = view?.url
+        currentURL = pages[currentTabId ?? ""]?.address
         refreshBar()
     }
 

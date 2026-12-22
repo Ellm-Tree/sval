@@ -9,21 +9,53 @@ import XCTest
 
 /// Serves pages over HTTP on the loopback interface: `/slow` sends its
 /// 200 KB in 40 parts 40 ms apart, so its load reports progress many
-/// times, and any other path answers at once.
+/// times, and any other path answers at once. While `holds` is set, no
+/// request is answered.
 private final class PageServer: @unchecked Sendable {
     private let listener: NWListener
     /// Known once the listener is ready. Before then the listener reports
     /// port 0, where a load is refused.
     let port: UInt16
+    private let held: Held
 
-    private init(listener: NWListener, port: UInt16) {
+    /// Read on the listener's queue and set by the test.
+    private final class Held: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        private var count = 0
+        var isOn: Bool {
+            get { lock.withLock { value } }
+            set { lock.withLock { value = newValue } }
+        }
+        var requests: Int { lock.withLock { count } }
+
+        /// Counts a request that came while requests are held, and returns
+        /// whether it was held.
+        func holdsRequest() -> Bool {
+            lock.withLock {
+                if value { count += 1 }
+                return value
+            }
+        }
+    }
+
+    var holds: Bool {
+        get { held.isOn }
+        set { held.isOn = newValue }
+    }
+    /// How many requests came while `holds` was set.
+    var heldRequests: Int { held.requests }
+
+    private init(listener: NWListener, port: UInt16, held: Held) {
         self.listener = listener
+        self.held = held
         self.port = port
     }
 
     static func start() async throws -> PageServer {
         let listener = try NWListener(using: .tcp, on: .any)
         let queue = DispatchQueue(label: "app.sval.ios.tests.pages")
+        let held = Held()
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
             // Called on `queue` alone, and cleared once it has answered.
             listener.stateUpdateHandler = { state in
@@ -37,22 +69,23 @@ private final class PageServer: @unchecked Sendable {
                 default: break
                 }
             }
-            listener.newConnectionHandler = { PageServer.serve($0, on: queue) }
+            listener.newConnectionHandler = { PageServer.serve($0, on: queue, held: held) }
             listener.start(queue: queue)
         }
-        return PageServer(listener: listener, port: port)
+        return PageServer(listener: listener, port: port, held: held)
     }
 
     func stop() { listener.cancel() }
 
-    private static func serve(_ connection: NWConnection, on queue: DispatchQueue) {
+    private static func serve(_ connection: NWConnection, on queue: DispatchQueue, held: Held) {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+            if held.holdsRequest() { return }
             let request = String(decoding: data ?? Data(), as: UTF8.self)
             let slow = request.hasPrefix("GET /slow ")
             let part = 5000, parts = slow ? 40 : 1
             let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(part * parts)\r\n"
-                + "Connection: close\r\n\r\n"
+                + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
             connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
             func send(_ n: Int) {
                 let first = n == 0 ? "<!doctype html><title>Page</title><p>" : ""
@@ -149,6 +182,46 @@ final class BarFactsTests: AppModelTestCase {
         // the tree, which would set the facts again.
         try await harness.until("the page is at its new address") { model.browser.currentURL == second }
         XCTAssertEqual(model.browser.bar.address, .text("localhost", placeholder: false))
+    }
+
+    /// Stops the page in front's load, which nothing has answered, and
+    /// checks that the bar keeps its address and that Reload loads it.
+    private func stopAndReload(_ url: URL, in model: AppModel) async throws {
+        let browser = model.browser!
+        // WebKit ignores a stop until the page's process has the load.
+        try await harness.until("the request is sent") { server.heldRequests > 0 }
+        XCTAssertTrue(browser.loading)
+        browser.stopLoading()
+        try await harness.until("the load stops") { !browser.loading && browser.currentPage()?.url == nil }
+        XCTAssertEqual(browser.currentURL, url)
+        XCTAssertTrue(browser.bar.reloads)
+        server.holds = false
+        browser.reload()
+        try await harness.until("the page loads", limit: .seconds(20)) {
+            !browser.loading && browser.currentPage()?.url == url
+        }
+        XCTAssertEqual(browser.currentPage()?.backForwardList.backList.count, 0)
+    }
+
+    /// A tab whose first load is stopped before the site answers.
+    func testAStoppedFirstLoadKeepsItsAddress() async throws {
+        let url = try page("127.0.0.1")
+        let model = try await harness.launch()
+        server.holds = true
+        await model.browser.open(url)
+        try await stopAndReload(url, in: model)
+    }
+
+    /// A pin's page made again from its kept state, and stopped before the
+    /// site answers. A pin has no row whose address could stand in.
+    func testAStoppedPinKeepsItsAddress() async throws {
+        let url = try page("127.0.0.1")
+        let model = try await launchedShowing(url)
+        let tab = try XCTUnwrap(model.browser.currentTabId.flatMap(model.row))
+        server.holds = true
+        await model.browser.pin(tab, url: url)
+        XCTAssertNotNil(model.browser.currentPin)
+        try await stopAndReload(url, in: model)
     }
 
     /// A load reports its progress many times, and the bar's facts stay as
