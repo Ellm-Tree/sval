@@ -92,6 +92,7 @@ import {
   MEDIA_PERMISSION,
   PERMISSION_ICONS,
   UNLISTED_PERMISSIONS,
+  permissionLabel,
   permissionWords,
 } from "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs";
 import {
@@ -3135,7 +3136,7 @@ class SiteControls {
       if (
         ids.includes(id) ||
         UNLISTED_PERMISSIONS.has(id) ||
-        !lazy.SitePermissions.getPermissionLabel(id)
+        !permissionLabel(id)
       ) {
         continue;
       }
@@ -3194,7 +3195,7 @@ class SiteControls {
       id,
       browser
     );
-    const label = SP.getPermissionLabel(id);
+    const label = permissionLabel(id);
     const words = permissionWords();
     const value = words.get(state) ?? "Ask";
     const choices = SP.getAvailableStates(id).filter(s => words.has(s));

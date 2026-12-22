@@ -156,15 +156,22 @@
     },
   };
 
-  /** The policy maps a site rule's settings set, besides Open pages. */
-  const AGENT_FILE_AND_APP_MAPS = [
-    "changes",
-    "downloads",
-    "uploads",
-    "devtools",
-    "markup",
-    "apps",
-  ];
+  /**
+   * @param {object} map One of `POLICY_MAPS`.
+   * @returns {boolean} Whether the map is one a site rule's settings set,
+   *   besides Open pages and site tools.
+   */
+  const fileOrAppMap = map => !map.tools && map.name !== "sites";
+
+  /**
+   * @param {object|null} policy
+   * @param {string} name
+   * @param {(map: object) => boolean} wanted The maps to read.
+   * @returns {boolean} Whether the rule saved under `name` holds an entry
+   *   in any of those maps.
+   */
+  const holdsAny = (policy, name, wanted) =>
+    !!Object.keys(lazy.ruleOf(policy, name, wanted)).length;
 
   /**
    * The agent's own answers about Markup Notes on every page (markup spec
@@ -686,14 +693,15 @@
         ...sites.filter(s => !recent.includes(s) && !under(s)).sort(),
       ].flatMap(site => [site, ...sites.filter(s => under(s) === site).sort()]);
       const q = view.q.trim().toLowerCase();
-      const has = (map, site) => Object.hasOwn(policy[map] ?? {}, site);
       const kept = site => {
         switch (view.filt) {
           case "all":
             return true;
           case "files":
-            return AGENT_FILE_AND_APP_MAPS.some(
-              map => map !== "changes" && has(map, site)
+            return holdsAny(
+              policy,
+              site,
+              map => fileOrAppMap(map) && map.name !== "changes"
             );
           case "tools":
             return (
@@ -927,9 +935,7 @@
     _ruleRow(id, policy, site, isNew, nested = false) {
       const view = this._agentView;
       const own = policy.sites?.[site];
-      const files = AGENT_FILE_AND_APP_MAPS.filter(kind =>
-        Object.hasOwn(policy[kind] ?? {}, site)
-      );
+      const files = holdsAny(policy, site, fileOrAppMap);
       const tools = this._showsSiteTools(policy);
 
       const open = this._el("sval-select", {
@@ -948,7 +954,7 @@
       const toolsSetting = tools && ownToolSite(policy, site);
       open.addEventListener("change", () => {
         const value = open.value;
-        if (!value && !files.length && !toolsSetting) {
+        if (!value && !files && !toolsSetting) {
           this.removeRule(id, policy, site);
           return;
         }
@@ -1151,11 +1157,7 @@
       });
       select.addEventListener("change", () => {
         const next = select.value;
-        const others =
-          Object.hasOwn(policy.sites ?? {}, site) ||
-          AGENT_FILE_AND_APP_MAPS.some(kind =>
-            Object.hasOwn(policy[kind] ?? {}, site)
-          );
+        const others = holdsAny(policy, site, map => !map.tools);
         // Blocked and Ask both forget the site's remembered tools.
         const forgot =
           next === "allow" ? 0 : this._grantsOn(policy, site).length;

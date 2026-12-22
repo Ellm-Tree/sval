@@ -169,3 +169,30 @@ add_task(async function an_offer_is_gone_only_from_a_folder_with_a_pair_dir() {
     "sval/pair/ without the offer in it holds no offer"
   );
 });
+
+/**
+ * A computer whose clock is two hours slow writes an offer a device with
+ * the right time can still claim: the offer's expiry is stamped in the time
+ * Remote Settings corrects, which both devices share. This task is the
+ * file's last, because a stamp never goes back once the reading is cleared.
+ */
+add_task(async function an_offer_from_a_slow_clock_is_still_claimable() {
+  const { SKEW_PREF } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalClock.sys.mjs"
+  );
+  const behind = 2 * 60 * 60;
+  Services.prefs.setIntPref(SKEW_PREF, -behind);
+  registerCleanupFunction(() => Services.prefs.clearUserPref(SKEW_PREF));
+  const root = await freshRoot();
+  const key = crypto.getRandomValues(new Uint8Array(32));
+
+  const offer = await SvalPairing.offer(root, key);
+  const elsewhere = Date.now() + behind * 1000;
+  const claimed = await SvalPairing.claim(root, offer.code, elsewhere);
+  Assert.equal(claimed.status, "claimed", "a device on the right time");
+  Assert.deepEqual(Array.from(claimed.keyBytes), Array.from(key));
+
+  await SvalPairing.sweep(root);
+  Assert.ok(await IOUtils.exists(offer.path), "its own sweep spares it");
+  await IOUtils.remove(root, { recursive: true });
+});

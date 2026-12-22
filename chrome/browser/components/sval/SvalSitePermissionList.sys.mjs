@@ -98,8 +98,9 @@ export function permissionWords() {
 
 /**
  * @param {string} type
- * @returns {?string} What a permission is called on the site page and in the
- *   Sites list: Firefox's label, except that Sval names add-ons extensions.
+ * @returns {?string} What a permission is called in the site menu, on the
+ *   site page and in the Sites list: Firefox's label, except that Sval names
+ *   add-ons extensions.
  */
 export function permissionLabel(type) {
   if (type === INSTALL_PERMISSION) {

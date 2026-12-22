@@ -675,7 +675,8 @@ function keycap(text) {
 }
 
 /**
- * Gives `el` a Workspace's colour as its fill with its ink on it, as
+ * Gives `el` a Workspace's colour as its fill with its ink on it, and the
+ * gradient of a colour that runs to a second one, as
  * `SvalLauncherRows.paintColor` does in the address bar, in whichever
  * scheme the page is in.
  *
@@ -692,6 +693,12 @@ function paintColor(el, tint) {
     "--sval-launcher-tint",
     `light-dark(${tint.light.fill}, ${tint.dark.fill})`
   );
+  if (tint.light.image || tint.dark.image) {
+    el.style.setProperty(
+      "--sval-launcher-tint-image",
+      `light-dark(${tint.light.image ?? "none"}, ${tint.dark.image ?? "none"})`
+    );
+  }
   el.style.setProperty(
     "--sval-launcher-ink",
     `light-dark(${tint.light.ink}, ${tint.dark.ink})`

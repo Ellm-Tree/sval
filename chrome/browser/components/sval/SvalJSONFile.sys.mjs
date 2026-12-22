@@ -3,7 +3,9 @@
 
 /**
  * How Sval reads and saves the JSON files it keeps in the profile, so a
- * damaged file is treated one way in every store.
+ * damaged file is treated one way in every store, and every store writes
+ * its file the one way a crash or a power cut cannot damage
+ * ({@link writeJSONAtomic}).
  *
  * A file that is not there is a first run, and every store starts empty. A
  * file that is there and will not read is one of two kinds:
@@ -125,6 +127,24 @@ export async function readJSONOrDiscard(path, what) {
     }
     return null;
   }
+}
+
+/**
+ * Writes `value` to `path` as JSON, whole or not at all: to `<path>.tmp`,
+ * which then takes the file's name (`tmpPath`, `IOUtils::WriteSync`), so a
+ * crash mid-write leaves the file as it was.
+ *
+ * @param {string} path
+ * @param {any} value
+ * @param {object} [options]
+ * @param {boolean} [options.flush] Whether the bytes are on disk before the
+ *   rename. Without it a power cut after the rename can leave the name on a
+ *   file of zeros, since `IOUtils::WriteSync` syncs only when asked. Only a
+ *   copy of a file that is itself flushed goes without.
+ * @returns {Promise<void>}
+ */
+export async function writeJSONAtomic(path, value, { flush = true } = {}) {
+  await IOUtils.writeJSON(path, value, { tmpPath: `${path}.tmp`, flush });
 }
 
 /**

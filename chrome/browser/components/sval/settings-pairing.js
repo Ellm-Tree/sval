@@ -28,6 +28,7 @@
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     CLAIM_POLL_MS: "moz-src:///browser/components/sval/SvalPairing.sys.mjs",
+    SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
     SvalFirstRun: "moz-src:///browser/components/sval/SvalFirstRun.sys.mjs",
     SvalIdentity: "moz-src:///browser/components/sval/SvalIdentity.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -350,7 +351,7 @@
 
       let offer;
       try {
-        offer = await lazy.SvalPairing.offer(root, sync.bytes, Date.now());
+        offer = await lazy.SvalPairing.offer(root, sync.bytes);
       } catch (err) {
         this._els.pairingOpen.disabled = false;
         this.choosePath("");
@@ -473,14 +474,14 @@
     /**
      * Redraws the countdown, and ends the offer when it reaches zero.
      *
-     * Expiry is judged against this device's own wall clock, as the claiming
-     * device judges it against its own: there is no clock they share.
+     * Expiry is judged on the clock the offer was stamped with
+     * (`SvalClock`), which the claiming device judges it on too.
      */
     _tick() {
       if (!this._offer) {
         return;
       }
-      const remaining = this._offer.expiresAt - Date.now();
+      const remaining = this._offer.expiresAt - lazy.SvalClock.now();
       if (remaining <= 0) {
         this.withdrawOffer(
           "The code expired. For a new code, select Add a device… again.",

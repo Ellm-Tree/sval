@@ -20,6 +20,7 @@
 
 import { SvalProcessInstance } from "moz-src:///browser/components/sval/SvalEngine.sys.mjs";
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
+import { writeJSONAtomic } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import {
   SYNC_DOCUMENT,
   childrenByParent,
@@ -1084,11 +1085,7 @@ export class Feeds {
 
   #save() {
     const state = { feeds: this.#state };
-    this.#writes.post(() =>
-      IOUtils.writeJSON(this.#statePath, state, {
-        tmpPath: this.#statePath + ".tmp",
-      })
-    );
+    this.#writes.post(() => writeJSONAtomic(this.#statePath, state));
   }
 
   #redraw() {

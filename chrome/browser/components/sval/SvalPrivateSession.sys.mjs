@@ -72,10 +72,7 @@ class SvalMemoryTree extends SvalWorkerClient {
    * @returns {Promise<object>}
    */
   async tree() {
-    const json = await this.post("tree");
-    const tree = JSON.parse(json);
-    noteTree(this, json, tree.nodes ?? {});
-    return tree;
+    return noteTree(this, await this.post("tree"));
   }
 
   /**

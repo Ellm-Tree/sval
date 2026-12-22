@@ -509,6 +509,8 @@ head = "tabs_head.js"
 
 ["test_sval_translations_collections.js"]
 
+["test_sval_tree_reads.js"]
+
 ["test_sval_trim_inputs.js"]
 head = "shared_folder_head.js"
 

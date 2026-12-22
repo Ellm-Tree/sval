@@ -15,6 +15,7 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
   SvalSaver,
   readJSONOrSetAside,
+  writeJSONAtomic,
 } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 
 /**
@@ -723,15 +724,14 @@ class SvalLocalSettingsStore {
   }
 
   /**
-   * `tmpPath` makes the write atomic, so a crash mid-write leaves the
-   * previous file intact. `flush` has the bytes on disk before the rename:
-   * without it a power cut can leave the name on a file of zeros, which
-   * loses the sync folder this device was told to use.
+   * The write is whole or not at all (`writeJSONAtomic`): a file that does
+   * not read loses the sync folder this device was told to use.
    *
    * The second copy is written after every write, so the two hold the same
    * state and nothing removed from one stays in the other. It is what
    * {@link SvalLocalSettings._load} reads when the file itself does not
-   * read. A second copy that cannot be written costs the write nothing.
+   * read. A second copy that cannot be written costs the write nothing, and
+   * it goes unflushed: the file it copies is on disk before it is written.
    */
   async #write() {
     const state = {
@@ -760,16 +760,12 @@ class SvalLocalSettingsStore {
         ? this._leftWebDriverWorkspaces
         : undefined,
     };
-    await IOUtils.writeJSON(this.path, state, {
-      tmpPath: `${this.path}.tmp`,
-      flush: true,
-    });
+    await writeJSONAtomic(this.path, state);
     const second = `${this.path}${SECOND_COPY}`;
-    await IOUtils.writeJSON(second, state, { tmpPath: `${second}.tmp` }).catch(
-      err =>
-        SvalLog.warn(
-          `the local settings' second copy was not written: ${SvalLog.errorName(err)}`
-        )
+    await writeJSONAtomic(second, state, { flush: false }).catch(err =>
+      SvalLog.warn(
+        `the local settings' second copy was not written: ${SvalLog.errorName(err)}`
+      )
     );
   }
 }

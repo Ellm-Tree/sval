@@ -8,6 +8,7 @@ import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs"
 import {
   SvalSaver,
   readJSONOrDiscard,
+  writeJSONAtomic,
 } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 import { SvalTitleHold } from "moz-src:///browser/components/sval/SvalTitleHold.sys.mjs";
@@ -1744,14 +1745,8 @@ export class SvalHistorySync {
       read() {
         return readJSONOrDiscard(path, "history sync's state file");
       },
-      // Flushed, so a power cut after the rename cannot leave the name on a
-      // file of zeros (`IOUtils::WriteSync` syncs only when asked): a file
-      // that does not read is removed, and the seed is made again.
       write(state) {
-        return IOUtils.writeJSON(path, state, {
-          tmpPath: `${path}.tmp`,
-          flush: true,
-        });
+        return writeJSONAtomic(path, state);
       },
       saver(get) {
         return new SvalSaver({

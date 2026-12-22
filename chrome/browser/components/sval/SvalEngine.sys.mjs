@@ -12,6 +12,7 @@
 
 import { SvalWorkerClient } from "moz-src:///browser/components/sval/SvalWorkerClient.sys.mjs";
 import { noteTree } from "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs";
+import { writeJSONAtomic } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 import {
   SvalLog,
@@ -1016,7 +1017,7 @@ export class SvalEngine extends SvalWorkerClient {
       .catch(() => {})
       .then(async () => {
         await IOUtils.makeDirectory(PathUtils.parent(path));
-        await IOUtils.writeJSON(path, state, { tmpPath: `${path}.tmp` });
+        await writeJSONAtomic(path, state);
       });
     return this.#clampWritten;
   }
@@ -2799,13 +2800,12 @@ export class SvalEngine extends SvalWorkerClient {
 
   /**
    * The current document as parsed JSON: `schema`, `written_at`, `written_by`,
-   * `seen` and `nodes`.
+   * `seen` and `nodes`. A read of a document that has not changed since the
+   * last read parses nothing and answers the object that read answered
+   * (`SvalTreeSnapshot`), which every reader shares and none edits.
    */
   async tree() {
-    const json = await this.treeJson();
-    const tree = JSON.parse(json);
-    noteTree(this, json, tree.nodes ?? {});
-    return tree;
+    return noteTree(this, await this.treeJson());
   }
 
   /**

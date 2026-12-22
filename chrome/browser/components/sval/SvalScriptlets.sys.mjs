@@ -29,6 +29,7 @@
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
+import { writeJSONAtomic } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import {
   ALLOWED_DOMAINS_LIST,
   download,
@@ -510,16 +511,12 @@ class Scriptlets {
     await IOUtils.makeDirectory(SvalBlockingLists.dir, {
       ignoreExisting: true,
     });
-    await IOUtils.writeJSON(
-      this.#copyPath,
-      {
-        commit: this.pin.commit,
-        build: Services.appinfo.appBuildID,
-        files,
-        resources: this.#ubo,
-      },
-      { tmpPath: this.#copyPath + ".tmp" }
-    );
+    await writeJSONAtomic(this.#copyPath, {
+      commit: this.pin.commit,
+      build: Services.appinfo.appBuildID,
+      files,
+      resources: this.#ubo,
+    });
   }
 
   #handOver() {

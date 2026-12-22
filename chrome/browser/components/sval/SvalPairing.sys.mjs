@@ -34,6 +34,7 @@ import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
 });
 
@@ -310,7 +311,7 @@ export const SvalPairing = {
    *   `reason` the helper's, when the folder does not answer, and with
    *   "no-sval-dir" when it does not hold `sval/` (`SvalEngine`'s `TOP_DIR`).
    */
-  async offer(root, keyBytes, now = Date.now()) {
+  async offer(root, keyBytes, now = lazy.SvalClock.now()) {
     const { code, sealed } = await withEngine(async eng => {
       const fresh = await eng.generatePairingCode();
       return {
@@ -373,7 +374,7 @@ export const SvalPairing = {
    *   - `{ status: "no-match" }`: at least one candidate was tried and none
    *     opened under `code`.
    */
-  async claim(root, code, now = Date.now()) {
+  async claim(root, code, now = lazy.SvalClock.now()) {
     const read = await listOffers(root);
     if (!read.reachable) {
       // The next poll asks again.
@@ -465,7 +466,7 @@ export const SvalPairing = {
    * @param {string} root The user's storage folder: a path or a remote root.
    * @param {number} [now] Milliseconds since the epoch.
    */
-  async sweep(root, now = Date.now()) {
+  async sweep(root, now = lazy.SvalClock.now()) {
     const read = await listOffers(root);
     if (!read.reachable || !read.entries.length) {
       return;

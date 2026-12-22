@@ -13,36 +13,33 @@
 /* import-globals-from sval-panel.js */
 
 Object.assign(SvalPanel, {
-  /** `{ nodes, json }`: `_nodes` serialised once, for `_refreshIfChanged`. */
-  _drawnJson: null,
-
   /**
-   * Redraws only if the document is not what is already on screen.
+   * Redraws only if the document is not the one already drawn.
    *
    * For the passes a person did not ask for. Rows are rebuilt wholesale, which
    * moves focus back onto its row afterwards, so redrawing every few seconds
    * for a document that has not changed would be a visible cost paid for
-   * nothing. The comparison is the nodes as canonical JSON, which is what the
-   * rows are a function of together with this device's collapse state, and a
-   * collapse change never comes from a pass. The drawn nodes' JSON is kept
-   * beside them, so each comparison serialises only the new read.
+   * nothing. The engine answers the same `nodes` object until the document
+   * changes (`SvalTreeSnapshot`), so an unchanged document costs a
+   * comparison by identity. A document can change in what it records beside
+   * its nodes, such as the files of other devices it has taken in, so a new
+   * object is compared with the drawn tree as canonical JSON. The rows are
+   * a function of the nodes together with this device's collapse state and
+   * what waits on an Undo message, and neither changes with a pass.
    *
    * @returns {Promise<boolean>} whether anything was redrawn.
    */
   async _refreshIfChanged() {
-    const tree = await this._engine.tree();
-    const nodes = tree.nodes ?? {};
-    const json = JSON.stringify(nodes);
-    if (this._drawnJson?.nodes !== this._nodes) {
-      this._drawnJson = {
-        nodes: this._nodes,
-        json: JSON.stringify(this._nodes),
-      };
-    }
-    if (json === this._drawnJson.json) {
+    const nodes = (await this._engine.tree()).nodes ?? {};
+    if (nodes === this._treeNodes) {
       return false;
     }
-    this._drawnJson = { nodes, json };
+    if (JSON.stringify(nodes) === JSON.stringify(this._treeNodes)) {
+      // The same nodes in a new object, which the next read is compared
+      // with by identity.
+      this._treeNodes = nodes;
+      return false;
+    }
     await this.refresh(nodes);
     return true;
   },

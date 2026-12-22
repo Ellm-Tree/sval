@@ -31,6 +31,7 @@
 import {
   SvalSaver,
   readJSONOrSetAside,
+  writeJSONAtomic,
 } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
@@ -400,20 +401,12 @@ export class SvalFavoriteIconStore {
     return this.#saver.flush();
   }
 
-  /**
-   * `tmpPath` makes the write atomic, so a crash mid-write leaves the
-   * previous file whole.
-   */
   async #write() {
-    await IOUtils.writeJSON(
-      this.#path,
-      {
-        version: 1,
-        icons: Object.fromEntries(this.#icons),
-        tabs: Object.fromEntries(this.#tabIcons),
-      },
-      { tmpPath: `${this.#path}.tmp` }
-    );
+    await writeJSONAtomic(this.#path, {
+      version: 1,
+      icons: Object.fromEntries(this.#icons),
+      tabs: Object.fromEntries(this.#tabIcons),
+    });
   }
 }
 

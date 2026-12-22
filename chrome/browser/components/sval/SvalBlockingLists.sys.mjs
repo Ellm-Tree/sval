@@ -37,7 +37,10 @@ import {
   rules as trackerOwnerRules,
   TRACKER_OWNERS_LIST,
 } from "moz-src:///browser/components/sval/SvalTrackerOwners.sys.mjs";
-import { readJSONOrSetAside } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
+import {
+  readJSONOrSetAside,
+  writeJSONAtomic,
+} from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { sha256HexSync } from "moz-src:///browser/components/sval/SvalBytes.sys.mjs";
 import { HOST } from "moz-src:///browser/components/sval/SvalElementRules.sys.mjs";
 import { storedText as myFiltersText } from "moz-src:///browser/components/sval/SvalMyFilters.sys.mjs";
@@ -1609,9 +1612,7 @@ class ListLoader {
       saved[id] = { ...entry };
       delete saved[id].dueAt;
     }
-    await IOUtils.writeJSON(PathUtils.join(this.dir, "lists.json"), saved, {
-      tmpPath: PathUtils.join(this.dir, "lists.json.tmp"),
-    });
+    await writeJSONAtomic(PathUtils.join(this.dir, "lists.json"), saved);
   }
 
   /** Forgets what is in memory, so tests can start from the disk again. */

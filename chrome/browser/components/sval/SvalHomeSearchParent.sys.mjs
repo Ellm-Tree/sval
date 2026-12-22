@@ -93,8 +93,8 @@ ChromeUtils.defineLazyGetter(
  * @param {string|object|null} color A filtered colour.
  * @param {Window} window The browser window, for the contrast the user asks.
  * @returns {{name: string, light: object, dark: object}|null} A preset by
- *   its name and a custom colour as "custom", with `{fill, ink}` for each
- *   scheme; null for no colour.
+ *   its name and a custom colour as "custom", with `{fill, image, ink}` for
+ *   each scheme; null for no colour.
  */
 function tintOf(color, window) {
   if (!color) {

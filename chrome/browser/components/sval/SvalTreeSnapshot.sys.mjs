@@ -9,28 +9,37 @@
  * as of the latest read. Whoever writes the tree reads it back once the
  * write has landed (`SvalTabs`' observer does after each change), so the copy
  * holds every write that has landed and been read.
+ *
+ * Every reader of one engine is handed the same parsed tree until the
+ * engine answers a different one, so a reader never edits the tree it is
+ * handed, and two reads that hand out the same `nodes` object read the same
+ * document.
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
-/** @type {WeakMap<object, {json: string, nodes: object}>} */
+/** @type {WeakMap<object, {json: string, tree: object, nodes: object}>} */
 const latest = new WeakMap();
 
 /** Told each time a tree that differs from the last one is noted. */
 const listeners = new Set();
 
 /**
- * Notes the tree `engine` just answered.
+ * Notes the tree `engine` just answered, and parses it unless it is the
+ * tree last noted for the engine.
  *
  * @param {object} engine
  * @param {string} json The tree as the engine serialised it.
- * @param {object} nodes Its `nodes` map, parsed.
+ * @returns {object} The tree, parsed: the object the last call returned
+ *   when `json` is what that call was given.
  */
-export function noteTree(engine, json, nodes) {
-  if (latest.get(engine)?.json === json) {
-    return;
+export function noteTree(engine, json) {
+  const kept = latest.get(engine);
+  if (kept?.json === json) {
+    return kept.tree;
   }
-  latest.set(engine, { json, nodes });
+  const tree = JSON.parse(json);
+  latest.set(engine, { json, tree, nodes: tree.nodes ?? {} });
   for (const listener of listeners) {
     try {
       listener(engine);
@@ -38,6 +47,7 @@ export function noteTree(engine, json, nodes) {
       SvalLog.warn(`a tree listener failed: ${SvalLog.errorName(err)}`);
     }
   }
+  return tree;
 }
 
 /**

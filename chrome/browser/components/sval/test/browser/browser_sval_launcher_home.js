@@ -521,6 +521,50 @@ add_task(async function a_choice_wears_its_workspaces_colour() {
 });
 
 /**
+ * An open tab's chip wears both colours of a Workspace whose colour runs to
+ * a second one, as it does in the address bar.
+ */
+add_task(async function a_chip_wears_both_of_its_workspaces_colours() {
+  const { work } = pinsFixture;
+  await SvalPanel.engine.mutate({
+    kind: "setAppearance",
+    id: work,
+    color: {
+      h: 262,
+      c: 0.12,
+      l: 0.3,
+      mode: "dark",
+      to: { h: 82, c: 0.062, l: 0.3 },
+    },
+    now: Date.now(),
+  });
+  await SvalPanel.refresh();
+  const sunrise = await treeTab(
+    work,
+    "Sunrise notes",
+    "https://example.org/sval-sunrise"
+  );
+  const { tab } = await homeTab();
+  const browser = tab.linkedBrowser;
+  await typeInHomeField(browser, "sunrise");
+  const chipImage = () =>
+    SpecialPowers.spawn(browser, [sunrise], id => {
+      const chip = content.document.querySelector(
+        `.suggestions [data-node-id="${id}"] .sval-chip`
+      );
+      return chip ? content.getComputedStyle(chip).backgroundImage : null;
+    });
+  await TestUtils.waitForCondition(
+    async () => (await chipImage()) !== null,
+    "the field lists the tab with its Workspace's chip"
+  );
+  Assert.ok(
+    (await chipImage()).startsWith("linear-gradient("),
+    "the chip is the gradient of the two colours"
+  );
+});
+
+/**
  * Makes a request of the page's actor as a script of the page could, with or
  * without the user's activation, then waits until the actor has answered a
  * later request, so the first has been taken or dropped by then. A request

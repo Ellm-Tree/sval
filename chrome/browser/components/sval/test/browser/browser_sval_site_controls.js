@@ -23,6 +23,9 @@ const { SvalKeepLinks } = ChromeUtils.importESModule(
 const { mediaOf, mediaNameOf } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs"
 );
+const { permissionLabel } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs"
+);
 
 const SC_PAGE = "https://example.com/";
 const SITE = "example.com";
@@ -626,6 +629,35 @@ add_task(async function the_site_menu_lists_and_changes_permissions() {
       const reloaded = BrowserTestUtils.browserLoaded(browser);
       await closeMenu();
       await within(reloaded, 10_000, "the reload once the menu closes");
+    } finally {
+      await closeMenu();
+    }
+  });
+  reset();
+});
+
+/**
+ * A site allowed to install extensions has a row named as the site page
+ * names the permission, where Firefox's own name for it says add-ons.
+ */
+add_task(async function a_held_install_permission_is_named_as_in_settings() {
+  reset();
+  await BrowserTestUtils.withNewTab(SC_PAGE, async browser => {
+    SitePermissions.setForPrincipal(
+      browser.contentPrincipal,
+      "install",
+      SitePermissions.ALLOW
+    );
+    await openMenu();
+    try {
+      const row = byId("sval-site-perm-install").closest(".sval-site-perm");
+      const name = row.querySelector(".sval-site-perm-name > span").textContent;
+      Assert.equal(name, permissionLabel("install"), "the site page's name");
+      Assert.notEqual(
+        name,
+        SitePermissions.getPermissionLabel("install"),
+        "which Firefox's is not"
+      );
     } finally {
       await closeMenu();
     }

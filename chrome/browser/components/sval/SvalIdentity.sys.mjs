@@ -39,7 +39,10 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 import { writePrivateFile } from "moz-src:///browser/components/sval/SvalPrivateFile.sys.mjs";
-import { readJSONOrNull } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
+import {
+  readJSONOrNull,
+  writeJSONAtomic,
+} from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { toHex } from "moz-src:///browser/components/sval/SvalBytes.sys.mjs";
 
 const lazy = {};
@@ -404,10 +407,9 @@ export const SvalIdentity = {
   /**
    * Merges `changes` into the identity file. A field set to null is removed.
    *
-   * `tmpPath` keeps a crash mid-write from leaving a truncated file, which
-   * every read of it would then refuse, and `flush` puts the bytes on disk
-   * before the rename, so a power loss after it cannot leave an empty one
-   * either: the file names the keys this device holds ({@link adoptSyncKey}).
+   * The write is whole or not at all (`writeJSONAtomic`): every read of a
+   * truncated or empty file would refuse it, and the file names the keys
+   * this device holds ({@link adoptSyncKey}).
    *
    * @param {object} changes The fields to set.
    * @returns {Promise<void>}
@@ -424,10 +426,7 @@ export const SvalIdentity = {
           delete next[field];
         }
       }
-      await IOUtils.writeJSON(path, next, {
-        tmpPath: `${path}.tmp`,
-        flush: true,
-      });
+      await writeJSONAtomic(path, next);
     });
   },
 
