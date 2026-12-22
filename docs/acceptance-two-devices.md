@@ -1,34 +1,27 @@
-# Acceptance: two browsers, one folder, one workspace
+# Acceptance: two browsers, one folder, one Workspace
 
-This is the test of Sval's reason to exist: **two browsers on one machine,
-pointed at one folder, converge.** A workspace made in one appears in the
-other; a tab closed in one disappears from the other.
+This is the test of Sval's reason to exist: **two browsers pointed at one
+folder converge.** A Workspace made in one appears in the other, and a tab
+closed in one disappears from the other.
 
-It is a manual procedure because the things it proves are things only a person
-can see — that the other window updates, that the list reads correctly, that
-it happens fast enough to feel like one browser. The parts that can run
-unattended are automated in
-`chrome/browser/components/sval/test/browser/browser_sval_two_devices.js`
-(two engines, two device ids, one folder, one profile) and in
-`chrome/browser/components/sval/test/xpcshell/test_sval_sync.js`. Those guard the
-behaviour; this walks it.
+It is done by hand because it checks what only a person can see: that the
+other window updates, that the list reads correctly, and that two devices feel
+like one browser. `browser_sval_two_devices.js` and `test_sval_sync.js` run
+the parts that need nobody watching.
+
+The steps run two profiles on one machine through a local folder, which leaves
+the cloud service out. Then do Step 0 to Step 3 again on two real computers
+through a cloud folder, where only the waits are longer.
 
 ---
 
-## Step 0: two devices have to share one key
+## Step 0: give both devices one key
 
-**Read this first; the rest of the procedure is impossible without it.**
-
-Sval generates its document key per profile and keeps it in that profile's own
-login store (`SvalIdentity`). Two profiles therefore hold two different keys, and
-two keys do not merely fail to decrypt — the key is hashed into the directory
-name (`syncPrefix`), so each device enumerates a directory the other never
-writes to. Two browsers in one folder with two keys are not two devices in
-disagreement; they are two strangers.
-
-Pairing is how the key travels (spec §6.7). A is asked for a code; B is given
-one; the code opens a sealed copy of A's key that A left in the shared folder,
-and B re-keys onto it without losing the workspaces it already had.
+Each profile makes a sync key of its own, and the key is hashed into the name
+of every directory it writes (`syncPrefix`). Two browsers with two keys in one
+folder never read each other's files. Pairing gives B the key A uses (spec
+§6.7): A shows a code, and the code opens a sealed copy of A's key that A left
+in the folder.
 
 ```sh
 cd /path/to/sval
@@ -39,194 +32,158 @@ FOLDER=$PWD/build/acceptance/folder
 mkdir -p "$FOLDER"
 ```
 
-The order matters. **Both browsers must already be pointed at `$FOLDER`** before
-either can pair: the code is carried through that folder, not over a network, so
-a device still saving to its own profile directory has nowhere to put an offer
-and nowhere to find one. The page says so rather than appearing to work.
+1. **Start A:** `SVAL_DEV_PROFILE=$A ./scripts/run.sh`. In Welcome to Sval,
+   choose **I'm new to Sval** and go through the steps. On the last step,
+   select **Set up sync**. In Settings › Sync and devices, select **A folder
+   on this computer…** and pick `$FOLDER`. Close the backup dialog.
+2. In A, under Devices, select **Add a device…**. Leave the page open: closing
+   it takes the code back.
+3. **Start B** from a second terminal, with the same variables set:
+   `SVAL_DEV_PROFILE=$B ./scripts/run.sh`. In Welcome to Sval, choose
+   **I use Sval on another device**, pick `$FOLDER` and type A's code. Upper
+   or lower case works, and so does leaving out the dashes.
 
-1. `SVAL_DEV_PROFILE=$A ./scripts/run.sh`. Open the app menu's
-   **Settings** and choose Sval's **Sync and devices** category.
-   Under **Sync**, press **Choose folder…** and pick `$FOLDER`.
-2. `SVAL_DEV_PROFILE=$B ./scripts/run.sh`, and do the same in B. B now has its own
-   workspace under its own key, in the same folder — this is the case pairing has
-   to survive, not a clean slate.
-3. On **A**, in **Sync and devices** › **Devices**, press **Add a device…**.
-   Write down the twelve characters,
-   shown in three groups of four like `K7Q4-8MTZ-3RJW` — and leave that tab
-   open.
-4. On **B**, in **Sync and devices**, press **Enter code…**, type A's code
-   and press **Enter code**. Case does not
-   matter and the dashes are optional.
+**Expect:** B's step reads "Your tabs and settings are here.", and B's panel
+shows A's Workspace. A's page reads "The new device used the code."
 
-**Expect:** B says *"Joined. Your devices are syncing."* B's panel shows A's
-workspace **and** the one B made in step 2. A's page says the code was used; the offer file is gone from the folder, because the device
-that adopted the key withdrew it.
-
-**Expect on disk: two hashed directories under `$FOLDER/sval/ws/`, and one of
-them holds two files.** The key names the directory — `syncPrefix` is a hash of
-it — so B published under its own key the moment it chose the folder in step 2,
-and adoption republishes B under A's hash without deleting anything. The
-directory B wrote under its old key stays where it is, unreadable ciphertext
-nobody now holds a key for. It is litter, not a fault.
-
-**The count of directories therefore proves nothing. The check that does is
-that one directory holds a file from each device**, because that is only
-possible if both are writing the same document under the same key.
+**Expect on disk:** each synced document has a directory under
+`$FOLDER/sval/ws/`: the Workspaces, the settings, the Archive and more. A
+device writes `<device>.loro` in it, and a small `<device>.json` that tells
+older builds to update. Count devices, never files:
 
 ```sh
-ls -d "$FOLDER"/sval/ws/*/ | while read -r d; do echo "$(ls "$d" | wc -l) $d"; done
-ls "$FOLDER/sval/pair" 2>/dev/null                        # nothing claimable
+devices() {
+  for d in "$FOLDER"/sval/ws/*/; do
+    echo "$(ls "$d" | sed 's/\..*//' | sort -u | wc -l) $d"
+  done
+}
+devices
+ls "$FOLDER/sval/pair"      # no offer left
 ```
 
-One directory must report **2**. If every directory reports 1, the key did not
-travel and nothing else in this procedure will work. Do not grep those files for
-a workspace name to check anything: they are AES-GCM ciphertext, so the string
-is absent whatever the document says.
+At least one directory must report **2**. If every directory reports 1, the
+key did not travel, and nothing else here will work. The files are encrypted,
+so searching them for a Workspace's name proves nothing.
 
-**Three things worth checking while you are here**, because they are what the
-design is for and none of them is visible from the happy path:
+**Three more checks of the code.** Do them before B joins:
 
-- **A wrong code.** Type `ABCD-EFGH-JKMN` in B before doing step 4 properly. It
-  must say the code *did not work* — and must say something quite different, about
-  still looking, if A has not pressed **Show code** yet. A code typed before the
-  offer has synced is the normal case on a real cloud folder.
-- **A badly-shaped code.** Type eleven characters, or one containing `I`. The
-  refusal must be instant: nothing should be read from the folder and no Argon2
-  work should run.
-- **Closing A's tab.** The offer file under `$FOLDER/sval/pair/` must disappear
-  with it.
+- **A wrong code.** Type `ABCD-EFGH-JKMN` in B while A shows its code. B must
+  say the code didn't work. With no code showing in A, B must say something
+  different: that it is still looking.
+- **A badly shaped code.** Type eleven characters. B must refuse it at once.
+- **Closing A's page.** The offer under `$FOLDER/sval/pair/` must go with it.
+  Select **Add a device…** again for a new code.
 
 ---
 
-## Step 1: a workspace with two tabs in A appears in B
+## Step 1: tabs opened in A appear in B
 
-Both browsers are paired and pointed at `$FOLDER` from Step 0, so there is
-nothing to copy and nothing to configure here.
+1. In **A**, open two tabs.
+2. Watch **B**, and press nothing.
 
-1. In **A**: the workspace it already has needs no name — rename it with **F2**
-   if you want one. Open two tabs in it.
-2. In **B**: press **Sync now**.
+**Expect:** both tabs appear in B's Workspace by themselves, in A's order. If
+they don't, select **Sync now** in B's Settings › Sync and devices, and note
+that you had to.
 
-**Expect:** B does *not* ask for a workspace name — it joins the one already in
-the folder. B's panel shows A's workspace, collapsed. Expand it (click the
-twisty, or Right arrow) and A's tabs are inside it.
-
-**Expect on disk:** unchanged from Step 0 — the same shared directory still
-holding one file per device. A tab is a node in the same document, so opening
-tabs adds nothing to the folder's shape.
-
-```sh
-ls -d "$FOLDER"/sval/ws/*/ | while read -r d; do echo "$(ls "$d" | wc -l) $d"; done
-```
+Close one of the tabs in **B**. It must go from A by itself, too.
 
 ---
 
-## Step 2: rename in A, delete the same node in B
+## Step 2: a rename and a close at the same time
 
-This is the scenario that forced the three-fact data model, so it is the one
-that matters most.
+Sval syncs within moments, so two edits only happen at the same time if the
+folder is away.
 
-1. Both browsers open, both showing the same tree.
-2. In **A**: select a tab row, press **F2**, rename it, accept. (A syncs
-   itself after a rename.)
-3. In **B**, *without pressing Sync now first*: select the same row and press
-   **Delete**.
-4. In **A**: press **Sync now**.
+1. With both browsers showing the same tabs, take the folder away:
 
-**Expect:** the node is present on both, carrying A's new name. B's delete lost.
-This is deliberate and is not a bug: an edit never loses to a stale absence,
-while a delete can lose to a concurrent edit (spec §5.4). B's absence of the
-node is only evidence about writes B has a watermark for, and B had none for a
-rename published after its last pass. Recovering the opposite would require
-remembering deletions, which is the tombstone this design removes.
+   ```sh
+   mv "$FOLDER" "$FOLDER-away"
+   ```
 
-**The other order is the other outcome.** If B presses **Sync now** first — so
-it holds the rename — and *then* deletes, the node goes everywhere and the
-rename does not bring it back. Both orders are asserted in
-`browser_sval_two_devices.js`; run the first here, because it is the one that
-surprises people.
+2. In **A**, focus a tab's row, press **F2** and rename the tab.
+3. In **B**, focus the same tab's row and press **Delete**.
+4. In **A**, move a second tab into a group. In **B**, rename that second tab.
+5. Bring the folder back, and select **Sync now** in A, then B, then A:
+
+   ```sh
+   mv "$FOLDER-away" "$FOLDER"
+   ```
+
+**Expect:** the first tab is gone from both browsers, because **a close beats
+an edit made at the same time** (Loro sync spec, "What changes in
+behaviour"). The second tab has both changes, its new name and its new group.
+While the folder was away, both browsers kept working, and their Sync cards
+said they couldn't find the folder.
 
 ---
 
 ## Step 3: a move made while B is closed
 
-1. In **A**: make two groups (**New group** twice). A new group is created
-   inside whatever is selected, so the second one usually lands inside the
-   first — press **Alt+Left** on it to outdent it to the workspace.
-2. In **A**: move a tab into the first group (**Alt+Down** / **Alt+Up** to
-   reorder, **Alt+Right** to indent under the group above). Both browsers sync.
-3. Quit **B**.
-4. In **A**: move that tab out of the first group and into the second.
-5. Start **B** again.
+1. In **A**, make two groups with **New group**, and drag a tab into the
+   first.
+2. When B shows the same, quit **B**.
+3. In **A**, drag the tab into the second group.
+4. Start **B** again.
 
-**Expect:** B's tree has the tab inside the second group as soon as it comes up,
-with no button pressed — the panel syncs before it does anything else at
-startup. The group will be collapsed, so expand it to see the tab.
+**Expect:** B shows the tab in the second group soon after it starts, with
+nothing pressed. Click the group if it is folded.
 
 ---
 
-## Step 4: kill A mid-write
+## Step 4: kill A while it writes
 
-1. Both browsers open.
-2. In **A**, produce a long burst of writes. Renaming repeatedly is the
-   cheapest: each rename publishes a file. Renaming by hand cannot produce
-   much pressure, so this is the step most worth scripting rather than
-   clicking.
-3. `kill -9` A's parent process while the burst runs.
+1. In **A**, rename tabs one after another as fast as you can.
+2. While you do, run this in a terminal. The pattern matches only the browser
+   on A's profile:
 
-**Expect:** no `.tmp` file left in the folder, A's file at full length, and B's
-next sync reporting `errors: []` and showing a *complete* document — the last
-rename that finished, never a partial one. The write goes to `<file>.tmp` and is
-renamed over the target (`IOUtils.write`'s `tmpPath`), so a reader sees the old
-file or the new one.
+   ```sh
+   kill -9 "$(pgrep -f -- "/sval --profile $A")"
+   ```
 
-```sh
-find "$FOLDER" -name '*.tmp'          # nothing
-ls -l "$FOLDER/sval/ws"/*/             # every file at full length
-```
+**Expect:** B shows a complete tree, up to the last rename that synced. Start
+A again: A shows the same tree, and its next renames reach B. A `.tmp` file
+may be left in the folder. No device reads it, and A removes its own old ones
+on later writes (`sweep_stale_temporaries` in `tools/sval-folder`).
 
-**Then prove the check is not vacuous.** An empty `errors` list means nothing
-unless a damaged file would have shown up in it. Plant one:
+**Then damage a file.** Plant half of one device's file under a device id that
+doesn't exist:
 
 ```sh
-# The shared directory is the one holding a file from each device; B's
-# abandoned one from before it paired holds one file and is not this.
-DIR=$(ls -d "$FOLDER"/sval/ws/*/ | while read -r d; do
-  [ "$(ls "$d" | wc -l)" -eq 2 ] && echo "$d"
-done)
-head -c 2600 "$DIR"/<a-device-file>.json > "$DIR"/00000000000000000000000000000099.json
+DIR=$(devices | awk '$1 == 2 { print $2; exit }')
+FILE=$(ls "$DIR"*.loro | head -1)
+head -c "$(($(wc -c < "$FILE") / 2))" "$FILE" \
+  > "${DIR}00000000000000000000000000000099.loro"
 ```
 
-Press **Sync now** in B. It must say *"A file in your sync folder is damaged and
-was skipped. Everything else synced."* Delete the planted file and sync again to
-get back to a clean run.
+**Expect:** both browsers go on syncing each other's changes, and the Sync
+card says nothing about the file. With `browser.sval.loglevel` set to `Debug`,
+the Browser Console's "sync pass" lines count it as one that "would not
+decrypt". Delete the planted file afterwards.
 
 ---
 
 ## Step 5: a loose tab and a group side by side
 
-A workspace's children are one ordered list mixing tabs and groups by fractional
-index. Nothing sorts by kind.
+A Workspace's children are one ordered list that mixes tabs and groups, and
+nothing sorts by kind.
 
-1. In **A**: with a group and some loose tabs under the workspace, press
-   **Alt+Up** on the group until it sits between two tabs.
-2. Press **Sync now** in A, then in B.
+1. In **A**, focus a group's row and press **Alt+↓** until the group sits
+   between two loose tabs.
+2. Look at **B**.
 
-**Expect:** both panels draw the same single list, with the group between the
-two tabs, at the same indent level as them.
+**Expect:** both panels show the same list, with the group between the two
+tabs and at the same indent.
 
 ---
 
 ## What only a person can check
 
-Everything above can be confirmed from the tree. These cannot:
+- **Does it look right?** Check the row height, the indent, the focus ring,
+  and that a loose tab reads as the group's sibling.
+- **Does the other window update calmly?** The list must not jump, and the row
+  you were looking at must stay in view.
+- **Does it feel fast?** Try it with a Workspace of hundreds of tabs too.
+- **The panel on the right**, and in a narrow window.
+- **The folder picker:** its wording, where focus goes, and what Escape does.
 
-- **Does it look right?** Row height, indent, the twisty, the focus ring, the
-  loose tab reading as a sibling of the group rather than as a mistake.
-- **Does the other window visibly update**, and does the list not jump or lose
-  the row you were looking at when it does.
-- **Does it feel fast?** A sync pass over a small tree measured 2–3 ms, so the
-  answer should be "instant", but nobody has watched it with a big tree.
-- **The panel on the right** (`placement`), and the panel against a real
-  window-manager layout.
-- **The folder picker** as a dialog: wording, focus, what Escape does.
+When you are done, quit both browsers and delete `build/acceptance`.
