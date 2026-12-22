@@ -490,16 +490,18 @@ function describeMenuEntry(entry, text) {
 }
 
 /**
- * Gives an isolated workspace's entry the box (isolated workspaces spec
- * §10), as its image, as `markWorkspaceItem` does. An agent's entry
- * and a device's keep their mark (`workspaceIcon`), the one image an item
- * has, and the description says the Workspace is isolated.
+ * Marks an isolated workspace's entry for the box (isolated workspaces spec
+ * §10) and says in its description that it is isolated. The switcher draws
+ * the box at the entry's end (`sval-panel.css`). A native menu draws only an
+ * item's image, before its label, so an entry for one asks for the box there.
  *
  * @param {object} entry A workspace's entry.
  * @param {object} item The entry it draws.
  * @param {object} nodes The document's `nodes` map.
+ * @param {object} [options]
+ * @param {boolean} [options.asImage] Whether the box is the entry's image.
  */
-export function markIsolatedItem(entry, item, nodes) {
+export function markIsolatedItem(entry, item, nodes, { asImage = false } = {}) {
   if (!lazy.SvalWorkspaceJar.isIsolated(nodes, item.id)) {
     return;
   }
@@ -507,9 +509,11 @@ export function markIsolatedItem(entry, item, nodes) {
     entry,
     item.agent ? `${AGENT_TEXT}. ${ISOLATED_TEXT}` : ISOLATED_TEXT
   );
-  if (!workspaceIcon(nodes, item.id).mark) {
+  if (asImage) {
     addClass(entry, "sval-workspace-menuitem");
     entry.icon = ISOLATED_BOX_URL;
+  } else {
+    setAttribute(entry, "data-isolated", "true");
   }
 }
 

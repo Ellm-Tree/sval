@@ -561,7 +561,7 @@ export class SvalPanelSwitcher {
 
   /**
    * Gives each entry of a filled list of Workspaces its window badge, media
-   * button and caret, and its submenu the commands that apply.
+   * button, isolated box and caret, and its submenu the commands that apply.
    *
    * @param {Element} list
    */
@@ -591,7 +591,17 @@ export class SvalPanelSwitcher {
         audio.setAttribute("aria-hidden", "true");
         el.append(audio);
       }
-      // After the media button, at the entry's end: the submenu opens
+      // Shown while the workspace is isolated (`markIsolatedItem`).
+      if (!el.querySelector(":scope > .sval-switcher-isolated")) {
+        const box = this.#window.document.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "span"
+        );
+        box.className = "sval-switcher-isolated";
+        box.setAttribute("aria-hidden", "true");
+        el.append(box);
+      }
+      // After the isolated box, at the entry's end: the submenu opens
       // from here alone (`#onEntrySubmenuShowing`).
       if (!el.querySelector(":scope > .sval-switcher-caret")) {
         const caret = this.#window.document.createElementNS(
@@ -1838,7 +1848,9 @@ export class SvalPanelSwitcher {
           attributes: {},
         };
         SvalWorkspaceEntries.labelWorkspaceEntry(el, item);
-        SvalWorkspaceEntries.markIsolatedItem(el, item, this.#view.nodes);
+        SvalWorkspaceEntries.markIsolatedItem(el, item, this.#view.nodes, {
+          asImage: true,
+        });
         return el;
       });
   }

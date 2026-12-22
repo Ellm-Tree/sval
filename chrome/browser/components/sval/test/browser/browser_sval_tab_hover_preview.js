@@ -385,7 +385,7 @@ add_task(async function the_row_tooltip_shows_only_with_previews_off() {
   );
   const close = row.querySelector(".sval-row-close");
   await TestUtils.waitForCondition(
-    () => getComputedStyle(close).visibility === "visible",
+    () => close.checkVisibility(),
     "the row's close button showing"
   );
   const onClose = await tooltipOf(row, ".sval-row-close");

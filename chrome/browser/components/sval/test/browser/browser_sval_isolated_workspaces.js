@@ -517,12 +517,33 @@ add_task(async function the_switcher_list_marks_an_isolated_workspace() {
   SvalPanel.switcher.fill();
   const item = id =>
     SvalPanel._els.switcherMenu.querySelector(`[data-workspace-id="${id}"]`);
+  const box = id => item(id).querySelector(":scope > .sval-switcher-isolated");
+  Assert.equal(item(isolated).getAttribute("data-isolated"), "true");
   Assert.ok(
-    item(isolated).getAttribute("image").endsWith("workspace-isolated.svg")
+    box(isolated).nextElementSibling.matches(".sval-switcher-caret"),
+    "the box stands just before the caret"
   );
+  Assert.ok(!item(isolated).hasAttribute("image"), "and not before the name");
   Assert.ok(item(isolated).getAttribute("tooltiptext"));
-  Assert.ok(!item(shared).hasAttribute("image"));
+  Assert.ok(!item(shared).hasAttribute("data-isolated"));
   Assert.ok(!item(shared).hasAttribute("tooltiptext"));
+
+  const menu = SvalPanel._els.switcherMenu;
+  const shown = BrowserTestUtils.waitForEvent(menu, "popupshown");
+  menu.openPopup(SvalPanel._els.switcher, "after_start");
+  await within(shown, 10_000, "the list opening");
+  Assert.ok(box(isolated).checkVisibility(), "the open list shows the box");
+  Assert.ok(!box(shared).checkVisibility(), "and none on a shared one");
+  const nameStart = id =>
+    item(id).querySelector(".menu-text").getBoundingClientRect().left;
+  Assert.equal(
+    nameStart(isolated),
+    nameStart(shared),
+    "both names start at one place"
+  );
+  const hidden = BrowserTestUtils.waitForEvent(menu, "popuphidden");
+  menu.hidePopup();
+  await within(hidden, 10_000, "the list closing");
 });
 
 add_task(async function a_cancelled_isolation_changes_nothing() {

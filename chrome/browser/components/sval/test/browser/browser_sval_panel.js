@@ -1239,12 +1239,12 @@ add_task(async function a_nested_colour_is_a_card_over_the_outer_one() {
   );
 
   const beside = SvalPanel._rowElementFor(ids.tab1);
-  const endRoom = (close, end) =>
-    end.getBoundingClientRect().right - close.getBoundingClientRect().right;
+  const endRoom = (name, end) =>
+    end.getBoundingClientRect().right - name.getBoundingClientRect().right;
   sameLength(
-    endRoom(tab.querySelector(".sval-row-close"), tab),
-    endRoom(beside.querySelector(".sval-row-close"), beside),
-    "a card's close button keeps the room inside the card a row keeps"
+    endRoom(tab.querySelector(".sval-row-name"), tab),
+    endRoom(beside.querySelector(".sval-row-name"), beside),
+    "a card's tab keeps the room inside the card a row keeps"
   );
   Assert.less(
     tab.getBoundingClientRect().right,

@@ -29,7 +29,8 @@
  *   or "unmute", what a press does); a switcher entry,
  *   menu[data-workspace-id], has span.sval-switcher-elsewhere, shown while
  *   it carries data-elsewhere, then button.sval-switcher-audio the same
- *   way, then span.sval-switcher-caret, which opens its submenu.
+ *   way, then span.sval-switcher-isolated, shown while it carries
+ *   data-isolated, then span.sval-switcher-caret, which opens its submenu.
  * - A group's row and the rows drawn under it sit in the group's
  *   div.sval-group, the outermost coloured one marked data-sval-block and
  *   each coloured one inside it data-sval-card. The last row drawn in a
@@ -294,7 +295,7 @@
    * start, give up their room as the panel narrows: whole from 240px wide,
    * none at 140px, so the narrowest panel draws its groups as one list in
    * their colours. Measured against the panel (`sval-panel` above). */
-  --sval-indent: clamp(0px, (100cqi - 140px) * 0.24, calc(var(--size-item-small) + var(--space-small)));
+  --sval-indent: clamp(0px, (100cqi - 140px) * 0.2, calc(var(--size-item-small) + var(--space-xsmall)));
   --sval-gutter: clamp(0px, (100cqi - 140px) * 0.16, var(--size-item-small));
   --sval-row-h: var(--size-item-large);
   /* Never under 12px, the smallest chrome text should be: 0.9em of the
@@ -1414,7 +1415,7 @@
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: var(--space-small);
+  gap: var(--space-xsmall);
   box-sizing: border-box;
   /* Fixed height: arrow keys step row by row. A card's first and last rows
      give the card's edge its room. */
@@ -1918,10 +1919,16 @@
   scale: -1 1;
 }
 
-/* A leaf keeps its twisty slot so names line up with their siblings'. */
+/* An empty group keeps its twisty's slot, so every group's icon stands in one
+ * column. A tab has no slot: its icon starts where a group's twisty does, just
+ * past the rail of the group it is in. */
 .sval-twisty[hidden] {
   display: block;
   visibility: hidden;
+}
+
+.sval-row[data-kind="tab"] > .sval-twisty[hidden] {
+  display: none;
 }
 
 .sval-row[aria-expanded="true"] > .sval-twisty {
@@ -1945,6 +1952,12 @@
 .sval-row-icon {
   display: block;
   box-sizing: border-box;
+}
+
+/* An icon stands further from the name than a row's other parts stand from
+ * each other. */
+.sval-row > :is(.sval-row-icon, .sval-row-folder, .sval-row-emoji, .sval-row-feed, .sval-row-agent) {
+  margin-inline-end: var(--space-xsmall);
 }
 
 /* No favicon yet: a page outline holds the icon's place. */
@@ -2120,7 +2133,7 @@
   align-items: center;
   gap: var(--space-xxsmall) var(--space-small);
   padding-block: var(--space-xxsmall) var(--space-small);
-  padding-inline-start: calc(var(--size-item-small) + var(--space-small));
+  padding-inline-start: calc(var(--size-item-small) + var(--space-xsmall));
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   font-size: var(--sval-small);
   color: var(--text-color-deemphasized);
@@ -2263,6 +2276,8 @@
 .sval-row-name {
   flex: 1;
   min-width: 0;
+  /* A name runs to the row's end while no button stands after it. */
+  padding-inline-end: var(--space-xsmall);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2319,14 +2334,13 @@
 }
 
 .sval-row-close {
+  /* Delete/Backspace close from the keyboard, so hiding costs no reach. */
+  display: none;
   flex: none;
-  display: grid;
   place-items: center;
   width: var(--size-item-medium);
   height: var(--size-item-medium);
   border-radius: var(--border-radius-circle);
-  /* Delete/Backspace close from the keyboard, so hiding costs no reach. */
-  visibility: hidden;
 }
 
 .sval-row-close::before {
@@ -2338,7 +2352,17 @@
 }
 
 .sval-row:is(:hover, :focus-visible) > .sval-row-close {
-  visibility: visible;
+  display: grid;
+}
+
+/* The button's circle has room of its own around its mark, so beside a name
+ * it takes up the row's gap and the name's end room. */
+.sval-row:is(:hover, :focus-visible, [data-media]) > .sval-row-name {
+  padding-inline-end: 0;
+}
+
+.sval-row:not([data-media]) > .sval-row-close {
+  margin-inline-start: calc(-1 * var(--space-xsmall));
 }
 
 .sval-row-close:hover {
@@ -2429,6 +2453,28 @@
     background-repeat: no-repeat;
     -moz-context-properties: fill;
     fill: currentColor;
+  }
+}
+
+/* An isolated Workspace's box (`markIsolatedItem`), last before the caret,
+ * so the boxes stand in one column and the names start at another. */
+.sval-switcher-isolated {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: var(--size-item-medium);
+  height: var(--size-item-medium);
+
+  menu[data-isolated] > & {
+    display: grid;
+  }
+
+  &::before {
+    content: "";
+    width: var(--size-item-small);
+    height: var(--size-item-small);
+    background: currentColor;
+    mask: url("chrome://browser/content/sval/workspace-isolated.svg") center / contain no-repeat;
   }
 }
 
@@ -4716,7 +4762,12 @@ browser[sval-agent-layer] {
     gap: 0;
   }
 
-  .sval-row > :is(.sval-twisty, .sval-row-close, .sval-row-count),
+  .sval-row > :is(.sval-row-icon, .sval-row-folder, .sval-row-emoji, .sval-row-feed, .sval-row-agent) {
+    margin-inline-end: 0;
+  }
+
+  .sval-row > :is(.sval-twisty, .sval-row-count),
+  .sval-row:is(:hover, :focus-visible) > .sval-row-close,
   .sval-row:is(:hover, :focus-visible, :has(> .sval-row-new-tab:focus)) > .sval-row-new-tab,
   .sval-row[data-media] > .sval-row-audio,
   .sval-row[aria-expanded] > .sval-row-count {
