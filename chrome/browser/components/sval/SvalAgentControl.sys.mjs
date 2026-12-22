@@ -46,7 +46,8 @@
  * theirs for the gates (`isUserInControl`), so what a page the agent acted
  * on does after the hand-over is still held, checked and asked about. The
  * agent stays paused until the user has taken the workspace and given it
- * back (`isWorkspacePaused`).
+ * back (`isWorkspacePaused`), or until its call is cancelled or its
+ * connection closes before the user takes it (`withdrawHandOver`).
  *
  * Stop is the user's other way to halt an agent (spec §6): it refuses every
  * call the agent makes with `stopped_by_user` until the user presses Resume,
@@ -499,7 +500,7 @@ export function refuseIfUserHolds(browser) {
 /**
  * What each agent asked of the user as it handed its workspace to them
  * (`handToUser`), by workspace id, kept until the user gives the workspace
- * back. An entry for a workspace the user does not hold is the one record
+ * back or the hand-over is withdrawn (`withdrawHandOver`). An entry for a workspace the user does not hold is the one record
  * that its agent waits for them to take it. A restart keeps none: the call
  * that waited is gone with its session, and the workspace is the agent's,
  * behind every gate.
@@ -525,6 +526,32 @@ export function handToUser(workspaceId, message) {
   for (const id of ids) {
     endWaits(id, userInControl());
   }
+  announce(ids);
+}
+
+/**
+ * Withdraws a hand-over whose call the agent cancelled or whose connection
+ * closed: nothing waits for the user, so the agent is paused no longer. A
+ * workspace the user has taken stays theirs, with what the agent asked,
+ * until they give it back.
+ *
+ * @param {string} workspaceId
+ */
+export function withdrawHandOver(workspaceId) {
+  if (isWorkspaceHeld(workspaceId) || !handedOver.delete(workspaceId)) {
+    return;
+  }
+  SvalLog.info("an agent's hand-over to the user was withdrawn");
+  announce(contentIdsIn(workspaceId));
+}
+
+/**
+ * Tells every window that a workspace, and each tab content in it, may have
+ * changed hands (`CONTROL_TOPIC`).
+ *
+ * @param {number[]} ids The `browserId`s of the workspace's tabs.
+ */
+function announce(ids) {
   for (const id of ids) {
     Services.obs.notifyObservers(null, CONTROL_TOPIC, String(id));
   }
@@ -939,10 +966,7 @@ export function stopWorkspace(workspaceId, stopped) {
       endWaits(id, stoppedByUser());
     }
   }
-  for (const id of ids) {
-    Services.obs.notifyObservers(null, CONTROL_TOPIC, String(id));
-  }
-  Services.obs.notifyObservers(null, CONTROL_TOPIC, "0");
+  announce(ids);
 }
 
 /**

@@ -189,6 +189,14 @@ export class ApprovalWait {
   }
 
   /**
+   * Whether nobody is left to hear the call's answer: the agent cancelled
+   * the call, or its connection closed.
+   */
+  get abandoned() {
+    return this.#cancel.ended || !!this.#ending?.ended;
+  }
+
+  /**
    * Lets the connection go on to the agent's next request while this call
    * waits for something other than the user, such as its turn on a site
    * (`SvalAgentPolite`).

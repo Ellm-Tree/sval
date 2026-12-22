@@ -1328,6 +1328,10 @@ at a glance and without reading, whether an agent is working in it.
     until Resume. A wait that runs out answers `user_in_control` and leaves
     the card or the bar as it is, with the agent paused until the user has
     taken the workspace and given it back.
+  - **A call that is cancelled, or whose connection closes, withdraws the
+    hand-over** if the user has not taken the workspace: the card stops
+    asking, and the agent can act there again. A workspace the user has taken
+    stays theirs until they give it back.
   - **A hand-over the user has not taken is not kept across a restart.** The
     waiting call ends with its session, and the workspace is the agent's
     under the overlay, with every gate up. A take the user made is kept as

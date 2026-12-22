@@ -109,6 +109,77 @@ add_task(async function a_hand_over_waits_for_take_control() {
 });
 
 /**
+ * An agent whose call ends before the user takes control waits for nothing,
+ * so the card stops asking and the agent can work in its tab again.
+ */
+add_task(async function cancelling_the_call_withdraws_the_hand_over() {
+  const { call, callWithProgress, browser, tab } = await layerSetup();
+  const handing = callWithProgress("hand_to_user", { message: ASKED });
+  handing.result.catch(() => {});
+  await BrowserTestUtils.waitForCondition(
+    () => cardText(browser).dataset.state === "handed",
+    "the card says the agent is waiting for the user"
+  );
+  await handing.cancel();
+  await BrowserTestUtils.waitForCondition(
+    () => cardText(browser).dataset.state !== "handed",
+    "the card stops saying the agent is waiting"
+  );
+  Assert.ok(
+    !cardText(browser).textContent.includes(ASKED),
+    "nor what it asked"
+  );
+  Assert.ok(!partsOf(browser).overlay.hidden, "the overlay stays up");
+  Assert.ok(
+    (await call("get_snapshot", { tab })).snapshot,
+    "and the agent works in its tab again"
+  );
+});
+
+add_task(async function a_lost_connection_withdraws_the_hand_over() {
+  const { call, client, browser, ws } = await layerSetup();
+  await handOver(call, ws, ASKED);
+  await BrowserTestUtils.waitForCondition(
+    () => cardText(browser).dataset.state === "handed",
+    "the card says the agent is waiting for the user"
+  );
+  client.close();
+  await BrowserTestUtils.waitForCondition(
+    () => cardText(browser).dataset.state !== "handed",
+    "the card stops saying the agent is waiting"
+  );
+  Assert.ok(!partsOf(browser).overlay.hidden, "the overlay stays up");
+});
+
+/**
+ * A user who has taken the workspace keeps it when the agent's call is
+ * cancelled, with Give back above the page.
+ */
+add_task(async function cancelling_the_call_leaves_a_taken_workspace() {
+  const { call, callWithProgress, browser, win, tab } = await layerSetup();
+  const { card, bar } = partsOf(browser);
+  const handing = callWithProgress("hand_to_user", { message: ASKED });
+  handing.result.catch(() => {});
+  await BrowserTestUtils.waitForCondition(
+    () => cardText(browser).dataset.state === "handed",
+    "the card says the agent is waiting for the user"
+  );
+  await clickOn(card.querySelector(".sval-agent-take"), "Take control");
+  await handing.cancel();
+  Assert.ok(
+    isUserInControl(browser.browsingContext.browserId),
+    "the workspace is still the user's"
+  );
+  Assert.ok(!bar.hidden, "with the bar above the page");
+  await inputReaches(win, browser, "after the call was cancelled");
+  await clickOn(bar.querySelector(".sval-agent-give"), "Give Workspace back");
+  Assert.ok(
+    (await call("get_snapshot", { tab })).snapshot,
+    "given back, the agent works in its tab again"
+  );
+});
+
+/**
  * The agent that handed its workspace over is paused before the user takes
  * control: every tool that acts there fails as in a workspace the user has
  * taken, and the page is not acted on.

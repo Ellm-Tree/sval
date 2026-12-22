@@ -26,6 +26,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   userInControl: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   windowForWorkspace:
     "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
+  withdrawHandOver:
+    "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
 });
 
 /**
@@ -270,8 +272,12 @@ export const handToUser = {
     const givenBack = lazy.untilGivenBack(workspaceId);
     try {
       // A wait that runs out leaves the agent paused for the user, with
-      // what the agent asked still showing.
+      // what the agent asked still showing. A call that was cancelled, or
+      // whose connection closed, leaves no agent waiting.
       await wait.until(Promise.race([givenBack.promise, stop.promise]), () => {
+        if (wait.abandoned) {
+          lazy.withdrawHandOver(workspaceId);
+        }
         throw lazy.userInControl();
       });
     } finally {
