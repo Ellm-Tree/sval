@@ -288,8 +288,11 @@ struct BrowserView: View {
             // A glass sheet inset from the screen's edges, which iOS draws
             // for a sheet short of full height (14b1).
             WorkspaceSheet(onNewTab: { newTabAfterSheet = true })
-                .presentationDetents([.fraction(0.8)])
-                .presentationDragIndicator(.hidden)
+                // A swipe up makes it taller. At full height, or within a
+                // hundredth of it, iOS swaps the floating glass for a sheet
+                // attached to the screen's edges, partway through the drag,
+                // and everything in it jumps.
+                .presentationDetents([.fraction(0.8), .fraction(0.97)])
         }
         .overlayPreferenceValue(WorkspaceButtonBounds.self) { anchor in
             GeometryReader { proxy in
@@ -342,6 +345,7 @@ struct BrowserView: View {
         actions.address = { enter(.current) }
         actions.workspace = { showingTabs = true }
         actions.newTab = { enter(.newTab) }
+        actions.closeTab = closeFront
         actions.media = { id in withAnimation(Motion.overlay) { mediaCard = mediaCard == id ? nil : id } }
         actions.split = splitAction
         actions.scrub = scrubbed

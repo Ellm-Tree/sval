@@ -30,10 +30,9 @@ struct TreeActions {
     /// A tap on a card or row: open it, or tick it while editing.
     var open: (OutlineRow) -> Void
     var toggle: (OutlineRow) -> Void
-    var close: (OutlineRow) -> Void
-    var closeSplit: (OutlineRow, [OutlineRow]) -> Void
-    /// Move to…, from a row's swipe.
-    var move: (OutlineRow) -> Void
+    /// Closes a tab, or a split and its panes; each tells whether it closed.
+    var close: (OutlineRow) -> Task<Bool, Never>
+    var closeSplit: (OutlineRow, [OutlineRow]) -> Task<Bool, Never>
     var drop: (DropPlan) -> Void
     var tabMenu: (OutlineRow) -> UIMenu
     var splitMenu: (OutlineRow, [OutlineRow]) -> UIMenu
@@ -83,7 +82,7 @@ extension WorkspaceSheet {
             FadedTree(tree: TreeView(
                 model: model, workspace: workspace.id, layout: layout, collapsed: collapsed, editing: editing,
                 selected: selected, marked: merging, scheme: scheme, tint: model.tint(of: workspace), sideways: panel,
-                reduceMotion: reduceMotion, dropState: treeDrop, actions: treeActions))
+                reduceMotion: reduceMotion, dropState: treeDrop, actions: treeActions, place: treePlace))
         }
     }
 
@@ -113,7 +112,6 @@ extension WorkspaceSheet {
             toggle: { toggle($0) },
             close: { close($0) },
             closeSplit: { closeSplit($0, panes: $1) },
-            move: { moving = $0 },
             drop: { plan in
                 switch plan {
                 case .ops(let ops): Task { await model.editTree(ops) }

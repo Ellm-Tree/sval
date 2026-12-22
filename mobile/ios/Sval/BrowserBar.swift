@@ -31,6 +31,20 @@ private struct WorkspaceButtonAnchor: ViewModifier {
     }
 }
 
+/// Where the address sits in its room: beside the shield in the open bar,
+/// and in the folded pill halfway between the shield and the Workspace's
+/// dot. It reads the fold itself, so a fold runs none of `BrowserBar`.
+private struct AddressPlace: ViewModifier {
+    @Environment(\.barFolded) private var folded
+    let height: Double
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, folded ? 0 : 4)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: folded ? .center : .leading)
+    }
+}
+
 struct BrowserBar: View {
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(AppModel.self) private var model
@@ -128,7 +142,7 @@ struct BrowserBar: View {
     /// mark and the address, left-aligned, which stay put as the bar folds.
     private func addressRow(height: Double, scale k: Double = 1) -> some View {
         HStack(spacing: 0) {
-            shield(size: 21 * k, frame: CGSize(width: 36 * k, height: height))
+            shield(size: BarShape.mark * k, frame: CGSize(width: BarShape.markSlot * k, height: height))
             if let split = facts.split {
                 splitMenu(split)
             }
@@ -150,8 +164,7 @@ struct BrowserBar: View {
                         .minimumScaleFactor(address.placeholder ? 0.85 : 0.8)
                         .truncationMode(.middle)
                 }
-                .padding(.leading, 4)
-                .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+                .modifier(AddressPlace(height: height))
                 .contentShape(.rect)
             }
             .accessibilityLabel(address.placeholder ? "Search or enter address"
@@ -423,13 +436,17 @@ struct BrowserBar: View {
         WorkspaceMark(workspace: workspace, isPrivate: isPrivateSession, size: size)
     }
 
-    /// New Tab, whose long press offers a new tab of either kind (13a2).
+    /// New Tab, whose long press offers a new tab of either kind (13a2) and
+    /// closes the tab in front.
     /// The menu opens from the button's frame, which fills its capsule, so
     /// it rises from the capsule's glass that the bar draws around it.
     private func newTabButton(size: CGFloat, frame: CGFloat) -> some View {
         Menu {
             Button("New Tab", systemImage: "plus", action: actions.newTab)
             NewPrivateTabButton { actions.privateSession(true) }
+            Divider()
+            Button("Close Tab", systemImage: "xmark", role: .destructive, action: actions.closeTab)
+                .disabled(!facts.closesTab)
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: size - 2, weight: .medium))

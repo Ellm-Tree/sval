@@ -80,18 +80,6 @@ final class OwnBlockTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(try ratio(own.text, on: backing), 4.5)
     }
 
-    /// A custom colour's JSON rides in a box's kind and comes back whole,
-    /// with the ids of the groups the box draws.
-    func testACustomColourRidesInABoxsKind() {
-        let layers = [GroupLayer(tint: fade, top: true, bottom: false), GroupLayer(tint: nil, top: false, bottom: true)]
-        let list = ListBox.kind(layers, groups: ["g-1", "g-2"], dimmed: ["g-2"], theme: Theme(.light))
-        XCTAssertEqual(ListBox.layers(ofKind: list).map { $0.tint?.rawValue }, [fade, nil])
-        XCTAssertEqual(BoxKind.groups(ofKind: list), ["g-1", "g-2"])
-        let grid = GridBox.kind(layers, groups: ["g-1", "g-2"], theme: Theme(.dark))
-        XCTAssertEqual(GridBox.layers(ofKind: grid), layers)
-        XCTAssertEqual(BoxKind.groups(ofKind: grid), ["g-1", "g-2"])
-    }
-
     /// A wide block's gradient, as drawn, runs from the top of the leading
     /// edge to the bottom of the trailing one, mirrored right to left, with
     /// the other two corners on the middle colour, as CSS's

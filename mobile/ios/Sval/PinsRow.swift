@@ -44,23 +44,29 @@ struct PinsRow: View {
         let slots = pins.filter { $0.folder == nil }
         if !slots.isEmpty {
             VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(slots, id: \.id) { slot in
-                            if slot.kind == "folder" {
-                                pinFolderTile(slot, inside: pins.filter { $0.folder == slot.id })
-                            } else {
-                                pinTile(slot)
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(slots, id: \.id) { slot in
+                                if slot.kind == "folder" {
+                                    pinFolderTile(slot, inside: pins.filter { $0.folder == slot.id })
+                                } else {
+                                    pinTile(slot)
+                                }
                             }
                         }
+                        .padding(.horizontal, Space.sheetSide)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, Space.sheetSide)
-                    .padding(.vertical, 10)
+                    .onScrollGeometryChange(for: [CGFloat].self) {
+                        [$0.contentOffset.x, $0.contentSize.width, $0.containerSize.width]
+                    } action: { _, now in scroll = now }
+                    .scrollEdgeFade(.horizontal)
+                    .onAppear {
+                        // The pin in front, or the pin folder holding it.
+                        if let pin = browser.currentPin { reader.scrollTo(pin.folder ?? pin.id) }
+                    }
                 }
-                .onScrollGeometryChange(for: [CGFloat].self) {
-                    [$0.contentOffset.x, $0.contentSize.width, $0.containerSize.width]
-                } action: { _, now in scroll = now }
-                .scrollEdgeFade(.horizontal)
                 if overflows { dots.padding(.bottom, 6) }
             }
             .textPrompt(renaming?.kind == "folder" ? "Rename Pin Folder" : "Rename Pin", item: $renaming,

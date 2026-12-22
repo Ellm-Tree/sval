@@ -27,6 +27,7 @@ struct FeedLine: View {
                     }
                 }
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .backed(ink.backing)
                 Button(problem.fix) {
                     if status.status == .signedOut {

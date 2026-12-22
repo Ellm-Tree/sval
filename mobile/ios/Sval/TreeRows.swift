@@ -12,8 +12,34 @@ enum ListMetrics {
     static let indent: CGFloat = 24
     /// How far each nested coloured block ends inside its parent's.
     static let nestTrailing: CGFloat = 6
+    /// The room a coloured block keeps below a nested one that ends it, as
+    /// at its trailing side.
+    static let nestBottom = nestTrailing
     /// The room above a coloured group and below it, outside its block.
     static let gap: CGFloat = 4
+
+    /// How far each coloured block of `ends`, outermost first, ends above
+    /// its section's foot: `ends` says which of them end in the section. A
+    /// nested block keeps a card gap, and one its parent ends with keeps
+    /// the parent's room below it.
+    static func bottoms(_ ends: [Bool]) -> [CGFloat] {
+        var last: CGFloat?
+        return ends.enumerated().map { nested, ends in
+            guard ends else { return 0 }
+            let bottom = last.map { $0 + nestBottom } ?? (nested > 0 ? WorkspaceSheet.cardGap : 0)
+            last = bottom
+            return bottom
+        }
+    }
+
+    /// The room a section keeps below its last row for the blocks that end
+    /// there, so the innermost block ends as far inside that row as any
+    /// nested block does.
+    static func roomBelow(_ layers: [GroupLayer]) -> CGFloat {
+        let ends = layers.filter { $0.tint.flatMap(WorkspaceTint.init(rawValue:)) != nil }.map(\.bottom)
+        guard ends.count > 1, ends.last == true, let bottom = bottoms(ends).last else { return 0 }
+        return bottom - WorkspaceSheet.cardGap
+    }
 
     /// Whether section `index` keeps `gap` above it: it opens an outermost
     /// coloured group, or the section above closes one. Opening or closing
@@ -37,8 +63,8 @@ enum ListMetrics {
     }
 
     /// How far a section's cells end inside the list's trailing side: at
-    /// the sheet's margin, or the innermost coloured block's card, so the
-    /// system's swipe actions, which the cell lays out, end inside it.
+    /// the sheet's margin, or the innermost coloured block's card, so a
+    /// row's press highlight and its lift end inside it.
     /// Every line in a section is inside the same groups, so it holds for
     /// each of them. A cell keeps the list's leading side, so a swiped row
     /// slides out to the sheet's edge.
@@ -266,24 +292,13 @@ struct RowDropMark: View {
     }
 }
 
-/// Whether a list row's cell has its swipe actions open. The cell's
-/// configuration state sets it; the row reads it, so the row redraws
-/// without a new content configuration.
-@MainActor
-@Observable
-final class CellSwipe {
-    var open = false
-}
-
 /// A tab's row in the list. The collection view's cell is the button: its
-/// tap, menu, swipe and drag are the system's.
+/// tap, menu and drag are the system's.
 struct TreeTabRow: View {
     let model: AppModel
     /// The tab's row, read here so a change to it redraws this row alone.
     let box: RowBox
     let line: TreeLine
-    /// While the swipe actions show, they stand in for the row's ×.
-    let swipe: CellSwipe
     let theme: Theme
     let editing: Bool
     let ticked: Bool
@@ -348,11 +363,9 @@ struct TreeTabRow: View {
             }
             // Every row closes from its ×, which a playing tab's speaker
             // takes the place of (14b1).
-            if !swipe.open {
-                RowAccessory(playing: playing, muted: muted, editing: editing, title: row.displayTitle,
-                             ink: ink.muted, accent: theme.accent, backing: ink.backing,
-                             onMute: { browser.toggleMute(row.id) }, onClose: onClose)
-            }
+            RowAccessory(playing: playing, muted: muted, editing: editing, title: row.displayTitle,
+                         ink: ink.muted, accent: theme.accent, backing: ink.backing,
+                         onMute: { browser.toggleMute(row.id) }, onClose: onClose)
         }
         // The list's separator ends where the row's own content does.
         .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
@@ -426,6 +439,9 @@ struct TreeGroupRow: View {
                 .accessibilityLabel(row.source != nil ? "\(count) unread" : "\(count)")
         }
         .padding(.leading, Space.rowInset + place.indent)
+        // A Satellite Feed's status makes its row taller than the least
+        // height, which then leaves no room of its own.
+        .padding(.vertical, row.source != nil ? 8 : 0)
         .rowHeight(RowMetrics.group)
         .opacity(dimmed ? ListMetrics.dimmed : 1)
         .overlay {
@@ -445,8 +461,6 @@ struct TreeSplitRow: View {
     let split: RowBox
     let panes: [RowBox]
     let line: TreeLine
-    /// While the swipe actions show, the split's count steps aside for them.
-    let swipe: CellSwipe
     let theme: Theme
     let marked: Bool
     let dimmed: Bool
@@ -465,7 +479,7 @@ struct TreeSplitRow: View {
         // edge as to its left.
         let trailing = place.trailing + (Space.rowInset + place.indent + 1 - place.cardLeading)
         SplitRow(split: split, panes: panes, indent: place.indent, trailing: trailing,
-                 countTrailing: 10, countShown: !swipe.open, group: place.blocks.last?.tint,
+                 countTrailing: 10, group: place.blocks.last?.tint,
                  onOpen: onOpen) { pane in
             MenuItems(sections: menu(pane, split, panes))
         }
@@ -537,143 +551,6 @@ extension OutlineRow {
     }
 }
 
-/// A list section's coloured group blocks, drawn behind its rows: each
-/// coloured group around the section from its level's indent, a nested one
-/// as a card inside its parent's, rounded where the group starts or ends.
-/// The layers ride in the decoration's kind, as `GridBox`'s do.
-final class ListBox: UICollectionReusableView {
-    static var theme: Theme?
-
-    /// The kind for `layers`, the groups around a section; a group in
-    /// `dimmed` was lifted by a drag, and its block fades with its rows.
-    static func kind(_ layers: [GroupLayer], groups: [String], dimmed: Set<String>, theme: Theme) -> String {
-        "list|" + zip(layers, groups).map { layer, group in
-            "\(BoxKind.escape(layer.tint)):\(layer.top ? 1 : 0):\(layer.bottom ? 1 : 0):\(dimmed.contains(group) ? 1 : 0)"
-        }.joined(separator: ",") + "|" + BoxKind.groups(groups)
-            + "|\(theme.dark ? 1 : 0):\(theme.sheetLightness):\(theme.blockDir)"
-    }
-
-    /// Whether any group around a section draws a block.
-    static func draws(_ layers: [GroupLayer]) -> Bool {
-        layers.contains { $0.tint.flatMap(WorkspaceTint.init(rawValue:)) != nil }
-    }
-
-    /// One group around a section, as its kind spells it.
-    struct Layer: Equatable {
-        var tint: WorkspaceTint?
-        var top: Bool
-        var bottom: Bool
-        var dimmed = false
-    }
-
-    /// A coloured group's block in a box `size` big: its frame, and the
-    /// corners rounded where the group starts or ends.
-    struct Block: Equatable {
-        var tint: WorkspaceTint
-        var dimmed: Bool
-        var frame: CGRect
-        var corners: CACornerMask
-    }
-
-    /// The blocks of `layers` in a box `size` big, outermost first, so each
-    /// nested block sits over its parent's.
-    static func blocks(_ layers: [Layer], size: CGSize) -> [Block] {
-        var blocks: [Block] = []
-        for (level, layer) in layers.enumerated() {
-            guard let tint = layer.tint else { continue }
-            let nested = blocks.count
-            let top = nested > 0 && layer.top ? WorkspaceSheet.cardGap : 0
-            let bottom = nested > 0 && layer.bottom ? WorkspaceSheet.cardGap : 0
-            let leading = ListMetrics.inset + CGFloat(level) * ListMetrics.indent
-            let trailing = ListMetrics.inset + CGFloat(nested) * ListMetrics.nestTrailing
-            let frame = CGRect(x: leading, y: top, width: size.width - leading - trailing,
-                               height: size.height - top - bottom)
-            blocks.append(Block(tint: tint, dimmed: layer.dimmed, frame: frame, corners: .rounding(top: layer.top, bottom: layer.bottom)))
-        }
-        return blocks
-    }
-
-    static func layers(ofKind kind: String?) -> [Layer] {
-        let spec = kind?.split(separator: "|").dropFirst().first ?? ""
-        return spec.split(separator: ",").map { part in
-            let bits = part.split(separator: ":")
-            return Layer(tint: BoxKind.unescape(bits[0]).flatMap(WorkspaceTint.init(rawValue:)), top: bits[1] == "1",
-                         bottom: bits[2] == "1", dimmed: bits[3] == "1")
-        }
-    }
-
-    /// The frame of the block of the group `level` in, in a box `size`
-    /// big, or nil for a level that draws none.
-    static func frame(level: Int, of layers: [Layer], size: CGSize) -> CGRect? {
-        guard layers.indices.contains(level), layers[level].tint != nil else { return nil }
-        return blocks(Array(layers.prefix(level + 1)), size: size).last?.frame
-    }
-
-    private var layers: [Layer] = []
-    private var groups: [String?] = []
-    /// One view per block, filled and rounded by Core Animation. A box
-    /// drawn in `draw(_:)` is drawn into a bitmap of its whole section at
-    /// the screen's scale (`CALayer.contentsScale`).
-    private var pieces: [BlockFillView] = []
-
-    override func apply(_ attributes: UICollectionViewLayoutAttributes) {
-        super.apply(attributes)
-        backgroundColor = .clear
-        isUserInteractionEnabled = false
-        layers = Self.layers(ofKind: attributes.representedElementKind)
-        groups = BoxKind.groups(ofKind: attributes.representedElementKind)
-        let blocks = Self.blocks(layers, size: attributes.size)
-        // The group of each block, in the order `blocks` gives them.
-        let owners = layers.indices.filter { layers[$0].tint != nil }.map { groups.indices.contains($0) ? groups[$0] : nil }
-        while pieces.count < blocks.count {
-            let piece = BlockFillView()
-            piece.layer.cornerRadius = WorkspaceSheet.cardCorner
-            // `UIBezierPath(roundedRect:byRoundingCorners:cornerRadii:)`,
-            // which drew the blocks, starts its corners at the continuous
-            // curve's expansion factor.
-            piece.layer.cornerCurve = .continuous
-            addSubview(piece)
-            pieces.append(piece)
-        }
-        while pieces.count > blocks.count { pieces.removeLast().removeFromSuperview() }
-        if let theme = Self.theme {
-            for (index, (piece, block)) in zip(pieces, blocks).enumerated() {
-                piece.paint(GroupBlock.fill(block.tint, dark: theme.dark, surface: theme.sheetLightness,
-                                            blockDir: theme.blockDir),
-                            group: owners.indices.contains(index) ? owners[index] : nil,
-                            alpha: block.dimmed ? ListMetrics.dimmed : 1, angle: GroupBlock.angle(block.tint))
-                piece.layer.maskedCorners = block.corners
-            }
-        }
-        // Placed here, inside the collection view's animation of the box's
-        // frame, the blocks move with the box.
-        place(blocks)
-        BlockExtents.refit(Set(owners.compactMap { $0 }))
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        place(Self.blocks(layers, size: bounds.size))
-    }
-
-    private func place(_ blocks: [Block]) {
-        for (piece, block) in zip(pieces, blocks) where piece.frame != block.frame {
-            piece.frame = block.frame
-        }
-    }
-}
-
-extension CACornerMask {
-    /// The top two corners where `top`, and the bottom two where `bottom`,
-    /// in a view's coordinates, whose y grows downward.
-    static func rounding(top: Bool, bottom: Bool) -> CACornerMask {
-        var corners: CACornerMask = []
-        if top { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
-        if bottom { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        return corners
-    }
-}
-
 /// A group as the Workspace sheet's list draws it, its header and one new
 /// tab on its block, for the colour picker's preview: the list's own rows
 /// over the list's own block fill (`SvalColorPicker._buildSample`).
@@ -693,7 +570,7 @@ struct GroupPreview: View {
                                                             tints: [color]),
                          header: header, theme: theme, marked: false, dimmed: false, dropState: TreeDropState())
             TreeTabRow(model: model, box: RowBox(tab), line: TreeLine(id: tab.id, depth: 1, panes: nil, tints: [color]),
-                       swipe: CellSwipe(), theme: theme, editing: false, ticked: false, marked: false, dimmed: false,
+                       theme: theme, editing: false, ticked: false, marked: false, dimmed: false,
                        dropState: TreeDropState(), onClose: {})
         }
         .background {

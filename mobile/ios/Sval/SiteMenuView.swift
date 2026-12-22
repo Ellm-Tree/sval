@@ -34,6 +34,15 @@ struct SiteMenuView: View {
             SiteRules.scope(of: host).flatMap { scope in SiteRules.site(of: host).map { (host, scope, $0) } }
         }
         Form {
+                if let url = model.browser.currentURL, AppModel.opensHere(url.absoluteString) {
+                    Section {
+                        ShareLink(item: url) {
+                            pageLabel(icon: "square.and.arrow.up", title: "Share…", detail: nil, chevron: false)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .listRowBackground(theme.cell)
+                }
                 pageGroup
                 if let (host, scope, _) = site {
                     let protections = rules.protectionsOn(for: host)

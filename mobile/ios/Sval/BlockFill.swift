@@ -102,8 +102,7 @@ final class BlockFillView: UIView {
 }
 
 /// Where each coloured group's whole block lies in the list or grid, which
-/// a gradient spans: the union of every piece of it, from the layout's own
-/// frames (`TreeView.Coordinator.groupExtent`).
+/// the gradient of a card in it spans (`GroupBoxLayout.frame(of:)`).
 @MainActor
 enum BlockExtents {
     /// The list or grid the blocks are drawn in, and its blocks' extents in
@@ -159,32 +158,5 @@ extension View {
         } else {
             self
         }
-    }
-}
-
-/// The colours and group ids a group box's decoration kind carries. A kind
-/// is split on `|`, `,` and `:`, and a custom colour's JSON holds the last
-/// two, so each value is percent-escaped; nil is `-`.
-enum BoxKind {
-    private static let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-
-    static func escape(_ value: String?) -> String {
-        value.map { $0.addingPercentEncoding(withAllowedCharacters: plain) ?? "" } ?? "-"
-    }
-
-    static func unescape(_ value: Substring) -> String? {
-        value == "-" ? nil : String(value).removingPercentEncoding
-    }
-
-    /// The kind's part for the ids of the groups around a section.
-    static func groups(_ ids: [String]) -> String {
-        ids.map { escape($0) }.joined(separator: ",")
-    }
-
-    /// The ids of the groups around a section, read from its kind.
-    static func groups(ofKind kind: String?) -> [String?] {
-        let parts = kind?.split(separator: "|", omittingEmptySubsequences: false) ?? []
-        guard parts.count > 3 else { return [] }
-        return parts[2].split(separator: ",").map(unescape)
     }
 }

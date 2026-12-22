@@ -26,7 +26,7 @@ extension WorkspaceSheet {
             items.append(favoriteItem(url, title: row.title))
         }
         items.append(MenuItem(title: "Move to…", symbol: "folder") { moving = row })
-        return [items, orderItems(row),
+        return [items, orderItems(row), shareItems(row),
                 [MenuItem(title: "Close Tab", symbol: "xmark", destructive: true) { close(row) }]]
     }
 
@@ -50,7 +50,7 @@ extension WorkspaceSheet {
         if !model.isPrivate(row.id), let url = Browser.openable(row) {
             items.append(favoriteItem(url, title: row.title))
         }
-        return [items, [MenuItem(title: "Close Tab", symbol: "xmark", destructive: true) { close(row) }]]
+        return [items, shareItems(row), [MenuItem(title: "Close Tab", symbol: "xmark", destructive: true) { close(row) }]]
     }
 
     /// A Satellite Feed's menu. The iPhone reads feeds alone: making,
@@ -69,6 +69,12 @@ extension WorkspaceSheet {
             })
         }
         return [items, [MenuItem(title: "Move to…", symbol: "folder") { moving = row }], orderItems(row)]
+    }
+
+    /// Share…, for a tab with a web address.
+    private func shareItems(_ row: OutlineRow) -> [MenuItem] {
+        guard let url = Browser.openable(row) else { return [] }
+        return [MenuItem(title: "Share…", symbol: "square.and.arrow.up") { sharing = SharedPage(url: url) }]
     }
 
     /// Add to Favorites, or Remove from Favorites for a page already in
@@ -128,7 +134,7 @@ extension WorkspaceSheet {
                 closeSplit(split, panes: panes)
             },
         ]
-        return [tab, splitItems, orderItems(split), closing]
+        return [tab, splitItems, orderItems(split), shareItems(pane), closing]
     }
 
     /// Opens the groups that hold the tab in front, however it came to the

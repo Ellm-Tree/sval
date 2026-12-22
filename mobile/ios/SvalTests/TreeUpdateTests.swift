@@ -155,8 +155,8 @@ final class GridOverModelTests: AppModelTestCase {
         let id = AppHarness.id()
         _ = await model.editTree([["kind": "addTab", "parent": workspace, "name": "Tab", "url": "about:blank", "id": id]])
         let tab = try XCTUnwrap(model.row(id))
-        let actions = TreeActions(open: { _ in }, toggle: { _ in }, close: { _ in }, closeSplit: { _, _ in },
-                                  move: { _ in }, drop: { _ in }, tabMenu: { _ in UIMenu() },
+        let actions = TreeActions(open: { _ in }, toggle: { _ in }, close: { _ in Task { true } }, closeSplit: { _, _ in Task { true } },
+                                  drop: { _ in }, tabMenu: { _ in UIMenu() },
                                   splitMenu: { _, _ in UIMenu() }, groupMenu: { _ in [] }, paneMenu: { _, _, _ in [] },
                                   openPane: { _ in }, pinOpened: {})
         let grid = TreeView(model: model, workspace: workspace, layout: .grid, collapsed: [], editing: false,
@@ -178,8 +178,8 @@ final class GridOverModelTests: AppModelTestCase {
         let id = AppHarness.id()
         _ = await model.editTree([["kind": "addTab", "parent": workspace, "name": "Tab", "url": "about:blank", "id": id]])
         let tab = try XCTUnwrap(model.row(id))
-        let actions = TreeActions(open: { _ in }, toggle: { _ in }, close: { _ in }, closeSplit: { _, _ in },
-                                  move: { _ in }, drop: { _ in }, tabMenu: { _ in UIMenu() },
+        let actions = TreeActions(open: { _ in }, toggle: { _ in }, close: { _ in Task { true } }, closeSplit: { _, _ in Task { true } },
+                                  drop: { _ in }, tabMenu: { _ in UIMenu() },
                                   splitMenu: { _, _ in UIMenu() }, groupMenu: { _ in [] }, paneMenu: { _, _, _ in [] },
                                   openPane: { _ in }, pinOpened: {})
         let list = TreeView(model: model, workspace: workspace, layout: .list, collapsed: [], editing: false,

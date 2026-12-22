@@ -680,10 +680,10 @@ final class WalkthroughTests: XCTestCase {
         app.collectionViews.cells.containing(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
     }
 
-    /// Swipes a row left far enough to show its actions.
-    private func swipeOpen(_ row: XCUIElement) {
+    /// Swipes a row left, `across` its width, and lets go once still.
+    private func swipeRow(_ row: XCUIElement, across: Double = 0.6) {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)),
+            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.9 - across, dy: 0.5)),
                    withVelocity: .default, thenHoldForDuration: 0.2)
     }
 
@@ -704,27 +704,105 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [expected], timeout: 10), .completed, message)
     }
 
-    /// A row's swipe: Move to… opens its sheet, and Close closes the tab
-    /// with a toast whose Undo brings it back.
-    func testListSwipeCloseAndMove() {
+    /// A swipe across a row closes its tab, with a toast whose Undo brings
+    /// it back. A short one leaves the tab, and neither stops on a button.
+    func testListSwipeCloses() {
         openWorkList()
-        swipeOpen(labelled("Swift"))
-        let move = app.collectionViews.buttons["Move to…"]
-        XCTAssertTrue(move.waitForExistence(timeout: 5), "a row's swipe offers Move to…")
-        move.tap()
-        let moveSheet = app.navigationBars["Move to…"]
-        XCTAssertTrue(moveSheet.waitForExistence(timeout: 5), "Move to… opens its sheet")
-        moveSheet.buttons["Close"].tap()
-        XCTAssertTrue(moveSheet.waitForNonExistence(timeout: 5), "Move to… closes")
-        swipeOpen(labelled("Swift"))
-        let close = app.collectionViews.buttons["Close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "a row's swipe offers Close")
-        close.tap()
-        XCTAssertTrue(labelled("Swift").waitForNonExistence(timeout: 5), "Close closes the tab")
+        let swift = labelled("Swift")
+        let before = swift.frame
+        swipeRow(swift, across: 0.2)
+        sleep(1)
+        XCTAssertEqual(swift.frame.minX, before.minX, accuracy: 1, "a short swipe lets the row back")
+        swipeRow(swift)
+        XCTAssertTrue(swift.waitForNonExistence(timeout: 5), "the swipe closes the tab")
         let undo = app.buttons["Undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "closing shows a toast with Undo")
         undo.tap()
-        XCTAssertTrue(labelled("Swift").waitForExistence(timeout: 5), "Undo brings the tab back")
+        XCTAssertTrue(swift.waitForExistence(timeout: 5), "Undo brings the tab back")
+    }
+
+    /// The Workspace sheet grows to nearly the screen's height as it is swiped up,
+    /// comes back as it is swiped down, and closes with one more.
+    func testWorkspaceSheetGrows() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad opens the Workspace as a popover")
+        openWorkList()
+        let header = app.buttons["Workspace options"].firstMatch
+        let before = header.frame.minY
+        shot("sheet-opened")
+        let drag = { (by: CGFloat) in
+            let from = header.coordinate(withNormalizedOffset: CGVector(dx: -1.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: by)))
+            sleep(1)
+        }
+        drag(-200)
+        shot("sheet-grown")
+        XCTAssertLessThan(header.frame.minY, before - 60, "a swipe up makes the sheet taller")
+        XCTAssertTrue(app.buttons["Work"].firstMatch.isHittable, "the Workspaces stay at its foot")
+        drag(150)
+        XCTAssertEqual(header.frame.minY, before, accuracy: 2, "a swipe down brings it back")
+        let row = labelled("Wikipedia")
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: -3)))
+        sleep(1)
+        shot("sheet-grown-from-list")
+        XCTAssertLessThan(header.frame.minY, before - 60, "a swipe up on the tabs makes it taller too")
+        drag(150)
+        drag(500)
+        XCTAssertTrue(header.waitForNonExistence(timeout: 5), "one more swipe down closes it")
+    }
+
+    /// Holding New Tab offers Close Tab, which closes the tab in front with
+    /// a toast whose Undo brings it back.
+    func testNewTabMenuClosesTheTabInFront() {
+        waitForBar()
+        let button = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' tabs' OR label ENDSWITH ' tab'")).firstMatch
+        let before = button.label
+        app.buttons["New Tab"].firstMatch.press(forDuration: 1)
+        // The Command-W button of the same name draws nothing and takes no
+        // tap.
+        let close = { self.app.buttons.matching(identifier: "Close Tab").allElementsBoundByIndex.first { $0.isHittable } }
+        waitUntil("New Tab's menu offers Close Tab") { close() != nil }
+        shot("new-tab-menu")
+        close()?.tap()
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "closing shows a toast with Undo")
+        XCTAssertNotEqual(button.label, before, "the tab closed")
+        undo.tap()
+        waitUntil("Undo brings the tab back") { button.label == before }
+    }
+
+    /// Share… in a tab's menu and in the site menu opens the share sheet.
+    func testShareFromATabAndTheSiteMenu() {
+        openWorkList()
+        labelled("Swift").press(forDuration: 1)
+        let sheet = app.otherElements["ActivityListView"].firstMatch
+        app.buttons["Share…"].firstMatch.tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the tab's Share… opens the share sheet")
+        shot("share-tab")
+        app.terminate()
+        app.launch()
+        waitForBar()
+        app.buttons["Site settings"].firstMatch.tap()
+        let share = app.buttons["Share…"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "the site menu offers Share…")
+        shot("site-menu-share")
+        share.tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the site menu's Share… opens the share sheet")
+    }
+
+    /// The strip of Workspaces keeps its place at the sheet's foot while a
+    /// keyboard is up over the sheet.
+    func testWorkspacesStayAtTheSheetsFootUnderAKeyboard() {
+        openWorkList()
+        let tile = app.buttons["Work"].firstMatch
+        let before = tile.frame
+        labelled("Swift").press(forDuration: 1)
+        app.buttons["Rename…"].firstMatch.tap()
+        XCTAssertTrue(keyboardShown, "Rename Tab takes the keyboard")
+        sleep(1)
+        shot("sheet-under-keyboard")
+        XCTAssertEqual(tile.frame.minY, before.minY, accuracy: 1, "the Workspaces stay where they were")
+        app.buttons["Cancel"].firstMatch.tap()
     }
 
     /// Isolates Workspace `name` from its ••• menu, saying yes to the
@@ -743,11 +821,11 @@ final class WalkthroughTests: XCTestCase {
         waitUntil("\(name) is isolated") { self.isolated(name) }
     }
 
-    /// Opens Move to… from `row`'s swipe and picks Workspace `name`.
+    /// Opens Move to… from `row`'s menu and picks Workspace `name`.
     private func moveRow(_ row: XCUIElement, to name: String) {
-        swipeOpen(row)
-        let move = app.collectionViews.buttons["Move to…"]
-        XCTAssertTrue(move.waitForExistence(timeout: 5), "the row's swipe offers Move to…")
+        row.press(forDuration: 1)
+        let move = app.buttons["Move to…"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "the row's menu offers Move to…")
         move.tap()
         XCTAssertTrue(app.navigationBars["Move to…"].waitForExistence(timeout: 5), "Move to… opens")
         // The strip's tile of the same name lies under the sheet.
@@ -802,10 +880,7 @@ final class WalkthroughTests: XCTestCase {
         startEditing()
         labelled("Swift").tap()
         XCTAssertTrue(app.navigationBars["1 Selected"].waitForExistence(timeout: 5), "a tap ticks Swift")
-        swipeOpen(cell("Swift"))
-        let close = app.collectionViews.buttons["Close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "Swift's swipe offers Close")
-        close.tap()
+        swipeRow(cell("Swift"))
         XCTAssertTrue(labelled("Swift").waitForNonExistence(timeout: 5), "Swift closes")
         XCTAssertTrue(app.navigationBars["Select Tabs"].waitForExistence(timeout: 5), "the closed tab left the count")
     }
@@ -865,9 +940,9 @@ final class WalkthroughTests: XCTestCase {
     /// end: Pricing pages, Apple, Swift, Wikipedia.
     private func moveWikipediaOut() {
         let wikipedia = labelled("Wikipedia"), swift = labelled("Swift")
-        swipeOpen(wikipedia)
-        let move = app.collectionViews.buttons["Move to…"]
-        XCTAssertTrue(move.waitForExistence(timeout: 5), "Wikipedia's swipe offers Move to…")
+        wikipedia.press(forDuration: 1)
+        let move = app.buttons["Move to…"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "Wikipedia's menu offers Move to…")
         move.tap()
         let work = app.buttons.matching(identifier: "Work").allElementsBoundByIndex.last { $0.isHittable }
         XCTAssertNotNil(work, "Move to… offers Work")

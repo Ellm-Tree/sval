@@ -57,9 +57,6 @@ struct SplitRow<Menu: View>: View {
     var trailing: CGFloat = 8
     /// Where the pane count ends, as a group's count does.
     var countTrailing: CGFloat = 10
-    /// Whether the pane count shows: the list's swipe actions take its
-    /// place while they are open.
-    var countShown = true
     /// The coloured group the split sits in, whose colour the tray takes.
     let group: WorkspaceTint?
     /// Opens the split at a pane, or at its last-focused pane for nil.
@@ -98,12 +95,10 @@ struct SplitRow<Menu: View>: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         // The tree's separator starts under the name.
                         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    if countShown {
-                        Text("\(panes.count)")
-                            .font(.system(.subheadline))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.muted)
-                    }
+                    Text("\(panes.count)")
+                        .font(.system(.subheadline))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.muted)
                 }
                 .padding(.trailing, countTrailing)
                 .frame(minHeight: 24)

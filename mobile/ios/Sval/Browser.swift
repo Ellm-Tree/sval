@@ -188,9 +188,11 @@ final class Browser {
         PageZoom.endSession()
         let wasPrivate = currentTabId.map(ids.contains) ?? false || workspaceId.map(ids.contains) ?? false
         if wasPrivate {
+            // Read first: showing no Workspace clears it.
+            let home = savedWorkspace.flatMap { model.row($0)?.id } ?? model.workspaces.first?.id
             currentTabId = nil
             workspaceId = nil
-            if let home = UserDefaults.standard.string(forKey: Self.workspaceKey) ?? model.workspaces.first?.id {
+            if let home {
                 showWorkspace(home)
             }
         }
@@ -1202,14 +1204,25 @@ final class Browser {
         // the private session's included, which `workspaces` leaves out.
         let shown = workspaceId.flatMap { id in model.row(id)?.kind == .workspace ? id : nil }
             ?? model.workspaces.first?.id
-        if let next = model.tabs(in: shown).first {
-            select(next.id)
+        if let next = nextTab(in: shown) {
+            select(next)
         } else {
             currentTabId = nil
             UserDefaults.standard.removeObject(forKey: Self.currentKey)
             workspaceId = shown
             refreshState()
         }
+    }
+
+    /// The tab or pin that comes to the front of Workspace `id` once the
+    /// one in front has gone: the one last in front there on this phone, or
+    /// the first tab where none has been.
+    private func nextTab(in id: String?) -> String? {
+        guard let id else { return nil }
+        let tabs = model.tabs(in: id).map(\.id)
+        let pins = (model.pinsByWorkspace[id] ?? []).map { Self.pinKey($0.guid, in: id) }
+        let used = (tabs + pins).compactMap { key in (usedAt[key] ?? pinUsedAt[key]).map { (key, $0) } }
+        return used.max { $0.1 < $1.1 }?.0 ?? tabs.first
     }
 
     /// Whether the page in front reloads once the blocking rules next change,

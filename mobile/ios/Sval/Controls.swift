@@ -60,6 +60,24 @@ struct MenuItem {
     let action: () -> Void
 }
 
+/// A page the share sheet is open for.
+struct SharedPage: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+/// The system's share sheet, for a menu built in UIKit: `ShareLink` opens
+/// it only from a SwiftUI button of its own.
+struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 /// A menu's items in SwiftUI, a divider between sections.
 struct MenuItems: View {
     let sections: [[MenuItem]]

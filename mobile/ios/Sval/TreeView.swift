@@ -112,6 +112,20 @@ struct FadedTree: View {
     }
 }
 
+/// Where the Workspace sheet's tree stands, kept by the sheet: the list and
+/// the grid are views of their own, and one that takes over from the other
+/// stands where it stood.
+@MainActor
+final class TreePlace {
+    /// A row on screen, and how far below the tree's top edge it starts.
+    struct Row: Equatable {
+        let id: String
+        let y: CGFloat
+    }
+
+    fileprivate(set) weak var tree: TreeView.Coordinator?
+}
+
 /// The list and the grid: the system's collection view, with its
 /// compositional layout, diffable data source, drag and drop, context
 /// menus and, in the list, swipe actions. The rows, cards and group
@@ -131,6 +145,8 @@ struct TreeView: UIViewRepresentable {
     let reduceMotion: Bool
     let dropState: TreeDropState
     let actions: TreeActions
+    /// Where the sheet's last tree stood.
+    var place: TreePlace?
     /// Where the tree reports which edges have more to scroll to.
     var reportsEdges: TreeEdges?
 
@@ -160,8 +176,12 @@ struct TreeView: UIViewRepresentable {
         private var theme = Theme(.light)
         private var dataSource: UICollectionViewDiffableDataSource<String, String>!
         private weak var view: UICollectionView?
-        private var scrolledToFront = false
-        private var registered: Set<String> = []
+        /// The tab in front as the tree opened, to be scrolled to once its
+        /// row shows: the sheet opens the groups around it. Any other
+        /// change, and a scroll by hand, leaves the tree where it stands.
+        private var opensOn: String?
+        /// Where the tree this one took over from stood.
+        private var resumes: [TreePlace.Row]?
         /// Where the card would land at the gap last opened. While a card
         /// is held, the system moves it into the gap, so the finger rests
         /// over the card itself, which keeps that landing.
@@ -175,8 +195,11 @@ struct TreeView: UIViewRepresentable {
         private var placed: (DropOver, DropKind)?
         /// The card a sideways swipe holds, and the card flying off as it
         /// closes, which stays off until the tree drops it.
-        private var swiped: (id: String, cell: UICollectionViewCell)?
-        private var closing: String?
+        fileprivate private(set) var swiped: (id: String, cell: UICollectionViewCell)?
+        fileprivate private(set) var closing: String?
+        /// The rows and cards closing here, each with what to tell once it
+        /// has gone from the tree, or hasn't.
+        private var leaving: [String: (Bool) -> Void] = [:]
         /// The live pages this sheet has taken a picture of, once each.
         private var photographed: Set<String> = []
         /// The rows a drag in the list lifted: the row, and a group's rows
@@ -200,7 +223,13 @@ struct TreeView: UIViewRepresentable {
 
         func make(_ parent: TreeView) -> UICollectionView {
             self.parent = parent
-            let layout: UICollectionViewCompositionalLayout
+            if let last = parent.place?.tree, last.parent.workspace == parent.workspace {
+                resumes = last.standing()
+            } else {
+                opensOn = parent.model.browser.currentTabId
+            }
+            parent.place?.tree = self
+            let layout: GroupBoxLayout
             if parent.layout == .list {
                 let configuration = UICollectionViewCompositionalLayoutConfiguration()
                 if parent.sideways {
@@ -210,11 +239,11 @@ struct TreeView: UIViewRepresentable {
                         layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(64)),
                         elementKind: Self.pinsKind, alignment: .top)]
                 }
-                layout = UICollectionViewCompositionalLayout(sectionProvider: { [weak self] index, environment in
+                layout = GroupBoxLayout(sectionProvider: { [weak self] index, environment in
                     self?.listLayout(section: index, environment: environment)
                 }, configuration: configuration)
             } else {
-                layout = UICollectionViewCompositionalLayout { [weak self] index, _ in
+                layout = GroupBoxLayout { [weak self] index, _ in
                     self?.layout(section: index)
                 }
             }
@@ -230,7 +259,14 @@ struct TreeView: UIViewRepresentable {
             view.dragInteractionEnabled = true
             self.view = view
             BlockExtents.space = view
-            BlockExtents.provider = { [weak self] group in self?.groupExtent(group) }
+            BlockExtents.provider = { [weak layout] group in layout?.frame(of: group) }
+            // A sideways swipe closes a row or a card. The scroll waits on
+            // it, which fails at once on an upright drag. The system's swipe
+            // actions always stop on a button partway, and the grid has none.
+            let swipe = UIPanGestureRecognizer(target: self, action: #selector(swipe(_:)))
+            swipe.delegate = self
+            view.addGestureRecognizer(swipe)
+            view.panGestureRecognizer.require(toFail: swipe)
             if parent.layout == .list {
                 view.contentInset.top = 7
                 let row = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
@@ -251,13 +287,6 @@ struct TreeView: UIViewRepresentable {
                 return view
             }
             view.contentInset.top = 6
-            // A sideways swipe closes a card. The scroll waits on it, which
-            // fails at once on an upright drag.
-            let swipe = UIPanGestureRecognizer(target: self, action: #selector(swipe(_:)))
-            swipe.delegate = self
-            view.addGestureRecognizer(swipe)
-            view.panGestureRecognizer.require(toFail: swipe)
-
             let card = UICollectionView.CellRegistration<GridCell, String> { [weak self] cell, _, id in
                 self?.configure(cell, id: id)
             }
@@ -292,14 +321,16 @@ struct TreeView: UIViewRepresentable {
                                 marked: parent.marked, dimmed: lifted)
             let update = TreeUpdate.between(state, new)
             theme = Theme(parent.scheme, tint: parent.tint)
-            GridBox.theme = theme
-            ListBox.theme = theme
-            // A group opening or closing in the list takes the data source's
-            // own animation.
-            let animates = isList && state != nil && parent.collapsed != drawnCollapsed && !parent.reduceMotion
+            (view?.collectionViewLayout as? GroupBoxLayout)?.show(GroupBox.all(new.sections, list: isList),
+                                                                  dimmed: lifted, theme: theme, list: isList)
+            lines = Dictionary(new.sections.flatMap(\.lines).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            // A group opening or closing in the list, and a tab closing
+            // here, take the data source's own animation.
+            let gone = leaving.keys.filter { lines[$0] == nil }
+            let animates = state != nil && !parent.reduceMotion
+                && (!gone.isEmpty || isList && parent.collapsed != drawnCollapsed)
             drawnCollapsed = parent.collapsed
             state = new
-            lines = Dictionary(new.sections.flatMap(\.lines).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             if let closing, lines[closing] == nil { self.closing = nil }
             if update.apply || !update.reconfigure.isEmpty {
                 var snapshot: NSDiffableDataSourceSnapshot<String, String>
@@ -315,6 +346,7 @@ struct TreeView: UIViewRepresentable {
                 snapshot.reconfigureItems(update.reconfigure)
                 dataSource.apply(snapshot, animatingDifferences: animates)
             }
+            for id in gone { leaving.removeValue(forKey: id)?(true) }
             // The headers and boxes follow the sections, which the
             // snapshot doesn't carry.
             if update.relayout { view?.collectionViewLayout.invalidateLayout() }
@@ -326,11 +358,15 @@ struct TreeView: UIViewRepresentable {
                     configureHeader(header, section: section)
                 }
             }
-            if !scrolledToFront, let front = parent.model.browser.currentTabId, let path = indexPath(holding: front) {
-                scrolledToFront = true
-                DispatchQueue.main.async { [weak self] in
-                    self?.view?.scrollToItem(at: path, at: .centeredVertically, animated: false)
-                }
+            if let rows = resumes {
+                resumes = nil
+                DispatchQueue.main.async { [weak self] in self?.resume(rows) }
+            }
+            if let front = opensOn, parent.model.browser.currentTabId != front {
+                opensOn = nil
+            } else if let front = opensOn, let path = indexPath(holding: front) {
+                opensOn = nil
+                DispatchQueue.main.async { [weak self] in self?.reveal(path) }
             }
             return update
         }
@@ -342,6 +378,63 @@ struct TreeView: UIViewRepresentable {
                                       size: view.contentSize.height + inset.top + inset.bottom, room: view.bounds.height)
             if edges.before != more[0] { edges.before = more[0] }
             if edges.after != more[1] { edges.after = more[1] }
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { opensOn = nil }
+
+        /// Scrolls the row at `path` to the middle, unless it shows already.
+        private func reveal(_ path: IndexPath) {
+            guard let view, dataSource.itemIdentifier(for: path) != nil else { return }
+            view.layoutIfNeeded()
+            let shown = view.bounds.inset(by: view.adjustedContentInset)
+            if let frame = view.layoutAttributesForItem(at: path)?.frame, shown.contains(frame) { return }
+            view.scrollToItem(at: path, at: .centeredVertically, animated: false)
+        }
+
+        /// The rows, cards and group headers on screen from the top down, or
+        /// none at the tree's very top, where the next one starts anyway.
+        private func standing() -> [TreePlace.Row] {
+            guard let view else { return [] }
+            let top = view.contentOffset.y + view.adjustedContentInset.top
+            guard top > 1 else { return [] }
+            var rows = view.indexPathsForVisibleItems.compactMap { path -> TreePlace.Row? in
+                guard let id = dataSource.itemIdentifier(for: path),
+                      let frame = view.layoutAttributesForItem(at: path)?.frame else { return nil }
+                return TreePlace.Row(id: TreeLines.rowId(of: id), y: frame.minY - view.contentOffset.y)
+            }
+            let header = UICollectionView.elementKindSectionHeader
+            for path in isList ? [] : view.indexPathsForVisibleSupplementaryElements(ofKind: header) {
+                guard sections.indices.contains(path.section), let id = sections[path.section].header?.id,
+                      let frame = view.layoutAttributesForSupplementaryElement(ofKind: header, at: path)?.frame else { continue }
+                rows.append(TreePlace.Row(id: id, y: frame.minY - view.contentOffset.y))
+            }
+            return rows.filter { $0.y >= view.adjustedContentInset.top }.sorted { $0.y < $1.y }
+        }
+
+        /// Stands the first of `rows` this tree draws where it stood.
+        private func resume(_ rows: [TreePlace.Row]) {
+            guard let view else { return }
+            view.layoutIfNeeded()
+            for row in rows {
+                // A list row is measured once it shows, so it is scrolled
+                // onto the screen before its place is read.
+                let frame: CGRect?
+                if let path = indexPath(holding: row.id) {
+                    view.scrollToItem(at: path, at: .top, animated: false)
+                    view.layoutIfNeeded()
+                    frame = view.layoutAttributesForItem(at: path)?.frame
+                } else if let section = sections.firstIndex(where: { $0.header?.id == row.id }) {
+                    frame = view.layoutAttributesForSupplementaryElement(
+                        ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: section))?.frame
+                } else {
+                    continue
+                }
+                guard let frame else { continue }
+                let inset = view.adjustedContentInset
+                let end = max(view.contentSize.height + inset.bottom - view.bounds.height, -inset.top)
+                view.contentOffset.y = min(max(frame.minY - row.y, -inset.top), end)
+                return
+            }
         }
 
         private func indexPath(holding id: String) -> IndexPath? {
@@ -392,12 +485,7 @@ struct TreeView: UIViewRepresentable {
                 layout.supplementaryContentInsetsReference = .none
             }
             if !section.layers.isEmpty {
-                let kind = GridBox.kind(section.layers, groups: section.groups, theme: theme)
-                if !registered.contains(kind) {
-                    registered.insert(kind)
-                    view?.collectionViewLayout.register(GridBox.self, forDecorationViewOfKind: kind)
-                }
-                layout.decorationItems = [NSCollectionLayoutDecorationItem.background(elementKind: kind)]
+                layout.decorationItems = [GroupBoxLayout.background()]
             }
             return layout
         }
@@ -465,14 +553,19 @@ struct TreeView: UIViewRepresentable {
             action(parent.actions, row)
         }
 
-        private func close(_ id: String) {
+        /// Closes the tab or split of line `id`, then tells `done` whether it
+        /// went: as its row leaves the tree, so the rows below close up in
+        /// one motion with it, or once the close has failed.
+        fileprivate func close(_ id: String, done: @escaping (Bool) -> Void = { _ in }) {
             let model = parent.model
-            act(on: TreeLines.rowId(of: id)) { actions, row in
-                if row.kind == .split {
-                    actions.closeSplit(row, model.children(of: row.id).filter { $0.kind == .tab })
-                } else {
-                    actions.close(row)
-                }
+            guard let row = model.row(TreeLines.rowId(of: id)) else { return done(false) }
+            leaving[id] = done
+            let close = row.kind == .split
+                ? parent.actions.closeSplit(row, model.children(of: row.id).filter { $0.kind == .tab })
+                : parent.actions.close(row)
+            Task { [weak self] in
+                guard await !close.value, let self else { return }
+                leaving.removeValue(forKey: id)?(false)
             }
         }
 
@@ -483,7 +576,8 @@ struct TreeView: UIViewRepresentable {
             let velocity = pan.velocity(in: view)
             guard abs(velocity.x) > abs(velocity.y) * 1.5,
                   let path = view.indexPathForItem(at: pan.location(in: view)),
-                  let id = dataSource.itemIdentifier(for: path), let cell = view.cellForItem(at: path) else { return false }
+                  let id = dataSource.itemIdentifier(for: path), lines[id]?.group == nil,
+                  let cell = view.cellForItem(at: path) else { return false }
             swiped = (id, cell)
             return true
         }
@@ -500,11 +594,8 @@ struct TreeView: UIViewRepresentable {
                 swiped = nil
                 let vx = pan.velocity(in: view).x
                 let flung = abs(vx) > 800 && (vx > 0) == (dx > 0)
-                guard pan.state == .ended, abs(dx) > width * 0.4 || flung, parent.model.row(id) != nil else {
-                    UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
-                        cell.transform = .identity
-                        cell.alpha = 1
-                    }
+                guard pan.state == .ended, abs(dx) > width * 0.4 || flung, parent.model.row(TreeLines.rowId(of: id)) != nil else {
+                    springBack(cell)
                     return
                 }
                 closing = id
@@ -513,10 +604,21 @@ struct TreeView: UIViewRepresentable {
                     cell.transform = CGAffineTransform(translationX: off, y: 0)
                     cell.alpha = 0
                 } completion: { [weak self] _ in
-                    self?.close(id)
+                    self?.close(id) { closed in
+                        guard !closed, let self else { return }
+                        self.closing = nil
+                        self.springBack(cell)
+                    }
                 }
             default:
                 break
+            }
+        }
+
+        private func springBack(_ cell: UICollectionViewCell) {
+            UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
+                cell.transform = .identity
+                cell.alpha = 1
             }
         }
 
@@ -936,30 +1038,6 @@ struct TreeView: UIViewRepresentable {
 // MARK: The list
 
 extension TreeView.Coordinator {
-    /// Where `group`'s whole block lies in the list's or grid's content:
-    /// the union of its pieces in every section it spans, from the layout's
-    /// own frames, which a gradient over the block spans.
-    fileprivate func groupExtent(_ group: String) -> CGRect? {
-        guard let view, let state else { return nil }
-        var extent: CGRect?
-        for (index, section) in sections.enumerated() {
-            guard let level = section.groups.firstIndex(of: group) else { continue }
-            let kind = isList
-                ? ListBox.kind(section.layers, groups: section.groups, dimmed: state.dimmed, theme: theme)
-                : GridBox.kind(section.layers, groups: section.groups, theme: theme)
-            guard let box = view.collectionViewLayout.layoutAttributesForDecorationView(
-                ofKind: kind, at: IndexPath(item: 0, section: index)) else { continue }
-            let pieces = isList ? [] : GridBox.pieces(section.layers, size: box.size)
-            let inside = isList
-                ? ListBox.frame(level: level, of: ListBox.layers(ofKind: kind), size: box.size)
-                : pieces.indices.contains(level) ? pieces[level].frame : nil
-            guard let inside else { continue }
-            let piece = inside.offsetBy(dx: box.frame.minX, dy: box.frame.minY)
-            extent = extent.map { $0.union(piece) } ?? piece
-        }
-        return extent
-    }
-
     /// A list section: the system's plain list, with its separators only
     /// between two tab or split rows, the room above a coloured group and
     /// below it, and the section's coloured blocks behind its rows.
@@ -975,23 +1053,16 @@ extension TreeView.Coordinator {
             return separator
         }
         configuration.backgroundColor = .clear
-        configuration.trailingSwipeActionsConfigurationProvider = { [weak self] path in self?.swipeActions(at: path) }
         let layout = NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
         let gap = ListMetrics.gapAbove(sections, index) ? ListMetrics.gap : 0
-        layout.contentInsets = NSDirectionalEdgeInsets(top: gap, leading: 0, bottom: 0,
+        layout.contentInsets = NSDirectionalEdgeInsets(top: gap, leading: 0,
+                                                       bottom: ListMetrics.roomBelow(sections[index].layers),
                                                        trailing: ListMetrics.sectionTrailing(sections[index]))
         let layers = sections[index].layers
-        if ListBox.draws(layers) {
-            let kind = ListBox.kind(layers, groups: sections[index].groups, dimmed: state?.dimmed ?? [], theme: theme)
-            if !registered.contains(kind) {
-                registered.insert(kind)
-                view?.collectionViewLayout.register(ListBox.self, forDecorationViewOfKind: kind)
-            }
-            // A background decoration spans the section's insets; the
-            // block starts below the room above it.
-            let box = NSCollectionLayoutDecorationItem.background(elementKind: kind)
-            box.contentInsets = NSDirectionalEdgeInsets(top: gap, leading: 0, bottom: 0, trailing: 0)
-            layout.decorationItems = [box]
+        if !layers.isEmpty {
+            // The section's insets are in its background, and a block starts
+            // below the room above it.
+            layout.decorationItems = [GroupBoxLayout.background(top: gap)]
         }
         return layout
     }
@@ -1001,11 +1072,15 @@ extension TreeView.Coordinator {
             cell.contentConfiguration = nil
             return
         }
+        // A cell a swipe carried off is used again for another row.
+        if id != closing, id != swiped?.id {
+            cell.transform = .identity
+            cell.alpha = 1
+        }
         let model = parent.model, theme = theme, dropState = parent.dropState
         let scheme: ColorScheme = parent.scheme
         let token: String? = parent.tint
         let marked = state.marked.contains(id), dimmed = state.dimmed.contains(id)
-        let swipe = CellSwipe()
         if let header = line.group {
             cell.contentConfiguration = UIHostingConfiguration {
                 TreeGroupRow(box: box, line: line, header: header, theme: theme, marked: marked, dimmed: dimmed,
@@ -1019,7 +1094,7 @@ extension TreeView.Coordinator {
             let boxes = panes.compactMap(model.treeStore.box)
             let actions = parent.actions
             cell.contentConfiguration = UIHostingConfiguration {
-                TreeSplitRow(model: model, split: box, panes: boxes, line: line, swipe: swipe, theme: theme, marked: marked,
+                TreeSplitRow(model: model, split: box, panes: boxes, line: line, theme: theme, marked: marked,
                              dimmed: dimmed, dropState: dropState,
                              onOpen: { pane in
                                  let split = box.row.id
@@ -1035,7 +1110,7 @@ extension TreeView.Coordinator {
         } else {
             let ticked = state.ticked.contains(id), editing = state.editing
             cell.contentConfiguration = UIHostingConfiguration {
-                TreeTabRow(model: model, box: box, line: line, swipe: swipe, theme: theme, editing: editing, ticked: ticked,
+                TreeTabRow(model: model, box: box, line: line, theme: theme, editing: editing, ticked: ticked,
                            marked: marked, dimmed: dimmed, dropState: dropState,
                            onClose: { [weak self] in self?.close(id) })
                     .treeCell(model, scheme: scheme, token: token)
@@ -1049,17 +1124,12 @@ extension TreeView.Coordinator {
         // keeps the sheet's margins, since its block starts at its level.
         let insets = line.group == nil ? RowPlace(line).backgroundInsets
             : NSDirectionalEdgeInsets(top: 0, leading: ListMetrics.inset, bottom: 0, trailing: 0)
-        cell.configurationUpdateHandler = { [weak self] cell, state in
-            // A swiped row shows as a card pushed aside, in the press
-            // highlight's fill; the row in front has its own card.
-            var shown = state
-            if state.isSwiped, self?.isFront(line) == false { shown.isHighlighted = true }
-            var background = UIBackgroundConfiguration.listCell().updated(for: shown)
-            if !shown.isHighlighted { background.backgroundColor = .clear }
+        cell.configurationUpdateHandler = { cell, state in
+            var background = UIBackgroundConfiguration.listCell().updated(for: state)
+            if !state.isHighlighted { background.backgroundColor = .clear }
             background.cornerRadius = WorkspaceSheet.cardCorner
             background.backgroundInsets = insets
             cell.backgroundConfiguration = background
-            if swipe.open != state.isSwiped { swipe.open = state.isSwiped }
         }
     }
 
@@ -1087,54 +1157,11 @@ extension TreeView.Coordinator {
         .margins(.all, 0)
     }
 
-    /// A row's swipe: Close, which a full swipe runs, and Move to…; a
-    /// split's closes all its panes and takes no full swipe. A group's row
-    /// has none. Each action shows its symbol alone, in the colour its
-    /// style gives it.
-    fileprivate func swipeActions(at path: IndexPath) -> UISwipeActionsConfiguration? {
-        guard let id = dataSource.itemIdentifier(for: path), let line = lines[id], line.group == nil,
-              let row = parent.model.row(TreeLines.rowId(of: id)) else { return nil }
-        let actions = parent.actions
-        let move = UIContextualAction(style: .normal, title: nil) { _, _, done in
-            actions.move(row)
-            done(true)
-        }
-        move.image = Self.swipeImage("folder.fill", named: "Move to…")
-        guard let panes = line.panes else {
-            let close = UIContextualAction(style: .destructive, title: nil) { _, _, done in
-                actions.close(row)
-                done(true)
-            }
-            close.image = Self.swipeImage("xmark", named: "Close")
-            // A Satellite Feed's item stays in its feed (feeds spec §1.3).
-            let inFeed = parent.model.feeds?.feed(of: row.id) != nil
-            return UISwipeActionsConfiguration(actions: inFeed ? [close] : [close, move])
-        }
-        let paneRows = panes.compactMap(parent.model.row)
-        let close = UIContextualAction(style: .destructive, title: nil) { _, _, done in
-            actions.closeSplit(row, paneRows)
-            done(true)
-        }
-        close.image = Self.swipeImage("xmark", named: paneRows.count == 2 ? "Close Both" : "Close All")
-        let configuration = UISwipeActionsConfiguration(actions: [close, move])
-        configuration.performsFirstActionWithFullSwipe = false
-        return configuration
-    }
-
     /// A list row's shape in its cell: inside the sheet's leading margin,
     /// to the cell's trailing end, which the section sets at the row's card.
     fileprivate static func rowShape(_ bounds: CGRect) -> CGRect {
         CGRect(x: bounds.minX + ListMetrics.inset, y: bounds.minY, width: bounds.width - ListMetrics.inset,
                height: bounds.height)
-    }
-
-    /// A swipe action's symbol, carrying the name VoiceOver reads for an
-    /// action with no title. The symbol is copied first, so the name stays
-    /// on this action's image.
-    private static func swipeImage(_ symbol: String, named name: String) -> UIImage? {
-        let image = UIImage(systemName: symbol)?.withRenderingMode(.alwaysTemplate)
-        image?.accessibilityLabel = name
-        return image
     }
 
     /// A row's long-press menu, built when it opens: a tab's or a group's.

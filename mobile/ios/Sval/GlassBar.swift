@@ -91,10 +91,13 @@ struct BarShape: Equatable {
     static let line: CGFloat = 20
     /// The folded pill at the standard text sizes. At the accessibility
     /// sizes it keeps the address's height, so its text stays as large.
-    static let pill = CGSize(width: 200 * pillScale, height: 48 * pillScale)
-    /// The folded pill and its marks, as large as a 200 x 48 pill's. The
-    /// shield and the address keep their size in it, so the address fills
-    /// more of it than of the open bar.
+    static let pill = CGSize(width: 168, height: 48 * pillScale)
+    /// The slot the shield sits in the middle of, and the folded pill's
+    /// Workspace dot at the other end, and the size of either in it.
+    static let markSlot = 36.0
+    static let mark = 21.0
+    /// The folded pill's height, and its speaker, against the open bar's.
+    /// The shield and the address keep their size in it.
     static let pillScale = 0.78
     /// The gap between capsules side by side.
     static let gap: CGFloat = 6
@@ -171,6 +174,9 @@ private struct GlassSpanKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// Whether the bar around a view is folded into the pill.
+    @Entry var barFolded = false
+
     /// The frame, in the screen's space, that the Workspace glass inside
     /// lays its gradient over, or nil for each piece's own.
     var glassSpan: CGRect? {

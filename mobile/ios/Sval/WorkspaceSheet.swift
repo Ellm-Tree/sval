@@ -39,6 +39,8 @@ struct WorkspaceSheet: View {
         if let row = model.row(id) { look = .edit(row) }
     }
     @State var moving: OutlineRow?
+    /// The page the share sheet is open for.
+    @State var sharing: SharedPage?
     /// Isolating the Workspace shown or stopping, while it is asked.
     @State var isolating: IsolationChange?
     @State var deletingGroup: OutlineRow?
@@ -57,6 +59,7 @@ struct WorkspaceSheet: View {
     @State var renamingCard: OutlineRow?
     /// The halves or outline a row or card shows while one is held over it.
     @State var treeDrop = TreeDropState()
+    @State var treePlace = TreePlace()
     /// How the tree is drawn: a list, or the grid of cards (15a).
     @AppStorage(TabLayout.key) var layout = TabLayout.list
 
@@ -103,6 +106,9 @@ struct WorkspaceSheet: View {
                 .animation(reduceMotion ? nil : Motion.disclose, value: workspace?.id)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: layout)
             }
+            // The sheet has no field of its own, and a keyboard over the
+            // page behind it would lift the Workspaces off the sheet's foot.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             .renameSplitAlert($renamingSplit)
             .textPrompt("Rename Tab", item: $renamingCard, initial: { name($0) }, value: PromptValue.tabName) { row, name in
                 Task { await model.rename(row, to: name) }
@@ -167,6 +173,11 @@ struct WorkspaceSheet: View {
                 .tintedSheet(model.tint(of: workspace))
                 .presentationDetents([.large])
         }
+        .sheet(item: $sharing) { page in
+            ShareSheet(url: page.url)
+                .ignoresSafeArea()
+                .presentationDetents([.medium, .large])
+        }
         .sheet(item: $splittingWith) { row in
             SplitWithSheet(target: row)
                 .tintedSheet(model.tint(of: workspace))
@@ -221,33 +232,41 @@ struct WorkspaceSheet: View {
     /// Closes every pane at once, as one write, and offers Undo, which
     /// brings the split back with its pages. A private split's close has no
     /// Undo, as a private tab's has none.
-    func closeSplit(_ split: OutlineRow, panes: [OutlineRow]) {
+    @discardableResult
+    func closeSplit(_ split: OutlineRow, panes: [OutlineRow]) -> Task<Bool, Never> {
         if model.isPrivate(split.id) {
-            Task {
+            return Task {
                 _ = await browser.closeSplit(split)
-                if model.row(split.id) == nil { toasts.show(.closed(panes.count)) }
+                guard model.row(split.id) == nil else { return false }
+                toasts.show(.closed(panes.count))
+                return true
             }
-            return
         }
-        Task {
-            guard let undo = await browser.closeSplit(split) else { return }
+        return Task {
+            guard let undo = await browser.closeSplit(split) else { return false }
             toasts.show(.closed(panes.count) { Task { await browser.reopenSplit(undo) } })
+            return true
         }
     }
 
-    func close(_ row: OutlineRow) {
+    @discardableResult
+    func close(_ row: OutlineRow) -> Task<Bool, Never> {
         // A private tab's close has no Undo: undoing it would mean keeping
         // the tab (13d).
         if model.isPrivate(row.id) {
-            Task {
+            return Task {
                 await browser.close(row)
-                if model.row(row.id) == nil { toasts.show(.closed(1)) }
+                guard model.row(row.id) == nil else { return false }
+                toasts.show(.closed(1))
+                return true
             }
-            return
         }
-        Task {
-            guard let entry = await browser.close(row), Browser.openable(row) != nil else { return }
-            toasts.show(.closed(1, title: name(row)) { Task { await browser.reopen(entry) } })
+        return Task {
+            guard let entry = await browser.close(row) else { return false }
+            if Browser.openable(row) != nil {
+                toasts.show(.closed(1, title: name(row)) { Task { await browser.reopen(entry) } })
+            }
+            return true
         }
     }
 }

@@ -385,6 +385,37 @@ final class AppModelTests: AppModelTestCase {
         try assertShowsWhole(model, "after the session ended")
     }
 
+    /// Ending the private session goes back to the Workspace and tab in
+    /// front before it, wherever they are in their lists.
+    func testLeavingThePrivateSessionGoesBackToTheTabBeforeIt() async throws {
+        let model = try await launched(with: Desk())
+        let workspace = AppHarness.id(), tabs = [AppHarness.id(), AppHarness.id()]
+        let added = await model.editTree([["kind": "addWorkspace", "name": "Second", "id": workspace]] + tabs.map {
+            ["kind": "addTab", "parent": workspace, "name": "Tab", "url": blank, "id": $0]
+        })
+        XCTAssertTrue(added)
+        XCTAssertNotEqual(model.workspaces.first?.id, workspace, "the Workspace isn't the first")
+        let tab = tabs[1]
+        model.browser.select(tab)
+        let shown = await model.showPrivateSession()
+        XCTAssertTrue(shown)
+        await model.endPrivateSession()
+        XCTAssertEqual(model.browser.workspaceId, workspace)
+        XCTAssertEqual(model.browser.currentTabId, tab)
+    }
+
+    /// Closing the tab in front brings back the tab in front before it.
+    func testClosingATabGoesBackToTheTabBeforeIt() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        XCTAssertGreaterThan(desk.tabs.count, 2)
+        let before = desk.tabs[1], closed = desk.tabs[2]
+        for id in [desk.tabs[0], before, closed] { model.browser.select(id) }
+        let entry = await model.browser.close(try XCTUnwrap(model.row(closed)))
+        XCTAssertNotNil(entry)
+        XCTAssertEqual(model.browser.currentTabId, before)
+    }
+
     /// A private tab's close keeps nothing to reopen and leaves its session
     /// open and empty. A tab that was private never reopens in the Workspace
     /// shown once its session is gone, where a tab that wasn't private does.

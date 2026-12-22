@@ -131,10 +131,11 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
             .accessibilityHidden(true)
     }
 
-    /// The address capsule's content. The shield and the address hold their
-    /// place and their size on the capsule's midline as it shrinks to the
-    /// pill; Reload shows at its end open, and the Workspace's dot folded. Folded, a tap anywhere on it brings the
-    /// full bar back.
+    /// The address capsule's content. The shield and the address keep
+    /// their size on the capsule's midline as it shrinks to the pill, where
+    /// the address is centred between the shield and the Workspace's dot.
+    /// Reload shows at its end open. Folded, a tap anywhere on it brings
+    /// the full bar back.
     private func addressCapsule(_ address: CGRect, folded: Bool, shape: BarShape) -> some View {
         let k = shape.scale
         let tall = shape.tall
@@ -146,19 +147,20 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         let reloads = facts.reloads
         let media = speaker != nil || otherMediaInAddress != nil
         let room = address.width - inset
-            - (folded ? (speaker != nil ? 60 : 30) * s : (reloads ? 40 * k : 8) + (media ? 36 * k : 0))
+            - (folded ? BarShape.markSlot * k + (speaker != nil ? 30 * s : 0) : (reloads ? 40 * k : 8) + (media ? 36 * k : 0))
         return ZStack(alignment: .leading) {
             row
                 // Built at the open address's height less its 6pt margins.
                 .frame(width: max(0, room), height: shape.address - 12, alignment: .leading)
                 .padding(.leading, inset)
+                .environment(\.barFolded, folded)
                 // Folded, the pill is one button.
                 .allowsHitTesting(!folded)
                 .accessibilityHidden(folded)
             if folded {
-                workspaceDot(scale: s)
+                workspaceDot(scale: k)
+                    .frame(width: BarShape.markSlot * k)
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.trailing, 6 * s)
                 // The pill is shorter than a touch target, so its tap
                 // reaches past its edges to 44pt tall.
                 Button(action: openBar) { Color.clear.contentShape(Capsule().inset(by: min(0, address.height - 44) / 2)) }
@@ -167,7 +169,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
                 if let speaker {
                     speaker
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.trailing, 32 * s)
+                        .padding(.trailing, BarShape.markSlot * k)
                 }
             } else {
                 HStack(spacing: 0) {
@@ -187,13 +189,14 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         .overlay(alignment: .bottom) { progress.padding(.bottom, 1) }
     }
 
-    /// The folded pill's dot: the Workspace colour, solid, with its emoji.
-    private func workspaceDot(scale s: Double) -> some View {
+    /// The folded pill's dot: the Workspace colour, solid, with its emoji,
+    /// as large as the shield at the other end.
+    private func workspaceDot(scale k: Double) -> some View {
         colors.fill
             .clipShape(.circle)
-            .frame(width: 24 * s, height: 24 * s)
+            .frame(width: BarShape.mark * k, height: BarShape.mark * k)
             .overlay {
-                WorkspaceMark(workspace: facts.workspace, isPrivate: facts.isPrivateSession, size: 13 * s)
+                WorkspaceMark(workspace: facts.workspace, isPrivate: facts.isPrivateSession, size: 12 * k)
                     .foregroundStyle(BarColors.ink(on: colors.layer, dark: scheme == .dark))
             }
             .accessibilityHidden(true)

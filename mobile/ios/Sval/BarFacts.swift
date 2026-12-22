@@ -19,6 +19,8 @@ struct BarFacts: Equatable {
     var workspace: OutlineRow?
     var isPrivateSession = false
     var tabCount = 0
+    /// Whether a tab is in front, which Close Tab closes; a pin has none.
+    var closesTab = false
     var canGoBack = false
     var canGoForward = false
     var address = Address.search
@@ -53,6 +55,7 @@ extension BarFacts {
         workspace = browser.workspaceId.flatMap(model.row)
         isPrivateSession = workspace.map { model.isPrivate($0.id) } ?? false
         tabCount = model.tabs(in: browser.workspaceId).count
+        closesTab = browser.currentTabId.flatMap(model.row)?.kind == .tab
         canGoBack = browser.canGoBack
         canGoForward = browser.canGoForward
         let url = browser.currentURL
@@ -116,6 +119,8 @@ final class BarActions {
     /// Opens the Workspace sheet.
     var workspace: () -> Void = {}
     var newTab: () -> Void = {}
+    /// Closes the tab in front.
+    var closeTab: () -> Void = {}
     /// Opens the media card for a tab.
     var media: (String) -> Void = { _ in }
     /// What the split menu asks for.

@@ -65,6 +65,19 @@ enum GridMetrics {
     static var columns: Int { UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory ? 1 : 2 }
     static let boxTop: CGFloat = 2
     static let boxBottom: CGFloat = 10
+
+    /// How far each box of `ends`, outermost first, ends above its
+    /// section's foot: `ends` says which of them end in the section. Below
+    /// them the section holds the row gap, then the room each keeps below
+    /// the one inside it.
+    static func bottoms(_ ends: [Bool]) -> [CGFloat] {
+        var closed = 0
+        return ends.map { ends in
+            guard ends else { return 0 }
+            defer { closed += 1 }
+            return rowGap + CGFloat(closed) * boxBottom
+        }
+    }
     /// The part of a card at each side that drops before or after it, a
     /// fifth of its width; the three fifths between are the middle (15f2).
     static func side(_ width: CGFloat) -> CGFloat { width / 5 }
