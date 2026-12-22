@@ -27,6 +27,8 @@ struct BarFacts: Equatable {
     /// Whether the page in front has an address: Reload has nothing to
     /// reload without one.
     var reloads = false
+    /// Whether the page in front is in a language the phone can translate.
+    var translates = false
     var shield = ShieldState.plain
     /// How many of My filters' lines remove something on the page's site.
     var removals = 0
@@ -60,6 +62,7 @@ extension BarFacts {
         canGoForward = browser.canGoForward
         let url = browser.currentURL
         reloads = url != nil
+        translates = url != nil && browser.currentTabId.map { model.translation.foreign[$0] != nil } ?? false
         shield = ShieldState(url: url, rules: model.siteRules(private: browser.privateInFront))
         let host = url?.host()
         // My filters' lines that remove something on this site, which

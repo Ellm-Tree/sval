@@ -69,6 +69,30 @@ A synced setting a phone can't honour is left alone there, and still syncs
 through it unchanged: a phone never resets what it doesn't use. The settings
 registry gains a platform column, and each phone reads only its own.
 
+### 3.2 Translation
+
+WebKit gives an app no page translation, so Sval on iOS translates a page
+itself (`PageTranslation`). Apple's Translation framework translates on the
+device, and iOS asks the user before it downloads a language. Gecko's
+translation models stay the desktop's.
+
+- **Where it is.** A Translate button shows in the address capsule on a page
+  in a language the user doesn't read and the device can translate, as the
+  desktop's site controls show theirs. The first page in each language brings
+  a capsule above the bar that says it in words. A private page brings none,
+  because Sval keeps which languages it offered.
+- **What it does.** The page's text is read in Sval's own script world, the
+  blocks on screen first, and the translation is set in the page's own text
+  nodes. No element is added, moved or removed, so links and scripts keep
+  working. The button puts the page's own text back. A tab stays translated
+  as links lead to more pages in the same language.
+- **Sentences with links.** From iOS 26.4 the framework carries a link's
+  place through a translation, so a sentence with a link goes as a whole. On
+  an earlier iOS, or where the translation puts the links in another order,
+  its pieces are translated apart.
+- **Speed.** The framework's high quality mode takes about half a second for
+  a sentence, so pages use its fast one.
+
 ## 4. Ad blocking
 
 ### 4.1 iOS

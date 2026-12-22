@@ -68,6 +68,7 @@ final class AppModel {
     let treeStore = TreeStore()
     /// Every toast and notice the app shows.
     let toasts = Toasts()
+    let translation = PageTranslation()
     var rows: [OutlineRow] { treeStore.index.rows }
     /// `rows`' lookups, built once per change. Views read it on every
     /// frame the bar folds, where a walk of `rows` per lookup adds up.

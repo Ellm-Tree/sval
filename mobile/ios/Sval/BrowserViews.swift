@@ -332,6 +332,8 @@ struct BrowserView: View {
                 // the menu takes the system's heights.
                 .presentationDetents([.medium, .large])
         }
+        .modifier(TranslatesPage(translation: model.translation))
+        .onAppear { model.translation.onFailure = { toasts.show(Toast(text: "Couldn't translate this page")) } }
         // What shows over the page and the sheets it opens take the
         // Workspace's colour, as the bar does.
         .environment(\.sheetTint, token)

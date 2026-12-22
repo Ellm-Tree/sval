@@ -233,6 +233,9 @@ the scheme's arguments in Xcode.
   whether the blocking rules break a page or the page is broken anyway.
   `-svalNoPageRules` keeps request blocking on and turns off the page
   rules: the lists' element hiding and scripts.
+- `-svalTranslates`: offers to translate every page in another language,
+  whether or not the device can. The simulator can't translate, so this
+  shows the Translate button there, and a tap on it brings up iOS's notice.
 - `-svalPlaybackSession`: sets the audio session to playback at launch.
 - `-svalPrivacyCheck`: runs a private session with a random marker in its
   pages and storage, ends it, then searches every file the app can reach

@@ -1217,6 +1217,7 @@ final class Browser {
         // `forgetPages` reaches only the tabs in the tree.
         borrowed = borrowed.filter { live($0.key) }
         steppingBorrowed = steppingBorrowed.filter(live)
+        model.translation.keep(live)
         // The launch shows this phone's own Workspace once the tree holds
         // it. A tab put in front before then would get a page the launch
         // leaves behind.
@@ -1350,6 +1351,7 @@ final class Browser {
         await WebStores.clearAll()
         SiteIcons.shared.forgetAll()
         PagePreviews.shared.forgetSaved()
+        model.translation.forgetOffers()
         offloaded.forgetAll(keeping: model.isPrivate)
         Diagnostics.log("settings: browsing data cleared")
         if !privateInFront { reload() }

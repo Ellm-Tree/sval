@@ -146,7 +146,8 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         let reloads = facts.reloads
         let media = speaker != nil || otherMediaInAddress != nil
         let room = address.width - inset
-            - (folded ? BarShape.markSlot * k + (speaker != nil ? 30 * s : 0) : (reloads ? 40 * k : 8) + (media ? 36 * k : 0))
+            - (folded ? BarShape.markSlot * k + (speaker != nil ? 30 * s : 0) : (reloads ? 40 * k : 8) + (media ? 36 * k : 0)
+                + (facts.translates ? 36 * k : 0))
         return ZStack(alignment: .leading) {
             row
                 // Built at the open address's height less its 6pt margins.
@@ -177,6 +178,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
                     } else if let otherMediaInAddress {
                         otherMediaInAddress
                     }
+                    if facts.translates { TranslateButton(colors: colors, scale: k).frame(width: 36 * k, height: 44) }
                     ReloadButton(reloads: reloads, scale: k).frame(width: reloads ? 36 * k : 4, height: 44)
                         .opacity(reloads ? 1 : 0)
                 }
