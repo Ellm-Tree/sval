@@ -168,7 +168,8 @@ export function workspaceLabel(win, id) {
 export function workspaceChip(win, id) {
   const nodes = win.SvalPanel?.nodes ?? {};
   const name = workspaceLabel(win, id);
-  if (name === DELETED_WORKSPACE) {
+  // By the tree: a Workspace can be named "Deleted Workspace" too.
+  if (!lazy.switcherItemOf(nodes, id, null)) {
     return { name, color: null, mark: null, emoji: null, agent: false };
   }
   const agent = lazy.agentLabelOf(nodes, id) !== null;

@@ -144,7 +144,8 @@ const downloadsPopup = (win = window) =>
 
 /**
  * Opens `win`'s Downloads panel as the downloads button does, if it is not
- * open already, and closes it when the task ends.
+ * open already, waits until its rows take a press, and closes it when the
+ * task ends.
  *
  * @param {Window} [win]
  * @param {object} [options] `SvalDownloadsPanel.open`'s.
@@ -157,12 +158,20 @@ async function openDownloads(win = window, options = { manual: true }) {
     }
     await closeDownloadsPanel(win);
   });
-  if (downloadsPopup(win)?.state === "open") {
-    return;
+  if (downloadsPopup(win)?.state !== "open") {
+    const shown = downloadsPanelEvent(win);
+    win.SvalDownloadsPanel.open(win, options);
+    await within(shown, 10_000, "the downloads panel opening");
   }
-  const shown = downloadsPanelEvent(win);
-  win.SvalDownloadsPanel.open(win, options);
-  await within(shown, 10_000, "the downloads panel opening");
+  if (options.manual) {
+    // A download that opened the panel first holds its rows, which drop a
+    // press meanwhile (`SvalDownloadsPanel`, hold).
+    const list = win.document.getElementById("sval-downloads-list");
+    await TestUtils.waitForCondition(
+      () => !list.hasAttribute("data-held"),
+      "the rows taking presses"
+    );
+  }
 }
 
 /**

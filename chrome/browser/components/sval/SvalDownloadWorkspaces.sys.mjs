@@ -19,15 +19,13 @@
 
 import {
   agentLabelOf,
-  switcherItems,
+  switcherItemOf,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  workspaceIcon:
-    "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
-  workspaceName:
-    "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
+  workspaceChip:
+    "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
@@ -517,38 +515,40 @@ export function windowToTell(download, isPrivate) {
  *
  * @param {Window} win
  * @param {object} download
- * @returns {{name: string, mark: string|null, emoji: string|null, color: string|null, agent: boolean, deleted: boolean, unknown?: boolean}|null}
- *   null for a download Sval has no workspace for. `mark` and `emoji` are
- *   the workspace's icon (`SvalWorkspaceEntries.workspaceIcon`).
+ * @returns {{chip: object, kind: string, description: string}|null} null
+ *   for a download Sval has no workspace for. `chip` is the Workspace's, as
+ *   History's rows wear it (`SvalHistorySidebar.workspaceChip`), `kind` is
+ *   "workspace", "agent", "deleted" or "unknown", and `description` says
+ *   where the download is from.
  */
 export function labelOf(win, download) {
   const id = workspaceOfDownload(download);
   if (id === null) {
     return null;
   }
-  const panel = win.SvalPanel;
-  const nodes = panel?.nodes ?? {};
-  const item = switcherItems(nodes, lazy.SvalWindowWorkspace.of(win).id).find(
-    entry => entry.id === id
-  );
-  if (!item) {
+  if (id === UNKNOWN_WORKSPACE) {
     return {
-      name: "",
-      mark: null,
-      emoji: null,
-      color: null,
-      agent: false,
-      deleted: id !== UNKNOWN_WORKSPACE,
-      unknown: id === UNKNOWN_WORKSPACE,
+      chip: {
+        name: "Unknown Workspace",
+        color: null,
+        emoji: null,
+        agent: false,
+      },
+      kind: "unknown",
+      description: "From a tab Sval could not find",
     };
   }
-  return {
-    name: lazy.workspaceName(item),
-    ...lazy.workspaceIcon(nodes, id),
-    color: item.color,
-    agent: !!item.agent,
-    deleted: false,
-  };
+  const chip = lazy.workspaceChip(win, id);
+  let kind = "workspace";
+  let description = `From ${chip.name}`;
+  if (chip.agent) {
+    kind = "agent";
+    description = `From ${chip.name} (agent Workspace)`;
+  } else if (!switcherItemOf(win.SvalPanel?.nodes ?? {}, id, null)) {
+    kind = "deleted";
+    description = "From a Workspace that was deleted";
+  }
+  return { chip, kind, description };
 }
 
 export const SvalDownloadWorkspaces = {

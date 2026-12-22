@@ -22,7 +22,6 @@
   --sval-dl-focus: var(--sval-focus);
   --sval-dl-danger: light-dark(var(--sval-palette-red), var(--sval-palette-red-invert));
   --sval-dl-warning: light-dark(#9a6700, #ffc53d);
-  --sval-dl-disc-mix: light-dark(24%, 30%);
   --sval-dl-row-height: 56px;
   --sval-dl-icon-size: 32px;
   --sval-dl-button-size: 32px;
@@ -336,62 +335,16 @@
   opacity: 0.6;
 }
 
-/* Under All Workspaces, the Workspace a row is from leads its status
-   line. */
-.sval-downloads-from {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  max-width: 132px;
-  color: var(--sval-dl-ink);
-  font-weight: 600;
-}
-
-.sval-downloads-from-name {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  .sval-downloads-from:is([data-kind="deleted"], [data-kind="unknown"]) > & {
-    font-style: italic;
-    font-weight: 500;
-  }
-}
-
-.sval-downloads-from-disc {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background-color: var(--sval-dl-tile);
-  font-size: 10px;
-  line-height: 1;
-
-  .sval-downloads-from[data-color] > & {
-    background-color: color-mix(in srgb, var(--sval-dl-from-color) var(--sval-dl-disc-mix), transparent);
-  }
-
-  /* The Workspace's mark (`SvalWorkspaceEntries.workspaceIcon`). */
-  &[data-mark]::before {
-    content: "";
-    width: 10px;
-    height: 10px;
-    background-color: currentColor;
-    mask: var(--sval-dl-mark) center / contain no-repeat;
-  }
-
-  .sval-downloads-from[data-kind="deleted"] > &::before {
-    content: "";
-    width: 9px;
-    height: 9px;
-    background: var(--sval-icon-delete) center / contain no-repeat;
-    -moz-context-properties: fill;
-    fill: currentColor;
-  }
+/* Under All Workspaces, the chip of the Workspace a row is from leads its
+   status line (`sval-launcher-rows.css`, which `sval-launcher.css` loads in
+   every window). It is taller than the line, and its margin keeps the row's
+   text where a row with no chip has it, clear of the progress bar. */
+.sval-download-line > .sval-chip {
+  height: 18px;
+  max-width: 160px;
+  margin-top: -2px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 #sval-downloads-empty {
@@ -538,8 +491,7 @@
   }
 
   #sval-downloads-views,
-  .sval-download-progress,
-  .sval-downloads-from-disc {
+  .sval-download-progress {
     border: 1px solid CanvasText;
   }
 

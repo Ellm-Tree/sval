@@ -53,7 +53,7 @@ add_task(async function a_download_is_listed_in_its_own_workspace() {
   );
   Assert.deepEqual(listedNames(), ["here.txt"]);
   Assert.ok(
-    !rowOf("here.txt").querySelector(".sval-downloads-from"),
+    !rowOf("here.txt").querySelector(".sval-chip"),
     "a row says nothing of its workspace in its own workspace's view"
   );
 
@@ -66,8 +66,9 @@ add_task(async function a_download_is_listed_in_its_own_workspace() {
   Assert.ok(segment(true).checked);
   const there = rowOf("there.txt");
   Assert.equal(
-    there.querySelector(".sval-downloads-from-name").textContent,
-    "Research"
+    there.querySelector(".sval-chip > .sval-chip-name").textContent,
+    "Research",
+    "a row wears its workspace's chip"
   );
   Assert.ok(
     (await descriptionOf("there.txt")).includes("Research"),
@@ -141,11 +142,9 @@ add_task(async function a_deleted_workspaces_download_says_so() {
   await openDownloads();
   segment(true).click();
   await TestUtils.waitForCondition(() => rowOf("orphan.txt"), "it is listed");
-  const label = rowOf("orphan.txt").querySelector(".sval-downloads-from");
-  Assert.equal(label.dataset.kind, "deleted");
-  Assert.ok(
-    label.querySelector(".sval-downloads-from-name").textContent,
-    "the label names where it came from"
+  Assert.equal(
+    rowOf("orphan.txt").querySelector(".sval-chip").dataset.kind,
+    "deleted"
   );
   Assert.ok(await descriptionOf("orphan.txt"), "and the row describes it");
 });
@@ -237,10 +236,10 @@ add_task(async function an_agents_download_stays_out_of_the_users_window() {
   Assert.ok(!rowOf("agent.txt"), "not this workspace's");
   segment(true).click();
   await TestUtils.waitForCondition(() => rowOf("agent.txt"), "it is listed");
-  const label = rowOf("agent.txt").querySelector(".sval-downloads-from");
-  Assert.equal(label.dataset.kind, "agent");
+  const label = rowOf("agent.txt").querySelector(".sval-chip");
+  Assert.ok(label.hasAttribute("data-agent"), "in the agent's look");
   Assert.equal(
-    label.querySelector(".sval-downloads-from-name").textContent,
+    label.querySelector(".sval-chip-name").textContent,
     "Test Agent"
   );
   Assert.ok(
@@ -294,7 +293,7 @@ add_task(async function a_download_from_a_closed_tab_is_of_no_workspace() {
   segment(true).click();
   await TestUtils.waitForCondition(() => rowOf("gone.txt"), "listed under All");
   Assert.equal(
-    rowOf("gone.txt").querySelector(".sval-downloads-from").dataset.kind,
+    rowOf("gone.txt").querySelector(".sval-chip").dataset.kind,
     "unknown"
   );
 });

@@ -126,7 +126,7 @@ add_task(async function an_isolated_workspaces_download_stays_in_it() {
     "All Workspaces lists it"
   );
   Assert.equal(
-    rowOf("secret.txt").querySelector(".sval-downloads-from-name").textContent,
+    rowOf("secret.txt").querySelector(".sval-chip-name").textContent,
     "Research",
     "from the Workspace it came from"
   );

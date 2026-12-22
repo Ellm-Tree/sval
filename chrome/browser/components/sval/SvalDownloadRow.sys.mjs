@@ -19,14 +19,12 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
-  DELETED_WORKSPACE:
-    "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
+  chipElement: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   DownloadsCommon:
     "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs",
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
-  SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
 });
 
 /**
@@ -516,70 +514,25 @@ export class DownloadRow {
   }
 
   /**
-   * Says which Workspace the download is from, at the start of its status
-   * line, or nothing.
+   * Says which Workspace the download is from, as a chip
+   * (`SvalLauncherRows.chipElement`) at the start of its status line, or
+   * nothing.
    *
    * @param {?object} from `SvalDownloadWorkspaces.labelOf`'s answer, or
    *   null for no label.
    */
   drawFrom(from) {
-    const doc = this.el.ownerDocument;
-    let label = this.line.querySelector(".sval-downloads-from");
+    this.line.querySelector(".sval-chip")?.remove();
     if (!from) {
-      label?.remove();
       this.fromText.textContent = "";
       this.main.setAttribute("aria-describedby", this.status.id);
       return;
     }
-    if (!label) {
-      label = htmlElement(doc, "span", { className: "sval-downloads-from" });
-      this.line.prepend(label);
-    }
-    const disc = htmlElement(doc, "span", {
-      className: "sval-downloads-from-disc",
-    });
-    let name;
-    let description;
-    if (from.unknown) {
-      label.dataset.kind = "unknown";
-      name = "Unknown Workspace";
-      description = "From a tab Sval could not find";
-    } else if (from.deleted) {
-      label.dataset.kind = "deleted";
-      name = lazy.DELETED_WORKSPACE;
-      description = "From a Workspace that was deleted";
-    } else if (from.agent) {
-      label.dataset.kind = "agent";
-      name = from.name;
-      description = `From ${from.name} (agent Workspace)`;
-    } else {
-      label.dataset.kind = "workspace";
-      name = from.name;
-      description = `From ${from.name}`;
-    }
-    if (from.mark) {
-      disc.dataset.mark = "";
-      disc.style.setProperty("--sval-dl-mark", `url("${from.mark}")`);
-    } else {
-      disc.textContent = from.emoji ?? "";
-    }
-    if (from.color) {
-      label.dataset.color = "";
-      label.style.setProperty(
-        "--sval-dl-from-color",
-        lazy.SvalColor.markOf(from.color)
-      );
-    } else {
-      delete label.dataset.color;
-      label.style.removeProperty("--sval-dl-from-color");
-    }
-    disc.setAttribute("aria-hidden", "true");
-    label.replaceChildren(
-      disc,
-      htmlElement(doc, "span", { className: "sval-downloads-from-name" }, name)
-    );
-    label.title = description;
-    this.fromText.textContent = description;
+    const chip = lazy.chipElement(this.el.ownerDocument, from.chip);
+    chip.dataset.kind = from.kind;
+    chip.title = from.description;
+    this.line.prepend(chip);
+    this.fromText.textContent = from.description;
     this.main.setAttribute(
       "aria-describedby",
       `${this.fromText.id} ${this.status.id}`

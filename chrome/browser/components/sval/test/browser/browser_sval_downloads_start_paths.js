@@ -397,9 +397,8 @@ add_task(async function an_agents_download_is_kept() {
   const finishedDownload = await finished(named("agent.txt"));
   await SvalPanel.refresh();
   await keptAfterRestart(finishedDownload, "agent.txt", { all: true });
-  Assert.equal(
-    rowOf("agent.txt").querySelector(".sval-downloads-from").dataset.kind,
-    "agent",
+  Assert.ok(
+    rowOf("agent.txt").querySelector(".sval-chip[data-agent]"),
     "from the agent's Workspace"
   );
 });
