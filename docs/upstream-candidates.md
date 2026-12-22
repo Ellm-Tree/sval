@@ -390,6 +390,22 @@ Each entry gives:
   address, cancels its first load at `http-on-modify-request`, and reads
   `userTypedValue`.
 
+### A restored tab's address bar stays empty until its page answers
+
+- **Patch**: `patches/address-while-restoring.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: selecting a tab the last session left inserts its browser on a
+  blank document. `SessionStoreUtils.restoreDocShellState` then sends the
+  saved address as a location change (`LOCATION_CHANGE_SESSION_STORE`), but
+  the tab's progress listener is still in its blank state (`_blank`), and
+  `onLocationChange` tells the window nothing. The address bar shows its
+  placeholder until the page commits, however long the server takes. The
+  fix has `UrlbarInput.setURI` read the address from the session state.
+- **Evidence**: `browser_sval_address_while_restoring.js`. Before the patch,
+  a page that answered after 1.5 s left the field empty for 1.6 s.
+- **Upstream**: file a bug with that test. The upstream fix may be to let a
+  session store location change through in `onLocationChange`.
+
 ### Page Info's Security tab shows the selected page's connection
 
 - **Patch**: `patches/page-info-security-of-its-page.patch`

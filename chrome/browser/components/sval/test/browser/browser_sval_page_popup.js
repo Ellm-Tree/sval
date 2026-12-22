@@ -103,6 +103,12 @@ add_task(async function a_page_popup_shows_its_address_and_nothing_else() {
     "the loading line runs along the row's foot"
   );
   Assert.greater(line.width, row.width / 2, "across the row");
+  const page = popup.gBrowser.selectedBrowser.getBoundingClientRect();
+  sameLength(
+    page.left,
+    popup.innerWidth - page.right,
+    "the page stands as far from the window's left edge as from its right"
+  );
   Assert.ok(
     !doc.getElementById("urlbar").checkVisibility(),
     "the address field is hidden"

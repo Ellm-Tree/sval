@@ -2310,7 +2310,10 @@ button.sval-notice-row {
   --sval-frame-start: var(--sval-window-margin);
   --sval-frame-end: var(--sval-window-margin);
 
-  #browser:is(
+  /* A popup keeps its panel in the document and never shows it
+     (`sval-panel.css`), so its page has nothing beside it. */
+  :root:not([chromehidden~="toolbar"])
+    #browser:is(
       :has(> #sval-panel-container:not([hidden], [sval-overlay], [sval-placement="right"])),
       :has(> #sval-sidebar:not([hidden], [sval-overlay], [sval-placement="right"]))
     )
@@ -2318,7 +2321,8 @@ button.sval-notice-row {
     --sval-frame-start: var(--sval-frame-gap);
   }
 
-  #browser:is(
+  :root:not([chromehidden~="toolbar"])
+    #browser:is(
       :has(> #sval-panel-container[sval-placement="right"]:not([hidden], [sval-overlay])),
       :has(> #sval-sidebar[sval-placement="right"]:not([hidden], [sval-overlay]))
     )
@@ -2342,11 +2346,6 @@ button.sval-notice-row {
     > #tabbrowser-tabbox[sval-pinned]
     > & {
     --sval-frame-hold: calc(var(--sval-window-margin) - var(--sval-frame-gap));
-  }
-
-  :root[chromehidden~="toolbar"] & {
-    --sval-frame-start: var(--sval-window-margin);
-    --sval-frame-end: var(--sval-window-margin);
   }
 }
 

@@ -6394,6 +6394,28 @@ export const SvalTabs = {
   },
 
   /**
+   * The address the selected tab is being restored at, while its browser
+   * still holds the blank document it starts on. The restored page's process
+   * names the address later, and the tab's progress listener drops that
+   * notice as part of the blank document (`_blank` in tabbrowser.js), so
+   * until the page commits only the session state has it.
+   *
+   * @param {Window} window A browser window.
+   * @returns {nsIURI|null} null for a tab that is not being restored, or
+   *   whose browser has an address.
+   */
+  restoringURI(window) {
+    const { selectedTab, currentURI } = window.gBrowser;
+    if (
+      currentURI?.spec !== "about:blank" ||
+      !SvalFirefox.isRestoring(selectedTab)
+    ) {
+      return null;
+    }
+    return URL.parse(pendingUrl(selectedTab))?.URI ?? null;
+  },
+
+  /**
    * @param {Window} window A browser window.
    * @returns {nsIPrincipal} the selected page's principal
    *   (`gBrowser.contentPrincipal`).

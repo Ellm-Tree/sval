@@ -163,6 +163,8 @@ support-files = [
 
 ["browser_sval_addons_page.js"]
 
+["browser_sval_address_while_restoring.js"]
+
 ["browser_sval_agent_alert_waits.js"]
 
 ["browser_sval_agent_alerts.js"]

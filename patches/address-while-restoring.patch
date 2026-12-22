@@ -1,0 +1,41 @@
+Sval: Show a restored tab's address while its page first loads
+
+A tab of the last session loads its page when it is first selected. Its
+browser starts on a blank document, so the address bar was empty until the
+page answered. setURI takes the address from the tab's session state for as
+long as the browser has none of its own, and marks it as not yet valid, as
+it does the address a session restore names.
+
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index a318175980..eac69476da 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -73,6 +73,7 @@ const lazy = XPCOMUtils.declareLazy({
+     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
+   SvalLauncherSections:
+     "moz-src:///browser/components/sval/SvalLauncherSections.sys.mjs",
++  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+   UrlbarController:
+     "moz-src:///browser/components/urlbar/UrlbarController.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+@@ -885,8 +886,12 @@ ${
+     // the cross domain resource, although the page is not loaded yet.
+     // This url will be set/unset by PromptParent. See bug 791594 for reference.
+     if (value === null || (!value && dueToTabSwitch)) {
++      // Sval: a tab loading its page for the first time since launch shows
++      // that page's address from the start.
++      let restoringURI = lazy.SvalTabs.restoringURI(this.window);
+       uri =
+         this.window.gBrowser.selectedBrowser.currentAuthPromptURI ||
++        restoringURI ||
+         uri ||
+         this.#isOpenedPageInBlankTargetLoading ||
+         this.window.gBrowser.currentURI;
+@@ -922,6 +927,7 @@ ${
+       // identity yet. See Bug 1746383.
+       valid =
+         !dueToSessionRestore &&
++        !restoringURI &&
+         (!this.#canHandleAsBlankPage(uri.spec) ||
+           lazy.ExtensionUtils.isExtensionUrl(uri) ||
+           isInitialPageControlledByWebContent);

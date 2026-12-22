@@ -707,3 +707,4 @@ package-sval-window.patch
 windows-no-caption-color-under-backdrop.patch
 windows-private-shortcut-name.patch
 mac-handoff-same-tab.patch
+address-while-restoring.patch
