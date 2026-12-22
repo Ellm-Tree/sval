@@ -230,8 +230,8 @@ panel[sval-popover][type="arrow"] {
  * (`sval-menu.css`, which says how each platform's backdrop is laid): the
  * window's colour at its share over the system's backdrop for a menu, with
  * the system's shadow and corners. A popover that grows from its button
- * keeps its stem, whose shape the backdrop takes (`SvalStem`). macOS draws
- * that shape's edge and shadow itself; on Linux the popover draws them.
+ * keeps its stem, whose shape the backdrop takes (`SvalStem`), and draws
+ * Sval's edge and shadow round it.
  * With an id's weight, over a popover's own shadow and room. */
 @media (not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux)) {
   :root[data-sval-translucent] panel[sval-popover]:not(#sval-popover-weight) {
@@ -241,16 +241,20 @@ panel[sval-popover][type="arrow"] {
     -moz-default-appearance: menupopup;
     background-color: transparent;
 
-    /* On macOS the system's backdrop brings its own shadow. On Linux a
+    /* On macOS a popover with no stem has the system's shadow. On Linux a
        popover keeps an opaque popover's corners, edge and shadow, as a
        menu does (`sval-menu.css`). */
     @media (-moz-platform: macos) {
       --panel-box-shadow: none;
       --panel-box-shadow-margin: 0px;
       --panel-border-color: transparent;
-      --sval-stem-edge: transparent;
-      --sval-stem-box-shadow: none;
       -moz-window-shadow: auto;
+
+      /* The room a stem's own shadow needs (`sval-stem.css`). The backdrop is
+         cut to the stem's shape, so it stays out of that room. */
+      &[sval-stem] {
+        --panel-box-shadow-margin: 24px;
+      }
     }
 
     /* A popover with no stem keeps the window's own backdrop, which macOS

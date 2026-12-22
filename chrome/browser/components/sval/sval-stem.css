@@ -114,6 +114,16 @@
   inherits: false;
 }
 
+@property --sval-stem-body-cut {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sval-stem-tab-cut {
+  syntax: "*";
+  inherits: false;
+}
+
 @property --sval-stem-grow-clip {
   syntax: "*";
   inherits: false;
@@ -519,6 +529,12 @@
       border-radius: var(--sval-stem-body-radius);
     }
 
+    /* A see-through fill hides no shadow, so the shape is cut from it. */
+    :root[data-sval-translucent] &::before {
+      --sval-stem-body-cut: inherit;
+      clip-path: var(--sval-stem-body-cut);
+    }
+
     &::after {
       --sval-stem-tab-left: inherit;
       --sval-stem-tab-top: inherit;
@@ -530,6 +546,12 @@
       width: var(--sval-stem-tab-width);
       height: var(--sval-stem-tab-height);
       border-radius: var(--sval-stem-tab-radius);
+    }
+
+    /* A see-through fill hides no shadow, so the shape is cut from it. */
+    :root[data-sval-translucent] &::after {
+      --sval-stem-tab-cut: inherit;
+      clip-path: var(--sval-stem-tab-cut);
     }
   }
 }

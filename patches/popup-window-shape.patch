@@ -9,7 +9,8 @@ boxes, and each platform's widget shapes its backdrop with the form it
 can take: on macOS 26, glass for each box in a container that joins
 them (SvalPopupShape.mm); earlier, the menu material masked to the
 rings. A shape that changes only its rings, as a popover's does while it
-grows, takes them without the backdrop being laid out again. The headless
+grows, takes them without the backdrop being laid out again. A window with a
+shape has no shadow from macOS, because its content draws one. The headless
 widget keeps whether it has one, which hasWindowShape reads.
 
 diff --git a/dom/chrome-webidl/XULPopupElement.webidl b/dom/chrome-webidl/XULPopupElement.webidl
@@ -246,13 +247,16 @@ index 614829deb7..a5658eca7b 100644
  #include <algorithm>
  
  #ifdef ACCESSIBILITY
-@@ -7319,12 +7320,50 @@ void nsCocoaWindow::SetWindowShadowStyle(WindowShadow aStyle) {
+@@ -7319,12 +7320,53 @@ void nsCocoaWindow::SetWindowShadowStyle(WindowShadow aStyle) {
    }
  
    mWindow.shadowStyle = mShadowStyle;
 +  mWindow.windowShape = &mWindowShape;
    [mWindow setEffectViewWrapperForStyle:mShadowStyle];
-   [mWindow setHasShadow:aStyle != WindowShadow::None];
+-  [mWindow setHasShadow:aStyle != WindowShadow::None];
++  // The content of a window with a shape draws the shape's shadow.
++  [mWindow setHasShadow:aStyle != WindowShadow::None &&
++                        mWindowShape.IsEmpty()];
  
    NS_OBJC_END_TRY_IGNORE_BLOCK;
  }
@@ -284,7 +288,8 @@ index 614829deb7..a5658eca7b 100644
 +                               mWindow.backingScaleFactor)) {
 +    [mWindow setEffectViewWrapperForStyle:mShadowStyle];
 +  }
-+  [mWindow invalidateShadow];
++  [mWindow setHasShadow:mShadowStyle != WindowShadow::None &&
++                        mWindowShape.IsEmpty()];
 +
 +  NS_OBJC_END_TRY_IGNORE_BLOCK;
 +}
@@ -297,7 +302,7 @@ index 614829deb7..a5658eca7b 100644
  void nsCocoaWindow::SetWindowOpacity(float aOpacity) {
    NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
  
-@@ -8331,6 +8370,14 @@ static NSImage* GetMenuMaskImage() {
+@@ -8331,6 +8373,14 @@ static NSImage* GetMenuMaskImage() {
  // vibrancy effect and window border.
  - (void)setEffectViewWrapperForStyle:(WindowShadow)aStyle {
    NSView* wrapper = [&]() -> NSView* {

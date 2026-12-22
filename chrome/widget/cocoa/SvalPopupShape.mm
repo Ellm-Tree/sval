@@ -76,13 +76,14 @@ bool SvalReshapeBackdropView(NSView* aView,
         RingsMaskImage(aShape, aScale, aView.bounds.size);
     return true;
   }
-  CALayer* mask = aView.layer.mask;
+  NSView* backdrop = aView.subviews.firstObject;
+  CALayer* mask = backdrop.layer.mask;
   NSValue* size = [mask valueForKey:kShapedSizeKey];
   if (!size || ![mask isKindOfClass:[CAShapeLayer class]] ||
-      !NSEqualSizes(size.sizeValue, aView.bounds.size)) {
+      !NSEqualSizes(size.sizeValue, backdrop.bounds.size)) {
     return false;
   }
-  CGPathRef path = CreateRingsPath(aShape, aScale, aView.bounds.size.height);
+  CGPathRef path = CreateRingsPath(aShape, aScale, backdrop.bounds.size.height);
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   static_cast<CAShapeLayer*>(mask).path = path;
@@ -104,21 +105,26 @@ NSView* SvalShapedBackdropView(NSRect aFrame,
       return nil;
     }
     NSView* wrapper = [[NSView alloc] initWithFrame:aFrame];
+    // The mask is on a view of the backdrop's own, first in the wrapper: the
+    // window's content goes into the wrapper beside it, and draws its shadow
+    // outside the rings.
+    NSView* backdrop = [[NSView alloc] initWithFrame:wrapper.bounds];
+    backdrop.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     // The container joins its parts in a curve of its own, which the
     // content's fill does not follow. Clipped to the rings, the glass
     // takes the content's outline, where the parts reach past it.
     if (!aShape.mRings.IsEmpty()) {
-      wrapper.wantsLayer = YES;
+      backdrop.wantsLayer = YES;
       CAShapeLayer* mask = [CAShapeLayer layer];
       CGPathRef path = CreateRingsPath(aShape, aScale, height);
       mask.path = path;
       CGPathRelease(path);
       mask.fillRule = kCAFillRuleEvenOdd;
       [mask setValue:[NSValue valueWithSize:aFrame.size] forKey:kShapedSizeKey];
-      wrapper.layer.mask = mask;
+      backdrop.layer.mask = mask;
     }
     auto* container =
-        [[NSGlassEffectContainerView alloc] initWithFrame:wrapper.bounds];
+        [[NSGlassEffectContainerView alloc] initWithFrame:backdrop.bounds];
     container.spacing = kJoinSpacing;
     container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     NSView* glass = [[NSView alloc] initWithFrame:container.bounds];
@@ -136,8 +142,10 @@ NSView* SvalShapedBackdropView(NSRect aFrame,
     }
     container.contentView = glass;
     [glass release];
-    [wrapper addSubview:container];
+    [backdrop addSubview:container];
     [container release];
+    [wrapper addSubview:backdrop];
+    [backdrop release];
     return wrapper;
   }
 

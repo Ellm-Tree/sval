@@ -69,6 +69,13 @@ const SIDES = {
   left: { map: (u, v) => [-v, u], unmap: (x, y) => [y, -x], mirrored: false },
 };
 
+/**
+ * How far past its box each shadow of `--sval-stem-box-shadow` is kept
+ * where the shape is cut from it, past its reach
+ * (`--sval-stem-shadow-reach`).
+ */
+const SHADOW_ROOM = 24;
+
 /** The custom properties a placed stem sets on its popup. */
 const STEM_PROPERTIES = [
   "--sval-fillet-left",
@@ -92,6 +99,8 @@ const STEM_PROPERTIES = [
   "--sval-stem-tab-width",
   "--sval-stem-tab-height",
   "--sval-stem-tab-radius",
+  "--sval-stem-body-cut",
+  "--sval-stem-tab-cut",
   "--sval-stem-face-left",
   "--sval-stem-face-top",
   "--sval-stem-face-width",
@@ -436,9 +445,9 @@ function onSide({ face, content }, side) {
  *   frame.
  * @param {{tl: number, tr: number, br: number, bl: number}} contentRadii In
  *   the frame.
- * @returns {{edge: string, tab: object, tabRadii: object, body: object}} The
- *   outline's path, the face and stem's box and its corners, and the
- *   content's box as the shape draws it.
+ * @returns {{edge: string, edgeFrom: Function, tab: object, tabRadii: object, body: object}}
+ *   The outline's path, the same path from a box's top left, the face and
+ *   stem's box and its corners, and the content's box as the shape draws it.
  */
 function trace(layout, side, faceRadii, contentRadii) {
   const { face, body, stem, fillets } = layout;
@@ -452,6 +461,14 @@ function trace(layout, side, faceRadii, contentRadii) {
   };
   return {
     edge: stemPath(shape, STEM_EDGE / 2, side),
+    edgeFrom: ({ left, top }) =>
+      stemPath(shape, STEM_EDGE / 2, {
+        ...side,
+        map: (u, v) => {
+          const [x, y] = side.map(u, v);
+          return [x - left, y - top];
+        },
+      }),
     tab: turnRect(
       { left: face.left, right: face.right, top: face.top, bottom: body.top },
       side.map
@@ -1188,6 +1205,19 @@ function shapeWindow(
 }
 
 /**
+ * @param {object} traced From {@link trace}.
+ * @param {{left: number, top: number, right: number, bottom: number}} box
+ *   One of the two boxes that cast the shape's shadow.
+ * @returns {string} The clip that leaves of `box`'s shadow what falls outside
+ *   the shape, as a see-through fill would show the rest.
+ */
+function shadowCut(traced, box) {
+  const right = box.right - box.left + SHADOW_ROOM;
+  const bottom = box.bottom - box.top + SHADOW_ROOM;
+  return `path(evenodd, "M${-SHADOW_ROOM} ${-SHADOW_ROOM}H${right}V${bottom}H${-SHADOW_ROOM}Z${traced.edgeFrom(box)}")`;
+}
+
+/**
  * Draws a placed stem, as far grown as its popover is.
  *
  * @param {Element} popup
@@ -1226,6 +1256,10 @@ function draw(popup, placed) {
   set("--sval-stem-tab-width", px(tab.right - tab.left));
   set("--sval-stem-tab-height", px(tab.bottom - tab.top));
   set("--sval-stem-tab-radius", cornersValue(traced.tabRadii));
+  if (glass) {
+    set("--sval-stem-body-cut", shadowCut(traced, body));
+    set("--sval-stem-tab-cut", shadowCut(traced, tab));
+  }
   popup._svalStemTab = tab;
   if (grown < 1) {
     const insets = [

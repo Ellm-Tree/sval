@@ -2259,14 +2259,26 @@ async function checkSeeThroughLook(popup, accent, what) {
   );
   Assert.equal(
     rgba(part("sval-stem-edge").stroke).at(-1),
-    0,
-    `${what}'s shape draws no edge over the backdrop`
+    1,
+    `${what}'s shape draws Sval's edge over the backdrop`
   );
   await TestUtils.waitForCondition(
     () => popup.hasWindowShape,
     `${what}'s backdrop takes the stem's shape`
   );
   await checkFaceInBackdrop(popup, what);
+  for (const pseudo of ["::before", "::after"]) {
+    const box = win.getComputedStyle(popup, pseudo);
+    Assert.notEqual(
+      box.boxShadow,
+      "none",
+      `${what}'s ${pseudo} box casts Sval's shadow`
+    );
+    Assert.ok(
+      box.clipPath.startsWith("path(evenodd"),
+      `${what}'s ${pseudo} shadow is kept out from under its fill`
+    );
+  }
 }
 
 /**

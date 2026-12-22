@@ -103,8 +103,8 @@ menupopup {
  * region (`SetWindowRgn`) does not cut it to the stem's shape. A
  * menu that grows from its button keeps its stem, and the backdrop takes
  * the stem's shape in place of the window's (`SvalStem`,
- * `nsIWidget::SetWindowShape`). macOS draws that shape's edge and shadow
- * itself; on Linux the menu draws them. */
+ * `nsIWidget::SetWindowShape`), and the menu draws Sval's edge and
+ * shadow round it. */
 @media (not (forced-colors)) and ((-moz-platform: macos) or (-moz-platform: linux)) {
   /* With an id's weight, over a menu's own shadow (the Workspace menu's). */
   :root[data-sval-translucent] menupopup:not([customoptionstyling], #sval-menu-weight) {
@@ -115,7 +115,7 @@ menupopup {
     -moz-default-appearance: menupopup;
     background-color: transparent;
 
-    /* On macOS the system's backdrop brings its own corner and shadow. On
+    /* On macOS a menu with no stem has the system's corner and shadow. On
        Linux the menu keeps an opaque menu's corners, edge and shadow:
        Hyprland's blur follows the corners, as it blurs only where the popup
        paints, and KDE and GNOME blur the shape SvalStem gives the popup's
@@ -125,9 +125,13 @@ menupopup {
       --panel-box-shadow-margin: 0px;
       --panel-border-color: transparent;
       --sval-menu-edge: transparent;
-      --sval-stem-edge: transparent;
-      --sval-stem-box-shadow: none;
       -moz-window-shadow: auto;
+
+      /* The room a stem's own shadow needs (`sval-stem.css`). The backdrop is
+         cut to the stem's shape, so it stays out of that room. */
+      &[sval-stem] {
+        --panel-box-shadow-margin: 24px;
+      }
     }
   }
 }
