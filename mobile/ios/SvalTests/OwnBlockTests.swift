@@ -146,6 +146,35 @@ final class OwnBlockTests: XCTestCase {
         }
     }
 
+    /// A gradient keeps to its view's size while the view is animated, and
+    /// its line turns with it, so a group's fill and outline close as one.
+    @MainActor
+    func testTheGradientMovesWithItsView() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = BlockFillView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
+        window.addSubview(view)
+        view.paint([0x000000, 0xFFFFFF], group: nil, angle: 30)
+        view.layoutIfNeeded()
+        let gradient = try XCTUnwrap(view.layer.sublayers?.compactMap { $0 as? CAGradientLayer }.first)
+        let open = gradient.startPoint
+        try await Task.sleep(for: .milliseconds(100))
+        UIView.animate(withDuration: 2, delay: 0, options: .curveLinear) {
+            view.frame.size.height = 100
+            view.paint([0x000000, 0xFFFFFF], group: nil, angle: 30)
+        }
+        let closed = gradient.startPoint
+        try await Task.sleep(for: .milliseconds(700))
+        let (box, fill) = try (XCTUnwrap(view.layer.presentation()), XCTUnwrap(gradient.presentation()))
+        XCTAssertGreaterThan(box.bounds.height, 110, "the view is still closing")
+        XCTAssertLessThan(box.bounds.height, 390)
+        XCTAssertEqual(fill.frame.height, box.bounds.height, accuracy: 1)
+        XCTAssertGreaterThan(fill.startPoint.x, min(open.x, closed.x))
+        XCTAssertLessThan(fill.startPoint.x, max(open.x, closed.x))
+    }
+
     /// The grey of each pixel of `view` drawn at one point per pixel, from
     /// the top left.
     @MainActor

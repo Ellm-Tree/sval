@@ -12,20 +12,25 @@ import UIKit
 /// each lays its gradient over the block's whole extent and clips it to
 /// its own corners.
 final class BlockFillView: UIView {
-    private let gradient = CAGradientLayer()
+    /// A view, since UIKit animates a view's frame along with those around
+    /// it, and a layer added by hand jumps to its last size.
+    private let gradient = GradientView()
     /// The group whose block this view draws part of.
     private(set) var group: String?
     private var stops: [UInt32] = []
     /// The angle the gradient starts from, clockwise from up, or nil for
     /// corner to corner.
     private var angle: Int?
+    /// Whether the gradient has been laid for this group and these colours.
+    /// Until then it has no place to move from.
+    private var laid = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         layer.masksToBounds = true
         gradient.isHidden = true
-        layer.addSublayer(gradient)
+        addSubview(gradient)
     }
 
     @available(*, unavailable)
@@ -34,6 +39,7 @@ final class BlockFillView: UIView {
     /// Fills the view with `stops`, one colour or a gradient's, as part of
     /// `group`'s block.
     func paint(_ stops: [UInt32], group: String?, alpha: CGFloat = 1, angle: Int? = nil) {
+        laid = laid && self.stops == stops && self.group == group && self.angle == angle
         self.angle = angle
         self.stops = stops
         self.group = group
@@ -52,12 +58,11 @@ final class BlockFillView: UIView {
         refit()
     }
 
-    /// Lays the gradient over the group's whole block, as it stands now.
+    /// Lays the gradient over the group's whole block, moving it there in
+    /// step with an animation the block is moving in.
     func refit() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
         guard stops.count > 1 else {
+            laid = false
             gradient.isHidden = true
             backgroundColor = stops.first.map { UIColor(Color(hex: $0)) }
             return
@@ -65,12 +70,14 @@ final class BlockFillView: UIView {
         backgroundColor = .clear
         gradient.isHidden = false
         let extent = group.flatMap { BlockExtents.extent(of: $0, in: self) } ?? bounds
-        gradient.frame = extent
-        gradient.colors = stops.map { UIColor(Color(hex: $0)).cgColor }
         let line = angle.map { Self.line(at: $0, size: extent.size) }
             ?? Self.cornerToCorner(rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
-        gradient.startPoint = line.start
-        gradient.endPoint = line.end
+        if laid {
+            gradient.lay(stops, over: extent, from: line.start, to: line.end)
+        } else {
+            UIView.performWithoutAnimation { gradient.lay(stops, over: extent, from: line.start, to: line.end) }
+            laid = !extent.isEmpty
+        }
     }
 
     /// The start and end of a gradient from the top of the leading edge to
@@ -98,6 +105,19 @@ final class BlockFillView: UIView {
         let v = (x: w * dx, y: h * dy)
         let k = length / (v.x * v.x + v.y * v.y) / 2
         return (CGPoint(x: 0.5 - k * v.x, y: 0.5 - k * v.y), CGPoint(x: 0.5 + k * v.x, y: 0.5 + k * v.y))
+    }
+}
+
+/// A gradient as a view.
+private final class GradientView: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+
+    func lay(_ stops: [UInt32], over frame: CGRect, from start: CGPoint, to end: CGPoint) {
+        guard let layer = layer as? CAGradientLayer else { return }
+        self.frame = frame
+        layer.colors = stops.map { UIColor(Color(hex: $0)).cgColor }
+        layer.startPoint = start
+        layer.endPoint = end
     }
 }
 
