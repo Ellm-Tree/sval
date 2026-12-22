@@ -130,7 +130,7 @@ final class TreePlace {
 /// compositional layout, diffable data source, drag and drop, context
 /// menus and, in the list, swipe actions. The rows, cards and group
 /// headers are SwiftUI views in its cells; the group boxes are the
-/// sections' background decorations.
+/// layout's own (`GroupBoxLayout`).
 struct TreeView: UIViewRepresentable {
     let model: AppModel
     let workspace: String
@@ -269,7 +269,8 @@ struct TreeView: UIViewRepresentable {
             view.panGestureRecognizer.require(toFail: swipe)
             if parent.layout == .list {
                 view.contentInset.top = 7
-                let row = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
+                let row = UICollectionView.CellRegistration<TreeRowCell, String> { [weak self] cell, _, id in
+                    cell.boxes = self?.view?.collectionViewLayout as? GroupBoxLayout
                     self?.configure(row: cell, id: id)
                 }
                 dataSource = UICollectionViewDiffableDataSource(collectionView: view) { view, index, id in
@@ -321,14 +322,18 @@ struct TreeView: UIViewRepresentable {
                                 marked: parent.marked, dimmed: lifted)
             let update = TreeUpdate.between(state, new)
             theme = Theme(parent.scheme, tint: parent.tint)
-            (view?.collectionViewLayout as? GroupBoxLayout)?.show(GroupBox.all(new.sections, list: isList),
-                                                                  dimmed: lifted, theme: theme, list: isList)
             lines = Dictionary(new.sections.flatMap(\.lines).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             // A group opening or closing in the list, and a tab closing
             // here, take the data source's own animation.
             let gone = leaving.keys.filter { lines[$0] == nil }
             let animates = state != nil && !parent.reduceMotion
                 && (!gone.isEmpty || isList && parent.collapsed != drawnCollapsed)
+            let folded = parent.collapsed.symmetricDifference(drawnCollapsed)
+            let folding = animates && isList && folded.count == 1
+                ? folded.first.map { (id: $0, closes: parent.collapsed.contains($0)) } : nil
+            let boxes = view?.collectionViewLayout as? GroupBoxLayout
+            boxes?.show(GroupBox.all(new.sections, list: isList), dimmed: lifted, theme: theme, list: isList,
+                        folding: folding)
             drawnCollapsed = parent.collapsed
             state = new
             if let closing, lines[closing] == nil { self.closing = nil }
@@ -346,6 +351,7 @@ struct TreeView: UIViewRepresentable {
                 snapshot.reconfigureItems(update.reconfigure)
                 dataSource.apply(snapshot, animatingDifferences: animates)
             }
+            boxes?.endFold()
             for id in gone { leaving.removeValue(forKey: id)?(true) }
             // The headers and boxes follow the sections, which the
             // snapshot doesn't carry.

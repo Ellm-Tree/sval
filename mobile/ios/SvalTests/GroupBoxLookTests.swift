@@ -58,13 +58,37 @@ final class GroupBoxLookTests: XCTestCase {
         XCTAssertEqual(ListMetrics.roomBelow(news[1].layers), 0)
     }
 
-    /// A group without a colour has a box in the grid and none in the list.
-    func testOnlyTheGridDrawsAPlainGroup() {
+    /// A group without a colour is filled in the grid. In the list it has a
+    /// rail alone, and takes no room from a coloured group inside it.
+    func testOnlyTheGridFillsAPlainGroup() {
         let plain = [section("a", [("g", GroupLayer(tint: nil, top: true, bottom: true)),
                                    ("h", GroupLayer(tint: "red", top: true, bottom: true))])]
-        XCTAssertEqual(GroupBox.all(plain, list: true).map(\.id), ["h"])
-        XCTAssertEqual(GroupBox.all(plain, list: true).map(\.nested), [0])
-        XCTAssertEqual(GroupBox.all(plain, list: false).map(\.id), ["g", "h"])
+        for list in [true, false] {
+            let boxes = GroupBox.all(plain, list: list)
+            XCTAssertEqual(boxes.map(\.id), ["g", "h"])
+            XCTAssertEqual(boxes.map(\.nested), [0, list ? 0 : 1])
+            let look = GroupBoxLook(boxes[0], radius: 12, list: list, theme: Theme(.light))
+            XCTAssertEqual(look.plain == nil, list)
+            XCTAssertNil(look.edge)
+        }
+    }
+
+    /// A rail runs under its group's chevron from the foot of the group's
+    /// row to inside the box's foot, and has no length in a closed group.
+    func testARailRunsBesideTheGroupsTabs() {
+        let box = GroupBox.all(news, list: true)[0]
+        let rail = GroupRail(box, top: 48, theme: Theme(.light))
+        XCTAssertEqual(rail.frame(in: CGSize(width: 300, height: 200), rightToLeft: false),
+                       CGRect(x: 18, y: 48, width: 2, height: 144))
+        XCTAssertEqual(rail.frame(in: CGSize(width: 300, height: 200), rightToLeft: true).maxX, 282)
+        XCTAssertEqual(rail.frame(in: CGSize(width: 300, height: 48), rightToLeft: false).height, 0)
+    }
+
+    /// A plain group in a coloured one takes its colour for the rail.
+    func testAPlainGroupsRailTakesTheColourAroundIt() {
+        let boxes = GroupBox.all([section("a", [("g", GroupLayer(tint: "red", top: true, bottom: true)),
+                                                ("h", GroupLayer(tint: nil, top: true, bottom: true))])], list: true)
+        XCTAssertEqual(boxes.map(\.ground?.rawValue), ["red", "red"])
     }
 
     /// A grid box closing inside another ends a box's bottom room above

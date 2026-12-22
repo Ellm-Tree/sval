@@ -10,6 +10,8 @@ enum ListMetrics {
     static let inset = Space.sheetSide
     /// Each group level's step inward.
     static let indent: CGFloat = 24
+    /// The width of a group's chevron.
+    static let chevron: CGFloat = 14
     /// How far each nested coloured block ends inside its parent's.
     static let nestTrailing: CGFloat = 6
     /// The room a coloured block keeps below a nested one that ends it, as
@@ -175,11 +177,14 @@ final class DropLineView: UIView {
 /// indent, and each coloured group's level and colour, outermost first.
 struct RowPlace {
     let indent: CGFloat
+    /// Whether the row is in a group, whose rail runs beside it.
+    let grouped: Bool
     /// Each coloured group's level, colour and id.
     let blocks: [(level: Int, tint: WorkspaceTint, group: String?)]
 
     init(_ line: TreeLine) {
         indent = CGFloat(line.depth) * ListMetrics.indent
+        grouped = line.depth > 0
         blocks = line.tints.enumerated().compactMap { level, tint in
             tint.flatMap(WorkspaceTint.init(rawValue:)).map {
                 (level, $0, line.groups.indices.contains(level) ? line.groups[level] : nil)
@@ -224,7 +229,8 @@ struct RowPlace {
 
 /// The row in front: inside a coloured group it lifts as a card of its own
 /// within the group's block, as a split does, never to the block's edges;
-/// outside any group it takes the accent wash.
+/// outside any group it takes the accent wash. The rail of the row's group
+/// thickens into a bar beside it, as the panel's selected row's does.
 struct FrontCard: View {
     let place: RowPlace
     let front: Bool
@@ -232,24 +238,38 @@ struct FrontCard: View {
 
     var body: some View {
         if front {
-            if let last = place.blocks.last, let own = DesktopColor.ownBlock(last.tint.rawValue) {
-                // A block of its own lightness: the selected fill, laid on
-                // the group's whole block as the panel's selected row is.
-                BlockFill(stops: own.selected, group: last.group, angle: own.angle)
-                    .clipShape(RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner))
-                    .padding(.leading, place.cardLeading)
-                    .padding(.trailing, place.trailing)
-                    .padding(.vertical, WorkspaceSheet.cardGap)
-            } else if let last = place.blocks.last {
-                RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner)
-                    .fill(GroupBlock.color(last.tint, dark: theme.dark, surface: theme.sheetLightness,
-                                           blockDir: theme.blockDir, selected: true))
-                    .padding(.leading, place.cardLeading)
-                    .padding(.trailing, place.trailing)
-                    .padding(.vertical, WorkspaceSheet.cardGap)
-            } else {
-                RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner).fill(theme.accentWash)
+            card.overlay(alignment: .leading) {
+                // Outside a group there is no rail, and the bar keeps clear
+                // of the card's corners.
+                Capsule()
+                    .fill(GroupRail.color(place.blocks.last?.tint, theme: theme) ?? theme.accent)
+                    .frame(width: Self.bar)
+                    .padding(.vertical, place.grouped ? 6 : WorkspaceSheet.cardCorner)
+                    .padding(.leading, place.grouped ? place.indent - ListMetrics.indent + GroupRail.middle - Self.bar / 2 : 4)
             }
+        }
+    }
+
+    private static let bar: CGFloat = 4
+
+    @ViewBuilder private var card: some View {
+        if let last = place.blocks.last, let own = DesktopColor.ownBlock(last.tint.rawValue) {
+            // A block of its own lightness: the selected fill, laid on
+            // the group's whole block as the panel's selected row is.
+            BlockFill(stops: own.selected, group: last.group, angle: own.angle)
+                .clipShape(RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner))
+                .padding(.leading, place.cardLeading)
+                .padding(.trailing, place.trailing)
+                .padding(.vertical, WorkspaceSheet.cardGap)
+        } else if let last = place.blocks.last {
+            RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner)
+                .fill(GroupBlock.color(last.tint, dark: theme.dark, surface: theme.sheetLightness,
+                                       blockDir: theme.blockDir, selected: true))
+                .padding(.leading, place.cardLeading)
+                .padding(.trailing, place.trailing)
+                .padding(.vertical, WorkspaceSheet.cardGap)
+        } else {
+            RoundedRectangle(cornerRadius: WorkspaceSheet.cardCorner).fill(theme.accentWash)
         }
     }
 }
@@ -413,7 +433,7 @@ struct TreeGroupRow: View {
         HStack(spacing: Space.rowGap) {
             Chevron(open: header.open, color: ink.muted)
                 .backed(ink.backing)
-                .frame(width: 14)
+                .frame(width: ListMetrics.chevron)
             GroupMark(row: row, open: header.open, theme: theme)
                 .backed(ink.backing)
             VStack(alignment: .leading, spacing: Space.lines) {
@@ -572,6 +592,13 @@ struct GroupPreview: View {
             TreeTabRow(model: model, box: RowBox(tab), line: TreeLine(id: tab.id, depth: 1, panes: nil, tints: [color]),
                        theme: theme, editing: false, ticked: false, marked: false, dimmed: false,
                        dropState: TreeDropState(), onClose: {})
+                .background(alignment: .leading) {
+                    Capsule()
+                        .fill(GroupRail.color(WorkspaceTint(rawValue: color), theme: theme) ?? theme.divider)
+                        .frame(width: GroupRail.colored)
+                        .padding(.bottom, GroupRail.clear)
+                        .padding(.leading, GroupRail.middle - GroupRail.colored / 2)
+                }
         }
         .background {
             if let tint = WorkspaceTint(rawValue: color) {

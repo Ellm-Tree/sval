@@ -315,6 +315,9 @@ enum Dim {
     static let overPicture = 0.85
     /// A page dot that isn't the current one, in the muted ink.
     static let pageDot = 0.5
+    /// The outline of a coloured group, as strong as the desktop panel's
+    /// (`sval-panel.css`).
+    static let groupEdge = 0.3
 }
 
 /// The sizes of a site's or Workspace's tile by where it shows.
