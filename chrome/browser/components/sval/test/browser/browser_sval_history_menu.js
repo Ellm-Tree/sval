@@ -56,6 +56,7 @@ add_setup(async function () {
  */
 async function rowMenu(panel, url) {
   const row = await rowElement(panel, `p:${url}`);
+  await untilClickable(row, `${url}'s row`);
   return popupOpened(panel, "sval-history-row-menu", () => {
     for (const type of ["mousedown", "contextmenu"]) {
       EventUtils.synthesizeMouseAtCenter(

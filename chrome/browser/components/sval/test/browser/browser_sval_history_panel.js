@@ -364,6 +364,8 @@ add_task(async function a_rows_tooltip_is_the_windows_own() {
   const panel = await showHistory();
   atTaskEnd(() => hideHistory());
   const row = await rowElement(panel, `p:${VISITED}`);
+  // A row that moves from under the pointer takes its tooltip's wait with it.
+  await untilClickable(row, "the row");
   const tooltip = document.getElementById("aHTMLTooltip");
   const shown = BrowserTestUtils.waitForPopupEvent(tooltip, "shown");
   for (let i = 0; i < 4; i++) {

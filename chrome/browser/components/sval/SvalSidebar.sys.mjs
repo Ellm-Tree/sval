@@ -282,7 +282,12 @@ class WindowSidebar {
     this.#changed();
 
     const browser = this.#browser;
-    if (browser.contentDocument?.location.href !== sidebar.url) {
+    // A sidebar left before its page arrived leaves the document before it in
+    // place with that page still on its way, so `src` is asked too.
+    if (
+      browser.getAttribute("src") !== sidebar.url ||
+      browser.contentDocument?.location.href !== sidebar.url
+    ) {
       // Heard as the load reaches the browser, before the page's own
       // listeners have run, so the rest waits for them (`setTimeout`).
       const loaded = new Promise(resolve => {

@@ -492,6 +492,13 @@ add_task(async function a_pin_put_to_sleep_in_its_popover_shows_asleep() {
     "A's page shows"
   );
   const page = gBrowser.selectedTab;
+  // The tile widens over a moment once A is selected (`--sval-pin-dur`).
+  await TestUtils.waitForCondition(
+    () =>
+      tileOf(folder).closest(".sval-pin-slot").hasAttribute("data-selected"),
+    "the folder's tile is the selected one"
+  );
+  await untilClickable(tileOf(folder), "the pin folder's tile");
   const wide = tileOf(folder).getBoundingClientRect().width;
 
   await clickOn(tileOf(folder), "the pin folder's tile");

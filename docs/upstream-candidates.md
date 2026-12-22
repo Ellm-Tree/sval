@@ -2583,6 +2583,18 @@ Each entry gives:
 - **Upstream**: the patch starts the wait before the restore, on the
   window's tabs for `SSTabRestored`. Mozilla's tip has the same wait.
 
+### The Picture-in-Picture context menu test opens a menu before the player shows
+
+- **Patch**: `patches/pip-context-menu-test-waits-for-player.patch`
+- **Mozilla bug**: not searched for.
+- **Defect**: `browser_contextMenu.js` opens its second menu once the video
+  says it is being cloned, which can be before the player's window has taken
+  the focus. The window then closes the menu, and `activateItem` throws
+  "Popup is not open".
+- **Evidence**: seen once on Linux CI on Wayland. The file's other task opens
+  the player through `triggerPictureInPicture`, which waits for its focus,
+  and passed in the same run.
+
 ### Closing a background tab's Picture-in-Picture player toggles it again
 
 - **Patch**: `patches/pip-back-to-tab-stays.patch`

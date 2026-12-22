@@ -72,6 +72,9 @@ final class WebStores {
     /// Each isolated jar's store opened since launch, by identifier, so
     /// every page of one jar is made with one store object.
     private var opened: [UUID: WKWebsiteDataStore] = [:]
+    /// The stores `prune` has emptied since a page was last made in them.
+    /// It opens none of these again.
+    private var emptied: Set<UUID> = []
     private var pruning = false
 
     /// The store that holds `jar`.
@@ -84,6 +87,7 @@ final class WebStores {
         }
         let store = opened[identifier] ?? Self.open(identifier)
         opened[identifier] = store
+        emptied.remove(identifier)
         return PageStore(jar: jar, data: store)
     }
 
@@ -121,7 +125,10 @@ final class WebStores {
     /// outlives the store's release for a while, and WebKit refuses to
     /// remove a store with a session
     /// (`WebsiteDataStore::removeDataStoreWithIdentifier`). The store's data
-    /// is gone by then, and a later call removes its emptied files.
+    /// is gone by then, and a later call removes its emptied files. That
+    /// call leaves the store unopened: opening it gives it another session,
+    /// and makes a store again that WebKit has removed and still lists, so
+    /// calls close together could keep it on disk.
     /// Returns how many were removed.
     @discardableResult
     func prune(wanted: @MainActor () -> Set<UUID>?) async -> Int {
@@ -131,8 +138,13 @@ final class WebStores {
         var removed = 0
         for identifier in await WKWebsiteDataStore.allDataStoreIdentifiers {
             guard let keep = wanted(), !keep.contains(identifier) else { continue }
-            await Self.clear(opened.removeValue(forKey: identifier) ?? Self.open(identifier))
-            guard let keep = wanted(), !keep.contains(identifier) else { continue }
+            if !emptied.contains(identifier) {
+                await Self.clear(opened.removeValue(forKey: identifier) ?? Self.open(identifier))
+                guard let keep = wanted(), !keep.contains(identifier) else { continue }
+                // A page made in the store meanwhile and closed again may
+                // have left data in it (`store(for:)`).
+                if opened[identifier] == nil { emptied.insert(identifier) }
+            }
             do {
                 try await WKWebsiteDataStore.remove(forIdentifier: identifier)
                 removed += 1

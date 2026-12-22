@@ -135,6 +135,32 @@ add_task(async function a_sidebar_shown_again_as_it_closes_stays_shown() {
   Assert.ok(box().hidden, "the sidebar is out of the window");
 });
 
+/**
+ * A person who leaves Markup for History before Markup's page has loaded
+ * gets History's page, and keeps it.
+ */
+add_task(async function history_stays_after_a_sidebar_left_as_it_loads() {
+  await openPage(PAGE);
+  await showHistory();
+  atTaskEnd(() => within(window.SvalSidebar.hide(), 10_000, "History closing"));
+  const { browser } = window.SvalSidebar;
+  const pages = [];
+  const heard = () => pages.push(browser.contentDocument.location.href);
+  browser.addEventListener("load", heard, true);
+  atTaskEnd(() => browser.removeEventListener("load", heard, true));
+
+  // Markup's page is still on its way when the person goes back to History.
+  const markup = window.SvalSidebar.show("viewMarkupSidebar");
+  window.SvalSidebar.hide();
+  await showHistory();
+  await within(markup, 10_000, "Markup's show ending");
+  await TestUtils.waitForCondition(
+    () => pages.at(-1) === "chrome://browser/content/sval/history-panel.html",
+    "History's own page is the last to load"
+  );
+  Assert.equal(window.SvalSidebar.currentID, HISTORY, "History shows");
+});
+
 add_task(async function a_new_window_opens_with_the_sidebar_closed() {
   await showHistory();
   atTaskEnd(() => within(window.SvalSidebar.hide(), 10_000, "History closing"));

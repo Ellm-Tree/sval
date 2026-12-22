@@ -1,0 +1,31 @@
+Sval: browser_contextMenu.js waits for the Picture-in-Picture window
+
+The test opened its second context menu once the video said it was being
+cloned, while the player's window could still be opening. A window that
+takes the focus closes the menu open in another, and the test then chose
+an item in a closed menu. It waits for the player's window to load and
+take the focus, as triggerPictureInPicture does.
+
+diff --git a/toolkit/components/pictureinpicture/tests/browser_contextMenu.js b/toolkit/components/pictureinpicture/tests/browser_contextMenu.js
+index 3219a6a838..7b8b89ec53 100644
+--- a/toolkit/components/pictureinpicture/tests/browser_contextMenu.js
++++ b/toolkit/components/pictureinpicture/tests/browser_contextMenu.js
+@@ -88,6 +88,7 @@ async function runTaskOpenClosePiPWithContextMenu(isCtrlClick = false) {
+           "Picture-in-Picture should be unchecked."
+         );
+ 
++        let pipOpened = BrowserTestUtils.domWindowOpenedAndLoaded(null);
+         contextMenu.activateItem(menuItem);
+ 
+         await SpecialPowers.spawn(browser, [videoId], async videoID => {
+@@ -97,6 +98,10 @@ async function runTaskOpenClosePiPWithContextMenu(isCtrlClick = false) {
+           }, "Video has started being cloned.");
+         });
+ 
++        // The player's window takes the focus as it shows, which closes a
++        // menu opened before then.
++        await SimpleTest.promiseFocus(await pipOpened);
++
+         info("PiP player is now open.");
+ 
+         contextMenu = await openContextMenu(browser, videoId);

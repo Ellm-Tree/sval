@@ -54,6 +54,12 @@ unmigrated files and only shrinks.
 - **Suspect the test as much as the product.** When a test fails or
   flakes, look for wrong waits, assumed state, order dependence, a test
   that passes with the feature broken, duplicates and repeated timer waits.
+- **Read a flake's log before its test.** `scripts/test.sh`'s re-run hides the
+  first failure behind a green job, but the job's log keeps it. Compare the
+  time each task took with a passing run's, and read the end of the task
+  before the one that failed. To prove a cause, make the slow step slow on
+  purpose and see the same failure. Running a test again and again proves
+  nothing when it passes.
 
 ## Running
 
@@ -87,6 +93,10 @@ unmigrated files and only shrinks.
   "got slower" for a file that takes over 1.5 times what it used to on one
   platform, three runs running. Find the change that slowed it, or close
   the issue if the new time is the file's own.
+  An xpcshell file has 30 s in all, however much it logs, and shares the
+  machine with other files. One that runs the engine through many tasks sets
+  `requesttimeoutfactor = 2` in `xpcshell.toml` once its log shows it was
+  still moving from task to task as the time ran out.
   When a file must be split, name each file for what its tasks cover, never
   `_2` (`sval/numbered-name`).
 
@@ -125,6 +135,27 @@ unmigrated files and only shrinks.
   something else started with `switchDone(win)` (`sval/tab-switch`). Read a
   node's accessible with `accessibleOf(node)` (`sval/accessible-read`). Read
   an element Fluent translates after `translated(el)`.
+- **Start listening before the act.** A wait set up after the step that fires
+  its event, or after an `await` that follows the step, misses an event that
+  came first, and then runs out. Make the promise, act, then await it.
+- **Wait for a second write as its own step.** One success can set off another
+  write that it doesn't wait for: a download finishes before Places has its
+  visit. Read the second one in a `waitForCondition`, never once.
+- **Take a "before" measurement at rest.** A tile still widening gives a
+  `before` that the change under test never crosses. `untilClickable(el)`
+  ends once the element and everything around it stands still.
+- **Name the event you want, never the first one.** Focus, selection and
+  layout each send events of their own, so the first event after an act may
+  be about the step before. Match on what the act alone produces.
+- **A state that says "closed" can come before the close.** The sidebar and
+  Markup answer closed as their slide out starts, and a page of theirs may
+  still be loading. Await the promise the close returns before the next task
+  opens something there. If a person could be that quick, the failure is
+  Sval's: test it in a task of its own.
+- **A menu closes when a window takes the focus.** When an act opens a window,
+  wait for `SimpleTest.promiseFocus(win)` on it before opening a menu.
+- **A poll must not disturb what it waits for.** Each step of a poll that
+  runs Sval's own pass can start the clock again, so the wait never ends.
 - **Wait for the page itself.** A browser has a load's address from its
   commit, before the new document has a body or has run its deferred
   scripts. A test that reads a page waits with `pageReady(browser, url)`, or

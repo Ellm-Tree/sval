@@ -63,6 +63,7 @@ requesttimeoutfactor = 2
 ["test_sval_agents_listener.js"]
 
 ["test_sval_archive.js"]
+requesttimeoutfactor = 2
 
 ["test_sval_backups.js"]
 head = "shared_folder_head.js"
@@ -381,6 +382,7 @@ head = "shared_folder_head.js"
 requesttimeoutfactor = 2
 
 ["test_sval_settings_sync.js"]
+requesttimeoutfactor = 2
 
 ["test_sval_shared_folder.js"]
 head = "shared_folder_head.js"

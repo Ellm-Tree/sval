@@ -31,9 +31,10 @@ add_setup(async function () {
 add_task(async function a_finished_download_is_listed_after_a_restart() {
   await downloadsGoToATempFolder();
   const download = await pageDownloads(window, "kept.txt");
-  Assert.equal(
-    (await historyOf(download.source.url)).downloads,
-    1,
+  // Places takes the visit in a step of its own, which the download's
+  // success does not wait for (`DownloadHistory.addDownloadToHistory`).
+  await TestUtils.waitForCondition(
+    async () => (await historyOf(download.source.url)).downloads === 1,
     "history holds the download"
   );
   await restart(download);
