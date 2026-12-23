@@ -131,6 +131,12 @@ is Doc-gated. The exceptions are `UseStandinsForNativeColors` and the
   `-EfficientCanvasRandomization,+CanvasRandomization`. The WebGPU canvas is
   the exception: `webgpu::CanvasContext::GetImageBuffer` checks
   `CanvasRandomization` directly.
+  `getBufferSubData` noises only a buffer that holds pixels: one `readPixels`
+  filled, or a copy of one (`fp-webgl-noise-pixels-only.patch`). Data the page
+  uploaded comes back exact. So does transform feedback's output, which can
+  carry a texture's pixels: noise there changes the lowest bits of 32-bit
+  values, which rounding removes. Where reading a canvas is blocked outright,
+  both pixels and transform feedback's output are replaced.
 - **F2, what efficient randomisation is.** `EfficientRandomize` passes a key to
   the image encoder, and only `nsPNGEncoder::MaybeAddCustomMetadata` uses it: a
   16-byte private `deBG` chunk after IDAT. JPEG, WebP and BMP ignore the key.

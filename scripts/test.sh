@@ -247,6 +247,11 @@ fi
 # clears the download prefs it set, and `--compare-preferences` sees nothing
 # left changed. nsIFile refuses a Windows path holding a forward slash, and
 # the pref's string escapes each backslash.
+#
+# webgl.force-enabled is on, as in Mozilla's own WebGL reftests, because CI's
+# Macs and Windows machines are virtual machines with no GPU. Without it, Gecko
+# refuses a Mac's software renderer, and blocks WebGL 2 on those Windows
+# machines (`WebGLContext::CreateAndInitGL`).
 RUN_DOWNLOADS="$RUN_TEMP/downloads"
 mkdir -p "$RUN_DOWNLOADS"
 case "$(uname -s)" in
@@ -256,7 +261,8 @@ case "$(uname -s)" in
     ;;
 esac
 export MOZ_DEFAULT_PREFS="pref(\"browser.download.folderList\", 2);
-pref(\"browser.download.dir\", \"$RUN_DOWNLOADS\");"
+pref(\"browser.download.dir\", \"$RUN_DOWNLOADS\");
+pref(\"webgl.force-enabled\", true);"
 
 # When a test times out on macOS or Linux, the mochitest harness profiles the
 # hung browser for ten seconds through the profiler's SIGUSR1 and SIGUSR2

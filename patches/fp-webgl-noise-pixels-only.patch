@@ -1,0 +1,220 @@
+Sval: canvas noise leaves WebGL buffers without pixels exact
+
+getBufferSubData added canvas noise to every buffer a page read back, while
+canvas or WebGL randomization is on. The noise is for pixels readPixels put
+in a buffer. A mesh's index list with one changed byte points outside the
+mesh, and Godot reads its meshes back this way.
+
+The GPU process records on each buffer whether transform feedback, readPixels
+or a copy from such a buffer wrote to it, and answers with it beside the
+data. It decides there because the content process can hold a binding the GPU
+process refused. Data the page uploaded comes back exact, pixels get noise,
+and where reading a canvas is blocked, everything a GPU wrote is replaced.
+
+Transform feedback output gets no noise. It can carry a texture's pixels, but
+the noise was in the lowest bits of its 32-bit values, where rounding removes
+it.
+
+diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
+index 3874d4d2d..7bf83c81f 100644
+--- a/dom/canvas/ClientWebGLContext.cpp
++++ b/dom/canvas/ClientWebGLContext.cpp
+@@ -3510,14 +3510,24 @@ void ClientWebGLContext::GetBufferSubData(GLenum target, GLintptr srcByteOffset,
+     }
+ 
+     RefPtr<ClientWebGLContext> self(this);
++    auto source = webgl::BufferSource::Page;
+     auto randomizeOnExit = MakeScopeExit([&, self] {
++      // What the page uploaded has to come back exact: one changed byte in an
++      // index list points outside its mesh.
++      if (source == webgl::BufferSource::Page) {
++        return;
++      }
++
+       CanvasUtils::ImageExtraction extraction =
+           ImageExtractionResult(self->mCanvasElement, self->mOffscreenCanvas);
+ 
+       if (extraction == CanvasUtils::ImageExtraction::Placeholder) {
+         dom::GeneratePlaceholderCanvasData(destView->size_bytes(),
+                                            destView->Elements());
+-      } else if (extraction == CanvasUtils::ImageExtraction::Randomize) {
++      } else if (extraction == CanvasUtils::ImageExtraction::Randomize &&
++                 source == webgl::BufferSource::Pixels) {
++        // Noise on a shader's output would hide nothing. It changes the lowest
++        // bits of a float, where rounding removes it.
+         // We have no idea what's in the buffer. So, we randomize it as if each
+         // elemSize bytes is a single element.
+         uint8_t elementsPerGroup = 1,
+@@ -3551,6 +3561,7 @@ void ClientWebGLContext::GetBufferSubData(GLenum target, GLintptr srcByteOffset,
+     const auto ok = bool(shmemView[0]);
+     const auto srcView = shmemView.subspan(1);
+     if (ok) {
++      source = static_cast<webgl::BufferSource>(shmemView[0] - 1);
+       Memcpy(&*destView, srcView);
+     }
+   });
+diff --git a/dom/canvas/HostWebGLContext.h b/dom/canvas/HostWebGLContext.h
+index e7c698409..e63fdaecd 100644
+--- a/dom/canvas/HostWebGLContext.h
++++ b/dom/canvas/HostWebGLContext.h
+@@ -473,8 +473,10 @@ class HostWebGLContext final : public SupportsWeakPtr {
+   }
+ 
+   bool GetBufferSubData(GLenum target, uint64_t srcByteOffset,
+-                        const Range<uint8_t>& dest) const {
+-    return GetWebGL2Context()->GetBufferSubData(target, srcByteOffset, dest);
++                        const Range<uint8_t>& dest,
++                        webgl::BufferSource* outSource) const {
++    return GetWebGL2Context()->GetBufferSubData(target, srcByteOffset, dest, 0,
++                                                0, 0, 0, outSource);
+   }
+ 
+   void BufferData(GLenum target, const Span<const uint8_t>& srcData,
+diff --git a/dom/canvas/WebGL2Context.h b/dom/canvas/WebGL2Context.h
+index abe96fc31..79505d189 100644
+--- a/dom/canvas/WebGL2Context.h
++++ b/dom/canvas/WebGL2Context.h
+@@ -40,7 +40,8 @@ class WebGL2Context final : public WebGLContext {
+   bool GetBufferSubData(GLenum target, uint64_t srcByteOffset,
+                         const Range<uint8_t>& dest, uint64_t numRows = 0,
+                         uint64_t rowDataWidth = 0, uint64_t srcStride = 0,
+-                        uint64_t destStride = 0) const;
++                        uint64_t destStride = 0,
++                        webgl::BufferSource* outSource = nullptr) const;
+ 
+   // -------------------------------------------------------------------------
+   // Framebuffer objects - WebGL2ContextFramebuffers.cpp
+diff --git a/dom/canvas/WebGL2ContextBuffers.cpp b/dom/canvas/WebGL2ContextBuffers.cpp
+index 27b7bf238..35d54029e 100644
+--- a/dom/canvas/WebGL2ContextBuffers.cpp
++++ b/dom/canvas/WebGL2ContextBuffers.cpp
+@@ -70,6 +70,7 @@ void WebGL2Context::CopyBufferSubData(GLenum readTarget, GLenum writeTarget,
+ 
+   const ScopedLazyBind readBind(gl, readTarget, readBuffer);
+   const ScopedLazyBind writeBind(gl, writeTarget, writeBuffer);
++  writeBuffer->AddSource(readBuffer->Source());
+   gl->fCopyBufferSubData(readTarget, writeTarget, readOffset, writeOffset,
+                          size);
+ 
+@@ -96,13 +97,16 @@ void WebGL2Context::CopyBufferSubData(GLenum readTarget, GLenum writeTarget,
+ bool WebGL2Context::GetBufferSubData(GLenum target, uint64_t srcByteOffset,
+                                      const Range<uint8_t>& dest,
+                                      uint64_t numRows, uint64_t rowDataWidth,
+-                                     uint64_t srcStride,
+-                                     uint64_t destStride) const {
++                                     uint64_t srcStride, uint64_t destStride,
++                                     webgl::BufferSource* outSource) const {
+   const FuncScope funcScope(*this, "getBufferSubData");
+   if (IsContextLost()) return false;
+ 
+   const auto& buffer = ValidateBufferSelection(target);
+   if (!buffer) return false;
++  if (outSource) {
++    *outSource = buffer->Source();
++  }
+ 
+   uint64_t srcLen =
+       numRows > 0 ? srcStride * (numRows - 1) + rowDataWidth : dest.length();
+diff --git a/dom/canvas/WebGLBuffer.h b/dom/canvas/WebGLBuffer.h
+index dfcb703a1..ef51c6771 100644
+--- a/dom/canvas/WebGLBuffer.h
++++ b/dom/canvas/WebGLBuffer.h
+@@ -5,6 +5,7 @@
+ #ifndef WEBGL_BUFFER_H_
+ #define WEBGL_BUFFER_H_
+ 
++#include <algorithm>
+ #include <map>
+ 
+ #include "CacheInvalidator.h"
+@@ -45,6 +46,13 @@ class WebGLBuffer final : public WebGLContextBoundObject {
+   void BufferSubData(GLenum target, uint64_t dstByteOffset, uint64_t dataLen,
+                      const void* data, bool unsynchronized = false) const;
+ 
++  webgl::BufferSource Source() const { return mSource; }
++  // A source is only ever raised, since a later write may cover part of the
++  // buffer.
++  void AddSource(webgl::BufferSource source) {
++    mSource = std::max(mSource, source);
++  }
++
+   ////
+ 
+   const GLenum mGLName;
+@@ -55,6 +63,7 @@ class WebGLBuffer final : public WebGLContextBoundObject {
+   void InvalidateCacheRange(uint64_t byteOffset, uint64_t byteLength) const;
+ 
+   Kind mContent = Kind::Undefined;
++  webgl::BufferSource mSource = webgl::BufferSource::Page;
+   GLenum mUsage = LOCAL_GL_STATIC_DRAW;
+   size_t mByteLength = 0;
+   mutable uint64_t mLastUpdateFenceId = 0;
+diff --git a/dom/canvas/WebGLContextGL.cpp b/dom/canvas/WebGLContextGL.cpp
+index 9ec2c151c..aaed73298 100644
+--- a/dom/canvas/WebGLContextGL.cpp
++++ b/dom/canvas/WebGLContextGL.cpp
+@@ -960,6 +960,7 @@ void WebGLContext::ReadPixelsPbo(const webgl::ReadPixelsDesc& desc,
+ 
+   const ScopedLazyBind lazyBind(gl, LOCAL_GL_PIXEL_PACK_BUFFER, buffer);
+ 
++  buffer->AddSource(webgl::BufferSource::Pixels);
+   ReadPixelsImpl(desc, offset, bytesAvailable);
+ 
+   buffer->ResetLastUpdateFenceId();
+diff --git a/dom/canvas/WebGLParent.cpp b/dom/canvas/WebGLParent.cpp
+index fb07283ed..668746de6 100644
+--- a/dom/canvas/WebGLParent.cpp
++++ b/dom/canvas/WebGLParent.cpp
+@@ -199,8 +199,12 @@ IPCResult WebGLParent::RecvGetBufferSubData(const GLenum target,
+ 
+   // We need to always send the shmem:
+   // https://bugzilla.mozilla.org/show_bug.cgi?id=1463831#c2
+-  const auto ok = mHost->GetBufferSubData(target, srcByteOffset, dataRange);
+-  *(shmemRange.begin().get()) = ok;
++  // The byte before the data is 0 for a failed read, else 1 plus the buffer's
++  // webgl::BufferSource.
++  auto source = webgl::BufferSource::Page;
++  const auto ok =
++      mHost->GetBufferSubData(target, srcByteOffset, dataRange, &source);
++  *(shmemRange.begin().get()) = ok ? 1 + static_cast<uint8_t>(source) : 0;
+   *ret = shmem.Extract();
+   return IPC_OK();
+ }
+diff --git a/dom/canvas/WebGLTransformFeedback.cpp b/dom/canvas/WebGLTransformFeedback.cpp
+index 1c3712e98..3a4f46d66 100644
+--- a/dom/canvas/WebGLTransformFeedback.cpp
++++ b/dom/canvas/WebGLTransformFeedback.cpp
+@@ -84,6 +84,13 @@ bool WebGLTransformFeedback::PrepareTransformFeedback() {
+   // grown again. Draw-time validation saturates instead.
+   mActive_VertCapacity = minVertCapacity;
+ 
++  // Beginning and resuming both come through here, and an active transform
++  // feedback object's bindings can't change.
++  for (const auto i : IntegerRange(componentsPerTFVert.size())) {
++    mIndexedBindings[i].mBufferBinding->AddSource(
++        webgl::BufferSource::Computed);
++  }
++
+   return true;
+ }
+ 
+diff --git a/dom/canvas/WebGLTypes.h b/dom/canvas/WebGLTypes.h
+index 6ae8d35d2..9761c95c5 100644
+--- a/dom/canvas/WebGLTypes.h
++++ b/dom/canvas/WebGLTypes.h
+@@ -325,6 +325,15 @@ enum class BufferKind : uint8_t {
+   NonIndex,
+ };
+ 
++// What a buffer's data may have come from, from the least to the most a page
++// could learn from it: only the page's own uploads, a shader's output captured
++// by transform feedback, or readPixels.
++enum class BufferSource : uint8_t {
++  Page,
++  Computed,
++  Pixels,
++};
++
+ }  // namespace webgl
+ 
+ // -

@@ -21,6 +21,21 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### Canvas noise corrupts WebGL buffers that hold no pixels
+
+- **Patch**: `patches/fp-webgl-noise-pixels-only.patch`
+- **Mozilla bug**: none filed. Bug 1917607 added the noise.
+- **Defect**: with `CanvasRandomization` or `WebGLRandomization` on and
+  `EfficientCanvasRandomization` off, `ClientWebGLContext::GetBufferSubData`
+  adds noise to every buffer, index and vertex data the page uploaded
+  included. The noise is meant for pixels `readPixels` wrote to a buffer.
+- **Evidence**: 300 16-bit indices from 0 to 299, read back as bytes, came
+  back with 33 changed and values up to 745. A Godot page that draws from a
+  worker stops with "index out of bounds" while fingerprinting protection is
+  on; that this noise causes it is not confirmed on the page itself.
+  `browser_sval_fp_webgl_buffers.js` fails without the fix.
+- **Upstream**: not submitted. The patch applies to Mozilla's code as it is.
+
 ### A busy Mac starves the tab in front
 
 - **Patch**: `patches/macos-process-priority.patch`, with

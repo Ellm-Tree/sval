@@ -652,6 +652,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_fp_speech_voices.js"]
 
+["browser_sval_fp_webgl_buffers.js"]
+
 ["browser_sval_fullscreen.js"]
 
 ["browser_sval_group_color_preview.js"]
