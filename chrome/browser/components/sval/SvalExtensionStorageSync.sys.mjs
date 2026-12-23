@@ -188,7 +188,6 @@ export class SvalExtensionStorageSync {
   #engine;
   #store;
   #notify;
-  #requestPass;
   #now;
   #keptElsewhere;
   #notSyncing;
@@ -228,7 +227,6 @@ export class SvalExtensionStorageSync {
    *   ones the user still has on other devices and not on this one.
    * @param {Function} [options.notSyncing] `(extIds)`, resolving to the
    *   ones installed here that don't sync.
-   * @param {Function} [options.requestPass] Asks for a pass soon.
    * @param {() => number} [options.now]
    */
   constructor({
@@ -238,7 +236,6 @@ export class SvalExtensionStorageSync {
       lazy.extensionStorageSync.notifyListeners(extId, changes),
     keptElsewhere: kept = keptElsewhere,
     notSyncing: refusing = notSyncing,
-    requestPass = () => engine.requestPass(),
     now = () => SvalClock.now(),
   }) {
     this.#keptElsewhere = kept;
@@ -246,7 +243,6 @@ export class SvalExtensionStorageSync {
     this.#engine = engine;
     this.#store = store;
     this.#notify = notify;
-    this.#requestPass = requestPass;
     this.#now = now;
   }
 
@@ -472,7 +468,6 @@ export class SvalExtensionStorageSync {
         ops,
         now,
       });
-      this.#requestPass();
     }
     await bridge.setUploaded(now, ids);
   }

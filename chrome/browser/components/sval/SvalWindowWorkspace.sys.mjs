@@ -122,7 +122,7 @@ export class SvalWindowWorkspace {
    *
    * `#switching` is not enough: {@link show} is also reached from
    * {@link resolve}, by way of the panel's redraw (the tab observer's
-   * `onTreeChanged`, and the poll), and neither route passes through
+   * `onTreeChanged`, and every pass), and neither route passes through
    * `#switching`. So a peer taking away the workspace this window was showing
    * can start a hand-over while one is in flight, and two hand-overs with
    * different ideas of what to keep would leave the window holding the wrong
@@ -1100,11 +1100,13 @@ export class SvalWindowWorkspace {
    * Takes into this window the tabs other windows keep loaded for the
    * workspace it shows (`SvalRestore.takeKept`), in the switch's queue, so
    * the workspace it takes for is the one it shows once any switch is over.
+   * A window whose panel has not attached takes nothing: another window's
+   * redraw can ask while it starts, and its own first redraw asks again.
    *
    * @returns {Promise<void>}
    */
   takeKeptTabs() {
-    if (this.inMemory || !this.#win.toolbar.visible) {
+    if (this.inMemory || !this.#host || !this.#win.toolbar.visible) {
       return Promise.resolve();
     }
     return this.#switchQueue

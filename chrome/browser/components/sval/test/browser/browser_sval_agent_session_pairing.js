@@ -511,8 +511,9 @@ add_task(async function a_paired_agent_connects_again_with_its_secret() {
 });
 
 /**
- * Pairing adds a workspace, which one sync pass publishes for the process.
- * A window that hears of the change draws it and runs no pass of its own.
+ * Pairing adds a workspace, which the engine's one pass publishes for the
+ * process. A window that hears of the change draws it and runs no pass of
+ * its own.
  */
 add_task(async function one_pairing_runs_one_sync_pass() {
   const agent = await connectAgent();
@@ -522,14 +523,18 @@ add_task(async function one_pairing_runs_one_sync_pass() {
   atTaskEnd(SvalAgents.addChangeListener(() => told++));
   const { record } = await pairAgent(agent);
   const [{ workspaceId }] = record.workspaces;
-  await TestUtils.waitForCondition(() => passes > 0, "a pass runs");
   await TestUtils.waitForCondition(() => told > 0, "the windows are told");
   // The window's own redraw for the change has started by now, and this one
   // ends after it, so a pass that redraw ran would have been counted.
   await SvalPanel.refresh();
   Assert.ok(workspaceId in SvalPanel.nodes, "the window draws the workspace");
   Assert.equal(told, 1, "once");
-  Assert.equal(passes, 1, "and one pass ran");
+  Assert.equal(passes, 0, "and no window ran a pass for it");
+  Assert.ok(
+    await SvalPanel.engine.publishPending(),
+    "the workspace waits for the engine's pass"
+  );
+  Assert.equal(passes, 1, "which is one pass");
 });
 
 /**

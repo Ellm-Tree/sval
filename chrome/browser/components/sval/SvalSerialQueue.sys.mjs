@@ -108,6 +108,7 @@ export class SvalSerialQueue {
   #frameStem;
   #tail = Promise.resolve();
   #queued = 0;
+  #settled = 0;
   /** `{ frame, n, since, stalled }` for the task running, or null. */
   #running = null;
 
@@ -154,6 +155,11 @@ export class SvalSerialQueue {
     return this.#guard(this.#tail);
   }
 
+  /** Whether a task is running or waiting its turn. */
+  get busy() {
+    return this.#settled < this.#queued;
+  }
+
   #push(work) {
     this.#noteStall();
     const n = ++this.#queued;
@@ -170,6 +176,7 @@ export class SvalSerialQueue {
         return await named();
       } finally {
         this.#running = null;
+        this.#settled++;
         queuedFrom.delete(frame);
       }
     });

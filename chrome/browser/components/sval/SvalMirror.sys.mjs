@@ -25,7 +25,6 @@ import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQu
 export class SvalMirror {
   #engine;
   #adapter;
-  #requestPass;
   #now;
 
   #started = false;
@@ -47,18 +46,11 @@ export class SvalMirror {
    * @param {object} options
    * @param {object} options.engine The profile's engine.
    * @param {object} options.adapter The store's adapter.
-   * @param {Function} [options.requestPass] Asks for a pass soon.
    * @param {() => number} [options.now] Milliseconds since the epoch.
    */
-  constructor({
-    engine,
-    adapter,
-    requestPass = () => engine.requestPass(),
-    now = () => SvalClock.now(),
-  }) {
+  constructor({ engine, adapter, now = () => SvalClock.now() }) {
     this.#engine = engine;
     this.#adapter = adapter;
-    this.#requestPass = requestPass;
     this.#now = now;
     this.#queue = new SvalSerialQueue("store mirror");
   }
@@ -225,7 +217,6 @@ export class SvalMirror {
           ops,
           now: this.#now(),
         });
-        this.#requestPass();
       } catch (err) {
         SvalLog.warn(
           `a change did not reach its document: ${SvalLog.errorName(err)}`

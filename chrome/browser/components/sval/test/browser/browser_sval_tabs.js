@@ -117,23 +117,21 @@ async function settledNodes() {
 }
 
 /**
- * Counts the passes the window's engine runs for the rest of the task, with
- * the passes Sval runs on its own turned on, so the observer's debounce runs
- * one. The count starts once a flush has re-armed the observer's poll, which
- * is then an interval away.
+ * Counts the passes that write the Workspaces' file for the rest of the
+ * task. The passes Sval runs on its own stay off, as the manifest sets
+ * them: the engine's clock would run one whenever a page's address or
+ * title arrived, in the middle of what a task counts. A task publishes
+ * through {@link published}, so the count is the passes its own acts ran
+ * and that one. The count starts with nothing unpublished.
  *
  * @returns {Promise<object>} `{ count }`.
  */
 async function countingPasses() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.sval.sync.background.enabled", true]],
-  });
-  atTaskEnd(() => SpecialPowers.popPrefEnv());
   const passes = { count: 0, stacks: [] };
-  // Every document's pass is heard here; the window's panel runs the tab
-  // document's, and names itself as the pass's origin.
-  const forget = SvalPanel.engine.addPassListener((report, origin) => {
-    if (origin === SvalPanel) {
+  // A pass runs every document, and its report's `wrote` is the Workspaces'
+  // own file: a pass for another document's change alone writes none.
+  const forget = SvalPanel.engine.addPassListener(report => {
+    if (report.wrote) {
       passes.count++;
       passes.stacks.push(`${Date.now()} ${new Error().stack}`);
     }
@@ -149,8 +147,21 @@ async function countingPasses() {
     10_000,
     "the warm-up tab's load"
   );
-  await settled();
+  await published();
   return passes;
+}
+
+/**
+ * Publishes what the window's tabs have left unpublished, as the engine's
+ * clock does a moment after the last change, so a task counts its passes
+ * without waiting the clock out.
+ *
+ * @returns {Promise<object|null>} the report of the pass that published
+ *   it, or null when nothing waited for one.
+ */
+async function published() {
+  await settled();
+  return SvalPanel.engine.publishPending();
 }
 
 /**
@@ -415,7 +426,7 @@ add_task(async function a_burst_of_real_opens_produces_one_pass() {
       BrowserTestUtils.addTab(gBrowser, `https://example.com/burst/${i}`)
     );
   }
-  await settled();
+  await published();
 
   info(passes.stacks.join("\n----\n"));
   is(
@@ -712,7 +723,7 @@ add_task(async function a_real_favicon_reaches_the_row() {
     15_000,
     "the new tab opening and loading"
   );
-  await settled();
+  await published();
   const id = taggedId(tab);
   await TestUtils.waitForCondition(() => rowOf(id), "the tab's row is drawn");
   const passesBefore = passes.count;
@@ -730,7 +741,7 @@ add_task(async function a_real_favicon_reaches_the_row() {
       rowOf(id)?.querySelector(".sval-row-icon")?.getAttribute("src") === icon,
     "and the tab's row shows it"
   );
-  await settled();
+  await published();
   is(passes.count, passesBefore, "a favicon runs no pass");
   Assert.deepEqual(
     (await nodes(engine))[id].content,
@@ -805,7 +816,7 @@ add_task(async function a_real_navigation_reaches_the_node() {
     15_000,
     "the new tab opening and loading"
   );
-  await settled();
+  await published();
   const id = taggedId(tab);
   is(
     (await nodes(engine))[id].content.url,
@@ -827,7 +838,7 @@ add_task(async function a_real_navigation_reaches_the_node() {
     10_000,
     "the tab's load of example.org"
   );
-  await settled();
+  await published();
 
   const node = (await nodes(engine))[id];
   is(
@@ -859,7 +870,7 @@ add_task(async function a_burst_of_commits_costs_one_pass() {
     15_000,
     "the new tab opening and loading"
   );
-  await settled();
+  await published();
   const id = taggedId(tab);
   const passesBefore = passes.count;
   const seen = [];
@@ -880,7 +891,7 @@ add_task(async function a_burst_of_commits_costs_one_pass() {
     }
   });
   await committed(tab.linkedBrowser, "https://example.com/final");
-  await settled();
+  await published();
 
   const node = (await nodes(engine))[id];
   is(node.content.url, "https://example.com/final", "the node is at the end");
@@ -986,7 +997,7 @@ add_task(async function selecting_a_tab_is_recorded_on_this_device_alone() {
     10_000,
     "the tab's load"
   );
-  await settled();
+  await published();
   const id = taggedId(tab);
   const { settings } = SvalPanel;
   is(settings.lastActive(id), null, "a tab never shown has no record");
@@ -994,7 +1005,7 @@ add_task(async function selecting_a_tab_is_recorded_on_this_device_alone() {
   const nodeBefore = JSON.stringify((await nodes(engine))[id]);
 
   await selectTab(tab);
-  await settled();
+  await published();
 
   Assert.greater(settings.lastActive(id), 0, "the selection is recorded");
   is(passes.count, passesBefore, "selecting a tab runs no pass");

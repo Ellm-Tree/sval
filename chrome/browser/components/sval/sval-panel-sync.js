@@ -20,6 +20,12 @@ Object.assign(SvalPanel, {
   _passAfterDrawing: null,
 
   /**
+   * The redraw the last pass heard began (`_onPass`), which `_runPass` waits
+   * for, or null before any pass was heard.
+   */
+  _passDrawn: null,
+
+  /**
    * The state the sync indicator is drawn from, as JSON, or null before it is
    * drawn; see `drawIndicator`.
    */
@@ -50,29 +56,20 @@ Object.assign(SvalPanel, {
     this._forgetSharedListener = this._engine.addSharedListener(() =>
       this._onSharedStep()
     );
-    // Every window's pass is every window's news: they share one document, and
-    // a window whose idle poll found another window's pass just behind it runs
-    // none of its own.
+    // Every pass is every window's news, whoever ran it: they share one
+    // document, and the engine's clock runs one pass for them all.
     this._forgetPassListener?.();
-    this._forgetPassListener = this._engine.addPassListener(
-      (report, origin) => {
-        if (origin !== this) {
-          this._onPass();
-        }
-      }
+    this._forgetPassListener = this._engine.addPassListener(() =>
+      this._onPass()
     );
     // A pass that failed to save this device's copy is every window's news
     // too: the window that ran it may not be the one the user is looking at
     // (messages spec §4).
     this._forgetFailureListener?.();
-    this._forgetFailureListener = this._engine.addFailureListener(
-      (err, origin) => {
-        if (origin !== this) {
-          this._saveFailed(err);
-          this._drawSyncState();
-        }
-      }
-    );
+    this._forgetFailureListener = this._engine.addFailureListener(err => {
+      this._saveFailed(err);
+      this._drawSyncState();
+    });
     window.addEventListener(
       "unload",
       () => {
@@ -169,60 +166,18 @@ Object.assign(SvalPanel, {
    *   and first run asks only on what this window's own pass found.
    */
   async syncNow() {
-    return this._runPass({ interactive: true, shared: "background" });
+    return this._runPass({ shared: "background" });
   },
 
   /**
-   * Asks the profile's engine to publish an edit made in this window soon,
-   * joined with whatever else asks in the meantime (`SvalEngine.requestPass`).
-   * A window on a tree in memory publishes nothing.
-   */
-  _publishSoon() {
-    if (this._engine && !this._inMemory) {
-      this._engine.requestPass();
-    }
-  },
-
-  /**
-   * The pass nobody asked for: the one the observer's clock runs when this
-   * device has been idle, which is the only way a peer's change arrives.
-   *
-   * It redraws only when the document moved, so an idle window is as
-   * still as it looks.
-   *
-   * The shared folder is not waited for: a due shared step starts in the
+   * A pass like the ones the engine's clock runs, for a window's start: the
+   * shared folder is not waited for. A due shared step starts in the
    * background and reports through `_onSharedStep`.
    *
-   * @param {object} [options]
-   * @param {number} [options.idleWithinMs] See `SvalEngine.sync`: nonzero for a
-   *   poll that had nothing of this window's to publish.
    * @returns {Promise<boolean>} whether a pass ran and completed.
    */
-  async _syncInBackground({ idleWithinMs = 0 } = {}) {
-    return this._syncPass({
-      interactive: false,
-      shared: "background",
-      idleWithinMs,
-    });
-  },
-
-  /**
-   * `_syncInBackground`, for a pass Sval runs on its own rather than for
-   * something done in this window: the tab observer's debounce and poll.
-   * `browser.sval.sync.background.enabled` off runs none of them, nor the
-   * passes `SvalEngine.requestPass` is asked for, so the document, and the
-   * windows drawn from it, move only when someone acts.
-   *
-   * @param {object} [options] See `_syncInBackground`.
-   * @returns {Promise<boolean>} whether a pass ran and completed.
-   */
-  async _passOnItsOwn(options) {
-    if (
-      !Services.prefs.getBoolPref("browser.sval.sync.background.enabled", true)
-    ) {
-      return false;
-    }
-    return this._syncInBackground(options);
+  async _syncInBackground() {
+    return (await this._runPass({ shared: "background" })) !== null;
   },
 
   /**
@@ -236,7 +191,7 @@ Object.assign(SvalPanel, {
    *   merged it into the document by the time this returns.
    */
   async syncWithFolder() {
-    const report = await this._runPass({ interactive: true, shared: "fresh" });
+    const report = await this._runPass({ shared: "fresh" });
     if (!report) {
       return null;
     }
@@ -256,89 +211,60 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * A pass this window did not ask for: another window's, or the settings
-   * page's. They share this profile's one document, so what it brought in is
-   * drawn here as if this window had run it.
+   * A pass ran, in this window or any other, or from the settings page.
+   * They share this profile's one document, so every window draws what the
+   * pass brought in, here and nowhere else.
+   *
+   * The rows are redrawn only when the document moved, so an idle window
+   * is as still as it looks.
    */
   _onPass() {
     this._savedAgain();
     this._drawSyncState();
-    this._refreshIfChanged().catch(err =>
+    const drawn = this._refreshIfChanged();
+    this._passDrawn = drawn;
+    drawn.catch(err =>
       this._modules.SvalLog.warn(
-        `could not redraw after another window's pass: ${this._modules.describeError(err)}`
+        `could not redraw after a pass: ${this._modules.describeError(err)}`
       )
     );
   },
 
   /**
-   * One sync pass, and what the panel shows for it.
+   * One sync pass. The engine's listeners draw it (`_listenToEngine`), in
+   * this window as in every other, and this resolves once this window has.
    *
    * @param {object} options
-   * @param {boolean} options.interactive Whether a person is waiting on this
-   *   pass, which decides whether the rows are rebuilt unconditionally.
    * @param {string} options.shared How the pass treats the shared folder:
-   *   "wait", "background" or "skip" (see `SvalEngine.sync`).
-   * @param {number} [options.idleWithinMs] See `SvalEngine.sync`.
-   * @returns {Promise<boolean>} whether a pass ran and completed.
+   *   "wait", "fresh", "background" or "skip" (see `SvalEngine.sync`).
+   * @returns {Promise<object|null>} the report, or null when the pass failed
+   *   or this window could not draw it.
    */
-  async _syncPass({ interactive, shared, idleWithinMs = 0 }) {
-    return (
-      (await this._runPass({ interactive, shared, idleWithinMs })) !== null
-    );
-  },
-
-  /**
-   * `_syncPass`, answering with the pass's report.
-   *
-   * @param {object} options
-   * @param {boolean} options.interactive See `_syncPass`.
-   * @param {string} options.shared See `_syncPass`.
-   * @param {number} [options.idleWithinMs] See `_syncPass`.
-   * @returns {Promise<object|null>} the report, or null when the pass failed.
-   *   An idle poll the engine skipped answers the last pass this window drew,
-   *   which `_onPass` has already shown.
-   */
-  async _runPass({ interactive, shared, idleWithinMs = 0 }) {
+  async _runPass({ shared }) {
     if (!this._engine || this._inMemory) {
       return null;
     }
     try {
-      let report;
-      try {
-        report = await this._engine.sync(
-          this._modules.SvalTree.SYNC_DOCUMENT,
-          this._modules.SvalClock.now(),
-          { shared, idleWithinMs, origin: this }
-        );
-      } catch (err) {
-        // Only the pass's profile step saves this device's copy; a redraw
-        // that fails below, or the pass's shared step, says nothing about
-        // the profile. The engine's failure listener hears the same.
-        if (!this._engine.failedInSharedStep(err)) {
-          this._saveFailed(err);
-        }
-        throw err;
-      }
-      if (!report) {
-        return this.syncState.lastPass;
-      }
-      this._savedAgain();
-      if (interactive) {
-        await this.refresh();
-      } else {
-        await this._refreshIfChanged();
-      }
+      const report = await this._engine.sync(
+        this._modules.SvalTree.SYNC_DOCUMENT,
+        this._modules.SvalClock.now(),
+        { shared }
+      );
+      // The engine told the pass listener before it answered here, so the
+      // redraw that listener began is this pass's or a later one's. A caller
+      // reads the rows next, so it is waited for.
+      await this._passDrawn;
       return report;
     } catch (err) {
       // Only the profile can fail a pass. An unreachable shared folder is a
       // state, which `syncState` holds (local-copy spec §4.6). The engine's
-      // wording is for the log (spec §10.7).
+      // wording is for the log (spec §10.7). A pass whose shared step threw
+      // is heard by no listener, so its state is drawn here.
       this._modules.SvalLog.error(
         `a sync pass failed: ${this._modules.describeError(err)}`
       );
-      return null;
-    } finally {
       this._drawSyncState();
+      return null;
     }
   },
 
@@ -373,7 +299,7 @@ Object.assign(SvalPanel, {
    * Redraws the sync indicator and tells whoever else shows sync state.
    *
    * Every pass comes through here (the one a person asked for and the one the
-   * poll ran), so this raises `SvalPanelModel.SYNC_STATE_TOPIC` rather than
+   * engine's clock ran), so this raises `SvalPanelModel.SYNC_STATE_TOPIC` rather than
    * `syncNow`. The settings page shows the same last-synced time the
    * indicator does (spec §10.8), and would go stale while its reader watched
    * it if it redrew only for its own passes.
@@ -462,8 +388,8 @@ Object.assign(SvalPanel, {
   /**
    * Draws the footer's sync indicator (spec §3) from `syncIndicator`.
    *
-   * **A state already on screen touches no element.** The poll runs every
-   * five seconds, and each write to the DOM dirties the frame and asks for a
+   * **A state already on screen touches no element.** Every pass draws it,
+   * and each write to the DOM dirties the frame and asks for a
    * paint whether or not anything changed.
    */
   drawIndicator() {

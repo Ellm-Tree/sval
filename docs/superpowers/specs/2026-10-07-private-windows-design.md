@@ -194,8 +194,8 @@ The backstop in `attach` is two-sided:
 
 A private window's adapter reads and writes node ids through the session's
 map, and never through SessionStore. A private observer has no
-`syncDocument` and a no-op `onFlush`, so it schedules no sync and no poll that
-reaches the engine.
+`syncDocument`, and its tree in memory writes what its tabs hold at once and
+runs no pass, so nothing it does reaches the engine.
 
 ### Everything that enumerates windows
 
@@ -268,7 +268,7 @@ wherever it lands.
 9. `attach` throws for a normal window given a private session.
 10. The private adapter never calls `setCustomTabValue` or
     `getCustomTabValue`. A spying SessionStore stub fails on any call.
-11. A private observer schedules no sync, poll or publish across tab opens,
+11. A private observer schedules no sync or publish across tab opens,
     moves, content changes and closes.
 
 ### Nothing on disk (browser-chrome)

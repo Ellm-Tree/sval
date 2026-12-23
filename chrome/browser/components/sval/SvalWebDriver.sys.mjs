@@ -55,14 +55,12 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
-  SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   ContextualIdentityService:
     "resource://gre/modules/ContextualIdentityService.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
-  SYNC_DOCUMENT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   workspaceIds: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
@@ -290,15 +288,6 @@ export const SvalWebDriver = {
         settings.forgetLeftWebDriverWorkspaces();
         await settings.flush();
         lazy.SvalWorkspaceJar.prune((await engine.tree()).nodes ?? {});
-        engine
-          .sync(lazy.SYNC_DOCUMENT, lazy.SvalClock.now(), {
-            shared: "background",
-          })
-          .catch(err =>
-            SvalLog.warn(
-              `sync after removing WebDriver workspaces failed: ${describeError(err)}`
-            )
-          );
       })
       .catch(err =>
         SvalLog.warn(

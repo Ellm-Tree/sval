@@ -29,7 +29,6 @@ async function historyOn(engine, history) {
     engine,
     places: history,
     storage: memoryStorage(),
-    requestPass: () => {},
     sessions: new FakeSessions(),
   });
   registerCleanupFunction(() => sync.stop());

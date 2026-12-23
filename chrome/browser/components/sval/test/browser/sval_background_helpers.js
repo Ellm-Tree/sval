@@ -6,9 +6,9 @@
 /**
  * What the files on the passes Sval runs on its own share. The manifest
  * turns those passes off for every other file
- * (`browser.sval.sync.background.enabled`), so these files are where the tab
- * observer's poll, and the pass it asks the window's own panel for
- * (`_passOnItsOwn`), run as they do in use. Nothing in the window acts
+ * (`browser.sval.sync.background.enabled`), so these files are where the
+ * engine's clock, and the pass it runs when a shared step falls due, run as
+ * they do in use. Nothing in the window acts
  * between a peer's write and the assertions on it.
  *
  * A peer's file is read in a shared step, which a background pass runs at

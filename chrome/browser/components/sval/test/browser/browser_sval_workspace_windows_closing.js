@@ -219,9 +219,9 @@ for (const touch of ["browse", "rename", "colour", "emoji", "isolate"]) {
     const { engine, win, shown, home } = await withNewWindowOnNewWorkspace();
 
     if (touch === "browse") {
-      // Closed straight after the load, which is usually inside the
-      // observer's debounce: the closing flush writes the address before the
-      // workspace is judged.
+      // Closed straight after the load, which is usually before the engine's
+      // clock has written the address: the closing flush writes it before
+      // the workspace is judged.
       const browser = win.gBrowser.selectedBrowser;
       const url = "data:text/html,%3Ctitle%3EBrowsed%3C/title%3E";
       const loaded = BrowserTestUtils.browserLoaded(browser, false, url);

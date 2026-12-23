@@ -75,7 +75,6 @@ async function archiveFor(fixture, options = {}) {
     const present = await SvalArchive.startFor(fixture.engine, {
       canBegin: () => true,
       settings: fixture.settings,
-      requestPass: () => {},
     });
     await passAndSweep(fixture.engine, present);
     await SvalArchive.stopShared();
@@ -83,7 +82,6 @@ async function archiveFor(fixture, options = {}) {
   return SvalArchive.startFor(fixture.engine, {
     canBegin: () => true,
     settings: fixture.settings,
-    requestPass: () => {},
     // A clock a task moves ahead is the timer time the sweep judges by.
     ...(options.now && { timerNow: options.now }),
     ...options,

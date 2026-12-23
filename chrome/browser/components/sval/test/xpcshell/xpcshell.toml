@@ -334,6 +334,10 @@ head = "panel_model_head.js"
 ["test_sval_panel_workspaces.js"]
 head = "panel_model_head.js"
 
+["test_sval_pass_clock.js"]
+head = "shared_folder_head.js"
+requesttimeoutfactor = 2
+
 ["test_sval_password_manager.js"]
 
 ["test_sval_peek_before_a_window.js"]

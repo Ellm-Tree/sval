@@ -142,7 +142,6 @@ add_task(async function forget_removes_the_sites_archived_tabs() {
   await SvalArchive.stopShared();
   const archive = await SvalArchive.startFor(SvalPanel.engine, {
     canBegin: () => true,
-    requestPass: () => {},
   });
   const entry = url => ({
     title: "Page",

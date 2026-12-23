@@ -226,7 +226,6 @@ add_task(async function another_devices_archived_tab_is_listed_and_restores() {
       Object.keys((await peer.tree()).nodes).filter(id => id !== ids.tabs[1]),
     now: () => Date.now() + WEEK_AHEAD_MS,
     timerNow: () => Date.now() + WEEK_AHEAD_MS,
-    requestPass: () => {},
   });
   registerCleanupFunction(async () => {
     peerArchive.stop();
@@ -464,7 +463,6 @@ add_task(async function another_devices_entry_at_a_file_offers_no_restore() {
         .map(([id]) => id),
     now: () => Date.now() + WEEK_AHEAD_MS,
     timerNow: () => Date.now() + WEEK_AHEAD_MS,
-    requestPass: () => {},
   });
   registerCleanupFunction(async () => {
     peerArchive.stop();

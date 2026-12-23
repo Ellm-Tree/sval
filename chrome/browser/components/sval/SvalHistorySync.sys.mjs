@@ -353,7 +353,6 @@ export class SvalHistorySync {
   #places;
   #storage;
   #canBegin;
-  #requestPass;
   #now;
 
   #started = false;
@@ -450,8 +449,6 @@ export class SvalHistorySync {
    * @param {object} [options.storage] `{ read, write }` for the state file.
    * @param {() => boolean} [options.canBegin] Whether this device's sync key
    *   is settled.
-   * @param {Function} [options.requestPass] Asks for a pass soon; the
-   *   engine's `requestPass` by default.
    * @param {() => number} [options.now] Milliseconds since the epoch, on
    *   the clock Places' visit times are on: it places the current week, the
    *   seed's window and the ranges of deletions.
@@ -465,7 +462,6 @@ export class SvalHistorySync {
     places = SvalHistorySync.historyStore(),
     storage = SvalHistorySync.profileStorage(),
     canBegin = () => true,
-    requestPass = () => engine.requestPass(),
     now = () => Date.now(),
     titleHoldMs,
     sessions = lazy.SvalSessionPages,
@@ -479,7 +475,6 @@ export class SvalHistorySync {
     this.#places = places;
     this.#storage = storage;
     this.#canBegin = canBegin;
-    this.#requestPass = requestPass;
     this.#now = now;
     this.#sessions = sessions;
   }
@@ -563,7 +558,6 @@ export class SvalHistorySync {
       removed: urls => this.#onRemoved(urls),
       cleared: () => this.#onCleared(),
     });
-    this.#requestPass();
   }
 
   stop() {
@@ -833,7 +827,6 @@ export class SvalHistorySync {
         this.#save.saveSoon();
       }
     }
-    this.#requestPass();
   }
 
   /**
@@ -940,7 +933,6 @@ export class SvalHistorySync {
       ops: ids.map(id => ({ kind: "setVisitTitle", id, title })),
     });
     this.#wroteTo(this.#current);
-    this.#requestPass();
   }
 
   /**
@@ -984,11 +976,8 @@ export class SvalHistorySync {
     }
     // With no shared folder, the profile is everything there is to publish
     // to, so a pass that ran the week is a step that exchanged it.
-    if (
-      !this.#engine.sharesSomewhere &&
-      (await this.#advance(week, { saw: report?.saw, at: null }))
-    ) {
-      this.#requestPass();
+    if (!this.#engine.sharesSomewhere) {
+      await this.#advance(week, { saw: report?.saw, at: null });
     }
   }
 
@@ -1239,17 +1228,12 @@ export class SvalHistorySync {
    */
   async #afterSharedStep(report) {
     await this.#indexPublished(report.exchanged?.[HISTORY_INDEX]);
-    let touched = false;
     for (const name of [...this.#open.keys()]) {
-      touched =
-        (await this.#advance(name, {
-          saw: report.exchanged?.[name],
-          at: report.sharedAt ?? null,
-          peers: report.sharedPeers?.[name] ?? [],
-        })) || touched;
-    }
-    if (touched) {
-      this.#requestPass();
+      await this.#advance(name, {
+        saw: report.exchanged?.[name],
+        at: report.sharedAt ?? null,
+        peers: report.sharedPeers?.[name] ?? [],
+      });
     }
   }
 
@@ -1266,7 +1250,6 @@ export class SvalHistorySync {
     if (saw === undefined) {
       return;
     }
-    let closed = false;
     for (const [name, entry] of [...this.#open]) {
       if (entry.announced === null || saw < entry.announced) {
         continue;
@@ -1278,11 +1261,7 @@ export class SvalHistorySync {
       this.#save.saveSoon();
       if (entry.waiting === null) {
         await this.#closeWeek(name);
-        closed = true;
       }
-    }
-    if (closed) {
-      this.#requestPass();
     }
   }
 
@@ -1562,7 +1541,6 @@ export class SvalHistorySync {
     }
     if (ops.length) {
       await this.#engine.mutate({ kind: "batch", ops });
-      this.#requestPass();
     }
   }
 
@@ -1604,7 +1582,6 @@ export class SvalHistorySync {
       this.#state.deletions.shift();
     }
     this.#save.saveSoon();
-    this.#requestPass();
   }
 
   /**

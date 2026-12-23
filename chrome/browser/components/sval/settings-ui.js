@@ -593,7 +593,7 @@
 
     /**
      * Writes `text` into `el` only when it differs. This page redraws after
-     * every pass the poll runs, and rewriting identical text costs a paint (see
+     * every pass Sval runs, and rewriting identical text costs a paint (see
      * `SvalPanel.drawIndicator`).
      *
      * @param {Element} el

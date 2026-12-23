@@ -182,8 +182,7 @@ add_task(async function the_window_buttons_are_visible() {
 
 /**
  * A pass one window runs is drawn in every window. They share one engine and
- * one document, so a window whose idle poll lands just after another window's
- * pass runs none of its own and still shows what it brought in.
+ * one document, so each window shows what any pass brought in.
  */
 add_task(async function a_pass_in_one_window_is_drawn_in_the_others() {
   const other = await within(

@@ -88,7 +88,6 @@ async function twoDevices({ from = 10_000, storeOfA = null } = {}) {
         new Set(extIds.filter(extId => kept.has(extId))),
       notSyncing: async extIds =>
         new Set(extIds.filter(extId => refused.has(extId))),
-      requestPass: () => {},
       now,
     });
     await sync.start();

@@ -265,7 +265,6 @@ var SvalPanel = {
         focusRow: id => panel._focusRow(id),
         logRefusal: (id, err) => panel._logRefusal(id, err),
         refresh: () => panel.refresh(),
-        publishSoon: () => panel._publishSoon(),
         pinsDragEnded: () => panel._pins?.dragEnded(),
         unpin: (guid, place) => panel._pins?.unpinGuid(guid, place),
       });
@@ -488,7 +487,6 @@ var SvalPanel = {
           if (held.pins) {
             panel.renderPinsEverywhere();
           }
-          panel._publishSoon();
         },
       });
     }

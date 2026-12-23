@@ -343,7 +343,6 @@ export async function goToHandoff(handoff) {
       );
       return false;
     }
-    engine.requestPass();
     // The window that shows the tab's workspace opens the tab from the tree
     // its panel last drew.
     const windows = lazy.BrowserWindowTracker.getOrderedWindows({

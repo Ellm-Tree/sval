@@ -119,7 +119,6 @@ const AUTOSCROLL_STEP_PX = 8;
  * @property {(id: string, err: Error) => void} logRefusal Logs a write the
  *   engine refused.
  * @property {() => Promise<void>} refresh Reads the tree again and redraws.
- * @property {() => void} publishSoon Starts a sync pass soon.
  * @property {() => void} pinsDragEnded Tells the pins row a drag is over.
  * @property {(guid: string, place: object) => Promise<void>} unpin Unpins a
  *   pin, its page filed at `place` (`SvalPinsRow.unpinGuid`).
@@ -838,7 +837,6 @@ export class SvalPanelDrag {
       this.#view.flashRow(tile, "sval-row-landed-split");
     }
     this.#view.focusRow(id);
-    this.#view.publishSoon();
   }
 
   /**

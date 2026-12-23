@@ -91,18 +91,11 @@ add_task(async function a_failed_wait_step_is_no_failure_of_the_profile() {
   const forget = engine.addFailureListener(err => failed.push(err));
   const fault = failEngineCalls(engine, "mergeSnapshot");
   try {
-    let rejected = null;
     await Assert.rejects(
-      engine
-        .sync(WORKSPACE, 2000, { shared: "wait", origin: "a" })
-        .catch(err => {
-          rejected = err;
-          throw err;
-        }),
+      engine.sync(WORKSPACE, 2000, { shared: "wait" }),
       /injected failure of mergeSnapshot/,
       "the pass rejects"
     );
-    Assert.ok(engine.failedInSharedStep(rejected), "in its shared step");
     Assert.deepEqual(failed, [], "and no failure listener hears it");
     fault.mend();
   } finally {

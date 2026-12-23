@@ -41,6 +41,8 @@ class SvalMemoryTree extends SvalWorkerClient {
   #deviceId;
   #isPrivate;
   #listeners = new Set();
+  /** What `addFlusher` was given. */
+  #flushers = new Set();
 
   /**
    * @param {object} options
@@ -102,6 +104,29 @@ class SvalMemoryTree extends SvalWorkerClient {
 
   /** Nothing is ever published. */
   async publishPending() {}
+
+  /**
+   * What a window's tabs hold for the tree is written at once
+   * (`SvalTabObserver`): the profile's engine waits so that a burst of
+   * changes publishes one file, and nothing here is published.
+   */
+  contentWaiting() {
+    Promise.resolve().then(() => {
+      for (const flush of this.#flushers) {
+        flush({ idle: false });
+      }
+    });
+  }
+
+  /**
+   * @param {Function} flush Writes what a window's tabs hold
+   *   (`SvalEngine.addFlusher`).
+   * @returns {Function} what removes it.
+   */
+  addFlusher(flush) {
+    this.#flushers.add(flush);
+    return () => this.#flushers.delete(flush);
+  }
 
   /** Nothing waits for these windows at shutdown. */
   finishBeforeShutdown() {}

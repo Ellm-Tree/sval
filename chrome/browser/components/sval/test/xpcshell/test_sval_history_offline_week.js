@@ -191,7 +191,6 @@ add_task(async function a_week_stops_waiting_for_a_file_that_never_comes() {
     engine: bob,
     places: new FakeHistory(),
     storage: memoryStorage(),
-    requestPass: () => {},
     sessions: new FakeSessions(),
     now: () => clock,
   });

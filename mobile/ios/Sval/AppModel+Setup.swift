@@ -273,25 +273,18 @@ extension AppModel {
     /// writes brings nothing new. Any other starts a pass once the folder has
     /// been quiet for `settle`, or `settleLimit` after the first change, so a
     /// steady stream of changes never holds a pass off.
-    private func folderChanged(_ paths: [String]) {
+    func folderChanged(_ paths: [String]) {
         if !paths.isEmpty, paths.allSatisfy(isOwn) {
             return
         }
-        let now = ContinuousClock.now
-        let first = firstChange ?? now
-        firstChange = first
-        let deadline = min(now + Self.settle, first + Self.settleLimit)
-        settling?.cancel()
-        settling = Task { [weak self] in
-            try? await Task.sleep(until: deadline, clock: .continuous)
-            guard !Task.isCancelled, let self else { return }
-            firstChange = nil
+        passSoon(after: Self.settle) { [weak self] in
+            guard let self else { return false }
             Diagnostics.log("watch: the folder changed")
             if waitingForOffer {
                 joinSleep?.cancel()
-            } else if stage == .ready, UIApplication.shared.applicationState != .background {
-                await sync()
+                return false
             }
+            return stage == .ready && UIApplication.shared.applicationState != .background
         }
     }
 
@@ -440,7 +433,7 @@ extension AppModel {
                 offeringDirect = true
                 stage = .ready
                 Diagnostics.log("join: the key from iCloud Keychain used")
-                Task { await sync() }
+                passSoon()
                 return
             } catch {
                 Diagnostics.log("join: the key from iCloud Keychain was not kept, \(Diagnostics.name(error))")
@@ -448,7 +441,7 @@ extension AppModel {
         }
         noteKey(opens: look.opens)
         stage = stage(holdsSval: look.holdsSval)
-        if stage == .ready { Task { await sync() } }
+        if stage == .ready { passSoon() }
     }
 
     private func noteKey(opens: Bool) {
@@ -482,7 +475,7 @@ extension AppModel {
             starting = true
             stage = .ready
             Diagnostics.log("start: the kept sync key used")
-            Task { await sync() }
+            passSoon()
             return
         }
         var key = Data(count: 32)

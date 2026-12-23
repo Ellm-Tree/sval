@@ -95,7 +95,7 @@ export const SvalSession = {
       const report = await engine.sync(
         lazy.SYNC_DOCUMENT,
         lazy.SvalClock.now(),
-        { shared: "skip", origin: this }
+        { shared: "skip" }
       );
       launchPass = { engine, report };
       // A profile past first run begins what waits on it, which a window's

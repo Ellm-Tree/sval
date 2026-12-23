@@ -22,7 +22,6 @@ import { SvalProcessInstance } from "moz-src:///browser/components/sval/SvalEngi
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 import { writeJSONAtomic } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import {
-  SYNC_DOCUMENT,
   childrenByParent,
   workspaceOfNode,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
@@ -443,8 +442,8 @@ export class Feeds {
    * before either wrote would each add the same item.
    */
   #filings = new SvalSerialQueue("filing feed items");
-  /** Writes this device's copy of the tree after a refresh. */
-  #syncs = new SvalSerialQueue("saving refreshed feeds");
+  /** Takes a removed feed's items out of the tree. */
+  #removals = new SvalSerialQueue("removing feed items");
   #stopped = false;
   #listener = engine => {
     if (engine === this.#engine) {
@@ -946,16 +945,13 @@ export class Feeds {
       .map(item => item.node)
       .filter(id => nodes[id]);
     if (items.length) {
-      this.#syncs.post(async () => {
+      this.#removals.post(async () => {
         await this.#engine.mutate({
           kind: "batch",
           ops: items.map(id => ({ kind: "remove", id })),
           now: lazy.SvalClock.now(),
         });
         this.#redraw();
-        await this.#engine.sync(SYNC_DOCUMENT, lazy.SvalClock.now(), {
-          shared: "skip",
-        });
       });
     }
     if (feedId in this.#state) {
@@ -1103,13 +1099,6 @@ export class Feeds {
         now: lazy.SvalClock.now(),
       });
       this.#redraw();
-      // The items are local, so no shared file changes: the pass writes
-      // this device's own copy, which holds them, and nothing more.
-      this.#syncs.post(() =>
-        this.#engine.sync(SYNC_DOCUMENT, lazy.SvalClock.now(), {
-          shared: "skip",
-        })
-      );
     }
     this.#changed(feedId);
     record.items = next.items;
@@ -1142,14 +1131,14 @@ export class Feeds {
   }
 
   /**
-   * Waits for every fetch, pass and record write begun so far, so a test
+   * Waits for every fetch, removal and record write begun so far, so a test
    * ends with nothing of a feed's still running.
    */
   async settled() {
     await Promise.all(this.#busy.values());
     await Promise.all(this.#again.values());
     await this.#filings.idle();
-    await this.#syncs.idle();
+    await this.#removals.idle();
     await this.#writes.idle();
   }
 }

@@ -124,7 +124,6 @@ async function twoDevices() {
     const mirror = new SvalMirror({
       engine,
       adapter: store.adapter(engine),
-      requestPass: () => {},
       now,
     });
     const device = {

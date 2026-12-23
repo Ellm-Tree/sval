@@ -41,6 +41,16 @@ final class MemoryKeys: KeyStore, @unchecked Sendable {
 final class LockedFolder: SharedFolder, @unchecked Sendable {
     private let lock = NSLock()
     private let folder = MemoryFolder()
+    private var handed = 0
+
+    /// How many times the model took the folder, which a model that syncs
+    /// does once as each pass begins (`AppModel.sharedFolder`).
+    var taken: Int { lock.withLock { handed } }
+
+    func take() -> LockedFolder {
+        lock.withLock { handed += 1 }
+        return self
+    }
 
     /// Cuts the folder off, as one out of reach: every call throws.
     func cutOff() {
@@ -121,7 +131,7 @@ final class AppHarness {
         let model = AppModel(edges: AppModel.Edges(
             ownCopy: ownCopy, secrets: Secrets(store: keys, shared: sharedKeys),
             source: { chosen ? .files(picked) : nil },
-            files: { _ in folder },
+            files: { _ in folder.take() },
             blocker: { ContentBlocker(directory: lists, download: { _, _ in .failed }) },
             pageStates: pageStates, direct: .init(loopback: true, browses: false)))
         self.model = model

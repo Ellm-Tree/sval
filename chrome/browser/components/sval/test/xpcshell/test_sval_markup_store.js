@@ -54,7 +54,7 @@ async function twoDevices() {
       keyBytes,
       deviceId: crypto.getRandomValues(new Uint8Array(16)),
     });
-    const store = new SvalMarkupStore({ engine, requestPass: () => {}, now });
+    const store = new SvalMarkupStore({ engine, now });
     const heard = [];
     store.addChangeListener(pages => heard.push(pages));
     await store.start();

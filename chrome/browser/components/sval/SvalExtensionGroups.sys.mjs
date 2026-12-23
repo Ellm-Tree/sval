@@ -427,9 +427,6 @@ async function write(win, ops, landed = () => {}) {
   landed(panel.settings);
   panel.settings.saveSoon();
   await panel.refresh();
-  if (ops.length && !panel.inMemory) {
-    panel.engine.requestPass();
-  }
 }
 
 /**

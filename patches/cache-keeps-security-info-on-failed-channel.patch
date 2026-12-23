@@ -1,0 +1,26 @@
+Sval: a failed load leaves a cache entry's security info alone
+
+nsHttpChannel::CloseCacheEntry stores the channel's security info in its
+cache entry so a cached page keeps an up to date identity (Bug 1040086),
+whether or not the channel succeeded. A revalidation cancelled before its
+TLS handshake ends holds security info whose state is 0, and storing it
+replaced the entry's good record: every later load served from the entry
+reported no security state. Only a channel that succeeded stores it.
+
+diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
+index 79c085f02a..4e65e11b1f 100644
+--- a/netwerk/protocol/http/nsHttpChannel.cpp
++++ b/netwerk/protocol/http/nsHttpChannel.cpp
+@@ -6065,8 +6065,10 @@ void nsHttpChannel::CloseCacheEntry(bool doomOnFailure) {
+     mCacheEntry->AsyncDoom(nullptr);
+   } else {
+     // Store updated security info, makes cached EV status race less likely
+-    // (see bug 1040086)
+-    if (mSecurityInfo) {
++    // (see bug 1040086). A channel that failed, such as a revalidation
++    // cancelled before its handshake ended, holds security info with no
++    // state, which would replace the entry's own.
++    if (mSecurityInfo && NS_SUCCEEDED(mStatus)) {
+       mCacheEntry->SetSecurityInfo(mSecurityInfo);
+     }
+ 

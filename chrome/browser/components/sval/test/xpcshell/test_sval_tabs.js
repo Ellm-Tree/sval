@@ -5,7 +5,7 @@
 
 /* import-globals-from tabs_head.js */
 
-const { waitForCondition, within } = ChromeUtils.importESModule(
+const { within } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestWait.sys.mjs"
 );
 
@@ -47,14 +47,6 @@ async function harness(options = {}) {
     engine,
     workspaceId: workspace,
     adapter: fakeAdapter,
-    pollMs: 0,
-    onFlush: given => {
-      Assert.equal(
-        typeof given?.idleWithinMs,
-        "number",
-        "onFlush is given { idleWithinMs }"
-      );
-    },
     ...options,
   });
   registerCleanupFunction(async () => {
@@ -75,30 +67,37 @@ async function nodes(engine) {
 }
 
 /**
- * A poll that had nothing to write says it is idle, for one poll interval, so
- * the engine can skip it when another window has just run a pass. A poll that
- * writes a changed tab, and a flush after tab activity, never do.
+ * The profile engine's clock has each window write what its tabs hold
+ * before its pass, so a page's new title is published with nobody asking.
  */
-add_task(async function a_poll_says_whether_it_has_anything_to_publish() {
-  const idle = [];
-  const { window, observer } = await harness({
-    pollMs: 20,
-    onFlush: ({ idleWithinMs }) => idle.push(idleWithinMs),
+add_task(async function the_engines_clock_writes_what_a_windows_tabs_hold() {
+  const document = "sval-clock-content";
+  const { engine, window, observer } = await harness({
+    syncDocument: document,
   });
+  SvalEngine.setSharedInstance(engine);
 
   try {
-    await waitForCondition(() => idle.length, "a poll ran");
-    Assert.equal(idle[0], 20, "a poll with nothing to write is idle");
-
     const tab = window.openTab("Loading", "https://example.com/");
     await within(observer.settled(), 10_000, "observer settling");
-    const before = idle.length;
+    const id = fakeAdapter.nodeId(tab);
+    await engine.sync(document);
+
+    const passed = new Promise(resolve => {
+      const forget = engine.addPassListener(() => {
+        forget();
+        resolve();
+      });
+    });
     window.retitle(tab, "Example");
-    await waitForCondition(
-      () => idle.slice(before).includes(0),
-      "a poll wrote the retitled tab and said it was not idle"
+    await within(passed, 10_000, "the pass the clock ran for the title");
+    Assert.equal(
+      (await publishedNodes(engine, document))[id].content.name,
+      "Example",
+      "the pass published the title the tab held"
     );
   } finally {
+    SvalEngine.setSharedInstance(null);
     await observer.detach();
   }
 });
@@ -158,7 +157,6 @@ add_task(async function the_shutdown_blocker_waits_for_a_detach_in_flight() {
   SvalEngine.setShutdownClient(barrier.client);
   const { engine, window, observer } = await harness({
     syncDocument: document,
-    onFlush: undefined,
   });
   SvalEngine.setSharedInstance(engine);
 
@@ -202,12 +200,11 @@ add_task(
       engine,
       workspaceId: untouched,
       adapter: fakeAdapter,
-      pollMs: 0,
     });
     await within(closingObserver.settled(), 10_000, "closingObserver settling");
     const homeId = fakeAdapter.nodeId(home);
 
-    // Both windows have a commit waiting on their debounce.
+    // Both windows have a commit waiting to be written.
     const tab = window.openTab("Example", "https://example.com/");
     await within(observer.settled(), 10_000, "observer settling");
     window.navigate(tab, "https://example.org/");

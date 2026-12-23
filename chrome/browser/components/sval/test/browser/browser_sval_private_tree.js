@@ -63,6 +63,9 @@ add_task(async function the_private_tree_cannot_sync() {
       "mutate",
       "publishPending",
       "finishBeforeShutdown",
+      // What a window's tabs reach to have their pages' addresses written.
+      "contentWaiting",
+      "addFlusher",
       // The worker plumbing both inherit, which reaches only their own worker.
       ...Object.getOwnPropertyNames(BasePromiseWorker.prototype),
     ]);
@@ -293,8 +296,6 @@ add_task(async function svalTabs_will_not_mix_private_and_saved() {
         engine: SvalPanel.engine,
         workspaceId: SvalWindowWorkspace.of(window).id,
         nodeIds,
-        onFlush: () => {},
-        pollMs: 0,
       }),
       err => err.code === "private_window_outside_private_session",
       "a private window on the profile's engine is refused"
@@ -303,8 +304,6 @@ add_task(async function svalTabs_will_not_mix_private_and_saved() {
       SvalTabs.attach(win, {
         engine: tree,
         workspaceId: SvalWindowWorkspace.of(win).id,
-        onFlush: () => {},
-        pollMs: 0,
       }),
       err => err.code === "private_window_outside_private_session",
       "and so is one with nowhere of its own to keep ids"
@@ -315,7 +314,6 @@ add_task(async function svalTabs_will_not_mix_private_and_saved() {
         workspaceId: SvalWindowWorkspace.of(win).id,
         nodeIds,
         syncDocument: "workspaces",
-        pollMs: 0,
       }),
       err => err.code === "private_window_outside_private_session",
       "and one asked to sync"
@@ -325,8 +323,6 @@ add_task(async function svalTabs_will_not_mix_private_and_saved() {
         engine: tree,
         workspaceId: SvalWindowWorkspace.of(win).id,
         nodeIds,
-        onFlush: () => {},
-        pollMs: 0,
       }),
       err => err.code === "normal_window_in_private_session",
       "a normal window on a private tree is refused"

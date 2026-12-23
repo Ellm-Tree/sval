@@ -79,7 +79,8 @@ converge with nobody pressing anything.
 
 ### 4.2 A pass
 
-Every pass, whether from the poll, a debounced local change, or "Sync now":
+Every pass, whether the engine's clock runs it after a local change or for
+a shared step that fell due, or "Sync now" asks for it:
 
 1. **Local.** Read the profile's own file, merge, and write it if the merged
    shared state differs. Always runs, and runs first, so a local edit is on disk

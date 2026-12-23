@@ -922,66 +922,8 @@ add_task(async function overlapping_passes_are_serialised() {
 });
 
 /**
- * An idle poll is the one pass that can be skipped. Every window of a profile
- * shares one engine and one document, so a pass another window began within
- * the poll interval already brought in what this one would; a pass that is
- * not idle always runs. Every pass that runs is reported to every listener,
- * with whoever asked for it, which is how the other windows draw it.
- */
-add_task(async function an_idle_poll_just_after_another_pass_is_skipped() {
-  const root = await makeTempDir("sval-idle-poll");
-  const engine = new SvalEngine({
-    root,
-    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
-    deviceId: crypto.getRandomValues(new Uint8Array(16)),
-  });
-  const heard = [];
-  const forget = engine.addPassListener((report, origin) => heard.push(origin));
-
-  try {
-    await engine.mutate({ kind: "addWorkspace", name: "Polled" });
-
-    Assert.ok(await engine.sync(WORKSPACE, 1_000, { origin: "a" }), "a pass");
-    Assert.equal(
-      await engine.sync(WORKSPACE, 3_000, { idleWithinMs: 5_000, origin: "b" }),
-      null,
-      "an idle poll two seconds after a pass is skipped"
-    );
-    Assert.ok(
-      await engine.sync(WORKSPACE, 3_500, { origin: "c" }),
-      "a pass that is not idle runs, however recent the last"
-    );
-    Assert.equal(
-      await engine.sync(WORKSPACE, 9_000, { idleWithinMs: 5_000, origin: "-" }),
-      null,
-      "an idle poll with nothing to publish and no folder to read is skipped"
-    );
-    await engine.mutate({ kind: "addWorkspace", name: "Later" });
-    Assert.ok(
-      await engine.sync(WORKSPACE, 9_000, { idleWithinMs: 5_000, origin: "d" }),
-      "an idle poll a full interval later runs when a change waits"
-    );
-    await engine.mutate({ kind: "addWorkspace", name: "Later still" });
-    Assert.ok(
-      await engine.sync(WORKSPACE, 500, { idleWithinMs: 5_000, origin: "e" }),
-      "a clock set back does not stop the polls"
-    );
-    Assert.deepEqual(
-      heard,
-      ["a", "c", "d", "e"],
-      "every pass that ran was heard, with who asked for it"
-    );
-  } finally {
-    forget();
-    engine.terminate();
-    await IOUtils.remove(root, { recursive: true });
-  }
-});
-
-/**
- * A pass that throws still marks the document as just passed, so another
- * window's idle poll skips. Every failure listener hears the error with who
- * asked and when, and the caller still gets the rejection.
+ * Every failure listener hears a pass that throws, with when it ran, and the
+ * caller still gets the rejection.
  */
 add_task(async function a_failed_pass_is_heard_by_every_listener() {
   const root = await makeTempDir("sval-failed-pass");
@@ -992,8 +934,8 @@ add_task(async function a_failed_pass_is_heard_by_every_listener() {
   });
   const failed = [];
   const passed = [];
-  const forgetFailure = engine.addFailureListener((err, origin, now) =>
-    failed.push([err.code, origin, now])
+  const forgetFailure = engine.addFailureListener((err, now) =>
+    failed.push([err.code, now])
   );
   const forgetPass = engine.addPassListener(() => passed.push(true));
   try {
@@ -1003,28 +945,16 @@ add_task(async function a_failed_pass_is_heard_by_every_listener() {
         Object.assign(new Error("refused"), { code: "NotAllowedError" }),
     });
     await Assert.rejects(
-      engine.sync(WORKSPACE, 1_000, { origin: "a" }),
+      engine.sync(WORKSPACE, 1_000),
       err => err.code === "NotAllowedError",
       "the caller gets the rejection"
     );
     Assert.deepEqual(
       failed,
-      [["NotAllowedError", "a", 1_000]],
-      "and the listener hears it, with who asked and when"
+      [["NotAllowedError", 1_000]],
+      "and the listener hears it, with when it ran"
     );
     Assert.deepEqual(passed, [], "and no pass listener hears a pass");
-    Assert.ok(
-      !engine.failedInSharedStep(
-        await engine.sync(WORKSPACE, 1_500).catch(err => err)
-      ),
-      "a profile pass that fails is no shared step's failure"
-    );
-    failed.pop();
-    Assert.equal(
-      await engine.sync(WORKSPACE, 2_000, { idleWithinMs: 5_000, origin: "b" }),
-      null,
-      "another window's idle poll just after it skips"
-    );
 
     fault.mend();
     forgetFailure();
@@ -1039,23 +969,24 @@ add_task(async function a_failed_pass_is_heard_by_every_listener() {
 });
 
 /**
- * Changes asked to be published together are one pass and one file, and the
- * file holds every one of them.
+ * Changes made together to the profile's engine are published by one pass
+ * and one file, which holds every one of them, with nobody asking for it.
  */
-add_task(async function a_burst_of_requested_passes_publishes_once() {
+add_task(async function a_burst_of_changes_publishes_once() {
   const root = await makeTempDir("sval-requested");
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
   const engine = new SvalEngine({
     root,
     keyBytes,
     deviceId: crypto.getRandomValues(new Uint8Array(16)),
-    passRequestDelayMs: 50,
+    passDelayMs: 50,
   });
   const peer = new SvalEngine({
     root,
     keyBytes,
     deviceId: crypto.getRandomValues(new Uint8Array(16)),
   });
+  SvalEngine.setSharedInstance(engine);
   try {
     await engine.sync(WORKSPACE);
     const passes = [];
@@ -1063,7 +994,6 @@ add_task(async function a_burst_of_requested_passes_publishes_once() {
     const ids = [];
     for (const name of ["One", "Two", "Three"]) {
       ids.push(await engine.mutate({ kind: "addWorkspace", name }));
-      engine.requestPass();
     }
     await within(
       new Promise(heard => {
@@ -1086,8 +1016,68 @@ add_task(async function a_burst_of_requested_passes_publishes_once() {
       "another device reads every change from it"
     );
   } finally {
+    SvalEngine.setSharedInstance(null);
     engine.terminate();
     peer.terminate();
+    await IOUtils.remove(root, { recursive: true });
+  }
+});
+
+/**
+ * Only the profile's engine publishes on its own. A join's candidate holds
+ * another device's document until the join is decided, and an engine a
+ * caller made for itself runs the passes that caller asks for.
+ */
+add_task(async function only_the_profiles_engine_runs_a_pass_of_its_own() {
+  const root = await makeTempDir("sval-own-passes");
+  const identity = () => ({
+    root,
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+    passDelayMs: 20,
+  });
+  const profile = new SvalEngine(identity());
+  const other = new SvalEngine(identity());
+  const candidate = profile.candidate(
+    crypto.getRandomValues(new Uint8Array(32))
+  );
+  SvalEngine.setSharedInstance(profile);
+  const heard = [];
+  const forget = [
+    other.addPassListener(() => heard.push("other")),
+    candidate.addPassListener(() => heard.push("candidate")),
+  ];
+  try {
+    await profile.sync(WORKSPACE);
+    await other.sync(WORKSPACE);
+    heard.length = 0;
+    await other.mutate({ kind: "addWorkspace", name: "Its own" });
+    await candidate.loadTree(await profile.treeJson());
+    // Made last, so its pass is asked for after theirs would have been.
+    const passed = new Promise(resolve => {
+      const stop = profile.addPassListener(() => {
+        stop();
+        resolve();
+      });
+    });
+    await profile.mutate({ kind: "addWorkspace", name: "Published" });
+    await within(passed, 10_000, "the profile engine's own pass");
+    Assert.deepEqual(heard, [], "no other engine ran a pass");
+    Assert.equal(
+      await profile.publishPending(),
+      null,
+      "the profile's change is published"
+    );
+    Assert.ok(
+      await other.publishPending(WORKSPACE),
+      "the other engine's change waited for a pass someone asked for"
+    );
+  } finally {
+    forget.forEach(stop => stop());
+    SvalEngine.setSharedInstance(null);
+    profile.terminate();
+    other.terminate();
+    candidate.terminate();
     await IOUtils.remove(root, { recursive: true });
   }
 });
@@ -1102,7 +1092,7 @@ add_task(async function the_end_of_first_run_runs_a_pass_on_an_idle_device() {
     root,
     keyBytes: crypto.getRandomValues(new Uint8Array(32)),
     deviceId: crypto.getRandomValues(new Uint8Array(16)),
-    passRequestDelayMs: 10,
+    passDelayMs: 10,
   });
   SvalEngine.pastFirstRun = false;
   SvalEngine.setSharedInstance(engine);
@@ -1315,7 +1305,7 @@ async function profileEngine(options) {
 
 /**
  * A change no pass has published yet is published by the profile's shutdown
- * blocker, so quitting inside the debounce window loses nothing.
+ * blocker, so quitting before the engine's own pass loses nothing.
  */
 add_task(async function shutdown_publishes_what_no_pass_has() {
   const { engine, barrier, root, keyBytes, cleanup } = await profileEngine();

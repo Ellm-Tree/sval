@@ -146,7 +146,6 @@ function devices() {
       engine,
       settings,
       exempt,
-      requestPass: () => {},
     });
     await archive.start();
     seeingEachChange(engine, archive);
@@ -753,7 +752,6 @@ add_task(async function an_import_waits_for_the_archive_to_open() {
     settings: await SvalLocalSettings.open(
       tempPath("sval-archive-settings", ".json")
     ),
-    requestPass: () => {},
   });
   registerCleanupFunction(async () => {
     archive.stop();
@@ -810,7 +808,6 @@ add_task(async function nothing_leaves_before_there_is_timer_time() {
       tempPath("sval-archive-settings", ".json")
     ),
     exempt: async () => [],
-    requestPass: () => {},
   });
   registerCleanupFunction(async () => {
     archive.stop();
@@ -938,7 +935,6 @@ add_task(
             engine,
             settings: await SvalLocalSettings.open(settingsPath),
             exempt: async () => [],
-            requestPass: () => {},
             now: device,
           });
           await archive.start();
@@ -1331,6 +1327,62 @@ add_task(async function a_peeks_page_at_a_file_stays_on_its_device() {
   Assert.ok(!there || there.refused, "the other device never opens it");
 });
 
+/**
+ * A Peek's entry, and its restoring, are changes this device has yet to
+ * publish, so the profile's engine runs a pass for each one and other
+ * windows and the shared folder hear of it.
+ */
+add_task(async function a_peeks_entry_and_its_restoring_are_published() {
+  const root = await makeTempDir("sval-archive-published");
+  const engine = new SvalEngine({
+    root,
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId: crypto.getRandomValues(new Uint8Array(16)),
+    passDelayMs: 20,
+  });
+  const archive = new SvalArchive({
+    engine,
+    settings: await SvalLocalSettings.open(
+      tempPath("sval-archive-settings", ".json")
+    ),
+    exempt: async () => [],
+  });
+  SvalEngine.setSharedInstance(engine);
+  registerCleanupFunction(async () => {
+    archive.stop();
+    SvalEngine.setSharedInstance(null);
+    await engine.terminate();
+    SvalLocalSettings.forgetCachedValues();
+  });
+  await engine.sync(TREE, Date.now());
+  await archive.start();
+  const nextPass = () =>
+    new Promise(heard => {
+      const forget = engine.addPassListener(() => {
+        forget();
+        heard();
+      });
+    });
+  // Whatever starting the Archive left unpublished goes first.
+  await engine.sync(TREE, Date.now());
+  Assert.equal(await engine.publishPending(), null, "nothing is unpublished");
+
+  let passed = nextPass();
+  const id = await archive.archivePeek({
+    title: "A page",
+    url: "https://peek.example/",
+  });
+  await within(passed, 10_000, "the pass that publishes the Peek's entry");
+
+  passed = nextPass();
+  await engine.markRestored("archive", id, Date.now());
+  Assert.ok(
+    await engine.publishPending(),
+    "marking the entry restored left a change to publish"
+  );
+  await within(passed, 10_000, "the pass that publishes the restoring");
+});
+
 add_task(function groups_and_splits_syncs_as_a_setting() {
   Assert.ok(
     SvalSettingsRegistry.SYNCED_PREFS.includes(GROUPS_AND_SPLITS_PREF),
@@ -1409,7 +1461,6 @@ add_task(
         tempPath("sval-archive-settings", ".json")
       ),
       exempt: async () => [],
-      requestPass: () => {},
     });
     registerCleanupFunction(async () => {
       timer.known = true;

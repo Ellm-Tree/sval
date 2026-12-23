@@ -120,8 +120,8 @@ export class SvalFolderUpkeep {
    * page to clean up after a device they have already stopped using.
    *
    * **Once a launch, on its first step to reach the folder.** A sweep is a
-   * directory listing plus a read per file; on the five-second poll that is
-   * a cost paid every five seconds for an hour-long window.
+   * directory listing plus a read per file; on every step that is a cost
+   * paid twice a minute for an hour-long window.
    */
   #sweepPairingOffers() {
     lazy.SvalPairing.sweep(this.#engine.sharedRoot).catch(err =>

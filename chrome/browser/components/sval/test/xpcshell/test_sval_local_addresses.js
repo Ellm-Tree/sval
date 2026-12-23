@@ -107,7 +107,6 @@ const clock = () => (tick += 1000);
 async function favoritesOf(engine) {
   const store = new SvalFavoritesStore({
     engine,
-    requestPass: () => {},
     now: clock,
   });
   registerCleanupFunction(() => store.stop());

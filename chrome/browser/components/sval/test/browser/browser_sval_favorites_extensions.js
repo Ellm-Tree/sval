@@ -173,7 +173,6 @@ add_task(async function a_menu_change_and_another_devices_fire_events() {
   });
   const theirs = new SvalFavoritesStore({
     engine: peer,
-    requestPass: () => {},
   });
   registerCleanupFunction(async () => {
     theirs.stop();

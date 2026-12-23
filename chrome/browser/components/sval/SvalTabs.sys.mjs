@@ -209,28 +209,6 @@ const FORMER_ISOLATED_KEY = "sval-former-isolated";
 const FORMER_SPLIT_KEY = "sval-former-split";
 
 /**
- * How long a burst of tab activity is allowed to keep coalescing before a sync
- * pass runs. Every pass that changes the document publishes a file into the
- * user's cloud folder, so a burst of tabs opening must cost one file.
- */
-const DEFAULT_DEBOUNCE_MS = 750;
-
-/**
- * How long this device waits between passes when nothing local has happened.
- *
- * A poll, because nothing reachable from chrome notifies on a file appearing:
- * `IOUtils.webidl` exposes no watch call and `dom/chrome-webidl` has no
- * `FileSystemObserver`. A watcher would be late anyway, since a peer's file
- * appears locally when the provider's client fetches it (spec §6.4).
- *
- * A pass costs one directory listing plus one small read per device, so five
- * seconds is cheap. It sits clear of `DEFAULT_DEBOUNCE_MS`, so a burst of
- * local activity publishes and settles inside one interval, and it is the
- * same order as the latency the provider adds.
- */
-const DEFAULT_POLL_MS = 5000;
-
-/**
  * How long a page stays loaded in a workspace no window shows, counted from
  * when its window left the workspace: long enough that coming back from a
  * meeting finds the workspace as it was, short enough that a day's
@@ -1829,8 +1807,8 @@ function tabIdsChanged() {
  * an older commit never lands after a newer one.
  *
  * `held` marks a title a window's `SvalTitleHold` is holding back, which a
- * poll leaves where it is. Any other flush takes it with the rest, since it
- * publishes a file anyway.
+ * flush with no change waiting leaves where it is. Any other flush takes it
+ * with the rest, since it publishes a file anyway.
  *
  * @type {WeakMap<object, Map<string, {url?: string, name?: string, held?: boolean}>>}
  */
@@ -2036,8 +2014,6 @@ class SvalTabObserver {
    */
   #copyRead;
   #adapter;
-  #debounceMs;
-  #pollMs;
   #newId;
   #now;
   /** Ids of the tabs `closeNodes` is closing, whose nodes are already gone. */
@@ -2052,7 +2028,7 @@ class SvalTabObserver {
    * engine's own serialisation orders *passes*, not the reads this file makes
    * between them.
    *
-   * The panel's callbacks run on it (`#notifyChanged`, `#flushSync`), so
+   * The panel's callbacks run on it (`#notifyChanged`), so
    * nothing they reach may wait for it: `SvalSerialQueue` says why, and reports
    * a wait that does.
    */
@@ -2164,8 +2140,8 @@ class SvalTabObserver {
 
   /** Stops `watchClosing`, or null before `start`. */
   #stopWatchingClosing = null;
-  #syncTimer = null;
-  #pollTimer = null;
+  /** Takes this window's flusher off the engine's clock, or null. */
+  #stopFlushing = null;
 
   /** Which of this window's tabs' titles wait before they are written. */
   #titleHold;
@@ -2235,8 +2211,6 @@ class SvalTabObserver {
     this.#workspaceId = options.workspaceId;
     this.#copyRead = options.copyRead ?? true;
     this.#adapter = options.adapter ?? chromeTabAdapter;
-    this.#debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
-    this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#titleHold = new SvalTitleHold(id => this.#releaseTitle(id));
     this.#newId = options.newId ?? (() => crypto.randomUUID());
     this.#now = options.now ?? (() => SvalClock.now());
@@ -2244,22 +2218,6 @@ class SvalTabObserver {
     // group the user is working in; with no panel, the workspace itself.
     this.#syncDocument = options.syncDocument ?? null;
     this.#keepAtAttach = options.keep ? new Set(options.keep) : null;
-    // The document Sval syncs is named separately from the workspace tabs are
-    // filed under: one document holds every workspace, and every device
-    // pointed at one folder must name it identically, because the engine
-    // hashes this string into the path. A workspace id is minted per device,
-    // so keying the pass on one leaves two devices unable to see each other.
-    // An observer with no document to sync still files tabs and publishes
-    // nothing; passing `sync` an absent document would fail across the wasm
-    // boundary on every poll.
-    this.onFlush =
-      options.onFlush ??
-      (options.syncDocument
-        ? ({ idleWithinMs = 0 } = {}) =>
-            this.#engine.sync(options.syncDocument, SvalClock.now(), {
-              idleWithinMs,
-            })
-        : () => {});
     // What redraws the surface the user is looking at. Called after every
     // mutation this observer makes, and awaited, so a test that has waited for
     // the observer has waited for the panel too.
@@ -2295,6 +2253,9 @@ class SvalTabObserver {
    */
   async start() {
     observersFor(this.#engine).add(this);
+    this.#stopFlushing = this.#engine.addFlusher(options =>
+      this.#flushForClock(options)
+    );
     const target = this.#adapter.eventTargetOf(this.#window);
     for (const type of EVENTS) {
       target.addEventListener(type, this);
@@ -2358,15 +2319,14 @@ class SvalTabObserver {
       this.#reconcileArrival(tab, { restored: true });
     }
     await this.#queue.idle();
-
-    this.#schedulePoll();
   }
 
   /**
-   * Stops listening, and runs now whatever the debounce was holding.
+   * Stops listening, and writes and publishes now whatever waits on the
+   * engine's clock.
    *
    * A window's last edits live only in the worker's document until a pass
-   * publishes them, so a window that closes inside the debounce window must
+   * publishes them, so a window that closes before the clock's pass must
    * publish on its way out. Queued work still runs first, which matters for a
    * close dispatched in the same turn as the window's `unload`.
    *
@@ -2413,19 +2373,12 @@ class SvalTabObserver {
     this.#idleTimer = null;
     this.#titleHold.stop();
     observersFor(this.#engine).delete(this);
-
-    const syncPending = this.#syncTimer !== null;
-    for (const timer of [this.#syncTimer, this.#pollTimer]) {
-      if (timer !== null) {
-        clearTimeout(timer);
-      }
-    }
-    this.#syncTimer = null;
-    this.#pollTimer = null;
+    this.#stopFlushing?.();
+    this.#stopFlushing = null;
 
     const content = this.#takeChangedContent();
     const flushed = this.#enqueue(async () => {
-      await this.#flushOnDetach(content, syncPending, dropUntouched, dropUsed);
+      await this.#flushOnDetach(content, dropUntouched, dropUsed);
       await this.#flushSettings();
     });
     // Nothing awaits an `unload` handler, so during a quit the profile's
@@ -2437,16 +2390,14 @@ class SvalTabObserver {
   /**
    * The last flush of a detached observer.
    *
-   * With a document to sync it publishes through the engine directly, and
-   * only if the engine holds something unpublished: `onFlush` redraws the
-   * panel, whose window is gone by now.
+   * With a document to sync it publishes through the engine, if the engine
+   * holds something unpublished.
    *
    * @param {object[]} content What `#takeChangedContent` took at detach.
-   * @param {boolean} syncPending Whether the debounce was holding a pass.
    * @param {boolean} dropUntouched See `detach`.
    * @param {boolean} dropUsed See `detach`.
    */
-  async #flushOnDetach(content, syncPending, dropUntouched, dropUsed) {
+  async #flushOnDetach(content, dropUntouched, dropUsed) {
     try {
       await this.#writeContent(content);
       if (dropUntouched) {
@@ -2454,8 +2405,6 @@ class SvalTabObserver {
       }
       if (this.#syncDocument) {
         await this.#engine.publishPending(this.#syncDocument);
-      } else if (syncPending) {
-        await this.#fromWindow(this.onFlush({ idleWithinMs: 0 }));
       }
     } catch (err) {
       SvalLog.warn(`sync as the window closed failed: ${describeError(err)}`);
@@ -2470,8 +2419,8 @@ class SvalTabObserver {
    *
    * Judged after every content write taken before it is in the document,
    * this window's last and any other window's flush holding this window's
-   * commits (`writingByEngine`), so a tab that left the home page inside the
-   * debounce keeps its workspace. The last workspace stays, as "Delete
+   * commits (`writingByEngine`), so a tab that left the home page just
+   * before the close keeps its workspace. The last workspace stays, as "Delete
    * workspace" keeps it, because a window with none has nothing to show.
    *
    * @param {boolean} dropUsed Whether the workspace goes with everything in
@@ -2731,22 +2680,24 @@ class SvalTabObserver {
   }
 
   /**
-   * Runs the work the debounce is holding, then waits for the queue to drain:
-   * once it resolves, every tab event this window has seen is filed in the
-   * document. A caller that needs a tab's node now, such as an agent's tab
-   * just opened or closed, waits for this rather than for the debounce. Tests
-   * wait for it too, so they never depend on wall-clock time.
+   * Writes what the engine's clock would write for this window, then waits
+   * for the queue to drain: once it resolves, every tab event this window
+   * has seen is filed in the document. A caller that needs a tab's node now,
+   * such as an agent's tab just opened or closed, waits for this rather than
+   * for the clock. Tests wait for it too, so they never depend on wall-clock
+   * time. It runs no pass: the writes ask the engine for theirs.
    *
    * @returns {Promise<void>}
    */
   async settled() {
     await this.#queue.idle();
     await this.#flushSettings();
-    const held = [...this.#committed.values()].some(entry => entry.held);
-    if (this.#syncTimer !== null || held) {
-      clearTimeout(this.#syncTimer);
-      this.#syncTimer = null;
-      await this.#flushSync();
+    if (this.#committed.size) {
+      try {
+        await this.#writeChangedContent();
+      } catch (err) {
+        SvalLog.warn(`writing tab content failed: ${describeError(err)}`);
+      }
     }
     await this.#queue.idle();
     // Commits are shared by every window on the engine, so another window's
@@ -2990,7 +2941,6 @@ class SvalTabObserver {
       now: this.#now(),
     });
     const read = await this.#readTree();
-    this.#scheduleSync();
     await this.#notifyChanged(read);
     return workspaceId;
   }
@@ -4109,7 +4059,6 @@ class SvalTabObserver {
       return;
     }
     await this.#engine.mutate({ kind: "batch", ops, now: this.#now() });
-    this.#scheduleSync();
     await this.#notifyChanged(await this.#readTree());
   }
 
@@ -4163,7 +4112,6 @@ class SvalTabObserver {
         local,
         now: this.#now(),
       });
-      this.#scheduleSync();
       await this.#notifyChanged(await this.#readTree());
     });
   }
@@ -4493,7 +4441,6 @@ class SvalTabObserver {
       SvalLog.warn(`the tree refused a split's change: ${describeError(err)}`);
       if (closedIds.size) {
         await removeNodes(this.#engine, this.#settings, nodes, [...closedIds]);
-        this.#scheduleSync();
         await this.#notifyChanged();
       }
       return;
@@ -4501,7 +4448,6 @@ class SvalTabObserver {
     for (const id of closedIds) {
       this.#settings?.forgetNode(id);
     }
-    this.#scheduleSync();
     await this.#notifyChanged();
   }
 
@@ -5392,7 +5338,6 @@ class SvalTabObserver {
     // An extension can set values on a tab before it is filed, and a copy or
     // a reopened closed tab arrives carrying its own.
     this.#keepExtensionValues(tab, id);
-    this.#scheduleSync();
     await this.#notifyChanged(nodes);
 
     // A tab opened in the foreground was selected while it was still being
@@ -5507,7 +5452,6 @@ class SvalTabObserver {
       throw err;
     }
     this.#settings?.forgetNode(id);
-    this.#scheduleSync();
     return true;
   }
 
@@ -5546,7 +5490,6 @@ class SvalTabObserver {
       return;
     }
     const read = await this.#readTree();
-    this.#scheduleSync();
     await this.#notifyChanged(read);
   }
 
@@ -5682,8 +5625,8 @@ class SvalTabObserver {
    *
    * Nothing is written here. A page load commits more than once, a redirect
    * chain and then the title arriving after the document, and each write is a
-   * file landing in the user's storage, so the commit waits for the next
-   * debounced flush.
+   * file landing in the user's storage, so the commit waits for the engine's
+   * clock (`SvalEngine.contentWaiting`).
    *
    * A tab with no node that commits a page is a screen now: the window's
    * startup tab with an address typed into it, or the tab Sval opened for an
@@ -5712,7 +5655,7 @@ class SvalTabObserver {
     }
     this.#committed.set(id, { url, name: title.trim() || undefined, tab });
     this.#titleHold.forget(id);
-    this.#scheduleSync();
+    this.#engine.contentWaiting();
   }
 
   /**
@@ -5738,13 +5681,13 @@ class SvalTabObserver {
       return;
     }
     const committed = this.#committed.get(id);
-    // A commit, or a title already let through, waiting for the debounce
+    // A commit, or a title already let through, waiting for the clock
     // carries this one with it, and starts the hold a title let through
     // starts.
     const admitted = this.#titleHold.admit(id);
     if ((committed && !committed.held) || admitted) {
       this.#committed.set(id, { ...committed, name, held: false });
-      this.#scheduleSync();
+      this.#engine.contentWaiting();
     } else {
       this.#committed.set(id, { ...committed, name, held: true });
       for (const observer of observersFor(this.#engine)) {
@@ -5776,15 +5719,15 @@ class SvalTabObserver {
     const committed = this.#committed.get(id);
     if (committed?.held) {
       this.#committed.set(id, { ...committed, held: false });
-      this.#scheduleSync();
+      this.#engine.contentWaiting();
     }
   }
 
   /**
    * Writes what this window's tabs have committed into their nodes.
    *
-   * Runs inside the debounced flush, before the sync pass, so one file carries
-   * both the content and whatever else the burst changed.
+   * The engine's clock runs it before its pass (`#flushForClock`), so one
+   * file carries both the content and whatever else the burst changed.
    *
    * @param {object} [options]
    * @param {boolean} [options.keepHeld] Leave held titles for a later flush.
@@ -6014,74 +5957,29 @@ class SvalTabObserver {
   }
 
   /**
-   * Restarts the debounce window. A sync pass runs once activity stops, so a
-   * burst of tabs opening publishes one file. The engine's own queue
-   * serialises overlapping passes but does not coalesce them, so the coalescing
-   * has to happen here.
+   * The engine's clock is about to run a pass (`SvalEngine.addFlusher`):
+   * writes what this window's tabs have committed, on the queue, so a
+   * page's address is written after the tab it belongs to is filed. The
+   * clock's pass waits for the write, which then goes out in its file.
+   *
+   * A queue with work on it is not waited for. The write joins the queue,
+   * and the change it makes asks the engine for a pass of its own. A task
+   * that holds one window's queue would otherwise hold back the pass every
+   * window's changes are published by.
+   *
+   * @param {object} options
+   * @param {boolean} options.idle Whether the clock runs with no change
+   *   waiting, which leaves a held title where it is (`SvalTitleHold`).
+   * @returns {Promise<void>|undefined} settles once the write has, or
+   *   undefined when the clock is not to wait.
    */
-  #scheduleSync() {
-    if (this.#detached) {
-      return;
+  #flushForClock({ idle }) {
+    const write = () => this.#writeChangedContent({ keepHeld: idle });
+    if (this.#queue.busy) {
+      this.#queue.post(write);
+      return undefined;
     }
-    if (this.#syncTimer !== null) {
-      clearTimeout(this.#syncTimer);
-    }
-    this.#syncTimer = setTimeout(() => {
-      this.#syncTimer = null;
-      this.#queue.post(() => this.#flushSync());
-    }, this.#debounceMs);
-  }
-
-  /**
-   * Arranges the next pass for a device where nothing local is happening,
-   * which is how a peer's change arrives at all.
-   *
-   * A poll runs `#flushSync`, so a poll that lands on a tab whose title has
-   * just resolved publishes that content in the same file, and the engine's
-   * queue stays the only thing running passes. The timer is re-armed from
-   * `#flushSync`, so a burst of local activity pushes the next poll a full
-   * interval out instead of adding a second pass behind it.
-   *
-   * `pollMs: 0` turns polling off, which is what a test asserting on the
-   * debounce alone wants.
-   */
-  #schedulePoll() {
-    if (this.#detached || !this.#pollMs) {
-      return;
-    }
-    if (this.#pollTimer !== null) {
-      clearTimeout(this.#pollTimer);
-    }
-    this.#pollTimer = setTimeout(() => {
-      this.#pollTimer = null;
-      this.#queue.post(() => this.#flushSync({ fromPoll: true }));
-    }, this.#pollMs);
-  }
-
-  /**
-   * Writes what changed in this window's tabs, then asks for a pass.
-   *
-   * A poll that found nothing to write tells `onFlush` it is idle for one poll
-   * interval: the pass it asks for brings in only what a peer wrote, which a
-   * pass another window has just run already did.
-   *
-   * @param {object} [options]
-   * @param {boolean} [options.fromPoll] Whether the poll timer asked.
-   */
-  async #flushSync({ fromPoll = false } = {}) {
-    try {
-      const wrote = await this.#writeChangedContent({ keepHeld: fromPoll });
-      await this.#fromWindow(
-        this.onFlush({ idleWithinMs: fromPoll && !wrote ? this.#pollMs : 0 })
-      );
-    } catch (err) {
-      SvalLog.warn(`sync after tab activity failed: ${describeError(err)}`);
-    } finally {
-      // Whatever the pass did, the next one is an interval from here: a failed
-      // pass must still leave the device looking for its peers, and a
-      // successful one must not leave two clocks running.
-      this.#schedulePoll();
-    }
+    return this.#enqueue(write);
   }
 
   /**
@@ -7007,14 +6905,11 @@ export const SvalTabs = {
    *   true.
    *   Must already exist in the document.
    * @param {string} [options.syncDocument] The name of the document a
-   *   debounced flush syncs: the same string on every device, so never a
-   *   workspace id. Required unless `onFlush` is supplied instead.
+   *   closing window publishes: the same string on every device, so never a
+   *   workspace id. Without one the observer files tabs and publishes
+   *   nothing.
    * @param {object} [options.settings] A `SvalLocalSettings` store, which is
    *   where last-active times go. Omitted, they are not recorded.
-   * @param {number} [options.debounceMs] How long activity coalesces before a
-   *   sync pass.
-   * @param {number} [options.pollMs] How long an idle device waits between
-   *   passes, which is how a peer's change reaches this one. `0` polls never.
    * @param {object} [options.adapter] How tabs are read and tagged. Defaults
    *   to the real session-store-backed one.
    * @param {object} [options.nodeIds] For a window on a tree in memory
@@ -7024,9 +6919,6 @@ export const SvalTabs = {
    *   (host contract §3).
    * @param {Function} [options.now] Milliseconds since the epoch. The engine
    *   reads no clock.
-   * @param {Function} [options.onFlush] What a debounced flush does, given
-   *   `{ idleWithinMs }`: nonzero for a poll that had nothing to write (see
-   *   `SvalEngine.sync`). Defaults to one sync pass for `syncDocument`.
    * @param {Function} [options.onTreeChanged] Called and awaited after every
    *   mutation this observer makes, with the document's `nodes` as read
    *   after it, which is what keeps the panel from being stale about its own

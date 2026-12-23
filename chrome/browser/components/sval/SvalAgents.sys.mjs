@@ -104,7 +104,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   createToolRunner:
     "moz-src:///browser/components/sval/SvalAgentToolRunner.sys.mjs",
-  SYNC_DOCUMENT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   untilStopped: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   refuseIfWorkspaceHeld:
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
@@ -530,25 +529,10 @@ class Connection {
 }
 
 /**
- * Publishes a change Sval made to an agent's workspace, and redraws what
- * shows it. One pass for the process publishes it. Every window draws its
- * report as another window's pass, so the listeners only redraw: a pass per
- * window would run one pass per window for one change.
- *
- * @param {object} engine
+ * Redraws what shows an agent's workspace after a change Sval made to it.
+ * The engine publishes the change itself.
  */
-function publishWorkspaceChange(engine) {
-  Promise.resolve()
-    .then(() =>
-      engine.sync(lazy.SYNC_DOCUMENT, lazy.SvalClock.now(), {
-        shared: "background",
-      })
-    )
-    .catch(err =>
-      SvalLog.warn(
-        `sync after changing an agent's workspace failed: ${describeError(err)}`
-      )
-    );
+function workspaceChanged() {
   // A listener may be async, so a failure is caught as a rejection too.
   for (const listener of changeListeners) {
     Promise.resolve()
@@ -579,7 +563,7 @@ async function deleteAgentWorkspace(engine, id) {
     ops: [{ kind: "remove", id }],
     now: lazy.SvalClock.now(),
   });
-  publishWorkspaceChange(engine);
+  workspaceChanged();
   return true;
 }
 
@@ -665,7 +649,7 @@ function sessionDeps() {
         now: lazy.SvalClock.now(),
         isolated,
       });
-      publishWorkspaceChange(engine);
+      workspaceChanged();
       return id;
     },
     async renameWorkspace(id, name) {
@@ -675,7 +659,7 @@ function sessionDeps() {
         name,
         now: lazy.SvalClock.now(),
       });
-      publishWorkspaceChange(engine);
+      workspaceChanged();
     },
     async hasWorkspace(id) {
       return lazy.workspaceIds((await engine.tree()).nodes ?? {}).includes(id);

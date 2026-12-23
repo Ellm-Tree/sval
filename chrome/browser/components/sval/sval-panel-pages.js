@@ -97,7 +97,6 @@
         onProgress,
       });
       await this.refresh();
-      this._publishSoon();
       return report;
     },
 

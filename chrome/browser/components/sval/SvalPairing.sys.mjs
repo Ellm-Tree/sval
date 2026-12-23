@@ -74,9 +74,9 @@ function isStale(expiresAt, now) {
  * §6.4 measures a SharePoint-backed folder's poll in tens of minutes, so a
  * look keeps claiming on the user's behalf rather than asking them to press
  * a button they cannot know the right moment for. The same interval as
- * `SvalTabs`' `DEFAULT_POLL_MS`, for the same reasons: a claim is one listing
- * of the pairing folder and one small read, and pairing waits on the same
- * provider to deliver the same folder as sync does.
+ * `SvalEngine`'s `SHARED_RETRY_MS`, for the same reasons: a claim is one
+ * listing of the pairing folder and one small read, and pairing waits on the
+ * same provider to deliver the same folder as sync does.
  */
 export const CLAIM_POLL_MS = 5000;
 

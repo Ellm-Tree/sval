@@ -214,6 +214,11 @@ const KEY_COPY_MAX_BYTES = 4096;
  * How often a background pass exchanges files with the shared folder. Local
  * saves are not held to it: every pass writes the profile at once (local-copy
  * spec §4.2).
+ *
+ * A clock, because nothing reachable from chrome notifies on a file
+ * appearing: `IOUtils.webidl` exposes no watch call and `dom/chrome-webidl`
+ * has no `FileSystemObserver`. A watcher would be late anyway, since a peer's
+ * file appears locally when the provider's client fetches it (spec §6.4).
  */
 export const SHARED_INTERVAL_MS = 30000;
 
@@ -269,17 +274,17 @@ const UNIDENTIFIED = Symbol("unidentified");
 const FINAL_PASS_TIMEOUT_MS = 5000;
 
 /**
- * The share of an idle poll's interval within which another pass makes it
- * unnecessary. See `sync`'s `idleWithinMs`.
- */
-const IDLE_POLL_SLACK = 0.9;
-
-/**
- * How long a requested pass waits for other requests to join it
- * ({@link SvalEngine#requestPass}), so a page load, a bookmark edit and the
+ * How long after a change the pass that publishes it runs. Each change that
+ * follows starts the wait again, so a page load, a bookmark edit and the
  * history index they touch publish one file.
  */
-const PASS_REQUEST_DELAY_MS = 750;
+const PASS_DELAY_MS = 750;
+
+/**
+ * The longest a change waits for its pass while later changes keep starting
+ * {@link PASS_DELAY_MS} again, as a session restoring many tabs does.
+ */
+const PASS_DELAY_MAX_MS = 5000;
 
 /**
  * Off, no pass Sval runs on its own is run, a requested one included: the
@@ -672,14 +677,8 @@ export class SvalEngine extends SvalWorkerClient {
   /** What `addFailureListener` was given. */
   #failureListeners = new Set();
 
-  /** The errors a pass rejected with because its shared step threw. */
-  #sharedStepFailures = new WeakSet();
-
-  /**
-   * When the last pass for each document began, by the `now` it was given, so
-   * an idle poll can tell that another window has just run one.
-   */
-  #lastPassAt = new Map();
+  /** The documents `sync` has been asked for. */
+  #synced = new Set();
 
   /** The documents a pass has read off disk into the worker. */
   #read = new Set();
@@ -719,14 +718,40 @@ export class SvalEngine extends SvalWorkerClient {
   /** Work a closing window handed over for the shutdown blocker to await. */
   #pendingFlushes = new Set();
 
-  /** The timer of a requested pass, or null. See {@link requestPass}. */
-  #passRequest = null;
+  /**
+   * The one timer that runs the passes nobody waits for, or null: set for
+   * the earlier of the pass a change asked for and the next shared step.
+   */
+  #clockTimer = null;
 
-  /** Whether the requested pass runs with nothing unpublished. */
+  /**
+   * When the pass a change asked for runs, on the monotonic clock, or null
+   * while none waits, and the latest a later change may move it to.
+   */
+  #changeDue = null;
+  #changeDueBy = null;
+
+  /** Whether the pass a change asked for runs with nothing unpublished. */
   #passAlways = false;
 
-  /** How long a requested pass waits; a test shortens it. */
-  #passRequestDelayMs = PASS_REQUEST_DELAY_MS;
+  /**
+   * The earliest the clock runs for the shared folder alone, on the
+   * monotonic clock: {@link SHARED_RETRY_MS} after a run for the folder
+   * that completed no pass, or any run whose pass failed. A pass that fails,
+   * or one the pref holds back, leaves the step as due as it was, and would
+   * otherwise run again at once, for ever.
+   */
+  #idleNotBefore = 0;
+
+  /** What `addFlusher` was given. */
+  #flushers = new Set();
+
+  /** How many runs of the clock are in flight ({@link #runClock}). */
+  #clockRuns = 0;
+
+  /** {@link PASS_DELAY_MS} and {@link PASS_DELAY_MAX_MS}; a test shortens them. */
+  #passDelayMs = PASS_DELAY_MS;
+  #passDelayMaxMs = PASS_DELAY_MAX_MS;
 
   /** The monotonic clock, in milliseconds from any origin. */
   #monotonic = () => ChromeUtils.now();
@@ -846,7 +871,7 @@ export class SvalEngine extends SvalWorkerClient {
     // The document modules waiting on it begin at the next pass, which an
     // idle device would otherwise never run.
     if (pastFirstRun && !was) {
-      sharedEngine?.#schedulePass({ always: true });
+      sharedEngine?.#passSoon({ always: true });
     }
   }
 
@@ -861,7 +886,11 @@ export class SvalEngine extends SvalWorkerClient {
    * @param {SvalEngine|null} engine The engine to share, or null to forget.
    */
   static setSharedInstance(engine) {
+    const was = sharedEngine;
     sharedEngine = engine;
+    // The clock is the profile's engine's alone.
+    was?.#setClock();
+    engine?.#setClock();
     if (engine) {
       holdShutdown();
     } else {
@@ -929,8 +958,8 @@ export class SvalEngine extends SvalWorkerClient {
    *   runs a shared step.
    * @param {number} [identity.sharedRetryMs] How soon a background pass runs
    *   a shared step again after one that did not reach the folder.
-   * @param {number} [identity.passRequestDelayMs] How long a requested pass
-   *   waits for others to join it.
+   * @param {number} [identity.passDelayMs] {@link PASS_DELAY_MS}.
+   * @param {number} [identity.passDelayMaxMs] {@link PASS_DELAY_MAX_MS}.
    * @param {Function} [identity.monotonic] The monotonic clock, in
    *   milliseconds from any origin. A test moves it by hand.
    * @param {Uint8Array} identity.localKey The 32 bytes this device's own copy
@@ -948,7 +977,8 @@ export class SvalEngine extends SvalWorkerClient {
     sharedStepTimeoutMs = SHARED_STEP_TIMEOUT_MS,
     sharedIntervalMs = SHARED_INTERVAL_MS,
     sharedRetryMs = SHARED_RETRY_MS,
-    passRequestDelayMs = PASS_REQUEST_DELAY_MS,
+    passDelayMs = PASS_DELAY_MS,
+    passDelayMaxMs = PASS_DELAY_MAX_MS,
     monotonic = () => ChromeUtils.now(),
     keyBytes = null,
     localKey = keyBytes,
@@ -957,7 +987,8 @@ export class SvalEngine extends SvalWorkerClient {
   }) {
     this.#root = root;
     this.#monotonic = monotonic;
-    this.#passRequestDelayMs = passRequestDelayMs;
+    this.#passDelayMs = passDelayMs;
+    this.#passDelayMaxMs = passDelayMaxMs;
     this.#sharedRoot = sharedRoot;
     this.#sharedStepTimeoutMs = sharedStepTimeoutMs;
     this.#sharedIntervalMs = sharedIntervalMs;
@@ -1130,6 +1161,7 @@ export class SvalEngine extends SvalWorkerClient {
       // No helper lives on for a folder the user no longer shares.
       SvalSharedFolder.release();
     }
+    this.#setClock();
     this.#call(this.#sharingListeners);
   }
 
@@ -1171,10 +1203,10 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
-   * Calls `fn(report, origin)` when any pass finishes, with the `origin` the
-   * caller of `sync` passed. Every window of a profile shares this engine and
-   * its one document, so a pass one window runs brings in what every window
-   * would have, and each window draws it from here instead of running its own.
+   * Calls `fn(report)` when any pass finishes. Every window of a profile
+   * shares this engine and its one document, so a pass brings in what every
+   * window would have, and each window draws it from here, the window that
+   * ran it included.
    *
    * @param {Function} fn
    * @returns {Function} removes `fn`.
@@ -1275,11 +1307,10 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
-   * Calls `fn(err, origin, now)` when a pass that ran fails to read or write
+   * Calls `fn(err, now)` when a pass that ran fails to read or write
    * this device's copy in the profile, with the error the pass rejects with,
-   * and the `origin` and `now` the caller of `sync` passed. A pass that
-   * starts marks the document as just passed, so the other windows' idle
-   * polls skip; this is how they hear that the pass failed. A pass whose
+   * and the `now` the caller of `sync` passed: every window hears of a pass
+   * that failed, whoever ran it. A pass whose
    * shared step throws rejects too, unheard: it fails after this call's own
    * profile pass saved the copy, and only a failing profile copy loses work
    * (messages spec §4). A lasting disk fault fails that first profile pass
@@ -1291,17 +1322,6 @@ export class SvalEngine extends SvalWorkerClient {
   addFailureListener(fn) {
     this.#failureListeners.add(fn);
     return () => this.#failureListeners.delete(fn);
-  }
-
-  /**
-   * Whether `sync` rejected with `err` because its shared step threw, after
-   * the profile pass had saved this device's copy.
-   *
-   * @param {*} err
-   * @returns {boolean}
-   */
-  failedInSharedStep(err) {
-    return Object(err) === err && this.#sharedStepFailures.has(err);
   }
 
   /**
@@ -1533,7 +1553,7 @@ export class SvalEngine extends SvalWorkerClient {
    */
   async workspaceDirsOf(keyBytes, names = []) {
     const all = new Set([
-      ...this.#lastPassAt.keys(),
+      ...this.#synced,
       ...this.#extraDocuments.keys(),
       ...names,
     ]);
@@ -1586,6 +1606,7 @@ export class SvalEngine extends SvalWorkerClient {
     this.#sharedGeneration++;
     this.#sharedLastRun = null;
     this.#ownUnreadSince.clear();
+    this.#setClock();
     this.#call(this.#sharingListeners);
   }
 
@@ -1717,14 +1738,6 @@ export class SvalEngine extends SvalWorkerClient {
    *   the profile only. `"fresh"` is `"wait"` for someone who asked what the
    *   folder says now: a step already running may have looked at the folder
    *   before the question, so it is waited out and a new one runs.
-   * @param {number} [options.idleWithinMs] For a pass with nothing of its own
-   *   to publish, a window's idle poll: run nothing, and resolve null, when a
-   *   pass for this document began less than this long before `now`, or when
-   *   the engine holds nothing unpublished and the pass would start no shared
-   *   step. Each window polls on its own clock, and one pass per interval
-   *   serves them all.
-   * @param {*} [options.origin] Handed to every pass listener with the report,
-   *   so the caller can tell its own pass from another window's.
    * @returns {Promise<object>} `{ merged, errors, schemaTooNew, refusedWrite,
    *   repairedIds, unreadable, wrote, hadLocalCopy, shared, sharedRan,
    *   sharedWrote }`. `errors`, `schemaTooNew` and `unreadable` hold
@@ -1745,14 +1758,9 @@ export class SvalEngine extends SvalWorkerClient {
    *   `errors` and `schemaTooNew` include the last shared step's per-file
    *   problems until the next shared step replaces them, as `harmedByClock`
    *   does: the hex ids of the devices whose clocks set ahead replaced this
-   *   device's values or brought back what it closed. Null
-   *   when an idle poll was skipped.
+   *   device's values or brought back what it closed.
    */
-  async sync(
-    workspace,
-    now = SvalClock.now(),
-    { shared = "wait", idleWithinMs = 0, origin = null } = {}
-  ) {
+  async sync(workspace, now = SvalClock.now(), { shared = "wait" } = {}) {
     // Checked here because at the wasm boundary an absent document becomes a
     // `TypeError` from the generated glue that names neither the argument nor
     // the caller.
@@ -1765,47 +1773,19 @@ export class SvalEngine extends SvalWorkerClient {
     if (owed) {
       await owed;
     }
-    // A little short of the interval, so two windows whose timers fire a few
-    // milliseconds apart do not skip each other's turn. A `now` before the last
-    // pass is a clock set back, and polls on.
-    const last = this.#lastPassAt.get(workspace);
-    if (
-      idleWithinMs > 0 &&
-      last !== undefined &&
-      now >= last &&
-      now - last < idleWithinMs * IDLE_POLL_SLACK
-    ) {
-      return null;
-    }
-    // An idle poll with nothing unpublished and no shared step to start reads
-    // only the profile, which nothing but this engine writes: it would bring
-    // in nothing. A profile that is itself the shared folder is read.
-    if (
-      idleWithinMs > 0 &&
-      last !== undefined &&
-      this.#changes === this.#publishedChanges &&
-      this.#sharedRoot !== this.#root &&
-      (this.#sharesNowhere() ||
-        shared === "skip" ||
-        (shared === "background" &&
-          (this.#sharedStep || !this.#sharedStepDue(now))))
-    ) {
-      return null;
-    }
-    this.#lastPassAt.set(workspace, now);
-    return this.#pass(workspace, now, shared, origin);
+    this.#synced.add(workspace);
+    return this.#pass(workspace, now, shared);
   }
 
   /**
-   * The body of {@link sync} once the pass is to run.
+   * The body of {@link sync}.
    *
    * @param {string} workspace
    * @param {number} now
    * @param {string} shared
-   * @param {*} origin
    * @returns {Promise<object>} the report.
    */
-  async #pass(workspace, now, shared, origin) {
+  async #pass(workspace, now, shared) {
     const changes = this.#changes;
     let local;
     try {
@@ -1813,7 +1793,7 @@ export class SvalEngine extends SvalWorkerClient {
     } catch (err) {
       for (const fn of this.#failureListeners) {
         try {
-          fn(err, origin, now);
+          fn(err, now);
         } catch (listenerErr) {
           SvalLog.warn(
             `a pass failure listener failed: ${describeError(listenerErr)}`
@@ -1826,17 +1806,9 @@ export class SvalEngine extends SvalWorkerClient {
     let report = local;
     if (!this.#sharesNowhere()) {
       if (shared === "wait" || shared === "fresh") {
-        let step;
-        try {
-          step = await this.#stepPublishing(changes, workspace, now, {
-            fresh: shared === "fresh",
-          });
-        } catch (err) {
-          if (Object(err) === err) {
-            this.#sharedStepFailures.add(err);
-          }
-          throw err;
-        }
+        const step = await this.#stepPublishing(changes, workspace, now, {
+          fresh: shared === "fresh",
+        });
         // The step ends with a second profile pass that usually finds nothing
         // new to write, so what this call's own profile pass wrote and found
         // is carried over it.
@@ -1863,7 +1835,7 @@ export class SvalEngine extends SvalWorkerClient {
     this.#debugPass(report);
     for (const fn of this.#passListeners) {
       try {
-        fn(report, origin);
+        fn(report);
       } catch (err) {
         SvalLog.warn(`a pass listener failed: ${describeError(err)}`);
       }
@@ -1918,15 +1890,26 @@ export class SvalEngine extends SvalWorkerClient {
    * @returns {boolean}
    */
   #sharedStepDue(now) {
+    return this.#sharedStepDueIn(now) === 0;
+  }
+
+  /**
+   * How long from `now` until a background shared step is due
+   * ({@link #sharedStepDue}).
+   *
+   * @param {number} now Milliseconds since the epoch.
+   * @returns {number} milliseconds, 0 once it is due.
+   */
+  #sharedStepDueIn(now) {
     if (this.#sharedLastRun === null) {
-      return true;
+      return 0;
     }
     const elapsed = now - this.#sharedLastRun;
     const wait =
       this.#sharedFailures === 1 || this.#sharedNoTurn
         ? this.#sharedRetryMs
         : this.#sharedIntervalMs;
-    return elapsed < 0 || elapsed >= wait;
+    return elapsed < 0 ? 0 : Math.max(0, wait - elapsed);
   }
 
   /**
@@ -2200,6 +2183,9 @@ export class SvalEngine extends SvalWorkerClient {
       if (this.#sharedStep === step) {
         this.#sharedStep = null;
       }
+      // The next step is due an interval from this one, or sooner after a
+      // failure, which only its end says.
+      this.#setClock();
     });
     this.#sharedStep = step;
     step.promise.then(
@@ -3826,7 +3812,7 @@ export class SvalEngine extends SvalWorkerClient {
    * @returns {Promise<string[]>} the entries' ids.
    */
   async importArchived(name, entries, now = SvalClock.now()) {
-    return this.post("importArchived", [
+    const ids = await this.post("importArchived", [
       {
         archive: name,
         entries,
@@ -3837,6 +3823,10 @@ export class SvalEngine extends SvalWorkerClient {
         timerNow: this.#timerNowFor(name),
       },
     ]);
+    if (ids.length) {
+      this.#changed();
+    }
+    return ids;
   }
 
   /**
@@ -3850,7 +3840,7 @@ export class SvalEngine extends SvalWorkerClient {
    * @returns {Promise<string[]>} the ids of the entries removed.
    */
   async forgetArchived(name, ids, now = SvalClock.now()) {
-    return this.post("forgetArchived", [
+    const removed = await this.post("forgetArchived", [
       {
         archive: name,
         ids,
@@ -3861,6 +3851,10 @@ export class SvalEngine extends SvalWorkerClient {
         timerNow: this.#timerNowFor(name),
       },
     ]);
+    if (removed.length) {
+      this.#changed();
+    }
+    return removed;
   }
 
   /**
@@ -3877,7 +3871,7 @@ export class SvalEngine extends SvalWorkerClient {
    * @returns {Promise<string>} the entry's id.
    */
   async archivePeek(name, peek, now = SvalClock.now()) {
-    return this.post("archivePeek", [
+    const id = await this.post("archivePeek", [
       {
         archive: name,
         peek: { ...peek, local: !syncableAddress(peek.url) },
@@ -3888,6 +3882,8 @@ export class SvalEngine extends SvalWorkerClient {
         timerNow: this.#timerNowFor(name),
       },
     ]);
+    this.#changed();
+    return id;
   }
 
   /**
@@ -3912,6 +3908,7 @@ export class SvalEngine extends SvalWorkerClient {
         timerNow: this.#timerNowFor(name),
       },
     ]);
+    this.#changed();
   }
 
   /**
@@ -4030,21 +4027,57 @@ export class SvalEngine extends SvalWorkerClient {
     return this.post("settingId", [key]);
   }
 
-  /** Notes a local change: one more unpublished, and settings read anew. */
+  /**
+   * Notes a local change: one more unpublished, and settings read anew. On
+   * the profile's engine it also asks for the pass that publishes it, so no
+   * caller has to. An engine made for a join's candidate, or by a test for
+   * itself, runs only the passes it is asked for: a candidate's document is
+   * published when the join decides, and never before.
+   */
   #changed() {
     this.#changes++;
     this.#settingsRead.clear();
+    if (this === sharedEngine) {
+      this.#passSoon();
+    }
   }
 
   /**
-   * Asks for a pass soon, to publish a change just made. Requests made while
-   * one waits join it, so a burst of changes is one pass and one file. The
-   * pass runs like a window's background pass: every pass listener draws it,
-   * and a due shared step starts. Nothing runs when nothing is unpublished by
-   * then. A pass a person is waiting on goes through {@link sync}.
+   * Tells the profile's engine that a window holds a page's address or title
+   * for the document and has yet to write it (`SvalTabObserver`), so the
+   * clock runs as for a change: its flusher writes it, and the pass after
+   * publishes it.
    */
-  requestPass() {
-    this.#schedulePass();
+  contentWaiting() {
+    if (this === sharedEngine) {
+      this.#passSoon();
+    }
+  }
+
+  /**
+   * Has the clock call `fn({ idle })` before each pass it runs, and wait for
+   * what `fn` returns: a window writes what its tabs hold for the document
+   * (`SvalTabObserver`), so the pass publishes it in the same file. `idle`
+   * is true when the clock runs for the shared folder alone, with no change
+   * waiting. A flusher that returns nothing is not waited for.
+   *
+   * **The clock exchanges files with the shared folder only while a flusher
+   * is registered**, which is while a window's tabs are attached. So no
+   * exchange runs on its own with no window open, during first run, or in a
+   * window a pending pairing holds before it has a Workspace: a joining
+   * device must publish nothing before its claim lands (first-run spec
+   * §3.4). A change still publishes itself then.
+   *
+   * @param {Function} fn
+   * @returns {Function} removes `fn`.
+   */
+  addFlusher(fn) {
+    this.#flushers.add(fn);
+    this.#setClock();
+    return () => {
+      this.#flushers.delete(fn);
+      this.#setClock();
+    };
   }
 
   /**
@@ -4052,7 +4085,7 @@ export class SvalEngine extends SvalWorkerClient {
    * ({@link receiveDirect}), which run one with nothing unpublished here.
    */
   requestArrivalPass() {
-    this.#schedulePass({ always: true });
+    this.#passSoon({ always: true });
   }
 
   /**
@@ -4135,35 +4168,150 @@ export class SvalEngine extends SvalWorkerClient {
   }
 
   /**
-   * {@link requestPass}'s timer.
+   * Runs a pass soon, to publish a change just made: {@link PASS_DELAY_MS}
+   * after the last change, and {@link PASS_DELAY_MAX_MS} after the first at
+   * most, so a burst of changes is one pass and one file. The pass runs in
+   * the background: every pass listener draws it, and a due shared step
+   * starts. Nothing runs when nothing is unpublished by then. A pass a
+   * person is waiting on goes through {@link sync}.
    *
    * @param {object} [options]
    * @param {boolean} [options.always] Run the pass with nothing unpublished
    *   too, for listeners waiting on one.
    */
-  #schedulePass({ always = false } = {}) {
+  #passSoon({ always = false } = {}) {
     this.#passAlways ||= always;
-    if (this.#passRequest !== null || this.#terminated) {
+    const now = this.#monotonic();
+    this.#changeDueBy ??= now + this.#passDelayMaxMs;
+    this.#changeDue = Math.min(now + this.#passDelayMs, this.#changeDueBy);
+    this.#setClock();
+  }
+
+  /**
+   * How long until the clock runs for the shared folder alone, or null when
+   * it does not: see {@link addFlusher}. A step running sets the clock when
+   * it ends, and so does a run of the clock, whose pass may be about to
+   * start the step. A folder no step has run for is one somebody has just chosen
+   * or taken a key for, and their own pass runs its first step, so the clock
+   * waits {@link SHARED_RETRY_MS} before it runs one.
+   *
+   * @returns {number|null} milliseconds.
+   */
+  #idleWait() {
+    if (
+      !this.#flushers.size ||
+      this.#sharesNowhere() ||
+      this.#sharedStep ||
+      this.#clockRuns
+    ) {
+      return null;
+    }
+    const due =
+      this.#sharedLastRun === null
+        ? this.#sharedRetryMs
+        : this.#sharedStepDueIn(SvalClock.now());
+    return Math.max(due, this.#idleNotBefore - this.#monotonic());
+  }
+
+  /**
+   * Sets the clock's one timer for whichever comes first, the pass a change
+   * asked for or the next shared step, or stops it when neither is waited
+   * for. Only the profile's engine has a clock ({@link #changed}).
+   */
+  #setClock() {
+    clearTimeout(this.#clockTimer);
+    this.#clockTimer = null;
+    if (this.#terminated || this !== sharedEngine) {
       return;
     }
-    this.#passRequest = setTimeout(() => {
-      this.#passRequest = null;
-      const run = this.#passAlways;
+    const change =
+      this.#changeDue === null
+        ? null
+        : Math.max(0, this.#changeDue - this.#monotonic());
+    const idle = this.#idleWait();
+    if (change === null && idle === null) {
+      return;
+    }
+    const forChange = change !== null && (idle === null || change <= idle);
+    this.#clockTimer = setTimeout(
+      () => {
+        this.#clockTimer = null;
+        this.#runClock(forChange);
+      },
+      forChange ? change : idle
+    );
+  }
+
+  /**
+   * The clock's timer fired: every flusher writes what it holds, then one
+   * background pass runs if something is unpublished or a shared step is
+   * due. `browser.sval.sync.background.enabled` off runs the flushers and
+   * no pass.
+   *
+   * The flushers run here alone, never from a pass somebody awaits: a
+   * flusher waits on its window's queue, and a task on that queue may be
+   * the one awaiting the pass.
+   *
+   * A pass that fails is run again {@link PASS_DELAY_MAX_MS} later while a
+   * window is attached, with no change to ask for it: the change it left
+   * unpublished is saved once the profile can be written, and the window's
+   * message about the failure goes.
+   *
+   * @param {boolean} forChange Whether the timer was set for a change.
+   */
+  async #runClock(forChange) {
+    let always = false;
+    if (forChange) {
+      this.#changeDue = null;
+      this.#changeDueBy = null;
+      always = this.#passAlways;
       this.#passAlways = false;
+    }
+    let passed = false;
+    let failed = false;
+    this.#clockRuns++;
+    try {
+      await Promise.all(
+        Array.from(this.#flushers, async flush => {
+          try {
+            await flush({ idle: !forChange });
+          } catch (err) {
+            SvalLog.warn(`a flusher failed: ${describeError(err)}`);
+          }
+        })
+      );
       const document =
         this.#lastDocument ?? this.#extraDocuments.keys().next().value;
+      const now = SvalClock.now();
       if (
-        this.#terminated ||
-        !document ||
-        (!run && this.#changes === this.#publishedChanges) ||
-        !Services.prefs.getBoolPref(BACKGROUND_PASSES_PREF, true)
+        !this.#terminated &&
+        this === sharedEngine &&
+        document &&
+        Services.prefs.getBoolPref(BACKGROUND_PASSES_PREF, true) &&
+        (always ||
+          this.#changes !== this.#publishedChanges ||
+          (this.#flushers.size &&
+            !this.#sharesNowhere() &&
+            !this.#sharedStep &&
+            this.#sharedStepDue(now)))
       ) {
-        return;
+        failed = true;
+        await this.sync(document, now, { shared: "background" });
+        failed = false;
+        passed = true;
       }
-      this.sync(document, SvalClock.now(), { shared: "background" }).catch(
-        err => SvalLog.warn(`a requested pass failed: ${describeError(err)}`)
-      );
-    }, this.#passRequestDelayMs);
+    } catch (err) {
+      SvalLog.warn(`a pass Sval ran on its own failed: ${describeError(err)}`);
+    }
+    this.#clockRuns--;
+    const mono = this.#monotonic();
+    if (!passed && (failed || !forChange)) {
+      this.#idleNotBefore = mono + this.#sharedRetryMs;
+    }
+    if (failed && this.#flushers.size && this.#changeDue === null) {
+      this.#changeDue = this.#changeDueBy = mono + this.#passDelayMaxMs;
+    }
+    this.#setClock();
   }
 
   /**
@@ -4256,8 +4404,8 @@ export class SvalEngine extends SvalWorkerClient {
     // A worker started after this holds no file.
     this.#sharedHeld.clear();
     this.#stopFirstReading?.();
-    clearTimeout(this.#passRequest);
-    this.#passRequest = null;
+    clearTimeout(this.#clockTimer);
+    this.#clockTimer = null;
     if (this === sharedEngine) {
       releaseShutdown();
     }

@@ -198,7 +198,6 @@ export class SvalArchive {
   #prefs;
   #now;
   #timerNow;
-  #requestPass;
 
   #started = false;
   #begun = false;
@@ -241,7 +240,6 @@ export class SvalArchive {
    *   alone, with this device's record of when it saw each tab and entry,
    *   decides what is idle and what expires; `now` only stamps what is
    *   written. Until there is one nothing is archived or expired.
-   * @param {Function} [options.requestPass] Asks for a pass soon.
    */
   constructor({
     engine,
@@ -251,7 +249,6 @@ export class SvalArchive {
     prefs = Services.prefs,
     now = () => SvalClock.now(),
     timerNow = () => SvalClock.timerNow(),
-    requestPass = () => engine.requestPass(),
   }) {
     this.#engine = engine;
     this.#canBegin = canBegin;
@@ -260,7 +257,6 @@ export class SvalArchive {
     this.#prefs = prefs;
     this.#now = now;
     this.#timerNow = timerNow;
-    this.#requestPass = requestPass;
   }
 
   /**
@@ -385,7 +381,6 @@ export class SvalArchive {
         this.#now()
       );
       this.#notify();
-      this.#requestPass();
       return restored;
     });
   }
@@ -434,7 +429,6 @@ export class SvalArchive {
       await open(row.url, principal);
       await this.#engine.markRestored(ARCHIVE_DOCUMENT, row.id, this.#now());
       this.#notify();
-      this.#requestPass();
     });
   }
 
@@ -527,7 +521,6 @@ export class SvalArchive {
     });
     await this.#engine.markRestored(ARCHIVE_DOCUMENT, row.id, this.#now());
     this.#notify();
-    this.#requestPass();
     return { peek };
   }
 
@@ -573,7 +566,6 @@ export class SvalArchive {
       if (expired.length) {
         SvalLog.info(`expired ${expired.length} archive entries`);
         this.#notify();
-        this.#requestPass();
       }
     }
     return swept;
@@ -615,7 +607,6 @@ export class SvalArchive {
    */
   async setNeverArchive(ids, on) {
     await this.#engine.setNeverArchive(ids, on, this.#now());
-    this.#requestPass();
   }
 
   /**
@@ -639,7 +630,6 @@ export class SvalArchive {
         this.#now()
       );
       this.#notify();
-      this.#requestPass();
       return id;
     });
   }
@@ -665,7 +655,6 @@ export class SvalArchive {
         this.#now()
       );
       this.#notify();
-      this.#requestPass();
       return ids;
     });
   }
@@ -690,7 +679,6 @@ export class SvalArchive {
         this.#now()
       );
       this.#notify();
-      this.#requestPass();
       return removed;
     });
   }
@@ -709,9 +697,6 @@ export class SvalArchive {
     }
     this.#settings.saveSoon();
     this.#notify();
-    // Its pass writes the tree's removals, and every window takes out its
-    // tab for a node that is gone (`SvalTabObserver.closeOrphanTabs`).
-    this.#requestPass();
   }
 
   /**

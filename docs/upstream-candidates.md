@@ -1741,6 +1741,28 @@ Each entry gives:
 - **Upstream**: repeat the tab checks after `permitUnload` returns, as the
   patch does.
 
+### A cancelled reload blanks a cached page's security info
+
+- **Patch**: `patches/cache-keeps-security-info-on-failed-channel.patch`
+- **Mozilla bug**: none filed. Bug 1040086 added the write.
+- **Defect**: `nsHttpChannel::CloseCacheEntry` calls
+  `mCacheEntry->SetSecurityInfo(mSecurityInfo)` without checking `mStatus`.
+  A revalidating load cancelled before its TLS handshake ends reaches it
+  with `NS_BINDING_ABORTED` and security info whose `securityState` is 0,
+  which replaces the entry's record. Each later load served from the entry
+  carries state 0 until a load from the network rewrites it.
+- **Evidence**: a browser test that stopped a reload as its handshake
+  started, then loaded the page from the cache, read the page as not secure
+  without the fix and as secure with it. It is not kept: it depends on the
+  stop landing before the handshake ends, which a busy machine does not
+  give. An agent's tool call stops the load session restore began in a
+  reopened window the same way, and DevTools'
+  `NetworkHelper.parseSecurityInfo` then reports "Security state 0 has no
+  known STATE_IS_* flags." for each later cached load of the page, which
+  `browser_sval_agent_overlay_devices.js` fails on.
+- **Upstream**: the `NS_SUCCEEDED(mStatus)` condition, with a test that
+  holds the handshake open.
+
 ## Worked around in Sval's code, Mozilla's code unchanged
 
 ### A page asking to stay is discarded when it answers late

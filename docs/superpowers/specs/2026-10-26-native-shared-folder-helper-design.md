@@ -87,9 +87,11 @@ Pairing (0031) uses `readDir`, `write` and `remove` on `sval/pair/`
 
 A background shared step runs at most every 30 s (`SHARED_INTERVAL_MS` in
 `SvalEngine.sys.mjs`). A pairing look claims every 5 s (`CLAIM_POLL_MS`).
-"Sync now", settings and pairing actions add their own. The tab poll
-(`SvalTabs`' 5 s `DEFAULT_POLL_MS`) runs the local pass, and reaches the
-folder only when a shared step is due.
+"Sync now", settings and pairing actions add their own. The engine's clock
+runs the local pass 750 ms after the last change, and 5 s after the first of
+a burst at most (`PASS_DELAY_MS`, `PASS_DELAY_MAX_MS`). While a window's
+tabs are attached it also runs a pass when a shared step falls due, which is
+the only time it reaches the folder with no change to publish.
 
 ## 3. Measurements
 
@@ -353,4 +355,4 @@ with the others, and the `sval-folder` job runs it with `--check`.
 - Changing the 20 s deadline, the batch and size limits, or the 30 s shared
   interval.
 - Any change to what a folder writer can do (§4.6's races).
-- A file-system watcher in place of the 5 s and 30 s polls.
+- A file-system watcher in place of the 30 s clock.

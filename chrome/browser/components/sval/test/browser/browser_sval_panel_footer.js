@@ -492,8 +492,8 @@ add_task(async function a_private_window_shows_sync_off() {
 });
 
 /**
- * The poll runs every five seconds and almost always finds what is already
- * on screen. A write to the DOM dirties the frame and costs a paint on an
+ * A pass runs after every burst of changes and almost always finds what is
+ * already on screen. A write to the DOM dirties the frame and costs a paint on an
  * idle window, so a state already drawn touches nothing.
  */
 add_task(async function an_unchanged_state_is_not_redrawn() {

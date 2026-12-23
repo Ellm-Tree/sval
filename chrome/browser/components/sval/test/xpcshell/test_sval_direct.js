@@ -52,6 +52,13 @@ async function directDevice(name, syncKey) {
   });
   await engine.addDocument(SETTINGS_DOCUMENT);
   await engine.sync(SYNC_DOCUMENT);
+  // Only the profile's engine has a clock, and two profiles share this
+  // process: each device runs the pass its clock would for what arrives.
+  engine.requestArrivalPass = () => {
+    engine
+      .sync(SYNC_DOCUMENT, Date.now(), { shared: "skip" })
+      .catch(err => info(`an arrival's pass failed: ${err}`));
+  };
   return { engine, direct: new SvalDirectSync(engine, { loopback: true }) };
 }
 
@@ -119,11 +126,11 @@ add_task(async function tabs_cross_between_two_devices_without_the_folder() {
       kind: "addWorkspace",
       name: "After",
     });
-    there.engine.requestPass();
+    await there.engine.publishPending();
     await waitForCondition(() => hasNode(here, after), "a change crosses back");
 
     await here.engine.mutate({ kind: "remove", id: before });
-    here.engine.requestPass();
+    await here.engine.publishPending();
     await waitForCondition(
       async () => !(await hasNode(there, before)),
       "and so does a close"
@@ -154,7 +161,7 @@ add_task(async function two_devices_that_connect_to_each_other_stay_joined() {
       "the two connect"
     );
     const id = await here.engine.mutate({ kind: "addWorkspace", name: "Home" });
-    here.engine.requestPass();
+    await here.engine.publishPending();
     await waitForCondition(() => hasNode(there, id), "and a change crosses");
     Assert.ok(
       here.direct.devices.size && there.direct.devices.size,

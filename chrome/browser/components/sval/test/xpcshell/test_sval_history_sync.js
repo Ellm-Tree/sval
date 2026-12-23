@@ -99,7 +99,6 @@ function devices({ clock = () => NOW } = {}) {
       engine,
       places: history,
       storage: memoryStorage(),
-      requestPass: () => {},
       now: clock,
       titleHoldMs,
       sessions,
@@ -1208,7 +1207,6 @@ add_task(async function a_week_that_would_not_load_loads_at_the_next_visit() {
       engine,
       places: history,
       storage: memoryStorage(),
-      requestPass: () => {},
       now: () => NOW,
       sessions: new FakeSessions(),
     });
@@ -1303,7 +1301,6 @@ async function aWeekThatWillNotLoad({ week = weekOf(NOW) } = {}) {
       engine,
       places,
       storage: state,
-      requestPass: () => {},
       now: () => NOW,
       sessions: new FakeSessions(),
     });
@@ -1476,7 +1473,6 @@ add_task(async function a_visit_made_just_before_quitting_is_published_later() {
         finalizeAt,
         saveDelayMs: 10 * 60 * 1000,
       }),
-      requestPass: () => {},
       now: () => NOW,
       sessions: new FakeSessions(),
     });
@@ -1523,7 +1519,6 @@ add_task(async function a_visit_made_just_before_quitting_is_published_later() {
     engine: otherEngine,
     places: otherHistory,
     storage: memoryStorage(),
-    requestPass: () => {},
     now: () => NOW,
     sessions: new FakeSessions(),
   });
@@ -1569,7 +1564,6 @@ add_task(async function a_saved_key_no_code_reads_is_dropped() {
     engine,
     places: history,
     storage,
-    requestPass: () => {},
     now: () => NOW,
     sessions: new FakeSessions(),
   });

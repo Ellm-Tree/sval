@@ -657,15 +657,8 @@ add_task(
       }
     };
     const { observer } = SvalPanel;
-    const { onFlush } = observer;
-    let asked = 0;
-    observer.onFlush = given => {
-      asked++;
-      return onFlush.call(observer, given);
-    };
     atTaskEnd(() => {
       delete a.mutate;
-      observer.onFlush = onFlush;
     });
 
     await within(observer.settled(), 30_000, "the flush of the three titles");
@@ -687,7 +680,10 @@ add_task(
       `${last.id} late`,
       "and the tab written after it did too"
     );
-    Assert.equal(asked, 1, "and the flush asked for its pass");
+    Assert.ok(
+      await a.publishPending(),
+      "and what the flush wrote waits for the engine's pass"
+    );
   }
 );
 

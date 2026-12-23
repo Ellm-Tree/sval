@@ -59,7 +59,7 @@ extension AppModel {
             await dropFromTrails(url)
             browser.forgetPages([url])
             await refreshHistory()
-            Task { await sync() }
+            passSoon()
         } catch {
             Diagnostics.log("history: a page was not deleted: \(Diagnostics.name(error))")
         }

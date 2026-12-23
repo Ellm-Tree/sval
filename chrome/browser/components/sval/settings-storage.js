@@ -307,8 +307,8 @@
           );
         }
       }
-      // Unchanged text is left alone: this redraws on every pass the panel's
-      // poll runs, and assigning `textContent` replaces the text node whether
+      // Unchanged text is left alone: this redraws on every pass Sval
+      // runs, and assigning `textContent` replaces the text node whether
       // or not the words moved, which costs a paint.
       ui._setText(els.syncStatus, page.title);
       ui._setText(els.syncLast, page.detail);

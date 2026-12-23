@@ -90,7 +90,6 @@ const shared = new SvalProcessInstance(
 /** Favorites over one engine (spec §5.1). */
 export class SvalFavoritesStore {
   #engine;
-  #requestPass;
   #now;
 
   #started = false;
@@ -145,17 +144,10 @@ export class SvalFavoritesStore {
   /**
    * @param {object} options
    * @param {object} options.engine The profile's engine.
-   * @param {Function} [options.requestPass] Asks for a pass soon; the
-   *   engine's `requestPass` by default.
    * @param {() => number} [options.now] Milliseconds since the epoch.
    */
-  constructor({
-    engine,
-    requestPass = () => engine.requestPass(),
-    now = () => SvalClock.now(),
-  }) {
+  constructor({ engine, now = () => SvalClock.now() }) {
     this.#engine = engine;
-    this.#requestPass = requestPass;
     this.#now = now;
     this.#ready = new Promise((resolve, reject) => {
       this.#resolveReady = resolve;
@@ -200,7 +192,6 @@ export class SvalFavoritesStore {
             ...(this.#marked ? [{ kind: "movePinsToRoot" }] : []),
           ]);
           await this.#read();
-          this.#requestPass();
         }
       });
     } catch (err) {
@@ -1459,7 +1450,6 @@ export class SvalFavoritesStore {
       }
       const before = this.#byGuid;
       await this.#read();
-      this.#requestPass();
       this.#notifyDiff(before);
       return true;
     });
@@ -1512,7 +1502,6 @@ export class SvalFavoritesStore {
         this.#undo.splice(0, this.#undo.length - UNDO_DEPTH);
       }
       this.#redo = [];
-      this.#requestPass();
       this.#notify({ changed, removed, before });
       return answerEntry ? entry : result;
     });

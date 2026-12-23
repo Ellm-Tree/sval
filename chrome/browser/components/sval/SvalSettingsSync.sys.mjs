@@ -56,7 +56,6 @@ export class SvalSettingsSync {
   #isSeeded;
   #markSeeded;
   #maySeed;
-  #requestPass;
   #keys;
   #branches;
   #siteBranches;
@@ -86,7 +85,6 @@ export class SvalSettingsSync {
     isSeeded,
     markSeeded,
     maySeed = () => true,
-    requestPass = () => engine.requestPass(),
     keys = SvalSettingsRegistry.SYNCED_PREFS,
     branches = SvalSettingsRegistry.SYNCED_BRANCHES,
     siteBranches = SvalSettingsRegistry.SITE_BRANCHES,
@@ -99,7 +97,6 @@ export class SvalSettingsSync {
     this.#isSeeded = isSeeded;
     this.#markSeeded = markSeeded;
     this.#maySeed = maySeed;
-    this.#requestPass = requestPass;
     this.#keys = keys;
     this.#synced = new Set(keys);
     this.#branches = branches;
@@ -109,7 +106,6 @@ export class SvalSettingsSync {
     this.#mirror = new SvalMirror({
       engine,
       adapter: this.#adapter(),
-      requestPass,
       now,
     });
   }
@@ -303,9 +299,7 @@ export class SvalSettingsSync {
     const empty = Object.keys(synced).filter(
       key => synced[key] === null && this.#namesSite(key)
     );
-    if (await this.#deleteEntries(empty)) {
-      this.#requestPass();
-    }
+    await this.#deleteEntries(empty);
   }
 
   /**
@@ -500,9 +494,6 @@ export class SvalSettingsSync {
       });
     }
     await this.#markSeeded(considered);
-    if (seeds.length) {
-      this.#requestPass();
-    }
   }
 
   /**

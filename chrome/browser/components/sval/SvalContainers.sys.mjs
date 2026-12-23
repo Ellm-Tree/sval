@@ -41,12 +41,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   nearestPreset: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
-  SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
-  SYNC_DOCUMENT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   WORKSPACE: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   workspaceIds: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
 });
@@ -230,17 +228,6 @@ async function write(ops) {
       win.SvalPanel.refresh();
     }
   }
-  Promise.resolve()
-    .then(() =>
-      engine.sync(lazy.SYNC_DOCUMENT, lazy.SvalClock.now(), {
-        shared: "background",
-      })
-    )
-    .catch(err =>
-      lazy.SvalLog.warn(
-        `sync after an extension changed a Workspace failed: ${lazy.SvalLog.errorName(err)}`
-      )
-    );
 }
 
 /** Each container last seen, by Workspace id, for the change topics. */

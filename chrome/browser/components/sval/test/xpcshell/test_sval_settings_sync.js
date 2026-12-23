@@ -212,7 +212,6 @@ async function twoDevices() {
         search,
         isSeeded: key => seeded.has(key),
         markSeeded: async names => names.forEach(key => seeded.add(key)),
-        requestPass: () => {},
         keys: synced,
         now,
       });
@@ -429,7 +428,6 @@ add_task(async function a_child_of_a_synced_pref_writes_nothing() {
     search: a.search,
     isSeeded: () => true,
     markSeeded: async () => {},
-    requestPass: () => {},
     keys: [key],
     now: () => 50_000,
   });
@@ -626,13 +624,11 @@ registerCleanupFunction(async () => {
 add_task(async function one_instance_serves_every_window() {
   const { make } = await twoDevices();
   const a = await make();
-  const asked = [];
   const options = {
     settings: await localSettings(),
     prefs: a.prefs,
     search: a.search,
     keys: KEYS,
-    requestPass: () => asked.push(1),
   };
 
   const [first, second] = await Promise.all([
@@ -650,7 +646,6 @@ add_task(async function one_instance_serves_every_window() {
   a.prefs.setBoolPref("test.bool", true);
   await a.settle();
   Assert.equal(a.changes, changes + 1, "one write for one change");
-  Assert.equal(asked.length, 1, "and one pass is asked for");
 
   const b = await make();
   await b.sync.start();
@@ -676,14 +671,12 @@ add_task(async function a_new_engine_replaces_the_instance() {
     prefs: a.prefs,
     search: a.search,
     keys: KEYS,
-    requestPass: () => {},
   });
   const second = await SvalSettingsSync.startFor(b.engine, {
     settings: await localSettings(),
     prefs: b.prefs,
     search: b.search,
     keys: KEYS,
-    requestPass: () => {},
   });
   Assert.notStrictEqual(first, second, "another engine gets its own instance");
 
@@ -717,7 +710,6 @@ add_task(async function a_search_service_that_fails_does_not_fail_start() {
     search: broken,
     isSeeded: () => false,
     markSeeded: async () => {},
-    requestPass: () => {},
     keys: KEYS,
   });
   a.also.push(sync);

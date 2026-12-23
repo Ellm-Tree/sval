@@ -317,7 +317,6 @@ async function syncedSettings({ keys = [], branches = [] }) {
     settings: await SvalLocalSettings.open(tempPath("sval-synced", ".json")),
     keys,
     branches,
-    requestPass: () => {},
   });
   registerCleanupFunction(() => sync.stop());
   await sync.start();

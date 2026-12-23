@@ -16,9 +16,9 @@ Object.assign(SvalPanel, {
   /**
    * How long a device whose startup pass failed waits before its first retry.
    *
-   * The same five seconds as `SvalTabs`' `DEFAULT_POLL_MS`, and for the same
-   * reason: this is the clock a device runs when nothing local is happening,
-   * and until the first pass succeeds it is the only clock there is.
+   * Until the first pass succeeds this is the only clock the device has: the
+   * engine's exchanges with the shared folder once a window's tabs are
+   * attached (`SvalEngine.addFlusher`), which a failed start never gets to.
    */
   _startRetryMs: 5000,
 
@@ -402,10 +402,8 @@ Object.assign(SvalPanel, {
     this._listenToEngine();
     this._watchCloseCommand();
 
-    // Each window redraws when an agent's workspace is added; `SvalAgents`
-    // runs the one pass that publishes it, which every window draws through
-    // `_onPass`. Adopting a key runs `_start` again, so the window's earlier
-    // listener goes first.
+    // Each window redraws when an agent's workspace is added. Adopting a key
+    // runs `_start` again, so the window's earlier listener goes first.
     const { SvalAgents } = this._modules;
     this._forgetAgentListener?.();
     this._forgetAgentListener = SvalAgents.addChangeListener(() =>
@@ -538,8 +536,9 @@ Object.assign(SvalPanel, {
    * disk, and the workspace, restore and observer that depend on it.
    *
    * Separate from `_start` because **a failed pass has to be tried again
-   * without the window being reopened.** Polling belongs to the tab observer,
-   * and the observer only attaches once a pass has succeeded, so a device
+   * without the window being reopened.** The engine's clock reads the shared
+   * folder only while a tab observer is attached, and the observer only
+   * attaches once a pass has succeeded, so a device
    * whose first pass failed has no clock of its own at all, and a cloud folder
    * that has not finished downloading or a file briefly held open by another
    * process would leave it out of sync for the whole session with nothing on
@@ -580,7 +579,7 @@ Object.assign(SvalPanel, {
       await this.refresh();
       this._drawSyncState();
     } else if (sharedFolder) {
-      synced = await this._syncPass({ interactive: true, shared: "skip" });
+      synced = (await this._runPass({ shared: "skip" })) !== null;
     } else {
       ownPass = await this.syncNow();
       synced = !!ownPass;
@@ -777,8 +776,8 @@ Object.assign(SvalPanel, {
     this._openFirstRunPages();
     performance.mark("sval-panel-ready");
     if (drawn) {
-      // `_runPass` reports its own failure, and the observer's poll is the
-      // clock from here. Kept, so that a test which gives the window another
+      // `_runPass` reports its own failure, and the engine's clock runs the
+      // passes from here. Kept, so that a test which gives the window another
       // engine can let this pass finish first.
       this._passAfterDrawing = this._syncInBackground();
     }
@@ -813,11 +812,12 @@ Object.assign(SvalPanel, {
    * downloading, and a file another process has open for a moment; every one of
    * those reads as a failed pass and every one of them clears by itself. What
    * must not happen is no further pass for the rest of the session, because
-   * the only clock that runs passes belongs to an observer that never
+   * the engine's clock reads the folder only for an observer, which never
    * attached.
    *
-   * Nothing is scheduled once the observer exists: from then on the observer's
-   * poll is the clock, and two clocks would mean two passes where one would do.
+   * Nothing is scheduled once the observer exists: from then on the engine's
+   * clock runs the passes, and two clocks would mean two passes where one
+   * would do.
    *
    * **The wait doubles to `_startRetryMaxMs` and holds there.** A folder that
    * is merely slow is served by the early tries; a folder that will never
@@ -866,18 +866,13 @@ Object.assign(SvalPanel, {
     }
     const { SvalTabs, SvalTree } = this._modules;
     if (this._inMemory) {
-      // No sync document, no flush and no poll: nothing here is ever written.
-      // The debounce coalesces a burst of activity into one published file,
-      // and nothing here is published, so a page's address and title reach
-      // its row as they arrive.
+      // No sync document: nothing here is ever published, and the tree in
+      // memory writes a page's address and title as they arrive.
       this._observer = await SvalTabs.attach(window, {
         engine: this._engine,
         workspaceId: this._workspace.id,
         nodeIds: this._memoryNodeIds,
         settings: this._settings,
-        debounceMs: 0,
-        pollMs: 0,
-        onFlush: () => {},
         onTreeChanged: nodes => this.refresh(nodes),
         onTabSelected: id => {
           this.selection.select(id);
@@ -906,17 +901,6 @@ Object.assign(SvalPanel, {
       keep,
       syncDocument: SvalTree.SYNC_DOCUMENT,
       settings: this._settings,
-      // There is always a root, so a burst of tab activity always ends in a
-      // write. That write is what makes the tabs come back next launch, which is
-      // why it is the same call whether or not the root is a shared folder.
-      //
-      // The observer's clock is also the poll: the same flush runs when
-      // nothing local has happened, which is how a peer's change reaches this
-      // window. It goes through `_passOnItsOwn` rather than straight to
-      // the engine so that what a poll brings in is drawn: a change nobody
-      // here made is the one the user has not been told about.
-      onFlush: ({ idleWithinMs = 0 } = {}) =>
-        this._passOnItsOwn({ idleWithinMs }),
       // What keeps the panel from being stale about its own window: a tab
       // opened, closed or dragged in the browser changes the tree, and the tree
       // is what the rows are drawn from.

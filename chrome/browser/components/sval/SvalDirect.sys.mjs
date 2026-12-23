@@ -767,7 +767,6 @@ class Run {
       valueJson,
       now: SvalClock.now(),
     });
-    this.#engine.requestPass();
   }
 }
 
@@ -892,7 +891,6 @@ export class SvalDirectSync {
         valueJson: null,
         now: SvalClock.now(),
       });
-      this.#engine.requestPass();
     }
   }
 

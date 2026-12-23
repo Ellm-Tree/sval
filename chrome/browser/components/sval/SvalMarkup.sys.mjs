@@ -202,7 +202,6 @@ const shared = new SvalProcessInstance(
 /** Markup over one engine (markup spec §1). */
 export class SvalMarkupStore {
   #engine;
-  #requestPass;
   #now;
 
   #started = false;
@@ -230,16 +229,10 @@ export class SvalMarkupStore {
   /**
    * @param {object} options
    * @param {object} options.engine The profile's engine.
-   * @param {Function} [options.requestPass] Asks for a pass soon.
    * @param {() => number} [options.now] Milliseconds since the epoch.
    */
-  constructor({
-    engine,
-    requestPass = () => engine.requestPass(),
-    now = () => SvalClock.now(),
-  }) {
+  constructor({ engine, now = () => SvalClock.now() }) {
     this.#engine = engine;
-    this.#requestPass = requestPass;
     this.#now = now;
     this.#ready = new Promise((resolve, reject) => {
       this.#resolveReady = resolve;
@@ -795,7 +788,6 @@ export class SvalMarkupStore {
 
   /** @param {string[]} pages The addresses whose notes a write changed. */
   #changed(pages) {
-    this.#requestPass();
     this.#notify(pages);
   }
 

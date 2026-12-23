@@ -15,6 +15,35 @@ extension AppModel {
         announcedNewer = []
     }
 
+    /// Starts a pass that nobody waits for, and every such pass starts
+    /// here. Code that reads what a pass left awaits `sync()` itself.
+    ///
+    /// With no delay the pass starts at once, and a delayed one still
+    /// waiting keeps its own deadline: an edit reaches the folder without
+    /// waiting for the folder to go quiet, and the folder's changes are
+    /// still read once they have settled. With a delay the pass starts
+    /// once no later delayed request has come for `delay`, or `settleLimit`
+    /// after the first of them, so a steady stream of requests never holds
+    /// a pass off. `due`, asked as the pass would start, says whether it
+    /// still runs.
+    func passSoon(after delay: Duration = .zero, due: @escaping @MainActor () -> Bool = { true }) {
+        guard delay > .zero else {
+            Task { if due() { await sync() } }
+            return
+        }
+        let now = ContinuousClock.now
+        let first = firstChange ?? now
+        firstChange = first
+        let deadline = min(now + delay, first + Self.settleLimit)
+        settling?.cancel()
+        settling = Task { [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            guard !Task.isCancelled, let self else { return }
+            firstChange = nil
+            if due() { await sync() }
+        }
+    }
+
     func sync() async {
         guard source != nil else {
             await loadedSyncer()?.useFolder(false)
@@ -42,7 +71,7 @@ extension AppModel {
             syncing = false
             if syncAgain {
                 syncAgain = false
-                Task { await sync() }
+                passSoon()
             }
         }
         // A pass that ends after the phone left the folder reports on a
@@ -181,7 +210,7 @@ extension AppModel {
         }
         guard await write(ops, in: document, file: file, function: function, line: line) else { return false }
         await refreshRows()
-        Task { await sync() }
+        passSoon()
         return true
     }
 
@@ -249,7 +278,7 @@ extension AppModel {
                 await refreshOnce()
                 if let show = own.show { browser.showWorkspace(show) }
             }
-            if gaveBack || roots || own.wrote { Task { await self.sync() } }
+            if gaveBack || roots || own.wrote { self.passSoon() }
         })
         // Letting a feed item's page go edits the tree, and that edit's
         // refresh would wait on a refresh that ran it.

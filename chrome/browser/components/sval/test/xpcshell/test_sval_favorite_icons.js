@@ -58,7 +58,6 @@ async function devices() {
     });
     const store = new SvalFavoritesStore({
       engine,
-      requestPass: () => {},
       now,
     });
     const icons = new SvalFavoriteIconStore({

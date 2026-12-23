@@ -154,7 +154,6 @@ async function launch() {
     places: history,
     storage: memoryStorage(),
     canBegin: () => pastFirstRun,
-    requestPass: () => {},
   });
   return {
     engine,

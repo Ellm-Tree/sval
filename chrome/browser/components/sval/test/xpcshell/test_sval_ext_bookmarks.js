@@ -68,7 +68,6 @@ add_setup(async function () {
   // getRecent's order is the order they were made in.
   let tick = Date.now();
   store = await SvalFavoritesStore.startFor(engine, {
-    requestPass: () => {},
     now: () => tick++,
   });
   registerCleanupFunction(async () => {

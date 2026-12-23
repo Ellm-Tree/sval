@@ -165,7 +165,6 @@ async function launch(
     engine,
     workspaceId: workspace,
     adapter: fakeAdapter,
-    onFlush: () => engine.sync(DOCUMENT, Date.now()),
   });
   await within(observer.settled(), 10_000, "observer settling");
 
@@ -173,8 +172,8 @@ async function launch(
 }
 
 /**
- * Ends a launch the way quitting does: the debounce is flushed so the document
- * reaches the folder, then the worker goes.
+ * Ends a launch the way quitting does: what the tabs hold is written and a
+ * pass sends the document to the folder, then the worker goes.
  *
  * The document is read before the worker is terminated. A terminated engine
  * answers `tree()` by starting a fresh worker with an empty document, so a

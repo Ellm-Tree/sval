@@ -57,7 +57,6 @@ Object.assign(SvalPanel, {
     await this._attachTabs();
     await this._workspace.switchTo(id);
     await this.selection.select(id);
-    this._publishSoon();
   },
 
   /**
@@ -371,7 +370,6 @@ Object.assign(SvalPanel, {
     // does not take that away. A pulse is what finds the row for the eye.
     this._focusRow(id);
     this._flashRow(id, "sval-row-new");
-    this._publishSoon();
   },
 
   /**
@@ -416,7 +414,6 @@ Object.assign(SvalPanel, {
     });
     await this.refresh();
     this._focusRow(row.id);
-    this._publishSoon();
   },
 
   /**
@@ -469,7 +466,6 @@ Object.assign(SvalPanel, {
     });
     await this.refresh();
     this._focusRow(id);
-    this._publishSoon();
   },
 
   /**
@@ -719,7 +715,6 @@ Object.assign(SvalPanel, {
       return;
     }
     this._focusRow(row.id);
-    this._publishSoon();
   },
 
   /**
@@ -1319,7 +1314,6 @@ Object.assign(SvalPanel, {
       const landing = this._rows[Math.min(index, this._rows.length - 1)];
       this._focusRow(landing?.id, { preventScroll: true });
     }
-    this._publishSoon();
   },
 
   /**
@@ -1480,7 +1474,6 @@ Object.assign(SvalPanel, {
     if (shownBy) {
       await this._modules.SvalWindowWorkspace.of(shownBy).takeKeptTabs();
     }
-    this._publishSoon();
   },
 
   /**
@@ -1596,7 +1589,6 @@ Object.assign(SvalPanel, {
         this._flashRow(each.id);
       }
     }
-    this._publishSoon();
     return true;
   },
 
@@ -1680,7 +1672,6 @@ Object.assign(SvalPanel, {
     for (const id of members) {
       this._flashRow(id);
     }
-    this._publishSoon();
     return true;
   },
 
@@ -1756,7 +1747,6 @@ Object.assign(SvalPanel, {
     // the workspace made for it if this one is deleted.
     await this._modules.SvalAgents.store?.setIsolated(id, isolated);
     await this.refresh();
-    this._publishSoon();
   },
 
   /**
@@ -1816,7 +1806,6 @@ Object.assign(SvalPanel, {
       );
     }
     await this.refresh();
-    this._publishSoon();
   },
 
   /**

@@ -257,7 +257,6 @@ add_task(async function a_device_that_joins_takes_the_choice_made_there() {
     },
     isSeeded: key => seeded.has(key),
     markSeeded: async keys => keys.forEach(key => seeded.add(key)),
-    requestPass: () => {},
     keys: ["test.int"],
   });
   await sync.start();

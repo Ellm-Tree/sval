@@ -186,6 +186,9 @@ add_task(async function a_container_is_an_isolated_workspace() {
  * or by the user.
  */
 add_task(async function the_extension_hears_of_each_change() {
+  // A read of the tree notes the containers deleted before this extension
+  // listens, which it would otherwise hear of at the first read after.
+  await SvalPanel.refresh();
   const { ask } = await containersExtension();
   const id = await SvalPanel.engine.mutate({
     kind: "addWorkspace",

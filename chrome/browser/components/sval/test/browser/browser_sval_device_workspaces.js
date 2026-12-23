@@ -339,3 +339,36 @@ add_task(async function a_new_window_never_takes_a_devices_workspace() {
     }
   }
 });
+
+/**
+ * Another window's redraw asks a window showing a Workspace it keeps a tab of
+ * to take the tab. A window still starting has no panel to read the document
+ * through, and takes its kept tabs at its own first redraw.
+ */
+add_task(async function a_window_still_starting_is_asked_for_no_kept_tab() {
+  const started = TestUtils.topicObserved(
+    "browser-delayed-startup-finished",
+    subject => subject === win
+  );
+  const win = OpenBrowserWindow();
+  try {
+    await within(
+      SvalWindowWorkspace.of(win).takeKeptTabs(),
+      10_000,
+      "the starting window's answer"
+    );
+    await within(started, 20_000, "the new window's opening");
+    await within(
+      win.SvalPanel.started,
+      20_000,
+      "the new window's panel starting"
+    );
+    leftWhenTheTaskEnds([SvalWindowWorkspace.of(win).id]);
+  } finally {
+    await within(
+      BrowserTestUtils.closeWindow(win),
+      10_000,
+      "the test window closing"
+    );
+  }
+});

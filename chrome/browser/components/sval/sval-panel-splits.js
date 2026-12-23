@@ -102,7 +102,6 @@ Object.assign(SvalPanel, {
     });
     await this.refresh();
     this._focusRow(split);
-    this._publishSoon();
   },
 
   /**
@@ -157,7 +156,6 @@ Object.assign(SvalPanel, {
       return false;
     }
     await this.refresh();
-    this._publishSoon();
     return true;
   },
 
@@ -192,7 +190,6 @@ Object.assign(SvalPanel, {
     }
     await this.refresh();
     this._focusRow(tab);
-    this._publishSoon();
   },
 
   /**

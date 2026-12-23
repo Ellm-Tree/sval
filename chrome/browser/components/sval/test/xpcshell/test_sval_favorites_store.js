@@ -54,7 +54,6 @@ async function twoDevices() {
     });
     const store = new SvalFavoritesStore({
       engine,
-      requestPass: () => {},
       now,
     });
     const heard = [];
@@ -316,7 +315,6 @@ add_task(async function a_failed_open_settles_its_waiters() {
     const treeFiles = new Set(await filesUnder(root));
     const earlier = new SvalFavoritesStore({
       engine: before,
-      requestPass: () => {},
     });
     await earlier.start();
     await earlier.add({ url: "https://a.example/", title: "A" });
@@ -335,7 +333,7 @@ add_task(async function a_failed_open_settles_its_waiters() {
 
   await SvalTestDeny.read(ownCopy[0]);
   const engine = new SvalEngine({ root, keyBytes, deviceId });
-  const store = new SvalFavoritesStore({ engine, requestPass: () => {} });
+  const store = new SvalFavoritesStore({ engine });
   try {
     const starting = store.start();
     const adding = store.add({ url: "https://b.example/", title: "B" });
@@ -674,7 +672,6 @@ function engineHolding(rows) {
   return {
     batches: [],
     async openDocument() {},
-    requestPass() {},
     async favorites() {
       return rows.map(row => ({ ...row }));
     },
@@ -722,7 +719,7 @@ add_task(async function a_profiles_pins_are_moved_as_the_store_starts() {
     },
   ];
   const engine = engineHolding(rows);
-  let store = new SvalFavoritesStore({ engine, requestPass: () => {} });
+  let store = new SvalFavoritesStore({ engine });
   await store.start();
   Assert.deepEqual(
     engine.batches.map(ops => ops.map(op => op.guid ?? op.kind)),
@@ -731,7 +728,7 @@ add_task(async function a_profiles_pins_are_moved_as_the_store_starts() {
   );
   store.stop();
 
-  store = new SvalFavoritesStore({ engine, requestPass: () => {} });
+  store = new SvalFavoritesStore({ engine });
   await store.start();
   Assert.equal(engine.batches.length, 1, "starting again writes nothing");
   store.stop();

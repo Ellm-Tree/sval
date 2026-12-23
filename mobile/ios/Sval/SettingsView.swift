@@ -224,7 +224,7 @@ struct SettingsView: View {
                     // Updating Sval is what clears a newer version's warning, and the
                     // app has no updater to offer in its place.
                     if sync.icon == .offline || (sync.icon == .warning && model.newerVersion == nil) {
-                        Button("Try Again") { Task { await model.sync() } }
+                        Button("Try Again") { model.passSoon() }
                             .foregroundStyle(theme.text)
                             .glassButtonStyle()
                             .padding(.top, 8)
