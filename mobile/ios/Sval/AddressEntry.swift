@@ -420,7 +420,7 @@ struct AddressEntry: View {
         .accessibilityInputLabels([tab.title.isEmpty ? host : tab.title, "Switch to Tab"])
     }
 
-    private func closedRow(_ entry: Browser.ClosedTab) -> some View {
+    private func closedRow(_ entry: Browser.Closed) -> some View {
         let host = entry.row.url.flatMap { URL(string: $0)?.host() } ?? ""
         return Button {
             onDone()

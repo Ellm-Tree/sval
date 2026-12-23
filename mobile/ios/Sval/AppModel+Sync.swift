@@ -173,17 +173,18 @@ extension AppModel {
                 former = before.row(parent)?.parentId
                 place = closedPlace(of: tab, in: before)
             }
-            var add: [String: Any] = ["kind": "addTab", "name": tab.name, "url": url, "id": tab.id, "local": tab.local]
+            let parent: String
+            var previous: String?
+            var next: String?
             if let former, now[former] != nil, within(former, home) {
-                add["parent"] = former
-                add["before"] = place?.previous.flatMap { now[$0]?.parentId == former ? $0 : nil }
-                add["after"] = place?.next.flatMap { now[$0]?.parentId == former ? $0 : nil }
+                parent = former
+                previous = place?.previous.flatMap { now[$0]?.parentId == former ? $0 : nil }
+                next = place?.next.flatMap { now[$0]?.parentId == former ? $0 : nil }
             } else {
-                add["parent"] = home
-                add["after"] = after.first { $0.parentId == home }?.id
+                parent = home
+                next = after.first { $0.parentId == home }?.id
             }
-            ops.append(add)
-            if let label = tab.label { ops.append(["kind": "setLabel", "id": tab.id, "label": label]) }
+            ops += tabOps(tab, url: url, parent: parent, previous: previous, next: next)
         }
         return ops
     }

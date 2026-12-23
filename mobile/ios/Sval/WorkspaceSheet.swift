@@ -244,7 +244,7 @@ struct WorkspaceSheet: View {
         }
         return Task {
             guard let undo = await browser.closeSplit(split) else { return false }
-            toasts.show(.closed(panes.count) { Task { await browser.reopenSplit(undo) } })
+            toasts.show(.closed(panes.count) { Task { await browser.reopen(undo) } })
             return true
         }
     }

@@ -439,13 +439,14 @@ final class AppModelTests: AppModelTestCase {
         await model.endPrivateSession()
         let shown = try XCTUnwrap(model.browser.workspaceId.flatMap(model.row), "a Workspace of the user's is shown")
 
-        let reopened = await model.reopen(row, at: place, workspace: session, wasPrivate: true)
-        XCTAssertNil(reopened)
+        let closed = AppModel.Closed(rows: [row], place: place, workspace: session)
+        let reopened = await model.putBack([closed], wasPrivate: true)
+        XCTAssertEqual(reopened, [])
         XCTAssertNil(model.row(tab), "the private tab is in no Workspace")
         try assertShowsWhole(model, "after the reopen was refused")
 
-        let control = await model.reopen(row, at: place, workspace: session, wasPrivate: false)
-        XCTAssertEqual(control, tab)
+        let control = await model.putBack([closed], wasPrivate: false)
+        XCTAssertEqual(control, [tab])
         XCTAssertEqual(model.row(tab)?.parentId, shown.id, "the Workspace shown takes a tab that wasn't private")
     }
 
@@ -484,6 +485,47 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertTrue(model.browser.recentlyClosed.isEmpty)
         XCTAssertEqual(model.browser.currentTabId, tabs[0], "the first is in front")
         try assertShowsWhole(model, "after the Undo")
+    }
+
+    /// Undo of closing a split gives back the tree as it was, in one
+    /// write: the split in its place with its widths, and each pane under
+    /// its own id with the marks it was made with. A pane with a cookie
+    /// jar of its own keeps it, and a pane waiting for a pick keeps its
+    /// address on this device.
+    func testAClosedSplitsPanesComeBackWithTheirMarks() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let split = AppHarness.id()
+        let panes = [AppHarness.id(), AppHarness.id(), AppHarness.id()]
+        let made = await model.editTree([
+            ["kind": "addSplit", "parent": desk.workspace, "name": "", "id": split, "before": desk.tabs[0],
+             "after": desk.tabs[1]],
+            ["kind": "addTab", "parent": split, "name": "Plain", "url": blank, "id": panes[0]],
+            ["kind": "addTab", "parent": split, "name": "Own jar", "url": blank, "id": panes[1], "before": panes[0],
+             "isolated": true],
+            ["kind": "addTab", "parent": split, "name": "", "url": splitPickAddress, "id": panes[2],
+             "before": panes[1], "local": true],
+            ["kind": "setContent", "id": split, "name": "", "shares": [20.0, 30.0, 50.0]],
+        ])
+        XCTAssertTrue(made)
+        let syncer = try XCTUnwrap(model.syncer)
+        let before = model.rows
+        let closed = await model.browser.closeSplit(try XCTUnwrap(model.row(split)))
+        let entry = try XCTUnwrap(closed)
+        XCTAssertNil(model.row(split))
+
+        let revision = await syncer.revisions().workspaces
+        await model.browser.reopen(entry)
+        let after = await syncer.revisions().workspaces
+        XCTAssertEqual(after, revision + 1, "the Undo put it back in one write")
+        let back = model.rows.filter { row in
+            row.kind == .tab && row.parentId.flatMap(model.row)?.kind == .split
+        }
+        XCTAssertEqual(back.map(\.name), ["Plain", "Own jar", ""])
+        XCTAssertEqual(back.map(\.isolated), [false, true, false], "the pane with its own jar kept it")
+        XCTAssertEqual(back.map(\.local), [false, false, true], "the pane waiting for a pick stays on this phone")
+        XCTAssertEqual(model.rows, before, "the split came back as it was")
+        XCTAssertEqual(model.browser.currentTabId, panes[0], "its focused pane is in front")
     }
 
     /// Open All's tabs go in as one write, at the end of the Workspace, in

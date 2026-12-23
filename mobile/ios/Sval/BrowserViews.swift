@@ -451,7 +451,7 @@ struct BrowserView: View {
             let count = model.children(of: split.split.id).filter { $0.kind == .tab }.count
             Task {
                 guard let entry = await browser.closeSplit(split.split) else { return }
-                toasts.show(.closed(count) { Task { await browser.reopenSplit(entry) } })
+                toasts.show(.closed(count) { Task { await browser.reopen(entry) } })
             }
         }
     }

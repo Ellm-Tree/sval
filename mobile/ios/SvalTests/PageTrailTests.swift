@@ -186,13 +186,13 @@ final class PageTrailTests: AppModelTestCase {
         let entry = try XCTUnwrap(closed)
         XCTAssertEqual(model.browser.recentlyClosed.map(\.id), [entry.id])
         let here = server.url("here").absoluteString
-        XCTAssertTrue(entry.history.pages.contains(here), "the closed tab's history holds here")
+        XCTAssertEqual(entry.histories[tab]?.pages.contains(here), true, "the closed tab's history holds here")
 
         await model.deleteFromHistory(server.url("three").absoluteString)
         XCTAssertEqual(model.browser.recentlyClosed.map(\.id), [entry.id], "a closed tab without the page stays")
         await model.deleteFromHistory(here)
         XCTAssertTrue(model.browser.recentlyClosed.isEmpty, "the closed tab that held it went")
-        XCTAssertNil(entry.history.state, "and the Undo's copy holds no history")
+        XCTAssertNil(entry.histories[tab]?.state, "and the Undo's copy holds no history")
     }
 
     /// A closed tab loses the pages its page borrowed, so the tab reopened
@@ -234,11 +234,11 @@ final class PageTrailTests: AppModelTestCase {
         let splitRow = try XCTUnwrap(model.row(split))
         let closed = await model.browser.closeSplit(splitRow)
         let entry = try XCTUnwrap(closed)
-        XCTAssertNotNil(entry.histories[0].state)
+        XCTAssertNotNil(entry.histories[panes[0]]?.state)
 
         await model.deleteFromHistory(behind)
-        XCTAssertNil(entry.histories[0].state, "the pane that held the page lost its history")
-        XCTAssertNotNil(entry.histories[1].state, "the other pane kept its own")
+        XCTAssertNil(entry.histories[panes[0]]?.state, "the pane that held the page lost its history")
+        XCTAssertNotNil(entry.histories[panes[1]]?.state, "the other pane kept its own")
     }
 
     /// A pin's page that holds a deleted page is made afresh at the page it

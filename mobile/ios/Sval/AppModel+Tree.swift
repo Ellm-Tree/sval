@@ -63,34 +63,6 @@ extension AppModel {
         await edit(["kind": "remove", "id": split.id])
     }
 
-    /// Puts a closed split back where it was, with its name, widths and
-    /// panes. Returns the panes' new ids, in order.
-    func reopenSplit(_ split: OutlineRow, panes: [OutlineRow], at place: Place, workspace: String?) async -> [String]? {
-        let parent = row(place.parent) != nil ? place.parent : workspace.flatMap { row($0) != nil ? $0 : nil }
-        guard let parent else { return nil }
-        let id = UUID().uuidString.lowercased()
-        var add: [String: Any] = ["kind": "addSplit", "parent": parent, "name": split.name, "id": id]
-        add["before"] = sibling(place.previous, in: parent)
-        add["after"] = sibling(place.next, in: parent)
-        var ops = [add]
-        var ids: [String] = []
-        for pane in panes {
-            guard let url = pane.url else { continue }
-            let tab = UUID().uuidString.lowercased()
-            var addTab: [String: Any] = ["kind": "addTab", "parent": id, "name": pane.name, "url": url, "id": tab]
-            addTab["before"] = ids.last
-            ops.append(addTab)
-            if let label = pane.label { ops.append(["kind": "setLabel", "id": tab, "label": label]) }
-            ids.append(tab)
-        }
-        if let shares = split.shares, shares.count == ids.count {
-            var content: [String: Any] = ["kind": "setContent", "id": id, "name": split.name, "shares": shares]
-            content["url"] = split.url
-            ops.append(content)
-        }
-        return await edit(ops) ? ids : nil
-    }
-
     /// Fills a pane waiting for a pick with `tab`: the picker's tab goes,
     /// and `tab` moves into its place (split-view spec §5.2).
     /// Returns the change that takes the pick back: the tab to where it was,
@@ -273,7 +245,7 @@ extension AppModel {
 
     /// Where each of `rows` goes back when they close together: the next
     /// sibling each names is one that stays, and the one before it may be
-    /// another of `rows`, which `reopen` puts back ahead of it in tree
+    /// another of `rows`, which `putBack` puts back ahead of it in tree
     /// order.
     func closedPlaces(of rows: [OutlineRow]) -> [Place?] {
         let ids = Set(rows.map(\.id))
@@ -289,57 +261,131 @@ extension AppModel {
             .map { Place(parent: $0.parent, previous: split.id, next: $0.next) }
     }
 
-    /// Opens a closed tab again where it was, under its own id, as the
-    /// desktop's undo close does: a closed tab leaves no record to restore
-    /// (engine rule 5), and the id is the one way it comes back as itself.
-    /// The tab goes back under its own name, with its label. A place
-    /// another device has since deleted gives way to the end of its
-    /// Workspace, or of the Workspace shown. A tab that was private goes
-    /// back into its own session or nowhere: the Workspace shown may be
-    /// one that syncs.
-    func reopen(_ row: OutlineRow, at place: Place, workspace: String?, wasPrivate: Bool) async -> String? {
-        await reopen([(row, place, workspace)], wasPrivate: wasPrivate).first
+    /// Rows that left the tree together, and where they were: a closed tab,
+    /// or a closed split or deleted group with everything it held.
+    struct Closed {
+        /// The row that closed, then every row inside it at any depth,
+        /// each after its parent, in tree order.
+        let rows: [OutlineRow]
+        let place: Place?
+        /// The Workspace it was in.
+        let workspace: String?
     }
 
-    /// Opens closed tabs again, in tree order, as one write, each as
-    /// `reopen` opens one. A tab's place may name the tab put back before
-    /// it. Returns the ids of the tabs that came back.
-    func reopen(_ tabs: [(row: OutlineRow, place: Place, workspace: String?)], wasPrivate: Bool) async -> [String] {
+    /// Puts closed rows back where they were, in tree order, as one write,
+    /// each under its own id, as the desktop's undo close does: a closed
+    /// row leaves no record to restore (engine rule 5), and the id is the
+    /// one way it comes back as itself. A tab goes back under its own
+    /// name, with its label and the marks it was made with, and a split or
+    /// group with everything it held. A place may name a row put back
+    /// before it. Returns the ids of the rows of `closed` that came back.
+    func putBack(_ closed: [Closed], wasPrivate: Bool) async -> [String] {
+        let (ops, ids) = Self.putBackOps(closed, in: tree, shown: browser.workspaceId, wasPrivate: wasPrivate)
+        guard !ops.isEmpty, await edit(ops) else { return [] }
+        return ids
+    }
+
+    /// The ops that put `closed` back into `tree` (`putBack`), and the
+    /// ids of the rows of `closed` they add. A place another device has
+    /// since deleted gives way by what closed. A tab goes to the end of
+    /// its Workspace, or of `shown`, the Workspace shown. A tab that was
+    /// private goes back into its own session or nowhere: the Workspace
+    /// shown may be one that syncs. A split goes to the end of its
+    /// Workspace, and a group nowhere.
+    static func putBackOps(_ closed: [Closed], in tree: OutlineIndex, shown: String?, wasPrivate: Bool)
+        -> (ops: [[String: Any]], ids: [String]) {
+        let sibling = { (id: String?, parent: String) in id.flatMap { tree.row($0)?.parentId == parent ? $0 : nil } }
         var ops: [[String: Any]] = []
         var parents: [String: String] = [:]
         var ends: [String: String] = [:]
         var ids: [String] = []
-        for tab in tabs {
-            guard let address = tab.row.url, let url = URL(string: address) else { continue }
+        for entry in closed {
+            guard let top = entry.rows.first else { continue }
+            let homes: [String?]
+            switch top.kind {
+            case .tab: homes = [entry.workspace, wasPrivate ? nil : shown]
+            case .split: homes = [entry.workspace]
+            default: homes = []
+            }
             let parent: String
             let previous: String?
             var next: String?
-            if row(tab.place.parent) != nil {
-                parent = tab.place.parent
-                previous = tab.place.previous.flatMap { parents[$0] == parent ? $0 : sibling($0, in: parent) }
-                next = sibling(tab.place.next, in: parent)
-            } else if let home = [tab.workspace, wasPrivate ? nil : browser.workspaceId].compactMap({ $0 })
-                        .first(where: { row($0) != nil }) {
+            if let place = entry.place, tree.row(place.parent) != nil {
+                parent = place.parent
+                previous = place.previous.flatMap { parents[$0] == parent ? $0 : sibling($0, parent) }
+                next = sibling(place.next, parent)
+            } else if let home = homes.compactMap({ $0 }).first(where: { tree.row($0) != nil }) {
                 parent = home
-                previous = ends[home] ?? children(of: home).last?.id
-                ends[home] = tab.row.id
+                previous = ends[home] ?? tree.children(of: home).last?.id
+                ends[home] = top.id
             } else {
                 continue
             }
-            ops += Self.tabOps(tab.row, url: url.absoluteString, parent: parent, previous: previous, next: next)
-            parents[tab.row.id] = parent
-            ids.append(tab.row.id)
+            let added = readdOps(entry.rows, parent: parent, previous: previous, next: next)
+            guard !added.isEmpty else { continue }
+            ops += added
+            parents[top.id] = parent
+            ids.append(top.id)
         }
-        guard !ops.isEmpty, await edit(ops) else { return [] }
-        return ids
+        return (ops, ids)
+    }
+
+    /// The ops that add `rows`, the first and then each row inside it
+    /// after its parent in tree order, under their own ids: the first
+    /// between `previous` and `next` in `parent`, or after `parent`'s last
+    /// child with neither, and each of the rest after its parent's last
+    /// child, which in a container the batch fills is the row before it.
+    /// A row whose parent isn't added, or of a kind the phone can't add,
+    /// is left out.
+    static func readdOps(_ rows: [OutlineRow], parent: String, previous: String?, next: String?)
+        -> [[String: Any]] {
+        var added: Set<String> = []
+        var ops: [[String: Any]] = []
+        var widths: [[String: Any]] = []
+        for (index, row) in rows.enumerated() {
+            let isTop = index == 0
+            guard let into = isTop ? parent : row.parentId, isTop || added.contains(into) else { continue }
+            switch row.kind {
+            case .group:
+                ops += groupOps(row, parent: into)
+                // `addGroup` takes no place.
+                if isTop {
+                    var move: [String: Any] = ["kind": "moveNode", "id": row.id, "newParent": into]
+                    move["before"] = previous
+                    move["after"] = next
+                    ops.append(move)
+                }
+            case .split:
+                var add: [String: Any] = ["kind": "addSplit", "parent": into, "name": row.name, "id": row.id]
+                if isTop {
+                    add["before"] = previous
+                    add["after"] = next
+                }
+                ops.append(add)
+                // A split's widths fit only once its panes are in.
+                let panes = rows.filter { $0.parentId == row.id && $0.kind == .tab && $0.url != nil }
+                if let shares = row.shares, shares.count == panes.count {
+                    var content: [String: Any] = ["kind": "setContent", "id": row.id, "name": row.name, "shares": shares]
+                    content["url"] = row.url
+                    widths.append(content)
+                }
+            case .tab:
+                guard let url = row.url else { continue }
+                ops += tabOps(row, url: url, parent: into, previous: isTop ? previous : nil, next: isTop ? next : nil)
+            default:
+                continue
+            }
+            added.insert(row.id)
+        }
+        return ops + widths
     }
 
     /// The ops that add tab `row` again under its own id, at `url`, with
     /// its name, its label and the marks it was made with, between
     /// `previous` and `next` in `parent`, or after `parent`'s last child
     /// with neither.
-    static func tabOps(_ row: OutlineRow, url: String, parent: String, previous: String?,
-                       next: String?) -> [[String: Any]] {
+    nonisolated static func tabOps(_ row: OutlineRow, url: String, parent: String, previous: String?,
+                                   next: String?) -> [[String: Any]] {
         var add: [String: Any] = ["kind": "addTab", "parent": parent, "name": row.name, "url": url, "id": row.id]
         add["before"] = previous
         add["after"] = next
@@ -581,6 +627,12 @@ extension AppModel {
         var undoable: Bool {
             keptContents || !wasPrivate || !contents.contains { $0.kind == .tab }
         }
+
+        /// The group and what was deleted with it, as `putBack` takes
+        /// them.
+        var closed: Closed {
+            Closed(rows: [group] + contents, place: place, workspace: nil)
+        }
     }
 
     /// What deleting group `row` from `tree` takes away, read before the
@@ -613,23 +665,23 @@ extension AppModel {
     }
 
     /// The ops that put `deleted` back into `tree` as it was, or nil when
-    /// the place it was in has gone. Each deleted row is added again under
-    /// its own id, as `reopen` adds a closed tab: the group at its place,
-    /// with its name and look, and then what it held. Contents it kept go back into it
-    /// from where they moved up to, those another device has since moved
-    /// elsewhere left there.
+    /// the place it was in has gone. A group deleted with its contents
+    /// goes back as a closed row does (`putBackOps`). One that kept them is
+    /// added again under its own id, with its name and look, and they go
+    /// back into it from where they moved up to, those another device has
+    /// since moved elsewhere left there.
     static func restoreOps(_ deleted: DeletedGroup, in tree: OutlineIndex) -> [[String: Any]]? {
+        guard deleted.keptContents else {
+            let ops = putBackOps([deleted.closed], in: tree, shown: nil, wasPrivate: deleted.wasPrivate).ops
+            return ops.isEmpty ? nil : ops
+        }
         let parent = deleted.place.parent, group = deleted.group
         guard tree.row(parent) != nil else { return nil }
         let inParent = { (id: String?) in id.flatMap { tree.row($0)?.parentId == parent ? $0 : nil } }
         var ops = groupOps(group, parent: parent)
+        let kept = deleted.contents.filter { tree.row($0.id)?.parentId == parent }
         var move: [String: Any] = ["kind": "moveNode", "id": group.id, "newParent": parent]
         move["before"] = inParent(deleted.place.previous)
-        guard deleted.keptContents else {
-            move["after"] = inParent(deleted.place.next)
-            return ops + [move] + contentOps(deleted.contents, under: group.id)
-        }
-        let kept = deleted.contents.filter { tree.row($0.id)?.parentId == parent }
         // The contents sit where the group was, so it goes back ahead of
         // the first of them.
         move["after"] = kept.first?.id ?? inParent(deleted.place.next)
@@ -640,40 +692,6 @@ extension AppModel {
             ops.append(back)
         }
         return ops
-    }
-
-    /// The ops that add `rows`, each after its parent in tree order, under
-    /// their own ids inside `top`, a group added in the same batch. Each
-    /// goes after its parent's last child, which in a container the batch
-    /// fills is the row before it. A row whose parent isn't added, or of a
-    /// kind the phone can't add, is left out.
-    private static func contentOps(_ rows: [OutlineRow], under top: String) -> [[String: Any]] {
-        var added: Set<String> = [top]
-        var ops: [[String: Any]] = []
-        var widths: [[String: Any]] = []
-        for row in rows {
-            guard let parent = row.parentId, added.contains(parent) else { continue }
-            switch row.kind {
-            case .group:
-                ops += groupOps(row, parent: parent)
-            case .split:
-                ops.append(["kind": "addSplit", "parent": parent, "name": row.name, "id": row.id])
-                // A split's widths fit only once its panes are in.
-                let panes = rows.filter { $0.parentId == row.id && $0.kind == .tab && $0.url != nil }
-                if let shares = row.shares, shares.count == panes.count {
-                    var content: [String: Any] = ["kind": "setContent", "id": row.id, "name": row.name, "shares": shares]
-                    content["url"] = row.url
-                    widths.append(content)
-                }
-            case .tab:
-                guard let url = row.url else { continue }
-                ops += tabOps(row, url: url, parent: parent, previous: nil, next: nil)
-            default:
-                continue
-            }
-            added.insert(row.id)
-        }
-        return ops + widths
     }
 
     /// The ops that add group `row` again under its own id, with its name

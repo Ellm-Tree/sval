@@ -958,16 +958,21 @@ final class Browser {
         }
     }
 
-    /// A tab closed on this phone: what reopens it, with its page's back and
-    /// forward history. The tree keeps nothing of a closed tab (engine rule
-    /// 5), so this list is this phone's alone, as Firefox's recently closed
+    /// Rows closed or deleted on this phone, a tab, a split or a group:
+    /// what puts them back, each tab among them with its page's back and
+    /// forward history. The tree keeps nothing of a closed row (engine rule
+    /// 5), so these are this phone's alone, as Firefox's recently closed
     /// tabs are each device's own.
-    struct ClosedTab: Identifiable {
+    struct Closed: Identifiable {
         let id = UUID()
-        let row: OutlineRow
-        let place: AppModel.Place?
-        let workspace: String?
-        let history: ClosedHistory
+        let rows: AppModel.Closed
+        /// The history of each tab among the rows, by the tab's id.
+        let histories: [String: ClosedHistory]
+        /// The tab that comes to the front once the rows are back.
+        let front: String?
+
+        /// The row that closed, which holds the rest.
+        var row: OutlineRow { rows.rows[0] }
     }
 
     /// A closed tab's history: its page's state and the addresses of the
@@ -996,47 +1001,51 @@ final class Browser {
         }
     }
 
-    /// The tabs closed here, newest first.
-    private(set) var recentlyClosed: [ClosedTab] = []
+    /// What closed here that an Undo or the Launcher may still put back,
+    /// newest first, as many of each kind as `recentlyClosedLimit`.
+    private var closed: [Closed] = []
     static let recentlyClosedLimit = 10
 
-    /// The splits closed here whose Undo may still reopen them, newest
-    /// first, as many as `recentlyClosedLimit`.
-    @ObservationIgnored private var closedSplits: [ClosedSplit] = []
-
-    /// Forgets each closed tab, closed split and deleted group whose
-    /// history, or the page it showed, holds a page `holds` accepts, as the
-    /// desktop forgets the closed tabs that hold a page deleted from
-    /// history. An Undo still showing reopens the tab with no history.
-    /// Returns how many went.
-    func forgetClosed(holding holds: ([String]) -> Bool) -> Int {
-        let held = recentlyClosed.filter { $0.history.forget(holding: holds, current: $0.row.url) }
-        recentlyClosed.removeAll { entry in held.contains { $0.id == entry.id } }
-        var splits = 0
-        for split in closedSplits {
-            let forgot = zip(split.histories, split.panes).map { $0.forget(holding: holds, current: $1.url) }
-            if forgot.contains(true) { splits += 1 }
-        }
-        var groups = 0
-        for group in deletedGroups {
-            let forgot = group.deleted.contents.map { row in
-                group.histories[row.id]?.forget(holding: holds, current: row.url) == true
-            }
-            if forgot.contains(true) { groups += 1 }
-        }
-        return held.count + splits + groups
+    /// The tabs closed here, newest first.
+    var recentlyClosed: [Closed] {
+        closed.filter { $0.row.kind == .tab }
     }
 
-    /// A group deleted on this phone: what puts it back, and the history
-    /// of each tab deleted with it, by the tab's id.
+    /// Keeps `entries`, newest first, ahead of what closed before them.
+    private func keep(_ entries: [Closed]) {
+        var kept: [NodeKind: Int] = [:]
+        closed = (entries + closed).filter { entry in
+            kept[entry.row.kind, default: 0] += 1
+            return kept[entry.row.kind, default: 0] <= Self.recentlyClosedLimit
+        }
+    }
+
+    /// Forgets the history of each closed tab, in a closed split or a
+    /// deleted group too, whose history, or the page it showed, holds a
+    /// page `holds` accepts, as the desktop forgets the closed tabs that
+    /// hold a page deleted from history. An Undo still showing reopens the
+    /// tab with no history. Returns how many entries held one.
+    func forgetClosed(holding holds: ([String]) -> Bool) -> Int {
+        let held = closed.filter { entry in
+            // Each tab is asked, so every history that holds the page
+            // forgets it.
+            entry.rows.rows.map { row in
+                entry.histories[row.id]?.forget(holding: holds, current: row.url) == true
+            }.contains(true)
+        }
+        // The Launcher lists a closed tab by the page it showed. A split
+        // or group stays, so a later delete reaches its other tabs.
+        closed.removeAll { entry in entry.row.kind == .tab && held.contains { $0.id == entry.id } }
+        return held.count
+    }
+
+    /// A group deleted on this phone.
     struct DeletedGroup {
         let deleted: AppModel.DeletedGroup
-        let histories: [String: ClosedHistory]
+        /// What puts it back when its contents went with it and Undo may
+        /// (`AppModel.DeletedGroup.undoable`).
+        let closed: Closed?
     }
-
-    /// The groups deleted here whose Undo may still put them back, newest
-    /// first, as many as `recentlyClosedLimit`.
-    @ObservationIgnored private var deletedGroups: [DeletedGroup] = []
 
     /// Deletes a group, its contents with it or kept, and returns what puts
     /// it back, or nil when it wasn't deleted. A private tab keeps no
@@ -1047,143 +1056,96 @@ final class Browser {
         let histories = Dictionary(tabs.map { ($0.id, ClosedHistory(keptHistory($0.id))) },
                                    uniquingKeysWith: { first, _ in first })
         guard let deleted = await model.deleteGroup(group, keepingContents: keepingContents) else { return nil }
-        let entry = DeletedGroup(deleted: deleted, histories: histories)
-        if deleted.undoable {
-            deletedGroups.insert(entry, at: 0)
-            deletedGroups = Array(deletedGroups.prefix(Self.recentlyClosedLimit))
-        }
-        return entry
+        guard !keepingContents, deleted.undoable else { return DeletedGroup(deleted: deleted, closed: nil) }
+        let entry = Closed(rows: deleted.closed, histories: histories, front: nil)
+        keep([entry])
+        return DeletedGroup(deleted: deleted, closed: entry)
     }
 
-    /// Puts a deleted group back where it was, each tab deleted with it
-    /// with its page's history.
+    /// Puts a deleted group back where it was: what was deleted with it as
+    /// `reopen` puts closed rows back, or the contents it kept moved back
+    /// into it.
     func restore(_ entry: DeletedGroup) async {
-        deletedGroups.removeAll { $0.deleted.group.id == entry.deleted.group.id }
-        guard await model.restore(entry.deleted) else {
+        if let closed = entry.closed { return await reopen(closed) }
+        if !(await model.restore(entry.deleted)) {
             Diagnostics.log("groups: a deleted group could not come back")
-            return
         }
-        for row in entry.deleted.contents {
-            guard let history = entry.histories[row.id], let state = history.state else { continue }
-            keepOffloaded(row.id, state: state, address: row.url, pages: history.pages, jar: history.jar)
-        }
-        Diagnostics.log("groups: a deleted group came back with \(entry.deleted.contents.count) rows")
     }
 
     /// Closes a tab, keeping what reopens it. Returns the entry, or nil when
     /// the tab didn't close or was private: nothing reopens a private tab,
     /// which would otherwise outlive its session.
     @discardableResult
-    func close(_ row: OutlineRow) async -> ClosedTab? {
+    func close(_ row: OutlineRow) async -> Closed? {
         await close([row])?.first
     }
 
     /// Closes the tabs among `rows` as one write, keeping what reopens
     /// each. Returns the entries in tree order, with none for a private
     /// tab, or nil when the tabs didn't close.
-    func close(_ rows: [OutlineRow]) async -> [ClosedTab]? {
+    func close(_ rows: [OutlineRow]) async -> [Closed]? {
         let tabs = model.outermost(rows.filter { $0.kind == .tab })
         // Asked before the close, which drops the tabs from the private
         // session's ids.
         let entries = zip(tabs, model.closedPlaces(of: tabs)).compactMap { row, place in
-            model.isPrivate(row.id) ? nil : ClosedTab(
-                row: row, place: place, workspace: model.workspace(of: row.id),
-                history: ClosedHistory(keptHistory(row.id)))
+            model.isPrivate(row.id) ? nil : Closed(
+                rows: AppModel.Closed(rows: [row], place: place, workspace: model.workspace(of: row.id)),
+                histories: [row.id: ClosedHistory(keptHistory(row.id))], front: row.id)
         }
         guard await model.closeTabs(tabs) else { return nil }
         for tab in tabs { offloaded.forget(tab.id) }
-        let kept = entries.filter { Self.openable($0.row) != nil }
-        if !kept.isEmpty {
-            recentlyClosed = Array((kept.reversed() + recentlyClosed).prefix(Self.recentlyClosedLimit))
-        }
+        keep(entries.filter { Self.openable($0.row) != nil }.reversed())
         return entries
     }
 
-    /// A split closed on this phone: what reopens it, each pane with its
-    /// page's history.
-    struct ClosedSplit {
-        let id = UUID()
-        let split: OutlineRow
-        let panes: [OutlineRow]
-        /// Each pane's history.
-        let histories: [ClosedHistory]
-        let place: AppModel.Place?
-        let workspace: String?
-        let focused: Int
-    }
-
-    /// Closes a split and every pane, keeping what reopens it. Returns the
-    /// entry, or nil when the split didn't close or was private, as
-    /// `close` does.
-    func closeSplit(_ split: OutlineRow) async -> ClosedSplit? {
+    /// Closes a split and every pane, keeping what reopens it, its focused
+    /// pane in front. Returns the entry, or nil when the split didn't close
+    /// or was private, as `close` does.
+    func closeSplit(_ split: OutlineRow) async -> Closed? {
         guard !model.isPrivate(split.id) else {
             _ = await model.closeSplit(split)
             return nil
         }
         let panes = model.children(of: split.id).filter { $0.kind == .tab }
-        let focus = focusedPane(of: split.id, among: panes.map(\.id))
-        let entry = ClosedSplit(
-            split: split, panes: panes,
-            histories: panes.map { ClosedHistory(keptHistory($0.id)) },
-            place: model.place(of: split), workspace: model.workspace(of: split.id),
-            focused: panes.firstIndex { $0.id == focus } ?? 0)
+        let entry = Closed(
+            rows: AppModel.Closed(rows: [split] + panes, place: model.place(of: split),
+                                  workspace: model.workspace(of: split.id)),
+            histories: Dictionary(panes.map { ($0.id, ClosedHistory(keptHistory($0.id))) },
+                                  uniquingKeysWith: { first, _ in first }),
+            front: focusedPane(of: split.id, among: panes.map(\.id)))
         guard await model.closeSplit(split) else { return nil }
-        closedSplits.insert(entry, at: 0)
-        closedSplits = Array(closedSplits.prefix(Self.recentlyClosedLimit))
+        keep([entry])
         return entry
     }
 
-    /// Opens a closed split again where it was, and brings its focused
-    /// pane to the front.
-    func reopenSplit(_ entry: ClosedSplit) async {
-        closedSplits.removeAll { $0.id == entry.id }
-        let place = entry.place ?? entry.workspace.map { AppModel.Place(parent: $0, previous: nil) }
-        guard let place, let ids = await model.reopenSplit(entry.split, panes: entry.panes, at: place, workspace: entry.workspace),
-              !ids.isEmpty else {
-            Diagnostics.log("splits: a closed split could not reopen")
-            return
-        }
-        for (index, id) in ids.enumerated() {
-            let history = entry.histories[index]
-            if let state = history.state {
-                keepOffloaded(id, state: state, address: entry.panes[index].url, pages: history.pages,
-                              jar: history.jar)
-            }
-        }
-        Diagnostics.log("splits: a closed split of \(ids.count) reopened")
-        select(ids[min(entry.focused, ids.count - 1)])
-    }
-
-    /// Opens a closed tab again where it was, its history with it, and
-    /// brings it to the front.
-    func reopen(_ entry: ClosedTab) async {
+    /// Puts closed rows back where they were, each tab with its history,
+    /// and brings its tab to the front.
+    func reopen(_ entry: Closed) async {
         await reopen([entry])
     }
 
-    /// Opens tabs closed together again where they were, as one write,
-    /// each with its history, and brings the first to the front.
-    func reopen(_ entries: [ClosedTab]) async {
-        let closed = Set(entries.map(\.id))
-        recentlyClosed.removeAll { closed.contains($0.id) }
-        let tabs = entries.compactMap { entry in
-            (entry.place ?? entry.workspace.map { AppModel.Place(parent: $0, previous: nil) })
-                .map { (row: entry.row, place: $0, workspace: entry.workspace) }
-        }
+    /// Puts rows closed together back where they were, as one write, each
+    /// tab with its history, and brings the first entry's tab to the front.
+    func reopen(_ entries: [Closed]) async {
+        let asked = Set(entries.map(\.id))
+        closed.removeAll { asked.contains($0.id) }
         // `close` keeps no entry for a private tab.
-        let ids = Set(await model.reopen(tabs, wasPrivate: false))
+        let ids = Set(await model.putBack(entries.map(\.rows), wasPrivate: false))
         let back = entries.filter { ids.contains($0.row.id) }
         guard let first = back.first else {
-            Diagnostics.log("tabs: a closed tab could not reopen")
+            Diagnostics.log("closed: closed rows could not go back")
             return
         }
+        var kept = 0
         for entry in back {
-            if let state = entry.history.state {
-                keepOffloaded(entry.row.id, state: state, address: entry.row.url, pages: entry.history.pages,
-                              jar: entry.history.jar)
+            for row in entry.rows.rows {
+                guard let history = entry.histories[row.id], let state = history.state else { continue }
+                keepOffloaded(row.id, state: state, address: row.url, pages: history.pages, jar: history.jar)
+                kept += 1
             }
-            Diagnostics.log("tabs: a closed tab reopened, history \(entry.history.state == nil ? "lost" : "kept")")
         }
-        select(first.row.id)
+        Diagnostics.log("closed: \(back.count) of \(entries.count) closed row(s) went back, \(kept) with history")
+        if let front = first.front, model.row(front) != nil { select(front) }
     }
 
     /// Lets go of the pages of tabs that are gone, and moves off the tab in
@@ -1216,7 +1178,7 @@ final class Browser {
         if splitSlots.keys.contains(where: { !exists($0) }) { splitSlots = splitSlots.filter { exists($0.key) } }
         visits = visits.filter { live($0.key) }
         openers = openers.filter { live($0.key) }
-        // A closed tab reopens under its own id (`AppModel.reopen`), and
+        // A closed tab reopens under its own id (`AppModel.putBack`), and
         // `forgetPages` reaches only the tabs in the tree.
         borrowed = borrowed.filter { live($0.key) }
         steppingBorrowed = steppingBorrowed.filter(live)

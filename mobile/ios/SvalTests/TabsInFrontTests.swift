@@ -94,4 +94,22 @@ final class TabsInFrontTests: XCTestCase {
         XCTAssertEqual(gated, ungated)
         XCTAssertEqual(ungated.count, 1, "the tab comes back")
     }
+
+    /// A tab with a cookie jar of its own keeps it when it is given back:
+    /// without the mark its page would load signed out, in the shared jar.
+    func testAnIsolatedTabGivenBackKeepsItsOwnJar() {
+        func row(_ id: String, _ parent: String?, _ kind: NodeKind, isolated: Bool = false) -> OutlineRow {
+            OutlineRow(id: id, parentId: parent, depth: parent == nil ? 0 : 1, kind: kind, name: id,
+                       url: kind == .tab ? "https://\(id).example/" : nil, icon: nil, local: false, emoji: nil,
+                       label: nil, color: nil, transparency: nil, pinned: false, agent: nil, agentDevice: nil,
+                       device: nil, isolated: isolated, shares: nil)
+        }
+        let after = [row("w", nil, .workspace), row("x", "w", .tab)]
+        let before = OutlineIndex(after + [row("own", "w", .tab, isolated: true), row("plain", "w", .tab)])
+        let ops = AppModel.keptInFrontOps(before, after: after, privateIds: [], inFront: { _ in true })
+        let isolated = Dictionary(uniqueKeysWithValues: ops.compactMap { op in
+            (op["id"] as? String).map { ($0, op["isolated"] as? Bool ?? false) }
+        })
+        XCTAssertEqual(isolated, ["own": true, "plain": false])
+    }
 }
