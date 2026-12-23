@@ -1947,7 +1947,7 @@
         }
       );
       choice.dataset.svalKey = "sites-mode";
-      choice.setAttribute("label", title);
+      choice.setAttribute("aria-label", title);
       const rows = [choice];
       if (mode !== "every") {
         named.forEach((site, i) => {
