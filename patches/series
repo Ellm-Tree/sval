@@ -712,3 +712,4 @@ mac-handoff-same-tab.patch
 address-while-restoring.patch
 home-leaves-pins.patch
 pip-minimum-size-fits-screen.patch
+undo-close-tab-key-other-windows.patch

@@ -142,6 +142,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  UNSAVED_KEY: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
@@ -991,33 +992,70 @@ const chromeTabAdapter = {
 
   /**
    * @param {DOMWindow} window A chrome window.
-   * @returns {object[]} the tabs Firefox keeps as closed in `window`, the
-   *   latest first, each `{ closedId, state, title }`.
+   * @returns {object[]} the closed tabs `window` can reopen, of every
+   *   workspace, the latest first, each `{ closedId, state, title, source }`,
+   *   where `source` is what `SessionStore` finds the tab by: the window it
+   *   closed in, or that window's record once it has closed too. A private
+   *   window's and an unsaved window's are its own alone.
    */
   closedTabs(window) {
-    return lazy.SessionStore.getClosedTabDataForWindow(window);
+    const store = lazy.SessionStore;
+    const own = store
+      .getClosedTabDataForWindow(window)
+      .map(tab => ({ ...tab, source: window }));
+    const ownAlone = win =>
+      lazy.PrivateBrowsingUtils.isWindowPrivate(win) ||
+      !!store.getCustomWindowValue(win, lazy.UNSAVED_KEY);
+    if (ownAlone(window)) {
+      return own;
+    }
+    const others = store
+      .getWindows({ private: false })
+      .filter(win => win !== window && !ownAlone(win))
+      .flatMap(win =>
+        store
+          .getClosedTabDataForWindow(win)
+          .map(tab => ({ ...tab, source: win }))
+      );
+    const ofClosedWindows = store
+      .getClosedTabDataFromClosedWindows()
+      .map(tab => ({
+        ...tab,
+        source: { sourceClosedId: tab.sourceClosedId },
+      }));
+    // A tab that names no workspace belongs to its own window's.
+    const elsewhere = [...others, ...ofClosedWindows].filter(
+      tab => tab.state?.extData?.[FORMER_WORKSPACE_KEY]
+    );
+    return [...own, ...elsewhere].sort((a, b) => b.closedAt - a.closedAt);
   },
 
   /**
-   * Reopens `window`'s closed tab at `index` into it, in the jar it closed
-   * in, with its history.
+   * Reopens a closed tab into `window`, in the jar it closed in, with its
+   * history.
    *
    * @param {DOMWindow} window A chrome window.
    * @param {number} index Into {@link closedTabs}.
    * @returns {object} the tab.
    */
   undoClose(window, index) {
-    return lazy.SessionStore.undoCloseTab(window, index, window);
+    const { closedId, source } = this.closedTabs(window)[index];
+    return lazy.SessionStore.undoClosedTabFromClosedWindow(
+      source,
+      closedId,
+      window
+    );
   },
 
   /**
-   * Drops `window`'s closed tab at `index`.
+   * Drops a closed tab.
    *
    * @param {DOMWindow} window A chrome window.
    * @param {number} index Into {@link closedTabs}.
    */
   forgetClosed(window, index) {
-    lazy.SessionStore.forgetClosedTab(window, index);
+    const { closedId, source } = this.closedTabs(window)[index];
+    lazy.SessionStore.forgetClosedTabById(closedId, source);
   },
 
   /**
@@ -2717,11 +2755,11 @@ class SvalTabObserver {
   }
 
   /**
-   * Undo close tab's key (Ctrl+Shift+T): reopens the tab this window closed
-   * last in the workspace it shows now. A tab closed while the window showed
-   * another workspace stays closed until the window shows that one again
-   * (`FORMER_WORKSPACE_KEY`). A tab closed with no workspace filed counts as
-   * the shown workspace's.
+   * Undo close tab's key (Ctrl+Shift+T): reopens the tab closed last in the
+   * workspace this window shows, whichever window it closed in and whether
+   * or not that window is still open. A tab closed in another workspace
+   * stays closed until a window shows that one (`FORMER_WORKSPACE_KEY`). A
+   * tab closed with no workspace filed counts as the shown workspace's.
    *
    * The tab opens straight into the jar of the workspace it is reopened in,
    * so it never loads in another first: when the jar it closed in is another,
@@ -6072,6 +6110,15 @@ export const SvalTabs = {
    * (`reopenClosedTab`).
    */
   FORMER_WORKSPACE_KEY,
+
+  /**
+   * @param {DOMWindow} window A browser window.
+   * @returns {object[]} the closed tabs it can reopen, of every Workspace
+   *   (`chromeTabAdapter.closedTabs`).
+   */
+  closedTabs(window) {
+    return chromeTabAdapter.closedTabs(window);
+  },
 
   /**
    * Starts recording the tabs closed in `window` while no observer watches

@@ -6,21 +6,23 @@
 /* import-globals-from head.js */
 
 /**
- * A window's recently closed tabs are its own: History's list and the undo
- * close tab key in one window do not reach a tab closed in another, whose
- * workspace may have a jar of its own. The key reopens the last tab closed
- * in the workspace the window shows, straight into that workspace's jar, and
- * a tab closed in another workspace waits for the window to show it again.
- * The key never reopens a closed window: after a window closes, the key
- * reopens the last tab closed in the window it is pressed in. In a private
- * window the key reopens nothing from any other window.
+ * Closed tabs belong to their workspace: History's list and the undo close tab
+ * key offer the tabs closed in the workspace the window shows, whichever
+ * window they closed in, and after that window has closed. A tab closed in
+ * another workspace, which may have a jar of its own, waits for a window to
+ * show it. The key opens the tab straight into its workspace's jar and never
+ * reopens a closed window. In a private window the key reopens nothing from
+ * any other window.
  */
 
 const { SvalWorkspaceJar } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs"
 );
-const { RecentlyClosedTabsAndWindowsMenuUtils } = ChromeUtils.importESModule(
-  "resource:///modules/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs"
+const { SvalHistorySidebar } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
+);
+const { workspaceOfNode } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalTree.sys.mjs"
 );
 
 const CLOSED_URL =
@@ -66,10 +68,9 @@ function forgetClosedTabs(win = window) {
  * @returns {number} the closed tabs History's menu offers in `win`.
  */
 function offered(win) {
-  return RecentlyClosedTabsAndWindowsMenuUtils.getTabsFragment(
-    win,
-    "menuitem"
-  ).querySelectorAll("menuitem[targetURI]").length;
+  const popup = win.document.getElementById("historyUndoPopup");
+  popup.dispatchEvent(new win.Event("popupshowing", { bubbles: true }));
+  return popup.querySelectorAll("menuitem[targetURI]").length;
 }
 
 /**
@@ -83,7 +84,7 @@ async function pressUndoKey(win = window) {
   EventUtils.synthesizeKey("t", { accelKey: true, shiftKey: true }, win);
 }
 
-add_task(async function history_offers_only_this_windows_closed_tabs() {
+add_task(async function history_offers_only_the_shown_workspaces_tabs() {
   const other = await within(
     BrowserTestUtils.openNewBrowserWindow(),
     15_000,
@@ -112,7 +113,99 @@ add_task(async function history_offers_only_this_windows_closed_tabs() {
   }
 });
 
-add_task(async function the_undo_key_reopens_only_this_windows_closed_tabs() {
+/**
+ * A workspace with a tab of its own, so a switch to it opens no blank tab,
+ * and a window that shows it. Both go when the task ends.
+ *
+ * @returns {Promise<{win: Window, id: string}>}
+ */
+async function aWorkspaceInItsOwnWindow() {
+  const id = await SvalPanel.engine.mutate({
+    kind: "addWorkspace",
+    name: "Followed",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  await SvalPanel.engine.mutate({
+    kind: "addTab",
+    parent: id,
+    name: "Kept",
+    url: KEPT_URL,
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    15_000,
+    "a window opening"
+  );
+  atTaskEnd(async () => {
+    if (!win.closed) {
+      await within(BrowserTestUtils.closeWindow(win), 10_000, "its closing");
+    }
+    await removeWorkspace(id);
+  });
+  await within(win.SvalPanel.started, 20_000, "its panel's startup");
+  await SvalWindowWorkspace.of(win).switchTo(id);
+  await within(win.SvalPanel.observer.settled(), 10_000, "the tabs filed");
+  return { win, id };
+}
+
+add_task(async function a_closed_tab_outlives_its_window() {
+  forgetClosedTabs();
+  const home = SvalWindowWorkspace.of(window).id;
+  const here = offered(window);
+  // The window shows the workspace first, and closes a tab of it.
+  const { win, id } = await aWorkspaceInItsOwnWindow();
+  await openAndClose(win, CLOSED_URL);
+  await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");
+  Assert.equal(
+    offered(window),
+    here,
+    "another workspace does not offer the tab"
+  );
+
+  await SvalWindowWorkspace.of(window).switchTo(id);
+  await within(SvalPanel.observer.settled(), 10_000, "the switch filed");
+  Assert.equal(offered(window), 1, "its own workspace does, in this window");
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, CLOSED_URL);
+  await pressUndoKey();
+  const reopened = await within(opened, 10_000, "the closed tab back");
+  Assert.equal(offered(window), 0, "and it is closed no longer");
+  BrowserTestUtils.removeTab(reopened);
+  await SvalWindowWorkspace.of(window).switchTo(home);
+  await within(SvalPanel.observer.settled(), 10_000, "the switch back");
+});
+
+add_task(async function a_closed_tab_reopens_in_its_own_workspace() {
+  forgetClosedTabs();
+  const { win, id } = await aWorkspaceInItsOwnWindow();
+  await openAndClose(win, CLOSED_URL);
+  const [{ closedId }] = SvalHistorySidebar.closedTabs(window, {
+    workspace: null,
+  });
+
+  // As a click in the History panel's All Workspaces list, in a window that
+  // shows another workspace.
+  const opened = BrowserTestUtils.waitForNewTab(win.gBrowser, CLOSED_URL);
+  await within(
+    SvalHistorySidebar.reopenClosed(window, closedId),
+    10_000,
+    "the reopening"
+  );
+  const reopened = await within(opened, 10_000, "the closed tab back");
+  await within(win.SvalPanel.observer.settled(), 10_000, "the tab filed");
+  Assert.equal(
+    workspaceOfNode(
+      win.SvalPanel.nodes,
+      win.SvalPanel.observer.nodeIdFor(reopened)
+    ),
+    id,
+    "in the workspace it closed in"
+  );
+});
+
+add_task(async function the_undo_key_reopens_only_the_shown_workspaces_tab() {
   forgetClosedTabs();
   await openAndClose(window, OWN_URL);
   const other = await within(

@@ -313,10 +313,17 @@ add_task(async function tab_acts_on_the_selected_tab() {
 });
 
 add_task(async function tab_reopens_the_tab_closed_last() {
-  while (SessionStore.getClosedTabCountForWindow(window)) {
-    SessionStore.forgetClosedTab(window, 0);
+  const { SvalHistorySidebar } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
+  );
+  for (const { closedId } of SvalHistorySidebar.closedTabs(window)) {
+    SvalHistorySidebar.deleteClosed(window, closedId);
   }
-  Assert.equal(SessionStore.getClosedTabCount(), 0, "no tab is closed");
+  Assert.equal(
+    SvalHistorySidebar.closedTabs(window).length,
+    0,
+    "no tab is closed"
+  );
   const popup = showing("sval-tab-menu-popup");
   const item = popup.querySelector("#sval-menu-reopen-tab");
   Assert.ok(

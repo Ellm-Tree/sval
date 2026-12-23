@@ -936,6 +936,8 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalSearchConfig.sys.mjs",
         SvalSettingsSync:
           "moz-src:///browser/components/sval/SvalSettingsSync.sys.mjs",
+        SvalHistorySidebar:
+          "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
         SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
         siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
         SvalWindowWorkspace:

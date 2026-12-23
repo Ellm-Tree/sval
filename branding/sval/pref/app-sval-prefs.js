@@ -765,14 +765,16 @@ pref("browser.startup.page", 3); // upstream: 1
 // about:sessionrestore branch (SessionStore.sys.mjs).
 pref("browser.sessionstore.resume_from_crash", false); // upstream: true
 
-// Firefox's lists of closed tabs reach every window's, and the closed
-// windows' too. A tab reopens in the jar it closed in, and loads there
-// before Sval moves it to the jar of the workspace the window shows, so a
-// tab closed in an isolated workspace's window and reopened in another's
-// would reach its site with both identities. Each window's lists hold only
-// its own closed tabs.
+// Sval offers a Workspace's closed tabs, whichever window they closed in, and
+// reopens each in its Workspace's jar (SvalTabs' closedTabs). Firefox's own
+// lists would reopen a tab in the jar it closed in, in a window showing any
+// Workspace, so they stay with each window's own.
 pref("browser.sessionstore.closedTabsFromAllWindows", false); // upstream: true
 pref("browser.sessionstore.closedTabsFromClosedWindows", false); // upstream: true
+
+// A closed window's closed tabs are kept as long as the window is, and agents'
+// windows take places in this list too.
+pref("browser.sessionstore.max_windows_undo", 10); // upstream: 5
 
 // Firefox asks "Close window and quit?" on Cmd+Q because quitting loses the
 // tabs. Sval brings back every window and its workspace's tabs on the next

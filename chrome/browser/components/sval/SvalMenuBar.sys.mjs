@@ -79,11 +79,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  RecentlyClosedTabsAndWindowsMenuUtils:
-    "resource:///modules/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs",
   ScreenshotsUtils:
     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
   SharingUtils: "resource:///modules/SharingUtils.sys.mjs",
   SvalBackups: "moz-src:///browser/components/sval/SvalBackups.sys.mjs",
   SvalBatterySaver:
@@ -115,6 +112,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
   userPanel: "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
   zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "recentlyClosedL10n",
+  () => new Localization(["browser/recentlyClosed.ftl"], true)
+);
 
 export const WORKSPACES_MENU_ID = "sval-workspaces-menu";
 const FAVORITES_MENU_ID = "sval-favorites-menubar";
@@ -745,6 +747,41 @@ function favoritesMenu(win) {
   };
 }
 
+/** The attribute that holds a closed tab's id on its item. */
+const CLOSED_ATTR = "data-closed-id";
+
+/**
+ * @param {Window} win
+ * @returns {object[]} Recently Closed Tabs' items: the closed tabs of the
+ *   Workspace the window shows, the latest first, then Reopen All Tabs.
+ */
+function closedTabItems(win) {
+  const tabs = lazy.SvalHistorySidebar.closedTabs(win);
+  if (!tabs.length) {
+    return [];
+  }
+  return [
+    ...tabs.map(({ closedId, title, url, icon }, index) => ({
+      id: `closed:${closedId}`,
+      label: title,
+      icon: icon ? lazy.PlacesUIUtils.getImageURL(icon) : null,
+      attributes: {
+        [CLOSED_ATTR]: closedId,
+        targetURI: url,
+        ...(index ? {} : { key: "key_restoreLastClosedTabOrWindowOrSession" }),
+      },
+    })),
+    "separator",
+    {
+      id: "reopen-all",
+      label: lazy.recentlyClosedL10n.formatValueSync(
+        "recently-closed-menu-reopen-all-tabs"
+      ),
+      attributes: { [CLOSED_ATTR]: "all" },
+    },
+  ];
+}
+
 /**
  * The History menu: Firefox's history commands, Recently Closed Tabs and
  * Sval's Archive, then the Workspace's most recent pages (`historyScope`).
@@ -798,22 +835,29 @@ function historyMenu(win) {
       const undo = win.document.getElementById("historyUndoMenu");
       undo.toggleAttribute(
         "disabled",
-        lazy.SessionStore.getClosedTabCount() == 0
+        !lazy.SvalHistorySidebar.closedTabs(win).length
       );
     },
     submenuShowing(event) {
       if (event.target.id !== "historyUndoPopup") {
         return;
       }
-      const popup = event.target;
-      popup.replaceChildren(
-        lazy.RecentlyClosedTabsAndWindowsMenuUtils.getTabsFragment(
-          win,
-          "menuitem"
-        )
-      );
+      SvalMenu.fill(event.target, closedTabItems(win).map(forSvalMenu), {
+        look: null,
+      });
     },
-    command(event) {
+    async command(event) {
+      const closed = event.target.getAttribute(CLOSED_ATTR);
+      if (closed) {
+        const ids =
+          closed === "all"
+            ? lazy.SvalHistorySidebar.closedTabs(win).map(tab => tab.closedId)
+            : [Number(closed)];
+        for (const id of ids) {
+          await lazy.SvalHistorySidebar.reopenClosed(win, id);
+        }
+        return;
+      }
       const uri = event.target.getAttribute(PAGE_ATTR);
       if (!uri) {
         return;

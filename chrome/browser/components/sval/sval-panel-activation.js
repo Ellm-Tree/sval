@@ -504,7 +504,7 @@ Object.assign(SvalPanel, {
   canReopenTab() {
     return (
       this._holdsClosedTabs() ||
-      this._modules.SessionStore.getClosedTabCount() > 0
+      !!this._modules.SvalHistorySidebar.closedTabs(window).length
     );
   },
 });

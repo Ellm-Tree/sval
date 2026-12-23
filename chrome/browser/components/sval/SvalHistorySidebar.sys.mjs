@@ -15,8 +15,8 @@
  *   "Open in This Workspace" hands either row's page to the Workspace the
  *   window shows as a Peek's "Open In…" does, and a click on an archived
  *   tab's row restores it into a Peek.
- * - Closed Tabs: the tabs Firefox keeps as recently closed in the window
- *   (`SessionStore.getClosedTabDataForWindow`), of the Workspace it shows,
+ * - Closed Tabs: the closed tabs the window can reopen
+ *   (`SvalTabs.closedTabs`), of the Workspace it shows,
  *   with what was typed into each page's fields (`SvalFirefox.typedTextOf`). A closed
  *   tab reopens as Undo Close Tab's key reopens one (`SvalPanel`'s
  *   `reopenClosedTab`).
@@ -99,15 +99,14 @@ function addressOf(state) {
 }
 
 /**
- * Brings the restored tab to the screen: in the window that shows its
- * workspace, or in `win`, which goes to that workspace.
+ * Shows `workspace`: in the window that shows it already, or in `win`, which
+ * goes to it.
  *
- * @param {Window} win The window whose panel restored it.
- * @param {object} restored As the restore answers.
- * @param {string[]} restored.tabs The restored tabs, the first shown.
- * @param {string} restored.workspace The workspace they went to.
+ * @param {Window} win The window asking.
+ * @param {string} workspace
+ * @returns {Promise<Window>} the window that shows it.
  */
-export async function showRestored(win, { tabs, workspace }) {
+async function showWorkspace(win, workspace) {
   // A Peek shows no workspace, so the frontmost ordinary window goes
   // to it instead, or a new one when the Peek is the only window.
   let target = win.SvalPanel
@@ -126,13 +125,25 @@ export async function showRestored(win, { tabs, workspace }) {
   target ??= await lazy.openNormalWindow(w =>
     lazy.handWorkspaceTo(w, workspace)
   );
-  const panel = target.SvalPanel;
   if (lazy.SvalWindowWorkspace.of(target).id === workspace) {
-    await panel.refresh();
+    await target.SvalPanel.refresh();
   } else {
     await lazy.SvalWindowWorkspace.of(target).switchTo(workspace);
   }
-  await panel.activate({ kind: lazy.TAB, id: tabs[0] });
+  return target;
+}
+
+/**
+ * Brings the restored tab to the screen, in its workspace.
+ *
+ * @param {Window} win The window whose panel restored it.
+ * @param {object} restored As the restore answers.
+ * @param {string[]} restored.tabs The restored tabs, the first shown.
+ * @param {string} restored.workspace The workspace they went to.
+ */
+export async function showRestored(win, { tabs, workspace }) {
+  const target = await showWorkspace(win, workspace);
+  await target.SvalPanel.activate({ kind: lazy.TAB, id: tabs[0] });
   target.focus();
 }
 
@@ -502,8 +513,8 @@ export const SvalHistorySidebar = {
   // ------------------------------------------------------------ closed tabs
 
   /**
-   * The tabs Firefox keeps as recently closed in `win`, the latest first:
-   * those of `workspace`, or with null those of every Workspace. A tab that
+   * The closed tabs `win` can reopen, whichever window they closed in, the
+   * latest first: those of `workspace`, or with null those of every Workspace. A tab that
    * names no Workspace belongs to the one the window shows. Settings'
    * fields are never put back (`SvalPreferences.restorableFormData`), so a
    * closed Settings page holds no typed text.
@@ -516,7 +527,7 @@ export const SvalHistorySidebar = {
    */
   closedTabs(win, { workspace = lazy.SvalWindowWorkspace.of(win).id } = {}) {
     const shown = lazy.SvalWindowWorkspace.of(win).id;
-    return lazy.SessionStore.getClosedTabDataForWindow(win)
+    return lazy.SvalTabs.closedTabs(win)
       .map(entry => ({
         entry,
         of: entry.state?.extData?.[lazy.SvalTabs.FORMER_WORKSPACE_KEY] || shown,
@@ -539,14 +550,27 @@ export const SvalHistorySidebar = {
   },
 
   /**
-   * Reopens a closed tab into `win`, in its place and its Split, as Undo
-   * Close Tab's key reopens one.
+   * Reopens a closed tab in the Workspace it closed in, in its place and its
+   * Split, as Undo Close Tab's key reopens one. A window that shows another
+   * Workspace goes to the tab's, unless a window shows that one already.
    *
    * @param {Window} win A browser window.
    * @param {number} closedId As {@link closedTabs} lists it.
+   * @returns {Promise<void>}
    */
-  reopenClosed(win, closedId) {
-    win.SvalPanel?.reopenClosedTab(closedId);
+  async reopenClosed(win, closedId) {
+    const closed = this.closedTabs(win, { workspace: null }).find(
+      each => each.closedId === closedId
+    );
+    if (!closed) {
+      return;
+    }
+    let target = win;
+    if (closed.workspace !== lazy.SvalWindowWorkspace.of(win).id) {
+      target = await showWorkspace(win, closed.workspace);
+      target.focus();
+    }
+    target.SvalPanel?.reopenClosedTab(closedId);
   },
 
   /**
@@ -561,14 +585,18 @@ export const SvalHistorySidebar = {
   },
 
   /**
-   * Drops a closed tab from `win`'s recently-closed list, its typed text
-   * with it.
+   * Forgets a closed tab, its typed text with it.
    *
    * @param {Window} win A browser window.
    * @param {number} closedId As {@link closedTabs} lists it.
    */
   deleteClosed(win, closedId) {
-    lazy.SessionStore.forgetClosedTabById(closedId, win);
+    const closed = lazy.SvalTabs.closedTabs(win).find(
+      tab => tab.closedId === closedId
+    );
+    if (closed) {
+      lazy.SessionStore.forgetClosedTabById(closedId, closed.source);
+    }
   },
 
   /**
