@@ -2915,6 +2915,17 @@
   color-scheme: light dark;
 }
 
+/* First run's sheet is the night sheet whatever the OS's scheme, so its
+ * page asks for the dark one (`first-run.js`): the palette `sval-dialog.css`
+ * and `SvalDialogBox` give the page, and every role and element it draws
+ * with, are then the dark ones. Forced colours leave the page the system's,
+ * as they leave every dialog. */
+@media not (forced-colors) {
+  .dialogFrame[data-sval-scheme="dark"] {
+    color-scheme: dark;
+  }
+}
+
 /* Under forced colours the window takes the system's colours, as an
  * untinted one does (`sval-header.css`, tokens).
  *

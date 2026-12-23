@@ -363,6 +363,7 @@ BROWSER_CHROME_MANIFESTS += [
     "test/browser/browser-first-run-kagi-later.toml",
     "test/browser/browser-first-run-kagi.toml",
     "test/browser/browser-first-run-later.toml",
+    "test/browser/browser-first-run-light.toml",
     "test/browser/browser-first-run-new-path.toml",
     "test/browser/browser-first-run-replaced.toml",
     "test/browser/browser-first-run-second-window.toml",

@@ -1555,6 +1555,7 @@ const SvalFirstRunPage = {
     content.append(preview, form);
     this._workspaceForm = new SvalWorkspaceForm(form, {
       tintsWindow: true,
+      appearance: this._appearance(),
       name: words.name,
       color: null,
       emoji:
@@ -1562,6 +1563,15 @@ const SvalFirstRunPage = {
       onChange: () => this._previewWorkspace(),
       onPickEmoji: () => this._openEmoji(),
     });
+  },
+
+  /**
+   * @returns {Window} The window whose appearance a Workspace's colour is
+   *   drawn for: the browser window the Workspace will tint, since the sheet
+   *   itself is dark in every appearance.
+   */
+  _appearance() {
+    return window.browsingContext.topChromeWindow;
   },
 
   /**
@@ -1579,7 +1589,8 @@ const SvalFirstRunPage = {
       SvalColor.windowLook(
         { color: fields.color },
         {
-          scheme: matchMedia("(prefers-color-scheme: dark)").matches
+          scheme: this._appearance().matchMedia("(prefers-color-scheme: dark)")
+            .matches
             ? "dark"
             : "light",
           more: matchMedia("(prefers-contrast: more)").matches,
@@ -4296,6 +4307,13 @@ const SvalFirstRunPage = {
     window.close();
   },
 };
+
+// The sheet is dark whatever the system's appearance, and a page's media
+// queries answer the scheme of the frame it is shown in
+// (`nsSubDocumentFrame::MaybeUpdateEmbedderColorScheme`), which
+// `sval-panel.css` makes dark for a frame marked so. Marked before the body
+// exists, so the card (`sval-dialog`) is given its palette in that scheme.
+window.frameElement?.setAttribute("data-sval-scheme", "dark");
 
 // Not `defer`: a chrome page served as XHTML runs its scripts as the parser
 // reaches them, so this script runs before the body exists.

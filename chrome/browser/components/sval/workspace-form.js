@@ -129,6 +129,9 @@ const SvalWorkspaceForm = (() => {
      *   Workspace's window may start from (`SvalColorPicker`).
      * @param {object} [options.desktopStart] The Workspace's desktop start
      *   on this device (`SvalLocalSettings.desktopStart`).
+     * @param {Window} [options.appearance] The window whose light or dark
+     *   appearance the colours are drawn for, where the page's own scheme
+     *   is fixed; the page's window when absent.
      */
     constructor(
       root,
@@ -145,6 +148,7 @@ const SvalWorkspaceForm = (() => {
         panel = null,
         desktop = null,
         desktopStart = null,
+        appearance = null,
       } = {}
     ) {
       this._onChange = onChange;
@@ -158,12 +162,13 @@ const SvalWorkspaceForm = (() => {
       /** @type {string} The chosen emoji, or "". */
       this._emoji = emoji;
       const win = this._doc.defaultView;
+      const schemed = appearance ?? win;
       this.picker = new SvalColorPicker(root.querySelector(".sval-nw-color"), {
         kind: tintsWindow ? "workspace" : "group",
         color,
         transparency,
         context: () => ({
-          scheme: win.matchMedia("(prefers-color-scheme: dark)").matches
+          scheme: schemed.matchMedia("(prefers-color-scheme: dark)").matches
             ? "dark"
             : "light",
           more: win.matchMedia("(prefers-contrast: more)").matches,
@@ -189,22 +194,29 @@ const SvalWorkspaceForm = (() => {
       });
       this.els.colors = root.querySelector(".sval-nw-colors");
       // The swatches and the wheel are drawn for the appearance, so they
-      // follow it.
-      for (const query of [
-        "(prefers-color-scheme: dark)",
-        "(prefers-contrast: more)",
-        "(prefers-reduced-transparency: reduce)",
+      // follow it. `schemed` can outlive the page, so its listener goes
+      // with the page.
+      const gone = new win.AbortController();
+      for (const [from, query] of [
+        [schemed, "(prefers-color-scheme: dark)"],
+        [win, "(prefers-contrast: more)"],
+        [win, "(prefers-reduced-transparency: reduce)"],
       ]) {
-        win
+        from
           .matchMedia(query)
-          .addEventListener("change", () => this.picker.refresh());
+          .addEventListener("change", () => this.picker.refresh(), {
+            signal: gone.signal,
+          });
       }
       // Settings can be open in another window while this dialog is.
       const onTransparency = () => this.picker.refresh();
       Services.prefs.addObserver(TRANSPARENCY_PREF, onTransparency);
       win.addEventListener(
         "unload",
-        () => Services.prefs.removeObserver(TRANSPARENCY_PREF, onTransparency),
+        () => {
+          gone.abort();
+          Services.prefs.removeObserver(TRANSPARENCY_PREF, onTransparency);
+        },
         { once: true }
       );
       this._syncEmoji();

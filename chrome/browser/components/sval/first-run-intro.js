@@ -1183,6 +1183,8 @@ const SvalFirstRunIntro = (() => {
     build(doc, { content }) {
       const win = doc.defaultView;
       const reduced = win.matchMedia("(prefers-reduced-motion: reduce)");
+      const frames = [];
+      const docs = [];
       const scenes = [];
       let shown = null;
       let stopShown = null;
@@ -1191,10 +1193,31 @@ const SvalFirstRunIntro = (() => {
         stopShown?.();
         stopShown = null;
       };
+      /**
+       * The scene at `index`, made when it first shows. A scene is solved
+       * in the scheme its document answers, which is its frame's once the
+       * frame has a box (`nsSubDocumentFrame::MaybeUpdateEmbedderColorScheme`)
+       * and the system's until then. A hidden hero's frame has none, and a
+       * media query on a scheme makes none (`MediaQueryList::Matches`), so
+       * the frame's box is asked for first.
+       *
+       * @param {number} index
+       * @returns {?{start: Function, still: Function}} null until the
+       *   scene's document has loaded.
+       */
+      const sceneAt = index => {
+        if (!scenes[index] && docs[index]) {
+          frames[index].getClientRects();
+          const [, makeScene] = SCENES[index];
+          scenes[index] = makeScene(docs[index], content);
+          scenes[index].still();
+        }
+        return scenes[index] ?? null;
+      };
       const play = index => {
         stop();
         shown = index;
-        const scene = scenes[index];
+        const scene = sceneAt(index);
         if (!scene) {
           // It runs once its document has loaded.
           return;
@@ -1206,7 +1229,7 @@ const SvalFirstRunIntro = (() => {
         }
       };
 
-      const heroes = SCENES.map(([name, makeScene], index) => {
+      const heroes = SCENES.map(([name], index) => {
         const frame = doc.createElementNS(HTML_NS, "iframe");
         frame.className = "sval-fr-hero-scene";
         frame.setAttribute("src", SCENE_URL);
@@ -1214,12 +1237,12 @@ const SvalFirstRunIntro = (() => {
         // The scene's document says it is ready (`first-run-intro-scene.js`).
         frame.svalSceneReady = sceneDoc => {
           sceneDoc.body.dataset.scene = name;
-          scenes[index] = makeScene(sceneDoc, content);
-          scenes[index].still();
+          docs[index] = sceneDoc;
           if (shown === index) {
             play(index);
           }
         };
+        frames[index] = frame;
         const hero = doc.createElementNS(HTML_NS, "div");
         hero.className = "sval-fr-hero";
         hero.dataset.scene = name;
