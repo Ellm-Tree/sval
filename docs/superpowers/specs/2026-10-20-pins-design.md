@@ -316,9 +316,10 @@ The values live in `sval-pins.css` (the row, tiles, folder popover and their
 states), `home/home.css` (§12.5) and `sval-peek.css` (§12.6). The rules they
 keep:
 
-- Pin fills are the panel's own `--sval-pin-*` tokens. The selected line and
-  drop indicator are `--accent`. Nothing in the row uses the workspace
-  colour.
+- Pin fills are the panel's own `--sval-pin-*` tokens. A selected pin or
+  folder takes the selected tab's fill, which is worked out for each
+  Workspace's colour. The selected line and drop indicator are the accent.
+  Nothing else in the row uses the workspace colour.
 - The selected column widens within its line and animates; nothing animates
   under `prefers-reduced-motion`.
 

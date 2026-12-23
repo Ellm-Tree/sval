@@ -1456,9 +1456,12 @@
  * toward its ink on a light window and away from it on a dark one, with a
  * little more of its hue. Hover is a neutral wash of the ink, so the two
  * never match, and hovering the selected row deepens its fill. A coloured
- * group's rows step their block instead (below). */
+ * group's rows step their block instead (below). The selected pin takes the
+ * same fill, except while it is dragged, when its tile is an empty outline
+ * (`sval-pins.css`). */
 @media not ((prefers-contrast) or (forced-colors)) {
-  .sval-row:is([aria-selected="true"], [data-sval-viewed]):not([data-sval-fill]) {
+  .sval-row:is([aria-selected="true"], [data-sval-viewed]):not([data-sval-fill]),
+  .sval-pin-slot[data-selected]:where(:not([data-dragging])) > .sval-pin {
     --sval-selected-step: 1;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     background: oklch(from var(--sval-window-color) calc(l + var(--sval-selected-step) * (-0.12 + 0.29 * var(--sval-surface-dark))) calc(c + 0.02) h);

@@ -20,8 +20,7 @@
 :root {
   --sval-pin-well: rgb(var(--sval-palette-wash-dark) / 0.07);
   --sval-pin-well-hover: rgb(var(--sval-palette-wash-dark) / 0.13);
-  --sval-pin-well-selected: rgb(var(--sval-palette-wash-dark) / 0.2);
-  --sval-pin-well-selected-hover: rgb(var(--sval-palette-wash-dark) / 0.26);
+  --sval-pin-well-strong: rgb(var(--sval-palette-wash-dark) / 0.26);
   --sval-pin-plate: rgb(var(--sval-palette-wash-dark) / 0.16);
   --sval-pin-border-strong: rgb(var(--sval-palette-wash-dark) / 0.34);
   --sval-pin-hairline: var(--sval-section-hairline);
@@ -33,8 +32,7 @@
   :root:not([data-sval-tint], [privatebrowsingmode="temporary"], [data-sval-agent]) {
     --sval-pin-well: rgb(var(--sval-palette-wash-light) / 0.05);
     --sval-pin-well-hover: rgb(var(--sval-palette-wash-light) / 0.09);
-    --sval-pin-well-selected: rgb(var(--sval-palette-wash-light) / 0.15);
-    --sval-pin-well-selected-hover: rgb(var(--sval-palette-wash-light) / 0.19);
+    --sval-pin-well-strong: rgb(var(--sval-palette-wash-light) / 0.19);
     --sval-pin-plate: rgb(var(--sval-palette-wash-light) / 0.1);
     --sval-pin-border-strong: rgb(var(--sval-palette-wash-light) / 0.28);
   }
@@ -43,8 +41,7 @@
 :root[data-sval-ink="dark"] {
   --sval-pin-well: rgba(6, 10, 46, 0.06);
   --sval-pin-well-hover: rgba(6, 10, 46, 0.1);
-  --sval-pin-well-selected: rgba(6, 10, 46, 0.15);
-  --sval-pin-well-selected-hover: rgba(6, 10, 46, 0.19);
+  --sval-pin-well-strong: rgba(6, 10, 46, 0.19);
   --sval-pin-plate: rgba(6, 10, 46, 0.1);
   --sval-pin-border-strong: rgba(6, 10, 46, 0.28);
 }
@@ -138,23 +135,31 @@
   opacity: 0.5;
 }
 
-/* Selected: a 14×2px line 3px from the bottom under the favicon. */
-.sval-pin-slot[data-selected] > .sval-pin {
-  background: var(--sval-pin-well-selected);
+/* Selected: a 14×2px line under the icon in the colour of the selected tab's
+   bar, on the selected tab's fill, which `sval-panel.css` gives both. */
+.sval-pin-slot[data-selected] > .sval-pin::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  inset-inline-start: calc(50% - 7px);
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent-primary);
+}
 
-  &:hover {
-    background: var(--sval-pin-well-selected-hover);
-  }
+/* Under more contrast, the system's selection, as a tab's row takes. */
+@media (prefers-contrast) or (forced-colors) {
+  .sval-pin-slot[data-selected]:where(:not([data-dragging])) > .sval-pin {
+    &,
+    &:hover {
+      background: SelectedItem;
+      color: SelectedItemText;
+    }
 
-  &::after {
-    content: "";
-    position: absolute;
-    bottom: 3px;
-    inset-inline-start: calc(50% - 7px);
-    width: 14px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--sval-accent);
+    &::after {
+      background: SelectedItemText;
+    }
   }
 }
 
@@ -178,6 +183,16 @@
   &::after {
     inset-inline-start: 12px;
   }
+}
+
+/* A folder's plate is larger than an icon: the line lies 2px below it, and
+   under its middle on the wide tile. */
+.sval-pin-slot[data-selected][data-folder] > .sval-pin::after {
+  bottom: 1px;
+}
+
+.sval-pin-slot[data-folder][data-wide] > .sval-pin::after {
+  inset-inline-start: 17px;
 }
 
 .sval-pin-slot[data-wide]:has(> .sval-pin-refresh) > .sval-pin {
@@ -236,7 +251,7 @@
   }
 
   &:hover {
-    background-color: var(--sval-pin-well-selected-hover);
+    background-color: var(--sval-pin-well-strong);
   }
 
   &:focus-visible {
@@ -415,7 +430,7 @@
 }
 
 .sval-pin-slot[data-open] > .sval-pin {
-  background: var(--sval-pin-well-selected-hover);
+  background: var(--sval-pin-well-strong);
 }
 
 /* The folder popover grows from its tile (`sval-stem.css`, which also gives
@@ -520,6 +535,10 @@
   .sval-pin-plate-icon {
     width: 9px;
     height: 9px;
+  }
+
+  .sval-pin-slot[data-selected][data-folder] > .sval-pin::after {
+    bottom: 0;
   }
 }
 
