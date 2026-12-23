@@ -40,8 +40,9 @@ add_setup(async function () {
 });
 
 /**
- * A window of the task's own, with no closed tabs, closed when the task
- * ends.
+ * A window of the task's own, closed when the task ends. All Workspaces
+ * lists the tabs closed in any window, one that has closed too, so every
+ * window's are forgotten first.
  *
  * @returns {Promise<Window>}
  */
@@ -55,8 +56,13 @@ async function closedTabsWindow() {
     within(BrowserTestUtils.closeWindow(win), 15_000, "the window closing")
   );
   await within(win.SvalPanel.started, 40_000, "its panel's startup");
-  while (SessionStore.getClosedTabCountForWindow(win)) {
-    SessionStore.forgetClosedTab(win, 0);
+  for (const { closedId } of SessionStore.getClosedWindowData()) {
+    SessionStore.forgetClosedWindowById(closedId);
+  }
+  for (const each of SessionStore.getWindows({ private: false })) {
+    while (SessionStore.getClosedTabCountForWindow(each)) {
+      SessionStore.forgetClosedTab(each, 0);
+    }
   }
   return win;
 }
