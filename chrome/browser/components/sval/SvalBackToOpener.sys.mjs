@@ -16,7 +16,11 @@
  * A tab of another Workspace is hidden by the switch
  * (`SvalFirefox.hideForWorkspace`), and selecting it would show a tab the
  * panel does not list. A Quick Peek's tab is no tab of the Workspace until
- * the user keeps it, so it neither closes this way nor counts as an opener.
+ * the user keeps it, so it does not count as an opener.
+ *
+ * While a Quick Peek shows, Back is its page's: it steps through that page's
+ * history, and with none it closes the Quick Peek, which leaves the page
+ * under it where it is.
  */
 
 import { SvalPinPages } from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
@@ -24,6 +28,7 @@ import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
@@ -60,7 +65,7 @@ const TOOLTIP = "navbar-tooltip-back-2";
 const TOOLTIP_TO_OPENER = "sval-navbar-tooltip-back-to-opener";
 
 /**
- * Whether Back does anything on the window's selected tab, for the
+ * Whether Back does anything on the page the window shows, for the
  * `Browser:Back` command's state (`UpdateBackForwardCommands`). Sets the
  * Back button's tooltip to say which Back it is.
  *
@@ -69,6 +74,10 @@ const TOOLTIP_TO_OPENER = "sval-navbar-tooltip-back-to-opener";
  */
 export function canGoBack(window) {
   watchOpeners(window);
+  if (lazy.SvalQuickPeek.tabOf(window)) {
+    showTooltip(window, false);
+    return true;
+  }
   const inHistory = lazy.SvalTabs.webNavigation(window).canGoBack;
   const toOpener =
     !inHistory && !!openerToReturnTo(lazy.SvalTabs.selectedTab(window));
@@ -125,12 +134,20 @@ function showTooltip(window, toOpener) {
 
 /**
  * Closes `tab` and selects the tab that opened it, when Back on `tab`
- * returns there.
+ * returns there. A Quick Peek with no page to go back to closes over the tab
+ * it was opened from.
  *
  * @param {object} tab A tab.
- * @returns {boolean} whether `tab` closed.
+ * @returns {boolean} whether Back is done, with no history to step through.
  */
 export function backToOpener(tab) {
+  if (isQuickPeek(tab)) {
+    if (tab.linkedBrowser.canGoBack) {
+      return false;
+    }
+    lazy.SvalQuickPeek.close(tab.documentGlobal);
+    return true;
+  }
   const opener = openerToReturnTo(tab);
   if (!opener) {
     return false;

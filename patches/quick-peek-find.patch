@@ -1,0 +1,66 @@
+Sval: Find searches the page in a Quick Peek
+
+A Quick Peek (SvalQuickPeek) shows a page over the selected tab from a hidden
+background tab. `gFindBar`, which every Find command opens, was the selected
+tab's, so Find opened under the Quick Peek and searched the page behind it.
+It is the find bar of the page on screen, which gBrowser.frontTab names.
+
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 8024ef1286..e5d211ce6f 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -514,21 +514,21 @@ var gReduceMotionOverride;
+ Object.defineProperty(this, "gFindBar", {
+   enumerable: true,
+   get() {
+-    return gBrowser.getCachedFindBar();
++    return gBrowser.getCachedFindBar(gBrowser.frontTab);
+   },
+ });
+ 
+ Object.defineProperty(this, "gFindBarInitialized", {
+   enumerable: true,
+   get() {
+-    return gBrowser.isFindBarInitialized();
++    return gBrowser.isFindBarInitialized(gBrowser.frontTab);
+   },
+ });
+ 
+ Object.defineProperty(this, "gFindBarPromise", {
+   enumerable: true,
+   get() {
+-    return gBrowser.getFindBar();
++    return gBrowser.getFindBar(gBrowser.frontTab);
+   },
+ });
+ 
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index dc2dc3856a..4d031d2b28 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -136,6 +136,8 @@
+       this.splitViewCommandSet = document.getElementById("splitViewCommands");
+ 
+       ChromeUtils.defineESModuleGetters(this, {
++        SvalQuickPeek:
++          "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
+         AsyncTabSwitcher:
+           "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs",
+         OpenInTabsUtils:
+@@ -7964,6 +7966,16 @@
+       return !!aBrowser?.hasAttribute("sval-agent-layer");
+     }
+ 
++    /**
++     * Sval: the tab whose page is on screen, an open Quick Peek's or else the
++     * selected tab, for the commands that act on the page the user sees.
++     *
++     * @returns {MozTabbrowserTab}
++     */
++    get frontTab() {
++      return this.SvalQuickPeek.activeTab(window);
++    }
++
+     /**
+      * Sval: whether `aBrowser`'s page shows over the selected tab, as a
+      * Quick Peek's does (SvalQuickPeekTab marks its tab). Its own code keeps it active

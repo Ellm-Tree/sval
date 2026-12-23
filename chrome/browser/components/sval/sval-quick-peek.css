@@ -15,13 +15,25 @@
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
 #tabbrowser-tabpanels[sval-quick-peek] {
-  /* The dim covers the content area only; a click on it closes the Quick Peek. */
+  /* Keeps a click beside the card from reaching the page under it. The click
+     closes the Quick Peek. */
   &::after {
     content: "";
     position: absolute;
     inset: 0;
     z-index: 10;
+  }
+
+  /* The dim, drawn by each frame a page shows in, one per pane of a Split,
+     so it takes the frame's rounded corners (`sval-header.css`, the frame). */
+  > :is(.browserSidebarContainer.deck-selected, .split-view-panel.split-view-panel-active)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    border-radius: inherit;
     background: light-dark(rgba(6, 10, 46, 0.36), rgba(3, 5, 26, 0.58));
+    pointer-events: none;
   }
 
   > .sval-quick-peek-panel {
@@ -67,6 +79,21 @@
         border-radius: inherit;
         box-shadow: inset 0 0 0 1px var(--sval-pane-edge);
         pointer-events: none;
+      }
+
+      /* The find bar takes the card's colour, and the page's edge starts
+         under it. */
+      &:has(> findbar:not([hidden])) {
+        background: transparent;
+      }
+
+      &:has(> findbar:not([hidden]))::after {
+        top: var(--sval-findbar-h);
+        border-radius: 8px;
+      }
+
+      > findbar {
+        background: transparent;
       }
     }
   }
@@ -155,6 +182,7 @@
    in the button's colour rather than used as masks. */
 .sval-quick-peek-split-icon,
 .sval-quick-peek-copy-icon,
+.sval-quick-peek-clean-icon,
 .sval-quick-peek-close-icon {
   background: center / contain no-repeat;
   -moz-context-properties: fill, fill-opacity;
@@ -194,11 +222,12 @@
 }
 
 /* Beside the address, with the bar's other buttons at its end. */
-.sval-quick-peek-bar > .sval-quick-peek-copy {
+.sval-quick-peek-bar > .sval-quick-peek-clean {
   margin-inline-end: auto;
 }
 
 .sval-quick-peek-copy,
+.sval-quick-peek-clean,
 .sval-quick-peek-close {
   justify-content: center;
   width: 32px;
@@ -215,6 +244,12 @@
   width: 15px;
   height: 15px;
   background-image: var(--sval-icon-copy);
+}
+
+.sval-quick-peek-clean-icon {
+  width: 15px;
+  height: 15px;
+  background-image: var(--sval-icon-clean-address);
 }
 
 .sval-quick-peek-close-icon {

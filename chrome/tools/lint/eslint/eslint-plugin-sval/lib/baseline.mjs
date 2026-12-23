@@ -606,7 +606,7 @@ export default {
     "bare-key": 2,
   },
   "browser/components/sval/test/browser/browser_sval_quick_peek.js": {
-    "bare-click": 16,
+    "bare-click": 15,
     "bare-key": 5,
   },
   "browser/components/sval/test/browser/browser_sval_quick_peek_click.js": {

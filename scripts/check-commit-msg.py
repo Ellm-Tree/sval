@@ -76,8 +76,8 @@ VERBS = frozenset("""
     read rebase rebuild record recover redraw reduce refactor refresh refuse register
     reject release reload remove rename render reorder repair replace report
     request require rerun re-run reroute reset resize resolve restore restrict restyle
-    retry return reuse revert review rewrite route run save say scale scope scroll
-    scrub seal select send separate serve set share shorten show shrink sign
+    retry return reuse revert review rewrite round route run save say scale scope scroll
+    scrub seal search select send separate serve set share shorten show shrink sign
     simplify size skip sort speed split stage start stop store stream strip
     style submit support suppress switch sync tag teach test throttle tidy
     time toggle track translate trim try turn undo unify unpin unset update

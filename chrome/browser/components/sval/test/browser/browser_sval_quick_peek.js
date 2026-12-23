@@ -61,6 +61,8 @@ add_setup(async function () {
 
   registerCleanupFunction(() => {
     Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
+    // The find bar counts down its first openings, which flash.
+    Services.prefs.clearUserPref("accessibility.typeaheadfind.flashBar");
     gBrowser.defaultUserContextId = 0;
   });
 });
@@ -108,6 +110,17 @@ async function openLinks() {
 }
 
 /**
+ * Clicks link `selector` in `browser`'s page, as a person does.
+ *
+ * @param {object} browser
+ * @param {string} selector
+ * @param {object} [keys] The modifiers held, as `EventUtils` takes them.
+ */
+function clickLink(browser, selector, keys = {}) {
+  return BrowserTestUtils.synthesizeMouseAtCenter(selector, keys, browser);
+}
+
+/**
  * Alt-clicks link `selector` in `browser`'s page, as a person does, and
  * waits for the Quick Peek to show `url` loaded.
  *
@@ -121,11 +134,7 @@ async function quickPeekAt(
   browser,
   { selector = "#link", url = QUICK_PEEKED } = {}
 ) {
-  await BrowserTestUtils.synthesizeMouseAtCenter(
-    selector,
-    { altKey: true },
-    browser
-  );
+  await clickLink(browser, selector, { altKey: true });
   await TestUtils.waitForCondition(
     () => SvalQuickPeek.tabOf(window),
     "a Quick Peek opens"
@@ -777,6 +786,214 @@ add_task(async function open_in_split_splits_until_the_split_is_full() {
   EventUtils.synthesizeMouseAtCenter(buttonOf(quickPeek, "close"), {});
   await untilClosed(quickPeek, "the close button closes the Quick Peek");
   Assert.equal(tab.splitview?.tabs.length, 4, "the split is as it was");
+});
+
+/**
+ * Follows `#link` in the Quick Peek's own page, as a person does, and waits
+ * for Back to have a page to return to.
+ *
+ * @param {object} quickPeek A Quick Peek's tab.
+ */
+async function followLinkIn(quickPeek) {
+  const browser = quickPeek.linkedBrowser;
+  await clickLink(browser, "#link");
+  await pageReady(browser, QUICK_PEEKED);
+  await TestUtils.waitForCondition(
+    () => browser.canGoBack,
+    "the Quick Peek has a page to go back to"
+  );
+}
+
+/**
+ * Back and Forward step through the Quick Peek's own history, and Back from
+ * its first page closes it. The tab under it, which has a page of its own to
+ * go back to, stays on its page throughout.
+ */
+add_task(async function back_and_forward_stay_in_the_quick_peek() {
+  const { tab } = await openLinks();
+  const under = `${LINKS_PAGE}?under`;
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, under);
+  await pageReady(tab.linkedBrowser, under);
+  Assert.ok(tab.linkedBrowser.canGoBack, "the tab could go back itself");
+  const forward = document.getElementById("Browser:Forward");
+  const first = `${LINKS_PAGE}?again`;
+
+  for (const [how, back] of [
+    [
+      "the command",
+      async () => document.getElementById("Browser:Back").doCommand(),
+    ],
+    [
+      "the toolbar's button",
+      () => clickOn(document.getElementById("back-button"), "Back"),
+    ],
+  ]) {
+    const quickPeek = await quickPeekAt(tab.linkedBrowser, {
+      selector: "#again",
+      url: first,
+    });
+    await followLinkIn(quickPeek);
+
+    await back();
+    await pageReady(quickPeek.linkedBrowser, first);
+    Assert.equal(
+      SvalQuickPeek.tabOf(window),
+      quickPeek,
+      `Back from ${how} keeps the Quick Peek open`
+    );
+
+    await TestUtils.waitForCondition(
+      () => !forward.hasAttribute("disabled"),
+      "Forward is enabled for the Quick Peek's page"
+    );
+    forward.doCommand();
+    await pageReady(quickPeek.linkedBrowser, QUICK_PEEKED);
+    await back();
+    await pageReady(quickPeek.linkedBrowser, first);
+
+    await TestUtils.waitForCondition(
+      () => !quickPeek.linkedBrowser.canGoBack,
+      "the Quick Peek is at its first page"
+    );
+    await back();
+    await untilClosed(quickPeek, `Back from ${how} closes the Quick Peek`);
+    Assert.equal(gBrowser.selectedTab, tab, "the tab under it is in front");
+    Assert.equal(
+      tab.linkedBrowser.currentURI.spec,
+      under,
+      "still on its own page"
+    );
+    Assert.ok(
+      forward.hasAttribute("disabled"),
+      "Forward is the tab's own again"
+    );
+  }
+});
+
+/** Back closes a Quick Peek over a tab that has no page to go back to. */
+add_task(async function back_is_enabled_over_a_tab_with_no_history() {
+  const { tab } = await openLinks();
+  const command = document.getElementById("Browser:Back");
+  Assert.ok(command.hasAttribute("disabled"), "Back is off for the tab");
+  const quickPeek = await quickPeekAt(tab.linkedBrowser);
+  Assert.ok(!command.hasAttribute("disabled"), "and on for the Quick Peek");
+  command.doCommand();
+  await untilClosed(quickPeek, "Back closes the Quick Peek");
+  Assert.ok(command.hasAttribute("disabled"), "Back is off again");
+});
+
+/**
+ * Copy Clean Address, from its button and from its key, copies the address
+ * of the page in the Quick Peek without its tracking parameters.
+ */
+add_task(async function copy_clean_address_copies_the_quick_peeks_page() {
+  const { tab } = await openLinks();
+  const quickPeek = await quickPeekAt(tab.linkedBrowser, {
+    selector: "#tracked",
+    url: `${QUICK_PEEKED}?id=7&utm_source=news`,
+  });
+  const cleaned = `${QUICK_PEEKED}?id=7`;
+  await within(
+    SimpleTest.promiseClipboardChange(cleaned, () =>
+      buttonOf(quickPeek, "clean").click()
+    ),
+    10_000,
+    "the button's clean address on the clipboard"
+  );
+  await SimpleTest.promiseFocus(window);
+  await within(
+    SimpleTest.promiseClipboardChange(cleaned, () =>
+      keyOn(window, "c", "Copy Clean Address", {
+        accelKey: true,
+        shiftKey: true,
+      })
+    ),
+    10_000,
+    "the key's clean address on the clipboard"
+  );
+  Assert.equal(SvalQuickPeek.tabOf(window), quickPeek, "the Quick Peek stays");
+
+  buttonOf(quickPeek, "close").click();
+  await untilClosed(quickPeek, "the Quick Peek closing");
+});
+
+/**
+ * Find in page searches the page in the Quick Peek, the one on screen, and
+ * its Escape closes the find bar alone.
+ */
+add_task(async function find_searches_the_quick_peeks_page() {
+  const { tab } = await openLinks();
+  const quickPeek = await quickPeekAt(tab.linkedBrowser);
+  await SimpleTest.promiseFocus(window);
+
+  const opened = BrowserTestUtils.waitForEvent(window, "findbaropen");
+  await keyOn(window, "f", "Find in page", { accelKey: true });
+  const findBar = (await within(opened, 10_000, "the find bar opening")).target;
+  Assert.ok(
+    cardOf(quickPeek).contains(findBar),
+    "the find bar opens in the Quick Peek"
+  );
+  Assert.equal(
+    findBar.browser,
+    quickPeek.linkedBrowser,
+    "and searches its page"
+  );
+  Assert.ok(
+    !gBrowser.isFindBarInitialized(tab),
+    "the tab under it gets no find bar"
+  );
+
+  // The find bar fills in the page's selection when the page answers, over
+  // anything typed before then.
+  await TestUtils.waitForCondition(
+    () => !findBar._startFindDeferred,
+    "the find bar has the page's selection"
+  );
+  EventUtils.sendString("Second");
+  const matches = findBar.getElement("found-matches");
+  await TestUtils.waitForCondition(
+    () => BrowserTestUtils.isVisible(matches),
+    "Find counts the word in the Quick Peek's page"
+  );
+
+  await keyOn(findBar, "KEY_Escape", "Escape in the find bar");
+  await TestUtils.waitForCondition(
+    () => findBar.hidden,
+    "Escape closes the find bar"
+  );
+  Assert.equal(
+    SvalQuickPeek.tabOf(window),
+    quickPeek,
+    "and leaves the Quick Peek open"
+  );
+
+  buttonOf(quickPeek, "close").click();
+  await untilClosed(quickPeek, "the Quick Peek closing");
+});
+
+/** The dim keeps to the rounded frame of the page it covers. */
+add_task(async function the_dim_has_the_pages_rounded_corners() {
+  const { tab } = await openLinks();
+  const quickPeek = await quickPeekAt(tab.linkedBrowser);
+  const frame = document.getElementById(tab.linkedPanel);
+  const dim = getComputedStyle(frame, "::before");
+  Assert.notEqual(dim.content, "none", "the page's own frame draws the dim");
+  Assert.notEqual(dim.borderTopLeftRadius, "0px", "with rounded corners");
+  Assert.equal(
+    dim.borderTopLeftRadius,
+    getComputedStyle(frame).borderTopLeftRadius,
+    "the frame's own"
+  );
+  Assert.equal(
+    InspectorUtils.colorToRGBA(
+      getComputedStyle(gBrowser.tabpanels, "::after").backgroundColor
+    ).a,
+    0,
+    "and nothing is dimmed around it"
+  );
+
+  buttonOf(quickPeek, "close").click();
+  await untilClosed(quickPeek, "the Quick Peek closing");
 });
 
 add_task(async function a_quick_peek_closes_when_its_tab_goes() {

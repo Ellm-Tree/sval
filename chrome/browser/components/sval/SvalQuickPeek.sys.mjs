@@ -48,7 +48,9 @@ import { isPin } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { PageAddress } from "moz-src:///browser/components/sval/SvalPageAddress.sys.mjs";
 import {
+  COPY_CLEAN_ADDRESS_KEY,
   ariaShortcut,
+  describeKey,
   describeOpenKey,
   isOpenFileKeyCommand,
   keycap,
@@ -56,6 +58,10 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  CLEAN_ADDRESS_NAME:
+    "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
+  cleanAddressOf: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   copyAndConfirm: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   linkLoad: "moz-src:///browser/components/sval/SvalLinkClick.sys.mjs",
@@ -315,6 +321,7 @@ class QuickPeek {
       lazy.SvalTabs.addTabListener(win, type, this);
     }
     lazy.SvalTabs.addTabsProgressListener(win, this.progress);
+    this.updateBackForward();
     this.tab.linkedBrowser.focus();
     announceActive(this.tab, owner);
     return true;
@@ -332,12 +339,24 @@ class QuickPeek {
     const copy = htmlElement(doc, "button", {
       className: "sval-quick-peek-copy",
     });
-    copy.setAttribute("aria-label", "Copy address");
-    copy.title = "Copy address";
+    copy.setAttribute("aria-label", "Copy Address");
+    copy.title = "Copy Address";
     copy.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-copy-icon" })
     );
     copy.addEventListener("click", () => this.copyAddress(copy));
+
+    const clean = htmlElement(doc, "button", {
+      className: "sval-quick-peek-clean",
+    });
+    clean.setAttribute("aria-label", lazy.CLEAN_ADDRESS_NAME);
+    describeKey(clean, COPY_CLEAN_ADDRESS_KEY, lazy.CLEAN_ADDRESS_NAME);
+    clean.append(
+      htmlElement(doc, "span", { className: "sval-quick-peek-clean-icon" })
+    );
+    clean.addEventListener("click", () =>
+      this.copyAddress(clean, { clean: true })
+    );
 
     const split = htmlElement(doc, "button", {
       className: "sval-quick-peek-split",
@@ -372,7 +391,7 @@ class QuickPeek {
     const loading = lazy.SvalLoadLine.create(doc);
     loading.classList.add("sval-quick-peek-loading");
 
-    bar.append(this.address.element, copy, split, asTab, close, loading);
+    bar.append(this.address.element, copy, clean, split, asTab, close, loading);
     if (this.from) {
       // A label, not a button: the pin stays selected under the dim.
       const chip = htmlElement(doc, "span", {
@@ -434,16 +453,22 @@ class QuickPeek {
   /**
    * Copies the page's address without the credentials in it, as Copy
    * address copies a tab's (`SvalTabActions` `copyAddress`), and confirms
-   * it in a hint on `button`.
+   * it in a hint on `button`. With `clean`, the tracking parameters come off
+   * too, and the hint says whether there were any (`copyCleanAddress`).
    *
-   * @param {Element} button The bar's copy button.
+   * @param {Element} button The bar's button for the copy.
+   * @param {object} [options]
+   * @param {boolean} [options.clean]
    */
-  copyAddress(button) {
-    const uri = this.uri();
+  copyAddress(button, { clean = false } = {}) {
+    const uri = Services.io.createExposableURI(this.uri());
+    const cleaned = clean ? lazy.cleanAddressOf(uri) : null;
     lazy.copyAndConfirm(
       this.win,
-      Services.io.createExposableURI(uri).spec,
-      "launcher-command-copy-address-done",
+      (cleaned ?? uri).spec,
+      cleaned
+        ? "launcher-command-copy-clean-address-done"
+        : "launcher-command-copy-address-done",
       button
     );
   }
@@ -465,6 +490,11 @@ class QuickPeek {
    */
   activate() {
     this.tab.linkedBrowser.docShellIsActive = !this.win.document.hidden;
+  }
+
+  /** Enables Back and Forward for the page on screen. */
+  updateBackForward() {
+    this.win.UpdateBackForwardCommands(lazy.SvalTabs.webNavigation(this.win));
   }
 
   /** Draws the address and the shield. */
@@ -532,7 +562,7 @@ class QuickPeek {
   /**
    * Escape closes the Quick Peek, once the page has had it and left it alone
    * (`_maybeRequestReplyFromRemoteContent`, as the tab strip's keys wait).
-   * An open popup has it first.
+   * An open popup has it first, and so does the find bar, which closes on it.
    *
    * @param {KeyboardEvent} event
    */
@@ -541,7 +571,7 @@ class QuickPeek {
       event.key !== "Escape" ||
       !event.isTrusted ||
       event.defaultPrevented ||
-      event.target?.closest?.("menupopup, panel")
+      event.target?.closest?.("menupopup, panel, findbar")
     ) {
       return;
     }
@@ -557,19 +587,25 @@ class QuickPeek {
    * sees as the page in front. The command reaches `mainCommandSet`'s
    * listener in browser-sets.js from its key and its menu item alike.
    * Open File's key keeps the page as a tab, as Open as tab does, and Open
-   * File from the File menu still opens a file.
+   * File from the File menu still opens a file. Copy Clean Address's key
+   * copies the address of the page in front.
    *
    * @param {Event} event A `command` event.
    */
   onCommand(event) {
     const openKey = isOpenFileKeyCommand(event);
-    if (event.target?.id !== "cmd_close" && !openKey) {
+    const cleanKey = event.target?.id === COPY_CLEAN_ADDRESS_KEY;
+    if (event.target?.id !== "cmd_close" && !openKey && !cleanKey) {
       return;
     }
     event.preventDefault();
     event.stopImmediatePropagation();
     if (openKey) {
       this.keep({ split: false });
+    } else if (cleanKey) {
+      this.copyAddress(this.bar.querySelector(".sval-quick-peek-clean"), {
+        clean: true,
+      });
     } else {
       this.close();
     }
@@ -581,7 +617,8 @@ class QuickPeek {
    * page's select menu or a prompt the Quick Peek's page raised, is no outside.
    * Neither is an extension's button or the Extensions button: an
    * extension's popup acts on the page on screen, which is the Quick Peek's
-   * while it shows.
+   * while it shows. The same goes for the Back and Forward buttons, unless a
+   * modifier has them open a copy of the tab.
    * The target is the window's own element, retargeted out of any shadow
    * root: `closest` stops at a shadow root, and a prompt's buttons are
    * `moz-button`s that draw their inner button in one. A dialog the page
@@ -600,7 +637,10 @@ class QuickPeek {
       this.panel?.contains(target) ||
       target?.closest?.(
         "menupopup, panel, tooltip, .unified-extensions-item, #unified-extensions-button"
-      )
+      ) ||
+      (target?.closest?.("#back-button, #forward-button") &&
+        event.button === 0 &&
+        lazy.BrowserUtils.whereToOpenLink(event, false, true) === "current")
     ) {
       return;
     }
@@ -624,6 +664,7 @@ class QuickPeek {
         this.href = "";
       }
       this.update();
+      this.updateBackForward();
     } else if (
       browser === this.owner.linkedBrowser &&
       !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT)
@@ -773,6 +814,7 @@ class QuickPeek {
     this.bar?.remove();
     this.bar = null;
     this.panel?.classList.remove("sval-quick-peek-panel");
+    this.updateBackForward();
     win.PopupNotifications.anchorVisibilityChange();
   }
 }

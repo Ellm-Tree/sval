@@ -714,3 +714,5 @@ home-leaves-pins.patch
 pip-minimum-size-fits-screen.patch
 undo-close-tab-key-other-windows.patch
 fp-webgl-noise-pixels-only.patch
+quick-peek-find.patch
+quick-peek-back-forward.patch
