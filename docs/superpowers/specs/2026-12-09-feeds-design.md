@@ -324,8 +324,11 @@ sign in with Basic auth; Data Center takes personal access tokens. It waits.
   page's own response and makes no request of its own.
 - **A feed with no items** says so in one muted line: "No posts" for RSS,
   "All clear" for GitHub, Forgejo and GitLab.
-- **An unread dot** marks an item tab not yet opened on this device, and
-  the feed's row counts them in a pill where a group shows its tab count.
+- **An unread dot** on the corner of an item's favicon marks an item tab not
+  yet opened on this device, and the feed's row counts them in a pill where
+  a group shows its tab count. An item's favicon keeps its colour while its
+  tab is unloaded, since the dot alone says whether it was opened. The dot
+  takes its group's colour, or the text's where no group around it has one.
 - **An item with no icon of its own,** as a post nobody has opened, shows
   its site's icon as this device holds it: the feed's website's, or
   another of the feed's items'. Sval fetches no icon for it.

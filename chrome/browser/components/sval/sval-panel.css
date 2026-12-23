@@ -1885,12 +1885,13 @@
   }
 }
 
-/* Not loaded here: less ink, grey favicon. */
+/* Not loaded here: less ink, grey favicon. A Satellite Feed's item keeps its
+ * favicon's colour, since its dot alone says whether it was opened. */
 .sval-row[data-loaded="false"] {
   color: var(--text-color-deemphasized);
 }
 
-.sval-row[data-loaded="false"] > .sval-row-icon {
+.sval-row[data-loaded="false"]:not([data-feed-item]) > .sval-row-icon {
   opacity: var(--opacity-deemphasized-strong);
   filter: grayscale(1);
 }
@@ -2169,14 +2170,14 @@
   }
 }
 
-/* A feed's item: its name over the service's second line, and a dot at the
- * row's end until it is opened on this device. */
+/* A feed's item: its name over the service's second line, and a dot on its
+ * favicon's corner until it is opened on this device. */
 .sval-row[data-feed-item] {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   grid-template-areas:
-    "icon name dot audio close"
-    "icon detail dot audio close";
+    "icon name audio close"
+    "icon detail audio close";
   align-content: center;
   height: auto;
   min-height: calc(var(--sval-row-h) * 1.4);
@@ -2195,7 +2196,7 @@
   }
 
   > .sval-row-unread {
-    grid-area: dot;
+    grid-area: icon;
   }
 
   > .sval-row-audio {
@@ -2216,13 +2217,13 @@
 }
 
 /* An item tab off its item's page, selected: the pin's refresh button
- * (`.sval-pin-refresh`) before the dot. A first click from another row only
- * selects it. */
+ * (`.sval-pin-refresh`) before the close button. A first click from another
+ * row only selects it. */
 .sval-row[data-feed-item][data-off-item][aria-selected="true"] {
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   grid-template-areas:
-    "icon name dot audio back close"
-    "icon detail dot audio back close";
+    "icon name audio back close"
+    "icon detail audio back close";
 }
 
 .sval-row-item-back {
@@ -2261,16 +2262,52 @@
   color: var(--text-color-deemphasized);
 }
 
+/* Out of the flow, so it is placed from its grid area, which is the favicon
+ * and the space after it. It stands 3px past the favicon's top and end. */
 .sval-row-unread {
+  position: absolute;
+  inset-block-start: calc(50% - var(--size-item-small) / 2 - 3px);
+  inset-inline-end: calc(var(--space-xsmall) - 3px);
   width: var(--space-small);
   height: var(--space-small);
   border-radius: var(--border-radius-circle);
-  background: var(--sval-accent);
+  background: var(--sval-unread-ink);
   visibility: hidden;
+}
+
+/* An unread mark takes its group's colour. In no coloured group the accent is
+ * the faint border colour, so the mark takes the panel's text colour.
+ * `--text-color` is `currentColor` here, which an unloaded row mutes. */
+.sval-row {
+  --sval-unread-ink: var(--sidebar-text-color);
+
+  &[data-sval-color] {
+    --sval-unread-ink: var(--sval-accent);
+  }
 }
 
 .sval-row[data-unread] > .sval-row-unread {
   visibility: visible;
+}
+
+/* The favicon is cut away round the dot, so the dot stands clear of any
+ * favicon on any row's colour. The turning reload mark would carry the cut
+ * round with it. */
+.sval-row[data-feed-item][data-unread]:not([data-busy]) > .sval-row-icon {
+  --sval-dot-x: calc(100% - 1px);
+  --sval-dot-cut: radial-gradient(circle at var(--sval-dot-x) 1px, transparent calc(var(--space-small) / 2 + 1.5px), #000 calc(var(--space-small) / 2 + 2px));
+  mask: var(--sval-dot-cut);
+
+  &:dir(rtl) {
+    --sval-dot-x: 1px;
+  }
+
+  &:not([src]) {
+    mask:
+      var(--sval-i-page) center / contain no-repeat,
+      var(--sval-dot-cut);
+    mask-composite: intersect;
+  }
 }
 
 .sval-row-name {
@@ -4792,8 +4829,8 @@ browser[sval-agent-layer] {
   }
 
   /* At 48px a Satellite Feed is its glyph alone and an item its favicon,
-   * with a corner dot where the panel shows a count, a problem or an
-   * unread item. */
+   * with a corner dot where the panel shows a count or a problem. An unread
+   * item's dot stays on its favicon. */
   .sval-row > :is(.sval-row-detail, .sval-row-feed-line, .sval-row-feed-mark) {
     display: none;
   }
@@ -4803,7 +4840,11 @@ browser[sval-agent-layer] {
     min-height: var(--sval-row-h);
   }
 
-  .sval-row:is([data-unread], [data-feed-status]) > :is(.sval-row-unread, .sval-row-feed-mark:not([hidden])),
+  .sval-row-unread {
+    inset-inline-end: calc(50% - var(--size-item-small) / 2 - 3px);
+  }
+
+  .sval-row[data-feed-status] > .sval-row-feed-mark:not([hidden]),
   .sval-row[data-feed]:not([data-feed-status], [data-unread-count="0"]) > .sval-row-count {
     display: block;
     position: absolute;
@@ -4815,7 +4856,7 @@ browser[sval-agent-layer] {
     padding: 0;
     border-radius: var(--border-radius-circle);
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    background: var(--sval-feed-problem, var(--sval-accent));
+    background: var(--sval-feed-problem, var(--sval-unread-ink));
     overflow: hidden;
     text-indent: 100%;
     visibility: visible;
