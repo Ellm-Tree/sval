@@ -110,9 +110,12 @@ add_task(async function the_folder_field_shows_changes_and_reveals() {
     () => ui.byId("sval-folder-path").textContent === other,
     "and the field shows it"
   );
-  Assert.ok(
-    Services.prefs.getBoolPref(DIRECT_PREF) &&
-      Services.prefs.getBoolPref(ASKED_PREF),
+  // The answer is written once the folder's first pass reports back, after
+  // the field shows the folder.
+  await TestUtils.waitForCondition(
+    () =>
+      Services.prefs.getBoolPref(DIRECT_PREF) &&
+      Services.prefs.getBoolPref(ASKED_PREF, false),
     "choosing a folder here turns direct sync on, as first run's preset does"
   );
 });
