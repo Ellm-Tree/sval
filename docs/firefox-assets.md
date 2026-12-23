@@ -69,7 +69,7 @@ committed.
 | `toolkit/themes/shared/icons/EU-trust-mark*.svg` | Site information panel, for a site with an EU qualified certificate | Kept: the EU's mark, nominative |
 | `toolkit/components/pdfjs/content/web/images/altText_disclaimer.svg` | PDF viewer alt text | Kept: generic sparkles |
 | `browser/components/preferences/etp-advanced-banner.svg`, `browser/components/preferences/etp-toggle-promo.svg` | Settings, privacy | Kept: generic UI sketches |
-| `browser/themes/addons/alpenglow/preview.svg` | about:addons themes | Kept: a colour preview |
+| `browser/themes/addons/alpenglow/preview.svg` | about:addons themes | Removed (`remove-firefox-themes.delete`) |
 | `browser/themes/*/monitor-base.png`, `browser/themes/*/monitor-border.png`, `browser/themes/*/pageInfo.png` | Set as desktop background, Page Info | Kept: generic |
 | `browser/components/migration/content/brands/*.png` | Import from another browser | Kept: the other browsers' logos, nominative. Sval's import shows Chrome's, Edge's and Safari's from here, and adds Arc's and Firefox's own in `chrome/browser/components/sval/import-brands/`, also nominative: Firefox's is `browser/branding/official/default128.png`, copied unchanged, and names Firefox as the browser being imported from |
 | `browser/extensions/formautofill/content/third-party/*.svg` | Saved payment cards | Removed (`remove-formautofill.delete`) |

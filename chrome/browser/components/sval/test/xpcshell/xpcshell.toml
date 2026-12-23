@@ -362,6 +362,8 @@ requesttimeoutfactor = 2
 
 ["test_sval_remote_settings_bundle.js"]
 
+["test_sval_removed_firefox_themes.js"]
+
 ["test_sval_report.js"]
 
 ["test_sval_restore.js"]

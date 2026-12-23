@@ -134,11 +134,9 @@
 
   /**
    * The themes the category lists: those the user installed. The add-on
-   * manager's built-in themes are left out. Its default theme is what shows
-   * while every other theme is off, and it can be neither turned off nor
-   * removed (`AddonWrapper.permissions`). The others are Firefox's, which
-   * about:addons installs as its Themes list opens
-   * (`BuiltInThemes.ensureBuiltInThemes`).
+   * manager's built-in default theme is left out. It is what shows while
+   * every other theme is off, and it can be neither turned off nor removed
+   * (`AddonWrapper.permissions`).
    *
    * @param {object} addon
    * @returns {boolean}

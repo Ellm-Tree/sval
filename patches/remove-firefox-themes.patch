@@ -1,0 +1,833 @@
+Sval: Remove Firefox's Light, Dark and Alpenglow themes
+
+Sval draws its own window and Settings' Theme picks light or dark, so
+these themes have no use in it. Firefox registered them after every start,
+and logged errors when the browser quit first. The private window's theme
+goes too, since only Firefox's Nova design loads it. A profile with one of
+the three on gets the default theme, as Firefox does for the themes it
+once shipped (XPIProvider.startup). The default theme stays: the add-on
+manager turns it on when every other theme is off.
+
+diff --git a/browser/base/content/test/performance/browser_opaque_region.js b/browser/base/content/test/performance/browser_opaque_region.js
+index 02635f26e7..4ef6ce4254 100644
+--- a/browser/base/content/test/performance/browser_opaque_region.js
++++ b/browser/base/content/test/performance/browser_opaque_region.js
+@@ -55,19 +55,3 @@ add_task(async function assert_opaque_region_mica() {
+   await SpecialPowers.pushPrefEnv({ set: [["widget.windows.mica", true]] });
+   return assert_opaque_region();
+ });
+-
+-add_task(async function assert_opaque_region_light_theme() {
+-  let lightTheme = await lazy.AddonManager.getAddonByID(
+-    "firefox-compact-light@mozilla.org"
+-  );
+-  await lightTheme.enable();
+-  return assert_opaque_region();
+-});
+-
+-add_task(async function assert_opaque_region_dark_theme() {
+-  let lightTheme = await lazy.AddonManager.getAddonByID(
+-    "firefox-compact-dark@mozilla.org"
+-  );
+-  await lightTheme.enable();
+-  return assert_opaque_region();
+-});
+diff --git a/browser/base/content/test/static/browser_all_files_referenced.js b/browser/base/content/test/static/browser_all_files_referenced.js
+index 35ac724006..796b452fd5 100644
+--- a/browser/base/content/test/static/browser_all_files_referenced.js
++++ b/browser/base/content/test/static/browser_all_files_referenced.js
+@@ -43,10 +43,6 @@ var gExceptionPaths = [
+   // the type of cert or net error the user is encountering.
+   "chrome://global/content/neterror/supportpages/",
+ 
+-  // Points to theme preview images, which are defined in browser/ but only used
+-  // in toolkit/mozapps/extensions/content/aboutaddons.js.
+-  "resource://builtin-themes/",
+-
+   // Localization file added programatically in ContentAnalysis.sys.mjs
+   "resource://gre/localization/en-US/toolkit/contentanalysis/",
+ 
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index e2c61b4e33..4d062a431e 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -11,7 +11,6 @@ category app-startup nsBrowserGlue @mozilla.org/browser/browserglue;1 applicatio
+ 
+ # Browser global components initializing before UI startup
+ category browser-before-ui-startup resource:///modules/sessionstore/SessionStore.sys.mjs SessionStore.init
+-category browser-before-ui-startup resource:///modules/BuiltInThemes.sys.mjs BuiltInThemes.maybeInstallActiveBuiltInTheme
+ category browser-before-ui-startup resource:///modules/AccountsGlue.sys.mjs AccountsGlue.init
+ category browser-before-ui-startup moz-src:///browser/modules/ObserverForwarder.sys.mjs ObserverForwarder.init
+ 
+@@ -94,7 +93,6 @@ category browser-first-window-ready resource://gre/modules/SandboxUtils.sys.mjs
+ #endif
+ 
+ category browser-idle-startup moz-src:///browser/components/places/PlacesUIUtils.sys.mjs PlacesUIUtils.unblockToolbars
+-category browser-idle-startup resource:///modules/BuiltInThemes.sys.mjs BuiltInThemes.ensureBuiltInThemes
+ category browser-idle-startup resource://gre/modules/RFPHelper.sys.mjs RFPHelper.init
+ category browser-idle-startup resource://gre/modules/Blocklist.sys.mjs Blocklist.loadBlocklistAsync
+ category browser-idle-startup resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs RemoteSecuritySettings.init
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js b/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js
+index 6822085e14..8569be6de4 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js
++++ b/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js
+@@ -2,17 +2,6 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-const DEFAULT_THEME = "default-theme@mozilla.org";
+-
+-async function selectTheme(id) {
+-  let theme = await AddonManager.getAddonByID(id || DEFAULT_THEME);
+-  await theme.enable();
+-}
+-
+-registerCleanupFunction(() => {
+-  return selectTheme(null);
+-});
+-
+ add_task(async function withoutLWT() {
+   let win = await BrowserTestUtils.openNewBrowserWindow();
+   ok(!win.gBrowser.tabContainer.overflowing, "tab container not overflowing");
+@@ -24,7 +13,12 @@ add_task(async function withoutLWT() {
+ });
+ 
+ add_task(async function withLWT() {
+-  await selectTheme("firefox-compact-light@mozilla.org");
++  let theme = ExtensionTestUtils.loadExtension({
++    manifest: {
++      theme: { colors: { frame: "#fff", tab_background_text: "#000" } },
++    },
++  });
++  await theme.startup();
+   let win = await BrowserTestUtils.openNewBrowserWindow();
+   ok(!win.gBrowser.tabContainer.overflowing, "tab container not overflowing");
+   ok(
+@@ -32,4 +26,5 @@ add_task(async function withLWT() {
+     "tab container doesn't have overflow attribute"
+   );
+   await BrowserTestUtils.closeWindow(win);
++  await theme.unload();
+ });
+diff --git a/browser/locales/en-US/browser/appExtensionFields.ftl b/browser/locales/en-US/browser/appExtensionFields.ftl
+index 0f6f260fb3..c129c703b3 100644
+--- a/browser/locales/en-US/browser/appExtensionFields.ftl
++++ b/browser/locales/en-US/browser/appExtensionFields.ftl
+@@ -7,12 +7,3 @@
+ # "Auto" is short for automatic. It can be localized without limitations.
+ extension-default-theme-name-auto=System theme — auto
+ extension-default-theme-description=Follow the operating system setting for buttons, menus, and windows.
+-
+-extension-firefox-compact-light-name=Light
+-extension-firefox-compact-light-description=A theme with a light color scheme.
+-
+-extension-firefox-compact-dark-name=Dark
+-extension-firefox-compact-dark-description=A theme with a dark color scheme.
+-
+-extension-firefox-alpenglow-name=Alpenglow
+-extension-firefox-alpenglow-description=Use a colorful appearance for buttons, menus, and windows.
+diff --git a/browser/themes/moz.build b/browser/themes/moz.build
+index 060f5d7710..f25eff09aa 100644
+--- a/browser/themes/moz.build
++++ b/browser/themes/moz.build
+@@ -13,15 +13,9 @@ MOZ_SRC_FILES += [
+ ]
+ 
+ EXTRA_JS_MODULES += [
+-    "BuiltInThemeConfig.sys.mjs",
+-    "BuiltInThemes.sys.mjs",
+     "ThemeVariableMap.sys.mjs",
+ ]
+ 
+-BROWSER_CHROME_MANIFESTS += [
+-    "test/browser/browser.toml",
+-]
+-
+ toolkit = CONFIG["MOZ_WIDGET_TOOLKIT"]
+ 
+ if toolkit == "cocoa":
+@@ -31,8 +25,6 @@ elif toolkit == "gtk":
+ else:
+     DIRS += ["windows"]
+ 
+-DIRS += ["addons"]
+-
+ with Files("osx/**"):
+     SCHEDULES.exclusive = ["macosx"]
+ 
+diff --git a/browser/themes/windows/browser.css b/browser/themes/windows/browser.css
+index 671a081e20..7dc8a6ada4 100644
+--- a/browser/themes/windows/browser.css
++++ b/browser/themes/windows/browser.css
+@@ -4,7 +4,7 @@
+ 
+ @import url("chrome://browser/skin/browser-shared.css");
+ 
+-:root[customtitlebar]:not([lwtheme], [builtintheme]) {
++:root[customtitlebar]:not([lwtheme]) {
+   @media (-moz-windows-accent-color-in-titlebar) and -moz-pref("browser.theme.windows.accent-color-in-tabs.enabled") {
+     --toolbox-background-color: ActiveCaption;
+     --toolbox-text-color: CaptionText;
+diff --git a/browser/tools/mozscreenshots/mozscreenshots/extension/configurations/LightweightThemes.sys.mjs b/browser/tools/mozscreenshots/mozscreenshots/extension/configurations/LightweightThemes.sys.mjs
+index 079d83bf50..eba43feb89 100644
+--- a/browser/tools/mozscreenshots/mozscreenshots/extension/configurations/LightweightThemes.sys.mjs
++++ b/browser/tools/mozscreenshots/mozscreenshots/extension/configurations/LightweightThemes.sys.mjs
+@@ -18,35 +18,5 @@ export var LightweightThemes = {
+         await addon.enable();
+       },
+     },
+-
+-    compactLight: {
+-      selectors: [],
+-      async applyConfig() {
+-        let addon = await AddonManager.getAddonByID(
+-          "firefox-compact-light@mozilla.org"
+-        );
+-        await addon.enable();
+-      },
+-    },
+-
+-    compactDark: {
+-      selectors: [],
+-      async applyConfig() {
+-        let addon = await AddonManager.getAddonByID(
+-          "firefox-compact-dark@mozilla.org"
+-        );
+-        await addon.enable();
+-      },
+-    },
+-
+-    alpenGlow: {
+-      selectors: [],
+-      async applyConfig() {
+-        let addon = await AddonManager.getAddonByID(
+-          "firefox-alpenglow@mozilla.org"
+-        );
+-        await addon.enable();
+-      },
+-    },
+   },
+ };
+diff --git a/toolkit/components/extensions/test/browser/browser.toml b/toolkit/components/extensions/test/browser/browser.toml
+index f348afbb45..31efc0c0b2 100644
+--- a/toolkit/components/extensions/test/browser/browser.toml
++++ b/toolkit/components/extensions/test/browser/browser.toml
+@@ -66,8 +66,6 @@ run-if = [
+ 
+ ["browser_ext_themes_persistence.js"]
+ 
+-["browser_ext_themes_private_nova.js"]
+-
+ ["browser_ext_themes_reset.js"]
+ 
+ ["browser_ext_themes_sanitization.js"]
+diff --git a/toolkit/components/extensions/test/browser/browser_ext_management_themes.js b/toolkit/components/extensions/test/browser/browser_ext_management_themes.js
+index 2f7b75e9ec..897aac862b 100644
+--- a/toolkit/components/extensions/test/browser/browser_ext_management_themes.js
++++ b/toolkit/components/extensions/test/browser/browser_ext_management_themes.js
+@@ -3,16 +3,11 @@
+ const { PromiseTestUtils } = ChromeUtils.importESModule(
+   "resource://testing-common/PromiseTestUtils.sys.mjs"
+ );
+-const { BuiltInThemes } = ChromeUtils.importESModule(
+-  "resource:///modules/BuiltInThemes.sys.mjs"
+-);
+ PromiseTestUtils.allowMatchingRejectionsGlobally(
+   /Message manager disconnected/
+ );
+ 
+ add_task(async function test_management_themes() {
+-  await BuiltInThemes.ensureBuiltInThemes();
+-
+   const TEST_ID = "test_management_themes@tests.mozilla.com";
+ 
+   let theme = ExtensionTestUtils.loadExtension({
+@@ -60,15 +55,9 @@ add_task(async function test_management_themes() {
+     async function getAddon(type) {
+       let addons = await browser.management.getAll();
+       let themes = addons.filter(addon => addon.type === "theme");
+-      const STANDARD_BUILTIN_THEME_IDS = [
+-        "default-theme@mozilla.org",
+-        "firefox-compact-light@mozilla.org",
+-        "firefox-compact-dark@mozilla.org",
+-        "firefox-alpenglow@mozilla.org",
+-      ];
+-      // Check that management.getAll returns the built-in themes and our test
++      // Check that management.getAll returns the default theme and our test
+       // extension.
+-      for (let id of [...STANDARD_BUILTIN_THEME_IDS, TEST_ID]) {
++      for (let id of ["default-theme@mozilla.org", TEST_ID]) {
+         let builtInExtension = addons.find(addon => {
+           return addon.id === id;
+         });
+diff --git a/toolkit/components/extensions/test/browser/browser_ext_themes_pbm.js b/toolkit/components/extensions/test/browser/browser_ext_themes_pbm.js
+index effe380b53..34e6c59713 100644
+--- a/toolkit/components/extensions/test/browser/browser_ext_themes_pbm.js
++++ b/toolkit/components/extensions/test/browser/browser_ext_themes_pbm.js
+@@ -4,16 +4,10 @@
+  * Tests that we apply dark theme variants to PBM windows where applicable.
+  */
+ 
+-const { BuiltInThemes } = ChromeUtils.importESModule(
+-  "resource:///modules/BuiltInThemes.sys.mjs"
+-);
+ const { PromptTestUtils } = ChromeUtils.importESModule(
+   "resource://testing-common/PromptTestUtils.sys.mjs"
+ );
+ 
+-const LIGHT_THEME_ID = "firefox-compact-light@mozilla.org";
+-const DARK_THEME_ID = "firefox-compact-dark@mozilla.org";
+-
+ // This tests opens many chrome windows which is slow on debug builds.
+ requestLongerTimeout(2);
+ 
+@@ -105,17 +99,17 @@ add_setup(async function () {
+       ["ui.systemUsesDarkTheme", 0],
+     ],
+   });
+-  // Ensure the built-in themes are initialized.
+-  await BuiltInThemes.ensureBuiltInThemes();
+ 
+   // The previous test, browser_ext_themes_ntp_colors.js has side effects.
+   // Switch to a theme, then switch back to the default theme to reach a
+   // consistent themeData state. Without this, themeData in
+   // LightWeightConsumer#_update does not contain darkTheme data and PBM windows
+   // don't get themed correctly.
+-  let lightTheme = await AddonManager.getAddonByID(LIGHT_THEME_ID);
+-  await lightTheme.enable();
+-  await lightTheme.disable();
++  let theme = ExtensionTestUtils.loadExtension({
++    manifest: { theme: { colors: { frame: "#fff" } } },
++  });
++  await theme.startup();
++  await theme.unload();
+ });
+ 
+ // For the default theme with light color scheme, private browsing windows
+@@ -200,127 +194,6 @@ add_task(async function test_default_theme_dark() {
+   await SpecialPowers.popPrefEnv();
+ });
+ 
+-// For the light theme both normal and private browsing windows should have a
+-// bright color scheme applied.
+-add_task(async function test_light_theme_builtin() {
+-  let lightTheme = await AddonManager.getAddonByID(LIGHT_THEME_ID);
+-  await lightTheme.enable();
+-
+-  info("Normal browsing window should not be in dark mode.");
+-  await testWindowColorScheme({
+-    win: window,
+-    expectDark: false,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  let pbmWindow = await BrowserTestUtils.openNewBrowserWindow({
+-    private: true,
+-  });
+-  info("Private browsing window should not be in dark mode.");
+-  await testWindowColorScheme({
+-    win: pbmWindow,
+-    expectDark: false,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  await BrowserTestUtils.closeWindow(pbmWindow);
+-  await lightTheme.disable();
+-});
+-
+-// For the dark theme both normal and private browsing should have a dark color
+-// scheme applied.
+-add_task(async function test_dark_theme_builtin() {
+-  let darkTheme = await AddonManager.getAddonByID(DARK_THEME_ID);
+-  await darkTheme.enable();
+-
+-  info("Normal browsing window should be in dark mode.");
+-  await testWindowColorScheme({
+-    win: window,
+-    expectDark: true,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  let pbmWindow = await BrowserTestUtils.openNewBrowserWindow({
+-    private: true,
+-  });
+-
+-  info("Private browsing window should be in dark mode.");
+-  await testWindowColorScheme({
+-    win: pbmWindow,
+-    expectDark: true,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  await BrowserTestUtils.closeWindow(pbmWindow);
+-  await darkTheme.disable();
+-});
+-
+-// When switching between default, light and dark theme the private browsing
+-// window color scheme should update accordingly.
+-add_task(async function test_theme_switch_updates_existing_pbm_win() {
+-  let windowB = await BrowserTestUtils.openNewBrowserWindow();
+-  let pbmWindow = await BrowserTestUtils.openNewBrowserWindow({
+-    private: true,
+-  });
+-
+-  info("Normal browsing window should not be in dark mode.");
+-  await testWindowColorScheme({
+-    win: window,
+-    expectDark: false,
+-    expectNonNativeTheme: false,
+-  });
+-
+-  info("Private browsing window should be in dark mode.");
+-  await testWindowColorScheme({
+-    win: pbmWindow,
+-    expectDark: true,
+-    expectNonNativeTheme: false,
+-  });
+-
+-  info("Enabling light theme.");
+-  let lightTheme = await AddonManager.getAddonByID(LIGHT_THEME_ID);
+-  await lightTheme.enable();
+-
+-  info("Normal browsing window should not be in dark mode.");
+-  await testWindowColorScheme({
+-    win: window,
+-    expectDark: false,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  info("Private browsing window should not be in dark mode.");
+-  await testWindowColorScheme({
+-    win: pbmWindow,
+-    expectDark: false,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  await lightTheme.disable();
+-
+-  info("Enabling dark theme.");
+-  let darkTheme = await AddonManager.getAddonByID(DARK_THEME_ID);
+-  await darkTheme.enable();
+-
+-  info("Normal browsing window should be in dark mode.");
+-  await testWindowColorScheme({
+-    win: window,
+-    expectDark: true,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  info("Private browsing window should be in dark mode.");
+-  await testWindowColorScheme({
+-    win: pbmWindow,
+-    expectDark: true,
+-    expectNonNativeTheme: true,
+-  });
+-
+-  await darkTheme.disable();
+-
+-  await BrowserTestUtils.closeWindow(windowB);
+-  await BrowserTestUtils.closeWindow(pbmWindow);
+-});
+-
+ // pageInfo windows should inherit the PBM window dark theme.
+ add_task(async function test_pbm_dark_page_info() {
+   for (let isPBM of [false, true]) {
+diff --git a/toolkit/modules/LightweightThemeConsumer.sys.mjs b/toolkit/modules/LightweightThemeConsumer.sys.mjs
+index 54e1b66672..c35f0e9160 100644
+--- a/toolkit/modules/LightweightThemeConsumer.sys.mjs
++++ b/toolkit/modules/LightweightThemeConsumer.sys.mjs
+@@ -11,7 +11,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   ThemeContentPropertyList: "resource:///modules/ThemeVariableMap.sys.mjs",
+   ThemeVariableMap: "resource:///modules/ThemeVariableMap.sys.mjs",
+-  BuiltInThemeConfig: "resource:///modules/BuiltInThemeConfig.sys.mjs",
+   LightweightThemeManager:
+     "resource://gre/modules/LightweightThemeManager.sys.mjs",
+   SvalExtensionTheme:
+@@ -323,14 +322,10 @@ LightweightThemeConsumer.prototype = {
+     if (!this._doc) {
+       return;
+     }
+-    const manager = lazy.LightweightThemeManager;
+-
+-    // Store user's theme before replacing with privateThemeData.
+     this._lastData = themeData;
+     // Sval: Sval draws a theme's colours on the window itself, so the window
+     // is styled as for the theme SvalExtensionTheme answers with.
+     themeData = lazy.SvalExtensionTheme.take(this._win, themeData);
+-    let isPrivateThemeActive = false;
+ 
+     const shouldMakePrivateWindowDark =
+       this._isPrivateWindow &&
+@@ -338,31 +333,7 @@ LightweightThemeConsumer.prototype = {
+       this.BROWSER_THEME_DARK_PRIVATE_WINDOWS;
+     const themeId = themeData.theme?.id ?? DEFAULT_THEME_ID;
+     // Used to set a `theme-in-app` attribute to allow rules to apply to default/in-app themes only
+-    let isDefaultOrInApp =
+-      DEFAULT_THEME_ID === themeId ||
+-      !!lazy.BuiltInThemeConfig.get(themeId)?.inApp;
+-
+-    if (
+-      shouldMakePrivateWindowDark &&
+-      this.BROWSER_NOVA_ENABLED &&
+-      DEFAULT_THEME_ID === themeId
+-    ) {
+-      // When in a private window, with nova enabled and the default theme active,
+-      // substitute the built-in private-window theme.
+-      // Other themes (including built-ins like light, dark, alpenglow) are unchanged.
+-      if (manager.privateThemeData) {
+-        themeData = manager.privateThemeData;
+-        isPrivateThemeActive = true;
+-        isDefaultOrInApp = true;
+-      } else {
+-        manager.promisePrivateThemeData().then(() => {
+-          if (this._win && !this._win.closed) {
+-            this._update(this._lastData);
+-          }
+-        });
+-        return;
+-      }
+-    }
++    const isDefaultOrInApp = DEFAULT_THEME_ID === themeId;
+ 
+     let updateGlobalThemeData = true;
+     const useDarkTheme = (() => {
+@@ -393,10 +364,6 @@ LightweightThemeConsumer.prototype = {
+       return true;
+     })();
+ 
+-    if (isPrivateThemeActive) {
+-      updateGlobalThemeData = false;
+-    }
+-
+     let theme = useDarkTheme ? themeData.darkTheme : themeData.theme;
+     let forcedColorsThemeOverride =
+       this.FORCED_COLORS_OVERRIDE_ENABLED &&
+@@ -404,9 +371,7 @@ LightweightThemeConsumer.prototype = {
+     if (!theme || forcedColorsThemeOverride) {
+       theme = { id: DEFAULT_THEME_ID };
+     }
+-    let builtinThemeConfig = lazy.BuiltInThemeConfig.get(theme.id);
+-    let hasTheme = theme.id != DEFAULT_THEME_ID && !builtinThemeConfig?.inApp;
+-    this._doc.forceNonNativeTheme = !!builtinThemeConfig?.nonNative;
++    let hasTheme = theme.id != DEFAULT_THEME_ID;
+ 
+     let root = this._doc.documentElement;
+     root.toggleAttribute("lwtheme-image", !!(hasTheme && theme.headerImage));
+@@ -523,7 +488,6 @@ LightweightThemeConsumer.prototype = {
+       );
+     }
+     root.toggleAttribute("lwtheme", hasTheme);
+-    root.toggleAttribute("builtintheme", !!builtinThemeConfig);
+ 
+     let contentThemeData = _getContentProperties(this._doc, hasTheme, theme);
+     Services.ppmm.sharedData.set(`theme/${this._winId}`, contentThemeData);
+diff --git a/toolkit/mozapps/extensions/LightweightThemeManager.sys.mjs b/toolkit/mozapps/extensions/LightweightThemeManager.sys.mjs
+index e12e9929c9..49eb000637 100644
+--- a/toolkit/mozapps/extensions/LightweightThemeManager.sys.mjs
++++ b/toolkit/mozapps/extensions/LightweightThemeManager.sys.mjs
+@@ -225,42 +225,7 @@ export var LightweightThemeManager = {
+   // Bump this number whenever the shape or interpretation of the theme data
+   // changes, in order to invalidate extensions startup cache.
+   DATA_VERSION: 1,
+-  privateThemeData: null,
+-  _privateThemeDataPromise: null,
+ 
+-  async promisePrivateThemeData() {
+-    if (this.privateThemeData) {
+-      return this.privateThemeData;
+-    }
+-
+-    if (this._privateThemeDataPromise) {
+-      return this._privateThemeDataPromise;
+-    }
+-
+-    this._privateThemeDataPromise = this._fetchThemeDataFromBuiltinManifest(
+-      "resource://builtin-themes/privatewindow/"
+-    ).then(data => {
+-      this.privateThemeData = data;
+-      this._privateThemeDataPromise = null;
+-      return data;
+-    });
+-
+-    return this._privateThemeDataPromise;
+-  },
+-  async _fetchThemeDataFromBuiltinManifest(baseURI) {
+-    let baseURIObj = Services.io.newURI(baseURI);
+-    let res = await fetch(baseURIObj.resolve("./manifest.json"));
+-    let manifest = await res.json();
+-    return this.themeDataFrom(
+-      manifest.theme,
+-      manifest.dark_theme,
+-      manifest.theme_experiment,
+-      baseURIObj,
+-      manifest.browser_specific_settings.gecko.id,
+-      manifest.version,
+-      /* logger = */ null
+-    );
+-  },
+   // Reads theme data from either an extension manifest or a dynamic theme,
+   // and converts it to an internal format used by our theming code.
+   //
+diff --git a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+index bc648ea0f4..7252c0eeaa 100644
+--- a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
++++ b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+@@ -18,8 +18,6 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonRepository: "resource://gre/modules/addons/AddonRepository.sys.mjs",
+   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+-  // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+-  BuiltInThemes: "resource:///modules/BuiltInThemes.sys.mjs",
+   ClientID: "resource://gre/modules/ClientID.sys.mjs",
+   Extension: "resource://gre/modules/Extension.sys.mjs",
+   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+@@ -714,12 +712,6 @@ export function getScreenshotUrlForAddon(addon) {
+   if (addon.id == "default-theme@mozilla.org") {
+     return "chrome://mozapps/content/extensions/default-theme/preview.svg";
+   }
+-  const builtInThemePreview = lazy.BuiltInThemes.previewForBuiltInThemeId(
+-    addon.id
+-  );
+-  if (builtInThemePreview) {
+-    return builtInThemePreview;
+-  }
+ 
+   let { screenshots } = addon;
+   if (!screenshots || !screenshots.length) {
+diff --git a/toolkit/mozapps/extensions/content/components/addon-list.mjs b/toolkit/mozapps/extensions/content/components/addon-list.mjs
+index c29c638d11..636e62f3c4 100644
+--- a/toolkit/mozapps/extensions/content/components/addon-list.mjs
++++ b/toolkit/mozapps/extensions/content/components/addon-list.mjs
+@@ -14,8 +14,6 @@ const { AddonManager } = ChromeUtils.importESModule(
+ 
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+-  BuiltInThemes: "resource:///modules/BuiltInThemes.sys.mjs",
+   recordListViewTelemetry: "chrome://global/content/ml/Utils.sys.mjs",
+ });
+ 
+@@ -127,10 +125,6 @@ export class AddonList extends HTMLElement {
+     let type = this.type == "all" ? null : [this.type];
+     let addons = await AddonManager.getAddonsByTypes(type);
+ 
+-    if (type == "theme") {
+-      await lazy.BuiltInThemes.ensureBuiltInThemes();
+-    }
+-
+     if (type == "mlmodel") {
+       lazy.recordListViewTelemetry(addons.length);
+     }
+diff --git a/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs b/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs
+index 09bb0adc97..a0b32e4ec1 100644
+--- a/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs
+@@ -116,11 +116,7 @@ if (
+   makeConstant("EXPERIMENTS_ENABLED", false);
+ }
+ 
+-if (AppConstants.MOZ_DEV_EDITION) {
+-  makeConstant("DEFAULT_THEME_ID", "firefox-compact-dark@mozilla.org");
+-} else {
+-  makeConstant("DEFAULT_THEME_ID", "default-theme@mozilla.org");
+-}
++makeConstant("DEFAULT_THEME_ID", "default-theme@mozilla.org");
+ 
+ // SCOPES_SIDELOAD is a bitflag for what scopes we will load new extensions from when we scan the directories.
+ // If a build allows sideloading, or we're in automation, we'll also allow use of the preference.
+diff --git a/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs b/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
+index 918db7f98d..98e27f7e7d 100644
+--- a/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
+@@ -2737,7 +2737,10 @@ export var XPIProvider = {
+         lastTheme === "recommended-2" ||
+         lastTheme === "recommended-3" ||
+         lastTheme === "recommended-4" ||
+-        lastTheme === "recommended-5"
++        lastTheme === "recommended-5" ||
++        lastTheme === "firefox-compact-light@mozilla.org" ||
++        lastTheme === "firefox-compact-dark@mozilla.org" ||
++        lastTheme === "firefox-alpenglow@mozilla.org"
+       ) {
+         // The user is using a theme that was once bundled with Firefox, but no longer
+         // is. Clear their theme so that they will be forced to reset to the default.
+diff --git a/toolkit/mozapps/extensions/test/browser/browser_html_detail_view.js b/toolkit/mozapps/extensions/test/browser/browser_html_detail_view.js
+index 12445404a0..1164e6ba5d 100644
+--- a/toolkit/mozapps/extensions/test/browser/browser_html_detail_view.js
++++ b/toolkit/mozapps/extensions/test/browser/browser_html_detail_view.js
+@@ -19,7 +19,6 @@ const SUPPORT_URL = Services.urlFormatter.formatURL(
+ );
+ const PB_SUMO_URL = SUPPORT_URL + "extensions-pb";
+ const DEFAULT_THEME_ID = "default-theme@mozilla.org";
+-const DARK_THEME_ID = "firefox-compact-dark@mozilla.org";
+ 
+ let gProvider;
+ let promptService;
+@@ -1239,9 +1238,12 @@ add_task(async function testEmptyMoreOptionsMenu() {
+   ok(toggleDisabledButton.hidden, "The disable button is hidden");
+ 
+   // Switch themes, the menu should be hidden, but enable button should appear.
+-  let darkTheme = await AddonManager.getAddonByID(DARK_THEME_ID);
++  let otherTheme = ExtensionTestUtils.loadExtension({
++    manifest: { theme: { colors: { frame: "#000" } } },
++    useAddonManager: "temporary",
++  });
+   let updated = BrowserTestUtils.waitForEvent(card, "update");
+-  await darkTheme.enable();
++  await otherTheme.startup();
+   await updated;
+ 
+   ok(moreOptionsButton.hidden, "The more options button is still hidden");
+@@ -1254,6 +1256,7 @@ add_task(async function testEmptyMoreOptionsMenu() {
+   ok(moreOptionsButton.hidden, "The more options button is hidden");
+   ok(toggleDisabledButton.hidden, "The disable button is hidden");
+ 
++  await otherTheme.unload();
+   await closeView(win);
+ });
+ 
+diff --git a/toolkit/mozapps/extensions/test/browser/browser_html_list_view.js b/toolkit/mozapps/extensions/test/browser/browser_html_list_view.js
+index 422a60b5cc..4c2055f7ac 100644
+--- a/toolkit/mozapps/extensions/test/browser/browser_html_list_view.js
++++ b/toolkit/mozapps/extensions/test/browser/browser_html_list_view.js
+@@ -665,69 +665,6 @@ add_task(async function testThemeList() {
+   await closeView(win);
+ });
+ 
+-add_task(async function testBuiltInThemeButtons() {
+-  let win = await loadInitialView("theme");
+-  let doc = win.document;
+-
+-  // Find the addon-list to listen for events.
+-  let list = doc.querySelector("addon-list");
+-  let enabledSection = getSection(doc, "theme-enabled-section");
+-  let disabledSection = getSection(doc, "theme-disabled-section");
+-
+-  let defaultTheme = getCardByAddonId(doc, "default-theme@mozilla.org");
+-  let darkTheme = getCardByAddonId(doc, "firefox-compact-dark@mozilla.org");
+-
+-  // Check that themes are in the expected spots.
+-  is(defaultTheme.parentNode, enabledSection, "The default theme is enabled");
+-  is(darkTheme.parentNode, disabledSection, "The dark theme is disabled");
+-
+-  // The default theme shouldn't have remove or disable options.
+-  let defaultButtons = {
+-    toggleDisabled: defaultTheme.querySelector('[action="toggle-disabled"]'),
+-    remove: defaultTheme.querySelector('[action="remove"]'),
+-  };
+-  is(defaultButtons.toggleDisabled.hidden, true, "Disable is hidden");
+-  is(defaultButtons.remove.hidden, true, "Remove is hidden");
+-
+-  // The dark theme should have an enable button, but not remove.
+-  let darkButtons = {
+-    toggleDisabled: darkTheme.querySelector('[action="toggle-disabled"]'),
+-    remove: darkTheme.querySelector('[action="remove"]'),
+-  };
+-  is(darkButtons.toggleDisabled.hidden, false, "Enable is visible");
+-  is(darkButtons.remove.hidden, true, "Remove is hidden");
+-
+-  // Enable the dark theme and check the buttons again.
+-  let themesChanged = waitForThemeChange(list);
+-  darkButtons.toggleDisabled.click();
+-  await themesChanged;
+-
+-  await TestUtils.waitForCondition(
+-    () => enabledSection.querySelectorAll("addon-card").length == 1
+-  );
+-
+-  // Check the buttons.
+-  is(defaultButtons.toggleDisabled.hidden, false, "Enable is visible");
+-  is(defaultButtons.remove.hidden, true, "Remove is hidden");
+-  is(darkButtons.toggleDisabled.hidden, false, "Disable is visible");
+-  is(darkButtons.remove.hidden, true, "Remove is hidden");
+-
+-  // Disable the dark theme.
+-  themesChanged = waitForThemeChange(list);
+-  darkButtons.toggleDisabled.click();
+-  await themesChanged;
+-
+-  await TestUtils.waitForCondition(
+-    () => enabledSection.querySelectorAll("addon-card").length == 1
+-  );
+-
+-  // The themes are back to their starting posititons.
+-  is(defaultTheme.parentNode, enabledSection, "Default is enabled");
+-  is(darkTheme.parentNode, disabledSection, "Dark is disabled");
+-
+-  await closeView(win);
+-});
+-
+ add_task(async function testSideloadRemoveButton() {
+   const id = "sideload@mochi.test";
+   mockProvider.createAddons([
+diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
+index e216ada8c0..f94fcabb53 100644
+--- a/toolkit/xre/nsAppRunner.cpp
++++ b/toolkit/xre/nsAppRunner.cpp
+@@ -2374,10 +2374,6 @@ static void ReflectSkeletonUIPrefToRegistry(const char* aPref, void* aData) {
+     Preferences::GetCString(kPrefThemeId, themeId);
+     if (themeId.EqualsLiteral("default-theme@mozilla.org")) {
+       (void)SetPreXULSkeletonUIThemeId(ThemeMode::Default);
+-    } else if (themeId.EqualsLiteral("firefox-compact-dark@mozilla.org")) {
+-      (void)SetPreXULSkeletonUIThemeId(ThemeMode::Dark);
+-    } else if (themeId.EqualsLiteral("firefox-compact-light@mozilla.org")) {
+-      (void)SetPreXULSkeletonUIThemeId(ThemeMode::Light);
+     } else {
+       SKELETON_LOG(
+           "ReflectSkeletonUIPrefToRegistry: clearing shouldBeEnabled "
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index c37ddff158..1f0d0e35a8 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -477,8 +477,6 @@ export interface Modules {
+   "resource:///modules/BrowserUIUtils.sys.mjs": typeof import("resource:///modules/BrowserUIUtils.sys.mjs"),
+   "resource:///modules/BrowserUsageTelemetry.sys.mjs": typeof import("resource:///modules/BrowserUsageTelemetry.sys.mjs"),
+   "resource:///modules/BrowserWindowTracker.sys.mjs": typeof import("resource:///modules/BrowserWindowTracker.sys.mjs"),
+-  "resource:///modules/BuiltInThemeConfig.sys.mjs": typeof import("resource:///modules/BuiltInThemeConfig.sys.mjs"),
+-  "resource:///modules/BuiltInThemes.sys.mjs": typeof import("resource:///modules/BuiltInThemes.sys.mjs"),
+   "resource:///modules/ChatsController.sys.mjs": typeof import("resource:///modules/ChatsController.sys.mjs"),
+   "resource:///modules/ChromeMacOSLoginCrypto.sys.mjs": typeof import("resource:///modules/ChromeMacOSLoginCrypto.sys.mjs"),
+   "resource:///modules/ChromeMigrationUtils.sys.mjs": typeof import("resource:///modules/ChromeMigrationUtils.sys.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index 122d9d3038..88c766c34c 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -1195,12 +1195,6 @@
+       "resource:///modules/BrowserWindowTracker.sys.mjs": [
+         "../../../browser/modules/BrowserWindowTracker.sys.mjs"
+       ],
+-      "resource:///modules/BuiltInThemeConfig.sys.mjs": [
+-        "../../../browser/themes/BuiltInThemeConfig.sys.mjs"
+-      ],
+-      "resource:///modules/BuiltInThemes.sys.mjs": [
+-        "../../../browser/themes/BuiltInThemes.sys.mjs"
+-      ],
+       "resource:///modules/ChatsController.sys.mjs": [
+         "../../../browser/components/firefoxview/ChatsController.sys.mjs"
+       ],
+diff --git a/tools/lint/fluent-lint/exclusions.yml b/tools/lint/fluent-lint/exclusions.yml
+index 60d404714b..8f6165faaf 100644
+--- a/tools/lint/fluent-lint/exclusions.yml
++++ b/tools/lint/fluent-lint/exclusions.yml
+@@ -135,8 +135,6 @@ CO01:
+         - trademarkInfo
+         # browser/addonNotifications.ftl
+         - addon-install-error-hard-blocked
+-        # browser/appExtensionFields.ftl
+-        - extension-firefox-alpenglow-name
+         # browser/browser.ftl
+         - identity-custom-root
+         - identity-description-custom-root2
+diff --git a/tools/use-moz-src/mach_commands.py b/tools/use-moz-src/mach_commands.py
+index fbc264ea28..f868413b31 100644
+--- a/tools/use-moz-src/mach_commands.py
++++ b/tools/use-moz-src/mach_commands.py
+@@ -57,7 +57,6 @@ excluded_from_convert_re = list(
+         [
+             "BackgroundTask_.*\\.sys\\.mjs",  # Depend on this resource: path.
+             "BrowserUsageTelemetry\\.sys\\.mjs",  # Browser + Android duplicates.
+-            "BuiltInThemes\\.sys\\.mjs",  # Thunderbird override
+             "CrashManager\\.sys.\\.mjs",  # Preprocessed.
+             "ExtensionBrowsingData\\.sys\\.mjs",  # Browser + Android duplicates.
+             "policies/schema\\.sys\\.mjs",  # Thunderbird override
