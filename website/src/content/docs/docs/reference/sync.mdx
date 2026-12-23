@@ -4,8 +4,6 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -71,24 +69,6 @@ sync key.
 When Sval's sync helper stops responding, the Sync card says **Sval's sync
 helper isn't responding** and offers **Try again**.
 
-<Until v="0.1.0-rc.15">
-
-When another device's clock has been set ahead for 30 minutes, the Sync
-card says the device's clock is ahead and offers **Sync now**. When more
-than one device's clock is ahead, the Sync card says **Check your devices'
-clocks**.
-
-Sval checks the time with `firefox.settings.services.mozilla.com` before
-sending this computer's changes to your other devices. When Sval hasn't
-reached that server for 30 minutes, the Sync card says this computer's
-changes aren't syncing yet. This computer can still get changes from your
-other devices, and this computer's changes sync once Sval reaches the
-server.
-
-</Until>
-
-<Since v="0.1.0-rc.15">
-
 Until this computer's sync data has moved to the new version's format, a
 device's clock can still decide which change wins. In that time, when
 another device's clock has been set ahead for 30 minutes, the Sync card
@@ -98,8 +78,6 @@ clocks**. Once the move is done, no device's clock decides anything, and
 the Sync card says nothing about clocks.
 
 This computer's changes sync whether or not Sval has checked the time.
-
-</Since>
 
 - **Set up folder again.** Sval makes Sval's files in the folder again.
 - **Start over with a new sync key…** After you confirm, Sval makes a new
@@ -125,8 +103,6 @@ dialog.
 **Restore** checks the backup key against the Workspaces in the sync folder
 and closes the dialog once Sval restores the sync key.
 
-<Since v="0.1.0-rc.15">
-
 ## Sync data from before the update
 
 The card shows while this computer keeps a copy of the sync data Sval had
@@ -141,8 +117,6 @@ Remote Settings server. Sval checks the time each time Sval starts.
   synced the changes. See
   [Restore sync data from before the update](/docs/how-to/sync/restore-sync-data-from-before-the-update/).
 
-</Since>
-
 ## Your devices
 
 The Your devices card lists the devices that are syncing your Workspaces,
@@ -153,18 +127,10 @@ with this device first.
 - Each of your other devices has a row with the device's name. Until
   another device syncs, the card reads "No other device is syncing with
   this device yet."
-
-<Since v="0.1.0-rc.15">
-
 - **Connected directly.** A device's row reads Connected directly while the
   device is syncing directly with this one.
-
-</Since>
-
 - **Add a device…** The button shows while this computer is syncing. Sval
   shows a one-time code at once.
-
-<Since v="0.1.0-rc.15">
 
 ### Direct sync
 
@@ -199,8 +165,6 @@ On Linux, a firewall can drop your other devices' connections without
 saying so. Sval listens for direct sync on the same port every time: the
 number in `browser.sval.direct.port` in about:config. A firewall rule that
 opens that port to your local network keeps working.
-
-</Since>
 
 ### Add a device
 
@@ -243,19 +207,8 @@ something needs you, the indicator says one of these:
   replacing this computer's for 30 minutes. **✕** puts away the note about
   the other sync key.
 
-<Since v="0.1.0-rc.15">
-
   A clock set ahead can replace this computer's changes only until this
   computer's sync data has moved to the new version's format.
-
-</Since>
-
-<Until v="0.1.0-rc.15">
-
-The indicator also says **Sync stopped** when this computer's changes have
-waited 30 minutes for Sval to check the time.
-
-</Until>
 
 In a private window, pointing at the indicator shows that tabs in private
 windows aren't saved or synced.
@@ -282,13 +235,9 @@ block if you're new to Sval. The A few more things screen then asks which
 side the Workspace panel goes on, whether AI apps can use Sval, and whether
 Sval is your default browser.
 
-<Since v="0.1.0-rc.15">
-
 When you choose I use Sval on another device, A few more things also asks
 about **Direct sync**, with **On** chosen to start. If you skip
 setup, Settings › Sync and devices offers direct sync later.
-
-</Since>
 
 - **Skip setup.** Sval keeps the choices you've made so far. When you skip
   before naming your first Workspace, Sval names the Workspace "Default

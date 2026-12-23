@@ -3,9 +3,6 @@ title: Keep agent windows in the dock on Omarchy
 description: Have AI agents' Sval windows open minimized in Omarchy's dock, so a new agent window never splits your screen or takes your keyboard.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
-
 On Omarchy, an agent's Sval window can open minimized in the dock, where
 the window waits until you choose to watch the agent. Sval gives each
 agent's window the window class `sval-agent`, so one Hyprland rule sends
@@ -39,21 +36,9 @@ agent's window when you want to see what the agent is doing.
 
 - The rule places an agent's window as the window opens, so agent windows
   that were open before you added the rule stay put.
-
-<Since v="0.1.0-rc.15">
-
 - Sval gives each Peek the window class `sval-peek` and each
   Picture-in-Picture window `sval-pip`, so more rules can place those too.
   In a terminal, `hyprctl clients` lists every open window's class.
-
-</Since>
-<Until v="0.1.0-rc.15">
-
-- Sval gives each Peek the window class `sval-peek`, so a second rule can
-  place Peeks too. In a terminal, `hyprctl clients` lists every open
-  window's class.
-
-</Until>
 
 ## Related pages
 

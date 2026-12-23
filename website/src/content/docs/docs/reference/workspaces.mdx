@@ -4,8 +4,6 @@ description: What each Workspace control does, from the switcher above your tabs
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps its own tabs and groups. A window shows one Workspace
 at a time. You make, change, and remove Workspaces with the controls below.
@@ -73,12 +71,8 @@ as the selected tab is, with a bar at its start.
   shows the icon of the model its agent named, when Sval knows that model.
   Choosing one switches to that Workspace.
 
-  <Since v="0.1.0-rc.15">
-
   An arrow at the end of each Workspace in the app's list opens the same
   submenu as in [the list of Workspaces](#the-list-of-workspaces).
-
-  </Since>
 
 - **New Workspace…** The plus at the end of the strip opens the New
   Workspace dialog.
@@ -271,19 +265,6 @@ An Agent Workspace and a private window have neither item.
 
 ## History › Archived tabs
 
-<Until v="0.1.0-rc.15">
-
-**Archived Tabs** at the top of History lists the tabs Sval archived with
-the newest first. Each row shows the page and the Workspace the tab came
-from along with when Sval archived the tab. Selecting a row opens the page
-in a Peek. In **All Workspaces**, a tab's **Open in** item, followed by
-the tab's Workspace, puts the tab back where the tab was, in the same
-group. A tab you've put back or opened stays dimmed in the list.
-
-</Until>
-
-<Since v="0.1.0-rc.15">
-
 **Archived** at the top of History lists the tabs Sval archived with the
 newest first. Each row shows the page and the Workspace the tab came from
 along with when Sval archived the tab. Selecting a row or the row's
@@ -293,5 +274,3 @@ the list.
 
 In History's **All** list, a page shows an Archived label when Sval
 archived the page's tab, and selecting the page puts the tab back.
-
-</Since>

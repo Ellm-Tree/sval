@@ -4,8 +4,6 @@ description: Turn on sync by choosing a folder your devices share, or move sync 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose. Your devices read and write the
 same folder. Sval encrypts everything it puts there.
@@ -62,16 +60,6 @@ syncing with the ones that use the same folder.
 - **Sval couldn't save a sync key on this Mac.** Choose the folder again.
   When macOS asks, select **Always Allow** so Sval can keep the key in the
   Keychain.
-<Until v="0.1.0-rc.15">
-
-- **Sval can't reach the folder.** Sval keeps the folder you chose and
-  syncs once the folder is reachable, so reconnect the network drive or check
-  that the cloud service is running.
-
-</Until>
-
-<Since v="0.1.0-rc.15">
-
 - **Sval can't reach the folder.** When the folder you chose is on this
   computer, Sval keeps the folder and syncs once the folder is reachable.
   Reconnect the network drive or check that the cloud service is running.
@@ -79,8 +67,6 @@ syncing with the ones that use the same folder.
   only once the server or Dropbox answers, and keeps everything you typed on
   screen along with what went wrong. Fix what Sval names, then select
   **Connect** or **Use this folder** again.
-
-</Since>
 - **Sval can't find the folder**, or the Sync card says **Can't find**
   with the folder's name. The folder moved or the folder's drive isn't
   connected. Connect the drive, then in Settings › Sync and devices select

@@ -3,8 +3,6 @@ title: Find Sval's log file
 description: Open the folder that holds sval-log.txt, the file where Sval keeps its warnings and errors.
 ---
 
-import Since from "../../../../../components/docs/Since.astro";
-
 Sval writes its warnings and errors to a file called `sval-log.txt` in its
 data folder. The log never includes a Workspace, group, or tab name, a web
 address, a file path, or a secret.
@@ -35,15 +33,10 @@ Sval logged before you report the problem.
 - When you send feedback, the form includes recent lines from the log as
   Sval's error log. You can view or uncheck the error log in the form. See
   [Send feedback](/docs/how-to/troubleshooting/send-feedback/).
-
-<Since v="0.1.0-rc.15">
-
 - The same folder holds `sval-tree-log.txt`, which records each change to
   your Workspaces and pins and the device that made the change. When
   `sval-tree-log.txt` gets full, Sval renames the file
   `sval-tree-log-old.txt`.
-
-</Since>
 
 ## Related pages
 

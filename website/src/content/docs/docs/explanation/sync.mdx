@@ -3,8 +3,6 @@ title: How sync works
 description: Sval syncs through a folder you choose, encrypted with a key only your devices have, and a one-time code brings that key to a new device.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-
 Sval syncs through any folder you choose, with no account and no sync
 service of Sval's. The folder can be in a cloud service such as iCloud Drive
 or Dropbox, or on a network drive or a USB drive of your own.
@@ -27,8 +25,6 @@ the device keeps everything it has.
 A cloud folder can take a few minutes to carry a change from one device to
 the other. Sval can only sync as fast as the folder does.
 
-<Since v="0.1.0-rc.15">
-
 ## Direct sync
 
 Sval can also sync directly between your devices. A change to your
@@ -50,8 +46,6 @@ opens where you left it when you go to the tab. A message over the page
 names the other device, and **Go Back** returns the page to where it was. A
 page already on your screen never moves. Sval never saves where you were
 reading, and shares your place only with devices connected directly.
-
-</Since>
 
 ## The encryption
 
@@ -136,14 +130,8 @@ Some things stay on each device:
 - Which side of the window the Workspace panel is on.
 - Tabs in private windows, which are never saved or synced.
 
-<Since v="0.1.0-rc.15">
-
 Each device has its own direct sync and Pick up where you left off
 switches.
-
-</Since>
-
-<Since v="0.1.0-rc.15">
 
 ## Closed tabs stay closed
 
@@ -176,8 +164,6 @@ that a file couldn't be read.
 
 If sync stops working on a device after the update, see
 [Restore sync data from before the update](/docs/how-to/sync/restore-sync-data-from-before-the-update/).
-
-</Since>
 
 ## Shutting out a device
 

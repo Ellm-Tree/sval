@@ -3,8 +3,6 @@ title: Troubleshooting and data collection
 description: What Sval keeps and sends when something goes wrong, from the log file to the feedback form and crash reports.
 ---
 
-import Since from "../../../../components/docs/Since.astro";
-
 Your feedback and crash reports leave your computer only when you send
 them. They go to Sval's own server.
 
@@ -102,8 +100,6 @@ With the Diagnostics log level set to Info or a more detailed level, the log
 also keeps the cameras and microphones each site asked for and got. The log
 can then name your audio and video devices.
 
-<Since v="0.1.0-rc.15">
-
 Sval also keeps `sval-tree-log.txt` in its data folder, with a line for
 each change to your Workspaces and pins. A change made on this computer
 names the part of Sval that made the change, and a change from a sync names
@@ -111,8 +107,6 @@ the device that made the change. Each tab, group, and Workspace appears in
 the file as an ID, and the file never includes a name or a web address.
 When `sval-tree-log.txt` is full, Sval moves the file to
 `sval-tree-log-old.txt` and starts a new one.
-
-</Since>
 
 ## Performance recordings
 
@@ -158,4 +152,3 @@ Windows), and the name of each of its helper programs starts with
 A release candidate of Sval starts the Diagnostics log level at Info. At
 Info or a more detailed level the log file also keeps the cameras and
 microphones each site asked for and got.
-
