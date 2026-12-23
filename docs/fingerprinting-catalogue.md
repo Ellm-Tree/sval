@@ -584,6 +584,7 @@ UA token.
 | 16 | WebRTC IP addresses | Firefox's: mDNS host addresses and the default route until the page holds camera or mic access. Plus `media.peerconnection.ice.proxy_only_if_behind_proxy`. The public address STUN reads is the one the site's own connection carries, so gathering relay-only before access hides it from no site. That rule broke a call page that connects before it asks for the camera, as Google Meet does, decided on 2026-10-29. | Global: default, proxy only, off. |
 | 17 | Headers, TLS, HTTP/2, QUIC, supercookies, prefetch, referrer | Byte-identical to Firefox ESR. Partition proxied connections. | Strict: prefetch off |
 | 18 | DNS-over-HTTPS, ECH | The network's DNS (decision 0105). ECH whenever encrypted DNS is on. No Sval server. | Strict: encrypted DNS with fallback. Global: Secure DNS choice, resolver, internal names |
+| 19 | Requests to this computer and the local network | Ask first, WebSockets included (`network.lna.websocket.enabled`). Gecko exempts WebSockets, which port-scanning scripts use to look for apps running on the computer. | Existing site permissions |
 
 Line 6's strict setting uses Gecko's `WindowDevicePixelRatio`, a fixed density
 of 2 scaled by zoom. Line 12's strict setting covers pen pressure and tilt
@@ -721,6 +722,12 @@ state by top-level site, unconditionally.
 - **WebRTC ICE candidates.** LAN addresses and the real public address behind
   a proxy. See the findings. Sval: Firefox's gathering, and a proxy's
   route behind a proxy.
+- **Local ports and devices.** Which apps answer on the computer or its
+  network. Gecko: `network.lna.*`, a prompt for each site
+  (`loopback-network` and `local-network`). The check runs once the TCP
+  connection is made (`nsHttpConnection::Activate`,
+  `DnsAndConnectSocket::OnTransportStatus`), so a closed port fails before
+  any prompt.
 - **`navigator.connection`.** Absent (`dom.netinfo.enabled` false).
 - **DNS prefetch and speculative connections.** Page-controlled lookups.
   Gecko: partitioned; `network.dns.disablePrefetch`, `network.prefetch-next`

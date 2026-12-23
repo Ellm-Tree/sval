@@ -114,6 +114,11 @@ pref("dom.security.https_only_mode", true); // upstream: false
 pref("widget.non-native-theme.use-theme-accent", false);
 pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);
 pref("privacy.partition.network_state.connection_with_proxy", true);
+// A page asks before its WebSockets reach this computer or the local network,
+// as Gecko makes its other requests do. Without this, a page can look for
+// apps running here through WebSockets with no prompt
+// (nsHttpTransaction::AllowedToConnectToIpAddressSpace).
+pref("network.lna.websocket.enabled", true); // upstream: false
 // The screen sharing prompt asks one question, whether to share. Off, it
 // carries no "Mute website notifications while sharing" checkbox
 // (WebRTCParent's prompt).

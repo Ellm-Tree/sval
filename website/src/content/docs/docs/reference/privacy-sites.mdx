@@ -3,6 +3,8 @@ title: Sites
 description: What Settings › Sites shows, from the defaults every site gets to each site's own page.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+
 Settings › Sites holds the defaults every site gets. It also lists every
 site you made a choice for.
 
@@ -22,6 +24,16 @@ Every site gets these settings until you make a choice for it.
   site settings menu: **Ask**, **Allow**, or **Block**. Pop-ups offer
   **Allow** or **Block**, and start blocked. The other permissions start on
   **Ask**, so a site asks before it uses one.
+
+<Since v="0.1.0-rc.16">
+
+- **Access this device.** Sval asks you before a website on the internet
+  exchanges data with an app or service on your computer.
+- **Access local network devices.** Sval asks you before a website on the
+  internet exchanges data with another device on your local network.
+
+</Since>
+
 - **Pause notifications until Sval restarts.** No site can show you a
   notification until you quit Sval.
 

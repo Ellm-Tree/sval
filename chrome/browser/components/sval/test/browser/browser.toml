@@ -1371,6 +1371,8 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 
 ["browser_sval_webgl_manual_loss.js"]
 
+["browser_sval_websocket_local_network.js"]
+
 ["browser_sval_window_class.js"]
 
 ["browser_sval_window_edges.js"]
