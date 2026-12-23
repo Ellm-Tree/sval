@@ -604,7 +604,7 @@ function fillSidebarMenu(win) {
   const current = sidebar.currentID;
   doc
     .getElementById("menu_historySidebar")
-    ?.setAttribute("checked", String(current === HISTORY_SIDEBAR));
+    ?.toggleAttribute("checked", current === HISTORY_SIDEBAR);
   for (const item of [...popup.getElementsByClassName(EXTENSION_ITEM_CLASS)]) {
     item.remove();
   }
@@ -615,7 +615,7 @@ function fillSidebarMenu(win) {
     item.setAttribute("autocheck", "false");
     item.setAttribute("label", each.title);
     item.setAttribute("image", each.iconUrl);
-    item.setAttribute("checked", String(id === current));
+    item.toggleAttribute("checked", id === current);
     item.addEventListener("command", () => sidebar.toggle(id));
     popup.append(item);
   }
@@ -1125,13 +1125,11 @@ function toolsMenu(win) {
         : []),
     ],
     showing() {
-      // A native menu bar reads the attribute (`nsMenuItemX`).
+      // A native menu bar checks an item that has the attribute, whatever its
+      // value (`nsMenuItemX::SetChecked`).
       win.document
         .getElementById(BATTERY_SAVER_MENU_ITEM_ID)
-        .setAttribute(
-          "checked",
-          lazy.SvalBatterySaver.active ? "true" : "false"
-        );
+        .toggleAttribute("checked", lazy.SvalBatterySaver.active);
     },
   };
 }

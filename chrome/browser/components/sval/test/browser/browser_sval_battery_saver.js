@@ -324,20 +324,20 @@ add_task(async function the_tools_menu_item_follows_and_flips_it() {
   Assert.equal(item.parentNode, popup, "the item is in the Tools menu");
   Assert.equal(item.getAttribute("type"), "checkbox", "as a checkbox");
   opened();
-  Assert.equal(item.getAttribute("checked"), "false", "unchecked while off");
+  Assert.ok(!item.hasAttribute("checked"), "unchecked while off");
 
   choose(item);
   Assert.ok(SvalBatterySaver.active, "choosing it turns it on for now");
   opened();
-  Assert.equal(item.getAttribute("checked"), "true", "checked while on");
+  Assert.ok(item.hasAttribute("checked"), "checked while on");
   Assert.ok(!document.getElementById(BUTTON_ID).hidden, "the button shows");
 
   choose(item);
   Assert.ok(!SvalBatterySaver.active, "choosing it again turns it off");
   opened();
-  Assert.equal(item.getAttribute("checked"), "false", "unchecked again");
+  Assert.ok(!item.hasAttribute("checked"), "unchecked again");
 
   battery.plug(false);
   opened();
-  Assert.equal(item.getAttribute("checked"), "true", "on battery, checked");
+  Assert.ok(item.hasAttribute("checked"), "on battery, checked");
 });

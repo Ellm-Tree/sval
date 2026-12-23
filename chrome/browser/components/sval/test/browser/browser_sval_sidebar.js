@@ -234,4 +234,9 @@ add_task(async function view_sidebar_lists_history_and_extensions_sidebars() {
     ["History", "Notes"],
     "it lists History and the extension's sidebar, and nothing blank"
   );
+  // macOS checks an item that has the attribute, even one set to "false".
+  Assert.ok(
+    items.every(item => !item.hasAttribute("checked")),
+    "neither is checked while no sidebar shows"
+  );
 });
