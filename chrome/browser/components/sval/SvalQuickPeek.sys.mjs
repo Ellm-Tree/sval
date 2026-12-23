@@ -617,8 +617,8 @@ class QuickPeek {
    * page's select menu or a prompt the Quick Peek's page raised, is no outside.
    * Neither is an extension's button or the Extensions button: an
    * extension's popup acts on the page on screen, which is the Quick Peek's
-   * while it shows. The same goes for the Back and Forward buttons, unless a
-   * modifier has them open a copy of the tab.
+   * while it shows. The same goes for the Back, Forward and Reload buttons,
+   * unless the press opens a copy of the tab.
    * The target is the window's own element, retargeted out of any shadow
    * root: `closest` stops at a shadow root, and a prompt's buttons are
    * `moz-button`s that draw their inner button in one. A dialog the page
@@ -640,7 +640,10 @@ class QuickPeek {
       ) ||
       (target?.closest?.("#back-button, #forward-button") &&
         event.button === 0 &&
-        lazy.BrowserUtils.whereToOpenLink(event, false, true) === "current")
+        lazy.BrowserUtils.whereToOpenLink(event, false, true) === "current") ||
+      (target?.closest?.("#reload-button") &&
+        event.button !== 1 &&
+        !(AppConstants.platform === "macosx" ? event.metaKey : event.ctrlKey))
     ) {
       return;
     }

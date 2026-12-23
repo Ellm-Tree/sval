@@ -1,0 +1,37 @@
+Sval: Reload acts on the page in a Quick Peek
+
+A Quick Peek (SvalQuickPeek) shows a page over the selected tab from a hidden
+background tab. Reload acted on the selected tabs, so it reloaded the page
+under the Quick Peek, which closed the Quick Peek. It reloads the page on
+screen, which gBrowser.frontTab names.
+
+diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
+index afaed95509..ccb3bb5bc6 100644
+--- a/browser/base/content/browser-commands.js
++++ b/browser/base/content/browser-commands.js
+@@ -135,7 +135,7 @@ var BrowserCommands = {
+   },
+ 
+   reload() {
+-    if (gBrowser.currentURI.schemeIs("view-source")) {
++    if (gBrowser.frontTab.linkedBrowser.currentURI.schemeIs("view-source")) {
+       // Bug 1167797: For view source, we always skip the cache
+       this.reloadSkipCache();
+       return;
+diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
+index 4d031d2b28..9df5c49e96 100644
+--- a/browser/components/tabbrowser/content/tabbrowser.js
++++ b/browser/components/tabbrowser/content/tabbrowser.js
+@@ -755,8 +755,11 @@
+ 
+     reloadWithFlags(reloadFlags) {
+       const unchangedRemoteness = [];
++      // Sval: the page on screen, a Quick Peek's while it shows.
++      const { frontTab } = this;
++      const tabs = frontTab == this.selectedTab ? this.selectedTabs : [frontTab];
+ 
+-      for (const tab of this.selectedTabs) {
++      for (const tab of tabs) {
+         const browser = tab.linkedBrowser;
+         const url = browser.currentURI;
+         const urlSpec = url.spec;

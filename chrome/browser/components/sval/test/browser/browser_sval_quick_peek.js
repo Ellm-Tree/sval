@@ -870,6 +870,51 @@ add_task(async function back_and_forward_stay_in_the_quick_peek() {
   }
 });
 
+/**
+ * Reload, from its key and its button, loads the Quick Peek's page again and
+ * leaves the page under it as it is.
+ */
+add_task(async function reload_reloads_the_quick_peeks_page() {
+  const { tab } = await openLinks();
+  const quickPeek = await quickPeekAt(tab.linkedBrowser);
+  await markPage(tab.linkedBrowser);
+
+  for (const [how, reload] of [
+    ["key", () => keyOn(window, "r", "Reload", { accelKey: true })],
+    [
+      "button",
+      () => clickOn(document.getElementById("reload-button"), "Reload"),
+    ],
+  ]) {
+    await markPage(quickPeek.linkedBrowser);
+    const loaded = BrowserTestUtils.browserLoaded(
+      quickPeek.linkedBrowser,
+      false,
+      QUICK_PEEKED
+    );
+    await reload();
+    await within(loaded, 10_000, `the Quick Peek reloading from the ${how}`);
+    Assert.equal(
+      await pageMark(quickPeek.linkedBrowser),
+      undefined,
+      `the ${how} loads the Quick Peek's page again`
+    );
+    Assert.equal(
+      SvalQuickPeek.tabOf(window),
+      quickPeek,
+      "the Quick Peek stays open"
+    );
+    Assert.equal(
+      await pageMark(tab.linkedBrowser),
+      "still here",
+      "and the page under it is not reloaded"
+    );
+  }
+
+  buttonOf(quickPeek, "close").click();
+  await untilClosed(quickPeek, "the Quick Peek closing");
+});
+
 /** Back closes a Quick Peek over a tab that has no page to go back to. */
 add_task(async function back_is_enabled_over_a_tab_with_no_history() {
   const { tab } = await openLinks();
