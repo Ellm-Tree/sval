@@ -75,7 +75,8 @@ const FLOW = [
   // On both paths: the extension installs per device.
   [STEPS.passwordManager, () => true],
   // On both paths: the panel's side, agent access and the default browser
-  // are this device's own.
+  // are this device's own. A joining device also chooses whether to sync
+  // directly with the devices it joins.
   [STEPS.more, () => true],
   [STEPS.welcome, () => true],
   [STEPS.done, () => true],
@@ -125,6 +126,7 @@ export const SvalFirstRunModel = Object.freeze({
     "toolbar",
     "agents",
     "defaultBrowser",
+    "directSync",
   ]),
 
   /**
@@ -146,6 +148,7 @@ export const SvalFirstRunModel = Object.freeze({
       panelSide: "left",
       toolbar: "above",
       defaultBrowser: true,
+      directSync: true,
       // The Workspace step's fields, set by its Continue; the dialog presets
       // the name it shows.
       workspace: null,
@@ -170,6 +173,8 @@ export const SvalFirstRunModel = Object.freeze({
       panelSide: "left",
       toolbar: "above",
       defaultBrowser: false,
+      // Unanswered, so Settings offers it once the device syncs.
+      directSync: null,
       workspace: null,
     };
   },

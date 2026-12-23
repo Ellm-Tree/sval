@@ -765,6 +765,7 @@ final class Browser {
         let moved = id != currentTabId
         if moved, let left = currentTabId { media[left]?.leftFront = .now }
         media[id]?.leftFront = nil
+        let left = currentTabId
         currentTabId = id
         // The tab that left the front may sleep, and the one in front may not.
         if moved, !media.isEmpty { startMediaChecks() }
@@ -803,6 +804,7 @@ final class Browser {
             }
             leftAt[workspace] = nil
         }
+        if moved { pickUp(id, left: left) }
         useTimer?.cancel()
         useTimer = Task { [weak self] in
             try? await Task.sleep(for: Self.useDwell)
@@ -1294,14 +1296,47 @@ final class Browser {
     /// moment, and offers that with the tab.
     func notePlace() {
         placing?.cancel()
-        guard handoff != nil else { return }
+        guard let tab = handoff else { return }
         placing = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, let self, let activity = offered, let keeper, let tab = handoff,
-                  let view = currentPage(), let place = await MarkupScript.place(in: view),
-                  activity === offered, !Task.isCancelled
+            guard !Task.isCancelled, let self, let view = currentPage(),
+                  let place = await MarkupScript.place(in: view), !Task.isCancelled
             else { return }
-            keeper.keep(tab.link(at: place), for: activity)
+            if let activity = offered, let keeper {
+                keeper.keep(tab.link(at: place), for: activity)
+            }
+            // The user's computers hear of it too, over direct sync.
+            if let id = tab.id, let url = view.url { model.sendPlace(tab: id, url: url, place) }
+        }
+    }
+
+    @ObservationIgnored private var pickingUp: Task<Void, Never>?
+
+    /// Scrolls tab `id`, which the user has just come to, to where a
+    /// computer read it since this device last had it in front, and says so
+    /// with Go Back (direct sync spec §6.2 and §6.3).
+    private func pickUp(_ id: String, left: String?) {
+        let shown = pages[id]?.view.url ?? model.row(id)?.url.flatMap(URL.init(string:))
+        guard let place = model.placeComing(to: id, showing: shown, left: left) else { return }
+        pickingUp?.cancel()
+        pickingUp = Task { [weak self] in
+            // A page made as it comes to the front loads first.
+            for _ in 0..<300 {
+                guard let self, !Task.isCancelled, currentTabId == id else { return }
+                if let view = pages[id]?.view, !view.isLoading || view.estimatedProgress > 0.5 { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard let self, !Task.isCancelled, currentTabId == id, let view = pages[id]?.view,
+                  let before = await MarkupScript.go(to: place, in: view)
+            else { return }
+            let name = model.deviceName(place.device)
+            model.toasts.show(Toast(
+                text: name.map { "Scrolled to where you left off on \($0)" } ?? "Scrolled to where you left off on your computer",
+                undo: { [weak view] in
+                    guard let view else { return }
+                    Task { await MarkupScript.back(to: before, in: view) }
+                },
+                action: "Go Back", symbol: "laptopcomputer"))
         }
     }
 

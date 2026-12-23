@@ -139,6 +139,7 @@ extension AppModel {
             clearMessages()
             keyUnconfirmed = false
             welcoming = true
+            offeringDirect = true
             stage = .ready
             Diagnostics.log("join: key stored")
             await sync()
@@ -168,6 +169,8 @@ extension AppModel {
     /// A picked folder stays open to the app for as long as it is chosen.
     func open(previous: Source?) {
         stopWatching()
+        // Each connection is made for the folder and key it began with.
+        stopDirect()
         connected = nil
         if case .files(let url) = previous {
             url.stopAccessingSecurityScopedResource()
@@ -435,6 +438,7 @@ extension AppModel {
                 try secrets.keepSharedSyncKey(key)
                 keyUnconfirmed = false
                 welcoming = true
+                offeringDirect = true
                 stage = .ready
                 Diagnostics.log("join: the key from iCloud Keychain used")
                 Task { await sync() }

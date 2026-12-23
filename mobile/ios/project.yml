@@ -77,6 +77,9 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         # A tab handed over from another iPhone or iPad (`TabHandoff`).
         NSUserActivityTypes: [app.sval.tab]
+        # What the user's computers announce for direct sync (`DirectFinder`).
+        # iOS refuses a browse for a service not listed here.
+        NSBonjourServices: [_sval-sync._tcp]
         # Web links, which Sval opens as the default browser
         # (`com.apple.developer.web-browser`; `openIncoming`).
         CFBundleURLTypes:
@@ -130,7 +133,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Sval
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Sval connects to the server on your network that holds your shared folder.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Sval sends your tabs straight to your computers on this network, so they arrive in seconds instead of waiting for your cloud folder. Sval also uses it to reach a shared folder on a server in your home."
         # iOS ends the app when it asks for a protected resource whose
         # purpose string is missing. A page reaches each of these through
         # WebKit: a file input's Take Photo or Video, getUserMedia, the

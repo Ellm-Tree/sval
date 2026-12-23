@@ -214,20 +214,20 @@ export function requestDir(profile = PathUtils.profileDir) {
 }
 
 /**
- * Where the helper is: beside the running executable, where the package
- * manifest puts it (`patches/package-sval-folder.patch`).
+ * Where one of Sval's helpers is: beside the running executable, where the
+ * package manifest puts it (`patches/package-sval-folder.patch`).
  *
+ * @param {string} [name] The program; the shared folder's by default.
  * @returns {string}
  */
-export function helperPath() {
+export function helperPath(name = "sval-folder") {
   const file = Services.dirsvc.get("XREExeF", Ci.nsIFile).parent;
-  file.append(
-    AppConstants.platform == "win" ? "sval-folder.exe" : "sval-folder"
-  );
+  file.append(AppConstants.platform == "win" ? `${name}.exe` : name);
   return file.path;
 }
 
-function environment() {
+/** @returns {object} The environment a helper runs with. */
+export function environment() {
   const env = {};
   for (const name of PASSED_ENV) {
     if (Services.env.exists(name)) {
@@ -242,7 +242,7 @@ function environment() {
  *
  * @param {object} pipe A `Subprocess` output pipe.
  */
-async function drain(pipe) {
+export async function drain(pipe) {
   try {
     while ((await pipe.readString()).length) {
       // Discarded: the helper writes nothing Sval reads on stderr.
@@ -260,7 +260,7 @@ async function drain(pipe) {
  * @returns {Promise<object>} It rejects when the pipe ends first, or on a
  *   frame that is too large or not JSON.
  */
-async function readFrame(pipe) {
+export async function readFrame(pipe) {
   const length = new DataView(await pipe.read(4)).getUint32(0);
   if (!length || length > MAX_FRAME_BYTES) {
     throw new Error(`a helper frame of ${length} bytes`);

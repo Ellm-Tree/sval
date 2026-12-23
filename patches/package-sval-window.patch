@@ -10,11 +10,10 @@ anything stages the program, so the manifest names it only outside
 MOZ_PROFILE_GENERATE.
 
 diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
-index d0e955fab0..475fdf3c37 100644
 --- a/browser/installer/package-manifest.in
 +++ b/browser/installer/package-manifest.in
-@@ -436,6 +436,13 @@ bin/libfreebl_64int_3.so
- @BINPATH@/sval-tailnet@BIN_SUFFIX@
+@@ -442,6 +442,13 @@ bin/libfreebl_64int_3.so
+ @BINPATH@/sval-direct@BIN_SUFFIX@
  #endif
  
 +; [ sval-window, which opens Sval's windows with GTK 4 ]

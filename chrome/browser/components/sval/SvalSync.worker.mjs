@@ -17,7 +17,9 @@
  */
 
 import initWasm, {
+  DirectConnection,
   SvalDocument,
+  directAnnouncement,
   init as installPanicHook,
   syncPrefix,
   devicePath,
@@ -3461,6 +3463,160 @@ class SvalSyncWorker {
       return pairingExpiresAt(bytes);
     } catch (err) {
       throw new SvalError(`sval: ${describe(err)}`, err);
+    }
+  }
+
+  /**
+   * The connections to other devices (direct sync spec), by the id the host
+   * gives each: `{ connection, document }`, the document by name.
+   */
+  #direct = new Map();
+
+  /**
+   * The tag a computer announces beside `nonce` on the local network.
+   *
+   * @param {Uint8Array} keyBytes The 32-byte sync key.
+   * @param {Uint8Array} nonce 16 bytes.
+   * @returns {Promise<Uint8Array>}
+   */
+  async directTag(keyBytes, nonce) {
+    await this.#ensureReady();
+    return directAnnouncement(keyBytes, nonce);
+  }
+
+  /**
+   * Starts this device's end of a connection whose socket has opened.
+   *
+   * @param {object} options
+   * @param {string} options.id
+   * @param {Uint8Array} options.keyBytes The 32-byte sync key.
+   * @param {Uint8Array} options.deviceId This device's 16 bytes.
+   * @param {string} options.document The document the connection syncs.
+   * @param {boolean} options.starts Whether this device opened it.
+   * @param {number} options.now Monotonic milliseconds.
+   * @returns {Promise<object>} As {@link #directStep} answers.
+   */
+  async openDirect({ id, keyBytes, deviceId, document, starts, now }) {
+    return this.#enqueue(() => {
+      const connection = new DirectConnection(
+        keyBytes,
+        deviceId,
+        document,
+        starts,
+        now
+      );
+      this.#direct.set(id, { connection, document });
+      return this.#directStep(id, now);
+    });
+  }
+
+  /**
+   * Takes in bytes the other end of connection `id` sent.
+   *
+   * @param {string} id
+   * @param {Uint8Array} bytes
+   * @param {number} now Monotonic milliseconds.
+   * @returns {Promise<object>} As {@link #directStep} answers.
+   */
+  async receiveDirect(id, bytes, now) {
+    return this.#enqueue(() => this.#directStep(id, now, bytes));
+  }
+
+  /**
+   * Gives every connection what its other end lacks, and ends those whose
+   * other end has gone.
+   *
+   * @param {number} now Monotonic milliseconds.
+   * @returns {Promise<object[]>} As {@link #directStep} answers, for each.
+   */
+  async advanceDirect(now) {
+    return this.#enqueue(() =>
+      [...this.#direct.keys()].map(id => this.#directStep(id, now))
+    );
+  }
+
+  /**
+   * Sends where tabs are being read on connections `ids`, at most once a
+   * second on each.
+   *
+   * @param {string[]} ids
+   * @param {object[]} places As the engine's `place` takes each.
+   * @param {number} now Monotonic milliseconds.
+   * @returns {Promise<object>} `{ steps, waits }`: {@link #directStep}'s
+   *   answer for each, and whether a place waits for an advance a second
+   *   later.
+   */
+  async placeDirect(ids, places, now) {
+    return this.#enqueue(() => {
+      let waits = false;
+      const steps = [];
+      for (const id of ids) {
+        const held = this.#direct.get(id);
+        if (!held) {
+          continue;
+        }
+        try {
+          for (const place of places) {
+            waits = held.connection.place(JSON.stringify(place), now) || waits;
+          }
+        } catch {
+          // An over connection, which the step below reports.
+        }
+        steps.push(this.#directStep(id, now));
+      }
+      return { steps, waits };
+    });
+  }
+
+  /**
+   * Forgets connections, whose sockets the host has closed.
+   *
+   * @param {string[]} ids
+   */
+  async closeDirect(ids) {
+    return this.#enqueue(() => {
+      for (const id of ids) {
+        this.#direct.get(id)?.connection.free();
+        this.#direct.delete(id);
+      }
+    });
+  }
+
+  /**
+   * One step of connection `id`.
+   *
+   * @param {string} id
+   * @param {number} now Monotonic milliseconds.
+   * @param {Uint8Array} [bytes] What its other end sent.
+   * @returns {object} `{ id, output, changed, places, other, isKept }`: the
+   *   bytes to send, whether changes wait for the document's next profile
+   *   pass, the places the other end sent, the other device's id once it has
+   *   proved that it holds the key, and whether two devices that each opened
+   *   a connection keep this one. Or
+   *   `{ id, closed }`, the engine's code for why it is over.
+   */
+  #directStep(id, now, bytes = null) {
+    const held = this.#direct.get(id);
+    if (!held) {
+      return { id, closed: "closed" };
+    }
+    const { connection } = held;
+    try {
+      const doc = this.#docFor(held.document);
+      const changed = bytes ? connection.receive(bytes, doc, now) : false;
+      connection.advance(doc, now);
+      return {
+        id,
+        output: connection.takeOutput(),
+        changed,
+        places: JSON.parse(connection.takePlaces()),
+        other: connection.other ?? null,
+        isKept: connection.isKept,
+      };
+    } catch (err) {
+      this.#direct.delete(id);
+      connection.free();
+      return { id, closed: err?.code ?? "failed" };
     }
   }
 

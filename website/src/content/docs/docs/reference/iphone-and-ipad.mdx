@@ -230,6 +230,29 @@ Settings opens from **Settings** at the bottom of your Workspace.
     [Stop syncing on your iPhone or iPad](/docs/how-to/iphone-and-ipad/stop-syncing-on-your-iphone-or-ipad/).
   - **Set Up Sync…** The button shows in place of the sync status while this
     device doesn't sync, and opens setup.
+
+<Since v="ios-0.2.0">
+
+- **Sync Directly with Your Computers.** While Sval is open, changes to
+  your Workspaces sync with your computers within a few seconds on the same
+  network, or on a private network like Tailscale. Each computer needs
+  direct sync turned on too, and Sval keeps syncing through the sync
+  folder. A computer syncing directly with this device is listed under the
+  switch as **Connected directly**. When you join a sync, the last
+  setup screen offers the same switch, turned on.
+- **Pick Up Where You Left Off.** When you go to a tab you kept reading on
+  a computer, the page scrolls to where you left off. A message names the
+  computer, and **Go Back** returns the page to where it was. The switch
+  starts on and works only while direct sync is on.
+
+The first time direct sync looks for your computers, iOS asks whether Sval
+can find and connect to devices on your local network. **Allow** lets direct
+sync work on your local network. In iOS Settings, Privacy & Security › Local
+Network changes your answer later. A private network like Tailscale works
+whatever you answered.
+
+</Since>
+
 - **Licenses.** Sval lists its own license and the licenses of the code
   Sval includes.
 - **Privacy Policy.** Sval's privacy policy opens in a new tab.

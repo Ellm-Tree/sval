@@ -623,6 +623,11 @@ Object.assign(SvalPanel, {
         if (answers.defaultBrowser) {
           this._setDefaultBrowser();
         }
+        // A joining device's answer. Set up later leaves it unanswered, so
+        // Settings offers it once the device syncs.
+        if (answers.path === "join" && answers.directSync !== null) {
+          this._modules.SvalDirect.answer(!!answers.directSync);
+        }
         break;
       case STEPS.workspace:
         // Kept in the answers: the workspace is made at the new path's end

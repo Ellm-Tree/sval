@@ -102,11 +102,20 @@ export const SvalDeviceNames = {
    * @returns {string[]}
    */
   others() {
+    return this.otherDevices().map(({ name }) => name);
+  },
+
+  /**
+   * Every other device that has published a name, in the same order.
+   *
+   * @returns {Array<{id: string, name: string}>} `id` is its hex id.
+   */
+  otherDevices() {
     const own = current?.engine.deviceIdHex;
     return [...names]
-      .filter(([device]) => device !== own)
-      .map(([, name]) => name)
-      .sort((a, b) => a.localeCompare(b));
+      .filter(([id]) => id !== own)
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   },
 
   /**

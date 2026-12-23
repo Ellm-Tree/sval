@@ -138,6 +138,72 @@ pub(crate) struct TargetFiles {
     peers: BTreeMap<String, PeerFile>,
 }
 
+/// Changes another device sent over a direct connection
+/// ([`crate::direct`]).
+#[derive(Debug)]
+pub(crate) struct Arrived {
+    /// A Loro update.
+    pub(crate) update: Vec<u8>,
+    /// The version its sender held when it made the update.
+    pub(crate) version: VersionVector,
+}
+
+/// What a direct connection needs of a document that may be sent on one.
+pub(crate) struct Offered<'a> {
+    pub(crate) doc: &'a LoroDoc,
+    /// The version the profile's file holds, which is all a device may claim
+    /// to hold: a crash loses the rest.
+    pub(crate) written: &'a VersionVector,
+    /// The version the document's history starts at.
+    pub(crate) floor: VersionVector,
+}
+
+/// The document of `copies` as a direct connection may send it, or `None`
+/// while it may not: before a profile pass has read or written its file, and
+/// until a document that moved to Loro has reconciled with the folder, since
+/// the reconcile leaves its operations behind ([`reconcile`]).
+pub(crate) fn offered(copies: &FileCopies) -> Option<Offered<'_>> {
+    let state = copies.loro.as_ref()?;
+    if state.old_view.is_some() {
+        return None;
+    }
+    let written = copies.profile_loro().own.as_ref()?.vv.as_ref()?;
+    Some(Offered {
+        doc: &state.doc,
+        written,
+        floor: floor_of(&state.doc),
+    })
+}
+
+/// The version `loro`'s history starts at.
+fn floor_of(loro: &LoroDoc) -> VersionVector {
+    loro.frontiers_to_vv(&loro.shallow_since_frontiers())
+        .unwrap_or_default()
+}
+
+/// Imports what direct connections brought since the last profile pass.
+///
+/// It runs once the host's edits are in Loro, where a peer's file is
+/// imported, so an edit made here before the change arrived is concurrent
+/// with it and not later than it. Changes that don't join this document's
+/// history are left to the folder: a trim or a rebase on either side came
+/// between their making and this pass. So are changes Loro refuses.
+fn import_arrived(loro: &LoroDoc, arrived: Vec<Arrived>) -> Result<(), Error> {
+    for Arrived { update, version } in arrived {
+        let joins = LoroDoc::decode_import_blob_meta(&update, true)
+            .is_ok_and(|meta| loro.oplog_vv().includes_vv(&meta.partial_start_vv))
+            && version.includes_vv(&floor_of(loro));
+        if !joins {
+            continue;
+        }
+        match import_settling(loro, &update, &version) {
+            Ok(()) | Err(Error::Loro(_)) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
+
 /// A peer's `.loro` file as a pass last imported it.
 #[derive(Debug)]
 struct PeerFile {
@@ -335,7 +401,7 @@ fn run<S: StorageProvider>(
         // session that went further, is rebased onto once the host's edits
         // are in Loro, so the rebase carries them.
         let imported = if holds_root(&state.doc, &file.snapshot) {
-            import_settling(&state.doc, &file)
+            import_settling(&state.doc, &file.snapshot, &file.vv)
         } else {
             own_trimmed_past = Some(file.snapshot.clone());
             Ok(())
@@ -383,6 +449,13 @@ fn run<S: StorageProvider>(
     // version, and the next pass reads that version back from history: the
     // host's edits then set values Loro already holds, which writes nothing.
     state.base = Some((version_of(&state.doc.oplog_frontiers()), synced));
+
+    if target == Target::Profile {
+        let arrived = std::mem::take(&mut copies.arrived);
+        if state.old_view.is_none() {
+            import_arrived(&state.doc, arrived)?;
+        }
+    }
 
     // The first shared pass of a moved document backs up the folder's
     // `.json` file, as the profile's was, and the next reconciles. A pass
@@ -802,7 +875,7 @@ fn import_together(
         let mut opened = Vec::new();
         let mut unimported = Vec::new();
         while let Some((path, writer, sealed, file)) = next.cloned() {
-            match import_settling(&onto, &file) {
+            match import_settling(&onto, &file.snapshot, &file.vv) {
                 Ok(()) => opened.push((path, writer, sealed, file)),
                 Err(err) => unimported.push((path, writer, Some(sealed), err)),
             }
@@ -1080,14 +1153,11 @@ fn import_peers<S: StorageProvider>(
         // beside it, is one Loro cannot import here: the document rebases
         // onto it, as that file's device holds everything it trimmed. A file
         // that does not hold the trim waits for its device to rebase.
-        let floor = state
-            .doc
-            .frontiers_to_vv(&state.doc.shallow_since_frontiers())
-            .unwrap_or_default();
+        let floor = floor_of(&state.doc);
         let before_imports = state.doc.oplog_frontiers();
         let mut outcomes = Vec::new();
         for (path, writer, _, file) in &fresh {
-            let outcome = match import_settling(&state.doc, file) {
+            let outcome = match import_settling(&state.doc, &file.snapshot, &file.vv) {
                 Ok(()) => Ok(()),
                 Err(Error::Loro(err)) => Err(err),
                 Err(err) => return Err(err),
@@ -1146,18 +1216,19 @@ fn import_peers<S: StorageProvider>(
     Ok(others)
 }
 
-/// Imports `file` into `loro`, then settles what a migration's seed won
+/// Imports `bytes`, a Loro export its device made at `version`, into `loro`,
+/// then settles what a migration's seed won
 /// over a version that never saw it ([`crate::migrate::settle_seeds`]), and
 /// when the import brought a moved device's old view, runs every old view's
 /// absence rule ([`crate::migrate::apply_views`]). An import that brings
 /// nothing new settles nothing: it was settled when it first came.
-fn import_settling(loro: &LoroDoc, file: &LoroFile) -> Result<(), Error> {
+fn import_settling(loro: &LoroDoc, bytes: &[u8], version: &VersionVector) -> Result<(), Error> {
     let before = loro.oplog_frontiers();
     let before_vv = loro.oplog_vv();
     let known = loro_doc::views(loro);
-    loro.import(&file.snapshot)?;
+    loro.import(bytes)?;
     if loro.oplog_vv() != before_vv {
-        crate::migrate::settle_seeds(loro, &before, &before_vv, &file.vv)?;
+        crate::migrate::settle_seeds(loro, &before, &before_vv, version)?;
         apply_new_views(loro, &[known])?;
     }
     Ok(())

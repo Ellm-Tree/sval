@@ -691,6 +691,7 @@ message may be reworded. The codes:
 | `invalid_challenge`, `invalid_state`, `invalid_response` | a Kagi Privacy Pass challenge, client state or issuer answer this client cannot use (§12) |
 | `no_entropy` | a call that draws entropy (`sync`, `generatePairingCode`, `sealPairing`, `kagiTokenRequest`) found no working `crypto.getRandomValues` (§2) |
 | `io`, `not_found`, `poisoned` | storage failures; the wasm build does no I/O of its own, so it does not produce these |
+| `direct_handshake`, `direct_protocol`, `direct_too_long`, `direct_too_many`, `direct_silent`, `direct_itself`, `direct_no_entropy` | a direct connection is over (§13) |
 | `internal_error` | a bug in the engine that did not panic |
 
 An `invalid_argument` error also carries a `reason` property, which names the
@@ -714,6 +715,7 @@ the message. Every other code carries no `reason`. The reasons:
 | `trail_without_url`, `trail_too_long` | a tab's Back and Forward pages on a write with no address, or more than six pages either way (§3) |
 | `ttl_not_finite`, `expiry_out_of_range` | a pairing seal's `ttlMs` that is not finite, or one whose expiry passes `Number.MAX_SAFE_INTEGER` |
 | `paths_files_mismatch`, `file_not_bytes` | `sync`'s `paths` and `files` of different lengths, or a file that is not a `Uint8Array` |
+| `bad_nonce` | a `directAnnouncement` nonce that is not 16 bytes |
 | `bad_auto_archive_choice`, `not_a_tab`, `not_archivable`, `agent_workspace`, `not_an_entry`, `peek_entry`, `wrong_id_count` | an idle-tab archive call the Archive refuses (§10), or a trail on a node that is not a tab (§3) |
 | `no_tokens_requested` | a Kagi Privacy Pass token request for zero tokens (§12) |
 | `not_a_group`, `bad_source` | a source on a node that is not a group, or one with no service or host, or refreshed every 0 minutes (§3) |
@@ -1082,3 +1084,58 @@ keeps nothing between calls.
 `state` holds the blinding scalars, which link the tokens to the issuance
 request, so the host keeps it in memory for the one round trip and never
 stores or logs it. A token is a credential, and is never logged either.
+
+## 13. Direct sync: `DirectConnection` and `directAnnouncement`
+
+One connection to another of the user's devices (direct sync spec). The
+engine holds the protocol and the host moves the bytes: it opens the socket,
+says which end opened it, and passes a count of milliseconds that only goes
+forward.
+
+1. `directAnnouncement(keyBytes, nonce)` returns the 16-byte tag a computer
+   announces beside 16 random bytes. A device that finds an announcement
+   computes the tag for its nonce, and the same tag means the computer is one
+   of the user's.
+2. `new DirectConnection(keyBytes, deviceId, document, starts, now)` takes the
+   sync key and the name of the one document the connection syncs. `starts` is
+   true on the device that opened the socket.
+3. `advance(document, now)` queues what the other end lacks. Call it once at
+   the start, after every `receive`, after every profile pass, and every few
+   seconds, when it also ends a connection whose other end has gone.
+4. `takeOutput()` returns the bytes to send, which may be none. Call it after
+   each `advance`.
+5. `receive(bytes, document, now)` takes bytes in, cut anywhere. `true` means
+   that changes wait in the document: run a profile pass over it, which merges
+   them.
+6. `place(json, now)` sends where a tab is being read: a JSON object with
+   `tab`, `url`, `at` (the share of the page above the screen, 0 to 1),
+   `device` (the hex id of the device it was read on),
+   `quote` (`exact`, `prefix` and `suffix`, or absent) and `age`, the
+   milliseconds since it was read or taken in. Places go at most once a
+   second, and a newer one for the same tab replaces one still waiting.
+   `true` means one waits: call `advance` a second later. A place over 4 KiB
+   is dropped.
+7. `takePlaces()` returns, as a JSON array of the same objects, the places
+   the other end sent since it was last called. Call it after each
+   `receive`. A place holds the page's text, so it is never logged.
+8. `other` is the other device's id as lowercase hex once it has proved that
+   it holds the key, and undefined before. When two devices each opened a
+   connection to the other, both keep the one whose `isKept` is true.
+
+A phone calls the same through the UniFFI bindings (`src/ffi.rs`), where
+`takeOutput()` and `other()` are functions and there is no `isKept`: a phone
+opens every connection it has, so it keeps the first to prove itself and
+closes the others.
+
+`receive` and `advance` throw when the connection is over, and the host closes
+the socket and says nothing to the other end:
+
+| `code` | meaning |
+|---|---|
+| `direct_handshake` | the other end does not hold the sync key, or speaks another version |
+| `direct_protocol` | the other end sent something the protocol does not allow |
+| `direct_too_long` | a message was longer than 8 MiB, or a place than 4 KiB |
+| `direct_too_many` | the other end sent places more often than once a second |
+| `direct_silent` | the handshake took over 5 seconds, or the other end stopped answering |
+| `direct_itself` | the connection leads back to this device |
+| `direct_no_entropy` | `crypto.getRandomValues` did not work (§2) |

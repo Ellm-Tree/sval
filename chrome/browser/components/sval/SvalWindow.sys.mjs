@@ -14,6 +14,7 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
 import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
+import { SvalDirectPlaces } from "moz-src:///browser/components/sval/SvalDirectPlaces.sys.mjs";
 import { SvalExtensionButtonMenu } from "moz-src:///browser/components/sval/SvalExtensionButtonMenu.sys.mjs";
 import { SvalFullScreen } from "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs";
 import { SvalFavorites } from "moz-src:///browser/components/sval/SvalFavorites.sys.mjs";
@@ -779,6 +780,7 @@ export const SvalWindow = {
         win.SvalPanel.drawn.then(() =>
           SvalCritical.reportRestoreFromBeforeUpdate(win)
         );
+        SvalDirectPlaces.startWindow(win);
       }
       SvalFirefox.announceTabStripHidden(win);
       SvalHeader.startWindow(win);

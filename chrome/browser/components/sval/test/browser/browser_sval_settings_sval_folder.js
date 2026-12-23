@@ -304,3 +304,9 @@ add_task(async function sync_now_while_sval_uses_the_folder_syncs() {
   Assert.equal(state(), "synced", "and the folder synced");
   await within(other, 20_000, "the other request");
 });
+
+// Joining a sync, or choosing a folder, answers direct sync's question.
+registerCleanupFunction(() => {
+  Services.prefs.clearUserPref("browser.sval.direct.enabled");
+  Services.prefs.clearUserPref("browser.sval.direct.asked");
+});

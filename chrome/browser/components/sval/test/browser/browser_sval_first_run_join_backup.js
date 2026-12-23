@@ -96,3 +96,9 @@ add_task(async function a_backup_key_brings_the_workspaces_back() {
   Assert.equal(SvalWindowWorkspace.of(window).id, theirs, "and it is shown");
   Assert.ok(SvalPanel.settings.firstRunDone, "first run is done");
 });
+
+// Joining a sync, or choosing a folder, answers direct sync's question.
+registerCleanupFunction(() => {
+  Services.prefs.clearUserPref("browser.sval.direct.enabled");
+  Services.prefs.clearUserPref("browser.sval.direct.asked");
+});

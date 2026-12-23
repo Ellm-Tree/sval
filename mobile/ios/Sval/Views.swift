@@ -90,6 +90,9 @@ struct RootView: View {
             // desktop's interval.
             guard scenePhase == .active else { return }
             model.browser.offerHandoff()
+            // iOS may have asked about the local network, and the user said
+            // yes, since the last try.
+            model.direct?.run.look()
             while !Task.isCancelled {
                 await model.sync()
                 try? await Task.sleep(for: AppModel.interval)

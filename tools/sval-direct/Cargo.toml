@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+[package]
+name = "sval-direct"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only WITH AdditionRef-sval-app-store"
+publish = false
+description = "Connects Sval to the user's other devices for the browser, in a process of its own."
+
+[lib]
+name = "sval_direct"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = "1"
+# The bytes a connection carries, inside the JSON frames. The engine uses the
+# same crate. MIT or Apache-2.0.
+base64 = "0.23.1"
+# The addresses of this machine's network interfaces. MIT or BSD-3-Clause.
+if-addrs = "0.16.0"
+# Opens the IPv6 listener for IPv6 alone, which std can't ask for and whose
+# default differs between systems. MIT or Apache-2.0.
+socket2 = "0.6.7"
+
+[target."cfg(target_os = \"macos\")".dependencies]
+libc = "0.2"
+
+# Multicast DNS where the system has no Bonjour of its own to ask. MIT or
+# Apache-2.0.
+[target."cfg(not(target_os = \"macos\"))".dependencies]
+mdns-sd = { version = "0.23.1", default-features = false }
+
+# Tested on a developer's Mac too.
+[target."cfg(target_os = \"macos\")".dev-dependencies]
+mdns-sd = { version = "0.23.1", default-features = false }

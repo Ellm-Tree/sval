@@ -759,6 +759,7 @@ var SvalPanel = {
         AgentWindowMarking:
           "moz-src:///browser/components/sval/SvalAgentMarking.sys.mjs",
         SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
+        SvalDirect: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
         notesInTabs:
           "moz-src:///browser/components/sval/SvalAgentToolsMarkup.sys.mjs",
         brandURL: "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs",

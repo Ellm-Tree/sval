@@ -348,3 +348,6 @@ async function folderAway(root) {
   atTaskEnd(bringBack);
   return bringBack;
 }
+
+// Joining a sync, or choosing a sync folder, answers direct sync's question.
+keepPrefs("browser.sval.direct.enabled", "browser.sval.direct.asked");

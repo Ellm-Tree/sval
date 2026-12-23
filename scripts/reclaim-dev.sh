@@ -374,7 +374,7 @@ fi
 if [[ "$MODE" == list ]]; then
   say ""
   say "Manual"
-  for target in "$DEV"/*/target "$MAIN/tools/sval-mcp/target" "$MAIN/tools/sval-folder/target"; do
+  for target in "$DEV"/*/target "$MAIN/tools/sval-mcp/target" "$MAIN/tools/sval-folder/target" "$MAIN/tools/sval-direct/target"; do
     [[ -d "$target" && -f "$(dirname "$target")/Cargo.toml" ]] || continue
     line manual "$(size_kb "$target")" "$(rel "$target") (cargo build output: cargo clean)"
   done

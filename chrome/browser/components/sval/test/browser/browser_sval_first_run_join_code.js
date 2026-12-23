@@ -32,6 +32,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+const { ASKED_PREF, DIRECT_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalDirect.sys.mjs"
+);
+
 /**
  * @param {Document} doc The dialog's document.
  * @returns {string} what the visible step's status line says, by its
@@ -174,7 +178,29 @@ add_task(async function a_joining_device_adopts_the_others_key() {
   const path = pathOf(join, facts);
   await walkToEnd(doc, path.slice(path.indexOf(STEPS.joinCode) + 1));
   declineDefaultBrowser(doc);
+  const direct = shownSection(doc).querySelector(
+    '.sval-fr-card[data-setting="directSync"]'
+  );
+  Assert.ok(
+    BrowserTestUtils.isVisible(direct),
+    "a joining device is asked about direct sync"
+  );
+  Assert.equal(
+    direct.querySelector("sval-choice").value,
+    "true",
+    "preset on, as every answer is"
+  );
+  registerCleanupFunction(() => {
+    Services.prefs.clearUserPref(DIRECT_PREF);
+    Services.prefs.clearUserPref(ASKED_PREF);
+  });
   await press(doc, "continue", STEPS.welcome);
+  await TestUtils.waitForCondition(
+    () =>
+      Services.prefs.getBoolPref(DIRECT_PREF) &&
+      Services.prefs.getBoolPref(ASKED_PREF),
+    "Continue turns direct sync on"
+  );
   const welcome = shownSection(doc);
   Assert.equal(welcome.dataset.card, "synced", "the card is the synced one");
   Assert.ok(

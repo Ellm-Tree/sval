@@ -55,6 +55,9 @@ rand_core = { version = "0.6.4", features = ["getrandom"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 sha2 = "0.11.0"
+# The Noise handshake and transport of a direct connection (`src/direct.rs`),
+# with the ciphers this crate already carries and no others.
+snow = { version = "0.10.3", default-features = false, features = ["std", "use-aes-gcm", "use-sha2", "use-curve25519", "use-getrandom"] }
 thiserror = "2.0.21"
 # The Swift and Kotlin bindings the mobile apps load (`src/ffi.rs`).
 uniffi = { version = "0.33.0", optional = true }

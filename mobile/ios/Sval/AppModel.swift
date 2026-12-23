@@ -23,7 +23,10 @@ final class AppModel {
     }
 
     var stage: Stage = .chooseFolder {
-        didSet { if stage == .ready { settingUp = false } }
+        didSet {
+            if stage == .ready { settingUp = false }
+            updateDirect()
+        }
     }
     /// Whether the phone browses on its own copy: once it syncs, and before
     /// it has a folder at all. A default browser opens on a place to type
@@ -173,6 +176,13 @@ final class AppModel {
     var watcher: FolderWatcher?
     /// The SMB or Dropbox folder's watcher.
     var changeWatcher: ChangeWatcher?
+    /// Direct sync, while it runs, with the syncer it runs over
+    /// (`updateDirect`).
+    @ObservationIgnored var direct: (run: DirectRun, syncer: Syncer)?
+    /// The ids, in hex, of the devices connected directly now.
+    var connectedDevices: Set<String> = []
+    /// Where tabs were last read, for direct sync (`AppModel+Places`).
+    @ObservationIgnored let places = HeldPlaces()
     /// The connection to an SMB or Dropbox folder, made on first use and
     /// again after one fails.
     var connected: SharedFolder?
@@ -204,6 +214,7 @@ final class AppModel {
         let blocker: @MainActor () -> ContentBlocker
         /// The directory the tabs' page states are kept in (`PageStates`).
         let pageStates: URL
+        var direct = DirectRun.Options()
 
         /// The app's own: Application Support, the Keychain, the folder
         /// chosen at an earlier launch and the blocking lists' publishers.
@@ -261,6 +272,7 @@ final class AppModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.stopWatching()
+                self?.stopDirect()
                 // iOS may end the app in the background without a word, so
                 // held titles are written as it goes there, as a desktop
                 // window writes its own as it closes.
@@ -334,6 +346,7 @@ final class AppModel {
     func stopObserving() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        stopDirect()
         browser.stopObserving()
     }
 
@@ -490,6 +503,9 @@ final class AppModel {
     /// Whether first run's last step shows: the Workspaces arriving after a
     /// join, until the user opens one.
     var welcoming = false
+    /// Whether first run's last step asks about direct sync: after a join,
+    /// since a phone that starts a sync has no computer to sync with yet.
+    var offeringDirect = false
 
     /// Whether a join is waiting for the other device's offer to arrive.
     var waitingForOffer = false

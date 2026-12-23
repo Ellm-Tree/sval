@@ -60,6 +60,7 @@ add_task(function the_defaults_are_the_specs() {
     panelSide: "left",
     toolbar: "above",
     defaultBrowser: true,
+    directSync: true,
     workspace: null,
   });
 });
@@ -117,6 +118,7 @@ add_task(function a_few_more_things_is_one_step_whatever_the_default() {
     "toolbar",
     "agents",
     "defaultBrowser",
+    "directSync",
   ]);
 });
 
@@ -328,6 +330,7 @@ add_task(function skip_setup_installs_nothing_from_any_step() {
     panelSide: "left",
     toolbar: "above",
     defaultBrowser: false,
+    directSync: null,
     workspace: null,
   };
   for (const [name, answers, facts] of paths()) {
@@ -342,6 +345,7 @@ add_task(function skip_setup_installs_nothing_from_any_step() {
           panelSide: "right",
           toolbar: "zero-g",
           defaultBrowser: true,
+          directSync: true,
           workspace: { name: "Home", color: "blue", emoji: "" },
         }),
         later,

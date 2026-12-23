@@ -34,6 +34,18 @@ const { SvalTestDeny } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestDeny.sys.mjs"
 );
 
+const { ASKED_PREF, DIRECT_PREF } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalDirect.sys.mjs"
+);
+
+/** Puts direct sync's switch and answer back when the task ends. */
+function forgetDirectAnswer() {
+  atTaskEnd(() => {
+    Services.prefs.clearUserPref(DIRECT_PREF);
+    Services.prefs.clearUserPref(ASKED_PREF);
+  });
+}
+
 add_setup(async function () {
   MockFilePicker.init();
   registerCleanupFunction(() => MockFilePicker.cleanup());
@@ -83,6 +95,7 @@ add_task(async function the_folder_field_shows_changes_and_reveals() {
   ui.byId("sval-folder-reveal").click();
   Assert.deepEqual(revealed, [icloud], "reveal shows the folder");
 
+  forgetDirectAnswer();
   const other = await makeTempDir("sval-other");
   MockFilePicker.useDirectory(other);
   ui.byId("sval-storage-change").click();
@@ -96,6 +109,11 @@ add_task(async function the_folder_field_shows_changes_and_reveals() {
   await TestUtils.waitForCondition(
     () => ui.byId("sval-folder-path").textContent === other,
     "and the field shows it"
+  );
+  Assert.ok(
+    Services.prefs.getBoolPref(DIRECT_PREF) &&
+      Services.prefs.getBoolPref(ASKED_PREF),
+    "choosing a folder here turns direct sync on, as first run's preset does"
   );
 });
 
@@ -440,6 +458,105 @@ add_task(async function a_folder_too_large_offers_another() {
       ...(SvalPanel.settings.backupSaved ? [] : ["sval-backup-missing"]),
     ],
   });
+});
+
+add_task(async function direct_syncs_switch_shows_while_this_device_syncs() {
+  const ui = await openSettings();
+  await ui.view.show("sync");
+  const shown = () => !!ui.view.setting("svalDirectSync")?.checkVisibility();
+  Assert.ok(!shown(), "with no sync folder there is nothing to turn on");
+
+  await panelWithFolder(await makeTempDir("sval-shared"));
+  await TestUtils.waitForCondition(shown, "with a sync folder it shows");
+  forgetDirectAnswer();
+  Assert.ok(!Services.prefs.getBoolPref(DIRECT_PREF), "it starts off");
+  const control = ui.view.setting("svalDirectSync");
+  control.scrollIntoView({ block: "center" });
+  control.click();
+  await TestUtils.waitForCondition(
+    () => Services.prefs.getBoolPref(DIRECT_PREF),
+    "pressing it turns direct sync on"
+  );
+  control.click();
+  await TestUtils.waitForCondition(
+    () => !Services.prefs.getBoolPref(DIRECT_PREF),
+    "and pressing it again turns it off"
+  );
+});
+
+add_task(async function a_device_that_already_syncs_is_offered_direct_sync() {
+  await panelWithFolder(await makeTempDir("sval-shared"));
+  forgetDirectAnswer();
+  const ui = await openSettings();
+  await ui.view.show("sync");
+  const offer = () => ui.view.setting("svalDirectOffer");
+  await TestUtils.waitForCondition(
+    () => offer()?.checkVisibility(),
+    "a device that syncs and was never asked is offered direct sync"
+  );
+  const turnOn = ui.view.setting("svalDirectOfferOn");
+  turnOn.scrollIntoView({ block: "center" });
+  await clickOn(turnOn, "Turn On");
+  await TestUtils.waitForCondition(
+    () => Services.prefs.getBoolPref(DIRECT_PREF),
+    "Turn On turns direct sync on"
+  );
+  await TestUtils.waitForCondition(
+    () => !offer()?.checkVisibility(),
+    "and the offer goes"
+  );
+
+  info("Closing the offer answers no, and it stays gone.");
+  Services.prefs.clearUserPref(DIRECT_PREF);
+  Services.prefs.clearUserPref(ASKED_PREF);
+  await TestUtils.waitForCondition(
+    () => offer()?.checkVisibility(),
+    "the offer is back once unanswered"
+  );
+  await clickOn(
+    ui.page.document.querySelector(
+      "#sval-setting-svalDirectOffer .sval-setting-dismiss"
+    ),
+    "the offer's close button"
+  );
+  await TestUtils.waitForCondition(
+    () => Services.prefs.getBoolPref(ASKED_PREF),
+    "closing it is an answer"
+  );
+  Assert.ok(!Services.prefs.getBoolPref(DIRECT_PREF), "direct sync stays off");
+  Assert.ok(!offer()?.checkVisibility(), "the offer is gone");
+});
+
+add_task(async function picking_up_where_you_read_follows_direct_sync() {
+  const { PLACES_PREF } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalDirectPlaces.sys.mjs"
+  );
+  await panelWithFolder(await makeTempDir("sval-shared"));
+  const ui = await openSettings();
+  await ui.view.show("sync");
+  const places = () => ui.view.setting("svalDirectPlaces");
+  await TestUtils.waitForCondition(
+    () => places()?.checkVisibility(),
+    "it shows under direct sync"
+  );
+  atTaskEnd(() => {
+    Services.prefs.clearUserPref(DIRECT_PREF);
+    Services.prefs.clearUserPref(PLACES_PREF);
+  });
+  Assert.ok(Services.prefs.getBoolPref(PLACES_PREF), "it starts on");
+  Assert.ok(places().disabled, "it can't change while direct sync is off");
+
+  Services.prefs.setBoolPref(DIRECT_PREF, true);
+  await TestUtils.waitForCondition(
+    () => !places().disabled,
+    "it can change once direct sync is on"
+  );
+  places().scrollIntoView({ block: "center" });
+  places().click();
+  await TestUtils.waitForCondition(
+    () => !Services.prefs.getBoolPref(PLACES_PREF),
+    "pressing it turns it off"
+  );
 });
 
 add_task(async function the_device_flow_shows_only_the_chosen_path() {

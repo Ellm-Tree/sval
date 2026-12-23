@@ -91,6 +91,8 @@ pub(crate) const fn sealed_len(plaintext_len: usize) -> usize {
 /// HKDF `info` labels, one per subkey.
 const SEAL_INFO: &[u8] = b"sval seal v1";
 const NAME_INFO: &[u8] = b"sval name v1";
+const DIRECT_INFO: &[u8] = b"sval direct v1";
+const FIND_INFO: &[u8] = b"sval find v1";
 
 /// `N` bytes from the host's entropy source, or [`Error::NoEntropy`] if that
 /// source fails at this call. On `wasm32-unknown-unknown` the `wasm_js`
@@ -138,6 +140,32 @@ impl Key {
     /// Exports the raw root key bytes, for callers that persist or exchange keys.
     pub fn to_bytes(&self) -> [u8; 32] {
         self.root
+    }
+
+    /// The pre-shared key of a direct connection's handshake
+    /// ([`crate::direct`]).
+    pub(crate) fn direct_psk(&self) -> [u8; 32] {
+        self.subkey(DIRECT_INFO)
+    }
+
+    /// What a computer announces beside `nonce` on a local network: only a
+    /// holder of this key can tell that the announcement is one of its own
+    /// devices' (direct sync spec, "On the same local network").
+    pub fn announcement(&self, nonce: &[u8; 16]) -> [u8; 16] {
+        let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&self.subkey(FIND_INFO))
+            .expect("HMAC accepts keys of any length");
+        mac.update(nonce);
+        let mut tag = [0; 16];
+        tag.copy_from_slice(&mac.finalize().into_bytes()[..16]);
+        tag
+    }
+
+    fn subkey(&self, info: &[u8]) -> [u8; 32] {
+        let mut out = [0; 32];
+        Hkdf::<Sha256>::new(None, &self.root)
+            .expand(info, &mut out)
+            .expect("32 bytes is a valid HKDF-SHA256 length");
+        out
     }
 
     fn derive(root: [u8; 32]) -> Self {

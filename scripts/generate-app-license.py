@@ -14,8 +14,8 @@ about:license opens with this block (APP_LICENSE_BLOCK in Firefox's
 browser/base/moz.build). It holds Sval's notice, the texts of Sval's license
 and app store permission from LICENSES/, and the license files of every
 third-party crate compiled into what Sval ships beside Gecko: the wasm engine
-(engine/, for wasm32 with its wasm feature), sval-mcp (tools/sval-mcp/) and
-sval-folder (tools/sval-folder/), each on every platform Sval ships. It holds
+(engine/, for wasm32 with its wasm feature), sval-mcp (tools/sval-mcp/),
+sval-folder (tools/sval-folder/) and sval-direct (tools/sval-direct/), each on every platform Sval ships. It holds
 the same for each Go module compiled into sval-tailnet (tools/sval-tailnet/),
 and for Go's standard library, which every Go program carries. MIT, BSD, ISC
 and Apache-2.0 all require their notices to travel with the binary; Firefox's
@@ -47,7 +47,7 @@ license file, and a text none of LICENSE_MARKERS names fails the run.
 
 It needs cargo, which fetches any crate source it lacks, and Go, which fetches
 any module source it lacks (scripts/fetch-go.py). CI's engine-checks,
-sval-mcp, sval-folder and sval-tailnet jobs run it with --check, and the
+sval-mcp, sval-folder, sval-direct and sval-tailnet jobs run it with --check, and the
 mobile-ios job with --ios --check, so a Cargo.lock or go.sum that changes
 what ships fails until the notices are regenerated.
 """
@@ -78,6 +78,16 @@ PROGRAMS = [
     ),
     (
         "tools/sval-folder",
+        [],
+        [
+            "x86_64-unknown-linux-gnu",
+            "x86_64-pc-windows-msvc",
+            "aarch64-apple-darwin",
+            "x86_64-apple-darwin",
+        ],
+    ),
+    (
+        "tools/sval-direct",
         [],
         [
             "x86_64-unknown-linux-gnu",
@@ -379,8 +389,8 @@ def render(crates):
   <a href="about:license#sval-agpl">GNU Affero General Public License,
   version 3</a>, with the
   <a href="about:license#sval-app-store">Sval App Store Permission</a>, both
-  below. Sval's sync engine, sval-mcp, sval-folder and sval-tailnet are
-  built with
+  below. Sval's sync engine, sval-mcp, sval-folder, sval-direct and
+  sval-tailnet are built with
   <a href="about:license#sval-components">open-source components</a>, listed
   below with the components' licenses. The code Sval takes from Mozilla, and
   Sval's changes to Mozilla's code, are under the
@@ -390,11 +400,12 @@ def render(crates):
 </p>
 {WARRANTY}
 {sval_licenses()}
-<h2 id="sval-components">Components of Sval's sync engine, sval-mcp, sval-folder and sval-tailnet</h2>
+<h2 id="sval-components">Components of Sval's sync engine, sval-mcp, sval-folder, sval-direct and sval-tailnet</h2>
 <p>
   These are built into Sval's sync engine, into sval-mcp, the program that
   lets an AI app drive Sval, into sval-folder, the program that reads and
-  writes a shared folder, and into sval-tailnet, the program that connects
+  writes a shared folder, into sval-direct, the program that connects Sval to
+  your other devices, and into sval-tailnet, the program that connects
   Sval to your Tailscale network, each under the license named. Each
   component's own license and notice files follow the list.
 </p>

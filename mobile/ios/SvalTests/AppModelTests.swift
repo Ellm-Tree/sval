@@ -565,6 +565,7 @@ final class AppModelTests: AppModelTestCase {
 
         XCTAssertEqual(model.stage, .ready)
         XCTAssertTrue(model.welcoming, "setup's last step shows, as after a code")
+        XCTAssertTrue(model.offeringDirect, "and asks about direct sync, since the phone joined a computer")
         XCTAssertEqual(try harness.keys.find(account: "sync-key"), harness.syncKey, "the phone keeps the key")
         try await harness.until("the Mac's Workspace arrives") {
             model.workspaces.contains { $0.id == desk.workspace }

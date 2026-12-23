@@ -41,6 +41,7 @@ trap 'rm -f "$log"; rm -rf "$work"' EXIT
 
 "$REPO_ROOT/scripts/stage-sval-mcp.sh"
 "$REPO_ROOT/scripts/stage-sval-folder.sh"
+"$REPO_ROOT/scripts/stage-sval-direct.sh"
 "$REPO_ROOT/scripts/stage-sval-tailnet.sh"
 "$REPO_ROOT/scripts/stage-sval-window.sh"
 
@@ -145,7 +146,7 @@ if [[ -z "$profile_generate" && ! -f .sval-gecko-source ]]; then
 fi
 
 if [[ -z "$profile_generate" ]]; then
-  programs=(sval-mcp sval-folder sval-tailnet)
+  programs=(sval-mcp sval-folder sval-direct sval-tailnet)
   # sval-window itself carries no build id: the library beside it does.
   case "$pkg" in *linux*) programs+=(libsval-window.so) ;; esac
   for program in "${programs[@]}"; do

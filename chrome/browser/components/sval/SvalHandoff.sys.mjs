@@ -54,16 +54,26 @@ const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 let registered = false;
 
-/** Registers the page's side, once, for web pages alone. */
-function registerActor() {
+/**
+ * Registers the page's side, once, for web pages alone. It also says where
+ * each page is read, which `SvalDirectPlaces` takes while it runs.
+ */
+export function registerActor() {
   if (registered) {
     return;
   }
   registered = true;
   ChromeUtils.registerWindowActor("SvalHandoff", {
+    parent: {
+      esModuleURI:
+        "moz-src:///browser/components/sval/SvalHandoffParent.sys.mjs",
+    },
     child: {
       esModuleURI:
         "moz-src:///browser/components/sval/SvalHandoffChild.sys.mjs",
+      // A page's scrolls reach no actor's own listener, so each page's
+      // side listens on its window once it shows, as `PrintingChild` does.
+      events: { pageshow: { mozSystemGroup: true } },
     },
     messageManagerGroups: ["browsers"],
     remoteTypes: ["web", "webIsolated", "webCOOP+COEP"],
@@ -353,13 +363,14 @@ export async function goToHandoff(handoff) {
  *
  * @param {object} browser
  * @param {object} place
+ * @param {string} [name] The message: a scroll to `place`, or back.
  */
-function sendPlace(browser, place) {
+function sendPlace(browser, place, name = "SvalHandoff:Scroll") {
   registerActor();
   try {
     browser.browsingContext.currentWindowGlobal
       .getActor("SvalHandoff")
-      .sendAsyncMessage("SvalHandoff:Scroll", place);
+      .sendAsyncMessage(name, place);
   } catch (err) {
     // A page the actor has no side in, such as an error page.
     lazy.SvalLog.info(
@@ -444,6 +455,34 @@ async function showPage(handoff, engine) {
       userContextId
     ),
   });
+}
+
+/**
+ * Scrolls `tab` to `place`: at once when it shows `url`, or once its page
+ * has come.
+ *
+ * @param {Window} win The tab's window.
+ * @param {object} tab
+ * @param {string} url
+ * @param {object} place `{ at, selectors }`.
+ */
+export function scrollTab(win, tab, url, place) {
+  const { currentWindowGlobal } = tab.linkedBrowser.browsingContext ?? {};
+  if (currentWindowGlobal?.documentURI?.spec === url) {
+    sendPlace(tab.linkedBrowser, place);
+  } else {
+    scrollOnArrival(win, tab, place);
+  }
+}
+
+/**
+ * Takes the page in `tab` back to where it was before {@link scrollTab}
+ * moved it.
+ *
+ * @param {object} tab
+ */
+export function scrollBack(tab) {
+  sendPlace(tab.linkedBrowser, null, "SvalHandoff:Back");
 }
 
 /**

@@ -27,6 +27,32 @@ the device keeps everything it has.
 A cloud folder can take a few minutes to carry a change from one device to
 the other. Sval can only sync as fast as the folder does.
 
+<Since v="0.1.0-rc.16">
+
+## Direct sync
+
+Sval can also sync directly between your devices. A change to your
+Workspaces then reaches your other devices within a few seconds on the same
+network or a private network like Tailscale. Each device needs direct sync
+turned on.
+
+Your devices keep syncing through the folder while they sync directly. A
+change that arrives both ways changes nothing the second time, and a device
+that is asleep or away catches up from the folder.
+
+Only a device with the sync key that reads your sync folder can connect, so
+a device on your network without the key can't. What your devices send each
+other is encrypted with the sync key, and Sval connects only to addresses on
+your own network or a private network.
+
+With Pick up where you left off on, a tab you were reading on another device
+opens where you left it when you go to the tab. A message over the page
+names the other device, and **Go Back** returns the page to where it was. A
+page already on your screen never moves. Sval never saves where you were
+reading, and shares your place only with devices connected directly.
+
+</Since>
+
 ## The encryption
 
 Everything Sval writes to the folder is encrypted with your sync key. If
@@ -109,6 +135,13 @@ Some things stay on each device:
 - Whether AI assistants can use Sval on that device.
 - Which side of the window the Workspace panel is on.
 - Tabs in private windows, which are never saved or synced.
+
+<Since v="0.1.0-rc.16">
+
+Each device has its own direct sync and Pick up where you left off
+switches.
+
+</Since>
 
 <Since v="0.1.0-rc.15">
 

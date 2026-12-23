@@ -18,9 +18,10 @@ objdir-frontend/
 # An agent's logs, screenshots and other scratch files, removed with its worktree.
 .scratch/
 
-# sval-mcp and sval-folder build output.
+# sval-mcp, sval-folder and sval-direct build output.
 tools/sval-mcp/target/
 tools/sval-folder/target/
+tools/sval-direct/target/
 
 # Python bytecode from running scripts/network-contact/check.py.
 __pycache__/

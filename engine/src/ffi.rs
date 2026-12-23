@@ -11,7 +11,8 @@
 //! and writes back the one file it returns.
 
 use crate::crypto::Key;
-use crate::failure::Failure;
+use crate::direct::{Connection, Event};
+use crate::failure::{Failure, Invalid, Reason};
 use crate::host::{JsSyncReport, give_trim_inputs, own_device_path, run_sync_to};
 use crate::ops::{apply_batch, parse_device_id, parse_markup_page, parse_timestamp};
 use crate::sync::Target;
@@ -430,6 +431,13 @@ impl SvalDocument {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// A caller that takes the document's lock too takes it first.
+    fn copies(&self) -> MutexGuard<'_, crate::sync::FileCopies> {
+        self.1
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn doc(&self) -> MutexGuard<'_, Document> {
         // A panic while the lock is held is a bug already reported by the
         // panic itself; the document is still the last one written.
@@ -569,10 +577,7 @@ impl SvalDocument {
             .map(|file| (file.path, file.bytes))
             .collect();
         let mut doc = self.doc();
-        let mut copies = self
-            .1
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut copies = self.copies();
         give_trim_inputs(&mut copies, timer_now, shared_folder)?;
         let before = doc.nodes.clone();
         let ran = run_sync_to(
@@ -768,6 +773,115 @@ fn trail_steps(
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// What a computer announces beside `nonce`, 16 random bytes, on a local
+/// network ([`Key::announcement`]).
+#[uniffi::export]
+pub fn direct_announcement(key: Vec<u8>, nonce: Vec<u8>) -> Result<Vec<u8>, EngineError> {
+    let key = Key::from_bytes(&key).map_err(refused)?;
+    let nonce: &[u8; 16] = nonce.as_slice().try_into().map_err(|_| {
+        let message = format!("a nonce is 16 bytes, got {}", nonce.len());
+        refused(Invalid::new(Reason::BadNonce, message))
+    })?;
+    Ok(key.announcement(nonce).to_vec())
+}
+
+/// One connection to another of the user's devices ([`Connection`]), which
+/// syncs one document. `now` is a count of milliseconds that only goes
+/// forward, and an error means the connection is over
+/// (`docs/host-contract.md` §13).
+#[derive(uniffi::Object)]
+pub struct DirectConnection {
+    connection: Mutex<Connection>,
+    key: Key,
+    document: String,
+}
+
+impl DirectConnection {
+    fn connection(&self) -> MutexGuard<'_, Connection> {
+        self.connection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+#[uniffi::export]
+impl DirectConnection {
+    /// The end of a connection this device opened, when `starts`, or
+    /// accepted, syncing the document named `document`.
+    #[uniffi::constructor]
+    pub fn new(
+        key: Vec<u8>,
+        device_id: Vec<u8>,
+        document: String,
+        starts: bool,
+        now: u64,
+    ) -> Result<Arc<Self>, EngineError> {
+        let key = Key::from_bytes(&key).map_err(refused)?;
+        let device = parse_device_id(&device_id).map_err(refused)?;
+        let connection = Connection::new(&key, device, starts, now).map_err(refused)?;
+        Ok(Arc::new(DirectConnection {
+            connection: Mutex::new(connection),
+            key,
+            document,
+        }))
+    }
+
+    /// Takes in bytes from the other end, and answers whether changes wait
+    /// for `document`'s next profile pass.
+    pub fn receive(
+        &self,
+        bytes: Vec<u8>,
+        document: &SvalDocument,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let mut copies = document.copies();
+        let mut held = [(self.document.as_str(), &mut *copies)];
+        let events = self
+            .connection()
+            .receive(&self.key, &bytes, &mut held, now)
+            .map_err(refused)?;
+        Ok(events
+            .iter()
+            .any(|event| matches!(event, Event::Changed(_))))
+    }
+
+    /// Queues what the other end lacks, and ends a connection whose other
+    /// end is late or gone. Call it after [`DirectConnection::receive`],
+    /// after each profile pass and every few seconds.
+    pub fn advance(&self, document: &SvalDocument, now: u64) -> Result<(), EngineError> {
+        let mut copies = document.copies();
+        let mut connection = self.connection();
+        connection.tick(now).map_err(refused)?;
+        let held = [(self.document.as_str(), &mut *copies)];
+        connection.advance(&self.key, &held).map_err(refused)
+    }
+
+    /// Sends where a tab is being read, as JSON (`docs/host-contract.md`
+    /// §13), and answers whether it waits for the next `advance`.
+    pub fn place(&self, place: String, now: u64) -> Result<bool, EngineError> {
+        let place = serde_json::from_str(&place)
+            .map_err(|err| refused(Failure::coded("invalid_place", err.to_string())))?;
+        self.connection().place(place, now).map_err(refused)
+    }
+
+    /// The places the other end sent since this was last called, as a JSON
+    /// array.
+    pub fn take_places(&self) -> String {
+        serde_json::to_string(&self.connection().take_places()).unwrap_or_else(|_| "[]".into())
+    }
+
+    /// The bytes to send, which this hands over.
+    pub fn take_output(&self) -> Vec<u8> {
+        self.connection().take_output()
+    }
+
+    /// The device at the other end as lowercase hex, once it has proved that
+    /// it holds the key.
+    pub fn other(&self) -> Option<String> {
+        self.connection().other().map(|device| device.to_string())
+    }
 }
 
 /// The directory in the shared folder that holds every file Sval keeps there
@@ -983,6 +1097,68 @@ mod tests {
             }
         );
         assert!(restore_paths(dir, vec![1; 3], vec![]).is_err());
+    }
+
+    #[test]
+    fn a_phone_and_a_computer_sync_over_a_direct_connection() {
+        let devices = [PHONE, DESKTOP];
+        let docs = [SvalDocument::new(), SvalDocument::new()];
+        let mut files = [Vec::new(), Vec::new()];
+        let pass = |at: usize, files: &mut Vec<PeerFile>, now| {
+            let (key, device) = (KEY.to_vec(), devices[at].to_vec());
+            let own = files.clone();
+            let ran = docs[at]
+                .sync(key, device, "ws".into(), own, now, false, None, None)
+                .unwrap();
+            if let (Some(path), Some(bytes)) = (ran.write_path, ran.write_bytes) {
+                *files = vec![PeerFile { path, bytes }];
+            }
+        };
+        for (at, own) in files.iter_mut().enumerate() {
+            pass(at, own, 1.0);
+        }
+        let ends = [0, 1].map(|at| {
+            let device = devices[at].to_vec();
+            DirectConnection::new(KEY.to_vec(), device, "ws".into(), at == 0, 0).unwrap()
+        });
+        let op = format!(r#"[{{"kind":"addWorkspace","id":"{WORKSPACE}","name":"Home"}}]"#);
+        docs[1].apply_batch(op, DESKTOP.to_vec(), 2.0).unwrap();
+        pass(1, &mut files[1], 3.0);
+        for _ in 0..6 {
+            for from in [0, 1] {
+                let to = 1 - from;
+                ends[from].advance(&docs[from], 0).unwrap();
+                let bytes = ends[from].take_output();
+                if ends[to].receive(bytes, &docs[to], 0).unwrap() {
+                    pass(to, &mut files[to], 4.0);
+                }
+            }
+        }
+        assert_eq!(ends[0].other(), Some("02".repeat(16)));
+        assert_eq!(docs[0].outline().len(), 1, "the Workspace crossed");
+
+        let place = r#"{"tab":"t","url":"https://example.com/","at":0.5,"age":7}"#;
+        assert!(!ends[0].place(place.into(), 0).unwrap());
+        let bytes = ends[0].take_output();
+        ends[1].receive(bytes, &docs[1], 0).unwrap();
+        let taken: serde_json::Value = serde_json::from_str(&ends[1].take_places()).unwrap();
+        assert_eq!(taken[0]["at"], 0.5);
+        assert_eq!(taken[0]["age"], 7);
+        assert_eq!(ends[1].take_places(), "[]");
+        assert!(ends[0].place("{}".into(), 0).is_err());
+
+        let late = ends[0].advance(&docs[0], 1_000_000);
+        assert!(late.is_ok(), "a quiet end is asked first");
+        let EngineError::Refused { code, .. } = ends[0].advance(&docs[0], 2_000_000).unwrap_err();
+        assert_eq!(code, "direct_silent");
+    }
+
+    #[test]
+    fn an_announcement_is_checked_under_the_sync_key() {
+        let tag = direct_announcement(KEY.to_vec(), vec![1; 16]).unwrap();
+        assert_eq!(tag.len(), 16);
+        assert_ne!(tag, direct_announcement(vec![8; 32], vec![1; 16]).unwrap());
+        assert!(direct_announcement(KEY.to_vec(), vec![1; 15]).is_err());
     }
 
     /// [`SvalDocument::outline`] read through [`tree::children`], a scan of

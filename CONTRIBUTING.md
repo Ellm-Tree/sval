@@ -302,6 +302,8 @@ a comment. Brand art is reserved (`branding/sval/LICENSE`).
 - `tools/sval-mcp/`: the MCP server AI apps use to drive Sval.
 - `tools/sval-folder/`: the helper that reads and writes the shared folder
   (decision 1437).
+- `tools/sval-direct/`: the helper that connects Sval to the user's other
+  devices for direct sync.
 - `tools/sval-tailnet/`: the Go helper that holds Sval's node for Tailscale
   access (`tools/sval-tailnet/CLAUDE.md`).
 - `tools/sval-window/`: the GTK 4 program that opens Sval's windows on

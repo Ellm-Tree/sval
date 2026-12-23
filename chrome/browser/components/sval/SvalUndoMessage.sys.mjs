@@ -91,6 +91,8 @@ export function undoShortcut(win) {
  * @param {string} [options.icon] The icon's name in `sval-icons.css`
  *   (`--sval-icon-<name>`), set as the icon's `data-icon`.
  * @param {boolean} [options.undo] Whether the message offers Undo.
+ * @param {string} [options.action] What the Undo button says, for an undo
+ *   with a name of its own, such as Go Back.
  * @param {{label: string, aria: string}} [options.shortcut] The undo key, as
  *   {@link undoShortcut} gives it.
  * @returns {{el: Element, undoButton: Element|null, dismissButton: Element,
@@ -98,7 +100,7 @@ export function undoShortcut(win) {
  */
 export function buildUndoMessage(
   make,
-  { text, icon = "check", undo = true, shortcut = null }
+  { text, icon = "check", undo = true, action = "Undo", shortcut = null }
 ) {
   const el = make("div", { class: "sval-undo" });
   const iconEl = make("span", {
@@ -122,7 +124,7 @@ export function buildUndoMessage(
       "aria-hidden": "true",
     });
     const word = make("span", { class: "sval-undo-label" });
-    word.textContent = "Undo";
+    word.textContent = action;
     undoButton.append(glyph, word);
     if (shortcut?.label) {
       undoButton.setAttribute("aria-keyshortcuts", shortcut.aria);

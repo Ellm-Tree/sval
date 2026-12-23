@@ -15,7 +15,7 @@
 
 {
   const ui = window.SvalSettingsUI;
-  const { isPrivateOnly } = window.SvalSettingsHelpers;
+  const { isPrivateOnly, prefSetting } = window.SvalSettingsHelpers;
 
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
@@ -26,13 +26,35 @@
       "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
     DEVICE_NAMES_TOPIC:
       "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
+    ASKED_PREF: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
+    DIRECT_PREF: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
+    DIRECT_TOPIC: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
+    PLACES_PREF: "moz-src:///browser/components/sval/SvalDirectPlaces.sys.mjs",
     SvalDeviceNames:
       "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
+    SvalDirect: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
     computerName: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
   });
 
   /** Sync and devices' category. */
   const CATEGORY = "devices";
+
+  /** Direct sync's switch (direct sync spec §9). */
+  const DIRECT_SETTING = "svalDirectSync";
+
+  /** Whether the user has answered whether this device syncs directly. */
+  const ASKED_SETTING = "svalDirectAsked";
+
+  /**
+   * The offer of direct sync to a device that synced before it came, which
+   * no first run or folder choice asked (direct sync spec §9), and its
+   * Turn On.
+   */
+  const OFFER_SETTING = "svalDirectOffer";
+  const OFFER_ON_SETTING = "svalDirectOfferOn";
+
+  /** Picking up where the user was reading, under direct sync's switch. */
+  const PLACES_SETTING = "svalDirectPlaces";
 
   /** The parts of the category an address names. */
   const PARTS = new Set([
@@ -48,6 +70,28 @@
     /** The Devices section's elements, found by `init`. */
     _els: null,
 
+    /** The other devices' rows as drawn, as JSON. */
+    _drawnOthers: "[]",
+
+    /** Whether this device syncs, so has devices to sync with directly. */
+    _syncs: false,
+
+    /** Has the page ask again whether direct sync's switch shows. */
+    _redrawDirect: null,
+
+    /**
+     * Shows direct sync's switch while this device has a sync folder and a
+     * key, as Add a device… shows.
+     *
+     * @param {boolean} syncs
+     */
+    setSyncs(syncs) {
+      if (this._syncs !== syncs) {
+        this._syncs = syncs;
+        this._redrawDirect?.();
+      }
+    },
+
     /**
      * Finds and wires the other devices' names, and shows the parts of the
      * category an address names.
@@ -61,9 +105,9 @@
         deviceList: byId("sval-device-list"),
         deviceEmpty: byId("sval-device-empty"),
       };
-      lifetime.topic(lazy.DEVICE_NAMES_TOPIC, () =>
-        this._describeOtherDevices()
-      );
+      for (const topic of [lazy.DEVICE_NAMES_TOPIC, lazy.DIRECT_TOPIC]) {
+        lifetime.topic(topic, () => this._describeOtherDevices());
+      }
       this._describeOtherDevices();
       if (isPrivateOnly()) {
         this._showPrivateOnly();
@@ -197,30 +241,42 @@
     },
 
     /**
-     * The devices: this one, then the names the other devices published,
-     * or that there are none.
+     * The devices: this one, then the names the other devices published and
+     * which of them are connected directly, or that there are none.
      */
     _describeOtherDevices() {
       const { deviceList, deviceEmpty } = this._els;
-      const others = lazy.SvalDeviceNames.others();
+      const others = lazy.SvalDeviceNames.otherDevices().map(device => ({
+        name: device.name,
+        state: lazy.SvalDirect.isConnected(device.id)
+          ? "Connected directly"
+          : "",
+      }));
       // This device's row stays as it is, with what is being typed in it.
       const [mine, ...rows] = deviceList.children;
       if (!mine) {
         deviceList.append(this._thisDeviceRow());
       }
-      const shown = rows.map(row => row.textContent);
-      if (shown.join("\n") !== others.join("\n")) {
+      const drawn = JSON.stringify(others);
+      if (this._drawnOthers !== drawn) {
+        this._drawnOthers = drawn;
         for (const row of rows) {
           row.remove();
         }
         deviceList.append(
-          ...others.map(name =>
+          ...others.map(({ name, state }) =>
             htmlElement(
               document,
               "sval-row",
               { className: "sval-device-row" },
               ui._glyph("laptop"),
-              htmlElement(document, "span", { className: "sval-lead" }, name)
+              htmlElement(document, "span", { className: "sval-lead" }, name),
+              htmlElement(
+                document,
+                "span",
+                { className: "sval-note", slot: "end" },
+                state
+              )
             )
           )
         );
@@ -236,7 +292,34 @@
      * flow, both Sval's own parts.
      */
     register() {
-      const { SettingGroupManager, SvalSettingsPage } = window;
+      const { Preferences, SettingGroupManager, SvalSettingsPage } = window;
+      prefSetting(DIRECT_SETTING, lazy.DIRECT_PREF, {
+        visible: () => this._syncs,
+        setup: emitChange => {
+          this._redrawDirect = emitChange;
+          return () => (this._redrawDirect = null);
+        },
+        // The switch is an answer too, so the offer goes.
+        onUserChange: () => Services.prefs.setBoolPref(lazy.ASKED_PREF, true),
+      });
+      prefSetting(ASKED_SETTING, lazy.ASKED_PREF);
+      Preferences.addSetting({
+        id: OFFER_SETTING,
+        deps: [DIRECT_SETTING, ASKED_SETTING],
+        visible: ({ [DIRECT_SETTING]: direct, [ASKED_SETTING]: asked }) =>
+          direct.visible && !direct.value && !asked.value,
+        onMessageBarDismiss: () => lazy.SvalDirect.answer(false),
+      });
+      Preferences.addSetting({
+        id: OFFER_ON_SETTING,
+        onUserClick: () => lazy.SvalDirect.answer(true),
+      });
+      // Usable only while direct sync is on, and keeps its value while it is
+      // off.
+      prefSetting(PLACES_SETTING, lazy.PLACES_PREF, {
+        deps: [DIRECT_SETTING],
+        disabled: ({ [DIRECT_SETTING]: direct }) => !direct.value,
+      });
       SettingGroupManager.registerGroups({
         svalYourDevices: {
           headingLevel: 2,
@@ -245,11 +328,47 @@
             label: "Your devices",
             description:
               "These devices are syncing your Workspaces. Your other devices show the name you type for this device.",
-            searchkeywords: "device name other devices add a device code",
+            searchkeywords:
+              "device name other devices add a device code direct sync network wi-fi tailscale scroll reading place",
           },
           items: [
             SvalSettingsPage.partItem("svalDevicesList", "svalDevicesList"),
             SvalSettingsPage.partItem("svalAddDevice", "svalAddDevice"),
+            {
+              id: OFFER_SETTING,
+              control: "moz-message-bar",
+              controlAttrs: {
+                dismissable: true,
+                description:
+                  "Turn on direct sync, and changes to your Workspaces reach your other devices within a few seconds on the same network.",
+              },
+              items: [
+                {
+                  id: OFFER_ON_SETTING,
+                  control: "sval-button",
+                  slot: "actions",
+                  controlAttrs: { label: "Turn on" },
+                },
+              ],
+            },
+            {
+              id: DIRECT_SETTING,
+              controlAttrs: {
+                label: "Sync directly with your other devices",
+                description:
+                  "Changes to your Workspaces reach your other devices within a few seconds on the same network, or on a private network like Tailscale. Each device needs direct sync turned on too. Sval keeps syncing through the sync folder.",
+              },
+              items: [
+                {
+                  id: PLACES_SETTING,
+                  controlAttrs: {
+                    label: "Pick up where you left off",
+                    description:
+                      "When you go to a tab you kept reading on another device, the page scrolls to where you left off.",
+                  },
+                },
+              ],
+            },
           ],
         },
       });

@@ -95,7 +95,7 @@ mod base64_bytes {
 /// A version vector as an object from each peer id, in decimal text, to its
 /// operation count, keys in numeric order. Decimal text, because a host's
 /// JSON reader keeps integers exact only to 2^53.
-mod version_vector {
+pub(crate) mod version_vector {
     use std::collections::BTreeMap;
 
     use loro::VersionVector;

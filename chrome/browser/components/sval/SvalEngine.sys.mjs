@@ -535,6 +535,10 @@ export class SvalEngine extends SvalWorkerClient {
    */
   #sharedReason = null;
 
+  /** See {@link addSavedListener} and {@link addSharingListener}. */
+  #savedListeners = new Set();
+  #sharingListeners = new Set();
+
   /**
    * The last shared step's per-file problems, by document name, folded into
    * every report for that document until the next step replaces them, so a
@@ -1126,6 +1130,7 @@ export class SvalEngine extends SvalWorkerClient {
       // No helper lives on for a folder the user no longer shares.
       SvalSharedFolder.release();
     }
+    this.#call(this.#sharingListeners);
   }
 
   /**
@@ -1177,6 +1182,41 @@ export class SvalEngine extends SvalWorkerClient {
   addPassListener(fn) {
     this.#passListeners.add(fn);
     return () => this.#passListeners.delete(fn);
+  }
+
+  /**
+   * Calls `fn()` each time this device's copies have been saved in the
+   * profile, before a pass goes on to the shared folder, which can take as
+   * long as the folder does.
+   *
+   * @param {Function} fn
+   * @returns {Function} removes `fn`.
+   */
+  addSavedListener(fn) {
+    this.#savedListeners.add(fn);
+    return () => this.#savedListeners.delete(fn);
+  }
+
+  /**
+   * Calls `fn()` when the shared folder or the sync key has changed.
+   *
+   * @param {Function} fn
+   * @returns {Function} removes `fn`.
+   */
+  addSharingListener(fn) {
+    this.#sharingListeners.add(fn);
+    return () => this.#sharingListeners.delete(fn);
+  }
+
+  /** @param {Set<Function>} listeners Each called with nothing. */
+  #call(listeners) {
+    for (const fn of listeners) {
+      try {
+        fn();
+      } catch (err) {
+        SvalLog.warn(`an engine listener failed: ${describeError(err)}`);
+      }
+    }
   }
 
   /**
@@ -1546,6 +1586,7 @@ export class SvalEngine extends SvalWorkerClient {
     this.#sharedGeneration++;
     this.#sharedLastRun = null;
     this.#ownUnreadSince.clear();
+    this.#call(this.#sharingListeners);
   }
 
   /**
@@ -2030,6 +2071,7 @@ export class SvalEngine extends SvalWorkerClient {
       this.#publishedChanges = Math.max(this.#publishedChanges, changes);
     }
     problems.harmedByClock = [...new Set(problems.harmedByClock)];
+    this.#call(this.#savedListeners);
     return { ...report, ...problems };
   }
 
@@ -4003,6 +4045,93 @@ export class SvalEngine extends SvalWorkerClient {
    */
   requestPass() {
     this.#schedulePass();
+  }
+
+  /**
+   * Asks for a pass soon to take in changes a direct connection brought
+   * ({@link receiveDirect}), which run one with nothing unpublished here.
+   */
+  requestArrivalPass() {
+    this.#schedulePass({ always: true });
+  }
+
+  /**
+   * Whether this device exchanges files through a shared folder under a sync
+   * key, which direct sync needs.
+   *
+   * @returns {boolean}
+   */
+  get shares() {
+    return !this.#sharesNowhere();
+  }
+
+  /**
+   * The tag a computer announces beside `nonce` on the local network, under
+   * this device's sync key.
+   *
+   * @param {Uint8Array} nonce 16 random bytes.
+   * @returns {Promise<Uint8Array>}
+   */
+  directTag(nonce) {
+    return this.post("directTag", [this.#syncKey, nonce]);
+  }
+
+  /**
+   * Starts this device's end of a direct connection, under its sync key.
+   *
+   * @param {string} id The host's id for it.
+   * @param {string} document The document it syncs.
+   * @param {boolean} starts Whether this device opened the socket.
+   * @returns {Promise<object>} The worker's step: `{ id, output, changed,
+   *   other, isKept }` or `{ id, closed }`.
+   */
+  openDirect(id, document, starts) {
+    return this.post("openDirect", [
+      {
+        id,
+        document,
+        starts,
+        keyBytes: this.#syncKey,
+        deviceId: this.#deviceId,
+        now: this.#monotonic(),
+      },
+    ]);
+  }
+
+  /**
+   * @param {string} id A direct connection.
+   * @param {Uint8Array} bytes What its other end sent.
+   * @returns {Promise<object>} The worker's step, as {@link openDirect}'s.
+   */
+  receiveDirect(id, bytes) {
+    return this.post("receiveDirect", [id, bytes, this.#monotonic()]);
+  }
+
+  /**
+   * Gives every direct connection what its other end lacks.
+   *
+   * @returns {Promise<object[]>} The worker's step for each.
+   */
+  advanceDirect() {
+    return this.post("advanceDirect", [this.#monotonic()]);
+  }
+
+  /**
+   * Sends where tabs are being read on direct connections `ids`.
+   *
+   * @param {string[]} ids
+   * @param {object[]} places
+   * @returns {Promise<object>} `{ steps, waits }`: the worker's step for
+   *   each, and whether a place waits for {@link advanceDirect} a second
+   *   later.
+   */
+  placeDirect(ids, places) {
+    return this.post("placeDirect", [ids, places, this.#monotonic()]);
+  }
+
+  /** @param {string[]} ids Direct connections whose sockets have closed. */
+  closeDirect(ids) {
+    return this.post("closeDirect", [ids]);
   }
 
   /**

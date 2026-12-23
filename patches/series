@@ -26,6 +26,7 @@ package-sval-files.patch
 package-sval-mcp.patch
 package-sval-folder.patch
 package-sval-tailnet.patch
+package-sval-direct.patch
 sval-app-vendor.patch
 sval-home-page.patch
 timer-thread-wakeup-window.patch
@@ -561,6 +562,7 @@ own-clear-history.patch
 own-clear-history.delete
 history-without-fragment-directive.patch
 markup-file-type.patch
+mac-local-network-usage.patch
 remove-firefox-tab-menu.patch
 remove-firefox-tab-menu.delete
 remove-firefox-toolbar-menu.patch

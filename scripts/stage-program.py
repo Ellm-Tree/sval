@@ -7,6 +7,8 @@ where the package manifest names it, beside the browser binary:
   sval-mcp-ships-with-sval spec §3);
 - sval-folder, the helper the browser runs to read and write a shared folder
   (patches/package-sval-folder.patch);
+- sval-direct, the helper the browser runs to sync directly with the user's
+  other devices (patches/package-sval-direct.patch);
 - sval-tailnet, the Go helper that holds Sval's node on the owner's tailnet
   (patches/package-sval-tailnet.patch);
 - sval-window, the GTK 4 program that opens Sval's windows on Linux, with the
@@ -31,10 +33,10 @@ oldest GTK 4 it runs on, which the build image keeps in /opt/gtk4-sysroot and
 SVAL_GTK4_SYSROOT can name, or elsewhere against the system's own.
 
 Run through mach, which provides buildconfig: scripts/stage-sval-mcp.sh,
-scripts/stage-sval-folder.sh, scripts/stage-sval-tailnet.sh and
-scripts/stage-sval-window.sh.
+scripts/stage-sval-folder.sh, scripts/stage-sval-direct.sh,
+scripts/stage-sval-tailnet.sh and scripts/stage-sval-window.sh.
 
-    stage-program.py <sval-mcp|sval-folder|sval-tailnet|sval-window>
+    stage-program.py <sval-mcp|sval-folder|sval-direct|sval-tailnet|sval-window>
 """
 
 import os
@@ -48,7 +50,7 @@ from pathlib import Path
 import buildconfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PROGRAMS = ("sval-mcp", "sval-folder", "sval-tailnet", "sval-window")
+PROGRAMS = ("sval-mcp", "sval-folder", "sval-direct", "sval-tailnet", "sval-window")
 
 GTK4_SYSROOT = Path(os.environ.get("SVAL_GTK4_SYSROOT", "/opt/gtk4-sysroot"))
 

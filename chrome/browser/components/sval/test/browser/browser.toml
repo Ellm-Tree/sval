@@ -482,6 +482,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_dictionaries.js"]
 
+["browser_sval_direct_places.js"]
+
 ["browser_sval_download_tab_place.js"]
 
 ["browser_sval_downloads_blocked.js"]

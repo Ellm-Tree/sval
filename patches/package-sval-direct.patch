@@ -1,0 +1,27 @@
+Sval: package sval-direct beside the browser binary
+
+sval-direct is the program that connects Sval to the user's other devices
+over the network, so the bytes a stranger can send reach a process that holds
+no key. The browser runs it from beside its own binary, and the manifest
+copies only the files it names.
+
+An instrumented build for profile-guided optimisation packages before
+anything stages the program, and its profile run never starts it, so the
+manifest names it only outside MOZ_PROFILE_GENERATE.
+
+diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+--- a/browser/installer/package-manifest.in
++++ b/browser/installer/package-manifest.in
+@@ -438,6 +438,12 @@ bin/libfreebl_64int_3.so
+ @BINPATH@/sval-tailnet@BIN_SUFFIX@
+ #endif
+ 
++; [ sval-direct, the helper that syncs with the user's other devices ]
++;
++#ifndef MOZ_PROFILE_GENERATE
++@BINPATH@/sval-direct@BIN_SUFFIX@
++#endif
++
+ ; [ Native Messaging Host Proxy ]
+ ;
+ #if defined(XP_WIN) || defined(XP_MACOSX)

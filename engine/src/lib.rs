@@ -103,6 +103,7 @@
 pub mod archive;
 mod bridge;
 pub mod crypto;
+pub mod direct;
 mod hex;
 pub mod loro_doc;
 pub mod loro_file;
@@ -120,6 +121,9 @@ pub mod types;
 
 #[cfg(test)]
 mod archive_tests;
+
+#[cfg(test)]
+mod direct_tests;
 
 #[cfg(test)]
 mod markup_tests;

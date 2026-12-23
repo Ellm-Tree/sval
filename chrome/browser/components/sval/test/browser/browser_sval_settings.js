@@ -860,3 +860,9 @@ add_task(async function the_panel_offers_no_storage_control() {
     );
   }
 });
+
+// Joining a sync, or choosing a folder, answers direct sync's question.
+registerCleanupFunction(() => {
+  Services.prefs.clearUserPref("browser.sval.direct.enabled");
+  Services.prefs.clearUserPref("browser.sval.direct.asked");
+});

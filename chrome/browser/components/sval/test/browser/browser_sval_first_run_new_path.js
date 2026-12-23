@@ -124,6 +124,12 @@ add_task(async function continuing_through_first_run_keeps_each_answer() {
 
   await walkTo(doc, STEPS.more);
   const more = shownSection(doc);
+  Assert.ok(
+    BrowserTestUtils.isHidden(
+      more.querySelector('.sval-fr-card[data-setting="directSync"]')
+    ),
+    "a new user has no other device to sync with directly"
+  );
   Assert.equal(
     more.querySelector('sval-choice[data-setting="agents"]').value,
     "off",

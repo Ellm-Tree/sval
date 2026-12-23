@@ -360,7 +360,9 @@ placement. A 34-inch monitor has room to leave open what a laptop folds away.
   showing a page keeps its own, which session restore keeps while the tab's
   address matches its node (decision 0050). Clearing history clears them
   (history-sync spec §4.2).
-- **Scroll position does not sync.** Explicitly decided.
+- **Scroll position is never in the tree, the shared folder or the
+  profile.** Devices connected by direct sync tell each other where a tab
+  is being read, as a message held in memory alone (`2026-12-19-direct-sync-design.md` §6).
 - **Form data does not sync.** Explicitly decided.
 
 ### 5.2 Tree structure
@@ -945,7 +947,9 @@ back. A user-facing retention period was rejected as an unnecessary knob.
 
 ### 5.7 Never synced
 
-Cookie jars, form data, cache, credentials, the encryption key.
+Cookie jars, form data, cache, credentials, the encryption key, and where a
+page is being read, which direct sync sends as a message and never stores
+(`2026-12-19-direct-sync-design.md` §6).
 
 **An address no other device may open stays on the device that made it**
 ([1372](../../decisions/1372-an-address-no-other-device-may-open-stays-in-this-devices-copy.md)).
@@ -1008,6 +1012,13 @@ and the key names the directory, so the tree published under a previous sync
 key stays in the folder as ciphertext nothing can read. It is litter, and no
 leak: no key for it exists on any device once adoption completes. Setting up
 sync again is the one act that removes a previous key's directories (§6.6).
+
+**Direct sync runs beside the folder.** While it is on, a device connects
+straight to the user's other devices on the same network or a private network
+such as a tailnet, and sends each change to the Workspaces as it is saved. The
+folder goes on carrying every change, so a device that is asleep or out of
+reach catches up from it, and neither path needs to know what the other
+carried. The sync key alone admits a device (`2026-12-19-direct-sync-design.md` §§2-5).
 
 ### 6.2 On-disk layout
 
@@ -2322,6 +2333,13 @@ a time:
   user has Tailscale access on. `sval-tailnet` makes these contacts outside
   Gecko's network stack, so `scripts/network-contact-test.sh` cannot see them
   (`2026-12-03-tailnet-agents-design.md` §7).
+- **The user's own devices, for direct sync,** at private and link-local
+  addresses, found by multicast DNS, and contacted only while the user has
+  direct sync on. No host outside the user's network is contacted. The helper
+  `sval-direct` makes these contacts outside Gecko's network stack, so
+  `scripts/network-contact-test.sh` cannot see them, and the helper's own
+  tests check that it reaches no address outside those ranges
+  (`2026-12-19-direct-sync-design.md` §3).
 
 **Removed:**
 
@@ -2549,8 +2567,10 @@ key and a lost device.
   JavaScript, XHTML, and CSS.
 - **DBSC** — Device Bound Session Credentials. Binds cookies to a device's TPM or
   Secure Enclave. Rolling out in Chrome 146 as of April 2026.
-- **Handoff semantics** — workspaces converge across devices within a sync cycle.
-  Not live mirroring, which file-sync latency makes impossible.
+- **Handoff semantics** — through the shared folder alone, workspaces
+  converge across devices within a sync cycle, and file-sync latency rules
+  out live mirroring. Devices connected by direct sync converge within
+  seconds (`2026-12-19-direct-sync-design.md`).
 
 ---
 

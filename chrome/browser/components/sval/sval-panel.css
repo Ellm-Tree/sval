@@ -4622,6 +4622,23 @@ browser[sval-agent-layer] {
     transform: translateY(8px);
   }
 }
+
+/* Picked up from another device (`SvalDirectPlaces`): the Undo message, with
+ * Go Back, over the foot of the page it moved. */
+.sval-picked-up {
+  position: absolute;
+  inset-block-end: var(--space-large);
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+
+  > .sval-undo {
+    width: min(360px, calc(100% - 2 * var(--space-large)));
+    margin: 0;
+    pointer-events: auto;
+  }
+}
 /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
 
 /* ------------------------------------------------------------- 48px */

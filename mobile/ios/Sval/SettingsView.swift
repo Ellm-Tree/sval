@@ -19,6 +19,8 @@ struct SettingsView: View {
     @State private var beforeUpdate = false
     @State private var restoringBeforeUpdate = false
     @AppStorage(TabLayout.key) private var layout = TabLayout.list
+    @AppStorage(AppModel.directKey) private var syncsDirectly = false
+    @AppStorage(AppModel.placesKey) private var picksUp = true
 
 
     var body: some View {
@@ -86,6 +88,7 @@ struct SettingsView: View {
                 }
                 if model.stage == .ready {
                     if !syncProblem { syncSection }
+                    directSection
                 } else {
                     SheetSection("Sync", footnote: "Your devices share your Workspaces through one folder in iCloud Drive, Dropbox, or on your network.") {
                         Button("Set Up Sync…") {
@@ -177,6 +180,31 @@ struct SettingsView: View {
                 } message: {
                     Text("This \(UIDevice.current.model) stops syncing with the folder, and your other devices keep syncing through the folder. Start Over also removes your Workspaces and Sval's copy of your sync key from this \(UIDevice.current.model). Any copy of the key in iCloud Keychain stays for your other devices.")
                 }
+        }
+    }
+
+    /// Direct sync (direct sync spec §9).
+    @ViewBuilder private var directSection: some View {
+        SheetSection(footnote: "While Sval is open, changes to your Workspaces sync with your computers within a few seconds on the same network, or on a private network like Tailscale. Each computer needs direct sync turned on too. Sval keeps syncing through the sync folder.") {
+            Toggle(isOn: $syncsDirectly) {
+                Text("Sync Directly with Your Computers")
+                    .font(.system(.body))
+            }
+            .tint(theme.action)
+            .onChange(of: syncsDirectly) { model.updateDirect() }
+            ForEach(model.connectedNames, id: \.self) { name in
+                LabeledContent(name, value: "Connected directly")
+                    .font(.system(.body))
+            }
+        }
+        SheetSection(footnote: "When you go to a tab you kept reading on a computer, the page scrolls to where you left off.") {
+            Toggle(isOn: $picksUp) {
+                Text("Pick Up Where You Left Off")
+                    .font(.system(.body))
+            }
+            .tint(theme.action)
+            .disabled(!syncsDirectly)
+            .onChange(of: picksUp) { model.placesSwitched() }
         }
     }
 

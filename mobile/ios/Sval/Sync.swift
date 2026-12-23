@@ -739,7 +739,95 @@ actor Syncer {
            (try? local.read(own + Self.secondCopySuffix)) != bytes {
             writeSecondCopy(of: own, bytes, ownWritten: true)
         }
+        if name == workspacesDocument {
+            arrivalsWait = false
+            if report.wrote { saved?() }
+        }
         return report
+    }
+
+    // MARK: Direct sync
+
+    /// The connections to the user's computers, by the id `DirectRun`
+    /// gave each. Each syncs the Workspaces (direct sync spec §5.5).
+    private var direct: [UUID: DirectConnection] = [:]
+    /// Told after each write of the Workspaces' own file, when what it holds
+    /// may be sent.
+    private var saved: (@Sendable () -> Void)?
+    /// Whether a connection brought changes no pass has taken in.
+    private(set) var arrivalsWait = false
+
+    func whenSaved(_ told: (@Sendable () -> Void)?) {
+        saved = told
+    }
+
+    /// Begins connection `id` under the sync key. `starts` is whether this
+    /// device opened it, as a phone always does.
+    func openDirect(_ id: UUID, key: Data, starts: Bool = true, now: UInt64) -> DirectStep {
+        do {
+            direct[id] = try DirectConnection(
+                key: key, deviceId: deviceId, document: workspacesDocument, starts: starts, now: now)
+        } catch {
+            return DirectStep(id: id, closed: Diagnostics.name(error))
+        }
+        return directStep(id, now: now)
+    }
+
+    /// Takes in what the other end of connection `id` sent. Changes wait in
+    /// the document for its next pass.
+    func receiveDirect(_ id: UUID, _ bytes: Data, now: UInt64) -> DirectStep {
+        directStep(id, bytes, now: now)
+    }
+
+    /// Gives each of `ids` what its other end lacks, and ends one whose
+    /// other end has gone.
+    func advanceDirect(_ ids: [UUID], now: UInt64) -> [DirectStep] {
+        ids.map { directStep($0, now: now) }
+    }
+
+    func closeDirect(_ ids: [UUID]) {
+        for id in ids { direct[id] = nil }
+    }
+
+    /// Sends where tabs are read on each of `ids`, at most once a second on
+    /// each, and says whether one waits for an advance a second later.
+    func placeDirect(_ ids: [UUID], _ places: [DirectPlace], now: UInt64) -> ([DirectStep], Bool) {
+        let encoder = JSONEncoder()
+        let json = places.compactMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+        var waits = false
+        let steps = ids.compactMap { id -> DirectStep? in
+            guard let connection = direct[id] else { return nil }
+            for place in json {
+                // A connection that is over says so in its step.
+                waits = ((try? connection.place(place: place, now: now)) ?? false) || waits
+            }
+            return directStep(id, now: now)
+        }
+        return (steps, waits)
+    }
+
+    private func directStep(_ id: UUID, _ bytes: Data? = nil, now: UInt64) -> DirectStep {
+        guard !left, !heldForRestore, let connection = direct[id], let document = documents[workspacesDocument] else {
+            direct[id] = nil
+            return DirectStep(id: id, closed: "left")
+        }
+        do {
+            let changed = try bytes.map { try connection.receive(bytes: $0, document: document, now: now) } ?? false
+            if changed { arrivalsWait = true }
+            try connection.advance(document: document, now: now)
+            let places = (try? JSONDecoder().decode([DirectPlace].self, from: Data(connection.takePlaces().utf8))) ?? []
+            return DirectStep(id: id, output: connection.takeOutput(), changed: changed, places: places,
+                              other: connection.other())
+        } catch {
+            direct[id] = nil
+            return DirectStep(id: id, closed: Diagnostics.name(error))
+        }
+    }
+
+    /// A pass over the own copy alone, which takes in what connections
+    /// brought. The folder gets it on its next pass, as it does an edit.
+    func passArrivals() throws {
+        _ = try pass(workspacesDocument)
     }
 
     /// One read, merge and write of document `name` in the own copy.

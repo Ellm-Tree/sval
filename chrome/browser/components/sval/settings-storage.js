@@ -27,9 +27,11 @@
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+    ASKED_PREF: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
     FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
     SvalCritical: "moz-src:///browser/components/sval/SvalCritical.sys.mjs",
+    SvalDirect: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
     SvalDropbox: "moz-src:///browser/components/sval/SvalDropbox.sys.mjs",
     SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
     SvalFeedbackForm:
@@ -284,6 +286,7 @@
         outcome: this._syncOutcome,
       });
       this._page = page;
+      window.SvalDevicesSettings.setSyncs(page.addDevice);
       if (this._statusState !== null && this._statusState !== page.scope) {
         this._clearStorageReport();
       }
@@ -1074,6 +1077,15 @@
         };
       }
 
+      // Choosing a folder here sets sync up, so it answers direct sync's
+      // question as first run's preset does, with the switch on the page to
+      // turn it off (direct sync spec §9).
+      if (
+        report.reached &&
+        !Services.prefs.getBoolPref(lazy.ASKED_PREF, false)
+      ) {
+        lazy.SvalDirect.answer(true);
+      }
       // What a pass said of the last folder says nothing about this one.
       this._syncOutcome = null;
       this._setWorking(null);

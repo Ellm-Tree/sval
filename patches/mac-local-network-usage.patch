@@ -1,0 +1,21 @@
+Sval: say why Sval asks to use the local network on macOS
+
+Direct sync's helper finds and connects to the user's other devices on the
+local network, and macOS 15 and later asks first. macOS treats the app that
+launched the helper as responsible for it, so the alert names Sval and shows
+the app's NSLocalNetworkUsageDescription.
+
+diff --git a/browser/app/macbuild/Contents/Info.plist.in b/browser/app/macbuild/Contents/Info.plist.in
+index 64565aa3f3..0fb413a095 100644
+--- a/browser/app/macbuild/Contents/Info.plist.in
++++ b/browser/app/macbuild/Contents/Info.plist.in
+@@ -321,6 +321,9 @@
+ 
+   <key>NSNetworkVolumesUsageDescription</key>
+   <string>@MAC_APP_NAME@ needs access to network volumes to open and save files at your request.</string>
++
++  <key>NSLocalNetworkUsageDescription</key>
++  <string>@MAC_APP_NAME@ sends your tabs straight to your other devices on this network, so they arrive in seconds instead of waiting for your cloud folder.</string>
+ 	<key>UTExportedTypeDeclarations</key>
+ 	<array>
+ 		<dict>

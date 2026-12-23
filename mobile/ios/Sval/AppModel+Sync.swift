@@ -95,15 +95,7 @@ extension AppModel {
                 message = error.localizedDescription
             }
         }
-        // The tree as the pass left it, from the syncer in use once it is
-        // read: leaving the folder meanwhile replaces it.
-        var read: (Syncer, TreeRead)?
-        if let current = self.syncer {
-            let tree = await current.treeRead(since: treeStore.revision)
-            if self.syncer === current { read = (current, tree) }
-        }
-        if let read { await keepTabsInFront(read.1) }
-        await refreshRows(read)
+        await showPass()
         // After the rows: a tab made afresh borrows its node's trail as the
         // pass left it.
         let deleted = await syncer.takeDeletedPages()
@@ -111,6 +103,18 @@ extension AppModel {
         await keepOwnWorkspace()
         await removeEmptySiteSettings()
         await refreshHistory()
+    }
+
+    /// Shows the tree as a pass left it, from the syncer in use once it is
+    /// read: leaving the folder meanwhile replaces it.
+    func showPass() async {
+        var read: (Syncer, TreeRead)?
+        if let current = syncer {
+            let tree = await current.treeRead(since: treeStore.revision)
+            if syncer === current { read = (current, tree) }
+        }
+        if let read { await keepTabsInFront(read.1) }
+        await refreshRows(read)
     }
 
     /// Records a use of tab `id`, so a device that archives idle tabs keeps
@@ -200,6 +204,9 @@ extension AppModel {
     ) async -> Bool {
         if document == workspacesDocument, touchesPrivate(ops) { return await editPrivate(ops) }
         guard let syncer = await loadedSyncer() else { return false }
+        // This change's own pass would take in what a connection brought, and
+        // the refresh after an edit gives back no tab another device closed.
+        if document == workspacesDocument, await syncer.arrivalsWait { await takeArrivals() }
         // Titles held back go out with any other change to the tree, as
         // the desktop's flush carries them, ahead of it so a tab the
         // change removes still takes its title first.
@@ -350,6 +357,7 @@ extension AppModel {
         // there is.
         if source == nil || !filling { browser.pruneJars() }
         await browser.offloadHiddenWorkspaces()
+        updateDirect()
         Signposts.refresh.endInterval("pages", pages)
         Signposts.refresh.endInterval("refreshRows", refresh, "\(self.rows.count) rows")
     }

@@ -59,6 +59,23 @@ enum MarkupScript {
         await call("reading()", [:], in: view)
     }
 
+    /// Scrolls the page in `view` to `place`, read on another device, and
+    /// gives where it was.
+    @MainActor
+    static func go(to place: DirectPlace, in view: WKWebView) async -> Double? {
+        var shape: [String: Any] = ["at": place.at]
+        if let quote = place.quote {
+            shape["quote"] = ["exact": quote.exact, "prefix": quote.prefix, "suffix": quote.suffix]
+        }
+        return await call("go(place)", ["place": shape], in: view)
+    }
+
+    /// Scrolls the page in `view` back to `y`, where `go` found it.
+    @MainActor
+    static func back(to y: Double, in view: WKWebView) async {
+        let _: Bool? = await call("back(y)", ["y": y], in: view)
+    }
+
     @MainActor
     private static func call<T: Decodable>(_ expression: String, _ arguments: [String: Any],
                                            in view: WKWebView) async -> T? {
@@ -248,7 +265,9 @@ enum MarkupScript {
                 from = 0;
                 exact = node.data.slice(0, 80).trimEnd();
               }
-              if (!exact.trim()) continue;
+              // A word or two alone, as a link's text, is found again in
+              // the wrong place.
+              if (exact.trim().length < 12) continue;
               const line = document.createRange();
               line.setStart(node, from);
               line.setEnd(node, from + exact.length);
@@ -260,6 +279,44 @@ enum MarkupScript {
             }
           }
           return out;
+        },
+        // Scrolls to where another device read the page (direct sync spec
+        // §6.2), as the desktop's `SvalHandoffChild` does: the text first,
+        // and the share of the page where the page doesn't show it. Once
+        // the document is parsed, and again once its images have loaded,
+        // unless the user has touched it. Gives where the page was, for Go
+        // Back.
+        go(place) {
+          const before = scrollY;
+          const move = () => {
+            const quote = place.quote && [{ type: "TextQuoteSelector", ...place.quote }];
+            const found = place.at > 0 && document.body ? findQuote(pageText(document.body), quote) : null;
+            const r = found?.range.getBoundingClientRect();
+            if (found?.shown && r && r.width && r.height) {
+              const el = found.range.startContainer.parentElement;
+              el.scrollIntoView({ block: "start", behavior: "instant" });
+              scrollBy({ top: found.range.getBoundingClientRect().top - el.getBoundingClientRect().top, behavior: "instant" });
+              return;
+            }
+            const room = document.documentElement.scrollHeight - innerHeight;
+            scrollTo({ top: room * place.at, behavior: "instant" });
+          };
+          move();
+          if (document.readyState !== "complete") {
+            let used = false;
+            const use = event => { used ||= event.isTrusted; };
+            const uses = ["touchstart", "pointerdown", "wheel", "keydown"];
+            for (const type of uses) addEventListener(type, use, { capture: true, passive: true });
+            addEventListener("load", () => {
+              for (const type of uses) removeEventListener(type, use, { capture: true });
+              if (!used) move();
+            }, { once: true });
+          }
+          return before;
+        },
+        back(y) {
+          scrollTo({ top: y, behavior: "instant" });
+          return true;
         },
         fragmentNamesElement() {
           const hash = location.hash.slice(1);

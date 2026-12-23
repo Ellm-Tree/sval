@@ -377,7 +377,9 @@ add_task(async function a_new_user_continues_through_every_screen() {
   // A few more things: a segmented group per card, named by its title.
   await checkStep(doc, STEPS.more, answers, facts);
   const more = shownSection(doc);
-  const groups = [...more.querySelectorAll("sval-choice")];
+  const groups = [...more.querySelectorAll("sval-choice")].filter(group =>
+    group.checkVisibility()
+  );
   Assert.deepEqual(
     groups.map(group => group.dataset.setting),
     [

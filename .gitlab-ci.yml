@@ -98,6 +98,16 @@ sval-folder:
     - ../../scripts/as-test-user.sh cargo clippy --locked --all-targets -- -D warnings
     - ../../scripts/as-test-user.sh cargo fmt --check
 
+sval-direct:
+  extends: .rust
+  variables:
+    CRATE: tools/sval-direct
+  script:
+    - cd tools/sval-direct
+    - ../../scripts/as-test-user.sh cargo test --locked --all-targets
+    - ../../scripts/as-test-user.sh cargo clippy --locked --all-targets -- -D warnings
+    - ../../scripts/as-test-user.sh cargo fmt --check
+
 # sval-tailnet, the Go helper for Tailscale access, built and vetted with the
 # tag every package's helper is built with (scripts/stage-program.py).
 sval-tailnet:

@@ -863,6 +863,9 @@ private struct JoiningView: View {
 /// works before every Workspace has arrived.
 private struct ArrivalStep: View {
     @Environment(AppModel.self) private var model
+    /// Direct sync's answer, preset on as every first-run answer is, and
+    /// kept by Start Browsing.
+    @State private var syncsDirectly = true
 
     var body: some View {
         let workspaces = model.workspaces.filter { $0.agent == nil }
@@ -896,9 +899,29 @@ private struct ArrivalStep: View {
                     .scrollEdgeFade()
             }
             Spacer()
+            if model.offeringDirect {
+                VStack(alignment: .leading, spacing: Space.lines) {
+                    Toggle(isOn: $syncsDirectly) {
+                        Text("Sync Directly with Your Computers")
+                            .font(.system(.body, weight: .medium))
+                    }
+                    .tint(FirstRunStyle.cyan)
+                    Text("While Sval is open, changes to your Workspaces sync with your computers within a few seconds on the same network.")
+                        .font(.system(.footnote))
+                        .foregroundStyle(FirstRunStyle.muted)
+                }
+                .padding(14)
+                .background(FirstRunStyle.field, in: .rect(cornerRadius: 12))
+                .padding(.bottom, 12)
+            }
             // Sval starts on this phone's own Workspace, made once the
             // folder is read (14l).
             FirstRunStyle.primary("Start Browsing") {
+                if model.offeringDirect {
+                    UserDefaults.standard.set(syncsDirectly, forKey: AppModel.directKey)
+                    model.offeringDirect = false
+                    model.updateDirect()
+                }
                 if let own = model.ownWorkspace { model.browser.showWorkspace(own.id) }
                 model.welcoming = false
             }

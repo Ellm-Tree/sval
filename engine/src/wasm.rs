@@ -53,6 +53,7 @@
 //! module.
 
 use crate::crypto::Key;
+use crate::direct::{Connection, Event};
 use crate::failure::{Failure, Invalid, Reason};
 use crate::host::{
     give_trim_inputs, group_code_for_display, own_device_path, run_archive_idle, run_archive_now,
@@ -673,6 +674,124 @@ impl Default for SvalDocument {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// What a computer announces beside `nonce`, 16 random bytes, on a local
+/// network ([`Key::announcement`]).
+#[wasm_bindgen(js_name = directAnnouncement)]
+pub fn direct_announcement(key_bytes: &[u8], nonce: &[u8]) -> Result<Vec<u8>, JsValue> {
+    let key = Key::from_bytes(key_bytes).map_err(to_js_err)?;
+    let nonce: &[u8; 16] = nonce.try_into().map_err(|_| {
+        let message = format!("a nonce is 16 bytes, got {}", nonce.len());
+        to_js_err(Invalid::new(Reason::BadNonce, message))
+    })?;
+    Ok(key.announcement(nonce).to_vec())
+}
+
+/// One connection to another of the user's devices ([`Connection`]), which
+/// syncs one document. `now` is a count of milliseconds that only goes
+/// forward.
+#[wasm_bindgen]
+pub struct DirectConnection {
+    connection: Connection,
+    key: Key,
+    document: String,
+}
+
+#[wasm_bindgen]
+impl DirectConnection {
+    /// The end of a connection this device opened, when `starts`, or
+    /// accepted, syncing the document named `document`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        key_bytes: &[u8],
+        device_id: &[u8],
+        document: String,
+        starts: bool,
+        now: f64,
+    ) -> Result<DirectConnection, JsValue> {
+        let key = Key::from_bytes(key_bytes).map_err(to_js_err)?;
+        let device = parse_device_id(device_id).map_err(to_js_err)?;
+        let connection = Connection::new(&key, device, starts, elapsed(now)).map_err(to_js_err)?;
+        Ok(DirectConnection {
+            connection,
+            key,
+            document,
+        })
+    }
+
+    /// Takes in bytes from the other end, and answers whether changes wait
+    /// for `document`'s next profile pass. It throws when the connection is
+    /// over.
+    pub fn receive(
+        &mut self,
+        bytes: &[u8],
+        document: &mut SvalDocument,
+        now: f64,
+    ) -> Result<bool, JsValue> {
+        let mut held = [(self.document.as_str(), &mut document.1)];
+        let events = self
+            .connection
+            .receive(&self.key, bytes, &mut held, elapsed(now))
+            .map_err(to_js_err)?;
+        Ok(events
+            .iter()
+            .any(|event| matches!(event, Event::Changed(_))))
+    }
+
+    /// Queues what the other end lacks, and ends a connection whose other
+    /// end is late or gone. Call it after [`DirectConnection::receive`],
+    /// after each profile pass and every few seconds. It throws when the
+    /// connection is over.
+    pub fn advance(&mut self, document: &mut SvalDocument, now: f64) -> Result<(), JsValue> {
+        self.connection.tick(elapsed(now)).map_err(to_js_err)?;
+        let held = [(self.document.as_str(), &mut document.1)];
+        self.connection.advance(&self.key, &held).map_err(to_js_err)
+    }
+
+    /// Sends where a tab is being read (`docs/host-contract.md` §13), and
+    /// answers whether it waits for the next `advance`.
+    pub fn place(&mut self, place: &str, now: f64) -> Result<bool, JsValue> {
+        let place = serde_json::from_str(place)
+            .map_err(|err| to_js_err(Failure::coded("invalid_place", err.to_string())))?;
+        self.connection
+            .place(place, elapsed(now))
+            .map_err(to_js_err)
+    }
+
+    /// The places the other end sent since this was last called, as a JSON
+    /// array.
+    #[wasm_bindgen(js_name = takePlaces)]
+    pub fn take_places(&mut self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.connection.take_places())
+            .map_err(|err| to_js_err(Failure::coded("internal_error", err.to_string())))
+    }
+
+    /// The bytes to send, which this hands over.
+    #[wasm_bindgen(js_name = takeOutput)]
+    pub fn take_output(&mut self) -> Vec<u8> {
+        self.connection.take_output()
+    }
+
+    /// The device at the other end as lowercase hex, once it has proved that
+    /// it holds the key.
+    #[wasm_bindgen(getter)]
+    pub fn other(&self) -> Option<String> {
+        self.connection.other().map(|device| device.to_string())
+    }
+
+    /// Whether two devices that each opened a connection to the other keep
+    /// this one.
+    #[wasm_bindgen(getter, js_name = isKept)]
+    pub fn is_kept(&self) -> bool {
+        self.connection.is_kept()
+    }
+}
+
+/// A host's monotonic milliseconds as the connection counts them.
+fn elapsed(now: f64) -> u64 {
+    // A float past either end of the range becomes that end, and NaN 0.
+    now as u64
 }
 
 /// A fresh pairing code, grouped for display (`"K7Q4-8MTZ-3RJW"`). A host UI
@@ -1515,5 +1634,64 @@ mod binding_tests {
         doc.remove(&folder).unwrap();
         assert!(doc.0.node(page_id).is_none());
         assert!(doc.0.node(parse_id(&folder).unwrap()).is_none());
+    }
+
+    #[test]
+    fn two_devices_sync_over_a_direct_connection_through_the_bindings() {
+        let key = [7; 32];
+        let devices = [[1; 16], [2; 16]];
+        let mut docs = [SvalDocument::new(), SvalDocument::new()];
+        let pass = |doc: &mut SvalDocument, device: &[u8; 16], own: &mut Vec<_>, now| {
+            let target = Target::Profile;
+            let (_, write) = run_sync_to(
+                &mut doc.0,
+                &mut doc.1,
+                &key,
+                device,
+                "ws",
+                own.clone(),
+                now,
+                target,
+                None,
+            )
+            .unwrap();
+            if let Some(write) = write {
+                *own = vec![write];
+            }
+        };
+        let mut files = [Vec::new(), Vec::new()];
+        for (at, doc) in docs.iter_mut().enumerate() {
+            pass(doc, &devices[at], &mut files[at], 1.0);
+        }
+        let mut ends = [0, 1].map(|at| {
+            DirectConnection::new(&key, &devices[at], "ws".into(), at == 0, 0.0).unwrap()
+        });
+        let id = "00000000-0000-4000-8000-000000000001";
+        let op = json!({ "kind": "addWorkspace", "id": id, "name": "Home", "order": "a" });
+        apply(&mut docs[0], op, 2.0);
+        pass(&mut docs[0], &devices[0], &mut files[0], 3.0);
+        for _ in 0..6 {
+            for from in [0, 1] {
+                let to = 1 - from;
+                ends[from].advance(&mut docs[from], 0.0).unwrap();
+                let bytes = ends[from].take_output();
+                if ends[to].receive(&bytes, &mut docs[to], 0.0).unwrap() {
+                    pass(&mut docs[to], &devices[to], &mut files[to], 4.0);
+                }
+            }
+        }
+        assert_eq!(ends[0].other(), Some("02".repeat(16)));
+        assert_eq!(ends[1].other(), Some("01".repeat(16)));
+        assert!(ends[0].is_kept() && ends[1].is_kept());
+        assert!(docs[1].to_json().unwrap().contains("Home"));
+
+        let place = r#"{"tab":"t","url":"https://example.com/","at":0.5}"#;
+        assert!(!ends[1].place(place, 0.0).unwrap());
+        let bytes = ends[1].take_output();
+        ends[0].receive(&bytes, &mut docs[0], 0.0).unwrap();
+        let taken: serde_json::Value =
+            serde_json::from_str(&ends[0].take_places().unwrap()).unwrap();
+        assert_eq!(taken[0]["url"], "https://example.com/");
+        assert_eq!(taken[0]["age"], 0);
     }
 }

@@ -12,6 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalFeeds: "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",
   SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
+  SvalDirect: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
   SvalFolderUpkeep:
     "moz-src:///browser/components/sval/SvalFolderUpkeep.sys.mjs",
@@ -268,6 +269,12 @@ export const SvalSession = {
     lazy.SvalDeviceNames.startFor(engine).catch(err =>
       lazy.SvalLog.warn(
         `device names did not start: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
+    // Off until the user turns it on (direct sync spec §9).
+    lazy.SvalDirect.startFor(engine).catch(err =>
+      lazy.SvalLog.warn(
+        `direct sync did not start: ${lazy.SvalLog.errorName(err)}`
       )
     );
 

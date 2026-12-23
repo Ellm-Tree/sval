@@ -70,6 +70,10 @@ if [[ -z "$APP" ]]; then
     tail -20 "$WORK/stage-sval-folder.log" >&2
     exit 1
   }
+  "$REPO_ROOT/scripts/stage-sval-direct.sh" >"$WORK/stage-sval-direct.log" 2>&1 || {
+    tail -20 "$WORK/stage-sval-direct.log" >&2
+    exit 1
+  }
   "$REPO_ROOT/scripts/stage-sval-tailnet.sh" >"$WORK/stage-sval-tailnet.log" 2>&1 || {
     tail -20 "$WORK/stage-sval-tailnet.log" >&2
     exit 1

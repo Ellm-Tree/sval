@@ -503,6 +503,22 @@ pref("browser.sval.firstRun.enabled", true);
 // it on for itself.
 pref("browser.sval.sync.background.enabled", true);
 
+// Whether this device connects to the user's other devices on the same network
+// and syncs with them straight away, beside the sync folder (`SvalDirect`).
+// This device's own, so it never syncs.
+pref("browser.sval.direct.enabled", false);
+
+// Whether this device's user has answered whether to sync directly, in first
+// run, by choosing a sync folder in Settings, or at Settings' offer to a
+// device that synced before direct sync came. Until then, a device that syncs
+// shows that offer (`settings-devices.js`).
+pref("browser.sval.direct.asked", false);
+
+// Whether, while it syncs directly, this device sends where each tab is read
+// and scrolls a tab the user comes to where another device read it
+// (`SvalDirectPlaces`). This device's own, so it never syncs.
+pref("browser.sval.direct.places", true);
+
 // What the address bar shows until it is focused (`SvalHeader`): "domain",
 // the site's host; "path", the host with the path after it, muted; "full",
 // the host with the path, query and fragment after it, muted. The field

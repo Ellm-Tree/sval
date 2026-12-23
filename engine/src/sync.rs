@@ -393,6 +393,9 @@ pub struct FileCopies {
     /// that holds no profile at all, such as one reading what the folder
     /// publishes.
     pub(crate) profile_passed: bool,
+    /// Changes other devices sent over direct connections, for the next
+    /// profile pass to take in.
+    pub(crate) arrived: Vec<crate::sync_loro::Arrived>,
 }
 
 /// [`FileCopies`] for one [`Target`]. Its peers are the ones the last pass
@@ -438,6 +441,10 @@ impl FileCopies {
 
     pub(crate) fn loro_files(&mut self, target: Target) -> &mut crate::sync_loro::TargetFiles {
         &mut self.slot(target).loro
+    }
+
+    pub(crate) fn profile_loro(&self) -> &crate::sync_loro::TargetFiles {
+        &self.profile.loro
     }
 
     fn slot(&mut self, target: Target) -> &mut TargetCopies {

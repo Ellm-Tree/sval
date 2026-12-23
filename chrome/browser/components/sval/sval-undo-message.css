@@ -73,6 +73,15 @@
   &[data-icon="remove-element"] {
     mask-image: var(--sval-icon-remove-element);
   }
+
+  /* An outline icon, which paints by context fill alone and so draws
+   * nothing as a mask. */
+  &[data-icon="device"] {
+    mask-image: none;
+    background: var(--sval-icon-device) center / 100% no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
 }
 
 .sval-undo-text {

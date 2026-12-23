@@ -164,6 +164,13 @@ echo "==> Staging sval-folder"
 "$REPO_ROOT/scripts/stage-sval-folder.sh" ||
   echo "warning: sval-folder was not staged; shared-folder sync fails until scripts/stage-sval-folder.sh runs" >&2
 
+# Direct sync runs sval-direct from beside the browser binary, so the build
+# stages it too, and a failure warns as sval-folder's does: devices sync
+# through the folder alone until the helper is staged.
+echo "==> Staging sval-direct"
+"$REPO_ROOT/scripts/stage-sval-direct.sh" ||
+  echo "warning: sval-direct was not staged; direct sync fails to start until scripts/stage-sval-direct.sh runs" >&2
+
 # Tailscale access runs sval-tailnet from beside the browser binary, so the
 # build stages it too, and a failure warns as sval-folder's does: Tailscale
 # access fails to start until the helper is staged.

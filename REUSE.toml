@@ -24,6 +24,7 @@ path = [
   "chrome/browser/components/sval/test/browser/sval_agent_doc.pdf",
   "tools/sval-mcp/Cargo.lock",
   "tools/sval-folder/Cargo.lock",
+  "tools/sval-direct/Cargo.lock",
   "tools/engine-fleet/Cargo.lock",
   "tools/sval-tailnet/go.sum",
   "tools/sval-tailnet/testdata/**/*.json",

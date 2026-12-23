@@ -123,7 +123,7 @@ final class AppHarness {
             source: { chosen ? .files(picked) : nil },
             files: { _ in folder },
             blocker: { ContentBlocker(directory: lists, download: { _, _ in .failed }) },
-            pageStates: pageStates))
+            pageStates: pageStates, direct: .init(loopback: true, browses: false)))
         self.model = model
         made(model)
         // Read only once the syncer has made it: asking `Secrets` for it

@@ -68,6 +68,8 @@ pub(crate) enum Reason {
     PathsFilesMismatch,
     #[cfg(any(feature = "wasm", test))]
     FileNotBytes,
+    #[cfg(any(feature = "wasm", feature = "ffi"))]
+    BadNonce,
     BadAutoArchiveChoice,
     NotATab,
     NotArchivable,
@@ -120,6 +122,8 @@ impl Reason {
             Reason::PathsFilesMismatch => "paths_files_mismatch",
             #[cfg(any(feature = "wasm", test))]
             Reason::FileNotBytes => "file_not_bytes",
+            #[cfg(any(feature = "wasm", feature = "ffi"))]
+            Reason::BadNonce => "bad_nonce",
             Reason::BadAutoArchiveChoice => "bad_auto_archive_choice",
             Reason::NotATab => "not_a_tab",
             Reason::NotArchivable => "not_archivable",
@@ -204,6 +208,12 @@ impl From<crate::privacy_pass::PrivacyPassError> for Failure {
             }
             _ => Failure::coded(err.code(), err.to_string()),
         }
+    }
+}
+
+impl From<crate::direct::Closed> for Failure {
+    fn from(closed: crate::direct::Closed) -> Self {
+        Failure::coded(closed.code(), closed.to_string())
     }
 }
 
