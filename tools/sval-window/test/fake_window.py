@@ -40,11 +40,8 @@ PREFS = {
 RUNNER = """<script>
 window.run = (body, args) =>
   JSON.stringify(new Function(body)(...JSON.parse(args)) ?? null);
-// A click goes to whatever page was drawn last, so a few frames go first.
-window.frames_left = 3;
-requestAnimationFrame(function drawn() {
-  if (--frames_left) requestAnimationFrame(drawn);
-});
+addEventListener("mousemove", () => (window.pointed = true),
+                 { capture: true, once: true });
 </script>"""
 
 
@@ -259,13 +256,28 @@ class FakeWindow:
         return Path(self.log.name).read_text(errors="replace")[-3000:]
 
     def open(self, html):
-        """Opens a page and waits until it can be typed into."""
+        """Opens a page and waits until it hears the keyboard and the mouse."""
         page = Path(self.folder, f"page{self.mark()}.html")
         page.write_text("<!doctype html><meta charset=utf-8>" + RUNNER + html)
         self.marionette.call("Marionette:SetContext", {"value": "content"})
         self.marionette.call("WebDriver:Navigate", {"url": page.as_uri()})
         self.chrome("gBrowser.selectedBrowser.focus()")
-        self.until("return document.hasFocus() && !frames_left", True)
+        self.until("return document.hasFocus()", True)
+        # The pointer goes to whatever page is on the screen, which can be the
+        # one before for as long as the new one's first frame takes. It moves
+        # over the page until the page hears it, then leaves the window.
+        left, top = self.chrome(
+            """const r = gBrowser.selectedBrowser.getBoundingClientRect();
+            return [r.left, r.top]""")
+        deadline = time.monotonic() + LONG
+        step = 0
+        while not self.page("return !!window.pointed"):
+            if time.monotonic() > deadline:
+                raise AssertionError(f"The page never heard the pointer\n{self.tail()}")
+            step += 1
+            self.send("MSG_MOTION", x=left + 5 + step % 5, y=top + 5)
+            time.sleep(0.05)
+        self.send("MSG_LEAVE")
 
     def page(self, script, *arguments):
         return self.marionette.run(script, *arguments)
