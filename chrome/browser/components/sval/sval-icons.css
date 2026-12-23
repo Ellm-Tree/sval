@@ -42,6 +42,7 @@
   --sval-icon-favorited: url("chrome://browser/content/sval/header-icons/star-filled.svg");
   --sval-icon-copy: url("chrome://browser/content/sval/icons/copy.svg");
   --sval-icon-clean-address: url("chrome://browser/content/sval/icons/broom.svg");
+  --sval-icon-battery-saver: url("chrome://browser/content/sval/icons/leaf.svg");
   --sval-icon-reader: url("chrome://browser/content/sval/header-icons/book-open.svg");
   --sval-icon-translate: url("chrome://browser/content/sval/header-icons/languages.svg");
   --sval-icon-media: url("chrome://browser/content/sval/header-icons/media.svg");

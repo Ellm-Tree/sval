@@ -1548,10 +1548,7 @@ panel[type="arrow"] {
 }
 
 .sval-battery-saver-tile::before {
-  background-image: url("chrome://browser/content/sval/battery-saver-leaf.svg");
-  -moz-context-properties: fill, stroke;
-  fill: transparent;
-  stroke: var(--sval-accent);
+  background-image: var(--sval-icon-battery-saver);
 }
 
 .sval-battery-saver-heading {
@@ -2736,17 +2733,9 @@ split-view-footer {
 }
 
 /* The Battery Saver button (`SvalBatterySaver`), shown while Battery Saver
-   is on. Firefox's leaf draws its disc in `context-fill` and the leaf in
-   `context-stroke`, so the disc is left out and the leaf takes the icon's
-   colour. */
+   is on. */
 #sval-battery-saver-button {
-  list-style-image: url("chrome://browser/content/sval/battery-saver-leaf.svg");
-
-  > .toolbarbutton-icon {
-    -moz-context-properties: fill, stroke;
-    fill: transparent;
-    stroke: var(--toolbarbutton-icon-fill);
-  }
+  list-style-image: var(--sval-icon-battery-saver);
 }
 
 /* ---------------------------------------------------------------- status panel */

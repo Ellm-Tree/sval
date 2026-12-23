@@ -58,6 +58,7 @@ export const ICONS = Object.freeze({
   favorited: "header-icons/star-filled.svg",
   copy: "icons/copy.svg",
   "clean-address": "icons/broom.svg",
+  "battery-saver": "icons/leaf.svg",
   reader: "header-icons/book-open.svg",
   translate: "header-icons/languages.svg",
   media: "header-icons/media.svg",
