@@ -188,7 +188,7 @@ final class PageHistoryTests: AppModelTestCase {
         }
         try await harness.quit()
         let states = PageStates(directory: harness.pageStates)
-        states.keep(tabs[0], state: atTwo, address: server.url("two").absoluteString, isTab: true, isPrivate: false)
+        states.keep(tabs[0], .init(state: atTwo, address: server.url("two").absoluteString), isTab: true, isPrivate: false)
         await withCheckedContinuation { done in states.whenWritten { done.resume() } }
 
         let relaunched = try await relaunch(tabs)
@@ -246,6 +246,24 @@ final class PageHistoryTests: AppModelTestCase {
         let secretFile = PageStatesTests.fileName(secret)
         XCTAssertFalse(savedFiles().contains(secretFile), "a private tab's state is on disk")
         XCTAssertTrue(savedFiles().contains(PageStatesTests.fileName(tabs[0])), "the user's tab's state was not written")
+    }
+
+    /// A private tab whose load became a download shows the file, and the
+    /// browser holds nothing for the tab once the session ends.
+    func testAPrivateTabsFileGoesWithTheSession() async throws {
+        let (model, _) = try await launched(tabs: 1)
+        let opened = await model.openPrivateSession()
+        let session = try XCTUnwrap(opened)
+        let secret = AppHarness.id()
+        let added = await model.editTree([["kind": "addTab", "parent": session, "name": "Secret",
+                                           "url": server.url("secret.bin").absoluteString, "id": secret]])
+        XCTAssertTrue(added)
+        model.browser.select(secret)
+        try await harness.until("the private tab's load becomes a download", limit: .seconds(20)) {
+            model.browser.downloads.tabs[secret] != nil
+        }
+        await model.endPrivateSession()
+        XCTAssertFalse(model.browser.downloads.tabs.keys.contains(secret), "the private tab's file is still held")
     }
 
     /// Clear Browsing Data removes the states written as the app left the
@@ -330,12 +348,14 @@ final class LocalServer: @unchecked Sendable {
             let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
             let name = path.split(separator: "/").last.map(String.init) ?? "index"
             // Tall, so the page has somewhere to scroll. A name ending in
-            // ".pdf" is a one-page PDF, a page that runs no script.
+            // ".pdf" is a one-page PDF, a page that runs no script, and one
+            // ending in ".bin" a file WebKit can't show.
             let isPDF = name.hasSuffix(".pdf")
             let body = isPDF ? pdf : "<!doctype html><meta name=viewport content='width=device-width'><title>\(name)</title>"
                 + "<body style='height:4000px'><p>\(name)</p></body>"
                 + (name.hasPrefix("busy") ? busyScript : "")
-            let type = isPDF ? "application/pdf" : "text/html; charset=utf-8"
+            let type = isPDF ? "application/pdf"
+                : name.hasSuffix(".bin") ? "application/octet-stream" : "text/html; charset=utf-8"
             let head = "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.utf8.count)\r\n"
                 + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
             connection.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in

@@ -7,10 +7,60 @@ import SwiftUI
 import UIKit
 import WebKit
 
+/// What made a page: told what happens to the page, and asked what its
+/// loads may do. The page holds it weakly, since it holds the page.
+@MainActor
+protocol PageOwner: AnyObject {
+    /// Whether a load may run JavaScript.
+    func scriptAllowed(for action: WKNavigationAction, in view: WKWebView, of page: Page) -> Bool
+    /// The page has held `url` and `title` for `Page.settle`.
+    func navigated(_ page: Page, to url: URL, title: String, fromHistory: Bool)
+    /// The page's address, title, progress or Back and Forward changed.
+    func stateChanged(_ page: Page)
+    func scrolled(_ page: Page, _ report: ScrollReport)
+    /// The video and audio choice a page of `host` needs.
+    func mediaChoice(for host: String?, on page: Page) -> SiteRules.Media
+    /// Makes a page for `url` in this one's place, whose choice differs.
+    func remake(_ page: Page, loading url: URL, why: String)
+    /// The page tried to play and Ask first or Always deny refused it.
+    func mediaBlocked(_ page: Page)
+    /// A tap on the page's player was taken as consent.
+    func mediaGranted(_ page: Page)
+    /// A load failed and left the page empty.
+    func loadFailed(_ page: Page)
+    /// The system's reason for a load that failed while the page it left
+    /// still shows.
+    func loadFailed(_ page: Page, overPage reason: String)
+    /// The page committed a new document.
+    func loaded(_ page: Page)
+    /// A media event of the page's, for the log.
+    func log(_ event: String, of page: Page)
+    /// The page's visit ended.
+    func visitEnded(_ page: Page)
+    /// The page's video went into or out of Picture in Picture.
+    func pictureInPictureChanged(_ page: Page)
+    /// A load became a download, and whether the user asked for it: a tap
+    /// WebKit counts (`WKDownload.isUserInitiated`), or a load Sval
+    /// started, such as a typed address, which WebKit doesn't count.
+    func download(_ download: WKDownload, asked: Bool, from page: Page)
+    /// Whether the page's media plays and whether it's all muted, when
+    /// either changes or a tap starts it.
+    func mediaReported(_ page: Page, playing: Bool, muted: Bool, gesture: Bool)
+    /// Whether a page of `host` has protections on.
+    func protectionsOn(for host: String, on page: Page) -> Bool
+    /// The page for a window this page opens, or nil to open none.
+    func newWindow(from page: Page, configuration: WKWebViewConfiguration, for action: WKNavigationAction) -> WKWebView?
+    /// The page closed its own window.
+    func windowClosed(_ page: Page)
+}
+
 /// One tab's live page, and what it reports back: where it went, so the tree
 /// follows, and whether it can go back or forward.
 @MainActor
 final class Page: NSObject, WKNavigationDelegate {
+    /// Nil for a page nothing follows, which runs JavaScript, keeps the
+    /// choice it was made for and is never made again.
+    private(set) weak var owner: PageOwner?
     /// Whether this is a private tab's page, which keeps nothing on disk.
     let isPrivate: Bool
     /// The jar the page was made in, with its store. WebKit fixes a page's
@@ -19,20 +69,6 @@ final class Page: NSObject, WKNavigationDelegate {
     let store: PageStore
     /// The view's UI delegate, which the view holds weakly.
     private let panels: PagePanels
-    /// Makes the page for a window this page opens, or nil to open none.
-    var onNewWindow: (@MainActor (WKWebViewConfiguration, WKNavigationAction) -> WKWebView?)? {
-        get { panels.onNewWindow }
-        set { panels.onNewWindow = newValue }
-    }
-    /// Told when a load becomes a download, and whether the user asked for
-    /// it: a tap WebKit counts (`WKDownload.isUserInitiated`), or a load
-    /// Sval started, such as a typed address, which WebKit doesn't count.
-    var onDownload: (@MainActor (WKDownload, Bool) -> Void)?
-    /// Told when the page closes its own window.
-    var onCloseWindow: (@MainActor () -> Void)? {
-        get { panels.onClose }
-        set { panels.onClose = newValue }
-    }
     let view: WKWebView
     let tabId: String
     /// The page's Markup Notes (markup spec §8.1).
@@ -41,10 +77,9 @@ final class Page: NSObject, WKNavigationDelegate {
     /// page's playback rule when it is made, so a load of a site with
     /// another choice asks for a new page (`applyMediaChoices`).
     let media: SiteRules.Media
-    /// The choice a site's page needs, and what makes a page for `URL` in
-    /// this one's place when it differs.
-    var mediaChoice: (@MainActor (String?) -> SiteRules.Media)?
-    var onRemake: (@MainActor (URL, String) -> Void)?
+    /// Whether this is a pin's page, which stays the pin's and is never
+    /// made again for another choice (`pinRules`).
+    let isPin: Bool
     /// Media allowed for a visit, from the bar's Allow Video and Audio. As
     /// a desktop visit does (`SvalSiteControls`'
     /// `onStateChange`), it covers every page of its site the tab loads,
@@ -62,8 +97,6 @@ final class Page: NSObject, WKNavigationDelegate {
         }
     }
     private(set) var visit: Visit?
-    /// Told when the page's visit ends.
-    var onVisitEnd: (@MainActor () -> Void)?
     /// How long a desktop visit's grant lasts
     /// (`privacy.temporary_permission_expire_time_ms`).
     nonisolated static let visitLength: TimeInterval = 60 * 60
@@ -131,14 +164,9 @@ final class Page: NSObject, WKNavigationDelegate {
         if held.remove(reasons) { view.setAllMediaPlaybackSuspended(false, completionHandler: nil) }
     }
 
-    /// Told when the page tried to play and Ask first or Always deny
-    /// refused it.
-    var onBlocked: (@MainActor () -> Void)?
     /// What the page's guard can say (`mediaGuard`).
     static let refusalReasons: Set<String> = ["granted", "deny", "tap off the player", "no tap", "autoplay",
                                               "held", "hold ended"]
-    /// Where the page's media events go, with the browser's state.
-    var log: (@MainActor (String) -> Void)?
     /// What the page's guard said since its last load, logged once each.
     private var refusalsLogged: Set<String> = []
 
@@ -152,18 +180,21 @@ final class Page: NSObject, WKNavigationDelegate {
             case "hold ended": "a play in the system player ended Sval's hold"
             default: "refused, \(why)"
             }
-            log?("\(what) (\(guarding.words), \(mainFrame ? "top frame" : "a frame"))")
+            log("\(what) (\(guarding.words), \(mainFrame ? "top frame" : "a frame"))")
         }
         switch why {
-        case "granted": onGranted?()
+        case "granted": owner?.mediaGranted(self)
         case "held", "hold ended": break
-        default: onBlocked?()
+        default: owner?.mediaBlocked(self)
         }
     }
-    /// Told when a tap on the page's player was taken as consent.
-    var onGranted: (@MainActor () -> Void)?
-    /// Told when the page commits a new document.
-    var onLoad: (@MainActor () -> Void)?
+
+    /// Sends a media event to the owner's log. The text is built only for
+    /// a page with an owner.
+    private func log(_ event: @autoclosure () -> String) {
+        owner?.log(event(), of: self)
+    }
+
     /// A load that failed with no page to show in its place: where it was
     /// going, and the system's reason.
     struct LoadFailure: Equatable {
@@ -207,15 +238,8 @@ final class Page: NSObject, WKNavigationDelegate {
     private var stoppedAt: URL?
     /// Where the page is, or where the load that left it empty was going.
     var address: URL? { view.url ?? failure?.url ?? stoppedAt }
-    /// Told when a load fails and leaves this page empty.
-    var onFailure: (@MainActor () -> Void)?
-    /// Told the system's reason when a load fails and the page it left
-    /// still shows.
-    var onFailedOverPage: (@MainActor (String) -> Void)?
     /// Whether the user has typed into the page since it last navigated.
     private(set) var typedInto = false
-    /// Whether a load may run JavaScript.
-    private let scriptAllowed: @MainActor (WKNavigationAction, WKWebView) -> Bool
     private var observations: [NSKeyValueObservation] = []
     private var pending: Task<Void, Never>?
     /// The scroll view's delegate, which the scroll view holds weakly.
@@ -231,18 +255,16 @@ final class Page: NSObject, WKNavigationDelegate {
         tabId: String,
         media: SiteRules.Media,
         visit: Visit? = nil,
-        reportsTouch: Bool = false,
+        isPin: Bool = false,
         store given: PageStore? = nil,
         configuration: WKWebViewConfiguration? = nil,
-        scriptAllowed: @escaping @MainActor (WKNavigationAction, WKWebView) -> Bool,
-        onNavigate: @escaping @MainActor (String, URL, String, Bool, Bool) -> Void,
-        onState: @escaping @MainActor () -> Void,
-        onScroll: @escaping @MainActor (String, ScrollReport) -> Void
+        owner: PageOwner?
     ) {
         self.tabId = tabId
         self.media = media
         self.visit = visit
-        self.scriptAllowed = scriptAllowed
+        self.isPin = isPin
+        self.owner = owner
         // The shared store unless the caller names one: a default argument
         // can't read the main actor's `PageStore.shared`.
         let store = given ?? .shared
@@ -291,7 +313,7 @@ final class Page: NSObject, WKNavigationDelegate {
             forMainFrameOnly: false, in: .defaultClient))
         // A pin's page says when the user first touches it, which fixes its
         // saved page (pins spec §5).
-        if reportsTouch {
+        if isPin {
             configuration.userContentController.addUserScript(WKUserScript(
                 source: Self.reportTouch, injectionTime: .atDocumentStart,
                 forMainFrameOnly: false, in: .defaultClient))
@@ -357,7 +379,7 @@ final class Page: NSObject, WKNavigationDelegate {
             configuration.userContentController.addScriptMessageHandler(
                 KagiSpend.TokenReply(.shared), contentWorld: .defaultClient, name: KagiSpend.message)
         }
-        if reportsTouch {
+        if isPin {
             configuration.userContentController.add(
                 TouchReport(page: self), contentWorld: .defaultClient, name: Self.touchMessage)
         }
@@ -371,6 +393,14 @@ final class Page: NSObject, WKNavigationDelegate {
         #endif
         view.navigationDelegate = self
         view.uiDelegate = panels
+        panels.onNewWindow = { [weak self] configuration, action in
+            guard let self else { return nil }
+            return self.owner?.newWindow(from: self, configuration: configuration, for: action)
+        }
+        panels.onClose = { [weak self] in
+            guard let self else { return }
+            owner?.windowClosed(self)
+        }
         view.allowsBackForwardNavigationGestures = true
         // The guard in the page's world can be got round, by a frame WebKit
         // gives no user script or by media no event reports, so Always deny
@@ -378,7 +408,7 @@ final class Page: NSObject, WKNavigationDelegate {
         if media == .block { suspend(.deny) }
         let changed: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
-            onState()
+            owner?.stateChanged(self)
             pending?.cancel()
             pending = Task { [weak self] in
                 try? await Task.sleep(for: Self.settle)
@@ -386,7 +416,7 @@ final class Page: NSObject, WKNavigationDelegate {
                 // A link's notes stay out of the tab's address, its history
                 // and the tree, which sync.
                 let url = MarkupLink.split(seen)?.address ?? seen
-                onNavigate(self.tabId, url, view.title ?? "", self.isPrivate, self.cameFromHistory(url))
+                owner?.navigated(self, to: url, title: view.title ?? "", fromHistory: cameFromHistory(url))
             }
         }
         observations.append(view.observe(\.url) { _, _ in
@@ -405,22 +435,23 @@ final class Page: NSObject, WKNavigationDelegate {
         }
         #endif
         for path in [\WKWebView.canGoBack, \WKWebView.canGoForward, \WKWebView.isLoading] {
-            observations.append(view.observe(path) { _, _ in
-                MainActor.assumeIsolated { onState() }
+            observations.append(view.observe(path) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.stateChanged() }
             })
         }
-        observations.append(view.observe(\.estimatedProgress) { _, _ in
-            MainActor.assumeIsolated { onState() }
+        observations.append(view.observe(\.estimatedProgress) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.stateChanged() }
         })
         // The bar folds as the user scrolls down and comes back as they
         // scroll up or reach the end (`BarFold.pageScrolled`). A page's
         // background is set as it loads, so the spinner's colour is chosen
         // as a drag begins.
-        scroll = PageScroll { [weak self, tabId] report in
-            if report == .touched, let self {
+        scroll = PageScroll { [weak self] report in
+            guard let self else { return }
+            if report == .touched {
                 view.scrollView.refreshControl?.tintColor = spinnerColor()
             }
-            onScroll(tabId, report)
+            owner?.scrolled(self, report)
         }
         view.scrollView.delegate = scroll
         // The bar floats over the page's foot: the 48pt capsules 24pt above
@@ -437,6 +468,10 @@ final class Page: NSObject, WKNavigationDelegate {
                 if !view.isLoading { view.scrollView.refreshControl?.endRefreshing() }
             }
         })
+    }
+
+    private func stateChanged() {
+        owner?.stateChanged(self)
     }
 
     /// The Workspace's colour as its mark shows it on the page's
@@ -524,7 +559,7 @@ final class Page: NSObject, WKNavigationDelegate {
         preferences: WKWebpagePreferences,
         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
     ) {
-        preferences.allowsContentJavaScript = scriptAllowed(navigationAction, webView)
+        preferences.allowsContentJavaScript = owner?.scriptAllowed(for: navigationAction, in: webView, of: self) ?? true
         if restored {
             restored = false
             if navigationAction.targetFrame?.isMainFrame == true, navigationAction.navigationType == .other,
@@ -576,7 +611,7 @@ final class Page: NSObject, WKNavigationDelegate {
         // The rules go in before the document is asked for, so its own
         // requests and everything it loads take its site's protections.
         if navigationAction.targetFrame?.isMainFrame == true, let host = navigationAction.request.url?.host(),
-           let on = protectionsOn?(host), on != protected {
+           let on = owner?.protectionsOn(for: host, on: self), on != protected {
             protected = on
             installRules()
         }
@@ -587,7 +622,7 @@ final class Page: NSObject, WKNavigationDelegate {
         // target frame, and any other scheme is WebKit's to handle.
         guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url,
               let host = url.host(), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              let choice = mediaChoice?(host) else {
+              let choice = owner?.mediaChoice(for: host, on: self) else {
             decisionHandler(allowing, preferences)
             return
         }
@@ -598,10 +633,10 @@ final class Page: NSObject, WKNavigationDelegate {
         }
         switch Self.mediaLoad(navigationAction.navigationType, appLoading: appLoading,
                               method: navigationAction.request.httpMethod, covered: covered, choice: choice,
-                              madeFor: media, canRemake: onRemake != nil) {
+                              madeFor: media, canRemake: !isPin) {
         case .remake:
             decisionHandler(.cancel, preferences)
-            onRemake?(url, "a load needs \(choice.words)")
+            owner?.remake(self, loading: url, why: "a load needs \(choice.words)")
             return
         case .keep(let guarding):
             guardDocuments(guarding)
@@ -954,7 +989,7 @@ final class Page: NSObject, WKNavigationDelegate {
     fileprivate func notePressed() {
         guard suspensions.contains(.hold) else { return }
         lift([.hold])
-        log?("a touch in the page ended Sval's hold")
+        log("a touch in the page ended Sval's hold")
     }
 
     private static let typingMessage = "svalTyped"
@@ -964,29 +999,24 @@ final class Page: NSObject, WKNavigationDelegate {
     /// another document.
     private var playingFrames = PlayingFrames()
 
-    /// Told whether the page's media plays and whether it's all muted, when
-    /// either changes or a tap starts it.
-    var onMedia: (@MainActor (String, Bool, Bool, Bool) -> Void)?
-
     /// The page's frames with a video in Picture in Picture.
     private var pipFrames: Set<String> = []
     /// Whether a video of the page is in Picture in Picture, whose window
     /// closes if the page is let go.
     var inPictureInPicture: Bool { !pipFrames.isEmpty }
-    /// Told when the page's video goes into or out of Picture in Picture.
-    var onPictureInPicture: (@MainActor () -> Void)?
 
-    fileprivate func mediaReport(frame: String, playing: Bool, muted: Bool, unseen: Bool, gesture: Bool, pip: Bool,
+    func mediaReport(frame: String, playing: Bool, muted: Bool, unseen: Bool, gesture: Bool, pip: Bool,
                                  mainFrame: Bool) {
-        log?("\(mainFrame ? "top frame" : "frame") \(frame.prefix(4)) says \(playing ? "playing" : "silent")"
+        log("\(mainFrame ? "top frame" : "frame") \(frame.prefix(4)) says \(playing ? "playing" : "silent")"
              + (muted ? ", muted" : "") + (unseen ? ", off the screen" : "") + (pip ? ", Picture in Picture" : "")
              + (gesture ? ", after a tap" : ""))
         let wasPiP = inPictureInPicture
         if pip { pipFrames.insert(frame) } else { pipFrames.remove(frame) }
-        if inPictureInPicture != wasPiP { onPictureInPicture?() }
+        if inPictureInPicture != wasPiP { owner?.pictureInPictureChanged(self) }
         let changed = playingFrames.report(frame, playing: playing, muted: muted, unseen: unseen)
         if changed || gesture {
-            onMedia?(tabId, playingFrames.perceived, playingFrames.perceived && playingFrames.allMuted, gesture)
+            owner?.mediaReported(self, playing: playingFrames.perceived,
+                                 muted: playingFrames.perceived && playingFrames.allMuted, gesture: gesture)
         }
     }
 
@@ -1016,9 +1046,9 @@ final class Page: NSObject, WKNavigationDelegate {
         guard !replaced, !handedOn else { return }
         if webView.url == nil, let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL {
             failure = LoadFailure(url: url, reason: error.localizedDescription)
-            onFailure?()
+            owner?.loadFailed(self)
         } else {
-            onFailedOverPage?(error.localizedDescription)
+            owner?.loadFailed(self, overPage: error.localizedDescription)
         }
     }
 
@@ -1038,18 +1068,18 @@ final class Page: NSObject, WKNavigationDelegate {
         mediaFrames.removeAll()
         if !pipFrames.isEmpty {
             pipFrames.removeAll()
-            onPictureInPicture?()
+            owner?.pictureInPictureChanged(self)
         }
         if !playingFrames.isEmpty {
             playingFrames = PlayingFrames()
-            onMedia?(tabId, false, false, false)
+            owner?.mediaReported(self, playing: false, muted: false, gesture: false)
         }
         if crashes.ended(at: webView.url, now: .now), let url = webView.url {
             // Shown again, an ended page loads again (`Browser.select`).
             ended = false
             failure = LoadFailure(url: url, reason: "", keepsClosing: true)
             Diagnostics.log("page: the web content process ended \(Crashes.limit) times within \(Int(Crashes.span)) s, not loading it again")
-            onFailure?()
+            owner?.loadFailed(self)
             return
         }
         let shown = webView.window != nil && webView.isUserInteractionEnabled
@@ -1074,7 +1104,7 @@ final class Page: NSObject, WKNavigationDelegate {
 
     private func endVisit() {
         visit = nil
-        onVisitEnd?()
+        owner?.visitEnded(self)
     }
 
     /// Guards the documents the page loads from here by `choice`. The
@@ -1083,7 +1113,7 @@ final class Page: NSObject, WKNavigationDelegate {
     /// commit, and a choice that allows lifts it then.
     private func guardDocuments(_ choice: SiteRules.Media) {
         guard choice != guarding else { return }
-        log?("guarded by \(choice.words) from the next document, made for \(media.words)")
+        log("guarded by \(choice.words) from the next document, made for \(media.words)")
         let controller = view.configuration.userContentController
         let others = controller.userScripts.filter { $0 !== guardScript }
         controller.removeAllUserScripts()
@@ -1126,12 +1156,12 @@ final class Page: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
         let asked = navigationAction.request.url.map { askedDownloads.remove($0) != nil } ?? false
-        onDownload?(download, download.startedByUser || asked)
+        owner?.download(download, asked: download.startedByUser || asked, from: self)
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         let asked = navigationResponse.response.url.map { askedDownloads.remove($0) != nil } ?? false
-        onDownload?(download, download.startedByUser || asked)
+        owner?.download(download, asked: download.startedByUser || asked, from: self)
     }
 
     /// A page that named no icon its document could show by the time it
@@ -1180,16 +1210,16 @@ final class Page: NSObject, WKNavigationDelegate {
         refusalsLogged.removeAll()
         markup.committed()
         barFill.pageChanged()
-        onLoad?()
+        owner?.loaded(self)
         // The old document's frames are gone, with their media.
         mediaFrames.removeAll()
         if !pipFrames.isEmpty {
             pipFrames.removeAll()
-            onPictureInPicture?()
+            owner?.pictureInPictureChanged(self)
         }
         if !playingFrames.isEmpty {
             playingFrames = PlayingFrames()
-            onMedia?(tabId, false, false, false)
+            owner?.mediaReported(self, playing: false, muted: false, gesture: false)
         }
     }
 
@@ -1213,25 +1243,25 @@ final class Page: NSObject, WKNavigationDelegate {
     }
 
     /// Whether letting the page go would lose something the user would miss:
-    /// what they typed, sound they can hear, or a call.
-    func mustStay() async -> Bool {
+    /// what they typed, sound they can hear, or a call. `countingMedia` is
+    /// whether the media the page says is playing counts as sound.
+    func mustStay(countingMedia: Bool = true) async -> Bool {
         if typedInto || view.cameraCaptureState != .none || view.microphoneCaptureState != .none {
             return true
         }
-        return playing || inPictureInPicture
+        return inPictureInPicture || (countingMedia && playing)
     }
 
     /// Puts back the state of a page let go (`WKWebView.interactionState`),
-    /// which loads its page. `address` is where that state is, and `pages`
-    /// the addresses of its Back and Forward lists (`keptState`).
-    func restore(_ state: Any, at address: String?, pages: [String] = []) {
+    /// which loads its page.
+    func restore(_ saved: PageStates.Saved) {
         if waitsForRules {
-            pendingRestore = (state, address, pages)
-            waiting.append { [weak self] in self?.restore(state, at: address, pages: pages) }
+            pendingRestore = saved
+            waiting.append { [weak self] in self?.restore(saved) }
             return
         }
         pendingRestore = nil
-        view.interactionState = state
+        view.interactionState = saved.state
         restored = true
     }
 
@@ -1251,18 +1281,24 @@ final class Page: NSObject, WKNavigationDelegate {
         return [list.currentItem, list.backItem, list.forwardItem].lazy.compactMap { $0 }.first { $0.url == url }
     }
 
-    /// The state a restore waits to put back, with its address and pages.
-    private var pendingRestore: (state: Any, address: String?, pages: [String])?
+    /// The state a restore waits to put back.
+    private var pendingRestore: PageStates.Saved?
 
     /// The page's state to keep as it is let go or saved, with the address
     /// it is at and the addresses of its Back and Forward lists, which the
     /// opaque state holds too: the state it waits to restore, or nil while
     /// it has shown nothing. The view's own state before then is an empty
-    /// history, which would replace the one the tab had.
-    var keptState: (state: Any, address: String?, pages: [String])? {
-        if let pendingRestore { return pendingRestore }
+    /// history, which would replace the one the tab had. The jar and the
+    /// saved page are this page's own, whichever page the state it waits
+    /// to restore was taken from.
+    var keptState: PageStates.Saved? {
+        if let pendingRestore {
+            return PageStates.Saved(state: pendingRestore.state, address: pendingRestore.address,
+                                    savedPage: savedPage, pages: pendingRestore.pages, jar: store.jar)
+        }
         guard view.backForwardList.currentItem != nil, let state = view.interactionState else { return nil }
-        return (state, address?.absoluteString, historyPages)
+        return PageStates.Saved(state: state, address: address?.absoluteString, savedPage: savedPage,
+                                pages: historyPages, jar: store.jar)
     }
 
     /// The addresses of the page's Back and Forward lists: the state's it
@@ -1382,8 +1418,6 @@ final class Page: NSObject, WKNavigationDelegate {
     /// so blocks with the lists. As the desktop's allow list does, the top
     /// document's site decides for every frame (`SvalSiteProtections`).
     var protected = true
-    /// Whether a page of the host given has protections on.
-    var protectionsOn: (@MainActor (String) -> Bool)?
 
     private func installRules() {
         let controller = view.configuration.userContentController

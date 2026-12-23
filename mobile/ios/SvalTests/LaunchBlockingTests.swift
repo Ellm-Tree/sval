@@ -36,8 +36,7 @@ final class LaunchBlockingTests: XCTestCase {
     }
 
     private func makePage() -> Page {
-        Page(tabId: "tab", media: .allow, scriptAllowed: { _, _ in true },
-             onNavigate: { _, _, _, _, _ in }, onState: {}, onScroll: { _, _ in })
+        Page.stubbed()
     }
 
     /// Starts a page under `blocker` as `Browser.makePage` does, asks it to

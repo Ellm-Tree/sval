@@ -52,8 +52,7 @@ extension AppModel {
             Diagnostics.log("direct: the changes that arrived were not saved: \(Diagnostics.name(error))")
             return
         }
-        await showPass()
-        await keepOwnWorkspace()
+        await refreshRows()
     }
 
     /// A run that has stopped says so late, when another may have begun.

@@ -439,13 +439,13 @@ final class AppModelTests: AppModelTestCase {
         await model.endPrivateSession()
         let shown = try XCTUnwrap(model.browser.workspaceId.flatMap(model.row), "a Workspace of the user's is shown")
 
-        let closed = AppModel.Closed(rows: [row], place: place, workspace: session)
-        let reopened = await model.putBack([closed], wasPrivate: true)
+        let closed = AppModel.Closed(rows: [row], place: place, workspace: session, wasPrivate: true)
+        let reopened = await model.putBack([closed])
         XCTAssertEqual(reopened, [])
         XCTAssertNil(model.row(tab), "the private tab is in no Workspace")
         try assertShowsWhole(model, "after the reopen was refused")
 
-        let control = await model.putBack([closed], wasPrivate: false)
+        let control = await model.putBack([AppModel.Closed(rows: [row], place: place, workspace: session)])
         XCTAssertEqual(control, [tab])
         XCTAssertEqual(model.row(tab)?.parentId, shown.id, "the Workspace shown takes a tab that wasn't private")
     }
@@ -563,6 +563,31 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertEqual(model.browser.workspaceId, own)
         XCTAssertTrue(model.newTabAsked)
         XCTAssertEqual(model.privateWorkspace, session, "the private session stays open behind it")
+    }
+
+    /// A refresh that finds this phone's own Workspace gone makes it
+    /// again, in one write however many refreshes are asked for at once.
+    func testARefreshMakesAMissingOwnWorkspaceOnce() async throws {
+        let model = try await launched(with: Desk())
+        let syncer = try XCTUnwrap(model.syncer)
+        let own = try XCTUnwrap(model.ownWorkspace?.id)
+        // The other device reads the Workspace, then deletes it.
+        try await harness.peerSyncs()
+        try await harness.peerEdits([["kind": "remove", "id": own]])
+        // The phone's copy takes the delete in, and nothing refreshes.
+        _ = try await syncer.sync(shared: harness.folder, syncKey: harness.syncKey)
+        let merged = await syncer.outline()
+        XCTAssertFalse(merged.contains { $0.id == own }, "the delete arrived")
+        let before = await syncer.revisions().workspaces
+
+        async let first: Void = model.refreshRows()
+        async let second: Void = model.refreshRows()
+        _ = await (first, second)
+        let made = try XCTUnwrap(model.ownWorkspace?.id, "the refresh made this phone's own Workspace again")
+        XCTAssertNotEqual(made, own, "under a new id")
+        XCTAssertEqual(model.workspaces.filter { $0.device == syncer.device }.count, 1)
+        let after = await syncer.revisions().workspaces
+        XCTAssertEqual(after, before + 1, "in one write")
     }
 
     /// A launch over a tree the phone already holds opens on its own

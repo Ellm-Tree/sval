@@ -21,9 +21,7 @@ final class PageStatesTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(LocalPages(), forURLScheme: LocalPages.scheme)
         let store = privately ? PageStore(jar: .privateSession, data: .nonPersistent()) : .shared
-        return Page(tabId: "tab", media: .allow, store: store,
-                    configuration: configuration, scriptAllowed: { _, _ in true },
-                    onNavigate: { _, _, _, _, _ in }, onState: {}, onScroll: { _, _ in })
+        return Page.stubbed(store: store, configuration: configuration)
     }
 
     /// Runs `start` and waits for `page`'s document to commit.
@@ -68,14 +66,14 @@ final class PageStatesTests: XCTestCase {
         let state = try XCTUnwrap(page.view.interactionState)
         XCTAssertTrue(state is Data, "WebKit's interaction state is \(type(of: state))")
         let ending = PageStates(directory: directory)
-        ending.keep("tab", state: state, address: page.view.url?.absoluteString, isTab: true, isPrivate: false)
+        ending.keep("tab", .init(state: state, address: page.view.url?.absoluteString), isTab: true, isPrivate: false)
         await written(ending)
         page.close()
         // The app ended: another store, over the same folder.
         let restored = try XCTUnwrap(PageStates(directory: directory).take("tab"))
         XCTAssertEqual(restored.address, "sval-test://pages/two")
         let again = makePage()
-        await committing(again) { again.restore(restored.state, at: restored.address) }
+        await committing(again) { again.restore(restored) }
         XCTAssertEqual(entries(again), before)
         XCTAssertEqual(again.view.url?.absoluteString, "sval-test://pages/two")
         XCTAssertEqual(again.view.backForwardList.forwardList.count, 1)
@@ -88,8 +86,8 @@ final class PageStatesTests: XCTestCase {
         XCTAssertTrue(page.isPrivate)
         let state = try XCTUnwrap(page.view.interactionState)
         let states = PageStates(directory: directory)
-        states.keep("tab", state: state, address: page.view.url?.absoluteString, isTab: true, isPrivate: page.isPrivate)
-        XCTAssertFalse(states.save("tab", state: state, address: nil, isTab: true, isPrivate: page.isPrivate))
+        states.keep("tab", .init(state: state, address: page.view.url?.absoluteString), isTab: true, isPrivate: page.isPrivate)
+        XCTAssertFalse(states.save("tab", .init(state: state, address: nil), isTab: true, isPrivate: page.isPrivate))
         await written(states)
         XCTAssertNotNil(states.saved("tab"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
@@ -100,7 +98,7 @@ final class PageStatesTests: XCTestCase {
     /// too, for a page deleted from history to be found in it.
     func testAStateKeepsItsPagesOnDisk() async {
         let states = PageStates(directory: directory)
-        states.keep("tab", state: Data([1]), address: "b", isTab: true, isPrivate: false, pages: ["a", "c"])
+        states.keep("tab", .init(state: Data([1]), address: "b", pages: ["a", "c"]), isTab: true, isPrivate: false)
         await written(states)
         XCTAssertEqual(states.saved("tab")?.pages, ["a", "c"])
         XCTAssertEqual(PageStates(directory: directory).saved("tab")?.pages, ["a", "c"])
@@ -110,7 +108,7 @@ final class PageStatesTests: XCTestCase {
     /// so a page made in another jar doesn't take it back.
     func testAStateKeepsItsJarOnDisk() async {
         let states = PageStates(directory: directory)
-        states.keep("tab", state: Data([1]), address: "b", isTab: true, isPrivate: false, jar: .workspace("w"))
+        states.keep("tab", .init(state: Data([1]), address: "b", jar: .workspace("w")), isTab: true, isPrivate: false)
         await written(states)
         XCTAssertEqual(states.saved("tab")?.jar, .workspace("w"))
         XCTAssertEqual(PageStates(directory: directory).saved("tab")?.jar, .workspace("w"))
@@ -118,7 +116,7 @@ final class PageStatesTests: XCTestCase {
 
     func testAPinsStateStaysInMemory() async {
         let states = PageStates(directory: directory)
-        states.keep(Browser.pinKey("guid", in: "workspace"), state: Data([1]), address: nil, isTab: false, isPrivate: false)
+        states.keep(Browser.pinKey("guid", in: "workspace"), .init(state: Data([1]), address: nil), isTab: false, isPrivate: false)
         await written(states)
         XCTAssertTrue(files().isEmpty)
     }
@@ -128,9 +126,9 @@ final class PageStatesTests: XCTestCase {
     func testClearingBrowsingDataForgetsTheStates() async {
         let states = PageStates(directory: directory)
         let pin = Browser.pinKey("guid", in: "workspace")
-        states.keep("tab", state: Data([1]), address: nil, isTab: true, isPrivate: false)
-        states.keep(pin, state: Data([1]), address: nil, isTab: false, isPrivate: false)
-        states.keep("private", state: Data([1]), address: nil, isTab: true, isPrivate: true)
+        states.keep("tab", .init(state: Data([1]), address: nil), isTab: true, isPrivate: false)
+        states.keep(pin, .init(state: Data([1]), address: nil), isTab: false, isPrivate: false)
+        states.keep("private", .init(state: Data([1]), address: nil), isTab: true, isPrivate: true)
         await written(states)
         XCTAssertEqual(files().count, 1)
         states.forgetAll(keeping: { $0 == "private" })
@@ -146,10 +144,10 @@ final class PageStatesTests: XCTestCase {
     /// changed since its last write.
     func testALivePagesStateIsWrittenWhenItChanges() async {
         let states = PageStates(directory: directory)
-        XCTAssertTrue(states.save("tab", state: Data([1]), address: "a", isTab: true, isPrivate: false))
-        XCTAssertFalse(states.save("tab", state: Data([1]), address: "a", isTab: true, isPrivate: false))
-        XCTAssertTrue(states.save("tab", state: Data([2]), address: "b", isTab: true, isPrivate: false))
-        XCTAssertFalse(states.save("pin", state: Data([1]), address: "a", isTab: false, isPrivate: false))
+        XCTAssertTrue(states.save("tab", .init(state: Data([1]), address: "a"), isTab: true, isPrivate: false))
+        XCTAssertFalse(states.save("tab", .init(state: Data([1]), address: "a"), isTab: true, isPrivate: false))
+        XCTAssertTrue(states.save("tab", .init(state: Data([2]), address: "b"), isTab: true, isPrivate: false))
+        XCTAssertFalse(states.save("pin", .init(state: Data([1]), address: "a"), isTab: false, isPrivate: false))
         await written(states)
         XCTAssertEqual(files(), [Self.fileName("tab")])
         XCTAssertEqual(PageStates(directory: directory).saved("tab")?.address, "b")
@@ -173,7 +171,7 @@ final class PageStatesTests: XCTestCase {
     func testAStateGoesWithItsTab() async {
         let states = PageStates(directory: directory)
         for id in ["kept", "closed", "gone"] {
-            states.keep(id, state: Data([1]), address: nil, isTab: true, isPrivate: false)
+            states.keep(id, .init(state: Data([1]), address: nil), isTab: true, isPrivate: false)
         }
         states.forget("closed")
         states.keep(live: { $0 == "kept" }, onDisk: { $0 == "kept" }, tabs: 1)
@@ -189,7 +187,7 @@ final class PageStatesTests: XCTestCase {
         let states = PageStates(directory: directory)
         let past = Date.now.addingTimeInterval(-3600)
         for index in 0..<PageStates.kept {
-            states.keep("tab-\(index)", state: Data([1]), address: nil, isTab: true, isPrivate: false)
+            states.keep("tab-\(index)", .init(state: Data([1]), address: nil), isTab: true, isPrivate: false)
         }
         await written(states)
         let urls = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
@@ -200,7 +198,7 @@ final class PageStatesTests: XCTestCase {
             try FileManager.default.setAttributes(
                 [.modificationDate: past.addingTimeInterval(Double(id))], ofItemAtPath: url.path(percentEncoded: false))
         }
-        states.keep("newest", state: Data([1]), address: nil, isTab: true, isPrivate: false)
+        states.keep("newest", .init(state: Data([1]), address: nil), isTab: true, isPrivate: false)
         await written(states)
         let later = PageStates(directory: directory)
         XCTAssertEqual(files().count, PageStates.kept)

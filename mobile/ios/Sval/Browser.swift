@@ -173,6 +173,7 @@ final class Browser {
             windowsOpening[id] = nil
             openers[id] = nil
             offloaded.forget(id)
+            downloads.forget(tab: id)
             visits[id] = nil
             usedAt[id] = nil
             frontTabs[id] = nil
@@ -201,16 +202,17 @@ final class Browser {
     /// A window a page asked for, whose page is made before its tab:
     /// WebKit takes the new page at once, and the tab waits for a web
     /// address, since the phone writes no other into the tree. `adding`
-    /// while the tab's edit runs.
+    /// while the tab's edit runs. Until then it closes with its opener
+    /// (`reconcile`).
     struct OpeningWindow {
         let parent: String
         let opener: String
         var adding = false
     }
-    private var windowsOpening: [String: OpeningWindow] = [:]
+    private(set) var windowsOpening: [String: OpeningWindow] = [:]
     /// The tab each page-opened window came from, which comes back to the
     /// front when the page closes its window.
-    private var openers: [String: String] = [:]
+    private(set) var openers: [String: String] = [:]
 
     /// Opens a link with a target, or a script's `window.open`, in a new
     /// tab right after its opener (`addWindowTab`). WebKit requires the
@@ -632,13 +634,12 @@ final class Browser {
         let shown = Set(stagedIds() + (splitInFront?.slots ?? []))
         var released = 0
         for id in ids where id != currentTabId && !shown.contains(id) {
-            guard let page = pages[id], await !page.mustStay() else { continue }
+            // A stopped tab's media is out of the user's hearing, whatever
+            // its page says: a muted start that never loads plays for good.
+            guard let page = pages[id], await !page.mustStay(countingMedia: !stopped.contains(id)) else { continue }
             Diagnostics.log("tabs: a page let go: \(why)")
             pages.removeValue(forKey: id)
-            if let kept = page.keptState {
-                keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages,
-                              jar: page.store.jar, from: page)
-            }
+            if let kept = page.keptState { keepOffloaded(id, kept, from: page) }
             page.close()
             media[id] = nil
             held[id] = nil
@@ -650,22 +651,18 @@ final class Browser {
         makeShownPages()
     }
 
-    /// Keeps the state of `id`'s page let go. A private tab's page is told
-    /// by the session's ids or, once its tab has left them, by the page.
-    /// `pages` are the addresses of the state's Back and Forward lists, and
-    /// `jar` the jar of the page it was taken from.
-    func keepOffloaded(_ id: String, state: Any, address: String?, pages: [String], jar: PageJar,
-                       from page: Page? = nil) {
-        offloaded.keep(id, state: state, address: address, isTab: model.row(id)?.kind == .tab,
-                       isPrivate: model.isPrivate(id) || page?.isPrivate == true, savedPage: page?.savedPage,
-                       pages: pages, jar: jar)
+    /// Keeps the state of `id`'s page let go, taken from `page`. A private
+    /// tab's page is told by the session's ids or, once its tab has left
+    /// them, by the page.
+    func keepOffloaded(_ id: String, _ saved: PageStates.Saved, from page: Page? = nil) {
+        offloaded.keep(id, saved, isTab: model.row(id)?.kind == .tab,
+                       isPrivate: model.isPrivate(id) || page?.isPrivate == true)
     }
 
     /// Tab `id`'s history as its live page holds it, or else as it was
     /// kept when its page was let go.
-    func keptHistory(_ id: String) -> (state: Any, pages: [String], jar: PageJar)? {
-        if let page = pages[id], let kept = page.keptState { return (kept.state, kept.pages, page.store.jar) }
-        return offloaded.saved(id).map { ($0.state, $0.pages, $0.jar) }
+    func keptHistory(_ id: String) -> PageStates.Saved? {
+        pages[id]?.keptState ?? offloaded.saved(id)
     }
 
     /// Returns once every page state written so far is on disk.
@@ -684,9 +681,7 @@ final class Browser {
         let isPrivate = model.isPrivate(id) || page.isPrivate
         if isPrivate { return .isPrivate }
         guard let kept = page.keptState else { return .empty }
-        return offloaded.save(id, state: kept.state, address: kept.address, isTab: true, isPrivate: isPrivate,
-                              pages: kept.pages, jar: page.store.jar)
-            ? .written : .unchanged
+        return offloaded.save(id, kept, isTab: true, isPrivate: isPrivate) ? .written : .unchanged
     }
 
     /// Writes every live tab page's state as the app loses focus and as it
@@ -985,7 +980,7 @@ final class Browser {
         /// The jar of the page the state was taken from.
         let jar: PageJar
 
-        init(_ kept: (state: Any, pages: [String], jar: PageJar)?) {
+        init(_ kept: PageStates.Saved?) {
             state = kept?.state
             pages = kept?.pages ?? []
             jar = kept?.jar ?? .shared
@@ -1129,8 +1124,7 @@ final class Browser {
     func reopen(_ entries: [Closed]) async {
         let asked = Set(entries.map(\.id))
         closed.removeAll { asked.contains($0.id) }
-        // `close` keeps no entry for a private tab.
-        let ids = Set(await model.putBack(entries.map(\.rows), wasPrivate: false))
+        let ids = Set(await model.putBack(entries.map(\.rows)))
         let back = entries.filter { ids.contains($0.row.id) }
         guard let first = back.first else {
             Diagnostics.log("closed: closed rows could not go back")
@@ -1140,7 +1134,8 @@ final class Browser {
         for entry in back {
             for row in entry.rows.rows {
                 guard let history = entry.histories[row.id], let state = history.state else { continue }
-                keepOffloaded(row.id, state: state, address: row.url, pages: history.pages, jar: history.jar)
+                keepOffloaded(row.id, PageStates.Saved(state: state, address: row.url, pages: history.pages,
+                                                       jar: history.jar))
                 kept += 1
             }
         }
@@ -1154,7 +1149,16 @@ final class Browser {
         let tabs = Set(model.rows.filter { $0.kind == .tab }.map(\.id))
         // A pin's page lasts while the pin shows in its Workspace; unpinned,
         // deleted or limited elsewhere, it closes (pins spec §13).
-        let live = { (id: String) in tabs.contains(id) || self.pin(for: id) != nil || self.windowsOpening[id] != nil }
+        let listed = { (id: String) in tabs.contains(id) || self.pin(for: id) != nil }
+        // A window a page opened lasts without a tab only while its opener
+        // does: nothing else would ever let its page go. One whose tab is
+        // being added has reached a web address.
+        func lasts(_ id: String) -> Bool {
+            guard let opening = windowsOpening[id] else { return listed(id) }
+            return opening.adding || lasts(opening.opener)
+        }
+        windowsOpening = windowsOpening.filter { lasts($0.key) }
+        let live = { (id: String) in listed(id) || self.windowsOpening[id] != nil }
         for id in pages.keys where !live(id) {
             pages.removeValue(forKey: id)?.close()
         }

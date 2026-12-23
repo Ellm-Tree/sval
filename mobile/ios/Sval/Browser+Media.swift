@@ -206,13 +206,15 @@ extension Browser {
     }
 
     /// Takes a page's report on its media: whether it plays, whether it's
-    /// muted, and whether a tap started it, which brings a stopped tab's
-    /// media back.
-    private func mediaReport(_ id: String, playing: Bool, muted: Bool, gesture: Bool) {
+    /// muted, and whether a tap started it. A stopped tab's media comes
+    /// back when a tap plays it or it plays with sound, so its controls
+    /// show whenever it can be heard. A muted start by the page itself
+    /// stays set aside, and the report of its unmuting brings it back.
+    fileprivate func mediaReport(_ id: String, playing: Bool, muted: Bool, gesture: Bool) {
         if stopped.contains(id) {
-            guard playing, gesture else { return }
+            guard playing, gesture || !muted else { return }
             stopped.remove(id)
-            mediaLog("stopped tab \(Self.tag(id)) played with a tap")
+            mediaLog("stopped tab \(Self.tag(id)) played \(gesture ? "with a tap" : "with sound")")
         }
         if playing {
             guard media[id]?.state != .playing else {
@@ -290,10 +292,7 @@ extension Browser {
         if id == currentTabId && UIApplication.shared.applicationState != .background { return }
         Diagnostics.log("tabs: a page let go for its media: \(why)")
         pages.removeValue(forKey: id)
-        if let kept = page.keptState {
-            keepOffloaded(id, state: kept.state, address: kept.address, pages: kept.pages, jar: page.store.jar,
-                          from: page)
-        }
+        if let kept = page.keptState { keepOffloaded(id, kept, from: page) }
         page.close()
         media[id] = nil
         mediaLog("tab \(Self.tag(id)) slept: \(why)")
@@ -346,7 +345,7 @@ extension Browser {
         // longer hold a tab that is closing.
         let page = makePage(id, address: nil, opens: nil, pin: false, at: site, store: store ?? old.store)
         if let kept {
-            page.restore(kept.state, at: kept.address, pages: kept.pages)
+            page.restore(kept)
             if url == nil { restoring.insert(id) }
         }
         if let url { page.load(url) }
@@ -358,7 +357,7 @@ extension Browser {
     /// Makes every page whose site's video and audio choice changed again,
     /// as the desktop's choice reaches its pages.
     func applyMediaChoices() {
-        for (id, page) in pages where page.onRemake != nil {
+        for (id, page) in pages where !page.isPin {
             let rules = model.siteRules(private: page.isPrivate)
             guard let host = page.view.url?.host(), page.visit?.site != (SiteRules.site(of: host) ?? host),
                   rules.media(for: host) != page.media else { continue }
@@ -477,90 +476,12 @@ extension Browser {
         let visit = visits[id].flatMap { visit in host.map { SiteRules.site(of: $0) ?? $0 } == visit.site ? visit : nil }
         visits[id] = visit
         let page = Page(tabId: id, media: visit == nil ? rules.media(for: host) : .allow, visit: visit,
-                        reportsTouch: pin,
-                        store: store,
-                        configuration: configuration) { [weak self] action, webView in
-            JavaScriptRules.allowed(action, in: webView, settings: self?.model.settings ?? [:])
-        } onNavigate: { [weak self] tabId, url, title, isPrivate, fromHistory in
-            self?.navigated(tabId: tabId, url: url, title: title, isPrivate: isPrivate, fromHistory: fromHistory)
-        } onState: { [weak self] in
-            self?.refreshState()
-        } onScroll: { [weak self] tabId, report in
-            guard let self, tabId == currentTabId else { return }
-            fold.pageScrolled(report)
-            notePlace()
-        }
+                        isPin: pin, store: store, configuration: configuration, owner: self)
         pages[id] = page
         page.markup.model = model
         if let link = carriedMarkup.removeValue(forKey: id) { _ = page.markup.carry(link) }
-        page.mediaChoice = { [weak self] host in
-            self?.model.siteRules(private: isPrivate).media(for: host) ?? SiteRules(settings: [:]).media(for: host)
-        }
-        // A pin's page stays the pin's (`pinRules`).
-        if !pin {
-            page.onRemake = { [weak self] url, why in self?.remake(id, loading: url, why: why) }
-        }
-        page.onBlocked = { [weak self, weak page] in
-            guard let self, let page, pages[id] === page, mediaRefused[id] == nil else { return }
-            mediaRefused[id] = page.guarding
-            if page.guarding == .ask, id == currentTabId {
-                AccessibilityNotification.Announcement("Video and audio blocked").post()
-            }
-        }
-        // A tap on the player is consent, which ends the ask (17a).
-        page.onGranted = { [weak self] in
-            guard let self else { return }
-            askClosed.insert(id)
-            if mediaRefused[id] == .ask { mediaRefused[id] = nil }
-        }
-        page.onFailure = { [weak self] in self?.refreshState() }
-        page.onFailedOverPage = { [weak self] reason in
-            guard let self, currentTabId == id else { return }
-            model.toasts.show(Toast(text: reason, symbol: "exclamationmark.triangle.fill"))
-        }
-        page.onLoad = { [weak self, weak page] in
-            guard let self else { return }
-            if let view = page?.view { noteCommitForTrail(id, view) }
-            downloads.forget(tab: id)
-            mediaRefused[id] = nil
-            askClosed.remove(id)
-            // The new document has no media of its own yet. Media in Picture
-            // in Picture keeps its entry, for its frames' reports to settle.
-            if media[id] != nil, page?.inPictureInPicture != true {
-                media[id] = nil
-                mediaLog("tab \(Self.tag(id)) loaded a new document, its media gone")
-            }
-        }
-        page.log = { [weak self] event in self?.mediaLog("tab \(Self.tag(id)) \(event)") }
-        page.onVisitEnd = { [weak self, weak page] in
-            guard let self, let page, pages[id] === page else { return }
-            visits[id] = nil
-            mediaLog("tab \(Self.tag(id)) visit with media allowed ended")
-        }
-        page.onPictureInPicture = { [weak self, weak page] in
-            self?.mediaClock += 1
-            // Media out of Picture in Picture may sleep.
-            if self?.media[id] != nil { self?.startMediaChecks() }
-            self?.mediaLog("tab \(Self.tag(id)) video \(page?.inPictureInPicture == true ? "went into" : "left") Picture in Picture")
-        }
-        // A load that became a download in a tab that had shown nothing
-        // leaves the tab to show the file (`DownloadPage`).
-        page.onDownload = { [weak self, weak page] download, asked in
-            let empty = page?.view.backForwardList.currentItem == nil
-            self?.downloads.start(download, asked: asked, tab: empty ? id : nil, isPrivate: isPrivate)
-        }
-        page.onMedia = { [weak self] id, playing, muted, gesture in
-            self?.mediaReport(id, playing: playing, muted: muted, gesture: gesture)
-        }
-        page.protectionsOn = { [weak self] host in
-            self?.model.siteRules(private: isPrivate).protectionsOn(for: host) ?? true
-        }
         page.protected = rules.protectionsOn(for: host ?? "")
         page.loadsUnder(blocker)
-        page.onNewWindow = { [weak self] configuration, action in
-            self?.openWindow(from: id, store: store, configuration: configuration, for: action)
-        }
-        page.onCloseWindow = { [weak self] in self?.closeWindow(id) }
         // Made while the view is drawn; the bar takes its state after.
         Task { @MainActor [weak self] in self?.refreshState() }
         // A page let go comes back as it was. One whose tab is at another
@@ -570,11 +491,11 @@ extension Browser {
         guard !pin else { return page }
         let saved = takeSaved(id, in: store.jar)
         if let saved, saved.address == address {
-            page.restore(saved.state, at: saved.address, pages: saved.pages)
+            page.restore(saved)
             // Put back as it was: no new visit (`navigated`).
             restoring.insert(id)
         } else if let opens {
-            if let saved { page.restore(saved.state, at: saved.address, pages: saved.pages) }
+            if let saved { page.restore(saved) }
             page.load(opens)
         }
         #if DEBUG
@@ -595,5 +516,113 @@ extension Browser {
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme)
         else { return nil }
         return url
+    }
+}
+
+extension Browser: PageOwner {
+    func scriptAllowed(for action: WKNavigationAction, in view: WKWebView, of page: Page) -> Bool {
+        JavaScriptRules.allowed(action, in: view, settings: model.settings)
+    }
+
+    func navigated(_ page: Page, to url: URL, title: String, fromHistory: Bool) {
+        navigated(tabId: page.tabId, url: url, title: title, isPrivate: page.isPrivate, fromHistory: fromHistory)
+    }
+
+    func stateChanged(_ page: Page) {
+        refreshState()
+    }
+
+    func scrolled(_ page: Page, _ report: ScrollReport) {
+        guard page.tabId == currentTabId else { return }
+        fold.pageScrolled(report)
+        notePlace()
+    }
+
+    func mediaChoice(for host: String?, on page: Page) -> SiteRules.Media {
+        model.siteRules(private: page.isPrivate).media(for: host)
+    }
+
+    func remake(_ page: Page, loading url: URL, why: String) {
+        remake(page.tabId, loading: url, why: why)
+    }
+
+    func mediaBlocked(_ page: Page) {
+        let id = page.tabId
+        guard pages[id] === page, mediaRefused[id] == nil else { return }
+        mediaRefused[id] = page.guarding
+        if page.guarding == .ask, id == currentTabId {
+            AccessibilityNotification.Announcement("Video and audio blocked").post()
+        }
+    }
+
+    /// A tap on the player is consent, which ends the ask (17a).
+    func mediaGranted(_ page: Page) {
+        askClosed.insert(page.tabId)
+        if mediaRefused[page.tabId] == .ask { mediaRefused[page.tabId] = nil }
+    }
+
+    func loadFailed(_ page: Page) {
+        refreshState()
+    }
+
+    func loadFailed(_ page: Page, overPage reason: String) {
+        guard currentTabId == page.tabId else { return }
+        model.toasts.show(Toast(text: reason, symbol: "exclamationmark.triangle.fill"))
+    }
+
+    func loaded(_ page: Page) {
+        let id = page.tabId
+        noteCommitForTrail(id, page.view)
+        downloads.forget(tab: id)
+        mediaRefused[id] = nil
+        askClosed.remove(id)
+        // The new document has no media of its own yet. Media in Picture
+        // in Picture keeps its entry, for its frames' reports to settle.
+        if media[id] != nil, !page.inPictureInPicture {
+            media[id] = nil
+            mediaLog("tab \(Self.tag(id)) loaded a new document, its media gone")
+        }
+    }
+
+    func log(_ event: String, of page: Page) {
+        mediaLog("tab \(Self.tag(page.tabId)) \(event)")
+    }
+
+    func visitEnded(_ page: Page) {
+        let id = page.tabId
+        guard pages[id] === page else { return }
+        visits[id] = nil
+        mediaLog("tab \(Self.tag(id)) visit with media allowed ended")
+    }
+
+    func pictureInPictureChanged(_ page: Page) {
+        let id = page.tabId
+        mediaClock += 1
+        // Media out of Picture in Picture may sleep.
+        if media[id] != nil { startMediaChecks() }
+        mediaLog("tab \(Self.tag(id)) video \(page.inPictureInPicture ? "went into" : "left") Picture in Picture")
+    }
+
+    /// A load that became a download in a tab that had shown nothing
+    /// leaves the tab to show the file (`DownloadPage`).
+    func download(_ download: WKDownload, asked: Bool, from page: Page) {
+        let empty = page.view.backForwardList.currentItem == nil
+        downloads.start(download, asked: asked, tab: empty ? page.tabId : nil, isPrivate: page.isPrivate)
+    }
+
+    func mediaReported(_ page: Page, playing: Bool, muted: Bool, gesture: Bool) {
+        mediaReport(page.tabId, playing: playing, muted: muted, gesture: gesture)
+    }
+
+    func protectionsOn(for host: String, on page: Page) -> Bool {
+        model.siteRules(private: page.isPrivate).protectionsOn(for: host)
+    }
+
+    func newWindow(from page: Page, configuration: WKWebViewConfiguration, for action: WKNavigationAction) -> WKWebView? {
+        openWindow(from: page.tabId, store: page.store, configuration: configuration, for: action)
+    }
+
+    func windowClosed(_ page: Page) {
+        closeWindow(page.tabId)
     }
 }

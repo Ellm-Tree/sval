@@ -14,8 +14,7 @@ final class FailedLoadTests: XCTestCase {
     private let alsoRefused = URL(string: "http://127.0.0.1:9/second")!
 
     private func makePage() -> Page {
-        Page(tabId: "tab", media: .allow, scriptAllowed: { _, _ in true },
-             onNavigate: { _, _, _, _, _ in }, onState: {}, onScroll: { _, _ in })
+        Page.stubbed()
     }
 
     /// Loads `url` and waits for the page to say the load failed.

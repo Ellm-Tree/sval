@@ -164,7 +164,7 @@ final class PageTrailTests: AppModelTestCase {
         XCTAssertFalse(model.browser.hasPage(tab), "the tab behind has no page")
         let here = server.url("here").absoluteString
         let two = server.url("two").absoluteString
-        model.browser.keepOffloaded(tab, state: Data([1]), address: here, pages: [two], jar: .shared)
+        model.browser.keepOffloaded(tab, .init(state: Data([1]), address: here, pages: [two]))
 
         await model.deleteFromHistory(server.url("three").absoluteString)
         XCTAssertNotNil(model.browser.offloaded.saved(tab), "a state without the page stays")
@@ -229,8 +229,8 @@ final class PageTrailTests: AppModelTestCase {
         XCTAssertTrue(made)
         XCTAssertEqual(model.children(of: split).map(\.id), panes)
         let behind = server.url("behind").absoluteString
-        model.browser.keepOffloaded(panes[0], state: Data([1]), address: one, pages: [behind], jar: .shared)
-        model.browser.keepOffloaded(panes[1], state: Data([2]), address: two, pages: [], jar: .shared)
+        model.browser.keepOffloaded(panes[0], .init(state: Data([1]), address: one, pages: [behind]))
+        model.browser.keepOffloaded(panes[1], .init(state: Data([2]), address: two))
         let splitRow = try XCTUnwrap(model.row(split))
         let closed = await model.browser.closeSplit(splitRow)
         let entry = try XCTUnwrap(closed)
@@ -271,7 +271,7 @@ final class PageTrailTests: AppModelTestCase {
 
         model.browser.closePage(key)
         let old = server.url("old").absoluteString
-        model.browser.keepOffloaded(key, state: Data([1]), address: inside.absoluteString, pages: [old], jar: .shared)
+        model.browser.keepOffloaded(key, .init(state: Data([1]), address: inside.absoluteString, pages: [old]))
         await model.deleteFromHistory(old)
         XCTAssertNil(model.browser.offloaded.saved(key), "the let-go pin's state that held it went")
     }

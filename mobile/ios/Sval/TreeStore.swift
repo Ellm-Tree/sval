@@ -22,11 +22,6 @@ enum TreeRead: Sendable {
         case .rows(_, let revision, _), .whole(let revision, _): revision
         }
     }
-
-    /// The read, when it holds every change up to `revision`.
-    func current(at revision: UInt64) -> TreeRead? {
-        self.revision >= revision ? self : nil
-    }
 }
 
 /// A document the tree is read from: the `Syncer`'s, or a test's own.

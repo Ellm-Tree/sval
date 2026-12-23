@@ -64,8 +64,10 @@ extension Browser {
         let kept = page.keptState
         let first = model.children(of: workspace).first?.id
         guard let id = await model.addTab(to: workspace, url: url, before: first) else { return nil }
+        // The tab is at the address the page shows, and has no saved page.
         if let kept {
-            keepOffloaded(id, state: kept.state, address: url.absoluteString, pages: kept.pages, jar: page.store.jar)
+            keepOffloaded(id, PageStates.Saved(state: kept.state, address: url.absoluteString, pages: kept.pages,
+                                               jar: kept.jar))
         }
         // The page stays in front only if it was: unpinning a pin behind
         // files its page as a tab and leaves the front alone.
@@ -92,10 +94,7 @@ extension Browser {
     func handOver(_ tab: OutlineRow, toPin guid: String) {
         guard let workspace = model.workspace(of: tab.id) else { return }
         let key = Self.pinKey(guid, in: workspace)
-        if let page = pages[tab.id], let kept = page.keptState {
-            keepOffloaded(key, state: kept.state, address: kept.address, pages: kept.pages, jar: page.store.jar,
-                          from: page)
-        }
+        if let page = pages[tab.id], let kept = page.keptState { keepOffloaded(key, kept, from: page) }
         frontTabs[workspace] = key
     }
 
@@ -114,7 +113,7 @@ extension Browser {
             Task { await self.openNewTab(url, in: workspace) }
         }
         if let restored = takeSaved(key, in: page.store.jar) {
-            page.restore(restored.state, at: restored.address, pages: restored.pages)
+            page.restore(restored)
             page.startsSaved(restored.savedPage ?? restored.address.flatMap(URL.init(string:)))
         } else if let url {
             page.load(url)

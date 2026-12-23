@@ -53,7 +53,7 @@ final class DeleteGroupUndoTests: XCTestCase {
         XCTAssertTrue(deleted.undoable)
 
         let after = OutlineIndex(tree.rows.filter { !["g", "t1", "h", "t2", "s", "p1", "p2"].contains($0.id) })
-        let ops = try XCTUnwrap(AppModel.restoreOps(deleted, in: after))
+        let ops = try XCTUnwrap(AppModel.restoreOps(deleted, in: after, shown: nil))
         XCTAssertEqual(describe(ops), [
             "addGroup g parent=w name=Ng",
             "setAppearance g emoji=📁 color=blue",
@@ -82,7 +82,7 @@ final class DeleteGroupUndoTests: XCTestCase {
             row("h", "w", .group), row("t2", "h", .tab, depth: 2), row("s", "w", .split),
             row("p1", "s", .tab, depth: 2), row("p2", "s", .tab, depth: 2), row("z", "w", .tab),
         ])
-        let ops = try XCTUnwrap(AppModel.restoreOps(deleted, in: after))
+        let ops = try XCTUnwrap(AppModel.restoreOps(deleted, in: after, shown: nil))
         XCTAssertEqual(describe(ops), [
             "addGroup g parent=w name=Ng",
             "setAppearance g emoji=📁 color=blue",
@@ -103,7 +103,7 @@ final class DeleteGroupUndoTests: XCTestCase {
             row("w", nil, .workspace, depth: 0), row("h", "w", .group), row("t2", "h", .tab, depth: 2),
             row("t1", "h", .tab, depth: 2), row("z", "w", .tab),
         ])
-        let ops = try XCTUnwrap(AppModel.restoreOps(deleted, in: after))
+        let ops = try XCTUnwrap(AppModel.restoreOps(deleted, in: after, shown: nil))
         XCTAssertEqual(describe(ops), [
             "addGroup g parent=w name=Ng",
             "setAppearance g emoji=📁 color=blue",
@@ -116,7 +116,7 @@ final class DeleteGroupUndoTests: XCTestCase {
         let tree = before
         let deleted = try XCTUnwrap(AppModel.deletedGroup(try XCTUnwrap(tree.row("g")), keepingContents: false,
                                                           in: tree, wasPrivate: false))
-        XCTAssertNil(AppModel.restoreOps(deleted, in: OutlineIndex([])))
+        XCTAssertNil(AppModel.restoreOps(deleted, in: OutlineIndex([]), shown: nil))
     }
 
     /// A private tab deleted with its group keeps nothing to undo, as a

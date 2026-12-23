@@ -73,16 +73,4 @@ final class CoalescingTests: XCTestCase {
         await queue.run(isDue: isDue, job.body)
         XCTAssertEqual(job.startedAt, [0, 0], "with none running, a caller runs")
     }
-
-    /// A call from inside the run, as an edit a refresh makes, runs at once.
-    func testACallFromInsideTheRunRunsAtOnce() async {
-        let queue = Coalescing()
-        var order: [String] = []
-        await queue.run(isDue: { true }) {
-            order.append("outer")
-            await queue.run(isDue: { true }) { order.append("inner") }
-            order.append("outer done")
-        }
-        XCTAssertEqual(order, ["outer", "inner", "outer done"])
-    }
 }

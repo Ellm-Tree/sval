@@ -53,6 +53,31 @@ final class LinkTabPlaceTests: AppModelTestCase {
         XCTAssertEqual(place.next, last)
     }
 
+    /// A window a page opened on a blank page has a page and no tab. It
+    /// closes with its opener's tab, and a window that reached a web
+    /// address, a tab of its own, stays.
+    func testABlankWindowClosesWithItsOpenersTab() async throws {
+        let model = try await launched()
+        let browser = model.browser!
+        let loaded = try await openWindow(from: first, in: model)
+        browser.select(first)
+        let view = try XCTUnwrap(browser.currentPage())
+        _ = try await view.evaluateJavaScript("window.open('about:blank'); 1")
+        try await harness.until("the blank window has a page") { browser.windowsOpening.count == 1 }
+        let blank = try XCTUnwrap(browser.windowsOpening.keys.first)
+        XCTAssertTrue(browser.hasPage(blank))
+        XCTAssertNil(model.row(blank), "a blank window is no tab")
+        XCTAssertEqual(browser.openers[blank], first)
+
+        let closed = await browser.close(try XCTUnwrap(model.row(first)))
+        XCTAssertNotNil(closed)
+        XCTAssertFalse(browser.hasPage(blank), "the blank window's page went with its opener's tab")
+        XCTAssertNil(browser.windowsOpening[blank])
+        XCTAssertNil(browser.openers[blank])
+        XCTAssertNotNil(model.row(loaded), "the window that loaded is a tab")
+        XCTAssertTrue(browser.hasPage(loaded))
+    }
+
     /// Port 9 refuses every load, so no page reaches the network.
     private func address(_ n: Int) -> String { "http://127.0.0.1:9/\(n)" }
 

@@ -45,8 +45,7 @@ final class CrashedPageTests: XCTestCase {
     func testAShownPageReloadsTwiceThenShowsItsFailure() async throws {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(LocalPages(), forURLScheme: LocalPages.scheme)
-        let page = Page(tabId: "tab", media: .allow, configuration: configuration, scriptAllowed: { _, _ in true },
-                        onNavigate: { _, _, _, _, _ in }, onState: {}, onScroll: { _, _ in })
+        let page = Page.stubbed(configuration: configuration)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.addSubview(page.view)

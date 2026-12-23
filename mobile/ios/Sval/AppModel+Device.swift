@@ -88,34 +88,33 @@ extension AppModel {
     }
     #endif
 
-    /// Makes this phone's own Workspace when it has none: on first run, or
-    /// after another device deleted it, when it comes back empty under a
-    /// new id.
-    func keepOwnWorkspace() async {
-        await foldOwnWorkspaces()
-        guard browsing, syncer != nil, ownWorkspace == nil, !makingOwnWorkspace else { return }
-        makingOwnWorkspace = true
-        defer { makingOwnWorkspace = false }
-        let id = UUID().uuidString.lowercased()
-        if await edit([["kind": "addDeviceWorkspace", "name": UIDevice.current.name, "id": id]]) {
-            Diagnostics.log("workspaces: made this device's own Workspace")
-        }
-    }
-
-    /// Folds every Workspace of this phone's own into the first. A phone
-    /// that starts over makes a fresh one before it joins again, and the
-    /// folder then brings back the one its device id made before,
-    /// where each phone keeps one.
-    private func foldOwnWorkspaces() async {
-        guard let me = syncer?.device else { return }
+    /// Makes this phone's own Workspace when the tree a refresh read has
+    /// none: on first run, or after another device deleted it, when it
+    /// comes back empty under a new id. Folds every Workspace of this
+    /// phone's own into the first when the tree has several: a phone that
+    /// starts over makes a fresh one before it joins again, and the folder
+    /// then brings back the one its device id made before, where each
+    /// phone keeps one. Run by a refresh once it has read the tree, one
+    /// refresh at a time, so no two runs make a Workspace each. Returns
+    /// whether it wrote, and the Workspace to show once the write is
+    /// read, when the one shown was folded away.
+    func keepOwnWorkspace() async -> (wrote: Bool, show: String?) {
+        guard let me = syncer?.device else { return (false, nil) }
         let mine = workspaces.filter { $0.device == me }
-        guard let keep = mine.first, mine.count > 1 else { return }
-        if await edit(Self.foldOps(mine, in: tree)) {
-            Diagnostics.log("workspaces: folded \(mine.count - 1) more of this device's own into one")
-            if let shown = browser.workspaceId, mine.dropFirst().contains(where: { $0.id == shown }) {
-                browser.showWorkspace(keep.id)
-            }
+        guard let keep = mine.first else {
+            guard browsing else { return (false, nil) }
+            let add: [String: Any] = ["kind": "addDeviceWorkspace", "name": UIDevice.current.name,
+                                      "id": UUID().uuidString.lowercased()]
+            guard await write([add], in: workspacesDocument) else { return (false, nil) }
+            Diagnostics.log("workspaces: made this device's own Workspace")
+            return (true, nil)
         }
+        guard mine.count > 1, await write(Self.foldOps(mine, in: tree), in: workspacesDocument) else {
+            return (false, nil)
+        }
+        Diagnostics.log("workspaces: folded \(mine.count - 1) more of this device's own into one")
+        let shown = browser.workspaceId
+        return (true, mine.dropFirst().contains { $0.id == shown } ? keep.id : nil)
     }
 
     /// The edits that move what every Workspace after the first in `mine`

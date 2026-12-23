@@ -315,7 +315,8 @@ final class RefusedWriteTests: XCTestCase {
         } catch {
             XCTAssertEqual((error as? CocoaError)?.code, .fileWriteNoPermission)
         }
-        let choice = await phone.settings().settings["sval.test.choice"] as? String
+        let read = await phone.snapshot(since: nil, shown: [:], marks: ReadMarks())
+        let choice = read.settings?["sval.test.choice"] as? String
         XCTAssertEqual(choice, "there", "the phone took the other device's setting")
         XCTAssertEqual(folder.data, before, "nothing was written to the folder")
 

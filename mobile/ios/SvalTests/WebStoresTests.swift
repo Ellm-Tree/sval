@@ -33,8 +33,7 @@ final class WebStoresTests: XCTestCase {
     }
 
     private func page(in store: PageStore, configuration: WKWebViewConfiguration? = nil) -> Page {
-        Page(tabId: "tab", media: .allow, store: store, configuration: configuration, scriptAllowed: { _, _ in true },
-             onNavigate: { _, _, _, _, _ in }, onState: {}, onScroll: { _, _ in })
+        Page.stubbed(store: store, configuration: configuration)
     }
 
     /// Whether WebKit lists a store for `jar` on disk.

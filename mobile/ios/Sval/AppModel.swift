@@ -314,7 +314,6 @@ final class AppModel {
             _ = await loadedSyncer()
             await refreshRows()
             updateBlocker()
-            await keepOwnWorkspace()
             #if DEBUG
             await Demo.fill(self)
             #endif
@@ -446,8 +445,6 @@ final class AppModel {
     var firstChange: ContinuousClock.Instant?
     var settling: Task<Void, Never>?
 
-    @ObservationIgnored var makingOwnWorkspace = false
-
     // MARK: Private session
 
     /// The private session's tree: one temporary Workspace, in an engine
@@ -517,8 +514,6 @@ final class AppModel {
     @ObservationIgnored let refreshes = Coalescing()
     /// What the latest refresh began from.
     @ObservationIgnored var refreshedFrom: RefreshMark?
-
-    @ObservationIgnored var keepingFavoriteRoots = false
 }
 
 /// The Workspace sheet's strip's runs of Workspaces (`AppModel.workspaceSections`).

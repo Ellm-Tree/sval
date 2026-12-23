@@ -948,17 +948,37 @@ actor Syncer {
         // A held syncer saves nothing again, so the change would be lost.
         if heldForRestore { throw SyncError.restoring }
         try open(name)
+        if name == workspacesDocument { noteOthersChanges() }
         try documents[name]!.applyBatch(
             opsJson: opsJson, deviceId: deviceId, now: clock.now())
+        if name == workspacesDocument { treeSeenAt = documents[name]!.revision() }
         _ = try pass(name)
         if HistoryWeeks.isWeek(name), history.changed(name) { saveLedger() }
     }
 
-    /// The pins each of `workspaces` shows, by its id, in the row's order,
-    /// and the favorites' revision they were read at.
-    func pins(workspaces: [String]) -> (revision: UInt64, pins: [String: [PinRow]]) {
-        let document = documents[favoritesDocument]!
-        return (document.revision(), document.pinsAll(workspaces: workspaces))
+    /// The Workspaces document's revision when this syncer last looked.
+    private var treeSeenAt: UInt64 = 0
+    /// The latest revision of the Workspaces document that was no edit of
+    /// the user's here: a pass's merge, or a connection's.
+    private var othersChangedAt: UInt64 = 0
+
+    /// Counts every revision since the last look as another device's. An
+    /// edit looks before it applies and again after, so its own revisions
+    /// are left out.
+    private func noteOthersChanges() {
+        let revision = documents[workspacesDocument]!.revision()
+        guard revision != treeSeenAt else { return }
+        othersChangedAt = revision
+        treeSeenAt = revision
+    }
+
+    /// What a refresh shows (`Snapshot`), read in one turn of the actor.
+    func snapshot(since held: UInt64?, shown: [String: Bool], marks: ReadMarks) -> Snapshot {
+        noteOthersChanges()
+        return Snapshot(workspaces: documents[workspacesDocument]!, settings: documents[settingsDocument]!,
+                        favorites: documents[favoritesDocument]!, markup: documents[markupDocument]!,
+                        awaitsFolder: unsettled, othersChanged: held.map { othersChangedAt > $0 } ?? false,
+                        since: held, shown: shown, marks: marks)
     }
 
     /// The revision of each document a refresh reads.
@@ -967,14 +987,6 @@ actor Syncer {
                   settings: documents[settingsDocument]!.revision(),
                   favorites: documents[favoritesDocument]!.revision(),
                   markup: documents[markupDocument]!.revision())
-    }
-
-    /// Every address with Markup Notes, and the revision they were read at.
-    func markupPages() -> (revision: UInt64, pages: [String]) {
-        let document = documents[markupDocument]!
-        let json = (try? document.markupPagesJson()) ?? "[]"
-        let rows = (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]) ?? []
-        return (document.revision(), rows.compactMap { $0["page"] as? String })
     }
 
     /// The notes on `page`, replies included, as the engine lists them.
@@ -1138,13 +1150,6 @@ actor Syncer {
 
     nonisolated var deviceHex: String { deviceId.map { String(format: "%02x", $0) }.joined() }
 
-    /// Every favorite, folder and separator, and the revision they were
-    /// read at.
-    func favorites() -> (revision: UInt64, favorites: [Favorite]) {
-        let document = documents[favoritesDocument]!
-        return (document.revision(), document.favoriteRows())
-    }
-
     /// Set once this device leaves the folder. A change already waiting on
     /// this syncer then writes nothing: written after the copy went, it
     /// would be read by the next syncer as a peer's file under the same
@@ -1168,17 +1173,6 @@ actor Syncer {
 
     func outline() -> [OutlineRow] {
         documents[workspacesDocument]!.outline()
-    }
-
-    /// The tree's rows that changed after `revision`, or all of them.
-    func treeRead(since revision: UInt64?) -> TreeRead {
-        documents[workspacesDocument]!.treeRead(since: revision)
-    }
-
-    /// The synced settings, and the revision they were read at.
-    func settings() -> (revision: UInt64, settings: [String: Any]) {
-        let document = documents[settingsDocument]!
-        return (document.revision(), document.syncedSettings())
     }
 
     /// Each setting the settings document holds a node for

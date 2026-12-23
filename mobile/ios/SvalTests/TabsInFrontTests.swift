@@ -112,4 +112,114 @@ final class TabsInFrontTests: XCTestCase {
         })
         XCTAssertEqual(isolated, ["own": true, "plain": false])
     }
+
+    /// A tab given back goes where Undo of its close would put it: into
+    /// its group wherever another device moved that, and at the end of its
+    /// Workspace once the group has gone.
+    func testATabGivenBackGoesWhereUndoWouldPutIt() {
+        func row(_ id: String, _ parent: String?, _ kind: NodeKind, depth: UInt32 = 1) -> OutlineRow {
+            OutlineRow(id: id, parentId: parent, depth: depth, kind: kind, name: id,
+                       url: kind == .tab ? "https://\(id).example/" : nil, icon: nil, local: false, emoji: nil,
+                       label: nil, color: nil, transparency: nil, pinned: false, agent: nil, agentDevice: nil,
+                       device: nil, isolated: false, shares: nil)
+        }
+        func places(_ ops: [[String: Any]]) -> [String] {
+            ops.map { op in
+                let fields = ["parent", "before", "after"].compactMap { key in op[key].map { "\(key)=\($0)" } }
+                return ([op["kind"] as? String ?? "?", op["id"] as? String ?? "?"] + fields).joined(separator: " ")
+            }
+        }
+        let before = OutlineIndex([
+            row("w", nil, .workspace, depth: 0), row("a", "w", .tab), row("g", "w", .group),
+            row("s", "g", .tab, depth: 2), row("t", "g", .tab, depth: 2), row("u", "g", .tab, depth: 2),
+            row("z", "w", .tab), row("v", nil, .workspace, depth: 0), row("x", "v", .tab),
+        ])
+        let groupGone = [row("w", nil, .workspace, depth: 0), row("a", "w", .tab), row("z", "w", .tab),
+                         row("v", nil, .workspace, depth: 0), row("x", "v", .tab)]
+        XCTAssertEqual(places(AppModel.keptInFrontOps(before, after: groupGone, privateIds: [], inFront: { $0 == "t" })),
+                       ["addTab t parent=w before=z"], "the end of its Workspace")
+
+        let groupMoved = [row("w", nil, .workspace, depth: 0), row("a", "w", .tab), row("z", "w", .tab),
+                          row("v", nil, .workspace, depth: 0), row("x", "v", .tab), row("g", "v", .group),
+                          row("s", "g", .tab, depth: 2), row("u", "g", .tab, depth: 2)]
+        XCTAssertEqual(places(AppModel.keptInFrontOps(before, after: groupMoved, privateIds: [], inFront: { $0 == "t" })),
+                       ["addTab t parent=g before=s after=u"], "its group, in the Workspace it moved to")
+
+        let workspaceGone = [row("v", nil, .workspace, depth: 0), row("x", "v", .tab), row("g", "v", .group)]
+        XCTAssertTrue(AppModel.keptInFrontOps(before, after: workspaceGone, privateIds: [], inFront: { $0 == "t" }).isEmpty,
+                      "a Workspace that was deleted takes its tabs with it")
+    }
+}
+
+/// The tab in front through the whole model: a refresh keeps the one
+/// another device closed, whichever way the close reached this phone's
+/// copy, and leaves closed the one the user closed here.
+@MainActor
+final class TabsInFrontModelTests: AppModelTestCase {
+    private let workspace = AppHarness.id()
+    private let tabs = [AppHarness.id(), AppHarness.id(), AppHarness.id()]
+
+    private func launched() async throws -> AppModel {
+        var ops: [[String: Any]] = [["kind": "addWorkspace", "name": "Desk", "id": workspace]]
+        for (n, tab) in tabs.enumerated() {
+            ops.append(["kind": "addTab", "parent": workspace, "name": "Tab \(n)", "url": "about:blank", "id": tab])
+        }
+        try await harness.peerEdits(ops)
+        return try await harness.launch()
+    }
+
+    /// The close reaches the copy with no pass of the model's, so the
+    /// refresh alone has to tell that another device made it.
+    func testARefreshKeepsTheTabInFrontAnotherDeviceClosed() async throws {
+        let model = try await launched()
+        let syncer = try XCTUnwrap(model.syncer)
+        let front = tabs[1], behind = tabs[2]
+        model.browser.select(front)
+        try await harness.peerEdits([["kind": "remove", "id": front], ["kind": "remove", "id": behind]])
+        _ = try await syncer.sync(shared: harness.folder, syncKey: harness.syncKey)
+        let merged = await syncer.outline()
+        XCTAssertFalse(merged.contains { $0.id == front }, "the close arrived")
+
+        await model.refreshRows()
+        XCTAssertEqual(model.row(front)?.parentId, workspace, "the tab in front is given back")
+        XCTAssertEqual(model.children(of: workspace).map(\.id), [tabs[0], front], "where it was")
+        XCTAssertEqual(model.browser.currentTabId, front)
+        XCTAssertNil(model.row(behind), "the tab behind stays closed")
+        XCTAssertEqual(model.rows, try harness.savedRows(), "the tree shown is the one saved")
+
+        await harness.pass()
+        try await harness.peerSyncs()
+        let peerRows = await harness.peer.outline()
+        XCTAssertTrue(peerRows.contains { $0.id == front }, "the other device has the tab again")
+        XCTAssertFalse(peerRows.contains { $0.id == behind })
+    }
+
+    func testATabTheUserClosesInFrontStaysClosed() async throws {
+        let model = try await launched()
+        let front = tabs[1]
+        model.browser.select(front)
+        let closed = await model.browser.close(try XCTUnwrap(model.row(front)))
+        XCTAssertNotNil(closed)
+        XCTAssertNil(model.row(front), "the refresh after the close gave nothing back")
+        await harness.pass()
+        XCTAssertNil(model.row(front), "nor did the pass that carried it")
+        XCTAssertNotEqual(model.browser.currentTabId, front)
+        try await harness.peerSyncs()
+        let peerRows = await harness.peer.outline()
+        XCTAssertFalse(peerRows.contains { $0.id == front }, "the other device closed it too")
+    }
+
+    /// The other device's close and the user's own, of two tabs, in one
+    /// pass: the user's stays closed.
+    func testAPassAfterTheUsersCloseGivesBackOnlyWhatAnotherDeviceClosed() async throws {
+        let model = try await launched()
+        let front = tabs[1]
+        model.browser.select(front)
+        _ = await model.browser.close(try XCTUnwrap(model.row(front)))
+        let next = try XCTUnwrap(model.browser.currentTabId, "another tab came to the front")
+        try await harness.peerEdits([["kind": "remove", "id": next]])
+        await harness.pass()
+        XCTAssertNotNil(model.row(next), "the tab in front that the other device closed is kept")
+        XCTAssertNil(model.row(front), "the tab the user closed stays closed")
+    }
 }

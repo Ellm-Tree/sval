@@ -76,7 +76,6 @@ extension AppModel {
                 }.value
                 // The phone browses on, in a fresh Workspace of its own.
                 await refreshRows()
-                await keepOwnWorkspace()
                 if let own = ownWorkspace?.id { browser.showWorkspace(own) }
             } catch {
                 message = error.localizedDescription

@@ -14,6 +14,9 @@ import Foundation
 /// alone.
 @MainActor
 final class PageStates {
+    /// A page's history as it is kept: what a live page gives
+    /// (`Page.keptState`), a page let go leaves here, and a page made
+    /// takes back (`Page.restore`).
     struct Saved {
         let state: Any
         let address: String?
@@ -51,26 +54,24 @@ final class PageStates {
 
     /// Keeps the state of a page let go for `id`, and on disk when it is a
     /// tab's that isn't private.
-    func keep(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool, savedPage: URL? = nil,
-              pages: [String] = [], jar: PageJar = .shared) {
-        held[id] = Saved(state: state, address: address, savedPage: savedPage, pages: pages, jar: jar)
-        guard let data = Self.onDisk(state, isTab: isTab, isPrivate: isPrivate) else {
+    func keep(_ id: String, _ saved: Saved, isTab: Bool, isPrivate: Bool) {
+        held[id] = saved
+        guard let data = Self.onDisk(saved.state, isTab: isTab, isPrivate: isPrivate) else {
             written[id] = nil
             disk.remove(id)
             return
         }
-        write(id, data, address: address, pages: pages, jar: jar)
+        write(id, data, saved)
     }
 
     /// Writes the state of tab `id`'s live page, unless it is unchanged
     /// since its last write or kept off the disk. Returns whether it was
     /// written.
     @discardableResult
-    func save(_ id: String, state: Any, address: String?, isTab: Bool, isPrivate: Bool,
-              pages: [String] = [], jar: PageJar = .shared) -> Bool {
-        guard let data = Self.onDisk(state, isTab: isTab, isPrivate: isPrivate),
+    func save(_ id: String, _ saved: Saved, isTab: Bool, isPrivate: Bool) -> Bool {
+        guard let data = Self.onDisk(saved.state, isTab: isTab, isPrivate: isPrivate),
               written[id] != Self.digest(data) else { return false }
-        write(id, data, address: address, pages: pages, jar: jar)
+        write(id, data, saved)
         return true
     }
 
@@ -82,9 +83,9 @@ final class PageStates {
         return state as? Data
     }
 
-    private func write(_ id: String, _ data: Data, address: String?, pages: [String], jar: PageJar) {
+    private func write(_ id: String, _ data: Data, _ saved: Saved) {
         written[id] = Self.digest(data)
-        disk.write(id, Disk.Stored(state: data, address: address, pages: pages, jar: jar))
+        disk.write(id, Disk.Stored(state: data, address: saved.address, pages: saved.pages, jar: saved.jar))
     }
 
     private static func digest(_ data: Data) -> Int {

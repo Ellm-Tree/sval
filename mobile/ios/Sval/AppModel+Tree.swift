@@ -270,6 +270,53 @@ extension AppModel {
         let place: Place?
         /// The Workspace it was in.
         let workspace: String?
+        /// Whether it was in the private session.
+        var wasPrivate = false
+    }
+
+    /// Where rows that left a tree go back into it, through one batch.
+    struct Returns {
+        let tree: OutlineIndex
+        /// The parent each row of the batch went back into.
+        private var parents: [String: String] = [:]
+        /// The last row the batch put at the end of each parent.
+        private var ends: [String: String] = [:]
+
+        init(to tree: OutlineIndex) {
+            self.tree = tree
+        }
+
+        /// Where a row that was at `place` goes back: there while the tree
+        /// holds that parent, between the neighbours still in it or put
+        /// back into it earlier in the batch, else after the last child of
+        /// the first of `homes` the tree holds. Nil when the tree holds
+        /// neither.
+        func place(_ place: Place?, homes: [String?]) -> Place? {
+            if let place, tree.row(place.parent) != nil {
+                let parent = place.parent
+                let sibling = { (id: String?) in
+                    id.flatMap { parents[$0] == parent || tree.row($0)?.parentId == parent ? $0 : nil }
+                }
+                return Place(parent: parent, previous: sibling(place.previous),
+                             next: place.next.flatMap { tree.row($0)?.parentId == parent ? $0 : nil })
+            }
+            guard let home = homes.compactMap({ $0 }).first(where: { tree.row($0) != nil }) else { return nil }
+            return Place(parent: home, previous: end(of: home))
+        }
+
+        private func end(of parent: String) -> String? {
+            ends[parent] ?? tree.children(of: parent).last?.id
+        }
+
+        /// Records that the batch puts `id` at `place`.
+        mutating func put(_ id: String, at place: Place) {
+            // With no sibling named the engine puts a row after its
+            // parent's last child.
+            if place.next == nil, place.previous == nil || place.previous == end(of: place.parent) {
+                ends[place.parent] = id
+            }
+            parents[id] = place.parent
+        }
     }
 
     /// Puts closed rows back where they were, in tree order, as one write,
@@ -279,52 +326,31 @@ extension AppModel {
     /// name, with its label and the marks it was made with, and a split or
     /// group with everything it held. A place may name a row put back
     /// before it. Returns the ids of the rows of `closed` that came back.
-    func putBack(_ closed: [Closed], wasPrivate: Bool) async -> [String] {
-        let (ops, ids) = Self.putBackOps(closed, in: tree, shown: browser.workspaceId, wasPrivate: wasPrivate)
+    func putBack(_ closed: [Closed]) async -> [String] {
+        let (ops, ids) = Self.putBackOps(closed, in: tree, shown: browser.workspaceId)
         guard !ops.isEmpty, await edit(ops) else { return [] }
         return ids
     }
 
     /// The ops that put `closed` back into `tree` (`putBack`), and the
-    /// ids of the rows of `closed` they add. A place another device has
-    /// since deleted gives way by what closed. A tab goes to the end of
-    /// its Workspace, or of `shown`, the Workspace shown. A tab that was
-    /// private goes back into its own session or nowhere: the Workspace
-    /// shown may be one that syncs. A split goes to the end of its
-    /// Workspace, and a group nowhere.
-    static func putBackOps(_ closed: [Closed], in tree: OutlineIndex, shown: String?, wasPrivate: Bool)
+    /// ids of the rows of `closed` they add. A tab, split or group whose
+    /// place another device has since deleted goes to the end of its
+    /// Workspace, or of `shown`, the Workspace shown. One that was private
+    /// goes back into its own session or nowhere: the Workspace shown may
+    /// be one that syncs.
+    static func putBackOps(_ closed: [Closed], in tree: OutlineIndex, shown: String?)
         -> (ops: [[String: Any]], ids: [String]) {
-        let sibling = { (id: String?, parent: String) in id.flatMap { tree.row($0)?.parentId == parent ? $0 : nil } }
+        var returns = Returns(to: tree)
         var ops: [[String: Any]] = []
-        var parents: [String: String] = [:]
-        var ends: [String: String] = [:]
         var ids: [String] = []
         for entry in closed {
-            guard let top = entry.rows.first else { continue }
-            let homes: [String?]
-            switch top.kind {
-            case .tab: homes = [entry.workspace, wasPrivate ? nil : shown]
-            case .split: homes = [entry.workspace]
-            default: homes = []
-            }
-            let parent: String
-            let previous: String?
-            var next: String?
-            if let place = entry.place, tree.row(place.parent) != nil {
-                parent = place.parent
-                previous = place.previous.flatMap { parents[$0] == parent ? $0 : sibling($0, parent) }
-                next = sibling(place.next, parent)
-            } else if let home = homes.compactMap({ $0 }).first(where: { tree.row($0) != nil }) {
-                parent = home
-                previous = ends[home] ?? tree.children(of: home).last?.id
-                ends[home] = top.id
-            } else {
-                continue
-            }
-            let added = readdOps(entry.rows, parent: parent, previous: previous, next: next)
+            guard let top = entry.rows.first,
+                  let place = returns.place(entry.place, homes: [entry.workspace, entry.wasPrivate ? nil : shown])
+            else { continue }
+            let added = readdOps(entry.rows, parent: place.parent, previous: place.previous, next: place.next)
             guard !added.isEmpty else { continue }
             ops += added
-            parents[top.id] = parent
+            returns.put(top.id, at: place)
             ids.append(top.id)
         }
         return (ops, ids)
@@ -619,6 +645,8 @@ extension AppModel {
         /// each after its parent, in tree order. With them kept, the rows
         /// that moved up out of it, in their order.
         let contents: [OutlineRow]
+        /// The Workspace it was in.
+        let workspace: String?
         let wasPrivate: Bool
 
         /// Whether Undo may put it back. A private tab deleted with it
@@ -631,7 +659,7 @@ extension AppModel {
         /// The group and what was deleted with it, as `putBack` takes
         /// them.
         var closed: Closed {
-            Closed(rows: [group] + contents, place: place, workspace: nil)
+            Closed(rows: [group] + contents, place: place, workspace: workspace, wasPrivate: wasPrivate)
         }
     }
 
@@ -645,7 +673,7 @@ extension AppModel {
         }
         return DeletedGroup(group: row, place: place, keptContents: keepingContents,
                             contents: keepingContents ? tree.children(of: row.id) : below(row.id),
-                            wasPrivate: wasPrivate)
+                            workspace: tree.workspace(of: row.id), wasPrivate: wasPrivate)
     }
 
     /// Deletes a group, its contents with it or moved up to its parent in
@@ -660,31 +688,32 @@ extension AppModel {
     /// Undo of deleting a group: puts it back, as one write.
     @discardableResult
     func restore(_ deleted: DeletedGroup) async -> Bool {
-        guard let ops = Self.restoreOps(deleted, in: tree) else { return false }
+        guard let ops = Self.restoreOps(deleted, in: tree, shown: browser.workspaceId) else { return false }
         return await edit(ops)
     }
 
-    /// The ops that put `deleted` back into `tree` as it was, or nil when
-    /// the place it was in has gone. A group deleted with its contents
-    /// goes back as a closed row does (`putBackOps`). One that kept them is
+    /// The ops that put `deleted` back into `tree`, or nil when the tree
+    /// holds no place for it (`putBackOps`). A group deleted with its
+    /// contents goes back as a closed row does. One that kept them is
     /// added again under its own id, with its name and look, and they go
     /// back into it from where they moved up to, those another device has
     /// since moved elsewhere left there.
-    static func restoreOps(_ deleted: DeletedGroup, in tree: OutlineIndex) -> [[String: Any]]? {
+    static func restoreOps(_ deleted: DeletedGroup, in tree: OutlineIndex, shown: String?) -> [[String: Any]]? {
         guard deleted.keptContents else {
-            let ops = putBackOps([deleted.closed], in: tree, shown: nil, wasPrivate: deleted.wasPrivate).ops
+            let ops = putBackOps([deleted.closed], in: tree, shown: shown).ops
             return ops.isEmpty ? nil : ops
         }
-        let parent = deleted.place.parent, group = deleted.group
-        guard tree.row(parent) != nil else { return nil }
-        let inParent = { (id: String?) in id.flatMap { tree.row($0)?.parentId == parent ? $0 : nil } }
-        var ops = groupOps(group, parent: parent)
-        let kept = deleted.contents.filter { tree.row($0.id)?.parentId == parent }
-        var move: [String: Any] = ["kind": "moveNode", "id": group.id, "newParent": parent]
-        move["before"] = inParent(deleted.place.previous)
+        let group = deleted.group
+        guard let place = Returns(to: tree).place(deleted.place,
+                                                  homes: [deleted.workspace, deleted.wasPrivate ? nil : shown])
+        else { return nil }
+        var ops = groupOps(group, parent: place.parent)
+        let kept = deleted.contents.filter { tree.row($0.id)?.parentId == deleted.place.parent }
+        var move: [String: Any] = ["kind": "moveNode", "id": group.id, "newParent": place.parent]
+        move["before"] = place.previous
         // The contents sit where the group was, so it goes back ahead of
         // the first of them.
-        move["after"] = kept.first?.id ?? inParent(deleted.place.next)
+        move["after"] = kept.first?.id ?? place.next
         ops.append(move)
         for (index, row) in kept.enumerated() {
             var back: [String: Any] = ["kind": "moveNode", "id": row.id, "newParent": group.id]
@@ -898,11 +927,10 @@ extension AppModel {
         setUpRequested = false
         // A link from another app means Sval is already the default browser.
         offeringDefaultBrowser = false
-        // `keepOwnWorkspace` reads the tree the launch loads: before it
-        // has, a phone with a Workspace of its own looks like one without.
         await opening?.value
-        _ = await loadedSyncer()
-        await keepOwnWorkspace()
+        // A syncer that loads only here has shown no tree, and a refresh
+        // makes this phone's own Workspace when the tree lacks one.
+        if await loadedSyncer() != nil, ownWorkspace == nil { await refreshRows() }
         // A link from another app opens in this phone's own Workspace,
         // whichever Workspace is in front.
         guard let workspace = newTabWorkspace(from: nil) else { return }

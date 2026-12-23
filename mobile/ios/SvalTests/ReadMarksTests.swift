@@ -10,6 +10,8 @@ import XCTest
 final class ReadMarksTests: XCTestCase {
     private let device = Data(repeating: 1, count: 16)
     private var now = 1_000.0
+    private let tree = SvalDocument()
+    private let markup = SvalDocument()
 
     private func apply(_ document: SvalDocument, _ ops: String) {
         now += 1_000
@@ -23,20 +25,16 @@ final class ReadMarksTests: XCTestCase {
         var pins: [String: [PinRow]] = [:]
     }
 
-    /// The reads a refresh takes, gated on `marks` as `AppModel.refreshRows`
-    /// gates them.
+    /// The reads a refresh takes (`Snapshot`), over a tree that never
+    /// changes, so the Workspaces are the ones given.
     private func refresh(_ held: inout Held, _ marks: inout ReadMarks, settings: SvalDocument,
                          favorites: SvalDocument, workspaces: [String: Bool]) {
-        let revisions = Revisions(workspaces: 0, settings: settings.revision(), favorites: favorites.revision(), markup: 0)
-        if marks.settingsDue(revisions), marks.keepSettings(at: settings.revision()) {
-            held.settings = settings.syncedSettings()
-        }
-        if marks.favoritesDue(revisions), marks.keepFavorites(at: favorites.revision()) {
-            held.favorites = favorites.favoriteRows()
-        }
-        if marks.pinsDue(revisions, for: workspaces), marks.keepPins(at: favorites.revision(), for: workspaces) {
-            held.pins = favorites.pinsAll(workspaces: Array(workspaces.keys))
-        }
+        let read = Snapshot(workspaces: tree, settings: settings, favorites: favorites, markup: markup,
+                            awaitsFolder: false, othersChanged: false, since: tree.revision(), shown: workspaces, marks: marks)
+        marks = read.marks
+        if let settings = read.settings { held.settings = settings }
+        if let favorites = read.favorites { held.favorites = favorites }
+        if let pins = read.pins { held.pins = pins }
     }
 
     private func assertWhole(_ held: Held, settings: SvalDocument, favorites: SvalDocument,
@@ -81,15 +79,32 @@ final class ReadMarksTests: XCTestCase {
         XCTAssertEqual(held.pins["w2"]?.map(\.name), ["Post"], "the run reached the pin")
     }
 
-    /// A read older than the one kept is never kept over it.
-    func testAnOlderReadIsNotKept() {
-        var marks = ReadMarks()
-        XCTAssertTrue(marks.keepSettings(at: 3))
-        XCTAssertFalse(marks.keepSettings(at: 2))
-        XCTAssertTrue(marks.keepSettings(at: 3))
-        XCTAssertTrue(marks.keepPins(at: 5, for: ["w1": false]))
-        XCTAssertFalse(marks.keepPins(at: 4, for: ["w2": false]))
-        XCTAssertTrue(marks.pinsDue(Revisions(workspaces: 0, settings: 3, favorites: 5, markup: 0), for: ["w2": false]))
-        XCTAssertFalse(marks.pinsDue(Revisions(workspaces: 0, settings: 3, favorites: 5, markup: 0), for: ["w1": false]))
+    /// The pins are read for the Workspaces of the tree the same read
+    /// brings, which the caller has yet to install.
+    @MainActor
+    func testThePinsAreReadForTheWorkspacesTheTreeReadBrings() {
+        let favorites = SvalDocument()
+        let w1 = UUID().uuidString.lowercased(), w2 = UUID().uuidString.lowercased()
+        let t1 = UUID().uuidString.lowercased()
+        apply(favorites, #"[{"kind":"addFavorite","favoriteKind":"folder","guid":"pins________","name":""}]"#)
+        apply(tree, #"""
+            [{"kind":"addWorkspace","name":"One","id":"\#(w1)"},
+             {"kind":"addTab","parent":"\#(w1)","name":"Tab","url":"https://one.example/","id":"\#(t1)"},
+             {"kind":"addWorkspace","name":"Two","id":"\#(w2)"}]
+            """#)
+        let read = Snapshot(workspaces: tree, settings: SvalDocument(), favorites: favorites, markup: markup,
+                            awaitsFolder: false, othersChanged: false, since: nil, shown: ["gone": false], marks: ReadMarks())
+        let store = TreeStore()
+        store.install(read.tree, own: [])
+        XCTAssertEqual(Set(read.workspaces.keys), Set(store.index.tops.map(\.id)))
+        XCTAssertEqual(Set(read.workspaces.keys), [w1, w2])
+        XCTAssertEqual(read.pins.map { Set($0.keys) }, [w1, w2])
+        // A change of content alone leaves the Workspaces as they were.
+        apply(tree, #"[{"kind":"rename","id":"\#(t1)","name":"Renamed"}]"#)
+        let next = Snapshot(workspaces: tree, settings: SvalDocument(), favorites: favorites, markup: markup,
+                            awaitsFolder: false, othersChanged: false, since: read.tree.revision, shown: read.workspaces,
+                            marks: read.marks)
+        XCTAssertEqual(next.workspaces, read.workspaces)
+        XCTAssertNil(next.pins, "nothing the pins are read from moved")
     }
 }

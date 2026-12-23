@@ -95,26 +95,13 @@ extension AppModel {
                 message = error.localizedDescription
             }
         }
-        await showPass()
+        await refreshRows()
         // After the rows: a tab made afresh borrows its node's trail as the
         // pass left it.
         let deleted = await syncer.takeDeletedPages()
         if !deleted.isEmpty { browser.forgetPages(deleted) }
-        await keepOwnWorkspace()
         await removeEmptySiteSettings()
         await refreshHistory()
-    }
-
-    /// Shows the tree as a pass left it, from the syncer in use once it is
-    /// read: leaving the folder meanwhile replaces it.
-    func showPass() async {
-        var read: (Syncer, TreeRead)?
-        if let current = syncer {
-            let tree = await current.treeRead(since: treeStore.revision)
-            if syncer === current { read = (current, tree) }
-        }
-        if let read { await keepTabsInFront(read.1) }
-        await refreshRows(read)
     }
 
     /// Records a use of tab `id`, so a device that archives idle tabs keeps
@@ -131,60 +118,42 @@ extension AppModel {
     }
 
     /// Gives back each tab another device's close took while it is in
-    /// front here, under its own id: at its parent when the
-    /// tree still holds that in the tab's Workspace, beside it for a split,
-    /// and at the top of the Workspace otherwise. Every peer reads the node
-    /// as news, so the tab returns on the device that closed it. Run as the
-    /// pass returns, while `rows` still shows the tree before it, and
-    /// before `reconcile` lets the page go. A Workspace the pass deleted
-    /// takes its tabs with it.
-    private func keepTabsInFront(_ read: TreeRead) async {
-        // A change of content alone leaves every row where it was, so no
-        // tab left the tree.
-        guard case .whole(_, let after) = read else { return }
+    /// front here, under its own id, where Undo of a close puts a tab back
+    /// (`Returns`): at its parent, or beside its split, while the tree
+    /// holds that, and at the end of its Workspace otherwise. Every peer
+    /// reads the node as news, so the tab returns on the device that
+    /// closed it. Run by a refresh on what it read, while `rows` still
+    /// shows the tree before it, and before `reconcile` lets the page go.
+    /// A Workspace another device deleted takes its tabs with it. Returns
+    /// whether it wrote, when the refresh reads again.
+    private func keepTabsInFront(_ snapshot: Snapshot) async -> Bool {
+        // A tab the user closed here stays closed, and a change of content
+        // alone leaves every row where it was.
+        guard snapshot.othersChanged, case .whole(_, let after) = snapshot.tree else { return false }
         let ops = Self.keptInFrontOps(tree, after: after, privateIds: privateIds, inFront: browser.isInFront)
-        guard !ops.isEmpty else { return }
+        guard !ops.isEmpty, await write(ops, in: workspacesDocument) else { return false }
         Diagnostics.log("sync: kept \(ops.filter { $0["kind"] as? String == "addTab" }.count) tab(s) in front that another device closed")
-        await edit(ops)
+        return true
     }
 
     /// The edits that give back each tab of `before` in front here, by
-    /// `inFront`, that `after`, the outline a pass left, no longer holds
+    /// `inFront`, that `after`, the outline a refresh read, no longer holds
     /// (`keepTabsInFront`).
     nonisolated static func keptInFrontOps(_ before: OutlineIndex, after: [OutlineRow], privateIds: Set<String>,
                                            inFront: (String) -> Bool) -> [[String: Any]] {
-        let now = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        func within(_ id: String, _ workspace: String) -> Bool {
-            var node: String? = id
-            for _ in 0..<64 {
-                guard let at = node else { return false }
-                if at == workspace { return true }
-                node = now[at]?.parentId
-            }
-            return false
+        let held = Set(after.map(\.id))
+        let gone = before.rows.filter {
+            $0.kind == .tab && !held.contains($0.id) && !privateIds.contains($0.id) && inFront($0.id)
         }
+        guard !gone.isEmpty else { return [] }
+        var returns = Returns(to: OutlineIndex(after))
         var ops: [[String: Any]] = []
-        for tab in before.rows where tab.kind == .tab && now[tab.id] == nil && !privateIds.contains(tab.id) {
-            guard inFront(tab.id), let url = tab.url, let home = before.workspace(of: tab.id), now[home] != nil
+        for tab in gone {
+            guard let url = tab.url, let home = before.workspace(of: tab.id), held.contains(home),
+                  let place = returns.place(closedPlace(of: tab, in: before), homes: [home])
             else { continue }
-            var former = tab.parentId
-            var place = place(of: tab, in: before)
-            if let parent = former, before.row(parent)?.kind == .split {
-                former = before.row(parent)?.parentId
-                place = closedPlace(of: tab, in: before)
-            }
-            let parent: String
-            var previous: String?
-            var next: String?
-            if let former, now[former] != nil, within(former, home) {
-                parent = former
-                previous = place?.previous.flatMap { now[$0]?.parentId == former ? $0 : nil }
-                next = place?.next.flatMap { now[$0]?.parentId == former ? $0 : nil }
-            } else {
-                parent = home
-                next = after.first { $0.parentId == home }?.id
-            }
-            ops += tabOps(tab, url: url, parent: parent, previous: previous, next: next)
+            ops += tabOps(tab, url: url, parent: place.parent, previous: place.previous, next: place.next)
+            returns.put(tab.id, at: place)
         }
         return ops
     }
@@ -204,10 +173,24 @@ extension AppModel {
         file: String = #fileID, function: String = #function, line: Int = #line
     ) async -> Bool {
         if document == workspacesDocument, touchesPrivate(ops) { return await editPrivate(ops) }
+        // This change's own pass would take in what a connection brought,
+        // and one refresh would show both: a tab in front that the other
+        // device closed and one the user closes here would look alike.
+        if document == workspacesDocument, let syncer = await loadedSyncer(), await syncer.arrivalsWait {
+            await takeArrivals()
+        }
+        guard await write(ops, in: document, file: file, function: function, line: line) else { return false }
+        await refreshRows()
+        Task { await sync() }
+        return true
+    }
+
+    /// Applies `ops` to `document` as one batch, all of it or none, and
+    /// returns whether it was applied. The caller shows the change and
+    /// asks for the pass that carries it (`edit`).
+    func write(_ ops: [[String: Any]], in document: String, file: String = #fileID, function: String = #function,
+               line: Int = #line) async -> Bool {
         guard let syncer = await loadedSyncer() else { return false }
-        // This change's own pass would take in what a connection brought, and
-        // the refresh after an edit gives back no tab another device closed.
-        if document == workspacesDocument, await syncer.arrivalsWait { await takeArrivals() }
         // Titles held back go out with any other change to the tree, as
         // the desktop's flush carries them, ahead of it so a tab the
         // change removes still takes its title first.
@@ -229,8 +212,6 @@ extension AppModel {
             TitleHold.shared.putBack(taken)
             return false
         }
-        await refreshRows()
-        Task { await sync() }
         return true
     }
 
@@ -249,42 +230,47 @@ extension AppModel {
                            own: privateDocument.map(ObjectIdentifier.init), ownRevision: privateDocument?.revision())
     }
 
-    /// Reads the documents again and shows what changed. `read` is the
-    /// tree as a pass's end already read it, and the syncer it came from.
-    /// A refresh asked for while one runs waits for it, and runs again
-    /// only if a document moved since that one began.
-    func refreshRows(_ read: (Syncer, TreeRead)? = nil) async {
-        var waited = false
+    /// Reads the documents again and shows what changed. A refresh asked
+    /// for while one runs waits for it, and runs again only if a document
+    /// moved since that one began.
+    func refreshRows() async {
         await refreshes.run(isDue: {
-            waited = true
             guard let syncer else { return false }
             return await refreshMark(syncer) != refreshedFrom
         }, { [weak self] in
-            // A read taken before a refresh this one waited on is older
-            // than what that refresh showed.
-            await self?.refreshOnce(waited ? nil : read)
+            guard let self else { return }
+            let gaveBack = await refreshOnce()
+            // Each is written with no refresh of its own, since one asked
+            // for from this job would wait on the job, and one refresh
+            // after them shows both.
+            let roots = await keepFavoriteRoots()
+            let own = await keepOwnWorkspace()
+            if roots || own.wrote {
+                await refreshOnce()
+                if let show = own.show { browser.showWorkspace(show) }
+            }
+            if gaveBack || roots || own.wrote { Task { await self.sync() } }
         })
+        // Letting a feed item's page go edits the tree, and that edit's
+        // refresh would wait on a refresh that ran it.
+        if syncer != nil { await browser.offloadHiddenWorkspaces() }
     }
 
-    private func refreshOnce(_ read: (Syncer, TreeRead)?) async {
-        guard let syncer else { return }
+    /// One read of the documents, shown. Returns whether it gave a tab in
+    /// front back (`keepTabsInFront`).
+    @discardableResult
+    private func refreshOnce() async -> Bool {
+        guard let syncer else { return false }
         let refresh = Signposts.refresh.beginInterval("refreshRows")
-        // A read from a syncer that was replaced meanwhile counts another
-        // syncer's revisions.
-        func current() -> Bool { self.syncer === syncer }
-        // Asked before the tree is read: a copy that says it has read the
-        // folder whole gives a tree that holds what the folder brought.
-        let filling = await syncer.awaitsFolder
-        let mark = await refreshMark(syncer)
-        refreshedFrom = mark
-        let revisions = mark.revisions
         let outlining = Signposts.outline.beginInterval("outline")
-        // A pass reads the tree before this refresh takes its mark, and an
-        // edit landing between the two is in the mark: a read without it
-        // would stand for the mark, and the edit's own refresh, finding the
-        // mark unmoved, would show nothing.
-        var tree = read.flatMap { $0.0 === syncer ? $0.1.current(at: revisions.workspaces) : nil }
-        if tree == nil { tree = await syncer.treeRead(since: treeStore.revision) }
+        let listed = Dictionary(workspaces.map { ($0.id, $0.agent != nil) }, uniquingKeysWith: { a, _ in a })
+        var snapshot = await syncer.snapshot(since: treeStore.revision, shown: listed, marks: marks)
+        // A syncer that was replaced meanwhile holds another tree.
+        let gaveBack = self.syncer === syncer ? await keepTabsInFront(snapshot) : false
+        if gaveBack { snapshot = await syncer.snapshot(since: treeStore.revision, shown: listed, marks: marks) }
+        refreshedFrom = RefreshMark(syncer: ObjectIdentifier(syncer), revisions: snapshot.revisions,
+                                    own: privateDocument.map(ObjectIdentifier.init),
+                                    ownRevision: privateDocument?.revision())
         let own = privateDocument?.outline() ?? []
         Signposts.outline.endInterval("outline", outlining)
         let assigning = Signposts.outline.beginInterval("rows")
@@ -293,57 +279,47 @@ extension AppModel {
         let ownIds = Set(own.map(\.id))
         if ownIds != privateIds { privateIds = ownIds }
         var treeChange = TreeStore.Change.none
-        if current(), let tree { treeChange = treeStore.install(tree, own: own) }
-        if treeChange != .none {
-            reindexLauncher()
-            browser.refreshBar()
-            feeds.noteTree()
-        }
-        Signposts.outline.endInterval("rows", assigning, "\(self.rows.count) rows")
-        let reading = Signposts.refresh.beginInterval("settings")
-        if marks.settingsDue(revisions) {
-            let (revision, synced) = await syncer.settings()
-            if current(), marks.keepSettings(at: revision), !NSDictionary(dictionary: synced).isEqual(to: settings) {
+        var pinsChanged = false
+        var markupMoved = false
+        // A read from a syncer that was replaced meanwhile counts another
+        // syncer's revisions. Nothing below waits before the last of the
+        // read is in place, so no view sees part of it.
+        if self.syncer === syncer {
+            marks = snapshot.marks
+            treeChange = treeStore.install(snapshot.tree, own: own)
+            if treeChange != .none {
+                reindexLauncher()
+                browser.refreshBar()
+                feeds.noteTree()
+            }
+            if let synced = snapshot.settings, !NSDictionary(dictionary: synced).isEqual(to: settings) {
                 settings = synced
                 browser?.applyMediaChoices()
             }
-        }
-        Signposts.refresh.endInterval("settings", reading, "\(self.settings.count) settings")
-        let favoring = Signposts.refresh.beginInterval("favorites")
-        if marks.favoritesDue(revisions) {
-            let (revision, read) = await syncer.favorites()
-            let marked = Self.markingPins(read)
-            if current(), marks.keepFavorites(at: revision), marked != favorites { favorites = marked }
-        }
-        await keepFavoriteRoots()
-        Signposts.refresh.endInterval("favorites", favoring, "\(self.favorites.count) favorites")
-        if marks.markupDue(revisions) {
-            let (revision, pages) = await syncer.markupPages()
-            if current(), marks.keepMarkup(at: revision) {
+            if let read = snapshot.favorites {
+                let marked = Self.markingPins(read)
+                if marked != favorites { favorites = marked }
+            }
+            if let pages = snapshot.markupPages {
                 markupPages = pages
-                await browser.markupChanged()
+                markupMoved = true
+            }
+            if let all = snapshot.pins {
+                var pins: [String: [PinRow]] = [:]
+                for workspace in workspaces where workspace.agent == nil {
+                    // The phone opens web addresses only, so another device's pin
+                    // at any other address gets no tile (pins spec §5, decision
+                    // 1372).
+                    pins[workspace.id] = all[workspace.id]?
+                        .filter { $0.kind == "folder" || $0.url.map(Self.opensHere) ?? false }
+                }
+                if pins != pinsByWorkspace {
+                    pinsByWorkspace = pins
+                    pinsChanged = true
+                }
             }
         }
-        let pinning = Signposts.refresh.beginInterval("pins")
-        var pinsChanged = false
-        let listed = workspaces
-        let shown = Dictionary(listed.map { ($0.id, $0.agent != nil) }, uniquingKeysWith: { a, _ in a })
-        if marks.pinsDue(revisions, for: shown) {
-            let (revision, all) = await syncer.pins(workspaces: listed.map(\.id))
-            var pins: [String: [PinRow]] = [:]
-            for workspace in listed where workspace.agent == nil {
-                // The phone opens web addresses only, so another device's pin
-                // at any other address gets no tile (pins spec §5, decision
-                // 1372).
-                pins[workspace.id] = all[workspace.id]?
-                    .filter { $0.kind == "folder" || $0.url.map(Self.opensHere) ?? false }
-            }
-            if current(), marks.keepPins(at: revision, for: shown), pins != pinsByWorkspace {
-                pinsByWorkspace = pins
-                pinsChanged = true
-            }
-        }
-        Signposts.refresh.endInterval("pins", pinning, "\(self.pinsByWorkspace.count) workspaces")
+        Signposts.outline.endInterval("rows", assigning, "\(self.rows.count) rows")
         let pages = Signposts.refresh.beginInterval("pages")
         // Which pages live follows the tree's tabs and the pins alone.
         if treeChange == .structure || pinsChanged {
@@ -356,11 +332,12 @@ extension AppModel {
         // Workspaces until a pass has read the folder whole, and their
         // stores hold the user's sign-ins. With no folder, the tree is all
         // there is.
-        if source == nil || !filling { browser.pruneJars() }
-        await browser.offloadHiddenWorkspaces()
+        if source == nil || !snapshot.awaitsFolder { browser.pruneJars() }
         updateDirect()
+        if markupMoved { await browser.markupChanged() }
         Signposts.refresh.endInterval("pages", pages)
         Signposts.refresh.endInterval("refreshRows", refresh, "\(self.rows.count) rows")
+        return gaveBack
     }
 
     /// The noted address whose notes the page at `address` shows
@@ -399,20 +376,21 @@ extension AppModel {
     /// still carrying the old pin flag into the pins root, as the desktop
     /// does on start (`SvalFavoritesStore.start`, pins-root spec §8). A
     /// phone that starts syncing a folder has no roots until it makes them.
-    private func keepFavoriteRoots() async {
-        guard browsing, !keepingFavoriteRoots else { return }
+    /// Returns whether it wrote. Run by a refresh once it has read
+    /// Favorites, one refresh at a time, so no two runs write the same
+    /// roots.
+    private func keepFavoriteRoots() async -> Bool {
+        guard browsing else { return false }
         let missing = Self.rootGuids.filter { guid in !favorites.contains { $0.guid == guid } }
         let marked = favorites.contains(where: \.marked)
-        guard !missing.isEmpty || marked else { return }
-        keepingFavoriteRoots = true
-        defer { keepingFavoriteRoots = false }
+        guard !missing.isEmpty || marked else { return false }
         var ops: [[String: Any]] = missing.map {
             ["kind": "addFavorite", "favoriteKind": "folder", "guid": $0, "name": ""]
         }
         if marked { ops.append(["kind": "movePinsToRoot"]) }
-        if await editFavorites(ops) {
-            Diagnostics.log("favorites: made \(missing.count) roots\(marked ? ", moved pins to their root" : "")")
-        }
+        guard await write(ops, in: favoritesDocument) else { return false }
+        Diagnostics.log("favorites: made \(missing.count) roots\(marked ? ", moved pins to their root" : "")")
+        return true
     }
 
     /// Whether Settings offers Restore Sync Data From Before the Update: the
