@@ -4,6 +4,8 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -117,6 +119,46 @@ Remote Settings server. Sval checks the time each time Sval starts.
   synced the changes. See
   [Restore sync data from before the update](/docs/how-to/sync/restore-sync-data-from-before-the-update/).
 
+<Since v="0.1.0-rc.16">
+
+## Crosslink Sync
+
+With Crosslink Sync, your Workspaces sync directly with your other devices,
+so changes arrive within a few seconds on the same network or a private
+network like Tailscale. The Crosslink Sync card shows while this computer is
+syncing, and each device keeps its own switches.
+
+- **Turn on Crosslink Sync.** Each device needs Crosslink Sync turned on,
+  and Sval keeps syncing through the sync folder too. Choosing a sync folder
+  turns Crosslink Sync on unless you've already chosen whether to use
+  Crosslink Sync. Turning the switch off ends every direct connection at
+  once.
+- **Pick up where you left off.** When you go to a tab you kept reading on
+  another device, the page scrolls to where you left off. A message over
+  the page names the device, and **Go Back** returns the page to where it
+  was. The switch starts on and works only while Crosslink Sync is on.
+
+If this computer was already syncing before it had Crosslink Sync, Sval
+offers Crosslink Sync once in the toolbar. **Turn on** starts using
+Crosslink Sync, and **Not now** leaves Crosslink Sync off.
+
+Crosslink Sync starts once another device is syncing with the same folder.
+The first time Crosslink Sync starts, macOS 15 and later asks whether Sval
+can find and connect to devices on your local network. **Allow** lets
+Crosslink Sync work on your local network, and you can change your answer in
+System Settings › Privacy & Security › Local Network. A private network like
+Tailscale works whatever you answered.
+
+Windows Firewall asks whether to let Crosslink Sync through, and allowing
+private networks lets Crosslink Sync work on your local network.
+
+On Linux, a firewall can drop your other devices' connections without saying
+so. Sval always listens for Crosslink Sync on the port in
+`browser.sval.direct.port` in about:config, so a firewall rule that opens
+the port to your local network keeps working.
+
+</Since>
+
 ## Your devices
 
 The Your devices card lists the devices that are syncing your Workspaces,
@@ -131,6 +173,8 @@ with this device first.
   device is syncing directly with this one.
 - **Add a device…** The button shows while this computer is syncing. Sval
   shows a one-time code at once.
+
+<Until v="0.1.0-rc.16">
 
 ### Direct sync
 
@@ -165,6 +209,8 @@ On Linux, a firewall can drop your other devices' connections without
 saying so. Sval listens for direct sync on the same port every time: the
 number in `browser.sval.direct.port` in about:config. A firewall rule that
 opens that port to your local network keeps working.
+
+</Until>
 
 ### Add a device
 
@@ -235,9 +281,21 @@ block if you're new to Sval. The A few more things screen then asks which
 side the Workspace panel goes on, whether AI apps can use Sval, and whether
 Sval is your default browser.
 
+<Until v="0.1.0-rc.16">
+
 When you choose I use Sval on another device, A few more things also asks
 about **Direct sync**, with **On** chosen to start. If you skip
 setup, Settings › Sync and devices offers direct sync later.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+When you choose I use Sval on another device, A few more things also asks
+about **Crosslink Sync**, with **On** chosen to start. If you skip
+setup, you can turn on Crosslink Sync later in Settings › Sync and devices.
+
+</Since>
 
 - **Skip setup.** Sval keeps the choices you've made so far. When you skip
   before naming your first Workspace, Sval names the Workspace "Default

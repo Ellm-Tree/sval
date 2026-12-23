@@ -1547,6 +1547,10 @@ panel[type="arrow"] {
   }
 }
 
+.sval-notice-tile[data-icon="crosslink"]::before {
+  background-image: var(--sval-icon-crosslink);
+}
+
 .sval-battery-saver-tile::before {
   background-image: var(--sval-icon-battery-saver);
 }
@@ -1567,6 +1571,10 @@ panel[type="arrow"] {
   margin: 0;
   font-size: 13px;
   line-height: 1.4;
+
+  > strong {
+    display: block;
+  }
 }
 
 .sval-notice-buttons {

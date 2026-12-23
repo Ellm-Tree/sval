@@ -44,6 +44,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+  removeNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
+  showNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
 });
 
 const { SETTINGS_DOCUMENT } = SvalSettingsRegistry;
@@ -53,6 +55,9 @@ export const DIRECT_PREF = "browser.sval.direct.enabled";
 
 /** Whether this device's user has answered whether to sync directly. */
 export const ASKED_PREF = "browser.sval.direct.asked";
+
+/** The notice that offers direct sync, by its `SvalAppNotices` key. */
+const OFFER_NOTICE = "crosslink-offer";
 
 /** The port this device listens at, kept so a firewall rule goes on working. */
 export const PORT_PREF = "browser.sval.direct.port";
@@ -786,11 +791,20 @@ export class SvalDirectSync {
   #others = { any: false, saved: new Map() };
 
   /**
+   * Whether the user is still to be offered direct sync: this device synced
+   * when Sval started, and nobody has answered. A folder chosen while Sval
+   * runs asks in its own way, so it never brings the offer.
+   */
+  #offers = false;
+
+  /**
    * @param {object} engine The profile's engine, settings sync started.
    * @param {object} [options]
    * @param {string} [options.command] The helper, for a test.
    * @param {boolean} [options.loopback] Stay on this machine alone, for a
    *   test.
+   * @param {object} [options.settings] The profile's `SvalLocalSettings`
+   *   store. With it, a user who has not answered is offered direct sync.
    */
   constructor(engine, options = {}) {
     this.#engine = engine;
@@ -813,6 +827,15 @@ export class SvalDirectSync {
     }
     this.#started = true;
     const engine = this.#engine;
+    // A first run still under way asks about it itself. A profile that never
+    // had one records none as done.
+    const { settings } = this.#options;
+    this.#offers =
+      !!settings &&
+      (settings.firstRunDone || !settings.firstRunStarted) &&
+      engine.shares &&
+      !this.#isOn &&
+      !Services.prefs.getBoolPref(ASKED_PREF, false);
     const observer = {
       observe: (_subject, topic) => {
         if (topic === "quit-application") {
@@ -833,13 +856,17 @@ export class SvalDirectSync {
     Services.prefs.addObserver(DIRECT_PREF, read);
     const placesSwitched = () => SvalDirectPlaces.forget();
     Services.prefs.addObserver(PLACES_PREF, placesSwitched);
+    const answered = () => this.#withdrawOffer();
+    Services.prefs.addObserver(ASKED_PREF, answered);
     this.#stops.push(
       () => Services.prefs.removeObserver(DIRECT_PREF, read),
       () => Services.prefs.removeObserver(PLACES_PREF, placesSwitched),
+      () => Services.prefs.removeObserver(ASKED_PREF, answered),
       engine.addSavedListener(() => this.#run?.advance()),
       engine.addSharingListener(() => {
         // Each connection is made under the key and folder it started with.
         this.#halt();
+        this.#withdrawOffer();
         this.#update();
       }),
       engine.addDocumentListener(SETTINGS_DOCUMENT, report => {
@@ -853,6 +880,7 @@ export class SvalDirectSync {
 
   stop() {
     this.#started = false;
+    this.#withdrawOffer();
     for (const stop of this.#stops.splice(0)) {
       stop();
     }
@@ -880,6 +908,10 @@ export class SvalDirectSync {
       }
     }
     this.#others = { any: any || !!saved.size, saved };
+    if (this.#offers && this.#others.any) {
+      this.#offers = false;
+      this.#showOffer();
+    }
     this.#update();
     this.#run?.setSaved(saved);
     if (!this.#isOn && synced[ADDRESSES_PREFIX + own]) {
@@ -892,6 +924,28 @@ export class SvalDirectSync {
         now: SvalClock.now(),
       });
     }
+  }
+
+  /** Offers direct sync on the notices button, until the user answers. */
+  #showOffer() {
+    lazy.showNotice(
+      OFFER_NOTICE,
+      "Your Workspaces can sync directly with your other devices on the same network, so changes arrive within a few seconds. The connection is secure and encrypted.",
+      [
+        { label: "Turn on", run: () => SvalDirect.answer(true) },
+        { label: "Not now", run: () => SvalDirect.answer(false) },
+      ],
+      {
+        place: "toolbar",
+        title: "Sync faster with Crosslink Sync",
+        icon: "crosslink",
+      }
+    );
+  }
+
+  #withdrawOffer() {
+    this.#offers = false;
+    lazy.removeNotice(OFFER_NOTICE);
   }
 
   get #isOn() {
@@ -972,7 +1026,7 @@ export const SvalDirect = {
 
   /**
    * Records the user's answer to whether this device syncs directly, from
-   * first run, a sync folder chosen in Settings or Settings' offer.
+   * first run, a sync folder chosen in Settings or the notice that offers it.
    *
    * @param {boolean} on
    */

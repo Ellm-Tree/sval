@@ -185,10 +185,14 @@ struct SettingsView: View {
 
     /// Direct sync (direct sync spec §9).
     @ViewBuilder private var directSection: some View {
-        SheetSection(footnote: "While Sval is open, changes to your Workspaces sync with your computers within a few seconds on the same network, or on a private network like Tailscale. Each computer needs direct sync turned on too. Sval keeps syncing through the sync folder.") {
+        SheetSection(footnote: "While Sval is open, your Workspaces sync directly with your computers, so changes arrive within a few seconds on the same network or a private network like Tailscale. Each computer needs Crosslink Sync turned on too, and Sval keeps syncing through the sync folder.") {
             Toggle(isOn: $syncsDirectly) {
-                Text("Sync Directly with Your Computers")
-                    .font(.system(.body))
+                Label {
+                    Text("Crosslink Sync")
+                        .font(.system(.body))
+                } icon: {
+                    Image("crosslink").resizable().frame(width: Glyph.slot, height: Glyph.slot)
+                }
             }
             .tint(theme.action)
             .onChange(of: syncsDirectly) { model.updateDirect() }

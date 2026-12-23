@@ -902,11 +902,15 @@ private struct ArrivalStep: View {
             if model.offeringDirect {
                 VStack(alignment: .leading, spacing: Space.lines) {
                     Toggle(isOn: $syncsDirectly) {
-                        Text("Sync Directly with Your Computers")
-                            .font(.system(.body, weight: .medium))
+                        Label {
+                            Text("Crosslink Sync")
+                                .font(.system(.body, weight: .medium))
+                        } icon: {
+                            Image("crosslink").resizable().frame(width: Glyph.slot, height: Glyph.slot)
+                        }
                     }
                     .tint(FirstRunStyle.cyan)
-                    Text("While Sval is open, changes to your Workspaces sync with your computers within a few seconds on the same network.")
+                    Text("While Sval is open, your Workspaces sync directly with your computers, so changes arrive within a few seconds on the same network.")
                         .font(.system(.footnote))
                         .foregroundStyle(FirstRunStyle.muted)
                 }

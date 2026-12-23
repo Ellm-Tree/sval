@@ -463,7 +463,7 @@ const STRINGS = Object.freeze({
         options: { true: "Yes", false: "No" },
       },
       directSync: {
-        title: "Direct sync",
+        title: "Crosslink Sync",
         text: "Sync your Workspaces directly with your other devices, so changes arrive within a few seconds on the same network or a private network like Tailscale.",
         options: { true: "On", false: "Off" },
       },
@@ -527,7 +527,7 @@ const MORE_GLYPHS = Object.freeze({
   toolbar: "tabs",
   agents: "agents",
   defaultBrowser: "default-browser",
-  directSync: "device",
+  directSync: "crosslink",
 });
 
 /**
@@ -1667,7 +1667,7 @@ const SvalFirstRunPage = {
    * "A few more things" (2026-11-09 spec §3.6): a card for each choice, its
    * glyph, title and words beside a two-way switch drawn as two radios. AI
    * assistants on shows whether sites may offer them tools; Default browser
-   * is left out where Sval already is, and Direct sync shows on the join
+   * is left out where Sval already is, and Crosslink Sync shows on the join
    * path alone.
    *
    * @param {Element} content The step's body.

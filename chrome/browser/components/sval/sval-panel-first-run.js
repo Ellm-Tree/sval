@@ -624,7 +624,7 @@ Object.assign(SvalPanel, {
           this._setDefaultBrowser();
         }
         // A joining device's answer. Set up later leaves it unanswered, so
-        // Settings offers it once the device syncs.
+        // a notice offers it the next time Sval starts.
         if (answers.path === "join" && answers.directSync !== null) {
           this._modules.SvalDirect.answer(!!answers.directSync);
         }

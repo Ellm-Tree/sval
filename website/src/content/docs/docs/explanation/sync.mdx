@@ -3,6 +3,9 @@ title: How sync works
 description: Sval syncs through a folder you choose, encrypted with a key only your devices have, and a one-time code brings that key to a new device.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Sval syncs through any folder you choose, with no account and no sync
 service of Sval's. The folder can be in a cloud service such as iCloud Drive
 or Dropbox, or on a network drive or a USB drive of your own.
@@ -25,12 +28,27 @@ the device keeps everything it has.
 A cloud folder can take a few minutes to carry a change from one device to
 the other. Sval can only sync as fast as the folder does.
 
+<Until v="0.1.0-rc.16">
+
 ## Direct sync
 
 Sval can also sync directly between your devices. A change to your
 Workspaces then reaches your other devices within a few seconds on the same
 network or a private network like Tailscale. Each device needs direct sync
 turned on.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+## Crosslink Sync
+
+With Crosslink Sync, Sval also syncs directly between your devices. A change
+to your Workspaces then reaches your other devices within a few seconds on
+the same network or a private network like Tailscale. Each device needs
+Crosslink Sync turned on.
+
+</Since>
 
 Your devices keep syncing through the folder while they sync directly. A
 change that arrives both ways changes nothing the second time, and a device
@@ -130,8 +148,19 @@ Some things stay on each device:
 - Which side of the window the Workspace panel is on.
 - Tabs in private windows, which are never saved or synced.
 
+<Until v="0.1.0-rc.16">
+
 Each device has its own direct sync and Pick up where you left off
 switches.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+Each device has its own Crosslink Sync and Pick up where you left off
+switches.
+
+</Since>
 
 ## Closed tabs stay closed
 

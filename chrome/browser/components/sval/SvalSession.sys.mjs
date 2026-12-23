@@ -272,7 +272,7 @@ export const SvalSession = {
       )
     );
     // Off until the user turns it on (direct sync spec §9).
-    lazy.SvalDirect.startFor(engine).catch(err =>
+    lazy.SvalDirect.startFor(engine, { settings }).catch(err =>
       lazy.SvalLog.warn(
         `direct sync did not start: ${lazy.SvalLog.errorName(err)}`
       )

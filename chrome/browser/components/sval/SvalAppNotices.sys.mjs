@@ -8,8 +8,9 @@
  * down while that button is not drawn
  * (`app-menu-notices-need-the-button.patch`).
  *
- * {@link updateLines} are the update notices the header's notices button
- * lists (`SvalNoticesButton`). {@link noticeLines} are the lines about
+ * {@link toolbarLines} are what the header's notices button lists
+ * (`SvalNoticesButton`): the update notices, then Sval's own notices about
+ * Sval itself. {@link noticeLines} are the lines about
  * extensions, which the extensions panel shows (`SvalExtensionNotices`).
  *
  * The notices are `AppMenuNotifications`' own, and each action is the
@@ -20,8 +21,8 @@
  * sideloads and permission updates, with the commands
  * `gExtensionsNotifications.updateAlerts` gives their app menu entries.
  *
- * Sval's own notices about the browser, such as an extension it turned off
- * ({@link showNotice}), are lines too, ahead of Firefox's. They are kept
+ * Sval's own notices ({@link showNotice}), such as an extension it turned
+ * off, are lines too, in the place each names. They are kept
  * apart from `AppMenuNotifications`, which dismisses every other notice when
  * one is shown and would fold an update notice into its banner.
  */
@@ -104,7 +105,7 @@ const SVAL_NOTICES_TOPIC = "sval-app-notices";
 
 /**
  * Sval's own notices, newest first, each
- * `{ key, text, actions, addonId, tone }`.
+ * `{ key, title, text, actions, addonId, tone, icon, place }`.
  */
 const svalNotices = [];
 
@@ -290,6 +291,31 @@ function extensionLines(win) {
 }
 
 /**
+ * Sval's own notices for one place, newest first. A line's actions take its
+ * notice away before they run.
+ *
+ * @param {"extensions"|"toolbar"} place
+ * @returns {object[]} Each notice as {@link showNotice} was given it, with
+ *   `source`, which stays the same object while the notice stands.
+ */
+function svalLines(place) {
+  return svalNotices
+    .filter(notice => notice.place === place)
+    .map(notice => ({
+      ...notice,
+      source: notice,
+      actions: notice.actions.map(({ key, label, run }) => ({
+        key,
+        label,
+        run: () => {
+          removeNotice(notice.key);
+          run?.();
+        },
+      })),
+    }));
+}
+
+/**
  * The lines about extensions for a window: Sval's own notices, newest first,
  * then Firefox's installed extension, then its extension alerts.
  *
@@ -302,20 +328,7 @@ function extensionLines(win) {
  * @returns {object[]}
  */
 export function noticeLines(win) {
-  const lines = svalNotices.map(({ key, text, actions, addonId, tone }) => ({
-    key,
-    text,
-    addonId,
-    tone,
-    actions: actions.map(({ key: action, label, run }) => ({
-      key: action,
-      label,
-      run: () => {
-        removeNotice(key);
-        run?.();
-      },
-    })),
-  }));
+  const lines = svalLines("extensions");
   const { notifications } = lazy.AppMenuNotifications;
   const installed = notifications.find(n => n.id === "addon-installed");
   const line = installed && installedLine(win, installed);
@@ -329,23 +342,24 @@ export function noticeLines(win) {
 }
 
 /**
- * The update notices for a window, newest first, as `AppMenuNotifications`
- * keeps them; each as {@link updateLine} gives it.
+ * The lines the notices button lists for a window: the update notices, newest
+ * first, as `AppMenuNotifications` keeps them, each as {@link updateLine}
+ * gives it, then Sval's own. Each has the notice it stands for as `source`.
  *
  * @param {Window} win A browser window.
  * @returns {object[]}
  */
-export function updateLines(win) {
+export function toolbarLines(win) {
   const lines = [];
   for (const notification of lazy.AppMenuNotifications.notifications) {
     if (notification.id.startsWith("update-")) {
       const line = updateLine(win, notification);
       if (line) {
-        lines.push(line);
+        lines.push({ ...line, source: notification });
       }
     }
   }
-  return lines;
+  return [...lines, ...svalLines("toolbar")];
 }
 
 /**
@@ -378,8 +392,8 @@ export function watchNotices(onChange) {
 }
 
 /**
- * Adds a notice of Sval's own to every window's {@link noticeLines} until
- * one of its actions is taken. Each action takes the notice away, then runs.
+ * Adds a notice of Sval's own to every window's {@link noticeLines}, or to
+ * its {@link toolbarLines} with `place` "toolbar", until one of its actions is taken. Each action takes the notice away, then runs.
  * A notice shown again under the same key replaces the one before.
  *
  * @param {string} key Names the notice.
@@ -389,18 +403,38 @@ export function watchNotices(onChange) {
  * @param {object} [options]
  * @param {?string} [options.addonId] The extension the notice is about.
  * @param {"info"|"warning"} [options.tone]
+ * @param {"extensions"|"toolbar"} [options.place] A notice in the toolbar
+ *   has two actions, the main one first.
+ * @param {string} [options.title] A toolbar notice's heading, on a line of its own.
+ * @param {string} [options.icon] A toolbar notice's icon, a name
+ *   `sval-header.css` draws on its tile.
  */
 export function showNotice(
   key,
   text,
   actions,
-  { addonId = null, tone = "info" } = {}
+  {
+    addonId = null,
+    tone = "info",
+    place = "extensions",
+    title = "",
+    icon = "",
+  } = {}
 ) {
   const at = svalNotices.findIndex(notice => notice.key === key);
   if (at !== -1) {
     svalNotices.splice(at, 1);
   }
-  svalNotices.unshift({ key, text, actions, addonId, tone });
+  svalNotices.unshift({
+    key,
+    title,
+    text,
+    actions,
+    addonId,
+    tone,
+    icon,
+    place,
+  });
   Services.obs.notifyObservers(null, SVAL_NOTICES_TOPIC);
 }
 

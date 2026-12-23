@@ -514,9 +514,9 @@ pref("browser.sval.sync.background.enabled", true);
 pref("browser.sval.direct.enabled", false);
 
 // Whether this device's user has answered whether to sync directly, in first
-// run, by choosing a sync folder in Settings, or at Settings' offer to a
-// device that synced before direct sync came. Until then, a device that syncs
-// shows that offer (`settings-devices.js`).
+// run, by choosing a sync folder in Settings, with Settings' switch, or on the
+// notice that offers it to a device that already syncs. Until then, that notice
+// shows, and choosing a sync folder turns direct sync on.
 pref("browser.sval.direct.asked", false);
 
 // Whether, while it syncs directly, this device sends where each tab is read

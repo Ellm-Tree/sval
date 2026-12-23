@@ -411,12 +411,13 @@ and the `mdns-sd` crate on Windows and Linux.
 - **Windows** may ask to let the helper through its firewall. A Linux firewall
   drops connections silently, so the docs give the port and how to open it.
 
-**Settings › Sync and devices** gains two switches, shown while a sync folder is
-set up, and each device in the Devices list says whether it is connected now.
+**Settings › Sync and devices** gains a Crosslink Sync card with two switches,
+shown while a sync folder is set up, and each device in the Devices list says whether it is connected now.
 Final wording goes through the owner.
 
-1. **Direct sync.** On or off at any time, whatever the user chose in first run.
-   Turning it off closes every connection at once.
+1. **Crosslink Sync,** the name users see for direct sync. On or off at
+   any time, whatever the user chose in first run. Turning it off closes every
+   connection at once.
 2. **Picking up where the user was reading** (§6), under the first and usable
    only while the first is on. It starts on. With it off, this device neither
    sends a place nor takes one, and drops the ones it holds, and its Workspaces
@@ -437,8 +438,10 @@ moment the device gets a sync folder:
 - **The iPhone:** the same choice on the last step of setup (`ArrivalStep`).
 
 The system's permission alert comes once the user has continued with the choice
-on. A device that already syncs when it updates gets the switch off, and a card
-in Settings › Sync and devices that offers it.
+on. A device that already syncs when it updates gets the switch off, and one
+notice on the header's notices button that offers it (messages spec §5): Turn
+on or Not now, and either is the answer. It shows as Sval starts, once the
+device knows of another.
 
 Nothing listens, advertises or browses while the first switch is off, or while
 this is the only device in the sync folder.

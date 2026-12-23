@@ -13,6 +13,7 @@
 
 const {
   SvalDirectSync,
+  ASKED_PREF,
   DIRECT_PREF,
   ADDRESSES_PREFIX,
   joinPlaces,
@@ -20,6 +21,9 @@ const {
   surplus,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDirect.sys.mjs"
+);
+const { toolbarLines } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs"
 );
 const { SYNC_DOCUMENT } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
@@ -216,6 +220,67 @@ add_task(async function it_runs_only_while_it_is_on() {
   } finally {
     Services.prefs.setBoolPref(DIRECT_PREF, true);
     await stopDevices(here, there);
+  }
+});
+
+add_task(async function a_device_that_already_syncs_is_offered_it_once() {
+  const toolbarOffer = () =>
+    toolbarLines(null).find(line => line.key === "crosslink-offer");
+  const answer = label =>
+    toolbarOffer()
+      .actions.find(action => action.label === label)
+      .run();
+  Services.prefs.setBoolPref(DIRECT_PREF, false);
+  const { engine } = await directDevice("here", bytes(32));
+  const other = { engine: { deviceIdHex: "ab".repeat(16) } };
+  // A profile that never had a first run.
+  const settings = { firstRunStarted: false, firstRunDone: false };
+  const start = async () => {
+    const direct = new SvalDirectSync(engine, { loopback: true, settings });
+    await direct.start();
+    return direct;
+  };
+  let direct = await start();
+  try {
+    Assert.ok(
+      !toolbarOffer(),
+      "a device alone in the folder is offered nothing"
+    );
+    direct.stop();
+    await tellOf({ engine }, other, 1);
+    direct = await start();
+    Assert.ok(toolbarOffer(), "with another device it is offered");
+    direct.stop();
+    Assert.ok(!toolbarOffer(), "the offer goes as direct sync stops");
+
+    settings.firstRunStarted = true;
+    direct = await start();
+    Assert.ok(!toolbarOffer(), "a first run under way asks about it itself");
+    direct.stop();
+    settings.firstRunDone = true;
+
+    direct = await start();
+    Assert.ok(toolbarOffer(), "unanswered, it is back at the next start");
+    answer("Not now");
+    Assert.ok(!toolbarOffer(), "an answer takes it away");
+    Assert.ok(
+      !Services.prefs.getBoolPref(DIRECT_PREF),
+      "Not now leaves it off"
+    );
+    direct.stop();
+    direct = await start();
+    Assert.ok(!toolbarOffer(), "and it never asks again");
+
+    direct.stop();
+    Services.prefs.clearUserPref(ASKED_PREF);
+    direct = await start();
+    answer("Turn on");
+    Assert.ok(Services.prefs.getBoolPref(DIRECT_PREF), "Turn on turns it on");
+  } finally {
+    direct.stop();
+    engine.terminate();
+    Services.prefs.clearUserPref(ASKED_PREF);
+    Services.prefs.setBoolPref(DIRECT_PREF, true);
   }
 });
 

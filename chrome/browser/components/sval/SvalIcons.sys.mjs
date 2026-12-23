@@ -252,6 +252,7 @@ export const ICONS = Object.freeze({
   waiting: "icons/clock-3.svg",
   loading: "icons/loader-circle.svg",
   syncing: "icons/refresh-cw.svg",
+  crosslink: "icons/waypoints.svg",
 
   // The notification bar's own set.
   "notice-info": "notification-icons/info.svg",

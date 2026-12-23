@@ -215,6 +215,7 @@
   --sval-icon-waiting: url("chrome://browser/content/sval/icons/clock-3.svg");
   --sval-icon-loading: url("chrome://browser/content/sval/icons/loader-circle.svg");
   --sval-icon-syncing: url("chrome://browser/content/sval/icons/refresh-cw.svg");
+  --sval-icon-crosslink: url("chrome://browser/content/sval/icons/waypoints.svg");
   --sval-icon-notice-info: url("chrome://browser/content/sval/notification-icons/info.svg");
   --sval-icon-notice-warning: url("chrome://browser/content/sval/notification-icons/warning.svg");
   --sval-icon-notice-critical: url("chrome://browser/content/sval/notification-icons/critical.svg");

@@ -13,6 +13,9 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+  noticeLines: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
+  removeNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
+  showNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
 });
 
 registerCleanupFunction(() => AppMenuNotifications.removeNotification(/.*/));
@@ -431,4 +434,42 @@ add_task(async function the_header_order_puts_notices_before_downloads() {
     ids,
     "the notices button sits between the extensions button and downloads"
   );
+});
+
+add_task(async function svals_own_notice_shows_until_it_is_answered() {
+  registerCleanupFunction(() => removeNotice("test-toolbar"));
+  const answers = [];
+  const shown = popoverShown("the notices popover opening itself");
+  showNotice(
+    "test-toolbar",
+    "What it does.",
+    [
+      { label: "Turn on", run: () => answers.push("on") },
+      { label: "Not now", run: () => answers.push("off") },
+    ],
+    { place: "toolbar", title: "A title", icon: "crosslink" }
+  );
+  await shown;
+  Assert.ok(
+    !noticeLines(window).some(line => line.key === "test-toolbar"),
+    "the extensions panel leaves it to the notices button"
+  );
+  const [notice] = notices();
+  Assert.ok(notice.querySelector(".sval-notice-text strong"), "a bold title");
+  Assert.equal(
+    notice.querySelector(".sval-notice-tile").dataset.icon,
+    "crosslink",
+    "the notice's own icon"
+  );
+  await closePopover();
+  Assert.ok(!noticesButton().hidden, "closed unanswered, the button stays");
+
+  await openPopover();
+  const hidden = BrowserTestUtils.waitForPopupEvent(noticesPanel(), "hidden");
+  buttons(notices()[0])
+    .find(button => button.textContent === "Turn on")
+    .click();
+  await within(hidden, 10_000, "an answer closes the popover");
+  Assert.deepEqual(answers, ["on"], "the button runs its action once");
+  await buttonShown(false);
 });

@@ -265,9 +265,12 @@ fn it_never_connects_to_a_public_address() {
 
 #[test]
 fn a_connection_that_cannot_open_is_told_once() {
-    let free = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let at = free.local_addr().unwrap().to_string();
-    drop(free);
+    // The near end of an open connection holds its port and listens for
+    // nothing, so a connection there is refused, and no test running beside
+    // this one can be given the port to listen at.
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let holder = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let at = holder.local_addr().unwrap().to_string();
     let mut helper = Helper::start();
     helper.ask(json!({ "op": "connect", "id": "o1", "at": at }));
     let closed = helper.hears_event("closed");

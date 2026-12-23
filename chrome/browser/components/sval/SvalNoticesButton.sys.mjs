@@ -4,11 +4,11 @@
 /**
  * The header's notices button and its popover (messages spec §5): Sval's
  * update notices, which Firefox shows on the app menu button Sval's header
- * does not draw. The button shows, badged, only while a notice exists, and
+ * does not draw, and Sval's own notices about itself. The button shows, badged, only while a notice exists, and
  * the popover lists each notice with its buttons. A dismissed notice is one
  * row that runs its main action, as Firefox's app menu keeps it as a banner.
  *
- * The lines are `SvalAppNotices.updateLines`', drawn as the popover shows and
+ * The lines are `SvalAppNotices.toolbarLines`', drawn as the popover shows and
  * again whenever `watchNotices` reports a change.
  *
  * The popover opens itself once for each notice not yet dismissed, in the
@@ -19,7 +19,7 @@
  */
 
 import {
-  updateLines,
+  toolbarLines,
   watchNotices,
 } from "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs";
 import {
@@ -32,7 +32,6 @@ import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
@@ -43,7 +42,7 @@ export const NOTICES_PANEL_ID = "sval-notices-panel";
 const panels = new WeakMap();
 
 /**
- * The `AppMenuNotifications` notices and agents' requests the popover has
+ * The notices, each a line's `source`, and agents' requests the popover has
  * opened itself for.
  */
 const opened = new WeakSet();
@@ -104,13 +103,16 @@ function actionButton(panel, action, className) {
  * or a banner's one row.
  *
  * @param {Element} panel
- * @param {object} line From `updateLines`.
+ * @param {object} line From `toolbarLines`.
  * @returns {Element}
  */
 function drawLine(panel, line) {
   const doc = panel.ownerDocument;
   const tile = htmlElement(doc, "span", { className: "sval-notice-tile" });
   tile.setAttribute("aria-hidden", "true");
+  if (line.icon) {
+    tile.dataset.icon = line.icon;
+  }
   if (line.banner) {
     const row = actionButton(
       panel,
@@ -128,6 +130,7 @@ function drawLine(panel, line) {
     doc,
     "p",
     { className: "sval-notice-text" },
+    ...(line.title ? [htmlElement(doc, "strong", {}, line.title)] : []),
     line.text
   );
   for (const link of links) {
@@ -156,7 +159,7 @@ function drawLine(panel, line) {
  * the one that stood there.
  *
  * @param {Element} panel
- * @param {object[]} lines From `updateLines`.
+ * @param {object[]} lines From `toolbarLines`.
  * @param {object[]} requests From `requestsFor`.
  */
 function fill(panel, lines, requests) {
@@ -202,7 +205,7 @@ function panelFor(win) {
     attributes: { flip: "slide", orient: "vertical" },
     // Grows from its button, reaching past it as the header's popovers do.
     stem: { hang: true },
-    onShowing: () => fill(handle.popup, updateLines(win), requestsFor(win)),
+    onShowing: () => fill(handle.popup, toolbarLines(win), requestsFor(win)),
     onHidden: () => {
       stopHolds(handle.popup);
       handle.popup.removeAttribute("noautohide");
@@ -245,7 +248,7 @@ export const SvalNoticesButton = {
    * @param {Window} win
    */
   update(win) {
-    const lines = updateLines(win);
+    const lines = toolbarLines(win);
     const requests = requestsFor(win);
     const any = !!(lines.length || requests.length);
     const button = win.document.getElementById(NOTICES_BUTTON_ID);
@@ -257,11 +260,9 @@ export const SvalNoticesButton = {
     if (!panel || panel.state === "closed" || panel.state === "hiding") {
       const fresh = [
         ...requests.filter(request => !opened.has(request)),
-        ...lazy.AppMenuNotifications.notifications.filter(
-          notice =>
-            !opened.has(notice) &&
-            lines.some(line => line.key === notice.id && !line.banner)
-        ),
+        ...lines
+          .filter(line => !line.banner && !opened.has(line.source))
+          .map(line => line.source),
       ];
       if (
         fresh.length &&

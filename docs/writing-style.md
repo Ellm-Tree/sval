@@ -40,8 +40,8 @@ friend.
 - **US spelling and punctuation:** color, favorite, license, labeled,
   organize. Use the Oxford comma: "work, home, and other projects".
 - **Capitalize Sval's feature names** in the UI and the docs: Workspace,
-  Peek, Quick Peek, Launcher, and Split. Capitalize the noun that names the
-  feature or the thing ("a Split", "this Workspace", "open in a Quick
+  Peek, Quick Peek, Launcher, Split, and Crosslink Sync. Capitalize
+  the noun that names the feature or the thing ("a Split", "this Workspace", "open in a Quick
   Peek"). The verb stays lowercase ("split them").
 - **Peek and Quick Peek are two features.** A Peek is the small window a
   link from another app opens in. A Quick Peek shows a link over the page,

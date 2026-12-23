@@ -550,6 +550,7 @@ browser.jar:
     content/browser/sval/icons/id-card.svg    (icons/id-card.svg)
     content/browser/sval/icons/puzzle.svg     (icons/puzzle.svg)
     content/browser/sval/icons/refresh-cw.svg (icons/refresh-cw.svg)
+    content/browser/sval/icons/waypoints.svg (icons/waypoints.svg)
     content/browser/sval/icons/shield-check.svg (icons/shield-check.svg)
     content/browser/sval/icons/badge-check.svg (icons/badge-check.svg)
     content/browser/sval/icons/badge-alert.svg (icons/badge-alert.svg)

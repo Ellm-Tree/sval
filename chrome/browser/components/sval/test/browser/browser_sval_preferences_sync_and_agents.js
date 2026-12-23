@@ -474,6 +474,7 @@ add_task(async function direct_syncs_switch_shows_while_this_device_syncs() {
   forgetDirectAnswer();
   Assert.ok(!Services.prefs.getBoolPref(DIRECT_PREF), "it starts off");
   const control = ui.view.setting("svalDirectSync");
+  Assert.equal(ui.view.sectionOf(control), "svalCrosslink", "in its own card");
   control.scrollIntoView({ block: "center" });
   control.click();
   await TestUtils.waitForCondition(
@@ -485,49 +486,6 @@ add_task(async function direct_syncs_switch_shows_while_this_device_syncs() {
     () => !Services.prefs.getBoolPref(DIRECT_PREF),
     "and pressing it again turns it off"
   );
-});
-
-add_task(async function a_device_that_already_syncs_is_offered_direct_sync() {
-  await panelWithFolder(await makeTempDir("sval-shared"));
-  forgetDirectAnswer();
-  const ui = await openSettings();
-  await ui.view.show("sync");
-  const offer = () => ui.view.setting("svalDirectOffer");
-  await TestUtils.waitForCondition(
-    () => offer()?.checkVisibility(),
-    "a device that syncs and was never asked is offered direct sync"
-  );
-  const turnOn = ui.view.setting("svalDirectOfferOn");
-  turnOn.scrollIntoView({ block: "center" });
-  await clickOn(turnOn, "Turn On");
-  await TestUtils.waitForCondition(
-    () => Services.prefs.getBoolPref(DIRECT_PREF),
-    "Turn On turns direct sync on"
-  );
-  await TestUtils.waitForCondition(
-    () => !offer()?.checkVisibility(),
-    "and the offer goes"
-  );
-
-  info("Closing the offer answers no, and it stays gone.");
-  Services.prefs.clearUserPref(DIRECT_PREF);
-  Services.prefs.clearUserPref(ASKED_PREF);
-  await TestUtils.waitForCondition(
-    () => offer()?.checkVisibility(),
-    "the offer is back once unanswered"
-  );
-  await clickOn(
-    ui.page.document.querySelector(
-      "#sval-setting-svalDirectOffer .sval-setting-dismiss"
-    ),
-    "the offer's close button"
-  );
-  await TestUtils.waitForCondition(
-    () => Services.prefs.getBoolPref(ASKED_PREF),
-    "closing it is an answer"
-  );
-  Assert.ok(!Services.prefs.getBoolPref(DIRECT_PREF), "direct sync stays off");
-  Assert.ok(!offer()?.checkVisibility(), "the offer is gone");
 });
 
 add_task(async function picking_up_where_you_read_follows_direct_sync() {

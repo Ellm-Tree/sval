@@ -170,7 +170,12 @@ export const PANES = [
     title: "Sync and devices",
     icon: "sync",
     names: ["svalSync", "svalDevices"],
-    sections: ["svalSync", "svalYourDevices", { advanced: ["svalSyncKey"] }],
+    sections: [
+      "svalSync",
+      "svalCrosslink",
+      "svalYourDevices",
+      { advanced: ["svalSyncKey"] },
+    ],
   },
   {
     id: "keyboard",

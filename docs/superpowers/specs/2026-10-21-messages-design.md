@@ -182,6 +182,10 @@ holds Sval's update notices, in Firefox's own translated strings
 "Another copy running" is Sval's own sentence: Firefox's runs to three
 sentences.
 
+It also holds Sval's own notices about Sval itself, after the updates. The one
+there is offers Crosslink Sync to a device that already syncs (direct sync
+spec §9).
+
 ## 6. The extensions button
 
 Every extension notice is a message at the top of Firefox's extensions

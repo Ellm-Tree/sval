@@ -42,17 +42,6 @@
   /** Direct sync's switch (direct sync spec §9). */
   const DIRECT_SETTING = "svalDirectSync";
 
-  /** Whether the user has answered whether this device syncs directly. */
-  const ASKED_SETTING = "svalDirectAsked";
-
-  /**
-   * The offer of direct sync to a device that synced before it came, which
-   * no first run or folder choice asked (direct sync spec §9), and its
-   * Turn On.
-   */
-  const OFFER_SETTING = "svalDirectOffer";
-  const OFFER_ON_SETTING = "svalDirectOfferOn";
-
   /** Picking up where the user was reading, under direct sync's switch. */
   const PLACES_SETTING = "svalDirectPlaces";
 
@@ -288,31 +277,20 @@
     },
 
     /**
-     * Declares the Devices section: the list of devices and Add a device's
-     * flow, both Sval's own parts.
+     * Declares the Crosslink Sync section, which hides itself while this
+     * device doesn't sync, and the Devices section: the list of devices and
+     * Add a device's flow, both Sval's own parts.
      */
     register() {
-      const { Preferences, SettingGroupManager, SvalSettingsPage } = window;
+      const { SettingGroupManager, SvalSettingsPage } = window;
       prefSetting(DIRECT_SETTING, lazy.DIRECT_PREF, {
         visible: () => this._syncs,
         setup: emitChange => {
           this._redrawDirect = emitChange;
           return () => (this._redrawDirect = null);
         },
-        // The switch is an answer too, so the offer goes.
+        // Choosing a sync folder later leaves the user's own answer alone.
         onUserChange: () => Services.prefs.setBoolPref(lazy.ASKED_PREF, true),
-      });
-      prefSetting(ASKED_SETTING, lazy.ASKED_PREF);
-      Preferences.addSetting({
-        id: OFFER_SETTING,
-        deps: [DIRECT_SETTING, ASKED_SETTING],
-        visible: ({ [DIRECT_SETTING]: direct, [ASKED_SETTING]: asked }) =>
-          direct.visible && !direct.value && !asked.value,
-        onMessageBarDismiss: () => lazy.SvalDirect.answer(false),
-      });
-      Preferences.addSetting({
-        id: OFFER_ON_SETTING,
-        onUserClick: () => lazy.SvalDirect.answer(true),
       });
       // Usable only while direct sync is on, and keeps its value while it is
       // off.
@@ -321,42 +299,22 @@
         disabled: ({ [DIRECT_SETTING]: direct }) => !direct.value,
       });
       SettingGroupManager.registerGroups({
-        svalYourDevices: {
+        svalCrosslink: {
           headingLevel: 2,
-          icon: "device",
+          icon: "crosslink",
           controlAttrs: {
-            label: "Your devices",
+            label: "Crosslink Sync",
             description:
-              "These devices are syncing your Workspaces. Your other devices show the name you type for this device.",
+              "Your Workspaces can sync directly with your other devices, so changes arrive within a few seconds on the same network or a private network like Tailscale. Sval keeps syncing through the sync folder too.",
             searchkeywords:
-              "device name other devices add a device code direct sync network wi-fi tailscale scroll reading place",
+              "crosslink direct sync network wi-fi tailscale scroll reading place",
           },
           items: [
-            SvalSettingsPage.partItem("svalDevicesList", "svalDevicesList"),
-            SvalSettingsPage.partItem("svalAddDevice", "svalAddDevice"),
-            {
-              id: OFFER_SETTING,
-              control: "moz-message-bar",
-              controlAttrs: {
-                dismissable: true,
-                description:
-                  "Turn on direct sync, and changes to your Workspaces reach your other devices within a few seconds on the same network.",
-              },
-              items: [
-                {
-                  id: OFFER_ON_SETTING,
-                  control: "sval-button",
-                  slot: "actions",
-                  controlAttrs: { label: "Turn on" },
-                },
-              ],
-            },
             {
               id: DIRECT_SETTING,
               controlAttrs: {
-                label: "Sync directly with your other devices",
-                description:
-                  "Changes to your Workspaces reach your other devices within a few seconds on the same network, or on a private network like Tailscale. Each device needs direct sync turned on too. Sval keeps syncing through the sync folder.",
+                label: "Turn on Crosslink Sync",
+                description: "Each device needs Crosslink Sync turned on.",
               },
               items: [
                 {
@@ -369,6 +327,20 @@
                 },
               ],
             },
+          ],
+        },
+        svalYourDevices: {
+          headingLevel: 2,
+          icon: "device",
+          controlAttrs: {
+            label: "Your devices",
+            description:
+              "These devices are syncing your Workspaces. Your other devices show the name you type for this device.",
+            searchkeywords: "device name other devices add a device code",
+          },
+          items: [
+            SvalSettingsPage.partItem("svalDevicesList", "svalDevicesList"),
+            SvalSettingsPage.partItem("svalAddDevice", "svalAddDevice"),
           ],
         },
       });
