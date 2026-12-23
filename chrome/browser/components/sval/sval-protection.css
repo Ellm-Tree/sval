@@ -1650,13 +1650,19 @@ button.sval-prot-row {
   }
 }
 
-.sval-site-pin {
+/* The pin on a row of the site menu and of the extensions menu
+   (`pinButton`). Its colours are the header's, which stay opaque where a
+   see-through window's popovers do not, so a pressed pin's glyph keeps its
+   contrast. */
+.sval-pin-button {
   position: relative;
   display: grid;
   flex: none;
   place-items: center;
+  align-self: center;
   width: 32px;
   height: 32px;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -1696,7 +1702,7 @@ button.sval-prot-row {
 
 /* The JavaScript section's pin sits 10px after its switch, in the column the
    Elements rows' pins make. */
-.sval-prot-switch-row > .sval-site-pin {
+.sval-prot-switch-row > .sval-pin-button {
   margin-inline-start: -2px;
 }
 
@@ -1861,7 +1867,7 @@ button.sval-prot-row {
 
 /* The pressed look under forced colours, as the header's (`sval-header.css`). */
 @media (forced-colors) {
-  .sval-site-pin[aria-pressed="true"] {
+  .sval-pin-button[aria-pressed="true"] {
     background-color: Highlight;
     color: HighlightText;
   }

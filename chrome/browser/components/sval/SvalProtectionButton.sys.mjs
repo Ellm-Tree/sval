@@ -823,6 +823,38 @@ export function glyph(doc, name, className = "") {
   });
 }
 
+/**
+ * The round button that pins a menu row's own button to a bar, or unpins it:
+ * pressed, with its pin filled, while pinned (`sval-protection.css`,
+ * `.sval-pin-button`).
+ *
+ * @param {Document} doc
+ * @param {object} options
+ * @param {string} options.title What a click does, as its tooltip and name.
+ * @param {boolean} options.pinned
+ * @param {Function} options.onClick
+ * @param {string} [options.id]
+ * @returns {Element}
+ */
+export function pinButton(doc, { title, pinned, onClick, id = "" }) {
+  const pin = htmlElement(
+    doc,
+    "button",
+    {
+      type: "button",
+      className: "sval-pin-button",
+      title,
+      attrs: { "aria-pressed": String(pinned), "aria-label": title },
+    },
+    glyph(doc, "ep-pin")
+  );
+  if (id) {
+    pin.id = id;
+  }
+  pin.addEventListener("click", onClick);
+  return pin;
+}
+
 /** The glyph each look draws. */
 const SHIELDS = {
   on: "pr-shield",

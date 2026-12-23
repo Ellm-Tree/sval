@@ -46,7 +46,7 @@ export default {
     "local-element-builder": 1,
   },
   "browser/components/sval/SvalExtensionsMenu.sys.mjs": {
-    "local-element-builder": 6,
+    "local-element-builder": 4,
   },
   "browser/components/sval/SvalHistorySync.sys.mjs": {
     "local-element-builder": 1,

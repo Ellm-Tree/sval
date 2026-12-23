@@ -3719,66 +3719,9 @@ toolbar .unified-extensions-item > .sval-site-line {
   display: none !important;
 }
 
-/* An extension's pin in its row of the extensions menu
-   (`SvalExtensionsMenu`), drawn as the site menu's pin
-   (`sval-protection.css`, `.sval-site-pin`) in the menu's colours, so
-   pinning looks the same wherever it is done. A row pinned to the toolbar
-   takes its pin along, and the toolbar shows none. */
-.sval-extension-pin {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: center;
-  width: 32px;
-  height: 32px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--panel-text-color);
-
-  &:hover {
-    background-color: var(--button-background-color-ghost-hover);
-  }
-
-  &[aria-pressed="true"] {
-    background-color: var(--panel-text-color);
-    color: var(--panel-background-color);
-
-    & > .sval-extension-pin-glyph {
-      mask-image: var(--sval-icon-pinned);
-    }
-
-    &:hover {
-      background-color: color-mix(in srgb, var(--panel-text-color) 86%, var(--panel-background-color));
-    }
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-outline-color);
-    outline-offset: 2px;
-  }
-
-  @media (forced-colors) {
-    &[aria-pressed="true"] {
-      background-color: Highlight;
-      color: HighlightText;
-    }
-  }
-}
-
-.sval-extension-pin-glyph {
-  width: 16px;
-  height: 16px;
-  background-color: currentColor;
-  mask-image: var(--sval-icon-pin);
-  mask-position: center;
-  mask-repeat: no-repeat;
-  mask-size: 16px;
-}
-
-toolbar .sval-extension-pin {
+/* A row pinned to the toolbar takes its pin (`SvalExtensionsMenu`) along,
+   and the toolbar shows none. */
+toolbar .unified-extensions-item .sval-pin-button {
   display: none;
 }
 
@@ -3827,7 +3770,7 @@ toolbar .sval-page-action {
    settings gear. */
 #unified-extensions-panel .unified-extensions-item-menu-button.subviewbutton {
   list-style-image: url("chrome://global/skin/icons/more.svg");
-  /* A circle as the pin beside it is (`.sval-extension-pin`), in place of
+  /* A circle as the pin beside it is (`.sval-pin-button`), in place of
      Firefox's square menu row button. */
   align-self: center;
   justify-content: center;

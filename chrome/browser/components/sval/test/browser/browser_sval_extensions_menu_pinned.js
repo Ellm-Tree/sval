@@ -222,7 +222,7 @@ add_task(async function test_pinned_row_opens_its_popup() {
 add_task(async function test_pin_button_pins_and_unpins() {
   await loadExtension();
   const panel = await openMenu();
-  const pinOf = () => rowsOf(panel)[0]?.querySelector(".sval-extension-pin");
+  const pinOf = () => rowsOf(panel)[0]?.querySelector(".sval-pin-button");
   // The menu's stem grows from the pill the extensions button stands alone
   // in, and from the button's circle once a pinned button shares the pill.
   const button = document.getElementById("unified-extensions-button");
@@ -252,7 +252,7 @@ add_task(async function test_pin_button_pins_and_unpins() {
   Assert.ok(
     !document
       .getElementById(widgetIdOf())
-      .querySelector(".sval-extension-pin")
+      .querySelector(".sval-pin-button")
       ?.checkVisibility(),
     "the toolbar button shows no pin"
   );
@@ -314,7 +314,7 @@ add_task(async function a_rows_menu_button_is_a_circle_as_its_pin_is() {
   const panel = await openMenu();
   const row = rowsOf(panel)[0];
   const menuButton = row.querySelector(".unified-extensions-item-menu-button");
-  const pin = row.querySelector(".sval-extension-pin");
+  const pin = row.querySelector(".sval-pin-button");
   const box = menuButton.getBoundingClientRect();
   const pinBox = pin.getBoundingClientRect();
   Assert.deepEqual(
@@ -372,11 +372,11 @@ add_task(async function test_a_pin_keeps_the_order_by_name() {
     [...before].sort((a, b) => a.localeCompare(b)),
     "by name"
   );
-  rowsOf(panel)[0].querySelector(".sval-extension-pin").click();
+  rowsOf(panel)[0].querySelector(".sval-pin-button").click();
   await TestUtils.waitForCondition(
     () =>
       rowsOf(panel)[0]
-        ?.querySelector(".sval-extension-pin")
+        ?.querySelector(".sval-pin-button")
         ?.getAttribute("aria-pressed") === "true",
     "its row showing it pinned"
   );

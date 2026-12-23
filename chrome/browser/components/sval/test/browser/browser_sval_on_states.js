@@ -7,8 +7,8 @@
  * Every on/off state outside the panel and history toggles
  * (`browser_sval_header_toggles.js`) tells on from off by a difference of
  * 3:1 or more (WCAG 1.4.11), in the light theme and the dark: the header's
- * pressed buttons, the open shield, and the site menu's and Settings' pins,
- * segments and switches (header signals spec §1). The files for each
+ * pressed buttons, the open shield, and the site menu's, the extensions
+ * menu's and Settings' pins, segments and switches (header signals spec §1). The files for each
  * control test when its state is set; this one tests how it looks.
  */
 
@@ -239,6 +239,49 @@ add_task(async function the_site_menus_pins_segments_and_switch() {
       }
     }
   });
+});
+
+add_task(async function the_extensions_menus_pin() {
+  const id = "on-states@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id } },
+      browser_action: { default_area: "navbar" },
+    },
+    useAddonManager: "temporary",
+  });
+  await extension.startup();
+  const panel = document.getElementById("unified-extensions-panel");
+  try {
+    for (const { see, dark } of LOOKS) {
+      const theme = `${see ? "see-through" : "solid"} ${dark ? "dark" : "light"}`;
+      await windowSeeThrough(see);
+      await inTheme(window, dark);
+      const shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
+      gUnifiedExtensions.openPanel();
+      await within(shown, 5_000, "the extensions menu opening");
+      try {
+        const pin = [...panel.querySelectorAll(".unified-extensions-item")]
+          .find(row => row.extension?.id === id)
+          .querySelector(".sval-pin-button");
+        is(pin.getAttribute("aria-pressed"), "true", "the extension is pinned");
+        await settled([pin]);
+        const ink = rgbaOf(getComputedStyle(pin).color);
+        is(ink.a, 1, `${theme}, the pin's glyph lets none of its chip through`);
+        readable(
+          ink,
+          paintedOnPopup(pin, panel),
+          `${theme}, the extensions menu's pin`
+        );
+      } finally {
+        const hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+        PanelMultiView.hidePopup(panel);
+        await within(hidden, 5_000, "the extensions menu closing");
+      }
+    }
+  } finally {
+    await extension.unload();
+  }
 });
 
 add_task(async function settings_pins() {

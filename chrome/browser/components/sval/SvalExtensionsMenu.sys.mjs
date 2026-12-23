@@ -32,6 +32,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   scopeOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   ScopeDropdown: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
   keepsLine: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
+  pinButton: "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs",
   scopeChoices: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
 });
 
@@ -269,11 +270,10 @@ function showCapabilities(row, keys, site) {
 }
 
 /**
- * Gives `row` the site menu's pin button (`SvalSiteControls.pinButton`),
- * before its menu button, for an extension with a toolbar button: pressed
- * while the button is on the toolbar. A click pins or unpins it as the row's
- * menu does (`gUnifiedExtensions.onPinToToolbarChange`) and lists the menu
- * again.
+ * Gives `row` a pin button (`pinButton`), before its menu button, for an
+ * extension with a toolbar button: pressed while the button is on the
+ * toolbar. A click pins or unpins it as the row's menu does
+ * (`gUnifiedExtensions.onPinToToolbarChange`) and lists the menu again.
  *
  * @param {Window} win
  * @param {Element} list The menu's `.unified-extensions-list`.
@@ -293,31 +293,24 @@ function addPin(win, list, row) {
   // A button on the toolbar of other Workspaces alone reads as unpinned in
   // this window, and pinning it here adds this Workspace (spec §2.4).
   const pinned = onToolbar && scopes.pinShowsIn(id, ws);
-  const doc = win.document;
-  const title = pinned ? "Unpin from the toolbar" : "Pin to the toolbar";
-  const pin = doc.createElementNS("http://www.w3.org/1999/xhtml", "button");
-  pin.type = "button";
-  pin.className = "sval-extension-pin";
-  pin.title = title;
-  pin.setAttribute("aria-label", title);
-  pin.setAttribute("aria-pressed", String(pinned));
-  const glyph = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
-  glyph.className = "sval-extension-pin-glyph";
-  pin.append(glyph);
-  pin.addEventListener("click", () => {
-    const { gUnifiedExtensions } = win;
-    if (onToolbar && !pinned) {
-      scopes.setPinScope(id, [...(scopes.pinScope(id) ?? []), ws]);
-    } else {
-      if (!pinned) {
-        gUnifiedExtensions._maybeMoveWidgetNodeBack(widgetId);
+  const pin = lazy.pinButton(win.document, {
+    title: pinned ? "Unpin from the toolbar" : "Pin to the toolbar",
+    pinned,
+    onClick: () => {
+      const { gUnifiedExtensions } = win;
+      if (onToolbar && !pinned) {
+        scopes.setPinScope(id, [...(scopes.pinScope(id) ?? []), ws]);
+      } else {
+        if (!pinned) {
+          gUnifiedExtensions._maybeMoveWidgetNodeBack(widgetId);
+        }
+        gUnifiedExtensions.pinToToolbar(widgetId, !pinned);
       }
-      gUnifiedExtensions.pinToToolbar(widgetId, !pinned);
-    }
-    const view = list.closest("panelview") ?? list;
-    SvalExtensionsMenu.listAll(win, list);
-    SvalExtensionsMenu.addSwitches(win, view);
-    SvalExtensionsMenu.addPageActions(win, view);
+      const view = list.closest("panelview") ?? list;
+      SvalExtensionsMenu.listAll(win, list);
+      SvalExtensionsMenu.addSwitches(win, view);
+      SvalExtensionsMenu.addPageActions(win, view);
+    },
   });
   menuButton.before(pin);
 }
@@ -779,7 +772,7 @@ export const SvalExtensionsMenu = {
       row.remove();
     }
     const { gUnifiedExtensions } = win;
-    for (const pin of list.querySelectorAll(".sval-extension-pin")) {
+    for (const pin of list.querySelectorAll(".sval-pin-button")) {
       pin.remove();
     }
     for (const policy of gUnifiedExtensions.getActivePolicies()) {
@@ -916,7 +909,7 @@ export const SvalExtensionsMenu = {
       row.toggleAttribute("sval-page-action", inMenu.has(id));
       const action = id && shown.find(each => each.extensionID === id);
       const before =
-        row.querySelector(".sval-extension-pin") ??
+        row.querySelector(".sval-pin-button") ??
         row.querySelector(".unified-extensions-item-menu-button");
       if (!action || !before) {
         continue;

@@ -84,6 +84,7 @@ import {
   BUTTON_ID as PROTECTION_BUTTON_ID,
   SvalProtectionButton,
   glyph,
+  pinButton,
   protectionFooter,
   segments,
 } from "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs";
@@ -2420,25 +2421,12 @@ class SiteControls {
     if (lazy.isPeek(this.win)) {
       return null;
     }
-    const title = pinned
-      ? "Unpin from the address bar"
-      : "Pin to the address bar";
-    const pin = htmlElement(
-      this.doc,
-      "button",
-      {
-        type: "button",
-        className: "sval-site-pin",
-        id: `sval-site-pin-${id}`,
-        title,
-        attrs: { "aria-pressed": String(pinned), "aria-label": title },
-      },
-      glyph(this.doc, "ep-pin")
-    );
-    pin.addEventListener("click", () =>
-      SvalSiteControls.setPinned(id, !pinned)
-    );
-    return pin;
+    return pinButton(this.doc, {
+      title: pinned ? "Unpin from the address bar" : "Pin to the address bar",
+      pinned,
+      id: `sval-site-pin-${id}`,
+      onClick: () => SvalSiteControls.setPinned(id, !pinned),
+    });
   }
 
   /**

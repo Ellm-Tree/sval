@@ -896,7 +896,7 @@ add_task(async function the_row_holds_only_what_a_glance_at_a_page_needs() {
     "the site menu holds the site's controls"
   );
   Assert.equal(
-    menu.querySelectorAll(".sval-site-pin").length,
+    menu.querySelectorAll(".sval-pin-button").length,
     0,
     "and offers no pins, which a Peek's row would not show"
   );
