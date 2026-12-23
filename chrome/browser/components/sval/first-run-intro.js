@@ -374,6 +374,7 @@ const SvalFirstRunIntro = (() => {
       "data-sval-block": !!group.color,
     });
     box.style.setProperty("--sval-group-depth", "0");
+    panel.paintEdge(box, group.color);
     box.append(
       panelRow(doc, panel, {
         kind: "group",

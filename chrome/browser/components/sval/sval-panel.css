@@ -1699,7 +1699,24 @@
  * A block steps off the window it sits on. */
 .sval-group[data-sval-block] {
   --sval-block-depth: var(--sval-group-depth);
+  position: relative;
   margin-block: var(--space-xsmall);
+}
+
+/* The outline of a coloured group, over its rows, which paint the block. A
+ * card is the inside of its box, whose padding paints the colour around it. */
+.sval-group:is([data-sval-block], [data-sval-card])::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  inset-block: var(--sval-card-start, 0) var(--sval-card-end, 0);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  inset-inline: var(--sval-card-inline-start, 0) var(--sval-card-inline-end, 0);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  border: var(--border-width) solid color-mix(in srgb, light-dark(var(--sval-edge), var(--sval-edge-invert)) 30%, transparent);
+  border-radius: var(--border-radius-medium);
+  pointer-events: none;
 }
 
 /*
@@ -1744,19 +1761,23 @@
   --sval-k-lmin: var(--sval-under-lmin);
   --sval-k-lmax: var(--sval-under-lmax);
   --sval-k-fill: var(--sval-under-fill);
+  --sval-card-start: var(--space-xsmall);
+  --sval-card-end: var(--space-xsmall);
+  --sval-card-inline-start: calc(
+    var(--sval-x0) - var(--sval-card-in-card) * (var(--space-xsmall) + var(--sval-gutter) + (var(--sval-card-from) - 1) * var(--sval-indent))
+  );
+  --sval-card-inline-end: var(--space-xsmall);
   position: relative;
-  padding-block: var(--space-xsmall);
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  padding-inline: calc(
-      var(--sval-x0) - var(--sval-card-in-card) * (var(--space-xsmall) + var(--sval-gutter) + (var(--sval-card-from) - 1) * var(--sval-indent))
-    )
-    var(--space-xsmall);
+  padding-block: var(--sval-card-start) var(--sval-card-end);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-inline: var(--sval-card-inline-start) var(--sval-card-inline-end);
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   background: var(--sval-block);
 }
 
 .sval-group[data-sval-card] > .sval-group[data-sval-card]:last-child {
-  padding-block-end: 0;
+  --sval-card-end: 0px;
 }
 
 /* The block's last stretch is a card's box when the card ends the block. */
@@ -4879,7 +4900,10 @@ browser[sval-agent-layer] {
    * group. */
   .sval-group[data-sval-card] {
     --sval-x0: 0px;
-    padding: 0;
+    --sval-card-start: 0px;
+    --sval-card-end: 0px;
+    --sval-card-inline-start: 0px;
+    --sval-card-inline-end: 0px;
 
     &::before {
       display: none;

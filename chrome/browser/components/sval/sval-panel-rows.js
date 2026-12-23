@@ -2048,6 +2048,7 @@
         under ?? surface
       );
       this._markGradient(box, card ? chain[level - 1] : null);
+      this.paintEdge(box, coloured ? row.color : null);
     },
 
     /**

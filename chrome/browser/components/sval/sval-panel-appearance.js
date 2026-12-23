@@ -35,6 +35,31 @@ Object.assign(SvalPanel, {
   ],
 
   /**
+   * Sets the colour of the outline around a coloured group's box, the one
+   * its folder and rail are drawn in, or takes it off.
+   *
+   * @param {Element} box
+   * @param {string|object|null} color A group colour, already filtered.
+   */
+  paintEdge(box, color) {
+    const { SvalColor } = this._modules;
+    let set = {};
+    if (SvalColor.hasOwnLightness(color)) {
+      const { mark } = SvalColor.ownBlock(color, this._moreContrast());
+      set = { "--sval-edge": mark, "--sval-edge-invert": mark };
+    } else if (color) {
+      set = SvalColor.groupProperties(color, "--sval-edge");
+    }
+    for (const name of ["--sval-edge", "--sval-edge-invert"]) {
+      if (name in set) {
+        box.style.setProperty(name, set[name]);
+      } else {
+        box.style.removeProperty(name);
+      }
+    }
+  },
+
+  /**
    * The Workspace colour the window wears ({@link _applyWindowTint}), or
    * null: Sval's dialogs over the window solve their card from it
    * (`SvalDialogBox.fitFrame`).

@@ -1251,6 +1251,19 @@ add_task(async function a_nested_colour_is_a_card_over_the_outer_one() {
     beside.getBoundingClientRect().right,
     "and the card stops short of the block's end"
   );
+
+  for (const [box, last] of [
+    [outer, outer],
+    [card, tab],
+  ]) {
+    const outline = getComputedStyle(box, "::after");
+    Assert.equal(outline.borderTopWidth, "1px", "a coloured group is outlined");
+    sameLength(
+      box.getBoundingClientRect().bottom - parseFloat(outline.bottom),
+      last.getBoundingClientRect().bottom,
+      "down to the foot of what it holds"
+    );
+  }
 });
 
 /**
