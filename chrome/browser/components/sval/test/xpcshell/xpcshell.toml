@@ -236,6 +236,10 @@ support-files = ["data/import/zen/**"]
 ["test_sval_launcher_tabs_match.js"]
 head = "panel_model_head.js"
 
+["test_sval_linux_default_browser.js"]
+# GLib's choice of default applications is Linux's alone.
+run-if = ["os == 'linux'"]
+
 ["test_sval_local_addresses.js"]
 head = "shared_folder_head.js"
 requesttimeoutfactor = 2

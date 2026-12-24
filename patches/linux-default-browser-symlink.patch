@@ -1,0 +1,112 @@
+Sval: the Linux default browser check follows symlinks
+
+The Linux packages put a symlink to Sval in /usr/bin, and their desktop entry
+runs `sval`. nsGNOMEShellService compared that symlink's path with the running
+program's own, so with Sval chosen in the desktop it answered that Sval was
+not the default browser, and asked again at each start. Making Sval the
+default from Sval found no installed entry for the same reason, and had GLib
+write a second, hidden one.
+
+FindAppFromCommand prefers an entry the desktop shows. The packages' hidden
+entries for Sval's other windows run the same command, and so does the entry
+GLib wrote for an earlier choice.
+
+diff --git a/browser/components/shell/nsGNOMEShellService.cpp b/browser/components/shell/nsGNOMEShellService.cpp
+index 3d957321ed..c4efb641cc 100644
+--- a/browser/components/shell/nsGNOMEShellService.cpp
++++ b/browser/components/shell/nsGNOMEShellService.cpp
+@@ -143,7 +143,7 @@ bool nsGNOMEShellService::KeyMatchesAppName(const char* aKeyValue) const {
+ 
+   if (!commandPath) return false;
+ 
+-  bool matches = mAppPath.Equals(commandPath);
++  bool matches = widget::IsSameProgram(mAppPath.get(), commandPath);
+   g_free(commandPath);
+   return matches;
+ }
+diff --git a/toolkit/system/gnome/nsGIOService.cpp b/toolkit/system/gnome/nsGIOService.cpp
+index 8d3cf87afd..40ebfe1aca 100644
+--- a/toolkit/system/gnome/nsGIOService.cpp
++++ b/toolkit/system/gnome/nsGIOService.cpp
+@@ -1200,6 +1200,7 @@ NS_IMETHODIMP
+ nsGIOService::FindAppFromCommand(nsACString const& aCmd,
+                                  nsIGIOMimeApp** aAppInfo) {
+   RefPtr<GAppInfo> app_info;
++  bool app_info_is_shown = false;
+ 
+   LOG("nsGIOService::FindAppFromCommand() %s", PromiseFlatCString(aCmd).get());
+ 
+@@ -1212,14 +1213,20 @@ nsGIOService::FindAppFromCommand(nsACString const& aCmd,
+     LOG("  checking %s : %s", g_app_info_get_name(app_info_from_list),
+         g_app_info_get_executable(app_info_from_list));
+     node->data = nullptr;
+-    if (!app_info) {
++    // Several entries can run one program. The one the desktop shows is the
++    // installed application, and a hidden one, such as an entry GLib made for
++    // an earlier choice, is taken only when no entry is shown.
++    bool is_shown = g_app_info_should_show(app_info_from_list);
++    if (!app_info || (is_shown && !app_info_is_shown)) {
+       // If the executable is not absolute, get it's full path
+       GUniquePtr<char> executable(g_find_program_in_path(
+           g_app_info_get_executable(app_info_from_list)));
+ 
+       if (executable &&
+-          strcmp(executable.get(), PromiseFlatCString(aCmd).get()) == 0) {
++          widget::IsSameProgram(executable.get(),
++                                PromiseFlatCString(aCmd).get())) {
+         app_info = std::move(app_info_from_list);
++        app_info_is_shown = is_shown;
+         LOG("  found %s : %s", g_app_info_get_name(app_info),
+             g_app_info_get_executable(app_info));
+         // Can't break here because we need to keep iterating to unref the other
+diff --git a/widget/gtk/WidgetUtilsGtk.cpp b/widget/gtk/WidgetUtilsGtk.cpp
+index 892a6fba78..2461f9668d 100644
+--- a/widget/gtk/WidgetUtilsGtk.cpp
++++ b/widget/gtk/WidgetUtilsGtk.cpp
+@@ -8,6 +8,7 @@
+ #include "MainThreadUtils.h"
+ #include "mozilla/StaticPrefs_widget.h"
+ #include "mozilla/UniquePtr.h"
++#include "mozilla/UniquePtrExtensions.h"
+ #include "nsReadableUtils.h"
+ #include "nsString.h"
+ #include "nsStringFwd.h"
+@@ -30,6 +31,8 @@
+ #include <dlfcn.h>
+ #include <glib.h>
+ #include <inttypes.h>
++#include <stdlib.h>
++#include <string.h>
+ 
+ #ifdef MOZ_ENABLE_DBUS
+ #  include "mozilla/ClearOnShutdown.h"
+@@ -182,6 +185,15 @@ void SetLastPointerDownEvent(GdkEvent* aEvent) {
+ 
+ bool IsRunningUnderSnap() { return !!GetSnapInstanceName(); }
+ 
++bool IsSameProgram(const char* aPath, const char* aOtherPath) {
++  if (strcmp(aPath, aOtherPath) == 0) {
++    return true;
++  }
++  UniqueFreePtr<char> path(realpath(aPath, nullptr));
++  UniqueFreePtr<char> otherPath(realpath(aOtherPath, nullptr));
++  return path && otherPath && strcmp(path.get(), otherPath.get()) == 0;
++}
++
+ bool IsRunningUnderFlatpak() {
+   // https://gitlab.gnome.org/GNOME/gtk/-/blob/4300a5c609306ce77cbc8a3580c19201dccd8d13/gdk/gdk.c#L472
+   static bool sRunning = [] {
+diff --git a/widget/gtk/WidgetUtilsGtk.h b/widget/gtk/WidgetUtilsGtk.h
+index 4f8ee1eac3..00e14e846d 100644
+--- a/widget/gtk/WidgetUtilsGtk.h
++++ b/widget/gtk/WidgetUtilsGtk.h
+@@ -47,6 +47,9 @@ GdkEvent* GetLastPointerDownEvent();
+ // Return the snap's instance name, or null when not running as a snap.
+ const char* GetSnapInstanceName();
+ bool IsRunningUnderSnap();
++
++// Whether two paths lead to one program, through any symlinks.
++bool IsSameProgram(const char* aPath, const char* aOtherPath);
+ bool IsRunningUnderFlatpak();
+ bool IsPackagedAppFileExists();
+ inline bool IsRunningUnderFlatpakOrSnap() {

@@ -2928,6 +2928,24 @@ Each entry gives:
 - **Upstream**: leave the area once the window counts, on a turn after
   `xul-window-registered`, as the patch does.
 
+### Firefox run through a symlink never sees that it is the default browser
+
+- **Patch**: `patches/linux-default-browser-symlink.patch`
+- **Mozilla bug**: none found.
+- **Defect**: `nsGNOMEShellService::KeyMatchesAppName` and
+  `nsGIOService::FindAppFromCommand` compare a desktop entry's program with
+  the running one by path, without resolving symlinks. Mozilla's own .deb
+  links `/usr/bin/firefox` to the program and its entry runs `firefox`. A
+  browser chosen in the desktop then asks at each start to be the default,
+  and choosing it from the browser writes a second, hidden entry
+  (`userapp-*.desktop`).
+- **Evidence**: the same GLib lookups run in a Debian container with Sval's
+  packaged entries gave a mismatch after `xdg-settings set
+  default-web-browser`. `test_sval_linux_default_browser.js` covers both
+  halves.
+- **Upstream**: the patch applies as it is, with a test beside
+  `test_desktopEntryStatus.js`.
+
 ## Backports carried until the pin reaches them
 
 Mozilla has fixed these upstream. They stay listed only so the patch or pref is
