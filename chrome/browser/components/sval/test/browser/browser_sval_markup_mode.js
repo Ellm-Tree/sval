@@ -1226,10 +1226,6 @@ add_task(async function find_in_page_opens_in_the_mode() {
   SvalMarkupUI.enter(browser);
   await sidebarPage();
   browser.focus();
-  // Find counts its first openings down in this pref (`startFind`).
-  atTaskEnd(() =>
-    Services.prefs.clearUserPref("accessibility.typeaheadfind.flashBar")
-  );
   const findbar = await gBrowser.getFindBar(tab);
   const opened = BrowserTestUtils.waitForEvent(findbar, "findbaropen");
   await keyOn(browser, "f", "⌘F on the page", { accelKey: true });

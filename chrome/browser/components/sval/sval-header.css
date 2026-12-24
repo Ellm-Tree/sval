@@ -2312,6 +2312,10 @@ button.sval-notice-row {
  * much less.
  */
 #tabbrowser-tabpanels {
+  /* A page's edge starts at the foot of the bars above it, and follows its
+     find bar as that opens, closes and wraps. Resolved where the edge reads
+     it (`sval-find-bar.css` names the anchor). */
+  --sval-page-edge-top: anchor(--sval-find-bar bottom, var(--sval-agent-edge, 0px));
   --sval-frame-start: var(--sval-window-margin);
   --sval-frame-end: var(--sval-window-margin);
 
@@ -2376,88 +2380,12 @@ button.sval-notice-row {
     &::after {
       content: "";
       position: absolute;
-      inset: 0;
+      inset: var(--sval-page-edge-top) 0 0;
       z-index: 1;
       border-radius: inherit;
       box-shadow: inset 0 0 0 1px var(--sval-pane-edge-active);
       pointer-events: none;
     }
-  }
-}
-
-/* ---------------------------------------------------------------- find bar */
-
-/*
- * The find bar opens across the top of the page in the chrome's own colour,
- * as part of the window around the page: the page's rounded frame and its
- * edge start under it. Firefox puts the bar after the page in its
- * `.browserContainer`, a column (`SvalTabBrowser`'s `#createFindBar`), and
- * slides it in from below (`findbar.css`), so here it is ordered first and
- * slides from above. Its height is its 28px row and 6px either side.
- */
-#tabbrowser-tabpanels {
-  --sval-findbar-h: calc(28px + 2 * 6px);
-}
-
-.browserContainer > findbar {
-  order: -1;
-  padding-block: 6px;
-  border-top: 0;
-  background: var(--toolbar-background-color);
-  transition-property: margin-top, visibility;
-
-  &[hidden] {
-    margin-bottom: 0;
-    margin-top: calc(-1 * var(--sval-findbar-h));
-  }
-
-  .findbar-textbox {
-    height: 28px;
-    padding-inline: 12px;
-    border: 1px solid var(--sval-pill-border);
-    border-radius: 999px;
-    background-color: var(--sval-pill-bg);
-    color: var(--toolbar-text-color);
-
-    /* One stroke over the pill's edge. `.findbar-container` is the field's
-       height and clips in both axes (`findbar.css`), so a ring outside the
-       pill is cut off. */
-    &:focus {
-      border-color: transparent;
-      outline: 2px solid var(--sval-focus);
-      outline-offset: -2px;
-      box-shadow: none;
-    }
-  }
-
-  :is(.findbar-find-previous, .findbar-find-next, .findbar-closebutton) {
-    border-radius: 999px;
-  }
-}
-
-:root:not([inDOMFullscreen]) #tabbrowser-tabpanels > :is(.browserSidebarContainer, .split-view-panel):has(> .browserContainer > findbar:not([hidden])) {
-  &::after {
-    top: var(--sval-findbar-h);
-  }
-
-  /* The page's rounded corners show the container behind them, which
-     Firefox paints in the tab panel's colour (`.browserContainer` in
-     `content-area.css`), so under the bar it takes the bar's. */
-  > .browserContainer {
-    background: var(--toolbar-background-color);
-  }
-
-  > .browserContainer > .browserStack {
-    border-start-start-radius: 8px;
-    border-start-end-radius: 8px;
-    overflow: clip;
-  }
-}
-
-/* The frame's edge follows the bar as it slides. */
-@media (prefers-reduced-motion: no-preference) {
-  #tabbrowser-tabpanels > :is(.browserSidebarContainer, .split-view-panel)::after {
-    transition: top 150ms ease-in-out;
   }
 }
 
@@ -2518,7 +2446,7 @@ button.sval-notice-row {
     &::after {
       content: "";
       position: absolute;
-      inset: 0;
+      inset: var(--sval-page-edge-top) 0 0;
       z-index: 1;
       border-radius: inherit;
       box-shadow: inset 0 0 0 1px var(--sval-pane-edge);
@@ -3036,7 +2964,7 @@ split-view-footer {
 
     &::after,
     > .browserContainer > .browserStack > browser,
-    > .browserContainer:not(:has(> findbar:not([hidden])))::before {
+    > .browserContainer:not(:has(> findbar:is(:not([hidden]), [sval-sliding])))::before {
       transition: mask-image 0s 160ms allow-discrete;
       mask-size:
         100% 100%,
@@ -3091,7 +3019,7 @@ split-view-footer {
     ) {
       &::after,
       > .browserContainer > .browserStack > browser,
-      > .browserContainer:not(:has(> findbar:not([hidden])))::before {
+      > .browserContainer:not(:has(> findbar:is(:not([hidden]), [sval-sliding])))::before {
         mask-image:
           linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0),
           radial-gradient(circle at var(--sval-hole-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
@@ -3146,7 +3074,7 @@ split-view-footer {
       isolation: isolate;
       background: transparent;
 
-      &:not(:has(> findbar:not([hidden])))::before {
+      &:not(:has(> findbar:is(:not([hidden]), [sval-sliding])))::before {
         content: "";
         position: absolute;
         inset: 0;

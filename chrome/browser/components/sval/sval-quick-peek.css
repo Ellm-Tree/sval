@@ -83,12 +83,12 @@
 
       /* The find bar takes the card's colour, and the page's edge starts
          under it. */
-      &:has(> findbar:not([hidden])) {
+      &:has(> findbar:is(:not([hidden]), [sval-sliding])) {
         background: transparent;
       }
 
-      &:has(> findbar:not([hidden]))::after {
-        top: var(--sval-findbar-h);
+      &:has(> findbar:is(:not([hidden]), [sval-sliding]))::after {
+        top: anchor(--sval-find-bar bottom);
         border-radius: 8px;
       }
 

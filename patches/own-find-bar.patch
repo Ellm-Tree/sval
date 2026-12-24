@@ -1,0 +1,327 @@
+Sval: Find in Page's bar takes Sval's look from one sheet
+
+Sval's sheet (sval-find-bar.css) styles the whole find bar, so Firefox's
+goes: widgets.css imports Sval's in its place, and the browser window's own
+rules for the bar go with it. The markup gains the boxes that sheet lays
+out. The field holds the count of matches, what the search came to and a
+button that clears the text, and a click on its words focuses the text.
+That the search went round the page's end is said in fewer words, which fit
+in the field. The options are one group, which goes under the field in a
+pane too narrow for one row, where Firefox hid them in a split. The close
+button ends the bar on every platform. The flash on the first use goes,
+since the bar draws none.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index f354c4573a..56291449ae 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -1313,7 +1313,6 @@ pref("network.protocol-handler.expose.nntp", false);
+ pref("accessibility.typeaheadfind", false);
+ pref("accessibility.typeaheadfind.timeout", 5000);
+ pref("accessibility.typeaheadfind.linksonly", false);
+-pref("accessibility.typeaheadfind.flashBar", 1);
+ 
+ // Whether we had to hide the "Firefox Labs" section because it would be empty.
+ // Whether we show the "More from Mozilla" section.
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index b37ed98171..74d206dcf0 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -673,34 +673,6 @@ menupopup::part(drop-indicator) {
+   --menuitem-icon: url("chrome://browser/skin/forward.svg") !important;
+ }
+ 
+-/* Find bar */
+-
+-.browserContainer > findbar {
+-  background-color: var(--toolbar-background-color);
+-  color: var(--toolbar-text-color);
+-  color-scheme: var(--toolbar-color-scheme);
+-  /* Variables defined in browser-colors.css will be updated to use design tokens, see bug 1952566. */
+-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+-  border-top-color: var(--chrome-content-separator-color);
+-
+-  :root[lwtheme] & {
+-    background-color: var(--lwt-accent-color); /* Known opaque */
+-    background-image: image(var(--toolbar-background-color)), var(--toolbox-background-image);
+-    background-repeat: no-repeat, var(--toolbox-background-repeat);
+-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+-    background-position:
+-      top left,
+-      var(--toolbox-background-position);
+-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+-    background-size: auto, var(--toolbox-background-size);
+-    background-position-y: bottom !important;
+-  }
+-
+-  :root[lwtheme]:not([lwtheme-image]) &:-moz-window-inactive {
+-    background-color: var(--lwt-accent-color-inactive, var(--lwt-accent-color));
+-  }
+-}
+-
+ /* Private browsing indicator */
+ 
+ .private-browsing-indicator-with-label {
+diff --git a/browser/themes/windows/browser.css b/browser/themes/windows/browser.css
+index 7dc8a6ada4..e9f3934a8d 100644
+--- a/browser/themes/windows/browser.css
++++ b/browser/themes/windows/browser.css
+@@ -203,8 +203,7 @@
+ 
+   :root:not([lwtheme]) {
+     :not([focused]) > .urlbar-background,
+-    #searchbar:not(:focus-within),
+-    .findbar-textbox:not(:focus) {
++    #searchbar:not(:focus-within) {
+       border-color: ThreeDShadow;
+     }
+   }
+diff --git a/stylelint-rollouts.config.js b/stylelint-rollouts.config.js
+index db7014f7fd..ae84a998f5 100644
+--- a/stylelint-rollouts.config.js
++++ b/stylelint-rollouts.config.js
+@@ -194,7 +194,6 @@ module.exports = [
+       "toolkit/themes/shared/dirListing/dirListing.css",
+       "toolkit/themes/shared/downloads/unknownContentType.css",
+       "toolkit/themes/shared/error-pages.css",
+-      "toolkit/themes/shared/findbar.css",
+       "toolkit/themes/shared/offlineSupportPages.css",
+       "toolkit/themes/shared/pictureinpicture/player.css",
+       "toolkit/themes/shared/pictureinpicture/texttracks.css",
+diff --git a/toolkit/content/widgets.css b/toolkit/content/widgets.css
+index c2417ec722..39696dfcb7 100644
+--- a/toolkit/content/widgets.css
++++ b/toolkit/content/widgets.css
+@@ -10,7 +10,7 @@
+ @import url("chrome://global/skin/autocomplete.css");
+ @import url("chrome://global/skin/button.css");
+ @import url("chrome://global/skin/checkbox.css");
+-@import url("chrome://global/skin/findbar.css");
++@import url("chrome://browser/content/sval/sval-find-bar.css");
+ @import url("chrome://global/skin/notification.css");
+ @import url("chrome://global/skin/numberinput.css");
+ @import url("chrome://global/skin/popup.css");
+diff --git a/toolkit/content/widgets/findbar.js b/toolkit/content/widgets/findbar.js
+index 52d9e8ec9d..054b16e5af 100644
+--- a/toolkit/content/widgets/findbar.js
++++ b/toolkit/content/widgets/findbar.js
+@@ -33,32 +33,39 @@
+     static get markup() {
+       return `
+       <hbox anonid="findbar-container" class="findbar-container" flex="1" align="center">
+-        <hbox anonid="findbar-textbox-wrapper" align="stretch">
+-          <html:input anonid="findbar-textbox" class="findbar-textbox" />
+-          <toolbarbutton anonid="find-previous" class="findbar-find-previous tabbable"
+-            data-l10n-attrs="tooltiptext" data-l10n-id="findbar-previous" disabled="true" />
+-          <toolbarbutton anonid="find-next" class="findbar-find-next tabbable"
+-            data-l10n-id="findbar-next" disabled="true" />
++        <hbox anonid="findbar-textbox-wrapper" class="findbar-search">
++          <hbox anonid="findbar-field" class="findbar-field">
++            <html:input anonid="findbar-textbox" class="findbar-textbox" placeholder=" " />
++            <image anonid="find-status-icon" class="find-status-icon" />
++            <description anonid="find-status" control="findbar-textbox" class="findbar-find-status" />
++            <label anonid="found-matches" class="found-matches" hidden="true" />
++            <toolbarbutton anonid="find-clear" class="findbar-clear tabbable" data-l10n-id="findbar-clear" />
++          </hbox>
++          <hbox class="findbar-step">
++            <toolbarbutton anonid="find-previous" class="findbar-find-previous tabbable"
++              data-l10n-attrs="tooltiptext" data-l10n-id="findbar-previous" disabled="true" />
++            <toolbarbutton anonid="find-next" class="findbar-find-next tabbable"
++              data-l10n-id="findbar-next" disabled="true" />
++          </hbox>
+         </hbox>
+-        <checkbox anonid="highlight" class="findbar-highlight tabbable"
+-          data-l10n-id="findbar-highlight-all2"/>
+-        <checkbox anonid="find-case-sensitive" class="findbar-case-sensitive tabbable"
+-          data-l10n-id="findbar-case-sensitive"/>
+-        <checkbox anonid="find-match-diacritics" class="findbar-match-diacritics tabbable"
+-          data-l10n-id="findbar-match-diacritics"/>
+-        <checkbox anonid="find-entire-word" class="findbar-entire-word tabbable"
+-          data-l10n-id="findbar-entire-word"/>
+-        <label anonid="match-case-status" class="findbar-label"
++        <hbox class="findbar-options">
++          <checkbox anonid="highlight" class="findbar-highlight tabbable"
++            data-l10n-id="findbar-highlight-all2"/>
++          <checkbox anonid="find-case-sensitive" class="findbar-case-sensitive tabbable"
++            data-l10n-id="findbar-case-sensitive"/>
++          <checkbox anonid="find-match-diacritics" class="findbar-match-diacritics tabbable"
++            data-l10n-id="findbar-match-diacritics"/>
++          <checkbox anonid="find-entire-word" class="findbar-entire-word tabbable"
++            data-l10n-id="findbar-entire-word"/>
++        </hbox>
++        <label anonid="match-case-status" class="findbar-label findbar-option-status"
+           data-l10n-id="findbar-case-sensitive-status" hidden="true" />
+-        <label anonid="match-diacritics-status" class="findbar-label"
++        <label anonid="match-diacritics-status" class="findbar-label findbar-option-status"
+           data-l10n-id="findbar-match-diacritics-status" hidden="true" />
+-        <label anonid="entire-word-status" class="findbar-label"
++        <label anonid="entire-word-status" class="findbar-label findbar-option-status"
+           data-l10n-id="findbar-entire-word-status" hidden="true" />
+-        <label anonid="found-matches" class="findbar-label found-matches" hidden="true" />
+-        <image anonid="find-status-icon" class="find-status-icon" />
+-        <description anonid="find-status" control="findbar-textbox" class="findbar-label findbar-find-status" />
+       </hbox>
+-      <toolbarbutton anonid="find-closebutton" class="findbar-closebutton tabbable close-icon"
++      <toolbarbutton anonid="find-closebutton" class="findbar-closebutton tabbable"
+         data-l10n-id="findbar-find-button-close"/>
+       `;
+     }
+@@ -91,12 +98,6 @@
+       this.setAttribute("noanim", "true");
+       this.hidden = true;
+       this.appendChild(this.constructor.fragment);
+-      if (AppConstants.platform == "macosx") {
+-        this.insertBefore(
+-          this.getElement("find-closebutton"),
+-          this.getElement("findbar-container")
+-        );
+-      }
+ 
+       /**
+        * Please keep in sync with toolkit/modules/FindBarContent.sys.mjs
+@@ -109,10 +110,6 @@
+ 
+       this._findMode = 0;
+ 
+-      this._flashFindBar = 0;
+-
+-      this._initialFlashFindBarCount = 6;
+-
+       /**
+        * For tests that need to know when the find bar is finished
+        * initializing, we store a promise to notify on.
+@@ -138,9 +135,6 @@
+       this.quickFindTimeoutLength = prefsvc.getIntPref(
+         "accessibility.typeaheadfind.timeout"
+       );
+-      this._flashFindBar = prefsvc.getIntPref(
+-        "accessibility.typeaheadfind.flashBar"
+-      );
+ 
+       let observe = (this._observe = this.observe.bind(this));
+       for (let [propName, prefName] of PREFS_TO_OBSERVE_ALL) {
+@@ -230,6 +224,19 @@
+         }
+       });
+ 
++      // The words beside the text are part of the field.
++      const clearButton = this.getElement("find-clear");
++      this.getElement("findbar-field").addEventListener("mousedown", event => {
++        if (event.target != this._findField && event.target != clearButton) {
++          event.preventDefault();
++          this._findField.focus();
++        }
++      });
++      clearButton.addEventListener("command", () => {
++        this._findField.focus();
++        this._findField.setUserInput("");
++      });
++
+       this._findField.addEventListener("blur", () => {
+         // Note: This code used to remove the selection
+         // if it matched an editable.
+@@ -452,10 +459,6 @@
+     }
+ 
+     _cancelTimers() {
+-      if (this._flashFindBarTimeout) {
+-        clearInterval(this._flashFindBarTimeout);
+-        this._flashFindBarTimeout = null;
+-      }
+       if (this._quickFindTimeout) {
+         clearTimeout(this._quickFindTimeout);
+         this._quickFindTimeout = null;
+@@ -944,7 +947,7 @@
+       let wrapper = this.getElement("findbar-textbox-wrapper");
+       let foundMatches = this._foundMatches;
+       for (let node of nodes) {
+-        if (node == wrapper || node == foundMatches) {
++        if (node == wrapper) {
+           continue;
+         }
+         node.hidden = showMinimalUI;
+@@ -1033,24 +1036,6 @@
+       }, 1000);
+     }
+ 
+-    _flash() {
+-      if (this._flashFindBarCount === undefined) {
+-        this._flashFindBarCount = this._initialFlashFindBarCount;
+-      }
+-
+-      if (this._flashFindBarCount-- == 0) {
+-        clearInterval(this._flashFindBarTimeout);
+-        this._findField.removeAttribute("flash");
+-        this._flashFindBarCount = 6;
+-        return;
+-      }
+-
+-      this._findField.setAttribute(
+-        "flash",
+-        this._flashFindBarCount % 2 == 0 ? "false" : "true"
+-      );
+-    }
+-
+     _findAgain(findPrevious) {
+       this.browser.finder.findAgain(
+         this._findField.value,
+@@ -1121,7 +1106,6 @@
+ 
+     /**
+      * Opens the findbar, focuses the findfield and selects its contents.
+-     * Also flashes the findbar the first time it's used.
+      *
+      * @param {number} mode The find mode to be used, which is either
+      *                      FIND_NORMAL, FIND_TYPEAHEAD or FIND_LINKS. If not
+@@ -1135,14 +1119,6 @@
+       let userWantsPrefill = true;
+       this.open(mode);
+ 
+-      if (this._flashFindBar) {
+-        this._flashFindBarTimeout = setInterval(() => this._flash(), 500);
+-        prefsvc.setIntPref(
+-          "accessibility.typeaheadfind.flashBar",
+-          --this._flashFindBar
+-        );
+-      }
+-
+       this._startFindDeferred = Promise.withResolvers();
+       let startFindPromise = this._startFindDeferred.promise;
+ 
+diff --git a/toolkit/locales/en-US/toolkit/main-window/findbar.ftl b/toolkit/locales/en-US/toolkit/main-window/findbar.ftl
+index a2f93310f7..f39a6206d0 100644
+--- a/toolkit/locales/en-US/toolkit/main-window/findbar.ftl
++++ b/toolkit/locales/en-US/toolkit/main-window/findbar.ftl
+@@ -12,6 +12,9 @@ findbar-previous =
+ findbar-find-button-close =
+     .tooltiptext = Close find bar
+ 
++findbar-clear =
++    .tooltiptext = Clear search
++
+ findbar-highlight-all2 =
+     .label = Highlight All
+     .accesskey = { PLATFORM() ->
+@@ -37,8 +40,8 @@ findbar-entire-word =
+ 
+ findbar-not-found = Phrase not found
+ 
+-findbar-wrapped-to-top = Reached end of page, continued from top
+-findbar-wrapped-to-bottom = Reached top of page, continued from bottom
++findbar-wrapped-to-top = Continued from top
++findbar-wrapped-to-bottom = Continued from bottom
+ 
+ findbar-normal-find =
+     .placeholder = Find in page
+diff --git a/toolkit/themes/shared/desktop-jar.inc.mn b/toolkit/themes/shared/desktop-jar.inc.mn
+index 705cdd7c9e..8d8259f489 100644
+--- a/toolkit/themes/shared/desktop-jar.inc.mn
++++ b/toolkit/themes/shared/desktop-jar.inc.mn
+@@ -36,7 +36,6 @@
+   skin/classic/global/design-system/tokens-platform.css    (../../shared/design-system/dist/tokens-platform.css)
+   skin/classic/global/design-system/tokens-shared.css      (../../shared/design-system/dist/tokens-shared.css)
+   skin/classic/global/error-pages.css                      (../../shared/error-pages.css)
+-  skin/classic/global/findbar.css                          (../../shared/findbar.css)
+   skin/classic/global/global-shared.css                    (../../shared/global-shared.css)
+   skin/classic/global/menulist.css                         (../../shared/menulist.css)
+   skin/classic/global/notification.css                     (../../shared/notification.css)

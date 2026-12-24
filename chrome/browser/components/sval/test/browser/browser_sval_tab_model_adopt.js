@@ -19,10 +19,6 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-// A find bar opened to find flashes, and counts down the flashes it has left
-// in this pref (`findbar.startFind`).
-keepPrefs("accessibility.typeaheadfind.flashBar");
-
 tabModelTask(async function adoptTab_moves_the_page_whole({
   win,
   gBrowser,

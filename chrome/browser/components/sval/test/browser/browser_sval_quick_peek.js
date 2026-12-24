@@ -61,8 +61,6 @@ add_setup(async function () {
 
   registerCleanupFunction(() => {
     Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
-    // The find bar counts down its first openings, which flash.
-    Services.prefs.clearUserPref("accessibility.typeaheadfind.flashBar");
     gBrowser.defaultUserContextId = 0;
   });
 });

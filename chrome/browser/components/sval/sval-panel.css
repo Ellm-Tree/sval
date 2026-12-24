@@ -3602,7 +3602,7 @@ browser[sval-agent-layer] {
  * tab back.
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
-/* The bar sits above the page as the find bar does (`sval-header.css`), in
+/* The bar sits above the page as the find bar does (`sval-find-bar.css`), in
    the chrome's colour, with the page's rounded frame starting under it. Its
    height is its 32px button and 6px either side. */
 #tabbrowser-tabpanels {
@@ -3610,13 +3610,7 @@ browser[sval-agent-layer] {
 }
 
 :root:not([inDOMFullscreen]) #tabbrowser-tabpanels > :is(.browserSidebarContainer, .split-view-panel):has(> .browserContainer > .sval-agent-bar:not([hidden])) {
-  &::after {
-    top: var(--sval-agent-bar-h);
-  }
-
-  &:has(> .browserContainer > findbar:not([hidden]))::after {
-    top: calc(var(--sval-agent-bar-h) + var(--sval-findbar-h));
-  }
+  --sval-agent-edge: var(--sval-agent-bar-h);
 
   > .browserContainer {
     background: var(--toolbar-background-color);

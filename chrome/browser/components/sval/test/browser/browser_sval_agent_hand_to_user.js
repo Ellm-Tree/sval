@@ -410,10 +410,6 @@ add_task(async function find_in_page_opens_in_a_workspace_the_user_controls() {
     partsOf(browser).card.querySelector(".sval-agent-take"),
     "Take control"
   );
-  // Find counts its first openings down in this pref (`startFind`).
-  atTaskEnd(() =>
-    Services.prefs.clearUserPref("accessibility.typeaheadfind.flashBar")
-  );
   browser.focus();
   const findbar = await win.gBrowser.getFindBar(tabEl);
   const opened = BrowserTestUtils.waitForEvent(findbar, "findbaropen");

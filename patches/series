@@ -729,3 +729,5 @@ every-new-window-private.patch
 tests-every-new-window-private.patch
 workspace-arrow-keys.patch
 launcher-history-workspaces.patch
+own-find-bar.patch
+own-find-bar.delete

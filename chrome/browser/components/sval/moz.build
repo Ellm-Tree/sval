@@ -135,6 +135,7 @@ MOZ_SRC_FILES += [
     "SvalFeedLinksChild.sys.mjs",
     "SvalFeeds.sys.mjs",
     "SvalFeedServices.sys.mjs",
+    "SvalFindBarSlide.sys.mjs",
     "SvalFingerprinting.sys.mjs",
     "SvalFirefox.sys.mjs",
     "SvalFirstRun.sys.mjs",

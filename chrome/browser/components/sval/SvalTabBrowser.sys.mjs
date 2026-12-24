@@ -70,6 +70,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PictureInPicture: "resource://gre/modules/PictureInPicture.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
+  slideFindBar: "moz-src:///browser/components/sval/SvalFindBarSlide.sys.mjs",
   SvalIsolatedTabs:
     "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
@@ -5301,6 +5302,7 @@ export class SvalTabBrowser {
     if (win.closed || tab.closing) {
       return null;
     }
+    lazy.slideFindBar(findBar);
     findBar.browser = browser;
     findBar._findField.value = this._lastFindValue;
     tab._findBar = findBar;

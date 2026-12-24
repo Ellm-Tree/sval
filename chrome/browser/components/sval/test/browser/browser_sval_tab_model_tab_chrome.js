@@ -189,10 +189,6 @@ tabModelTask(async function each_tab_has_its_own_find_bar({ win, gBrowser }) {
   await selectTab(first);
   Assert.ok(!gBrowser.isFindBarInitialized(first), "no find bar until asked");
   const made = recordTabEvents(win, ["TabFindInitialized"]);
-  // The find bar counts down the times it flashes on opening.
-  atTaskEnd(() =>
-    Services.prefs.clearUserPref("accessibility.typeaheadfind.flashBar")
-  );
 
   await keyOn(win, "f", "the find key", { accelKey: true });
   await TestUtils.waitForCondition(
