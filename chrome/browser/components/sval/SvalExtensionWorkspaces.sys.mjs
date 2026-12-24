@@ -21,6 +21,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   homeOf: "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs",
+  isPagePopup: "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   latestNodes: "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
   showInWorkspaces: "moz-src:///browser/components/sval/SvalPinsRow.sys.mjs",
@@ -185,6 +186,19 @@ export const SvalExtensionWorkspaces = {
   },
 
   /**
+   * Whether `win` holds one page and shows the extensions button without
+   * the pinned buttons: a Peek or a site's popup, whose narrow row is for
+   * the page's address. Every extension opens from the extensions button
+   * there.
+   *
+   * @param {Window} win A browser window.
+   * @returns {boolean}
+   */
+  leavesOutPins(win) {
+    return lazy.isPeek(win) || lazy.isPagePopup(win);
+  },
+
+  /**
    * @param {string} id
    * @param {Window} win
    * @returns {boolean} Whether the extension is available in the Workspace
@@ -198,6 +212,7 @@ export const SvalExtensionWorkspaces = {
   /**
    * Hides each extension's toolbar button in `win` that its scope or its
    * pin's scope leaves out of the Workspace `win` shows (spec §1.5, §2.4),
+   * and every pinned one in a window without pins ({@link leavesOutPins}),
    * and joins an open extensions menu to the pill as it then stands.
    * The placement stays CustomizableUI's, the same in every window, so the
    * button is hidden by an attribute of Sval's that CustomizableUI never
@@ -221,7 +236,7 @@ export const SvalExtensionWorkspaces = {
       const area = CustomizableUI.getPlacementOfWidget(widgetId)?.area;
       const pinned = !!area && area !== CustomizableUI.AREA_ADDONS;
       const shows = pinned
-        ? this.pinShowsIn(policy.id, ws)
+        ? !this.leavesOutPins(win) && this.pinShowsIn(policy.id, ws)
         : this.isAvailableIn(policy.id, ws);
       node.toggleAttribute("sval-workspace-hidden", !shows);
     }

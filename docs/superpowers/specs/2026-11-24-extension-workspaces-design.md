@@ -83,6 +83,9 @@ everywhere, so the first kind needs a switch on every site the user visits.
 5. The scope is one synced pref per extension,
    `browser.sval.extensions.pinWorkspaces.<id>`, read as §1.8 reads its
    scope. The toolbar placement itself stays CustomizableUI's.
+6. A Peek and a site's popup show the extensions button and no pinned button,
+   whatever the pin's scope, and their extensions menu offers no pin. An
+   extension's popup opens from the extensions button there.
 
 ## 3. A default for all sites
 

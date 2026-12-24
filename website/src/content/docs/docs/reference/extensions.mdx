@@ -4,6 +4,7 @@ description: What each extension control does, from the extensions menu to an ex
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 Sval runs Manifest V2 and Manifest V3 extensions from addons.mozilla.org.
 With the controls below, you install extensions, turn them on and off, and
@@ -17,6 +18,14 @@ The **Extensions** button on the toolbar opens the extensions menu, which
 lists every extension in name order and keeps an extension's row in place
 when you pin the extension. The Extensions button shows a dot when the menu
 has a notice.
+
+<Since v="0.1.0-rc.16">
+
+Sval leaves your pinned extensions off the toolbar in a Peek and in a pop-up
+window that a site opens, such as a sign-in window. In both kinds of window,
+your pinned extensions open from the extensions menu.
+
+</Since>
 
 When an extension offers a button for the page you're on, a dot shows on
 the extension's button in the toolbar. For an extension with no button in

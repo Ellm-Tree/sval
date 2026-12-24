@@ -1,0 +1,72 @@
+Sval: an extension's popup opens in a Peek and in a site's popup
+
+browserAction.openPopup picks its window with getTopNormalWindow, which
+passes over a Peek and a popup a site opened, then refuses because the
+window it picked is behind. A password manager asks for its popup this way
+to be unlocked, so on a sign-in in such a window nothing opened and the
+sign-in was stuck. Both windows show the extensions button
+(SvalExtensionWorkspaces.leavesOutPins), so the popup opens in them.
+
+They show no pinned button, and a normal window hides a pinned button its
+Workspace leaves out. A popup anchored to a hidden button has no place to
+open, so the view of a button hidden this way opens from the extensions
+button.
+
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index a87732f5b1..338da6931d 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -2686,6 +2686,13 @@ var CustomizableUIInternal = {
+         anchor = wrapper.anchor;
+       }
+     }
++    // Sval: a pinned button this window leaves out opens its view from the
++    // extensions button (SvalExtensionWorkspaces.applyToWindow).
++    if (aNode.hasAttribute("sval-workspace-hidden")) {
++      anchor =
++        ownerWindow.document.getElementById("unified-extensions-button") ??
++        anchor;
++    }
+     ownerWindow.PanelUI.showSubView(aWidget.viewId, anchor, aEvent);
+   },
+ 
+diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
+index c2314b4b69..3eb10c3f05 100644
+--- a/browser/components/extensions/parent/ext-browserAction.js
++++ b/browser/components/extensions/parent/ext-browserAction.js
+@@ -8,6 +8,8 @@ ChromeUtils.defineESModuleGetters(this, {
+   CustomizableUI:
+     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+   OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
++  SvalExtensionWorkspaces:
++    "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
+   ViewPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+   isGloballyBlockingOpenPopup: "resource:///modules/ExtensionPopups.sys.mjs",
+   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+@@ -27,6 +29,15 @@ var { IconDetails, StartupCache } = ExtensionParent;
+ 
+ const POPUP_PRELOAD_TIMEOUT_MS = 200;
+ 
++// Sval: the frontmost window while it is a Peek or a site's popup, which
++// getTopNormalWindow passes over.
++function popupHost(context) {
++  const window = windowTracker.getTopWindow(context);
++  return window && SvalExtensionWorkspaces.leavesOutPins(window)
++    ? window
++    : null;
++}
++
+ // WeakMap[Extension -> BrowserAction]
+ const browserActionMap = new WeakMap();
+ 
+@@ -1019,7 +1030,9 @@ this.browserAction = class extends ExtensionAPIPersistent {
+           const window =
+             typeof options?.windowId === "number"
+               ? windowTracker.getWindow(options.windowId, context)
+-              : windowTracker.getTopNormalWindow(context);
++              : // Sval: a Peek or a site's popup in front has the button too.
++                (popupHost(context) ??
++                windowTracker.getTopNormalWindow(context));
+ 
+           if (
+             // Ideally this should match the windows.Window.focused definition,

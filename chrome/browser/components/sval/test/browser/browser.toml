@@ -535,6 +535,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_omnibox.js"]
 
+["browser_sval_extension_popup_in_small_windows.js"]
+
 ["browser_sval_extension_popup_window.js"]
 
 ["browser_sval_extension_quick_peek.js"]

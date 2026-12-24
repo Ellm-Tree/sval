@@ -723,4 +723,5 @@ quick-peek-reload.patch
 undo-close-tab-in-own-workspace.patch
 remove-firefox-themes.patch
 remove-firefox-themes.delete
+extension-popup-in-small-windows.patch
 workspace-arrow-keys.patch

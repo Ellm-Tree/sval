@@ -8,8 +8,8 @@
 /**
  * A page's popup, such as a sign-in a page opens with `window.open` and
  * window features, shows one row: the window buttons, then the page's
- * address as text with its host in bold, and a shield that opens the
- * protection panel for the page. The address can't be edited or focused,
+ * address as text with its host in bold, a shield that opens the
+ * protection panel for the page, and the extensions button. The address can't be edited or focused,
  * Open Location does nothing, and the page keeps its opener.
  */
 
@@ -77,7 +77,7 @@ function rowControls(popup) {
   );
 }
 
-add_task(async function a_page_popup_shows_its_address_and_nothing_else() {
+add_task(async function a_page_popup_shows_its_address_and_two_controls() {
   const popup = await openSignIn(480, 520);
   const doc = popup.document;
   const address = doc.getElementById(POPUP_ADDRESS_ID);
@@ -121,8 +121,11 @@ add_task(async function a_page_popup_shows_its_address_and_nothing_else() {
   );
   Assert.deepEqual(
     rowControls(popup),
-    [address.querySelector(".sval-page-shield")],
-    "the shield is the row's one control"
+    [
+      address.querySelector(".sval-page-shield"),
+      doc.getElementById("unified-extensions-button"),
+    ],
+    "the row's controls are the shield and the extensions button"
   );
   Assert.ok(
     !doc

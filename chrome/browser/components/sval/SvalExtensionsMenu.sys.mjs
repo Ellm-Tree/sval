@@ -286,10 +286,10 @@ function addPin(win, list, row) {
   const placement = widgetId && CustomizableUI.getPlacementOfWidget(widgetId);
   const menuButton = row.querySelector(".unified-extensions-item-menu-button");
   const id = idOf(row);
-  if (!placement || !menuButton || !id) {
+  const scopes = lazy.SvalExtensionWorkspaces;
+  if (!placement || !menuButton || !id || scopes.leavesOutPins(win)) {
     return;
   }
-  const scopes = lazy.SvalExtensionWorkspaces;
   const ws = scopes.workspaceOfWindow(win);
   const onToolbar = placement.area !== CustomizableUI.AREA_ADDONS;
   // A button on the toolbar of other Workspaces alone reads as unpinned in
@@ -711,6 +711,10 @@ export const SvalExtensionsMenu = {
       if (id) {
         showIn.dataset.extensionId = id;
       }
+    }
+    if (after && lazy.SvalExtensionWorkspaces.leavesOutPins(doc.defaultView)) {
+      after.hidden = true;
+      showIn.hidden = true;
     }
     lazy.tidySeparators(menu);
   },

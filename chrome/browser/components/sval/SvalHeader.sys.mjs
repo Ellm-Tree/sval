@@ -251,6 +251,11 @@ export const SvalHeader = {
     SvalTabVisits.startWindow(win);
     SvalBatterySaver.startWindow(win);
     SvalExtensionNotices.startWindow(win);
+    // These windows show no Workspace, whose showing sets the others'
+    // buttons.
+    if (SvalExtensionWorkspaces.leavesOutPins(win)) {
+      SvalExtensionWorkspaces.applyToWindow(win);
+    }
     SvalAddressDisplay.startWindow(win);
     const doc = win.document;
     // The toggle names its key as the user sees it, which settings can

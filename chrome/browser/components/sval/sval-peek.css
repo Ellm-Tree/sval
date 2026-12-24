@@ -59,13 +59,15 @@
 }
 
 /* What a page in no workspace has no use for: the panel and its toggle, the
-   record of history, the split button, and the extensions, which belong to
-   the window a page is kept in. A page glanced at needs no Home, Favorite or
+   record of history, the split button and the pinned extension buttons,
+   whose extensions open from the extensions button. A page glanced at needs no Home, Favorite or
    Battery Saver, and its media choice is in the site menu with the site's
    other controls (`SvalSiteControls`), so the row stays short. */
 :root[svalpeek] #sval-toolbar-host > #sval-toolbar {
-  > .sval-set:is([data-set="split"], [data-set="tools"], [data-set="badge"], [data-set="overflow"], [data-set="battery"]),
+  > .sval-set:is([data-set="split"], [data-set="badge"], [data-set="overflow"], [data-set="battery"]),
   > .sval-set[data-set="window"] > .sval-set-target,
+  #split-view-button,
+  #nav-bar-customization-target > :not(#unified-extensions-button),
   #sval-history-button,
   #home-button,
   #sval-favorite-button,

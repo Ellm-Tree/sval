@@ -10,7 +10,9 @@
  *
  * Its one row holds the window buttons and the page's address as the Quick
  * Peek's bar shows it (`SvalPageAddress`): read only, with the shield that
- * opens the protection panel for the page. The address field stays in the
+ * opens the protection panel for the page. The extensions button follows it
+ * without the pinned buttons, so a password manager opens over a sign-in
+ * (`SvalExtensionWorkspaces.leavesOutPins`). The address field stays in the
  * window, hidden (`sval-panel.css`), and Open Location, which would show it,
  * is off.
  */
@@ -79,7 +81,9 @@ export const SvalPagePopup = {
       () => lazy.SvalTabBrowser.of(win).selectedBrowser
     );
     address.element.id = POPUP_ADDRESS_ID;
-    doc.getElementById("nav-bar-customization-target").after(address.element);
+    // Before the extensions button, which the window's buttons follow on
+    // Windows and Linux.
+    doc.getElementById("nav-bar-customization-target").before(address.element);
     addresses.set(win, address);
     const line = lazy.SvalLoadLine.create(doc);
     line.id = POPUP_LOAD_LINE_ID;

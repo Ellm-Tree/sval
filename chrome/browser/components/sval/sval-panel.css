@@ -176,6 +176,68 @@
   }
 }
 
+/* A page's popup ends its row with the extensions button alone, which every
+   extension opens from, pinned or not. An extension's own popup has none. */
+:root[chromehidden~="toolbar"]:not([chromehidden~="location"]) {
+  #nav-bar-customization-target {
+    display: flex;
+    /* Its `flex` attribute makes it grow (`xul.css`, important in the user
+       agent's sheet), so its width is capped to leave the address the
+       room. */
+    max-width: max-content;
+    align-items: center;
+    margin-inline-end: var(--space-small);
+
+    > :not(#unified-extensions-button) {
+      display: none;
+    }
+  }
+
+  /* `sval-toolbar.css`'s control, which a popup does not load. Firefox
+     hides the button in a popup (`global-shared.css`). */
+  /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+  #unified-extensions-button {
+    display: flex;
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    list-style-image: var(--sval-icon-extensions);
+    fill: currentColor;
+    -moz-window-dragging: no-drag;
+
+    > .toolbarbutton-icon {
+      box-sizing: border-box;
+      width: 28px;
+      height: 28px;
+      padding: 6px;
+      border-radius: 999px;
+      overflow-clip-margin: padding-box;
+    }
+
+    > .toolbarbutton-text {
+      display: none;
+    }
+
+    &:hover > .toolbarbutton-icon {
+      background-color: var(--sval-wash);
+    }
+
+    &:is(:hover:active, [open]) > .toolbarbutton-icon {
+      background-color: var(--sval-wash-strong);
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      > .toolbarbutton-icon {
+        outline: 2px solid var(--sval-focus);
+        outline-offset: -2px;
+      }
+    }
+  }
+  /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
+}
+
 :root[chromehidden~="toolbar"]:not([chromehidden~="location"]) #sval-popup-address {
   display: flex;
   flex: 1;
