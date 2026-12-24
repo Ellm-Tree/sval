@@ -472,7 +472,10 @@ function drawRow(win, row, action) {
     extension,
     32 * win.devicePixelRatio
   );
-  const dark = win.matchMedia("(prefers-color-scheme: dark)").matches;
+  // A Peek has no panel and wears no Workspace's colour.
+  const dark = win.SvalPanel
+    ? win.SvalPanel.windowBlockSurface().surfaceDark
+    : win.matchMedia("(prefers-color-scheme: dark)").matches;
   const src = typeof icon === "object" ? icon[dark ? "dark" : "light"] : icon;
   if (src) {
     row.querySelector(".unified-extensions-item-icon").setAttribute("src", src);

@@ -2589,6 +2589,9 @@ button.sval-notice-row {
 }
 
 split-view-footer {
+  /* The chrome's scheme, which the footer's colours are picked in, where
+     Firefox gives it the page's. */
+  color-scheme: inherit;
   inset-inline: 0;
   max-width: none;
   box-sizing: border-box;

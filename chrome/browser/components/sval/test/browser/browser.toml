@@ -563,6 +563,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_theme.js"]
 
+["browser_sval_extension_theme_icons.js"]
+
 ["browser_sval_extension_update_wait.js"]
 
 ["browser_sval_extension_workspace_access.js"]

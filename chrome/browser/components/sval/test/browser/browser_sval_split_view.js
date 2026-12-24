@@ -386,6 +386,33 @@ add_task(async function every_pane_shows_its_footer() {
     getComputedStyle(footerOf(other)).backgroundImage,
     "and the active pane's footer wears a colour of its own"
   );
+
+  // A light Workspace's window has dark text whichever theme pages take.
+  SvalPanel.previewColor({ color: "yellow", transparency: 0 });
+  atTaskEnd(() => SvalPanel.previewColor(null));
+  const address = footerOf(other).querySelector(".split-view-uri");
+  const inks = [];
+  for (const [scheme, override] of [
+    ["dark", 0],
+    ["light", 1],
+  ]) {
+    await SpecialPowers.pushPrefEnv({
+      set: [["layout.css.prefers-color-scheme.content-override", override]],
+    });
+    await waitForCondition(
+      () =>
+        window.matchMedia(`(prefers-color-scheme: ${scheme})`).matches &&
+        document.documentElement.getAttribute("data-sval-ink") === "dark",
+      `the yellow window has dark text in the ${scheme} theme`
+    );
+    inks.push(getComputedStyle(address).color);
+    await SpecialPowers.popPrefEnv();
+  }
+  Assert.equal(
+    inks[0],
+    inks[1],
+    "the other pane's address keeps the window's dark text in either theme"
+  );
 });
 
 add_task(async function two_splits_made_as_their_tabs_open_both_stay() {

@@ -450,7 +450,7 @@ Object.assign(SvalPanel, {
     }
     if (!look) {
       root.removeAttribute("data-sval-tint");
-      root.removeAttribute("data-sval-ink");
+      this._setInk(null);
       root.removeAttribute("data-sval-see-through");
       root.removeAttribute("data-sval-translucent");
       root.removeAttribute("data-sval-fade");
@@ -458,7 +458,7 @@ Object.assign(SvalPanel, {
       return;
     }
     root.setAttribute("data-sval-tint", "true");
-    root.setAttribute("data-sval-ink", look.side);
+    this._setInk(look.side);
     root.toggleAttribute("data-sval-see-through", !!look.accent);
     // The window runs from one colour to another, which the root alone
     // draws across the whole window (`sval-panel.css`).
@@ -474,6 +474,27 @@ Object.assign(SvalPanel, {
       "windowsmica",
       look.material === "acrylic" || look.material === "blur"
     );
+  },
+
+  /**
+   * Marks which side the tinted window's text is on, once the tint is laid.
+   * Extensions' toolbar buttons show their light or dark icon by the
+   * toolbar's `brighttext`, which `ToolbarIconColor` reads from the text's
+   * colour and keeps until it hears of a new theme.
+   *
+   * @param {?("light"|"dark")} side Null for an untinted window.
+   */
+  _setInk(side) {
+    const root = document.documentElement;
+    if (root.getAttribute("data-sval-ink") === side) {
+      return;
+    }
+    if (side) {
+      root.setAttribute("data-sval-ink", side);
+    } else {
+      root.removeAttribute("data-sval-ink");
+    }
+    window.ToolbarIconColor.inferFromText("nativethemechange", window);
   },
 
   /**
