@@ -41,6 +41,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   CURRENT_WORKSPACE_KEY:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  ContextualIdentityService:
+    "resource://gre/modules/ContextualIdentityService.sys.mjs",
   DevToolsShim: "chrome://devtools-startup/content/DevToolsShim.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SessionCookies: "resource:///modules/sessionstore/SessionCookies.sys.mjs",
@@ -107,6 +109,37 @@ const OBSERVING = [
   "browsing-context-discarded",
   "browser-shutdown-tabstate-updated",
 ];
+
+/**
+ * The jar the new tab page fetches its images in. `Sanitizer` clears it at
+ * every quit and launch. No tab is ever in it, so that clearing takes no page
+ * state, and a rewrite for it would delete the session file's backup and the
+ * session files an upgrade keeps. {@link clearsCookiesOnQuit} is the one case
+ * that needs the rewrite.
+ *
+ * @returns {number|undefined}
+ */
+function newTabJar() {
+  return lazy.ContextualIdentityService.getPrivateIdentity(
+    "userContextIdInternal.thumbnail"
+  )?.userContextId;
+}
+
+/**
+ * Whether the user has cookies cleared at each quit. The quit writes the
+ * session before `Sanitizer.onShutdown` clears them and then the new tab
+ * page's jar, so the jar's clearing is when the file, its backup and an
+ * upgrade's session files must lose the cookies they hold.
+ */
+function clearsCookiesOnQuit() {
+  return (
+    Services.prefs.getBoolPref("privacy.sanitize.sanitizeOnShutdown", false) &&
+    Services.prefs.getBoolPref(
+      "privacy.clearOnShutdown_v2.cookiesAndStorage",
+      false
+    )
+  );
+}
 
 function prefInt(name, fallback) {
   return Services.prefs.getIntPref(name, fallback);
@@ -430,7 +463,7 @@ class Store {
   /**
    * The session as the quit wrote it. The windows close after the quit
    * write, so a purge from then on, such as `Sanitizer.onShutdown`'s
-   * clearing of the new tab page's jar, writes this with the purge applied.
+   * clearing of history, writes this with the purge applied.
    * Collected again, it would hold no window and none of their tabs' pages.
    */
   final = null;
@@ -561,8 +594,10 @@ class Store {
         } catch {
           // Not a pattern with a jar.
         }
-        if (userContextId) {
+        if (userContextId && userContextId != newTabJar()) {
           this.forgetJar(userContextId);
+        } else if (userContextId && this.final && clearsCookiesOnQuit()) {
+          this.rewriteSoon();
         }
         break;
       }

@@ -6,8 +6,9 @@ the launches after them.
 
 Firefox's Sanitizer clears the new tab page's jar as the browser quits,
 after the windows close, and again as each launch after the first restores
-its windows. Both reach `SvalSessionStore` as a purge, and a purge rewrites
-the session file. Only a harness that restarts the browser runs them.
+its windows. `SvalSessionStore` hears both, and neither may take a page, the
+session file's backup or the files an upgrade keeps. Only a harness that
+restarts the browser runs them.
 """
 
 import signal
@@ -140,8 +141,8 @@ class TestSvalSessionRestart(MarionetteTestCase):
             await ready();
             const [id, closed] = arguments;
             const tab = await until(() => tabFor(id), "the tab's return");
-            // The launch's purge runs as the windows finish restoring, and
-            // rewrites the file: wait past it.
+            // The launch clears the new tab page's jar as the windows finish
+            // restoring: wait past it.
             await new Promise(resolve => win.setTimeout(resolve, 3000));
             const read = await SvalSessionFile.read();
             const closedTabs = SvalSessionStore.getClosedTabDataForWindow(
@@ -242,6 +243,64 @@ class TestSvalSessionRestart(MarionetteTestCase):
         self.marionette.restart(in_app=True)
         self.marionette.set_context("chrome")
         self.assert_survived(upgraded, "after a quit since the upgrade", entries=3)
+        self.assertTrue(
+            self.chrome(
+                """
+                return IOUtils.exists(
+                  PathUtils.join(PathUtils.profileDir, "sessionstore.jsonlz4")
+                );
+                """
+            ),
+            "the previous build's session stays for a return to it",
+        )
+
+    def test_cookies_cleared_at_a_quit_stay_out_of_the_session(self):
+        opened = self.open_with_history()
+        self.wait_for_written(opened)
+        self.marionette.set_pref("privacy.sanitize.sanitizeOnShutdown", True)
+        self.marionette.set_pref(
+            "privacy.clearOnShutdown_v2.cookiesAndStorage", True
+        )
+        self.chrome(
+            """
+            Services.cookies.add(
+              "example.com", "/", "sval-session-test", "signed-in", false,
+              false, true, 0, {}, Ci.nsICookie.SAMESITE_LAX,
+              Ci.nsICookie.SCHEME_HTTPS
+            );
+            // An upgrade's session files hold cookies too.
+            await IOUtils.writeJSON(
+              PathUtils.join(PathUtils.profileDir, "sessionstore.jsonlz4"),
+              { windows: [], cookies: [{ name: "sval-session-test" }] },
+              { compress: true }
+            );
+            """
+        )
+        self.marionette.restart(in_app=True)
+        self.marionette.set_context("chrome")
+        self.assert_survived(opened, "after a quit that clears cookies")
+        found = self.chrome(
+            """
+            const found = Services.cookies.cookies
+              .filter(cookie => cookie.name == "sval-session-test")
+              .map(() => "the cookie service");
+            for (const name of [
+              "sval-session.jsonlz4",
+              "sval-session-backup.jsonlz4",
+              "sessionstore.jsonlz4",
+            ]) {
+              const path = PathUtils.join(PathUtils.profileDir, name);
+              if (await IOUtils.exists(path)) {
+                const held = await IOUtils.readJSON(path, { decompress: true });
+                if (JSON.stringify(held).includes("sval-session-test")) {
+                  found.push(name);
+                }
+              }
+            }
+            return found;
+            """
+        )
+        self.assertEqual(found, [], "no copy of the cleared cookie is left")
 
     def test_the_launch_after_a_killed_process_keeps_the_session(self):
         # A launch after the first clears the jar as its windows restore.
