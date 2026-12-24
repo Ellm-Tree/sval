@@ -139,6 +139,12 @@ export class SvalPanelSwitcher {
    */
   #swipe = null;
 
+  /** The places {@link step} has been asked for and no switch has gone. */
+  #steps = 0;
+
+  /** Whether switches {@link step} started are still running. */
+  #stepping = false;
+
   /** What opened the switcher's menu, when the strip did. */
   #opener = null;
 
@@ -1152,31 +1158,26 @@ export class SvalPanelSwitcher {
   }
 
   /**
-   * The first of the user's own workspaces from the one this window shows,
-   * going `step`'s way along the switcher's list and wrapping from either
-   * end to the other, that no other window shows, or null where there is
-   * none to go to. A workspace has one window (spec §10.7), so a swipe
-   * passes over one another window shows and goes on to the next.
+   * The user's own workspace `steps` places along the switcher's list from
+   * the one this window shows, wrapping from either end to the other, or
+   * null where that is the one it shows. A workspace has one window (spec
+   * §10.7), so the places leave out those other windows show.
    *
-   * @param {number} step 1 or -1.
+   * @param {number} steps Positive for the next, negative for the previous.
    * @returns {?object} a `list` entry.
    */
-  #neighbour(step) {
-    const items = this.list().filter(item =>
-      SvalWorkspaceEntries.usersOwn(item)
+  #neighbour(steps) {
+    const items = this.list().filter(
+      item =>
+        SvalWorkspaceEntries.usersOwn(item) && (item.current || !item.elsewhere)
     );
     const here = items.findIndex(item => item.current);
-    if (here === -1 || !step) {
+    if (here === -1) {
       return null;
     }
-    for (let i = 1; i < items.length; i++) {
-      const at = (here + step * i) % items.length;
-      const next = items[at < 0 ? at + items.length : at];
-      if (!next.elsewhere) {
-        return next;
-      }
-    }
-    return null;
+    const count = items.length;
+    const next = items[(((here + steps) % count) + count) % count];
+    return next.current ? null : next;
   }
 
   /**
@@ -1236,6 +1237,41 @@ export class SvalPanelSwitcher {
     }
     this.pick(next.id, false, { step }).then(() => this.#view.slide.done());
     return true;
+  }
+
+  /** Whether {@link step} has another workspace to go to. */
+  get canStep() {
+    return !!this.#neighbour(1);
+  }
+
+  /**
+   * Moves the window one place for the next or previous Workspace command:
+   * its key, its menu bar item or its row in the Launcher. Presses made while a switch runs add up, and one switch
+   * then goes to where they lead: a switch takes as long as its slide, and
+   * a held key repeats far faster.
+   *
+   * @param {number} step 1 for the next workspace, -1 for the previous.
+   */
+  step(step) {
+    this.#steps += step;
+    if (!this.#stepping) {
+      this.#stepping = true;
+      this.#takeSteps().finally(() => {
+        this.#stepping = false;
+      });
+    }
+  }
+
+  async #takeSteps() {
+    await this.#view.workspace.switchesSettled();
+    while (this.#steps) {
+      const steps = this.#steps;
+      this.#steps = 0;
+      const next = this.#neighbour(steps);
+      if (next) {
+        await this.pick(next.id, false, { step: Math.sign(steps) });
+      }
+    }
   }
 
   /**

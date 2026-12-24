@@ -720,3 +720,4 @@ quick-peek-back-forward.patch
 quick-peek-reload.patch
 remove-firefox-themes.patch
 remove-firefox-themes.delete
+workspace-arrow-keys.patch

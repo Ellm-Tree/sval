@@ -57,6 +57,7 @@ import {
   REOPEN_TAB_COMMAND,
   REOPEN_TAB_KEY,
   MARKUP_KEY,
+  STEP_WORKSPACE_KEYS,
   STYLE_KEY,
   ZERO_G_KEY,
   ZERO_G_MENU_ITEM_ID,
@@ -622,7 +623,8 @@ function fillSidebarMenu(win) {
 }
 
 /**
- * The Workspaces menu: New Workspace, the panel's toggle, then every
+ * The Workspaces menu: New Workspace, the panel's toggle, Previous and Next
+ * Workspace, then every
  * workspace and the workspace menu's commands
  * (`SvalPanelSwitcher.fillMenuBar`).
  *
@@ -630,12 +632,14 @@ function fillSidebarMenu(win) {
  * @returns {object}
  */
 function workspacesMenu(win) {
-  // New Workspace and the panel's toggle, as they stand as the menu opens.
+  // The items ahead of the workspaces, as they stand as the menu opens.
   const fixed = () => {
     // What `SvalPanel.toggleFromKey` toggles, and when it does nothing.
     const container = win.document.getElementById("sval-panel-container");
     const usable = !!container && !container.hidden;
     const shown = usable && !container.hasAttribute("sval-collapsed");
+    const canStep = !!lazy.userPanel(win)?.switcher.canStep;
+    const [previous, next] = STEP_WORKSPACE_KEYS;
     return [
       {
         id: "newWorkspace",
@@ -653,6 +657,19 @@ function workspacesMenu(win) {
           id: PANEL_MENU_ITEM_ID,
           "data-panel": shown ? "shown" : "hidden",
         },
+      },
+      "separator",
+      {
+        id: "previousWorkspace",
+        label: "Previous Workspace",
+        key: { id: previous.id },
+        disabled: !canStep,
+      },
+      {
+        id: "nextWorkspace",
+        label: "Next Workspace",
+        key: { id: next.id },
+        disabled: !canStep,
       },
     ];
   };
@@ -674,6 +691,8 @@ function workspacesMenu(win) {
         lazy.newWorkspace(win);
       } else if (id === "panelToggle") {
         win.SvalPanel?.toggleFromKey();
+      } else if (id === "previousWorkspace" || id === "nextWorkspace") {
+        lazy.userPanel(win)?.switcher.step(id === "nextWorkspace" ? 1 : -1);
       } else {
         win.SvalPanel?.switcher.runMenuBarCommand(event);
       }

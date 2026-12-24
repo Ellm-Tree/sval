@@ -53,6 +53,7 @@ import {
   PANEL_TOGGLE_KEY,
   STYLE_KEY,
   STYLE_NAME,
+  STEP_WORKSPACE_KEYS,
   ZERO_G_KEY,
   clickText,
   shortcutText,
@@ -146,6 +147,8 @@ export const SVAL_SHORTCUTS = [
     title: PANEL_GROUP,
     entries: [
       { keyId: PANEL_TOGGLE_KEY, title: "Show or hide the Workspace panel" },
+      { keyId: STEP_WORKSPACE_KEYS[0].id, title: "Previous Workspace" },
+      { keyId: STEP_WORKSPACE_KEYS[1].id, title: "Next Workspace" },
       { keyId: NEW_WORKSPACE_KEY, title: "New Workspace" },
       {
         title: "Move between the address bar, the Workspace panel and the page",
@@ -531,6 +534,14 @@ export const SvalShortcuts = {
       key.setAttribute("reserved", "true");
       keyset.append(key);
     }
+    for (const { id, keycode, modifiers } of STEP_WORKSPACE_KEYS) {
+      const key = doc.createXULElement("key");
+      key.id = id;
+      key.setAttribute("keycode", keycode);
+      key.setAttribute("modifiers", modifiers);
+      key.setAttribute("reserved", "true");
+      keyset.append(key);
+    }
     const copyClean = doc.createXULElement("key");
     copyClean.id = COPY_CLEAN_ADDRESS_KEY;
     copyClean.setAttribute("key", "C");
@@ -562,6 +573,11 @@ export const SvalShortcuts = {
     keyset.addEventListener("command", event => {
       if (event.target.id === NEW_WORKSPACE_KEY) {
         newWorkspace(win);
+        return;
+      }
+      const stepKey = STEP_WORKSPACE_KEYS.find(k => k.id === event.target.id);
+      if (stepKey) {
+        lazy.userPanel(win)?.switcher.step(stepKey.step);
         return;
       }
       if (event.target.id === COPY_CLEAN_ADDRESS_KEY) {

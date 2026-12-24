@@ -50,6 +50,8 @@ add_setup(async function () {
 /** Workspace and agent commands, which a private window has none of. */
 const WORKSPACE_AND_AGENT_COMMANDS = new Set([
   "go-to-workspace",
+  "next-workspace",
+  "previous-workspace",
   "new-workspace",
   "rename-workspace",
   "move-tab",

@@ -47,6 +47,7 @@ import {
   COPY_CLEAN_ADDRESS_KEY,
   NEW_PEEK_KEY,
   NEW_WORKSPACE_KEY,
+  STEP_WORKSPACE_KEYS,
   PANEL_TOGGLE_KEY,
   REOPEN_TAB_COMMAND,
   REOPEN_TAB_KEY,
@@ -353,6 +354,22 @@ export const COMMANDS = [
     shiftWindow: true,
     run: (win, choice, _text, { shift }) =>
       win.SvalPanel.switcher.pick(choice.id, shift),
+  },
+  {
+    id: "next-workspace",
+    l10nId: "launcher-command-next-workspace",
+    synonymsL10nId: "launcher-command-next-workspace-synonyms",
+    keyId: STEP_WORKSPACE_KEYS[1].id,
+    available: win => !!userPanel(win)?.switcher.canStep,
+    run: win => win.SvalPanel.switcher.step(1),
+  },
+  {
+    id: "previous-workspace",
+    l10nId: "launcher-command-previous-workspace",
+    synonymsL10nId: "launcher-command-previous-workspace-synonyms",
+    keyId: STEP_WORKSPACE_KEYS[0].id,
+    available: win => !!userPanel(win)?.switcher.canStep,
+    run: win => win.SvalPanel.switcher.step(-1),
   },
   {
     id: "new-workspace",

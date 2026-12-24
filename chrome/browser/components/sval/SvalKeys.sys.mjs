@@ -32,6 +32,28 @@ export const PANEL_MENU_ITEM_ID = "sval-menu-workspaces-panel";
  */
 export const NEW_WORKSPACE_KEY = "sval-key-new-workspace";
 
+/**
+ * The keys of the next and the previous Workspace in the switcher's order.
+ * macOS has Arc's keys for its Spaces, which `workspace-arrow-keys.patch`
+ * takes from the tabs: Option+Command+Up and Down switch those. GNOME
+ * switches its own workspaces on Control+Alt+Left and Right, so Linux has
+ * Page Up and Page Down.
+ */
+export const STEP_WORKSPACE_KEYS = [
+  {
+    id: "sval-key-previous-workspace",
+    step: -1,
+    keycode: AppConstants.platform === "linux" ? "VK_PAGE_UP" : "VK_LEFT",
+    modifiers: "accel,alt",
+  },
+  {
+    id: "sval-key-next-workspace",
+    step: 1,
+    keycode: AppConstants.platform === "linux" ? "VK_PAGE_DOWN" : "VK_RIGHT",
+    modifiers: "accel,alt",
+  },
+];
+
 /** Copy Clean Address's `<key>`, Accel+Shift+C, the key Arc gives Copy URL. */
 export const COPY_CLEAN_ADDRESS_KEY = "sval-key-copy-clean-address";
 

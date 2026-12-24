@@ -1,0 +1,27 @@
+Sval: Keep Option+Command+Left and Right off the tabs on macOS
+
+They switch the window's Workspace (STEP_WORKSPACE_KEYS in
+SvalKeys.sys.mjs). Option+Command+Up and Down switch tabs the same way,
+so the tabs keep a pair of arrow keys.
+
+diff --git a/toolkit/modules/ShortcutUtils.sys.mjs b/toolkit/modules/ShortcutUtils.sys.mjs
+index 60a22f5dd6..6ad08dd904 100644
+--- a/toolkit/modules/ShortcutUtils.sys.mjs
++++ b/toolkit/modules/ShortcutUtils.sys.mjs
+@@ -408,14 +408,12 @@ export var ShortcutUtils = {
+           return ShortcutUtils.MOVE_TAB_FORWARD;
+         }
+         break;
+-      case event.DOM_VK_UP: // fall through
+-      case event.DOM_VK_LEFT:
++      case event.DOM_VK_UP:
+         if (metaAltAccel) {
+           return ShortcutUtils.PREVIOUS_TAB;
+         }
+         break;
+-      case event.DOM_VK_DOWN: // fall through
+-      case event.DOM_VK_RIGHT:
++      case event.DOM_VK_DOWN:
+         if (metaAltAccel) {
+           return ShortcutUtils.NEXT_TAB;
+         }

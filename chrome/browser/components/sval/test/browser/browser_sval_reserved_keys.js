@@ -19,6 +19,7 @@ const {
   COPY_CLEAN_ADDRESS_MENU_ITEM_ID,
   MODE_KEYS,
   NEW_WORKSPACE_KEY,
+  STEP_WORKSPACE_KEYS,
   STYLE_KEY,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeys.sys.mjs"
@@ -39,6 +40,7 @@ registerCleanupFunction(() => CustomKeys.resetAll());
  */
 const RESERVED_KEY_IDS = [
   COPY_CLEAN_ADDRESS_KEY,
+  ...STEP_WORKSPACE_KEYS.map(key => key.id),
   "focusURLBar",
   ...(isMac ? [] : ["toggleSidebarKb"]),
   "key_addTabSplitView",
@@ -57,7 +59,7 @@ function pressOf(el) {
   const has = name => modifiers.includes(name);
   const keycode = el.getAttribute("keycode");
   return [
-    keycode ? `KEY_${keycode.replace(/^VK_/, "")}` : el.getAttribute("key"),
+    keycode || el.getAttribute("key"),
     {
       ctrlKey: has("control") || (has("accel") && !isMac),
       metaKey: has("meta") || (has("accel") && isMac),

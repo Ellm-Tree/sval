@@ -4,6 +4,7 @@ description: Sval's own keyboard shortcuts on macOS, Windows, and Linux, the bro
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 Sval has shortcuts of its own for the Launcher, the Workspace panel, pins, Splits,
 Favorites, and Peeks. Sval also changes some everyday shortcuts.
@@ -34,6 +35,20 @@ Launcher and in the search field on the home page.
 | New Workspace | None | None |
 | Move between the address bar, the Workspace panel and the page | <kbd>F6</kbd>, or <kbd>⇧F6</kbd> to go back | <kbd>F6</kbd>, or <kbd>Shift+F6</kbd> to go back |
 | Undo closing tabs or deleting a group, while the Undo message shows | <kbd>⌘Z</kbd> | <kbd>Ctrl+Z</kbd> |
+
+<Since v="0.1.0-rc.16">
+
+These keys switch the window to another Workspace:
+
+| Command | macOS | Windows | Linux |
+|---|---|---|---|
+| Previous Workspace | <kbd>⌥⌘←</kbd> | <kbd>Ctrl+Alt+←</kbd> | <kbd>Ctrl+Alt+Page Up</kbd> |
+| Next Workspace | <kbd>⌥⌘→</kbd> | <kbd>Ctrl+Alt+→</kbd> | <kbd>Ctrl+Alt+Page Down</kbd> |
+
+The keys follow the order of your Workspaces list and skip device
+Workspaces, Agent Workspaces, and Workspaces open in another window.
+
+</Since>
 
 These keys work while a row in the Workspace has focus. On a Mac, Alt is
 the <kbd>⌥</kbd> key and Ctrl is the <kbd>⌃</kbd> key.
@@ -146,6 +161,13 @@ shortcut until you give the command one.
   turned off, <kbd>⌃Tab</kbd> (Ctrl+Tab) goes to the next tab in the
   Workspace.
 
+<Since v="0.1.0-rc.16">
+
+- **Previous and next tab.** On a Mac, <kbd>⌥⌘↑</kbd> goes to the previous
+  tab and <kbd>⌥⌘↓</kbd> goes to the next tab.
+
+</Since>
+
 - **New window.** The new window shows the next Workspace in your list.
 - **Reopen Last Closed Tab.** You get back the tab you closed last in this
   Workspace, even when you closed the tab in another window. A window you
@@ -237,6 +259,12 @@ A website can't use these keys for itself, even after you change them:
 - Remove from this site, Snip, and Colorshift this site.
 
 - Zero-G.
+
+<Since v="0.1.0-rc.16">
+
+- Previous Workspace and Next Workspace.
+
+</Since>
 
 - <kbd>F6</kbd> and <kbd>Shift+F6</kbd>.
 - Show or hide the Workspace panel, on Windows and Linux. On a Mac, websites get

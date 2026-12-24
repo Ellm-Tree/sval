@@ -1384,6 +1384,8 @@ run-if = ["os == 'win'"]
 
 ["browser_sval_worker_import_service_worker.js"]
 
+["browser_sval_workspace_keys.js"]
+
 ["browser_sval_workspace_windows_closing.js"]
 
 ["browser_sval_workspace_windows_deleted.js"]

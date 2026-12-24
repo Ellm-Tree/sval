@@ -4,6 +4,7 @@ description: What the address bar and the Launcher show, the keys they answer, a
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 The Launcher is the address bar, opened over the page. What you type in
 the Launcher can go to a page, search the web, switch to an open tab in
@@ -177,7 +178,8 @@ decimal mark.
 Typing a few letters of a command's name finds the command. Commands that don't
 apply to the tab you're on are left out. The commands are:
 
-- **Workspaces:** Go to a Workspace by name, New Workspace, Rename
+- **Workspaces:** Go to a Workspace by name, <Since v="0.1.0-rc.16">Next
+  Workspace, Previous Workspace, </Since>New Workspace, Rename
   Workspace, and Move this tab to….
 
 - **Tabs:** Pin this tab, Pin this tab to this Workspace, Move this pin to

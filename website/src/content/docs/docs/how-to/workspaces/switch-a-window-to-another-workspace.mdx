@@ -4,6 +4,7 @@ description: Show another Workspace's tabs in the window you're using.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 Each window shows one Workspace, with the Workspace's name above its tabs.
 When you switch the window to another Workspace, the window shows that Workspace's
@@ -33,6 +34,16 @@ Workspace on this device.
   there when you switch back.
 - On the keyboard, use the arrow keys to reach a Workspace in the list, then
   press Enter.
+
+<Since v="0.1.0-rc.16">
+
+- To go to the next Workspace without opening the list, press
+  <kbd>⌥⌘→</kbd> (<kbd>Ctrl+Alt+→</kbd> on Windows,
+  <kbd>Ctrl+Alt+Page Down</kbd> on Linux). To go to the previous Workspace,
+  press <kbd>⌥⌘←</kbd> (<kbd>Ctrl+Alt+←</kbd> on Windows,
+  <kbd>Ctrl+Alt+Page Up</kbd> on Linux).
+
+</Since>
 
 - To go to the Workspace before or after the current one in the list,
   swipe sideways with two fingers over the Workspace panel. The Workspace

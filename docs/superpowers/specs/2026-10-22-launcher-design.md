@@ -90,7 +90,8 @@ synonyms are in `locales/en-US/launcher.ftl`, and the list is
 `SvalLauncherCommands.sys.mjs`. They fall in these groups:
 
 - **Workspaces:** each of the user's workspaces by name (switch to it, or
-  bring forward the window that shows it); New workspace; Rename workspace;
+  bring forward the window that shows it); Next and Previous
+  workspace; New workspace; Rename workspace;
   Move this tab to another workspace (then pick one).
 - **This tab:** Pin or Unpin; Add to Favorites; Copy address; Duplicate;
   Archive; Reopen closed tab; Mute or Unmute; Reader view.
