@@ -531,10 +531,11 @@ run_harness() {
 #
 # SVAL_TEST_RESULTS_OUT=<file> gets one JSON line per failed file:
 # {"file": <path>, "result": "flaky" | "failed"}, or {"result": "unattributed"}
-# for a failure the log does not pin on a file.
+# for a failure the log does not pin on a file, with the crash behind it as
+# "reason" when the log holds one.
 record() {
   [[ -n "${SVAL_TEST_RESULTS_OUT:-}" ]] || return 0
-  python3 -c 'import json, sys; print(json.dumps({k: v for k, v in zip(("result", "file"), sys.argv[1:])}))' \
+  python3 -c 'import json, sys; print(json.dumps({k: v for k, v in zip(("result", "file", "reason"), sys.argv[1:]) if v}))' \
     "$@" >>"$SVAL_TEST_RESULTS_OUT"
 }
 
@@ -581,6 +582,40 @@ for path in sys.argv[1:]:
                 unattributed = True
 print("\n".join(failed))
 sys.exit(1 if unattributed or not failed else 0)
+PY
+}
+
+# The first crash the run's structured logs record, in a few words, or nothing.
+# mozcrash's `reason` is Gecko's own message, and the signature stands in when
+# a crash has none.
+crash_reason() {
+  python3 - "$@" <<'PY'
+import json
+import sys
+
+sys.stdout.reconfigure(newline="\n")
+for path in sys.argv[1:]:
+    try:
+        log = open(path, encoding="utf-8")
+    except OSError:
+        continue
+    with log:
+        for line in log:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get("action") != "crash":
+                continue
+            test = str(event.get("test") or "").replace("\\", "/")
+            name, _, state = test.partition(" ")
+            name = name.rsplit("/", 1)[-1]
+            where = ""
+            if name:
+                where = f" {'after' if state == '(finished)' else 'in'} {name}"
+            why = event.get("reason") or event.get("signature") or "no reason given"
+            print(f"crashed{where}: {' '.join(str(why).split())}")
+            sys.exit()
 PY
 }
 
@@ -700,7 +735,7 @@ run_with_retry() {
   local files=() file files_out
   if ! files_out="$(failed_files "$RAW_LOG" "$RAW_LOG.https")"; then
     while IFS= read -r file; do [[ -n "$file" ]] && record failed "$file"; done <<<"$files_out"
-    record unattributed
+    record unattributed "" "$(crash_reason "$RAW_LOG" "$RAW_LOG.https")"
     return "$status"
   fi
   while IFS= read -r file; do files+=("$file"); done <<<"$files_out"

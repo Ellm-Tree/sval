@@ -466,6 +466,8 @@ expect_retry unattributed 1 "none" "exit=1 results=[unattributed] runs=1" x/unit
 # it killed for hanging, names no file, so nothing is re-run.
 expect_retry manifest-crash 1 "x/unit/test_a.js,crash:x/unit/xpcshell.toml" \
   "exit=1 results=[failed:test_a.js unattributed] runs=1" x/unit/
+grep -qF '"reason": "crashed in xpcshell.toml: fake"' "$work/results" ||
+  fail "a crash that names no file was recorded without its reason"
 # A file the re-run logs no result for did not pass.
 expect_retry not-run 1 "x/unit/test_a.js unknown" "exit=1 results=[failed:test_a.js] runs=2" \
   x/unit/
