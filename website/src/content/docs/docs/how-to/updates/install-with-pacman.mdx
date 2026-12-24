@@ -13,7 +13,7 @@ doesn't add the repository, so Sval installed from the Arch Linux package
 never updates by itself.
 
 You use Omarchy, and you want Sval's updates to arrive when you run
-`sudo pacman -Syu`.
+`omarchy update`.
 
 <Until v="0.1.0">
 
@@ -58,7 +58,8 @@ each candidate and each regular release.
 
 ## Details
 
-- Sval updates when your system does, through `sudo pacman -Syu`.
+- Sval updates when your system does, through `omarchy update` on Omarchy
+  and `sudo pacman -Syu` on Arch Linux and other Arch-based systems.
 - Before installing anything, pacman checks every Sval package and the list
   of packages in Sval's repository against Sval's release key.
 - If you installed Sval from the Arch Linux package on the Download page,
