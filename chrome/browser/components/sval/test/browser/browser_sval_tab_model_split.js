@@ -570,6 +570,15 @@ tabModelTask(async function a_dragged_divider_resizes_its_panes({
   await observerSettled(win);
   Assert.ok(right.hasAttribute("width"), "the first pane holds a width");
   await dragDivider(splitter, -100);
+  const dropped = right.getBoundingClientRect().width;
+  await observerSettled(win);
+  await win.SvalPanel.observer.arranged();
+  await atRest(panesOnScreen(win));
+  sameLength(
+    right.getBoundingClientRect().width,
+    dropped,
+    "the divider stays where it was let go"
+  );
   await TestUtils.waitForCondition(
     () => !left.hasAttribute("width"),
     "the last pane holding no width"

@@ -2494,6 +2494,10 @@ button.sval-notice-row {
     margin: 0;
     border-radius: 8px;
     overflow: clip;
+    /* Firefox eases a pane to its width (`content-area.css`). Letting go of
+       the divider reads the panes' widths to keep them, and in the middle of
+       the ease reads the ones from before the drag. */
+    transition: none;
 
     > .browserContainer {
       border-radius: 0;
