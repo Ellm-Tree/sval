@@ -1856,7 +1856,10 @@
       const words = cookie
         ? new Map([
             [SP.ALLOW, "Allow"],
-            [SP.ALLOW_COOKIES_FOR_SESSION, "Allow for the session"],
+            [
+              SP.ALLOW_COOKIES_FOR_SESSION,
+              lazy.permissionWords().get(SP.ALLOW_COOKIES_FOR_SESSION),
+            ],
             [SP.BLOCK, "Block"],
           ])
         : lazy.permissionWords();

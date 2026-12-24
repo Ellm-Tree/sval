@@ -1443,6 +1443,101 @@ add_task(async function a_closed_tab_leaves_the_record_without_timer_time() {
 });
 
 /**
+ * A device whose timer record of the tree holds `damaged` when its engine
+ * first reads it goes on as one with no record: its passes and sweeps
+ * succeed, and an idle tab counts from when the device next sees it.
+ *
+ * @param {string} damaged What the record's file holds.
+ */
+async function aDamagedRecordStartsAfresh(damaged) {
+  archiveAfterSevenDays();
+  const root = await makeTempDir("sval-record-damaged");
+  const deviceId = crypto.getRandomValues(new Uint8Array(16));
+  const record = PathUtils.join(
+    root,
+    "sval",
+    "timers",
+    Array.from(deviceId, byte => byte.toString(16).padStart(2, "0")).join(""),
+    "tree.json"
+  );
+  await IOUtils.makeDirectory(PathUtils.parent(record));
+  await IOUtils.writeUTF8(record, damaged);
+
+  const known = Date.now();
+  timer.at = known;
+  const engine = new SvalEngine({
+    root,
+    keyBytes: crypto.getRandomValues(new Uint8Array(32)),
+    deviceId,
+  });
+  await engine.sync(TREE, Date.now());
+  const archive = new SvalArchive({
+    engine,
+    settings: await SvalLocalSettings.open(
+      tempPath("sval-archive-settings", ".json")
+    ),
+    exempt: async () => [],
+  });
+  registerCleanupFunction(async () => {
+    timer.at = null;
+    archive.stop();
+    await engine.terminate();
+  });
+  await archive.start();
+  const pass = async () => {
+    await engine.sync(TREE, Date.now());
+    await sweptCleanly(archive);
+  };
+  const add = (op, now = Date.now()) =>
+    engine.mutate({ ...op, id: crypto.randomUUID(), now });
+  const home = await add({ kind: "addWorkspace", name: "Home" });
+  const idle = await add(
+    {
+      kind: "addTab",
+      parent: home,
+      name: "Idle page",
+      url: "https://idle.example/",
+    },
+    LONG_AGO
+  );
+
+  // A sweep follows a pass, and the pass after it publishes what it took.
+  await pass();
+  await pass();
+  Assert.ok(
+    idle in ((await engine.tree()).nodes ?? {}),
+    "the tab written eight days ago stays: the device sees it from now"
+  );
+  Assert.deepEqual(
+    Object.keys(await IOUtils.readJSON(record)).sort(),
+    [home, idle].sort(),
+    "the record is kept afresh, holding the tree as it is"
+  );
+
+  timer.at = known + 8 * DAY_MS;
+  await pass();
+  await pass();
+  Assert.ok(
+    !(idle in ((await engine.tree()).nodes ?? {})),
+    "eight days of timer time on, the tab is archived"
+  );
+  Assert.deepEqual(
+    (await archive.entries()).map(entry => entry.url),
+    ["https://idle.example/"]
+  );
+  timer.at = null;
+}
+
+add_task(async function an_empty_timer_record_starts_afresh() {
+  await aDamagedRecordStartsAfresh("");
+});
+
+add_task(async function a_timer_record_cut_short_starts_afresh() {
+  // A record's start: a node's id and part of its time.
+  await aDamagedRecordStartsAfresh(`{"${crypto.randomUUID()}":17`);
+});
+
+/**
  * Archive entries the user forgets leave this device's record of the
  * Archive with the forgetting, with no timer time.
  */

@@ -23,7 +23,7 @@ const { SvalKeepLinks } = ChromeUtils.importESModule(
 const { mediaOf, mediaNameOf } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs"
 );
-const { permissionLabel } = ChromeUtils.importESModule(
+const { permissionLabel, permissionWords } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs"
 );
 
@@ -657,6 +657,106 @@ add_task(async function a_held_install_permission_is_named_as_in_settings() {
         name,
         SitePermissions.getPermissionLabel("install"),
         "which Firefox's is not"
+      );
+    } finally {
+      await closeMenu();
+    }
+  });
+  reset();
+});
+
+/**
+ * A site allowed to open links in an application has a row for each link
+ * type it may open, and each row says which type it is for.
+ */
+add_task(async function each_open_links_row_names_its_link_type() {
+  reset();
+  await BrowserTestUtils.withNewTab(SC_PAGE, async browser => {
+    const types = ["mailto", "zoommtg"];
+    for (const type of types) {
+      SitePermissions.setForPrincipal(
+        browser.contentPrincipal,
+        `open-protocol-handler^${type}`,
+        SitePermissions.ALLOW
+      );
+    }
+    await openMenu();
+    try {
+      const rows = types.map(type =>
+        byId(`sval-site-perm-open-protocol-handler^${type}`).closest(
+          ".sval-site-perm"
+        )
+      );
+      Assert.deepEqual(
+        rows.map(row => row.dataset.linkType),
+        types,
+        "each row is marked with its link type"
+      );
+      for (const [i, row] of rows.entries()) {
+        Assert.ok(
+          row
+            .querySelector(".sval-site-perm-name > span")
+            .textContent.includes(types[i]),
+          `the ${types[i]} row's name carries its link type`
+        );
+      }
+    } finally {
+      await closeMenu();
+    }
+  });
+  reset();
+});
+
+/**
+ * A cookie exception that lasts for the session is a state of its own: the
+ * row's menu offers it, and the row then shows that state's word, which a
+ * permission left to ask does not show.
+ */
+add_task(async function a_session_cookie_exception_shows_as_itself() {
+  reset();
+  const session = SitePermissions.ALLOW_COOKIES_FOR_SESSION;
+  await BrowserTestUtils.withNewTab(SC_PAGE, async browser => {
+    SitePermissions.setForPrincipal(
+      browser.contentPrincipal,
+      "cookie",
+      SitePermissions.ALLOW
+    );
+    await openMenu();
+    try {
+      const shown = BrowserTestUtils.waitForEvent(
+        document,
+        "popupshown",
+        false,
+        event => event.target.id === "sval-site-perm-menu"
+      );
+      byId("sval-site-perm-cookie").click();
+      const { target: values } = await within(
+        shown,
+        10_000,
+        "the cookie exception's values"
+      );
+      await chooseMenuItem(
+        menuItem({ popup: values }, String(session)),
+        values,
+        "the session state"
+      );
+      Assert.equal(
+        SitePermissions.getForPrincipal(browser.contentPrincipal, "cookie")
+          .state,
+        session,
+        "the state chosen is the exception"
+      );
+      const value = byId("sval-site-perm-cookie");
+      Assert.equal(value.dataset.state, String(session), "the row holds it");
+      Assert.equal(
+        value.textContent,
+        permissionWords().get(session),
+        "and shows the session state's word"
+      );
+      Assert.notEqual(
+        value.textContent,
+        byId("sval-site-perm-camera").textContent,
+        "which a permission left to ask does not show"
       );
     } finally {
       await closeMenu();

@@ -461,6 +461,8 @@ const RESTORE_GATED = new Set([
   "archiveNow",
   "importArchived",
   "forgetArchived",
+  "archivePeek",
+  "markRestored",
 ]);
 
 /**

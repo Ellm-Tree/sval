@@ -93,6 +93,7 @@ import {
   MEDIA_PERMISSION,
   PERMISSION_ICONS,
   UNLISTED_PERMISSIONS,
+  linkTypeOf,
   permissionLabel,
   permissionWords,
 } from "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs";
@@ -3183,7 +3184,10 @@ class SiteControls {
       id,
       browser
     );
-    const label = permissionLabel(id);
+    // Firefox gives every such permission one name, whatever link type the
+    // site may open, so two of a site's rows would read alike.
+    const linkType = linkTypeOf(id);
+    const label = linkType ? `Open ${linkType} links` : permissionLabel(id);
     const words = permissionWords();
     const value = words.get(state) ?? "Ask";
     const choices = SP.getAvailableStates(id).filter(s => words.has(s));
@@ -3248,7 +3252,10 @@ class SiteControls {
     return htmlElement(
       doc,
       "div",
-      { className: "sval-site-perm" },
+      {
+        className: "sval-site-perm",
+        dataset: linkType ? { linkType } : {},
+      },
       glyph(doc, PERMISSION_ICONS[id] ?? "sc-storage", "sval-prot-row-icon"),
       htmlElement(
         doc,

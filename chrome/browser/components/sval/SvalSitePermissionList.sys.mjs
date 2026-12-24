@@ -82,12 +82,15 @@ let words = null;
 /**
  * @returns {Map<number, string>} The word a permission select shows for each
  *   `SitePermissions` state it offers. Unknown and Prompt both read "Ask".
+ *   Only the cookie exception offers the session state
+ *   (`SitePermissions.getAvailableStates`).
  */
 export function permissionWords() {
   if (!words) {
     const SP = lazy.SitePermissions;
     words = new Map([
       [SP.ALLOW, "Allow"],
+      [SP.ALLOW_COOKIES_FOR_SESSION, "Allow for the session"],
       [SP.BLOCK, "Block"],
       [SP.UNKNOWN, "Ask"],
       [SP.PROMPT, "Ask"],
@@ -107,6 +110,18 @@ export function permissionLabel(type) {
     return "Install extensions";
   }
   return lazy.SitePermissions.getPermissionLabel(type);
+}
+
+/**
+ * @param {string} type A permission's type.
+ * @returns {?string} The link type a permission to open links in an
+ *   application is held for, such as "mailto": the scheme Firefox appends
+ *   to the type (`SitePermissions.PERM_KEY_DELIMITER`). Null for any other
+ *   permission.
+ */
+export function linkTypeOf(type) {
+  const [id, scheme] = type.split(lazy.SitePermissions.PERM_KEY_DELIMITER);
+  return id === "open-protocol-handler" && scheme ? scheme : null;
 }
 
 /**
