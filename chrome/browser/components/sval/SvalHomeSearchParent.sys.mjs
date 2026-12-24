@@ -623,7 +623,8 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
   #controller = null;
   /**
    * The last query's context, the id the page gave it, the results of each
-   * list sent for it, and the element of each provider-drawn row of them.
+   * list sent for it, the element of each provider-drawn row of them, and
+   * the sends still under way.
    */
   #last = null;
   /** The field's search mode, as `UrlbarInput.searchMode` holds one. */
@@ -754,6 +755,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
             this.#sendLogged(this.#last.context);
           }
         },
+        onQueryFinished: context => this.#sendFinished(context),
       });
     }
     return this.#controller;
@@ -850,7 +852,13 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
         : {}),
       ...(providers ? { providers } : {}),
     });
-    this.#last = { id, context, sent: new Map(), elements: new Map() };
+    this.#last = {
+      id,
+      context,
+      sent: new Map(),
+      elements: new Map(),
+      sending: [],
+    };
     controller.startQuery(context);
     return null;
   }
@@ -861,11 +869,31 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
    * @param {UrlbarQueryContext} context
    */
   #sendLogged(context) {
-    this.#send(context).catch(err =>
+    const sending = this.#send(context).catch(err =>
       lazy.SvalLog.error(
         `home search: the results failed: ${lazy.describeError(err)}`
       )
     );
+    if (this.#last?.context === context) {
+      this.#last.sending.push(sending);
+    }
+  }
+
+  /**
+   * Tells the page that no more rows are coming for its query, after the
+   * last of them, so it takes out the older rows it still shows.
+   *
+   * @param {UrlbarQueryContext} context
+   */
+  async #sendFinished(context) {
+    const last = this.#last;
+    if (last?.context !== context) {
+      return;
+    }
+    await Promise.all(last.sending);
+    if (this.#last === last && this.#browser) {
+      this.sendAsyncMessage("Finished", { id: last.id });
+    }
   }
 
   async #send(context) {
@@ -907,6 +935,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       searchString: context.searchString,
       rows,
       idleFoot,
+      staleRowsTimeout: lazy.UrlbarPrefs.get("removeStaleRowsTimeout"),
       // The heuristic is Enter's row, or the answer card above it is.
       allowEmptySelection: !context.heuristicResult,
       menuLabel: attributeOf(menuButton, "title") ?? "",

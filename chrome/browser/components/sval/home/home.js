@@ -77,6 +77,10 @@ let enterWaits = false;
 let queryId = 0;
 let shownId = -1;
 let shownList = -1;
+// The id of the last query that has all its rows, and the timer that takes
+// out the older rows a slow one leaves showing.
+let finishedId = -1;
+let staleTimer = null;
 let rows = [];
 // The close that still draws the list's card, if any.
 let leaving = null;
@@ -315,6 +319,12 @@ window.addEventListener("SvalHomeSearchService", event => {
         showResults(data);
       }
       break;
+    case "Finished":
+      finishedId = data.id;
+      if (data.id === shownId) {
+        dropStale();
+      }
+      break;
   }
 });
 
@@ -385,6 +395,8 @@ function hideList() {
     list.hidden = true;
     leave();
   }
+  clearTimeout(staleTimer);
+  staleTimer = null;
   rows = [];
   selected = -1;
   shownId = -1;
@@ -464,9 +476,12 @@ function drawFractions(el, fractions = []) {
  *
  * @param {object} row
  * @param {number} i
+ * @param {Map<string, Element[]>} icons Icons of rows drawn before, by
+ *   address ({@link clearRows}), which show at once where a new one would
+ *   load first.
  * @returns {Element}
  */
-function rowElement(row, i) {
+function rowElement(row, i, icons) {
   const option = document.createElement("li");
   if (row.answer) {
     return answerElement(row, i, option);
@@ -510,18 +525,22 @@ function rowElement(row, i) {
     option.setAttribute("aria-keyshortcuts", keyshortcuts);
   }
 
-  const image = document.createElement("img");
-  image.className = "icon";
-  image.alt = "";
-  if (row.kind !== "command") {
-    if (row.image) {
-      image.src = row.image;
-    } else {
-      image.src = row.icon ? `page-icon:${row.icon}` : SEARCH_ICON;
+  const src =
+    row.kind === "command"
+      ? null
+      : row.image || (row.icon ? `page-icon:${row.icon}` : SEARCH_ICON);
+  let image = icons.get(src)?.pop();
+  if (!image) {
+    image = document.createElement("img");
+    image.className = "icon";
+    image.alt = "";
+    if (src) {
+      image.dataset.icon = src;
+      image.src = src;
+      image.addEventListener("error", () => (image.src = PAGE_ICON), {
+        once: true,
+      });
     }
-    image.addEventListener("error", () => (image.src = PAGE_ICON), {
-      once: true,
-    });
   }
 
   const title = document.createElement("span");
@@ -771,6 +790,57 @@ function drawFoot(items) {
 }
 
 /**
+ * Takes the first `count` rows out of the list for new ones. The rest stay
+ * under the new ones, stale, until the query has all its rows, so the card
+ * keeps its height while the user types, as the address bar's does
+ * (`SvalLauncherView`). A stale row is no option: no key or click picks it.
+ *
+ * @param {number} count
+ * @returns {Map<string, Element[]>} the icons of the rows taken out, by
+ *   their address.
+ */
+function clearRows(count) {
+  const icons = new Map();
+  [...list.querySelectorAll(".result")].forEach((option, i) => {
+    if (i < count) {
+      const image = option.querySelector(".icon");
+      const src = image?.dataset.icon;
+      if (src) {
+        icons.set(src, [...(icons.get(src) ?? []), image]);
+      }
+      option.remove();
+      return;
+    }
+    option.dataset.stale = "";
+    option.setAttribute("aria-hidden", "true");
+    for (const attr of ["id", "role", "aria-selected"]) {
+      option.removeAttribute(attr);
+    }
+  });
+  dropEmptySections();
+  return icons;
+}
+
+function dropEmptySections() {
+  for (const section of list.querySelectorAll(".section")) {
+    if (!section.querySelector(".result")) {
+      section.remove();
+    }
+  }
+}
+
+/** Takes the stale rows out ({@link clearRows}). */
+function dropStale() {
+  clearTimeout(staleTimer);
+  staleTimer = null;
+  for (const option of list.querySelectorAll("[data-stale]")) {
+    option.remove();
+  }
+  dropEmptySections();
+  shadeEdges();
+}
+
+/**
  * Lists a query's rows under the field, grouped under the address bar's
  * labels, with its heuristic selected as the address bar selects it, or in
  * a command's choices the first that can be chosen.
@@ -820,7 +890,10 @@ function showResults(data) {
     enterWaits = false;
     return;
   }
-  list.replaceChildren();
+  const partial = !list.hidden && finishedId !== data.id;
+  const icons = clearRows(partial ? rows.length : Infinity);
+  const [firstStale] = list.children;
+  const place = el => list.insertBefore(el, firstStale ?? null);
   // A heading shows where the section changes, as the address bar's view
   // keeps the last one shown across rows with none (`#updateRowLabel`).
   // Each section is a group named by its heading, which a screen reader
@@ -842,11 +915,26 @@ function showResults(data) {
       into.className = "section-rows";
       into.setAttribute("role", "none");
       section.append(heading, into);
-      list.append(section);
+      place(section);
       label = row.label;
     }
-    into.append(rowElement(row, i));
+    const option = rowElement(row, i, icons);
+    if (into === list) {
+      place(option);
+    } else {
+      into.append(option);
+    }
   });
+  // The stale rows of the section the new ones end in go on under its
+  // heading.
+  if (label && firstStale?.getAttribute("aria-label") === label) {
+    into.append(...firstStale.querySelectorAll(".result"));
+    firstStale.remove();
+  }
+  if (!sameQuery) {
+    clearTimeout(staleTimer);
+    staleTimer = partial ? setTimeout(dropStale, data.staleRowsTimeout) : null;
+  }
   leaving = null;
   card.classList.remove("leaving");
   fitCard();

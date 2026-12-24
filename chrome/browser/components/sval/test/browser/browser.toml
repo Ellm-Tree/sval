@@ -789,6 +789,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_launcher_spans_pill.js"]
 
+["browser_sval_launcher_steady.js"]
+
 ["browser_sval_launcher_tabs.js"]
 
 ["browser_sval_launcher_top_sites.js"]

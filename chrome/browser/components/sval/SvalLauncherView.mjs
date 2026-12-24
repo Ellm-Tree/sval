@@ -43,6 +43,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   ANSWER_PROVIDER:
     "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
+  COMMON_WORDS: "moz-src:///browser/components/sval/SvalLauncherRows.sys.mjs",
   L10nCache: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
@@ -717,8 +718,8 @@ export class SvalLauncherView {
   }
 
   /**
-   * Has the words of what Enter does on the rows most lists show ready
-   * before the rows are drawn, so a row shows them in its first frame.
+   * Has the words most rows show, and the line under them, ready before
+   * the rows are drawn, so a row shows them in its first frame.
    */
   #warmWords() {
     const words = [
@@ -726,6 +727,7 @@ export class SvalLauncherView {
       { id: "urlbar-result-action-switch-tab" },
       { id: "urlbar-result-action-move-tab-to-split-view" },
       { id: "urlbar-result-action-search-in-private" },
+      ...lazy.COMMON_WORDS.map(id => ({ id })),
     ];
     // Before the search service is up, its engines are not known; a later
     // query has them ready.
@@ -1876,11 +1878,9 @@ export class SvalLauncherView {
     }
     const hint = this.#element("span", "sval-launcher-hint", end);
     const verb = this.#element("span", "sval-launcher-hint-verb", hint);
-    this.document.l10n.setAttributes(
-      verb,
-      described.hint.id,
-      described.hint.args
-    );
+    // From the cache: a row is drawn again on every key, and words that
+    // come in a frame later would flicker.
+    this.#l10n.setElementL10n(verb, described.hint);
     this.#element("kbd", "sval-keycap", hint).textContent =
       lazy.keycap("VK_RETURN");
     row.sval = { result, end };
@@ -1943,7 +1943,8 @@ export class SvalLauncherView {
       foot,
       lazy.footFor(described, {
         choosing: !!lazy.SvalLauncherCommands.providersFor(this.input),
-      })
+      }),
+      (el, id) => this.#l10n.setElementL10n(el, { id })
     );
     row?.scrollIntoView({ block: "nearest" });
   }

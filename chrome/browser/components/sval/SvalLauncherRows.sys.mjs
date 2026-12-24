@@ -67,6 +67,23 @@ const HINTS = Object.freeze({
   "recent-calculation": "launcher-hint-use",
 });
 
+/**
+ * The words most rows teach with: every hint that takes no argument, and
+ * the foot of a page or a search. A host that has them ready draws a row
+ * whole.
+ */
+export const COMMON_WORDS = Object.freeze([
+  ...new Set(Object.values(HINTS)),
+  "launcher-hint-switch-tab",
+  "launcher-hint-open-new-tab",
+  "launcher-hint-search-new-tab",
+  "launcher-foot-new-tab",
+  "launcher-foot-new-peek",
+  "launcher-foot-split",
+  "launcher-foot-remove",
+  "launcher-foot-close",
+]);
+
 /** The keys `foot` offers, as a `<key>`'s attributes. */
 const ENTER = "VK_RETURN";
 /** Firefox removes a row on Shift+Delete, and on macOS Shift+Backspace. */
@@ -430,14 +447,15 @@ export function meaningIds(described) {
  *
  * @param {Element} parent
  * @param {object} item A {@link footFor} item.
+ * @param {Function} setWords {@link drawFoot}'s.
  */
-function appendFootItem(parent, item) {
+function appendFootItem(parent, item, setWords) {
   const doc = parent.ownerDocument;
   if (item.note) {
     const note = htmlElement(doc, "span", {
       className: "sval-launcher-foot-note",
     });
-    doc.l10n.setAttributes(note, item.note);
+    setWords(note, item.note);
     parent.append(note);
     return;
   }
@@ -451,7 +469,7 @@ function appendFootItem(parent, item) {
   const label = htmlElement(doc, "span", {
     className: "sval-launcher-foot-label",
   });
-  doc.l10n.setAttributes(label, item.l10nId);
+  setWords(label, item.l10nId);
   part.append(label);
   parent.append(part);
 }
@@ -461,11 +479,18 @@ function appendFootItem(parent, item) {
  *
  * @param {Element} line
  * @param {object[]} items
+ * @param {Function} [setWords] Writes the words of a Fluent id into an
+ *   element: `(el, id) => void`. The document's translation, the default,
+ *   leaves the element empty until a later frame.
  */
-export function drawFoot(line, items) {
+export function drawFoot(
+  line,
+  items,
+  setWords = (el, id) => el.ownerDocument.l10n.setAttributes(el, id)
+) {
   line.replaceChildren();
   for (const item of items) {
-    appendFootItem(line, item);
+    appendFootItem(line, item, setWords);
   }
 }
 
