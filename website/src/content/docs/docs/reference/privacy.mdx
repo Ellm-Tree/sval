@@ -3,6 +3,9 @@ title: Privacy and protection
 description: What each setting in Settings › Privacy and protection does, from ad and tracker blocking to Secure DNS.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Settings › Privacy and protection holds the settings that apply to every
 site. You make choices for a single site with the controls in the address
 bar. Settings › Sites lists those choices.
@@ -235,9 +238,28 @@ from Mozilla. When this is off, Sval doesn't download the list.
 
 ### History
 
+<Until v="0.1.0-rc.16">
+
 This card sets what Sval remembers after you close Sval. The choices
 are **Remember history**, **Remember only what you choose**, and **Never
 remember history**, which makes every window work like a private window.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+This card sets what Sval remembers after you close Sval:
+
+- **Remember history.** Sval saves the pages you visit, your downloads, and
+  what you type in search boxes and forms.
+- **Remember only what you choose.** You decide separately whether Sval saves
+  the pages you visit and your downloads, and whether Sval saves what you
+  type in search boxes and forms.
+- **Never remember history.** Sval stops saving all of the history that
+  **Remember history** saves. History that Sval saved before you chose this
+  setting stays until you clear your history.
+
+</Since>
 
 <a id="cookies-and-site-data"></a>
 
@@ -255,6 +277,16 @@ remember history**, which makes every window work like a private window.
   cookies and site data each time you quit.
 
 ### Private windows
+
+<Since v="0.1.0-rc.16">
+
+- **Open every new window as a private window.** While the setting is on, you
+  get a private window when you start Sval, choose New Window, or open a link
+  from another app. Private windows have your Favorites and leave out your
+  Workspaces and pins. The setting is off by default, and windows that are
+  already open stay as they are when you turn on the setting.
+
+</Since>
 
 - **Let websites send notifications from private windows.** Sites can show
   notifications from a private window while this is on, and it's off by

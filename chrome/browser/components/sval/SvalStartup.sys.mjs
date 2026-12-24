@@ -13,6 +13,7 @@
  * `SvalWindow`.
  */
 
+import { SvalAlwaysPrivate } from "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs";
 import { SvalAddonsNav } from "moz-src:///browser/components/sval/SvalAddonsNav.sys.mjs";
 import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
 import { SvalCalculatorProvider } from "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs";
@@ -41,6 +42,8 @@ export const SvalStartup = {
   init() {
     // First, so browser code's errors from the rest of startup reach the log.
     startConsoleCapture();
+    // Before the first window opens, which is private under the setting.
+    SvalAlwaysPrivate.moveGeckoSetting();
     // A private session that was killed leaves its sites' storage in the
     // profile, in folders whose metadata names each site. Gecko removes them
     // as its quota manager is made (`QuotaManager::GetOrCreate`), which is

@@ -27,6 +27,8 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalAlwaysPrivate:
+    "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ENABLED_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalSessionStore:
@@ -74,6 +76,11 @@ export function destinationFor(uri) {
   if (!uri.schemeIs("https") && !uri.schemeIs("http")) {
     return null;
   }
+  // A Peek or a rule's workspace would show the page outside a private
+  // window.
+  if (lazy.SvalAlwaysPrivate.on) {
+    return { kind: "window" };
+  }
   const enabled = Services.prefs.getBoolPref(lazy.ENABLED_PREF, false);
   const rules = lazy.SvalLinkRules.rulesFor(uri);
   if (enabled && lazy.SvalLinkDownloads.rendersInline(uri)) {
@@ -96,7 +103,8 @@ export function destinationFor(uri) {
  *   opened a window of its own.
  */
 function openAsFirefoxDoes(uri) {
-  const win = lazy.BrowserWindowTracker.getTopWindow({ private: false });
+  const isPrivate = lazy.SvalAlwaysPrivate.on;
+  const win = lazy.BrowserWindowTracker.getTopWindow({ private: isPrivate });
   if (!win) {
     // With no window open, as macOS allows, the page opens a window of its
     // own, as `handURIToExistingBrowser` opens one.
@@ -104,7 +112,7 @@ function openAsFirefoxDoes(uri) {
       Ci.nsISupportsString
     );
     args.data = uri.spec;
-    lazy.BrowserWindowTracker.openWindow({ private: false, args });
+    lazy.BrowserWindowTracker.openWindow({ private: isPrivate, args });
     return null;
   }
   lazy.SvalLinkDownloads.opened(
@@ -145,6 +153,14 @@ function peekOnly(destination) {
 async function openAt(uri, destination) {
   if (destination.kind === "handoff") {
     const { handoff } = destination;
+    // The tab's Workspace, and an isolated tab, show in a normal window.
+    if (lazy.SvalAlwaysPrivate.on) {
+      const win = openAsFirefoxDoes(uri);
+      if (win) {
+        lazy.SvalHandoff.scrollNewTab(win, handoff);
+      }
+      return;
+    }
     if (!(await lazy.SvalHandoff.goTo(handoff))) {
       const win = handoff.apart
         ? await lazy.SvalHandoff.openIsolated(uri)
@@ -216,6 +232,11 @@ const handler = {
    * @param {nsICommandLine} cmdLine
    */
   handle(cmdLine) {
+    // Firefox's handler, which takes `--private`, runs after this one, and
+    // where a page goes depends on it.
+    if (cmdLine.findFlag("private", false) >= 0) {
+      lazy.SvalAlwaysPrivate.turnOnForThisRun();
+    }
     const taken = [];
     let leftToFirefox = false;
     for (let i = 0; i < cmdLine.length; ) {
@@ -261,7 +282,9 @@ const handler = {
         // (`handURIToExistingBrowser`), which does not bring it forward when
         // it was kept behind as Sval was activated for the page.
         lazy.SvalMacWindowOrder.bringForward(
-          lazy.BrowserWindowTracker.getTopWindow({ private: false })
+          lazy.BrowserWindowTracker.getTopWindow({
+            private: lazy.SvalAlwaysPrivate.on,
+          })
         );
       }
       return;
@@ -308,7 +331,9 @@ const handler = {
       lazy.SvalSessionStore.promiseAllWindowsRestored
         .then(() => new Promise(r => Services.tm.dispatchToMainThread(r)))
         .then(() =>
-          lazy.BrowserWindowTracker.getPendingWindow({ private: false })
+          lazy.BrowserWindowTracker.getPendingWindow({
+            private: lazy.SvalAlwaysPrivate.on,
+          })
         )
         .then(open);
     } else {

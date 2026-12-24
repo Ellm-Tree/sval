@@ -17,7 +17,6 @@ import { openSvalDialogPage } from "moz-src:///browser/components/sval/SvalDialo
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFavoritesMenu:
     "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
@@ -49,8 +48,7 @@ const showing = new WeakSet();
 export const SvalFavoritesEditor = {
   /**
    * Shows the editor in `win`, with `select` selected and scrolled into
-   * view when given. Nothing in a private window, which has no Favorites
-   * (favorites-native spec §15.2), or where the editor already shows.
+   * view when given. Nothing where the editor already shows.
    *
    * @param {Window} win A browser window.
    * @param {object} [options]
@@ -62,7 +60,6 @@ export const SvalFavoritesEditor = {
     if (
       showing.has(win) ||
       !win.gDialogBox ||
-      lazy.PrivateBrowsingUtils.isWindowPrivate(win) ||
       !lazy.SvalFavoritesStore.instance
     ) {
       return;

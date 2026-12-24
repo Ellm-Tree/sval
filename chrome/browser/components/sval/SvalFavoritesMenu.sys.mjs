@@ -433,6 +433,7 @@ export const SvalFavoritesMenu = {
     const kind = target?.kind;
     const movable = !!target && !target.root;
     const { SvalFavorites } = lazy;
+    const inMemory = !!win.SvalPanel?.inMemory;
     // A bookmarklet runs on the selected tab's page however it is opened
     // (`SvalFavorites.open`), so it has one Open, and none when it can't run.
     const bookmarklet =
@@ -451,7 +452,7 @@ export const SvalFavoritesMenu = {
       openIn:
         openable &&
         !pin &&
-        !win.SvalPanel?.inMemory &&
+        !inMemory &&
         (kind !== "folder" || !!store?.favoritesIn(target.guid).length),
       copy: openable && kind === "favorite",
       sortByName: kind === "folder" && !pin,
@@ -464,9 +465,12 @@ export const SvalFavoritesMenu = {
       // A bookmarklet acts on the selected tab's page, which on the home
       // page is the home page itself, so it is not offered there.
       // A favorite whose address a pin has already is not offered "Pin".
+      // A window with its tree in memory shows no pins (pins spec §7), so a
+      // pin made there would seem to do nothing.
       pinHome: pin
         ? inRow
         : movable &&
+          !inMemory &&
           kind !== "separator" &&
           !bookmarklet &&
           !!store &&
@@ -483,7 +487,9 @@ export const SvalFavoritesMenu = {
       newFolder: true,
       // The row draws no separator (pins-root spec §4).
       newSeparator: !pin,
-      export: true,
+      // Export is of the profile's Workspaces too, which a window with its
+      // tree in memory does not have.
+      export: !inMemory,
       // The editor shows Favorites, which hold no pins.
       manage: !pin,
     };
@@ -509,12 +515,9 @@ export const SvalFavoritesMenu = {
       pinHome.dataset.pinned = String(pin);
     }
     // No pins in a private window (pins spec §7), so nowhere to show one.
-    item("showIn").hidden = !inRow || !!win.SvalPanel?.inMemory;
+    item("showIn").hidden = !inRow || inMemory;
     item("pinHere").hidden =
-      !show.pinHome ||
-      pin ||
-      !lazy.SvalWindowWorkspace.of(win).id ||
-      !!win.SvalPanel.inMemory;
+      !show.pinHome || pin || !lazy.SvalWindowWorkspace.of(win).id || inMemory;
     this._addExtensionItems(menu, target);
   },
 

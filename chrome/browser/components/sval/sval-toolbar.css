@@ -1109,7 +1109,8 @@
   min-width: calc(2 * var(--space-xsmall) + 2 * var(--size-item-small) + 2 * var(--space-small));
 }
 
-/* A private window's row holds the records alone, at its end. */
+/* The row of a WebDriver client's window holds the records alone, at its
+   end. */
 .sval-favorites-bar > .sval-favorites[hidden] {
   display: none;
 }

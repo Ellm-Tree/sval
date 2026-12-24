@@ -1,0 +1,61 @@
+Sval: "Never remember history" turns off history and nothing else
+
+Firefox answers "Never remember history" by turning on permanent private
+browsing. In Sval that takes the user's Workspaces and pins out of every
+window and drops their tabs as a window closes, which nobody choosing a
+history setting asks for. The choice turns off browsing, download, search
+and form history.
+
+diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
+index 001c2f1200..61a6e945f3 100644
+--- a/browser/components/preferences/config/privacy.mjs
++++ b/browser/components/preferences/config/privacy.mjs
+@@ -2056,6 +2056,10 @@ Preferences.addSetting({
+       return "remember";
+     }
+ 
++    if (!historyEnabled.value && !formFillEnabled.value) {
++      return "dontremember";
++    }
++
+     return "custom";
+   },
+   set(
+@@ -2092,7 +2096,9 @@ Preferences.addSetting({
+       sanitizeOnShutdown.value = false;
+       privateBrowsingAutoStart.value = false;
+     } else if (value == "dontremember") {
+-      privateBrowsingAutoStart.value = true;
++      historyEnabled.value = false;
++      formFillEnabled.value = false;
++      privateBrowsingAutoStart.value = false;
+     }
+ 
+     if (privateBrowsingAutoStart.value !== lastPrivateBrowsingAutoStart) {
+@@ -2121,7 +2127,7 @@ Preferences.addSetting({
+       (sanitizeOnShutdown.locked && sanitizeOnShutdown.value)
+     );
+   },
+-  getControlConfig(config, { privateBrowsingAutoStart }, setting) {
++  getControlConfig(config, { historyEnabled, formFillEnabled }, setting) {
+     let l10nId = null;
+     if (!srdSectionEnabled("history2")) {
+       if (setting.value == "remember") {
+@@ -2137,13 +2143,11 @@ Preferences.addSetting({
+       opt => opt.value == "dontremember"
+     );
+ 
+-    // If PBM is unavailable hide the "Never remember history" option.
+-    dontRememberOption.hidden = !PrivateBrowsingUtils.enabled;
+-
+-    // If the PBM autostart pref is locked disable the "Never remember history"
+-    // option.
++    // If history or form history is locked on, disable the "Never remember
++    // history" option.
+     dontRememberOption.disabled =
+-      privateBrowsingAutoStart.locked && !privateBrowsingAutoStart.value;
++      (historyEnabled.locked && historyEnabled.value) ||
++      (formFillEnabled.locked && formFillEnabled.value);
+ 
+     return {
+       ...config,

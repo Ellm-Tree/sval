@@ -1472,7 +1472,8 @@ export class SvalPanelSwitcher {
       return null;
     }
 
-    const opened = this.#window.OpenBrowserWindow();
+    // A Workspace shows in a normal window, whatever New Window opens.
+    const opened = this.#window.OpenBrowserWindow({ private: false });
     handWorkspaceTo(opened, id);
     return opened;
   }

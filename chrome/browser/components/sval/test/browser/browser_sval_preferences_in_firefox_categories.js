@@ -791,3 +791,52 @@ add_task(async function copy_copies_the_text_you_select() {
     document.getElementById("menu_copy").doCommand()
   );
 });
+
+/**
+ * Never remember history turns off history and form history, and leaves every
+ * window as it is.
+ */
+add_task(async function never_remember_history_is_not_private_browsing() {
+  const HISTORY = "places.history.enabled";
+  const FORMS = "browser.formfill.enable";
+  const ALWAYS_PRIVATE = "browser.sval.privateWindows.always";
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [HISTORY, true],
+      [FORMS, true],
+      [ALWAYS_PRIVATE, false],
+      ["privacy.history.custom", false],
+    ],
+  });
+  const ui = await openSettings();
+  await ui.view.show("browsingData");
+  const group = () => ui.view.setting("historyMode");
+  const radio = value => {
+    const option = group()?.querySelector(
+      `sval-choice-option[value="${value}"]`
+    );
+    return option?.shadowRoot && choiceRadio(option);
+  };
+  await TestUtils.waitForCondition(
+    () => radio("dontremember")?.checkVisibility(),
+    "History shows its choices"
+  );
+  // Sval empties its cache as it quits, which Firefox's code counts among
+  // the custom choices.
+  Assert.equal(group().value, "custom", "Sval's defaults are custom");
+  radio("dontremember").click();
+  await TestUtils.waitForCondition(
+    () => !Services.prefs.getBoolPref(HISTORY),
+    "Never remember history turns history off"
+  );
+  Assert.ok(!Services.prefs.getBoolPref(FORMS), "and form history");
+  Assert.ok(
+    !Services.prefs.getBoolPref(ALWAYS_PRIVATE),
+    "and new windows stay normal"
+  );
+  await TestUtils.waitForCondition(
+    () => group().value === "dontremember",
+    "and stays the choice shown"
+  );
+  await SpecialPowers.popPrefEnv();
+});

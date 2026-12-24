@@ -2895,6 +2895,8 @@ export function mergeTarget(nodes, id, overId) {
  * @param {object} [options]
  * @param {boolean} [options.temporary] Whether the row is in a window with
  *   one temporary workspace, a private window's or WebDriver's.
+ * @param {boolean} [options.showsFavorites] Whether the row's window has
+ *   Favorites: every window but WebDriver's.
  * @param {boolean} [options.pane] Whether the row is a pane of a split row.
  * @param {boolean} [options.several] Whether the menu is for a selection.
  * @param {boolean} [options.bar] Whether the menu is the menu bar's Tab menu,
@@ -2912,6 +2914,7 @@ export function contextMenuItems(
   kind,
   {
     temporary = false,
+    showsFavorites = !temporary,
     pane = false,
     several = false,
     bar = false,
@@ -2972,9 +2975,9 @@ export function contextMenuItems(
   }
   // A window with one temporary workspace (private-windows spec) cannot
   // delete the one, has no other to move a row to, shows no pins (pins spec
-  // §7), files nothing in Favorites (`SvalFavorites.toggle`), names
-  // no tab and keeps no tab's jar of its own (`SvalWorkspaceJar`). An
-  // agent's tab keeps its Workspace's jar (isolated tabs spec §2).
+  // §7), names no tab and keeps no tab's jar of its own
+  // (`SvalWorkspaceJar`). An agent's tab keeps its Workspace's jar (isolated
+  // tabs spec §2).
   if (temporary || agent) {
     for (const command of [
       "archive",
@@ -2993,11 +2996,13 @@ export function contextMenuItems(
       "moveToWorkspace",
       "pin",
       "pinHere",
-      "favorite",
-      "moveGroupToFavorites",
     ]) {
       offered.delete(command);
     }
+  }
+  if (!showsFavorites) {
+    offered.delete("favorite");
+    offered.delete("moveGroupToFavorites");
   }
   const items = [];
   for (const [separator, commands] of CONTEXT_MENU_BLOCKS) {
@@ -4577,7 +4582,8 @@ function pageFor(input) {
     return {
       ...page,
       state: "private-only",
-      title: "Sync is off while every window is private",
+      title:
+        "You can't change sync settings while every open window is private",
       locked: true,
     };
   }

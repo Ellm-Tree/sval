@@ -484,7 +484,7 @@ export const COMMANDS = [
     icon: "favorite",
     synonymsL10nId: "launcher-command-add-favorite-synonyms",
     keyId: "addBookmarkAsKb",
-    available: win => !lazy.PrivateBrowsingUtils.isWindowPrivate(win),
+    available: () => true,
     run: win => lazy.SvalFavorites.addPage(win),
   },
   {
@@ -493,7 +493,7 @@ export const COMMANDS = [
     icon: "favorite",
     synonymsL10nId: "launcher-command-manage-favorites-synonyms",
     keyId: "manBookmarkKb",
-    available: win => !lazy.PrivateBrowsingUtils.isWindowPrivate(win),
+    available: () => true,
     run: win => lazy.SvalFavoritesEditor.open(win),
   },
   {

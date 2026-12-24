@@ -531,9 +531,9 @@ function defineElements(win) {
     }
 
     get emptyTabTitle() {
-      const isPrivate =
-        lazy.PrivateBrowsingUtils.isWindowPrivate(this.documentGlobal) &&
-        !Services.prefs.getBoolPref("browser.privatebrowsing.autostart");
+      const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(
+        this.documentGlobal
+      );
       return this.documentGlobal.gBrowser.tabLocalization.formatValueSync(
         isPrivate
           ? "tabbrowser-empty-private-tab-title"
@@ -4807,6 +4807,8 @@ export class SvalTabBrowser {
         .map(([name, value]) => `${name}=${value}`)
         .join(","),
       openerWindow: this.#win,
+      // The tab keeps its session, so its window is normal, as this one is.
+      private: false,
       args,
     });
   }

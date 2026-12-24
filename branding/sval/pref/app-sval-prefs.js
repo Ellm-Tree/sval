@@ -635,6 +635,10 @@ pref("browser.sval.panel.stripFolded", false);
 // 60, 360, 1440, 10080, or 0 for never. Both synced.
 pref("browser.sval.peek.enabled", true);
 pref("browser.sval.peek.autoArchiveMinutes", 360);
+// Whether every new window opens as a private window (private-windows spec).
+// Set for this device alone. Sticky, so the user's own `true` is still saved
+// in a run whose default `--private` made true (`SvalAlwaysPrivate`).
+sticky_pref("browser.sval.privateWindows.always", false);
 // Whether a Peek asks before its page reloads with an isolated Workspace's
 // sign-ins to open there. Synced.
 pref("browser.sval.peek.warnOnReload", true);

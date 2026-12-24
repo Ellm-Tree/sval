@@ -59,6 +59,7 @@ MOZ_SRC_FILES += [
     "SvalAgentUploads.sys.mjs",
     "SvalAgentWire.sys.mjs",
     "SvalAgentWrites.sys.mjs",
+    "SvalAlwaysPrivate.sys.mjs",
     "SvalAppNotices.sys.mjs",
     "SvalArchive.sys.mjs",
     "SvalAutoDownloads.sys.mjs",

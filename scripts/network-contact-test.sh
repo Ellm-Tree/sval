@@ -22,10 +22,9 @@
 # default-settings run never exercises. Locked prefs ignore it, so a feature
 # Sval removed stays removed.
 #
-# SVAL_NETWORK_PRIVATE=1 turns on "Always use private browsing mode", so every
-# window is private and Sval runs on its in-memory private session
-# (private-windows spec). Not with SVAL_NETWORK_ALL_SWITCHES, whose run is
-# about sync.
+# SVAL_NETWORK_PRIVATE=1 turns on "Open every new window as a private window",
+# so the session runs in a private window (private-windows spec). Not with
+# SVAL_NETWORK_ALL_SWITCHES, whose run is about a normal window's sync.
 #
 # SVAL_NETWORK_SHARED_FOLDER=1 chooses a shared folder for the measured
 # profile as Settings does, which mints the profile's sync key, so Sval's
@@ -146,7 +145,7 @@ if [[ "${SVAL_NETWORK_ALL_SWITCHES:-}" == "1" ]]; then
 fi
 
 if [[ "${SVAL_NETWORK_PRIVATE:-}" == "1" ]]; then
-  echo 'user_pref("browser.privatebrowsing.autostart", true);' >> "$PROFILE/prefs.js"
+  echo 'user_pref("browser.sval.privateWindows.always", true);' >> "$PROFILE/prefs.js"
 fi
 
 if [[ "${SVAL_NETWORK_SHARED_FOLDER:-}" == "1" ]]; then

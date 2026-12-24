@@ -1,0 +1,23 @@
+Sval: Test an extension's window under Sval's always-private setting
+
+The test's manifest turns on Firefox's always-private setting, which Sval
+moves to its own as it starts (SvalAlwaysPrivate). The test looks for
+Sval's, and checks as before that a window an extension opens is private
+and takes no container tab.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_cookieStoreId_private.js b/browser/components/extensions/test/browser/browser_ext_tabs_cookieStoreId_private.js
+index 0c3323cca3..bac199958b 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_cookieStoreId_private.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_cookieStoreId_private.js
+@@ -7,9 +7,9 @@ add_task(async function perma_private_browsing_mode() {
+   });
+ 
+   Assert.equal(
+-    Services.prefs.getBoolPref("browser.privatebrowsing.autostart"),
++    Services.prefs.getBoolPref("browser.sval.privateWindows.always"),
+     true,
+-    "Permanent private browsing is enabled"
++    "Every new window is private, as the manifest's pref asks"
+   );
+ 
+   let extension = ExtensionTestUtils.loadExtension({

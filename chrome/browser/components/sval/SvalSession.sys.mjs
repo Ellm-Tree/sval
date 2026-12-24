@@ -36,7 +36,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalSyncState: "moz-src:///browser/components/sval/SvalSyncState.sys.mjs",
   SvalTailnet: "moz-src:///browser/components/sval/SvalTailnet.sys.mjs",
   SYNC_DOCUMENT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 // The module exports its functions alone, so it is taken whole.
 ChromeUtils.defineLazyGetter(lazy, "SvalAgentControl", () =>
@@ -73,17 +72,13 @@ export const SvalSession = {
    * as a window's first pass does with a folder chosen. A window still asks
    * {@link SvalSession.start} for the engine, and waits for this first.
    *
-   * A profile in permanent private browsing starts no engine: its windows
-   * never use one.
+   * The engine runs whether or not the windows that open are private.
    *
    * @returns {Promise<void>} resolves once the read has run or failed. A
    *   failure is logged, and the first window's own start meets it again and
    *   reports it.
    */
   launch() {
-    if (lazy.PrivateBrowsingUtils.permanentPrivateBrowsing) {
-      return Promise.resolve();
-    }
     launched ??= (async () => {
       lazy.SvalEngine.prestart();
       const settings = await lazy.SvalLocalSettings.openProfile();

@@ -27,7 +27,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs",
   PlacesSyncUtils: "resource://gre/modules/PlacesSyncUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalSessionPages:
     "moz-src:///browser/components/sval/SvalSessionPages.sys.mjs",
   SvalVisitWorkspaces:
@@ -1746,10 +1745,7 @@ export class SvalHistorySync {
     const PlacesUtils = lazy.PlacesUtils;
     return {
       enabled() {
-        return (
-          Services.prefs.getBoolPref("places.history.enabled", true) &&
-          !lazy.PrivateBrowsingUtils.permanentPrivateBrowsing
-        );
+        return Services.prefs.getBoolPref("places.history.enabled", true);
       },
       /**
        * @param {object} on

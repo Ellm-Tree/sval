@@ -393,6 +393,8 @@ async function openWindowFor(workspaceId) {
   const win = lazy.BrowserWindowTracker.openWindow({
     args,
     features: "background",
+    // An agent works in a Workspace, which a private window has none of.
+    private: false,
   });
   handWorkspaceTo(win, workspaceId, { agent: true });
   await delayedStartupOf(win);

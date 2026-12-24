@@ -6,7 +6,7 @@
 # disk, crash included (private-windows spec, test 23).
 #
 # Twice: private windows opened from a normal session that syncs to a shared
-# folder, and "Always use private browsing mode". Each run drives a private
+# folder, and "Open every new window as a private window". Each run drives a private
 # session through Marionette with marker strings in its URLs, titles and a
 # group name, its pages served over http from this machine and each writing
 # to IndexedDB, then kills the browser with SIGKILL. It searches every file
@@ -16,8 +16,7 @@
 # kill, as a crash leaves the disk, and once more after relaunching the
 # browser and quitting it normally, when it also reads Sval's sealed files
 # through the relaunched browser. A normal tab's own marker must turn up in
-# those, or the search could not see into them. Always-private also requires
-# that Sval created no identity and no local copy.
+# those, or the search could not see into them.
 #
 # The search after the kill leaves out <profile>/storage/private, where Gecko
 # keeps private sites' storage until the next start (drive.py, scan), and
@@ -82,7 +81,7 @@ run_mode() {
   {
     base_prefs "$port"
     if [[ "$mode" == permanent ]]; then
-      echo 'user_pref("browser.privatebrowsing.autostart", true);'
+      echo 'user_pref("browser.sval.privateWindows.always", true);'
     fi
   } >"$profile/prefs.js"
 
@@ -132,14 +131,7 @@ run_mode() {
   [[ "$mode" == window ]] && premise=(--opened "$dir/opened")
   python3 -I "$DRIVE" scan --profile "$profile" --markers "$dir/markers.json" \
     "${premise[@]+"${premise[@]}"}" "${roots[@]}" || STATUS=1
-  if [[ "$mode" == permanent ]]; then
-    for name in sval sval-identity.json sval-local-settings.json; do
-      if [[ -e "$profile/$name" ]]; then
-        echo "private-browsing: FAIL always-private created $name"
-        STATUS=1
-      fi
-    done
-  elif [[ ! -d "$shared/sval" ]]; then
+  if [[ "$mode" == window && ! -d "$shared/sval" ]]; then
     echo "private-browsing: FAIL the normal window never synced, so the run proved nothing"
     STATUS=1
   fi

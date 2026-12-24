@@ -1701,7 +1701,7 @@ function renderTags() {
     const count = peersOf(win).length;
     tag.toggleAttribute("private", isPrivate);
     tag.querySelector(".sval-peek-word").textContent = isPrivate
-      ? "Private"
+      ? "Private Peek"
       : "Peek";
     tag.querySelector(".sval-peek-count").textContent = String(count);
     const several = count > 1;
@@ -1709,7 +1709,7 @@ function renderTags() {
     tag.setAttribute("aria-disabled", String(!several));
     tag.tabIndex = several ? 0 : -1;
     tag.title = isPrivate
-      ? `This private Peek closes when you close the private window you opened it from${privateIdle}.`
+      ? `This Private Peek closes when you close the private window you opened it from${privateIdle}.`
       : `This Peek isn't in a Workspace${idle}.`;
   }
 }
@@ -2424,19 +2424,25 @@ export const SvalPeek = {
 
   /**
    * The window `openPreferences` opens Settings in: the user's frontmost
-   * ordinary window that shows one of their own workspaces, or an agent's
-   * they have taken control of. An agent's window in its control holds the
+   * window, when it is a private one or shows one of their own workspaces,
+   * or an agent's they have taken control of. An agent's window in its control holds the
    * user's input under its overlay (`SvalAgentMarking`). With none open,
-   * Firefox opens Settings in a new window, which shows one of the user's
-   * own workspaces (`currentWorkspace`).
+   * Firefox opens Settings in a new window.
    *
    * Giving the workspace back closes Settings there (`SvalAgentMarking`).
    *
    * @returns {Window|null}
    */
   settingsWindow() {
+    const normal = normalWindows();
     return (
-      normalWindows().find(win => {
+      lazy.BrowserWindowTracker.getOrderedWindows().find(win => {
+        if (win.SvalPanel?.isPrivate) {
+          return !win.closed && win.toolbar.visible && !isPeek(win);
+        }
+        if (!normal.includes(win)) {
+          return false;
+        }
         const id = lazy.SvalWindowWorkspace.of(win).id;
         return (
           lazy.model.agentLabelOf(win.SvalPanel.nodes, id) === null ||

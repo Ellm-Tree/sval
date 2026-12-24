@@ -269,6 +269,7 @@ export function splitMenuItems() {
  * @property {object|null} pins The window's pins row.
  * @property {object|null} observer The window's `SvalTabObserver`.
  * @property {boolean} inMemory Whether the window's tree is in memory.
+ * @property {boolean} isPrivate Whether the window is private.
  * @property {boolean} built Whether the panel's frame is built.
  * @property {(id: string) => object|null} rowFor A drawn row.
  * @property {(id: string) => Element|null} rowElementFor A drawn row's element.
@@ -432,6 +433,7 @@ export class SvalPanelRowMenu {
       row
         ? contextMenuItems(row.kind, {
             temporary: !!this.#view.inMemory,
+            showsFavorites: !this.#view.inMemory || !!this.#view.isPrivate,
             pane: !!row.split,
             several: !!several,
             bar,

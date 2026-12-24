@@ -141,7 +141,9 @@ would show an empty store.
   copy has been read (`engine.profilePass`). Writes wait on it.
 - The document is registered when the profile's engine starts, as the tree
   is, first run included, so an import there lands in it.
-- Private windows read and never write.
+- Private windows show Favorites and change them as any window does. A
+  favorite is a bookmark the user keeps on purpose, and opening one from a
+  private window records nothing. Its icon is never learned there.
 
 `SvalFavorites.sys.mjs` keeps the window's entry points (mount, the link item,
 the button, `open`, `addressOf`, `isBookmarklet`) and calls the store.
@@ -431,7 +433,8 @@ Down · Move Left · Move Right · New Folder… · New Separator · Export…
 - **New Folder…** asks for a name and creates the folder inside the folder the
   menu was opened in.
 - **Export…** opens Sval's export page (`2026-10-18-export-design.md`).
-- A **private window** has no Favorites row, so it has no menu.
+- A **private window** has the same menu, without Open in ›, Pin and
+  Export…, which act on Workspaces and pins it does not have.
 
 Every label is Sval's own string. None says "bookmark".
 

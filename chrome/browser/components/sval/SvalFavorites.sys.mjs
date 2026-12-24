@@ -30,7 +30,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FAVORITES_CHANGED_TOPIC:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalFavoriteIcons:
     "moz-src:///browser/components/sval/SvalFavoriteIcons.sys.mjs",
   SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
@@ -497,8 +496,8 @@ export const SvalFavorites = {
   /**
    * The favorite button: makes the window's current page a favorite, or
    * takes it out of Favorites when it is one, as the document says, and
-   * says which it did. Nothing in a private window, whose panel has no
-   * Favorites to file it under.
+   * says which it did. A private window's page is saved as any other is,
+   * since the user asked for it by name.
    *
    * @param {Window} win A browser window.
    * @param {Element} [browser] The tab's browser whose page it is, for a
@@ -506,9 +505,6 @@ export const SvalFavorites = {
    * @returns {Promise<void>}
    */
   async toggle(win, browser = lazy.SvalTabBrowser.of(win).selectedBrowser) {
-    if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
-      return;
-    }
     const url = pageOf(browser);
     const store = await writable();
     if (store.isFavorite(url)) {
@@ -545,16 +541,13 @@ export const SvalFavorites = {
    * The bookmark shortcut: makes the window's current page a favorite and
    * says so, or says it is one already. It never removes one, as Firefox's
    * shortcut opens a bookmarked page's edit panel
-   * (`PlacesCommandHook.bookmarkPage`). Nothing in a private window.
+   * (`PlacesCommandHook.bookmarkPage`).
    *
    * @param {Window} win A browser window.
    * @param {Element} [browser] As {@link toggle} takes it.
    * @returns {Promise<void>}
    */
   async addPage(win, browser = lazy.SvalTabBrowser.of(win).selectedBrowser) {
-    if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
-      return;
-    }
     const url = pageOf(browser);
     const guid = await (
       await writable()

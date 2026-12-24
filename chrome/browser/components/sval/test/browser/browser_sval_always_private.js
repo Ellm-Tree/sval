@@ -8,13 +8,22 @@
 /* import-globals-from sval_private_helpers.js */
 
 /**
- * "Always use private browsing mode" (private-windows spec): every window is
- * private and has Sval's panel, and Sval saves, syncs and creates nothing.
+ * "Open every new window as a private window" (private-windows spec): the
+ * window Sval starts with and every new one is the private window New
+ * Private Window opens, nothing in one is saved, and the profile's engine
+ * runs beneath them.
  */
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_private_helpers.js",
   this
+);
+
+const { ALWAYS_PRIVATE_PREF, SvalAlwaysPrivate } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs"
+);
+const { SvalExternalLinks } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalExternalLinks.sys.mjs"
 );
 
 /** Anything Sval ever kept in the login manager, which should be nothing. */
@@ -23,51 +32,277 @@ async function svalLogins() {
     .length;
 }
 
-add_task(async function every_window_is_private_and_has_the_panel() {
+add_task(async function every_new_window_is_a_private_window() {
   Assert.ok(
-    PrivateBrowsingUtils.permanentPrivateBrowsing,
-    "the browser is in permanent private browsing"
+    !PrivateBrowsingUtils.permanentPrivateBrowsing,
+    "Gecko's own always-private start is not in use"
   );
-  await within(SvalPanel.started, 10_000, "the panel starting");
-  Assert.ok(
-    PrivateBrowsingUtils.isWindowPrivate(window),
-    "this window is private"
-  );
-  Assert.equal(SvalPanel.engine.isPrivate, true, "and on a private tree");
-  const { SvalEngine } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
-  );
-  Assert.equal(
-    SvalEngine.sharedInstance,
-    null,
-    "and the launch started no engine of the profile's"
-  );
-  Assert.equal(
-    SvalPanel._els.indicator.dataset.icon,
-    "moon-off",
-    "with sync shown as off"
-  );
-  Assert.ok(
-    BrowserTestUtils.isHidden(document.getElementById("TabsToolbar")),
-    "and no tab strip"
-  );
-
-  const second = await within(
-    BrowserTestUtils.openNewBrowserWindow(),
+  const opened = await within(
+    BrowserTestUtils.openNewBrowserWindow({ private: true }),
     15_000,
-    "a new window opening"
+    "New Private Window opening"
   );
+  const waiting = BrowserTestUtils.waitForNewWindow();
+  document.getElementById("cmd_newNavigator").doCommand();
+  const asked = await within(waiting, 15_000, "New Window opening");
+  const looks = [];
   try {
-    await within(second.SvalPanel.started, 10_000, "the panel starting");
-    Assert.ok(PrivateBrowsingUtils.isWindowPrivate(second));
-    Assert.equal(second.SvalPanel.engine.isPrivate, true);
+    for (const [what, win] of [
+      ["the first window", window],
+      ["New Window's", asked],
+      ["New Private Window's", opened],
+    ]) {
+      await within(win.SvalPanel.started, 10_000, "the panel starting");
+      Assert.ok(
+        PrivateBrowsingUtils.isWindowPrivate(win),
+        `${what} is private`
+      );
+      Assert.equal(win.SvalPanel.engine.isPrivate, true, "on a private tree");
+      Assert.ok(
+        win.document.getElementById("sval-private-badge").checkVisibility(),
+        "with the private badge"
+      );
+      Assert.ok(
+        win.SvalPanel._els.favoritesBar.checkVisibility(),
+        "and Favorites"
+      );
+      looks.push({
+        mark: win.document.documentElement.getAttribute("privatebrowsingmode"),
+        page: win.BROWSER_NEW_TAB_URL,
+        color: win.getComputedStyle(win.document.documentElement)
+          .backgroundColor,
+      });
+    }
+    Assert.deepEqual(looks[0], looks[2], "the first looks as any other does");
+    Assert.deepEqual(looks[1], looks[2], "and so does New Window's");
+  } finally {
+    await closePrivate(asked);
+    await closePrivate(opened);
+  }
+});
+
+/** The setting is read as each window opens, with no restart. */
+add_task(async function it_turns_off_at_once() {
+  await SpecialPowers.pushPrefEnv({ set: [[ALWAYS_PRIVATE_PREF, false]] });
+  const waiting = BrowserTestUtils.waitForNewWindow();
+  OpenBrowserWindow();
+  const normal = await within(waiting, 15_000, "a new window opening");
+  try {
+    await within(normal.SvalPanel.started, 10_000, "the panel starting");
+    Assert.ok(
+      !PrivateBrowsingUtils.isWindowPrivate(normal),
+      "the next window is a normal one"
+    );
+    Assert.ok(
+      PrivateBrowsingUtils.isWindowPrivate(window),
+      "and the one already open stays private"
+    );
   } finally {
     await within(
-      BrowserTestUtils.closeWindow(second),
-      10_000,
-      "the second window closing"
+      BrowserTestUtils.closeWindow(normal),
+      15_000,
+      "the normal window closing"
     );
+    await SpecialPowers.popPrefEnv();
   }
+});
+
+/**
+ * What was normal stays normal: a tab moved to a window of its own keeps its
+ * session, and a closed window comes back as it was. The Dock icon opens a
+ * new window, a private one, in place of the closed one.
+ */
+add_task(async function a_normal_windows_tabs_and_windows_stay_normal() {
+  const waitingFor = async (open, what) => {
+    const waiting = BrowserTestUtils.waitForNewWindow();
+    open();
+    const win = await within(waiting, 15_000, what);
+    await within(win.SvalPanel.started, 10_000, "its panel starting");
+    return win;
+  };
+  const normal = await waitingFor(
+    () => OpenBrowserWindow({ private: false }),
+    "a normal window opening"
+  );
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(
+      normal.gBrowser,
+      "https://example.com/moved"
+    ),
+    15_000,
+    "a page loading"
+  );
+  const moved = await waitingFor(
+    () => normal.gBrowser.replaceTabWithWindow(tab),
+    "the tab's window opening"
+  );
+  Assert.ok(
+    !PrivateBrowsingUtils.isWindowPrivate(moved),
+    "a tab moved to its own window keeps its session"
+  );
+  await within(BrowserTestUtils.closeWindow(moved), 15_000, "it closing");
+  await within(BrowserTestUtils.closeWindow(normal), 15_000, "it closing");
+
+  Assert.equal(
+    SvalSessionStore.reopenLastWindow(),
+    null,
+    "the Dock icon leaves a new window to open"
+  );
+  const back = await waitingFor(
+    () => SvalSessionStore.undoCloseWindow(0),
+    "the closed window coming back"
+  );
+  Assert.ok(
+    !PrivateBrowsingUtils.isWindowPrivate(back),
+    "a closed normal window comes back normal"
+  );
+  await within(BrowserTestUtils.closeWindow(back), 15_000, "it closing");
+});
+
+/** Settings opens in the private window it was asked for in. */
+add_task(async function settings_opens_in_this_window() {
+  const before = BrowserWindowTracker.windowCount;
+  // A page, which Settings opens beside: it takes the place of an empty tab,
+  // and closing the window's one tab would close the window.
+  const page = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/"),
+    15_000,
+    "a page loading"
+  );
+  await openPreferences();
+  await TestUtils.waitForCondition(
+    () => /^about:(settings|preferences)/.test(gBrowser.currentURI.spec),
+    "Settings is in this window"
+  );
+  Assert.equal(BrowserWindowTracker.windowCount, before, "and in no new one");
+  Assert.notEqual(gBrowser.selectedTab, page, "in a tab of its own");
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  BrowserTestUtils.removeTab(page);
+});
+
+/**
+ * Gecko decides for a window whose opener says nothing, whichever code opens
+ * it, and takes an opener that says at its word.
+ */
+add_task(async function gecko_decides_for_every_browser_window() {
+  const open = features =>
+    Services.ww.openWindow(
+      null,
+      AppConstants.BROWSER_CHROME_URL,
+      "_blank",
+      `chrome,dialog=no,all${features}`,
+      null
+    );
+  for (const [on, features, isPrivate] of [
+    [true, "", true],
+    [true, ",non-private", false],
+    [false, "", false],
+    [false, ",private", true],
+  ]) {
+    await SpecialPowers.pushPrefEnv({ set: [[ALWAYS_PRIVATE_PREF, on]] });
+    const win = open(features);
+    await within(
+      BrowserTestUtils.waitForEvent(win, "load"),
+      15_000,
+      "a window loading"
+    );
+    Assert.equal(
+      PrivateBrowsingUtils.isWindowPrivate(win),
+      isPrivate,
+      `the setting ${on ? "on" : "off"}, asked for "${features}"`
+    );
+    await within(win.SvalPanel.started, 10_000, "the panel starting");
+    await within(BrowserTestUtils.closeWindow(win), 15_000, "it closing");
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+/** A link from another app opens in a private window, and in no Peek. */
+add_task(function links_from_other_apps_open_in_a_private_window() {
+  Assert.deepEqual(
+    SvalExternalLinks.destinationFor(
+      Services.io.newURI("https://example.com/")
+    ),
+    { kind: "window" }
+  );
+});
+
+/**
+ * A page from another app opens as a tab of the private window, and so does
+ * a tab handed over from an iPhone, an isolated one included.
+ */
+add_task(async function pages_from_outside_open_in_a_private_window() {
+  const page = "https://example.com/from-outside?";
+  const handed = extra =>
+    `sval://tab?${new URLSearchParams({ url: `${page}handed`, id: "ab".repeat(16), ...extra })}`;
+  const before = BrowserWindowTracker.windowCount;
+  for (const [what, link, url] of [
+    ["a link", `${page}link`, `${page}link`],
+    ["a handed-over tab", handed({}), `${page}handed`],
+    ["an isolated one", handed({ apart: "1" }), `${page}handed`],
+  ]) {
+    const opening = BrowserTestUtils.waitForNewTab(gBrowser, url, true);
+    runCommandLine(["-url", link]);
+    const tab = await within(opening, 15_000, `${what} opening`);
+    Assert.ok(
+      PrivateBrowsingUtils.isBrowserPrivate(tab.linkedBrowser),
+      `${what} opens in this private window`
+    );
+    Assert.equal(BrowserWindowTracker.windowCount, before, "and in no other");
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
+/**
+ * `--private` makes every window of the run private, a link beside it
+ * included, whatever the user chose, and leaves that choice saved.
+ */
+add_task(async function the_private_flag_lasts_for_the_run() {
+  const defaults = Services.prefs.getDefaultBranch("");
+  const path = PathUtils.join(PathUtils.tempDir, "sval-always-private.js");
+  const file = await IOUtils.getFile(path);
+  const page = "https://example.com/beside-the-flag";
+  try {
+    for (const chosen of [false, true]) {
+      Services.prefs.setBoolPref(ALWAYS_PRIVATE_PREF, chosen);
+      const opening = BrowserTestUtils.waitForNewTab(gBrowser, page, true);
+      runCommandLine(["--private", "-url", page]);
+      const tab = await within(opening, 15_000, "the page opening");
+      Assert.ok(
+        PrivateBrowsingUtils.isBrowserPrivate(tab.linkedBrowser),
+        `with ${chosen} stored, a link beside the flag opens privately`
+      );
+      BrowserTestUtils.removeTab(tab);
+      Assert.ok(SvalAlwaysPrivate.on, "and so does every new window");
+      Services.prefs.savePrefFile(file);
+      Assert.ok(
+        (await IOUtils.readUTF8(path)).includes(
+          `user_pref("${ALWAYS_PRIVATE_PREF}", ${chosen});`
+        ),
+        "and the user's choice is still written"
+      );
+      Services.prefs.unlockPref(ALWAYS_PRIVATE_PREF);
+      defaults.setBoolPref(ALWAYS_PRIVATE_PREF, false);
+    }
+    Services.prefs.lockPref(ALWAYS_PRIVATE_PREF);
+    SvalAlwaysPrivate.turnOnForThisRun();
+    Assert.ok(!SvalAlwaysPrivate.on, "a policy that locks it off stands");
+  } finally {
+    Services.prefs.unlockPref(ALWAYS_PRIVATE_PREF);
+    defaults.setBoolPref(ALWAYS_PRIVATE_PREF, false);
+    Services.prefs.setBoolPref(ALWAYS_PRIVATE_PREF, true);
+    await IOUtils.remove(path, { ignoreAbsent: true });
+  }
+});
+
+/** A profile with Gecko's setting on moves to Sval's. */
+add_task(function geckos_setting_moves_over() {
+  const GECKO = "browser.privatebrowsing.autostart";
+  Services.prefs.setBoolPref(ALWAYS_PRIVATE_PREF, false);
+  Services.prefs.setBoolPref(GECKO, true);
+  SvalAlwaysPrivate.moveGeckoSetting();
+  Assert.ok(Services.prefs.getBoolPref(ALWAYS_PRIVATE_PREF), "Sval's is on");
+  Assert.ok(!Services.prefs.getBoolPref(GECKO), "and Gecko's is off");
 });
 
 /**
@@ -494,7 +729,7 @@ add_task(async function every_window_is_a_session_of_its_own() {
   const first = jarOf(window);
   Assert.ok(SvalPrivateJars.isPrivateJar(first), "the first window has a jar");
   const second = await within(
-    BrowserTestUtils.openNewBrowserWindow(),
+    BrowserTestUtils.openNewBrowserWindow({ private: true }),
     15_000,
     "a new window opening"
   );

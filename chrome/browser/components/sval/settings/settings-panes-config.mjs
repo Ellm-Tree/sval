@@ -212,6 +212,6 @@ export const SUBPANES = [
     id: "history",
     parent: "browsingData",
     title: "History",
-    sections: ["historyAdvanced"],
+    sections: ["svalHistoryChoices"],
   },
 ];

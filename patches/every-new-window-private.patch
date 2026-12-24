@@ -1,0 +1,221 @@
+Sval: Always private means every new window opens as a private window
+
+Firefox's "Always use private browsing mode" starts the whole browser
+another way: no session, a restart to turn it on or off, and windows marked
+apart from the ones New Private Window opens. In Sval being private is a
+window's own state. nsWindowWatcher, which opens every browser window,
+decides it for a window whose opener doesn't say, so no caller can be
+missed. A page's window says it is normal where the page is, since it
+shares the page's session. The rest is for code that picks an open window or
+a new one's first page. The private browsing policies set Sval's setting.
+
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 9df0a051f1..e688f960a5 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -1106,6 +1106,15 @@ var gBrowserInit = {
+         return null;
+       }
+ 
++      // Sval: a private window has a home page of its own.
++      let page = uri instanceof Ci.nsISupportsString ? uri.data : uri;
++      if (
++        (page == "about:home" || page == "about:newtab") &&
++        PrivateBrowsingUtils.isWindowPrivate(window)
++      ) {
++        return "about:privatebrowsing";
++      }
++
+       let defaultArgs = BrowserHandler.defaultArgs;
+ 
+       // If the given URI is different from the homepage, we want to load it.
+diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
+index deb9334951..3b71dd5781 100644
+--- a/browser/components/BrowserContentHandler.sys.mjs
++++ b/browser/components/BrowserContentHandler.sys.mjs
+@@ -8,6 +8,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
++  SvalAlwaysPrivate:
++    "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
+   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+@@ -268,6 +270,7 @@ function openBrowserWindow(
+ ) {
+   const isStartup =
+     cmdLine && cmdLine.state == Ci.nsICommandLine.STATE_INITIAL_LAUNCH;
++  forcePrivate ||= lazy.SvalAlwaysPrivate.on;
+ 
+   let args;
+   if (!urlOrUrlList) {
+@@ -277,6 +280,9 @@ function openBrowserWindow(
+     } else {
+       args = [gBrowserContentHandler.getNewWindowArgs()];
+     }
++    if (forcePrivate) {
++      args = ["about:privatebrowsing"];
++    }
+   } else if (Array.isArray(urlOrUrlList)) {
+     // There isn't an explicit way to pass a principal here, so we load multiple URLs
+     // with system principal when we get to actually loading them.
+@@ -613,14 +619,7 @@ nsBrowserContentHandler.prototype = {
+       cmdLine.handleFlag("private", false) &&
+       lazy.PrivateBrowsingUtils.enabled
+     ) {
+-      lazy.PrivateBrowsingUtils.enterTemporaryAutoStartMode();
+-      if (cmdLine.state == Ci.nsICommandLine.STATE_INITIAL_LAUNCH) {
+-        let win = Services.wm.getMostRecentWindow("navigator:blank");
+-        if (win) {
+-          win.docShell.QueryInterface(Ci.nsILoadContext).usePrivateBrowsing =
+-            true;
+-        }
+-      }
++      lazy.SvalAlwaysPrivate.turnOnForThisRun();
+     }
+     if (cmdLine.handleFlag("setDefaultBrowser", false)) {
+       // Note that setDefaultBrowser is an async function, but "handle" (the method being executed)
+@@ -1223,9 +1222,8 @@ function handURIToExistingBrowser(
+   };
+ 
+   // Unless using a private window is forced, open external links in private
+-  // windows only if we're in perma-private mode.
+-  let allowPrivate =
+-    forcePrivate || lazy.PrivateBrowsingUtils.permanentPrivateBrowsing;
++  // windows only if every new window is private.
++  let allowPrivate = forcePrivate || lazy.SvalAlwaysPrivate.on;
+   let navWin = lazy.BrowserWindowTracker.getTopWindow({
+     private: allowPrivate,
+   });
+diff --git a/browser/components/enterprisepolicies/Policies.sys.mjs b/browser/components/enterprisepolicies/Policies.sys.mjs
+index 485ee5fe0c..3aad2c8358 100644
+--- a/browser/components/enterprisepolicies/Policies.sys.mjs
++++ b/browser/components/enterprisepolicies/Policies.sys.mjs
+@@ -1061,7 +1061,7 @@ export var Policies = {
+       if (param) {
+         manager.disallowFeature("privatebrowsing");
+         blockAboutPage(manager, "about:privatebrowsing", true);
+-        setAndLockPref("browser.privatebrowsing.autostart", false);
++        setAndLockPref("browser.sval.privateWindows.always", false);
+       }
+     },
+   },
+@@ -2446,11 +2446,11 @@ export var Policies = {
+         case 1:
+           manager.disallowFeature("privatebrowsing");
+           blockAboutPage(manager, "about:privatebrowsing", true);
+-          setAndLockPref("browser.privatebrowsing.autostart", false);
++          setAndLockPref("browser.sval.privateWindows.always", false);
+           break;
+         // Private Browsing mode forced
+         case 2:
+-          setAndLockPref("browser.privatebrowsing.autostart", true);
++          setAndLockPref("browser.sval.privateWindows.always", true);
+           break;
+         // Private Browsing mode available
+         case 0:
+diff --git a/browser/modules/BrowserDOMWindow.sys.mjs b/browser/modules/BrowserDOMWindow.sys.mjs
+index c8552c3323..ee1de3579c 100644
+--- a/browser/modules/BrowserDOMWindow.sys.mjs
++++ b/browser/modules/BrowserDOMWindow.sys.mjs
+@@ -327,6 +327,9 @@ export class BrowserDOMWindow {
+         let features = "all,dialog=no";
+         if (isPrivate) {
+           features += ",private";
++        } else if (aOpenWindowInfo) {
++          // Sval: a page's window shares the page's session.
++          features += ",non-private";
+         }
+         // Pass all params to openDialog to ensure that "url" isn't passed through
+         // loadOneOrMoreURIs, which splits based on "|"
+diff --git a/browser/modules/BrowserWindowTracker.sys.mjs b/browser/modules/BrowserWindowTracker.sys.mjs
+index 7a1475f2d0..4b95849bcd 100644
+--- a/browser/modules/BrowserWindowTracker.sys.mjs
++++ b/browser/modules/BrowserWindowTracker.sys.mjs
+@@ -19,6 +19,8 @@ XPCOMUtils.defineLazyServiceGetters(lazy, {
+ });
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
++  SvalAlwaysPrivate:
++    "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ });
+@@ -331,7 +333,8 @@ export const BrowserWindowTracker = {
+    * @param {Window} [options.openerWindow]
+    *   An existing browser window to open the new one from.
+    * @param {boolean} [options.private]
+-   *   True to make the window a private browsing window.
++   *   True to make the window a private browsing window. Left out, the window
++   *   is as the user has new windows open.
+    * @param {string} [options.features]
+    *   Additional window features to give the new window.
+    * @param {boolean} [options.all]
+@@ -351,7 +354,7 @@ export const BrowserWindowTracker = {
+   openWindow(options = {}) {
+     let {
+       openerWindow = undefined,
+-      private: isPrivate = false,
++      private: isPrivate = lazy.SvalAlwaysPrivate.on,
+       features = undefined,
+       all = true,
+       args = null,
+diff --git a/browser/modules/Sanitizer.sys.mjs b/browser/modules/Sanitizer.sys.mjs
+index 1d3a74dc36..73e231bad5 100644
+--- a/browser/modules/Sanitizer.sys.mjs
++++ b/browser/modules/Sanitizer.sys.mjs
+@@ -703,7 +703,7 @@ export var Sanitizer = {
+           win.skipNextCanClose = false;
+         }
+       },
+-      async clear(range, { privateStateForNewWindow = "non-private" }) {
++      async clear(range, { privateStateForNewWindow = "" }) {
+         // NB: this closes all *browser* windows, not other windows like the library, about window,
+         // browser console, etc.
+ 
+diff --git a/browser/modules/URILoadingHelper.sys.mjs b/browser/modules/URILoadingHelper.sys.mjs
+index addb169ba1..9fd54a78e7 100644
+--- a/browser/modules/URILoadingHelper.sys.mjs
++++ b/browser/modules/URILoadingHelper.sys.mjs
+@@ -9,6 +9,8 @@ import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtil
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
++  SvalAlwaysPrivate:
++    "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
+   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
+   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
+   SvalAgentRouting:
+@@ -63,6 +65,9 @@ function saveLink(window, url, params) {
+ }
+ 
+ function openInWindow(url, params, sourceWindow) {
++  // Sval: known here too, so the page the link is on isn't named to the
++  // private window's.
++  params.private ||= !params.forceNonPrivate && lazy.SvalAlwaysPrivate.on;
+   let {
+     referrerInfo,
+     forceNonPrivate,
+diff --git a/toolkit/components/windowwatcher/nsWindowWatcher.cpp b/toolkit/components/windowwatcher/nsWindowWatcher.cpp
+index 0f24f30463..c6ed14a948 100644
+--- a/toolkit/components/windowwatcher/nsWindowWatcher.cpp
++++ b/toolkit/components/windowwatcher/nsWindowWatcher.cpp
+@@ -820,6 +820,17 @@ nsresult nsWindowWatcher::OpenWindowInternal(
+   bool windowTypeIsChrome =
+       chromeFlags & nsIWebBrowserChrome::CHROME_OPENAS_CHROME;
+ 
++  // Sval: the one place that decides whether a new browser window is private
++  // when whoever opens it doesn't say. With "Open every new window as a
++  // private window" on it is, and otherwise it takes after its parent.
++  if (!targetBC && windowTypeIsChrome && aUri &&
++      !(chromeFlags & (nsIWebBrowserChrome::CHROME_PRIVATE_WINDOW |
++                       nsIWebBrowserChrome::CHROME_NON_PRIVATE_WINDOW)) &&
++      Preferences::GetBool("browser.sval.privateWindows.always", false) &&
++      aUri->GetSpecOrDefault().EqualsLiteral(BROWSER_CHROME_URL_QUOTED)) {
++    chromeFlags |= nsIWebBrowserChrome::CHROME_PRIVATE_WINDOW;
++  }
++
+   if (parentBC && !aForceNoOpener) {
+     if (parentBC->IsChrome() && !windowTypeIsChrome) {
+       NS_WARNING(

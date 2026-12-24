@@ -187,8 +187,8 @@ The Favorites menu's first item stays Undo alone.
   right-click on the open menu's empty area does.
 - **The launcher** gains a Manage Favorites command, beside its Settings
   commands (`SvalLauncherCommands`).
-- A private window has no Favorites row, so it has no route to the editor,
-  and the key does nothing there.
+- A private window opens the editor as any window does, without Open in ›,
+  Pin, Pin to This Workspace and Export….
 
 ## 7. What stays the same
 

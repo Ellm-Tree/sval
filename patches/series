@@ -724,5 +724,8 @@ undo-close-tab-in-own-workspace.patch
 remove-firefox-themes.patch
 remove-firefox-themes.delete
 extension-popup-in-small-windows.patch
+never-remember-history-not-private.patch
+every-new-window-private.patch
+tests-every-new-window-private.patch
 workspace-arrow-keys.patch
 launcher-history-workspaces.patch

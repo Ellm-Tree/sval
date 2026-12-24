@@ -191,7 +191,6 @@ function contextOf(win, menu) {
     filePickers,
     isText,
     onViewSource,
-    isPrivate: lazy.PrivateBrowsingUtils.isWindowPrivate(win),
     browserWindow: isBrowserWindow(win),
   };
 }
@@ -566,7 +565,7 @@ function linkItems(win, menu, ctx) {
     }),
     line("context-sep-open"),
     entry(FAVORITE_LINK_ITEM_ID, {
-      hidden: !plainLink || !ctx.browserWindow || ctx.isPrivate,
+      hidden: !plainLink || !ctx.browserWindow,
       label: "Add Link to Favorites",
       run: m => lazy.SvalFavorites.addLinkFromMenu(win, m),
     }),

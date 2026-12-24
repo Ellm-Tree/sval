@@ -678,8 +678,8 @@ def collect_switches(port, profile):
     loads, so visiting every pane yields every settings switch. The address
     bar's are its `suggest.` prefs.
 
-    "Always use private browsing mode" is left out. A profile with it on
-    starts no sync engine, so the run would measure no sync. It has a run of
+    "Open every new window as a private window" is left out. With it on, the
+    run would open no normal window to measure sync in. It has a run of
     its own, SVAL_NETWORK_PRIVATE in network-contact-test.sh.
     """
     m = Marionette(port)
@@ -730,7 +730,7 @@ def collect_switches(port, profile):
         m.cmd("Marionette:Quit", {"flags": ["eForceQuit"]})
     except (OSError, ConnectionError, RuntimeError):
         pass
-    found.discard("browser.privatebrowsing.autostart")
+    found.discard("browser.sval.privateWindows.always")
     return sorted(found)
 
 

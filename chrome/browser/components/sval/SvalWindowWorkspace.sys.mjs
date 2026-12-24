@@ -6,6 +6,8 @@ import { SvalSessionStore } from "moz-src:///browser/components/sval/SvalSession
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalAlwaysPrivate:
+    "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   CURRENT_WORKSPACE_KEY:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -654,14 +656,15 @@ export class SvalWindowWorkspace {
    * not.
    */
   openWindowOnNext() {
-    const next = this.inMemory
-      ? null
-      : lazy.currentWorkspace(
-          this.#host.nodes,
-          null,
-          this.takenElsewhere(),
-          this.#id
-        );
+    const next =
+      this.inMemory || lazy.SvalAlwaysPrivate.on
+        ? null
+        : lazy.currentWorkspace(
+            this.#host.nodes,
+            null,
+            this.takenElsewhere(),
+            this.#id
+          );
     const opened = this.#win.OpenBrowserWindow();
     if (next) {
       lazy.handWorkspaceTo(opened, next);

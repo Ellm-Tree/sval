@@ -33,8 +33,6 @@
  * `test_sval_private.js` allows.
  */
 
-import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
-
 /** The first id a private jar gets. */
 const FIRST = 2 ** 30;
 
@@ -124,40 +122,6 @@ function check() {
     clearing.add(done);
     done.then(() => clearing.delete(done));
   }
-  endIfNoneLeft();
-}
-
-/**
- * Under "Always use private browsing mode" Gecko never says private browsing
- * ended (`CanonicalBrowsingContext`'s `DecreasePrivateCount`), so what it
- * holds in memory for every private session, image and font caches and TLS
- * session tickets among it, would stay until Sval quits. Once the last
- * window has closed, it is cleared as Gecko clears it in a normal session.
- */
-function endIfNoneLeft() {
-  if (
-    !PrivateBrowsingUtils.permanentPrivateBrowsing ||
-    Services.startup.shuttingDown
-  ) {
-    return;
-  }
-  for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    if (isOpen(win)) {
-      return;
-    }
-  }
-  const done = new Promise(resolve => {
-    try {
-      Services.clearData.clearPrivateBrowsingData({
-        onDataDeleted: () => resolve(),
-      });
-    } catch {
-      // One already under way clears the same.
-      resolve();
-    }
-  });
-  clearing.add(done);
-  done.then(() => clearing.delete(done));
 }
 
 /** Checks the jars once the event that may have freed one has finished. */
@@ -195,8 +159,8 @@ export const SvalPrivateJars = {
   /**
    * The jar a private window's first tab opens in, and the window's own
    * jar for the tabs it opens later. Called by tabbrowser as that tab is
-   * made, which every private window reaches, the first one under "Always
-   * use private browsing mode" included.
+   * made, which every private window reaches, the first one Sval opens
+   * included.
    *
    * A window a page opened keeps the jar Gecko gave it, and so does one
    * taking another window's tab or opened in a WebDriver client's own user

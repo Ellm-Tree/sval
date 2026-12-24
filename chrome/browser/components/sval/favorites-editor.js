@@ -75,7 +75,13 @@ const SvalFavoritesEditorPage = {
       "moz-src:///browser/components/sval/SvalDom.sys.mjs"
     );
     const store = SvalFavoritesStore.readyInstance;
-    const settings = SvalLocalSettings.openedProfile();
+    /** The browser window the editor shows in. */
+    const browserWindow = window.browsingContext.topChromeWindow;
+    /** Whether that window has no saved Workspaces or pins: a private one. */
+    const inMemory = !!browserWindow.SvalPanel?.inMemory;
+    const settings = inMemory
+      ? browserWindow.SvalPanel.settings
+      : SvalLocalSettings.openedProfile();
     const isMac = AppConstants.platform === "macosx";
     const accel = event => (isMac ? event.metaKey : event.ctrlKey);
 
@@ -841,9 +847,6 @@ const SvalFavoritesEditorPage = {
       }
     };
 
-    /** The browser window the editor shows in. */
-    const browserWindow = window.browsingContext.topChromeWindow;
-
     /**
      * Closes the editor and hands `after` to `SvalFavoritesEditor`, which
      * runs it once the window's dialog box is free for any question it asks.
@@ -877,12 +880,12 @@ const SvalFavoritesEditorPage = {
           undo: SvalFavorites.canUndo(),
           redo: SvalFavorites.canRedo(),
           open: openable && !folder,
-          openIn: openable,
+          openIn: openable && !inMemory,
           openWindow: favorite && !bookmarklet,
           openPrivate: favorite && !bookmarklet,
           openAll: openable && folder,
-          pinHome: one && !kinds.has("separator") && !bookmarklet,
-          pinHere: one && !kinds.has("separator") && !bookmarklet,
+          pinHome: one && !inMemory && !kinds.has("separator") && !bookmarklet,
+          pinHere: one && !inMemory && !kinds.has("separator") && !bookmarklet,
           rename: one && !kinds.has("separator"),
           editAddress: favorite,
           delete: !!rows.length,
@@ -895,7 +898,7 @@ const SvalFavoritesEditorPage = {
           sortByName: one && folder && !searching,
           newFolder: !searching,
           newSeparator: !searching,
-          export: true,
+          export: !inMemory,
         };
         return favoriteMenuItems((id, label) => {
           if (!(id in show)) {

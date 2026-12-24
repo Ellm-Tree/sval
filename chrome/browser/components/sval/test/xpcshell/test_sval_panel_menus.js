@@ -173,7 +173,13 @@ add_task(function context_menu_items_depend_on_row_kind() {
   );
   Assert.ok(
     !contextMenuItems(TAB, { temporary: true }).includes("favorite"),
-    "a private window files nothing in Favorites"
+    "WebDriver's window files nothing in Favorites"
+  );
+  Assert.ok(
+    contextMenuItems(TAB, { temporary: true, showsFavorites: true }).includes(
+      "favorite"
+    ),
+    "a private window's page can be a favorite"
   );
   Assert.ok(
     contextMenuItems(TAB, { pane: true }).includes("favorite"),

@@ -21,7 +21,6 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 /**
@@ -386,20 +385,17 @@ function raise(kind, args, tiedTo) {
 
 /**
  * The window the user is using, which a request's line opens in: never a
- * private one, where an agent has no business. Under permanent private
- * browsing `getTopWindow` ignores `private`
- * (`BrowserWindowTracker.getTopWindow`), so the window is checked too.
+ * private one, where an agent has no business.
  *
  * @returns {Window|null}
  */
 function topWindow() {
   // An agent's window in front is where the user is watching the agent, and
   // its line shows above the overlay.
-  const win = lazy.BrowserWindowTracker.getTopWindow({
+  return lazy.BrowserWindowTracker.getTopWindow({
     private: false,
     allowAgentWindows: true,
   });
-  return win && !lazy.PrivateBrowsingUtils.isWindowPrivate(win) ? win : null;
 }
 
 /**

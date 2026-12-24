@@ -21,6 +21,8 @@
 
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
+    ALWAYS_PRIVATE_PREF:
+      "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
     BOOKMARKLETS_PREF:
       "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
     BREACH_WARNINGS_PREF:
@@ -192,6 +194,7 @@
       addTrackingChoice(FP_WINDOWS, new Map(CHOICES).get("sval-fp-windows"));
 
       prefSetting("svalBreachWarnings", lazy.BREACH_WARNINGS_PREF);
+      prefSetting("svalAlwaysPrivate", lazy.ALWAYS_PRIVATE_PREF);
       prefSetting(
         "svalPrivateNotifications",
         "dom.webnotifications.privateBrowsing.enabled"
@@ -239,9 +242,19 @@
           icon: "private",
           controlAttrs: {
             label: "Private windows",
-            searchkeywords: "private notifications downloads",
+            searchkeywords:
+              "private notifications downloads always private browsing mode",
           },
           items: [
+            {
+              id: "svalAlwaysPrivate",
+              controlAttrs: {
+                id: "sval-always-private",
+                label: "Open every new window as a private window",
+                description:
+                  "Private windows have your Favorites and leave out your Workspaces and pins. Windows that are already open don't change.",
+              },
+            },
             {
               id: "svalPrivateNotifications",
               controlAttrs: {

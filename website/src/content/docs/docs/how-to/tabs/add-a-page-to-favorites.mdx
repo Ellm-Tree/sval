@@ -3,6 +3,8 @@ title: Add a page to Favorites
 description: Keep a page in the Favorites menu, take it out again, and pin a Favorite.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 import Screenshot from "../../../../../components/Screenshot.astro";
 
 Favorites are the pages you keep. You'll find them in the Favorites menu at
@@ -64,8 +66,21 @@ address, the menu doesn't offer Pin.
 
 - Favorites sync to your other devices, along with your Workspaces and
   groups.
+
+<Until v="0.1.0-rc.16">
+
 - A private window has no Favorites menu, and you can't add to Favorites
   from one.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+- Private windows have your Favorites too. A Favorite you open in a private
+  window opens privately, and a page you add from a private window stays in
+  Favorites after you close the window.
+
+</Since>
 
 ## Related pages
 

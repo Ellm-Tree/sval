@@ -30,6 +30,9 @@ inspect what is on disk (decision 0074).
 - Selection.
 - Closing tabs, and Firefox's own reopen-closed-tab, which becomes a new row.
 
+**Favorites** are the profile's own, shown and changed as in any window. They
+are bookmarks the user keeps on purpose, and opening one records nothing.
+
 **What is absent in a private window:**
 
 - The workspace switcher and "New workspace".
@@ -72,16 +75,33 @@ downloads started in it. The files stay on disk, as in Firefox.
   what Gecko keeps in memory for every private session (image and font
   caches, TLS session tickets) is freed.
 
-**"Always use private browsing mode"** (`browser.privatebrowsing.autostart`):
+**"Open every new window as a private window"**
+(`browser.sval.privateWindows.always`, `SvalAlwaysPrivate`):
 
-- Every window is private, so every window behaves as above: each window
-  is a session of its own.
-- Sval's engine, sync, the shared-folder helper, agents and settings sync never
-  start.
-- Sval creates no identity, no key and no local copy. If this is a first launch,
-  the profile ends the session with no Sval files at all.
-- Settings opened in this mode shows its sync and pairing sections as
-  unavailable, with one line explaining why.
+- Being private is a window's own state. With the setting on, a new window is
+  the window New Private Window opens, with the same look and home page.
+- One place decides, for every browser window whatever code opens it:
+  `nsWindowWatcher::OpenWindowInternal`. An opener that says private or
+  non-private is taken at its word. For any other, the window is private with
+  the setting on, and takes after its parent with it off.
+- An opener says non-private only where the window can be nothing else: a
+  Workspace's window, an agent's, a tab moved out of a normal window, a normal
+  window brought back, and a window a page in a normal window opens, which
+  shares the page's session. A Peek opened from a normal window is normal too,
+  since a private Peek belongs to a private window.
+- Settings opens in the window it was asked for in, private or not.
+- It takes effect with the next window. A window already open stays as it is.
+- Nothing else about Sval changes. Its engine runs, and the profile syncs
+  while a private window is open, whether or not a normal one is.
+- A link from another app opens as a tab in a private window. No Peek or
+  Link Docking rule applies, since both show a page outside one.
+- Gecko's "Always use private browsing mode"
+  (`browser.privatebrowsing.autostart`) starts the whole browser another way,
+  so Sval never leaves it on: a profile that has it on is moved to this
+  setting as Sval starts. The policy that forces private browsing and
+  `--private` follow this setting too.
+- Settings opened with no normal window open shows its sync and pairing
+  sections as unavailable, with one line saying how to change them.
 
 **Normal windows open alongside private ones** behave as they do with no
 private window open. Nothing a private window does can reach their tree.
@@ -228,7 +248,7 @@ Each write site, with what stops a private window reaching it:
 | `sval-local-settings.json` (expanded, lastActive, selection) | Private settings are an in-memory object whose `flush` does nothing. |
 | SessionStore `sval-node-id`, `sval-current-workspace` | They are never called for a private window. Firefox also drops private windows from the session file (`SessionSaver._saveState`, through `PrivacyFilter.filterPrivateWindowsAndTabs`). |
 | xulStore (tab-strip collapse) | The private path uses the non-persisting hide. |
-| `SvalIdentity` (device id, key) | It is never called from the private path. Under permanent private browsing nothing calls it. |
+| `SvalIdentity` (device id, key) | It is never called from the private path. |
 | `agents.json`, `port.json` | Agents never start from a private window. |
 | Settings sync prefs | Settings sync never starts from a private window. |
 
@@ -318,8 +338,8 @@ before and after: every file's path, size and SHA-256. They then:
     - `openElsewhere` ignores private windows.
     - A pairing request never opens over a private window.
 18. **Settings.** Settings opened from a private window does not bind to the
-    private session. Under permanent private browsing it shows sync and pairing
-    as unavailable.
+    private session. With no normal window open it shows sync and pairing as
+    unavailable.
 
 ### One experience (browser-chrome)
 
@@ -330,16 +350,21 @@ before and after: every file's path, size and SHA-256. They then:
 21. The context menu and keyboard commands in a private window offer none of the
     absent actions. Their handlers refuse when called directly.
 
-### Permanent private browsing
+### Every new window private
 
-22. A browser-chrome directory of its own, whose manifest sets
-    `browser.privatebrowsing.autostart` at startup. It checks that:
-    - every window has the sidebar and the notice;
-    - no `SvalEngine` is created;
-    - nothing calls `SvalIdentity`;
-    - after a scripted session and a quit, the profile holds no `sval/`
-      directory, no `sval-identity.json`, no `sval-local-settings.json`, no Sval
-      login entry, and no marker anywhere.
+22. A browser-chrome manifest of its own sets
+    `browser.sval.privateWindows.always` before the first window opens. It
+    checks that:
+    - the first window, New Window's and New Private Window's are private and
+      look the same;
+    - with the setting off, the next window is a normal one;
+    - a browser window opened with no word on privacy follows the setting, and
+      one opened with a word follows the word;
+    - Settings opens in the private window it was asked for in;
+    - a link from another app opens in a private window;
+    - a profile with Gecko's setting on moves to Sval's;
+    - a scripted session leaves Sval's files as they were, stores no login
+      entry, and leaves no marker anywhere.
 23. `scripts/private-browsing-test.sh` is an end-to-end run from outside the
     browser, through Marionette like the network check. It does the following:
     - starts Sval on a fresh profile with a shared folder chosen;
@@ -348,10 +373,10 @@ before and after: every file's path, size and SHA-256. They then:
     - relaunches it once normally;
     - searches the profile and the shared folder for markers.
 
-    It runs twice: with permanent private browsing on, and with private windows
+    It runs twice: with every new window private, and with private windows
     opened from a normal session. This is the crash case, which no in-browser
     test can cover. It runs nightly and locally.
-24. The nightly network check has a permanent-private run, so a private
+24. The nightly network check has a run with every new window private, so a private
     session's network contact is measured too.
 
 ## Out of scope

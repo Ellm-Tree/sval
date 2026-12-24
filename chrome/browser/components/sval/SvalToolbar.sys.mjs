@@ -789,8 +789,6 @@ const BUILDERS = {
       id: FAVORITE_BUTTON_ID,
       label: "Favorite",
       tooltip: "Add to Favorites",
-      // A private window keeps nothing, so it offers no favorite to keep.
-      hidden: lazy.PrivateBrowsingUtils.isWindowPrivate(doc.defaultView),
       command: () =>
         SvalFavorites.toggle(doc.defaultView).catch(err =>
           SvalLog.error(
@@ -2323,7 +2321,7 @@ class Toolbar {
 
   /**
    * The footer's Favorites row holds the records while the toolbar is in
-   * the panel, so it shows in a private window too, which keeps no
+   * the panel, so it shows in a WebDriver client's window too, which has no
    * Favorites.
    */
   showRecordsRow() {
@@ -2333,8 +2331,9 @@ class Toolbar {
     if (!panel || !favorites) {
       return;
     }
-    bar.hidden = panel._inMemory && !this.inPanel;
-    favorites.hidden = panel._inMemory;
+    const none = panel.inMemory && !panel.isPrivate;
+    bar.hidden = none && !this.inPanel;
+    favorites.hidden = none;
   }
 
   /**

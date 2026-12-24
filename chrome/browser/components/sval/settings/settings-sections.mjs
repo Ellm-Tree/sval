@@ -695,9 +695,16 @@ function registerFirefoxSections() {
       custom: ["Remember only what you choose"],
       dontremember: [
         "Never remember history",
-        "Every window works like a private window. An extension runs only if you let it run in private windows.",
+        "Sval stops saving the pages you visit, your downloads, and what you type in search boxes and forms. History already saved stays until you clear it.",
       ],
     },
+  });
+  registerAs("svalHistoryChoices", "historyAdvanced", "history", {
+    label: "What Sval remembers",
+    description:
+      "Choose whether Sval saves your browsing, download, search, and form history.",
+    // Private windows are a card of their own, and no history setting.
+    omit: ["privateBrowsingAutoStart"],
   });
   registerAs("svalCertificates", "certificates", "certificate", {
     label: "Certificates",

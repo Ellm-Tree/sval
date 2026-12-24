@@ -300,6 +300,9 @@ var SvalPanel = {
         get inMemory() {
           return !!panel._inMemory;
         },
+        get isPrivate() {
+          return panel.isPrivate;
+        },
         get built() {
           return panel.built;
         },
@@ -1060,8 +1063,9 @@ var SvalPanel = {
 
     // Favorites sit in the panel's footer, fixed while the tabs scroll, as a
     // place of their own: a favorite opens from any workspace (import spec §2), so it
-    // belongs to none. A private window's panel has no Favorites, because
-    // nothing it does may be kept.
+    // belongs to none. A private window shows them too: they are the
+    // profile's, and opening one saves nothing. A window a WebDriver client
+    // opened has none.
     const favorites = htmlElement(document, "button", {
       attrs: {
         class: "sval-favorites",
@@ -1079,7 +1083,7 @@ var SvalPanel = {
       attrs: { class: "sval-favorites-bar" },
     });
     favoritesBar.append(favorites);
-    favoritesBar.hidden = this._inMemory;
+    favoritesBar.hidden = this._inMemory && !this._isPrivate;
 
     const header = htmlElement(document, "div", {
       attrs: { class: "sval-panel-header sval-edge-above" },

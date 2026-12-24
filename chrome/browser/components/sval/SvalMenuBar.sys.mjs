@@ -737,8 +737,7 @@ function favoritesMenu(win) {
     },
     showing() {
       const page = win.document.getElementById(FAVORITE_PAGE_MENU_ITEM_ID);
-      const offered =
-        !!win.SvalPanel && !lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+      const offered = !!win.SvalPanel;
       // As the favorite button reads (`SvalFavorites.startWindow`): the key
       // only adds, so only adding names it.
       const starred = offered && lazy.SvalFavorites.isCurrentFavorite(win);

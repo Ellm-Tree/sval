@@ -23,6 +23,9 @@ function editPanelShown() {
   return !!panel && panel.state !== "closed";
 }
 
+const { SvalFavorites } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalFavorites.sys.mjs"
+);
 const { FAVORITES_ROOT } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
 );
@@ -457,7 +460,13 @@ add_task(function downloads_shows_before_any_download() {
   );
 });
 
-add_task(async function a_private_window_offers_no_favorites() {
+/**
+ * A private window shows the profile's Favorites, opens one privately, and
+ * adds its page when asked.
+ */
+add_task(async function a_private_window_has_favorites() {
+  await eraseFavorites();
+  await favorites.add({ url: PAGE, title: "Kept" });
   const win = await within(
     BrowserTestUtils.openNewBrowserWindow({ private: true }),
     20_000,
@@ -469,24 +478,44 @@ add_task(async function a_private_window_offers_no_favorites() {
     "the private window's panel startup"
   );
   try {
+    const { favoritesBar, favoritesMenu } = win.SvalPanel._els;
+    Assert.ok(favoritesBar.checkVisibility(), "the panel shows Favorites");
+    const shown = BrowserTestUtils.waitForPopupEvent(favoritesMenu, "shown");
+    win.SvalPanel.openFavorites();
+    await within(shown, 10_000, "the Favorites menu opening");
     Assert.ok(
-      win.SvalPanel._els.favoritesBar.hidden,
-      "the private panel has no Favorites row"
+      favoritesMenu.textContent.includes("Kept") ||
+        favoritesMenu.querySelector('[label="Kept"]'),
+      "and its menu lists the profile's favorite"
     );
-    const bookmarkPage = win.PlacesCommandHook.bookmarkPage;
-    let firefoxBookmarked = false;
-    win.PlacesCommandHook.bookmarkPage = () => (firefoxBookmarked = true);
-    try {
-      win.document.getElementById("Browser:AddBookmarkAs").doCommand();
-    } finally {
-      win.PlacesCommandHook.bookmarkPage = bookmarkPage;
-    }
-    Assert.ok(!firefoxBookmarked, "the bookmark shortcut is not Firefox's");
-    await within(favorites.whenIdle(), 10_000, "favorites going idle");
-    Assert.deepEqual(
-      favorites.children(FAVORITES_ROOT),
-      [],
-      "and makes no favorite"
+    const hidden = BrowserTestUtils.waitForPopupEvent(favoritesMenu, "hidden");
+    favoritesMenu.hidePopup();
+    await within(hidden, 10_000, "the Favorites menu closing");
+
+    // Earlier tasks visit the page in a normal window.
+    await PlacesUtils.history.clear();
+    const opening = BrowserTestUtils.waitForNewTab(win.gBrowser, PAGE, true);
+    SvalFavorites.open(win, favorites.favoritesWithUrl(PAGE)[0]);
+    const tab = await within(opening, 15_000, "the favorite opening");
+    Assert.ok(
+      PrivateBrowsingUtils.isBrowserPrivate(tab.linkedBrowser),
+      "a favorite opens in the private window"
+    );
+    Assert.ok(
+      !(await PlacesUtils.history.hasVisits(PAGE)),
+      "and leaves nothing in history"
+    );
+
+    BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, OTHER_PAGE);
+    await within(
+      BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, OTHER_PAGE),
+      15_000,
+      "another page loading"
+    );
+    win.document.getElementById("Browser:AddBookmarkAs").doCommand();
+    await TestUtils.waitForCondition(
+      () => favorites.isFavorite(OTHER_PAGE),
+      "the bookmark shortcut adds the page"
     );
   } finally {
     await within(
@@ -494,5 +523,6 @@ add_task(async function a_private_window_offers_no_favorites() {
       20_000,
       "the private window's closing"
     );
+    await eraseFavorites();
   }
 });

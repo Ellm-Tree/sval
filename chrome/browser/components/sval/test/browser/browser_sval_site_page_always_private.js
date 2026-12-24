@@ -7,7 +7,7 @@
 /* import-globals-from sval_site_page_helpers.js */
 
 /**
- * A site's page under "Always use private browsing mode" (site page spec
+ * A site's page with no normal window open (site page spec
  * §5): the data, hidden elements and permissions cards list what the site
  * holds without a way to change it, and there is no Forget card, since a
  * private window's state is none of what Forget clears.
@@ -54,8 +54,8 @@ function holdCookie() {
 
 add_task(async function the_data_card_lists_without_buttons() {
   Assert.ok(
-    PrivateBrowsingUtils.permanentPrivateBrowsing,
-    "the browser is in permanent private browsing"
+    PrivateBrowsingUtils.isWindowPrivate(window),
+    "the one window is private"
   );
   holdCookie();
   const { page } = await openAt(PAGE_URL(SITE));

@@ -1,12 +1,14 @@
 ---
 title: Open a private window
-description: Browse in a window that keeps nothing once you close it.
+description: Browse in a window that forgets the pages you visited once you close it.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 import Screenshot from "../../../../../components/Screenshot.astro";
 
-A private window keeps nothing after you close it. Each private window is a
-session of its own.
+A private window forgets the pages you visited once you close the window.
+Each private window is a session of its own.
 
 <Screenshot name="features-private" alt="A Sval private window in violet, with a single New private tab and a note that nothing is kept or synced" />
 
@@ -34,8 +36,24 @@ In the menu bar, **File › New Private Window** does the same.
   site data.
 - When a page opens a sign-in window, the sign-in window shares the page's
   session, so signing in works.
+
+<Until v="0.1.0-rc.16">
+
 - A private window has one Workspace of its own. It has no list of
   Workspaces, no Favorites, and no pins.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+- A private window has one Workspace of its own. It has no list of
+  Workspaces and no pins.
+- You can open your Favorites in a private window. A page you add to
+  Favorites from a private window stays in Favorites after you close the
+  window.
+
+</Since>
+
 - Tabs and groups work as in any window.
 - You can't move a tab into or out of a private window.
 

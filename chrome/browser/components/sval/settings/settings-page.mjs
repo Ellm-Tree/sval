@@ -97,7 +97,7 @@ const FIREFOX_ELEMENTS = [
 const FIREFOX_PANE_OF = new Map([
   ["svalFileTypes", "paneDownloads"],
   ["svalHistory", "panePrivacy"],
-  ["historyAdvanced", "panePrivacy"],
+  ["svalHistoryChoices", "panePrivacy"],
 ]);
 
 /** Sval's sections that are drawn from `settings-panes.html`. */

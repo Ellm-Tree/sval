@@ -34,6 +34,8 @@ import { SvalTabRestore } from "moz-src:///browser/components/sval/SvalTabRestor
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalAlwaysPrivate:
+    "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
   AGENT_WINDOW_KEY: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -813,7 +815,15 @@ class Store {
    * @returns {Window}
    */
   openWindow(record) {
-    const features = ["chrome", "all", "dialog=no", "suppressanimation"];
+    // The window comes back as it was, whatever new windows open as
+    // (`SvalAlwaysPrivate`).
+    const features = [
+      "chrome",
+      "all",
+      "dialog=no",
+      "suppressanimation",
+      record.isPrivate ? "private" : "non-private",
+    ];
     for (const name of ["width", "height", "screenX", "screenY"]) {
       if (name in record && !isNaN(record[name])) {
         features.push(`${name}=${record[name]}`);
@@ -1941,10 +1951,13 @@ export const SvalSessionStore = {
    * windows no window has taken yet gives them to the window opened instead
    * (`maybeClaim`).
    *
+   * With every new window private, a new one opens: the closed window was a
+   * normal one.
+   *
    * @returns {?Window} the window, or null when a new window is to open.
    */
   reopenLastWindow() {
-    if (!store.claimed) {
+    if (!store.claimed || lazy.SvalAlwaysPrivate.on) {
       return null;
     }
     return this.undoCloseWindow(0);

@@ -161,6 +161,8 @@ class SvalMemorySettings {
   #placement;
   #panelWidth = null;
   #expanded = new Set();
+
+  #openFavoriteFolders = new Set();
   #lastActive = new Map();
   // By workspace, as `SvalLocalSettings` keeps it: each private window shows
   // a workspace of its own and shares these settings.
@@ -261,15 +263,27 @@ class SvalMemorySettings {
     Services.obs.notifyObservers(null, "sval-collapse-changed", id);
   }
 
-  // A private window has no Favorites, so Manage Favorites never opens in
-  // one and no favorite folder is open in it.
-  isFavoriteFolderOpen() {
-    return false;
+  // The folders open in Manage Favorites are this session's own, and all
+  // start closed.
+  isFavoriteFolderOpen(guid) {
+    return this.#openFavoriteFolders.has(guid);
   }
 
-  setFavoriteFolderOpen() {}
+  setFavoriteFolderOpen(guid, open) {
+    if (open) {
+      this.#openFavoriteFolders.add(guid);
+    } else {
+      this.#openFavoriteFolders.delete(guid);
+    }
+  }
 
-  forgetGoneFavoriteFolders() {}
+  forgetGoneFavoriteFolders(isFolder) {
+    for (const guid of this.#openFavoriteFolders) {
+      if (!isFolder(guid)) {
+        this.#openFavoriteFolders.delete(guid);
+      }
+    }
+  }
 
   lastActive(id) {
     return this.#lastActive.get(id) ?? null;

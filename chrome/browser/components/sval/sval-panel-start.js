@@ -168,10 +168,30 @@ Object.assign(SvalPanel, {
     this._modules.SvalKagi.watchSearch(
       this._modules.SvalSettingsSync.searchService()
     );
+    if (isPrivate) {
+      this._syncWhileOpen();
+    }
     this._workspace.setShown(joined.workspaceId);
     this._modules.SvalDownloadWorkspaces.workspaceShown(window);
     await this._attachTabs();
     await this.refresh();
+  },
+
+  /**
+   * Keeps the profile syncing while this private window is open, with no
+   * normal window needed: the engine's clock exchanges files with the shared
+   * folder only while it has a flusher (`SvalEngine.addFlusher`), and this
+   * window has nothing of its own to write. During first run nothing syncs.
+   */
+  async _syncWhileOpen() {
+    await this._modules.SvalSession.launched;
+    const { SvalEngine } = this._modules;
+    const engine = SvalEngine.sharedInstance;
+    if (window.closed || !engine || !SvalEngine.pastFirstRun) {
+      return;
+    }
+    const stop = engine.addFlusher(() => {});
+    window.addEventListener("unload", stop, { once: true });
   },
 
   /**

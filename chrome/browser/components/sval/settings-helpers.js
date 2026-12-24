@@ -91,15 +91,13 @@
   }
 
   /**
-   * Whether every window is private ("Always use private browsing mode").
-   * Sval then holds nothing on disk (private-windows spec), so storage,
-   * syncing and pairing have nothing to act on, and pairing must not create
-   * a key.
+   * Whether every open window is private. Storage, syncing and pairing are
+   * changed through a normal window's panel, so there is none to act on.
    *
    * @returns {boolean}
    */
   function isPrivateOnly() {
-    return lazy.PrivateBrowsingUtils.permanentPrivateBrowsing;
+    return !profileWindows().length;
   }
 
   /**
