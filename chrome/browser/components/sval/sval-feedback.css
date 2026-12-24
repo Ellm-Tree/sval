@@ -199,6 +199,42 @@
   flex: none;
 }
 
+/* What leaving the email out costs, in the info colour. */
+.sval-feedback-reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: none;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--sval-focus) 45%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sval-focus) 12%, transparent);
+
+  p {
+    margin: 0;
+  }
+}
+
+.sval-feedback-reply-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  background: var(--sval-icon-info) center / contain no-repeat;
+  -moz-context-properties: fill;
+  fill: var(--sval-focus);
+}
+
+.sval-feedback-reply-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sval-feedback-reply-body {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .sval-feedback-list-head {
   display: flex;
   align-items: baseline;

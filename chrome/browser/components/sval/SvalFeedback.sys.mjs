@@ -40,23 +40,30 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   descendantTabCount:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  DIRECT_PREF: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
   DEVICE_NAME_PREF:
     "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
   FAVORITES_ROOT:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   PAGE_RULES_PREF: "moz-src:///browser/components/sval/SvalPageRules.sys.mjs",
+  SPLIT: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
   SvalBlocking: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
+  SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
+  SvalDirect: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
   SvalSiteChoices: "moz-src:///browser/components/sval/SvalSiteChoices.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   SvalSecureDns: "moz-src:///browser/components/sval/SvalSecureDns.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   Troubleshoot: "resource://gre/modules/Troubleshoot.sys.mjs",
   UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
   choiceOf: "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  descendantIds: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   isOn: "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs",
+  isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   verdictOf: "moz-src:///browser/components/sval/SvalExtensionCompat.sys.mjs",
   workspaceIds: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
@@ -110,6 +117,7 @@ const ROW = {
   log: "Sval's error log",
   state: "Sval's state",
   prefs: "Browser settings you've changed",
+  system: "Memory, disk, and desktop",
   extensions: "Installed extensions",
   graphics: "Graphics card and driver",
   crashes: "Crash list",
@@ -203,6 +211,55 @@ function minutesSince(time) {
     : null;
 }
 
+/**
+ * What the windows that are not private hold, in counts.
+ *
+ * @returns {object}
+ */
+function windowState() {
+  const windows = lazy.BrowserWindowTracker.getOrderedWindows({
+    private: false,
+  });
+  const tabs = windows.flatMap(win => [
+    ...(lazy.SvalTabBrowser.of(win)?.tabs ?? []),
+  ]);
+  // Gecko links a tab to its panel while its page is loaded.
+  const loaded = tabs.filter(tab => tab.linkedPanel).length;
+  return {
+    peeks: windows.filter(lazy.isPeek).length,
+    loadedTabs: loaded,
+    unloadedTabs: tabs.length - loaded,
+    panelHidden:
+      panelWindow()
+        ?.document.getElementById("sval-panel-container")
+        ?.hasAttribute("sval-collapsed") ?? null,
+  };
+}
+
+/**
+ * The last update Sval's updater installed, or null for none, as in a build
+ * a package manager updates.
+ *
+ * @returns {Promise<object|null>}
+ */
+async function lastUpdate() {
+  if (!AppConstants.MOZ_UPDATER) {
+    return null;
+  }
+  const [update] = await Cc["@mozilla.org/updates/update-manager;1"]
+    .getService(Ci.nsIUpdateManager)
+    .getHistory();
+  return update
+    ? {
+        from: update.previousAppVersion || null,
+        to: update.appVersion || null,
+        // The day alone: a time to the second would link two reports.
+        day: new Date(update.installDate).toISOString().slice(0, 10),
+        result: update.state,
+      }
+    : null;
+}
+
 /** Sval's state (spec §3.4). */
 async function svalState() {
   const panel = panelWindow()?.SvalPanel ?? null;
@@ -220,6 +277,7 @@ async function svalState() {
     ...group.items,
   ]);
   const agentStore = lazy.SvalAgents.store;
+  const otherDevices = lazy.SvalDeviceNames.otherDevices();
 
   return {
     sync: {
@@ -227,15 +285,32 @@ async function svalState() {
       // The footer has no indicator while no folder is chosen.
       indicator:
         indicator === undefined ? null : (indicator?.severity ?? "none"),
+      state: indicator?.state ?? null,
+      devicesOnNewerSval: indicatorState?.newerSchema.length ?? null,
+      devicesWithWrongClock: indicatorState?.harmedByClock.length ?? null,
       syncKey: indicatorState?.keyState ?? null,
       minutesSinceLastSync: minutesSince(indicatorState?.lastSynced),
       folderProblem: indicatorState?.folder?.problem ?? null,
+    },
+    crosslinkSync: {
+      on: Services.prefs.getBoolPref(lazy.DIRECT_PREF, false),
+      otherDevices: otherDevices.length,
+      connected: otherDevices.filter(({ id }) =>
+        lazy.SvalDirect.isConnected(id)
+      ).length,
     },
     tree: nodes
       ? {
           workspaces: workspaces.length,
           groups: sum(workspaces, lazy.descendantGroupCount),
           tabs: sum(workspaces, lazy.descendantTabCount),
+          splits: sum(
+            workspaces,
+            (all, id) =>
+              lazy
+                .descendantIds(all, id)
+                .filter(child => all[child]?.kind === lazy.SPLIT).length
+          ),
           pins: favorites ? favorites.home().length : null,
           favorites: favorites ? favorites.countIn(lazy.FAVORITES_ROOT) : null,
           windows: lazy.BrowserWindowTracker.windowCount,
@@ -270,7 +345,55 @@ async function svalState() {
           )
         : null,
     },
+    windows: windowState(),
+    lastUpdate: await lastUpdate(),
     uptimeMinutes: minutesSince(Services.startup.getStartupInfo().process),
+  };
+}
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+/**
+ * A size in GB, coarse enough that many devices share it: whole below 10,
+ * where a disk is nearly full, and to the nearest 10 above.
+ *
+ * @param {number|undefined} size In bytes.
+ * @returns {number|null}
+ */
+export function roundedGB(size) {
+  if (typeof size !== "number") {
+    return null;
+  }
+  const gb = size / GB;
+  return gb < 10 ? Math.floor(gb) : Math.round(gb / 10) * 10;
+}
+
+/**
+ * The computer's memory and disk, Sval's processes and the desktop
+ * (spec §3.2).
+ *
+ * @param {object} application The snapshot's `application`.
+ * @param {object|string} gfx The snapshot's `graphics`, or the error it holds
+ *   where no window could answer.
+ * @returns {Promise<object>}
+ */
+async function system(application, gfx) {
+  const parent = await ChromeUtils.requestProcInfo();
+  const processes = {};
+  // A child's `origin` names the site it runs, so its type alone is read.
+  for (const { type, memory } of [parent, ...parent.children]) {
+    const kind = (processes[type] ??= { count: 0, memoryMB: 0 });
+    kind.count++;
+    kind.memoryMB += Math.round(memory / MB);
+  }
+  return {
+    memoryGB: Math.round(application.memorySizeBytes / GB),
+    diskFreeGB: roundedGB(application.diskAvailableBytes),
+    processes,
+    desktop: gfx?.desktopEnvironment || null,
+    windowProtocol: gfx?.windowProtocol || null,
+    package: application.distributionID || null,
   };
 }
 
@@ -348,10 +471,23 @@ function graphics(snapshot) {
   const info = snapshot.info ?? {};
   const displays = [];
   for (let i = 0; i < (info.DisplayCount ?? 0); i++) {
-    // gfxPlatform::GetDisplayInfo writes "<w>x<h>@<hz>Hz scales:<contents>|<css> …".
-    const scales = /scales:([\d.]+)\|([\d.]+)/.exec(info[`Display${i}`] ?? "");
+    // gfxPlatform::GetDisplayInfo writes
+    // "<w>x<h>@<hz>Hz scales:<contents>|<css> <SDR or HDR …>".
+    const display =
+      /^(\d+)x(\d+)@(\d+)Hz scales:([\d.]+)\|([\d.]+) (SDR|HDR)/.exec(
+        info[`Display${i}`] ?? ""
+      );
     displays.push(
-      scales ? { contentsScale: +scales[1], cssScale: +scales[2] } : null
+      display
+        ? {
+            width: +display[1],
+            height: +display[2],
+            refreshRate: +display[3],
+            contentsScale: +display[4],
+            cssScale: +display[5],
+            hdr: display[6] === "HDR",
+          }
+        : null
     );
   }
   return {
@@ -362,8 +498,20 @@ function graphics(snapshot) {
     compositor: snapshot.windowLayerManagerType ?? null,
     webRender: status("WEBRENDER"),
     hardwareVideoDecoding: status("HARDWARE_VIDEO_DECODING"),
-    displays: info.DisplayCount ?? null,
-    displayScales: displays,
+    // Each feature that isn't on, by Gecko's codes. The log's messages are
+    // free text, and a driver's can name a file.
+    featuresOff: (snapshot.featureLog?.features ?? [])
+      .filter(feature => feature.status !== "available")
+      .map(({ name, status: off, log }) => ({
+        name,
+        status: off,
+        failureIds: (log ?? []).map(entry => entry.failureId).filter(Boolean),
+      })),
+    fallbacks: (snapshot.featureLog?.fallbacks ?? []).map(({ name }) => name),
+    failures: snapshot.failures?.length ?? 0,
+    crashGuards: (snapshot.crashGuards ?? []).map(({ type }) => type),
+    displayCount: info.DisplayCount ?? null,
+    displays,
   };
 }
 
@@ -479,7 +627,14 @@ function chunksLength(chunks) {
 }
 
 /** The parts `report.json` holds a member for, in their order. */
-const JSON_PARTS = ["state", "prefs", "extensions", "graphics", "crashes"];
+const JSON_PARTS = [
+  "state",
+  "system",
+  "prefs",
+  "extensions",
+  "graphics",
+  "crashes",
+];
 
 function reportJsonOpening(aboutText) {
   // The about part's text without its closing "\n}".
@@ -744,6 +899,7 @@ export const SvalFeedback = {
 
     const values = {
       state: await svalState(),
+      system: await system(snapshot.application, snapshot.graphics),
       prefs: changedSettings(snapshot.modifiedPreferences ?? {}),
       extensions: await extensions(snapshot.addons),
       graphics: graphics(snapshot.graphics),
@@ -798,9 +954,16 @@ export const SvalFeedback = {
       textPart("state", {
         title: ROW.state,
         description:
-          "Whether sync is working, how many Workspaces, groups, tabs and pins you have, your protection settings, and how long Sval has been running. No names, titles or addresses.",
+          "Whether sync and Crosslink Sync are working, your protection settings, your last update, and how long Sval has been running. Counts of your devices, windows, Workspaces, groups, Splits, tabs, pins, Favorites, and paired agents. No names, titles, or addresses.",
         size: memberSize("state"),
         text: texts.state,
+      }),
+      textPart("system", {
+        title: ROW.system,
+        description:
+          "Your computer's rounded memory and free disk space, and the number and memory use of Sval's processes. On Linux, your desktop environment, Wayland or X11, and Sval's package.",
+        size: memberSize("system"),
+        text: texts.system,
       }),
       textPart("prefs", {
         title: ROW.prefs,
@@ -824,7 +987,7 @@ export const SvalFeedback = {
         title: ROW.graphics,
         description: `${values.graphics?.gpu ?? "Your graphics card"} with ${
           values.graphics?.compositor ?? "its compositor"
-        }, its driver version, which hardware acceleration features are on, such as WebRender and video decoding, and how many displays you have and their scaling.`,
+        }, and its driver version. Which hardware acceleration features are off or failing, and the size, refresh rate, scaling, and HDR status of each display.`,
         size: memberSize("graphics"),
         text: texts.graphics,
       }),

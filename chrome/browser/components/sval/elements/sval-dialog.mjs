@@ -202,6 +202,12 @@ export class SvalDialog extends MozLitElement {
       return;
     }
     this.removeAttribute("overflowing");
+    const room = row.getBoundingClientRect().width;
+    // A card in a closed popover has no layout: every width is 0, and the
+    // gaps alone would count as too wide.
+    if (!room) {
+      return;
+    }
     // The row ends at its end edge, so answers that don't fit run out past
     // its start, where its scroll size doesn't count them: their own widths
     // are summed.
@@ -213,10 +219,7 @@ export class SvalDialog extends MozLitElement {
     const needed =
       answers.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) +
       gap * Math.max(answers.length - 1, 0);
-    this.toggleAttribute(
-      "overflowing",
-      needed > row.getBoundingClientRect().width + 0.5
-    );
+    this.toggleAttribute("overflowing", needed > room + 0.5);
   }
 
   /** The control that takes the focus when the dialog opens. */

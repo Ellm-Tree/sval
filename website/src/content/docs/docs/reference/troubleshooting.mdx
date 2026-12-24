@@ -3,6 +3,9 @@ title: Troubleshooting and data collection
 description: What Sval keeps and sends when something goes wrong, from the log file to the feedback form and crash reports.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
+
 Your feedback and crash reports leave your computer only when you send
 them. They go to Sval's own server.
 
@@ -38,19 +41,52 @@ It gives a reference, and **Close** closes the form.
   Workspaces, groups, and tabs, but the log can name your audio and video
   devices.
 
+<Until v="0.1.0-rc.16">
+
 - **Sval's state.** This says whether sync is working. It counts your
   Workspaces, groups, tabs, and pins. It also gives your
   protection settings and how long Sval has been running. It holds no
   names, titles, or addresses.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+- **Sval's state.** This says whether sync and Crosslink Sync are working and
+  how long Sval has been running. This part also gives your protection
+  settings and your last update. It counts things like your devices, windows,
+  Workspaces, and tabs without saying what any of them are called.
+- **Memory, disk, and desktop.** This gives rounded numbers for your
+  computer's memory and free disk space along with the number of processes
+  Sval is running and the memory those processes use. On Linux it also names
+  your desktop environment and the package you installed.
+
+</Since>
+
 - **Browser settings you've changed.** This lists each setting that isn't
-  at its default, with its value. A setting that holds text, such as your
-  home page, shows only as "(changed)".
-- **Installed extensions.** For each extension, this gives the name, ID,
-  and version. It also says whether the extension is on and whether it
-  works with Sval. It doesn't send the extensions' files or settings.
+  at its default and gives the setting's value. A setting that holds text
+  such as your home page shows only as "(changed)".
+- **Installed extensions.** This gives the name, ID, and version of each
+  extension and says whether the extension is on and works with Sval. Sval
+  doesn't send the extensions' files or settings.
+
+<Until v="0.1.0-rc.16">
+
 - **Graphics card and driver.** This names your graphics card and its
   driver version. It says which hardware acceleration features are on, and
   how many displays you have, with their scaling.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+- **Graphics card and driver.** This names your graphics card and driver
+  version and says which hardware acceleration features are off or failing.
+  It also gives the size and refresh rate of each display along with its
+  scaling and whether the display is in HDR.
+
+</Since>
+
 - **Crash list.** This shows when you've had a crash in the last three
   days. It holds the id and time of each crash.
 - **A crash snapshot.** Each of those crashes gets a snapshot. The

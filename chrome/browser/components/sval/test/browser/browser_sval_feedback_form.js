@@ -45,8 +45,13 @@ add_task(async function the_button_opens_the_form() {
     BrowserTestUtils.isVisible(form.querySelector(".sval-feedback-title")),
     "the form opens"
   );
-  const { message, context, send } = formParts(form);
+  const { message, context, cancel, send } = formParts(form);
   Assert.equal(document.activeElement, message, "with the message focused");
+  Assert.equal(
+    cancel.getBoundingClientRect().top,
+    send.getBoundingClientRect().top,
+    "Cancel and Send are side by side"
+  );
   Assert.ok(context.hidden, "and no context line");
   const about = form.querySelector('[data-part="about"]');
   Assert.ok(

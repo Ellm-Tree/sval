@@ -44,9 +44,12 @@ const POPOVER_CLASS = "sval-feedback";
 export const FEEDBACK_PANEL_ID = "sval-feedback-panel";
 
 const PRIVACY_NOTE =
-  "Sval sends only what's listed here. Sval's server doesn't keep your IP " +
-  "address or anything that identifies you. Add your email only if you want " +
-  "a reply.";
+  "Sval sends only what's listed here. Nothing in the report identifies you " +
+  "unless you add your email, and Sval's server doesn't keep your IP address.";
+const REPLY_TITLE = "Add your email if you want help";
+const REPLY_BODY =
+  "Without your email address, we can't reply or help you troubleshoot. We " +
+  "reply to everyone who adds an email address.";
 const MESSAGE_PLACEHOLDER =
   "A problem, an idea, anything. If something went wrong, what were you doing?";
 const CRASH_EXPLANATION =
@@ -243,6 +246,29 @@ class FeedbackForm {
     email.placeholder = "Email (optional)";
     email.setAttribute("aria-label", "Email (optional)");
     email.addEventListener("input", () => this.keep());
+    const reply = htmlElement(
+      doc,
+      "div",
+      { className: "sval-feedback-reply" },
+      htmlElement(doc, "span", { className: "sval-feedback-reply-icon" }),
+      htmlElement(
+        doc,
+        "div",
+        {},
+        htmlElement(
+          doc,
+          "p",
+          { className: "sval-feedback-reply-title" },
+          REPLY_TITLE
+        ),
+        htmlElement(
+          doc,
+          "p",
+          { className: "sval-feedback-reply-body" },
+          REPLY_BODY
+        )
+      )
+    );
     const note = htmlElement(
       doc,
       "p",
@@ -255,6 +281,7 @@ class FeedbackForm {
       { className: "sval-feedback-left" },
       message,
       email,
+      reply,
       note
     );
 

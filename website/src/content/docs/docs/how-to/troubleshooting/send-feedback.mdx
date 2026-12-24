@@ -4,6 +4,8 @@ description: Tell Sval's developers about a problem or an idea, and choose what 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Send Feedback opens a form for your message. The form lists everything
 your report would include. Before you send, you can view or uncheck each
@@ -18,7 +20,20 @@ to tell Sval's developers what you were doing.
 
 1. At the bottom of the Workspace panel, select **Send Feedback**.
 2. Type your message.
-3. Optional: type your email in **Email (optional)**, if you want a reply.
+3. Optional: type your email in **Email (optional)**.
+
+   <Until v="0.1.0-rc.16">
+
+   Add your email if you want a reply.
+
+   </Until>
+
+   <Since v="0.1.0-rc.16">
+
+   Without your email address, we can't reply or help you troubleshoot.
+
+   </Since>
+
 4. Under Sent with your feedback, uncheck any part you don't want to send.
 5. Select **Send**.
 

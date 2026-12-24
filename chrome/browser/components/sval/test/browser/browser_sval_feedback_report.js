@@ -9,10 +9,16 @@
 
 "use strict";
 
-const { SvalFeedback, REPORT_URL_PREF, MAX_BYTES, CHANGED, CRASH_WARNING } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalFeedback.sys.mjs"
-  );
+const {
+  SvalFeedback,
+  REPORT_URL_PREF,
+  MAX_BYTES,
+  CHANGED,
+  CRASH_WARNING,
+  roundedGB,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalFeedback.sys.mjs"
+);
 const { SvalLog, _SvalLogFileForTests } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLog.sys.mjs"
 );
@@ -189,8 +195,8 @@ add_task(async function the_preview_is_the_post() {
   const report = await SvalFeedback.collect({ context: "Import failed" });
   const ids = report.parts.map(part => part.id);
   Assert.deepEqual(
-    ids.slice(0, 6),
-    ["about", "log", "state", "prefs", "extensions", "graphics"],
+    ids.slice(0, 7),
+    ["about", "log", "state", "system", "prefs", "extensions", "graphics"],
     "the parts are in display order"
   );
   Assert.ok(ids.includes("crashes"), "a recent crash lists the crashes");
@@ -227,7 +233,14 @@ add_task(async function the_preview_is_the_post() {
     json.startsWith(asBytes(views.get("about").text.slice(0, -2))),
     "report.json opens with the always-sent part as viewed"
   );
-  for (const id of ["state", "prefs", "extensions", "graphics", "crashes"]) {
+  for (const id of [
+    "state",
+    "system",
+    "prefs",
+    "extensions",
+    "graphics",
+    "crashes",
+  ]) {
     Assert.ok(
       json.includes(asBytes(views.get(id).text)),
       `report.json holds ${id} as viewed`
@@ -331,6 +344,39 @@ add_task(async function the_value_rule() {
     state.protections.sitesWithChoices.switches,
     1,
     "the sites with an extension switch are counted instead"
+  );
+});
+
+add_task(async function the_state_and_system_answer() {
+  const report = await SvalFeedback.collect();
+  const read = async id =>
+    JSON.parse((await report.parts.find(p => p.id === id).view()).text);
+  const state = await read("state");
+  Assert.deepEqual(
+    state.crosslinkSync,
+    { on: false, otherDevices: 0, connected: 0 },
+    "Crosslink Sync is off, with no other device"
+  );
+  Assert.greater(state.windows.loadedTabs, 0, "a loaded tab is counted");
+  Assert.equal(state.windows.panelHidden, false, "the panel shows");
+  Assert.equal(state.tree.splits, 0, "and there is no Split");
+
+  const system = await read("system");
+  Assert.greater(system.memoryGB, 0, "the computer's memory");
+  Assert.equal(system.processes.browser.count, 1, "one main process");
+  Assert.greater(system.processes.browser.memoryMB, 0, "and its memory");
+  const { displays, displayCount } = await read("graphics");
+  Assert.equal(displays.length, displayCount, "every display is listed");
+  Assert.ok(
+    displays.every(display => display?.width > 0),
+    "with its size"
+  );
+
+  const GB = 1024 ** 3;
+  Assert.deepEqual(
+    [0.4, 9.9, 14, 153, undefined].map(gb => roundedGB(gb && gb * GB)),
+    [0, 9, 10, 150, null],
+    "free space is rounded"
   );
 });
 

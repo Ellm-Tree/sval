@@ -103,9 +103,10 @@ still shows them.
 |---|---|---|---|
 | Sval's log | On | `sval-log-old.txt` then `sval-log.txt`, as `SvalReport.text` reads them. It holds Sval's own warnings and errors, and the browser code's console messages (§3.7). | `SvalLog`; decision 0061 keeps it free of browsing |
 | Sval's state | On | A summary of Sval's state in counts and names (§3.4) | Sval's modules, read when the form opens |
+| Memory, disk, and desktop | On | The computer's memory in whole GB and its free disk space, to the nearest 10 GB from 10 GB up; how many processes Sval runs of each type and the memory each type uses; the desktop environment, Wayland or X11, and the Linux package | `Troubleshoot` `application` and `graphics`, `ChromeUtils.requestProcInfo`. A process's `origin` names a site and is never read |
 | Changed settings | On | Every pref the user has changed, through the value rule (§3.5) | Firefox's `Troubleshoot` `modifiedPreferences`, plus `browser.sval.*` |
 | Extensions | On | Each extension's name, id, version, whether it's on, and Sval's compatibility verdict | `Troubleshoot` `addons`, `SvalExtensionCompat` |
-| Graphics | On | GPU vendor and device ids, driver version, compositor, WebRender and hardware video decoding status, number of displays and their scale factors | `Troubleshoot` `graphics`, cut down to those fields |
+| Graphics | On | GPU vendor and device ids, driver version, compositor, WebRender and hardware video decoding status; each feature that is off, with its status and failure ids; the fallbacks and crash guards by name; how many failures were logged, without their messages, which can name a file; each display's size, refresh rate, scale factors and whether it is HDR | `Troubleshoot` `graphics`, cut down to those fields |
 | Recent crashes | On, when there are any | The id and time of each crash in the last three days | `Troubleshoot` `crashes` (`CrashReports`) |
 | A crash file | Off, one checkbox per recent crash | The minidump, plus its `.extra` file reduced as §3.6 says | `Crash Reports/pending` in Sval's application data directory (`UAppData`, as `CrashReports.sys.mjs` reads it), not the profile |
 
@@ -153,10 +154,16 @@ uses the existing function. It doesn't compute its own answer.
 
 - **Sync:** whether a folder is chosen; the indicator's state from the
   messages spec §3 table, by name, as the panel's footer reads it; minutes
-  since the last sync; the last fault's error name. Nothing in Sval
-  answers how many devices are paired, so the report doesn't say.
-- **Tree:** the number of workspaces, groups, tabs, pins and favorites; open
-  windows; whether a private window is open.
+  since the last sync; the last fault's error name; how many other devices
+  run a newer Sval, and how many have a wrong clock.
+- **Crosslink Sync:** whether it is on; how many other devices have
+  published a name; how many of them are connected.
+- **Tree:** the number of workspaces, groups, tabs, Splits, pins and
+  favorites; open windows; whether a private window is open.
+- **Windows:** in the windows that are not private, the number of Peeks and
+  of loaded and unloaded tabs; whether the Workspace panel is hidden.
+- **Last update:** the version before and after, the day and the result, from
+  the updater's history. A package manager's updates are not in it.
 - **Protections:** the blocking level; each fingerprinting switch, on or off;
   the Secure DNS mode; whether page rules are on; the number of sites with
   their own settings. A setting whose name holds a site is left out of the
@@ -275,9 +282,10 @@ The user can read every byte before it leaves.
   checkbox changes. View reads that build, and Send posts that build. There
   is one copy, so the preview can't differ from the post.
 
-Under the email field, the form tells the user that Sval sends only what is
-listed, that Sval's server keeps no IP address or anything that identifies
-them, and that email is only for a reply.
+Under the email field, an info box tells the user that without an email
+address nobody can reply or help them troubleshoot, and that every email gets
+a reply. Under it, the form says that Sval sends only what is listed, and that
+Sval's server keeps no IP address or anything that identifies them.
 
 ## 5. Sending
 
