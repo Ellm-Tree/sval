@@ -8,7 +8,8 @@
  *
  * - A page (an address, history, a search, a suggestion, autofill): Enter
  *   loads it in this tab, Shift+Enter in a new tab, Accel+Shift+Enter in a
- *   new window, and Alt+Enter beside this tab in a split. In a split, this
+ *   Peek, as a Shift-click opens it (`BrowserUtils.whereToOpenLink`), and
+ *   Alt+Enter beside this tab in a split. In a split, this
  *   tab is the focused pane, which is `gBrowser.selectedBrowser`, so Enter
  *   loads there alone. On a pin, a page of another site opens in a new tab
  *   instead, because a pin always shows its own site (pins spec §3).
@@ -17,13 +18,15 @@
  *   workspace in a window of its own, as Shift does in the workspace
  *   switcher, and every other Enter
  *   switches to it, so a modifier never opens a second copy of a tab. A
+ *   pin's page has no node to split or to open a window on, so every Enter
+ *   goes to it. A
  *   split never joins an agent's workspace and the user's (agent-control
  *   spec §3.5), so on an agent's tab, or in a window showing an agent's
  *   workspace, Alt+Enter switches too. An agent's workspace opens in a
  *   window of its own on any Enter (`SvalPanel.goToTab`).
  * - A pin or Favorite: Enter shows the pin's page, or opens the Favorite as
  *   the Favorites menu does; Shift+Enter and Accel+Shift+Enter open its
- *   address in a new tab or window.
+ *   address in a new tab or a Peek.
  * - A command runs whatever the modifiers: its row has no address, so
  *   `UrlbarInput.pickResult` hands it to its provider before anything reads
  *   where it would open.
@@ -83,7 +86,7 @@ function keysOf(event) {
  * @param {boolean} keys.accel
  * @param {boolean} keys.shift
  * @param {Window} win
- * @returns {"current"|"tab"|"window"|"split"}
+ * @returns {"current"|"tab"|"peek"|"split"}
  */
 function pageWhere({ alt, accel, shift }, win) {
   if (alt) {
@@ -96,7 +99,7 @@ function pageWhere({ alt, accel, shift }, win) {
       : "split";
   }
   if (accel && shift) {
-    return "window";
+    return "peek";
   }
   return shift ? "tab" : "current";
 }
@@ -193,7 +196,7 @@ export const SvalLauncherEnter = {
    * @param {KeyboardEvent} options.event
    * @param {UrlbarResult|null} [options.result]
    * @param {Window} options.win
-   * @returns {"current"|"tab"|"window"|"split"|"switch"} `switch` is the
+   * @returns {"current"|"tab"|"peek"|"window"|"split"|"switch"} `switch` is the
    *   row's own place: an open tab's tab, a pin's page, or for a Favorite
    *   that is no pin, where the Favorites menu opens it. An open tab's
    *   `window` is its workspace's window.

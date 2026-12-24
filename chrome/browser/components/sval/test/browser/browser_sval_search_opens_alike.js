@@ -10,8 +10,8 @@
 /**
  * The address bar in the toolbar, the floating Launcher and the home page's
  * field open the same pick in the same place for the same key or click
- * (launcher spec §3): this tab, a new tab in front or behind, a new window
- * or a Peek, and a new tab in the workspace the window shows.
+ * (launcher spec §3): this tab, a new tab in front or behind, or a Peek. A
+ * new tab is in the workspace the window shows.
  */
 
 Services.scriptloader.loadSubScript(
@@ -53,7 +53,7 @@ const PICKS = [
   {
     name: "Accel+Shift+Enter",
     key: { accelKey: true, shiftKey: true },
-    lands: "a new window",
+    lands: "a Peek",
   },
   { name: "Alt+Enter", key: { altKey: true }, lands: "this tab" },
   { name: "a click", click: {}, lands: "this tab" },

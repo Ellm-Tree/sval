@@ -160,7 +160,7 @@ function placesFor(win, result, { split = true, enter = null } = {}) {
     tab: lazy.SvalPeek.isPeek(win)
       ? "launcher-foot-new-peek"
       : "launcher-foot-new-tab",
-    window: "launcher-foot-new-window",
+    peek: "launcher-foot-new-peek",
     split: "launcher-foot-split",
   };
   const items = [];
@@ -284,7 +284,7 @@ export function describeRow(result, win) {
             };
       }
       if (whereWith(win, result, { shift: true }) === "window") {
-        row.foot.push(rowKey(ENTER, "shift", "launcher-foot-new-window"));
+        row.foot.push(rowKey(ENTER, "shift", "launcher-foot-workspace-window"));
       }
       if (whereWith(win, result, { alt: true }) === "split") {
         row.foot.push(rowKey(ENTER, "alt", "launcher-foot-split-with-tab"));
@@ -302,7 +302,7 @@ export function describeRow(result, win) {
         ? [{ keys: [payload.shortcut], l10nId: "launcher-foot-runs-anywhere" }]
         : [{ note: "launcher-foot-no-shortcut" }];
       if (payload.shiftWindow) {
-        row.foot.push(rowKey(ENTER, "shift", "launcher-foot-new-window"));
+        row.foot.push(rowKey(ENTER, "shift", "launcher-foot-workspace-window"));
       }
       break;
     case "picks":

@@ -790,6 +790,8 @@ run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_launcher_top_sites.js"]
 
+["browser_sval_launcher_workspaces.js"]
+
 ["browser_sval_letterboxing.js"]
 
 ["browser_sval_link_routing.js"]

@@ -53,14 +53,14 @@ each of these.
 | **The address is always visible in the toolbar.** | Arc's hidden address was its most common complaint. The float is a view of the same field, not a replacement for it. |
 | **Enter goes where the row is.** An open tab: switch to it, changing workspace if needed. A pin or Favorite: select its tab, as clicking it in the panel does. A command: run it. A URL, history entry or search: load it in this tab. | A tab row never opens a duplicate. ⌘L has always loaded in place. ⌘T then typing on Home is Arc's ⌘T, because Home is the tab being replaced. |
 | **Two places where loading in place would be destructive:** on a pin, a URL on another site opens in a new tab; in a split, Enter loads in the focused pane. | A pin always shows its own site (pins spec §3). Swapping a pane with ⌘L is how Arc worked. |
-| **Shift+Enter opens a new tab. ⌘⇧Enter (Ctrl+Shift+Enter) opens a new window. ⌥Enter (Alt+Enter) opens beside this tab in a split.** | Firefox uses Shift+Enter for a new window and ⌥Enter for a new tab; Sval moves them. ⌥ for a split matches the panel's Alt-click on a second tab (split view spec). |
+| **Shift+Enter opens a new tab. ⌘⇧Enter (Ctrl+Shift+Enter) opens a Peek. ⌥Enter (Alt+Enter) opens beside this tab in a split.** | Firefox uses Shift+Enter for a new window and ⌥Enter for a new tab; Sval moves them. ⌥ for a split matches the panel's Alt-click on a second tab (split view spec). A new window shows a Workspace, so a page opened in one landed in whichever Workspace the window took. A Peek is the window for one page, and a Shift-click on a row opens one too. |
 | **⌘Enter does not complete `example` to `www.example.com`.** `browser.urlbar.ctrlCanonizesURLs` is off. | Firefox checks that before the other modifiers, so it would swallow ⌘⇧Enter. History autofill covers what it did. |
 | **The Launcher teaches its keys.** Every row makes clear what Enter does on it and what its modifiers do, and each command row shows its key. | Hidden modes are why @tabs goes unused. SigmaOS's shortcut hints teach the keys. |
 | **Sections rank by their closest row** (§5), in three fixed tiers, under one flexible top area, with agents' tabs below every tier. Sections that match as closely keep a set order. | A tier is a rule the user can predict: typing a thing's whole name brings its section up. Within a tier, fixed places let hands learn the list, where Arc's blended list made two-letter switching depend on ranking luck. An agent's tabs are its work, and a match there buried the user's own pages and searches. |
 | **The top area works as Firefox's address bar does:** the row Enter takes, then recents and strong matches. | Users know it. |
 | **The first row is always what was typed:** the web search, or the visit when it is an address, as Firefox's address bar decides. An open tab never takes it. When an open tab matches strongly, Open tabs follows that row unless another section matches more closely, each tab labelled with its workspace. Typed maths, a conversion or a date sum puts the answer card above it, which Enter copies (§6). | Enter must always do what was typed: "google" searches and "google.com" goes to google.com, even with a Google tab open. Making the open tab Enter's row left no way to search or visit. The open tab stays one ↓ away. |
 | **Every tab in the panel's tree counts as open,** loaded or not, in every workspace. Archived tabs do not; they come back through history. | The panel lists them as open, so the Launcher must too. The Archive is a separate list (idle-tab archive spec). |
-| **Modifiers on a row that is not a page:** on an open tab, ⌥Enter splits this tab with it and other modifiers switch as Enter does; on a pin or Favorite, Shift+Enter and ⌘⇧Enter open its address in a new tab or window; on a command, modifiers do nothing extra. | A modifier must never duplicate an open tab. Firefox turns a modified Enter on a switch-to-tab row into a new tab; Sval does not. |
+| **Modifiers on a row that is not a page:** on an open tab, ⌥Enter splits this tab with it, Shift+Enter and ⌘⇧Enter on a tab of another workspace open that workspace in a window of its own, and other modifiers switch as Enter does; on a pin or Favorite, Shift+Enter and ⌘⇧Enter open its address in a new tab or a Peek; on a command, modifiers do nothing extra, except that Shift+Enter on a Go to command opens the workspace in a window of its own. | A modifier must never duplicate an open tab. Firefox turns a modified Enter on a switch-to-tab row into a new tab; Sval does not. |
 | **What floats:** ⌘L (Ctrl+L), and the menu's Open Location, including when the field is already focused in place. F6 and a click do not. Alt+D, Firefox's second key for the address bar on Windows and Linux, runs the same command, so it floats too; Sval does not show it. | ⌘L is the Launcher's key on every platform. Alt+D is the address-bar key in Chrome, Edge and Firefox on Windows, so taking it away would break a habit. F6 cycles address bar, panel and page (`SvalShortcuts`); floating there would break the cycle. |
 | **Commands are Sval's and most of Firefox's quick actions** (§4). | Commands and Sval's own things (workspaces, pins, splits, agents) as first-class rows are the answer to "how is this better than the omnibox". |
 | **Rename workspace opens the Edit workspace sheet.** | One way to edit a workspace. |
@@ -147,7 +147,18 @@ only the rows shown, so the same rows give the same order:
 | Search suggestions | 3 | The engine's order |
 
 A row shows once, in the first place it qualifies: an open tab is never also
-a history row, and a pin's open tab is a pin row.
+a history row, even one its section's limit leaves out. A pin's open page is
+the pin's row where the pin shows and matches, and otherwise an open tab,
+labelled with the workspace Enter goes to.
+
+**Other workspaces' pages:** an isolated workspace's history is offered in
+that workspace alone, and that workspace is offered no other's. An agent's
+workspace's history is offered only there. This covers History, input
+history, autofill and Frequent sites. A page visited in no workspace is
+offered everywhere, and a page visited in several is offered wherever one of
+those visits is. A private window and a Peek are offered what a shared
+workspace is. Recent searches carry no workspace and are listed everywhere.
+A pin limited to other workspaces has no row.
 
 **Empty Launcher** (⌘L, nothing typed), and the home page's empty field:
 
@@ -277,15 +288,15 @@ Each asserts what a user sees, on Sval's real defaults.
   loaded: the top row is that tab, over an autofill match; Enter switches the
   window to that workspace and selects the tab, which loads as a panel click
   loads it, and the tree holds no new tab.
-- ⌥Enter on an open-tab row splits this tab with it; Shift+Enter on it
-  switches and opens nothing new. ⌥Enter switches instead of splitting when
+- ⌥Enter on an open-tab row splits this tab with it; Shift+Enter on a
+  tab of this workspace switches and opens nothing new. ⌥Enter switches instead of splitting when
   the tab or the window belongs to an agent's workspace, and asks first when
   the split would move a tab into or out of an isolated workspace.
 - An archived tab is not an open-tab row.
 - A tab in a workspace another window shows: Enter brings that window
   forward and leaves this one where it was.
 - A URL and Enter loads in this tab; Shift+Enter in a new tab; ⌘⇧Enter in a
-  new window; ⌥Enter in a split with this tab.
+  Peek; ⌥Enter in a split with this tab.
 - On a pin, a URL on another site opens in a new tab and the pin keeps its
   page. In a split, Enter loads in the focused pane only.
 - Typing "new wor" lists New workspace with its key; Enter makes a

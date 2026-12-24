@@ -410,6 +410,17 @@ export class SvalFavoritesStore {
   }
 
   /**
+   * The workspaces the pin `guid` shows in, a pin in a pinned folder those
+   * of the folder ({@link #shownScope}).
+   *
+   * @param {string} guid
+   * @returns {string[]|null} null for every workspace.
+   */
+  shownScopeOf(guid) {
+    return this.#shownScope(this.get(guid));
+  }
+
+  /**
    * The scope the pin `row` shows with: its own in the row, or that of the
    * pinned folder in the row that holds it (pins spec §7).
    *

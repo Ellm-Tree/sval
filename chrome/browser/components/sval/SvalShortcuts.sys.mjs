@@ -134,7 +134,7 @@ export const SVAL_SHORTCUTS = [
         keys: [{ keycode: "VK_RETURN", modifiers: "shift" }],
       },
       {
-        title: "launcher-keys-new-window",
+        title: "launcher-keys-new-peek",
         keys: [{ keycode: "VK_RETURN", modifiers: "accel,shift" }],
       },
       {

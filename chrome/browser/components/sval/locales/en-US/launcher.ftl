@@ -335,7 +335,9 @@ launcher-foot-choose = Choose
 launcher-foot-open = Open
 launcher-foot-new-tab = New tab
 launcher-foot-new-peek = New Peek
-launcher-foot-new-window = New window
+# On another Workspace's row or on a tab of another Workspace: the whole
+# Workspace opens in a window of its own.
+launcher-foot-workspace-window = Open Workspace in new window
 launcher-foot-split = Split
 launcher-foot-split-with-tab = Split with this tab
 launcher-foot-remove = Remove
@@ -429,7 +431,7 @@ launcher-placeholder =
 launcher-keys-group = Launcher
 launcher-keys-open = Open the Launcher
 launcher-keys-new-tab = Open in a new tab
-launcher-keys-new-window = Open in a new window
+launcher-keys-new-peek = Open in a Peek
 launcher-keys-split = Open next to this tab in a Split
 
 ## The first-run tour's one mention of the Launcher.

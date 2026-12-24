@@ -52,6 +52,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs",
   SvalLauncherSections:
     "moz-src:///browser/components/sval/SvalLauncherSections.sys.mjs",
+  SvalLauncherTabs:
+    "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarProviderTopSites:
@@ -1816,7 +1818,7 @@ export class SvalLauncherView {
     }
     row.sval?.end.remove();
     const described = lazy.describeRow(result, this.window);
-    this.#mark(row, "sval-tab", !!result.payload.svalNodeId);
+    this.#mark(row, "sval-tab", lazy.SvalLauncherTabs.isTab(result));
     for (const attr of ["sval-kind", "sval-icon", "sval-swatch", "sval-mark"]) {
       row.removeAttribute(attr);
       option.removeAttribute(attr);

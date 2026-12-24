@@ -91,7 +91,7 @@ index c5469e0cfc..24c08fc37a 100644
          break;
        }
        case lazy.UrlbarUtils.RESULT_TYPE.TAB_SWITCH: {
-+        if (result.payload.svalNodeId) {
++        if (result.payload.svalNodeId || result.payload.svalPinGuid) {
 +          let fromTab = this.window.gBrowser.selectedTab;
 +          this.handleRevert();
 +          lazy.SvalLauncherEnter.pickTab(this.window, result, fromTab, where);

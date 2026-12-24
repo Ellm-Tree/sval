@@ -57,6 +57,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   RECENT_TABS: "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   RECENT_TABS_GROUP:
     "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
+  SvalFavoritesProvider:
+    "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs",
+  SvalLauncherTabs:
+    "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   TABS_GROUP: "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   fold: "moz-src:///browser/components/sval/SvalFavoritesProvider.sys.mjs",
@@ -293,9 +297,9 @@ export const SvalLauncherSections = {
    *
    * - Input history first, so the muxer reads it before another row of
    *   the same page, which it then leaves out.
-   * - Without Firefox's switch-to-tab row for a page `SvalFavorites` lists
-   *   as a pin. A pin's open tab is its pin's row, and an open tab's row
-   *   would drop that row as a dupe.
+   * - Without the switch-to-tab row for the page of a pin of this workspace
+   *   that `SvalFavorites` lists. A pin's open tab is its pin's row, and an
+   *   open tab's row would drop that row as a dupe.
    * - Without another provider's row for a page `SvalFavorites` lists, such
    *   as its history row starred as a Favorite, which could otherwise be
    *   read first and kept, in History.
@@ -311,11 +315,13 @@ export const SvalLauncherSections = {
     const { TAB_SWITCH, URL: PAGE } = UrlbarUtils.RESULT_TYPE;
     const favorites = new Set();
     const pins = new Set();
+    const pinGuids = new Set();
     for (const r of results) {
       if (r.providerName === lazy.FAVORITES_PROVIDER) {
         favorites.add(r.payload.url);
         if (r.group === lazy.PINS_GROUP) {
           pins.add(r.payload.url);
+          pinGuids.add(lazy.SvalFavoritesProvider.pinOf(r));
         }
       }
     }
@@ -323,8 +329,11 @@ export const SvalLauncherSections = {
     const rest = [];
     for (const r of results) {
       if (
+        (r.payload.svalPinGuid &&
+          r.payload.svalHere &&
+          pinGuids.has(r.payload.svalPinGuid)) ||
         (r.type === TAB_SWITCH &&
-          !r.payload.svalNodeId &&
+          !lazy.SvalLauncherTabs.isTab(r) &&
           pins.has(r.payload.url)) ||
         (r.type === PAGE &&
           !r.heuristic &&

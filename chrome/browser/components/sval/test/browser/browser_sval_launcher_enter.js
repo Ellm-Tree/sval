@@ -9,7 +9,7 @@
 
 /**
  * Where Enter in the address bar opens what is picked (launcher spec §3): a
- * page in this tab, Shift in a new tab, Accel+Shift in a new window, Alt
+ * page in this tab, Shift in a new tab, Accel+Shift in a Peek, Alt
  * beside this tab in a split. Accel alone loads what was typed, never
  * completed to `www.….com`. On an open tab every modifier but Alt switches,
  * and Alt splits this tab with it. On a pin a page of another site opens in
@@ -30,6 +30,9 @@ const { SearchTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/SearchTestUtils.sys.mjs"
 );
 SearchTestUtils.init(this);
+const { SvalPeek } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
+);
 const { isPin } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPinTab.sys.mjs"
 );
@@ -296,10 +299,10 @@ add_task(async function an_address_opens_where_its_modifier_says() {
 });
 
 /**
- * Accel+Shift+Enter on an address opens it in a new window, and this tab
- * keeps its page.
+ * Accel+Shift+Enter on an address opens it in a Peek, in no workspace, and
+ * this tab keeps its page.
  */
-add_task(async function accel_shift_enter_opens_a_new_window() {
+add_task(async function accel_shift_enter_opens_a_peek() {
   const tab = await within(
     BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE),
     10_000,
@@ -309,13 +312,11 @@ add_task(async function accel_shift_enter_opens_a_new_window() {
   await rowsFor(url);
   const opening = BrowserTestUtils.domWindowOpenedAndLoaded();
   EventUtils.synthesizeKey("KEY_Enter", { accelKey: true, shiftKey: true });
-  const win = await within(opening, 20_000, "a window opening");
+  const win = await within(opening, 20_000, "a Peek opening");
   try {
+    Assert.ok(SvalPeek.isPeek(win), "the window is a Peek");
     await committed(() => win.gBrowser?.selectedBrowser, url);
     Assert.equal(tab.linkedBrowser.currentURI.spec, PAGE, "this tab stays");
-    // The panel's start restores into the window, so the close waits for it
-    // and tests the close alone.
-    await within(win.SvalPanel.started, 20_000, "its panel starting");
   } finally {
     await within(BrowserTestUtils.closeWindow(win), 10_000, "closing it");
   }
@@ -523,10 +524,7 @@ add_task(async function on_a_pin_the_row_says_it_opens_a_tab() {
     !offered.includes("launcher-foot-new-tab"),
     "the line offers no other new tab"
   );
-  Assert.ok(
-    offered.includes("launcher-foot-new-window"),
-    "and still a new window"
-  );
+  Assert.ok(offered.includes("launcher-foot-new-peek"), "and still a Peek");
   await within(
     SvalLauncherTestUtils.close(window),
     10_000,
@@ -604,9 +602,9 @@ add_task(async function enter_on_a_favorite_opens_it_as_the_menu_does() {
 
 /**
  * Accel+Shift+Enter on a Favorite's row, and on a pin's row, opens its
- * address in a new window.
+ * address in a Peek.
  */
-add_task(async function accel_shift_enter_on_a_favorite_opens_a_window() {
+add_task(async function accel_shift_enter_on_a_favorite_opens_a_peek() {
   const { shown } = await workAndHome();
   const page = shown.linkedBrowser.currentURI.spec;
   const notes = titled("Numbat notes");
@@ -618,16 +616,14 @@ add_task(async function accel_shift_enter_on_a_favorite_opens_a_window() {
     selectRowFor(await rowsFor("numbat"), url);
     const opening = BrowserTestUtils.domWindowOpenedAndLoaded();
     EventUtils.synthesizeKey("KEY_Enter", { accelKey: true, shiftKey: true });
-    const win = await within(opening, 20_000, "a window opening");
+    const win = await within(opening, 20_000, "a Peek opening");
     try {
+      Assert.ok(SvalPeek.isPeek(win), "the window is a Peek");
       await committed(() => win.gBrowser?.selectedBrowser, url);
       Assert.equal(shown.linkedBrowser.currentURI.spec, page, "this tab stays");
-      await within(win.SvalPanel.started, 20_000, "its panel starting");
     } finally {
       await within(BrowserTestUtils.closeWindow(win), 10_000, "closing it");
     }
-    // The window started the profile's Favorites in place of the file's.
-    await restoreFixtureFavorites();
     window.focus();
     await untilFocused(window, "this window has the focus again");
   }

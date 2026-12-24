@@ -674,7 +674,7 @@ const SvalFirstRunIntro = (() => {
   function placesFoot() {
     return [
       rowKey("VK_RETURN", "shift", "launcher-foot-new-tab"),
-      rowKey("VK_RETURN", "accel,shift", "launcher-foot-new-window"),
+      rowKey("VK_RETURN", "accel,shift", "launcher-foot-new-peek"),
       rowKey("VK_RETURN", "alt", "launcher-foot-split"),
     ];
   }

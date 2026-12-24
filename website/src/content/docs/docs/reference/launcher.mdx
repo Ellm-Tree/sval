@@ -5,6 +5,7 @@ description: What the address bar and the Launcher show, the keys they answer, a
 
 import Screenshot from "../../../../components/Screenshot.astro";
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 The Launcher is the address bar, opened over the page. What you type in
 the Launcher can go to a page, search the web, switch to an open tab in
@@ -90,6 +91,20 @@ match equally closely come in this order until you change it:
 - **Search suggestions.** This section lists up to 3 suggestions from your
   search engine.
 
+<Since v="0.1.0-rc.16">
+
+In History, a page you visited only in an isolated Workspace shows in that
+Workspace alone. An isolated Workspace's History section leaves out pages
+you visited only in your other Workspaces. Pages an agent visited in the
+agent's Workspace don't show in History in your Workspaces, and a page you
+visited in a Peek shows in every Workspace.
+
+When a pin in another Workspace has its page open, the page shows in Open
+tabs with that Workspace's name. Pins and Favorites leaves out a pin that
+shows only in other Workspaces.
+
+</Since>
+
 Each page shows once, in the first section it fits. Typing % and a
 space lists every open tab.
 
@@ -107,8 +122,6 @@ The line under the list names the other keys that work on the selected
 row. It also says what each key does there.
 
 - **New tab:** <kbd>Shift+Enter</kbd> opens the page in a new tab.
-- **New window:** <kbd>⇧⌘Enter</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) opens the page in a new
-  window.
 - **Split:** <kbd>⌥Enter</kbd> (<kbd>Alt+Enter</kbd>) opens the page next to this tab in a
   Split. On an open tab, it reads **Split with this tab**.
 
@@ -121,8 +134,26 @@ row. It also says what each key does there.
 - **Opens a list** marks a command that asks you to choose something next.
 - **Close:** Escape.
 
-On an open tab, every Enter key except <kbd>⌥Enter</kbd> switches to that tab. A
-modifier never opens a second copy of the tab. A Split never mixes an
+<Until v="0.1.0-rc.16">
+
+**New window:** <kbd>⇧⌘Enter</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) opens the page in a
+new window. On another Workspace's tab, and on a command that goes to a
+Workspace, <kbd>Shift+Enter</kbd> opens that Workspace in a new window.
+
+</Until>
+<Since v="0.1.0-rc.16">
+
+**New Peek:** <kbd>⇧⌘Enter</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) opens the page in a
+Peek.
+
+**Open Workspace in new window:** <kbd>Shift+Enter</kbd> opens the whole Workspace
+in a new window. The key shows on another Workspace's tab and on a command
+that goes to a Workspace.
+
+</Since>
+
+On an open tab, Enter switches to that tab, and no key opens a second copy
+of the tab. A Split never mixes an
 agent's tabs with yours, so on an agent's tab, <kbd>⌥Enter</kbd> switches to the tab
 too. When you're in a pin, a page from another site opens in a new tab. A
 pin or Favorite row has no Split choice.

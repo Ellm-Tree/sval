@@ -333,20 +333,60 @@ Object.assign(SvalPanel, {
    * {@link goToTab} goes to a workspace's tab.
    *
    * @param {object} tab A pin's page, in any window.
+   * @param {object} [options]
+   * @param {object|null} [options.leaving] As {@link goToTab}'s.
    * @returns {Promise<boolean>} whether a window went to it.
    */
-  async goToPinPage(tab) {
-    const guid = this._modules.pinGuidOf(tab);
-    const showing = this._pins?.workspacesShowing(guid, tab.userContextId);
-    if (!showing?.length || this._inMemory) {
-      return false;
+  async goToPinPage(tab, { leaving = null } = {}) {
+    const leftId = leaving ? this._observer?.nodeIdFor(leaving) : null;
+    const went = await this._goToPinPageOnce(tab);
+    if (went && leaving) {
+      await this._closeLeftTab(leaving, leftId);
+    }
+    return went;
+  },
+
+  /**
+   * The workspace {@link goToPinPage} shows a pin's page in: this window's,
+   * else the first no other window shows, else the first.
+   *
+   * @param {object} tab A pin's page, in any window.
+   * @returns {string|null} null when no workspace shows it.
+   */
+  workspaceOfPinPage(tab) {
+    const showing = this._inMemory
+      ? null
+      : this._pins?.workspacesShowing(
+          this._modules.pinGuidOf(tab),
+          tab.userContextId
+        );
+    if (!showing?.length) {
+      return null;
     }
     const elsewhere = this._workspace.shownElsewhere();
-    let workspace = showing.find(
-      id => id === this._workspace.id || !elsewhere.has(id)
+    return (
+      showing.find(id => id === this._workspace.id || !elsewhere.has(id)) ??
+      showing[0]
     );
+  },
+
+  /**
+   * {@link goToPinPage}, without the tab it leaves.
+   *
+   * @param {object} tab
+   * @returns {Promise<boolean>}
+   */
+  async _goToPinPageOnce(tab) {
+    const guid = this._modules.pinGuidOf(tab);
+    const workspace = this.workspaceOfPinPage(tab);
     if (!workspace) {
-      const shownBy = elsewhere.get(showing[0]);
+      return false;
+    }
+    const shownBy =
+      workspace === this._workspace.id
+        ? null
+        : this._workspace.shownElsewhere().get(workspace);
+    if (shownBy) {
       shownBy.focus();
       return shownBy.SvalPanel.goToPinPage(tab);
     }

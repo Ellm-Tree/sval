@@ -52,6 +52,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFavoriteIcons.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
@@ -86,6 +87,18 @@ const favoriteRows = new WeakMap();
  */
 function pinsOf(win) {
   return win?.SvalPanel?.pins?.slots ?? [];
+}
+
+/**
+ * @param {object|null} controller A query's controller.
+ * @returns {Set<string>} the guids of the pins its window's row shows. A
+ *   Peek's are its ordinary window's.
+ */
+function shownPins(controller) {
+  const win = controller?.browserWindow ?? null;
+  const host =
+    win && lazy.SvalPeek.isPeek(win) ? lazy.SvalPeek.homeOf(win) : win;
+  return new Set(pinsOf(host).flatMap(guidsOf));
 }
 
 /**
@@ -235,19 +248,41 @@ function scoreOf(row, frecencies, decay = frecencyDecay()) {
 }
 
 /**
+ * Whether the row `guid` is a pin limited to workspaces other than the one
+ * `win` shows. Its row would open its page in a workspace the user kept it
+ * out of. A pin of every workspace is offered where no pins show, such as a
+ * private window.
+ *
+ * @param {string} guid
+ * @param {Set<string>} shown The pins the window's workspace shows.
+ * @returns {boolean}
+ */
+function pinnedElsewhere(guid, shown) {
+  const store = lazy.SvalFavoritesStore.readyInstance;
+  return (
+    !shown.has(guid) &&
+    store.isPinned(guid) &&
+    !!store.shownScopeOf(guid)?.length
+  );
+}
+
+/**
  * The favorites a query may offer: every favorite with an address no other
  * device wrote for this one to refuse (`refused`), without bookmarklets while
- * `browser.urlbar.filter.javascript` keeps them out.
+ * `browser.urlbar.filter.javascript` keeps them out, and without the pins of
+ * other workspaces alone ({@link pinnedElsewhere}).
  *
+ * @param {Set<string>} shown The pins the window's workspace shows, by guid.
  * @returns {object[]}
  */
-function candidates() {
+function candidates(shown) {
   const filterJs = lazy.UrlbarPrefs.get("filter.javascript");
   return (lazy.SvalFavoritesStore.readyInstance?.all() ?? []).filter(
     row =>
       row.kind === "favorite" &&
       row.url &&
       !row.refused &&
+      !pinnedElsewhere(row.guid, shown) &&
       !(filterJs && URL.parse(row.url)?.protocol === "javascript:")
   );
 }
@@ -327,12 +362,10 @@ export class SvalFavoritesUrlbarProvider extends UrlbarProvider {
 
   async startQuery(queryContext, addCallback, controller) {
     const instance = this.queryInstance;
-    const pins = new Set(
-      pinsOf(controller?.browserWindow ?? null).flatMap(guidsOf)
-    );
+    const pins = shownPins(controller);
     const { words, title, url } =
       SvalFavoritesUrlbarProvider.#terms(queryContext);
-    const matches = candidates().filter(row => {
+    const matches = candidates(pins).filter(row => {
       const address = matchableUrl(row.url);
       return words.every(word => {
         const inTitle = onBoundary(word, row.name);
@@ -424,7 +457,7 @@ export class SvalFavoritesAutofillProvider extends UrlbarProvider {
     return UrlbarUtils.PROVIDER_TYPE.HEURISTIC;
   }
 
-  async isActive(queryContext) {
+  async isActive(queryContext, controller) {
     this.#result = null;
     if (
       !lazy.SvalFavoritesStore.readyInstance ||
@@ -460,7 +493,7 @@ export class SvalFavoritesAutofillProvider extends UrlbarProvider {
     ) {
       return false;
     }
-    const result = await this.#find(queryContext);
+    const result = await this.#find(queryContext, shownPins(controller));
     if (!result) {
       return false;
     }
@@ -484,15 +517,18 @@ export class SvalFavoritesAutofillProvider extends UrlbarProvider {
 
   /**
    * @param {object} queryContext
+   * @param {Set<string>} pins As {@link shownPins} answers.
    * @returns {Promise<UrlbarResult|null>}
    */
-  async #find(queryContext) {
+  async #find(queryContext, pins) {
     let [prefix, rest] = UrlbarUtils.stripURLPrefix(queryContext.searchString);
     prefix = prefix.toLowerCase();
     if (!rest.length) {
       return null;
     }
-    const web = candidates().filter(row => /^(https?|ftp):\/\//i.test(row.url));
+    const web = candidates(pins).filter(row =>
+      /^(https?|ftp):\/\//i.test(row.url)
+    );
     if (!web.length) {
       return null;
     }
@@ -730,6 +766,15 @@ export const SvalFavoritesProvider = {
    */
   favoriteOf(result) {
     return favoriteRows.get(result)?.favorite ?? null;
+  },
+
+  /**
+   * @param {UrlbarResult} result
+   * @returns {string|null} the guid of the pin a pin's row stands for.
+   */
+  pinOf(result) {
+    const row = favoriteRows.get(result);
+    return row?.pin ? row.favorite.guid : null;
   },
 
   /**

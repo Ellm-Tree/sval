@@ -223,7 +223,7 @@ add_task(async function the_field_lists_the_address_bars_rows() {
     "and its address and its key's meaning are its description"
   );
   Assert.ok(
-    page.description.includes(launcherText("launcher-foot-new-window")),
+    page.description.includes(launcherText("launcher-foot-workspace-window")),
     "and the new window's"
   );
   Assert.equal(

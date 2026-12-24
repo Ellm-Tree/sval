@@ -209,7 +209,7 @@ add_task(async function an_open_tab_names_its_workspace() {
       type: "unit",
     }).format([
       address,
-      launcherText("launcher-foot-new-window"),
+      launcherText("launcher-foot-workspace-window"),
       launcherText("launcher-foot-split-with-tab"),
     ]),
     "its address and its key's meaning are its description"
@@ -234,7 +234,7 @@ add_task(async function an_open_tab_names_its_workspace() {
     await footItems(),
     [
       `${enterWith("shift")} launcher-foot-new-tab`,
-      `${enterWith("accel,shift")} launcher-foot-new-window`,
+      `${enterWith("accel,shift")} launcher-foot-new-peek`,
       `${enterWith("alt")} launcher-foot-split`,
       close,
     ],
@@ -259,7 +259,7 @@ add_task(async function an_open_tab_names_its_workspace() {
   Assert.deepEqual(
     await footItems(),
     [
-      `${enterWith("shift")} launcher-foot-new-window`,
+      `${enterWith("shift")} launcher-foot-workspace-window`,
       `${enterWith("alt")} launcher-foot-split-with-tab`,
       close,
     ],
@@ -452,7 +452,7 @@ add_task(async function each_row_names_its_keys() {
     Assert.equal(search.keyShortcuts, opens.join(" "));
     const opening = [
       "launcher-foot-new-tab",
-      "launcher-foot-new-window",
+      "launcher-foot-new-peek",
       "launcher-foot-split",
     ];
     Assert.equal(search.description, meaningsOf(...opening), "a search's keys");

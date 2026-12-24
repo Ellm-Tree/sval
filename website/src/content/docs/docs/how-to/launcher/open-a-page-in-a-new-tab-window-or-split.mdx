@@ -1,7 +1,10 @@
 ---
-title: Open a page in a new tab, window, or Split
+title: Choose where the Launcher opens a page
 description: Choose where a page you type or pick in the Launcher opens, with the key you press.
 ---
+
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When you pick something in the Launcher, Enter opens it in the tab you're
 on. To open it somewhere else, hold another key as you press Enter.
@@ -16,15 +19,28 @@ the message.
 3. Press the keys for where you want the page to open:
    - Enter opens it in this tab.
    - <kbd>Shift+Enter</kbd> opens it in a new tab.
-   - <kbd>⇧⌘Enter</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) opens it in a new window.
    - <kbd>⌥Enter</kbd> (<kbd>Alt+Enter</kbd>) opens it next to this tab, in a Split.
+
+<Until v="0.1.0-rc.16">
+
+<kbd>⇧⌘Enter</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) opens the page in a new
+window.
+
+</Until>
+<Since v="0.1.0-rc.16">
+
+<kbd>⇧⌘Enter</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) opens the page in a Peek, a
+small window outside your Workspaces.
+
+</Since>
 
 ## Details
 
 - The line under the list shows which of these keys work on the selected
   row.
-- On an open tab's row, every key but <kbd>⌥Enter</kbd> switches to that tab. <kbd>⌥Enter</kbd> puts
-  that tab next to yours in a Split.
+- On an open tab's row, Enter switches to that tab and <kbd>⌥Enter</kbd> puts
+  the tab next to yours in a Split. <kbd>Shift+Enter</kbd> on a tab from
+  another Workspace opens the tab's Workspace in a new window.
 - When you're on a pin, a page from another site opens in a new tab,
   because a pin always stays on its own site.
 - Pins and Favorites have no Split choice.

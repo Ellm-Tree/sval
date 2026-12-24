@@ -28,9 +28,11 @@
  * called from `launcher-enter.patch`), which changes workspace in the one
  * place a window does. Firefox's own switch-to-tab rows for
  * a page the tree holds as a tab are dropped (`launcher-tab-rows.patch`), so
- * a tab shows once. A pin's page is no tab of the tree: where `SvalFavorites`
- * lists the pin, its pin's row stands for the page (`SvalLauncherSections`),
- * and elsewhere, as in the Tabs search mode, Firefox's row for it stays.
+ * a tab shows once. A pin's page is a real tab that no node describes, so
+ * the provider lists the open pins' pages beside the tree's tabs, each with
+ * the workspace picking it shows it in (`SvalPanel.workspaceOfPinPage`).
+ * Where `SvalFavorites` lists a pin of this workspace, the pin's row stands
+ * for its page (`SvalLauncherSections`).
  *
  * The rows follow the address bar's Open tabs setting
  * (`browser.urlbar.suggest.openpage`), which is what puts
@@ -71,6 +73,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
   launcherLimit: "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  pinGuidOf: "moz-src:///browser/components/sval/SvalPinTab.sys.mjs",
+  pinPages: "moz-src:///browser/components/sval/SvalPinPages.sys.mjs",
   ProvidersManager:
     "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs",
   UrlbarProviderTopSites:
@@ -138,6 +142,35 @@ function candidates(nodes, { currentWorkspaceId, onlyCurrent, exclude }) {
 }
 
 /**
+ * The open pins' pages, as {@link candidates} answers tabs.
+ *
+ * @param {Window} win
+ * @param {object} shown The tab the window shows, which is left out.
+ * @returns {object[]} `{ pinGuid, jar, workspaceId, title, url }`
+ */
+function pinCandidates(win, shown) {
+  if (win.SvalPanel.inMemory) {
+    return [];
+  }
+  const out = [];
+  for (const tab of lazy.pinPages(win)) {
+    const url = tab.linkedBrowser?.currentURI?.spec;
+    const workspaceId =
+      tab === shown ? null : win.SvalPanel.workspaceOfPinPage(tab);
+    if (workspaceId && url && url !== "about:blank") {
+      out.push({
+        pinGuid: lazy.pinGuidOf(tab),
+        jar: tab.userContextId,
+        workspaceId,
+        title: tab.label ?? "",
+        url,
+      });
+    }
+  }
+  return out;
+}
+
+/**
  * Whether `whole`, the folded text typed, matches a row strongly: it starts
  * a word of `title`, or starts the host of `url`, with or without `www.`.
  *
@@ -173,6 +206,8 @@ export function matchesStrongly(whole, title, url) {
  * @param {boolean} [options.onlyCurrent] Only the window's own workspace's
  *   tabs, as in a private window (launcher spec §6).
  * @param {string|null} [options.exclude] The tab the window shows.
+ * @param {object[]} [options.pins] The open pins' pages, as
+ *   `pinCandidates` answers them.
  * @returns {Array<{nodeId: string, workspaceId: string, title: string,
  *   url: string, strong: boolean}>} `strong` as {@link matchesStrongly}
  *   answers for the whole text.
@@ -180,7 +215,13 @@ export function matchesStrongly(whole, title, url) {
 export function matchTabs(
   nodes,
   text,
-  { currentWorkspaceId, lastActive, onlyCurrent = false, exclude = null }
+  {
+    currentWorkspaceId,
+    lastActive,
+    onlyCurrent = false,
+    exclude = null,
+    pins = [],
+  }
 ) {
   const words = fold(text).split(/\s+/).filter(Boolean);
   if (!words.length) {
@@ -188,11 +229,10 @@ export function matchTabs(
   }
   const whole = words.join(" ");
   const found = [];
-  for (const tab of candidates(nodes, {
-    currentWorkspaceId,
-    onlyCurrent,
-    exclude,
-  })) {
+  for (const tab of [
+    ...candidates(nodes, { currentWorkspaceId, onlyCurrent, exclude }),
+    ...pins,
+  ]) {
     const address = matchableUrl(tab.url);
     if (!words.every(w => onBoundary(w, tab.title) || onBoundary(w, address))) {
       continue;
@@ -247,12 +287,13 @@ export function recentTabs(
  * @returns {object[]}
  */
 function ranked(tabs, { currentWorkspaceId, lastActive }) {
-  const when = new Map(tabs.map(t => [t.nodeId, lastActive(t.nodeId) ?? -1]));
+  const when = new Map(
+    tabs.map(t => [t, (t.nodeId && lastActive(t.nodeId)) ?? -1])
+  );
   return tabs.sort(
     (a, b) =>
       (b.workspaceId === currentWorkspaceId) -
-        (a.workspaceId === currentWorkspaceId) ||
-      when.get(b.nodeId) - when.get(a.nodeId)
+        (a.workspaceId === currentWorkspaceId) || when.get(b) - when.get(a)
   );
 }
 
@@ -263,7 +304,10 @@ function ranked(tabs, { currentWorkspaceId, lastActive }) {
  *
  * @type {WeakMap<object, {query: object, rows: object[],
  *   currentWorkspaceId: string|null, recent: boolean, pages: Set<string>,
- *   sites: Set<string>|null}>} `sites` is made from `pages` when a top site
+ *   pinned: Set<string>, cut: Set<string>, sites: Set<string>|null}>} `pages`
+ *   holds the addresses of the tree's tabs, `pinned` those of the open pins'
+ *   pages, and `cut` those of the user's tabs that matched past the
+ *   section's limit. `sites` is made from `pages` when a top site
  *   first asks for it, since a typed query has none.
  */
 const found = new WeakMap();
@@ -296,13 +340,12 @@ function lookUp(queryContext, query, win) {
     found.delete(queryContext);
     return null;
   }
+  const shown = lazy.SvalTabBrowser.of(host).selectedTab;
   const options = {
     currentWorkspaceId: lazy.SvalWindowWorkspace.of(host).id,
     lastActive: id => panel.settings.lastActive(id),
     onlyCurrent: !!panel.inMemory,
-    exclude:
-      panel.observer?.nodeIdFor(lazy.SvalTabBrowser.of(host).selectedTab) ??
-      null,
+    exclude: panel.observer?.nodeIdFor(shown) ?? null,
   };
   const limit = lazy.launcherLimit(lazy.LAUNCHER_PREFS.limitTabs);
   // Without `%` or another restriction character, which is no part of a
@@ -311,7 +354,8 @@ function lookUp(queryContext, query, win) {
     .filter(t => !lazy.UrlbarTokenizer.isRestrictionToken(t))
     .map(t => t.value)
     .join(" ");
-  const all = text ? matchTabs(nodes, text, options) : [];
+  const pins = pinCandidates(host, shown);
+  const all = text ? matchTabs(nodes, text, { ...options, pins }) : [];
   const devices = panel.switcher.devices();
   // A private window's tabs are its own, in no workspace of the user's.
   const workspaceOfRow = workspaceId => {
@@ -345,11 +389,15 @@ function lookUp(queryContext, query, win) {
   const recent = !text && !inMode;
   const listed = text
     ? all
-    : recentTabs(nodes, {
-        ...options,
-        // A tab this device never showed is no recent tab of the user's.
-        onlyUsed: recent,
-      });
+    : [
+        ...recentTabs(nodes, {
+          ...options,
+          // A tab this device never showed is no recent tab of the user's.
+          onlyUsed: recent,
+        }),
+        // The pins are on screen already, so recent tabs leave them out.
+        ...(recent ? [] : pins.map(pin => ({ ...pin, strong: false }))),
+      ];
   const workspaces = new Map();
   const described = listed.map(row => {
     if (!workspaces.has(row.workspaceId)) {
@@ -368,7 +416,14 @@ function lookUp(queryContext, query, win) {
   } else if (recent) {
     most = RECENT_TABS;
   }
-  const rows = described.sort((a, b) => rank(a) - rank(b)).slice(0, most);
+  described.sort((a, b) => rank(a) - rank(b));
+  const rows = described.slice(0, most);
+  const cut = new Set(
+    described
+      .slice(most)
+      .filter(row => !row.agent)
+      .map(row => row.url)
+  );
   const pages = new Set();
   for (const n of Object.values(nodes)) {
     if (n?.kind === TAB && n.content?.url) {
@@ -381,6 +436,8 @@ function lookUp(queryContext, query, win) {
     currentWorkspaceId: options.currentWorkspaceId,
     recent,
     pages,
+    pinned: new Set(pins.map(pin => pin.url)),
+    cut: text ? cut : new Set(),
     sites: null,
   };
   found.set(queryContext, entry);
@@ -407,7 +464,9 @@ function resultFor(queryContext, row, extra) {
       url: row.url,
       title: row.title || row.url,
       icon: UrlbarUtils.getIconForUrl(row.url),
-      svalNodeId: row.nodeId,
+      ...(row.pinGuid
+        ? { svalPinGuid: row.pinGuid, userContextId: row.jar }
+        : { svalNodeId: row.nodeId }),
       svalWorkspaceName: row.workspaceName,
       svalWorkspaceColor: row.color ?? "",
       svalWorkspaceMark: row.mark ?? "",
@@ -484,9 +543,10 @@ export class SvalLauncherTabsProvider extends UrlbarProvider {
 export const SvalLauncherTabs = {
   /**
    * Whether the muxer drops a result of another provider: Firefox's
-   * switch-to-tab row for a page the window's tree holds as a tab, which
-   * Sval's own row stands for (launcher spec §6), and a frequent site open
-   * in a tab (launcher spec §5).
+   * switch-to-tab row for a page open as a tab of the tree or a pin's page,
+   * which Sval's own row stands for (launcher spec §6), a history row of a
+   * tab the section's limit left out, whose Enter would load a second copy
+   * of it, and a frequent site open in a tab (launcher spec §5).
    *
    * @param {UrlbarResult} result
    * @param {object} queryContext
@@ -507,11 +567,25 @@ export const SvalLauncherTabs = {
       entry.sites ??= new Set([...entry.pages].map(u => lazy.siteOf(u) ?? u));
       return entry.sites.has(lazy.siteOf(url) ?? url);
     }
-    return (
-      result.type === TAB_SWITCH &&
-      !result.payload.svalNodeId &&
-      !!entry?.pages.has(result.payload.url)
-    );
+    if (!entry || this.isTab(result)) {
+      return false;
+    }
+    return result.type === TAB_SWITCH
+      ? entry.pages.has(result.payload.url) ||
+          entry.pinned.has(result.payload.url)
+      : result.type === UrlbarUtils.RESULT_TYPE.URL &&
+          !result.heuristic &&
+          result.source === UrlbarUtils.RESULT_SOURCE.HISTORY &&
+          entry.cut.has(result.payload.url);
+  },
+
+  /**
+   * @param {UrlbarResult} result
+   * @returns {boolean} whether it is a row of this provider, a tab of the
+   *   tree or a pin's page.
+   */
+  isTab(result) {
+    return !!(result.payload.svalNodeId || result.payload.svalPinGuid);
   },
 
   /**
@@ -532,6 +606,20 @@ export const SvalLauncherTabs = {
       !inPeek && from && !from.splitview && from.isEmpty ? from : null;
     (async () => {
       const host = inPeek ? await lazy.SvalPeek.homeFor(win) : win;
+      const { svalPinGuid, userContextId } = result.payload;
+      if (svalPinGuid) {
+        const page = lazy
+          .pinPages(host)
+          .find(
+            tab =>
+              lazy.pinGuidOf(tab) === svalPinGuid &&
+              tab.userContextId === userContextId
+          );
+        if (page) {
+          await host.SvalPanel.goToPinPage(page, { leaving });
+        }
+        return;
+      }
       await host.SvalPanel.goToTab(result.payload.svalNodeId, {
         leaving,
         newWindow,

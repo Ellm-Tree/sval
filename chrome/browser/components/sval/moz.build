@@ -182,6 +182,7 @@ MOZ_SRC_FILES += [
     "SvalLauncher.sys.mjs",
     "SvalLauncherCommands.sys.mjs",
     "SvalLauncherEnter.sys.mjs",
+    "SvalLauncherHistory.sys.mjs",
     "SvalLauncherPrefs.sys.mjs",
     "SvalLauncherRows.sys.mjs",
     "SvalLauncherSections.sys.mjs",

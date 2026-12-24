@@ -5,6 +5,7 @@ description: Sval's own keyboard shortcuts on macOS, Windows, and Linux, the bro
 
 import Screenshot from "../../../../components/Screenshot.astro";
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval has shortcuts of its own for the Launcher, the Workspace panel, pins, Splits,
 Favorites, and Peeks. Sval also changes some everyday shortcuts.
@@ -16,6 +17,8 @@ of them there.
 
 ## The Launcher
 
+<Until v="0.1.0-rc.16">
+
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | Open the Launcher | <kbd>⌘L</kbd> | <kbd>Ctrl+L</kbd> or <kbd>Alt+D</kbd> |
@@ -23,6 +26,19 @@ of them there.
 | Open in a new window | <kbd>⇧⌘Enter</kbd> | <kbd>Ctrl+Shift+Enter</kbd> |
 | Open next to this tab in a Split | <kbd>⌥Enter</kbd> | <kbd>Alt+Enter</kbd> |
 | Remove a History or Search suggestions row | <kbd>⇧⌫</kbd> | <kbd>Shift+Delete</kbd> or <kbd>Shift+Backspace</kbd> |
+
+</Until>
+<Since v="0.1.0-rc.16">
+
+| Command | macOS | Windows and Linux |
+|---|---|---|
+| Open the Launcher | <kbd>⌘L</kbd> | <kbd>Ctrl+L</kbd> or <kbd>Alt+D</kbd> |
+| Open in a new tab | <kbd>⇧Enter</kbd> | <kbd>Shift+Enter</kbd> |
+| Open in a Peek | <kbd>⇧⌘Enter</kbd> | <kbd>Ctrl+Shift+Enter</kbd> |
+| Open next to this tab in a Split | <kbd>⌥Enter</kbd> | <kbd>Alt+Enter</kbd> |
+| Remove a History or Search suggestions row | <kbd>⇧⌫</kbd> | <kbd>Shift+Delete</kbd> or <kbd>Shift+Backspace</kbd> |
+
+</Since>
 
 The last four shortcuts work on the selected row. They work in the
 Launcher and in the search field on the home page.

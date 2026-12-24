@@ -150,7 +150,7 @@ add_task(async function shift_enter_on_another_workspaces_tab() {
   Assert.ok(row, "the tab has a row");
   select(row);
   Assert.ok(
-    (await footItems(window)).includes("launcher-foot-new-window"),
+    (await footItems(window)).includes("launcher-foot-workspace-window"),
     "the line names Shift+Enter"
   );
   const opening = within(
@@ -286,7 +286,7 @@ add_task(async function shift_enter_on_a_tab_here_goes_to_it() {
   Assert.ok(row, "the tab has a row");
   select(row);
   Assert.ok(
-    !(await footItems(window)).includes("launcher-foot-new-window"),
+    !(await footItems(window)).includes("launcher-foot-workspace-window"),
     "the line offers no new window"
   );
   const windows = [...Services.wm.getEnumerator("navigator:browser")].length;
@@ -319,7 +319,7 @@ add_task(async function shift_enter_on_go_to_opens_a_window() {
   Assert.ok(row, "Home has a Go to row");
   select(row);
   Assert.ok(
-    (await footItems(window)).includes("launcher-foot-new-window"),
+    (await footItems(window)).includes("launcher-foot-workspace-window"),
     "the line names Shift+Enter"
   );
   const opening = within(

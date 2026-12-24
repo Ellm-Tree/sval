@@ -460,11 +460,11 @@ add_task(async function an_open_pins_address_bar_row_is_the_pin() {
     new Intl.ListFormat(Services.locale.appLocalesAsBCP47, {
       type: "unit",
     }).format(
-      ["launcher-foot-new-tab", "launcher-foot-new-window"].map(id =>
+      ["launcher-foot-new-tab", "launcher-foot-new-peek"].map(id =>
         fluentText("sval/launcher.ftl", id)
       )
     ),
-    "its keys open it in a new tab or a new window"
+    "its keys open it in a new tab or a Peek"
   );
 
   // An ordinary tab's row has no mark.

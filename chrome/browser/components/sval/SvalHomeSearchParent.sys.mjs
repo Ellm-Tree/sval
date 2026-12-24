@@ -61,6 +61,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SvalLauncherSections:
     "moz-src:///browser/components/sval/SvalLauncherSections.sys.mjs",
+  SvalLauncherTabs:
+    "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   UrlbarController:
     "moz-src:///browser/components/urlbar/UrlbarController.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
@@ -515,7 +517,7 @@ function rowShape(result, index, context, drawn) {
         fill = payload.url;
         // A tab of the tree says where it is in its chip and its hint
         // (`SvalLauncherRows`); Firefox's own row says Switch to Tab.
-        if (!payload.svalNodeId) {
+        if (!lazy.SvalLauncherTabs.isTab(result)) {
           action = { id: "urlbar-result-action-switch-tab" };
         }
         break;
@@ -1801,7 +1803,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
     const event = pickEvent(window, modifiers);
     const where = window.gURLBar._whereToOpen(event, result);
 
-    if (result.payload.svalNodeId) {
+    if (lazy.SvalLauncherTabs.isTab(result)) {
       lazy.SvalLauncherEnter.pickTab(window, result, tab, where);
       return;
     }

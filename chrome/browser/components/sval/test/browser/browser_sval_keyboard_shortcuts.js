@@ -460,7 +460,7 @@ add_task(async function the_pane_lists_the_launcher() {
     "launcher-keys-group",
     "launcher-keys-open",
     "launcher-keys-new-tab",
-    "launcher-keys-new-window",
+    "launcher-keys-new-peek",
     "launcher-keys-split",
   ]);
   const launcher = rows().filter(r => r.group === group);

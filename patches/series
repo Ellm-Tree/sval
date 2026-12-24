@@ -725,3 +725,4 @@ remove-firefox-themes.patch
 remove-firefox-themes.delete
 extension-popup-in-small-windows.patch
 workspace-arrow-keys.patch
+launcher-history-workspaces.patch
