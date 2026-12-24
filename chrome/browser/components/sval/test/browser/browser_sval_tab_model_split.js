@@ -184,10 +184,7 @@ tabModelTask(async function each_page_of_the_split_on_screen_stays_awake({
   await splitTabs(win, [first, second]);
   await selectTab(second);
   // While a tab switch runs, its switcher answers.
-  await TestUtils.waitForCondition(
-    () => !gBrowser._switcher,
-    "the tab switch ending"
-  );
+  await switchDone(win);
   Assert.deepEqual(
     [first, second, other].map(tab =>
       gBrowser.shouldActivateDocShell(tab.linkedBrowser)
