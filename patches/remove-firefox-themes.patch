@@ -54,7 +54,7 @@ index e2c61b4e33..4d062a431e 100644
 @@ -11,7 +11,6 @@ category app-startup nsBrowserGlue @mozilla.org/browser/browserglue;1 applicatio
  
  # Browser global components initializing before UI startup
- category browser-before-ui-startup resource:///modules/sessionstore/SessionStore.sys.mjs SessionStore.init
+ category browser-before-ui-startup moz-src:///browser/components/sval/SvalSessionStore.sys.mjs SvalSessionStore.init
 -category browser-before-ui-startup resource:///modules/BuiltInThemes.sys.mjs BuiltInThemes.maybeInstallActiveBuiltInTheme
  category browser-before-ui-startup resource:///modules/AccountsGlue.sys.mjs AccountsGlue.init
  category browser-before-ui-startup moz-src:///browser/modules/ObserverForwarder.sys.mjs ObserverForwarder.init
@@ -67,48 +67,6 @@ index e2c61b4e33..4d062a431e 100644
  category browser-idle-startup resource://gre/modules/RFPHelper.sys.mjs RFPHelper.init
  category browser-idle-startup resource://gre/modules/Blocklist.sys.mjs Blocklist.loadBlocklistAsync
  category browser-idle-startup resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs RemoteSecuritySettings.init
-diff --git a/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js b/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js
-index 6822085e14..8569be6de4 100644
---- a/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js
-+++ b/browser/components/tabbrowser/test/browser/tabs/browser_newwindow_tabstrip_overflow.js
-@@ -2,17 +2,6 @@
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
- 
--const DEFAULT_THEME = "default-theme@mozilla.org";
--
--async function selectTheme(id) {
--  let theme = await AddonManager.getAddonByID(id || DEFAULT_THEME);
--  await theme.enable();
--}
--
--registerCleanupFunction(() => {
--  return selectTheme(null);
--});
--
- add_task(async function withoutLWT() {
-   let win = await BrowserTestUtils.openNewBrowserWindow();
-   ok(!win.gBrowser.tabContainer.overflowing, "tab container not overflowing");
-@@ -24,7 +13,12 @@ add_task(async function withoutLWT() {
- });
- 
- add_task(async function withLWT() {
--  await selectTheme("firefox-compact-light@mozilla.org");
-+  let theme = ExtensionTestUtils.loadExtension({
-+    manifest: {
-+      theme: { colors: { frame: "#fff", tab_background_text: "#000" } },
-+    },
-+  });
-+  await theme.startup();
-   let win = await BrowserTestUtils.openNewBrowserWindow();
-   ok(!win.gBrowser.tabContainer.overflowing, "tab container not overflowing");
-   ok(
-@@ -32,4 +26,5 @@ add_task(async function withLWT() {
-     "tab container doesn't have overflow attribute"
-   );
-   await BrowserTestUtils.closeWindow(win);
-+  await theme.unload();
- });
 diff --git a/browser/locales/en-US/browser/appExtensionFields.ftl b/browser/locales/en-US/browser/appExtensionFields.ftl
 index 0f6f260fb3..c129c703b3 100644
 --- a/browser/locales/en-US/browser/appExtensionFields.ftl

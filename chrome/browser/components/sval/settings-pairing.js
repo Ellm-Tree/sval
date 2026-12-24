@@ -26,6 +26,7 @@
   const ui = window.SvalSettingsUI;
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
+    SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     CLAIM_POLL_MS: "moz-src:///browser/components/sval/SvalPairing.sys.mjs",
     SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
@@ -38,7 +39,6 @@
     folderProblem:
       "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
     openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
-    SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   });
   // `SvalPanelModel.sys.mjs` exports functions rather than one object of that
   // name, so it is imported as a namespace.
@@ -465,10 +465,10 @@
     _ownTab() {
       const chromeWindow = window.browsingContext?.topChromeWindow;
       const browser = window.docShell?.chromeEventHandler;
-      if (!lazy.SvalTabs.hasTabStrip(chromeWindow) || !browser) {
+      if (!lazy.SvalTabBrowser.of(chromeWindow) || !browser) {
         return null;
       }
-      return lazy.SvalTabs.tabForBrowser(chromeWindow, browser);
+      return lazy.SvalTabBrowser.of(chromeWindow).getTabForBrowser(browser);
     },
 
     /**

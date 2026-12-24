@@ -165,7 +165,7 @@ add_task(
         async () => !(await privateTree(win))[id],
         "the closed private tab's node is gone"
       );
-      const [closed] = SessionStore.getClosedTabDataForWindow(win);
+      const [closed] = SvalSessionStore.getClosedTabDataForWindow(win);
       Assert.ok(closed, "the private window keeps its closed tab for undo");
       for (const key of FORMER_KEYS) {
         Assert.ok(
@@ -184,8 +184,8 @@ add_task(
     const tab = await openPage(pageFor(marker()));
     await within(SvalPanel.observer.settled(), 10_000, "the tab being filed");
     BrowserTestUtils.removeTab(tab);
-    const [closed] = SessionStore.getClosedTabDataForWindow(window);
-    atTaskEnd(() => SessionStore.forgetClosedTab(window, 0));
+    const [closed] = SvalSessionStore.getClosedTabDataForWindow(window);
+    atTaskEnd(() => SvalSessionStore.forgetClosedTab(window, 0));
     Assert.ok(
       closed.state.extData?.["sval-former-workspace"],
       "a normal window's closed tab carries the workspace it was in"

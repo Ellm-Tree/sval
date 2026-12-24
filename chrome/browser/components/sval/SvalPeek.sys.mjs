@@ -19,8 +19,8 @@
  *   docked it in; New Peek's is in the jar of the window it was
  *   opened from, so the page is signed in as that window's workspace, and
  *   a page opened with Shift is in the jar of the page it came from.
- * - **No session.** It is marked unsaved (`sessionstore-unsaved-windows.patch`),
- *   so no restart, crash or Restore Previous Session brings it back, and its
+ * - **No session.** It is marked unsaved (`SvalSessionStore.UNSAVED_KEY`),
+ *   so no restart, crash or reopened closed window brings it back, and its
  *   closed page goes with it rather than into another window's undo-close
  *   list. The page stays in browsing history, as every visited page does.
  * - **Never the frontmost window** for Firefox's "open this in the top
@@ -47,6 +47,7 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalSession: "moz-src:///browser/components/sval/SvalSession.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
@@ -55,7 +56,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   pageInUse: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+  UNSAVED_KEY: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   SvalDownloadWorkspaces:
     "moz-src:///browser/components/sval/SvalDownloadWorkspaces.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
@@ -68,9 +71,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalMacWindowOrder:
     "moz-src:///browser/components/sval/SvalMacWindowOrder.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalIsolatedTabs:
     "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
+  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
   workspaceIcon:
     "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
@@ -112,12 +115,6 @@ export const SYNC_RULES = Object.freeze({
  * extra options that asks for one.
  */
 export const PEEK_ATTRIBUTE = "svalpeek";
-
-/**
- * The custom window value that keeps a window out of saved sessions and the
- * recently closed windows (`sessionstore-unsaved-windows.patch`).
- */
-export const UNSAVED_KEY = "sval-unsaved";
 
 const STYLESHEET = "chrome://browser/content/sval/sval-peek.css";
 const APP_ICON = "chrome://branding/content/about-logo.svg";
@@ -216,7 +213,7 @@ function dockedOf(win) {
 /**
  * The pages of the Peeks the user closed, newest last, for Reopen Closed Tab
  * in a Peek ({@link SvalPeek.reopenClosed}): each `state` as the session
- * store describes a tab (`SessionStore.getTabState`), with the private
+ * store describes a tab (`SvalSessionStore.getTabState`), with the private
  * `session` its Peek was in, or null, and the `workspace` it was docked in,
  * or null ({@link dockedIn}). They live in memory alone, since a
  * Peek is in no saved session, and go as Firefox's own closed tabs go when
@@ -246,7 +243,8 @@ const homeJars = new WeakMap();
 const handedOff = new WeakSet();
 
 /**
- * The closed page each reopening Peek takes once it has started.
+ * The page each Peek opened with a history takes once it has started: a
+ * closed Peek's, reopened, or a copy of a tab ({@link SvalPeek.openCopy}).
  *
  * @type {WeakMap<Window, object>}
  */
@@ -573,7 +571,7 @@ function rememberPlace(win) {
  * @param {Window} win A Peek.
  */
 function keepClosedPage(win) {
-  const tab = lazy.SvalTabs.selectedTab(win);
+  const tab = lazy.SvalTabBrowser.of(win).selectedTab;
   if (
     handedOff.has(win) ||
     !tab?.linkedBrowser ||
@@ -585,7 +583,7 @@ function keepClosedPage(win) {
   // The session store's copy of the history catches up on a timer
   // (`SHistoryListener.collectFrom`), so the history is read from the
   // parent's own, as that listener reads it.
-  const state = JSON.parse(lazy.SessionStore.getTabState(tab));
+  const state = JSON.parse(lazy.SvalSessionStore.getTabState(tab));
   const context = tab.linkedBrowser.browsingContext;
   const { entries, index } = lazy.SessionHistory.collectFromParent(
     context.currentURI?.spec,
@@ -845,9 +843,7 @@ function adoptPageWindow(win) {
     place,
     session: lazy.SvalPrivateJars.sessionOf(info.originAttributes),
     workspace: null,
-    homeJar: lazy.SvalTabs.hasTabStrip(from)
-      ? lazy.SvalTabs.defaultUserContextId(from)
-      : null,
+    homeJar: lazy.SvalTabBrowser.of(from)?.defaultUserContextId ?? null,
   });
   const options = Cc["@mozilla.org/hash-property-bag;1"].createInstance(
     Ci.nsIWritablePropertyBag2
@@ -882,8 +878,7 @@ function quitAfterLastPeek(win) {
 
 /**
  * The available area of the screen under `x`, `y`, in `win`'s screen
- * pixels, as Firefox's own tab drag measures the screen it drops a window
- * on (`handle_dragend` in `drag-and-drop.js`).
+ * pixels.
  *
  * @param {Window} win
  * @param {number} x
@@ -1202,9 +1197,8 @@ function mayReopen(tab) {
  * @param {Element} tab A Peek's tab.
  */
 function reopenIn(target, tab) {
-  const userContextId = lazy.SvalTabs.defaultUserContextId(target);
-  const reopened = lazy.SvalTabs.addTab(
-    target,
+  const userContextId = lazy.SvalTabBrowser.of(target).defaultUserContextId;
+  const reopened = lazy.SvalTabBrowser.of(target).addTab(
     tab.linkedBrowser.currentURI.spec,
     {
       userContextId,
@@ -1213,7 +1207,7 @@ function reopenIn(target, tab) {
       inBackground: false,
     }
   );
-  lazy.SvalTabs.selectTab(target, reopened);
+  lazy.SvalTabBrowser.of(target).selectedTab = reopened;
 }
 
 /**
@@ -1246,7 +1240,7 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
     renderOpenButton(win);
     return;
   }
-  const tab = lazy.SvalTabs.selectedTab(win);
+  const tab = lazy.SvalTabBrowser.of(win).selectedTab;
   const unshown = unshownAddress(tab);
   const reload =
     tab.userContextId !==
@@ -1305,8 +1299,31 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
   } else {
     // The Peek closes with its last tab.
     handedOff.add(win);
-    lazy.SvalTabs.adoptTab(target, tab, { selectTab: true });
+    adoptInto(target, tab);
   }
+}
+
+/**
+ * Moves `tab` into `target`, a window showing a Workspace: through the
+ * window's tab observer, which writes the tab to the Workspace first
+ * (`SvalTabs`' `adoptTab`), or at once in a window with none.
+ *
+ * @param {Window} target
+ * @param {Element} tab
+ */
+function adoptInto(target, tab) {
+  const observer = target.SvalPanel?.observer;
+  if (!observer) {
+    lazy.SvalTabBrowser.of(target).adoptTab(tab, { selectTab: true });
+    return;
+  }
+  observer
+    .adoptTab(tab)
+    .catch(err =>
+      lazy.SvalLog.warn(
+        `a Peek's page did not move: ${lazy.SvalLog.errorName(err)}`
+      )
+    );
 }
 
 /**
@@ -1323,7 +1340,7 @@ function openInHost(win) {
     renderOpenButton(win);
     return;
   }
-  const tab = lazy.SvalTabs.selectedTab(win);
+  const tab = lazy.SvalTabBrowser.of(win).selectedTab;
   const unshown = unshownAddress(tab);
   host.focus();
   lazy.SvalMacWindowOrder.bringForward(host);
@@ -1335,7 +1352,7 @@ function openInHost(win) {
     return;
   }
   handedOff.add(win);
-  lazy.SvalTabs.adoptTab(host, tab, { selectTab: true });
+  adoptInto(host, tab);
 }
 
 /**
@@ -1595,7 +1612,7 @@ function openSwitcher(win, { byKey = false } = {}) {
   const list = panel.querySelector(".sval-peek-switcher-list");
   list.textContent = "";
   for (const other of all) {
-    const tab = lazy.SvalTabs.selectedTab(other);
+    const tab = lazy.SvalTabBrowser.of(other).selectedTab;
     const row = htmlElement(doc, "div", {
       className: "sval-peek-switcher-row",
     });
@@ -1613,7 +1630,7 @@ function openSwitcher(win, { byKey = false } = {}) {
     });
     icon.alt = "";
     icon.src =
-      lazy.SvalTabs.tabIcon(other, tab) ||
+      lazy.SvalTabBrowser.of(other).getIcon(tab) ||
       "chrome://global/skin/icons/defaultFavicon.svg";
     const text = htmlElement(doc, "span", {
       className: "sval-peek-menu-text",
@@ -1720,7 +1737,7 @@ function checkIdle(win) {
     checkAgainIn(win, left);
     return undefined;
   }
-  const tab = lazy.SvalTabs.selectedTab(win);
+  const tab = lazy.SvalTabBrowser.of(win).selectedTab;
   // A private Peek keeps nothing, and a Peek that never loaded a page has
   // nothing to keep.
   if (
@@ -1798,7 +1815,7 @@ async function archiveIdle(win, tab, minutes) {
   await archive.archivePeek({
     title: tab.label,
     url: browser.currentURI.spec,
-    icon: lazy.SvalTabs.tabIcon(win, tab) ?? null,
+    icon: lazy.SvalTabBrowser.of(win).getIcon(tab) ?? null,
     jar:
       lazy.SvalWorkspaceJar.identityOf(tab.userContextId)?.workspaceId ?? null,
   });
@@ -2014,8 +2031,8 @@ export const SvalPeek = {
       renderTags();
       checkAllIdle();
     });
-    // What clearing history removes from Firefox's closed tabs
-    // (`SessionStoreInternal.observe`).
+    // What clearing history removes from the closed tabs
+    // (`SvalSessionStore`'s purge).
     Services.obs.addObserver(
       () => filterClosedPages(() => false),
       "browser:purge-session-history"
@@ -2194,12 +2211,48 @@ export const SvalPeek = {
     this.init();
     return openPeek({
       tab,
-      homeJar: lazy.SvalTabs.defaultUserContextId(win) ?? null,
+      homeJar: lazy.SvalTabBrowser.of(win).defaultUserContextId ?? null,
       session: lazy.PrivateBrowsingUtils.isWindowPrivate(win)
-        ? lazy.SvalTabs.defaultUserContextId(win)
+        ? lazy.SvalTabBrowser.of(win).defaultUserContextId
         : null,
       place,
     });
+  },
+
+  /**
+   * A copy of `tab` in a Peek of its own, with its history, `delta` steps
+   * from where the tab is: Shift-click on Back, Forward or an entry of
+   * their menus (`duplicateTabIn`). A Peek is in no Workspace, so the copy
+   * stays out of the tree. It is signed in as the tab: in its jar, or a
+   * copy of an isolated tab's own, as a copy made in a window with no tab
+   * observer takes (`SvalTabBrowser.duplicateTab`). A private window's
+   * copy goes to a private Peek in that window's session.
+   *
+   * @param {Element} tab
+   * @param {Window} win The window `tab` is in.
+   * @param {number} [delta]
+   * @returns {Promise<Window|null>} the Peek, or null when `win` closed
+   *   while the tab's history was read.
+   */
+  async openCopy(tab, win, delta = 0) {
+    this.init();
+    const state = await lazy.SvalSessionStore.copyStateOf(tab, delta);
+    if (win.closed) {
+      return null;
+    }
+    const from = state.userContextId || 0;
+    state.userContextId =
+      lazy.SvalIsolatedTabs.jarForCopy(from, crypto.randomUUID()) ?? from;
+    const peek = openPeek({
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+      userContextId: state.userContextId,
+      fromExternal: false,
+      session: lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+        ? lazy.SvalTabBrowser.of(win).defaultUserContextId
+        : null,
+    });
+    reopening.set(peek, state);
+    return peek;
   },
 
   /**
@@ -2217,7 +2270,7 @@ export const SvalPeek = {
   openEmpty(win) {
     this.init();
     const shared = Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID;
-    const jar = lazy.SvalTabs.defaultUserContextId(win) ?? shared;
+    const jar = lazy.SvalTabBrowser.of(win).defaultUserContextId ?? shared;
     return openPeek({
       uri: Services.io.newURI(win.BROWSER_NEW_TAB_URL),
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -2268,8 +2321,8 @@ export const SvalPeek = {
     }
     const shared = Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID;
     const own =
-      lazy.SvalTabs.hasTabStrip(win) && !showsAgent(win)
-        ? (lazy.SvalTabs.defaultUserContextId(win) ?? shared)
+      lazy.SvalTabBrowser.of(win) && !showsAgent(win)
+        ? (lazy.SvalTabBrowser.of(win).defaultUserContextId ?? shared)
         : shared;
     const pages = showsAgent(win) ? shared : (params.userContextId ?? own);
     const jar = lazy.SvalIsolatedTabs.onIsland(pages) ? own : pages;
@@ -2306,7 +2359,9 @@ export const SvalPeek = {
             started,
             "browser-delayed-startup-finished"
           );
-          resolveOnContentBrowserCreated(lazy.SvalTabs.selectedBrowser(peek));
+          resolveOnContentBrowserCreated(
+            lazy.SvalTabBrowser.of(peek).selectedBrowser
+          );
         }
       };
       Services.obs.addObserver(started, "browser-delayed-startup-finished");
@@ -2517,7 +2572,7 @@ export const SvalPeek = {
    * @param {Window} win A Peek.
    */
   loadWindow(win) {
-    lazy.SessionStore.setCustomWindowValue(win, UNSAVED_KEY, "1");
+    lazy.SvalSessionStore.setCustomWindowValue(win, lazy.UNSAVED_KEY, "1");
   },
 
   /**
@@ -2535,7 +2590,10 @@ export const SvalPeek = {
     const state = reopening.get(win);
     if (state) {
       reopening.delete(win);
-      lazy.SessionStore.setTabState(lazy.SvalTabs.selectedTab(win), state);
+      lazy.SvalSessionStore.setTabState(
+        lazy.SvalTabBrowser.of(win).selectedTab,
+        state
+      );
     }
     if (!opened.includes(win)) {
       opened.push(win);
@@ -2545,47 +2603,54 @@ export const SvalPeek = {
     // to a Peek of its own in that jar: the page's, or for an isolated tab's
     // page the jar of the window it came from ({@link homeJars}). An
     // isolated tab's jar is never a Peek's default, so it stays that page's.
-    const pageJar = lazy.SvalTabs.selectedTab(win).userContextId;
-    lazy.SvalTabs.setDefaultUserContextId(
-      win,
+    const pageJar = lazy.SvalTabBrowser.of(win).selectedTab.userContextId;
+    lazy.SvalTabBrowser.of(win).defaultUserContextId =
       lazy.SvalIsolatedTabs.onIsland(pageJar)
         ? (homeJars.get(win) ??
-            Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID)
-        : pageJar
-    );
+          Services.scriptSecurityManager.DEFAULT_USER_CONTEXT_ID)
+        : pageJar;
     // The jar the window took: the session's it was opened into, or its own
     // where that session had ended (`SvalPrivateJars.jarForWindow`).
     if (sessions.has(win)) {
-      sessions.set(win, lazy.SvalTabs.defaultUserContextId(win));
+      sessions.set(win, lazy.SvalTabBrowser.of(win).defaultUserContextId);
     }
     const session = sessionOf(win);
-    lazy.SvalTabs.addTabListener(win, "TabOpen", event => {
-      const tab = event.target;
-      // After `addTab` has started its load: the move swaps the tab's
-      // browser into the new window, load and all.
-      Services.tm.dispatchToMainThread(() => {
-        if (tab.closing || !tab.linkedBrowser || win.closed) {
-          return;
-        }
-        // A workspace's tab, such as one Reopen Closed Tab brought back from
-        // another window's list, goes back to an ordinary window, where its
-        // node is watched.
-        if (session === null && lazy.SvalTabs.nodeIdOf(tab)) {
-          const home = normalWindows()[0];
-          if (home) {
-            lazy.SvalTabs.adoptTab(home, tab, { selectTab: true });
-            home.focus();
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabOpen",
+      event => {
+        const tab = event.target;
+        // After `addTab` has started its load: the move swaps the tab's
+        // browser into the new window, load and all.
+        Services.tm.dispatchToMainThread(() => {
+          if (tab.closing || !tab.linkedBrowser || win.closed) {
             return;
           }
-        }
-        openPeek({
-          tab,
-          session,
-          workspace: dockedIn.get(win),
-          homeJar: homeJars.get(win) ?? null,
+          // A workspace's tab, such as one Reopen Closed Tab brought back from
+          // another window's list, goes back to an ordinary window, where its
+          // node is watched.
+          if (session === null && lazy.SvalTabs.nodeIdOf(tab)) {
+            // A window showing an agent's Workspace is the agent's, never
+            // where the user's tab goes back to.
+            const home = normalWindows().find(
+              each =>
+                !each.SvalPanel.nodes?.[lazy.SvalWindowWorkspace.of(each).id]
+                  ?.agent
+            );
+            if (home) {
+              adoptInto(home, tab);
+              home.focus();
+              return;
+            }
+          }
+          openPeek({
+            tab,
+            session,
+            workspace: dockedIn.get(win),
+            homeJar: homeJars.get(win) ?? null,
+          });
         });
-      });
-    });
+      }
+    );
     win.addEventListener("activate", () => {
       lastFocused.delete(win);
       checkIdle(win);

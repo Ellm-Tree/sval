@@ -480,11 +480,29 @@ fi
 }
 plan_runs "$@"
 
+# `mach test` refuses Marionette tests ("I can't run those tests yet"), so a
+# run of them alone goes to `mach marionette-test`.
+marionette_only=false
+for arg in "$@"; do
+  case "$arg" in
+    -*) ;;
+    */test/marionette | */test/marionette/ | */test/marionette/*) marionette_only=true ;;
+    *) marionette_only=false; break ;;
+  esac
+done
+
 # Runs the harness once, or twice when https tests run apart, and exits with
 # the first failure's status. The second run's log is not budget-reported:
 # it holds markup tests only.
 run_harness() {
   local result=0
+  if [[ "$marionette_only" == true ]]; then
+    ./mach marionette-test --log-raw "$RAW_LOG" "${first_run[@]}" || result=$?
+    if ((result == 0)) && [[ -n "$(failed_files "$RAW_LOG")" ]]; then
+      result=1
+    fi
+    return "$result"
+  fi
   if ((${#first_run[@]})) || ! ((${#https_tests[@]})); then
     ./mach test --log-raw "$RAW_LOG" "${first_run[@]+"${first_run[@]}"}" || result=$?
   fi

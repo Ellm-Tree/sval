@@ -393,8 +393,8 @@ async function clickTileIn(win, guid) {
  */
 add_task(async function a_page_on_screen_elsewhere_leaves_its_last_frame() {
   const { home, work } = pinsFixture;
-  const { SessionStore } = ChromeUtils.importESModule(
-    "resource:///modules/sessionstore/SessionStore.sys.mjs"
+  const { SvalSessionFile } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSessionFile.sys.mjs"
   );
   await showWorkspace(home);
   const other = await windowShowing(work);
@@ -424,10 +424,10 @@ add_task(async function a_page_on_screen_elsewhere_leaves_its_last_frame() {
   );
   Assert.equal(pagesOf(guid).length, 1, "the pin has one live page");
   Assert.equal(pagesOf(guid)[0].documentGlobal, window, "here");
-  const saved = SessionStore.getWindowState(other).windows[0].tabs;
-  Assert.equal(
-    saved.length,
-    other.gBrowser.tabs.filter(tab => !isPin(tab)).length,
+  await SvalSessionStore.saveForTests();
+  const { state } = await SvalSessionFile.read();
+  Assert.ok(
+    !JSON.stringify(state.pages).includes(PAGE),
     "the session saves no stand-in"
   );
 

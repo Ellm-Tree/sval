@@ -28,9 +28,9 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalColor: "moz-src:///browser/components/sval/SvalColor.sys.mjs",
   SvalPreferences: "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const THEME_ATTRIBUTES = ["data-sval-agent", "privatebrowsingmode"];
@@ -53,7 +53,7 @@ function overSettings(frame) {
     frame
       .closest(".browserSidebarContainer")
       ?.querySelector("browser:not(.dialogFrame)") ??
-    (inBrowserWindow ? lazy.SvalTabs.selectedBrowser(win) : null);
+    (inBrowserWindow ? lazy.SvalTabBrowser.of(win).selectedBrowser : null);
   const spec = browser?.currentURI?.spec;
   return !!spec && lazy.SvalPreferences.isPreferencesURL(spec);
 }

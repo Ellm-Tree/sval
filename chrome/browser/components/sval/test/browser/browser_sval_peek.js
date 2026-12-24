@@ -87,7 +87,7 @@ add_task(async function a_link_from_another_app_opens_in_a_peek() {
   Assert.equal(gBrowser.tabs.length, tabs, "the main window gains no tab");
   Assert.ok(!win.SvalPanel, "no workspace panel");
   Assert.equal(
-    SessionStore.getCustomWindowValue(win, "sval-unsaved"),
+    SvalSessionStore.getCustomWindowValue(win, "sval-unsaved"),
     "1",
     "kept out of every saved session"
   );
@@ -122,8 +122,8 @@ add_task(async function a_link_from_another_app_opens_in_a_peek() {
 });
 
 add_task(async function closing_one_leaves_its_page_in_history_only() {
-  const closedTabs = SessionStore.getClosedTabCount();
-  const closedWindows = SessionStore.getClosedWindowCount();
+  const closedTabs = SvalSessionStore.getClosedTabCount();
+  const closedWindows = SvalSessionStore.getClosedWindowCount();
   const win = await linkFromAnotherApp(QUICK_PAGE);
   const closed = BrowserTestUtils.domWindowClosed(win);
   win.focus();
@@ -135,12 +135,12 @@ add_task(async function closing_one_leaves_its_page_in_history_only() {
     "the page is in browsing history"
   );
   Assert.equal(
-    SessionStore.getClosedTabCount(),
+    SvalSessionStore.getClosedTabCount(),
     closedTabs,
     "no window's undo-close list gains it"
   );
   Assert.equal(
-    SessionStore.getClosedWindowCount(),
+    SvalSessionStore.getClosedWindowCount(),
     closedWindows,
     "nor do the recently closed windows"
   );

@@ -41,6 +41,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
@@ -406,10 +407,10 @@ function scrollOnArrival(win, tab, place) {
   const stop = () => {
     clearTimeout(timer);
     if (!win.closed) {
-      lazy.SvalTabs.removeTabsProgressListener(win, listener);
+      lazy.SvalTabBrowser.of(win).removeTabsProgressListener(listener);
     }
   };
-  lazy.SvalTabs.addTabsProgressListener(win, listener);
+  lazy.SvalTabBrowser.of(win).addTabsProgressListener(listener);
 }
 
 /**
@@ -494,12 +495,12 @@ export function scrollBack(tab) {
  */
 async function openIsolated(uri) {
   const win = await lazy.SvalPeek.ordinaryWindow();
-  const tab = lazy.SvalTabs.addTrustedTab(win, uri.spec, {
+  const tab = lazy.SvalTabBrowser.of(win).addTrustedTab(uri.spec, {
     // The jar is named for the id the tab's node takes, which files the tab
     // isolated (`SvalTabs`).
     userContextId: lazy.SvalWorkspaceJar.tabJar(crypto.randomUUID()),
   });
-  lazy.SvalTabs.selectTab(win, tab);
+  lazy.SvalTabBrowser.of(win).selectedTab = tab;
   return win;
 }
 
@@ -512,7 +513,11 @@ async function openIsolated(uri) {
  */
 function scrollNewTab(win, handoff) {
   if (handoff.place) {
-    scrollOnArrival(win, lazy.SvalTabs.selectedTab(win), handoff.place);
+    scrollOnArrival(
+      win,
+      lazy.SvalTabBrowser.of(win).selectedTab,
+      handoff.place
+    );
   }
 }
 

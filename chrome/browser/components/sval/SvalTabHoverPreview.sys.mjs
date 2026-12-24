@@ -2,11 +2,11 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Tab hover previews in the Workspace panel: Firefox's own tab preview
- * (`tab-hover-preview.mjs`, the tab strip's `previewPanel`), shown beside a
- * tab's row when the pointer rests on it or keyboard focus moves to it
- * (`tab-hover-preview-anchor.patch`). Firefox's pref turns it on and off
- * (`browser.tabs.hoverPreview.enabled`), and its delay is Firefox's.
+ * Tab hover previews in the Workspace panel: Firefox's tab preview panel
+ * (`#tab-preview-panel` and its sheet, `tab-hover-preview.css`), shown
+ * beside a tab's row when the pointer rests on it or keyboard focus moves to
+ * it. Firefox's pref turns it on and off (`browser.tabs.hoverPreview.enabled`),
+ * and its delay is the tooltip's (`ui.tooltip.delay_ms`).
  *
  * - **It opens beside the panel.** The preview anchors to the row and sits
  *   past the panel's outer edge, on whichever side the panel is, so it never
@@ -19,11 +19,20 @@
  *   each of its Workspace's rows when it shows the Workspace, and for a row
  *   added later, such as a Satellite Feed's new item, only when the user
  *   opens it. Such a row's preview shows its name and address.
- * - **It goes as Firefox's does:** when the pointer or focus leaves the row,
- *   on a click, as the panel scrolls, and on Escape. While it shows, Escape
- *   hides it and does nothing else.
- * - **The row's own tooltip shows only while previews are off**, as Firefox
- *   keeps its tab tooltip away (`tabbrowser`'s `_showTabCardPreview`).
+ * - **It waits as a tooltip does.** The first preview waits out the delay,
+ *   and pointing at another row meanwhile keeps the wait already begun. For
+ *   a moment after one hides, the next opens at once, so moving along the
+ *   rows does not wait at each.
+ * - **It shows only in the active window, and while no other panel or menu
+ *   is open.** A popup counts while it is open or opening, read as the
+ *   preview is asked for, so one that went without a `popuphiding` never
+ *   holds previews off.
+ * - **It goes:** at the next frame once the pointer or focus leaves the row,
+ *   unless it came back, and at once on a click, as the panel scrolls, on a
+ *   tab switch and on Escape. While it shows, Escape hides it and does
+ *   nothing else.
+ * - **The row's own tooltip shows only while previews are off**, since the
+ *   preview shows the same title and address.
  *
  * Only tab rows have a preview: groups, Splits, pins and Favorites do not.
  */
@@ -33,10 +42,203 @@ import {
   keptPreview,
 } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 
-const lazy = {};
-ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
-});
+/** How long after a preview hides the next one opens with no delay, in ms. */
+const NO_DELAY_AFTER_HIDE = 300;
+
+/** The preview panel in a browser window's popup set. */
+const PANEL_ID = "tab-preview-panel";
+
+/**
+ * A tab's address as the preview shows it: the host without `www.`, or an
+ * `about:` page whole, and for Reader View the page it shows.
+ *
+ * @param {string} spec
+ * @returns {string}
+ */
+function shortAddress(spec) {
+  let url = URL.parse(spec);
+  if (url?.protocol == "about:" && url.pathname == "reader") {
+    url = URL.parse(url.searchParams.get("url") ?? "");
+  }
+  if (!url) {
+    return spec;
+  }
+  return url.protocol == "about:"
+    ? url.href
+    : url.hostname.replace(/^w{3}\./, "");
+}
+
+/**
+ * One window's preview: the tab it is for, where it anchors, and the wait
+ * before it opens.
+ */
+class HoverPreview {
+  #win;
+  #panel;
+  /** @type {Element|null} */
+  #tab = null;
+  /** `{ anchor, position, x, y, thumbnail }`, the picture an element or null. */
+  #source = null;
+  #openTimer = null;
+  #noDelayTimer = null;
+  /** The frame a hide for a left row waits for, which a show cancels. */
+  #hideFrame = null;
+
+  constructor(win) {
+    this.#win = win;
+    this.#panel = win.document.getElementById(PANEL_ID);
+    win.addEventListener("TabSelect", () => {
+      if (this.#tab) {
+        this.hide();
+      }
+    });
+  }
+
+  get panel() {
+    return this.#panel;
+  }
+
+  get isOpen() {
+    return ["open", "showing"].includes(this.#panel.state);
+  }
+
+  /**
+   * Shows `tab`'s preview from `source`, after the delay unless one is
+   * showing or just hid.
+   *
+   * @param {Element} tab The tab, or for a row with no tab yet the row.
+   * @param {object} source `{ anchor, position, x, y, thumbnail }`, and for
+   *   a row with no tab `title` and `uri`.
+   */
+  show(tab, source) {
+    // The pointer came back before the hide for the row it left.
+    this.#win.cancelAnimationFrame(this.#hideFrame);
+    this.#hideFrame = null;
+    if (!this.#canShow()) {
+      return;
+    }
+    if (this.#tab === tab && this.#panel.state == "open") {
+      return;
+    }
+    this.#tab?.removeEventListener("TabAttrModified", this);
+    this.#tab = tab;
+    this.#source = source;
+    tab.addEventListener("TabAttrModified", this);
+    if (this.isOpen) {
+      this.#fill();
+      return;
+    }
+    if (this.#openTimer) {
+      return;
+    }
+    const delay = this.#noDelayTimer
+      ? 0
+      : Services.prefs.getIntPref("ui.tooltip.delay_ms", 500);
+    this.#openTimer = this.#win.setTimeout(() => {
+      this.#openTimer = null;
+      if (!this.#tab || !this.#canShow()) {
+        return;
+      }
+      this.#fill();
+      const { anchor, position, x, y } = this.#source;
+      this.#panel.openPopup(anchor, { position, x, y });
+    }, delay);
+  }
+
+  /**
+   * Hides the preview: at once, or for `tab` at the next frame, if it is
+   * still `tab`'s then. Firefox's switch for keeping popups open while
+   * debugging keeps it too (`ui.popup.disable_autohide`).
+   *
+   * @param {Element|null} [tab]
+   */
+  hide(tab = null) {
+    if (Services.prefs.getBoolPref("ui.popup.disable_autohide", false)) {
+      return;
+    }
+    if (tab) {
+      if (this.#tab === tab && !this.#hideFrame) {
+        this.#hideFrame = this.#win.requestAnimationFrame(() => {
+          this.#hideFrame = null;
+          if (this.#tab === tab) {
+            this.hide();
+          }
+        });
+      }
+      return;
+    }
+    this.#win.cancelAnimationFrame(this.#hideFrame);
+    this.#hideFrame = null;
+    this.#win.clearTimeout(this.#openTimer);
+    this.#openTimer = null;
+    this.#tab?.removeEventListener("TabAttrModified", this);
+    this.#tab = null;
+    this.#source = null;
+    this.#panel.hidePopup();
+    this.#win.clearTimeout(this.#noDelayTimer);
+    this.#noDelayTimer = this.#win.setTimeout(() => {
+      this.#noDelayTimer = null;
+    }, NO_DELAY_AFTER_HIDE);
+  }
+
+  handleEvent(event) {
+    if (event.type == "TabAttrModified" && event.target === this.#tab) {
+      this.#fill();
+    }
+  }
+
+  #canShow() {
+    const otherOpen = [
+      ...this.#win.document.querySelectorAll("panel, menupopup"),
+    ].some(
+      popup =>
+        popup !== this.#panel && ["open", "showing"].includes(popup.state)
+    );
+    return !otherOpen && this.#win == Services.focus.activeWindow;
+  }
+
+  #fill() {
+    const tab = this.#tab;
+    const panel = this.#panel;
+    const { title, uri } = this.#source;
+    const address = uri ?? tab.linkedBrowser?.currentURI.spec;
+    panel.querySelector(".tab-preview-title").textContent = title ?? tab.label;
+    panel.querySelector(".tab-preview-uri").textContent = address
+      ? shortAddress(address)
+      : "";
+    const picture = this.#source.thumbnail;
+    const frame = panel.querySelector(".tab-preview-thumbnail-container");
+    frame.classList.toggle("hide-thumbnail", !picture);
+    if (frame.firstChild !== picture) {
+      frame.replaceChildren(...(picture ? [picture] : []));
+    }
+    const { anchor, position, x, y } = this.#source;
+    panel.moveToAnchor(anchor, position, x, y);
+  }
+}
+
+/** Each window's preview, made on first use. */
+const previews = new WeakMap();
+
+/**
+ * @param {Window} win A browser window.
+ * @returns {HoverPreview}
+ */
+function previewOf(win) {
+  if (!previews.has(win)) {
+    previews.set(win, new HoverPreview(win));
+  }
+  return previews.get(win);
+}
+
+/**
+ * Hides `win`'s tab preview at once, if one shows or waits to.
+ *
+ * @param {Window} win A browser window.
+ */
+export function hideHoverPreview(win) {
+  previews.get(win)?.hide();
+}
 
 /** Firefox's switch for its tab hover preview, which Sval's Settings show. */
 export const HOVER_PREVIEW_PREF = "browser.tabs.hoverPreview.enabled";
@@ -70,7 +272,7 @@ export const SvalTabHoverPreview = {
     if (!container) {
       return;
     }
-    const previewPanel = () => lazy.SvalTabs.tabPreviewPanel(win);
+    const preview = previewOf(win);
     /** The row a preview is for, shown or waiting for the delay. */
     let current = null;
 
@@ -94,13 +296,12 @@ export const SvalTabHoverPreview = {
       if (current !== row || !enabled()) {
         return;
       }
-      lazy.SvalTabs.ensureTabPreviewPanelLoaded(win);
       const source = sourceFor(row, thumbnail);
       if (!tab) {
         source.title = row.querySelector(".sval-row-name").textContent;
         source.uri = url;
       }
-      previewPanel().activate(tab, source);
+      preview.show(tab ?? row, source);
     };
 
     const keptPicture = tab => {
@@ -131,21 +332,15 @@ export const SvalTabHoverPreview = {
       };
     };
 
-    // As the tab strip does: leaving a row lets the preview linger for the
-    // pointer to come back (`TabHoverPanelSet.requestDeactivate`), and a
-    // forced hide is at once. Either ends a wait for the delay.
+    // Leaving a row lets the preview stay a frame for the pointer to come
+    // back, and a forced hide is at once. Either ends a wait for the delay.
     const hide = ({ force = false } = {}) => {
       const row = current;
       current = null;
-      const panelSet = previewPanel();
-      if (!panelSet || !row) {
+      if (!row) {
         return;
       }
-      if (force) {
-        panelSet.deactivate(null, { force: true });
-      } else {
-        panelSet.deactivate(tabOf(row) ?? null);
-      }
+      preview.hide(force ? null : (tabOf(row) ?? row));
     };
 
     // A swipe that drags the tab list, or a switch that slides it, puts
@@ -162,14 +357,12 @@ export const SvalTabHoverPreview = {
       attributeFilter: ["data-sval-switching", "data-sval-swiping"],
     });
 
-    const isOpen = () =>
-      ["open", "showing"].includes(previewPanel()?.tabPanel.panelElement.state);
+    const isOpen = () => preview.isOpen;
 
-    // Firefox also hides the preview itself, on a tab switch among others
-    // (`TabPanel.handleEvent`), and the row stays `current` under the
-    // pointer. The pointer crossing into another part of the row shows it
-    // again; a repeat during the delay keeps the delay
-    // (`TabPreviewPanelTimedFunction.execute`).
+    // A tab switch hides the preview while the row stays `current` under
+    // the pointer. The pointer crossing into another part of the row shows
+    // it again; a repeat during the delay keeps the delay
+    // (`HoverPreview.show`).
     container.addEventListener("mouseover", event => {
       const row = event.target.closest?.(TAB_ROW);
       if (row && (row !== current || !isOpen())) {
@@ -197,12 +390,11 @@ export const SvalTabHoverPreview = {
     // document. A preview anchored to the old one is placed with no anchor,
     // away from the row and over whatever is there, so it goes at once.
     new win.MutationObserver(() => {
-      const panel = previewPanel()?.tabPanel.panelElement;
-      const stranded =
-        panel?.state === "open" && !panel.anchorNode?.isConnected;
+      const { panel } = preview;
+      const stranded = panel.state === "open" && !panel.anchorNode?.isConnected;
       if (stranded || (current && !current.isConnected)) {
         current = null;
-        previewPanel()?.deactivate(null, { force: true });
+        preview.hide();
       }
     }).observe(container, { childList: true, subtree: true });
     container.addEventListener("mousedown", () => hide({ force: true }), true);

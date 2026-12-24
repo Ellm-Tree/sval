@@ -43,7 +43,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /**
@@ -179,8 +179,9 @@ export class SvalPanelUndo {
    * window closes or Sval quits, so neither loses it or leaves it half made.
    *
    * `quit-application-requested` and `SSWindowClosing` both come before the
-   * session store reads the window's tabs (`onQuitApplicationGranted`, and
-   * `SessionStore.onClose`, which dispatches the event first), so the hidden
+   * session store reads the window's tabs (`SvalSessionStore` reads them at
+   * `quit-application-granted`, and dispatches the event first as a window
+   * closes), so the hidden
    * tabs close as a person's close does and none is saved as open. `unload`
    * catches a window the session store does not track; its tabs go with it.
    */
@@ -378,9 +379,9 @@ export class SvalPanelUndo {
     this.#heldAtLook = this.#held;
     const win = this.#window;
     const kept = this.#held?.tabs ?? [];
-    for (const tab of lazy.SvalTabs.allTabs(win)) {
+    for (const tab of lazy.SvalTabBrowser.of(win).tabs) {
       if (SvalFirefox.isHiddenForDelete(tab) && !kept.includes(tab)) {
-        lazy.SvalTabs.showTab(win, tab);
+        lazy.SvalTabBrowser.of(win).showTab(tab);
       }
     }
   }

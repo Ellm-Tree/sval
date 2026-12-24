@@ -9,10 +9,6 @@ its answer: a popup's toolbar.visible, the only other way, makes the
 address bar read-only and the titlebar native, and the Peek carries
 the main window's address bar and titlebar.
 
-For the same reason SessionStore's restore of the last closed window, which
-macOS runs for the next window after every one is closed, skips a Peek
-as it skips a popup: the Peek would take that window's tabs.
-
 Firefox's quick actions and search terms persistence ask getTopWindow for
 the window whose address bar is in use, which a Peek's can be: they
 take it with allowPopups, or with only a Peek open they get null and
@@ -39,32 +35,6 @@ index d40299f846..f96814ef19 100644
          (options.allowTaskbarTabs ||
            !win.document.documentElement.hasAttribute("taskbartab")) &&
          (!("private" in options) ||
-diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
-index 6253d6590a..561ef9644c 100644
---- a/browser/components/sessionstore/SessionStore.sys.mjs
-+++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -2218,6 +2218,8 @@ var SessionStoreInternal = {
-     } else if (
-       this._restoreLastWindow &&
-       aWindow.toolbar.visible &&
-+      // Sval: a Peek holds one page, as a popup does.
-+      !aWindow.document.documentElement.hasAttribute("svalpeek") &&
-       this._closedWindows.length &&
-       !isPrivateWindow
-     ) {
-@@ -2315,7 +2317,11 @@ var SessionStoreInternal = {
-       this._shouldRestoreLastSession = false;
-     }
- 
--    if (this._restoreLastWindow && aWindow.toolbar.visible) {
-+    if (
-+      this._restoreLastWindow &&
-+      aWindow.toolbar.visible &&
-+      !aWindow.document.documentElement.hasAttribute("svalpeek")
-+    ) {
-       // always reset (if not a popup window)
-       // we don't want to restore a window directly after, for example,
-       // undoCloseWindow was executed.
 diff --git a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
 index 255d4672fa..21d5bffb39 100644
 --- a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs

@@ -121,7 +121,7 @@ add_task(async function switching_redraws_and_the_window_remembers() {
     "the switcher names where the user now is"
   );
   Assert.equal(
-    SessionStore.getCustomWindowValue(window, CURRENT_WORKSPACE_KEY),
+    SvalSessionStore.getCustomWindowValue(window, CURRENT_WORKSPACE_KEY),
     second,
     "the choice is remembered per window, which is what survives a restart"
   );
@@ -191,7 +191,7 @@ add_task(async function a_workspace_closed_elsewhere_falls_back_to_the_first() {
     "and says where the user has been put"
   );
   Assert.equal(
-    SessionStore.getCustomWindowValue(window, CURRENT_WORKSPACE_KEY),
+    SvalSessionStore.getCustomWindowValue(window, CURRENT_WORKSPACE_KEY),
     first,
     "the fallback is remembered, so the next redraw is not another fallback"
   );
@@ -433,7 +433,7 @@ add_task(async function a_new_workspace_is_the_one_the_window_shows() {
       "and the window shows it rather than leaving the user where they were"
     );
     Assert.equal(
-      SessionStore.getCustomWindowValue(window, CURRENT_WORKSPACE_KEY),
+      SvalSessionStore.getCustomWindowValue(window, CURRENT_WORKSPACE_KEY),
       made,
       "remembered, like any other switch"
     );

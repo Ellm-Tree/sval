@@ -14,8 +14,8 @@ const { SvalMarkupUI, MODE_TOPIC, SHOWN_PREF, OPEN_PREF } =
 const { SvalMarkupParent, PAGE_MARKUP_TOPIC } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkupParent.sys.mjs"
 );
-const { SvalTabs } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalTabs.sys.mjs"
+const { SvalTabBrowser } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs"
 );
 const { iconURL } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
@@ -33,7 +33,7 @@ const { whenOf } = ChromeUtils.importESModule(
 const win = window.browsingContext.topChromeWindow;
 
 function browser() {
-  return SvalTabs.selectedBrowser(win);
+  return SvalTabBrowser.of(win).selectedBrowser;
 }
 
 function actor() {
@@ -375,7 +375,7 @@ Services.obs.addObserver(onChange, PAGE_MARKUP_TOPIC);
 Services.obs.addObserver(onChange, MODE_TOPIC);
 Services.prefs.addObserver(SHOWN_PREF, drawVisibility);
 Services.prefs.addObserver(OPEN_PREF, drawVisibility);
-SvalTabs.addTabListener(win, "TabSelect", draw);
+SvalTabBrowser.of(win).tabContainer.addEventListener("TabSelect", draw);
 window.addEventListener(
   "unload",
   () => {
@@ -383,7 +383,7 @@ window.addEventListener(
     Services.obs.removeObserver(onChange, MODE_TOPIC);
     Services.prefs.removeObserver(SHOWN_PREF, drawVisibility);
     Services.prefs.removeObserver(OPEN_PREF, drawVisibility);
-    SvalTabs.removeTabListener(win, "TabSelect", draw);
+    SvalTabBrowser.of(win).tabContainer.removeEventListener("TabSelect", draw);
   },
   { once: true }
 );

@@ -22,6 +22,7 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
@@ -57,8 +58,8 @@ export function workspaceOfBrowser(browser) {
     return null;
   }
   const panel = win.SvalPanel;
-  const tab = lazy.SvalTabs.hasTabStrip(win)
-    ? lazy.SvalTabs.tabForBrowser(win, browser)
+  const tab = lazy.SvalTabBrowser.of(win)
+    ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
     : undefined;
   if (!panel || !tab) {
     return null;

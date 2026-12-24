@@ -1,0 +1,27 @@
+Sval: a divider's value is a pane's width once the pane has eased to it
+
+A pane the divider gives a width eases to it over 50ms
+(content-area.css), and the divider's aria-valuenow read the pane's
+width as the drag ended, while the ease had not started moving it. A
+drag from a pane that already held a width left the value at the old
+width, and nothing read it again once the ease ended, so a screen
+reader announced the width the pane no longer had. The value is read
+once the pane's transition is over.
+
+diff --git a/toolkit/content/widgets/tabbox.js b/toolkit/content/widgets/tabbox.js
+index 812fe48f52..7625b19da7 100644
+--- a/toolkit/content/widgets/tabbox.js
++++ b/toolkit/content/widgets/tabbox.js
+@@ -409,6 +409,12 @@
+       if (controlledPanel) {
+         splitter.setAttribute("aria-controls", controlledPanel.id);
+ 
++        // A panel given a width eases to it (content-area.css), so read its
++        // width once that transition is over.
++        await Promise.allSettled(
++          controlledPanel.getAnimations().map(animation => animation.finished)
++        );
++
+         // gather the min, max and current widths to update the aria attributes
+         const [containerWidth, currentWidth] =
+           await window.promiseDocumentFlushed(() => [

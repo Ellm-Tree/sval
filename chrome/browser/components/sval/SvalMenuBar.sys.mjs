@@ -74,6 +74,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   FAVORITES_ROOT:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
@@ -101,7 +102,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
   SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
@@ -379,7 +379,7 @@ function fileMenu(win) {
         return;
       }
       lazy.SharingUtils.ensureShareMenu(
-        lazy.SvalTabs.selectedBrowser(win),
+        lazy.SvalTabBrowser.of(win).selectedBrowser,
         null,
         doc.getElementById("menu_savePage")
       );
@@ -552,7 +552,7 @@ function viewMenu(win) {
       worded("documentDirection-swap", "menu-view-bidi-switch-page-direction", {
         hidden: true,
         run: () =>
-          lazy.SvalTabs.selectedBrowser(win).sendMessageToActor(
+          lazy.SvalTabBrowser.of(win).selectedBrowser.sendMessageToActor(
             "SwitchDocumentDirection",
             {},
             "SwitchDocumentDirection",
@@ -993,7 +993,7 @@ function tabMenu(win) {
       const reopenTab = item("reopenTab");
       reopenTab.hidden = false;
       reopenTab.toggleAttribute("disabled", !panel?.canReopenTab());
-      const page = panel ? lazy.SvalTabs.currentURI(win)?.spec : null;
+      const page = panel ? lazy.SvalTabBrowser.of(win).currentURI?.spec : null;
       for (const id of ["copyAddress", "copyCleanAddress"]) {
         const copy = item(id);
         copy.hidden = false;
@@ -1014,7 +1014,9 @@ function tabMenu(win) {
         !panel || !lazy.SvalSiteStylePanel.offered(win)
       );
       const markup = item("markup");
-      const browser = panel ? lazy.SvalTabs.selectedBrowser(win) : null;
+      const browser = panel
+        ? lazy.SvalTabBrowser.of(win).selectedBrowser
+        : null;
       markup.hidden = false;
       markup.setAttribute(
         "label",

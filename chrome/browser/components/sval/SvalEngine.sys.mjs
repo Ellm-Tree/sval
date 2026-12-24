@@ -303,7 +303,7 @@ let pastFirstRun = false;
 /**
  * Where the profile's shutdown blocker is registered, while it is.
  *
- * `IOUtils.profileBeforeChange` is the barrier `SessionFile` and `JSONFile`
+ * `IOUtils.profileBeforeChange` is the barrier `SvalSessionStore` and `JSONFile`
  * use for their last writes: IOUtils' own profile-before-change blocker waits
  * for every client on it, and IOUtils keeps accepting I/O, the worker's
  * included, until profile-before-change-telemetry has finished

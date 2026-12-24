@@ -1,0 +1,29 @@
+Sval: the test harness forgets closed tabs and windows in Sval's store
+
+Each test file starts with no closed windows and no closed tabs in the
+test window. Sval keeps them in its own session store (SvalSessionStore).
+
+diff --git a/testing/mochitest/browser-test.js b/testing/mochitest/browser-test.js
+index 7231016635..8d9829b9ec 100644
+--- a/testing/mochitest/browser-test.js
++++ b/testing/mochitest/browser-test.js
+@@ -890,15 +890,15 @@ Tester.prototype = {
+    */
+   resetSessionState() {
+     // Forget all closed windows.
+-    while (window.SessionStore.getClosedWindowCount() > 0) {
+-      window.SessionStore.forgetClosedWindow(0);
++    while (window.SvalSessionStore.getClosedWindowCount() > 0) {
++      window.SvalSessionStore.forgetClosedWindow(0);
+     }
+ 
+     // Forget all closed tabs for the test window.
+     const closedTabCount =
+-      window.SessionStore.getClosedTabCountForWindow(window);
++      window.SvalSessionStore.getClosedTabCountForWindow(window);
+     for (let i = 0; i < closedTabCount; i++) {
+-      window.SessionStore.forgetClosedTab(window, 0);
++      window.SvalSessionStore.forgetClosedTab(window, 0);
+     }
+   },
+ 

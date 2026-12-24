@@ -1,0 +1,23 @@
+Sval: Wait for the badge in the extension button's context test
+
+browser_ext_browserAction_context.js sets a button's icon, title and badge in
+one step and waits for the first two to show, as its own notes say the calls
+are queued. It read the badge once, and now and then read it too soon.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_browserAction_context.js b/browser/components/extensions/test/browser/browser_ext_browserAction_context.js
+index b766748885..cbb909bf44 100644
+--- a/browser/components/extensions/test/browser/browser_ext_browserAction_context.js
++++ b/browser/components/extensions/test/browser/browser_ext_browserAction_context.js
+@@ -194,6 +194,12 @@ async function runTests(options) {
+       );
+     }
+ 
++    // Sval: the badge is another of those calls.
++    await TestUtils.waitForCondition(
++      () => (button.getAttribute("badge") || "") === details.badge,
++      "Wait for expected badge text to be set"
++    );
++
+     is(getListStyleImage(button), details.icon, "icon URL is correct");
+     is(button.getAttribute("tooltiptext"), title, "image title is correct");
+     is(button.getAttribute("label"), title, "image label is correct");

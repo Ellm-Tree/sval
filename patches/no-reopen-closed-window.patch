@@ -11,10 +11,10 @@ button and view, which nothing fills, go with the code that built the
 list of closed windows and its strings.
 
 diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
-index 2fe710438b..7cb8ee27ce 100644
+index 7a4dbeee39..7b3610d1f4 100644
 --- a/browser/base/content/appmenu-viewcache.inc.xhtml
 +++ b/browser/base/content/appmenu-viewcache.inc.xhtml
-@@ -160,11 +160,6 @@
+@@ -154,11 +154,6 @@
                       class="subviewbutton subviewbutton-nav"
                       closemenu="none"
                       />
@@ -26,7 +26,7 @@ index 2fe710438b..7cb8ee27ce 100644
        <toolbarbutton id="appMenuSearchHistory"
                       data-l10n-id="appmenu-search-history"
                       class="subviewbutton"
-@@ -200,7 +195,6 @@
+@@ -190,7 +185,6 @@
    </panelview>
  
    <panelview id="appMenu-library-recentlyClosedTabs"/>
@@ -35,10 +35,10 @@ index 2fe710438b..7cb8ee27ce 100644
    <panelview id="PanelUI-containers">
      <vbox id="PanelUI-containersItems"/>
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
-index ba953e7a56..89ccbe2515 100644
+index 62e9264cac..ebed52b80c 100644
 --- a/browser/base/content/browser-sets.inc.xhtml
 +++ b/browser/base/content/browser-sets.inc.xhtml
-@@ -97,7 +97,6 @@
+@@ -95,7 +95,6 @@
      <command id="Tools:PrivateBrowsing" />
      <command id="Browser:Screenshot" />
      <command id="History:UndoCloseTab" data-l10n-args='{"tabCount": 1}' />
@@ -46,7 +46,7 @@ index ba953e7a56..89ccbe2515 100644
      <command id="History:RestoreLastClosedTabOrWindowOrSession" />
      <command id="History:SearchHistory" />
  
-@@ -333,7 +332,6 @@
+@@ -331,7 +330,6 @@
           reserved="true"/>
  
      <key id="key_restoreLastClosedTabOrWindowOrSession" command="History:RestoreLastClosedTabOrWindowOrSession" data-l10n-id="tab-new-shortcut" modifiers="accel,shift"/>
@@ -55,10 +55,10 @@ index ba953e7a56..89ccbe2515 100644
      <key id="key_addTabSplitView" command="Browser:AddTabSplitView" reserved="true"/>
      <key id="key_separateTabSplitView" command="Browser:SeparateTabSplitView" reserved="true"/>
 diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
-index f776d7268c..2c33d89419 100644
+index 685e22aa03..61df3cea27 100644
 --- a/browser/base/content/browser-sets.js
 +++ b/browser/base/content/browser-sets.js
-@@ -229,9 +229,6 @@ document.addEventListener(
+@@ -224,9 +224,6 @@ document.addEventListener(
            case "History:UndoCloseTab":
              SessionWindowUI.undoCloseTab(window);
              break;
@@ -81,19 +81,19 @@ index eb0482a865..0b779b62fb 100644
      cat = keys[viewCat];
      add(cat, "viewBookmarksToolbarKb", "customkeys-view-bookmarks-toolbar");
 diff --git a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
-index 54b777476e..29bf70dd9a 100644
+index 2d849c15a4..28e068b29e 100644
 --- a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
 +++ b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
-@@ -119,7 +119,7 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
-               // We have already seen this group. Ignore.
-             }
-           } else {
--            createEntry(aTagName, false, index, tab, doc, tab.title, fragment);
-+            createEntry(aTagName, index, tab, doc, tab.title, fragment);
-             currentGroupId = null;
-           }
+@@ -74,7 +74,7 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+ 
+       closedTabSets.forEach(tabSet => {
+         tabSet.forEach((tab, index) => {
+-          createEntry(aTagName, false, index, tab, doc, tab.title, fragment);
++          createEntry(aTagName, index, tab, doc, tab.title, fragment);
          });
-@@ -130,7 +130,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+       });
+     }
+@@ -83,7 +83,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
        createRestoreAllEntry(
          doc,
          fragment,
@@ -101,7 +101,7 @@ index 54b777476e..29bf70dd9a 100644
          aTagName == "menuitem"
            ? "recently-closed-menu-reopen-all-tabs"
            : "recently-closed-panel-reopen-all-tabs",
-@@ -140,65 +139,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+@@ -93,65 +92,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
      return fragment;
    },
  
@@ -115,7 +115,7 @@ index 54b777476e..29bf70dd9a 100644
 -   * @returns {DocumentFragment} A document fragment with UI items for each recently closed window.
 -   */
 -  getWindowsFragment(aWindow, aTagName) {
--    let closedWindowData = lazy.SessionStore.getClosedWindowData();
+-    let closedWindowData = lazy.SvalSessionStore.getClosedWindowData();
 -    let doc = aWindow.document;
 -    let fragment = doc.createDocumentFragment();
 -    if (closedWindowData.length) {
@@ -167,7 +167,7 @@ index 54b777476e..29bf70dd9a 100644
    /**
     * Handle a command event to re-open all closed tabs
     *
-@@ -267,19 +207,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+@@ -182,19 +122,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
      }
    },
  
@@ -178,37 +178,21 @@ index 54b777476e..29bf70dd9a 100644
 -   *        The command event when the user clicks the restore all menu item
 -   */
 -  onRestoreAllWindowsCommand() {
--    const closedData = lazy.SessionStore.getClosedWindowData();
+-    const closedData = lazy.SvalSessionStore.getClosedWindowData();
 -    for (const { closedId } of closedData) {
--      lazy.SessionStore.undoCloseById(closedId);
+-      lazy.SvalSessionStore.undoCloseById(closedId);
 -    }
 -  },
 -
    /**
     * Re-open a closed tab and put it to the end of the tab strip.
     * Used for a middle click.
-@@ -374,7 +301,6 @@ function createTabGroupSubmenu(
-   aTabGroup.tabs.forEach(tab => {
-     createEntry(
-       "menuitem",
--      false,
-       aIndex,
-       tab,
-       aDocument,
-@@ -455,7 +381,6 @@ function createTabGroupSubpanel(
-   aTabGroup.tabs.forEach(tab => {
-     createEntry(
-       "toolbarbutton",
--      false,
-       aIndex,
-       tab,
-       aDocument,
-@@ -493,12 +418,10 @@ function createTabGroupSubpanel(
- }
+@@ -230,12 +157,10 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+ };
  
  /**
-- * Create a UI entry for a recently closed tab, tab group, or window.
-+ * Create a UI entry for a recently closed tab or tab group.
+- * Create a UI entry for a recently closed tab or window.
++ * Create a UI entry for a recently closed tab.
   *
   * @param {"menuitem"|"toolbarbutton"} aTagName
   *        the tag name that will be used when creating the UI entry
@@ -217,7 +201,7 @@ index 54b777476e..29bf70dd9a 100644
   * @param {number} aIndex
   *        the index of the closed tab
   * @param {TabStateData} aClosedTab
-@@ -514,7 +437,6 @@ function createTabGroupSubpanel(
+@@ -251,7 +176,6 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
   */
  function createEntry(
    aTagName,
@@ -225,7 +209,7 @@ index 54b777476e..29bf70dd9a 100644
    aIndex,
    aClosedTab,
    aDocument,
-@@ -534,11 +456,7 @@ function createEntry(
+@@ -271,11 +195,7 @@ function createEntry(
      element.setAttribute("image", ChromeUtils.encodeURIForSrcset(iconURL));
    }
  
@@ -238,7 +222,7 @@ index 54b777476e..29bf70dd9a 100644
      // sourceClosedId is used to look up the closed window to remove it when the tab is restored
      let sourceClosedId = aClosedTab.sourceClosedId;
      element.setAttribute("source-closed-id", sourceClosedId);
-@@ -581,17 +499,15 @@ function createEntry(
+@@ -318,17 +238,15 @@ function createEntry(
  
    // Set the targetURI attribute so it will be shown in tooltip.
    // SessionStore uses one-based indexes, so we need to normalize them.
@@ -260,7 +244,7 @@ index 54b777476e..29bf70dd9a 100644
      element.addEventListener(
        "click",
        RecentlyClosedTabsAndWindowsMenuUtils._undoCloseMiddleClick
-@@ -599,19 +515,14 @@ function createEntry(
+@@ -336,19 +254,14 @@ function createEntry(
    }
  
    if (aIndex == 0) {
@@ -282,7 +266,7 @@ index 54b777476e..29bf70dd9a 100644
   * For menus, adds a menu separator and a menu item.
   * For toolbar panels, adds a toolbar button only and expects
   * CustomizableWidgets.sys.mjs to add its own separator elsewhere in the DOM
-@@ -620,8 +531,6 @@ function createEntry(
+@@ -357,8 +270,6 @@ function createEntry(
   *        a document that can be used to create the entry
   * @param {DocumentFragment} aFragment
   *        the fragment the created entry will be in
@@ -291,7 +275,7 @@ index 54b777476e..29bf70dd9a 100644
   * @param {string} aRestoreAllLabel
   *        which localizable string to use for the entry
   * @param {"menuitem"|"toolbarbutton"} aTagName
-@@ -630,7 +539,6 @@ function createEntry(
+@@ -367,7 +278,6 @@ function createEntry(
  function createRestoreAllEntry(
    aDocument,
    aFragment,
@@ -299,7 +283,7 @@ index 54b777476e..29bf70dd9a 100644
    aRestoreAllLabel,
    aTagName
  ) {
-@@ -653,9 +561,7 @@ function createRestoreAllEntry(
+@@ -390,9 +300,7 @@ function createRestoreAllEntry(
  
    restoreAllElements.addEventListener(
      "command",
@@ -311,30 +295,31 @@ index 54b777476e..29bf70dd9a 100644
  
    if (aTagName == "menuitem") {
 diff --git a/browser/components/sessionstore/SessionWindowUI.sys.mjs b/browser/components/sessionstore/SessionWindowUI.sys.mjs
-index 2703535f5c..b0c5c621a6 100644
+index 81391f1553..87fccfb4ae 100644
 --- a/browser/components/sessionstore/SessionWindowUI.sys.mjs
 +++ b/browser/components/sessionstore/SessionWindowUI.sys.mjs
-@@ -53,7 +53,15 @@ export var SessionWindowUI = {
+@@ -61,7 +61,15 @@ export var SessionWindowUI = {
            }
            break;
-         case lazy.SessionStore.LAST_ACTION_CLOSED_WINDOW: {
+         case lazy.SvalSessionStore.LAST_ACTION_CLOSED_WINDOW: {
 -          this.undoCloseWindow();
 +          // Sval: a closed window's tabs stay in its Workspace, which any
 +          // window can show, so the key reopens no window. It reopens the
 +          // last tab closed in this one.
 +          if (
 +            !window.SvalPanel?.reopenClosedTab() &&
-+            lazy.SessionStore.getLastClosedTabCount(window)
++            lazy.SvalSessionStore.getLastClosedTabCount(window)
 +          ) {
 +            this.undoCloseTab(window);
 +          }
            break;
          }
        }
-@@ -159,22 +167,6 @@ export var SessionWindowUI = {
+@@ -141,20 +149,4 @@ export var SessionWindowUI = {
+ 
      return tab;
    },
- 
+-
 -  /**
 -   * Re-open a closed window.
 -   *
@@ -344,21 +329,18 @@ index 2703535f5c..b0c5c621a6 100644
 -   */
 -  undoCloseWindow(aIndex) {
 -    let restoredWindow = null;
--    if (lazy.SessionStore.getClosedWindowCount() > (aIndex || 0)) {
--      restoredWindow = lazy.SessionStore.undoCloseWindow(aIndex || 0);
+-    if (lazy.SvalSessionStore.getClosedWindowCount() > (aIndex || 0)) {
+-      restoredWindow = lazy.SvalSessionStore.undoCloseWindow(aIndex || 0);
 -    }
 -
 -    return restoredWindow;
 -  },
--
-   /**
-    * Only show the infobar when canRestoreLastSession and the pref value == 1
-    */
+ };
 diff --git a/browser/locales/en-US/browser/appmenu.ftl b/browser/locales/en-US/browser/appmenu.ftl
-index 17ece0edc5..5750472757 100644
+index ed7dddc041..9dc1f6b5dd 100644
 --- a/browser/locales/en-US/browser/appmenu.ftl
 +++ b/browser/locales/en-US/browser/appmenu.ftl
-@@ -251,8 +251,6 @@ appmenu-clear-history =
+@@ -247,8 +247,6 @@ appmenu-clear-history =
  appmenu-recent-history-subheader = Recent history
  appmenu-recently-closed-tabs =
      .label = Recently closed tabs
@@ -409,10 +391,10 @@ index dd454ccdb8..fa74903d9f 100644
 -       *[other] { $winTitle } ({ $tabCount } tabs, closed at { DATETIME($closedAt, dateStyle: "short", timeStyle: "short") })
 -    }
 diff --git a/browser/themes/shared/customizableui/panelUI-shared.css b/browser/themes/shared/customizableui/panelUI-shared.css
-index 2306b75663..067a3158fe 100644
+index c3a5a40bc5..ebd3f36058 100644
 --- a/browser/themes/shared/customizableui/panelUI-shared.css
 +++ b/browser/themes/shared/customizableui/panelUI-shared.css
-@@ -1454,7 +1454,6 @@ panelview .toolbarbutton-1 {
+@@ -1450,7 +1450,6 @@ panelview .toolbarbutton-1 {
  #PanelUI-containersItems > .subviewbutton > .toolbarbutton-icon,
  .PanelUI-tabitem-container > toolbarbutton[itemtype="tab"] > .toolbarbutton-icon,
  .PanelUI-remotetabs-clientcontainer > toolbarbutton > .toolbarbutton-icon,

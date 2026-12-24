@@ -38,6 +38,7 @@ import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
   SvalBlocking: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
   SvalBlockingLists:
@@ -54,7 +55,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   QWACs: "resource://gre/modules/psm/QWACs.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const PROTECTION_CSS = "chrome://browser/content/sval/sval-protection.css";
@@ -638,14 +638,17 @@ function breachMonth(breach) {
  * @param {Element} [browser] The page, the selected one by default.
  * @returns {object|null}
  */
-export function stateOf(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
+export function stateOf(
+  win,
+  browser = lazy.SvalTabBrowser.of(win).selectedBrowser
+) {
   const isPrivate = lazy.PrivateBrowsingUtils.isBrowserPrivate(browser);
   const session = lazy.SvalPrivateJars.sessionOfBrowser(browser);
   const security = securityOf(browser);
   const connection = connectionOf(browser, security);
   if (connection.kind === "internal" || connection.kind === "local") {
     // Another page shows a shield only on a web address.
-    if (browser !== lazy.SvalTabs.selectedBrowser(win)) {
+    if (browser !== lazy.SvalTabBrowser.of(win).selectedBrowser) {
       return null;
     }
     return {
@@ -1350,7 +1353,7 @@ export class ProtectionButton {
         const tab = this.returnFocusTo;
         this.returnFocusTo = null;
         if (
-          tab === lazy.SvalTabs.selectedTab(win) &&
+          tab === lazy.SvalTabBrowser.of(win).selectedTab &&
           !doc.commandDispatcher.focusedElement &&
           from.checkVisibility()
         ) {
@@ -1383,7 +1386,7 @@ export class ProtectionButton {
     panel.addEventListener("popuphiding", event => {
       if (event.target === panel) {
         this.returnFocusTo = panel.contains(doc.activeElement)
-          ? lazy.SvalTabs.selectedTab(win)
+          ? lazy.SvalTabBrowser.of(win).selectedTab
           : null;
       }
     });
@@ -1405,7 +1408,7 @@ export class ProtectionButton {
         }
       },
     };
-    lazy.SvalTabs.addTabsProgressListener(win, progress);
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener(progress);
     // Gecko calls `onContentBlockingEvent` only when the page's set of
     // blocking states changes (`ContentBlockingLog::RecordLogParent`), so a
     // second tracker blocked calls nothing. The classifier service tells its
@@ -1426,7 +1429,8 @@ export class ProtectionButton {
         }
         if (
           recounting ||
-          (browserId !== lazy.SvalTabs.selectedBrowser(win).browserId &&
+          (browserId !==
+            lazy.SvalTabBrowser.of(win).selectedBrowser.browserId &&
             browserId !== this.page?.browserId)
         ) {
           return;
@@ -1451,11 +1455,16 @@ export class ProtectionButton {
     const recount = () => this.update({ counts: true });
     button.addEventListener("mouseenter", recount);
     button.addEventListener("focus", recount);
-    lazy.SvalTabs.addTabListener(win, "TabSelect", onSelect);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabSelect",
+      onSelect
+    );
     // The choices as Gecko's stores hold them, which they do only once
     // `SvalSiteProtections` has applied the branch.
     const lifetime = SvalScope.forWindow(win);
-    lifetime.add(() => lazy.SvalTabs.removeTabsProgressListener(win, progress));
+    lifetime.add(() =>
+      lazy.SvalTabBrowser.of(win).removeTabsProgressListener(progress)
+    );
     lifetime.add(() => classifier.removeListener(blocked));
     lifetime.topic(APPLIED_TOPIC, onSelect);
     lifetime.pref(BREACH_WARNINGS_PREF, onSelect);
@@ -1531,14 +1540,14 @@ export class ProtectionButton {
    */
   shows(browser) {
     return (
-      browser === lazy.SvalTabs.selectedBrowser(this.win) ||
+      browser === lazy.SvalTabBrowser.of(this.win).selectedBrowser ||
       browser === this.page
     );
   }
 
   /** @returns {Element} the page the panel is for. */
   pageBrowser() {
-    return this.page ?? lazy.SvalTabs.selectedBrowser(this.win);
+    return this.page ?? lazy.SvalTabBrowser.of(this.win).selectedBrowser;
   }
 
   /**
@@ -1626,7 +1635,7 @@ export class ProtectionButton {
    */
   open({ focus = false, browser = null, anchor = null } = {}) {
     const page =
-      browser && browser !== lazy.SvalTabs.selectedBrowser(this.win)
+      browser && browser !== lazy.SvalTabBrowser.of(this.win).selectedBrowser
         ? browser
         : null;
     const state = stateOf(this.win, page ?? undefined);
@@ -3059,13 +3068,13 @@ export class ProtectionButton {
    */
   openSettings(url, show) {
     const { win } = this;
-    const existing = Array.from(lazy.SvalTabs.allTabs(win)).find(tab =>
+    const existing = Array.from(lazy.SvalTabBrowser.of(win).tabs).find(tab =>
       lazy.SvalPreferences.isPreferencesURL(
         tab.linkedBrowser?.currentURI?.spec ?? ""
       )
     );
     if (existing) {
-      lazy.SvalTabs.selectTab(win, existing);
+      lazy.SvalTabBrowser.of(win).selectedTab = existing;
       const page = existing.linkedBrowser.contentWindow;
       if (page?.SvalSettingsPage) {
         page.SvalSettingsPage.ready.then(() => show(page));
@@ -3075,12 +3084,11 @@ export class ProtectionButton {
     // At the end of the strip, as Firefox's `openPreferences` opens it, so
     // the tab observer files it last in the workspace, and owned by the tab
     // it was opened from, which closing it goes back to.
-    lazy.SvalTabs.selectTab(
-      win,
-      lazy.SvalTabs.addTrustedTab(win, url, {
-        ownerTab: lazy.SvalTabs.selectedTab(win),
-      })
-    );
+    lazy.SvalTabBrowser.of(win).selectedTab = lazy.SvalTabBrowser.of(
+      win
+    ).addTrustedTab(url, {
+      ownerTab: lazy.SvalTabBrowser.of(win).selectedTab,
+    });
   }
 }
 

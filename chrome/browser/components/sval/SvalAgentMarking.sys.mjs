@@ -159,7 +159,9 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   AGENT_WINDOW_KEY: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
@@ -372,12 +374,12 @@ function closeSettings(workspaceId) {
     if (
       win.closed ||
       !win.SvalPanel ||
-      !lazy.SvalTabs.hasTabStrip(win) ||
+      !lazy.SvalTabBrowser.of(win) ||
       lazy.SvalWindowWorkspace.of(win).id !== workspaceId
     ) {
       continue;
     }
-    const settings = lazy.SvalTabs.visibleTabs(win).filter(tab =>
+    const settings = lazy.SvalTabBrowser.of(win).visibleTabs.filter(tab =>
       lazy.SvalPreferences.isPreferencesURL(
         tab.linkedBrowser.currentURI?.spec ?? ""
       )
@@ -388,9 +390,7 @@ function closeSettings(workspaceId) {
     win.SvalPanel.observer?.keepOneTab(settings.map(nodeIdOf), {
       blank: true,
     });
-    for (const tab of settings) {
-      lazy.SvalTabs.removeTab(win, tab, { animate: false });
-    }
+    lazy.SvalTabBrowser.of(win).closeTabs(settings, { pending: false });
   }
 }
 
@@ -465,8 +465,8 @@ export class AgentWindowMarking {
       this.#announcer?.remove();
       this.#announcer = null;
     }
-    const tabs = lazy.SvalTabs.hasTabStrip(this.#win)
-      ? lazy.SvalTabs.allTabs(this.#win)
+    const tabs = lazy.SvalTabBrowser.of(this.#win)
+      ? lazy.SvalTabBrowser.of(this.#win).tabs
       : [];
     for (const tab of tabs) {
       this.#render(tab);
@@ -488,7 +488,10 @@ export class AgentWindowMarking {
     }
     this.#hooked = true;
     for (const type of ["TabOpen", "TabSelect", "TabClose"]) {
-      lazy.SvalTabs.addTabListener(this.#win, type, this);
+      lazy.SvalTabBrowser.of(this.#win).tabContainer.addEventListener(
+        type,
+        this
+      );
     }
     // Captured at the window, so it runs before session store, which
     // restores the tab's page from its own `TabBrowserInserted` listener.
@@ -515,9 +518,12 @@ export class AgentWindowMarking {
       return;
     }
     this.#hooked = false;
-    if (lazy.SvalTabs.hasTabStrip(this.#win)) {
+    if (lazy.SvalTabBrowser.of(this.#win)) {
       for (const type of ["TabOpen", "TabSelect", "TabClose"]) {
-        lazy.SvalTabs.removeTabListener(this.#win, type, this);
+        lazy.SvalTabBrowser.of(this.#win).tabContainer.removeEventListener(
+          type,
+          this
+        );
       }
     }
     this.#win.removeEventListener("TabBrowserInserted", this, true);
@@ -562,12 +568,14 @@ export class AgentWindowMarking {
         this.#render(event.target);
         break;
       case "TabSwitchDone":
-        this.#render(lazy.SvalTabs.selectedTab(win));
+        this.#render(lazy.SvalTabBrowser.of(win).selectedTab);
         break;
       case "EndSwapDocShells":
         // A tab moved in from another window has its content, and with it
         // its `browserId`, only once the swap is done.
-        this.#render(lazy.SvalTabs.tabForBrowser(win, event.target));
+        this.#render(
+          lazy.SvalTabBrowser.of(win).getTabForBrowser(event.target)
+        );
         break;
       case "TabClose":
         // Closed for good, not carried to another window. The workspace's
@@ -586,7 +594,9 @@ export class AgentWindowMarking {
         this.#onFocus(event.target);
         break;
       case "findbaropen": {
-        const tab = lazy.SvalTabs.tabForBrowser(win, event.target.browser);
+        const tab = lazy.SvalTabBrowser.of(win).getTabForBrowser(
+          event.target.browser
+        );
         if (tab?.linkedBrowser.hasAttribute(LAYER_ATTRIBUTE)) {
           event.target.close(true);
         }
@@ -600,7 +610,7 @@ export class AgentWindowMarking {
         // lets open over the window.
         if (
           (PAGE_POPUPS.has(event.target?.id) &&
-            lazy.SvalTabs.selectedBrowser(win)?.hasAttribute(
+            lazy.SvalTabBrowser.of(win).selectedBrowser?.hasAttribute(
               LAYER_ATTRIBUTE
             )) ||
           (this.#holds(event) &&
@@ -666,7 +676,7 @@ export class AgentWindowMarking {
   #onCommand(event) {
     const target = event.target;
     const command = target?.getAttribute?.("command") || target?.id;
-    const browser = lazy.SvalTabs.selectedBrowser(this.#win);
+    const browser = lazy.SvalTabBrowser.of(this.#win).selectedBrowser;
     if (
       NAVIGATION_COMMANDS.has(command) &&
       browser?.hasAttribute(LAYER_ATTRIBUTE)
@@ -711,8 +721,8 @@ export class AgentWindowMarking {
         // The ring pulses as the agent acts, never as a call ends.
         if (
           topic === AGENT_ACTIVITY_TOPIC &&
-          lazy.SvalTabs.hasTabStrip(this.#win) &&
-          subject === lazy.SvalTabs.selectedBrowser(this.#win)
+          !!lazy.SvalTabBrowser.of(this.#win) &&
+          subject === lazy.SvalTabBrowser.of(this.#win).selectedBrowser
         ) {
           this.#pulseRing();
         }
@@ -723,8 +733,8 @@ export class AgentWindowMarking {
       return;
     }
     const id = Number(data);
-    const tabs = lazy.SvalTabs.hasTabStrip(this.#win)
-      ? lazy.SvalTabs.allTabs(this.#win)
+    const tabs = lazy.SvalTabBrowser.of(this.#win)
+      ? lazy.SvalTabBrowser.of(this.#win).tabs
       : [];
     for (const tab of tabs) {
       // 0 is a workspace changing hands, which every tab follows.
@@ -884,7 +894,7 @@ export class AgentWindowMarking {
           return current.apply(this, args);
         }
         // A stop is refused quietly: session store stops a tab as it
-        // restores it (`SessionStore._restoreHistory`), and the user's Stop
+        // restores it (`SvalTabRestore`'s `restoreHistory`), and the user's Stop
         // is refused as a command, with its answer (`NAVIGATION_COMMANDS`).
         if (name !== "stop") {
           marking.#refuseNavigation(browser);
@@ -941,7 +951,7 @@ export class AgentWindowMarking {
     if (
       !card ||
       !this.#up ||
-      lazy.SvalTabs.selectedBrowser(this.#win) !== browser
+      lazy.SvalTabBrowser.of(this.#win).selectedBrowser !== browser
     ) {
       return;
     }
@@ -982,10 +992,12 @@ export class AgentWindowMarking {
    */
   #emulateFocus() {
     const quickPeek = lazy.SvalQuickPeek.tabOf(this.#win);
-    const strip = lazy.SvalTabs.hasTabStrip(this.#win);
-    const selected = strip ? lazy.SvalTabs.selectedTab(this.#win) : undefined;
+    const strip = !!lazy.SvalTabBrowser.of(this.#win);
+    const selected = strip
+      ? lazy.SvalTabBrowser.of(this.#win).selectedTab
+      : undefined;
     const front = quickPeek && !quickPeek.closing ? quickPeek : selected;
-    for (const tab of strip ? lazy.SvalTabs.allTabs(this.#win) : []) {
+    for (const tab of strip ? lazy.SvalTabBrowser.of(this.#win).tabs : []) {
       this.#setFocusEmulated(
         tab,
         !!this.#label &&
@@ -996,16 +1008,15 @@ export class AgentWindowMarking {
     }
     this.#keepCompositing(
       strip &&
-        lazy.SvalTabs.keepsPageShown(
-          this.#win,
-          lazy.SvalTabs.selectedBrowser(this.#win)
+        lazy.SvalTabBrowser.of(this.#win).keepsPageShown(
+          lazy.SvalTabBrowser.of(this.#win).selectedBrowser
         )
     );
     // A minimised or covered window keeps the page the agent holds shown, as
     // tabbrowser reads it from the layer attribute (`keepsPageShown`), and
     // it applies that to its pages only when told.
     if (strip && this.#win.document.hidden) {
-      lazy.SvalTabs.pagesShownChanged(this.#win);
+      lazy.SvalTabBrowser.of(this.#win).pagesShownChanged();
     }
   }
 
@@ -1048,7 +1059,7 @@ export class AgentWindowMarking {
    */
   #setFocusEmulated(tab, emulated) {
     // A lazy tab has no content, and reading its context would insert it
-    // (`Tabbrowser._createLazyBrowser`).
+    // (`SvalTabBrowser`'s `#makeLazy`).
     if (!tab?.linkedPanel) {
       return;
     }
@@ -1135,8 +1146,8 @@ export class AgentWindowMarking {
     if (!this.#opening.has(tab)) {
       this.#shadow(browser, true);
     }
-    if (lazy.SvalTabs.isFindBarInitialized(this.#win, tab)) {
-      const findBar = lazy.SvalTabs.cachedFindBar(this.#win, tab);
+    if (lazy.SvalTabBrowser.of(this.#win).isFindBarInitialized(tab)) {
+      const findBar = lazy.SvalTabBrowser.of(this.#win).getCachedFindBar(tab);
       if (!findBar.hidden) {
         findBar.close(true);
       }
@@ -1148,8 +1159,8 @@ export class AgentWindowMarking {
    * down while the user does or the window shows no agent's workspace.
    */
   #renderOverlay() {
-    const tab = lazy.SvalTabs.hasTabStrip(this.#win)
-      ? lazy.SvalTabs.selectedTab(this.#win)
+    const tab = lazy.SvalTabBrowser.of(this.#win)
+      ? lazy.SvalTabBrowser.of(this.#win).selectedTab
       : undefined;
     const id = contentIdOf(tab?.linkedBrowser);
     const up = !!this.#label && !!tab && !this.#held();
@@ -1217,19 +1228,19 @@ export class AgentWindowMarking {
   #keepOutOfRestore(agents) {
     try {
       if (agents) {
-        lazy.SessionStore.setCustomWindowValue(
+        lazy.SvalSessionStore.setCustomWindowValue(
           this.#win,
           lazy.AGENT_WINDOW_KEY,
           "1"
         );
       } else {
-        lazy.SessionStore.deleteCustomWindowValue(
+        lazy.SvalSessionStore.deleteCustomWindowValue(
           this.#win,
           lazy.AGENT_WINDOW_KEY
         );
       }
     } catch (err) {
-      // SessionStore refuses a window it hasn't taken in yet, or one closing.
+      // The session store refuses a window it hasn't taken in yet.
       SvalLog.debug(
         `the agent window's session mark was not kept: ${SvalLog.errorName(err)}`
       );
@@ -1380,8 +1391,8 @@ export class AgentWindowMarking {
 
   #showActivity() {
     const status = this.#overlay?.querySelector(".sval-agent-status");
-    const browser = lazy.SvalTabs.hasTabStrip(this.#win)
-      ? lazy.SvalTabs.selectedBrowser(this.#win)
+    const browser = lazy.SvalTabBrowser.of(this.#win)
+      ? lazy.SvalTabBrowser.of(this.#win).selectedBrowser
       : undefined;
     if (status && browser) {
       // A stopped agent is doing nothing, whatever it last did.
@@ -1574,7 +1585,7 @@ export class AgentWindowMarking {
       `You control this Workspace. Give Workspace back to ${this.#label} is above the page.`,
       "user"
     );
-    lazy.SvalTabs.selectedBrowser(this.#win).focus();
+    lazy.SvalTabBrowser.of(this.#win).selectedBrowser.focus();
   }
 
   /**

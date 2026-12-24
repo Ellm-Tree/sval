@@ -124,6 +124,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   POPUP_ADDRESS_ID: "moz-src:///browser/components/sval/SvalPagePopup.sys.mjs",
   SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
@@ -131,7 +132,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
   SvalSiteData: "moz-src:///browser/components/sval/SvalSiteData.sys.mjs",
   SvalTabVisits: "moz-src:///browser/components/sval/SvalTabVisits.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalMarkupUI: "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
@@ -563,7 +563,10 @@ const CELL_NAMES = {
  * @param {Element} [browser] The selected tab's, by default.
  * @returns {object|null} Null where the page has no site.
  */
-export function mediaOf(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
+export function mediaOf(
+  win,
+  browser = lazy.SvalTabBrowser.of(win).selectedBrowser
+) {
   const scope = scopeForURI(browser.currentURI);
   if (!scope) {
     return null;
@@ -583,7 +586,8 @@ export function mediaOf(win, browser = lazy.SvalTabs.selectedBrowser(win)) {
   // keeps its sound indicator a few seconds after the sound ends
   // (`browser.tabs.delayHidingAudioPlayingIconMS`).
   const sounding =
-    !visit && !!lazy.SvalTabs.tabForBrowser(win, browser)?.soundPlaying;
+    !visit &&
+    !!lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)?.soundPlaying;
   const plays = visit ? visit === "allow" : choice === "allow" || sounding;
   let look = plays ? "allowed" : "blocked";
   if (live.length) {
@@ -866,21 +870,21 @@ class SiteControls {
         if (askedVisits.get(browser) !== scopeForURI(location)?.site) {
           askedVisits.delete(browser);
         }
-        if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+        if (browser === lazy.SvalTabBrowser.of(win).selectedBrowser) {
           this.update();
         }
       },
     };
-    lazy.SvalTabs.addTabsProgressListener(win, progress);
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener(progress);
     this.watchPrompts();
     const update = () => this.update();
     const onBlocked = event => {
       const browser = event.target;
-      if (!lazy.SvalTabs.browsers(win).includes(browser)) {
+      if (!lazy.SvalTabBrowser.of(win).browsers.includes(browser)) {
         return;
       }
       tried.set(browser, event.detail?.kind ?? "media");
-      if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      if (browser === lazy.SvalTabBrowser.of(win).selectedBrowser) {
         this.update();
       }
       this.askMedia(browser);
@@ -904,7 +908,7 @@ class SiteControls {
       }
     };
     const onDeviceBlocked = (browser, topic, data) => {
-      if (!lazy.SvalTabs.browsers(win).includes(browser)) {
+      if (!lazy.SvalTabBrowser.of(win).browsers.includes(browser)) {
         return;
       }
       const kinds = devicesTried.get(browser) ?? new Set();
@@ -914,16 +918,19 @@ class SiteControls {
         }
       }
       devicesTried.set(browser, kinds);
-      if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      if (browser === lazy.SvalTabBrowser.of(win).selectedBrowser) {
         this.drawLive();
       }
     };
     const onRefused = (browser, topic, key) => {
-      if (key !== "geo" || !lazy.SvalTabs.browsers(win).includes(browser)) {
+      if (
+        key !== "geo" ||
+        !lazy.SvalTabBrowser.of(win).browsers.includes(browser)
+      ) {
         return;
       }
       locationRefused.add(browser);
-      if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      if (browser === lazy.SvalTabBrowser.of(win).selectedBrowser) {
         this.drawLocation();
       }
     };
@@ -944,15 +951,24 @@ class SiteControls {
           ?.addEventListener(type, () => this.drawPins(false));
       }
     }
-    lazy.SvalTabs.addTabListener(win, "TabSelect", update);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabSelect",
+      update
+    );
     // Gecko fires these at the window on any zoom change, keys included
     // (`ZoomUI.init` listens for the same).
     const onZoom = () => this.drawZoom();
     win.addEventListener("FullZoomChange", onZoom);
     win.addEventListener("TextZoomChange", onZoom);
-    lazy.SvalTabs.addTabListener(win, "TabAttrModified", onTabAttr);
-    lazy.SvalTabs.addTabListener(win, MEDIA_CHANGED_EVENT, onMediaChanged);
-    lazy.SvalTabs.tabPanels(win).addEventListener(
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabAttrModified",
+      onTabAttr
+    );
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      MEDIA_CHANGED_EVENT,
+      onMediaChanged
+    );
+    lazy.SvalTabBrowser.of(win).tabpanels.addEventListener(
       "GloballyAutoplayBlocked",
       onBlocked
     );
@@ -961,7 +977,7 @@ class SiteControls {
     // The video already plays, so nothing reloads.
     const onPressPlayed = event => {
       const browser = event.target;
-      if (!lazy.SvalTabs.browsers(win).includes(browser)) {
+      if (!lazy.SvalTabBrowser.of(win).browsers.includes(browser)) {
         return;
       }
       const media = mediaOf(win, browser);
@@ -974,18 +990,20 @@ class SiteControls {
         browser
       )?.remove();
     };
-    lazy.SvalTabs.tabPanels(win).addEventListener(
+    lazy.SvalTabBrowser.of(win).tabpanels.addEventListener(
       "SvalMediaPressPlayed",
       onPressPlayed
     );
     const onMode = (browser, topic, mode) => this.onMode(browser, mode);
     const onSnips = browser => {
-      if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      if (browser === lazy.SvalTabBrowser.of(win).selectedBrowser) {
         this.drawPins();
       }
     };
     const lifetime = SvalScope.forWindow(win);
-    lifetime.add(() => lazy.SvalTabs.removeTabsProgressListener(win, progress));
+    lifetime.add(() =>
+      lazy.SvalTabBrowser.of(win).removeTabsProgressListener(progress)
+    );
     lifetime.topic(APPLIED_TOPIC, update);
     lifetime.topic("perm-changed", onPermission);
     lifetime.topic("browser-perm-changed", update);
@@ -1082,7 +1100,7 @@ class SiteControls {
       webProgress?.isTopLevel &&
       flags & STATE_STOP &&
       flags & STATE_IS_WINDOW &&
-      browser === lazy.SvalTabs.selectedBrowser(this.win)
+      browser === lazy.SvalTabBrowser.of(this.win).selectedBrowser
     ) {
       this.drawPins();
     }
@@ -1262,7 +1280,7 @@ class SiteControls {
     }
     const styled =
       !this.pins().includes("colorshift") &&
-      !!lookFor(lazy.SvalTabs.selectedBrowser(this.win).currentURI);
+      !!lookFor(lazy.SvalTabBrowser.of(this.win).selectedBrowser.currentURI);
     menu.toggleAttribute("sval-styled", styled);
     const name = styled ? `Site settings. ${HAS_COLORSHIFT}` : "Site settings";
     menu.setAttribute("tooltiptext", name);
@@ -1279,7 +1297,7 @@ class SiteControls {
   drawPlaying() {
     const button = this.doc.getElementById(MEDIA_BUTTON_ID);
     const action = SvalFirefox.mediaActionOf([
-      lazy.SvalTabs.selectedTab(this.win),
+      lazy.SvalTabBrowser.of(this.win).selectedTab,
     ]);
     button?.toggleAttribute(
       "sval-playing",
@@ -1298,7 +1316,7 @@ class SiteControls {
    */
   drawPins(recount = true) {
     const { doc, win } = this;
-    const browser = lazy.SvalTabs.selectedBrowser(win);
+    const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
     const pins = this.pins();
     const active = SvalElementPicker.active(browser);
     const offers = SvalElementPicker.offers(browser);
@@ -1404,7 +1422,7 @@ class SiteControls {
     if (!button) {
       return;
     }
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     button.hidden = !pins.includes("colorshift");
     button.toggleAttribute("sval-styled", !!lookFor(browser.currentURI));
     let offer = "ok";
@@ -1452,7 +1470,7 @@ class SiteControls {
       return;
     }
     this.removing.set(page, n);
-    if (browser === lazy.SvalTabs.selectedBrowser(this.win)) {
+    if (browser === lazy.SvalTabBrowser.of(this.win).selectedBrowser) {
       this.drawPins(false);
     }
   }
@@ -1484,7 +1502,7 @@ class SiteControls {
    * @param {?Element} button The button a keyboard press started it from.
    */
   begin(mode, button) {
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     if (offerOf(browser, mode) != "ok") {
       return;
     }
@@ -1506,7 +1524,7 @@ class SiteControls {
    * @param {boolean} keyboard Whether a key pressed the button.
    */
   toggleMode(mode, keyboard) {
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     if (SvalElementPicker.active(browser) == mode) {
       SvalElementPicker.stop(browser);
       return;
@@ -1517,7 +1535,7 @@ class SiteControls {
 
   /** @returns {string[]} From `liveOf`, for the selected tab. */
   live() {
-    return liveOf(lazy.SvalTabs.selectedBrowser(this.win));
+    return liveOf(lazy.SvalTabBrowser.of(this.win).selectedBrowser);
   }
 
   /**
@@ -1531,7 +1549,7 @@ class SiteControls {
     const { win } = this;
     const waiting = new Map();
     for (const notification of win.PopupNotifications?.getNotificationsForBrowser(
-      lazy.SvalTabs.selectedBrowser(win)
+      lazy.SvalTabBrowser.of(win).selectedBrowser
     ) ?? []) {
       const kind = PROMPT_ANCHORS[notification.anchorID];
       if (kind && notification.dismissed && kind !== this.pending) {
@@ -1568,7 +1586,9 @@ class SiteControls {
     for (const kind of this.waiting().keys()) {
       add(kind, "waiting");
     }
-    const refused = devicesTried.get(lazy.SvalTabs.selectedBrowser(this.win));
+    const refused = devicesTried.get(
+      lazy.SvalTabBrowser.of(this.win).selectedBrowser
+    );
     for (const kind of refused ?? []) {
       add(kind, "blocked");
     }
@@ -1590,7 +1610,7 @@ class SiteControls {
       "--sval-live-w",
       count ? `${26 * count + 7}px` : "0px"
     );
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     const cells = item.querySelector(".sval-live-cells");
     // Cells are made again only when what they show changes: an open prompt
     // is anchored to its cell and closes when the cell goes, and a page
@@ -1699,7 +1719,7 @@ class SiteControls {
    * @param {"camera"|"microphone"} kind
    */
   toggleMute(kind) {
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     const webRTC = browser._sharingState?.webRTC;
     const actor =
       webRTC?.browsingContext?.currentWindowGlobal?.getActor("WebRTC");
@@ -1726,7 +1746,7 @@ class SiteControls {
    *   `PopupNotifications` notification.
    */
   location() {
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     const notifications = this.win.PopupNotifications;
     const prompt = notifications
       ?.getNotificationsForBrowser(browser)
@@ -1797,7 +1817,7 @@ class SiteControls {
     // Saved as the site menu saves a permission. The reload lets a refused
     // page ask again, and ends the watch an allowed page runs, which a
     // permission change alone leaves running.
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     lazy.SitePermissions.setForPrincipal(
       browser.contentPrincipal,
       "geo",
@@ -2013,8 +2033,11 @@ class SiteControls {
       Screen: "Sharing a screen",
       Window: "Sharing a window",
       Browser: "Sharing a tab",
-    }[lazy.SvalTabs.selectedBrowser(this.win)._sharingState?.webRTC?.screen];
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    }[
+      lazy.SvalTabBrowser.of(this.win).selectedBrowser._sharingState?.webRTC
+        ?.screen
+    ];
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     const rows = live.map(kind => {
       const name =
         kind == "screen" ? (screen ?? "Sharing a screen") : KIND_NAMES[kind];
@@ -2086,7 +2109,7 @@ class SiteControls {
    * microphone, and take the site's saved permissions away.
    */
   stopScreen() {
-    const browser = lazy.SvalTabs.selectedBrowser(this.win);
+    const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     const webRTC = browser._sharingState?.webRTC;
     const actor =
       webRTC?.browsingContext?.currentWindowGlobal?.getActor("WebRTC");
@@ -2887,7 +2910,7 @@ class SiteControls {
     });
     toggle.addEventListener("change", () => {
       SvalJavascript.setEnabled(at, !on);
-      lazy.SvalTabs.selectedBrowser(win).reload();
+      lazy.SvalTabBrowser.of(win).selectedBrowser.reload();
       this.update();
     });
     return htmlElement(
@@ -3091,10 +3114,10 @@ class SiteControls {
     if (!doc.getElementById(ZOOM_SLIDER_ID)) {
       return;
     }
-    const browser = lazy.SvalTabs.selectedBrowser(win);
+    const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
     const fallback = await lazy.ZoomUI.getGlobalValue();
     const slider = doc.getElementById(ZOOM_SLIDER_ID);
-    if (!slider || browser !== lazy.SvalTabs.selectedBrowser(win)) {
+    if (!slider || browser !== lazy.SvalTabBrowser.of(win).selectedBrowser) {
       return;
     }
     const zoom = win.ZoomManager.getZoomForBrowser(browser);
@@ -3227,7 +3250,9 @@ class SiteControls {
       // The tab's sharing state records a use until the page's prompt or a
       // navigation clears it, so clearing the permission clears the use.
       if (id === "geo" || id === "xr" || id === "serial") {
-        lazy.SvalTabs.updateBrowserSharing(this.win, browser, { [id]: false });
+        lazy.SvalTabBrowser.of(this.win).updateBrowserSharing(browser, {
+          [id]: false,
+        });
       }
       this.update();
     });
@@ -3591,7 +3616,7 @@ export const SvalSiteControls = {
    * @returns {boolean} whether the window's selected tab offers the mode.
    */
   offered(win, mode) {
-    return offerOf(lazy.SvalTabs.selectedBrowser(win), mode) == "ok";
+    return offerOf(lazy.SvalTabBrowser.of(win).selectedBrowser, mode) == "ok";
   },
 
   /**

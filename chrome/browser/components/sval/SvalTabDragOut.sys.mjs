@@ -48,9 +48,9 @@ import { keptPreview } from "moz-src:///browser/components/sval/SvalTabSwitcher.
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   altClickSplitOps: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   isPane: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -140,9 +140,9 @@ const styled = new WeakSet();
  * @returns {Promise<?object>} the tab, or null for none.
  */
 export function openDroppedPage(win, page, event) {
-  const userContextId = lazy.SvalTabs.defaultUserContextId(win);
+  const userContextId = lazy.SvalTabBrowser.of(win).defaultUserContextId;
   const open = (url, triggeringPrincipal, policyContainer = null) =>
-    lazy.SvalTabs.addTab(win, url, {
+    lazy.SvalTabBrowser.of(win).addTab(url, {
       triggeringPrincipal,
       policyContainer,
       userContextId,
@@ -219,12 +219,13 @@ export function tabSubject(win, id) {
       const { observer } = panel;
       // A window keeps a tab to show: the Workspace's last tab leaving
       // opens a new one first, as a Workspace with no tab does.
-      const others = lazy.SvalTabs.visibleTabs(win).filter(t => t !== tab);
+      const others = lazy.SvalTabBrowser.of(win).visibleTabs.filter(
+        t => t !== tab
+      );
       if (!others.length) {
         observer.openUnfiledTab();
       }
-      await observer.unfile(tab);
-      if (tab.closing || win.closed) {
+      if (!(await observer.unfile(tab)) || tab.closing || win.closed) {
         return null;
       }
       return lazy.SvalPeek.openTab(tab, win, where);
@@ -923,7 +924,7 @@ export class SvalTabDragOut {
    * @param {number|null} index
    */
   #showRoom(index) {
-    const panels = lazy.SvalTabs.tabPanels(this.#win);
+    const panels = lazy.SvalTabBrowser.of(this.#win).tabpanels;
     const target = this.#target;
     if (index === null) {
       panels.removeAttribute("sval-drop-room");
@@ -974,11 +975,17 @@ export class SvalTabDragOut {
     const shown = new Promise(resolve => {
       const done = () => {
         win.clearTimeout(timer);
-        lazy.SvalTabs.removeTabListener(win, "TabSplitViewActivate", done);
+        lazy.SvalTabBrowser.of(win).tabContainer.removeEventListener(
+          "TabSplitViewActivate",
+          done
+        );
         resolve();
       };
       const timer = win.setTimeout(done, SHOW_WAIT_MS);
-      lazy.SvalTabs.addTabListener(win, "TabSplitViewActivate", done);
+      lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+        "TabSplitViewActivate",
+        done
+      );
     });
     const viewed = this.#panel.selection.selectedId();
     const written = this.#subject
@@ -1322,7 +1329,10 @@ export class SvalTabDragOut {
    */
   #peekHeader() {
     const measure = win =>
-      win ? lazy.SvalTabs.selectedBrowser(win).getBoundingClientRect().top : 0;
+      win
+        ? lazy.SvalTabBrowser.of(win).selectedBrowser.getBoundingClientRect()
+            .top
+        : 0;
     return (
       measure(lazy.SvalPeek.windows().find(peek => !peek.closed)) ||
       measure(this.#win)

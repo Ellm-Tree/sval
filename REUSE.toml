@@ -428,7 +428,8 @@ SPDX-License-Identifier = "MPL-2.0"
 # installer's ServicesHelper plugin, built from Mozilla's source as patched
 # (scripts/build-serviceshelper.sh), the executables' manifests, each
 # from Mozilla's manifest of the executable it renames, and Firefox's phone
-# and tablet icons, given a fallback paint so they work as a mask.
+# and tablet icons, given a fallback paint so they work as a mask, and the
+# status panel and tab toolbar globals from tabbrowser.js.
 [[annotations]]
 path = [
   "patches/*.patch",
@@ -455,6 +456,8 @@ path = [
   "mobile/sval-mobile/src/effective_tld_names.txt",
   "chrome/browser/components/sval/device-phone.svg",
   "chrome/browser/components/sval/device-tablet.svg",
+  "chrome/browser/components/sval/browser-statuspanel.js",
+  "chrome/browser/components/sval/browser-tabbarvisibility.js",
 ]
 SPDX-FileCopyrightText = ["Mozilla contributors", "2026 Ellm Tree, Inc."]
 SPDX-License-Identifier = "MPL-2.0"

@@ -338,7 +338,11 @@ add_task(async function new_workspace_after_a_failed_start_keeps_the_tabs() {
     win.gBrowser,
     "https://example.com/offline"
   );
-  SessionStore.setCustomTabValue(session, SvalTabs.NODE_ID_KEY, planted.tab);
+  SvalSessionStore.setCustomTabValue(
+    session,
+    SvalTabs.NODE_ID_KEY,
+    planted.tab
+  );
   const since = BrowserTestUtils.addTab(win.gBrowser, "https://example.org/");
   await explained(
     within(

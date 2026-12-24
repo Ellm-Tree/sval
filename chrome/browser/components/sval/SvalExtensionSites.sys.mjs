@@ -23,6 +23,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   Management: "resource://gre/modules/Extension.sys.mjs",
   AVAILABLE_BRANCH:
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
@@ -32,7 +33,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   mostSpecificRule: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   onTree: "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
   scopeChain: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 export const SITE_BRANCH = "browser.sval.extensions.offOn.";
@@ -303,7 +303,7 @@ export const SvalExtensionSites = {
    */
   reloadSite(name) {
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      for (const tab of lazy.SvalTabs.allTabs(win)) {
+      for (const tab of lazy.SvalTabBrowser.of(win).tabs) {
         // A tab not yet loaded loads afresh when it is selected.
         if (!tab.linkedPanel) {
           continue;
@@ -313,7 +313,7 @@ export const SvalExtensionSites = {
           host = tab.linkedBrowser.currentURI.hostPort;
         } catch {}
         if (host && lazy.scopeChain(host).includes(name)) {
-          lazy.SvalTabs.reloadTab(win, tab);
+          lazy.SvalTabBrowser.of(win).reloadTab(tab);
         }
       }
     }
@@ -376,8 +376,8 @@ export const SvalExtensionSites = {
   async changeAndReload(id, change) {
     const tabs = [];
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      const strip = lazy.SvalTabs.hasTabStrip(win)
-        ? lazy.SvalTabs.allTabs(win)
+      const strip = lazy.SvalTabBrowser.of(win)
+        ? lazy.SvalTabBrowser.of(win).tabs
         : [];
       for (const tab of strip) {
         // A tab not yet loaded loads afresh when it is selected.
@@ -393,7 +393,7 @@ export const SvalExtensionSites = {
         tab.linkedBrowser &&
         this.blockedInTab(id, tab.linkedBrowser) !== was
       ) {
-        lazy.SvalTabs.reloadTab(tab.documentGlobal, tab);
+        lazy.SvalTabBrowser.of(tab.documentGlobal).reloadTab(tab);
       }
     }
   },

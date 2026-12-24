@@ -56,13 +56,8 @@ async function closedTabsWindow() {
     within(BrowserTestUtils.closeWindow(win), 15_000, "the window closing")
   );
   await within(win.SvalPanel.started, 40_000, "its panel's startup");
-  for (const { closedId } of SessionStore.getClosedWindowData()) {
-    SessionStore.forgetClosedWindowById(closedId);
-  }
-  for (const each of SessionStore.getWindows({ private: false })) {
-    while (SessionStore.getClosedTabCountForWindow(each)) {
-      SessionStore.forgetClosedTab(each, 0);
-    }
+  while (SvalSessionStore.getClosedTabCountForWindow(win)) {
+    SvalSessionStore.forgetClosedTab(win, 0);
   }
   return win;
 }
@@ -76,7 +71,7 @@ async function closedTabsWindow() {
  * @param {string} [text]
  */
 async function openAndClose(win, url, text) {
-  const before = SessionStore.getClosedTabCountForWindow(win);
+  const before = SvalSessionStore.getClosedTabCountForWindow(win);
   const tab = await within(
     BrowserTestUtils.openNewForegroundTab(win.gBrowser, url),
     10_000,
@@ -97,14 +92,14 @@ async function openAndClose(win, url, text) {
       "the session store collecting the page"
     );
     Assert.equal(
-      JSON.parse(SessionStore.getTabState(tab)).formdata?.id?.note,
+      JSON.parse(SvalSessionStore.getTabState(tab)).formdata?.id?.note,
       text,
       "the session store holds the typed text"
     );
   }
   BrowserTestUtils.removeTab(tab);
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(win) === before + 1,
+    () => SvalSessionStore.getClosedTabCountForWindow(win) === before + 1,
     "Firefox keeps the closed tab"
   );
 }
@@ -381,7 +376,7 @@ add_task(async function copy_text_and_delete_closed_tab() {
     "the closed tab leaves the list"
   );
   Assert.ok(
-    !SessionStore.getClosedTabDataForWindow(win).some(
+    !SvalSessionStore.getClosedTabDataForWindow(win).some(
       entry => entry.state.entries.at(-1)?.url === TYPED_PAGE
     ),
     "and Firefox's recently closed tabs"

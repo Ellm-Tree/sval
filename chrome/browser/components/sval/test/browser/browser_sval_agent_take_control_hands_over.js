@@ -696,7 +696,7 @@ async function dragOut(taken) {
     "the agent's window writing the page"
   );
   const { nodes } = await panel._engine.tree();
-  const id = SessionStore.getCustomTabValue(
+  const id = SvalSessionStore.getCustomTabValue(
     userWin.gBrowser.getTabForBrowser(moved),
     SvalTabs.NODE_ID_KEY
   );
@@ -731,7 +731,7 @@ async function closedStaysClosed(taken) {
   await within(panel._observer.settled(), 10_000, "its observer settling");
   const movedTab = userWin.gBrowser.getTabForBrowser(moved);
   const url = moved.currentURI.spec;
-  const id = SessionStore.getCustomTabValue(movedTab, SvalTabs.NODE_ID_KEY);
+  const id = SvalSessionStore.getCustomTabValue(movedTab, SvalTabs.NODE_ID_KEY);
   Assert.ok(id, "the user's window filed the tab");
 
   // The window stays open with a tab of its own, as a user's does.

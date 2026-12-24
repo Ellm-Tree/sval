@@ -23,7 +23,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   favoritesToOpen:
     "moz-src:///browser/components/sval/SvalFavoritesEditorModel.sys.mjs",
   openIn: "moz-src:///browser/components/sval/SvalFavoritesOpenIn.sys.mjs",
@@ -69,7 +69,7 @@ export const SvalFavoritesEditor = {
     }
     showing.add(win);
     const bounds = win.windowUtils.getBoundsWithoutFlushing(
-      lazy.SvalTabs.selectedBrowser(win)
+      lazy.SvalTabBrowser.of(win).selectedBrowser
     );
     const margin = Math.min(MARGIN, bounds.height * MARGIN_SHARE);
     const args = {

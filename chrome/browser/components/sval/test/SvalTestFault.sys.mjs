@@ -54,3 +54,51 @@ export function failEngineCalls(
   };
   return fault;
 }
+
+/**
+ * Holds `engine`'s worker calls named `method` while `when` holds for their
+ * arguments, until `release()`: a write that lands when the test lets it,
+ * so the test can see what the user sees while it waits.
+ *
+ * @param {SvalEngine} engine The engine whose `post` to hold.
+ * @param {string} method The worker method to hold.
+ * @param {object} [options]
+ * @param {Function} [options.when] Takes the call's arguments; true holds it.
+ * @returns {{held: Promise<void>, release: Function}} `held` settles once a
+ *   call is held. `release()` lets every held call through, restores
+ *   `post`, and throws if no call was held.
+ */
+export function holdEngineCalls(engine, method, { when = () => true } = {}) {
+  const own = Object.hasOwn(engine, "post");
+  const post = engine.post;
+  const gate = Promise.withResolvers();
+  const held = Promise.withResolvers();
+  let count = 0;
+  let released = false;
+  engine.post = (called, ...args) => {
+    if (!released && called === method && when(...args)) {
+      count++;
+      held.resolve();
+      return gate.promise.then(() => post.call(engine, called, ...args));
+    }
+    return post.call(engine, called, ...args);
+  };
+  return {
+    held: held.promise,
+    release() {
+      if (released) {
+        return;
+      }
+      released = true;
+      if (own) {
+        engine.post = post;
+      } else {
+        delete engine.post;
+      }
+      gate.resolve();
+      if (!count) {
+        throw new Error(`no ${method} call was held`);
+      }
+    },
+  };
+}

@@ -516,16 +516,16 @@ add_task(async function a_copy_of_an_items_tab_goes_beside_the_feed() {
     10_000,
     "opening the item"
   );
-  const copy = gBrowser.duplicateTab(gBrowser.selectedTab, true);
+  const copy = await gBrowser.duplicateTab(gBrowser.selectedTab, true);
   atTaskEnd(() => BrowserTestUtils.removeTab(copy));
   // Sval files a copy when it opens, whatever its page is doing, so the
   // test waits for the filing and never for the page's load.
   await TestUtils.waitForCondition(() => {
-    const filed = SessionStore.getCustomTabValue(copy, "sval-node-id");
+    const filed = SvalSessionStore.getCustomTabValue(copy, "sval-node-id");
     return filed && filed !== id;
   }, "the copy is filed under a node of its own");
   await within(SvalPanel.observer.settled(), 10_000, "the copy's filing");
-  const copyId = SessionStore.getCustomTabValue(copy, "sval-node-id");
+  const copyId = SvalSessionStore.getCustomTabValue(copy, "sval-node-id");
   Assert.ok(copyId && copyId !== id, "the copy is a node of its own");
   await TestUtils.waitForCondition(
     () => SvalPanel.nodes[copyId],

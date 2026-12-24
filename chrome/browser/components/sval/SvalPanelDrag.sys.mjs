@@ -56,7 +56,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 const XHTML = "http://www.w3.org/1999/xhtml";
@@ -480,7 +480,7 @@ export class SvalPanelDrag {
   async #openPage(opened, moves) {
     const tab = await opened;
     if (tab) {
-      lazy.SvalTabs.selectTab(this.#window, tab);
+      lazy.SvalTabBrowser.of(this.#window).selectedTab = tab;
     }
     const observer = this.#view.observer;
     await observer.settled();
@@ -794,11 +794,12 @@ export class SvalPanelDrag {
    *
    * @param {Window} from The window the drag started in.
    * @param {object} move `{ id, newParent, before, after }`.
+   * @returns {Promise<void>}
    */
-  #adopt(from, move) {
+  async #adopt(from, move) {
     const tab = from.SvalPanel?.observer?.tabFor(move.id);
     if (tab && this.#view.observer) {
-      this.#view.observer.adoptTab(tab, move);
+      await this.#view.observer.adoptTab(tab, move);
     }
   }
 

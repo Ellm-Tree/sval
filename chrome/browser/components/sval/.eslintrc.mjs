@@ -94,14 +94,15 @@ export default [
     },
   },
   {
-    // SvalTabs is the one module that reaches tabbrowser. SvalPrivateJars
+    // SvalTabBrowser is a window's tab model, bound as its `gBrowser`, and
+    // every other module asks `SvalTabBrowser.of` for it. SvalPrivateJars
     // reads a window's tabs itself: test_sval_private.js lets it import
-    // nothing that can write, and SvalTabs imports modules that do.
+    // nothing that can write, and SvalTabBrowser imports modules that do.
     files: ["**/*.js", "**/*.mjs"],
     ignores: [
       `${HERE}/test/**`,
       `${HERE}/sval_core.mjs`,
-      `${HERE}/SvalTabs.sys.mjs`,
+      `${HERE}/SvalTabBrowser.sys.mjs`,
       `${HERE}/SvalPrivateJars.sys.mjs`,
     ],
     plugins: { sval },

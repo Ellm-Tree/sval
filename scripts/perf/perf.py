@@ -10,8 +10,10 @@ Gecko profiler:
 - startup: a launch to a settled window, and timed launches to each of
   Sval's User Timing marks (every mark named `sval-…`);
 - pages: a list of real sites, each loaded with the network cache cleared;
-- tabs: many tabs opened, switched between, and left while their titles
-  change, which is the work the panel and the header do as a person browses;
+- tabs: many tabs opened, switched between, left while their titles
+  change, and closed as Close Tab closes them, which is the work the panel
+  and the header do as a person browses, with the median time from a close
+  to its landing in the Workspace tree (closeLanded);
 - memory: what every process holds at rest, with the pages open, and once
   they are closed again, with an about:memory report of each;
 - idle: the CPU each process spends while nobody touches the window, with the
@@ -294,10 +296,18 @@ const [base, count, rounds, idleMs, done] = [%s, %d, %d, %d, arguments[0]];
   });
   await phase("titles", () => new Promise(r => setTimeout(r, idleMs)));
   await phase("close", async () => {
+    // As Close Tab closes a tab: each close's sval-tab-close measure runs
+    // from the request to the tab closing once its delete has landed.
+    performance.clearMeasures("sval-tab-close");
     for (const tab of opened) {
-      gBrowser.removeTab(tab, { animate: false });
+      await gBrowser.closeTabs([tab]);
       await new Promise(r => setTimeout(r, 20));
     }
+    const landed = performance
+      .getEntriesByName("sval-tab-close")
+      .map(entry => entry.duration)
+      .sort((a, b) => a - b);
+    times.closeLanded = Math.round(landed[landed.length >> 1] ?? 0);
   });
   done(JSON.stringify(times));
 })().catch(e => done(JSON.stringify({ error: String(e) })));

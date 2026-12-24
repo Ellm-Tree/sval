@@ -188,7 +188,7 @@ Object.assign(SvalPanel, {
     // answer in time offers no feed.
     const feed = await Promise.race([
       this._modules.SvalFeedLinks.firstFeed(
-        this._modules.SvalTabs.selectedBrowser(window)
+        this._modules.SvalTabBrowser.of(window).selectedBrowser
       ),
       new Promise(resolve => window.setTimeout(() => resolve(null), 500)),
     ]);
@@ -798,10 +798,41 @@ Object.assign(SvalPanel, {
    * Only a tab closes. A tab is a leaf (the engine refuses a tab as a parent,
    * `tree::move_node`), so there is nothing inside it to ask about.
    *
+   * A tab this window holds closes as Close Tab closes it
+   * (`SvalTabBrowser.closeTabs`): at once on screen, and for good once its
+   * delete lands. A node with no tab here is deleted, and closed as a
+   * person's close is ({@link _removeSubtree}).
+   *
    * @param {string|string[]} id A tab node id, or several.
    */
   async _close(id) {
-    await this._removeSubtree(id);
+    const ids = [id].flat();
+    const tabs = ids.map(each => this._observer?.tabFor(each));
+    if (!this._observer || !tabs.every(Boolean)) {
+      await this._removeSubtree(id);
+      return;
+    }
+    const index = this._modules.SvalPanelModel.rowIndexIn(this._rows, ids[0]);
+    // So closing every tab the window shows leaves it open, as the panel's
+    // removal does (`SvalTabObserver.keepOneTab`).
+    this._observer.keepOneTab(ids);
+    // Closed as one, so Undo Close Tab brings the whole selection back.
+    const closed = await this._modules.SvalTabBrowser.of(window).closeTabs(
+      tabs,
+      { countsAsOne: tabs.length > 1 }
+    );
+    if (!closed) {
+      return;
+    }
+    const selected = this._settings.selectionIn(this._workspace.id);
+    if (ids.includes(selected)) {
+      this._settings.setSelection(this._workspace.id, null);
+      this._settings.saveSoon();
+    }
+    if (index >= 0) {
+      const landing = this._rows[Math.min(index, this._rows.length - 1)];
+      this._focusRow(landing?.id);
+    }
   },
 
   /**
@@ -829,25 +860,80 @@ Object.assign(SvalPanel, {
    * Closes tab `id`. An isolated tab's delete waits behind the Undo message
    * (isolated tabs spec §4): the pass after the delete removes the tab's
    * own jar with its sign-ins, and Firefox forgets the jar's closed tabs
-   * with it (`SessionStore._forgetTabsWithUserContextId`), so Undo Close
+   * with it (`SvalSessionStore`'s `forgetJar`), so Undo Close
    * Tab can't bring the tab back signed in. A tab holding text the user
    * typed waits too, with its page kept loaded ({@link _deferRemoval}), so
    * Undo gives back what a reload can't rebuild. Any other tab closes at
    * once.
    *
+   * A close the page does not ask about shows at once, as any close does
+   * (`SvalTabBrowser.closeTabs`): the tab hides before its page is asked
+   * whether it holds typed text, and a close that is then made neither way
+   * shows it again.
+   *
    * @param {string} id A tab's node id.
+   * @param {Function} [close] Closes the tab when its close is not held.
    * @returns {Promise<void>}
    */
-  async _closeTab(id) {
-    if (!(await this._holdsClose(id))) {
-      return this._close(id);
+  async _closeTab(id, close = () => this._close(id)) {
+    const { SvalTabBrowser, SvalWorkspaceJar } = this._modules;
+    if (!this._mayHoldClose(id)) {
+      return close();
     }
-    return this._deferRemoval(
-      this._modules.SvalWorkspaceJar.isIsolated(this._nodes, id)
-        ? "Closed an isolated tab"
-        : "Closed a page you typed on",
-      [id]
+    if (SvalWorkspaceJar.isIsolated(this._nodes, id)) {
+      return this._deferRemoval("Closed an isolated tab", [id]);
+    }
+    const tab = this._observer?.tabFor(id);
+    const hidden =
+      tab && !SvalTabBrowser.of(window).asksOnClose(tab)
+        ? this._hideTabsForDelete([id])
+        : null;
+    try {
+      if (await this._holdsClose(id)) {
+        await this._deferRemoval("Closed a page you typed on", [id], {
+          hidden,
+        });
+      } else {
+        await close();
+      }
+    } finally {
+      if (hidden) {
+        this._showUnclosedTabs(hidden);
+      }
+    }
+    return undefined;
+  },
+
+  /**
+   * Shows again the tabs {@link _hideTabsForDelete} hid for a close that was
+   * made neither at once nor behind the Undo message, and selects again the
+   * tab that was on screen.
+   *
+   * @param {object} hidden What {@link _hideTabsForDelete} answered.
+   */
+  _showUnclosedTabs(hidden) {
+    const { SvalTabBrowser } = this._modules;
+    const { isHiddenForDelete } = this._modules.SvalFirefox;
+    const held = this.undo.held?.tabs ?? [];
+    const unclosed = hidden.tabs.filter(
+      tab =>
+        tab.isConnected &&
+        !tab.closing &&
+        isHiddenForDelete(tab) &&
+        !held.includes(tab)
     );
+    if (!unclosed.length) {
+      return;
+    }
+    for (const tab of unclosed) {
+      SvalTabBrowser.of(window).showTab(tab);
+    }
+    if (hidden.selected && unclosed.includes(hidden.selected)) {
+      SvalTabBrowser.of(window).selectedTab = hidden.selected;
+    }
+    if (hidden.home && !hidden.home.closing && hidden.home.isEmpty) {
+      SvalTabBrowser.of(window).removeTab(hidden.home);
+    }
   },
 
   /**
@@ -933,11 +1019,10 @@ Object.assign(SvalPanel, {
    * held ({@link _holdsClose}) closes it as the panel's Close does
    * ({@link _closeTab}). The command reaches Firefox's listener on
    * `mainCommandSet` (browser-sets.js), so a capturing listener there runs
-   * before it, and after the window's own, such as a Quick Peek's. Whether
-   * a tab's page holds typed text is known only once its state is flushed,
-   * so the command waits for that, then goes on to Firefox when the close
-   * is not held. The window's last tab is left to Firefox: it takes the
-   * window with it, which keeps its node (`SvalTabObserver`).
+   * before it, and after the window's own, such as a Quick Peek's. A close
+   * that is not held closes the tab as `SvalTabBrowser.closeTabs` does. The
+   * window's last tab is left to Firefox: it takes the window with it,
+   * which keeps its node (`SvalTabObserver`).
    */
   _watchCloseCommand() {
     if (this._closeCommandWatched) {
@@ -947,20 +1032,16 @@ Object.assign(SvalPanel, {
     document.getElementById("mainCommandSet")?.addEventListener(
       "command",
       event => {
-        if (
-          event.target?.id !== "cmd_close" ||
-          event.defaultPrevented ||
-          this._passingCloseCommand
-        ) {
+        if (event.target?.id !== "cmd_close" || event.defaultPrevented) {
           return;
         }
-        const { SvalTabs } = this._modules;
-        const tab = SvalTabs.selectedTab(window);
+        const { SvalTabBrowser } = this._modules;
+        const tab = SvalTabBrowser.of(window).selectedTab;
         const id = this._observer?.nodeIdFor(tab);
         if (
           !id ||
           !this._mayHoldClose(id) ||
-          !SvalTabs.allTabs(window).some(
+          !SvalTabBrowser.of(window).tabs.some(
             other => other !== tab && !other.closing
           )
         ) {
@@ -968,28 +1049,13 @@ Object.assign(SvalPanel, {
         }
         event.preventDefault();
         event.stopImmediatePropagation();
-        const command = event.target;
-        this._holdsClose(id)
-          .then(held => {
-            if (held) {
-              return this._closeTab(id);
-            }
-            if (tab.closing || SvalTabs.selectedTab(window) !== tab) {
-              return undefined;
-            }
-            this._passingCloseCommand = true;
-            try {
-              command.doCommand();
-            } finally {
-              this._passingCloseCommand = false;
-            }
-            return undefined;
-          })
-          .catch(err =>
-            this._modules.SvalLog.warn(
-              `a tab did not close: ${this._modules.describeError(err)}`
-            )
-          );
+        this._closeTab(id, () =>
+          tab.closing ? false : SvalTabBrowser.of(window).closeTabs([tab])
+        ).catch(err =>
+          this._modules.SvalLog.warn(
+            `a tab did not close: ${this._modules.describeError(err)}`
+          )
+        );
       },
       true
     );
@@ -1200,7 +1266,8 @@ Object.assign(SvalPanel, {
   /**
    * Asks the pages open for `ids`, and for everything inside them, whether
    * they may close, before a delete writes anything or hides a tab: a page
-   * holding unsaved work shows its leave prompt (`SvalTabs.pagesAskToStay`).
+   * holding unsaved work shows its leave prompt
+   * (`SvalTabBrowser.runBeforeUnloadForTabs`).
    * Every window's tabs are asked, since a Workspace's tabs can be loaded in
    * another window. Stay on Page refuses the whole delete, so a tab is never
    * left open with no node and no row. The tabs then close with no second
@@ -1210,18 +1277,19 @@ Object.assign(SvalPanel, {
    * @returns {Promise<boolean>} whether every page may close.
    */
   async _pagesLetGo(ids) {
-    const { SvalTabs } = this._modules;
+    const { SvalTabBrowser, SvalTabs } = this._modules;
     const { descendantIds } = this._modules.SvalTree;
     const going = new Set(
       ids.flatMap(id => [id, ...descendantIds(this._nodes, id)])
     );
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      const tabs = SvalTabs.hasTabStrip(win)
-        ? SvalTabs.allTabs(win).filter(
-            tab => !tab.closing && going.has(SvalTabs.nodeIdOf(tab))
-          )
-        : [];
-      if (tabs.length && (await SvalTabs.pagesAskToStay(win, tabs))) {
+      const tabs = (SvalTabBrowser.of(win)?.tabs ?? []).filter(
+        tab => !tab.closing && going.has(SvalTabs.nodeIdOf(tab))
+      );
+      if (
+        tabs.length &&
+        (await SvalTabBrowser.of(win).runBeforeUnloadForTabs(tabs))
+      ) {
         return false;
       }
     }
@@ -1468,6 +1536,13 @@ Object.assign(SvalPanel, {
       this.render();
     }
     await this.releaseTabsElsewhere();
+    if (handOver && !handOver.history) {
+      // The release kept each tab's page state, Back list and all, and the
+      // agent's window would make the tab again from it. Dropped once the
+      // release is done, so the tab arrives at its address alone, as its
+      // cleared trail says.
+      this._modules.SvalSessionStore.forgetPages(handOver.tabs);
+    }
     // What stayed loaded goes to the window that shows its workspace now.
     const shownBy =
       workspaceId && this._workspace.shownElsewhere().get(workspaceId);
@@ -1493,7 +1568,7 @@ Object.assign(SvalPanel, {
     const { descendantIds, TAB } = this._modules.SvalTree;
     const keep = [current, ...descendantIds(this._nodes, current)];
     const selected = observer.nodeIdFor(
-      this._modules.SvalTabs.selectedTab(window)
+      this._modules.SvalTabBrowser.of(window).selectedTab
     );
     if (selected && !keep.includes(selected)) {
       // Only a tab this window holds can be put on screen; a node of the
@@ -1865,7 +1940,11 @@ Object.assign(SvalPanel, {
     const name = destination
       ? nodes[destination]?.content?.name || this._untitled(WORKSPACE)
       : made.name;
-    const { title, body, primary } = moveAcrossJarsText(name, crossing.length);
+    const { isIsolated } = this._modules.SvalWorkspaceJar;
+    const { title, body, primary } = moveAcrossJarsText(name, crossing.length, {
+      into: destination ? isIsolated(nodes, destination) : !!made?.isolated,
+      from: isIsolated(nodes, source),
+    });
     const answer = await this._modules.openSvalDialog(window, {
       title,
       body,

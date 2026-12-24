@@ -161,7 +161,7 @@ function tabsAt(url) {
  * @param {string} url
  */
 async function openAndClose(win, url) {
-  const before = SessionStore.getClosedTabCountForWindow(win);
+  const before = SvalSessionStore.getClosedTabCountForWindow(win);
   const tab = await within(
     BrowserTestUtils.openNewForegroundTab(win.gBrowser, url),
     10_000,
@@ -169,7 +169,7 @@ async function openAndClose(win, url) {
   );
   BrowserTestUtils.removeTab(tab);
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(win) === before + 1,
+    () => SvalSessionStore.getClosedTabCountForWindow(win) === before + 1,
     "Firefox keeps the closed tab"
   );
 }
@@ -226,8 +226,8 @@ async function windowAndIsolatedWorkspace() {
     );
     await within(panel.observer.settled(), 10_000, "the observer settling");
   };
-  while (SessionStore.getClosedTabCountForWindow(win)) {
-    SessionStore.forgetClosedTab(win, 0);
+  while (SvalSessionStore.getClosedTabCountForWindow(win)) {
+    SvalSessionStore.forgetClosedTab(win, 0);
   }
   return { win, panel, home, isolated, jar, show };
 }
@@ -238,7 +238,7 @@ async function windowAndIsolatedWorkspace() {
  * @returns {boolean} whether `win` keeps a closed tab last at `url`.
  */
 function keepsClosed(win, url) {
-  return SessionStore.getClosedTabDataForWindow(win).some(
+  return SvalSessionStore.getClosedTabDataForWindow(win).some(
     ({ state }) => state.entries.at(-1)?.url === url
   );
 }
@@ -338,10 +338,10 @@ add_task(async function a_restored_window_shows_its_isolated_workspace() {
   const { win, isolated, jar, show } = await windowAndIsolatedWorkspace();
   await show(isolated);
   await pageReady(win.gBrowser.selectedBrowser, KEPT_URL);
-  const closedWindows = SessionStore.getClosedWindowCount();
+  const closedWindows = SvalSessionStore.getClosedWindowCount();
   await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() === closedWindows + 1,
+    () => SvalSessionStore.getClosedWindowCount() === closedWindows + 1,
     "Firefox keeps the closed window"
   );
 

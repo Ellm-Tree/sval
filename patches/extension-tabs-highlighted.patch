@@ -1,0 +1,74 @@
+Sval: an extension's highlighted tabs are the Workspace panel's selection
+
+Firefox's tabs.highlight and tabs.update({highlighted}) work on the tab
+strip's multiselection, which Sval's tab model leaves out: the Workspace
+panel's selected rows are Sval's multiselection, and follow the
+conventions the strip follows. They call ext-sval.js's tabHighlights,
+which selects the tabs' rows. tabs.update({active}) shows the tab as a
+click on its row does, leaving it the one selected row, as setting
+Firefox's selected tab clears its multiselection.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -907,24 +907,23 @@
+           }
+ 
+           if (updateProperties.active) {
+-            tabbrowser.selectedTab = nativeTab;
++            // Sval: as a click on the tab's row in the Workspace panel.
++            tabHighlights.select(nativeTab);
+           }
+           if (updateProperties.autoDiscardable !== null) {
+             nativeTab.undiscardable = !updateProperties.autoDiscardable;
+           }
+           if (updateProperties.highlighted !== null) {
++            // Sval: a highlighted tab's row is selected in the Workspace
++            // panel (tabHighlights).
+             if (updateProperties.highlighted) {
+-              if (!nativeTab.selected && !nativeTab.multiselected) {
+-                tabbrowser.addToMultiSelectedTabs(nativeTab);
+-                // Select the highlighted tab unless active:false is provided.
+-                // Note that Chrome selects it even in that case.
+-                if (updateProperties.active !== false) {
+-                  tabbrowser.lockClearMultiSelectionOnce();
+-                  tabbrowser.selectedTab = nativeTab;
+-                }
+-              }
++              // Select the highlighted tab unless active:false is provided.
++              // Note that Chrome selects it even in that case.
++              tabHighlights.add(nativeTab, {
++                show: updateProperties.active !== false,
++              });
+             } else {
+-              tabbrowser.removeFromMultiSelectedTabs(nativeTab);
++              tabHighlights.remove(nativeTab);
+             }
+           }
+           if (updateProperties.muted !== null) {
+@@ -1693,13 +1692,18 @@
+           } else if (!tabs.length) {
+             throw new ExtensionError("No highlighted tab.");
+           }
+-          window.gBrowser.selectedTabs = tabs.map(tabIndex => {
+-            let tab = window.gBrowser.tabs[tabIndex];
+-            if (!tab || !tabManager.canAccessTab(tab)) {
+-              throw new ExtensionError("No tab at index: " + tabIndex);
+-            }
+-            return tab;
+-          });
++          // Sval: the tabs' rows are selected in the Workspace panel
++          // (tabHighlights).
++          tabHighlights.set(
++            window,
++            tabs.map(tabIndex => {
++              let tab = window.gBrowser.tabs[tabIndex];
++              if (!tab || !tabManager.canAccessTab(tab)) {
++                throw new ExtensionError("No tab at index: " + tabIndex);
++              }
++              return tab;
++            })
++          );
+           return windowManager.convert(window, { populate });
+         },
+ 

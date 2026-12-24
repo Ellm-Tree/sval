@@ -32,8 +32,6 @@ browser/components/contentsharing/tests/unit/test_makeValid.js
 browser/components/contentsharing/tests/unit/test_schema.js
 browser/components/contentsharing/tests/unit/validContentSharing.0.1.0.json
 browser/components/contentsharing/tests/unit/xpcshell.toml
-browser/components/sessionstore/test/browser_tab_notes_canonicalurl.js
-browser/components/sessionstore/test/marionette/test_tabnotes_canonicalurl_restore.py
 browser/components/tabbrowser/content/tabnote-menu.js
 browser/components/tabbrowser/test/browser/tabs/browser_tab_note_preview.js
 browser/components/tabnotes/CanonicalURL.sys.mjs

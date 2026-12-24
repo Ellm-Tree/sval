@@ -1,0 +1,998 @@
+Sval: remove Firefox's tab strip and its tab model
+
+Sval's own tab model (SvalTabBrowser) is every window's gBrowser, and the
+Workspace panel shows the tabs. Firefox's tabbrowser, its strip, its tab
+and split elements, tab dragging, the strip's hover preview, its tab
+tooltip and its tab metrics went unused, so they are deleted with their
+tests, but for those of the status panel and of the tab switcher's
+pages. The window binds gBrowser through SvalTabBrowser's own create and
+destroy, and loads the status panel and the tab toolbar's visibility,
+which tabbrowser.js also defined, from Sval's copies of them.
+
+diff --git a/.prettierignore b/.prettierignore
+index 405ab88d5a..6650bb8e09 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -194,8 +194,6 @@ browser/components/sessionstore/test/browser_485482_sample.html
+ browser/components/sessionstore/test/browser_frametree_sample_frameset.html
+ browser/components/sessionstore/test/browser_scrollPositions_sample_frameset.html
+ browser/components/tabbrowser/test/browser/tabs/dummy_page.html
+-browser/components/tabbrowser/test/browser/tabs/file_anchor_elements.html
+-browser/components/tabbrowser/test/browser/tabs/tab_that_closes.html
+ browser/components/urlbar/content/quicksuggestOnboarding.html
+ browser/components/urlbar/tests/browser/dummy_page.html
+ browser/components/urlbar/tests/browser/file_urlbar_edit_dos.html
+diff --git a/browser/base/content/browser-box.inc.xhtml b/browser/base/content/browser-box.inc.xhtml
+index d3b6f18b24..0769660687 100644
+--- a/browser/base/content/browser-box.inc.xhtml
++++ b/browser/base/content/browser-box.inc.xhtml
+@@ -4,7 +4,7 @@
+ 
+ <hbox flex="1" id="browser">
+   <box id="vertical-tabs" customizable="true" hidden="true"></box>
+-  <tabbox id="tabbrowser-tabbox" flex="1" tabcontainer="tabbrowser-tabs">
++  <tabbox id="tabbrowser-tabbox" flex="1">
+     <tabpanels id="tabbrowser-tabpanels" flex="1" selectedIndex="0"/>
+   </tabbox>
+ </hbox>
+diff --git a/browser/base/content/browser-main.js b/browser/base/content/browser-main.js
+index 721d5ba842..11569089bf 100644
+--- a/browser/base/content/browser-main.js
++++ b/browser/base/content/browser-main.js
+@@ -14,12 +14,9 @@
+   Services.scriptloader.loadSubScript("chrome://browser/content/browser-pageActions.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/browser-customtitlebar.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/browser-unified-extensions.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/drag-and-drop.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/split-view-footer.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tab.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabbrowser.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabs.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabsplitview.js", this);
++  Services.scriptloader.loadSubScript("chrome://browser/content/sval/browser-statuspanel.js", this);
++  Services.scriptloader.loadSubScript("chrome://browser/content/sval/browser-tabbarvisibility.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/places/places-menupopup.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/search/autocomplete-popup.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/search/searchbar.js", this);
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index bc7a70fe1a..37079cc072 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -198,17 +198,6 @@
+ 
+ #include ../../components/places/content/bookmarksHistoryTooltip.inc.xhtml
+ 
+-  <tooltip id="tabbrowser-tab-tooltip"
+-           class="places-tooltip">
+-    <box class="places-tooltip-box">
+-      <description class="tooltip-label places-tooltip-title"/>
+-      <hbox>
+-        <image id="places-tooltip-insecure-icon"></image>
+-        <description crop="center" class="tooltip-label places-tooltip-uri uri-element"/>
+-      </hbox>
+-    </box>
+-  </tooltip>
+-
+   <tooltip id="back-button-tooltip">
+     <description id="back-button-tooltip-description" class="tooltip-label"/>
+     <description class="tooltip-label" data-l10n-id="navbar-tooltip-instruction"/>
+diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
+index 8b7d5498ae..30849b4118 100644
+--- a/browser/base/content/main-popupset.js
++++ b/browser/base/content/main-popupset.js
+@@ -121,9 +121,6 @@ document.addEventListener(
+         case "pageActionContextMenu":
+           BrowserPageActions.onContextMenuShowing(event, event.target);
+           break;
+-        case "tabbrowser-tab-tooltip":
+-          gBrowser.createTooltip(event);
+-          break;
+         case "dynamic-shortcut-tooltip":
+           DynamicShortcutTooltip.updateText(event.target);
+           break;
+@@ -146,7 +143,6 @@ document.addEventListener(
+ 
+     mainPopupSet.addEventListener("popuphiding", event => {
+       switch (event.target.id) {
+-        case "tabbrowser-tab-tooltip":
+         case "bhTooltip":
+           event.target.removeAttribute("position");
+           break;
+diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
+index 1f2561e87b..7ac3b5395e 100644
+--- a/browser/base/content/navigator-toolbox.inc.xhtml
++++ b/browser/base/content/navigator-toolbox.inc.xhtml
+@@ -34,44 +34,6 @@
+     <hbox flex="1" align="end" class="toolbar-items">
+       <toolbartabstop/>
+       <hbox id="TabsToolbar-customization-target" flex="1">
+-        <tabs id="tabbrowser-tabs"
+-              is="tabbrowser-tabs"
+-              aria-multiselectable="true"
+-              setfocus="false"
+-              tooltip="tabbrowser-tab-tooltip"
+-              orient="horizontal"
+-              stopwatchid="tabClick">
+-# If the name (tabbrowser-arrowscrollbox) or structure of this changes
+-# significantly, there is an optimization in
+-# DisplayPortUtils::MaybeCreateDisplayPortInFirstScrollFrameEncountered based
+-# the current structure that we may want to revisit.
+-          <div id="pinned-drop-indicator">
+-            <html:img id="pinned-drop-indicator-icon" src="chrome://browser/skin/pin.svg" role="presentation" loading="lazy"/>
+-            <span id="pinned-drop-indicator-text" data-l10n-id="pinned-tabs-drop-indicator"></span>
+-          </div>
+-          <html:sidebar-pins-promo id="drag-to-pin-promo-card"></html:sidebar-pins-promo>
+-          <arrowscrollbox id="pinned-tabs-container" orient="horizontal" clicktoscroll=""></arrowscrollbox>
+-          <splitter orient="vertical" id="vertical-pinned-tabs-splitter" resizebefore="sibling" resizeafter="none" hidden="true"/>
+-          <hbox class="tab-drop-indicator" hidden="true"/>
+-          <arrowscrollbox id="tabbrowser-arrowscrollbox" orient="horizontal" flex="1" clicktoscroll="" scrolledtostart="" scrolledtoend="">
+-            <tab is="tabbrowser-tab" class="tabbrowser-tab" selected="true" visuallyselected="" fadein=""/>
+-            <hbox id="tabbrowser-arrowscrollbox-periphery">
+-              <toolbartabstop/>
+-              <toolbarbutton id="tabs-newtab-button"
+-                             class="toolbarbutton-1"
+-                             command="cmd_newNavigatorTab"
+-                             tooltip="dynamic-shortcut-tooltip"
+-                             data-l10n-id="tabs-toolbar-new-tab"/>
+-              <spacer class="closing-tabs-spacer" style="width: 0;"/>
+-            </hbox>
+-          </arrowscrollbox>
+-          <toolbarbutton id="vertical-tabs-newtab-button"
+-                              class="toolbarbutton-1"
+-                              command="cmd_newNavigatorTab"
+-                              tooltip="dynamic-shortcut-tooltip"
+-                              data-l10n-id="tabs-toolbar-new-tab"/>
+-          <html:span id="tabbrowser-tab-a11y-desc" hidden="true"/>
+-        </tabs>
+ 
+         <toolbarbutton id="new-tab-button"
+                        class="toolbarbutton-1 chromeclass-toolbar-additional"
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index fc4c11863a..1b29eae5f3 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -25,7 +25,7 @@ category browser-window-before-initial-xul-layout chrome://browser/content/brows
+ # The two categories below are specific to Tabbrowser creation. For consumers that need to initialize during
+ # 'DOMContentLoaded', use 'browser-window-domcontentloaded' instead.
+ category browser-window-domcontentloaded-before-tabbrowser resource:///modules/BrowserDOMWindow.sys.mjs BrowserDOMWindow.setupInWindow
+-category browser-window-domcontentloaded-tabbrowser chrome://browser/content/tabbrowser/tabbrowser.js Tabbrowser.create
++category browser-window-domcontentloaded-tabbrowser moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs SvalTabBrowser.create
+ 
+ category browser-window-domcontentloaded resource:///modules/BrowserWindowTracker.sys.mjs BrowserWindowTracker.track
+ category browser-window-domcontentloaded moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs CustomizableUI.handleNewBrowserWindow
+@@ -72,7 +72,7 @@ category browser-window-unload moz-src:///browser/components/tabbrowser/NewTabPa
+ 
+ # The category below is specific to Tabbrowser destruction. For consumers that need to uninitialize during
+ # window unload, use 'browser-window-unload' instead.
+-category browser-window-unload-tabbrowser chrome://browser/content/tabbrowser/tabbrowser.js Tabbrowser.destroy
++category browser-window-unload-tabbrowser moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs SvalTabBrowser.destroy
+ 
+ category browser-window-final-unload resource:///modules/BrowserDOMWindow.sys.mjs BrowserDOMWindow.teardownInWindow
+ 
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index a87732f5b1..eff923a2d8 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -322,7 +322,6 @@ var CustomizableUIInternal = {
+       {
+         type: CustomizableUI.TYPE_TOOLBAR,
+         defaultPlacements: [
+-          "tabbrowser-tabs",
+           "new-tab-button",
+           "alltabs-button",
+         ],
+@@ -337,7 +336,7 @@ var CustomizableUIInternal = {
+       {
+         type: "toolbar",
+         defaultPlacements: [],
+-        verticalTabsDefaultPlacements: ["tabbrowser-tabs"],
++        verticalTabsDefaultPlacements: [],
+         defaultCollapsed: null,
+       },
+       true
+diff --git a/browser/components/places/content/controller.js b/browser/components/places/content/controller.js
+index ebbc81ed30..386067129f 100644
+--- a/browser/components/places/content/controller.js
++++ b/browser/components/places/content/controller.js
+@@ -1656,21 +1656,6 @@ var PlacesControllerDragHelper = {
+           title: data.label,
+           type: PlacesUtils.TYPE_X_MOZ_URL,
+         });
+-      } else if (
+-        XULElement.isInstance(data) &&
+-        data.localName == "tab-split-view-wrapper" &&
+-        data.documentGlobal.isChromeWindow
+-      ) {
+-        // Splitview tabs are dragged together via tab-split-view-wrapper, so that means
+-        // mozItemCount/dropCount is 1, which is why we unpack its tabs to bookmark here.
+-        data.tabs.forEach(tab => {
+-          let uri = tab.linkedBrowser.currentURI?.spec ?? "about:blank";
+-          nodes.push({
+-            uri,
+-            title: tab.label,
+-            type: PlacesUtils.TYPE_X_MOZ_URL,
+-          });
+-        });
+       } else {
+         throw new Error("bogus data was passed as a tab");
+       }
+diff --git a/browser/components/tabbrowser/jar.mn b/browser/components/tabbrowser/jar.mn
+index 761a8e9a02..1001e24b25 100644
+--- a/browser/components/tabbrowser/jar.mn
++++ b/browser/components/tabbrowser/jar.mn
+@@ -4,14 +4,8 @@
+ 
+ browser.jar:
+    content/browser/tabbrowser/browser-fullZoom.js         (content/browser-fullZoom.js)
+-   content/browser/tabbrowser/drag-and-drop.js            (content/drag-and-drop.js)
+    content/browser/tabbrowser/opentabs.css                (content/opentabs.css)
+    content/browser/tabbrowser/opentabs.html               (content/opentabs.html)
+    content/browser/tabbrowser/opentabs-splitview.css      (content/opentabs-splitview.css)
+    content/browser/tabbrowser/opentabs-splitview.mjs      (content/opentabs-splitview.mjs)
+    content/browser/tabbrowser/split-view-footer.js        (content/split-view-footer.js)
+-   content/browser/tabbrowser/tab.js                      (content/tab.js)
+-   content/browser/tabbrowser/tab-hover-preview.mjs       (content/tab-hover-preview.mjs)
+-   content/browser/tabbrowser/tabbrowser.js               (content/tabbrowser.js)
+-   content/browser/tabbrowser/tabs.js                     (content/tabs.js)
+-   content/browser/tabbrowser/tabsplitview.js             (content/tabsplitview.js)
+diff --git a/browser/components/tabbrowser/moz.build b/browser/components/tabbrowser/moz.build
+index 7fd595c51e..01708c7e48 100644
+--- a/browser/components/tabbrowser/moz.build
++++ b/browser/components/tabbrowser/moz.build
+@@ -11,13 +11,10 @@ MOZ_SRC_FILES += [
+     "AsyncTabSwitcher.sys.mjs",
+     "NewTabPagePreloading.sys.mjs",
+     "OpenInTabsUtils.sys.mjs",
+-    "TabMetrics.sys.mjs",
+     "TabUnloader.sys.mjs",
+ ]
+ 
+ BROWSER_CHROME_MANIFESTS += [
+-    "test/browser/dragdrop/browser.toml",
+     "test/browser/statuspanel/browser.toml",
+-    "test/browser/tabMediaIndicator/browser.toml",
+     "test/browser/tabs/browser.toml",
+ ]
+diff --git a/browser/components/tabbrowser/test/browser/statuspanel/browser.toml b/browser/components/tabbrowser/test/browser/statuspanel/browser.toml
+index d5c2477a25..01b1a747ea 100644
+--- a/browser/components/tabbrowser/test/browser/statuspanel/browser.toml
++++ b/browser/components/tabbrowser/test/browser/statuspanel/browser.toml
+@@ -3,6 +3,4 @@ support-files = ["head.js"]
+ 
+ ["browser_show_statuspanel_idn.js"]
+ 
+-["browser_show_statuspanel_splitview.js"]
+-
+ ["browser_show_statuspanel_twice.js"]
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser.toml b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+index b7f6e5a033..1d37807cda 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser.toml
++++ b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+@@ -1,642 +1,9 @@
+ [DEFAULT]
+ support-files = [
+   "head.js",
+-  "audio.ogg",
+   "dummy_page.html",
+-  "file_mediaPlayback.html",
+-  "helper_origin_attrs_testing.js",
+-  "file_about_srcdoc.html",
+-  "file_reader_mode_article.html",
+-]
+-prefs = [
+-  "browser.sessionstore.closedTabsFromAllWindows=true",
+-  "browser.sessionstore.closedTabsFromClosedWindows=true",
+-  "sidebar.verticalTabs.dragToPinPromo.dismissed=true",
+-]
+-
+-["browser_1936752_lock_tab_sizing.js"]
+-
+-["browser_addTab_index.js"]
+-tags = "vertical-tabs"
+-
+-["browser_adoptTab_failure.js"]
+-skip-if = [
+-  "os == 'win' && os_version == '11.26200' && asan", # Bug 2019745
+-]
+-
+-["browser_allow_process_switches_despite_related_browser.js"]
+-
+-["browser_alltabslistener.js"]
+-support-files = ["alltabslistener.html"]
+-
+-["browser_audioTabIcon.js"]
+-tags = "vertical-tabs"
+-fail-if =  [
+-  "vertical_tab", # Bug 1935548, fails in the "vertical-tabs" variant
+-]
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1988657
+-]
+-
+-["browser_beforeunload_duplicate_dialogs.js"]
+-https_first_disabled = true
+-
+-["browser_bfcache_exemption_about_pages.js"]
+-run-if = [
+-  "fission",
+-]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && debug", # Bug 1934436
+-  "verify-standalone",
+-]
+-
+-["browser_blank_tab_label.js"]
+-tags = "vertical-tabs"
+-
+-["browser_bug_1387976_restore_lazy_tab_browser_muted_state.js"]
+-tags = "vertical-tabs"
+-
+-["browser_close_during_beforeunload.js"]
+-https_first_disabled = true
+-
+-["browser_close_tab_by_dblclick.js"]
+-tags = "vertical-tabs"
+-
+-["browser_contextmenu_openlink_after_tabnavigated.js"]
+-https_first_disabled = true
+-support-files = ["test_bug1358314.html"]
+-tags = "vertical-tabs"
+-
+-["browser_discarded_tab_move.js"]
+-
+-["browser_dont_process_switch_204.js"]
+-support-files = [
+-  "blank.html",
+-  "204.sjs",
+-]
+-
+-["browser_double_close_tab.js"]
+-support-files = ["file_double_close_tab.html"]
+-tags = "vertical-tabs"
+-
+-["browser_e10s_about_page_triggeringprincipal.js"]
+-https_first_disabled = true
+-support-files = [
+-  "file_about_child.html",
+-  "file_about_parent.html",
+-]
+-tags = "vertical-tabs"
+-
+-["browser_e10s_about_process.js"]
+-
+-["browser_e10s_javascript.js"]
+-
+-["browser_e10s_mozillaweb_process.js"]
+-
+-["browser_e10s_switchbrowser.js"]
+-
+-["browser_file_to_http_named_popup.js"]
+-
+-["browser_file_to_http_script_closable.js"]
+-support-files = ["tab_that_closes.html"]
+-skip-if = [
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && debug && msix", # Bug 1775640
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && debug && msix", # Bug 1775640
+-]
+-
+-["browser_lastAccessedTab.js"]
+-skip-if = [
+-  "os == 'win'", # Disabled on Windows due to frequent failures (bug 969405)
+-]
+-tags = "vertical-tabs"
+-
+-["browser_lastSeenActive.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt", # Bug 1889774
+-]
+-
+-["browser_lazy_tab_browser_events.js"]
+-tags = "vertical-tabs"
+-
+-["browser_link_in_tab_title_and_url_prefilled_blank_page.js"]
+-support-files = [
+-  "common_link_in_tab_title_and_url_prefilled.js",
+-  "link_in_tab_title_and_url_prefilled.html",
+-  "request-timeout.sjs",
+-  "wait-a-bit.sjs",
+-]
+-tags = "vertical-tabs"
+-
+-["browser_link_in_tab_title_and_url_prefilled_new_window.js"]
+-support-files = [
+-  "common_link_in_tab_title_and_url_prefilled.js",
+-  "link_in_tab_title_and_url_prefilled.html",
+-  "request-timeout.sjs",
+-  "wait-a-bit.sjs",
+-]
+-tags = "vertical-tabs"
+-
+-["browser_link_in_tab_title_and_url_prefilled_normal_page_blank_target.js"]
+-support-files = [
+-  "common_link_in_tab_title_and_url_prefilled.js",
+-  "link_in_tab_title_and_url_prefilled.html",
+-  "request-timeout.sjs",
+-  "wait-a-bit.sjs",
+-]
+-tags = "vertical-tabs"
+-fail-if =  [
+-  "vertical_tab", # Bug 1932786, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_link_in_tab_title_and_url_prefilled_normal_page_by_script.js"]
+-support-files = [
+-  "common_link_in_tab_title_and_url_prefilled.js",
+-  "link_in_tab_title_and_url_prefilled.html",
+-  "request-timeout.sjs",
+-  "wait-a-bit.sjs",
+-]
+-tags = "vertical-tabs"
+-fail-if =  [
+-  "vertical_tab", # Bug 1932786, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_link_in_tab_title_and_url_prefilled_normal_page_no_target.js"]
+-support-files = [
+-  "common_link_in_tab_title_and_url_prefilled.js",
+-  "link_in_tab_title_and_url_prefilled.html",
+-  "request-timeout.sjs",
+-  "wait-a-bit.sjs",
+-]
+-tags = "vertical-tabs"
+-fail-if =  [
+-  "vertical_tab", # Bug 1932786, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_link_in_tab_title_and_url_prefilled_normal_page_other_target.js"]
+-support-files = [
+-  "common_link_in_tab_title_and_url_prefilled.js",
+-  "link_in_tab_title_and_url_prefilled.html",
+-  "request-timeout.sjs",
+-  "wait-a-bit.sjs",
+-]
+-tags = "vertical-tabs"
+-fail-if =  [
+-  "vertical_tab", # Bug 1932786, fails in the "vertical-tabs" variant
+-]
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1904826
+-]
+-
+-["browser_long_data_url_label_truncation.js"]
+-tags = "vertical-tabs"
+-
+-["browser_middle_click_new_tab_button_loads_clipboard.js"]
+-tags = "vertical-tabs"
+-fail-if =  [
+-  "vertical_tab", # Bug 1932787, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_move_externally_opened_tabs_telemetry.js"]
+-
+-["browser_multiselect_tabs_active_tab_selected_by_default.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_clear_selection_when_tab_switch.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_close.js"]
+-
+-["browser_multiselect_tabs_close_other_tabs.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_close_tabs_to_the_left.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_close_tabs_to_the_right.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_close_using_shortcuts.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && socketprocess_networking", # Bug 1970731
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && swgl", # Bug 1970731
+-]
+-
+-["browser_multiselect_tabs_copy_through_drag_and_drop.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_drag_to_bookmarks_toolbar.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_event.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_move_to_another_window_drag.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1940606
+-  "os == 'win' && os_version == '11.26200' && asan", # Bug 2019745
+-]
+-
+-["browser_multiselect_tabs_move_to_new_window_contextmenu.js"]
+-https_first_disabled = true
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_mute_unmute.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_open_related.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_play.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_reorder.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1972003, only fails on try, not locally or when tested manually
+-  "os == 'win'",
+-]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_using_Ctrl.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_using_Shift.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_using_Shift_and_Ctrl.js"]
+-tags = "vertical-tabs"
+-
+-["browser_multiselect_tabs_using_keyboard.js"]
+-run-if = [
+-  "os != 'mac'", # Skipped because macOS keyboard support requires changing system settings
+-]
+-tags = "vertical-tabs"
+-fail-if =  [
+-  "vertical_tab", # Bug 1932790, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_multiselect_tabs_using_selectedTabs.js"]
+-tags = "vertical-tabs"
+-
+-["browser_navigatePinnedTab.js"]
+-https_first_disabled = true
+-tags = "vertical-tabs"
+-
+-["browser_navigate_home_focuses_addressbar.js"]
+-
+-["browser_navigate_through_urls_origin_attributes.js"]
+-
+-["browser_new_file_whitelisted_http_tab.js"]
+-https_first_disabled = true
+-support-files = [
+-  "file_coop_coep.html",
+-  "file_coop_coep.html^headers^",
+-]
+-
+-["browser_new_http_window_opened_from_file_tab.js"]
+-https_first_disabled = true
+-
+-["browser_new_tab_bookmarks_toolbar_height.js"]
+-support-files = ["file_observe_height_changes.html"]
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1872477
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64'", # Bug 1929417
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1872477
+-  "vertical_tab", # Bug 1936170
+-]
+-tags = "vertical-tabs"
+-
+-["browser_new_tab_in_privilegedabout_process_pref.js"]
+-https_first_disabled = true
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1934364
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1934364
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86'", # Bug 1934364
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64'", # Bug 1934364
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86'", # Bug 1934364
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64'", # Bug 1934364
+-]
+-
+-["browser_new_tab_insert_position.js"]
+-https_first_disabled = true
+-support-files = ["file_new_tab_page.html"]
+-tags = "vertical-tabs"
+-
+-["browser_new_tab_url.js"]
+-support-files = ["file_new_tab_page.html"]
+-
+-["browser_newwindow_tabstrip_overflow.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && debug && socketprocess_networking", # Bug 1648512
+ ]
+ 
+-["browser_openTabFromDiscardedOwner.js"]
+-
+-["browser_openURI_background.js"]
+-
+-["browser_open_newtab_start_observer_notification.js"]
+-
+-["browser_opened_file_tab_navigated_to_web.js"]
+-https_first_disabled = true
+-
+-["browser_origin_attrs_in_remote_type.js"]
+-
+-["browser_origin_attrs_rel.js"]
+-support-files = ["file_rel_opener_noopener.html"]
+-
+-["browser_originalURI.js"]
+-support-files = [
+-  "page_with_iframe.html",
+-  "redirect_via_header.html",
+-  "redirect_via_header.html^headers^",
+-  "redirect_via_meta_tag.html",
+-]
+-
+-["browser_overflowScroll.js"]
+-tags = "vertical-tabs"
+-skip-if =  [
+-  "vertical_tab", # Bug 1932964, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_paste_event_at_middle_click_on_link.js"]
+-support-files = ["file_anchor_elements.html"]
+-
+-["browser_pinnedTabs.js"]
+-tags = "vertical-tabs"
+-
+-["browser_pinnedTabs_clickOpen.js"]
+-tags = "vertical-tabs"
+-
+-["browser_pinnedTabs_closeByKeyboard.js"]
+-tags = "vertical-tabs"
+-
+-["browser_pinned_and_hidden_tabs.js"]
+-
+-["browser_positional_attributes.js"]
+-tags = "vertical-tabs"
+-
+-["browser_preloadedBrowser_zoom.js"]
+-
+-["browser_privilegedmozilla_process_pref.js"]
+-https_first_disabled = true
+-
+-["browser_progress_keyword_search_handling.js"]
+-https_first_disabled = true
+-
+-["browser_relatedTabs.js"]
+-tags = "vertical-tabs"
+-
+-["browser_relatedTabs_reset.js"]
+-tags = "vertical-tabs"
+-
+-["browser_reload_deleted_file.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && vertical_tab", # Bug 1936168
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64' && vertical_tab", # Bug 1936168
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && vertical_tab", # Bug 1936168
+-]
+-
+-["browser_removeAllTabsBut.js"]
+-tags = "vertical-tabs"
+-
+-["browser_removeTabsToTheEnd.js"]
+-tags = "vertical-tabs"
+-
+-["browser_removeTabsToTheStart.js"]
+-tags = "vertical-tabs"
+-
+-["browser_removeTabs_order.js"]
+-tags = "vertical-tabs"
+-
+-["browser_removeTabs_skipPermitUnload.js"]
+-tags = "vertical-tabs"
+-
+-["browser_replacewithwindow_commands.js"]
+-tags = "vertical-tabs"
+-
+-["browser_replacewithwindow_dialog.js"]
+-support-files = ["tab_that_opens_dialog.html"]
+-tags = "vertical-tabs"
+-
+-["browser_replacewithwindow_splitview.js"]
+-
+-["browser_restore_isAppTab.js"]
+-run-if = [
+-  "crashreporter", # test requires crashreporter due to 1536221
+-]
+-tags = "vertical-tabs"
+-
+-["browser_scroll_size_determination.js"]
+-skip-if = [
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && debug", # Bug 1932653
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && debug", # Bug 1932653
+-]
+-
+-["browser_selectTabAtIndex.js"]
+-tags = "vertical-tabs"
+-
+-["browser_standalonePinnedTab.js"]
+-# Unclear why this fails with vertical tabs
+-# tags = "vertical-tabs"
+-
+-["browser_switch_by_scrolling.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_switchtab_when_minimized.js"]
+ 
+-["browser_tabCloseProbes.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1932997
+-  "os == 'mac' && os_version == '14.70' && arch == 'x86_64'", # Bug 1932997
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1932997
+-]
+-fail-if = [
+-  "vertical_tab", # Bug 1976110, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_tabCloseSpacer.js"]
+-skip-if = [
+-  "true", # Bug 1616418 Bug 1549985
+-]
+-
+-["browser_tabDrop.js"]
+-https_first_disabled = true
+-tags = "vertical-tabs"
+-
+-["browser_tabReorder.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tabReorder_overflow.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && vertical_tab", # Bug 1938525
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && vertical_tab", # Bug 1928146
+-]
+-fail-if = [
+-  "vertical_tab", # Bug 1976110, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_tabReorder_vertical.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tabSpinnerProbe.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tabSuccessors.js"]
+-
+-["browser_tab_a11y_description.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_aria_level.js"]
+-
+-["browser_tab_aria_posinset_setsize.js"]
+-
+-["browser_tab_close_dependent_window.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_detach_restore.js"]
+-https_first_disabled = true
+-tags = "vertical-tabs"
+-
+-["browser_tab_drag_drop_perwindow.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_dragdrop.js"]
+-skip-if = [
+-  "true", # Bug 1312436, Bug 1388973
+-]
+-support-files = ["browser_tab_dragdrop_embed.html"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_dragdrop2.js"]
+-support-files = ["browser_tab_dragdrop2_frame1.xhtml"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_label_character_cap.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_label_during_reload.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_label_reader_mode.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_move_active_tab.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_move_to_new_window_reload.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_play.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_preview.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'", # Bug 1980036
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt", # Bug 2010318
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1980036
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64'", #  Bug 1980036;
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64'", #  Bug 1980036;
+-]
+-
+-["browser_tab_splitview.js"]
+-
+-
+-["browser_tab_splitview_alt_click.js"]
+-
+-["browser_tab_splitview_footer.js"]
+-support-files = ["file_withicon.html"]
+-
+-["browser_tab_splitview_keyboard_focus.js"]
+-
+-["browser_tab_splitview_resize.js"]
+-
+-["browser_tab_splitview_splitter_keyboard.js"]
+-
+-["browser_tab_splitview_splitter_keyboard_boundary.js"]
+-
+-["browser_tab_splitview_tab_order.js"]
+-
+-["browser_tab_tooltips.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && tsan", # Bug 1775653
+-  "vertical_tab", # Bug 1976110, fails in the "vertical-tabs" variant
+-]
+-
+-["browser_tabfocus.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tabkeynavigation.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tabs_close_beforeunload.js"]
+-support-files = [
+-  "close_beforeunload_opens_second_tab.html",
+-  "close_beforeunload.html",
+-]
+-tags = "vertical-tabs"
+-
+ ["browser_tabs_isActive.js"]
+-
+-["browser_tabs_openURI_after_current.js"]
+-
+-["browser_tabs_owner.js"]
+-
+-["browser_tabs_space_consistent.js"]
+-
+-["browser_tabswitch_contextmenu.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && vertical_tab", # Bug 1971008
+-]
+-
+-["browser_tabswitch_select.js"]
+-support-files = ["open_window_in_new_tab.html"]
+-tags = "vertical-tabs"
+-
+-["browser_tabswitch_updatecommands.js"]
+-skip-if = [
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && debug && msix", # high frequency;
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && debug && msix", # high frequency;
+-]
+-
+-["browser_tabswitch_window_focus.js"]
+-
+-["browser_testOpenNewRemoteTabsFromNonRemoteBrowsers.js"]
+-
+-["browser_undo_close_tabs.js"]
+-skip-if = [
+-  "true", # bug 1642084
+-]
+-
+-["browser_undo_close_tabs_at_start.js"]
+-
+-["browser_url_prefilled_on_startup.js"]
+-support-files = ["startup-delayed-redirect.sjs"]
+-
+-["browser_viewSourceInTabOnViewSource.js"]
+-
+-["browser_viewsource_of_data_URI_in_file_process.js"]
+-
+-["browser_visibleTabs.js"]
+-tags = "vertical-tabs"
+-
+-["browser_visibleTabs_bookmarkAllPages.js"]
+-
+-["browser_window_open_modifiers.js"]
+-support-files = ["file_window_open.html"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64' && vertical_tab", # Bug 1928146
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && vertical_tab", # Bug 1928146
+-]
+-fail-if = [
+-  "vertical_tab", # Bug 1976110, fails in the "vertical-tabs" variant
+-]
+diff --git a/eslint-file-globals.config.mjs b/eslint-file-globals.config.mjs
+index 7ef1f0c90f..412c4bc10c 100644
+--- a/eslint-file-globals.config.mjs
++++ b/eslint-file-globals.config.mjs
+@@ -113,8 +113,6 @@ export default [
+       "browser/components/screenshots/screenshots-buttons.js",
+       "browser/components/tabbrowser/content/browser-allTabsMenu.js",
+       "browser/components/tabbrowser/content/browser-fullZoom.js",
+-      "browser/components/tabbrowser/content/tabbrowser.js",
+-      "browser/components/tabbrowser/content/tabs.js",
+       "browser/components/translations/content/fullPageTranslationsPanel.js",
+       "browser/components/translations/content/selectTranslationsPanel.js",
+       "testing/mochitest/browser-test.js",
+diff --git a/toolkit/components/glean/metrics_index.py b/toolkit/components/glean/metrics_index.py
+index 581f5700f8..af973b4252 100644
+--- a/toolkit/components/glean/metrics_index.py
++++ b/toolkit/components/glean/metrics_index.py
+@@ -101,7 +101,6 @@ firefox_desktop_metrics = [
+     "browser/components/places/metrics.yaml",
+     "browser/components/search/metrics.yaml",
+     "browser/components/sidebar/metrics.yaml",
+-    "browser/components/tabbrowser/metrics.yaml",
+     "browser/components/urlbar/metrics.yaml",
+     "browser/modules/metrics.yaml",
+     "dom/media/platforms/wmf/metrics.yaml",
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index b10d096181..af84221e1d 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -32,7 +32,6 @@ export interface Modules {
+   "chrome://browser/content/sidebar/sidebar-panel-header.mjs": typeof import("chrome://browser/content/sidebar/sidebar-panel-header.mjs"),
+   "chrome://browser/content/sidebar/sidebar-permissions-ui.mjs": typeof import("chrome://browser/content/sidebar/sidebar-permissions-ui.mjs"),
+   "chrome://browser/content/sidebar/sidebar-permissions.mjs": typeof import("chrome://browser/content/sidebar/sidebar-permissions.mjs"),
+-  "chrome://browser/content/tabbrowser/tab-hover-preview.mjs": typeof import("chrome://browser/content/tabbrowser/tab-hover-preview.mjs"),
+   "chrome://browser/content/translations/TranslationsPanelShared.sys.mjs": typeof import("chrome://browser/content/translations/TranslationsPanelShared.sys.mjs"),
+   "chrome://browser/content/urlbar/SmartbarInput.mjs": typeof import("chrome://browser/content/urlbar/SmartbarInput.mjs"),
+   "chrome://browser/content/urlbar/SmartbarInputController.mjs": typeof import("chrome://browser/content/urlbar/SmartbarInputController.mjs"),
+@@ -338,7 +337,6 @@ export interface Modules {
+   "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/OpenInTabsUtils.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/OpenInTabsUtils.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs"),
+-  "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/TabUnloader.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/TabUnloader.sys.mjs"),
+   "moz-src:///browser/components/tabnotes/CanonicalURL.sys.mjs": typeof import("moz-src:///browser/components/tabnotes/CanonicalURL.sys.mjs"),
+   "moz-src:///browser/components/tabnotes/TabNotes.sys.mjs": typeof import("moz-src:///browser/components/tabnotes/TabNotes.sys.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index c8257aef82..b58488da2f 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -223,9 +223,6 @@
+       "chrome://browser/content/sidebar/sidebar-tab-list.mjs": [
+         "../../../browser/components/sidebar/sidebar-tab-list.mjs"
+       ],
+-      "chrome://browser/content/tabbrowser/tab-hover-preview.mjs": [
+-        "../../../browser/components/tabbrowser/content/tab-hover-preview.mjs"
+-      ],
+       "chrome://browser/content/translations/TranslationsPanelShared.sys.mjs": [
+         "../../../browser/components/translations/content/TranslationsPanelShared.sys.mjs"
+       ],
+diff --git a/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs b/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
+index fcf852bc83..0d8897a544 100644
+--- a/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
++++ b/tools/lint/eslint/eslint-plugin-mozilla/lib/environments/browser-window.mjs
+@@ -87,6 +87,7 @@ function getGlobalScriptIncludes(scriptPath) {
+           "chrome://browser/content/tabbrowser/",
+           "browser/components/tabbrowser/content/"
+         )
++        .replace("chrome://browser/content/sval/", "browser/components/sval/")
+         .replace("chrome://browser/content/", "browser/base/content/")
+         .replace("chrome://global/content/", "toolkit/content/");
+ 
+diff --git a/tools/lint/rejected-words.yml b/tools/lint/rejected-words.yml
+index 36033352ff..f086ec0608 100644
+--- a/tools/lint/rejected-words.yml
++++ b/tools/lint/rejected-words.yml
+@@ -49,9 +49,6 @@ avoid-blacklist-and-whitelist:
+         - browser/components/preferences/config/permissions-data.mjs
+         - browser/components/resistfingerprinting/test/mochitest/test_bug1354633_media_error.html
+         - browser/components/safebrowsing/content/test/browser_whitelisted.js
+-        - browser/components/tabbrowser/test/browser/tabMediaIndicator/browser_mute_webAudio.js
+-        - browser/components/tabbrowser/test/browser/tabs/browser_new_file_whitelisted_http_tab.js
+-        - browser/components/tabbrowser/test/browser/tabs/browser_tab_drag_drop_perwindow.js
+         - browser/components/urlbar/tests/browser/browser_searchSingleWordNotification.js
+         - browser/components/urlbar/tests/browser-UrlbarInput/browser_trimURLs.js
+         - browser/components/urlbar/tests/unit/test_providerHeuristicFallback.js

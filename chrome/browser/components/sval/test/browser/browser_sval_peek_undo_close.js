@@ -43,10 +43,10 @@ add_task(async function the_key_in_a_peek_reopens_the_one_closed() {
     10_000,
     "the workspace tab"
   );
-  const before = SessionStore.getClosedTabCountForWindow(window);
+  const before = SvalSessionStore.getClosedTabCountForWindow(window);
   BrowserTestUtils.removeTab(workspaceTab);
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(window) === before + 1,
+    () => SvalSessionStore.getClosedTabCountForWindow(window) === before + 1,
     "Firefox keeps the closed tab"
   );
   const tabs = gBrowser.tabs.length;
@@ -85,7 +85,7 @@ add_task(async function the_key_in_a_peek_reopens_the_one_closed() {
   );
   Assert.equal(gBrowser.tabs.length, tabs, "the main window gains no tab");
   Assert.equal(
-    SessionStore.getClosedTabCountForWindow(window),
+    SvalSessionStore.getClosedTabCountForWindow(window),
     before + 1,
     "the workspace's closed tab stays closed"
   );

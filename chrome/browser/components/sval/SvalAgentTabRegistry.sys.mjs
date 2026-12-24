@@ -52,6 +52,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   PictureInPicture: "resource://gre/modules/PictureInPicture.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   userNodes:
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
@@ -69,8 +70,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 function tabOf(browser) {
   try {
     const win = browser?.documentGlobal;
-    return lazy.SvalTabs.hasTabStrip(win)
-      ? (lazy.SvalTabs.tabForBrowser(win, browser) ?? null)
+    return lazy.SvalTabBrowser.of(win)
+      ? (lazy.SvalTabBrowser.of(win).getTabForBrowser(browser) ?? null)
       : null;
   } catch {
     return null;
@@ -360,7 +361,7 @@ const marked = new Map();
  */
 function mark(browser) {
   // A lazy tab's browser has no content to mark, and reading its context
-  // would insert it (`Tabbrowser._createLazyBrowser`).
+  // would insert it (`SvalTabBrowser`'s `#makeLazy`).
   if (!tabOf(browser)?.linkedPanel) {
     return;
   }
@@ -498,8 +499,8 @@ function closePlayers(browser) {
 /** Marks every tab of every window as the tree says. */
 function markAll() {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    const tabs = lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.allTabs(win)
+    const tabs = lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).tabs
       : [];
     for (const tab of tabs) {
       mark(tab.linkedBrowser);
@@ -678,8 +679,8 @@ export function createTabRegistry({ isClosed, agentFor }) {
   function closeOpened(tab) {
     Promise.resolve().then(() => {
       try {
-        if (!tab.closing && lazy.SvalTabs.hasTabStrip(tab.documentGlobal)) {
-          lazy.SvalTabs.removeTab(tab.documentGlobal, tab, {
+        if (!tab.closing && !!lazy.SvalTabBrowser.of(tab.documentGlobal)) {
+          lazy.SvalTabBrowser.of(tab.documentGlobal).removeTab(tab, {
             animate: false,
             skipPermitUnload: true,
           });
@@ -696,10 +697,13 @@ export function createTabRegistry({ isClosed, agentFor }) {
    * @param {Window} win
    */
   function hookWindow(win) {
-    if (isClosed() || !lazy.SvalTabs.hasTabStrip(win) || hooked.has(win)) {
+    if (isClosed() || !lazy.SvalTabBrowser.of(win) || hooked.has(win)) {
       return;
     }
-    lazy.SvalTabs.addTabListener(win, "TabOpen", onTabOpen);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabOpen",
+      onTabOpen
+    );
     win.addEventListener("unload", () => hooked.delete(win), { once: true });
     hooked.set(win, onTabOpen);
   }
@@ -719,8 +723,8 @@ export function createTabRegistry({ isClosed, agentFor }) {
   function onWindowBeforeShow(win) {
     hookWindow(win);
     const agent = openedBy(
-      lazy.SvalTabs.hasTabStrip(win)
-        ? lazy.SvalTabs.selectedTab(win)?.linkedBrowser
+      lazy.SvalTabBrowser.of(win)
+        ? lazy.SvalTabBrowser.of(win).selectedTab?.linkedBrowser
         : undefined
     );
     if (!agent || !win.SvalPanel || win.SvalPanel.initialized) {
@@ -790,8 +794,11 @@ export function createTabRegistry({ isClosed, agentFor }) {
     /** Stops listening to every window, and answers for no tab again. */
     close() {
       for (const [win, handler] of hooked) {
-        if (lazy.SvalTabs.hasTabStrip(win)) {
-          lazy.SvalTabs.removeTabListener(win, "TabOpen", handler);
+        if (lazy.SvalTabBrowser.of(win)) {
+          lazy.SvalTabBrowser.of(win).tabContainer.removeEventListener(
+            "TabOpen",
+            handler
+          );
         }
       }
       hooked.clear();

@@ -220,7 +220,7 @@ each device the delete reaches. Nothing records a deleted page to filter
 later. On the desktop, a page Places lets go of, deleted here or by a
 delete from another device that removes its last visit here, goes from the
 session history of every tab in every window (`SvalSessionPages`): the tab
-gets its state back without the page (`SessionStore.setTabState`), keeping
+gets its state back without the page (`SvalSessionStore.setTabState`), keeping
 the entry it shows, a loaded tab loads its page again at once, behind the
 selected tab too, and a lazy tab loads nothing. Pins' pages, Quick Peeks'
 tabs and Peeks' windows are tabs of browser windows, and go the same way.

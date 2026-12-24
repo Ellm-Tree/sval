@@ -110,6 +110,12 @@ add_task(async function a_page_popup_shows_its_address_and_nothing_else() {
     "the page stands as far from the window's left edge as from its right"
   );
   Assert.ok(
+    popup.gBrowser.selectedBrowser.parentNode.contains(
+      doc.getElementById("statuspanel")
+    ),
+    "the status line stands in the page's frame, with no tab ever switched"
+  );
+  Assert.ok(
     !doc.getElementById("urlbar").checkVisibility(),
     "the address field is hidden"
   );

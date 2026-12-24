@@ -37,6 +37,9 @@ const { SvalWorkspaceJar } = ChromeUtils.importESModule(
 const { SvalEngine } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
 );
+const { SvalSessionFile } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSessionFile.sys.mjs"
+);
 const { TabStateFlusher } = ChromeUtils.importESModule(
   "resource:///modules/sessionstore/TabStateFlusher.sys.mjs"
 );
@@ -515,28 +518,7 @@ add_task(async function a_webdriver_window_never_reaches_the_document() {
   );
 });
 
-/**
- * Opens a window, and gives it `record`, a window of a saved session, as
- * Restore Previous Session does to the window it restores into.
- *
- * @param {object} record
- */
-async function restoreInto(record) {
-  const win = await newWindowAfter(() => {
-    OpenBrowserWindow();
-  });
-  await within(win.SvalPanel.started, 10_000, "its panel starting");
-  SessionStore.setWindowState(win, JSON.stringify({ windows: [record] }), true);
-  await settled(win);
-}
-
-/**
- * A WebDriver window is in no session Sval could restore: not the one a quit
- * or a crash leaves, which a restart or Restore Previous Session reopens, nor
- * the recently closed windows. Whatever is restored, none of its tabs reaches
- * the synced document.
- */
-add_task(async function a_restored_webdriver_window_never_files_a_tab() {
+add_task(async function a_webdriver_window_is_in_no_saved_session() {
   const run = await bidiSession();
   const win = await routedTab(run);
   const url = `https://example.com/?webdriver=${crypto.randomUUID()}`;
@@ -552,37 +534,18 @@ add_task(async function a_restored_webdriver_window_never_files_a_tab() {
   await within(TabStateFlusher.flushWindow(win), 10_000, "the session flush");
   const holds = record => JSON.stringify(record).includes(url);
 
-  const saved = JSON.parse(SessionStore.getBrowserState()).windows.filter(
-    holds
-  );
+  await SvalSessionStore.saveForTests();
+  const { state } = await SvalSessionFile.read();
+  Assert.ok(!holds(state), "the saved session holds nothing of the window");
   await within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing");
-  const closed = SessionStore.getClosedWindowData().filter(holds);
-
-  for (const record of saved) {
-    await restoreInto(record);
-  }
-  for (let i = 0; i < closed.length; i++) {
-    const index = SessionStore.getClosedWindowData().findIndex(holds);
-    const reopened = await newWindowAfter(() => {
-      SessionStore.undoCloseWindow(index);
-    });
-    await TestUtils.waitForCondition(
-      () => reopened.closed || reopened.SvalPanel.observer,
-      "the reopened window starts or closes"
-    );
-    if (!reopened.closed) {
-      await settled(reopened);
-    }
-  }
+  Assert.ok(
+    !SvalSessionStore.getClosedWindowData().some(holds),
+    "and no recently closed window holds it"
+  );
   const nodes = (await SvalEngine.sharedInstance.tree()).nodes ?? {};
   Assert.ok(
     !Object.values(nodes).some(node => node.content?.url === url),
-    "no restored tab reaches the document"
-  );
-  Assert.deepEqual(
-    [saved.length, closed.length],
-    [0, 0],
-    "and no session holds the window"
+    "no tab of the window reaches the document"
   );
 });
 

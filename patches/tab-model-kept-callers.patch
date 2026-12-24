@@ -1,0 +1,102 @@
+Sval: kept chrome reaches only what SvalTabBrowser has
+
+Firefox's chrome calls tabbrowser members Sval's design leaves out of
+SvalTabBrowser: multiselection, pinned tabs and tab metrics, and a strip
+tab's text label. Close Tab closes the selected tab, Mute toggles the
+selected tab, a split torn off into a new window adds itself to no
+selection. DevTools docks in
+a tab it knows by asking the tab's window, where it read the strip tab's
+tag name.
+
+diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
+index 18122bad45..28d3e5d549 100644
+--- a/browser/base/content/browser-commands.js
++++ b/browser/base/content/browser-commands.js
+@@ -367,32 +367,10 @@ var BrowserCommands = {
+       return;
+     }
+ 
+-    // In a multi-select context, close all selected tabs
+-    if (gBrowser.multiSelectedTabsCount) {
+-      gBrowser.removeMultiSelectedTabs(
+-        gBrowser.TabMetrics.userTriggeredContext()
+-      );
+-      return;
+-    }
+-
+-    // Keyboard shortcuts that would close a tab that is pinned select the first
+-    // unpinned tab instead.
+-    if (
+-      event &&
+-      (event.ctrlKey || event.metaKey || event.altKey) &&
+-      gBrowser.selectedTab.pinned
+-    ) {
+-      if (gBrowser.visibleTabs.length > gBrowser.pinnedTabCount) {
+-        gBrowser.tabContainer.selectedIndex = gBrowser.pinnedTabCount;
+-      }
+-      return;
+-    }
+-
++    // Sval: the window's tab model keeps no multiselection, pinned tabs or
++    // tab metrics; the panel's selection and Sval's pins are its own.
+     // If the current tab is the last one, this will close the window.
+-    gBrowser.removeCurrentTab({
+-      animate: true,
+-      ...gBrowser.TabMetrics.userTriggeredContext(),
+-    });
++    gBrowser.removeCurrentTab({ animate: true });
+   },
+ 
+   tryToCloseWindow(event) {
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 1957021630..257f112630 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -383,17 +383,11 @@ var gBrowserInit = {
+       let swapBrowsers = () => {
+         if (gBrowser.isSplitViewWrapper(tabToAdopt)) {
+           let tempBlankTab = gBrowser.selectedTab;
+-          let splitview = gBrowser.adoptSplitView(tabToAdopt, {
++          // Sval: the tab model keeps no multiselection to add the split to.
++          gBrowser.adoptSplitView(tabToAdopt, {
+             elementIndex: 0,
+             selectTab: true,
+           });
+-          // If tabs are multiselected, add the newly adopted splitview back into the selection
+-          if (gBrowser.selectedTabs.length > 1) {
+-            gBrowser.addRangeToMultiSelectedTabs(
+-              splitview.tabs[0],
+-              splitview.tabs[splitview.tabs.length - 1]
+-            );
+-          }
+           gBrowser.removeTab(tempBlankTab);
+         } else {
+           gBrowser.swapBrowsersAndCloseOther(gBrowser.selectedTab, tabToAdopt);
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index e1bda29a50..685e22aa03 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -69,7 +69,8 @@ document.addEventListener(
+             window.fullScreen ? BrowserCommands.fullScreen() : window.restore();
+             break;
+           case "cmd_toggleMute":
+-            gBrowser.toggleMuteAudioOnMultiSelectedTabs(gBrowser.selectedTab);
++            // Sval: the tab model keeps no multiselection to mute with it.
++            gBrowser.selectedTab.toggleMuteAudio();
+             break;
+           case "cmd_quitApplication":
+             goQuitApplication(event);
+diff --git a/devtools/client/fronts/root.js b/devtools/client/fronts/root.js
+--- a/devtools/client/fronts/root.js
++++ b/devtools/client/fronts/root.js
+@@ -248,7 +248,9 @@ class RootFront extends FrontClassWithSpec(rootSpec) {
+     }
+ 
+     // If the tab is a local tab, forward it to the descriptor.
+-    if (filter?.tab?.tagName == "tab") {
++    // Sval: a tab of either tab model, which its window's `isTab` knows;
++    // Sval's own is a <sval-tab>.
++    if (filter?.tab?.documentGlobal?.gBrowser?.isTab(filter.tab)) {
+       // Ignore the fake `tab` object we receive, where there is only a
+       // `linkedBrowser` attribute, but this isn't a real <tab> element.
+       // devtools/client/framework/test/browser_toolbox_target.js is passing such

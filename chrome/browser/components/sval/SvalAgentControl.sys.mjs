@@ -82,9 +82,11 @@ export const CONTROL_TOPIC = "sval-agent-control-changed";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   agentHomeOfId:
     "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
@@ -181,11 +183,8 @@ export function forgetGoneTabs(nodes) {
  */
 function closedTabNodeIds() {
   const states = [
-    ...lazy.SessionStore.getClosedTabData({
-      closedTabsFromAllWindows: true,
-    }).map(t => t.state),
-    ...lazy.SessionStore.getClosedTabDataFromClosedWindows().map(t => t.state),
-    ...lazy.SessionStore.getClosedWindowData().flatMap(w => w.tabs ?? []),
+    ...lazy.SvalSessionStore.getAllClosedTabData().map(t => t.state),
+    ...lazy.SvalSessionStore.getClosedWindowData().flatMap(w => w.tabs ?? []),
   ];
   return states
     .map(state => state?.extData?.[lazy.SvalTabs.NODE_ID_KEY])
@@ -912,8 +911,8 @@ const stopWaits = new Map();
 function contentIdsIn(workspaceId) {
   const ids = [];
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const browser of lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.browsers(win)
+    for (const browser of lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).browsers
       : []) {
       const id = contentIdOf(browser);
       if (id && lazy.agentHomeOfId(id) === workspaceId) {

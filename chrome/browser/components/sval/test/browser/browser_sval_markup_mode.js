@@ -412,9 +412,6 @@ add_task(async function a_note_on_a_hidden_element_stacks_with_page_notes() {
 });
 
 add_task(async function the_markup_tab_stands_on_a_split_pane_s_footer() {
-  const { SvalFirefox } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
-  );
   await removeAll();
   await store().add(MARKUP_PAGE, { text: "on the page" });
   const other = await openPage("https://example.org/");
@@ -423,11 +420,14 @@ add_task(async function the_markup_tab_stands_on_a_split_pane_s_footer() {
   registerCleanupFunction(() =>
     Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed")
   );
-  SvalFirefox.showSplit(window, [tab, other]);
+  gBrowser.addTabSplitView([tab, other]);
   const corner = document.getElementById("sval-markup-tab");
-  const footer = gBrowser
-    .getPanel(tab.linkedBrowser)
-    .querySelector("split-view-footer");
+  // The split shows once the Workspace holds it.
+  const footer = await TestUtils.waitForCondition(
+    () =>
+      gBrowser.getPanel(tab.linkedBrowser).querySelector("split-view-footer"),
+    "the split showing"
+  );
   await BrowserTestUtils.waitForCondition(
     () =>
       !corner.hidden &&

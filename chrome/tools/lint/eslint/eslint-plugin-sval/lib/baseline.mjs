@@ -3,7 +3,7 @@
 
 /**
  * @file The files not yet migrated: tests to the helpers in the browser
- * tests' head.js, and modules to `SvalTabs` (`bare-gbrowser`) and to
+ * tests' head.js, and modules to `SvalTabBrowser.of` (`bare-gbrowser`) and to
  * `SvalDom` (`local-element-builder`). For each, by
  * path from the top of the tree, how many hits of each baselined rule it
  * still has.

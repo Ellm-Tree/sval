@@ -1,0 +1,50 @@
+Sval: an extension's tabs.move waits for the Workspace tree
+
+A move within a window lands once the Workspace tree holds it
+(SvalTabBrowser.moveTabTo), and the window then shows the tree's order,
+so tabs.move awaits each move before it reads the tab's place. A move
+into another window goes through that window's tab observer, which
+writes the tab's place in its Workspace first (SvalTabs' adoptTab). A
+move the tree refuses is left out of what tabs.move answers.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index bcd65f5b54..8a61039dec 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -1184,7 +1184,15 @@ this.tabs = class extends ExtensionAPIPersistent {
+             if (isSameWindow) {
+               // If the window we are moving is the same, just move the tab.
+               // moveTabTo handles regular tabs and split views.
+-              gBrowser.moveTabTo(nativeTab, { tabIndex: insertionPoint });
++              // Sval: the move lands once the Workspace tree holds it, and
++              // a move the tree refuses leaves the tab out of the result.
++              if (
++                !(await gBrowser.moveTabTo(nativeTab, {
++                  tabIndex: insertionPoint,
++                }))
++              ) {
++                continue;
++              }
+             } else if (splitview) {
+               // Split view for different window.
+               let tabIndexInSplitview = splitviewTabs.indexOf(nativeTab);
+@@ -1202,9 +1210,16 @@ this.tabs = class extends ExtensionAPIPersistent {
+               // to the new window.
+               // TODO bug 1762800: handle adoptTab failure.
+               const oldNativeTab = nativeTab;
+-              nativeTab = gBrowser.adoptTab(nativeTab, {
+-                tabIndex: insertionPoint,
+-              });
++              // Sval: the window's tab observer writes the tab's place in
++              // its Workspace first (SvalTabs' adoptTab), and a move it
++              // does not make leaves the tab out of the result.
++              const observer = window.SvalPanel?.observer;
++              nativeTab = observer
++                ? await observer.adoptTab(nativeTab, { index: insertionPoint })
++                : gBrowser.adoptTab(nativeTab, { tabIndex: insertionPoint });
++              if (!nativeTab) {
++                continue;
++              }
+               updateNativeTabAfterAdopt(tabsToMove, oldNativeTab, nativeTab);
+             }
+             lastInsertionMap.set(

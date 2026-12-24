@@ -1,0 +1,19 @@
+Sval: a window's TabDialogBox class is reachable from its tab model
+
+browser.js declares TabDialogBox as a class, which a module cannot reach
+from the window, so it is also set on the window for SvalTabBrowser to
+build each tab's dialog box.
+
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index 6e7b8f12f4..3f4eed3998 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -3885,6 +3885,8 @@ TabDialogBox.prototype.QueryInterface = ChromeUtils.generateQI([
+   "nsIWebProgressListener",
+   "nsISupportsWeakReference",
+ ]);
++// Sval: SvalTabBrowser, a module, builds each tab's box from the window.
++window.TabDialogBox = TabDialogBox;
+ 
+ // Handle window-modal prompts that we want to display with the same style as
+ // tab-modal prompts.

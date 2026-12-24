@@ -1,0 +1,49 @@
+Sval: a window an extension moves tabs out of shows a tab that stays
+
+Firefox moves every tab of a tabs.move in one turn, so an extension hears only
+the tab a window ends on. Sval's moves each wait for the Workspace tree, and
+between two of them the window showed the next tab to leave. The shown tab
+names one that stays as its successor before it goes. A window every tab
+leaves has none, and shows its last tab until that one moves, which Mozilla's
+test is told to expect.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 004705831c..237c6a452a 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -1216,6 +1216,16 @@ this.tabs = class extends ExtensionAPIPersistent {
+               // to the new window.
+               // TODO bug 1762800: handle adoptTab failure.
+               const oldNativeTab = nativeTab;
++              // Sval: each move waits for the Workspace tree, so the window
++              // the tabs leave goes to one that stays, never to the next to
++              // go.
++              if (nativeTab.selected) {
++                const source = nativeTab.documentGlobal.gBrowser;
++                source.setSuccessor(
++                  nativeTab,
++                  source._findTabToBlurTo(nativeTab, tabsToMove)
++                );
++              }
+               // Sval: the window's tab observer writes the tab's place in
+               // its Workspace first (SvalTabs' adoptTab), and a move it
+               // does not make leaves the tab out of the result.
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_move_window_multiple.js b/browser/components/extensions/test/browser/browser_ext_tabs_move_window_multiple.js
+index e57f764d55..c927e30ca2 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_move_window_multiple.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_move_window_multiple.js
+@@ -88,6 +88,14 @@ add_task(async function test_move_all_tabs_of_window() {
+       browser.test.assertEq(win.tabs[0].id, tabs[0].id, "Tab 1 is active");
+ 
+       browser.tabs.onActivated.addListener(activeInfo => {
++        // Sval: each move waits for the Workspace tree, so the window shows
++        // its last tab until that one moves too.
++        if (
++          activeInfo.windowId == win.id &&
++          activeInfo.tabId == win.tabs[1].id
++        ) {
++          return;
++        }
+         browser.test.fail(
+           `Unexpected onActivated: ${JSON.stringify(activeInfo)}`
+         );

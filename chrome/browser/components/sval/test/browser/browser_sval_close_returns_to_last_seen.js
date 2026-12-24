@@ -8,7 +8,7 @@
 
 /**
  * Closing the selected tab shows the tab of the Workspace the user saw last,
- * wherever it sits in Firefox's hidden tab strip.
+ * wherever it sits in the window's tab order.
  */
 
 /** @returns {Promise<object>} a tab opened in front and filed. */
@@ -38,9 +38,9 @@ add_task(async function closing_returns_to_the_tab_seen_last() {
   await selectTab(c);
   await selectTab(a);
   Assert.equal(
-    gBrowser.tabContainer.findNextTab(a, { direction: 1 }),
+    gBrowser.visibleTabs[gBrowser.visibleTabs.indexOf(a) + 1],
     b,
-    "the strip's next tab is one the user saw longer ago"
+    "the next tab in order is one the user saw longer ago"
   );
 
   await closeSelected();
@@ -60,9 +60,9 @@ add_task(async function a_tab_never_seen_is_not_returned_to() {
   await within(SvalPanel.observer.settled(), 10_000, "the tab being filed");
   Assert.equal(gBrowser.selectedTab, b, "the background tab stays unseen");
   Assert.equal(
-    gBrowser.tabContainer.findNextTab(b, { direction: 1 }),
+    gBrowser.visibleTabs[gBrowser.visibleTabs.indexOf(b) + 1],
     unseen,
-    "the strip's next tab is the unseen one"
+    "the next tab in order is the unseen one"
   );
 
   await closeSelected();

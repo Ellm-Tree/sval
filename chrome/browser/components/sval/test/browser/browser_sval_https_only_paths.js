@@ -97,7 +97,7 @@ async function keptAddress(tab) {
     5_000,
     "the tab's state"
   );
-  const { entries, index } = JSON.parse(SessionStore.getTabState(tab));
+  const { entries, index } = JSON.parse(SvalSessionStore.getTabState(tab));
   return entries[index - 1].url;
 }
 
@@ -185,7 +185,7 @@ add_task(async function a_restored_tab_shows_the_warning() {
   const tab = await warnedTab(window);
   await keptAddress(tab);
   BrowserTestUtils.removeTab(tab);
-  const restored = SessionStore.undoCloseTab(window, 0);
+  const restored = SvalSessionStore.undoCloseTab(window, 0);
   atTaskEnd(() => BrowserTestUtils.removeTab(restored));
   const page = await errorAfter(
     restored.linkedBrowser,

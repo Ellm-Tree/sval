@@ -4,20 +4,22 @@
 /**
  * The private parts of Firefox's tab code that Sval relies on, each named once.
  *
- * None of these is a public API. They are internals of `tabbrowser.js` and
- * `SessionStore.sys.mjs`, and an ESR rebase may rename or reshape any of them.
+ * None of these is a public API. They are internals of Firefox's tab code
+ * and of the tab model that keeps its shape (`SvalTabBrowser`), and an ESR
+ * rebase may rename or reshape any of them.
  * Reaching them only through here means a rebase that breaks one fails its
  * own test in `browser_sval_firefox.js` and is fixed in this one file.
  */
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   getMozRemoteImageURL: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   SPLIT_MAX_PANES: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   TabStateCache: "resource:///modules/sessionstore/TabStateCache.sys.mjs",
   raceTimeout: "moz-src:///browser/components/sval/SvalTimeout.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
 });
 
@@ -33,18 +35,6 @@ const HIDDEN_BY_WORKSPACE = "sval-workspace";
  * panel is about to delete, while its Undo message shows.
  */
 const HIDDEN_BY_PENDING_DELETE = "sval-pending-delete";
-
-/**
- * What Sval's own moves of a tab into or out of a split pass Firefox as their
- * metrics (`TabMetricsContext`), which the `TabMove` each raises carries as
- * `detail.telemetrySource`. It is how a move Sval made to show the tree's
- * splits is told from the user's, as a removal Sval made is told by its
- * `skipSessionStore`.
- */
-const MOVED_BY_SVAL = Object.freeze({
-  isUserTriggered: false,
-  telemetrySource: "sval",
-});
 
 /**
  * The event a tab dispatches when its media changes: it started, paused or
@@ -162,7 +152,8 @@ function mediaOfTab(tab) {
  */
 function hiddenByWorkspace(tab) {
   return (
-    lazy.SessionStore.getCustomTabValue(tab, "hiddenBy") === HIDDEN_BY_WORKSPACE
+    lazy.SvalSessionStore.getCustomTabValue(tab, "hiddenBy") ===
+    HIDDEN_BY_WORKSPACE
   );
 }
 
@@ -175,8 +166,8 @@ const TAB_STRIP_HIDDEN_ATTRIBUTE = "svaltabstriphidden";
 
 export const SvalFirefox = {
   /**
-   * Whether `tab` has never had its browser inserted. `_createLazyBrowser`
-   * (`tabbrowser.js`) makes such a tab with no `linkedPanel` and a browser
+   * Whether `tab` has never had its browser inserted. `SvalTabBrowser`'s
+   * `#makeLazy` makes such a tab with no `linkedPanel` and a browser
    * whose properties are stubs; reading any property it does not stub inserts
    * the browser and starts a content process.
    *
@@ -195,7 +186,7 @@ export const SvalFirefox = {
    * @returns {string|null} the address, or null when the store holds none.
    */
   lazyUrl(tab) {
-    return lazy.SessionStore.getLazyTabValue(tab, "url") || null;
+    return lazy.SvalSessionStore.getLazyTabValue(tab, "url") || null;
   },
 
   /**
@@ -206,13 +197,13 @@ export const SvalFirefox = {
    * @returns {boolean}
    */
   isRestoring(tab) {
-    return !!tab.linkedPanel && lazy.SessionStore.isTabRestoring(tab);
+    return !!tab.linkedPanel && lazy.SvalSessionStore.isTabRestoring(tab);
   },
 
   /**
    * Whether session store has asked for an inserted tab's restore load and
-   * has yet to finish restoring it. `SessionStore.markTabAsRestoring` takes
-   * `pending` off the tab as `restoreTabContent` asks for the load, and the
+   * has yet to finish restoring it. `SvalTabRestore.restoreTabContent` takes
+   * `pending` off the tab as it asks for the load, and the
    * tab stays restoring until that load's document has loaded.
    *
    * @param {object} tab A Firefox tab.
@@ -256,7 +247,9 @@ export const SvalFirefox = {
    */
   async flushState(window, tab) {
     const flushed = await lazy.raceTimeout(
-      lazy.SvalTabs.prepareDiscardBrowser(window, tab).then(() => true),
+      lazy.SvalTabBrowser.of(window)
+        .prepareDiscardBrowser(tab)
+        .then(() => true),
       Services.prefs.getIntPref("dom.beforeunload_timeout_ms")
     );
     return flushed === true;
@@ -351,7 +344,7 @@ export const SvalFirefox = {
    * `input` event (`SessionStoreChangeListener`), from every field that no
    * longer holds its default (`SessionStoreUtils::CollectFormData`), and the
    * store drops it when none does (`TabState.copyFromCache`). Read from
-   * `TabStateCache` rather than `SessionStore.getTabState`, whose copy is
+   * `TabStateCache` rather than `SvalSessionStore.getTabState`, whose copy is
    * filtered by `browser.sessionstore.privacy_level` for what may be written
    * to disk.
    *
@@ -429,7 +422,7 @@ export const SvalFirefox = {
    */
   discard(window, tab) {
     try {
-      return lazy.SvalTabs.discardBrowser(window, tab, false);
+      return lazy.SvalTabBrowser.of(window).discardBrowser(tab, false);
     } catch {
       return false;
     }
@@ -445,7 +438,7 @@ export const SvalFirefox = {
    */
   mayDiscard(window, tab) {
     try {
-      return lazy.SvalTabs.mayDiscardBrowser(window, tab, false);
+      return lazy.SvalTabBrowser.of(window)._mayDiscardBrowser(tab, false);
     } catch {
       return false;
     }
@@ -459,7 +452,7 @@ export const SvalFirefox = {
    * @param {object} tab A lazy tab.
    */
   insertBrowser(window, tab) {
-    lazy.SvalTabs.insertBrowser(window, tab);
+    lazy.SvalTabBrowser.of(window)._insertBrowser(tab);
   },
 
   /**
@@ -473,7 +466,9 @@ export const SvalFirefox = {
    * @returns {boolean}
    */
   awaitsPageReply(window, event) {
-    return lazy.SvalTabs.requestPageReply(window, event);
+    return lazy.SvalTabBrowser.of(window)._maybeRequestReplyFromRemoteContent(
+      event
+    );
   },
 
   /**
@@ -799,7 +794,7 @@ export const SvalFirefox = {
    * @param {object} tab A Firefox tab, not the selected one.
    */
   hideForWorkspace(window, tab) {
-    lazy.SvalTabs.hideTab(window, tab, HIDDEN_BY_WORKSPACE);
+    lazy.SvalTabBrowser.of(window).hideTab(tab, HIDDEN_BY_WORKSPACE);
   },
 
   /**
@@ -834,7 +829,7 @@ export const SvalFirefox = {
    * @param {object} tab A Firefox tab.
    */
   hideForDelete(window, tab) {
-    lazy.SvalTabs.hideTab(window, tab, HIDDEN_BY_PENDING_DELETE);
+    lazy.SvalTabBrowser.of(window).hideTab(tab, HIDDEN_BY_PENDING_DELETE);
   },
 
   /**
@@ -846,7 +841,7 @@ export const SvalFirefox = {
   isHiddenForDelete(tab) {
     return (
       tab.hidden &&
-      lazy.SessionStore.getCustomTabValue(tab, "hiddenBy") ===
+      lazy.SvalSessionStore.getCustomTabValue(tab, "hiddenBy") ===
         HIDDEN_BY_PENDING_DELETE
     );
   },
@@ -856,12 +851,12 @@ export const SvalFirefox = {
    * keeping the tab and its session history, so Undo can show it again
    * (`gBrowser.discardBrowser`, forced). The user has asked for the tab to
    * go, and has answered the page's `beforeunload` prompt with Leave if it
-   * showed one (`SvalTabs.pagesAskToStay`), so nothing the page holds keeps
-   * it loaded: forcing asks no second time and closes its dialogs, and the discard stops its
-   * audio, its picture-in-picture video and its camera, microphone or screen
-   * sharing (`resetBrowserSharing`). The session store's record is brought up
-   * to date first ({@link flushState}), so text typed into the page comes
-   * back with it.
+   * showed one (`SvalTabBrowser.runBeforeUnloadForTabs`), so nothing the
+   * page holds keeps it loaded: forcing asks no second time and closes its
+   * dialogs, and the discard stops its audio, its picture-in-picture video
+   * and its camera, microphone or screen sharing (`resetBrowserSharing`).
+   * The session store's record is brought up to date first
+   * ({@link flushState}), so text typed into the page comes back with it.
    *
    * A lazy tab and a page in the parent process hold no content process, and
    * `_mayDiscardBrowser` refuses the selected tab, so each is left as it is.
@@ -879,7 +874,7 @@ export const SvalFirefox = {
       return;
     }
     try {
-      lazy.SvalTabs.discardBrowser(window, tab, true);
+      lazy.SvalTabBrowser.of(window).discardBrowser(tab, true);
     } catch {}
   },
 
@@ -898,8 +893,8 @@ export const SvalFirefox = {
    * @param {object} tab A tab of another window.
    */
   adoptKept(window, tab) {
-    const moved = lazy.SvalTabs.adoptTab(window, tab);
-    lazy.SessionStore.deleteCustomTabValue(moved, "hiddenBy");
+    const moved = lazy.SvalTabBrowser.of(window).adoptTab(tab);
+    lazy.SvalSessionStore.deleteCustomTabValue(moved, "hiddenBy");
   },
 
   /**
@@ -910,70 +905,7 @@ export const SvalFirefox = {
    * @param {object} tab A Firefox tab.
    */
   showForWorkspace(window, tab) {
-    lazy.SvalTabs.showTab(window, tab);
-  },
-
-  /**
-   * The window's splits, each as its tabs in pane order, in strip order
-   * (`gBrowser.splitViews`). A tab closing is no longer one of them, and a
-   * split Firefox has emptied and not yet removed (`MozTabSplitViewWrapper`'s
-   * tab observer removes it) is none.
-   *
-   * @param {DOMWindow} window A chrome window.
-   * @returns {object[][]}
-   */
-  splitsOf(window) {
-    return lazy.SvalTabs.splitViews(window)
-      .map(split => split.tabs.filter(tab => !tab.closing))
-      .filter(tabs => tabs.length);
-  },
-
-  /**
-   * The tabs of the split `tab` is in, in pane order.
-   *
-   * @param {object} tab A Firefox tab.
-   * @returns {object[]|null} null when it is in none.
-   */
-  splitOf(tab) {
-    return tab.splitview?.tabs ?? null;
-  },
-
-  /**
-   * Shows `tabs` side by side as one split, where the first of them is
-   * (`gBrowser.addTabSplitView`).
-   *
-   * @param {DOMWindow} window The tabs' window.
-   * @param {object[]} tabs In pane order.
-   */
-  showSplit(window, tabs) {
-    lazy.SvalTabs.addTabSplitView(window, tabs, {
-      insertBefore: tabs[0],
-      metricsContext: MOVED_BY_SVAL,
-    });
-  },
-
-  /**
-   * Adds a pane showing Firefox's picker, `about:opentabs`, to the split the
-   * selected tab is in, as its rightmost pane, and shows it: what Firefox's
-   * add-split command does for a tab in no split (`BrowserCommands
-   * .addTabSplitView`), for one already in a split. The pick then replaces it
-   * as any picker's does (`MozTabSplitViewWrapper.replaceTab`), and the
-   * window's tab observer writes the new pane as the user's act on the
-   * split. The caller decides whether the split has room.
-   *
-   * @param {DOMWindow} window A browser window.
-   * @returns {boolean} whether a pane was added: false when the selected tab
-   *   is in no split.
-   */
-  addPickerPane(window) {
-    const split = lazy.SvalTabs.selectedTab(window)?.splitview;
-    if (!split) {
-      return false;
-    }
-    const picker = lazy.SvalTabs.addTrustedTab(window, "about:opentabs");
-    split.addTabs([picker]);
-    lazy.SvalTabs.selectTab(window, picker);
-    return true;
+    lazy.SvalTabBrowser.of(window).showTab(tab);
   },
 
   /**
@@ -992,67 +924,31 @@ export const SvalFirefox = {
   },
 
   /**
-   * Shows `linkTab`, opened by "Open Link in Split View" in `tab`, beside it:
-   * as the rightmost pane of the split `tab` is in, as the add-split command
-   * adds one (`addPickerPane`), or as a split of the two, where `tab` is
-   * (`nsContextMenu.openLinkInSplitView`). The window's tab observer writes
-   * the split as the user's act.
+   * Shows `linkTab`, opened by "Open Link in Split View" in `tab`, beside it
+   * (`nsContextMenu.openLinkInSplitView`): as the rightmost pane of the
+   * split `tab` is in, or as a split of the two, where `tab` is. The panel
+   * writes the split to the tree first (`SvalPanel.splitWithPage`), and the
+   * user stays on `tab` until the window shows it with the link's pane in
+   * front. A window with no panel, a Peek, keeps its splits itself.
    *
    * @param {DOMWindow} window The tabs' window.
    * @param {object} tab The tab the link is in.
    * @param {object} linkTab The tab the link opened in.
    */
   addLinkPane(window, tab, linkTab) {
+    const model = lazy.SvalTabBrowser.of(window);
+    const panel = window.SvalPanel;
+    if (panel?.observer) {
+      model.selectedTab = tab;
+      panel.splitWithPage(tab, linkTab);
+      return;
+    }
     if (tab.splitview) {
       tab.splitview.addTabs([linkTab]);
     } else {
-      lazy.SvalTabs.addTabSplitView(window, [tab, linkTab], {
-        insertBefore: tab,
-      });
+      model.addTabSplitView([tab, linkTab], { insertBefore: tab });
     }
-    lazy.SvalTabs.selectTab(window, linkTab);
-  },
-
-  /**
-   * Takes every tab out of the split `tab` is in, leaving them in its place
-   * in order, as the split's own `unsplitTabs` does, and leaves the split's
-   * removal to the split. `unsplitTabs` also closes a pane showing the
-   * picker, which is a tab with a node, so it is not called.
-   *
-   * @param {DOMWindow} window The tab's window.
-   * @param {object} tab A tab in a split.
-   */
-  endSplit(window, tab) {
-    const split = tab.splitview;
-    if (!split) {
-      return;
-    }
-    for (const pane of split.tabs.toReversed()) {
-      lazy.SvalTabs.handleTabMove(
-        window,
-        pane,
-        () =>
-          lazy.SvalTabs.insertTabBefore(window, pane, split.nextElementSibling),
-        MOVED_BY_SVAL
-      );
-    }
-  },
-
-  /**
-   * Puts `replacement` where `tab` is in its split, beside it, as the
-   * picker's `replaceTab` does without closing `tab`
-   * (`MozTabSplitViewWrapper.addTabs` with `indexOfReplacedTab`). Closing
-   * `tab` afterwards leaves the split holding as many panes as before.
-   *
-   * @param {object} tab A tab in a split.
-   * @param {object} replacement A tab of the same window, in no split.
-   */
-  replaceInSplit(tab, replacement) {
-    const split = tab.splitview;
-    split?.addTabs([replacement], {
-      indexOfReplacedTab: split.tabs.indexOf(tab),
-      metricsContext: MOVED_BY_SVAL,
-    });
+    model.selectedTab = linkTab;
   },
 
   /**
@@ -1105,7 +1001,7 @@ export const SvalFirefox = {
    * @returns {boolean}
    */
   isDraggingSplitter(window) {
-    return !!lazy.SvalTabs.tabPanels(window).querySelector(
+    return !!lazy.SvalTabBrowser.of(window).tabpanels.querySelector(
       ".split-view-splitter[state='dragging']"
     );
   },
@@ -1120,7 +1016,7 @@ export const SvalFirefox = {
    * @returns {Function} stops listening.
    */
   watchSplitters(window, onReleased) {
-    const tabpanels = lazy.SvalTabs.tabPanels(window);
+    const tabpanels = lazy.SvalTabBrowser.of(window).tabpanels;
     const listener = event => {
       if (event.target.classList?.contains("split-view-splitter")) {
         onReleased();
@@ -1143,20 +1039,9 @@ export const SvalFirefox = {
   },
 
   /**
-   * Whether a `TabMove` is one Sval made into or out of a split
-   * (`MOVED_BY_SVAL`), which `#handleTabMove` passes on in the event.
-   *
-   * @param {Event} event A `TabMove` event.
-   * @returns {boolean}
-   */
-  movedBySval(event) {
-    return event.detail?.telemetrySource === MOVED_BY_SVAL.telemetrySource;
-  },
-
-  /**
    * Whether a `TabClose` is a removal Firefox keeps out of the
    * recently-closed list: `removeTab`'s `skipSessionStore`, which
-   * `_beginRemoveTab` passes on in the event and `SessionStore`'s own
+   * `_beginRemoveTab` passes on in the event and `SvalSessionStore`'s own
    * `TabClose` handler reads the same way.
    *
    * @param {Event} event A `TabClose` event.
@@ -1188,7 +1073,7 @@ export const SvalFirefox = {
   },
 
   /**
-   * Takes Firefox's tab strip out of `win`, before its first layout
+   * Collapses `win`'s tab toolbar (`#TabsToolbar`) before its first layout
    * (`SvalWindow.mount`), so the window is first drawn with its toolbar as
    * the titlebar row. `gBrowserInit.onBeforeInitialXULLayout` runs
    * `TabBarVisibility.update` just before it calls the window's mount hooks,
@@ -1198,16 +1083,11 @@ export const SvalFirefox = {
    * only, where `CustomizableUI.setToolbarVisibility` would act on every
    * open one, and writes nothing to xulStore.
    *
-   * The elements stay in the DOM because gBrowser's `<tab>` children are its
-   * records of open browsers, and `tabbrowser.js` binds `tabContainer`
-   * unconditionally.
-   *
    * **That call alone does not hold.** `TabBarVisibility.update`
-   * (`tabbrowser.js`) assigns `TabsToolbar.collapsed` on every tab open and
-   * close, and for an ordinary window it decides the strip should show, so it
-   * keeps the strip collapsed in a window whose root has
-   * {@link TAB_STRIP_HIDDEN_ATTRIBUTE}. The launch test opens and closes a
-   * tab, so a rename of that hook upstream fails it. The conditions under
+   * (`browser-tabbarvisibility.js`) assigns `TabsToolbar.collapsed` each time
+   * CustomizableUI or the custom titlebar asks, and for an ordinary window it
+   * decides the toolbar should show, so it keeps the toolbar collapsed in a
+   * window whose root has {@link TAB_STRIP_HIDDEN_ATTRIBUTE}. The conditions under
    * which `update` hides the strip for Firefox (`sidebar.verticalTabs`,
    * `taskbartab`) each change more of the window than the strip.
    *
@@ -1250,21 +1130,6 @@ export const SvalFirefox = {
   },
 
   /**
-   * Puts Firefox's tab strip back in `win`, for this window only.
-   *
-   * @param {Window} win A browser window.
-   */
-  showTabStrip(win) {
-    const doc = win.document;
-    doc.documentElement.removeAttribute(TAB_STRIP_HIDDEN_ATTRIBUTE);
-    const toolbar = doc.getElementById("TabsToolbar");
-    if (toolbar) {
-      win.setToolbarVisibility(toolbar, true, false);
-    }
-    win.TabBarVisibility.update(true);
-  },
-
-  /**
    * Takes back the address bar's claim on a new tab's focus, and gives focus
    * to the tab's page instead.
    *
@@ -1285,7 +1150,7 @@ export const SvalFirefox = {
       return false;
     }
     state.urlbarFocused = false;
-    if (browser === lazy.SvalTabs.selectedBrowser(window)) {
+    if (browser === lazy.SvalTabBrowser.of(window).selectedBrowser) {
       browser.focus();
     }
     return true;

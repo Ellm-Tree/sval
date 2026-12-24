@@ -376,14 +376,6 @@ async function withTwoTabWindow() {
     `${ROOT}sval_switcher_page.sjs?%3Ctitle%3EExtra%3C/title%3E`
   );
   await TestUtils.waitForCondition(() => taggedId(extra), "the tab is filed");
-  // removeTab animates a close only once the tab's fade-in has begun and
-  // given it a width (`removeTab` in tabbrowser.js).
-  await TestUtils.waitForCondition(
-    () =>
-      extra.hasAttribute("fadein") &&
-      win.windowUtils.getBoundsWithoutFlushing(extra).width > 0,
-    "the tab has faded in"
-  );
   await settleBoth(engine, win);
   const extraId = taggedId(extra);
   const nodes = JSON.parse(await treeJson(engine));
@@ -392,70 +384,21 @@ async function withTwoTabWindow() {
 }
 
 /**
- * Closes `extra` with its animation, then closes the window from its last tab
- * while that animation runs, the way Cmd/Ctrl+W does. The first close is
- * still in the observer's queue, waiting on the engine, when the window goes.
- *
- * @param {DOMWindow} win The window.
- * @param {object} extra A tab of `win` other than the one it shows last.
- * @returns {Promise<object>} the window's observer, detached.
- */
-async function closeTabThenWindow(win, extra) {
-  const observer = win.SvalPanel.observer;
-  const closed = BrowserTestUtils.domWindowClosed(win);
-  // A new window reduces motion until an idle task reads
-  // prefers-reduced-motion (`_schedulePerWindowIdleTasks` in
-  // browser-init.js), and `removeTab` skips the animation while it does.
-  // `gReduceMotionOverride` is browser.js's switch for tests.
-  win.gReduceMotionOverride = false;
-  win.gBrowser.removeTab(extra, { animate: true });
-  Assert.ok(
-    win.gBrowser._removingTabs.size,
-    "the first tab is still closing, so the second close takes the slow path"
-  );
-  win.BrowserCommands.closeTabOrWindow();
-  await within(closed, 10_000, "the window closing with its last tab");
-  await stopFixture({ observer });
-  return observer;
-}
-
-/**
- * A window closing while its observer still has work in flight. Every queued
- * step runs, and so does the flush the window's `unload` queued after them.
- * Off the fast path, closing the last tab opens a new one first
- * (`_beginRemoveTab`), and filing that tab asks the panel for a parent after
- * the window has gone.
+ * A window closing while its observer still has work in flight. `extra`'s
+ * close is queued, waiting on the engine, when Cmd/Ctrl+W on the last tab
+ * takes the window in the same turn. Every queued step runs, and so does
+ * the flush the window's `unload` queued after them.
  */
 add_task(async function a_window_closing_mid_queue_finishes_its_queue() {
   const { engine, win, extra, extraId } = await withTwoTabWindow();
-  await closeTabThenWindow(win, extra);
+  const observer = win.SvalPanel.observer;
+  const closed = BrowserTestUtils.domWindowClosed(win);
+  win.gBrowser.removeTab(extra);
+  win.BrowserCommands.closeTabOrWindow();
+  await within(closed, 10_000, "the window closing with its last tab");
+  await stopFixture({ observer });
   const nodes = JSON.parse(await treeJson(engine));
   Assert.ok(!(extraId in nodes), "the tab closed first was deleted");
-});
-
-/**
- * The last tab's `TabClose` that takes the window with it, off Firefox's fast
- * path: another tab is still animating closed, so `removeTab` raises the
- * event. Closing a window deletes nothing (spec §5.4), so the last tab's node
- * stays.
- */
-add_task(async function a_last_tab_closing_its_window_mid_animation_stays() {
-  const { ids, engine, win, extra } = await withTwoTabWindow();
-  let raised = false;
-  win.addEventListener(
-    "TabClose",
-    event => {
-      if (event.target !== extra) {
-        raised = true;
-      }
-    },
-    true
-  );
-  await closeTabThenWindow(win, extra);
-  Assert.ok(raised, "the last tab's close raised TabClose");
-  const nodes = JSON.parse(await treeJson(engine));
-  Assert.ok(ids.tabs[1] in nodes, "the last tab's node is kept");
-  Assert.ok(ids.workspaces[1] in nodes, "and so is its workspace");
 });
 
 /**
@@ -466,14 +409,16 @@ add_task(async function a_last_tab_closing_its_window_mid_animation_stays() {
  * and title.
  */
 add_task(async function history_after_a_window_closes_logs_nothing() {
-  for (const { closedId } of SessionStore.getClosedWindowData()) {
-    SessionStore.forgetClosedWindowById(closedId);
+  for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+    SvalSessionStore.forgetClosedWindowById(closedId);
   }
   const win = await within(
     BrowserTestUtils.openNewBrowserWindow(),
     10_000,
     "a second window"
   );
+  // A window closed before its panel shows a Workspace is never kept.
+  await within(win.SvalPanel.started, 20_000, "the second window's panel");
   const page = ROOT + "sval_agent_page.html";
   const loaded = BrowserTestUtils.browserLoaded(
     win.gBrowser.selectedBrowser,
@@ -488,7 +433,7 @@ add_task(async function history_after_a_window_closes_logs_nothing() {
     "the second window closing"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
+    () => SvalSessionStore.getClosedWindowCount() == 1,
     "the closed window is kept"
   );
   try {
@@ -509,7 +454,7 @@ add_task(async function history_after_a_window_closes_logs_nothing() {
       within(titled, 10_000, "the visit's title")
     );
   } finally {
-    const [closed] = SessionStore.getClosedWindowData();
-    SessionStore.forgetClosedWindowById(closed.closedId);
+    const [closed] = SvalSessionStore.getClosedWindowData();
+    SvalSessionStore.forgetClosedWindowById(closed.closedId);
   }
 });

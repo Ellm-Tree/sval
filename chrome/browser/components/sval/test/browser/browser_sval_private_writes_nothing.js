@@ -244,7 +244,7 @@ add_task(async function nothing_private_is_tagged_in_the_session_store() {
     await drivePrivateSession(win);
     for (const tab of win.gBrowser.tabs) {
       Assert.equal(
-        SessionStore.getCustomTabValue(tab, SvalTabs.NODE_ID_KEY),
+        SvalSessionStore.getCustomTabValue(tab, SvalTabs.NODE_ID_KEY),
         "",
         "a private tab carries no node id"
       );
@@ -253,7 +253,7 @@ add_task(async function nothing_private_is_tagged_in_the_session_store() {
       "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
     );
     Assert.equal(
-      SessionStore.getCustomWindowValue(win, CURRENT_WORKSPACE_KEY),
+      SvalSessionStore.getCustomWindowValue(win, CURRENT_WORKSPACE_KEY),
       "",
       "and the window records no workspace"
     );
@@ -348,7 +348,7 @@ add_task(async function the_shutdown_publish_carries_nothing_private() {
   try {
     marks = await drivePrivateSession(win);
     await SvalPanel.engine.publishBeforeShutdown();
-    await SessionSaver.run();
+    await SvalSessionStore.saveForTests();
     Assert.deepEqual(
       await findMarkers([PathUtils.profileDir], marks),
       [],

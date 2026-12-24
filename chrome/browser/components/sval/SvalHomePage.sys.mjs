@@ -25,6 +25,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
@@ -264,8 +265,8 @@ export const SvalHomePage = {
       win,
       lazy.SvalTabs.workspaceOfTab(
         win,
-        lazy.SvalTabs.hasTabStrip(win)
-          ? lazy.SvalTabs.tabForBrowser(win, browser)
+        lazy.SvalTabBrowser.of(win)
+          ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
           : undefined
       )
     );

@@ -173,10 +173,12 @@
         this._modules.SvalPreferences.isPreferencesURL(
           tab.linkedBrowser?.currentURI?.spec ?? ""
         );
-      const { SvalTabs } = this._modules;
-      const existing = Array.from(SvalTabs.allTabs(window)).find(isSettings);
+      const { SvalTabBrowser } = this._modules;
+      const existing = Array.from(SvalTabBrowser.of(window).tabs).find(
+        isSettings
+      );
       if (existing) {
-        SvalTabs.selectTab(window, existing);
+        SvalTabBrowser.of(window).selectedTab = existing;
         // Selecting the tab already selected moves no focus, and the page
         // redraws its Sync card on focus, so without this a press from the
         // footer leaves the page as it was.
@@ -192,11 +194,10 @@
       )
         ? `devices-${section}`
         : "devices";
-      const tab = SvalTabs.addTrustedTab(
-        window,
+      const tab = SvalTabBrowser.of(window).addTrustedTab(
         `${SVAL_SETTINGS_URL}#${pane}`
       );
-      SvalTabs.selectTab(window, tab);
+      SvalTabBrowser.of(window).selectedTab = tab;
       return tab;
     },
   });

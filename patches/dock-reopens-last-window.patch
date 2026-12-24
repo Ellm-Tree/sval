@@ -1,0 +1,37 @@
+Sval: The Dock icon brings back the last closed window
+
+macOS keeps Sval running once its last window closes, and a click on its
+Dock icon then runs an empty command line (nsNativeAppSupportCocoa::ReOpen),
+for which the default handler opens a new window. Sval's session store
+reopens the latest recently closed window instead, on its Workspace and in
+its place, as a launch brings back a saved window.
+
+diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
+index c94c3f52ef..3962830af2 100644
+--- a/browser/components/BrowserContentHandler.sys.mjs
++++ b/browser/components/BrowserContentHandler.sys.mjs
+@@ -18,6 +18,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+   ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
++  SvalSessionStore:
++    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   UpdatePing: "resource://gre/modules/UpdatePing.sys.mjs",
+ });
+ 
+@@ -1620,6 +1622,15 @@ nsDefaultCommandLineHandler.prototype = {
+           return;
+         }
+       }
++      // An explicit command line with no address is the macOS app's reopen
++      // (nsNativeAppSupportCocoa::ReOpen), which runs one once no window is
++      // open, as on a click on the Dock icon.
++      if (
++        cmdLine.state == Ci.nsICommandLine.STATE_REMOTE_EXPLICIT &&
++        lazy.SvalSessionStore.reopenLastWindow()
++      ) {
++        return;
++      }
+       openBrowserWindow(cmdLine, lazy.gSystemPrincipal);
+     } else {
+       // Need a better solution in the future to avoid opening the blank window

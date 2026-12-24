@@ -412,44 +412,6 @@ add_task(async function two_splits_made_as_their_tabs_open_both_stay() {
   );
 });
 
-add_task(async function a_split_the_session_store_restores_stays() {
-  // The session store opens a restored split's tabs already in their split,
-  // with no `TabMove` (`MozTabSplitViewWrapper.addTabs`).
-  const before = new Set(gBrowser.tabs);
-  const splitViewId = SessionStore.getNextSplitViewId();
-  const entry = pane => ({
-    entries: [
-      {
-        url: `${PAGE}?restored=${pane}`,
-        triggeringPrincipal_base64: E10SUtils.SERIALIZED_SYSTEMPRINCIPAL,
-      },
-    ],
-    splitViewId,
-  });
-  SessionStore.setWindowState(
-    window,
-    {
-      windows: [
-        {
-          tabs: [entry(0), entry(1)],
-          splitViews: [{ id: splitViewId, numberOfTabs: 2 }],
-        },
-      ],
-    },
-    false
-  );
-  await TestUtils.waitForCondition(
-    () => gBrowser.tabs.filter(tab => !before.has(tab)).length == 2,
-    "the restored tabs are in the window"
-  );
-  const tabs = gBrowser.tabs.filter(tab => !before.has(tab));
-  expectOpened(...tabs);
-  await settledNodes();
-  const ids = tabs.map(tab => SvalPanel.observer.nodeIdFor(tab));
-  forgetAtTaskEnd(() => ids);
-  await untilSplits([ids], "the restored split is on screen and in the tree");
-});
-
 add_task(async function reverse_and_separate_from_the_split_menu() {
   const { tabs, ids } = await openTabs(2);
   await splitInTree(ids);
@@ -486,6 +448,305 @@ add_task(async function reverse_and_separate_from_the_split_menu() {
   );
 });
 
+add_task(async function separate_leaves_the_tabs_where_the_split_was() {
+  const { tabs, ids } = await openTabs(4);
+  const [, b, c] = ids;
+  // A split of the middle two, between the first tab and the last.
+  const nodes = await settledNodes();
+  const split = crypto.randomUUID();
+  await SvalPanel.engine.mutate({
+    kind: "batch",
+    now: Date.now(),
+    ops: [
+      { kind: "addSplit", parent: home, id: split, before: ids[0], after: b },
+      { kind: "moveNode", id: b, newParent: split, before: null, after: null },
+      { kind: "moveNode", id: c, newParent: split, before: b, after: null },
+    ],
+  });
+  Assert.equal(nodes[ids[0]].placement.parent, home, "in the workspace");
+  await SvalPanel.refresh();
+  await untilSplits([[b, c]], "the split is shown");
+  await within(
+    BrowserTestUtils.switchTab(gBrowser, tabs[1]),
+    10_000,
+    "the tab switch"
+  );
+  const order = all =>
+    SvalTree.childrenByParent(all)
+      .get(home)
+      .filter(id => ids.includes(id) || id === split);
+  Assert.deepEqual(
+    order(await settledNodes()),
+    [ids[0], split, ids[3]],
+    "the split stands between the first tab and the last"
+  );
+
+  document.getElementById("splitViewCmd_reverseTabs").doCommand();
+  await untilSplits([[c, b]], "Reverse swaps the panes");
+  Assert.deepEqual(
+    order(await settledNodes()),
+    [ids[0], split, ids[3]],
+    "and the split stays where it stood"
+  );
+
+  document.getElementById("splitViewCmd_separateTabs").doCommand();
+  await untilSplits([], "Separate leaves no split");
+  Assert.deepEqual(
+    order(await settledNodes()),
+    [ids[0], c, b, ids[3]],
+    "its tabs stand where it stood, in its order"
+  );
+  Assert.deepEqual(
+    drawnTabIds().filter(id => ids.includes(id)),
+    [ids[0], c, b, ids[3]],
+    "and the panel draws them there"
+  );
+  Assert.deepEqual(
+    gBrowser.tabs.filter(tab => tabs.includes(tab)),
+    [tabs[0], tabs[2], tabs[1], tabs[3]],
+    "as the window holds them"
+  );
+});
+
+add_task(async function separate_in_a_group_leaves_the_tabs_in_it() {
+  const { tabs, ids } = await openTabs(4);
+  const group = crypto.randomUUID();
+  const split = crypto.randomUUID();
+  const [a, b, c, d] = ids;
+  await SvalPanel.engine.mutate({
+    kind: "batch",
+    now: Date.now(),
+    ops: [
+      {
+        kind: "addGroup",
+        parent: home,
+        name: "G",
+        id: group,
+        before: a,
+        after: null,
+      },
+      { kind: "moveNode", id: a, newParent: group, before: null, after: null },
+      { kind: "addSplit", parent: group, id: split, before: a, after: null },
+      { kind: "moveNode", id: b, newParent: split, before: null, after: null },
+      { kind: "moveNode", id: c, newParent: split, before: b, after: null },
+      { kind: "moveNode", id: d, newParent: group, before: split, after: null },
+    ],
+  });
+  forgetAtTaskEnd(() => [group]);
+  await SvalPanel.refresh();
+  await untilSplits([[b, c]], "the split is shown");
+  await within(
+    BrowserTestUtils.switchTab(gBrowser, tabs[1]),
+    10_000,
+    "the tab switch"
+  );
+  document.getElementById("splitViewCmd_separateTabs").doCommand();
+  await untilSplits([], "Separate leaves no split");
+  const nodes = await settledNodes();
+  Assert.deepEqual(
+    SvalTree.childrenByParent(nodes).get(group),
+    ids,
+    "its tabs stand in the group where it stood, in its order"
+  );
+  Assert.deepEqual(
+    drawnTabIds().filter(id => ids.includes(id)),
+    ids,
+    "and the panel draws them there"
+  );
+});
+
+add_task(async function a_split_made_in_a_group_stays_in_it() {
+  const { tabs, ids } = await openTabs(4);
+  const group = crypto.randomUUID();
+  const [a, b, c, d] = ids;
+  await SvalPanel.engine.mutate({
+    kind: "batch",
+    now: Date.now(),
+    ops: [
+      {
+        kind: "addGroup",
+        parent: home,
+        name: "G",
+        id: group,
+        before: a,
+        after: null,
+      },
+      { kind: "moveNode", id: a, newParent: group, before: null, after: null },
+      { kind: "moveNode", id: b, newParent: group, before: a, after: null },
+      { kind: "moveNode", id: c, newParent: group, before: b, after: null },
+    ],
+  });
+  forgetAtTaskEnd(() => [group]);
+  await SvalPanel.refresh();
+  await settledNodes();
+  await within(
+    BrowserTestUtils.switchTab(gBrowser, tabs[1]),
+    10_000,
+    "the tab switch"
+  );
+  document.getElementById("Browser:AddTabSplitView").doCommand();
+  await TestUtils.waitForCondition(
+    () => tabs[1].splitview?.tabs.length === 2,
+    "the picker beside the tab"
+  );
+  const picker = tabs[1].splitview.tabs[1];
+  expectOpened(picker);
+  await committed(picker.linkedBrowser, "about:opentabs");
+  tabs[1].splitview.replaceTab(picker, tabs[3]);
+  await untilSplits([[b, d]], "the picked tab takes the pane");
+  let nodes = await settledNodes();
+  const split = nodes[b].placement.parent;
+  Assert.deepEqual(
+    SvalTree.childrenByParent(nodes).get(group),
+    [a, split, c],
+    "the split stands in the group where the tab stood"
+  );
+
+  document.getElementById("splitViewCmd_separateTabs").doCommand();
+  await untilSplits([], "Separate leaves no split");
+  nodes = await settledNodes();
+  Assert.deepEqual(
+    SvalTree.childrenByParent(nodes).get(group),
+    [a, b, d, c],
+    "and its tabs stand there once separated"
+  );
+});
+
+add_task(async function a_split_a_workspace_brings_separates_in_place() {
+  const ws = await otherWorkspace();
+  const group = crypto.randomUUID();
+  const split = crypto.randomUUID();
+  const ids = [1, 2, 3, 4, 5].map(() => crypto.randomUUID());
+  const url = i => `${PAGE}?seeded=${i}`;
+  const add = (id, i, parent, before) => ({
+    kind: "addTab",
+    parent,
+    name: `Seeded ${i}`,
+    url: url(i),
+    id,
+    before,
+    after: null,
+  });
+  await SvalPanel.engine.mutate({
+    kind: "batch",
+    now: Date.now(),
+    ops: [
+      {
+        kind: "addGroup",
+        parent: ws,
+        name: "G",
+        id: group,
+        before: null,
+        after: null,
+      },
+      { kind: "addSplit", parent: group, id: split, before: null, after: null },
+      add(ids[0], 0, split, null),
+      add(ids[1], 1, split, ids[0]),
+      add(ids[2], 2, group, split),
+      add(ids[3], 3, ws, group),
+      add(ids[4], 4, ws, ids[3]),
+    ],
+  });
+  await SvalWindowWorkspace.of(window).switchTo(ws);
+  await settledNodes();
+  const tabOf = id =>
+    gBrowser.tabs.find(tab => SvalPanel.observer.nodeIdFor(tab) === id);
+  await TestUtils.waitForCondition(
+    () => tabOf(ids[0])?.splitview?.tabs.length === 2,
+    "the workspace's split shown"
+  );
+  await selectTab(tabOf(ids[0]));
+  document.getElementById("splitViewCmd_separateTabs").doCommand();
+  await TestUtils.waitForCondition(
+    () => !tabOf(ids[0])?.splitview,
+    "Separate taking the tabs apart"
+  );
+  const nodes = await settledNodes();
+  const byParent = SvalTree.childrenByParent(nodes);
+  Assert.deepEqual(
+    byParent.get(group),
+    ids.slice(0, 3),
+    "its tabs stand in the group where it stood"
+  );
+  Assert.deepEqual(
+    byParent.get(ws),
+    [group, ids[3], ids[4]],
+    "and the workspace's order holds"
+  );
+});
+
+add_task(async function reverse_then_separate_at_once_keeps_the_place() {
+  const { tabs, ids } = await openTabs(4);
+  const [a, b, c, d] = ids;
+  const split = crypto.randomUUID();
+  await SvalPanel.engine.mutate({
+    kind: "batch",
+    now: Date.now(),
+    ops: [
+      { kind: "addSplit", parent: home, id: split, before: a, after: b },
+      { kind: "moveNode", id: b, newParent: split, before: null, after: null },
+      { kind: "moveNode", id: c, newParent: split, before: b, after: null },
+    ],
+  });
+  await SvalPanel.refresh();
+  await untilSplits([[b, c]], "the split is shown");
+  await selectTab(tabs[1]);
+  document.getElementById("splitViewCmd_reverseTabs").doCommand();
+  document.getElementById("splitViewCmd_separateTabs").doCommand();
+  await untilSplits([], "Separate leaves no split");
+  Assert.deepEqual(
+    SvalTree.childrenByParent(await settledNodes())
+      .get(home)
+      .filter(id => ids.includes(id)),
+    [a, c, b, d],
+    "its tabs stand where it stood, turned round"
+  );
+});
+
+add_task(async function a_picked_split_separates_where_it_stood() {
+  const { tabs, ids } = await openTabs(5);
+  await within(
+    BrowserTestUtils.switchTab(gBrowser, tabs[2]),
+    10_000,
+    "the tab switch"
+  );
+  document.getElementById("Browser:AddTabSplitView").doCommand();
+  await TestUtils.waitForCondition(
+    () => tabs[2].splitview?.tabs.length === 2,
+    "the picker beside the tab"
+  );
+  const picker = tabs[2].splitview.tabs[1];
+  expectOpened(picker);
+  await committed(picker.linkedBrowser, "about:opentabs");
+  // As the picker does with the tab the user picks, here one above.
+  tabs[2].splitview.replaceTab(picker, tabs[0]);
+  await untilSplits([[ids[2], ids[0]]], "the picked tab takes the pane");
+  const order = all =>
+    SvalTree.childrenByParent(all)
+      .get(home)
+      .filter(id => ids.includes(id));
+  Assert.deepEqual(
+    order(await settledNodes()),
+    [ids[1], ids[3], ids[4]],
+    "the split's tabs are in it"
+  );
+
+  document.getElementById("splitViewCmd_reverseTabs").doCommand();
+  await untilSplits([[ids[0], ids[2]]], "Reverse swaps the panes");
+  document.getElementById("splitViewCmd_separateTabs").doCommand();
+  await untilSplits([], "Separate leaves no split");
+  Assert.deepEqual(
+    order(await settledNodes()),
+    [ids[1], ids[0], ids[2], ids[3], ids[4]],
+    "its tabs stand where it stood, in its order"
+  );
+  Assert.deepEqual(
+    drawnTabIds().filter(id => ids.includes(id)),
+    [ids[1], ids[0], ids[2], ids[3], ids[4]],
+    "and the panel draws them there"
+  );
+});
+
 add_task(async function closing_one_pane_of_two_leaves_one_page() {
   const { tabs, ids } = await openTabs(2);
   await splitInTree(ids);
@@ -513,15 +774,15 @@ add_task(async function a_reopened_pane_comes_back_once_in_one_split() {
   await splitInTree(ids);
   await untilSplits([ids], "the split of three is shown");
 
-  const closedBefore = SessionStore.getClosedTabCountForWindow(window);
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(window);
   BrowserTestUtils.removeTab(tabs[1]);
   await untilSplits([[ids[0], ids[2]]], "the split of two is left");
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(window) > closedBefore,
+    () => SvalSessionStore.getClosedTabCountForWindow(window) > closedBefore,
     "Firefox keeps the closed pane"
   );
 
-  const reopened = SessionStore.undoCloseTab(window, 0);
+  const reopened = SvalSessionStore.undoCloseTab(window, 0);
   await within(
     BrowserTestUtils.waitForEvent(reopened, "SSTabRestored"),
     10_000,
@@ -552,6 +813,41 @@ add_task(async function a_reopened_pane_comes_back_once_in_one_split() {
 });
 
 /**
+ * A pane another tab replaces closes as a pane the user closes does, so
+ * Undo Close Tab brings its page back.
+ */
+add_task(async function a_replaced_pane_comes_back_with_undo_close_tab() {
+  const { tabs, ids } = await openTabs(3);
+  await splitInTree([ids[0], ids[1]]);
+  await untilSplits([[ids[0], ids[1]]], "the split is shown");
+
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(window);
+  tabs[0].splitview.replaceTab(tabs[1], tabs[2]);
+  await untilSplits([[ids[0], ids[2]]], "the other tab takes the pane");
+  await TestUtils.waitForCondition(
+    () => SvalSessionStore.getClosedTabCountForWindow(window) > closedBefore,
+    "Firefox keeps the replaced pane"
+  );
+
+  const reopened = SvalSessionStore.undoCloseTab(window, 0);
+  await within(
+    BrowserTestUtils.waitForEvent(reopened, "SSTabRestored"),
+    10_000,
+    "the reopened pane's restore"
+  );
+  expectOpened(reopened);
+  const nodes = await settledNodes();
+  Assert.equal(
+    reopened.linkedBrowser.currentURI.spec,
+    `${PAGE}?pane=1`,
+    "the replaced pane's page comes back"
+  );
+  const id = SvalPanel.observer.nodeIdFor(reopened);
+  forgetAtTaskEnd(() => [id]);
+  Assert.ok(nodes[id], "in the Workspace");
+});
+
+/**
  * Reopens the tab closed last, as Reopen Last Closed Tab and its key do.
  *
  * @returns {Promise<object>} the reopened tab, filed.
@@ -577,7 +873,7 @@ async function reopenLastClosed() {
  */
 async function closeRecorded(before) {
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(window) > before,
+    () => SvalSessionStore.getClosedTabCountForWindow(window) > before,
     "Firefox keeps the closed tab"
   );
 }
@@ -595,7 +891,7 @@ add_task(async function a_reopened_pane_of_two_makes_its_split_again() {
   await SvalPanel.refresh();
   await untilSplits([ids], "the split of two is shown");
 
-  const before = SessionStore.getClosedTabCountForWindow(window);
+  const before = SvalSessionStore.getClosedTabCountForWindow(window);
   BrowserTestUtils.removeTab(tabs[1]);
   await untilSplits([], "closing one pane of two ends the split");
   await closeRecorded(before);
@@ -619,7 +915,7 @@ add_task(async function a_closed_split_comes_back_one_reopen_at_a_time() {
   const split = await splitInTree(ids);
   await untilSplits([ids], "the split of three is shown");
 
-  const before = SessionStore.getClosedTabCountForWindow(window);
+  const before = SvalSessionStore.getClosedTabCountForWindow(window);
   await within(SvalPanel.closeSplit(split), 10_000, "Close All");
   // The tabs unload while the Undo message shows, as a person waits it out.
   await TestUtils.waitForCondition(
@@ -632,10 +928,9 @@ add_task(async function a_closed_split_comes_back_one_reopen_at_a_time() {
     "every pane's tab closing"
   );
   await closeRecorded(before + 2);
-  for (const { state } of SessionStore.getClosedTabDataForWindow(window).slice(
-    0,
-    3
-  )) {
+  for (const { state } of SvalSessionStore.getClosedTabDataForWindow(
+    window
+  ).slice(0, 3)) {
     Assert.ok(
       state.extData?.["sval-former-split"],
       "each closed tab keeps its split"
@@ -664,7 +959,7 @@ add_task(async function the_key_pressed_quickly_brings_a_closed_split_back() {
   await untilSplits([ids], "the split the user made is written");
   const split = (await settledNodes())[ids[0]].placement.parent;
 
-  const before = SessionStore.getClosedTabCountForWindow(window);
+  const before = SvalSessionStore.getClosedTabCountForWindow(window);
   await within(
     SvalPanel.run("closeSplit", SvalPanel._rowFor(ids[0]) ?? { split }),
     10_000,

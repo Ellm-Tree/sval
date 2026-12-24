@@ -13,6 +13,9 @@
  * asks first, and Cancel hands the tab back.
  */
 
+const { SvalPeek } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
+);
 const { SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
 );
@@ -21,6 +24,9 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 );
 const { createAgentTabs } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs"
+);
+const { emulationOf } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentEmulation.sys.mjs"
 );
 const { isWithin, WORKSPACE } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
@@ -45,7 +51,7 @@ add_task(async function a_tab_taken_and_closed_at_once_comes_back_the_users() {
   const found = await tabs.tabIn(agent, tab);
   const observer = SvalPanel.observer;
   const userWs = SvalWindowWorkspace.of(window).id;
-  const closedBefore = SessionStore.getClosedTabCountForWindow(window);
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(window);
 
   // Taken into the user's window, and closed before the window files it
   // there: its refile is held until the tab has closed.
@@ -71,11 +77,11 @@ add_task(async function a_tab_taken_and_closed_at_once_comes_back_the_users() {
     "the gate has let the taken tab go"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(window) > closedBefore,
+    () => SvalSessionStore.getClosedTabCountForWindow(window) > closedBefore,
     "Firefox keeps the closed tab"
   );
   // Into this window: undo-close otherwise picks the topmost one.
-  const restored = SessionStore.undoCloseTab(window, 0, window);
+  const restored = SvalSessionStore.undoCloseTab(window, 0, window);
   atTaskEnd(async () => {
     if (restored.isConnected && !restored.closing) {
       await BrowserTestUtils.removeTab(restored);
@@ -507,4 +513,265 @@ add_task(async function a_take_across_jars_moves_once_asked() {
   const mine = gBrowser.tabs.find(t => SvalPanel.observer.nodeIdFor(t) === tab);
   atTaskEnd(() => BrowserTestUtils.removeTab(mine));
   expectOpened(mine);
+});
+
+/**
+ * A drop of the agent's tab on this window's panel asks before anything
+ * moves (`SvalTabs`' `adoptTab`, as the panel's drop calls it): until the
+ * answer, the tab stays in the agent's window and its node in the agent's
+ * workspace.
+ *
+ * @returns {Promise<object>} `{ adopting, answer, found, tab, win, ws }`.
+ */
+async function dropFromIsolatedAgent() {
+  const { tabs, agent, call, win, ws } = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+    isolated: true,
+  });
+  const { tab } = await call("open_tab", { url: PAGE2 });
+  const found = await tabs.tabIn(agent, tab);
+  const adopting = SvalPanel.observer.adoptTab(found.tab, null);
+  const doc = await jarQuestion();
+  atTaskEnd(() => closeLeftoverDialog());
+  Assert.ok(
+    win.gBrowser.tabs.includes(found.tab),
+    "the tab stays in the agent's window while Sval asks"
+  );
+  Assert.ok(
+    isWithin((await SvalPanel.engine.tree()).nodes, tab, ws),
+    "and its node in the agent's workspace"
+  );
+  const answer = async ok => {
+    const button = doc.querySelector(`[data-button="${ok ? "ok" : "cancel"}"]`);
+    await TestUtils.waitForCondition(
+      () => !button.disabled,
+      "it can be answered"
+    );
+    button.click();
+  };
+  return { adopting, answer, found, tab, win, ws };
+}
+
+add_task(async function cancelling_a_drop_across_jars_moves_nothing() {
+  const { adopting, answer, found, tab, win, ws } =
+    await dropFromIsolatedAgent();
+  const before = gBrowser.tabs.length;
+  await answer(false);
+  Assert.equal(
+    await within(adopting, 10_000, "the drop"),
+    null,
+    "Cancel moves nothing"
+  );
+  Assert.ok(win.gBrowser.tabs.includes(found.tab), "the tab never left");
+  Assert.equal(gBrowser.tabs.length, before, "and this window gained none");
+  Assert.ok(
+    isWithin((await SvalPanel.engine.tree()).nodes, tab, ws),
+    "its node is still the agent's"
+  );
+});
+
+add_task(async function a_drop_across_jars_moves_once_asked() {
+  const { adopting, answer, found, tab } = await dropFromIsolatedAgent();
+  const agentJar = found.tab.userContextId;
+  const userWs = SvalWindowWorkspace.of(window).id;
+  await answer(true);
+  const moved = await within(adopting, 10_000, "the drop");
+  Assert.ok(moved, "Move brings the tab here");
+  Assert.ok(
+    isWithin((await SvalPanel.engine.tree()).nodes, tab, userWs),
+    "with its node under the user's workspace as it arrives"
+  );
+  await TestUtils.waitForCondition(() => {
+    const here = gBrowser.tabs.find(
+      t => SvalPanel.observer.nodeIdFor(t) === tab
+    );
+    return here && here.userContextId !== agentJar;
+  }, "and it reopens in the user's jar");
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+  const mine = gBrowser.tabs.find(t => SvalPanel.observer.nodeIdFor(t) === tab);
+  atTaskEnd(() => BrowserTestUtils.removeTab(mine));
+  expectOpened(mine);
+});
+
+/**
+ * A page of the user's, with no node, such as a Peek's, never goes into an
+ * agent's workspace by a move: the agent's window refuses it, and it stays
+ * where it was (agent-control spec §5.4).
+ */
+add_task(async function a_users_page_does_not_move_into_an_agents_window() {
+  const { win, ws } = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE2),
+    10_000,
+    "the user's tab opening"
+  );
+  await within(SvalPanel.observer.settled(), 10_000, "the observer settling");
+  await within(SvalPanel.observer.unfile(tab), 10_000, "the unfile");
+  const opened = BrowserTestUtils.waitForNewWindow();
+  SvalPeek.openTab(tab, window, null);
+  const peek = await within(opened, 20_000, "the Peek");
+  atTaskEnd(() =>
+    peek.closed
+      ? null
+      : within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
+  );
+  const page = peek.gBrowser.selectedTab;
+  const before = Object.keys((await SvalPanel.engine.tree()).nodes);
+
+  Assert.equal(
+    await within(win.SvalPanel.observer.adoptTab(page), 10_000, "the move"),
+    null,
+    "the agent's window refuses the page"
+  );
+  Assert.ok(peek.gBrowser.tabs.includes(page), "which stays in its Peek");
+  const nodes = (await SvalPanel.engine.tree()).nodes;
+  Assert.deepEqual(
+    Object.keys(nodes).filter(
+      id => !before.includes(id) && isWithin(nodes, id, ws)
+    ),
+    [],
+    "and the agent's workspace gains no node"
+  );
+});
+
+/**
+ * Two tabs of an agent's, split in the agent's window.
+ *
+ * @param {object} setup What `agentSetup` returned.
+ * @param {object} setup.tabs
+ * @param {object} setup.agent
+ * @param {Function} setup.call
+ * @param {Window} setup.win The agent's window.
+ * @returns {Promise<{ids: string[], panes: Element[]}>} their nodes and tabs.
+ */
+async function agentsSplit({ tabs, agent, call, win }) {
+  const ids = [];
+  const panes = [];
+  for (const url of [PAGE, PAGE2]) {
+    const { tab } = await call("open_tab", { url });
+    ids.push(tab);
+    panes.push((await tabs.tabIn(agent, tab)).tab);
+  }
+  win.gBrowser.addTabSplitView(panes);
+  await TestUtils.waitForCondition(
+    () => panes[0].splitview?.tabs.length === 2,
+    "the agent's window splitting the two"
+  );
+  await within(
+    win.SvalPanel.observer.settled(),
+    10_000,
+    "the agent's observer settling"
+  );
+  return { ids, panes };
+}
+
+/**
+ * The moved panes, which the task closes as it ends.
+ *
+ * @param {string[]} ids
+ * @returns {Element[]}
+ */
+function takenPanes(ids) {
+  const mine = gBrowser.tabs.filter(t =>
+    ids.includes(SvalPanel.observer.nodeIdFor(t))
+  );
+  for (const tab of mine) {
+    expectOpened(tab);
+    atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  }
+  return mine;
+}
+
+/**
+ * A split the user moves out of an agent's workspace, as an extension moves
+ * one to another window, is the user's whole: nothing the agent changed in
+ * either pane carries over.
+ */
+add_task(async function every_pane_of_a_split_taken_from_an_agent_is_freed() {
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+  });
+  const { ids, panes } = await agentsSplit(setup);
+  for (const tab of ids) {
+    await setup.call("emulate", { tab, network: "3g" });
+  }
+  const browserIds = panes.map(tab => tab.linkedBrowser.browserId);
+  const userWs = SvalWindowWorkspace.of(window).id;
+
+  gBrowser.adoptSplitView(panes[0].splitview, { selectTab: false });
+  await TestUtils.waitForCondition(async () => {
+    await within(SvalPanel.observer.settled(), 10_000, "observer settling");
+    const nodes = (await SvalPanel.engine.tree()).nodes;
+    return ids.every(id => isWithin(nodes, id, userWs));
+  }, "both panes filed under the user's workspace");
+  takenPanes(ids);
+  Assert.deepEqual(
+    browserIds.map(id => emulationOf(id).network),
+    [null, null],
+    "neither pane keeps what the agent emulated"
+  );
+});
+
+/**
+ * A split moved out of an isolated agent's workspace asks about each pane,
+ * and a pane the user keeps back stays the agent's.
+ */
+add_task(async function each_pane_of_a_split_taken_across_jars_is_asked() {
+  const setup = await agentSetup({
+    sites: { "example.com": "allow" },
+    changes: { "example.com": "allow" },
+    isolated: true,
+  });
+  const { ids, panes } = await agentsSplit(setup);
+  // The user answers one question at a time: Move for the first pane, and
+  // Cancel for the second once the first has moved.
+  const asked = [];
+  const second = Promise.withResolvers();
+  const ask = SvalPanel.confirmJarCrossing;
+  SvalPanel.confirmJarCrossing = id => {
+    asked.push(id);
+    return id === ids[0] ? Promise.resolve(true) : second.promise;
+  };
+  atTaskEnd(() => {
+    second.resolve(false);
+    SvalPanel.confirmJarCrossing = ask;
+  });
+  const kept = panes[1].linkedBrowser.browserId;
+  const userWs = SvalWindowWorkspace.of(window).id;
+
+  gBrowser.adoptSplitView(panes[0].splitview, { selectTab: false });
+  await TestUtils.waitForCondition(
+    async () =>
+      asked.length === 2 &&
+      isWithin((await SvalPanel.engine.tree()).nodes, ids[0], userWs),
+    "the first pane filed under the user's workspace, the second asked"
+  );
+  await within(SvalPanel.observer.settled(), 10_000, "observer settling");
+  second.resolve(false);
+  await TestUtils.waitForCondition(
+    () =>
+      setup.win.gBrowser.tabs.some(t => t.linkedBrowser?.browserId === kept),
+    "the pane kept back going back to the agent's window"
+  );
+  await within(SvalPanel.observer.settled(), 10_000, "observer settling");
+  await within(
+    setup.win.SvalPanel.observer.settled(),
+    10_000,
+    "the agent's observer settling"
+  );
+  takenPanes(ids);
+  Assert.deepEqual(asked.toSorted(), ids.toSorted(), "each pane was asked");
+  Assert.ok(
+    isWithin((await SvalPanel.engine.tree()).nodes, ids[1], setup.ws),
+    "the pane kept back is still the agent's"
+  );
 });

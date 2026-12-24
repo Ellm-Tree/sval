@@ -36,6 +36,7 @@ them:
   browsing, and a SIGKILL (`scripts/private-browsing-test.sh`, nightly).
 - **No new workspaces.** A private window cannot make a workspace, switch
   workspaces, pair, or be seen by an agent.
-- **The one fallback.** If its panel fails to start, the window shows Firefox's
-  tab strip, which is live underneath. That keeps the window's tabs visible.
+- **No fallback to Firefox's tab strip.** The panel is a private window's only
+  list of its tabs, as in every other window. A panel that fails to start is
+  logged, and the window shows no tab list.
 - Design: `docs/superpowers/specs/2026-10-07-private-windows-design.md`.

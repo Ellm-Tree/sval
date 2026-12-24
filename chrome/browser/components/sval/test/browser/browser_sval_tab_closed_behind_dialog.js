@@ -40,7 +40,7 @@ add_task(
     await dialogShown(gDialogBox.dialog, "the dialog's load");
 
     // A document holding the window's other tab, and not this one's node.
-    const keptId = SessionStore.getCustomTabValue(kept, "sval-node-id");
+    const keptId = SvalSessionStore.getCustomTabValue(kept, "sval-node-id");
     Assert.ok(keptId, "the other tab has its node");
     SvalPanel.observer.closeOrphanTabs({ [keptId]: { kind: "tab" } });
 

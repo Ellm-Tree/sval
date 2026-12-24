@@ -8,7 +8,7 @@ manager's settings, sign-in and help links opened nothing. The tab opens
 in a new ordinary window instead (SvalPeek.ordinaryWindow).
 
 diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
-index 663c46328e..58d8e454f5 100644
+index 2f24444b9a..7363f4a1d1 100644
 --- a/browser/components/extensions/parent/ext-tabs.js
 +++ b/browser/components/extensions/parent/ext-tabs.js
 @@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(this, {
@@ -16,10 +16,10 @@ index 663c46328e..58d8e454f5 100644
      "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
    SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
 +  SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
  });
  
-@@ -677,12 +678,17 @@ this.tabs = class extends ExtensionAPIPersistent {
+ ChromeUtils.defineLazyGetter(this, "strBundle", function () {
+@@ -676,12 +677,17 @@ this.tabs = class extends ExtensionAPIPersistent {
            extensionApi,
          }).api(),
  

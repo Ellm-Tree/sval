@@ -58,6 +58,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   CLEAN_ADDRESS_NAME:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
   cleanAddressOf: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
@@ -68,7 +69,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   loadOf: "moz-src:///browser/components/sval/SvalLinkClick.sys.mjs",
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(
   lazy,
@@ -189,7 +189,7 @@ function webBrowserOf(wgp) {
  * Tells extensions that `tab` became its window's active tab, as a tab
  * switch's `TabSelect` does. A Quick Peek's page is the page on screen, so
  * the tabs API reports it as the active tab while it shows
- * (`extension-quick-peek-active.patch`).
+ * (`ext-sval.js`).
  *
  * @param {object} tab
  * @param {object} previousTab
@@ -252,7 +252,7 @@ class QuickPeek {
     const mark = event => markQuickPeek(event.target);
     win.addEventListener("TabOpen", mark, { capture: true });
     try {
-      this.tab = lazy.SvalTabs.addTab(win, load.href, {
+      this.tab = lazy.SvalTabBrowser.of(win).addTab(load.href, {
         inBackground: true,
         skipAnimation: true,
         userContextId: owner.userContextId,
@@ -282,7 +282,7 @@ class QuickPeek {
     if (!this.tab || !isQuickPeek(this.tab)) {
       return false;
     }
-    lazy.SvalTabs.hideTab(win, this.tab);
+    lazy.SvalTabBrowser.of(win).hideTab(this.tab);
 
     if (!styled.has(win)) {
       styled.add(win);
@@ -295,7 +295,10 @@ class QuickPeek {
     this.bar = this.makeBar();
     this.panel.prepend(this.bar);
     this.panel.classList.add("sval-quick-peek-panel");
-    lazy.SvalTabs.tabPanels(win).setAttribute("sval-quick-peek", "true");
+    lazy.SvalTabBrowser.of(win).tabpanels.setAttribute(
+      "sval-quick-peek",
+      "true"
+    );
     this.activate();
     this.update();
     this.stopLine = lazy.SvalLoadLine.follow(
@@ -318,9 +321,9 @@ class QuickPeek {
       "TabRemotenessChange",
       "TabAttrModified",
     ]) {
-      lazy.SvalTabs.addTabListener(win, type, this);
+      lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(type, this);
     }
-    lazy.SvalTabs.addTabsProgressListener(win, this.progress);
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener(this.progress);
     this.updateBackForward();
     this.tab.linkedBrowser.focus();
     announceActive(this.tab, owner);
@@ -494,7 +497,9 @@ class QuickPeek {
 
   /** Enables Back and Forward for the page on screen. */
   updateBackForward() {
-    this.win.UpdateBackForwardCommands(lazy.SvalTabs.webNavigation(this.win));
+    this.win.UpdateBackForwardCommands(
+      lazy.SvalTabBrowser.of(this.win).webNavigation
+    );
   }
 
   /** Draws the address and the shield. */
@@ -697,20 +702,19 @@ class QuickPeek {
     }
     const { win } = this;
     const focused = this.panel?.contains(win.document.activeElement);
-    lazy.SvalTabs.removeTab(win, this.tab, {
+    lazy.SvalTabBrowser.of(win).removeTab(this.tab, {
       animate: false,
       skipSessionStore: true,
       skipPermitUnload,
       closeWindowWithLastTab: false,
     });
     if (focused && this.tab.closing) {
-      lazy.SvalTabs.selectedBrowser(win).focus();
+      lazy.SvalTabBrowser.of(win).selectedBrowser.focus();
       // A dialog the owner's page opened under the Quick Peek was kept from
       // taking the keyboard (quick-peek-dialog-waits-for-focus.patch).
-      lazy.SvalTabs.tabDialogBox(
-        win,
-        lazy.SvalTabs.selectedBrowser(win)
-      ).focus();
+      lazy.SvalTabBrowser.of(win)
+        .getTabDialogBox(lazy.SvalTabBrowser.of(win).selectedBrowser)
+        .focus();
     }
   }
 
@@ -744,15 +748,15 @@ class QuickPeek {
     }
     this.kept = true;
     this.teardown();
-    lazy.SvalTabs.showTab(win, tab);
+    lazy.SvalTabBrowser.of(win).showTab(tab);
     // A pin's page has no place in the strip to follow (pins spec §5), and
     // the observer files a page kept from it at the end of the workspace.
     if (!isPin(owner)) {
-      lazy.SvalTabs.moveTabAfter(win, tab, owner);
+      lazy.SvalTabBrowser.of(win).moveTabAfter(tab, owner);
     }
     unmarkQuickPeek(tab);
     if (!split) {
-      lazy.SvalTabs.selectTab(win, tab);
+      lazy.SvalTabBrowser.of(win).selectedTab = tab;
     }
     const id = await observer.fileTab(tab);
     // The tab it came from may have closed, or gone to another window, in
@@ -768,8 +772,8 @@ class QuickPeek {
       SvalLog.warn("a kept Quick Peek stayed a tab: its split was not written");
     }
     // Into its split, unless the user has gone to another tab since.
-    if (!tab.closing && lazy.SvalTabs.selectedTab(win) === owner) {
-      lazy.SvalTabs.selectTab(win, tab);
+    if (!tab.closing && lazy.SvalTabBrowser.of(win).selectedTab === owner) {
+      lazy.SvalTabBrowser.of(win).selectedTab = tab;
     }
   }
 
@@ -786,7 +790,7 @@ class QuickPeek {
     if (
       !this.kept &&
       !owner.closing &&
-      lazy.SvalTabs.selectedTab(win) === owner
+      lazy.SvalTabBrowser.of(win).selectedTab === owner
     ) {
       announceActive(owner, this.tab);
     }
@@ -801,10 +805,10 @@ class QuickPeek {
       "TabRemotenessChange",
       "TabAttrModified",
     ]) {
-      lazy.SvalTabs.removeTabListener(win, type, this);
+      lazy.SvalTabBrowser.of(win).tabContainer.removeEventListener(type, this);
     }
-    lazy.SvalTabs.removeTabsProgressListener(win, this.progress);
-    lazy.SvalTabs.tabPanels(win).removeAttribute("sval-quick-peek");
+    lazy.SvalTabBrowser.of(win).removeTabsProgressListener(this.progress);
+    lazy.SvalTabBrowser.of(win).tabpanels.removeAttribute("sval-quick-peek");
     this.stopLine?.();
     this.stopLine = null;
     // The protection panel open for the page goes with the bar it grew from.
@@ -833,8 +837,8 @@ export const SvalQuickPeek = {
    */
   canOpen(browser, { from = null } = {}) {
     const win = browser?.documentGlobal;
-    const owner = lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.tabForBrowser(win, browser)
+    const owner = lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
       : undefined;
     return !(
       (!from && !Services.prefs.getBoolPref(QUICK_PEEK_PREF, true)) ||
@@ -842,8 +846,8 @@ export const SvalQuickPeek = {
       isQuickPeek(owner) ||
       quickPeeks.has(win) ||
       !canQuickPeekIn(win) ||
-      (owner !== lazy.SvalTabs.selectedTab(win) &&
-        !lazy.SvalTabs.splitViewBrowsers(win).includes(browser))
+      (owner !== lazy.SvalTabBrowser.of(win).selectedTab &&
+        !lazy.SvalTabBrowser.of(win).splitViewBrowsers.includes(browser))
     );
   },
 
@@ -922,11 +926,11 @@ export const SvalQuickPeek = {
       return false;
     }
     const win = browser.documentGlobal;
-    const owner = lazy.SvalTabs.tabForBrowser(win, browser);
+    const owner = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
     // A click in a pane makes it the one the toolbar drives
     // (`MozTabpanels`), so the Quick Peek is over it.
-    if (owner !== lazy.SvalTabs.selectedTab(win)) {
-      lazy.SvalTabs.selectTab(win, owner);
+    if (owner !== lazy.SvalTabBrowser.of(win).selectedTab) {
+      lazy.SvalTabBrowser.of(win).selectedTab = owner;
     }
     const quickPeek = new QuickPeek(win, owner, from);
     quickPeeks.set(win, quickPeek);
@@ -939,7 +943,7 @@ export const SvalQuickPeek = {
     }
     quickPeek.teardown();
     if (quickPeek.tab && !quickPeek.tab.closing) {
-      lazy.SvalTabs.removeTab(win, quickPeek.tab, {
+      lazy.SvalTabBrowser.of(win).removeTab(quickPeek.tab, {
         animate: false,
         skipSessionStore: true,
       });
@@ -966,7 +970,7 @@ export const SvalQuickPeek = {
    * @returns {object}
    */
   activeTab(win) {
-    return this.tabOf(win) ?? lazy.SvalTabs.selectedTab(win);
+    return this.tabOf(win) ?? lazy.SvalTabBrowser.of(win).selectedTab;
   },
 
   /**
@@ -982,11 +986,11 @@ export const SvalQuickPeek = {
     if (tab === this.tabOf(win)) {
       return;
     }
-    if (tab === lazy.SvalTabs.selectedTab(win)) {
+    if (tab === lazy.SvalTabBrowser.of(win).selectedTab) {
       this.close(win);
       return;
     }
-    lazy.SvalTabs.selectTab(win, tab);
+    lazy.SvalTabBrowser.of(win).selectedTab = tab;
   },
 
   /**

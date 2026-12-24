@@ -58,9 +58,9 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalExtensionWorkspaces:
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   WORKSPACE_SHOWN_TOPIC:
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
 });
@@ -511,7 +511,7 @@ function report(win) {
     emit("moved", infoIn(win, now, id));
   }
   if (before && now && before.ws === now.ws) {
-    for (const tab of lazy.SvalTabs.allTabs(win)) {
+    for (const tab of lazy.SvalTabBrowser.of(win).tabs) {
       const id = nodeIdOf(win, tab);
       if (id && groupOf(before.nodes, id) !== groupOf(now.nodes, id)) {
         tab.dispatchEvent(

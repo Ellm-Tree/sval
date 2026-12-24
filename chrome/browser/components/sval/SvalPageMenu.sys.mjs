@@ -40,6 +40,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   DevToolsShim: "chrome://devtools-startup/content/DevToolsShim.sys.mjs",
   IMAGE_ONLY_PROTOCOLS: "chrome://browser/content/nsContextMenu.sys.mjs",
@@ -62,7 +63,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalSiteStylePanel:
     "moz-src:///browser/components/sval/SvalSiteStylePanel.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
   TranslationsUtils:
     "chrome://global/content/translations/TranslationsUtils.mjs",
@@ -466,8 +466,10 @@ function linkItems(win, menu, ctx) {
     (menu.onSaveableLink ||
       menu.onPlainTextLink ||
       (menu.onMailtoLink && mailtoOpensInBrowser()));
-  const tabs = opens && lazy.SvalTabs.hasTabStrip(win);
-  const tab = tabs ? lazy.SvalTabs.tabForBrowser(win, menu.browser) : null;
+  const tabs = opens && !!lazy.SvalTabBrowser.of(win);
+  const tab = tabs
+    ? lazy.SvalTabBrowser.of(win).getTabForBrowser(menu.browser)
+    : null;
   const splits =
     tabs &&
     Services.prefs.getBoolPref("browser.tabs.splitView.enabled") &&

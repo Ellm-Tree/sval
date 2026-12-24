@@ -259,6 +259,7 @@ import { STATE_TOPIC } from "moz-src:///browser/components/sval/SvalAgentConst.s
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   recordResponse:
     "moz-src:///browser/components/sval/SvalAgentChallenge.sys.mjs",
@@ -269,7 +270,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   fullWindowShowing: "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
   windowForWorkspace:
     "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -1147,14 +1147,14 @@ export function createAgentGate({
    * gone it is a load, checked as any other. A tab in the user's control is
    * left alone, since its give back drops them (`takes`). A lazy tab has no
    * content, and reading its context would insert it
-   * (`Tabbrowser._createLazyBrowser`).
+   * (`SvalTabBrowser`'s `#makeLazy`).
    *
    * @param {(browser: object, agent: object) => boolean} which
    */
   function forgetCachedPages(which) {
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      for (const tab of lazy.SvalTabs.hasTabStrip(win)
-        ? lazy.SvalTabs.allTabs(win)
+      for (const tab of lazy.SvalTabBrowser.of(win)
+        ? lazy.SvalTabBrowser.of(win).tabs
         : []) {
         if (!tab.linkedPanel) {
           continue;

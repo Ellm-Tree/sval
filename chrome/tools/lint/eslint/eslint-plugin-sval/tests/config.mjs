@@ -113,7 +113,18 @@ const cases = [
     tabs,
     ["sval/bare-gbrowser"],
   ],
-  ["bare-gbrowser in SvalTabs", `${SVAL}/SvalTabs.sys.mjs`, tabs, []],
+  [
+    "bare-gbrowser in SvalTabs",
+    `${SVAL}/SvalTabs.sys.mjs`,
+    tabs,
+    ["sval/bare-gbrowser"],
+  ],
+  [
+    "bare-gbrowser in SvalTabBrowser",
+    `${SVAL}/SvalTabBrowser.sys.mjs`,
+    tabs,
+    [],
+  ],
   [
     "bare-gbrowser in SvalPrivateJars",
     `${SVAL}/SvalPrivateJars.sys.mjs`,

@@ -15,9 +15,7 @@ drag handler and labels, Page Setup and its command, Zoom Text Only's
 command, Page Info's key, the troubleshoot mode label browser windows
 set at startup, the menu updates in the tab strip code, the rule that
 hid keyboard-only items, the Windows and Linux themes' rules for the
-bar's own row, and the strings nothing shows. So does session
-store's synthetic opening of the hidden window's History menu, which
-served only Recently Closed Windows. The tests of the bookmarks menu's
+bar's own row, and the strings nothing shows. The tests of the bookmarks menu's
 search and macOS's Set as Default Browser item go with their items, and
 so does the File menu's count of selected tabs, which Sval's tab strip
 never selects. The zoom commands test leaves Zoom Text Only out.
@@ -750,30 +748,6 @@ index ea14425850..f47fdb1884 100644
          content/browser/browser-pageActions.js              (content/browser-pageActions.js)
          content/browser/browser-places.js                   (content/browser-places.js)
          content/browser/browser-safebrowsing.js             (content/browser-safebrowsing.js)
-diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
-index 318c55df58..4e2de0f646 100644
---- a/browser/components/sessionstore/SessionStore.sys.mjs
-+++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -2731,19 +2731,6 @@ var SessionStoreInternal = {
-         this._log.debug(
-           `Saved closed window:${winData.closedId} with ${winData.tabs.length} open tabs, ${winData._closedTabs.length} closed tabs`
-         );
--
--        // The first time we close a window, ensure it can be restored from the
--        // hidden window.
--        if (
--          AppConstants.platform == "macosx" &&
--          this._closedWindows.length == 1
--        ) {
--          // Fake a popupshowing event so shortcuts work:
--          let window = Services.appShell.hiddenDOMWindow;
--          let historyMenu = window.document.getElementById("history-menu");
--          let evt = new window.CustomEvent("popupshowing", { bubbles: true });
--          historyMenu.menupopup.dispatchEvent(evt);
--        }
-       } else if (!shouldStore) {
-         if (
-           winData._closedTabs.length &&
 diff --git a/browser/components/tabbrowser/content/browser-fullZoom.js b/browser/components/tabbrowser/content/browser-fullZoom.js
 index a90dece080..4138966183 100644
 --- a/browser/components/tabbrowser/content/browser-fullZoom.js
@@ -788,36 +762,6 @@ index a90dece080..4138966183 100644
    },
  
    // Setting & Pref Manipulation
-diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index 2b174f1f55..edf80af76f 100644
---- a/browser/components/tabbrowser/content/tabbrowser.js
-+++ b/browser/components/tabbrowser/content/tabbrowser.js
-@@ -9920,7 +9920,7 @@ var TabBarVisibility = {
-     let navbar = document.getElementById("nav-bar");
- 
-     // Sval: a window whose tabs Sval's panel shows keeps its strip collapsed
--    // (SvalFirefox.hideTabStrip), with its menus as Firefox sets them.
-+    // (SvalFirefox.hideTabStrip).
-     let stripHidden =
-       hideTabsToolbar ||
-       document.documentElement.hasAttribute("svaltabstriphidden");
-@@ -9944,16 +9944,5 @@ var TabBarVisibility = {
-     this._initialUpdateDone = true;
- 
-     tabsToolbar.collapsed = stripHidden;
--
--    // Stylize close menu items based on tab visibility. When a window will only
--    // ever have a single tab, only show the option to close the tab, and
--    // simplify the text since we don't need to disambiguate from closing the window.
--    document.getElementById("menu_closeWindow").hidden = hideTabsToolbar;
--    document.l10n.setAttributes(
--      document.getElementById("menu_close"),
--      hideTabsToolbar
--        ? "tabbrowser-menuitem-close"
--        : "tabbrowser-menuitem-close-tab"
--    );
-   },
- };
 diff --git a/browser/locales/en-US/browser/browserSets.ftl b/browser/locales/en-US/browser/browserSets.ftl
 index a1fab1edf1..25edef1abb 100644
 --- a/browser/locales/en-US/browser/browserSets.ftl

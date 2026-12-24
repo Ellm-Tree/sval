@@ -55,6 +55,17 @@ add_setup(async function () {
 });
 
 /**
+ * A page no other test has loaded. Gecko reads where a cached page came from
+ * out of its cache entry, which can lack it, and then asks nothing.
+ *
+ * @param {string} name
+ * @returns {string}
+ */
+function siteFor(name) {
+  return `${PAGE2}?${name}`;
+}
+
+/**
  * Opens a WebSocket from the page to the app, and waits for the prompt.
  *
  * @param {Element} browser
@@ -120,7 +131,7 @@ function forget(browser) {
 }
 
 add_task(async function block_keeps_the_page_from_the_app() {
-  await BrowserTestUtils.withNewTab(PAGE2, async browser => {
+  await BrowserTestUtils.withNewTab(siteFor("block"), async browser => {
     const before = app.opened;
     const prompt = await connectAndAsk(browser);
     Assert.equal(
@@ -134,7 +145,7 @@ add_task(async function block_keeps_the_page_from_the_app() {
 });
 
 add_task(async function allow_connects_the_page_to_the_app() {
-  await BrowserTestUtils.withNewTab(PAGE2, async browser => {
+  await BrowserTestUtils.withNewTab(siteFor("allow"), async browser => {
     const prompt = await connectAndAsk(browser);
     Assert.equal(
       await press(browser, prompt.button, "Allow"),

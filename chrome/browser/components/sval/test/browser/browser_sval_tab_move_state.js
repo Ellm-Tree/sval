@@ -46,7 +46,7 @@ function type(browser, value) {
 }
 
 function fieldIn(tab) {
-  return JSON.parse(SessionStore.getTabState(tab)).formdata?.id?.field;
+  return JSON.parse(SvalSessionStore.getTabState(tab)).formdata?.id?.field;
 }
 
 async function closeWindowOf(tab) {
@@ -97,7 +97,7 @@ add_task(async function a_tab_moved_while_it_loads_moves_cleanly() {
     "the moved tab's flush"
   );
   Assert.equal(
-    JSON.parse(SessionStore.getTabState(moved)).entries.at(-1)?.url,
+    JSON.parse(SvalSessionStore.getTabState(moved)).entries.at(-1)?.url,
     INPUT,
     "the moved tab's history ends at its page"
   );

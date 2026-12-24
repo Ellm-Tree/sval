@@ -32,6 +32,7 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   ANSWER_PROVIDER:
     "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   RECENT_TYPE:
@@ -47,7 +48,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** Each kind's hint: what Enter does there. */
@@ -136,7 +136,7 @@ function entersNewTab(win, result) {
       win,
       url,
       whereWith(win, result, {}),
-      lazy.SvalTabs.selectedBrowser(win)
+      lazy.SvalTabBrowser.of(win).selectedBrowser
     ) === "tab"
   );
 }

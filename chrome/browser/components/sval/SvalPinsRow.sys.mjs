@@ -60,6 +60,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   FAVORITES_CHANGED_TOPIC:
@@ -81,7 +82,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalPanelReveal: "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   copyMarkdownLink: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   copyText: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
@@ -378,7 +378,7 @@ export class SvalPinsRow {
     observe: (subject, topic, data) => {
       if (data === PINS_QUICK_PEEK_PREF) {
         // Each page holds the setting it was told; tell them again.
-        for (const tab of lazy.SvalTabs.allTabs(this.#window)) {
+        for (const tab of lazy.SvalTabBrowser.of(this.#window).tabs) {
           if (SvalPinPages.pageOfTab(tab)) {
             lazy.SvalPins.tellPage(tab);
           }
@@ -434,7 +434,7 @@ export class SvalPinsRow {
       jar: pin =>
         lazy.SvalWorkspaceJar.pinJar(
           pin,
-          lazy.SvalTabs.defaultUserContextId(win) ?? 0
+          lazy.SvalTabBrowser.of(win).defaultUserContextId ?? 0
         ),
       pinOf: guid => this.pinOf(guid),
       onChange: () => this.#pagesChanged(),
@@ -2217,14 +2217,18 @@ export class SvalPinsRow {
       this.#pages.take(tab, was, was);
       lazy.SvalPins.tellPage(tab);
       const tabId = lazy.SvalWorkspaceJar.identityOf(tab.userContextId)?.tabId;
-      const unfiled = observer?.unfile(tab);
       // The pin, isolated again, takes back the sign-ins its page kept as a
       // tab, once the tab carries no node id (`pinTab`).
       const pin = store.get(was.guid);
-      if (tabId && pin?.isolated) {
-        lazy.SvalWorkspaceJar.giveTabJarToPin(tabId, pin.id);
+      const unfiled = await observer?.unfile(tab, () => {
+        if (tabId && pin?.isolated) {
+          lazy.SvalWorkspaceJar.giveTabJarToPin(tabId, pin.id);
+        }
+      });
+      // Refused, the tab stays a tab of the Workspace, as it was.
+      if (unfiled === false) {
+        this.#pages.release(was.guid);
       }
-      await unfiled;
     }
   }
 
@@ -2567,14 +2571,18 @@ export class SvalPinsRow {
     if (tab && !tab.closing) {
       this.#pages.take(tab, { guid, url, name: name || url });
       lazy.SvalPins.tellPage(tab);
-      const unfiled = observer.unfile(tab);
       // The pin keeps the tab's sign-ins. Handed over once the tab carries
       // no node id, so `keepTabsInJar` never makes the tab a new jar.
       const pinId = store.get(guid)?.id;
-      if (node.lifecycle?.isolated === true && pinId) {
-        lazy.SvalWorkspaceJar.giveTabJarToPin(id, pinId);
+      const unfiled = await observer.unfile(tab, () => {
+        if (node.lifecycle?.isolated === true && pinId) {
+          lazy.SvalWorkspaceJar.giveTabJarToPin(id, pinId);
+        }
+      });
+      // Refused, the tab stays a tab of the Workspace beside the new pin.
+      if (!unfiled) {
+        this.#pages.release(guid);
       }
-      await unfiled;
     }
     return guid;
   }

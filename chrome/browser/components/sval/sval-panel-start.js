@@ -44,12 +44,6 @@ Object.assign(SvalPanel, {
   _startRetryTimer: null,
 
   /**
-   * Whether a start pass has read this device's copy, as `SvalTabs.attach`
-   * takes it (`copyRead`).
-   */
-  _copyRead: false,
-
-  /**
    * Says that startup did not finish, in the critical dialog (messages spec
    * §4). A sync key that cannot be read never gets here: the panel starts
    * without syncing and its indicator says so. Nothing tries startup again
@@ -256,7 +250,7 @@ Object.assign(SvalPanel, {
     )?.[1];
     const workspace = SvalPanelModel.currentWorkspace(
       nodes,
-      handed ?? this._workspace.rememberedOnLoad(),
+      handed ?? this._workspace.remembered(),
       this._workspace.takenElsewhere()
     );
     // The window's styles were computed as it loaded, so each change of
@@ -346,6 +340,12 @@ Object.assign(SvalPanel, {
     // Every start decides first run afresh, and the sync key may change
     // before it does.
     this._modules.SvalEngine.pastFirstRun = false;
+    // The first window of a launch takes the saved session's front window,
+    // which names the workspace it showed, once the store has read it.
+    await this._modules.SvalSessionStore.promiseInitialized;
+    if (window.closed) {
+      return;
+    }
     // A window Sval opened for a workspace (spec §10.7) is told which one
     // through `SvalPanelModel.handWorkspaceTo`, and this is where that becomes
     // the window's own record of what it shows. First, before the sync pass
@@ -383,6 +383,15 @@ Object.assign(SvalPanel, {
     // and every window looks like one that remembered something.
     const remembered = this._workspace.remembered();
     this._workspace.restoreMade();
+    // A window reopened on the Workspace a window just closed showed, as
+    // Undo Close Window reopens one, can start before that window's last
+    // flush decides whether to delete it. Until then the Workspace is taken
+    // elsewhere (`SvalPanelModel.holdWhileClosing`), and this window's first
+    // draw would put it on another. Nothing draws this window before it has
+    // an engine, so it waits here for the decision.
+    if (remembered) {
+      await this._modules.SvalPanelModel.closedWindowsDecided(remembered);
+    }
 
     // The footer is always on: it carries the feedback button as well as
     // the sync indicator, which `drawIndicator` shows or hides.
@@ -471,7 +480,8 @@ Object.assign(SvalPanel, {
     if (window.toolbar.visible) {
       return null;
     }
-    const bc = this._modules.SvalTabs.selectedBrowser(window)?.browsingContext;
+    const bc =
+      this._modules.SvalTabBrowser.of(window).selectedBrowser?.browsingContext;
     if (
       this._modules.SvalWorkspaceJar.isOwnJar(
         bc?.originAttributes?.userContextId ?? 0
@@ -521,7 +531,7 @@ Object.assign(SvalPanel, {
     await this._pins?.refresh();
     if (
       window.closed ||
-      this._modules.SvalTabs.selectedTab(window) !== landed
+      this._modules.SvalTabBrowser.of(window).selectedTab !== landed
     ) {
       return;
     }
@@ -584,7 +594,9 @@ Object.assign(SvalPanel, {
       ownPass = await this.syncNow();
       synced = !!ownPass;
     }
-    this._copyRead ||= synced;
+    if (synced) {
+      this._modules.markCopyRead(this._engine);
+    }
     if (!synced) {
       // The pass failed, so this device cannot know whether the folder already
       // holds a workspace: an own file that exists but cannot be read yet is
@@ -733,7 +745,7 @@ Object.assign(SvalPanel, {
       // tree already in it, one dragged out of another window
       // (`replaceTabWithWindow`), keeps that tab on screen.
       const startupTab = !this._modules.SvalTabs.nodeIdOf(
-        this._modules.SvalTabs.selectedTab(window)
+        this._modules.SvalTabBrowser.of(window).selectedTab
       );
       ({ wanted } = await SvalRestore.restore(window, {
         engine: this._engine,
@@ -744,27 +756,25 @@ Object.assign(SvalPanel, {
     // User Timing marks are how a launch's milestones are timed: the Gecko
     // profiler shows them, and scripts/perf.sh reads them from the window.
     performance.mark("sval-tabs-restored");
-    // A window that remembers a workspace holds the tabs the session brought
-    // back for it, and lets go below of those its workspace does not hold.
-    // Those are left unfiled until then, because one can carry the node of a
-    // tab another window shows, which filing would copy.
+    // A window that remembers a workspace lets go below of the tabs it holds
+    // that its workspace does not. Those are left unfiled until then, because
+    // one can carry the node of a tab another window shows, which filing
+    // would copy.
     await this._attachTabs({ keep: remembered ? wanted : null });
     // A window that remembered a workspace it could not have, such as the
     // second of two windows a session saved on one workspace, was given
     // another one while nothing mirrored its strip, so the hand-over skipped
-    // it. The session brought back the remembered workspace's tabs into this
-    // window, and no row here draws them. The hand-over runs now that the
-    // observer is attached: it materialises the adopted workspace and
-    // releases the rest, which nobody left here to come back to.
+    // it. The hand-over runs now that the observer is attached: it
+    // materialises the adopted workspace and releases the rest.
     if (remembered && remembered !== this._workspace.id) {
       await this._workspace.handOver(this._workspace.id, { hold: false });
     } else if (remembered && wanted && !window.closed) {
-      // A window the session brought back on its own workspace can hold tabs
-      // the tree has since moved to another workspace. They go as a move's
-      // do, and the window showing that workspace, now or later, opens them.
+      // A window back on its own workspace can hold tabs the tree has since
+      // moved to another workspace. They go as a move's do, and the window
+      // showing that workspace, now or later, opens them.
       await this._observer?.releaseTabsOutside(wanted, { hold: false });
     }
-    const landed = this._modules.SvalTabs.selectedTab(window);
+    const landed = this._modules.SvalTabBrowser.of(window).selectedTab;
     await this.refresh();
     if (pinGuid) {
       await this._landOnPin(pinGuid, landed);
@@ -864,7 +874,7 @@ Object.assign(SvalPanel, {
     if (this._observer || !this._workspace.id) {
       return;
     }
-    const { SvalTabs, SvalTree } = this._modules;
+    const { SvalTabBrowser, SvalTabs, SvalTree } = this._modules;
     if (this._inMemory) {
       // No sync document: nothing here is ever published, and the tree in
       // memory writes a page's address and title as they arrive.
@@ -885,10 +895,12 @@ Object.assign(SvalPanel, {
           this._resetUnloadedFeedTab(id);
         },
         onTitleHeld: id => this._paintTabName(id),
-        onTabHiddenChanged: () => this.render(),
+        onTabHiddenChanged: () => this.renderAfterThisTurn(),
         onTabSoundChanged: () => this._paintSound(),
       });
-      const shown = this._observer.nodeIdFor(SvalTabs.selectedTab(window));
+      const shown = this._observer.nodeIdFor(
+        SvalTabBrowser.of(window).selectedTab
+      );
       if (shown) {
         await this.selection.select(shown);
       }
@@ -897,7 +909,7 @@ Object.assign(SvalPanel, {
     this._observer = await SvalTabs.attach(window, {
       engine: this._engine,
       workspaceId: this._workspace.id,
-      copyRead: this._copyRead,
+      copyRead: this._modules.isCopyRead(this._engine),
       keep,
       syncDocument: SvalTree.SYNC_DOCUMENT,
       settings: this._settings,
@@ -924,13 +936,15 @@ Object.assign(SvalPanel, {
       onTitleHeld: id => this._paintTabName(id),
       // A tab an extension hid has no row, as in Firefox's tab strip, and
       // comes back when it is shown.
-      onTabHiddenChanged: () => this.render(),
+      onTabHiddenChanged: () => this.renderAfterThisTurn(),
       onKeptTabShown: id => this._workspace.keptTabShown(id),
       onTabSoundChanged: () => this._paintSound(),
     });
     // A tab restored at launch was selected before the observer existed, so no
     // `TabSelect` will report it. Read what the window shows now.
-    const shown = this._observer.nodeIdFor(SvalTabs.selectedTab(window));
+    const shown = this._observer.nodeIdFor(
+      SvalTabBrowser.of(window).selectedTab
+    );
     if (shown) {
       await this.selection.select(shown);
     }

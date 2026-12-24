@@ -271,7 +271,10 @@ add_task(
   async function a_restored_window_still_drops_its_untouched_workspace() {
     const { engine, win, shown } = await withNewWindowOnNewWorkspace();
     Assert.equal(
-      SessionStore.getCustomWindowValue(win, SvalPanelModel.MADE_WORKSPACE_KEY),
+      SvalSessionStore.getCustomWindowValue(
+        win,
+        SvalPanelModel.MADE_WORKSPACE_KEY
+      ),
       shown,
       "the window records the workspace it made"
     );
@@ -301,7 +304,7 @@ add_task(
     await SvalPanel.refresh();
 
     const opening = BrowserTestUtils.domWindowOpenedAndLoaded();
-    SessionStore.undoCloseWindow(0);
+    SvalSessionStore.undoCloseWindow(0);
     const reopened = await within(opening, 20_000, "the window reopening");
     registerCleanupFunction(async () => {
       if (!reopened.closed) {

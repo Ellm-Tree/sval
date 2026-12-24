@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
  * Copyright 2026 Ellm Tree, Inc. */
 
-import { SessionStore } from "resource:///modules/sessionstore/SessionStore.sys.mjs";
+import { SvalSessionStore } from "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   CURRENT_WORKSPACE_KEY:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   MADE_WORKSPACE_KEY:
@@ -18,7 +19,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalSerialQueue: "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   WORKSPACE: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   closedWindowsDecided:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -44,7 +44,7 @@ const windows = new WeakMap();
 let reopening = true;
 
 /** Settles once it has ({@link SvalWindowWorkspace.untilSessionReopened}). */
-let reopened = SessionStore.promiseAllWindowsRestored.then(() => {
+let reopened = SvalSessionStore.promiseAllWindowsRestored.then(() => {
   reopening = false;
 });
 
@@ -295,7 +295,7 @@ export class SvalWindowWorkspace {
    * profile and unable to tell two windows apart.
    *
    * A window the session store is not tracking throws
-   * (`SessionStore.sys.mjs`'s `getCustomWindowValue`), which is a window that
+   * (`SvalSessionStore.getCustomWindowValue`), which is a window that
    * has nothing remembered: the same case as a brand new one.
    *
    * @returns {string|null} a node id, or null when nothing is remembered.
@@ -305,27 +305,6 @@ export class SvalWindowWorkspace {
       lazy.CURRENT_WORKSPACE_KEY,
       "could not read which workspace this window shows"
     );
-  }
-
-  /**
-   * {@link remembered}, read as the window loads. A window the session
-   * store reopens gets its values only once it has shown
-   * (`SessionStoreInternal.undoCloseWindow` restores on the window's
-   * showing promise), and until then they are the state it is to restore,
-   * which `SessionStore.getWindowState` answers with.
-   *
-   * @returns {string|null} a node id, or null when nothing is remembered.
-   */
-  rememberedOnLoad() {
-    try {
-      const [state] = SessionStore.getWindowState(this.#win).windows;
-      return state?.extData?.[lazy.CURRENT_WORKSPACE_KEY] || null;
-    } catch (err) {
-      lazy.SvalLog.warn(
-        `could not read which workspace this window is to show: ${lazy.describeError(err)}`
-      );
-      return null;
-    }
   }
 
   /**
@@ -382,7 +361,7 @@ export class SvalWindowWorkspace {
    */
   #read(key, failure) {
     try {
-      return SessionStore.getCustomWindowValue(this.#win, key) || null;
+      return SvalSessionStore.getCustomWindowValue(this.#win, key) || null;
     } catch (err) {
       lazy.SvalLog.warn(`${failure}: ${lazy.describeError(err)}`);
       return null;
@@ -396,7 +375,7 @@ export class SvalWindowWorkspace {
    */
   #write(key, value, failure) {
     try {
-      SessionStore.setCustomWindowValue(this.#win, key, value);
+      SvalSessionStore.setCustomWindowValue(this.#win, key, value);
     } catch (err) {
       lazy.SvalLog.warn(`${failure}: ${lazy.describeError(err)}`);
     }
@@ -438,10 +417,8 @@ export class SvalWindowWorkspace {
   /**
    * Whether the session store is still reopening the windows the last
    * session left. A window it reopens holds the workspace it showed
-   * (`CURRENT_WORKSPACE_KEY`) only once the store has given the window its
-   * state: the launch's first window after that window's delayed startup
-   * (`SessionStoreInternal.initializeWindow`), and every other window once
-   * all of them have opened (`SessionStoreInternal.restoreWindows`).
+   * (`CURRENT_WORKSPACE_KEY`) only once the store has read the saved session
+   * and handed the window its record (`SvalSessionStore`'s `maybeClaim`).
    *
    * @returns {boolean}
    */
@@ -498,7 +475,7 @@ export class SvalWindowWorkspace {
       let id = SvalWindowWorkspace.of(win).id;
       if (!id) {
         try {
-          id = SessionStore.getCustomWindowValue(
+          id = SvalSessionStore.getCustomWindowValue(
             win,
             lazy.CURRENT_WORKSPACE_KEY
           );
@@ -860,7 +837,7 @@ export class SvalWindowWorkspace {
       // `hideTab` refuses the selected tab, so an outgoing tab still
       // selected would stay on screen; and removing a window's last
       // tab makes Firefox insert a replacement of its own, synchronously and
-      // before `TabClose` (`tabbrowser.js`'s `_beginRemoveTab`), which would
+      // before `TabClose` (`SvalTabBrowser._beginRemoveTab`), which would
       // arrive as a tab the user opened, filed wherever new tabs go, in the
       // middle of the hand-over.
       //
@@ -890,7 +867,7 @@ export class SvalWindowWorkspace {
       // queue (`onTreeChanged`), and a hand-over that waited for that queue
       // would wait for itself.
       observer.keepTabsInJar?.({ wait: false });
-      observer.keepSplits?.();
+      observer.arrange?.();
       // The counterpart to the error below. A window showing the wrong tabs
       // after a switch is the hardest thing in Sval to reason about from the
       // outside, and these three numbers are what the reasoning needs.
@@ -1066,7 +1043,7 @@ export class SvalWindowWorkspace {
     if (!tab) {
       return;
     }
-    const selected = tab === lazy.SvalTabs.selectedTab(win);
+    const selected = tab === lazy.SvalTabBrowser.of(win).selectedTab;
     this.#switchQueue
       .run(async () => {
         const nodes = (await this.#host.engine.tree()).nodes ?? {};
@@ -1078,13 +1055,13 @@ export class SvalWindowWorkspace {
         // goes to, and a switch queued behind it has since selected another
         // tab: the window follows a selection only while it still stands.
         if (selected) {
-          if (tab === lazy.SvalTabs.selectedTab(win)) {
+          if (tab === lazy.SvalTabBrowser.of(win).selectedTab) {
             await this.#switchToOnce(workspace);
           }
         } else if (
           !tab.closing &&
           !tab.hidden &&
-          tab !== lazy.SvalTabs.selectedTab(win)
+          tab !== lazy.SvalTabBrowser.of(win).selectedTab
         ) {
           lazy.SvalFirefox.hideForWorkspace(win, tab);
         }
@@ -1148,9 +1125,8 @@ export class SvalWindowWorkspace {
     const id = this.#id;
     if (id) {
       lazy.SvalRestore.takeKept(win, { nodes, workspaceId: id });
-      // A kept split's tabs come one at a time, and Firefox separates
-      // what each leaves behind.
-      this.#host.observer?.keepSplits?.();
+      // A kept split's tabs come one at a time, and each comes in no split.
+      this.#host.observer?.arrange?.();
     }
   }
 }

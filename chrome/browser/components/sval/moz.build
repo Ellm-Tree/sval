@@ -274,7 +274,9 @@ MOZ_SRC_FILES += [
     "SvalSecureDns.sys.mjs",
     "SvalSerialQueue.sys.mjs",
     "SvalSession.sys.mjs",
+    "SvalSessionFile.sys.mjs",
     "SvalSessionPages.sys.mjs",
+    "SvalSessionStore.sys.mjs",
     "SvalSettingsRegistry.sys.mjs",
     "SvalSettingsSync.sys.mjs",
     "SvalSharedFolder.sys.mjs",
@@ -296,8 +298,10 @@ MOZ_SRC_FILES += [
     "SvalSyncState.sys.mjs",
     "SvalTabActions.sys.mjs",
     "SvalTabAfterClose.sys.mjs",
+    "SvalTabBrowser.sys.mjs",
     "SvalTabDragOut.sys.mjs",
     "SvalTabHoverPreview.sys.mjs",
+    "SvalTabRestore.sys.mjs",
     "SvalTabs.sys.mjs",
     "SvalTabSwitcher.sys.mjs",
     "SvalTabVisits.sys.mjs",
@@ -384,6 +388,7 @@ BROWSER_CHROME_MANIFESTS += [
 ]
 
 XPCSHELL_TESTS_MANIFESTS += ["test/xpcshell/xpcshell.toml"]
+MARIONETTE_MANIFESTS += ["test/marionette/manifest.toml"]
 
 # The real-share suite. Every task skips unless the nightly job sets
 # SVAL_CI_SHARES=1.

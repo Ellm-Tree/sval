@@ -17,11 +17,9 @@
  * `TabOpen` that `gBrowser.addTab` dispatches before it returns, and the
  * pins set it from a capturing listener that runs first.
  *
- * SessionStore leaves a marked tab out of every session it keeps and out of
- * the recently closed tabs (`_collectWindowData`, `maybeSaveClosedTab`), as
- * after a restart each pin starts at its saved address (pins spec §5). The
- * mark is no attribute SessionStore restores, so a page it brought back
- * would be a hidden tab of no pin, which the tab observer files as a tab.
+ * The session store keeps no page state and no closed tab for a marked tab
+ * (`SvalSessionStore`), as after a restart each pin starts at its saved
+ * address (pins spec §5).
  */
 
 const PIN_ATTRIBUTE = "sval-pin";
@@ -52,16 +50,52 @@ export function pinGuidOf(tab) {
 }
 
 /**
+ * Marks `tab` as the pin's page. A tab that was no pin's page fires
+ * `TabPinned`, the event Firefox's tab model fires as a tab is pinned, which
+ * the window's tab model and the extensions' `tabs.onUpdated` hear. A tab
+ * marked inside its own `TabOpen` fires it once that is done, through
+ * {@link announcePinned}, as Firefox pins a tab after opening it.
+ *
  * @param {object} tab A Firefox tab.
  * @param {string} guid The pin's guid.
+ * @param {object} [options]
+ * @param {boolean} [options.opening] Whether `tab` is in its `TabOpen`.
  */
-export function markPin(tab, guid) {
+export function markPin(tab, guid, { opening = false } = {}) {
+  const was = isPin(tab);
   tab.setAttribute(PIN_ATTRIBUTE, guid);
+  if (!was && !opening) {
+    announcePinned(tab);
+  }
 }
 
-/** @param {object} tab A pin's page that becomes a normal tab. */
+/** @param {object} tab A tab {@link markPin} marked as it opened. */
+export function announcePinned(tab) {
+  announce(tab, "TabPinned");
+}
+
+/**
+ * Takes the mark off a pin's page that becomes a normal tab, which fires
+ * `TabUnpinned`.
+ *
+ * @param {object} tab
+ */
 export function unmarkPin(tab) {
+  if (!isPin(tab)) {
+    return;
+  }
   tab.removeAttribute(PIN_ATTRIBUTE);
+  announce(tab, "TabUnpinned");
+}
+
+/**
+ * @param {object} tab
+ * @param {string} type
+ */
+function announce(tab, type) {
+  tab.dispatchEvent(
+    new tab.documentGlobal.CustomEvent(type, { bubbles: true })
+  );
 }
 
 /**

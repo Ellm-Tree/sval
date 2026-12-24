@@ -24,7 +24,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 
@@ -168,7 +168,7 @@ export const SvalZeroGRoom = {
    * @param {Window} win A browser window with the Workspace panel.
    */
   startWindow(win) {
-    lazy.SvalTabs.addTabsProgressListener(win, {
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener({
       onLocationChange(browser, webProgress, request, location, flags) {
         if (
           webProgress.isTopLevel &&

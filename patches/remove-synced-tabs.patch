@@ -2,8 +2,8 @@ Sval: Remove the synced tabs sidebar
 
 The synced tabs sidebar listed tabs from a Firefox account, and Firefox
 accounts are locked off, so it could only ask the user to sign in. The
-component goes with the sidebar panel, switcher item, context menus and
-all-tabs menu button that opened it, the revamped sidebar's panel for
+component goes with the sidebar panel, switcher item and context menus
+that opened it, the revamped sidebar's panel for
 it, its strings and tests. WebRTC's indicator used the component's
 event emitter and takes toolkit's, which passes the event name first.
 
@@ -344,46 +344,6 @@ index b257e99c86..0db50f316b 100644
  ["browser_toolbar_sidebar_button.js"]
  skip-if = [
    "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && opt && a11y_checks && swgl && verify-standalone",
-diff --git a/browser/components/tabbrowser/content/browser-allTabsMenu.inc.xhtml b/browser/components/tabbrowser/content/browser-allTabsMenu.inc.xhtml
-index 7bc35a7a1a..03c432c6b2 100644
---- a/browser/components/tabbrowser/content/browser-allTabsMenu.inc.xhtml
-+++ b/browser/components/tabbrowser/content/browser-allTabsMenu.inc.xhtml
-@@ -8,9 +8,6 @@
-       <toolbarbutton id="allTabsMenu-searchTabs"
-                      class="subviewbutton"
-                      data-l10n-id="all-tabs-menu-search-tabs"/>
--      <toolbarbutton id="allTabsMenu-syncedTabs"
--                     class="subviewbutton"
--                     data-l10n-id="all-tabs-menu-synced-tabs"/>
-       <toolbarbutton id="allTabsMenu-closeDuplicateTabs"
-                      class="subviewbutton"
-                      data-l10n-id="all-tabs-menu-close-all-duplicate-tabs"/>
-diff --git a/browser/components/tabbrowser/content/browser-allTabsMenu.js b/browser/components/tabbrowser/content/browser-allTabsMenu.js
-index 7bd67ff15d..8a606a08fb 100644
---- a/browser/components/tabbrowser/content/browser-allTabsMenu.js
-+++ b/browser/components/tabbrowser/content/browser-allTabsMenu.js
-@@ -97,10 +97,6 @@ var gTabsPanel = {
-       );
-       closeDuplicateTabsItem.disabled =
-         !gBrowser.getAllDuplicateTabsToClose().length;
--
--      let syncedTabs = document.getElementById("allTabsMenu-syncedTabs");
--      syncedTabs.hidden =
--        !PlacesUIUtils.shouldShowTabsFromOtherComputersMenuitem();
-     });
- 
-     this.allTabsView.addEventListener("ViewShown", () =>
-@@ -129,10 +125,6 @@ var gTabsPanel = {
-         case "allTabsMenu-hiddenTabsButton":
-           PanelUI.showSubView(this.kElements.hiddenTabsView, target);
-           break;
--        case "allTabsMenu-syncedTabs":
--          Glean.browserUiInteraction.listAllTabsAction.tabs_from_devices.add(1);
--          SidebarController.show("viewTabsSidebar");
--          break;
-         case "allTabsMenu-groupsViewShowMore":
-           PanelUI.showSubView(this.kElements.groupsSubView, target);
-           break;
 diff --git a/browser/components/tabbrowser/test/browser/tabs/browser.toml b/browser/components/tabbrowser/test/browser/tabs/browser.toml
 index d8760aeceb..0c2afdc359 100644
 --- a/browser/components/tabbrowser/test/browser/tabs/browser.toml
@@ -398,20 +358,6 @@ index d8760aeceb..0c2afdc359 100644
  ["browser_tab_move_active_tab.js"]
  tags = "vertical-tabs"
  
-diff --git a/browser/locales/en-US/browser/allTabsMenu.ftl b/browser/locales/en-US/browser/allTabsMenu.ftl
-index 59de50bd34..ac84b1f477 100644
---- a/browser/locales/en-US/browser/allTabsMenu.ftl
-+++ b/browser/locales/en-US/browser/allTabsMenu.ftl
-@@ -15,9 +15,6 @@ all-tabs-menu-hidden-tabs =
- all-tabs-menu-close-all-duplicate-tabs =
-   .label = Close all duplicate tabs
- 
--all-tabs-menu-synced-tabs =
--  .label = Tabs from other devices
--
- # "Recent" refers to tab groups being sorted in recently used order. We show up
- # to five of these in this section.
- all-tabs-menu-recent-tab-groups-header = Recent tab groups
 diff --git a/browser/locales/en-US/browser/menubar.ftl b/browser/locales/en-US/browser/menubar.ftl
 index 592cfd5f58..e3f7cc5b09 100644
 --- a/browser/locales/en-US/browser/menubar.ftl

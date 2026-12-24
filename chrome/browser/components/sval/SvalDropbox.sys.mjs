@@ -20,9 +20,9 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -138,9 +138,9 @@ class PageWatch {
 
   /** The page's tabs, once the Peek has started. */
   _attach() {
-    if (lazy.SvalTabs.hasTabStrip(this.win)) {
-      lazy.SvalTabs.addTabsProgressListener(this.win, this.listener);
-      this.browser = lazy.SvalTabs.selectedBrowser(this.win);
+    if (lazy.SvalTabBrowser.of(this.win)) {
+      lazy.SvalTabBrowser.of(this.win).addTabsProgressListener(this.listener);
+      this.browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
       return;
     }
     this.started = subject => {
@@ -256,8 +256,10 @@ class PageWatch {
     lazy.clearTimeout(this.idle);
     Services.obs.removeObserver(this.onResponse, "http-on-examine-response");
     try {
-      if (lazy.SvalTabs.hasTabStrip(this.win)) {
-        lazy.SvalTabs.removeTabsProgressListener(this.win, this.listener);
+      if (lazy.SvalTabBrowser.of(this.win)) {
+        lazy.SvalTabBrowser.of(this.win).removeTabsProgressListener(
+          this.listener
+        );
       }
     } catch {}
   }

@@ -54,6 +54,7 @@
  * **Names and addresses are never logged** (Sval `CONTRIBUTING.md` rule 10).
  */
 
+import { SvalTabBrowser } from "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs";
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
@@ -61,9 +62,9 @@ import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 import {
   hiddenWorkspaceUnloadMs,
   PAGE_ANSWER_MS,
-  SvalTabs,
 } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import {
+  announcePinned,
   isPin,
   isPinPage,
   isStandIn,
@@ -155,10 +156,10 @@ export function pinPages(window = null) {
     : [...byWindow.keys()].filter(win => !win.closed);
   const tabs = [];
   for (const win of wins) {
-    if (!SvalTabs.hasTabStrip(win)) {
+    if (!SvalTabBrowser.of(win)) {
       continue;
     }
-    for (const tab of SvalTabs.allTabs(win)) {
+    for (const tab of SvalTabBrowser.of(win).tabs) {
       if (isPinPage(tab) && !tab.closing) {
         tabs.push(tab);
       }
@@ -213,7 +214,7 @@ function closeStandIn(tab) {
     frames.delete(tab);
   }
   if (!tab.closing && tab.isConnected) {
-    SvalTabs.removeTab(win, tab, {
+    SvalTabBrowser.of(win).removeTab(tab, {
       animate: false,
       skipSessionStore: true,
       closeWindowWithLastTab: false,
@@ -229,10 +230,10 @@ function closeStandIn(tab) {
  */
 function closeStandInsOf(guid, jar) {
   for (const win of byWindow.keys()) {
-    if (win.closed || !SvalTabs.hasTabStrip(win)) {
+    if (win.closed || !SvalTabBrowser.of(win)) {
       continue;
     }
-    for (const tab of [...SvalTabs.allTabs(win)]) {
+    for (const tab of [...SvalTabBrowser.of(win).tabs]) {
       if (
         isStandIn(tab) &&
         pinGuidOf(tab) === guid &&
@@ -396,7 +397,7 @@ function scheduleSweep() {
  */
 function closePage(tab, { asked = false } = {}) {
   if (!tab.closing) {
-    SvalTabs.removeTab(tab.documentGlobal, tab, {
+    SvalTabBrowser.of(tab.documentGlobal).removeTab(tab, {
       animate: false,
       skipSessionStore: true,
       closeWindowWithLastTab: false,
@@ -514,9 +515,9 @@ export class SvalPinPages {
     this.#window = window;
     this.bind(options);
     for (const type of TAB_EVENTS) {
-      SvalTabs.addTabListener(window, type, this);
+      SvalTabBrowser.of(window).tabContainer.addEventListener(type, this);
     }
-    SvalTabs.addTabsProgressListener(window, this.#progress);
+    SvalTabBrowser.of(window).addTabsProgressListener(this.#progress);
     // The page comes back to a window that shows its stand-in as the window
     // comes to the front, as it comes to the window that selects its pin.
     window.addEventListener("activate", this);
@@ -568,11 +569,16 @@ export class SvalPinPages {
   /** Stops listening. The pages in the window go with it. */
   stop() {
     this.#window.removeEventListener("activate", this);
-    if (SvalTabs.hasTabStrip(this.#window)) {
+    if (SvalTabBrowser.of(this.#window)) {
       for (const type of TAB_EVENTS) {
-        SvalTabs.removeTabListener(this.#window, type, this);
+        SvalTabBrowser.of(this.#window).tabContainer.removeEventListener(
+          type,
+          this
+        );
       }
-      SvalTabs.removeTabsProgressListener(this.#window, this.#progress);
+      SvalTabBrowser.of(this.#window).removeTabsProgressListener(
+        this.#progress
+      );
     }
     if (byWindow.get(this.#window) === this) {
       byWindow.delete(this.#window);
@@ -645,7 +651,7 @@ export class SvalPinPages {
 
   /** @returns {string|null} the guid of the pin whose page is selected. */
   get selectedGuid() {
-    const tab = SvalTabs.selectedTab(this.#window);
+    const tab = SvalTabBrowser.of(this.#window).selectedTab;
     return isPin(tab) ? pinGuidOf(tab) : null;
   }
 
@@ -672,7 +678,7 @@ export class SvalPinPages {
     const pin = this.#pinOf?.(guid);
     return pin
       ? this.#jar(pin)
-      : (SvalTabs.defaultUserContextId(this.#window) ?? 0);
+      : (SvalTabBrowser.of(this.#window).defaultUserContextId ?? 0);
   }
 
   /**
@@ -746,7 +752,7 @@ export class SvalPinPages {
       return null;
     }
     factsOf(tab).name = pin.name;
-    SvalTabs.selectTab(this.#window, tab);
+    SvalTabBrowser.of(this.#window).selectedTab = tab;
     return tab;
   }
 
@@ -801,7 +807,7 @@ export class SvalPinPages {
     win.addEventListener("TabOpen", mark, { capture: true });
     let tab = null;
     try {
-      tab = SvalTabs.addTrustedTab(win, "about:blank", {
+      tab = SvalTabBrowser.of(win).addTrustedTab("about:blank", {
         inBackground: true,
         skipAnimation: true,
         userContextId: page.userContextId,
@@ -820,7 +826,7 @@ export class SvalPinPages {
     if (frame) {
       frames.set(tab, frame);
     }
-    SvalTabs.selectTab(win, tab);
+    SvalTabBrowser.of(win).selectedTab = tab;
     const stack = tab.linkedBrowser?.parentNode;
     if (frame && stack) {
       const img = win.document.createElementNS(
@@ -860,7 +866,7 @@ export class SvalPinPages {
     let moved = null;
     moving.add(tab);
     try {
-      moved = SvalTabs.adoptTab(win, tab, { selectTab: true });
+      moved = SvalTabBrowser.of(win).adoptTab(tab, { selectTab: true });
     } catch (err) {
       SvalLog.warn(`a pin's page did not move: ${SvalLog.errorName(err)}`);
     } finally {
@@ -891,11 +897,11 @@ export class SvalPinPages {
     if (there) {
       return there;
     }
-    const mark = event => markPin(event.target, pin.guid);
+    const mark = event => markPin(event.target, pin.guid, { opening: true });
     win.addEventListener("TabOpen", mark, { capture: true });
     let tab;
     try {
-      tab = SvalTabs.addTrustedTab(win, pin.url, {
+      tab = SvalTabBrowser.of(win).addTrustedTab(pin.url, {
         inBackground: true,
         skipAnimation: true,
         userContextId: jar,
@@ -909,7 +915,8 @@ export class SvalPinPages {
     if (!tab || !isPin(tab)) {
       return null;
     }
-    SvalTabs.hideTab(win, tab);
+    announcePinned(tab);
+    SvalTabBrowser.of(win).hideTab(tab);
     facts.set(tab, {
       url: pin.url,
       name: pin.name,
@@ -955,7 +962,7 @@ export class SvalPinPages {
       viewedIn: this.#workspaceId(),
     });
     if (!tab.selected) {
-      SvalTabs.hideTab(this.#window, tab);
+      SvalTabBrowser.of(this.#window).hideTab(tab);
     }
     changed();
   }
@@ -981,11 +988,11 @@ export class SvalPinPages {
    * @returns {object} the tab.
    */
   releaseTab(tab) {
-    SvalTabs.moveTabTo(this.#window, tab, { tabIndex: 0 });
+    SvalTabBrowser.of(this.#window).moveTabTo(tab, { tabIndex: 0 });
     unmarkPin(tab);
     facts.delete(tab);
     lazy.SvalPins.tellPage(tab);
-    SvalTabs.showTab(this.#window, tab);
+    SvalTabBrowser.of(this.#window).showTab(tab);
     changed();
     return tab;
   }
@@ -1100,10 +1107,10 @@ export class SvalPinPages {
    * @returns {object[]}
    */
   tabsOfShownWorkspace() {
-    if (!SvalTabs.hasTabStrip(this.#window)) {
+    if (!SvalTabBrowser.of(this.#window)) {
       return [];
     }
-    return SvalTabs.allTabs(this.#window).filter(
+    return SvalTabBrowser.of(this.#window).tabs.filter(
       tab =>
         isPinPage(tab) &&
         !tab.closing &&
@@ -1190,7 +1197,7 @@ export class SvalPinPages {
 
   /** @param {Element} browser A browser whose page moved. */
   #moved(browser) {
-    const tab = SvalTabs.tabForBrowser(this.#window, browser);
+    const tab = SvalTabBrowser.of(this.#window).getTabForBrowser(browser);
     if (!tab || !isPinPage(tab)) {
       return;
     }
@@ -1230,14 +1237,14 @@ export class SvalPinPages {
         // and the window's other tab lists walk. A selected tab cannot be
         // hidden (`hideTab`), so it is hidden as it is left. A stand-in
         // left goes.
-        for (const each of [...SvalTabs.allTabs(this.#window)]) {
+        for (const each of [...SvalTabBrowser.of(this.#window).tabs]) {
           if (each.selected || each.closing) {
             continue;
           }
           if (isStandIn(each)) {
             closeStandIn(each);
           } else if (isPin(each) && !each.hidden) {
-            SvalTabs.hideTab(this.#window, each);
+            SvalTabBrowser.of(this.#window).hideTab(each);
           }
         }
         changed();
@@ -1255,7 +1262,7 @@ export class SvalPinPages {
         }
         break;
       case "activate": {
-        const shown = SvalTabs.selectedTab(this.#window);
+        const shown = SvalTabBrowser.of(this.#window).selectedTab;
         if (!isStandIn(shown)) {
           break;
         }

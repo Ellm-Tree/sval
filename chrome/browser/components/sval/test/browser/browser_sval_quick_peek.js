@@ -217,7 +217,7 @@ function pageMark(browser) {
 
 add_task(async function an_alt_click_shows_the_link_over_the_tab() {
   const { tab } = await openLinks();
-  const closedBefore = SessionStore.getClosedTabCountForWindow(window);
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(window);
 
   const quickPeek = await quickPeekAt(tab.linkedBrowser);
   Assert.equal(gBrowser.selectedTab, tab, "the tab under it stays selected");
@@ -282,7 +282,7 @@ add_task(async function an_alt_click_shows_the_link_over_the_tab() {
     "the quick-peeked page is in History"
   );
   Assert.equal(
-    SessionStore.getClosedTabCountForWindow(window),
+    SvalSessionStore.getClosedTabCountForWindow(window),
     closedBefore,
     "and in no recently closed list"
   );
@@ -1238,9 +1238,9 @@ add_task(
       "the window closing"
     );
 
-    const [closed] = SessionStore.getClosedWindowData();
+    const [closed] = SvalSessionStore.getClosedWindowData();
     const urls = closed.tabs.map(tab => tab.entries.at(-1)?.url);
-    SessionStore.forgetClosedWindowById(closed.closedId);
+    SvalSessionStore.forgetClosedWindowById(closed.closedId);
     Assert.deepEqual(
       urls,
       shown,

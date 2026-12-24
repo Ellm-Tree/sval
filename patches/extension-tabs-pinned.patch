@@ -1,0 +1,46 @@
+Sval: an extension's pinned tab is a pin of Sval's pins row
+
+Firefox's tabs.create({pinned}) and tabs.update({pinned}) pin a tab in
+the tab strip. Sval has no pinned tabs of its own: SvalTabBrowser's
+pinTab and unpinTab are the tab's Pin and the pin's Unpin, which finish
+once the pin is written, so tabs.update awaits them to answer with the
+tab as it is after, and tabs.create pins the tab once its page has
+loaded, since a pin is made of the page's address.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -820,6 +820,13 @@
+               nativeTab.toggleMuteAudio(extension.id);
+             }
+ 
++            // Sval: a pinned tab is a pin's page, which the tab's Pin makes
++            // from the page it loads (SvalTabBrowser.pinTab).
++            if (createProperties.pinned) {
++              await tabTracker.awaitTabReady(nativeTab);
++              await window.gBrowser.pinTab(nativeTab);
++            }
++
+             // We intentionally return as soon as possible after creating the
+             // tab, without waiting for load completion. Some tabs APIs use
+             // tabTracker.awaitTabReady to await load completion if needed.
+@@ -932,10 +939,16 @@
+             }
+           }
+           if (updateProperties.pinned !== null) {
+-            if (updateProperties.pinned) {
+-              tabbrowser.pinTab(nativeTab);
++            // Sval: the tab's Pin and the pin's Unpin, which finish
++            // asynchronously (SvalTabBrowser.pinTab). An onUpdated listener
++            // may close the tab meanwhile, which leaves nothing to answer.
++            if (updateProperties.pinned) {
++              await tabbrowser.pinTab(nativeTab);
+             } else {
+-              tabbrowser.unpinTab(nativeTab);
++              await tabbrowser.unpinTab(nativeTab);
++            }
++            if (!nativeTab.linkedBrowser) {
++              return undefined;
+             }
+           }
+           if (updateProperties.openerTabId !== null) {

@@ -41,9 +41,8 @@ A WebDriver window's tabs are held in memory, as a private window's are
 (`SvalPrivateSession.sys.mjs`), though the window is not private. Its
 workspace is never saved or synced, so no other device sees it, and the
 switcher does not list it. The panel says so in the window's footer. The
-window is in no session Firefox saves either, so a restart, a crash, Restore
-Previous Session or the recently closed windows never bring it back
-(`sessionstore-unsaved-windows.patch`). When
+window is in no session Sval saves either, so a restart, a crash or the
+recently closed windows never bring it back (`SvalSessionStore`). When
 the window closes, its workspace goes, and so do its jar's cookies and site
 data. If Sval stops first, as in a crash, nothing of the workspace was
 written, and Sval removes the jar it leaves the next time it removes the jars

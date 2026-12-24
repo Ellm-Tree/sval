@@ -1,0 +1,20 @@
+Sval: Measure a page's dropdown by its rows
+
+browser_selectpopup.js checks that a list of four shown rows is less than five
+rows tall. On Linux, Sval's menu draws its own edge and shadow inside its
+popup, which is taller than the rows by both. The test measures the box the
+rows are in.
+
+diff --git a/browser/base/content/test/forms/browser_selectpopup.js b/browser/base/content/test/forms/browser_selectpopup.js
+index 15510d569d..4edc665fff 100644
+--- a/browser/base/content/test/forms/browser_selectpopup.js
++++ b/browser/base/content/test/forms/browser_selectpopup.js
+@@ -735,7 +735,7 @@ add_task(async function test_somehidden() {
+     "Height contains at least 4 items"
+   );
+   Assert.less(
+-    selectPopup.getBoundingClientRect().height,
++    selectPopup.scrollBox.getBoundingClientRect().height,
+     selectPopup.lastElementChild.getBoundingClientRect().height * 5,
+     "Height doesn't contain 5 items"
+   );

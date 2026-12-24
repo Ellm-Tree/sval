@@ -1,0 +1,37 @@
+Sval: an extension's sessions.restore waits for the Workspace tree
+
+A Sval window reopens a closed tab once its node is written back to the
+Workspace tree (SvalTabs' reopenClosedTab), so sessions.restore awaits
+the reopen before it answers with the tab.
+
+diff --git a/browser/components/extensions/parent/ext-sessions.js b/browser/components/extensions/parent/ext-sessions.js
+index ce76ae0106..439c5144ed 100644
+--- a/browser/components/extensions/parent/ext-sessions.js
++++ b/browser/components/extensions/parent/ext-sessions.js
+@@ -15,7 +15,7 @@ const SS_ON_CLOSED_OBJECTS_CHANGED = "sessionstore-closed-objects-changed";
+ 
+ // A Sval window's tab observer reopens a closed tab only while the window
+ // shows the workspace the tab closed in, straight into that workspace's jar,
+-// as the undo close tab key does.
++// as the undo close tab key does, once the Workspace tree holds it again.
+ const undoCloseById = (closedId, includePrivate, targetWindow) => {
+   const observer = targetWindow?.SvalPanel?.observer;
+   return observer
+@@ -210,7 +210,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+                 extension.privateBrowsingAllowed
+               );
+             }
+-            session = undoCloseById(
++            session = await undoCloseById(
+               closedId,
+               extension.privateBrowsingAllowed,
+               targetWindow // ignored if we are restoring a window
+@@ -241,7 +241,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+                 closedId,
+                 extension.privateBrowsingAllowed
+               );
+-              session = undoCloseById(
++              session = await undoCloseById(
+                 closedId,
+                 extension.privateBrowsingAllowed,
+                 targetWindow

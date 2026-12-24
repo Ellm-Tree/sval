@@ -8,11 +8,8 @@
 /* import-globals-from sval_pins_helpers.js */
 
 /**
- * A pin's page is in no session Firefox keeps (pins spec §5: after a restart
- * each pin starts at its saved address). Its mark is an attribute of the
- * live tab, so a page brought back from a session, a closed window or the
- * recently closed tabs would come back as a hidden tab of no pin, and the
- * tab observer would file it as a tab of the window's workspace.
+ * A pin's page is in no session Sval keeps (pins spec §5: after a restart
+ * each pin starts at its saved address), and no recently closed tab.
  */
 
 Services.scriptloader.loadSubScript(
@@ -26,45 +23,21 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 
 add_setup(pinsSetup);
 
-/**
- * @param {object} state A window's state, as `SessionStore` collects it.
- * @returns {string[]} the address each of its tabs shows.
- */
-function savedAddresses(state) {
-  return state.tabs.map(tab => tab.entries[tab.index - 1]?.url ?? "");
-}
+const { SvalSessionFile } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSessionFile.sys.mjs"
+);
 
-add_task(async function a_pins_page_is_left_out_of_the_windows_state() {
+add_task(async function a_pins_page_is_in_no_saved_session() {
   const url = `${PAGE}?session=state`;
   const guid = await pinFavorite(url, "Saved");
   await clickTile(guid, url);
   await TabStateFlusher.flushWindow(window);
-
-  let state = SessionStore.getWindowState(window).windows[0];
+  await SvalSessionStore.saveForTests();
+  const { state } = await SvalSessionFile.read();
   Assert.ok(
-    !savedAddresses(state).includes(url),
-    "the selected pin's page is in no saved tab"
+    !JSON.stringify(state.pages).includes(url),
+    "the pin's page is in no saved page state"
   );
-  Assert.equal(state.selected, 1, "the window restores on its first tab");
-
-  // A tab opened after the page sits after it in the strip.
-  const tab = await within(
-    BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE2),
-    10_000,
-    "a tab opening after the page"
-  );
-  await TabStateFlusher.flushWindow(window);
-  state = SessionStore.getWindowState(window).windows[0];
-  Assert.ok(
-    !savedAddresses(state).includes(url),
-    "the page out of sight is in no saved tab"
-  );
-  Assert.equal(
-    savedAddresses(state)[state.selected - 1],
-    PAGE2,
-    "the window restores on the tab it shows"
-  );
-  BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function a_closed_pins_page_is_no_recently_closed_tab() {
@@ -72,11 +45,11 @@ add_task(async function a_closed_pins_page_is_no_recently_closed_tab() {
   const guid = await pinFavorite(url, "Closed");
   const page = await clickTile(guid, url);
   await TabStateFlusher.flush(page.linkedBrowser);
-  const before = SessionStore.getClosedTabCountForWindow(window);
+  const before = SvalSessionStore.getClosedTabCountForWindow(window);
   // Closed as Firefox closes a tab, which records it.
   gBrowser.removeTab(page, { animate: false });
   Assert.equal(
-    SessionStore.getClosedTabCountForWindow(window),
+    SvalSessionStore.getClosedTabCountForWindow(window),
     before,
     "Undo Close Tab cannot bring it back"
   );

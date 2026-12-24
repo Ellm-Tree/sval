@@ -2,20 +2,21 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * @file A Sval module that reaches Firefox's tabbrowser, `gBrowser`, itself.
- * `SvalTabs.sys.mjs` is the one module that does, with one function for
- * each operation on the window's tabs, so that tabbrowser can be replaced
- * behind it. A comment that names `gBrowser` passes.
+ * @file A Sval module that reaches a window's tab model as `gBrowser`.
+ * Every Sval module asks `SvalTabBrowser.of(window)` for it, so the one
+ * place that binds the model is the one place that names it. A comment
+ * that names `gBrowser` passes.
  */
 
 export default {
   meta: {
     type: "problem",
     docs: {
-      description: "Requires Sval's modules to reach gBrowser through SvalTabs",
+      description:
+        "Requires Sval's modules to reach a window's tab model through SvalTabBrowser.of",
     },
     messages: {
-      bare: "reach the window's tabs through SvalTabs (SvalTabs.sys.mjs), the one module that uses gBrowser",
+      bare: "reach the window's tab model through SvalTabBrowser.of(window), never as gBrowser",
     },
     schema: [],
   },

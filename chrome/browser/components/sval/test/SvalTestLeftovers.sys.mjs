@@ -8,7 +8,7 @@
  * (`Tester.nextTest`, `mochitest-files-start-without-leftovers.patch`), so
  * Mozilla's files get it as well as Sval's. A file that opens a window after
  * closing one it browsed in calls {@link SvalTestLeftovers.beforeFile} before
- * that window as well (`sessionstore-test-windows-without-leftovers.patch`).
+ * that window as well (`ext-tabs-test-windows-without-leftovers.patch`).
  *
  * A removal that fails fails the file that ended, before the harness logs its
  * end: every file after it starts outside Known Good state, and the file that

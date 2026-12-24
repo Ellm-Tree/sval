@@ -3,9 +3,8 @@ Sval: remove Firefox's padlock, site button, and reader and split buttons
 Sval's protection button replaces the padlock and the site button, and
 the padlock's dragstart listener takes a missing element. Sval's header
 draws its own reader and split buttons under these ids, so
-AboutReaderParent.updateReaderButton, tabsplitview.js's
-updateUrlbarButton and the toolbox's click and keypress handlers drive
-them.
+AboutReaderParent.updateReaderButton, SvalTabBrowser's split view and
+the toolbox's click and keypress handlers drive them.
 
 diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/content/navigator-toolbox.inc.xhtml
 index f87796d500..1d1f8994e2 100644

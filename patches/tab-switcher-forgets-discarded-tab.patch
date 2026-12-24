@@ -7,8 +7,8 @@ stays loading for good: the switch never finishes, TabSwitchDone never
 fires and the command dispatcher stays locked. Ctrl+Tab warms the tab its
 selection is on, and Sval discards the tabs a delete holds behind its Undo
 message, so selecting a Split in Ctrl+Tab and closing it hit this.
-discardBrowser now tells the switcher, which drops the tab as unloaded,
-as it drops a removed one.
+The window's discardBrowser tells the switcher, which drops the tab as
+unloaded, as it drops a removed one.
 
 diff --git a/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs b/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs
 index 99f4347906..fe67352e2f 100644
@@ -46,18 +46,3 @@ index 99f4347906..fe67352e2f 100644
          case "MozLayerTreeReady": {
            let browser = event.originalTarget;
            if (!browser.renderLayers) {
-diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index 10cc50c14e..dc2dc3856a 100644
---- a/browser/components/tabbrowser/content/tabbrowser.js
-+++ b/browser/components/tabbrowser/content/tabbrowser.js
-@@ -2920,6 +2920,10 @@
- 
-       this._createLazyBrowser(aTab);
- 
-+      // A tab the switcher is warming would otherwise be waited on for
-+      // layers a discarded browser never sends.
-+      this._switcher?.onTabDiscarded(aTab);
-+
-       let evt = new CustomEvent("TabBrowserDiscarded", { bubbles: true });
-       aTab.dispatchEvent(evt);
-       return true;

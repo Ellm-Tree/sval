@@ -1,0 +1,39 @@
+Sval: an extension can highlight a tab it has just opened
+
+A highlighted tab is a row selected in the Workspace panel
+(ext-sval.js's tabHighlights), and a tab just opened has no row until
+the panel files it a moment after its TabOpen. tabs.highlight and
+tabs.update({highlighted}) on such a tab selected nothing and sent no
+onHighlighted, so they wait for the tab's row first.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 7363f4a1d1..004705831c 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -926,7 +926,7 @@ this.tabs = class extends ExtensionAPIPersistent {
+             if (updateProperties.highlighted) {
+               // Select the highlighted tab unless active:false is provided.
+               // Note that Chrome selects it even in that case.
+-              tabHighlights.add(nativeTab, {
++              await tabHighlights.add(nativeTab, {
+                 show: updateProperties.active !== false,
+               });
+             } else {
+@@ -1727,7 +1727,7 @@ this.tabs = class extends ExtensionAPIPersistent {
+           return hidden;
+         },
+ 
+-        highlight(highlightInfo) {
++        async highlight(highlightInfo) {
+           let { windowId, tabs, populate } = highlightInfo;
+           if (windowId == null) {
+             windowId = Window.WINDOW_ID_CURRENT;
+@@ -1744,7 +1744,7 @@ this.tabs = class extends ExtensionAPIPersistent {
+           }
+           // Sval: the tabs' rows are selected in the Workspace panel
+           // (tabHighlights).
+-          tabHighlights.set(
++          await tabHighlights.set(
+             window,
+             tabs.map(tabIndex => {
+               let tab = window.gBrowser.tabs[tabIndex];

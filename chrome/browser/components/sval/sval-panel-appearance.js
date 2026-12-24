@@ -738,7 +738,7 @@ Object.assign(SvalPanel, {
    * Prefaces the window's title with the workspace it shows.
    *
    * `titlepreface` on the document element is Firefox's own hook for this
-   * (`tabbrowser.js`'s `#determineContentTitle` reads it, and `ext-browser.js`'s
+   * (`SvalTabBrowser.getWindowTitleForBrowser` reads it, and `ext-sval.js`'s
    * `setTitlePreface` is the WebExtension route to the same attribute), so this
    * needs no patch, and `updateTitlebar` makes it take effect at once rather
    * than at the next tab switch.
@@ -769,9 +769,9 @@ Object.assign(SvalPanel, {
     } else {
       root.removeAttribute("titlepreface");
     }
-    const { SvalTabs } = this._modules;
-    if (SvalTabs.hasTabStrip(window)) {
-      SvalTabs.updateTitlebar(window);
+    const { SvalTabBrowser } = this._modules;
+    if (SvalTabBrowser.of(window)) {
+      SvalTabBrowser.of(window).updateTitlebar();
     }
   },
 });

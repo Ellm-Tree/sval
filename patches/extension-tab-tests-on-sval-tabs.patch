@@ -1,0 +1,108 @@
+Sval: Firefox's extension tab tests check Sval's tab model
+
+A pinned tab is one of Sval's pins, made of a web site's page, so the
+cases of tabs.create that pin a new tab page go, and
+browser_sval_extension_compat.js creates a pinned tab instead. Firefox's
+session store is Sval's (SvalSessionStore), with the same closed-tab
+count. A row that leaves the Workspace leaves the panel's selection and
+the other rows stay selected (spec §10.5), so the window a tab is moved
+out of keeps the tab beside it highlighted.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_create.js b/browser/components/extensions/test/browser/browser_ext_tabs_create.js
+index 68e6725fdc..f3920f9b51 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_create.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_create.js
+@@ -91,18 +91,8 @@ add_task(async function test_create_options() {
+               create: { active: true },
+               result: { active: true },
+             },
+-            {
+-              create: { pinned: true },
+-              result: { pinned: true, index: 0 },
+-            },
+-            {
+-              create: { pinned: true, active: true },
+-              result: { pinned: true, active: true, index: 0 },
+-            },
+-            {
+-              create: { pinned: true, active: false },
+-              result: { pinned: true, active: false, index: 0 },
+-            },
++            // Sval: a pinned tab is one of Sval's pins, made of a web site's
++            // page, and browser_sval_extension_compat.js creates one.
+             {
+               create: { index: 1 },
+               result: { index: 1 },
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js b/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js
+index 37d59736dd..2f723584dc 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js
+@@ -110,9 +110,10 @@ add_task(async function test_onHighlighted() {
+       await expectHighlighted(async () => {
+         let window = await browser.windows.create({ tabId: tabs[2] });
+         windows.push(window.id);
+-        // Sval: the window shows the tab the user saw last, tabs[1].
++        // Sval: the window shows the tab the user saw last, tabs[1], and
++        // tabs[0] stays selected beside it, as the rows a move leaves do.
+         return [
+-          { tabIds: [tabs[1]], windowId: windows[0] },
++          { tabIds: [tabs[1], tabs[0]], windowId: windows[0] },
+           { tabIds: [tabs[2]], windowId: windows[1] },
+         ];
+       }, "moving selected tab into a new window");
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_remove.js b/browser/components/extensions/test/browser/browser_ext_tabs_remove.js
+index a216eca469..fa902bdd64 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_remove.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_remove.js
+@@ -47,7 +47,7 @@ add_task(async function undoCloseAfterExtRemovesOneTab() {
+   // we can observe above that the tabs length has changed to reflect that
+   // some were closed.
+   await TestUtils.waitForCondition(
+-    () => SessionStore.getLastClosedTabCount(window) == 1,
++    () => SvalSessionStore.getLastClosedTabCount(window) == 1,
+     "SessionStore should know that one tab was closed"
+   );
+ 
+@@ -68,7 +68,12 @@ add_task(async function undoCloseAfterExtRemovesOneTab() {
+   );
+ 
+   await extension.unload();
+-  gBrowser.removeAllTabsBut(initialTab);
++  // Sval: the tab model has no bulk close of the tab strip's.
++  await Promise.all(
++    gBrowser.tabs
++      .filter(tab => tab != initialTab)
++      .map(tab => BrowserTestUtils.removeTab(tab))
++  );
+ });
+ 
+ add_task(async function undoCloseAfterExtRemovesMultipleTabs() {
+@@ -150,12 +155,12 @@ add_task(async function undoCloseAfterExtRemovesMultipleTabs() {
+   // we can observe above that the tabs length has changed to reflect that
+   // some were closed.
+   await TestUtils.waitForCondition(
+-    () => SessionStore.getLastClosedTabCount(window) == 2,
++    () => SvalSessionStore.getLastClosedTabCount(window) == 2,
+     "Last closed tab count is 2"
+   );
+ 
+   await TestUtils.waitForCondition(
+-    () => SessionStore.getLastClosedTabCount(window2) == 2,
++    () => SvalSessionStore.getLastClosedTabCount(window2) == 2,
+     "Last closed tab count is 2"
+   );
+ 
+@@ -207,7 +212,12 @@ add_task(async function undoCloseAfterExtRemovesMultipleTabs() {
+ 
+   await extension.unload();
+   await BrowserTestUtils.closeWindow(window2);
+-  gBrowser.removeAllTabsBut(initialTab);
++  // Sval: the tab model has no bulk close of the tab strip's.
++  await Promise.all(
++    gBrowser.tabs
++      .filter(tab => tab != initialTab)
++      .map(tab => BrowserTestUtils.removeTab(tab))
++  );
+ });
+ 
+ add_task(async function closeWindowIfExtClosesAllTabs() {

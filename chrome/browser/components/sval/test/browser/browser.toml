@@ -114,6 +114,7 @@ support-files = [
   "sval_media_gate_frame.html",
   "sval_media_gate_loop.html",
   "sval_media_gate_page.html",
+  "sval_media_helpers.js",
   "sval_media_press_page.html",
   "sval_page_dialog_helpers.js",
   "sval_page_menu.html",
@@ -139,8 +140,8 @@ support-files = [
   "sval_site_page_helpers.js",
   "sval_site_styles.html",
   "sval_site_styles_helpers.js",
-  "sval_media_helpers.js",
   "sval_switcher_helpers.js",
+  "sval_tab_model_helpers.js",
   "sval_sw_install_cache_sw.js",
   "sval_sw_install_long_sw.js",
   "sval_sw_install_page.html",
@@ -820,6 +821,7 @@ support-files = ["sval_media_artwork.sjs"]
 
 ["browser_sval_media_button.js"]
 
+["browser_sval_media_card.js"]
 ["browser_sval_media_card_pip.js"]
 support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp4"]
 
@@ -1127,6 +1129,8 @@ run-if = ["os == 'linux'", "os == 'mac'"]
 
 ["browser_sval_selection_windows.js"]
 
+["browser_sval_session_store.js"]
+
 ["browser_sval_settings.js"]
 
 ["browser_sval_settings_application_manager.js"]
@@ -1297,6 +1301,8 @@ run-if = ["os == 'linux'", "os == 'mac'"]
 
 ["browser_sval_tab_actions.js"]
 
+["browser_sval_tab_close.js"]
+
 ["browser_sval_tab_closed_behind_dialog.js"]
 
 ["browser_sval_tab_closed_in_workspace.js"]
@@ -1310,6 +1316,32 @@ run-if = ["os == 'linux'", "os == 'mac'"]
 ["browser_sval_tab_icons.js"]
 
 ["browser_sval_tab_menu_favorite.js"]
+
+["browser_sval_tab_model_adopt.js"]
+
+["browser_sval_tab_model_consumers.js"]
+
+["browser_sval_tab_model_events.js"]
+
+["browser_sval_tab_model_hide.js"]
+
+["browser_sval_tab_model_lazy.js"]
+
+["browser_sval_tab_model_move.js"]
+
+["browser_sval_tab_model_open_close.js"]
+
+["browser_sval_tab_model_pages.js"]
+
+["browser_sval_tab_model_progress.js"]
+
+["browser_sval_tab_model_select.js"]
+
+["browser_sval_tab_model_split.js"]
+
+["browser_sval_tab_model_tab_chrome.js"]
+
+["browser_sval_tab_model_workspace.js"]
 
 ["browser_sval_tab_move_state.js"]
 

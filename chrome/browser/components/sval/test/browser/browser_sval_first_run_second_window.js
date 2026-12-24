@@ -52,9 +52,11 @@ add_task(async function other_windows_wait_for_the_first_windows_first_run() {
     10_000,
     "the second window's opening"
   );
-  // The window's start records that its own pass read the document.
-  await TestUtils.waitForCondition(
-    () => second.SvalPanel?._copyRead,
+  // The window's start resolves this once its own pass has read the document
+  // and first run is all it waits for.
+  await within(
+    second.SvalPanel.drawn,
+    10_000,
     "the second window has read the document"
   );
   const secondStarted = settledFlag(second.SvalPanel.started);

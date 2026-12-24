@@ -44,6 +44,7 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   SvalDownloadsButton:
     "moz-src:///browser/components/sval/SvalDownloadsButton.sys.mjs",
@@ -51,7 +52,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalDownloadsPanel.sys.mjs",
   SvalProtectionButton:
     "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 export const STOPPED_TOPIC = "sval-automatic-download-stopped";
@@ -126,8 +126,8 @@ function onStopped(channel, why) {
   const browser = top?.embedderElement;
   const win = top?.topChromeWindow;
   if (
-    !lazy.SvalTabs.hasTabStrip(win) ||
-    !lazy.SvalTabs.browsers(win).includes(browser)
+    !lazy.SvalTabBrowser.of(win) ||
+    !lazy.SvalTabBrowser.of(win).browsers.includes(browser)
   ) {
     return;
   }
@@ -343,14 +343,20 @@ export const SvalAutoDownloads = {
         leftSite(win, browser, siteForURI(location));
       },
     };
-    lazy.SvalTabs.addTabsProgressListener(win, listener);
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener(listener);
     const onClose = event => leftSite(win, event.target.linkedBrowser, null);
-    lazy.SvalTabs.addTabListener(win, "TabClose", onClose);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabClose",
+      onClose
+    );
     win.addEventListener(
       "unload",
       () => {
-        lazy.SvalTabs.removeTabsProgressListener(win, listener);
-        lazy.SvalTabs.removeTabListener(win, "TabClose", onClose);
+        lazy.SvalTabBrowser.of(win).removeTabsProgressListener(listener);
+        lazy.SvalTabBrowser.of(win).tabContainer.removeEventListener(
+          "TabClose",
+          onClose
+        );
       },
       { once: true }
     );

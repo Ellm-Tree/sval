@@ -9,7 +9,7 @@
 
 /**
  * Pointing at a tab's row in the Workspace panel, or moving keyboard focus
- * to it, shows Firefox's tab preview beside the panel, with the picture the
+ * to it, shows its preview beside the panel, with the picture the
  * Ctrl+Tab switcher keeps, or for the tab on screen one drawn as it opens
  * (`SvalTabHoverPreview`). Leaving the row, a click
  * and Escape hide it; the first Escape does nothing else. A group's row has
@@ -30,7 +30,7 @@ const { moveIntoTarget } = ChromeUtils.importESModule(
 
 /**
  * @param {Window} [win]
- * @returns {Element} Firefox's tab preview panel.
+ * @returns {Element} the tab preview panel.
  */
 function previewPanel(win = window) {
   return win.document.getElementById("tab-preview-panel");
@@ -535,9 +535,8 @@ add_task(async function a_menu_removed_while_open_leaves_previews_on() {
 });
 
 add_task(async function a_hint_cut_short_leaves_previews_on() {
-  // Firefox's preview takes the popups already open when it first loads in
-  // a window, so the hint is cut short in a window that has shown no
-  // preview yet.
+  // A window that has shown no preview yet, so nothing a preview read
+  // before can stand in for what is open as it is asked for.
   const win = await within(
     BrowserTestUtils.openNewBrowserWindow(),
     20_000,
@@ -547,10 +546,6 @@ add_task(async function a_hint_cut_short_leaves_previews_on() {
     within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing")
   );
   await within(win.SvalPanel.started, 20_000, "the window's panel starting");
-  Assert.ok(
-    !win.gBrowser.tabContainer.previewPanel,
-    "the window has shown no preview"
-  );
   const tab = await openPage(titledPage("After a hint"), win);
   await openPage(titledPage("On screen"), win);
 
@@ -618,7 +613,7 @@ add_task(async function a_preview_a_tab_switch_closed_comes_back_on_its_row() {
   await pointAt(row);
 
   // The pointer stays on the row as another tab comes to the front, as a
-  // keyboard shortcut brings it, and Firefox closes the preview.
+  // keyboard shortcut brings it, and the preview closes.
   const hidden = BrowserTestUtils.waitForPopupEvent(previewPanel(), "hidden");
   await selectTab(gBrowser.tabs[0]);
   await within(hidden, 10_000, "the preview closing on the switch");
@@ -637,6 +632,34 @@ add_task(async function a_preview_a_tab_switch_closed_comes_back_on_its_row() {
     previewPanel().querySelector(".tab-preview-title").textContent,
     "Stays pointed at",
     "for the row under the pointer"
+  );
+  await pointAway();
+});
+
+/**
+ * A pointer that leaves a row and is back on it before the next frame, as
+ * a quick hand moving across the row's edge is, still gets the row's
+ * preview: leaving lets the preview stay a frame for the pointer to come
+ * back.
+ */
+add_task(async function a_row_left_and_pointed_at_again_shows_its_preview() {
+  const url = titledPage("Back again");
+  const tab = BrowserTestUtils.addTab(gBrowser, url);
+  await pageReady(tab.linkedBrowser, url);
+  const row = await rowOf(tab);
+  await pointAway();
+
+  const shown = BrowserTestUtils.waitForPopupEvent(previewPanel(), "shown");
+  EventUtils.synthesizeMouseAtCenter(row, { type: "mousemove" });
+  EventUtils.synthesizeMouseAtCenter(gBrowser.selectedBrowser, {
+    type: "mousemove",
+  });
+  EventUtils.synthesizeMouseAtCenter(row, { type: "mousemove" });
+  await within(shown, 10_000, "the preview showing");
+  Assert.equal(
+    previewPanel().querySelector(".tab-preview-title").textContent,
+    "Back again",
+    "for the row pointed at"
   );
   await pointAway();
 });

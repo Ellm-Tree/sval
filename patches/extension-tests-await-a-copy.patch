@@ -1,0 +1,112 @@
+Sval: Mozilla's extension tests await a tab's copy
+
+gBrowser.duplicateTab answers with a promise in Sval: a copy opens once
+its node is written to the Workspace tree (SvalTabBrowser.duplicateTab).
+Two tests used the copy straight away; they await it, and listen for its
+SSTabRestored before asking, since it can restore before the answer.
+The tests that copy a pinned tab await gBrowser.pinTab, which finishes
+once the pin is written, so the copy is asked for of the pin's page.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_audio.js b/browser/components/extensions/test/browser/browser_ext_tabs_audio.js
+index f5d6e804e9..b98ef93dff 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_audio.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_audio.js
+@@ -206,7 +206,7 @@ add_task(async function () {
+     background,
+   });
+ 
+-  extension.onMessage("change-tab", (tabId, attr, on) => {
++  extension.onMessage("change-tab", async (tabId, attr, on) => {
+     const {
+       Management: {
+         global: { tabTracker },
+@@ -232,16 +232,18 @@ add_task(async function () {
+     } else if (attr == "duplicate") {
+       // This is a bit of a hack. It won't be necessary once we have
+       // `tabs.duplicate`.
+-      let newTab = gBrowser.duplicateTab(tab);
+-      BrowserTestUtils.waitForEvent(newTab, "SSTabRestored", () => true).then(
+-        () => {
+-          extension.sendMessage(
+-            "change-tab-done",
+-            tabId,
+-            tabTracker.getId(newTab)
+-          );
+-        }
+-      );
++      // Sval: a copy opens once the Workspace tree holds it, so
++      // duplicateTab answers with a promise, and the copy can restore
++      // before it answers.
++      let restored = new Set();
++      let onRestored = event => restored.add(event.target);
++      gBrowser.tabContainer.addEventListener("SSTabRestored", onRestored);
++      let newTab = await gBrowser.duplicateTab(tab);
++      if (!restored.has(newTab)) {
++        await BrowserTestUtils.waitForEvent(newTab, "SSTabRestored");
++      }
++      gBrowser.tabContainer.removeEventListener("SSTabRestored", onRestored);
++      extension.sendMessage("change-tab-done", tabId, tabTracker.getId(newTab));
+       return;
+     }
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_duplicate.js b/browser/components/extensions/test/browser/browser_ext_tabs_duplicate.js
+index 058eb9cffb..95e7e94d56 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_duplicate.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_duplicate.js
+@@ -107,7 +107,7 @@ add_task(async function testDuplicateTabLazily() {
+     background,
+   });
+ 
+-  extension.onMessage("duplicate-tab", tabId => {
++  extension.onMessage("duplicate-tab", async tabId => {
+     const {
+       Management: {
+         global: { tabTracker },
+@@ -116,13 +116,18 @@ add_task(async function testDuplicateTabLazily() {
+ 
+     let tab = tabTracker.getTab(tabId);
+     // This is a bit of a hack to load a tab in the background.
+-    let newTab = gBrowser.duplicateTab(tab, true, { skipLoad: true });
+-
+-    BrowserTestUtils.waitForEvent(newTab, "SSTabRestored", () => true).then(
+-      () => {
+-        extension.sendMessage("duplicate-tab-done", tabTracker.getId(newTab));
+-      }
+-    );
++    // Sval: a copy opens once the Workspace tree holds it, so
++    // duplicateTab answers with a promise, and the copy can restore before
++    // it answers.
++    let restored = new Set();
++    let onRestored = event => restored.add(event.target);
++    gBrowser.tabContainer.addEventListener("SSTabRestored", onRestored);
++    let newTab = await gBrowser.duplicateTab(tab, true, { skipLoad: true });
++    if (!restored.has(newTab)) {
++      await BrowserTestUtils.waitForEvent(newTab, "SSTabRestored");
++    }
++    gBrowser.tabContainer.removeEventListener("SSTabRestored", onRestored);
++    extension.sendMessage("duplicate-tab-done", tabTracker.getId(newTab));
+   });
+ 
+   await extension.startup();
+@@ -135,7 +140,9 @@ add_task(async function testDuplicatePinnedTab() {
+     gBrowser,
+     "http://example.net/"
+   );
+-  gBrowser.pinTab(tab);
++  // Sval: a tab's Pin finishes once the pin is written, and the tab is
++  // the pin's page only then.
++  await gBrowser.pinTab(tab);
+ 
+   let extension = ExtensionTestUtils.loadExtension({
+     manifest: {
+@@ -227,7 +234,9 @@ add_task(async function testDuplicatePinnedTabAtIncorrectIndex() {
+     gBrowser,
+     "http://example.net/"
+   );
+-  gBrowser.pinTab(tab);
++  // Sval: a tab's Pin finishes once the pin is written, and the tab is
++  // the pin's page only then.
++  await gBrowser.pinTab(tab);
+ 
+   let extension = ExtensionTestUtils.loadExtension({
+     manifest: {

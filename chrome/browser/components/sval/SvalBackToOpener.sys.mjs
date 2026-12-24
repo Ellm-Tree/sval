@@ -29,7 +29,7 @@ import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /**
@@ -78,9 +78,10 @@ export function canGoBack(window) {
     showTooltip(window, false);
     return true;
   }
-  const inHistory = lazy.SvalTabs.webNavigation(window).canGoBack;
+  const inHistory = lazy.SvalTabBrowser.of(window).webNavigation.canGoBack;
   const toOpener =
-    !inHistory && !!openerToReturnTo(lazy.SvalTabs.selectedTab(window));
+    !inHistory &&
+    !!openerToReturnTo(lazy.SvalTabBrowser.of(window).selectedTab);
   showTooltip(window, toOpener);
   return inHistory || toOpener;
 }
@@ -101,11 +102,18 @@ function watchOpeners(window) {
     return;
   }
   watching.add(window);
-  lazy.SvalTabs.addTabListener(window, "TabClose", event => {
-    if (event.target === lazy.SvalTabs.selectedTab(window).openerTab) {
-      window.UpdateBackForwardCommands(lazy.SvalTabs.webNavigation(window));
+  lazy.SvalTabBrowser.of(window).tabContainer.addEventListener(
+    "TabClose",
+    event => {
+      if (
+        event.target === lazy.SvalTabBrowser.of(window).selectedTab.openerTab
+      ) {
+        window.UpdateBackForwardCommands(
+          lazy.SvalTabBrowser.of(window).webNavigation
+        );
+      }
     }
-  });
+  );
 }
 
 /**
@@ -155,7 +163,7 @@ export function backToOpener(tab) {
   const window = tab.documentGlobal;
   // A successor is the first tab `_findTabToBlurTo` picks, ahead of the
   // tab seen last (`SvalTabAfterClose`).
-  lazy.SvalTabs.setSuccessor(window, tab, opener);
-  lazy.SvalTabs.removeTab(window, tab);
+  lazy.SvalTabBrowser.of(window).setSuccessor(tab, opener);
+  lazy.SvalTabBrowser.of(window).closeTabs([tab]);
   return true;
 }

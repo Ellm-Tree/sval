@@ -94,8 +94,7 @@ splits of up to four panes import as splits.
 - `gBrowser.hideTab` knows nothing of splits. It hides one tab, and refuses
   the selected tab and a tab sharing the camera, microphone or screen. The
   wrapper's `visible` is true only while every one of its tabs is visible.
-- SessionStore records `splitViewId` per tab and `splitViews` per window.
-  Sval reads none of it (decision 0050).
+- Sval's session store records no split: the tree holds them.
 
 ### 4.2 The entry points, and which reach the user in Sval
 

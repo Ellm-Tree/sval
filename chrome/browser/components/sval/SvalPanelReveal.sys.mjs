@@ -28,8 +28,8 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   NODE_DRAG_TYPE: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWindowEdges: "moz-src:///browser/components/sval/SvalWindowEdges.sys.mjs",
   ZERO_G_PREF: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
@@ -397,7 +397,7 @@ class Reveal {
     this.stopFollowing();
     // Focus left in a panel that slides out would be out of sight.
     if (this.container.contains(this.doc.activeElement)) {
-      lazy.SvalTabs.selectedBrowser(this.win).focus();
+      lazy.SvalTabBrowser.of(this.win).selectedBrowser.focus();
     }
     this.container.setAttribute("sval-reveal", "hidden");
     this.disarm();
@@ -491,8 +491,8 @@ class Reveal {
   /**
    * Whether a popup shown while the panel is in holds it there. Tooltips come
    * and go under a passing pointer, as `FullScreen._setPopupOpen` finds, and
-   * a tab's preview comes with the focus on its row (`SvalTabHoverPreview`),
-   * which Firefox counts as no open panel either (`tab-hover-preview.mjs`).
+   * and a tab's preview comes with the focus on its row
+   * (`SvalTabHoverPreview`).
    *
    * @param {Element} popup
    * @returns {boolean}

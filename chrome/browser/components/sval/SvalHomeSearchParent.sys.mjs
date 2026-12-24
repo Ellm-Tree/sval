@@ -27,6 +27,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   ANSWER_PROVIDER:
     "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
@@ -60,7 +61,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SvalLauncherSections:
     "moz-src:///browser/components/sval/SvalLauncherSections.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UrlbarController:
     "moz-src:///browser/components/urlbar/UrlbarController.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
@@ -702,9 +702,11 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       browser.goBack();
       return;
     }
-    const tab = lazy.SvalTabs.tabForBrowser(window, browser);
+    const tab = lazy.SvalTabBrowser.of(window).getTabForBrowser(browser);
     if (tab) {
-      lazy.SvalTabs.removeTab(window, tab, { closeWindowWithLastTab: false });
+      lazy.SvalTabBrowser.of(window).closeTabs([tab], {
+        closeWindowWithLastTab: false,
+      });
     }
   }
 
@@ -834,7 +836,6 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       maxResults: lazy.SvalLauncherSections.maxResults(SAP_NAME),
       searchString: text,
       userContextId: parseInt(browser.getAttribute("usercontextid") || 0),
-      tabGroup: lazy.SvalTabs.tabForBrowser(window, browser)?.group?.id ?? null,
       currentPage: browser.currentURI.spec,
       prohibitRemoteResults:
         pasted === true &&
@@ -1005,7 +1006,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
     return (
       !!browser &&
       !!this.#window &&
-      lazy.SvalTabs.selectedBrowser(this.#window) === browser
+      lazy.SvalTabBrowser.of(this.#window).selectedBrowser === browser
     );
   }
 
@@ -1730,7 +1731,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
       }
     }
     controller.cancelQuery();
-    const tab = lazy.SvalTabs.tabForBrowser(window, browser);
+    const tab = lazy.SvalTabBrowser.of(window).getTabForBrowser(browser);
 
     // A command's row has no address: it runs whatever the modifiers, as the
     // address bar hands it to its provider (`UrlbarInput.pickResult`).
@@ -1835,7 +1836,7 @@ export class SvalHomeSearchParent extends JSWindowActorParent {
           : null
       );
       if (switched && tab?.isEmpty) {
-        lazy.SvalTabs.removeTab(window, tab);
+        lazy.SvalTabBrowser.of(window).closeTabs([tab]);
       }
       return;
     }

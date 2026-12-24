@@ -19,9 +19,9 @@ import { PageAddress } from "moz-src:///browser/components/sval/SvalPageAddress.
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** The address in a page's popup's row. */
@@ -47,14 +47,16 @@ export function isPagePopup(win) {
 
 /** @param {Window} win */
 function draw(win) {
-  const uri = Services.io.createExposableURI(lazy.SvalTabs.currentURI(win));
+  const uri = Services.io.createExposableURI(
+    lazy.SvalTabBrowser.of(win).currentURI
+  );
   // An initial page its opener can write into shows its address, so a page
   // drawn by the opener never stands under an empty address. The address
   // field draws it the same way (`UrlbarInput.setURI`).
   const blank =
     win.isInitialPage(uri) &&
     lazy.BrowserUIUtils.checkEmptyPageOrigin(
-      lazy.SvalTabs.selectedBrowser(win),
+      lazy.SvalTabBrowser.of(win).selectedBrowser,
       uri
     );
   addresses.get(win)?.update(blank ? null : uri);
@@ -72,8 +74,9 @@ export const SvalPagePopup = {
       return;
     }
     const doc = win.document;
-    const address = new PageAddress(win, () =>
-      lazy.SvalTabs.selectedBrowser(win)
+    const address = new PageAddress(
+      win,
+      () => lazy.SvalTabBrowser.of(win).selectedBrowser
     );
     address.element.id = POPUP_ADDRESS_ID;
     doc.getElementById("nav-bar-customization-target").after(address.element);
@@ -97,11 +100,11 @@ export const SvalPagePopup = {
       return;
     }
     const redraw = browser => {
-      if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      if (browser === lazy.SvalTabBrowser.of(win).selectedBrowser) {
         draw(win);
       }
     };
-    lazy.SvalTabs.addTabsProgressListener(win, {
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener({
       onLocationChange: redraw,
       onSecurityChange: redraw,
       onContentBlockingEvent: redraw,
@@ -110,7 +113,7 @@ export const SvalPagePopup = {
     lazy.SvalLoadLine.follow(
       win,
       win.document.getElementById(POPUP_LOAD_LINE_ID),
-      () => lazy.SvalTabs.selectedTab(win)
+      () => lazy.SvalTabBrowser.of(win).selectedTab
     );
   },
 };

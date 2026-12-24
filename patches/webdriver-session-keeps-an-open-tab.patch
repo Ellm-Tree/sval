@@ -1,0 +1,53 @@
+Sval: a WebDriver session that starts during a restore gets an open tab
+
+GeckoDriver.newSession waits for the selected tab's first navigation, up to
+five seconds, then focuses that tab's browser. Restoring a window's tabs at
+launch can close the tab during the wait. The session then failed to start
+with "this[#curBrowser].contentBrowser is null", or started on the closed tab
+and answered its first command with "Browsing context has been discarded".
+The wait is taken again on the tab selected in its place.
+
+diff --git a/remote/marionette/driver.sys.mjs b/remote/marionette/driver.sys.mjs
+index cdf61e7a20..8a43f1e77a 100644
+--- a/remote/marionette/driver.sys.mjs
++++ b/remote/marionette/driver.sys.mjs
+@@ -2494,10 +2494,6 @@ export class GeckoDriver {
+         }
+ 
+         if (this.#curBrowser.tab) {
+-          const browsingContext =
+-            this.#curBrowser.contentBrowser.browsingContext;
+-          this.currentSession.contentBrowsingContext = browsingContext;
+-
+           // Bug 1838381 - Only use a longer unload timeout for desktop, because
+           // on Android only the initial document is loaded, and loading a
+           // specific page during startup doesn't succeed.
+@@ -2506,10 +2502,24 @@ export class GeckoDriver {
+             options.unloadTimeout = 5000;
+           }
+ 
+-          await lazy.waitForInitialNavigationCompleted(
+-            browsingContext.webProgress,
+-            options
+-          );
++          for (;;) {
++            const browsingContext =
++              this.#curBrowser.contentBrowser.browsingContext;
++            this.currentSession.contentBrowsingContext = browsingContext;
++
++            await lazy.waitForInitialNavigationCompleted(
++              browsingContext.webProgress,
++              options
++            );
++
++            const { tab, tabBrowser } = this.#curBrowser;
++            if (tabBrowser.tabs.includes(tab)) {
++              break;
++            }
++            // Restoring the window can close the tab during the wait: take
++            // the one selected in its place.
++            await this.#curBrowser.switchToTab();
++          }
+ 
+           this.#curBrowser.contentBrowser.focus();
+         }

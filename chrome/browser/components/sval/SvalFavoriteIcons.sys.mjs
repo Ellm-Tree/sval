@@ -41,13 +41,13 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   FAVORITES_CHANGED_TOPIC:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   normalUrl: "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** Notified when an icon is learned or the file has been read. */
@@ -311,18 +311,24 @@ export class SvalFavoriteIconStore {
    */
   watchOpen(win, url) {
     if (
-      !lazy.SvalTabs.hasTabStrip(win) ||
+      !lazy.SvalTabBrowser.of(win) ||
       lazy.PrivateBrowsingUtils.isWindowPrivate(win)
     ) {
       return { done() {} };
     }
     const opened = [];
     const onOpen = event => opened.push(event.target);
-    lazy.SvalTabs.addTabListener(win, "TabOpen", onOpen);
-    const selected = lazy.SvalTabs.selectedTab(win);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabOpen",
+      onOpen
+    );
+    const selected = lazy.SvalTabBrowser.of(win).selectedTab;
     return {
       done: () => {
-        lazy.SvalTabs.removeTabListener(win, "TabOpen", onOpen);
+        lazy.SvalTabBrowser.of(win).tabContainer.removeEventListener(
+          "TabOpen",
+          onOpen
+        );
         const key = lazy.normalUrl(url);
         for (const tab of opened.length ? opened : [selected]) {
           this.#opened.set(tab, key);
@@ -342,11 +348,14 @@ export class SvalFavoriteIconStore {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return;
     }
-    lazy.SvalTabs.addTabListener(win, "TabAttrModified", event => {
-      if (event.detail?.changed?.includes("image")) {
-        this.#iconSet(event.target, storeOf());
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabAttrModified",
+      event => {
+        if (event.detail?.changed?.includes("image")) {
+          this.#iconSet(event.target, storeOf());
+        }
       }
-    });
+    );
   }
 
   /**

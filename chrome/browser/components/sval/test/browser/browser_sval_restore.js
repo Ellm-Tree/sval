@@ -4,7 +4,7 @@
 "use strict";
 
 /**
- * What only a real window can prove: that `SessionStore.setTabState`
+ * What only a real window can prove: that `SvalSessionStore.setTabState`
  * materialises a tab from a tree node with the node id already on it, that
  * the tab loads nothing until it is selected, and that Firefox will not ask
  * about restoring a session. The ordering and matching logic is covered
@@ -141,7 +141,7 @@ const tabOf = id => gBrowser.tabs.find(tab => taggedId(tab) === id);
  * "Not loaded" matters at a hundred tabs: a restored tab has no
  * `linkedPanel`, so `_createLazyBrowser` gave it stub properties and no
  * content process exists for it. Selecting it instantiates the browser, and
- * `SessionStore` restores the history then.
+ * the session store restores the history then.
  */
 add_task(async function a_node_becomes_a_real_lazy_tab_already_tagged() {
   const { addTab } = await aShownWorkspace();
@@ -329,58 +329,6 @@ add_task(async function a_local_tabs_trail_restores_as_another_devices() {
 });
 
 /**
- * The tree decides what a tab shows. A tab restored before it
- * loaded, whose node another device has since navigated, is pointed at the
- * node's address, still lazy. A tab that has loaded its page is left on it.
- */
-add_task(async function a_restored_tab_takes_its_nodes_address_until_loaded() {
-  const { engine, addTab } = await aShownWorkspace();
-  const waiting = await addTab("Example", "https://example.com/");
-  const shown = await addTab("Example", "https://example.com/");
-  await restoreHere();
-  const loadedTab = tabOf(shown);
-  const loaded = BrowserTestUtils.browserLoaded(
-    loadedTab.linkedBrowser,
-    false,
-    "https://example.com/"
-  );
-  await selectTab(loadedTab);
-  await within(loaded, 10_000, "the selected tab's load");
-  await within(SvalPanel.observer.settled(), 10_000, "observer settling");
-
-  for (const id of [waiting, shown]) {
-    await engine.mutate({
-      kind: "setContent",
-      id,
-      name: "Example Org",
-      url: "https://example.org/",
-      icon: null,
-      now: Date.now(),
-      local: false,
-    });
-  }
-  const result = await restoreHere();
-  Assert.deepEqual(
-    result.adopted.filter(id => [waiting, shown].includes(id)).toSorted(),
-    [waiting, shown].toSorted(),
-    "both tabs are the nodes' own"
-  );
-  Assert.deepEqual(result.opened, [], "and none is opened twice");
-  const waitingTab = tabOf(waiting);
-  ok(!waitingTab.linkedPanel, "the tab that never loaded stays lazy");
-  is(
-    waitingTab.linkedBrowser.currentURI.spec,
-    "https://example.org/",
-    "and is pointed at its node's address"
-  );
-  is(
-    loadedTab.linkedBrowser.currentURI.spec,
-    "https://example.com/",
-    "the loaded tab stays on the page it shows"
-  );
-});
-
-/**
  * Any device can write a tab's address into the tree, so an address restores
  * with its own origin's authority and no more, and one another device wrote
  * that a web page could not open (a local file, a browser page, script, a
@@ -418,7 +366,7 @@ add_task(
 
     const principalOf = tab =>
       E10SUtils.deserializePrincipal(
-        JSON.parse(SessionStore.getTabState(tab)).entries[0]
+        JSON.parse(SvalSessionStore.getTabState(tab)).entries[0]
           .triggeringPrincipal_base64
       );
     const webTab = tabOf(web);
@@ -473,7 +421,7 @@ add_task(async function this_devices_own_browser_page_restores() {
     "both became tabs"
   );
   const tab = tabOf(own[0]);
-  const entry = JSON.parse(SessionStore.getTabState(tab)).entries[0];
+  const entry = JSON.parse(SvalSessionStore.getTabState(tab)).entries[0];
   ok(
     E10SUtils.deserializePrincipal(entry.triggeringPrincipal_base64)
       .isSystemPrincipal,
@@ -586,53 +534,26 @@ add_task(async function a_blank_tab_open_before_attach_gets_no_node() {
 });
 
 /**
- * Every launch brings back the last session's windows, and nothing in a Sval
- * build can put a restore prompt on screen.
+ * Nothing at launch asks before the session comes back, and a tab the
+ * session brings back waits to be selected before it loads.
  *
- * Read off the default branch. The test profiles set
- * `browser.sessionstore.resume_from_crash` and `browser.startup.page` on the
- * user branch (`testing/profiles/mochitest/user.js`,
- * `testing/profiles/unittest-required/user.js`), so the effective values are
- * what this harness wants whatever Sval ships. Default prefs are what
- * `app-sval-prefs.js` writes, and what a real launch gets.
- *
- * `browser.startup.page` at 3 makes `SessionStartup.isAutomaticRestoreEnabled`
- * true, so `sessionType` is `RESUME_SESSION` after a crash as after a quit.
- * `resume_from_crash` is the only other condition that makes `sessionType`
- * `RECOVER_SESSION` (`SessionStartup.sessionType`), which is the only thing
- * `SessionStartup.willRestoreAsCrashed()` answers to and the only caller of
- * the `about:sessionrestore` branch (`SessionStore.initSession`).
- * `couldRestoreSession.count` below zero makes
- * `SessionWindowUI.maybeShowRestoreSessionInfoBar` return before it builds
- * the bar.
+ * Read off the default branch: the test profiles set `browser.startup.page`
+ * on the user branch (`testing/profiles/mochitest/user.js`), and default
+ * prefs are what `app-sval-prefs.js` writes and what a real launch gets.
  */
 add_task(async function every_launch_resumes_the_session_without_asking() {
   const defaults = Services.prefs.getDefaultBranch("");
-
   is(
     defaults.getIntPref("browser.startup.page"),
     3,
-    "sval's default resumes the last session's windows on every launch"
+    "a window opened later gets the home page"
   );
-  is(
-    defaults.getBoolPref("browser.sessionstore.resume_from_crash"),
-    false,
-    "and turns off the only route to about:sessionrestore"
-  );
-  is(
-    defaults.getIntPref("browser.startup.couldRestoreSession.count"),
-    -1,
-    "and suppresses the restore-session infobar permanently, not for two launches"
-  );
-  is(
-    defaults.getBoolPref("browser.sessionstore.restore_on_demand"),
-    true,
-    "a restored tab waits to be selected rather than loading at launch"
-  );
-
-  // As Firefox itself reads it, so the pref assertion above is more than a
-  // comparison of two literals.
-  ok(!SessionStartup.willRestoreAsCrashed(), "no launch restores as crashed");
+  const { addTab } = await aShownWorkspace();
+  const id = await addTab("Example", "https://example.com/");
+  await restoreHere();
+  const tab = tabOf(id);
+  ok(!tab.linkedPanel, "a restored tab has no browser until it is selected");
+  ok(tab.hasAttribute("pending"), "and is pending");
 });
 
 /**
@@ -687,8 +608,8 @@ add_task(async function a_killed_session_comes_back_from_the_tree() {
  */
 function forgetClosedWindows() {
   const forget = () => {
-    for (const { closedId } of SessionStore.getClosedWindowData()) {
-      SessionStore.forgetClosedWindowById(closedId);
+    for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+      SvalSessionStore.forgetClosedWindowById(closedId);
     }
   };
   forget();
@@ -737,7 +658,7 @@ async function reopenedWindow(atLoad, urls) {
     "the window's closing"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
+    () => SvalSessionStore.getClosedWindowCount() == 1,
     "the session keeps the closed window"
   );
 
@@ -747,7 +668,7 @@ async function reopenedWindow(atLoad, urls) {
     atLoad(win, ids);
     return win;
   });
-  SessionStore.undoCloseWindow(0);
+  SvalSessionStore.undoCloseWindow(0);
   const win = await within(opening, 20_000, "the reopened window's opening");
   atTaskEnd(async () => {
     if (!win.closed) {
@@ -803,7 +724,7 @@ add_task(async function a_tab_restored_in_place_for_a_gone_node_leaves() {
 
   const gone = crypto.randomUUID();
   const closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
-  SessionStore.setTabState(
+  SvalSessionStore.setTabState(
     tab,
     JSON.stringify({
       entries: [
@@ -827,69 +748,6 @@ add_task(async function a_tab_restored_in_place_for_a_gone_node_leaves() {
 });
 
 /**
- * A tab closed in a window no observer watches yet is closed for good: the
- * window's restore leaves it out, and the observer deletes its node as it
- * attaches. A window `undoCloseWindow` reopens holds its tabs before its
- * panel restores and attaches, so the user can close one in between.
- */
-add_task(async function a_tab_closed_before_attach_stays_closed() {
-  let closedThere = false;
-  const { win, ids } = await reopenedWindow(
-    (reopened, [closedId]) => {
-      const tab = reopened.gBrowser.tabs.find(t => taggedId(t) === closedId);
-      closedThere = !!tab;
-      reopened.gBrowser.removeTab(tab);
-    },
-    ["https://example.com/closed", "https://example.com/kept"]
-  );
-  const [closedId, keptId] = ids;
-  ok(closedThere, "the reopened window held the tab when it was closed");
-  ok(
-    !win.gBrowser.tabs.some(t => taggedId(t) === closedId),
-    "no tab carries the closed tab's node"
-  );
-  const nodes = (await win.SvalPanel.engine.tree()).nodes;
-  ok(!(closedId in nodes), "its node is deleted as the observer attaches");
-  ok(keptId in nodes, "and the tab still open keeps its node");
-});
-
-/**
- * A tab whose node went while its window was closed, as a tab another
- * device closed does, closes when the session brings the window back, and
- * its node stays deleted: the window lets go of every tab its workspace
- * does not hold.
- */
-add_task(async function a_tab_whose_node_went_while_closed_closes() {
-  let heldThere = false;
-  let removing = null;
-  const { win, ids } = await reopenedWindow(
-    (reopened, [goneId]) => {
-      heldThere = reopened.gBrowser.tabs.some(t => taggedId(t) === goneId);
-      removing = SvalPanel.engine.mutate({
-        kind: "remove",
-        id: goneId,
-        now: Date.now(),
-      });
-    },
-    ["https://example.com/gone", "https://example.com/kept"]
-  );
-  await within(removing, 10_000, "the node's removal");
-  const [goneId, keptId] = ids;
-  ok(heldThere, "the reopened window held the tab when its node went");
-  ok(
-    !win.gBrowser.tabs.some(t => taggedId(t) === goneId),
-    "the tab closed as the window started"
-  );
-  const nodes = (await win.SvalPanel.engine.tree()).nodes;
-  ok(!(goneId in nodes), "its node stays deleted");
-  ok(keptId in nodes, "and the other tab keeps its node");
-  ok(
-    win.gBrowser.tabs.some(t => taggedId(t) === keptId),
-    "and stays open"
-  );
-});
-
-/**
  * A restored tab asks the server for its page again on its first load, as a
  * reload does, so it shows the page as it is and not the copy the cache kept
  * from the last session. The page here is cacheable for an hour and counts
@@ -908,10 +766,10 @@ add_task(async function a_restored_tab_fetches_its_page_again() {
   try {
     const before = await count(tab.linkedBrowser);
     await TabStateFlusher.flush(tab.linkedBrowser);
-    const state = SessionStore.getTabState(tab);
+    const state = SvalSessionStore.getTabState(tab);
 
     const restored = BrowserTestUtils.waitForEvent(tab, "SSTabRestored");
-    SessionStore.setTabState(tab, state);
+    SvalSessionStore.setTabState(tab, state);
     await within(restored, 10_000, "the tab's restore");
     await pageReady(tab.linkedBrowser, url);
 

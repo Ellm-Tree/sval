@@ -9,7 +9,8 @@
  * New Peek, from the File menu, the Launcher or Accel+Alt+N, opens an empty
  * Peek signed in as the window it was asked for in: a page the user
  * opens and closes without filing it in a workspace. A Peek opens where the
- * last one closed.
+ * last one closed. Shift-click on Back or Forward opens the page before or
+ * after in a Peek, signed in as the tab it was clicked on.
  */
 
 const { PLACE_KEYS, PLACE_STORE, SvalPeek, isPeek, nextPlace, workspaceTitle } =
@@ -255,4 +256,99 @@ add_task(function a_place_off_the_screen_is_not_used() {
     { ...kept, left: 1600 },
     "one past its edge, on a screen since unplugged, is not"
   );
+});
+
+const EARLIER_PAGE = "https://example.com/browser/?earlier";
+
+/**
+ * Shift-click on Back in this window: a Peek with a copy of a tab on
+ * `EARLIER_PAGE` then `PEEK_PAGE`, at `EARLIER_PAGE`, with Forward to
+ * `PEEK_PAGE`. No browser window opens and no Workspace gains a node.
+ *
+ * @returns {Promise<{tab: Element, win: Window}>} the original and the Peek.
+ */
+async function shiftClickBack() {
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, EARLIER_PAGE),
+    10_000,
+    "the earlier page"
+  );
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, PEEK_PAGE);
+  await pageReady(tab.linkedBrowser, PEEK_PAGE);
+  await within(SvalPanel.observer.settled(), 10_000, "observer settling");
+  const before = Object.keys(await nodes(SvalPanel.engine)).sort();
+  const windows = BrowserWindowTracker.orderedWindows.filter(w => !isPeek(w));
+
+  const opened = BrowserTestUtils.domWindowOpenedAndLoaded();
+  BrowserCommands.back(new MouseEvent("click", { shiftKey: true }));
+  const win = await within(opened, 20_000, "a window opening");
+  atTaskEnd(async () => {
+    if (!win.closed) {
+      await within(
+        BrowserTestUtils.closeWindow(win),
+        10_000,
+        "the Peek closing"
+      );
+    }
+  });
+  Assert.ok(isPeek(win), "the window is a Peek");
+  const copy = win.gBrowser.selectedTab;
+  await pageReady(copy.linkedBrowser, EARLIER_PAGE);
+  Assert.ok(copy.linkedBrowser.canGoForward, "with the page after it");
+  Assert.equal(
+    tab.linkedBrowser.currentURI.spec,
+    PEEK_PAGE,
+    "the original stays where it was"
+  );
+  Assert.deepEqual(
+    BrowserWindowTracker.orderedWindows.filter(w => !isPeek(w)),
+    windows,
+    "no browser window opens"
+  );
+  await within(SvalPanel.observer.settled(), 10_000, "observer settling");
+  Assert.deepEqual(
+    Object.keys(await nodes(SvalPanel.engine)).sort(),
+    before,
+    "and no Workspace gains a node"
+  );
+  return { tab, win };
+}
+
+add_task(async function shift_click_on_back_opens_the_page_in_a_peek() {
+  const { tab, win } = await shiftClickBack();
+  Assert.equal(
+    win.gBrowser.selectedTab.userContextId,
+    tab.userContextId,
+    "signed in as the tab"
+  );
+});
+
+add_task(async function from_an_isolated_workspace_it_keeps_its_sign_ins() {
+  const work = await showIsolatedWorkspace();
+  const { tab, win } = await shiftClickBack();
+  Assert.greater(tab.userContextId, 0, "Work's tab is in Work's jar");
+  Assert.equal(
+    win.gBrowser.selectedTab.userContextId,
+    tab.userContextId,
+    "and the Peek is signed in as Work"
+  );
+
+  const open = win.document.getElementById("sval-peek-open-main");
+  await TestUtils.waitForCondition(
+    () => open.dataset.workspace === work,
+    "the Peek offers to open in Work"
+  );
+  const closed = BrowserTestUtils.domWindowClosed(win);
+  const opened = BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabOpen"
+  );
+  open.click();
+  const { target: moved } = await within(opened, 10_000, "a tab in Work");
+  await within(closed, 10_000, "the Peek closing");
+  expectOpened(moved);
+  atTaskEnd(() => BrowserTestUtils.removeTab(moved));
+  await pageReady(moved.linkedBrowser, EARLIER_PAGE);
+  Assert.equal(moved.userContextId, tab.userContextId, "signed in as Work");
 });

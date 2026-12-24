@@ -1,0 +1,265 @@
+Sval: Firefox's session store, its restore page and their tests go
+
+Sval keeps its own session store (SvalSessionStore), which the
+browser-before-ui-startup category starts. What Firefox's needed goes:
+SessionStore, SessionStartup, SessionFile, SessionSaver, SessionWriter,
+SessionMigration with the profile reset's copy of the session file, the
+run and global state, startup timing, page wireframes with the tab hover
+preview's use of them, the session schema, about:sessionrestore's page and sheet,
+the restore-last-session command, its app menu item and the infobar's
+strings, and the session store's tests.
+SessionStoreFunctions (whose component libxul names), TabState, its
+cache, flusher and attributes, SessionCookies, the logger, the
+undo-close UI and the Recently Closed lists stay, Sval's store using them.
+
+diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
+index deccf5176b..7a4dbeee39 100644
+--- a/browser/base/content/appmenu-viewcache.inc.xhtml
++++ b/browser/base/content/appmenu-viewcache.inc.xhtml
+@@ -163,10 +163,6 @@
+                      data-l10n-id="appmenu-search-history"
+                      class="subviewbutton"
+                      />
+-      <toolbarbutton id="appMenu-restoreSession"
+-                     data-l10n-id="appmenu-restore-session"
+-                     class="subviewbutton"
+-                     command="Browser:RestoreLastSession"/>
+       <toolbarseparator/>
+       <toolbarbutton id="appMenuClearRecentHistory"
+                      data-l10n-id="appmenu-clear-history"
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index d33f7b3282..62e9264cac 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -85,7 +85,6 @@
+     <command id="cmd_gestureRotateRight" />
+     <command id="cmd_gestureRotateEnd" />
+     <command id="Browser:OpenLocation" />
+-    <command id="Browser:RestoreLastSession" disabled="true"/>
+     <command id="Browser:NewUserContextTab" />
+     <command id="Browser:OpenAboutContainers" />
+     <command id="Tools:Search" />
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index 7984b61c67..f8d5520d66 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -112,8 +112,6 @@
+   "Sanitizer",
+   "ScreenshotsUtils",
+   "SearchUIUtils",
+-  "SessionStartup",
+-  "SessionStore",
+   "SessionWindowUI",
+   "SharingUtils",
+   "ShortcutUtils",
+@@ -121,6 +119,7 @@
+   "SitePermissions",
+   "SubDialog",
+   "SubDialogManager",
++  "SvalSessionStore",
+   "TabCrashHandler",
+   "TranslationsParent",
+   "UpdateUtils",
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index e2c61b4e33..fc4c11863a 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -10,7 +10,7 @@
+ category app-startup nsBrowserGlue @mozilla.org/browser/browserglue;1 application={ec8030f7-c20a-464f-9b0e-13a3a9e97384} application={aa3c5121-dab2-40e2-81ca-7ea25febc110}
+ 
+ # Browser global components initializing before UI startup
+-category browser-before-ui-startup resource:///modules/sessionstore/SessionStore.sys.mjs SessionStore.init
++category browser-before-ui-startup moz-src:///browser/components/sval/SvalSessionStore.sys.mjs SvalSessionStore.init
+ category browser-before-ui-startup resource:///modules/BuiltInThemes.sys.mjs BuiltInThemes.maybeInstallActiveBuiltInTheme
+ category browser-before-ui-startup resource:///modules/AccountsGlue.sys.mjs AccountsGlue.init
+ category browser-before-ui-startup moz-src:///browser/modules/ObserverForwarder.sys.mjs ObserverForwarder.init
+diff --git a/browser/components/sessionstore/moz.build b/browser/components/sessionstore/moz.build
+index fa2f991de2..f5de76eab3 100644
+--- a/browser/components/sessionstore/moz.build
++++ b/browser/components/sessionstore/moz.build
+@@ -2,29 +2,12 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-XPCSHELL_TESTS_MANIFESTS += ["test/unit/xpcshell.toml"]
+-BROWSER_CHROME_MANIFESTS += ["test/browser.toml", "test/browser_oldformat.toml"]
+-MARIONETTE_MANIFESTS += ["test/marionette/manifest.toml"]
+-
+-JAR_MANIFESTS += ["jar.mn"]
+-
+ EXTRA_JS_MODULES.sessionstore = [
+-    "GlobalState.sys.mjs",
+-    "PageWireframes.sys.mjs",
+     "RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs",
+-    "RunState.sys.mjs",
+-    "session.schema.json",
+     "SessionCookies.sys.mjs",
+-    "SessionFile.sys.mjs",
+     "SessionLogger.sys.mjs",
+-    "SessionMigration.sys.mjs",
+-    "SessionSaver.sys.mjs",
+-    "SessionStartup.sys.mjs",
+-    "SessionStore.sys.mjs",
+     "SessionStoreFunctions.sys.mjs",
+     "SessionWindowUI.sys.mjs",
+-    "SessionWriter.sys.mjs",
+-    "StartupPerformance.sys.mjs",
+     "TabAttributes.sys.mjs",
+     "TabState.sys.mjs",
+     "TabStateCache.sys.mjs",
+@@ -35,9 +18,5 @@ XPCOM_MANIFESTS += [
+     "components.conf",
+ ]
+ 
+-TESTING_JS_MODULES += [
+-    "test/SessionStoreTestUtils.sys.mjs",
+-]
+-
+ with Files("**"):
+     BUG_COMPONENT = ("Firefox", "Session Restore")
+diff --git a/browser/locales/en-US/browser/appmenu.ftl b/browser/locales/en-US/browser/appmenu.ftl
+index 7cf19c6325..ed7dddc041 100644
+--- a/browser/locales/en-US/browser/appmenu.ftl
++++ b/browser/locales/en-US/browser/appmenu.ftl
+@@ -242,8 +242,6 @@ profiler-popup-presets-custom-label =
+ 
+ appmenu-manage-history =
+     .label = Manage history
+-appmenu-restore-session =
+-    .label = Restore previous session
+ appmenu-clear-history =
+     .label = Clear recent history…
+ appmenu-recent-history-subheader = Recent history
+diff --git a/browser/locales/en-US/browser/browser.ftl b/browser/locales/en-US/browser/browser.ftl
+index 155a0caeaa..3d5e459c98 100644
+--- a/browser/locales/en-US/browser/browser.ftl
++++ b/browser/locales/en-US/browser/browser.ftl
+@@ -1124,12 +1124,6 @@ tabs-toolbar-new-tab =
+ 
+ pinned-tabs-drop-indicator = Drop tab here to pin
+ 
+-## Infobar shown at startup to suggest session-restore
+-
+-# <img data-l10n-name="icon"/> will be replaced by the application menu icon
+-restore-session-startup-suggestion-message = <strong>Open previous tabs?</strong> You can restore your previous session from the { -brand-short-name } application menu <img data-l10n-name="icon"/>, under History.
+-restore-session-startup-suggestion-button = Show me how
+-
+ ## Infobar shown when the user tries to open a file picker and file pickers are blocked by enterprise policy
+ 
+ filepicker-blocked-infobar = Your organization has blocked access to local files on this computer
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index ac5d692768..1f2aeba8f2 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -9,7 +9,6 @@
+ 
+   skin/classic/browser/aboutFrameCrashed.css                   (../shared/aboutFrameCrashed.css)
+   skin/classic/browser/aboutRestartRequired.css                (../shared/aboutRestartRequired.css)
+-  skin/classic/browser/aboutSessionRestore.css                 (../shared/aboutSessionRestore.css)
+   skin/classic/browser/aboutTabCrashed.css                     (../shared/aboutTabCrashed.css)
+   skin/classic/browser/tab-list-tree.css                       (../shared/tab-list-tree.css)
+   skin/classic/browser/addon-notification.css                  (../shared/addon-notification.css)
+diff --git a/dom/security/nsContentSecurityUtils.cpp b/dom/security/nsContentSecurityUtils.cpp
+index 5ba4404403..c128a83a39 100644
+--- a/dom/security/nsContentSecurityUtils.cpp
++++ b/dom/security/nsContentSecurityUtils.cpp
+@@ -1326,7 +1326,6 @@ static nsLiteralCString sImgSrcDataBlobAllowList[] = {
+     "about:privatebrowsing"_ns,
+     "about:processes"_ns,
+     "about:reader"_ns,
+-    "about:sessionrestore"_ns,
+     "about:settings"_ns,
+     "about:test-about-content-search-ui"_ns,
+     "chrome://browser/content/aboutDialog.xhtml"_ns,
+diff --git a/testing/marionette/harness/marionette_harness/tests/integration-tests.toml b/testing/marionette/harness/marionette_harness/tests/integration-tests.toml
+index cc6b98ced0..d0dd3e531a 100644
+--- a/testing/marionette/harness/marionette_harness/tests/integration-tests.toml
++++ b/testing/marionette/harness/marionette_harness/tests/integration-tests.toml
+@@ -19,7 +19,6 @@
+ 
+ ["include:../../../../../browser/components/search/test/marionette/manifest.toml"]
+ 
+-["include:../../../../../browser/components/sessionstore/test/marionette/manifest.toml"]
+ 
+ ["include:../../../../../browser/components/tests/marionette/manifest.toml"]
+ 
+diff --git a/browser/components/migration/FirefoxProfileMigrator.sys.mjs b/browser/components/migration/FirefoxProfileMigrator.sys.mjs
+index 79ea66fd14..27548c7f15 100644
+--- a/browser/components/migration/FirefoxProfileMigrator.sys.mjs
++++ b/browser/components/migration/FirefoxProfileMigrator.sys.mjs
+@@ -19,7 +19,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+   PlacesBackups: "resource://gre/modules/PlacesBackups.sys.mjs",
+   ProfileAge: "resource://gre/modules/ProfileAge.sys.mjs",
+-  SessionMigration: "resource:///modules/sessionstore/SessionMigration.sys.mjs",
+ });
+ 
+ /**
+@@ -261,53 +260,10 @@ export class FirefoxProfileMigrator extends MigratorBase {
+     let resetSession = Services.env.get("MOZ_RESET_PROFILE_SESSION");
+     Services.env.set("MOZ_RESET_PROFILE_SESSION", "");
+ 
++    // Sval: Sval's session store replaces Firefox's, whose file this carried
++    // over, so a restored session starts as a new one does.
+     let session;
+-    if (resetSession === RESTORE_SESSION) {
+-      // We only want to restore the previous firefox session if the profile
+-      // refresh was triggered by the user, such as through about:support. In
+-      // these cases, MOZ_RESET_PROFILE_SESSION is set to restore, signaling
+-      // that session data migration is required.
+-      let sessionCheckpoints = this._getFileObject(
+-        sourceProfileDir,
+-        "sessionCheckpoints.json"
+-      );
+-      let sessionFile = this._getFileObject(
+-        sourceProfileDir,
+-        "sessionstore.jsonlz4"
+-      );
+-      if (sessionFile) {
+-        session = {
+-          type: types.SESSION,
+-          migrate(aCallback) {
+-            sessionCheckpoints.copyTo(
+-              currentProfileDir,
+-              "sessionCheckpoints.json"
+-            );
+-            let newSessionFile = currentProfileDir.clone();
+-            newSessionFile.append("sessionstore.jsonlz4");
+-            let migrationPromise = lazy.SessionMigration.migrate(
+-              sessionFile.path,
+-              newSessionFile.path
+-            );
+-            migrationPromise.then(
+-              function () {
+-                // Force the browser to one-off resume the session that we give it:
+-                Services.prefs.setBoolPref(
+-                  "browser.sessionstore.resume_session_once",
+-                  true
+-                );
+-                configureHomepage(true);
+-                savePrefs();
+-                aCallback(true);
+-              },
+-              function () {
+-                aCallback(false);
+-              }
+-            );
+-          },
+-        };
+-      }
+-    } else if (resetSession === NEW_SESSION) {
++    if (resetSession === NEW_SESSION || resetSession === RESTORE_SESSION) {
+       // If this is first startup and the profile refresh was triggered via the
+       // command line, such as through the stub installer, we do not restore the
+       // previous session.
+diff --git a/tools/lint/rejected-words.yml b/tools/lint/rejected-words.yml
+--- a/tools/lint/rejected-words.yml
++++ b/tools/lint/rejected-words.yml
+@@ -49,7 +49,6 @@
+         - browser/components/preferences/config/permissions-data.mjs
+         - browser/components/resistfingerprinting/test/mochitest/test_bug1354633_media_error.html
+         - browser/components/safebrowsing/content/test/browser_whitelisted.js
+-        - browser/components/sessionstore/test/browser_crashedTabs.js
+         - browser/components/tabbrowser/test/browser/tabMediaIndicator/browser_mute_webAudio.js
+         - browser/components/tabbrowser/test/browser/tabs/browser_new_file_whitelisted_http_tab.js
+         - browser/components/tabbrowser/test/browser/tabs/browser_tab_drag_drop_perwindow.js

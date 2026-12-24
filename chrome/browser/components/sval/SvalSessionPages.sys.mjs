@@ -14,9 +14,10 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   ReaderMode: "moz-src:///toolkit/components/reader/ReaderMode.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
 });
 
 /**
@@ -35,7 +36,7 @@ function pageOf(url) {
  * current entry, which the tab shows whatever its address, or null when no
  * entry goes. The index stays on the current entry.
  *
- * @param {object} state A tab's state, as `SessionStore.getTabState` gives it.
+ * @param {object} state A tab's state, as `SvalSessionStore.getTabState` gives it.
  * @param {(entry: object) => boolean} holds
  * @returns {?object}
  */
@@ -89,7 +90,7 @@ function historyHolds(history, holds) {
  * takes it as its lazy state and loads nothing, and one waiting to restore
  * goes on waiting. A loaded tab loads its current page again at once, with
  * the scroll and form data the state holds, behind the selected tab too:
- * left to `browser.sessionstore.restore_on_demand`, a tab behind would show
+ * left to restore on demand, a tab behind would show
  * nothing until it is selected, a Quick Peek's tab over the page among them.
  * Its state is brought up to date first, so the state it is given holds what
  * it showed last.
@@ -101,7 +102,7 @@ function historyHolds(history, holds) {
  */
 async function rewrite(window, tab, holds) {
   const loaded =
-    !SvalFirefox.isLazy(tab) && !lazy.SessionStore.isTabRestoring(tab);
+    !SvalFirefox.isLazy(tab) && !lazy.SvalSessionStore.isTabRestoring(tab);
   if (loaded) {
     const history = tab.linkedBrowser.browsingContext?.sessionHistory;
     if (!history || !historyHolds(history, holds)) {
@@ -113,13 +114,13 @@ async function rewrite(window, tab, holds) {
     }
   }
   const next = withoutEntries(
-    JSON.parse(lazy.SessionStore.getTabState(tab)),
+    JSON.parse(lazy.SvalSessionStore.getTabState(tab)),
     holds
   );
   if (!next) {
     return false;
   }
-  lazy.SessionStore.setTabState(tab, next, { restoreImmediately: loaded });
+  lazy.SvalSessionStore.setTabState(tab, next, { restoreImmediately: loaded });
   return true;
 }
 
@@ -137,13 +138,13 @@ export const SvalSessionPages = {
       return;
     }
     const holds = entry => !!entry.url && gone.has(pageOf(entry.url));
-    lazy.SessionStore.forgetClosedHolding(holds);
+    lazy.SvalSessionStore.forgetClosedHolding(holds);
     const rewrites = [];
     for (const window of Services.wm.getEnumerator("navigator:browser")) {
-      if (window.closed || !lazy.SvalTabs.hasTabStrip(window)) {
+      if (window.closed || !lazy.SvalTabBrowser.of(window)) {
         continue;
       }
-      for (const tab of lazy.SvalTabs.allTabs(window)) {
+      for (const tab of lazy.SvalTabBrowser.of(window).tabs) {
         rewrites.push(
           rewrite(window, tab, holds).catch(err => {
             SvalLog.warn(

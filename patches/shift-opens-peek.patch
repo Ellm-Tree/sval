@@ -10,9 +10,8 @@ BrowserUtils.whereToOpenLink answers "peek" where it answered "window" for
 a click's modifiers, and URILoadingHelper.openLinkIn hands "peek" to
 SvalPeek.openLink, after SvalAgentRouting has kept a page of an agent's
 tab in the agent's Workspace. BrowserCommands.home opens the first home
-page there. duplicateTabIn, which Shift on Back, Forward and their menus
-reaches, copies the tab into a new window for "peek" as for "window". An
-explicit "window", such as Open in New Window, stays a window.
+page there. An explicit "window", such as Open in New Window, stays a
+window.
 
 diff --git a/browser/base/content/browser-commands.js b/browser/base/content/browser-commands.js
 index 18122bad45..710f0c4357 100644
@@ -30,20 +29,6 @@ index 18122bad45..710f0c4357 100644
      }
  
      if (notifyObservers) {
-diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
-index d2542b59dd..c22a054831 100644
---- a/browser/base/content/browser.js
-+++ b/browser/base/content/browser.js
-@@ -3444,6 +3444,9 @@ function safeModeRestart() {
-  */
- function duplicateTabIn(aTab, where, delta) {
-   switch (where) {
-+    // Sval: Shift on Back, Forward or their menus copies the tab into a new
-+    // window, as it does in Firefox (BrowserUtils.whereToOpenLink).
-+    case "peek":
-     case "window": {
-       let otherWin = OpenBrowserWindow({
-         private: PrivateBrowsingUtils.isBrowserPrivate(aTab.linkedBrowser),
 diff --git a/browser/modules/URILoadingHelper.sys.mjs b/browser/modules/URILoadingHelper.sys.mjs
 index 18e1acde5b..addb169ba1 100644
 --- a/browser/modules/URILoadingHelper.sys.mjs

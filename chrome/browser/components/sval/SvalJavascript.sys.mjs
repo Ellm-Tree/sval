@@ -45,7 +45,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /** The branch each rule is a pref under, named for its site or host. */
@@ -85,8 +85,8 @@ function isPublicSuffix(name) {
  */
 function forgetCachedPages() {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const browser of lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.browsers(win)
+    for (const browser of lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).browsers
       : []) {
       browser.browsingContext?.sessionHistory?.evictAllDocumentViewers();
     }

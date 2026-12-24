@@ -1408,8 +1408,8 @@ export class SvalHistoryPanel extends MozLitElement {
   }
 
   /**
-   * Reopens the tab a row holds where it was: a closed tab in this window,
-   * an archived tab in its Workspace (`restoreToItsWorkspace`). An unmarked
+   * Reopens the tab a row holds in its Workspace: a closed tab
+   * (`reopenClosed`) or an archived one (`restoreToItsWorkspace`). An unmarked
    * page opens as Firefox's sidebar opened it, by its click's modifiers
    * (`PlacesUIUtils.openNodeWithEvent`).
    *

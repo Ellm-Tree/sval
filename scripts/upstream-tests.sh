@@ -59,7 +59,9 @@ with_default() {
 
 known="$(entries "$KNOWN" | awk '{ print $1 }')"
 entries "$LIST" | while read -r test prefs; do
-  if printf '%s\n' "$known" | grep -qxF "$test"; then
+  # Not a pipe: grep -q stops reading at the match, and under pipefail the
+  # writer's SIGPIPE would then read as no match.
+  if grep -qxF "$test" <<< "$known"; then
     continue
   fi
   if [[ " ${prefs:-} " == *" x11-only "* ]]; then

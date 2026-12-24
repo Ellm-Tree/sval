@@ -15,6 +15,7 @@ import { CustomizableUI } from "moz-src:///browser/components/customizableui/Cus
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
@@ -27,7 +28,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   MENU_ID_ATTR: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   tidySeparators: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   scopeOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   ScopeDropdown: "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs",
@@ -56,7 +56,9 @@ function scopeOfSelectedTab(win) {
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return null;
   }
-  return lazy.scopeOf(lazy.SvalTabs.selectedBrowser(win).currentURI.spec);
+  return lazy.scopeOf(
+    lazy.SvalTabBrowser.of(win).selectedBrowser.currentURI.spec
+  );
 }
 
 /**
@@ -459,7 +461,7 @@ function sidebarOf(win, id) {
  */
 function drawRow(win, row, action) {
   const { extension } = action;
-  const tab = lazy.SvalTabs.selectedTab(win);
+  const tab = lazy.SvalTabBrowser.of(win).selectedTab;
   const data = action.action.getContextData(tab);
   const offText = lazy.SvalExtensionSites.offText(extension, tab);
   const button = row.querySelector(".unified-extensions-item-action-button");
@@ -836,7 +838,7 @@ export const SvalExtensionsMenu = {
   addSwitches(win, view) {
     const scope = scopeOfSelectedTab(win);
     const picked = pickedSites.get(win);
-    const tab = lazy.SvalTabs.selectedTab(win);
+    const tab = lazy.SvalTabBrowser.of(win).selectedTab;
     for (const row of view.querySelectorAll(ROWS)) {
       row.querySelector(":scope > .sval-site-line")?.remove();
       row.querySelector(".sval-site-message")?.remove();
@@ -855,7 +857,7 @@ export const SvalExtensionsMenu = {
       markOff(row, off);
       const can = capabilitiesOn(
         policy,
-        lazy.SvalTabs.selectedBrowser(win).currentURI
+        lazy.SvalTabBrowser.of(win).selectedBrowser.currentURI
       );
       showCapabilities(row, off ? [] : can, at);
       const line = enabledLine(win, view, {

@@ -22,7 +22,7 @@ add_task(async function a_restored_tab_shows_its_address_while_it_loads() {
     skipLoad: true,
   });
   atTaskEnd(() => BrowserTestUtils.removeTab(tab));
-  SessionStore.setTabState(tab, {
+  SvalSessionStore.setTabState(tab, {
     entries: [
       {
         url,

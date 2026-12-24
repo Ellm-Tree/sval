@@ -31,18 +31,3 @@ index 7b559f3846..a2621c116d 100644
                tab.documentGlobal.gBrowser.hideTab(tab, extension.id);
                if (tab.hidden) {
                  hidden.push(tabTracker.getId(tab));
-diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index 4e9d9dbf2f..246045cace 100644
---- a/browser/components/tabbrowser/content/tabbrowser.js
-+++ b/browser/components/tabbrowser/content/tabbrowser.js
-@@ -6425,9 +6425,7 @@
-         aTab.hidden ||
-         aTab.pinned ||
-         aTab.selected ||
--        aTab.closing ||
--        // Tabs that are sharing the screen, microphone or camera cannot be hidden.
--        aTab.linkedBrowser._sharingState?.webRTC?.sharing
-+        aTab.closing
-       ) {
-         return;
-       }

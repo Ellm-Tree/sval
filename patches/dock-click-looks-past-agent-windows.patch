@@ -6,7 +6,7 @@ window. nsNativeAppSupportCocoa::ReOpen counts every window, so with only
 an agent's window open a click on the Dock icon would bring that window
 forward and open none of the user's. It skips windows of the
 "sval-agent" window class: with no window of the user's it opens one,
-which SessionStore fills with the user's session, and with only
+which Sval's session store fills with the user's session, and with only
 minimized ones it brings the user's back.
 
 diff --git a/toolkit/xre/nsNativeAppSupportCocoa.mm b/toolkit/xre/nsNativeAppSupportCocoa.mm

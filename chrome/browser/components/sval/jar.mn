@@ -175,6 +175,8 @@ browser.jar:
 # Extensions' bookmarks are Favorites: the bookmarks API over the engine's
 # document (favorites-native spec §8), with Firefox's schema and permission.
 % override chrome://browser/content/parent/ext-bookmarks.js chrome://browser/content/sval/ext-bookmarks.js
+# Extensions' tabs and windows are Sval's tab model's; see ext-sval.js.
+% override chrome://browser/content/parent/ext-browser.js chrome://browser/content/sval/ext-sval.js
 # A window's page actions show in the extensions menu; see sval-page-actions.js.
 % override chrome://browser/content/browser-pageActions.js chrome://browser/content/sval/sval-page-actions.js
 # about:privatebrowsing is Sval's home page in the private palette. The about:
@@ -188,7 +190,6 @@ browser.jar:
     content/browser/sval/sval-console-origin.css (sval-console-origin.css)
     content/browser/sval/console-origin.js      (console-origin.js)
     content/browser/sval/console-origin-filters.js (console-origin-filters.js)
-    content/browser/sval/sval-palette.css      (sval-palette.css)
     content/browser/sval/sval-color-picker.css      (sval-color-picker.css)
     content/browser/sval/sval-feedback.css     (sval-feedback.css)
     content/browser/sval/sval-panel.css        (sval-panel.css)
@@ -197,6 +198,9 @@ browser.jar:
     content/browser/sval/default-bookmarks.html (default-bookmarks.html)
     content/browser/sval/ext-bookmarks.js      (ext-bookmarks.js)
     content/browser/sval/ext-tabGroups.js      (ext-tabGroups.js)
+    content/browser/sval/ext-sval.js           (ext-sval.js)
+    content/browser/sval/browser-statuspanel.js (browser-statuspanel.js)
+    content/browser/sval/browser-tabbarvisibility.js (browser-tabbarvisibility.js)
     content/browser/sval/sval-header.css       (sval-header.css)
     content/browser/sval/sval-sidebar.css      (sval-sidebar.css)
     content/browser/sval/sval-menu.css         (sval-menu.css)

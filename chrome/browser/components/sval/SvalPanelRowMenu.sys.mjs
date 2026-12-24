@@ -52,12 +52,12 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalFeeds: "moz-src:///browser/components/sval/SvalFeeds.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalArchive: "moz-src:///browser/components/sval/SvalArchive.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   canUnload: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   isKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** Archive's label, by what it takes (`SvalPanelModel.archiveTakes`). */
@@ -967,7 +967,7 @@ export class SvalPanelRowMenu {
       return null;
     }
     const id = this.#view.observer?.nodeIdFor(
-      lazy.SvalTabs.selectedTab(this.#window)
+      lazy.SvalTabBrowser.of(this.#window).selectedTab
     );
     return id ? this.#view.rowFor(id) : null;
   }

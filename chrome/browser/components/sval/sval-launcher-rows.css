@@ -11,8 +11,7 @@
  * `SvalLauncherRows`' and the page's: a workspace's or an agent's chip, a
  * pin's or Favorite's mark, key caps, the selected row's Enter hint and the
  * line under the list. The values are the Launcher's design's, from the
- * palette in `sval-tokens.css`; each host imports this after that palette
- * and Sval's tab-group palette (`sval-palette.css`).
+ * palette in `sval-tokens.css`; each host imports this after that palette.
  *
  * Every colour is the dark value on a dark surface and the light value on a
  * light one, by the host's `--sval-surface-dark` (1 or 0, `sval-tokens.css`):

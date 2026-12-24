@@ -75,8 +75,6 @@ pref("devtools.performance.enabled", false, locked);           // upstream: true
 // not hide, and the revamped sidebar carries the switch for it.
 pref("sidebar.verticalTabs", false, locked);               // upstream: false
 pref("sidebar.revamp", false, locked);                     // upstream: false on ESR
-// Dragging one tab onto another in the strip to make a tab group.
-pref("browser.tabs.dragDrop.createGroup.enabled", false, locked); // upstream: true
 // Closing a window keeps its workspace, so there are no tabs to warn about.
 pref("browser.tabs.warnOnClose", false, locked);           // upstream: false
 // A link asking for a new window opens a tab instead, from a page or from

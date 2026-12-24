@@ -38,6 +38,10 @@ const { SvalPinPages } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPinPages.sys.mjs"
 );
 
+const { SvalPeek } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
+);
+
 const ISOLATED_LINKS = ROOT + "sval_isolated_links.html";
 const OTHER_PAGE = ROOT + "sval_agent_page2.html";
 
@@ -483,7 +487,7 @@ add_task(async function closing_an_isolated_tab_deletes_its_sign_ins() {
   Assert.ok(!SvalWorkspaceJar.identityOf(jar), "its jar is gone");
   Assert.ok(!signedIn(OTHER_PAGE, jar), "with its sign-ins");
   Assert.ok(
-    !SessionStore.getClosedTabDataForWindow(window).some(
+    !SvalSessionStore.getClosedTabDataForWindow(window).some(
       closed => closed.state?.userContextId == jar
     ),
     "and no closed tab in its jar is kept"
@@ -659,7 +663,7 @@ async function duplicatesSignedIn(id, jar) {
     "named for the copy's node"
   );
   Assert.equal(
-    JSON.parse(SessionStore.getTabState(copy)).userContextId,
+    JSON.parse(SvalSessionStore.getTabState(copy)).userContextId,
     copy.userContextId,
     "which the copy's session state names"
   );
@@ -1188,3 +1192,145 @@ add_task(async function unpinning_an_isolated_pin_keeps_its_sign_ins() {
   await jarPass();
   Assert.ok(signedIn(OTHER_PAGE, jar), "still signed in");
 });
+
+/**
+ * Takes `tab` out of the Workspace into a Peek of its own, as dragging its
+ * row out of every window does (`SvalTabDragOut`).
+ *
+ * @param {object} tab
+ * @returns {Promise<{peek: Window, page: object}>} the Peek and its tab.
+ */
+async function intoPeek(tab) {
+  const win = tab.documentGlobal;
+  await within(win.SvalPanel.observer.unfile(tab), 10_000, "the unfile");
+  const opened = BrowserTestUtils.waitForNewWindow();
+  SvalPeek.openTab(tab, win, null);
+  const peek = await within(opened, 20_000, "the Peek");
+  atTaskEnd(() =>
+    peek.closed
+      ? null
+      : within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
+  );
+  return { peek, page: peek.gBrowser.selectedTab };
+}
+
+/**
+ * An isolated tab back from a Peek is an isolated tab again, under the node
+ * its own jar is named for, still signed in (`SvalTabs`' `adoptTab`).
+ */
+add_task(async function an_isolated_tab_back_from_a_peek_stays_isolated() {
+  const { tab, id, jar } = await isolatedTab(OTHER_PAGE);
+  const { page } = await intoPeek(tab);
+  Assert.equal(page.userContextId, jar, "the Peek's page keeps its jar");
+
+  const back = await within(
+    SvalPanel.observer.adoptTab(page),
+    10_000,
+    "the page moving back"
+  );
+  Assert.ok(back, "the page moves back");
+  expectOpened(back);
+  await settle();
+  const nodes = (await SvalPanel.engine.tree()).nodes;
+  Assert.equal(
+    SvalPanel.observer.nodeIdFor(back),
+    id,
+    "under the node its jar is named for"
+  );
+  Assert.ok(nodes[id]?.lifecycle?.isolated, "as an isolated tab");
+  Assert.equal(back.userContextId, jar, "in its own jar");
+});
+
+/**
+ * The tab a move from a Peek brought in answers no later arrival: a tab of
+ * the same node carried in from a window showing an isolated workspace
+ * is asked about, as any tab crossing into another jar is.
+ */
+add_task(async function a_later_arrival_of_a_tab_from_a_peek_is_asked() {
+  const opened = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, OTHER_PAGE),
+    10_000,
+    "the tab opening"
+  );
+  await settle();
+  const { page } = await intoPeek(opened);
+  const back = await within(
+    SvalPanel.observer.adoptTab(page),
+    10_000,
+    "the page moving back"
+  );
+  await settle();
+  const id = SvalPanel.observer.nodeIdFor(back);
+  Assert.ok(id, "the page is filed here");
+
+  // Into a window showing an isolated workspace, and Move.
+  const isolated = await workspace({ isolated: true });
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    20_000,
+    "a window opening"
+  );
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(win), 20_000, "the window closing")
+  );
+  expectWorkspaceTabs(win);
+  await within(win.SvalPanel.started, 20_000, "its panel");
+  await within(
+    SvalWindowWorkspace.of(win).switchTo(isolated),
+    10_000,
+    "its switch to the isolated workspace"
+  );
+  const there = win.gBrowser.adoptTab(back, { selectTab: true });
+  await answerJarQuestion(win, true);
+  await TestUtils.waitForCondition(
+    () =>
+      win.gBrowser.tabs.find(
+        t => win.SvalPanel.observer.nodeIdFor(t) === id && t.userContextId
+      ),
+    "the tab reopening in the isolated workspace's jar"
+  );
+  Assert.ok(there, "it moved there");
+  const moved = win.gBrowser.tabs.find(
+    t => win.SvalPanel.observer.nodeIdFor(t) === id
+  );
+
+  // And back here, which asks again.
+  const here = gBrowser.adoptTab(moved, { selectTab: true });
+  Assert.ok(here, "it moves back here");
+  expectOpened(here);
+  await answerJarQuestion(window, true);
+  const mine = await TestUtils.waitForCondition(
+    () =>
+      gBrowser.tabs.find(
+        t => SvalPanel.observer.nodeIdFor(t) === id && !t.userContextId
+      ),
+    "the tab reopening in this workspace's jar"
+  );
+  expectOpened(mine);
+  await settle();
+});
+
+/**
+ * Answers the question Sval asks in `win` before a tab crosses into
+ * another jar.
+ *
+ * @param {Window} win
+ * @param {boolean} ok Move, or Cancel.
+ */
+async function answerJarQuestion(win, ok) {
+  let dialog;
+  await TestUtils.waitForCondition(() => {
+    dialog = win.gDialogBox.dialog;
+    return dialog && !dialog._isClosing;
+  }, "Sval asks before the tab crosses into another jar");
+  await dialogShown(dialog, "the dialog's load");
+  const doc = dialog._frame.contentDocument;
+  await TestUtils.waitForCondition(
+    () => doc.querySelector('[data-button="ok"]'),
+    "the dialog has drawn its buttons"
+  );
+  await clickOn(
+    doc.querySelector(`[data-button="${ok ? "ok" : "cancel"}"]`),
+    ok ? "Move" : "Cancel"
+  );
+}

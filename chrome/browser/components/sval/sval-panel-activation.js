@@ -286,7 +286,7 @@ Object.assign(SvalPanel, {
       row.id,
       !this._isPrivate && node.lifecycle?.isolated
         ? this._modules.SvalWorkspaceJar.tabJar(row.id)
-        : (this._modules.SvalTabs.defaultUserContextId(window) ?? 0)
+        : (this._modules.SvalTabBrowser.of(window).defaultUserContextId ?? 0)
     );
   },
 
@@ -431,11 +431,11 @@ Object.assign(SvalPanel, {
    * @param {string|null} id Its node, read before the window went anywhere.
    */
   async _closeLeftTab(tab, id) {
-    const { SvalTabs } = this._modules;
+    const { SvalTabBrowser } = this._modules;
     const win = tab.documentGlobal;
-    if (SvalTabs.hasTabStrip(win) && SvalTabs.allTabs(win).includes(tab)) {
-      if (SvalTabs.visibleTabs(win).some(other => other !== tab)) {
-        SvalTabs.removeTab(win, tab);
+    if (!!SvalTabBrowser.of(win) && SvalTabBrowser.of(win).tabs.includes(tab)) {
+      if (SvalTabBrowser.of(win).visibleTabs.some(other => other !== tab)) {
+        await SvalTabBrowser.of(win).closeTabs([tab]);
       }
       return;
     }
@@ -470,6 +470,19 @@ Object.assign(SvalPanel, {
     }
     this._observer.reopenClosedTab(closedId);
     return true;
+  },
+
+  /**
+   * Undo close tab's key while this window's latest close still waits for
+   * its delete (`SvalTabs`' `undoPendingClose`), which Firefox's
+   * `SessionWindowUI.restoreLastClosedTabOrWindowOrSession` asks first,
+   * since Firefox keeps no closed tab for it yet.
+   *
+   * @returns {boolean} whether a close was waiting, so Firefox reopens
+   *   nothing of its own.
+   */
+  undoPendingClose() {
+    return this._observer?.undoPendingClose() ?? false;
   },
 
   /**

@@ -41,7 +41,6 @@
 /* ---------------------------------------------------------------- mount */
 
 @import url("chrome://browser/content/sval/sval-tokens.css");
-@import url("chrome://browser/content/sval/sval-palette.css");
 @import url("chrome://browser/content/sval/sval-color-picker.css");
 @import url("chrome://browser/content/sval/sval-iso-pill.css");
 @import url("chrome://browser/content/sval/sval-feedback.css");

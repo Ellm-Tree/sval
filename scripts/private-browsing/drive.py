@@ -101,10 +101,10 @@ let done = arguments[0];
   if (!permanent) await SvalPanel.syncNow();
   // The kill that follows must find the session store's file written with
   // the private window open, as a crash would.
-  const { SessionSaver } = ChromeUtils.importESModule(
-    "resource:///modules/sessionstore/SessionSaver.sys.mjs"
+  const { SvalSessionStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs"
   );
-  await SessionSaver.run();
+  await SvalSessionStore.saveForTests();
   done(JSON.stringify(Object.keys((await panel._engine.tree()).nodes)));
 })().catch(e => done("ERR " + e));
 """
@@ -114,10 +114,10 @@ let done = arguments[0];
 (async () => {
   await SvalPanel.started;
   if (!SvalPanel.engine?.isPrivate) await SvalPanel.syncNow();
-  const { SessionSaver } = ChromeUtils.importESModule(
-    "resource:///modules/sessionstore/SessionSaver.sys.mjs"
+  const { SvalSessionStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs"
   );
-  await SessionSaver.run();
+  await SvalSessionStore.saveForTests();
   done("ok");
 })().catch(e => done("ERR " + e));
 """

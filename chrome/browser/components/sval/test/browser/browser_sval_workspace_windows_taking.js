@@ -85,7 +85,7 @@ add_task(async function tearing_off_a_workspace_opens_a_window_showing_it() {
       "and draws that workspace's children, which is its one tab"
     );
     Assert.equal(
-      SessionStore.getCustomWindowValue(win, CURRENT_WORKSPACE_KEY),
+      SvalSessionStore.getCustomWindowValue(win, CURRENT_WORKSPACE_KEY),
       second,
       "recorded per window, which is what makes it survive a restart: the " +
         "new window's own startup wrote it, through the same key one reads"
@@ -422,7 +422,7 @@ async function closeForTheSession(engine, win) {
     "the torn-off window closing"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
+    () => SvalSessionStore.getClosedWindowCount() == 1,
     "the session keeps the closed window"
   );
 }
@@ -435,7 +435,7 @@ async function closeForTheSession(engine, win) {
  */
 async function reopenClosedWindow() {
   const opening = BrowserTestUtils.domWindowOpenedAndLoaded();
-  SessionStore.undoCloseWindow(0);
+  SvalSessionStore.undoCloseWindow(0);
   const win = await within(opening, 20_000, "the reopened window's opening");
   atTaskEnd(async () => {
     if (!win.closed) {
@@ -457,8 +457,8 @@ async function reopenClosedWindow() {
 /** Forgets every closed window, before the task and after it. */
 function forgetClosedWindows() {
   const forget = () => {
-    for (const { closedId } of SessionStore.getClosedWindowData()) {
-      SessionStore.forgetClosedWindowById(closedId);
+    for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+      SvalSessionStore.forgetClosedWindowById(closedId);
     }
   };
   forget();
@@ -597,8 +597,8 @@ add_task(async function a_reopened_window_files_no_copy_of_a_shown_tab() {
   const torn = await tearOff(SvalTree.workspaceIds(SvalPanel.nodes)[0]);
   await settleBoth(engine, torn);
   const forget = () => {
-    for (const { closedId } of SessionStore.getClosedWindowData()) {
-      SessionStore.forgetClosedWindowById(closedId);
+    for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+      SvalSessionStore.forgetClosedWindowById(closedId);
     }
   };
   forget();
@@ -620,14 +620,14 @@ add_task(async function a_reopened_window_files_no_copy_of_a_shown_tab() {
     "the torn-off window closing"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
+    () => SvalSessionStore.getClosedWindowCount() == 1,
     "the session keeps the closed window"
   );
   const holder = await tearOff(first);
   const before = await settleBoth(engine, holder);
 
   const opening = BrowserTestUtils.domWindowOpenedAndLoaded();
-  SessionStore.undoCloseWindow(0);
+  SvalSessionStore.undoCloseWindow(0);
   const win = await within(opening, 20_000, "the reopened window's opening");
   atTaskEnd(async () => {
     if (!win.closed) {

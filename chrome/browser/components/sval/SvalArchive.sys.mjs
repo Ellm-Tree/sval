@@ -36,6 +36,7 @@ import {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PAGE_ANSWER_MS: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   refusedAddress:
     "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
@@ -161,8 +162,8 @@ export async function liveExemptions() {
     if (win.closed || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       continue;
     }
-    for (const tab of lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.allTabs(win)
+    for (const tab of lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).tabs
       : []) {
       const id = lazy.SvalTabs.nodeIdOf(tab);
       if (!id || exempt.has(id)) {

@@ -397,10 +397,10 @@ add_task(async function a_private_duplicate_outlives_its_original() {
   const win = await openPrivate();
   try {
     const { tab, id } = await openMarked(win, marker());
-    const copy = win.gBrowser.duplicateTab(tab, true);
-    await within(
-      BrowserTestUtils.waitForEvent(copy, "SSTabRestored"),
-      10_000,
+    const copy = await win.gBrowser.duplicateTab(tab, true);
+    await TestUtils.waitForCondition(
+      () =>
+        !copy.hasAttribute("pending") && !SvalSessionStore.isTabRestoring(copy),
       "the copy's restore"
     );
     await within(win.SvalPanel.observer.settled(), 10_000, "the observer");

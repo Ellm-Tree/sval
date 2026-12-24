@@ -258,7 +258,7 @@ The host applies the ones only a live tab can answer, and passes their ids:
   `SvalFirefox.isInPictureInPictureOrCall`, which reads
   `webrtcUI.browserHasStreams`;
 - a tab with form data: `SvalFirefox.hasFormData`, after
-  `SessionStore`'s `flushState`, the checks `discard` in `SvalTabs.sys.mjs`
+  `SvalFirefox.flushState`, the checks `discard` in `SvalTabs.sys.mjs`
   makes before it discards. A lazy tab holds no form data. A page whose
   process did not answer the flush in time is kept too.
 

@@ -21,6 +21,20 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A split view divider announces a width its pane no longer has
+
+- **Patch**: `patches/splitter-value-after-ease.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `MozTabpanels.updateSplitterAriaAttributes` sets the
+  divider's `aria-valuenow` from the pane's `clientWidth` as the drag ends.
+  `content-area.css` eases a pane with a `width` to its new width over 50ms,
+  so a drag from a pane that already had a width reads the width it is
+  leaving, and nothing reads it again once the ease ends.
+- **Evidence**: on Linux, `browser_sval_tab_model_split.js`'s
+  `a_dragged_divider_resizes_its_panes` drags the divider of a split whose
+  first pane holds a width, and the value never changes.
+- **Upstream**: the patch, with a test that drags the divider twice and reads
+  `aria-valuenow` after the second drag. Not submitted.
 ### Canvas noise corrupts WebGL buffers that hold no pixels
 
 - **Patch**: `patches/fp-webgl-noise-pixels-only.patch`
@@ -340,7 +354,9 @@ Each entry gives:
 
 ### A tab moved mid-load files its session state under the wrong key
 
-- **Patch**: `patches/tab-move-keeps-session-key.patch`
+- **Patch**: none. Sval deletes the file it patched
+  (`remove-firefox-tab-strip.delete`), and the fix is `patches/tab-move-keeps-session-key.patch`
+  in this repository's history.
 - **Mozilla bug**: [1938594](https://bugzilla.mozilla.org/show_bug.cgi?id=1938594)
   (NEW, no patch).
 - **Defect**: tabbrowser's `_swapBrowserDocShells` swaps the browsers'
@@ -349,13 +365,16 @@ Each entry gives:
   other tab's key in between. Session store files the page's updates under a
   key no tab holds, so `SessionStore.onMoveToNewWindow` throws "Unexpected
   undefined tabState" and the moved tab loses its history, form data and
-  scroll. The fix swaps the keys first and removes `onMoveToNewWindow`.
+  scroll. The fix swaps the keys first; upstream, `onMoveToNewWindow` goes
+  with it.
 - **Evidence**: `browser_sval_tab_move_state.js` fails on every run without the patch.
 - **Upstream**: attach the patch and a test to Bug 1938594.
 
 ### Inserting a browser beside a lazy tab throws
 
-- **Patch**: `patches/tabbrowser-siblings-of-a-lazy-tab.patch`
+- **Patch**: none. Sval deletes the file it patched
+  (`remove-firefox-tab-strip.delete`), and the fix is `patches/tabbrowser-siblings-of-a-lazy-tab.patch`
+  in this repository's history.
 - **Mozilla bug**: none filed.
 - **Defect**: `_insertBrowser` in `tabbrowser.js`, when a window reaches two
   tabs, sets `hasSiblings` on `this.tabs[0]` and `this.tabs[1]`'s browsing
@@ -371,17 +390,18 @@ Each entry gives:
 
 ### One hung page holds a quit after its windows have closed
 
-- **Patch**: `patches/quit-flush-limit.patch`
+- **Patch**: none. Sval's own session store (`SvalSessionStore.quit`)
+  limits the wait with `SvalQuitFlush`.
 - **Mozilla bug**: none searched for or filed.
 - **Defect**: `flushAllWindowsAsync` hides every window, then waits for each
   loaded tab's state. `onQuitApplicationGranted` limits that wait to
   `AsyncShutdown.DELAY_CRASH_MS` less ten seconds. Content processes get
   their script interrupt only at `quit-application`, after the wait, so a
-  page busy in a script holds the quit until the script ends. The fix waits
+  page busy in a script holds the quit until the script ends. Sval waits
   at most a second and saves a tab that misses it as it last reported itself.
 - **Evidence**: `browser_sval_quit_flush.js`
   (`a_stuck_page_does_not_hold_the_quit`). In a macOS VM with 41 tabs, one
-  in an 8-second script, a quit took 7.6 seconds without the patch and 1.2
+  in an 8-second script, a quit took 7.6 seconds without the limit and 1.2
   with it.
 - **Upstream**: search for a bug, then offer the limit, or the interrupt sent
   before the wait.
@@ -565,7 +585,9 @@ Each entry gives:
 
 ### A popup that closes unseen turns tab hover previews off for good
 
-- **Patch**: `patches/tab-hover-preview-stale-popups.patch`
+- **Patch**: none. Sval deletes the file it patched
+  (`remove-firefox-tab-strip.delete`), and the fix is `patches/tab-hover-preview-stale-popups.patch`
+  in this repository's history.
 - **Mozilla bug**: none filed.
 - **Defect**: `TabHoverPanelSet` (`tab-hover-preview.mjs`) counts every panel
   and menupopup as open from its `popupshowing` to its `popuphiding`, seeds
@@ -1039,6 +1061,21 @@ Each entry gives:
   `sessionstore/test/marionette/test_log_files.py` fail without the patch.
 - **Upstream**: file a bug with the patch.
 
+### A WebDriver session that starts during a restore gets a closed tab
+
+- **Patch**: `patches/webdriver-session-keeps-an-open-tab.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `GeckoDriver.newSession` takes the selected tab, waits up to
+  five seconds for its first navigation and focuses its browser, without
+  checking that the tab is still open. A tab closed during the wait fails
+  the session with "contentBrowser is null", or leaves the session on a
+  discarded browsing context. The fix waits again on the tab selected in its
+  place.
+- **Evidence**: `test_sval_session_restart.py`'s
+  `test_a_session_starts_while_a_restore_closes_the_selected_tab` fails
+  without the patch.
+- **Upstream**: file a bug in Remote Protocol :: Marionette with the patch
+  and the test.
 ### A video with no picture can ask for a Picture-in-Picture window taller than any screen
 
 - **Patch**: `patches/pip-minimum-size-fits-screen.patch`
@@ -1140,7 +1177,9 @@ Each entry gives:
 
 ### Removing the selected tab behind a window-modal dialog leaves it selected
 
-- **Patch**: `patches/tabbrowser-blur-past-modal.patch`
+- **Patch**: none. Sval deletes the file it patched
+  (`remove-firefox-tab-strip.delete`), and the fix is `patches/tabbrowser-blur-past-modal.patch`
+  in this repository's history.
 - **Mozilla bug**: none filed.
 - **Defect**: tabbrowser's `_blurTab` selects the next tab through the
   `selectedTab` setter, which returns without switching while
@@ -1725,7 +1764,9 @@ Each entry gives:
 
 ### A tab selected while its page is asked is unloaded on screen
 
-- **Patch**: `patches/discard-rechecks-tab-after-asking.patch`
+- **Patch**: none. Sval deletes the file it patched
+  (`remove-firefox-tab-strip.delete`), and the fix is `patches/discard-rechecks-tab-after-asking.patch`
+  in this repository's history.
 - **Mozilla bug**: none filed.
 - **Defect**: `_mayDiscardBrowser` checks that the tab is not selected and
   not closing, then calls `MozBrowser.permitUnload`, which spins the event
@@ -2499,7 +2540,8 @@ Each entry gives:
 
 ### Each tab close counts every visible tab, whatever the window
 
-- **Patch**: `patches/tab-bar-visibility-count.patch`
+- **Patch**: Sval's copy of `TabBarVisibility`
+  (`chrome/browser/components/sval/browser-tabbarvisibility.js`).
 - **Mozilla bug**: none filed.
 - **Defect**: `TabBarVisibility.update` runs on every tab close and reads
   `gBrowser.visibleTabs.length`, a filter over every tab once the close has
@@ -2583,7 +2625,9 @@ Each entry gives:
 
 ### A tab moved in from another window and selected can stay blank
 
-- **Patch**: `patches/adopt-tab-selects-before-swap.patch`
+- **Patch**: none. Sval deletes the file it patched
+  (`remove-firefox-tab-strip.delete`), and the fix is `patches/adopt-tab-selects-before-swap.patch`
+  in this repository's history.
 - **Mozilla bug**: none filed.
 - **Defect**: `adoptTab` with `selectTab` swaps the page into a new
   background tab and then selects it. With no tab switcher running,

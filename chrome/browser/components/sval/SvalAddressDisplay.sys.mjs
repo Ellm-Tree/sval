@@ -14,8 +14,8 @@ import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs"
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   keyCapElement: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   launcherKeyText: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
@@ -199,7 +199,7 @@ export const SvalAddressDisplay = {
     });
     const showLabel = () => {
       const mode = Services.prefs.getStringPref(DISPLAY_PREF, "domain");
-      let uri = lazy.SvalTabs.currentURI(win);
+      let uri = lazy.SvalTabBrowser.of(win).currentURI;
       try {
         uri = Services.io.createExposableURI(uri);
       } catch {}
@@ -233,10 +233,12 @@ export const SvalAddressDisplay = {
         "nsISupportsWeakReference",
       ]),
     };
-    lazy.SvalTabs.addProgressListener(win, listener);
+    lazy.SvalTabBrowser.of(win).addProgressListener(listener);
     const lifetime = SvalScope.forWindow(win);
     lifetime.add(() => resized.disconnect());
-    lifetime.add(() => lazy.SvalTabs.removeProgressListener(win, listener));
+    lifetime.add(() =>
+      lazy.SvalTabBrowser.of(win).removeProgressListener(listener)
+    );
     lifetime.pref(DISPLAY_PREF, showLabel);
     update();
   },

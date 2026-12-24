@@ -627,15 +627,29 @@ menulist > menupopup > menuitem[selected="true"]::before {
   visibility: inherit;
 }
 
-/* A select's list takes the window's scheme and a menu's type, as a Sval
-   menu does. `SelectParent` gives it the page's scheme inline and each row
-   the select's font, by rules of its own with an id's weight; a web page's
-   select whose author styled it keeps those (`[customoptionstyling]`). */
+/* A select's list takes the window's scheme and a menu's typeface, as a
+   Sval menu does. `SelectParent` gives it the page's scheme inline and each
+   row the select's font, by rules of its own with an id's weight; a web
+   page's select whose author styled it keeps those (`[customoptionstyling]`).
+   A page's row keeps the size `SelectParent` gives it, the option's own
+   size times the page's zoom, which the page's minimum font size already
+   holds up, so the list reads at the size the page does. A Sval dialog's
+   list (`[sval-chrome]`) reads at a menu's size, whatever size its field's
+   text is. */
 #ContentSelectDropdown > menupopup:not([customoptionstyling]) {
   color-scheme: inherit !important;
 
   > :is(menuitem, menucaption):not([customoptionstyling]) {
-    font: inherit;
+    font-family: inherit;
+    font-style: inherit;
+    font-variant: inherit;
+    font-weight: inherit;
+    font-stretch: inherit;
+    line-height: inherit;
+  }
+
+  &[sval-chrome] > :is(menuitem, menucaption):not([customoptionstyling]) {
+    font-size: inherit;
   }
 }
 

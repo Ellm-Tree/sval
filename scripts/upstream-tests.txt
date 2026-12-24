@@ -20,7 +20,8 @@
 # tokens in order.
 #
 # `x11-only` among the prefs marks a test of what no Wayland desktop tells or
-# allows: a window being minimized or moving itself, and on CI's, one window
+# allows: a window being minimized or moving itself, Firefox's own list of
+# screens to share, and on CI's, Sway, a maximized window or one window
 # showing over another in full screen. The day's run on X11 has it.
 accessible/tests/browser/e10s/browser_aria_activedescendant.js  # covers a11y-empty-relation-id
 accessible/tests/browser/e10s/browser_treeupdate_csscontentvisibility.js  # covers a11y-shadow-host-prune
@@ -37,21 +38,107 @@ browser/base/content/test/contextMenu/browser_contextmenu_plaintextlinks.js  # c
 browser/base/content/test/contextMenu/browser_contextmenu_spellcheck.js  # covers own-page-menu
 browser/base/content/test/contextMenu/browser_strip_on_share_link.js  # covers own-page-menu
 browser/base/content/test/contextMenu/browser_view_image.js  # covers own-page-menu
+browser/base/content/test/favicons/browser_bug408415.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_bug550565.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_accept.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_auth.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_cache.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_change.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_change_not_in_document.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_credentials.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_crossorigin.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_load.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_nostore.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_referer.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_favicon_store.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_icon_discovery.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_invalid_href_fallback.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_missing_favicon.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_multiple_ico.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_multiple_icons_in_short_timeframe.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_oversized.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_preferred_icons.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_redirect.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_rich_icons.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_rooticon.js  # actor contract for Sval's tab model
+browser/base/content/test/favicons/browser_subframe_favicons_not_used.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_picker_blocked_background_tab.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup.js  # covers own-menu-styles
+browser/base/content/test/forms/browser_selectpopup_checked.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_dir.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_display_inherit.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_focus.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_hr.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_large.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_minFontSize.js  # covers own-menu-styles
+browser/base/content/test/forms/browser_selectpopup_navigation.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_searchfocus.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_showPicker.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_text_transform.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_toplevel.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_user_input.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_width.js  # actor contract for Sval's tab model
+browser/base/content/test/forms/browser_selectpopup_xhtml.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_bug1620341.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_domFS_statuspanel.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_api_fission.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_cross_origin.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock.js  # actor contract for Sval's tab model
 browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock_ctrltab.js  # covers own-ctrl-tab
+browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock_reserved.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock_warning.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_keydown_reservation.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_menus.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_newtab.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_notification.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_toplevel_warning.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_warning.js x11-only  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_window_focus.js  # actor contract for Sval's tab model
+browser/base/content/test/fullscreen/browser_fullscreen_window_open.js  # actor contract for Sval's tab model
 browser/base/content/test/fullscreen/browser_fullscreen_newwindow.js x11-only  # covers sval-fullscreen-menubar-shift
 browser/base/content/test/general/browser_minimize.js x11-only  # covers agent-page-shown-while-hidden
 browser/base/content/test/general/browser_windowactivation.js  # covers agent-window-in-background
 browser/base/content/test/outOfProcess/browser_promisefocus.js  # covers agent-focus-emulation
 browser/base/content/test/permissions/browser_permission_delegate_geo.js  # covers fp-permissions-default-deny-prompt, geo-delegate-test-awaits-each-answer
 browser/base/content/test/permissions/browser_temporary_permissions_child_clear.js  # covers backport-bug-2064718-tab-permission-removal-every-process, tab-permission-removal-site-key
+browser/base/content/test/popupNotifications/browser_displayURI.js  # actor contract for Sval's tab model
 browser/base/content/test/popupNotifications/browser_popupNotification.js  # covers agent-overlay-popup-notifications, popups-anchor-in-sval-header
+browser/base/content/test/popupNotifications/browser_popupNotification_4.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_checkbox.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_learnmore.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_long_origin.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_popupshown_leak.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_security_delay.js x11-only  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_security_delay_cap.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_selection_required.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_swapBrowser.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_popupNotification_swapBrowserRefused.js  # actor contract for Sval's tab model
+browser/base/content/test/popupNotifications/browser_reshow_in_background.js  # actor contract for Sval's tab model
+browser/base/content/test/popups/browser_popup_blocker_frames.js  # actor contract for Sval's tab model
+browser/base/content/test/popups/browser_popup_blocker_iframes.js  # actor contract for Sval's tab model
 browser/base/content/test/sanitize/browser_sanitize-history.js  # covers history-clear-sync
 browser/base/content/test/sanitize/browser_sanitize-timespans.js  # covers history-clear-sync
+browser/base/content/test/tabPrompts/browser_abort_when_in_modal_state.js  # actor contract for Sval's tab model
+browser/base/content/test/tabPrompts/browser_auth_spoofing_protection.js  # actor contract for Sval's tab model
+browser/base/content/test/tabPrompts/browser_auth_spoofing_url_copy.js  # actor contract for Sval's tab model
+browser/base/content/test/tabPrompts/browser_auth_spoofing_url_drag_and_drop.js  # actor contract for Sval's tab model
+browser/base/content/test/tabPrompts/browser_beforeunload_urlbar.js  # actor contract for Sval's tab model
+browser/base/content/test/tabPrompts/browser_closeTabSpecificPanels.js  # actor contract for Sval's tab model
 browser/base/content/test/tabPrompts/browser_multiplePrompts.js  # covers subdialog-sval-dialog-frame
+browser/base/content/test/tabPrompts/browser_promptDelays.js  # actor contract for Sval's tab model
+browser/base/content/test/tabPrompts/browser_prompt_close_event.js  # actor contract for Sval's tab model
+browser/base/content/test/tabPrompts/browser_prompt_closed_window.js  # actor contract for Sval's tab model
 browser/base/content/test/tabdialogs/browser_subdialog_esc.js  # covers subdialog-sval-dialog-frame
+browser/base/content/test/webrtc/browser_WebrtcGlobalInformation.js  # actor contract for Sval's tab model
+browser/base/content/test/webrtc/browser_devices_get_user_media_by_device_id.js  # actor contract for Sval's tab model
+browser/base/content/test/webrtc/browser_devices_get_user_media_camera_preview.js  # actor contract for Sval's tab model
+browser/base/content/test/webrtc/browser_devices_get_user_media_camera_preview_abort.js  # actor contract for Sval's tab model
 browser/base/content/test/webrtc/browser_devices_get_user_media_in_xorigin_frame_chain.js  # covers popups-anchor-in-sval-header, webrtc-blocked-request-notify
 browser/base/content/test/webrtc/browser_devices_get_user_media_muted_on_init.js  # covers media-mute-one-window
+browser/base/content/test/webrtc/browser_devices_get_user_media_unprompted_access_queue_request.js  # actor contract for Sval's tab model
 browser/base/content/test/webrtc/browser_global_mute_toggles.js  # covers media-mute-one-window
+browser/base/content/test/webrtc/browser_stop_streams_on_indicator_close.js x11-only  # actor contract for Sval's tab model
+browser/base/content/test/webrtc/browser_webrtc_hooks.js  # actor contract for Sval's tab model
 browser/base/content/test/zoom/browser_zoom_commands.js  # covers remove-firefox-zoom-button
 browser/components/downloads/test/browser/browser_confirm_unblock_download.js  # covers downloads-per-workspace
 browser/components/downloads/test/browser/browser_download_overwrite.js  # covers downloads-per-workspace
@@ -79,8 +166,12 @@ browser/components/extensions/test/browser/browser_ext_browserAction_simple.js  
 browser/components/extensions/test/browser/browser_ext_commands_execute_sidebar_action.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_find.js  # covers extension-blocked-sites-js
 browser/components/extensions/test/browser/browser_ext_menus.js  # covers own-page-menu, ext-menus-test-awaits-bookmark-menu
-browser/components/extensions/test/browser/browser_ext_menus.js  # covers ext-menus-test-awaits-bookmark-menu
 browser/components/extensions/test/browser/browser_ext_menus_viewType.js  # covers own-sidebar
+browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedTab.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed_private.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_sessions_incognito.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_sessions_restoreTab.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_sessions_restore_private.js  # extension contract for Sval's tab model
 browser/components/extensions/test/browser/browser_ext_sessions_window_tab_value.js  # covers extension-tab-values-kept
 browser/components/extensions/test/browser/browser_ext_sidebarAction_browser_style.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_sidebarAction_click.js  # covers own-sidebar
@@ -90,20 +181,68 @@ browser/components/extensions/test/browser/browser_ext_sidebarAction_httpAuth.js
 browser/components/extensions/test/browser/browser_ext_sidebarAction_runtime.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_sidebarAction_tabs.js  # covers own-sidebar
 browser/components/extensions/test/browser/browser_ext_sidebar_requestPermission.js  # covers own-sidebar
-browser/components/extensions/test/browser/browser_ext_tabs_autoDiscardable.js  # covers sessionstore-keeps-undiscardable
+browser/components/extensions/test/browser/browser_ext_tabs_attention.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_audio.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_autoDiscardable.js  # covers Sval's session store (Keep Loaded)
 browser/components/extensions/test/browser/browser_ext_tabs_capture_blur.js  # covers extension-blocked-sites-js
+browser/components/extensions/test/browser/browser_ext_tabs_cookieStoreId_private.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_create_invalid_url.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_discard.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_discard_reversed.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_duplicate.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_events_order.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript_about_blank.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript_bad.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript_file.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript_good.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript_multiple.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript_no_create.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_executeScript_runAt.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_getCurrent.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_goBack_goForward.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_hide_update.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_highlight.js  # extension contract for Sval's tab model; covers extension-quick-peek-active
+browser/components/extensions/test/browser/browser_ext_tabs_incognito_not_allowed.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_insertCSS.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_lastAccessed.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_lazy.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_move_array.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_move_array_multiple_windows.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_move_discarded.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_move_window_pinned.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_newtab_private.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_onCreated.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_opener.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_printPreview.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_query.js  # covers tests-without-closed-pages, no-closed-about-pages
+browser/components/extensions/test/browser/browser_ext_tabs_readerMode.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_reload.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_reload_bypass_cache.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_removeCSS.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_saveAsPDF.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_sendMessage.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_sharingState.js  # extension contract for Sval's tab model; covers sharing-tab-hides
+browser/components/extensions/test/browser/browser_ext_tabs_successors.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_update_highlighted.js  # extension contract for Sval's tab model; covers extension-quick-peek-active
+browser/components/extensions/test/browser/browser_ext_tabs_update_url.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_warmup.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_tabs_zoom.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_windows_create.js x11-only  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_windows_create_hidpi.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_windows_create_params.js x11-only  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_windows_create_tabId.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_windows_create_url.js  # extension contract for Sval's tab model
 browser/components/extensions/test/browser/browser_ext_tabs_create.js  # covers tests-without-closed-pages, extension-tab-with-only-a-peek, extension-quick-peek-active
-browser/components/extensions/test/browser/browser_ext_tabs_highlight.js  # covers extension-quick-peek-active
 browser/components/extensions/test/browser/browser_ext_tabs_move_window.js  # covers extension-window-own-workspace
 browser/components/extensions/test/browser/browser_ext_tabs_move_window_multiple.js  # covers extension-window-own-workspace
 browser/components/extensions/test/browser/browser_ext_tabs_onHighlighted.js  # covers tabbrowser-close-returns-to-last-seen, extension-window-own-workspace, extension-quick-peek-active
 browser/components/extensions/test/browser/browser_ext_tabs_onUpdated.js  # covers ext-tabs-test-windows-without-leftovers, mochitest-files-start-without-leftovers
-browser/components/extensions/test/browser/browser_ext_tabs_query.js  # covers tests-without-closed-pages, no-closed-about-pages
 browser/components/extensions/test/browser/browser_ext_tabs_remove.js  # covers extension-window-own-workspace
-browser/components/extensions/test/browser/browser_ext_tabs_sharingState.js  # covers sharing-tab-hides
 browser/components/extensions/test/browser/browser_ext_tabs_update.js  # covers tests-without-closed-pages, extension-quick-peek-active
-browser/components/extensions/test/browser/browser_ext_tabs_update_highlighted.js  # covers extension-quick-peek-active
 browser/components/extensions/test/browser/browser_ext_windows_events.js  # covers ext-tab-tracker-closed-window
+browser/components/extensions/test/browser/browser_ext_windows_incognito.js  # extension contract for Sval's tab model
+browser/components/extensions/test/browser/browser_ext_windows_remove.js  # extension contract for Sval's tab model
 browser/components/extensions/test/browser/browser_unified_extensions_item_messagebar.js  # covers sval-toolbar-markup, extensions-button-always-shows
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_DownloadLastDirWithCPS.js  # covers private-window-sessions
@@ -118,41 +257,15 @@ browser/components/resistfingerprinting/test/browser/browser_roundedWindow_newWi
 browser/components/resistfingerprinting/test/mochitest/test_bug1885101_screenwindow_sizes.html  # covers fp-outer-size-typical, fp-screen-size-common
 browser/components/resistfingerprinting/test/mochitest/test_hide_gamepad_info.html  # covers fp-gamepad-id-generic
 browser/components/resistfingerprinting/test/mochitest/test_speech_synthesis.html  # covers fp-speech-voices-default
+browser/components/search/test/browser/browser_contentSearch.js  # actor contract for Sval's tab model
 browser/components/search/test/browser/browser_search_discovery.js  # covers opensearch-installed-host
-browser/components/sessionstore/test/browser_394759_perwindowpb.js  # covers sessionstore-unsaved-windows, tests-without-about-mozilla
-browser/components/sessionstore/test/browser_490040.js  # covers sessionstore-unsaved-windows, sessionstore-unsaved-pin-pages, sessionstore-test-windows-without-leftovers, mochitest-files-start-without-leftovers
-browser/components/sessionstore/test/browser_586068-reload.js  # covers sessionstore-restore-revalidates
-browser/components/sessionstore/test/browser_588426.js  # covers tests-without-about-mozilla, sessionstore-abandoned-restore
-browser/components/sessionstore/test/browser_595601-restore_hidden.js  # covers sessionstore-unsaved-pin-pages, sessionstore-abandoned-restore, mochitest-files-start-without-leftovers
-browser/components/sessionstore/test/browser_615394-SSWindowState_events_duplicateTab.js  # covers sessionstore-tab-values-restored, tests-without-closed-pages
-browser/components/sessionstore/test/browser_615394-SSWindowState_events_setTabState.js  # covers sessionstore-tab-values-restored, sessionstore-lazy-tab-uri
-browser/components/sessionstore/test/browser_async_duplicate_tab.js  # covers sessionstore-tab-values-restored
-browser/components/sessionstore/test/browser_closedId.js  # covers sessionstore-tab-values-restored, sessionstore-unsaved-pin-pages, tests-without-closed-pages
-browser/components/sessionstore/test/browser_duplicate_history.js  # covers sessionstore-tab-values-restored
-browser/components/sessionstore/test/browser_duplicate_tab_in_new_window.js  # covers sessionstore-tab-values-restored, tab-move-keeps-session-key
-browser/components/sessionstore/test/browser_formdata.js  # covers sessionstore-restore-revalidates
-browser/components/sessionstore/test/browser_movePendingTabToNewWindow.js  # covers tab-move-keeps-session-key
-browser/components/sessionstore/test/browser_navigation_api_restore.js  # covers sessionstore-restore-revalidates
-browser/components/sessionstore/test/browser_pending_tabs.js  # covers sessionstore-lazy-tab-uri
-browser/components/sessionstore/test/browser_splitview_integer_ids.js  # covers split-view-four-panes, tests-without-about-mozilla, tests-without-closed-pages
-browser/components/sessionstore/test/browser_swapDocShells.js  # covers tab-move-keeps-session-key, test-profiles-sval-defaults, tests-without-about-mozilla
-browser/components/tabbrowser/test/browser/dragdrop/browser_drop_link_splitview_unselected.js  # covers split-view-four-panes
-browser/components/tabbrowser/test/browser/statuspanel/browser_show_statuspanel_idn.js  # covers status-panel-hides-on-its-own-fade
-browser/components/tabbrowser/test/browser/statuspanel/browser_show_statuspanel_twice.js  # covers status-panel-hides-on-its-own-fade
-browser/components/tabbrowser/test/browser/tabs/browser_discarded_tab_move.js  # covers tab-move-keeps-session-key, mochitest-files-start-without-leftovers, adopted-tab-keeps-default-jar
-browser/components/tabbrowser/test/browser/tabs/browser_lazy_tab_browser_events.js  # covers tabbrowser-siblings-of-a-lazy-tab
-browser/components/tabbrowser/test/browser/tabs/browser_replacewithwindow_commands.js  # covers tab-move-keeps-session-key, adopted-tab-keeps-default-jar
-browser/components/tabbrowser/test/browser/tabs/browser_replacewithwindow_dialog.js  # covers tab-move-keeps-session-key
+browser/components/tabbrowser/test/browser/statuspanel/browser_show_statuspanel_idn.js  # covers Sval's tab model (the status panel)
+browser/components/tabbrowser/test/browser/statuspanel/browser_show_statuspanel_twice.js  # covers Sval's tab model (the status panel)
 browser/components/tabbrowser/test/browser/tabs/browser_switchtab_when_minimized.js x11-only  # covers agent-page-shown-while-hidden
-browser/components/tabbrowser/test/browser/tabs/browser_tabSuccessors.js  # covers workspace-jar-for-new-tabs, tabbrowser-blur-past-modal
-browser/components/tabbrowser/test/browser/tabs/browser_tab_detach_restore.js  # covers tab-move-keeps-session-key, mochitest-files-start-without-leftovers
-browser/components/tabbrowser/test/browser/tabs/browser_tab_dragdrop2.js  # covers tab-move-keeps-session-key
-browser/components/tabbrowser/test/browser/tabs/browser_tab_move_to_new_window_reload.js  # covers tab-move-keeps-session-key, adopted-tab-keeps-default-jar
-browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview_resize.js  # covers split-view-four-panes, split-view-footer-reconnect
-browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview_splitter_keyboard.js  # covers split-view-four-panes
-browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview_splitter_keyboard_boundary.js  # covers split-view-four-panes
-browser/components/tabbrowser/test/browser/tabs/browser_tab_splitview_tab_order.js  # covers split-view-four-panes, split-view-footer-reconnect
 browser/components/tabbrowser/test/browser/tabs/browser_tabs_isActive.js  # covers agent-page-shown-while-hidden, quick-peek-stays-active-through-tab-switch
+browser/components/translations/tests/browser/browser_translations_full_page_intersection_find_bar.js  # actor contract for Sval's tab model
+browser/components/translations/tests/browser/browser_translations_full_page_intersection_find_bar_move_tab_to_new_window.js  # actor contract for Sval's tab model
+browser/components/translations/tests/browser/browser_translations_full_page_intersection_find_bar_multi_tab.js  # actor contract for Sval's tab model
 browser/components/translations/tests/browser/browser_translations_full_page_panel_basics.js  # covers translations-button-in-site-controls
 browser/components/translations/tests/browser/browser_translations_full_page_panel_cancel.js  # covers translations-button-in-site-controls
 browser/components/translations/tests/browser/browser_translations_full_page_panel_never_translate_site_basic.js  # covers translations-button-in-site-controls
@@ -163,9 +276,29 @@ browser/modules/test/browser/browser_PermissionUI.js  # covers permission-refuse
 browser/modules/test/browser/browser_PermissionUI_prompts.js  # covers permission-refused-notify
 browser/modules/test/browser/browser_SitePermissions.js  # covers backport-bug-2064716-site-permissions-cleared
 browser/modules/test/browser/browser_SitePermissions_tab_urls.js  # covers backport-bug-2064716-site-permissions-cleared
+browser/modules/test/browser/formValidation/browser_validation_invisible.js  # actor contract for Sval's tab model
+browser/modules/test/browser/formValidation/browser_validation_message_update.js  # actor contract for Sval's tab model
+browser/modules/test/browser/formValidation/browser_validation_navigation.js  # actor contract for Sval's tab model
+browser/modules/test/browser/formValidation/browser_validation_other_popups.js  # actor contract for Sval's tab model
 devtools/client/debugger/test/mochitest/browser_dbg-call-stack.js  # covers devtools-frames-empty-activedescendant
 devtools/client/jsonview/test/browser_jsonview_chunked_json.js  # covers jsonview-sniffer-cancelled-load
 devtools/client/jsonview/test/browser_jsonview_content_type.js  # covers jsonview-sniffer-cancelled-load
+devtools/client/responsive/test/browser/browser_exit_button.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_in_rdm_pane.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_many_toggles.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_menu_item_01.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_menu_item_02.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_navigation.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_preloaded_newtab.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_tab_close.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_tab_discard.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_tab_not_selected.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_tab_remoteness_change.js  # Responsive Design Mode on Sval's tab model, covers tests-without-closed-pages
+devtools/client/responsive/test/browser/browser_tab_remoteness_change_fission_switch_target.js  # Responsive Design Mode on Sval's tab model, covers tests-without-closed-pages
+devtools/client/responsive/test/browser/browser_target_blank.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_toolbox_swap_browsers.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_toolbox_swap_inspector.js  # Responsive Design Mode on Sval's tab model
+devtools/client/responsive/test/browser/browser_window_close.js  # Responsive Design Mode on Sval's tab model
 devtools/client/webconsole/test/browser/browser_console.js  # covers tests-without-closed-pages, devtools-console-skip-devtools-requests, devtools-unregister-after-process-replies, devtools-console-origin, devtools-targets-for-a-gone-watcher
 devtools/client/webconsole/test/browser/browser_console_webconsole_ctrlw_close_tab.js  # covers devtools-console-batch-after-closing
 devtools/client/webconsole/test/browser/browser_webconsole_deprecation_warning.js  # covers chrome-deprecations-not-warned
@@ -257,14 +390,69 @@ toolkit/components/extensions/test/xpcshell/test_ext_webRequest_filterResponseDa
 toolkit/components/extensions/test/xpcshell/test_native_manifests.js  # covers native-messaging-manifests
 toolkit/components/pdfjs/test/browser_pdfjs_download_button.js  # covers sval-agent-routing, remove-about-downloads, sval-downloads-panel
 toolkit/components/pdfjs/test/browser_pdfjs_editing_contextmenu.js  # covers own-page-menu
+toolkit/components/pdfjs/test/browser_pdfjs_find.js  # actor contract for Sval's tab model
 toolkit/components/pdfjs/test/browser_pdfjs_pages_contextmenu.js  # covers own-page-menu
+toolkit/components/pictureinpicture/tests/browser_audioScrubber.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_backgroundTab.js x11-only  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_cannotTriggerFromContent.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_changePiPSrcInFullscreen.js x11-only  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_closePipPause.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_closePip_emptySrc.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_closePip_pageNavigationChanges.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_closePlayer.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_closeTab.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_close_pip_with_shortcut.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_conflictingPips.js x11-only  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_contextMenu.js media.autoplay.site-permission-only.default=1  # covers agent-pip-player-refused, remove-firefox-pip-urlbar-button; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
-toolkit/components/pictureinpicture/tests/browser_improved_controls.js media.autoplay.site-permission-only.default=1  # covers pip-minimum-size-fits-screen; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_controlsHover.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_dblclickFullscreen.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_durationChange.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_flipIconWithRTL.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_fontSize_change.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_fullscreen.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_improved_controls.js media.autoplay.site-permission-only.default=1  # covers pip-minimum-size-fits-screen, actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_keyboardClosePIPwithESC.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_keyboardFullScreenPIPShortcut.js  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_keyboardShortcut.js  # covers agent-pip-player-refused, pip-single-shortcut, remove-firefox-pip-urlbar-button
+toolkit/components/pictureinpicture/tests/browser_keyboardShortcutClosePIP.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_keyboardShortcutWithNanDuration.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_keyboardToggle.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_mediaStreamVideos.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_mouseButtonVariation.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_noPlayerControlsOnMiddleRightClick.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_noToggleOnAudio.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_occluded_window.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_playerControls.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_privateWindow.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_reconnectPiPAfterVideoReparented.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
 toolkit/components/pictureinpicture/tests/browser_removeVideoElement.js  # covers remove-firefox-pip-urlbar-button
+toolkit/components/pictureinpicture/tests/browser_resistFingerprinting.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_resizeVideo.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_reversePiP.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_saveLastPiPLoc.js x11-only  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_shortcutsAfterFocus.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_showMessage.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_smallVideoLayout.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_stripVideoStyles.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_subtitles_settings_panel.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_text_tracks_webvtt_1.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_text_tracks_webvtt_2.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_text_tracks_webvtt_3.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_thirdPartyIframe.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_toggleAfterTabTearOutIn.js x11-only  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_toggleButtonOnNanDuration.js  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_toggleOnInsertedVideo.js  # covers remove-firefox-pip-urlbar-button
+toolkit/components/pictureinpicture/tests/browser_togglePolicies.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_togglePositionChange.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
 toolkit/components/pictureinpicture/tests/browser_toggleSimple.js  # covers remove-firefox-pip-urlbar-button
+toolkit/components/pictureinpicture/tests/browser_toggleTransparentOverlay-1.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_toggleTransparentOverlay-2.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_toggleTransparentOverlay-3.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
+toolkit/components/pictureinpicture/tests/browser_toggle_enabled.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_toggle_videocontrols.js  # actor contract for Sval's tab model
+toolkit/components/pictureinpicture/tests/browser_toggle_without_audio.js  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_videoEmptied.js  # covers remove-firefox-pip-urlbar-button
+toolkit/components/pictureinpicture/tests/browser_videoSelection.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
 toolkit/components/places/tests/browser/browser_visituri.js  # covers places-visit-workspaces
 toolkit/components/places/tests/history/test_removeVisits.js  # covers places-visit-workspaces
 toolkit/components/places/tests/queries/test_containersQueries_sorting.js  # covers places-visit-workspaces

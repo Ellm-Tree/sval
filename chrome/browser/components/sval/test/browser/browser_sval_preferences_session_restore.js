@@ -60,8 +60,8 @@ add_task(
     // they would from another window or another device.
     await SpecialPowers.pushPrefEnv({ set: [[PREF, false]] });
 
-    const { state } = SessionStore.getClosedTabDataForWindow(window)[0];
-    SessionStore.forgetClosedTab(window, 0);
+    const { state } = SvalSessionStore.getClosedTabDataForWindow(window)[0];
+    SvalSessionStore.forgetClosedTab(window, 0);
     Assert.equal(
       state.formdata,
       undefined,
@@ -106,14 +106,14 @@ async function restoredShowsOff(state) {
       BrowserTestUtils.removeTab(back);
     }
   });
-  SessionStore.setTabState(back, state);
+  SvalSessionStore.setTabState(back, state);
   await selectTab(back);
   await settingsShown(back);
   // The session store puts saved fields back as the page finishes loading
   // (`RestoreTabContentObserver`), so the tab is waited on until its restore
   // is over.
   await TestUtils.waitForCondition(
-    () => !SessionStore.isTabRestoring(back),
+    () => !SvalSessionStore.isTabRestoring(back),
     "the tab's restore"
   );
 

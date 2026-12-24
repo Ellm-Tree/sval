@@ -356,21 +356,6 @@ index 184d411714..94194887ed 100644
      ]]></box>
    </html:template>
  
-diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
-index e1adaa7e61..662224d9a8 100644
---- a/browser/components/sessionstore/SessionStore.sys.mjs
-+++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -6685,10 +6685,6 @@ var SessionStoreInternal = {
-       tab.toggleMuteAudio(tabData.muteReason);
-     }
- 
--    if (tab.hasAttribute("customizemode")) {
--      window.gCustomizeMode.setTab(tab);
--    }
--
-     // Update tab label and icon to show something
-     // while we wait for the messages to be processed.
-     this.updateTabLabelAndIcon(tab, tabData);
 diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
 index e3deb9591b..c82d1a8cd0 100644
 --- a/browser/themes/shared/browser-shared.css

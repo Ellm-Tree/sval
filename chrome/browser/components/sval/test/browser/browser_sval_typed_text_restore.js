@@ -76,7 +76,7 @@ async function savedFields(tab) {
     10_000,
     "the session store collecting the page"
   );
-  return JSON.parse(SessionStore.getTabState(tab)).formdata?.id ?? {};
+  return JSON.parse(SvalSessionStore.getTabState(tab)).formdata?.id ?? {};
 }
 
 /**
@@ -110,7 +110,7 @@ add_task(async function a_rich_editors_text_comes_back_on_reopen() {
   );
 
   BrowserTestUtils.removeTab(tab);
-  const reopened = SessionStore.undoCloseTab(window, 0);
+  const reopened = SvalSessionStore.undoCloseTab(window, 0);
   await within(
     BrowserTestUtils.browserLoaded(reopened.linkedBrowser),
     10_000,

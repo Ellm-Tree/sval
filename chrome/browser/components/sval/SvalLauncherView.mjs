@@ -40,6 +40,7 @@ import { SvalLauncherOption } from "chrome://browser/content/sval/elements/sval-
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   ANSWER_PROVIDER:
     "moz-src:///browser/components/sval/SvalCalculatorProvider.sys.mjs",
   L10nCache: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
@@ -52,7 +53,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLauncherSections:
     "moz-src:///browser/components/sval/SvalLauncherSections.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarProviderTopSites:
     "moz-src:///browser/components/urlbar/UrlbarProviderTopSites.sys.mjs",
@@ -547,7 +547,7 @@ export class SvalLauncherView {
       // A results page's search terms are being refined, not left for an
       // address.
       const state = this.input.getBrowserState(
-        lazy.SvalTabs.selectedBrowser(this.window)
+        lazy.SvalTabBrowser.of(this.window).selectedBrowser
       );
       if (state.persist?.shouldPersist) {
         options.allowAutofill = false;
@@ -648,7 +648,7 @@ export class SvalLauncherView {
     // A search mode a selected row previewed ends with the selection.
     if (this.input.searchMode?.isPreview) {
       this.input.searchMode = null;
-      lazy.SvalTabs.setUserTypedValue(this.window, null);
+      lazy.SvalTabBrowser.of(this.window).userTypedValue = null;
     }
     this.resultMenu.hidePopup();
     this.#name(null);
@@ -1398,7 +1398,7 @@ export class SvalLauncherView {
     if (result.type == RESULT_TYPE.TAB_SWITCH) {
       action.classList.add("urlbarView-switchToTab");
       // Into a split whose panes do not show the page, the tab moves.
-      const split = lazy.SvalTabs.selectedTab(this.window).splitview;
+      const split = lazy.SvalTabBrowser.of(this.window).selectedTab.splitview;
       const moves =
         split &&
         !split.tabs.some(

@@ -14,13 +14,10 @@
  * `loadSubScript` into its own scope.
  */
 
-/* exported SvalPrivateSession, SvalIdentity, SvalSharedFolder, SHARED_STEP_TIMEOUT_MS, SessionSaver, SvalKagi, SvalSettingsSync, SvalTabs, SVAL_FILES, marker, pageFor, filesUnder, sha256, snapshot, svalPaths, textsOf, findMarkers, flushEverything, openPrivate, privateTree, openMarked, drivePrivateSession, assertProfileTreeClean, privateSetup, SvalPrivateJars, ISOLATION_PAGE, jarOf, openIsolationPage, writeSiteData, readSiteData, cookiesIn, openPopupFrom, closePrivate, zoomStored, answerNameDialog, answerContainerDialogIn */
+/* exported SvalPrivateSession, SvalIdentity, SvalSharedFolder, SHARED_STEP_TIMEOUT_MS, SvalKagi, SvalSettingsSync, SvalTabs, SVAL_FILES, marker, pageFor, filesUnder, sha256, snapshot, svalPaths, textsOf, findMarkers, flushEverything, openPrivate, privateTree, openMarked, drivePrivateSession, assertProfileTreeClean, privateSetup, SvalPrivateJars, ISOLATION_PAGE, jarOf, openIsolationPage, writeSiteData, readSiteData, cookiesIn, openPopupFrom, closePrivate, zoomStored, answerNameDialog, answerContainerDialogIn */
 
 const { SvalPrivateSession } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPrivateSession.sys.mjs"
-);
-const { SessionSaver } = ChromeUtils.importESModule(
-  "resource:///modules/sessionstore/SessionSaver.sys.mjs"
 );
 const { SvalKagi } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKagi.sys.mjs"
@@ -273,7 +270,7 @@ function svalPaths() {
 
 /**
  * The text of `file` as it could carry a marker: decompressed when it is one
- * of SessionStore's mozLz4 files, otherwise its bytes one character each,
+ * of the session store's mozLz4 files, otherwise its bytes one character each,
  * which keeps an ASCII marker intact wherever it sits in a binary file.
  * UTF-16 is searched too, for SQLite and the like.
  *
@@ -365,7 +362,7 @@ async function flushEverything() {
     10_000,
     "the identity file's queued writes"
   );
-  await SessionSaver.run();
+  await SvalSessionStore.saveForTests();
   // A pass hands its report to each module that feeds the profile's engine,
   // and each answers on a queue of its own: history announces a week in its
   // index, settings seeds, Favorites and the Archive write their documents.
@@ -619,7 +616,7 @@ async function drivePrivateSession(win, afterStep = async () => {}) {
   await panel._setCollapsed(group, false);
   await panel.selection.select(c.id);
   await selectTab(b.tab);
-  win.gBrowser.moveTabTo(a.tab, { tabIndex: 0 });
+  await win.gBrowser.moveTabTo(a.tab, { tabIndex: 0 });
   await step();
 
   // A navigation, so content changes are followed too.
@@ -647,7 +644,7 @@ async function drivePrivateSession(win, afterStep = async () => {}) {
     async () => !(await privateTree(win))[b.id],
     "the closed tab's node is gone"
   );
-  SessionStore.undoCloseTab(win, 0);
+  SvalSessionStore.undoCloseTab(win, 0);
   await TestUtils.waitForCondition(
     () => win.gBrowser.tabs.length >= 3,
     "the closed tab came back"

@@ -18,8 +18,17 @@
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
-/** @type {WeakMap<object, {json: string, tree: object, nodes: object}>} */
+/** @type {WeakMap<object, {json: string, tree: object, nodes: object, afterPass: boolean}>} */
 const latest = new WeakMap();
+
+/**
+ * Engines a pass has read this device's copy for. A tree an engine answers
+ * before that holds what the engine had loaded so far, which can be nothing,
+ * so a node missing from it says nothing of a close.
+ *
+ * @type {WeakSet<object>}
+ */
+const copyRead = new WeakSet();
 
 /** Told each time a tree that differs from the last one is noted. */
 const listeners = new Set();
@@ -34,12 +43,14 @@ const listeners = new Set();
  *   when `json` is what that call was given.
  */
 export function noteTree(engine, json) {
+  const afterPass = copyRead.has(engine);
   const kept = latest.get(engine);
-  if (kept?.json === json) {
+  const same = kept?.json === json;
+  if (same && kept.afterPass === afterPass) {
     return kept.tree;
   }
-  const tree = JSON.parse(json);
-  latest.set(engine, { json, tree, nodes: tree.nodes ?? {} });
+  const tree = same ? kept.tree : JSON.parse(json);
+  latest.set(engine, { json, tree, nodes: tree.nodes ?? {}, afterPass });
   for (const listener of listeners) {
     try {
       listener(engine);
@@ -57,6 +68,35 @@ export function noteTree(engine, json) {
  */
 export function latestNodes(engine) {
   return latest.get(engine)?.nodes ?? null;
+}
+
+/**
+ * @param {object} engine
+ * @returns {object|null} The `nodes` of the latest tree read from `engine`
+ *   after a pass read this device's copy ({@link markCopyRead}), or null. A
+ *   node a document held leaves it only by a close, so a node missing from
+ *   this is closed.
+ */
+export function readNodes(engine) {
+  const known = latest.get(engine);
+  return known?.afterPass ? known.nodes : null;
+}
+
+/**
+ * Records that a pass has read this device's copy for `engine`.
+ *
+ * @param {object} engine
+ */
+export function markCopyRead(engine) {
+  copyRead.add(engine);
+}
+
+/**
+ * @param {object} engine
+ * @returns {boolean} Whether a pass has read this device's copy for `engine`.
+ */
+export function isCopyRead(engine) {
+  return copyRead.has(engine);
 }
 
 /**

@@ -2,15 +2,19 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * The bridge from one chrome window's tab strip to the synced tree: Firefox's
- * open tabs are a view of Sval's document (spec §10.4), and this is what keeps
- * the view and the model in step while the user works.
+ * The bridge between one chrome window's tabs and the synced tree: the
+ * window's open tabs are a view of Sval's document (spec §10.4), and this is
+ * what keeps the view and the model in step while the user works. The tree
+ * says which splits the window shows and in what order its Workspace's tabs
+ * stand, and `arrange` makes the window's tab model show that. What the
+ * window's tabs do on their own, as a page commits or a tab opens from a
+ * link, this writes to the tree.
  *
  * Firefox's own events carry everything: `TabOpen`, `TabClose`, `TabMove`,
  * `TabSelect` and `TabAttrModified` all bubble from the tab to
  * `gBrowser.tabContainer`, a tabs progress listener reports each page a tab
  * commits, and `pagetitlechanged` each title its page sets
- * (`browser/components/tabbrowser/content/tabbrowser.js`).
+ * (`SvalTabBrowser`).
  *
  * **A tab's content (its url and name) is written in two places only**:
  * the acts Sval files, such as an open, and a page the tab
@@ -22,7 +26,7 @@
  * and never a blank page they did not.
  *
  * The link between a Firefox tab and its tree node is a node id stored on the
- * tab through `SessionStore.setCustomTabValue`, which persists across restarts
+ * tab through `SvalSessionStore.setCustomTabValue`, which persists across restarts
  * and across a tab being dragged to another window. That API stores strings
  * only, so the id is a bare UUID string.
  *
@@ -37,6 +41,7 @@
  */
 
 import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import { SvalTabBrowser } from "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs";
 import {
   MEDIA_CHANGED_EVENT,
   SvalFirefox,
@@ -54,6 +59,7 @@ import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab
 import { isPin } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 import {
   moveIntoTarget,
+  placeAt,
   splitShapeOps,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import {
@@ -85,6 +91,32 @@ import {
 export const TAB_FILED_TOPIC = "sval-tab-filed";
 
 const lazy = {};
+
+/**
+ * Whether a `moveNode` to `target` would leave the tree as it is: the node
+ * is under `newParent` already, after `before` and ahead of `after` among
+ * its siblings. The engine writes a move to the place a node holds as a
+ * new placement, which syncs to every device.
+ *
+ * @param {object} nodes The document's nodes, by id.
+ * @param {object} target A `moveNode` op's place.
+ * @param {string} target.id The node.
+ * @param {string|null} target.newParent
+ * @param {string|null} target.before The sibling it follows.
+ * @param {string|null} target.after The sibling it precedes.
+ * @returns {boolean}
+ */
+function standsAt(nodes, { id, newParent, before, after }) {
+  if ((nodes[id]?.placement?.parent ?? null) !== (newParent ?? null)) {
+    return false;
+  }
+  const siblings = childrenByParent(nodes).get(newParent ?? null) ?? [];
+  const at = siblings.indexOf(id);
+  return (
+    (!before || siblings.indexOf(before) < at) &&
+    (!after || siblings.indexOf(after) > at)
+  );
+}
 
 /**
  * Where a tab filed beside the children of `parent` goes: `parent`, unless it
@@ -142,10 +174,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  UNSAVED_KEY: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalHistorySync: "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs",
   SvalFavoritesStore:
     "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  SvalIsolatedTabs:
+    "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalWebDriver: "moz-src:///browser/components/sval/SvalWebDriver.sys.mjs",
   SvalWorkspaceJar:
@@ -160,10 +193,33 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   isUserInControl:
     "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   takeControl: "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs",
   windowForWorkspace:
     "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs",
+});
+
+/** What the session store announces when its closed tabs change. */
+const CLOSED_CHANGED_TOPIC = "sessionstore-closed-objects-changed";
+
+/**
+ * How each kind of act on a window's tabs (`#queueAct`) is written where
+ * the kinds differ.
+ *
+ * - `namesNodes`: the act changes only nodes its tabs already have, so an
+ *   act naming no tab with a node, and none being filed, has nothing to
+ *   write and is made at once. A copy writes a node of its own whatever
+ *   its original has.
+ * - `outlivesWindow`: the write is the user's to keep, so it lands even
+ *   once the window's observer has detached, as when the window closes
+ *   while it is queued. Only the act in the window is passed over then.
+ */
+const ACT_KINDS = Object.freeze({
+  split: Object.freeze({ namesNodes: true, outlivesWindow: false }),
+  close: Object.freeze({ namesNodes: true, outlivesWindow: true }),
+  move: Object.freeze({ namesNodes: true, outlivesWindow: false }),
+  duplicate: Object.freeze({ namesNodes: false, outlivesWindow: false }),
 });
 
 /**
@@ -207,6 +263,19 @@ const FORMER_ISOLATED_KEY = "sval-former-isolated";
  * the closed tab.
  */
 const FORMER_SPLIT_KEY = "sval-former-split";
+
+/**
+ * @param {?string} json A closed pane's `FORMER_SPLIT_KEY` value.
+ * @returns {object|null} the split it was a pane of, or null for none or a
+ *   value that does not parse.
+ */
+function parseSplitRecord(json) {
+  try {
+    return json ? JSON.parse(json) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * How long a page stays loaded in a workspace no window shows, counted from
@@ -273,8 +342,8 @@ const SVAL_UNFILED_ATTRIBUTE = "sval-unfiled";
  * (spec §5.4).
  *
  * It is marked on the close side, from `TabClose`'s `adoptedBy`, where the
- * node id crosses: SessionStore's `TabClose` handler calls
- * `moveCustomTabValue` onto `adoptedBy`, the destination tab
+ * node id crosses: the session store's `TabClose` handler moves the custom
+ * values onto `adoptedBy`, the destination tab
  * (`swapBrowsersAndCloseOther` passes `adoptedByTab: aOurTab`). A drag out
  * goes through `replaceTabWithWindow` and `swapBrowsersAndCloseOther`, which
  * hand the tab to the new window's initial tab (`gBrowserInit`'s
@@ -295,10 +364,10 @@ const SVAL_ADOPTED_ATTRIBUTE = "sval-adopted";
  * screen, raised on the container. `TabAttrModified` reports a tab's favicon and
  * whether it is loaded. `TabBrowserDiscarded` is a tab unloaded, by the user or
  * to save memory: `discardBrowser` sets `discarded` without a
- * `TabAttrModified` for it. `SSTabRestoring` is how a tab Sval restored without loading it announces that
- * it has started to load. `SSTabCustomValuesRestored`
- * (`sessionstore-tab-values-restored.patch`) is the session store saying it
- * has just set a tab's custom values from the state it restored, the moment a
+ * `TabAttrModified` for it. `SSTabRestoring` is how a tab Sval restored
+ * without loading it announces that it has started to load.
+ * `SSTabCustomValuesRestored` is the session store (`SvalTabRestore`) saying
+ * it has just set a tab's custom values from the state it restored, the moment a
  * copy first carries its original's node id. `TabHide` and `TabShow` are an
  * extension hiding a tab (`tabs.hide`) or showing it again, or a tab a switch
  * kept loaded and hid being shown.
@@ -346,7 +415,7 @@ function urlOfState(state) {
  */
 function pendingUrl(tab) {
   try {
-    return urlOfState(JSON.parse(lazy.SessionStore.getTabState(tab)));
+    return urlOfState(JSON.parse(lazy.SvalSessionStore.getTabState(tab)));
   } catch (err) {
     // A tab whose state cannot be read is one the browser will have to answer
     // for after all; there is nothing better to say and nothing to warn about.
@@ -422,7 +491,7 @@ const chromeTabAdapter = {
    * @returns {string|null} the tab's node id, or null when it carries none.
    */
   nodeId(tab) {
-    const stored = lazy.SessionStore.getCustomTabValue(tab, NODE_ID_KEY);
+    const stored = lazy.SvalSessionStore.getCustomTabValue(tab, NODE_ID_KEY);
     return stored || null;
   },
 
@@ -433,7 +502,7 @@ const chromeTabAdapter = {
    * @param {string} id The node id to tag it with.
    */
   setNodeId(tab, id) {
-    lazy.SessionStore.setCustomTabValue(tab, NODE_ID_KEY, id);
+    lazy.SvalSessionStore.setCustomTabValue(tab, NODE_ID_KEY, id);
   },
 
   /**
@@ -443,7 +512,7 @@ const chromeTabAdapter = {
    * @param {object} tab A Firefox tab.
    */
   clearNodeId(tab) {
-    lazy.SessionStore.deleteCustomTabValue(tab, NODE_ID_KEY);
+    lazy.SvalSessionStore.deleteCustomTabValue(tab, NODE_ID_KEY);
   },
 
   /**
@@ -455,7 +524,7 @@ const chromeTabAdapter = {
    * @returns {object} `{ key: value }`, empty for none.
    */
   extensionValues(tab) {
-    const { extData } = JSON.parse(lazy.SessionStore.getTabState(tab));
+    const { extData } = JSON.parse(lazy.SvalSessionStore.getTabState(tab));
     return Object.fromEntries(
       Object.entries(extData ?? {}).filter(([key]) =>
         key.startsWith(EXTENSION_VALUE_PREFIX)
@@ -466,12 +535,14 @@ const chromeTabAdapter = {
   /**
    * Another live tab, in any window, carrying the node id `tab` carries.
    *
-   * The session store copies a tab's custom values wherever it copies the
-   * tab's state: `duplicateTab`, which Duplicate, a copying drag and a
-   * middle-click on Back all reach, and `setTabState` with another tab's state.
-   * A copy therefore arrives tagged with its original's id. The id moves, and
-   * is not copied, when a tab changes window (`moveCustomTabValue`), and a
-   * tab being closed no longer holds it.
+   * The session store copies a tab's custom values wherever it sets one
+   * tab's state from another's (`setTabState`). A duplicate never carries
+   * its original's id (`SvalTabRestore.copyStateOf`), but two live tabs can
+   * hold one id for a moment: the replacement `#keepInJar` opens while the
+   * tab it replaces is still open, and a window's own tab for a node beside
+   * the tab another window keeps for it (`SvalRestore.takeKept`). The id
+   * moves, and is not copied, when a tab changes window
+   * (`moveCustomTabValue`), and a tab being closed no longer holds it.
    *
    * @param {object} tab A Firefox tab.
    * @returns {object|null} the other tab, or null when `tab` is the only one.
@@ -485,7 +556,7 @@ const chromeTabAdapter = {
       if (win.closed || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
         continue;
       }
-      for (const other of win.gBrowser?.tabs ?? []) {
+      for (const other of SvalTabBrowser.of(win)?.tabs ?? []) {
         if (other === tab || other.closing) {
           continue;
         }
@@ -520,7 +591,7 @@ const chromeTabAdapter = {
       if (win.closed || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
         continue;
       }
-      for (const other of win.gBrowser?.tabs ?? []) {
+      for (const other of SvalTabBrowser.of(win)?.tabs ?? []) {
         if (other.closing) {
           continue;
         }
@@ -561,7 +632,7 @@ const chromeTabAdapter = {
       if (win.closed || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
         continue;
       }
-      for (const tab of win.gBrowser?.tabs ?? []) {
+      for (const tab of SvalTabBrowser.of(win)?.tabs ?? []) {
         try {
           if (!tab.closing && this.nodeId(tab) === id) {
             return true;
@@ -676,7 +747,7 @@ const chromeTabAdapter = {
    * internal rather than a screen anyone chose:
    *
    * - **A tab whose first load has not committed.** `TabOpen` is dispatched
-   *   before the load starts (`_kickOffBrowserLoad` in `tabbrowser.js`), so
+   *   before the load starts (`SvalTabBrowser.addTab`), so
    *   every new tab reads `about:blank` at first. The content path files it
    *   the moment it shows anything else.
    * - **The window's startup tab, while `SvalRestore`'s `isDebris` is about to
@@ -691,7 +762,7 @@ const chromeTabAdapter = {
    * Firefox's blank new-tab page included: each is a screen in the viewport.
    *
    * A lazy tab (`!tab.linkedPanel`, never inserted into the DOM) is read
-   * through `SessionStore.getLazyTabValue`, the same store `_createLazyBrowser`
+   * through `SvalSessionStore.getLazyTabValue`, the same store `_createLazyBrowser`
    * itself draws `currentURI` from for a lazy browser's stubbed getter.
    * `canGoBack`/`canGoForward` are not among the properties that getter stubs,
    * so reading them falls to its default case, which inserts the browser to
@@ -721,8 +792,8 @@ const chromeTabAdapter = {
    * `addTab` keeps the address it was given as the browser's
    * `userTypedValue` until the page commits, so a first load that is
    * refused or cancelled still names the address the tab was opened at.
-   * `SessionStore.isTabRestoring` is Firefox's own record of a restore it
-   * was asked for (`TAB_STATE_FOR_BROWSER`), as `undoCloseTab` and
+   * `SvalSessionStore.isTabRestoring` is the store's record of a restore it
+   * was asked for, as `undoCloseTab` and
    * `duplicateTab` ask, and its session state names the address. A lazy tab
    * answers from the session store through `_createLazyBrowser`'s stubbed
    * `currentURI`, and inserts nothing.
@@ -753,15 +824,26 @@ const chromeTabAdapter = {
    * @param {DOMWindow} window A chrome window.
    */
   tabsOf(window) {
-    return Array.from(window.gBrowser.tabs).filter(
+    return Array.from(SvalTabBrowser.of(window).tabs).filter(
       tab => !this.standsForNoNode(tab)
     );
   },
 
   /**
+   * Every tab of `window` in its order, a pin's page and a Quick Peek's
+   * among them, as the window's tab model counts a tab's place.
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @returns {object[]}
+   */
+  allTabsOf(window) {
+    return Array.from(SvalTabBrowser.of(window).tabs);
+  },
+
+  /**
    * Whether `tab` is among `tabsOf(window)`, answered from the tab alone:
-   * a window's tabs are the tab elements under its own tab strip
-   * (`allTabs` in tabs.js), so a tab in the document of `window` is one of
+   * a window's tabs are the tab records in its own tab container
+   * (`SvalTabBrowser.tabs`), so a tab in the document of `window` is one of
    * them. The document is compared because a tab's `ownerGlobal` is not the
    * same object as the window a chrome script holds.
    *
@@ -814,20 +896,23 @@ const chromeTabAdapter = {
   },
 
   /**
-   * Moves `tab` to the end of the strip.
+   * Moves `tab`, which has no node yet, to the end of the strip at once.
+   * `SvalTabBrowser.moveTabToEnd` waits for the tree to hold a move, behind
+   * the filing that asks for this one.
    *
    * @param {DOMWindow} window A chrome window.
    * @param {object} tab One of its tabs.
    */
   moveToEnd(window, tab) {
-    window.gBrowser.moveTabToEnd(tab);
+    const model = SvalTabBrowser.of(window);
+    model.handleTabMove(tab, () => model.tabContainer.append(tab));
   },
 
   /**
    * @param {DOMWindow} window A chrome window.
    */
   eventTargetOf(window) {
-    return window.gBrowser.tabContainer;
+    return SvalTabBrowser.of(window).tabContainer;
   },
 
   /**
@@ -836,7 +921,7 @@ const chromeTabAdapter = {
    * `history.pushState` and a fragment make.
    *
    * A tabs progress listener's `onLocationChange` is the mechanism
-   * (`tabbrowser.js`'s `TabProgressListener`). `isTopLevel` keeps an
+   * (`SvalTabBrowser._getTabProgressListener`). `isTopLevel` keeps an
    * iframe's navigation from being read as the tab's own.
    * `LOCATION_CHANGE_SESSION_STORE` marks the session store setting a
    * restoring tab's address without navigating
@@ -872,7 +957,7 @@ const chromeTabAdapter = {
         ) {
           return;
         }
-        const tab = window.gBrowser.getTabForBrowser(browser);
+        const tab = SvalTabBrowser.of(window).getTabForBrowser(browser);
         if (tab) {
           const url =
             lazy.ReaderMode.getOriginalUrl(location.spec) ?? location.spec;
@@ -880,8 +965,8 @@ const chromeTabAdapter = {
         }
       },
     };
-    window.gBrowser.addTabsProgressListener(listener);
-    return () => window.gBrowser.removeTabsProgressListener(listener);
+    SvalTabBrowser.of(window).addTabsProgressListener(listener);
+    return () => SvalTabBrowser.of(window).removeTabsProgressListener(listener);
   },
 
   /**
@@ -901,7 +986,7 @@ const chromeTabAdapter = {
   watchTitles(window, onTitle) {
     const listener = event => {
       const browser = event.target;
-      const tab = window.gBrowser.getTabForBrowser(browser);
+      const tab = SvalTabBrowser.of(window).getTabForBrowser(browser);
       if (
         !tab ||
         (!browser.contentTitle && browser.contentPrincipal?.isSystemPrincipal)
@@ -910,9 +995,12 @@ const chromeTabAdapter = {
       }
       onTitle(tab, browser.contentTitle);
     };
-    window.gBrowser.addEventListener("pagetitlechanged", listener);
+    SvalTabBrowser.of(window).addEventListener("pagetitlechanged", listener);
     return () =>
-      window.gBrowser.removeEventListener("pagetitlechanged", listener);
+      SvalTabBrowser.of(window).removeEventListener(
+        "pagetitlechanged",
+        listener
+      );
   },
 
   /**
@@ -922,7 +1010,11 @@ const chromeTabAdapter = {
    * @param {string} workspaceId
    */
   setFormerWorkspace(tab, workspaceId) {
-    lazy.SessionStore.setCustomTabValue(tab, FORMER_WORKSPACE_KEY, workspaceId);
+    lazy.SvalSessionStore.setCustomTabValue(
+      tab,
+      FORMER_WORKSPACE_KEY,
+      workspaceId
+    );
   },
 
   /**
@@ -931,7 +1023,7 @@ const chromeTabAdapter = {
    * @param {object} tab A Firefox tab.
    */
   setFormerIsolated(tab) {
-    lazy.SessionStore.setCustomTabValue(tab, FORMER_ISOLATED_KEY, "true");
+    lazy.SvalSessionStore.setCustomTabValue(tab, FORMER_ISOLATED_KEY, "true");
   },
 
   /**
@@ -940,12 +1032,9 @@ const chromeTabAdapter = {
    *   (`SvalSplits.splitRecord`).
    */
   formerSplit(tab) {
-    const json = lazy.SessionStore.getCustomTabValue(tab, FORMER_SPLIT_KEY);
-    try {
-      return json ? JSON.parse(json) : null;
-    } catch {
-      return null;
-    }
+    return parseSplitRecord(
+      lazy.SvalSessionStore.getCustomTabValue(tab, FORMER_SPLIT_KEY)
+    );
   },
 
   /**
@@ -958,54 +1047,46 @@ const chromeTabAdapter = {
    */
   setFormerSplit(tab, record) {
     if (record) {
-      lazy.SessionStore.setCustomTabValue(
+      lazy.SvalSessionStore.setCustomTabValue(
         tab,
         FORMER_SPLIT_KEY,
         typeof record === "string" ? record : JSON.stringify(record)
       );
     } else {
-      lazy.SessionStore.deleteCustomTabValue(tab, FORMER_SPLIT_KEY);
+      lazy.SvalSessionStore.deleteCustomTabValue(tab, FORMER_SPLIT_KEY);
     }
   },
 
   /**
    * @param {DOMWindow} window A chrome window.
    * @returns {object[]} the closed tabs `window` can reopen, of every
-   *   workspace, the latest first, each `{ closedId, state, title, source }`,
-   *   where `source` is what `SessionStore` finds the tab by: the window it
-   *   closed in, or that window's record once it has closed too. A private
-   *   window's and an unsaved window's are its own alone.
+   *   workspace, the latest first, each `{ closedId, state, title }`.
    */
   closedTabs(window) {
-    const store = lazy.SessionStore;
-    const own = store
-      .getClosedTabDataForWindow(window)
-      .map(tab => ({ ...tab, source: window }));
-    const ownAlone = win =>
-      lazy.PrivateBrowsingUtils.isWindowPrivate(win) ||
-      !!store.getCustomWindowValue(win, lazy.UNSAVED_KEY);
-    if (ownAlone(window)) {
-      return own;
-    }
-    const others = store
-      .getWindows({ private: false })
-      .filter(win => win !== window && !ownAlone(win))
-      .flatMap(win =>
-        store
-          .getClosedTabDataForWindow(win)
-          .map(tab => ({ ...tab, source: win }))
-      );
-    const ofClosedWindows = store
-      .getClosedTabDataFromClosedWindows()
-      .map(tab => ({
-        ...tab,
-        source: { sourceClosedId: tab.sourceClosedId },
-      }));
-    // A tab that names no workspace belongs to its own window's.
-    const elsewhere = [...others, ...ofClosedWindows].filter(
-      tab => tab.state?.extData?.[FORMER_WORKSPACE_KEY]
-    );
-    return [...own, ...elsewhere].sort((a, b) => b.closedAt - a.closedAt);
+    return lazy.SvalSessionStore.getClosedTabDataForWindow(window);
+  },
+
+  /**
+   * @param {DOMWindow} window A chrome window.
+   * @returns {number} how many tabs the latest close took in the workspace
+   *   `window` shows, which Undo Close Tab brings back together.
+   */
+  lastClosedTabCount(window) {
+    return lazy.SvalSessionStore.getLastClosedTabCount(window);
+  },
+
+  /**
+   * Calls `onChange` each time the session store's closed tabs or windows
+   * change, until the returned function is called.
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @param {Function} onChange
+   * @returns {Function} stops.
+   */
+  watchClosedTabs(window, onChange) {
+    const observer = () => onChange();
+    Services.obs.addObserver(observer, CLOSED_CHANGED_TOPIC);
+    return () => Services.obs.removeObserver(observer, CLOSED_CHANGED_TOPIC);
   },
 
   /**
@@ -1017,12 +1098,7 @@ const chromeTabAdapter = {
    * @returns {object} the tab.
    */
   undoClose(window, index) {
-    const { closedId, source } = this.closedTabs(window)[index];
-    return lazy.SessionStore.undoClosedTabFromClosedWindow(
-      source,
-      closedId,
-      window
-    );
+    return lazy.SvalSessionStore.undoCloseTab(window, index, window);
   },
 
   /**
@@ -1032,14 +1108,13 @@ const chromeTabAdapter = {
    * @param {number} index Into {@link closedTabs}.
    */
   forgetClosed(window, index) {
-    const { closedId, source } = this.closedTabs(window)[index];
-    lazy.SessionStore.forgetClosedTabById(closedId, source);
+    lazy.SvalSessionStore.forgetClosedTab(window, index);
   },
 
   /**
    * Calls `onClosing` with each `TabClose` in `window` before the session
-   * store records the closed tab. `SessionStore` listens on the tab container
-   * in the capture phase (`SessionStoreInternal.onLoad`), and a capturing
+   * store records the closed tab. `SvalSessionStore` listens on the tab
+   * container in the capture phase, and a capturing
    * listener on the window runs before it.
    *
    * @param {DOMWindow} window A chrome window.
@@ -1056,7 +1131,9 @@ const chromeTabAdapter = {
    * @returns {string|null} the parent `tab`'s node had when it closed.
    */
   formerParent(tab) {
-    return lazy.SessionStore.getCustomTabValue(tab, FORMER_PARENT_KEY) || null;
+    return (
+      lazy.SvalSessionStore.getCustomTabValue(tab, FORMER_PARENT_KEY) || null
+    );
   },
 
   /**
@@ -1067,9 +1144,9 @@ const chromeTabAdapter = {
    */
   setFormerParent(tab, parent) {
     if (parent) {
-      lazy.SessionStore.setCustomTabValue(tab, FORMER_PARENT_KEY, parent);
+      lazy.SvalSessionStore.setCustomTabValue(tab, FORMER_PARENT_KEY, parent);
     } else {
-      lazy.SessionStore.deleteCustomTabValue(tab, FORMER_PARENT_KEY);
+      lazy.SvalSessionStore.deleteCustomTabValue(tab, FORMER_PARENT_KEY);
     }
   },
 
@@ -1081,7 +1158,7 @@ const chromeTabAdapter = {
    * @param {object} tab A Firefox tab.
    */
   select(window, tab) {
-    window.gBrowser.selectedTab = tab;
+    SvalTabBrowser.of(window).selectedTab = tab;
   },
 
   /**
@@ -1122,20 +1199,21 @@ const chromeTabAdapter = {
 
   /**
    * Closes `tab` as a person's close does, for a caller whose user has been
-   * asked by the tab's page already (`SvalTabs.pagesAskToStay`):
-   * `skipPermitUnload` keeps `_beginRemoveTab` from asking a second time.
+   * asked by the tab's page already
+   * (`SvalTabBrowser.runBeforeUnloadForTabs`): `skipPermitUnload` keeps
+   * `_beginRemoveTab` from asking a second time.
    *
    * @param {DOMWindow} window A chrome window.
    * @param {object} tab A Firefox tab.
    */
   close(window, tab) {
-    window.gBrowser.removeTab(tab, { skipPermitUnload: true });
+    SvalTabBrowser.of(window).removeTab(tab, { skipPermitUnload: true });
   },
 
   /**
    * @param {object} tab A Firefox tab.
    * @returns {boolean} whether `tab` shows a blank page nobody has used
-   *   (`MozTabbrowserTab.isEmpty`).
+   *   (the tab record's `isEmpty`, `SvalTabBrowser`).
    */
   isEmpty(tab) {
     return tab.isEmpty === true;
@@ -1271,7 +1349,7 @@ const chromeTabAdapter = {
    * Releases `tab`'s content process, reporting whether it worked.
    *
    * `gBrowser.discardBrowser` resets the tab to lazy state through
-   * `SessionStore.resetBrowserToLazyState` and returns false when
+   * `SvalSessionStore.resetBrowserToLazyState` and returns false when
    * `_mayDiscardBrowser` refuses: the selected tab, a tab already closing, a
    * window already closing, a tab whose browser is not remote, a page whose
    * `beforeunload` handler asks to stay after the user has interacted with
@@ -1373,10 +1451,10 @@ const chromeTabAdapter = {
    * @param {object} tab A Firefox tab.
    * @param {object} [options]
    * @param {boolean} [options.asked] Whether the tab's page has been asked
-   *   (`SvalTabs.pagesAskToStay`).
+   *   (`SvalTabBrowser.runBeforeUnloadForTabs`).
    */
   release(window, tab, { asked = false } = {}) {
-    window.gBrowser.removeTab(tab, {
+    SvalTabBrowser.of(window).removeTab(tab, {
       animate: false,
       skipSessionStore: true,
       closeWindowWithLastTab: false,
@@ -1408,6 +1486,27 @@ const chromeTabAdapter = {
    */
   jarForTab(nodes, id, workspaceId) {
     return lazy.SvalWorkspaceJar.userContextIdOfTab(nodes, id, workspaceId);
+  },
+
+  /**
+   * @param {number} userContextId A jar.
+   * @returns {boolean} whether it is one tab's own jar
+   *   (`SvalIsolatedTabs.onIsland`).
+   */
+  onIsland(userContextId) {
+    return lazy.SvalIsolatedTabs.onIsland(userContextId);
+  },
+
+  /**
+   * The jar a copy of a tab in jar `from` takes once its node `id` is
+   * written (`SvalIsolatedTabs.jarForCopy`).
+   *
+   * @param {number} from
+   * @param {string} id
+   * @returns {number|null}
+   */
+  jarForCopy(from, id) {
+    return lazy.SvalIsolatedTabs.jarForCopy(from, id);
   },
 
   /**
@@ -1528,7 +1627,7 @@ const chromeTabAdapter = {
    * @returns {object} the tab.
    */
   openKeeperTab(window, url = window.BROWSER_NEW_TAB_URL) {
-    return window.gBrowser.addTrustedTab(url, {
+    return SvalTabBrowser.of(window).addTrustedTab(url, {
       inBackground: false,
       focusUrlBar: true,
     });
@@ -1636,17 +1735,21 @@ const chromeTabAdapter = {
     if (!win || win.closed || tab.closing || !tab.isConnected) {
       return;
     }
-    win.gBrowser.adoptTab(tab, { selectTab: true });
+    SvalTabBrowser.of(win).adoptTab(tab, { selectTab: true });
   },
 
   /**
-   * The window's splits, each as its tabs (`SvalFirefox.splitsOf`).
+   * The window's splits, each as its tabs in pane order, in the window's
+   * order. A tab closing is in none, and a split emptied and not yet
+   * removed is none.
    *
    * @param {DOMWindow} window A chrome window.
    * @returns {object[][]}
    */
   splitsOf(window) {
-    return SvalFirefox.splitsOf(window);
+    return SvalTabBrowser.of(window)
+      .splitViews.map(split => split.tabs.filter(tab => !tab.closing))
+      .filter(tabs => tabs.length);
   },
 
   /**
@@ -1654,7 +1757,7 @@ const chromeTabAdapter = {
    * @returns {object[]|null} the tabs of the split it is in.
    */
   splitOf(tab) {
-    return SvalFirefox.splitOf(tab);
+    return tab.splitview?.tabs ?? null;
   },
 
   /**
@@ -1662,7 +1765,7 @@ const chromeTabAdapter = {
    * @param {object[]} tabs Its tabs, to show as one split.
    */
   showSplit(window, tabs) {
-    SvalFirefox.showSplit(window, tabs);
+    SvalTabBrowser.of(window)._showSplit(tabs);
   },
 
   /**
@@ -1670,7 +1773,9 @@ const chromeTabAdapter = {
    * @param {object} tab A tab of the split to end.
    */
   endSplit(window, tab) {
-    SvalFirefox.endSplit(window, tab);
+    if (tab.splitview) {
+      SvalTabBrowser.of(window)._endSplit(tab.splitview);
+    }
   },
 
   /**
@@ -1678,7 +1783,42 @@ const chromeTabAdapter = {
    * @param {object} replacement The tab to take its place.
    */
   replaceInSplit(tab, replacement) {
-    SvalFirefox.replaceInSplit(tab, replacement);
+    SvalTabBrowser.of(tab.documentGlobal)._replaceInSplit(tab, replacement);
+  },
+
+  /**
+   * Puts `tabs`, the Workspace's in the tree's order, in that order in the
+   * window (`_arrangeTabs`).
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @param {object[]} tabs
+   */
+  arrangeTabs(window, tabs) {
+    SvalTabBrowser.of(window)._arrangeTabs(tabs);
+  },
+
+  /**
+   * Has the window's tab model hand each act on its tabs to `onAct`
+   * (`setTreeWriter`), until the returned function is called. A second
+   * observer of the window, as a test attaches, takes the acts until it
+   * detaches, and the first has them again then. One that detaches while
+   * a later one holds the acts leaves them with it.
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @param {Function} onAct Called with the act, as `SvalTabBrowser`'s
+   *   `#treeAct` takes it, and answers whether it was made.
+   * @returns {Function} stops.
+   */
+  writeTreeActs(window, onAct) {
+    const model = SvalTabBrowser.of(window);
+    const writer = { write: onAct };
+    const was = model.setTreeWriter(writer);
+    return () => {
+      const current = model.setTreeWriter(was);
+      if (current !== writer) {
+        model.setTreeWriter(current);
+      }
+    };
   },
 
   /**
@@ -1722,10 +1862,11 @@ const chromeTabAdapter = {
    * @returns {Function} stops listening.
    */
   watchUse(window, onUse) {
-    const panels = window.gBrowser.tabpanels;
+    const panels = SvalTabBrowser.of(window).tabpanels;
     const listener = event => {
       const tab =
-        event.isTrusted && window.gBrowser.getTabForBrowser(event.target);
+        event.isTrusted &&
+        SvalTabBrowser.of(window).getTabForBrowser(event.target);
       if (tab) {
         onUse(tab);
       }
@@ -2056,17 +2197,28 @@ class SvalTabObserver {
   #replacing = null;
 
   /**
-   * What the user has done to splits through Firefox's own UI since the
-   * work that writes it (`#writeSplitAct`) last ran: the tabs that moved into,
-   * out of or within a split, and the tabs closed while in one, each with
-   * the node id it was closed under. Read when that work runs, because one
-   * act raises several events, some of them after a tab observer of
-   * Firefox's has run, and the act is the state they leave.
+   * How many acts on the window's tabs are queued and not yet written
+   * (`#queueAct`). Until they are, the window shows what the user did and
+   * the tree does not, so `#arrange` leaves the window alone.
    */
-  #splitAct = { moved: new Set(), closed: new Map() };
+  #actsQueued = 0;
 
-  /** Whether `#writeSplitAct` is queued and has not yet read `#splitAct`. */
-  #splitActQueued = false;
+  /**
+   * The user's closes queued and not yet written (`#queueAct`), oldest
+   * first, each `{tabs, refuse, started, cancelled, done}`. Undo Close Tab
+   * takes back the latest whose write has not started
+   * (`undoPendingClose`).
+   */
+  #closeActs = [];
+
+  /** Stops waiting for a closed tab to reopen (`#reopenOnceKept`). */
+  #stopWaitingToReopen = null;
+
+  /**
+   * Whether `#arrange` passed over showing the tree while a tab was
+   * arriving, so the end of the last arrival shows it (`#arrived`).
+   */
+  #arrangeHeld = false;
 
   /** How many closes `handleEvent` has queued that have not yet started. */
   #closesQueued = 0;
@@ -2078,6 +2230,7 @@ class SvalTabObserver {
   #sharesQueued = 0;
 
   #stopWatchingSplitters = null;
+  #stopWritingTreeActs = null;
 
   /**
    * Where the tab now being opened is put, when Sval is opening one because a
@@ -2127,11 +2280,11 @@ class SvalTabObserver {
   #claimed = new WeakSet();
 
   /**
-   * Where `adoptTab` was asked to file each tab it brought in, by node id,
-   * until the tab's arrival reads it (`#takePlace`). Keyed by id because
-   * Firefox's `adoptTab` makes a new tab in this window for the one it moves.
+   * The tabs `adoptTab` brought into this window, each the tab Firefox's
+   * `adoptTab` made here, their nodes placed first, until each tab's
+   * arrival reads it.
    */
-  #places = new Map();
+  #placed = new WeakSet();
 
   #stopWatchingNavigation = null;
 
@@ -2284,6 +2437,9 @@ class SvalTabObserver {
       this.#adapter.watchSplitters?.(this.#window, () =>
         this.#splitterReleased()
       ) ?? null;
+    this.#stopWritingTreeActs =
+      this.#adapter.writeTreeActs?.(this.#window, act => this.#queueAct(act)) ??
+      null;
 
     watchers.set(this.#window, (watchers.get(this.#window) ?? 0) + 1);
     this.#scheduleIdleSweep();
@@ -2365,6 +2521,10 @@ class SvalTabObserver {
     this.#stopWatchingClosing = null;
     this.#stopWatchingSplitters?.();
     this.#stopWatchingSplitters = null;
+    this.#stopWritingTreeActs?.();
+    this.#stopWritingTreeActs = null;
+    this.#stopWaitingToReopen?.();
+    this.#stopWaitingToReopen = null;
     this.#stopWatchingUse?.();
     this.#stopWatchingUse = null;
     clearTimeout(this.#useTimer);
@@ -2464,8 +2624,8 @@ class SvalTabObserver {
     switch (event.type) {
       case "TabOpen": {
         // Deferred rather than read here: a tab dragged in from another window
-        // has its node id moved across by `SessionStore`'s own `TabOpen`
-        // handler (`moveCustomTabValue`), which listens further up the bubble
+        // has its node id moved across by `SvalSessionStore`'s own `TabOpen`
+        // handler, which listens further up the bubble
         // path than this does. Queueing the read puts it after the
         // whole dispatch, so the id is in place and the tab is recognised
         // instead of being tagged a second time.
@@ -2489,20 +2649,6 @@ class SvalTabObserver {
           into,
         });
         this.#queueKeepInJar(tab);
-        // The session store opens a split it restores with its tabs already
-        // in it, and raises no `TabMove` (`MozTabSplitViewWrapper.addTabs`
-        // with `isSessionRestore`). The split is the tab's act, queued after
-        // its filing: a split act queued before it can hold the closes of
-        // the tabs the restore replaced, whose ids the restored tabs carry
-        // when the restored state was saved from them.
-        if (this.#adapter.splitOf?.(tab)) {
-          this.#queue.post(() => {
-            if (this.#adapter.splitOf?.(tab)) {
-              this.#splitAct.moved.add(tab);
-              this.#queueSplitAct();
-            }
-          });
-        }
         break;
       }
 
@@ -2539,12 +2685,6 @@ class SvalTabObserver {
         const id =
           filedIds.get(tab) ??
           (this.#adapter.copyOf?.(tab) ? null : this.#adapter.nodeId(tab));
-        // A pane closing is a change to its split, written with it.
-        if (this.#adapter.splitOf?.(tab)) {
-          this.#splitAct.closed.set(tab, id);
-          this.#queueSplitAct();
-          break;
-        }
         // An untagged tab here was closed before the `TabOpen` work that would
         // tag it has run, as a burst of opens and closes does. The id is
         // resolved again inside the queue, by when reconciliation has minted
@@ -2558,43 +2698,6 @@ class SvalTabObserver {
           filedIds.delete(tab);
           return this.#removeClosed(closing);
         });
-        break;
-      }
-
-      case "TabMove": {
-        // A move Sval makes to show the splits the document holds, which
-        // writes nothing (split-view spec §6.1).
-        if (SvalFirefox.movedBySval(event)) {
-          break;
-        }
-        // Into a split, out of one or within one: the act is the split's,
-        // and its write orders the panes, so no move is written against
-        // the strip's neighbours.
-        const { previousTabState: was, currentTabState: is } =
-          event.detail ?? {};
-        if (was?.splitViewId !== undefined || is?.splitViewId !== undefined) {
-          this.#splitAct.moved.add(tab);
-          this.#queueSplitAct();
-          break;
-        }
-        const id = this.#adapter.nodeId(tab);
-        if (id) {
-          // Read where the node sits first. A move made outside this
-          // observer, by the panel or by another window's code, leaves the
-          // cache naming the parent it had before, and a reorder under that
-          // parent would carry the node back there.
-          this.#queue.post(async () => {
-            await this.#readTree();
-            // A tab closed or carried to another window since has no place
-            // in this strip, and ordering it against none would send its
-            // node to the end of its parent.
-            if (this.#gone(tab)) {
-              return;
-            }
-            const { before, after } = this.#neighbours(tab);
-            await this.#move(id, before, after);
-          });
-        }
         break;
       }
 
@@ -2669,8 +2772,8 @@ class SvalTabObserver {
         if (id) {
           this.onTabLoadChanged(id);
         }
-        // The session store restores a duplicate after its `TabOpen`, so
-        // this is the first event after the copied id is on the tab.
+        // The session store restores a tab's state after its `TabOpen`, so
+        // this is the first event after another tab's id can be on it.
         if (this.#adapter.nodeId(tab)) {
           this.#queue.post(() => this.#keepOwnNode(tab));
         }
@@ -2706,6 +2809,72 @@ class SvalTabObserver {
   }
 
   /**
+   * Undo Close Tab while the user's latest close still waits for its
+   * node's delete, which Firefox has no closed tab for yet. A close whose
+   * write has not started is taken back, and its tab shows where it was.
+   * One being written is reopened once it lands and Firefox keeps it.
+   *
+   * @returns {boolean} whether a close was waiting, so Undo Close Tab
+   *   reopens nothing else.
+   */
+  undoPendingClose() {
+    if (!this.#closeActs.length) {
+      return false;
+    }
+    const waiting = this.#closeActs.findLast(each => !each.started);
+    if (waiting) {
+      waiting.cancelled = true;
+      this.#closeActs = this.#closeActs.filter(each => each !== waiting);
+      waiting.refuse?.();
+      return true;
+    }
+    const writing = this.#closeActs.at(-1);
+    const ids = writing.tabs
+      .map(tab => filedIds.get(tab) ?? this.#adapter.nodeId(tab))
+      .filter(Boolean);
+    writing.done.then(landed => {
+      if (landed) {
+        this.#reopenOnceKept(ids);
+      }
+    });
+    return true;
+  }
+
+  /**
+   * Reopens the closed tab of each of `ids` once the session store keeps
+   * it, which can be after the tab has gone, once its page has sent its
+   * last state (`SvalSessionStore.settleClosed`).
+   *
+   * @param {string[]} ids Node ids of tabs one close took.
+   */
+  #reopenOnceKept(ids) {
+    const left = new Set(ids);
+    const reopen = () => {
+      for (const entry of this.#adapter.closedTabs?.(this.#window) ?? []) {
+        const id = entry.state?.extData?.[NODE_ID_KEY];
+        if (left.delete(id)) {
+          this.reopenClosedTab(entry.closedId);
+        }
+      }
+      return !left.size;
+    };
+    this.#stopWaitingToReopen?.();
+    this.#stopWaitingToReopen = null;
+    if (this.#detached || reopen()) {
+      return;
+    }
+    const stop = this.#adapter.watchClosedTabs?.(this.#window, () => {
+      if (this.#detached || reopen()) {
+        stop();
+        if (this.#stopWaitingToReopen === stop) {
+          this.#stopWaitingToReopen = null;
+        }
+      }
+    });
+    this.#stopWaitingToReopen = stop ?? null;
+  }
+
+  /**
    * Undo close tab's key (Ctrl+Shift+T): reopens the tab closed last in the
    * workspace this window shows, whichever window it closed in and whether
    * or not that window is still open. A tab closed in another workspace
@@ -2722,69 +2891,167 @@ class SvalTabObserver {
    * and it comes back by the same rule: only while the window shows the
    * workspace it closed in.
    *
+   * The tab's node is written first, under the id it closed with, and the
+   * tab reopens once the write lands. A refused write opens nothing and
+   * keeps the closed tab.
+   *
+   * With no `closedId`, a close of several tabs, as of a selection, is
+   * undone whole: every tab it took comes back, as Firefox's
+   * `SessionWindowUI.undoCloseTab` reopens `getLastClosedTabCount` tabs.
+   *
    * @param {number} [closedId] The session store's `closedId` of the closed
    *   tab to reopen, in place of the workspace's last.
-   * @returns {object|null} the reopened tab, or null when the workspace has
-   *   no such closed tab here.
+   * @returns {Promise<object|null>} the last tab reopened, or null when
+   *   the workspace has no such closed tab here.
    */
   reopenClosedTab(closedId = null) {
+    if (closedId !== null) {
+      return this.#queue.run(() => this.#reopen(closedId));
+    }
+    return this.#queue.run(async () => {
+      const count = this.#adapter.lastClosedTabCount?.(this.#window) || 1;
+      let last = null;
+      for (let i = 0; i < count; i++) {
+        const tab = await this.#reopen(null);
+        if (!tab) {
+          break;
+        }
+        last = tab;
+      }
+      return last;
+    });
+  }
+
+  async #reopen(closedId) {
     const window = this.#window;
-    const closed = this.#adapter.closedTabs?.(window) ?? [];
-    const index = closed.findIndex(
-      entry =>
-        (closedId === null || entry.closedId === closedId) &&
-        (entry.state?.extData?.[FORMER_WORKSPACE_KEY] || this.#workspaceId) ===
-          this.#workspaceId
-    );
-    if (index < 0) {
+    // Read once: the parent, the jar and the checks below all answer for the
+    // workspace the window showed when asked.
+    const workspaceId = this.#workspaceId;
+    // The closed tab is named by its `closedId` from here on: the list
+    // changes as tabs close, are reopened or are forgotten, so an index read
+    // before an await can name another tab after it.
+    const indexOf = wanted =>
+      (this.#adapter.closedTabs?.(window) ?? []).findIndex(
+        entry =>
+          (wanted === null || entry.closedId === wanted) &&
+          (entry.state?.extData?.[FORMER_WORKSPACE_KEY] || workspaceId) ===
+            workspaceId
+      );
+    const still = () => !this.#detached && this.#workspaceId === workspaceId;
+    const first = indexOf(closedId);
+    if (first < 0 || this.#detached) {
       return null;
     }
-    const { state, title } = closed[index];
-    const nodes = latestNodes(this.#engine) ?? {};
+    const entry = this.#adapter.closedTabs(window)[first];
+    const { state, title, pos } = entry;
+    const url = urlOfState(state);
+    if (!url) {
+      return null;
+    }
+    const nodes = await this.#readTree();
+    if (!still() || indexOf(entry.closedId) < 0) {
+      return null;
+    }
     const id = state?.extData?.[NODE_ID_KEY] || this.#newId();
     // An isolated tab comes back isolated and signed out: in an empty jar of
-    // its own, which files it isolated (`#addTab`).
+    // its own.
     const isolated =
       state?.extData?.[FORMER_ISOLATED_KEY] === "true" &&
       !!this.#adapter.freshTabJar;
+    // Its node is written first, under its own id, where it was if that is
+    // within this workspace, and a pane goes back into its split in the
+    // same write (`SvalSplits.rejoinSplitOps`).
+    if (!nodes[id]) {
+      const former = placeBeside(
+        nodes,
+        state?.extData?.[FORMER_PARENT_KEY] ?? null
+      );
+      const parent =
+        former && nodes[former] && isWithin(nodes, former, workspaceId)
+          ? former
+          : workspaceId;
+      const order = this.#placesInWindow();
+      const { before, after } = placeAt(
+        nodes,
+        order,
+        null,
+        pos ?? order.length,
+        parent
+      );
+      const op = {
+        kind: "addTab",
+        parent,
+        name: title ?? "",
+        url,
+        id,
+        ...(isolated ? { isolated: true } : {}),
+        ...(after ? { before, after } : {}),
+      };
+      const split = parseSplitRecord(state?.extData?.[FORMER_SPLIT_KEY]);
+      const then = split
+        ? (rejoinSplitOps(
+            {
+              ...nodes,
+              [id]: { kind: TAB, placement: { parent, order: "\uffff" } },
+            },
+            id,
+            split,
+            workspaceId,
+            this.#newId
+          ) ?? [])
+        : [];
+      try {
+        await this.#engine.mutate(
+          then.length
+            ? { kind: "batch", ops: [op, ...then], now: this.#now() }
+            : { ...op, now: this.#now() }
+        );
+      } catch (err) {
+        SvalLog.warn(`the tree refused a reopened tab: ${describeError(err)}`);
+        return null;
+      }
+    }
     let jar = null;
     if (!this.#engine.isPrivate && this.#adapter.jarFor) {
       jar = isolated
         ? this.#adapter.freshTabJar(id)
-        : this.#adapter.jarFor(nodes, this.#workspaceId);
+        : this.#adapter.jarFor(nodes, workspaceId);
     }
     const recorded = state?.userContextId ?? 0;
+    // Found again after the write, and reopened in the same step. A closed
+    // tab gone meanwhile, forgotten or reopened by another way, or a window
+    // that has moved to another workspace, opens nothing; the node written
+    // stays in its workspace as a tab nobody has opened.
+    const index = indexOf(entry.closedId);
+    if (!still() || index < 0) {
+      return null;
+    }
+    let tab;
     if (
       jar === null ||
       (!isolated && jar === recorded) ||
       this.#adapter.isClientsJar?.(recorded)
     ) {
-      return this.#adapter.undoClose(window, index);
+      tab = this.#adapter.undoClose(window, index);
+    } else {
+      this.#adapter.forgetClosed(window, index);
+      tab = this.#adapter.openInJar(
+        window,
+        { kind: TAB, content: { url, name: title ?? "" } },
+        id,
+        jar
+      );
+      if (tab) {
+        SvalTabBrowser.of(window).selectedTab = tab;
+      }
     }
-    const url = urlOfState(state);
-    this.#adapter.forgetClosed(window, index);
-    if (!url) {
-      return null;
+    // A private window's closed tab comes back with no id of its own, and
+    // its arrival, queued behind this, files it under the node written.
+    if (tab && this.#adapter.nodeId(tab) !== id) {
+      this.#setNodeId(tab, id);
     }
-    const tab = this.#adapter.openInJar(
-      window,
-      { kind: TAB, content: { url, name: title ?? "" } },
-      id,
-      jar
-    );
-    if (!tab) {
-      return null;
-    }
-    const parent = state?.extData?.[FORMER_PARENT_KEY];
-    if (parent) {
-      this.#adapter.setFormerParent?.(tab, parent);
-    }
-    const split = state?.extData?.[FORMER_SPLIT_KEY];
-    if (split) {
-      this.#adapter.setFormerSplit?.(tab, split);
-    }
-    window.gBrowser.selectedTab = tab;
-    return tab;
+    await this.#notifyChanged(await this.#readTree());
+    return tab ?? null;
   }
 
   /**
@@ -2873,37 +3140,189 @@ class SvalTabObserver {
   }
 
   /**
-   * Moves `tab`, another window's, into this window at `place` in its
-   * workspace: a tab row dropped on this window's panel. The move is
-   * Firefox's own `gBrowser.adoptTab`, and its arrival is filed as any tab
-   * carried in from another window is (`#takeArrival`), at `place` in place
-   * of the default, and only once asked when it crosses into another jar.
+   * Moves `tab`, another window's, into this window and the Workspace it
+   * shows: a tab row dropped on this window's panel, a Peek's page opened
+   * here, or an extension's `tabs.move`. The Workspace tree is written
+   * first: the tab's node moves to `place`, or a tab with none, such as a
+   * Peek's, gets one there. Then Firefox moves the tab
+   * (`SvalTabBrowser.adoptTab`), and its arrival finds its node placed
+   * (`#placed`).
+   *
+   * A move into another jar asks first (isolated workspaces spec §6), and
+   * Cancel moves nothing. A tab leaving an agent's workspace is released
+   * from the agent, as `#take` releases one.
    *
    * @param {object} tab A Firefox tab of another window.
-   * @param {object} place `SvalPanelModel.dropTarget`'s `{ id, newParent,
-   *   before, after }`.
-   * @returns {object|null} the tab that stands for it here, or null when
-   *   Firefox refused the move.
+   * @param {object|null} [place] Where in the Workspace: a drop's
+   *   `{ newParent, before, after }` (`SvalPanelModel.dropTarget`), or
+   *   `{ index }`, how many of this window's tabs come before it, which is
+   *   an extension's move and leaves the window on the tab it shows. Null
+   *   puts it where a tab goes when nobody names a place, and leaves a node
+   *   already in the Workspace where it is.
+   * @returns {Promise<object|null>} the tab that stands for it here, or null
+   *   when it stays where it was.
    */
-  adoptTab(tab, place) {
-    this.#places.set(place.id, place);
-    const moved = this.#window.gBrowser.adoptTab(tab, { selectTab: true });
-    if (!moved) {
-      this.#places.delete(place.id);
+  async adoptTab(tab, place = null) {
+    const model = SvalTabBrowser.of(this.#window);
+    const workspaceId = this.#workspaceId;
+    const id = resolveNodeId(this.#adapter, tab);
+    const asked = await this.#readTree();
+    const source = id && asked[id] ? workspaceOfNode(asked, id) : null;
+    if (
+      source &&
+      source !== workspaceId &&
+      !asked[workspaceId]?.agent &&
+      this.#crossesJar(asked, id, source, workspaceId)
+    ) {
+      let ok = false;
+      try {
+        ok = await this.#adapter.confirmJarCrossing(
+          this.#window,
+          asked,
+          id,
+          workspaceId,
+          source
+        );
+      } catch (err) {
+        SvalLog.warn(`taking a tab asked nothing: ${describeError(err)}`);
+      }
+      if (!ok) {
+        return null;
+      }
     }
-    return moved;
+    return this.#queue.run(async () => {
+      if (
+        this.#detached ||
+        this.#workspaceId !== workspaceId ||
+        !model.mayAdopt(tab)
+      ) {
+        return null;
+      }
+      const nodes = await this.#readTree();
+      const filed = !!id && !!nodes[id];
+      // A tab with no node is the user's, such as a Peek's page, and an
+      // agent's Workspace takes a tab of the user's only once the user has
+      // handed it over (agent-control spec §5.4), which a move does not ask.
+      if (!filed && nodes[workspaceId]?.agent) {
+        return null;
+      }
+      // A tab with no node gets one, under the id its own jar is named for
+      // when it is an isolated tab, as `#reconcile` files one. An id whose
+      // node is gone is never reused: somebody deleted that node.
+      const jarOwn = filed ? null : this.#adapter.ownJarOf?.(tab);
+      let node = id;
+      if (!filed) {
+        node =
+          jarOwn && !nodes[jarOwn] && !adding.has(jarOwn)
+            ? jarOwn
+            : this.#newId();
+      }
+      const target = this.#adoptPlace(nodes, filed ? id : null, place);
+      // A tab of the user's carried into an agent's workspace stays the
+      // user's, in its own Workspace, as `#takeArrival` leaves one.
+      const staysTheUsers =
+        source &&
+        source !== workspaceId &&
+        nodes[workspaceId]?.agent &&
+        !nodes[source]?.agent;
+      let ops = [];
+      if (!filed) {
+        ops = [this.#addTabOp(tab, node, target.newParent, target)];
+      } else if (
+        !staysTheUsers &&
+        target.newParent &&
+        !standsAt(nodes, { id, ...target })
+      ) {
+        ops = [
+          { kind: "moveNode", id, ...target },
+          ...splitShapeOps(nodes, [id]),
+        ];
+      }
+      if (ops.length) {
+        try {
+          await this.#engine.mutate({ kind: "batch", ops, now: this.#now() });
+        } catch (err) {
+          SvalLog.warn(`the tree refused a tab's move: ${describeError(err)}`);
+          return null;
+        }
+      }
+      if (!filed) {
+        this.#adapter.setNodeId(tab, node);
+      }
+      const moved = model.adoptTab(
+        tab,
+        typeof place?.index == "number"
+          ? { tabIndex: place.index }
+          : { selectTab: true }
+      );
+      if (!moved) {
+        SvalLog.warn(`Firefox refused to move tab ${node} into a window`);
+        return null;
+      }
+      this.#placed.add(moved);
+      if (source && source !== workspaceId && nodes[source]?.agent) {
+        this.#adapter.releaseFromAgent?.(moved);
+        SvalLog.info(`the user took tab ${node} out of an agent's workspace`);
+      }
+      await this.#notifyChanged();
+      return moved;
+    });
   }
 
   /**
-   * The place `adoptTab` named for node `id`, taken once.
+   * Where `adoptTab` puts a tab in this window's Workspace.
    *
-   * @param {string} id
-   * @returns {object|null}
+   * @param {object} nodes
+   * @param {string|null} id The tab's node, or null for a tab with none.
+   * @param {object|null} place As `adoptTab` takes it.
+   * @returns {{newParent: string|null, before: string|null, after: string|null}}
+   *   `newParent` null when a node already in the Workspace stays where
+   *   it is.
    */
-  #takePlace(id) {
-    const place = this.#places.get(id) ?? null;
-    this.#places.delete(id);
-    return place;
+  #adoptPlace(nodes, id, place) {
+    const workspaceId = this.#workspaceId;
+    if (place?.newParent && isWithin(nodes, place.newParent, workspaceId)) {
+      const { newParent, before = null, after = null } = place;
+      return { newParent, before, after };
+    }
+    if (typeof place?.index == "number") {
+      return placeAt(
+        nodes,
+        this.#placesInWindow(),
+        id,
+        place.index,
+        workspaceId
+      );
+    }
+    if (id && isWithin(nodes, id, workspaceId)) {
+      return { newParent: null, before: null, after: null };
+    }
+    const target = id ? moveIntoTarget(nodes, id, workspaceId) : null;
+    return target
+      ? { newParent: workspaceId, before: target.before, after: target.after }
+      : { newParent: workspaceId, before: null, after: null };
+  }
+
+  /**
+   * Whether node `id`, in workspace `source`, crosses into another jar on
+   * its way to `workspaceId`. An isolated tab keeps its own jar in any
+   * workspace, so it never crosses one.
+   *
+   * @param {object} nodes
+   * @param {string} id
+   * @param {string} source
+   * @param {string} workspaceId
+   * @returns {boolean}
+   */
+  #crossesJar(nodes, id, source, workspaceId) {
+    return (
+      !this.#engine.isPrivate &&
+      !!this.#adapter.jarFor &&
+      !!this.#adapter.confirmJarCrossing &&
+      !nodes[id]?.lifecycle?.isolated &&
+      this.#adapter.jarFor(nodes, source) !==
+        this.#adapter.jarFor(nodes, workspaceId)
+    );
   }
 
   /**
@@ -2913,23 +3332,57 @@ class SvalTabObserver {
    *   `SvalPanelModel.dropTarget` names a place: `{ newParent, before,
    *   after }`. A place whose parent is no longer within the workspace is
    *   passed over for the default one.
+   * @param {object} [options]
+   * @param {boolean} [options.asShown] File it where the strip shows it,
+   *   between its neighbours, when no place is named. A tab that arrived
+   *   from another window is where the move put it, such as the index an
+   *   extension's `tabs.move` names, and the window shows the tree's order
+   *   (`#arrange`). A node already within the workspace is moved there too:
+   *   the tab came back before the window it left had filed it there, so the
+   *   node holds the place the tab had before it left.
    */
-  async #refile(tab, workspaceId, place = null) {
+  async #refile(tab, workspaceId, place = null, { asShown = false } = {}) {
     const id = this.#adapter.nodeId(tab);
     if (!id || this.#gone(tab)) {
       return null;
     }
     const nodes = await this.#readTree();
-    if (!nodes[id]) {
+    if (!nodes[id] || this.#gone(tab)) {
       return null;
     }
-    if (isWithin(nodes, id, workspaceId)) {
+    const within = isWithin(nodes, id, workspaceId);
+    if (within && !asShown) {
       return workspaceId;
     }
-    const target =
-      place && isWithin(nodes, place.newParent, workspaceId)
-        ? { ...place, id }
-        : moveIntoTarget(nodes, id, workspaceId);
+    let target;
+    if (place && isWithin(nodes, place.newParent, workspaceId)) {
+      target = { ...place, id };
+    } else if (asShown) {
+      const parent = within ? nodes[id].placement?.parent : workspaceId;
+      // A pane's place in its split is the split's act to write
+      // (`writeTreeActs`).
+      if (nodes[parent]?.kind === SPLIT) {
+        return workspaceId;
+      }
+      // A split carried in whole, its panes shown here as the split they
+      // were (`adoptSplitView`), moves as its node, keeping its widths and
+      // name.
+      const carried = within
+        ? null
+        : this.#carriedSplit(tab, nodes, id, workspaceId);
+      target = carried
+        ? {
+            id: carried,
+            newParent: parent,
+            ...this.#neighbours(tab, parent, carried),
+          }
+        : { id, newParent: parent, ...this.#neighbours(tab, parent) };
+      if (within && standsAt(nodes, target)) {
+        return workspaceId;
+      }
+    } else {
+      target = moveIntoTarget(nodes, id, workspaceId);
+    }
     if (!target) {
       throw new Error(`${id} cannot be filed under ${workspaceId}`);
     }
@@ -2937,12 +3390,51 @@ class SvalTabObserver {
     // §5.2).
     await this.#engine.mutate({
       kind: "batch",
-      ops: [{ kind: "moveNode", ...target }, ...splitShapeOps(nodes, [id])],
+      ops: [
+        { kind: "moveNode", ...target },
+        ...(target.id === id ? splitShapeOps(nodes, [id]) : []),
+      ],
       now: this.#now(),
     });
     const read = await this.#readTree();
     await this.#notifyChanged(read);
     return workspaceId;
+  }
+
+  /**
+   * The split node `tab`'s node `id` is a pane of, when this window shows
+   * `tab` in a split of exactly that node's tabs, in its order: a split that
+   * arrived whole from another window. Otherwise null, and so for a split
+   * from a workspace with another jar: the user is asked about each pane
+   * crossing it (`#askToTake`), and an answer about one carries no other.
+   *
+   * @param {object} tab
+   * @param {object} nodes
+   * @param {string} id
+   * @param {string} workspaceId Where it is filed.
+   * @returns {string|null}
+   */
+  #carriedSplit(tab, nodes, id, workspaceId) {
+    const split = nodes[id]?.placement?.parent;
+    const panes = this.#adapter.splitOf?.(tab);
+    if (nodes[split]?.kind !== SPLIT || !panes) {
+      return null;
+    }
+    if (
+      !this.#engine.isPrivate &&
+      this.#adapter.jarFor &&
+      this.#adapter.jarFor(nodes, workspaceOfNode(nodes, split)) !==
+        this.#adapter.jarFor(nodes, workspaceId)
+    ) {
+      return null;
+    }
+    const holds = (childrenByParent(nodes).get(split) ?? []).filter(
+      child => nodes[child]?.kind === TAB
+    );
+    const shown = this.withTabLookups(() =>
+      panes.map(pane => this.nodeIdFor(pane))
+    );
+    return holds.join(" ") === shown.join(" ") ? split : null;
   }
 
   /**
@@ -3004,8 +3496,8 @@ class SvalTabObserver {
    * the tabs, which a pass over every row would otherwise repeat for each
    * row against every tab. The answers are dropped whenever `tabIdsVersion`
    * moves, and `fn` must not wait: the count moves only for what observers
-   * see, and `SessionStore` also sets a tab's custom values on its own
-   * (`moveCustomTabValue`, `restoreTab`).
+   * see, and the session store also sets a tab's custom values on its own
+   * (a move to another window, `restoreTab`).
    *
    * @param {Function} fn Synchronous.
    * @returns {*} what `fn` returns.
@@ -3162,7 +3654,7 @@ class SvalTabObserver {
           workspace,
         });
       } finally {
-        this.#arriving.delete(tab);
+        this.#arrived(tab);
       }
       await this.#keepInJar(tab);
       if (workspace) {
@@ -3203,19 +3695,38 @@ class SvalTabObserver {
 
   /**
    * Takes `tab`, a filed tab of this window's, out of the tree while it stays
-   * open: its node is deleted and the tab carries no id, as a tab nobody
-   * filed. A pin made from a tab keeps the tab as its page (pins spec §8.1),
-   * and the caller marks it first (`SvalPinTab`), so nothing files it again.
+   * open: its node is deleted, and once the delete lands the tab carries no
+   * id, as a tab nobody filed. A pin made from a tab keeps the tab as its
+   * page (pins spec §8.1), and the caller marks it first (`SvalPinTab`), so
+   * nothing files it again. A refused delete leaves the tab filed.
    *
    * @param {object} tab A Firefox tab in this window.
-   * @returns {Promise<void>} settles once the node is gone.
+   * @param {Function} [unfiled] Run as the tab stops carrying its id, before
+   *   anything else this observer does.
+   * @returns {Promise<boolean>} whether the tab left the tree.
    */
-  unfile(tab) {
-    const id = filedIds.get(tab) ?? this.#adapter.nodeId(tab);
-    filedIds.delete(tab);
-    this.#adapter.clearNodeId(tab);
-    tabIdsChanged();
-    return this.#queue.run(() => (id ? this.#remove(id) : undefined));
+  unfile(tab, unfiled = null) {
+    return this.#queue.run(async () => {
+      const id = filedIds.get(tab) ?? this.#adapter.nodeId(tab);
+      if (id) {
+        try {
+          await this.#removeNode(id);
+        } catch (err) {
+          SvalLog.warn(
+            `the tree refused to unfile ${id}: ${describeError(err)}`
+          );
+          return false;
+        }
+      }
+      filedIds.delete(tab);
+      this.#adapter.clearNodeId(tab);
+      tabIdsChanged();
+      unfiled?.();
+      if (id) {
+        await this.#notifyChanged(await this.#readTree());
+      }
+      return true;
+    });
   }
 
   /**
@@ -3302,8 +3813,8 @@ class SvalTabObserver {
    * where it was in `nodes` (`FORMER_PARENT_KEY`).
    *
    * No page is asked whether it may close: the caller asked each before it
-   * deleted anything (`SvalTabs.pagesAskToStay`), where Stay on Page could
-   * still refuse the delete.
+   * deleted anything (`SvalTabBrowser.runBeforeUnloadForTabs`), where Stay
+   * on Page could still refuse the delete.
    *
    * @param {Iterable<string>} ids Node ids.
    * @param {object} nodes The document's nodes as the caller read them before
@@ -3339,26 +3850,44 @@ class SvalTabObserver {
       if (!tab) {
         continue;
       }
-      const parent = nodes?.[id]?.placement?.parent;
-      if (parent) {
-        this.#adapter.setFormerParent?.(tab, parent);
-      }
-      if (nodes?.[id]?.lifecycle?.isolated) {
-        this.#adapter.setFormerIsolated?.(tab);
-      }
-      const split = nodes && splitRecord(nodes, id, closing);
-      if (split) {
-        this.#adapter.setFormerSplit?.(tab, split);
-      }
-      this.#adapter.setFormerWorkspace?.(
-        tab,
-        workspaceOfNode(nodes ?? {}, id) ?? this.#workspaceId
-      );
-      this.#deletedClosing.add(id);
+      this.#markClosed(tab, id, nodes, closing);
       this.#adapter.close(this.#window, tab);
       closed.push(id);
     }
     return closed;
+  }
+
+  /**
+   * Marks `tab`, whose node `id` the caller has deleted, as about to close:
+   * the closed tab Firefox keeps carries where the node sat in `nodes`
+   * (`FORMER_PARENT_KEY`), and its `TabClose` deletes nothing
+   * (`#deletedClosing`).
+   *
+   * @param {object} tab
+   * @param {string} id
+   * @param {object} nodes The document's nodes as they stood before the
+   *   delete.
+   * @param {Set<string>} closing The ids the same delete closes, so a split
+   *   it leaves with fewer than two panes is remade on reopen
+   *   (`SvalSplits.splitRecord`).
+   */
+  #markClosed(tab, id, nodes, closing) {
+    const parent = nodes?.[id]?.placement?.parent;
+    if (parent) {
+      this.#adapter.setFormerParent?.(tab, parent);
+    }
+    if (nodes?.[id]?.lifecycle?.isolated) {
+      this.#adapter.setFormerIsolated?.(tab);
+    }
+    const split = nodes && splitRecord(nodes, id, closing);
+    if (split) {
+      this.#adapter.setFormerSplit?.(tab, split);
+    }
+    this.#adapter.setFormerWorkspace?.(
+      tab,
+      workspaceOfNode(nodes ?? {}, id) ?? this.#workspaceId
+    );
+    this.#deletedClosing.add(id);
   }
 
   /**
@@ -3660,8 +4189,9 @@ class SvalTabObserver {
 
   /**
    * Takes out of the window its tabs for `ids`, which the caller has moved
-   * out of the tree after asking their pages (`SvalTabs.pagesAskToStay`), as
-   * the orphan sweep would and with no second question.
+   * out of the tree after asking their pages
+   * (`SvalTabBrowser.runBeforeUnloadForTabs`), as the orphan sweep would and
+   * with no second question.
    *
    * @param {string[]} ids Node ids.
    * @returns {string[]} the node ids whose tabs were closed.
@@ -4129,7 +4659,7 @@ class SvalTabObserver {
       try {
         await this.#reconcile(tab, options);
       } finally {
-        this.#arriving.delete(tab);
+        this.#arrived(tab);
       }
     });
   }
@@ -4254,7 +4784,7 @@ class SvalTabObserver {
       ...nodes[id],
       content: { ...nodes[id].content, url },
     };
-    const selected = this.#window.gBrowser.selectedTab === tab;
+    const selected = SvalTabBrowser.of(this.#window).selectedTab === tab;
     const split = this.#adapter.splitOf?.(tab);
     let replacement;
     // Held through the selection too: selecting the lazy replacement inserts
@@ -4274,7 +4804,7 @@ class SvalTabObserver {
         this.#adapter.replaceInSplit(tab, replacement);
       }
       if (selected) {
-        this.#window.gBrowser.selectedTab = replacement;
+        SvalTabBrowser.of(this.#window).selectedTab = replacement;
       }
     } finally {
       this.#replacing = null;
@@ -4283,32 +4813,50 @@ class SvalTabObserver {
   }
 
   /**
-   * Shows in this window the splits the document holds (split-view spec
-   * §6.1, §6.2): each split's panes this window holds, two or more, side by
-   * side as one Firefox split, as `SvalSplits.splitChanges` says, and each
-   * Firefox split the document does not hold ended. It writes nothing. The
-   * panel asks after every redraw, which follows every change that can put a
-   * pane's tab into this window or a split into the document: a restore, a
-   * switch, a kept tab taken in, a pass. `#keepInJar` keeps its split itself.
+   * Makes this window show what the document holds for the Workspace it
+   * shows (split-view spec §6.1, §6.2): each split's panes this window
+   * holds, two or more, side by side as one split, as
+   * `SvalSplits.splitChanges` says, each split the document does not hold
+   * ended, and the Workspace's tabs in the tree's order, the order the panel
+   * draws. It writes nothing. The panel asks after every redraw, which
+   * follows every change that can put a pane's tab into this window or a
+   * split into the document: a restore, a switch, a kept tab taken in, a
+   * pass. `#keepInJar` keeps its split itself.
    *
    * Queued and not awaited, as `keepTabsInJar` is with `wait: false`: the
    * panel's redraw runs on this queue.
    */
-  keepSplits() {
-    this.#queue.post(() => this.#arrangeSplits());
+  arrange() {
+    this.#queue.post(() => this.#arrange());
   }
 
-  async #arrangeSplits() {
+  /**
+   * {@link arrange}, for a caller outside this observer's queue that shows
+   * a tab once the window shows the tree.
+   *
+   * @returns {Promise<void>}
+   */
+  arranged() {
+    return this.#queue.run(() => this.#arrange());
+  }
+
+  async #arrange() {
     if (!this.#adapter.splitsOf || this.#detached) {
       return;
     }
-    // Taken as this runs: a write of the user's split act may have landed
-    // since the read of the redraw that asked, and that write is read back
-    // on this queue before this runs (`#writeSplitOps`).
+    // Taken as this runs: a write of the user's act may have landed since
+    // the read of the redraw that asked, and that write is read back on this
+    // queue before this runs (`#writeAct`).
     const nodes = await this.#latestTree();
-    // A user's act on a split not yet written is the act's to write, and its
-    // write shows the document's splits after it.
-    if (this.#detached || this.#splitActQueued) {
+    // An act the window shows and the tree does not yet hold is the act's
+    // to write, and its write shows the document after it.
+    if (this.#detached || this.#actsQueued) {
+      return;
+    }
+    // A tab whose filing is queued stands where the act that brought it put
+    // it, while the tree holds its node somewhere else or nowhere.
+    if (this.#isArriving()) {
+      this.#arrangeHeld = true;
       return;
     }
     const splits = this.#adapter.splitsOf(this.#window);
@@ -4322,8 +4870,8 @@ class SvalTabObserver {
       }
     }
     const { end, make } = splitChanges(nodes, present, ids);
-    // A split a new one takes a tab from ends too, so Firefox separates
-    // nothing it leaves behind after this has stopped marking it.
+    // A split a new one takes a tab from ends too, so nothing it leaves
+    // behind stays split.
     const taken = new Set(make.flat());
     ids.forEach((panes, index) => {
       if (!end.includes(index) && panes.some(id => taken.has(id))) {
@@ -4340,6 +4888,36 @@ class SvalTabObserver {
       );
     }
     this.#showWidthsOf(nodes);
+    this.withTabLookups(() =>
+      this.#adapter.arrangeTabs?.(
+        this.#window,
+        descendantIds(nodes, this.#workspaceId)
+          .filter(id => nodes[id]?.kind === TAB)
+          .map(id => this.tabFor(id))
+          .filter(Boolean)
+      )
+    );
+  }
+
+  /** @returns {boolean} whether a tab of this window is `#arriving`. */
+  #isArriving() {
+    return this.#adapter
+      .tabsOf(this.#window)
+      .some(tab => this.#arriving.has(tab));
+  }
+
+  /**
+   * Ends `tab`'s arrival, and shows the tree once no tab of the window is
+   * arriving, if `#arrange` waited for that.
+   *
+   * @param {object} tab
+   */
+  #arrived(tab) {
+    this.#arriving.delete(tab);
+    if (this.#arrangeHeld && !this.#detached && !this.#isArriving()) {
+      this.#arrangeHeld = false;
+      this.#queue.post(() => this.#arrange());
+    }
   }
 
   /** @returns {Set<string>} the node ids of the tabs this window holds. */
@@ -4356,99 +4934,452 @@ class SvalTabObserver {
     );
   }
 
-  /** @returns {Array<Array<string|null>>} the window's splits, by node id. */
-  #splitIds() {
-    return (this.#adapter.splitsOf?.(this.#window) ?? []).map(tabs =>
-      tabs.map(tab => this.nodeIdFor(tab))
+  /**
+   * Queues an act on the window's tabs, which the window's tab model hands
+   * over as it is asked for (`writeTreeActs`): the user's own, such as the
+   * split view menu's or the picker's, or a caller's of the model's
+   * methods, such as an extension's. The act is written first, then made
+   * in the window, then the window shows the tree. A refused write makes
+   * nothing, and the window goes on showing the tree.
+   *
+   * An act of a kind that `namesNodes` (`ACT_KINDS`), naming only tabs the
+   * tree holds no node for and none still being filed, has nothing to
+   * write, and is made at once. Once the window's observer has detached,
+   * only a kind that `outlivesWindow` is still written, and a window that
+   * has closed is left as it is.
+   *
+   * @param {object} act As `SvalTabBrowser`'s `#treeAct` takes it.
+   * @param {string} act.kind Which writes the plan becomes (`#writeAct`).
+   * @param {object[]} act.tabs The tabs it names. A tab whose filing is
+   *   queued, such as the link's tab of "Open Link in Split View", has no
+   *   node to write yet, so the act waits behind that filing, whole, and is
+   *   still one batch.
+   * @param {Function} act.plan Read as the write runs, or null for an act
+   *   with nothing left to act on.
+   * @param {Function} [act.pending] Run as the act is queued.
+   * @param {Function} act.apply Makes the act in the window, once the
+   *   write lands. Given true when the write changed the tree, whose
+   *   showing in the window (`#arrange`) then makes a move itself; a move
+   *   of a tab whose node has gone meanwhile is made in the window.
+   * @param {Function} [act.refuse] Run when the write does not land.
+   * @returns {Promise<boolean>} whether the act was made, settled once the
+   *   window shows the tree after it.
+   */
+  #queueAct({ kind, tabs, plan, pending, apply, refuse }) {
+    if (
+      ACT_KINDS[kind].namesNodes &&
+      !tabs.some(tab => this.#arriving.has(tab) || this.nodeIdFor(tab))
+    ) {
+      if (!plan()) {
+        return Promise.resolve(false);
+      }
+      apply();
+      return Promise.resolve(true);
+    }
+    const { promise, resolve } = Promise.withResolvers();
+    const queued = {
+      tabs,
+      refuse,
+      started: false,
+      cancelled: false,
+      done: promise,
+    };
+    if (kind === "close") {
+      this.#closeActs.push(queued);
+    }
+    this.#actsQueued++;
+    pending?.();
+    // As asked: a tab can close, and give up its id, before the write runs.
+    const ids = tabs.map(
+      tab => filedIds.get(tab) ?? this.#adapter.nodeId(tab) ?? null
     );
+    const write = async () => {
+      if (
+        queued.cancelled ||
+        (tabs.some(tab => this.#arriving.has(tab)) && !this.#detached)
+      ) {
+        if (queued.cancelled) {
+          this.#actsQueued--;
+          resolve(false);
+          await this.#arrange();
+        } else {
+          this.#queue.post(write);
+        }
+        return;
+      }
+      queued.started = true;
+      let written;
+      try {
+        written = await this.#writeAct(kind, plan, ids);
+      } catch (err) {
+        resolve(false);
+        throw err;
+      } finally {
+        this.#actsQueued--;
+        this.#closeActs = this.#closeActs.filter(each => each !== queued);
+      }
+      if (this.#detached) {
+        // A window still open has had its acts taken by another observer,
+        // as a test attaches one (`writeTreeActs`), and still shows this
+        // one's outcome. A closed window shows nothing.
+        try {
+          if (!this.#window.closed) {
+            if (written.landed) {
+              const opened = apply(false, written.made);
+              written.opened?.(opened);
+            } else {
+              refuse?.();
+            }
+          }
+        } finally {
+          resolve(written.landed);
+        }
+        return;
+      }
+      // Made before the redraw: the redraw's orphan sweep
+      // (`closeOrphanTabs`) releases a tab whose node the write removed,
+      // and keeps it out of the session store, so a tab the act closes
+      // would never reach Undo Close Tab.
+      try {
+        if (written.landed) {
+          const opened = apply(written.changed, written.made);
+          written.opened?.(opened);
+        } else {
+          refuse?.();
+        }
+        if (written.changed) {
+          await this.#notifyChanged();
+        }
+        await this.#arrange();
+      } finally {
+        resolve(written.landed);
+      }
+    };
+    this.#queue.post(write);
+    return promise;
   }
 
   /**
-   * Queues the write of the user's act on a split (`#splitAct`), once for
-   * however many events the act raises.
+   * Writes an act's plan as one batch, built by the act's kind.
+   *
+   * @param {string} kind
+   * @param {Function} plan
+   * @param {Array<string|null>} ids The node id each of the act's tabs had
+   *   as the act was asked for.
+   * @returns {Promise<{landed: boolean, changed: boolean, made: *,
+   *   opened: ?Function}>} whether the tree holds the act, whether the
+   *   write changed it, what the write's landing gives the window's act
+   *   (`made`), and what is done with what the act opened (`opened`).
    */
-  #queueSplitAct() {
-    if (this.#splitActQueued) {
-      return;
-    }
-    this.#splitActQueued = true;
-    this.#queue.post(() => this.#writeSplitAct());
-  }
-
-  /**
-   * Writes what the user did to splits through Firefox's own UI as one batch
-   * (`SvalSplits.splitWrites`), then shows the document's splits.
-   */
-  async #writeSplitAct() {
+  async #writeAct(kind, plan, ids = []) {
+    const refused = { landed: false, changed: false };
     const nodes = await this.#readTree();
-    // A tab of the act whose filing is still queued, such as the link's tab
-    // of "Open Link in Split View", has no node to write yet. The act waits
-    // behind that filing, whole, so it is still one batch, rather than be
-    // written without the tab and then undone by `#arrangeSplits`.
-    if ([...this.#splitAct.moved].some(tab => this.#arriving.has(tab))) {
-      this.#splitActQueued = false;
-      this.#queueSplitAct();
-      return;
+    if (this.#detached && !ACT_KINDS[kind].outlivesWindow) {
+      return refused;
     }
-    // Taken after the read: Firefox separates the other pane of a split of
-    // two from its tab observer, a turn after the close that left it alone.
-    const { moved, closed } = this.#splitAct;
-    this.#splitAct = { moved: new Set(), closed: new Map() };
-    this.#splitActQueued = false;
-    const closedIds = new Set();
-    for (const [tab, id] of closed) {
-      const closing = id ?? filedIds.get(tab);
-      // Closed, it is filed under nothing.
-      filedIds.delete(tab);
-      if (closing) {
-        closedIds.add(closing);
+    const act = plan();
+    if (!act) {
+      return refused;
+    }
+    let write;
+    switch (kind) {
+      case "split":
+        write = this.#splitWrite(nodes, act);
+        break;
+      case "close":
+        write = this.#closeWrite(nodes, act);
+        break;
+      case "move":
+        write = this.#moveWrite(nodes, act);
+        break;
+      case "duplicate":
+        write = this.#duplicateWrite(nodes, act, ids[0]);
+        break;
+      default:
+        throw new Error(`no write for a tree act of kind ${kind}`);
+    }
+    if (!write.ops.length) {
+      return { landed: true, changed: false };
+    }
+    try {
+      await this.#engine.mutate({
+        kind: "batch",
+        ops: write.ops,
+        now: this.#now(),
+      });
+    } catch (err) {
+      // A pass outside this queue, merging a peer's delete, can land after
+      // the read the plan was written from. The closes go ahead, and each
+      // tab's `TabClose` deletes what the document still holds of it.
+      if (kind === "close" && err?.code === "no_such_node") {
+        return { landed: true, changed: true };
+      }
+      SvalLog.warn(`the tree refused a ${kind} act: ${describeError(err)}`);
+      return refused;
+    }
+    const made = await write.landed?.();
+    return { landed: true, changed: true, made, opened: write.opened };
+  }
+
+  /**
+   * An act on splits as the tree's operations (`SvalSplits.splitWrites`),
+   * with the nodes of the panes it closes. Those tabs close once it lands,
+   * filed under nothing by then, so their own close writes nothing more.
+   *
+   * @param {object} nodes The tree as read for the write.
+   * @param {object} act The plan, in tabs.
+   * @param {object[][]} act.splits Every split of the window as the act
+   *   leaves it, each as its tabs in pane order.
+   * @param {object[]} act.moved The tabs the act puts into, out of or
+   *   within a split.
+   * @param {object[]} act.closed The panes it closes.
+   * @returns {{ops: object[], landed: Function}} the operations, and what
+   *   to do once they land.
+   */
+  #splitWrite(nodes, { splits, moved, closed }) {
+    const closedIds = new Map();
+    for (const tab of closed) {
+      const id = filedIds.get(tab) ?? this.#adapter.nodeId(tab);
+      if (id) {
+        closedIds.set(tab, id);
       }
     }
-    if (this.#detached) {
-      return;
-    }
+    const ids = this.withTabLookups(() =>
+      splits.map(panes => panes.map(tab => this.nodeIdFor(tab)))
+    );
     const ops = splitWrites(
       nodes,
       {
-        splits: this.#splitIds(),
+        splits: ids,
         present: this.#presentIds(),
-        moved: new Set(
-          [...moved].map(tab => this.nodeIdFor(tab)).filter(Boolean)
-        ),
-        closed: closedIds,
+        moved: new Set(moved.map(tab => this.nodeIdFor(tab)).filter(Boolean)),
+        closed: new Set(closedIds.values()),
       },
       this.#newId
     );
-    if (ops.length) {
-      await this.#writeSplitOps(ops, closedIds, nodes);
-    }
-    await this.#arrangeSplits();
+    return {
+      ops,
+      landed: () => {
+        for (const [tab, id] of closedIds) {
+          filedIds.delete(tab);
+          this.#settings?.forgetNode(id);
+        }
+      },
+    };
   }
 
   /**
-   * One batch of split writes. A pane the user closed goes with it, so a
-   * refused batch, which would be a fault in `splitWrites`, still closes
-   * those panes' nodes in one batch, as closing rows does (`removeNodes`).
+   * A close as the tree's operations: each closed tab's node removed, in
+   * one batch with what a split it is a pane of needs to stay in shape
+   * (`splitShapeOps`), as `removeNodes` writes a delete. Once it lands,
+   * each tab is marked as `closeNodes` marks one, so its own `TabClose`
+   * writes nothing more and the closed tab Firefox keeps goes back where
+   * its node was.
    *
-   * @param {object[]} ops
-   * @param {Set<string>} closedIds
-   * @param {object} nodes The tree the batch was planned on.
+   * @param {object} nodes The tree as read for the write.
+   * @param {object} act The plan, in tabs.
+   * @param {object[]} act.closed The tabs the act closes.
+   * @returns {{ops: object[], landed: Function}} the operations, and what
+   *   to do once they land.
    */
-  async #writeSplitOps(ops, closedIds, nodes) {
-    try {
-      await this.#engine.mutate({ kind: "batch", ops, now: this.#now() });
-    } catch (err) {
-      SvalLog.warn(`the tree refused a split's change: ${describeError(err)}`);
-      if (closedIds.size) {
-        await removeNodes(this.#engine, this.#settings, nodes, [...closedIds]);
-        await this.#notifyChanged();
+  #closeWrite(nodes, { closed }) {
+    const ids = new Map();
+    for (const tab of closed) {
+      // As `TabClose` finds it: a copy closed before `#keepOwnNode` has run
+      // carries its original's id, whose node is the original's.
+      const id =
+        filedIds.get(tab) ??
+        (this.#adapter.copyOf?.(tab) ? null : this.#adapter.nodeId(tab));
+      if (id && nodes[id]) {
+        ids.set(tab, id);
       }
-      return;
     }
-    for (const id of closedIds) {
-      this.#settings?.forgetNode(id);
+    const present = [...ids.values()];
+    return {
+      ops: [
+        ...present.map(id => ({ kind: "remove", id })),
+        ...splitShapeOps(nodes, present),
+      ],
+      landed: () => {
+        const closing = new Set(present);
+        for (const [tab, id] of ids) {
+          this.#markClosed(tab, id, nodes, closing);
+          this.#settings?.forgetNode(id);
+        }
+      },
+    };
+  }
+
+  /**
+   * The node id of each of the window's tabs, in its order, null for a tab
+   * with none, such as a pin's page: the places an index among the
+   * window's tabs counts (`placeAt`).
+   *
+   * @returns {Array<string|null>}
+   */
+  #placesInWindow() {
+    const tabs =
+      this.#adapter.allTabsOf?.(this.#window) ??
+      this.#adapter.tabsOf(this.#window);
+    return this.withTabLookups(() => tabs.map(tab => this.nodeIdFor(tab)));
+  }
+
+  /**
+   * A move as the tree's operation: the tab's node, or its split's, put
+   * between its siblings where the window's place for it falls
+   * (`placeAt`). The window shows the tree once it lands (`#arrange`).
+   *
+   * @param {object} nodes The tree as read for the write.
+   * @param {object} act The plan, in tabs.
+   * @param {object} act.moved The tab moving, or a pane of the split
+   *   moving.
+   * @param {number} act.index How many of the window's other tabs come
+   *   before it once moved.
+   * @returns {{ops: object[]}}
+   */
+  #moveWrite(nodes, { moved, index }) {
+    const order = this.#placesInWindow();
+    const id = this.withTabLookups(() => this.nodeIdFor(moved));
+    const parent = nodes[id]?.placement?.parent;
+    const unit = nodes[parent]?.kind === SPLIT ? parent : id;
+    if (!nodes[unit]) {
+      return { ops: [] };
     }
-    await this.#notifyChanged();
+    return {
+      ops: [
+        { kind: "moveNode", id: unit, ...placeAt(nodes, order, unit, index) },
+      ],
+    };
+  }
+
+  /**
+   * A copy as the tree's operation: a node of its own, never its
+   * original's, beside where its original is, as one `addTab`. Once it
+   * lands, the copy's jar is ready: a copy of an isolated tab takes a jar
+   * of its own holding the original's sign-ins
+   * (`SvalIsolatedTabs.jarForCopy`), and any other copy opens in its
+   * Workspace's jar, at its address when that is another jar, so it never
+   * loads in a jar that is not its own.
+   *
+   * A copy filed into an agent's workspace from a tab that was not the
+   * agent's to use, the user's own or one the user holds there, is in the
+   * user's control (agent-control spec §6), as anything such a tab opens
+   * is: its history and form data are the user's. Any copy filed there
+   * keeps the agent out of the history entries its original kept the agent
+   * out of.
+   *
+   * @param {object} nodes The tree as read for the write.
+   * @param {object} act The plan.
+   * @param {object} act.original The tab copied, which may have closed.
+   * @param {string} act.url The address the copy opens at.
+   * @param {string} act.title
+   * @param {number} act.userContextId The original's jar.
+   * @param {number} [act.tabIndex] How many of this window's tabs come
+   *   before the copy, when the caller names a place.
+   * @param {string|null} originalId The original's node id as the copy was
+   *   asked for.
+   * @returns {{ops: object[], landed: Function, opened: Function}} `landed`
+   *   answers what the window's act is given, or a promise of it.
+   */
+  #duplicateWrite(nodes, act, originalId) {
+    const { original, url, title, userContextId, tabIndex } = act;
+    const workspaceId = this.#workspaceId;
+    const id = this.#newId();
+    const beside = placeBeside(
+      nodes,
+      nodes[originalId]?.placement?.parent ?? null
+    );
+    const parent =
+      beside && isWithin(nodes, beside, workspaceId) ? beside : workspaceId;
+    // Where the caller names, or right after its original in the window,
+    // which shows the tree's order. A copy of another window's tab goes
+    // where a tab goes when nobody names a place.
+    const tabs =
+      this.#adapter.allTabsOf?.(this.#window) ??
+      this.#adapter.tabsOf(this.#window);
+    const at =
+      typeof tabIndex == "number" ? tabIndex : tabs.indexOf(original) + 1;
+    let place = { before: null, after: null };
+    if (at > 0 || typeof tabIndex == "number") {
+      place = placeAt(nodes, this.#placesInWindow(), null, at, parent);
+    }
+    const into = workspaceOfNode(nodes, parent) ?? parent;
+    const intoAgent = !!nodes[into]?.agent;
+    const isolated =
+      !this.#engine.isPrivate && !!this.#adapter.onIsland?.(userContextId);
+    let jar = null;
+    if (!isolated && !this.#engine.isPrivate && this.#adapter.jarFor) {
+      jar = this.#adapter.jarFor(nodes, into);
+    }
+    const userOwns =
+      this.#userOwnsCopy(original, originalId) ||
+      (intoAgent && workspaceOfNode(nodes, originalId) !== into);
+    const op = {
+      kind: "addTab",
+      parent,
+      name: title,
+      url,
+      id,
+      ...(isolated ? { isolated: true } : {}),
+      ...(place.after ? { before: place.before, after: place.after } : {}),
+    };
+    return {
+      ops: [op],
+      landed: () => {
+        if (intoAgent && originalId) {
+          this.#adapter.inheritUserHistory?.(original, originalId, id);
+        }
+        if (isolated) {
+          return {
+            nodeId: id,
+            userContextId: this.#adapter.jarForCopy(userContextId, id),
+          };
+        }
+        if (jar === null || jar === userContextId) {
+          return { nodeId: id, userContextId: jar };
+        }
+        // Another jar: the copy opens at its address in its own, signed
+        // out, and never loads in the original's. It opens from its node as
+        // written, which carries the mark of an address that stays on this
+        // device (`SvalEngine`'s `markLocal`), as `#keepInJar` reopens one.
+        return this.#readTree().then(written => ({
+          nodeId: id,
+          open: ({ inBackground } = {}) => {
+            if (!written[id]) {
+              return null;
+            }
+            const tab = this.#adapter.openInJar(
+              this.#window,
+              written[id],
+              id,
+              jar
+            );
+            if (tab && inBackground === false) {
+              SvalTabBrowser.of(this.#window).selectedTab = tab;
+            }
+            return tab;
+          },
+        }));
+      },
+      opened: copy => {
+        if (!copy) {
+          return;
+        }
+        // A private window keeps its tabs' ids in memory, where the session
+        // store's value the copy opened with never reaches.
+        if (this.#adapter.nodeId(copy) !== id) {
+          this.#setNodeId(copy, id);
+        }
+        filedIds.set(copy, id);
+        // Filed already: its arrival, queued behind this act, finds its
+        // node, so the window shows the tree's order with it at once
+        // (`#arrange`).
+        this.#arriving.delete(copy);
+        if (userOwns) {
+          this.#adapter.takeForUser?.(copy);
+        }
+      },
+    };
   }
 
   /**
@@ -4458,7 +5389,9 @@ class SvalTabObserver {
    * runs.
    */
   #splitterReleased() {
-    const tabs = this.#adapter.splitOf?.(this.#window.gBrowser.selectedTab);
+    const tabs = this.#adapter.splitOf?.(
+      SvalTabBrowser.of(this.#window).selectedTab
+    );
     const shares =
       tabs && sharesOf(this.#adapter.paneWidths(this.#window, tabs));
     if (shares) {
@@ -4477,7 +5410,7 @@ class SvalTabObserver {
    */
   #queueShares(tabs, shares) {
     this.#queue.post(async () => {
-      if (this.#splitActQueued && !this.#detached) {
+      if (this.#actsQueued && !this.#detached) {
         this.#queueShares(tabs, shares);
         return;
       }
@@ -4507,7 +5440,7 @@ class SvalTabObserver {
     const ops = splitWrites(
       nodes,
       {
-        splits: this.#splitIds(),
+        splits: [panes],
         present: this.#presentIds(),
         moved: new Set(panes),
         closed: new Set(),
@@ -4515,9 +5448,16 @@ class SvalTabObserver {
       },
       this.#newId
     );
-    if (ops.length) {
-      await this.#writeSplitOps(ops, new Set(), nodes);
+    if (!ops.length) {
+      return;
     }
+    try {
+      await this.#engine.mutate({ kind: "batch", ops, now: this.#now() });
+    } catch (err) {
+      SvalLog.warn(`the tree refused a split's widths: ${describeError(err)}`);
+      return;
+    }
+    await this.#notifyChanged();
   }
 
   /**
@@ -4538,7 +5478,9 @@ class SvalTabObserver {
    * @param {object} nodes The document's nodes.
    */
   #showWidthsOf(nodes) {
-    const tabs = this.#adapter.splitOf?.(this.#window.gBrowser.selectedTab);
+    const tabs = this.#adapter.splitOf?.(
+      SvalTabBrowser.of(this.#window).selectedTab
+    );
     if (!tabs) {
       return;
     }
@@ -4667,6 +5609,8 @@ class SvalTabObserver {
     // only one of Firefox's two move routes raises an event in this window
     // (`SVAL_ADOPTED_ATTRIBUTE`).
     const adopted = this.#adapter.takeAdopted?.(tab) === true;
+    // Read once, as the first reconciliation of the tab `adoptTab` made.
+    const placed = this.#placed.delete(tab);
 
     const existing = this.#adapter.nodeId(tab);
 
@@ -4687,14 +5631,17 @@ class SvalTabObserver {
       // is gone, for the orphan sweep to close.
       if (await this.#hasNode(existing, { fresh: adopted })) {
         filedIds.set(tab, existing);
-        const place = adopted ? this.#takePlace(existing) : null;
+        // Brought by `adoptTab`, which wrote its node's place first.
+        if (placed) {
+          return;
+        }
         if (adopted && this.#engine.isMemory) {
           // A workspace on a tree in memory holds exactly its window's tabs,
           // and goes with the window when it closes, so a tab dragged in
           // from another window on the tree joins it (private-windows spec).
-          await this.#refile(tab, this.#workspaceId, place);
+          await this.#refile(tab, this.#workspaceId, null, { asShown: true });
         } else if (adopted) {
-          await this.#takeArrival(tab, existing, place);
+          await this.#takeArrival(tab, existing);
         }
         return;
       }
@@ -4787,11 +5734,11 @@ class SvalTabObserver {
    * original by the orphan sweep (`closeOrphanTabs`).
    *
    * A copy this observer had already filed goes back to its own node. The
-   * session store restores a duplicate's state after its `TabOpen`, so the
-   * duplicate can be filed under a fresh id before the copied one lands on
-   * it, and that copied id can belong to an original already closed. A tab
-   * this observer filed under the id it carries is the original, whatever
-   * else holds the id.
+   * session store restores a tab's state after its `TabOpen`, so the tab
+   * can be filed under a fresh id before the copied one lands on it, and
+   * that copied id can belong to an original already closed. A tab this
+   * observer filed under the id it carries is the original, whatever else
+   * holds the id.
    *
    * Any other copy is a new tab beside its original: under the original's
    * parent when that is within the workspace this window shows, and under
@@ -4910,7 +5857,7 @@ class SvalTabObserver {
           await this.#settleCopy(tab, id, original, kept, copy);
         }
       } finally {
-        this.#arriving.delete(tab);
+        this.#arrived(tab);
         this.#claimed.delete(tab);
       }
     });
@@ -5135,12 +6082,11 @@ class SvalTabObserver {
    *
    * @param {object} tab A Firefox tab that has just arrived in this window.
    * @param {string} id Its node id.
-   * @param {object|null} [place] Where the drop that brought it named
-   *   (`adoptTab`).
    */
-  async #takeArrival(tab, id, place = null) {
+  async #takeArrival(tab, id) {
     const nodes = await this.#readTree();
     if (isWithin(nodes, id, this.#workspaceId)) {
+      await this.#refile(tab, this.#workspaceId, null, { asShown: true });
       return;
     }
     const ws = workspaceOfNode(nodes, id);
@@ -5151,21 +6097,11 @@ class SvalTabObserver {
     if (intoAgent && !nodes[ws].agent) {
       return;
     }
-    // An isolated tab keeps its own jar in any workspace, so it never
-    // crosses one.
-    if (
-      !intoAgent &&
-      !this.#engine.isPrivate &&
-      this.#adapter.jarFor &&
-      this.#adapter.confirmJarCrossing &&
-      !nodes[id]?.lifecycle?.isolated &&
-      this.#adapter.jarFor(nodes, ws) !==
-        this.#adapter.jarFor(nodes, this.#workspaceId)
-    ) {
-      this.#askToTake(tab, id, ws, nodes, place);
+    if (!intoAgent && this.#crossesJar(nodes, id, ws, this.#workspaceId)) {
+      this.#askToTake(tab, id, ws, nodes);
       return;
     }
-    await this.#take(tab, id, nodes, place);
+    await this.#take(tab, id, nodes);
   }
 
   /**
@@ -5175,9 +6111,8 @@ class SvalTabObserver {
    * @param {string} id Its node id.
    * @param {string} source The workspace it came from.
    * @param {object} nodes The document's nodes, read on its arrival.
-   * @param {object|null} place Where to file it (`adoptTab`).
    */
-  async #askToTake(tab, id, source, nodes, place) {
+  async #askToTake(tab, id, source, nodes) {
     const workspaceId = this.#workspaceId;
     let ok = false;
     try {
@@ -5202,7 +6137,7 @@ class SvalTabObserver {
       if (this.#gone(tab) || this.#workspaceId !== workspaceId) {
         return;
       }
-      await this.#take(tab, id, await this.#readTree(), place);
+      await this.#take(tab, id, await this.#readTree());
       await this.#keepInJar(tab);
     });
   }
@@ -5216,18 +6151,39 @@ class SvalTabObserver {
    * @param {object} tab
    * @param {string} id Its node id.
    * @param {object} nodes The document's nodes, read before the take.
-   * @param {object|null} [place] Where to file it (`adoptTab`).
    */
-  async #take(tab, id, nodes, place = null) {
+  async #take(tab, id, nodes) {
     const source = workspaceOfNode(nodes, id);
-    if ((await this.#refile(tab, this.#workspaceId, place)) === null) {
+    if (
+      (await this.#refile(tab, this.#workspaceId, null, {
+        asShown: true,
+      })) === null
+    ) {
       return;
     }
     if (source === this.#workspaceId || !nodes[source]?.agent) {
       return;
     }
-    this.#adapter.releaseFromAgent?.(tab);
-    SvalLog.info(`the user took tab ${id} out of an agent's workspace`);
+    // A split carried in whole (`#carriedSplit`) brought its other panes out
+    // of the agent's workspace with this one, and their own arrivals find
+    // them filed here already.
+    const after = await this.#readTree();
+    const carried = (this.#adapter.splitOf?.(tab) ?? []).filter(pane => {
+      const paneId = this.nodeIdFor(pane);
+      return (
+        pane !== tab &&
+        !!paneId &&
+        workspaceOfNode(nodes, paneId) === source &&
+        isWithin(after, paneId, this.#workspaceId)
+      );
+    });
+    for (const [pane, paneId] of [
+      [tab, id],
+      ...carried.map(each => [each, this.nodeIdFor(each)]),
+    ]) {
+      this.#adapter.releaseFromAgent?.(pane);
+      SvalLog.info(`the user took tab ${paneId} out of an agent's workspace`);
+    }
   }
 
   /**
@@ -5238,6 +6194,34 @@ class SvalTabObserver {
    */
   #gone(tab) {
     return tab.closing === true || !this.#adapter.holds(this.#window, tab);
+  }
+
+  /**
+   * The `addTab` operation that files `tab` under node `id` in `parent`.
+   *
+   * @param {object} tab
+   * @param {string} id
+   * @param {string} parent
+   * @param {object} [place] Where among `parent`'s children.
+   * @param {string|null} [place.before] The child it follows.
+   * @param {string|null} [place.after] The child it precedes.
+   * @returns {object}
+   */
+  #addTabOp(tab, id, parent, { before = null, after = null } = {}) {
+    return {
+      kind: "addTab",
+      parent,
+      name: this.#adapter.name(tab),
+      url: this.#adapter.openingUrl(tab),
+      id,
+      ...(this.#adapter.isInCall?.(tab) ? { local: true } : {}),
+      // A tab Sval opened in the jar named for its own node is an isolated
+      // tab, in the same write that adds it: Open Link in Isolated Tab, an
+      // isolated tab handed back from the recently-closed list, an isolated
+      // pin's page made a tab, and an isolated tab back from a Peek.
+      ...(this.#adapter.ownJarOf?.(tab) === id ? { isolated: true } : {}),
+      ...(after ? { before, after } : {}),
+    };
   }
 
   /**
@@ -5278,22 +6262,12 @@ class SvalTabObserver {
           this.#adapter.markUserHistory?.(id);
         }
       }
-      const { before, after } =
-        place?.newParent === into ? place : this.#neighbours(tab, into);
-      const op = {
-        kind: "addTab",
-        parent: into,
-        name: this.#adapter.name(tab),
-        url: this.#adapter.openingUrl(tab),
+      const op = this.#addTabOp(
+        tab,
         id,
-        ...(this.#adapter.isInCall?.(tab) ? { local: true } : {}),
-        // A tab Sval opened in the jar named for its own node is an isolated
-        // tab, in the same write that adds it: Open Link in Isolated Tab, an
-        // isolated tab handed back from the recently-closed list and an
-        // isolated pin's page made a tab.
-        ...(this.#adapter.ownJarOf?.(tab) === id ? { isolated: true } : {}),
-        ...(after ? { before, after } : {}),
-      };
+        into,
+        place?.newParent === into ? place : this.#neighbours(tab, into)
+      );
       // What follows the add was planned for `parent`, so a retry under
       // another parent files the tab alone.
       const ops = into === planned ? then : [];
@@ -5432,7 +6406,9 @@ class SvalTabObserver {
   }
 
   /**
-   * Deletes `id` from the document, if it holds it.
+   * Deletes `id` from the document, if it holds it, in one batch with what
+   * a split it is a pane of needs to stay in shape (`splitShapeOps`): a
+   * split left with one pane ends.
    *
    * @param {string} id A node id.
    * @returns {Promise<boolean>} whether the node was deleted.
@@ -5441,8 +6417,18 @@ class SvalTabObserver {
     if (!(await this.#hasNode(id))) {
       return false;
     }
+    // A pane's split is shaped from a read made now: a pass can have
+    // changed it since the last.
+    const nodes =
+      this.#nodes()[this.#nodes()[id]?.placement?.parent]?.kind === SPLIT
+        ? await this.#readTree()
+        : this.#nodes();
     try {
-      await this.#engine.mutate({ kind: "remove", id });
+      await this.#engine.mutate({
+        kind: "batch",
+        ops: [{ kind: "remove", id }, ...splitShapeOps(nodes, [id])],
+        now: this.#now(),
+      });
     } catch (err) {
       // A pass outside this observer's queue, merging a peer's delete, can
       // land after the latest read `#hasNode` answered from.
@@ -5504,10 +6490,14 @@ class SvalTabObserver {
    * @param {object} tab A Firefox tab.
    * @param {string|null} [parent] The parent it is filed under, for a tab
    *   not filed yet.
+   * @param {string|null} [own] The split `tab` stands for, as its first
+   *   pane, which bounds nothing.
    */
   #neighbours(
     tab,
-    parent = this.#nodes()[this.#adapter.nodeId(tab)]?.placement?.parent ?? null
+    parent = this.#nodes()[this.#adapter.nodeId(tab)]?.placement?.parent ??
+      null,
+    own = null
   ) {
     const nodes = this.#nodes();
     const tabs = this.#adapter.tabsOf(this.#window);
@@ -5520,8 +6510,12 @@ class SvalTabObserver {
     const sibling = step => {
       for (let i = index + step; i >= 0 && i < tabs.length; i += step) {
         const id = this.#adapter.nodeId(tabs[i]);
-        const own = nodes[id]?.placement?.parent;
-        const at = nodes[own]?.kind === SPLIT && own !== parent ? own : id;
+        const split = nodes[id]?.placement?.parent;
+        const at =
+          nodes[split]?.kind === SPLIT && split !== parent ? split : id;
+        if (at === own) {
+          continue;
+        }
         if (at && nodes[at] && nodes[at].placement?.parent === parent) {
           return at;
         }
@@ -5529,7 +6523,30 @@ class SvalTabObserver {
       return null;
     };
 
-    return { before: sibling(-1), after: sibling(1) };
+    // The strip holds only the tabs opened so far, so the tree can hold tabs
+    // between two neighbours in it, and an order between the two can be one
+    // such a tab has. The first of them past `before` bounds the tab instead.
+    const before = sibling(-1);
+    let after = sibling(1);
+    const inStrip = new Set(tabs.map(t => this.#adapter.nodeId(t)));
+    const siblings = childrenByParent(nodes).get(parent) ?? [];
+    const floor = before ? nodes[before].placement?.order : null;
+    for (const id of siblings.slice(
+      before ? siblings.indexOf(before) + 1 : 0
+    )) {
+      if (id === after) {
+        break;
+      }
+      if (
+        nodes[id].kind === TAB &&
+        !inStrip.has(id) &&
+        nodes[id].placement?.order !== floor
+      ) {
+        after = id;
+        break;
+      }
+    }
+    return { before, after };
   }
 
   /**
@@ -6124,86 +7141,6 @@ export const SvalTabs = {
     return isUnsettled(chromeTabAdapter, tab);
   },
 
-  // The window's tab strip, one operation each. Every Sval module outside
-  // this file reaches tabbrowser through these (`sval/no-gbrowser`), and
-  // each answers what tabbrowser answers.
-
-  /**
-   * Whether `window` has a tab strip: false for a window that is no browser
-   * window, and for none.
-   *
-   * @param {?Window} window
-   * @returns {boolean}
-   */
-  hasTabStrip(window) {
-    return !!window?.gBrowser;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {object} the tab the window shows (`gBrowser.selectedTab`).
-   */
-  selectedTab(window) {
-    return window.gBrowser.selectedTab;
-  },
-
-  /**
-   * Shows `tab` in its window (`gBrowser.selectedTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   */
-  selectTab(window, tab) {
-    window.gBrowser.selectedTab = tab;
-  },
-
-  /**
-   * Calls `then` once the window's tab switch has finished, at once when none
-   * is under way. A switch to a tab whose page is not yet shown ends after
-   * the call that started it, and moves focus as it ends
-   * (`AsyncTabSwitcher.updateDisplay`, `_adjustFocusAfterTabSwitch`), so a
-   * caller that keeps focus elsewhere puts it back from here.
-   *
-   * @param {Window} window A browser window.
-   * @param {Function} then
-   */
-  afterTabSwitch(window, then) {
-    if (!window.gBrowser._switcher) {
-      then();
-      return;
-    }
-    window.gBrowser.addEventListener("TabSwitchDone", () => then(), {
-      once: true,
-    });
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {Element} the selected tab's browser (`gBrowser.selectedBrowser`).
-   */
-  selectedBrowser(window) {
-    return window.gBrowser.selectedBrowser;
-  },
-
-  /**
-   * Sets what the address bar shows for the selected tab until its page
-   * commits (`gBrowser.userTypedValue`).
-   *
-   * @param {Window} window A browser window.
-   * @param {string|null} value
-   */
-  setUserTypedValue(window, value) {
-    window.gBrowser.userTypedValue = value;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {nsIURI} the selected browser's address (`gBrowser.currentURI`).
-   */
-  currentURI(window) {
-    return window.gBrowser.currentURI;
-  },
-
   /**
    * The address the selected tab is being restored at, while its browser
    * still holds the blank document it starts on. The restored page's process
@@ -6216,7 +7153,7 @@ export const SvalTabs = {
    *   whose browser has an address.
    */
   restoringURI(window) {
-    const { selectedTab, currentURI } = window.gBrowser;
+    const { selectedTab, currentURI } = SvalTabBrowser.of(window);
     if (
       currentURI?.spec !== "about:blank" ||
       !SvalFirefox.isRestoring(selectedTab)
@@ -6224,357 +7161,6 @@ export const SvalTabs = {
       return null;
     }
     return URL.parse(pendingUrl(selectedTab))?.URI ?? null;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {nsIPrincipal} the selected page's principal
-   *   (`gBrowser.contentPrincipal`).
-   */
-  contentPrincipal(window) {
-    return window.gBrowser.contentPrincipal;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {object[]} every tab of the window in strip order, Quick Peeks
-   *   and pins' pages included (`gBrowser.tabs`).
-   */
-  allTabs(window) {
-    return window.gBrowser.tabs;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {Element[]} every tab's browser (`gBrowser.browsers`).
-   */
-  browsers(window) {
-    return window.gBrowser.browsers;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @param {Element} browser
-   * @returns {?object} the tab showing `browser` (`gBrowser.getTabForBrowser`).
-   */
-  tabForBrowser(window, browser) {
-    return window.gBrowser.getTabForBrowser(browser);
-  },
-
-  /**
-   * Opens a tab (`gBrowser.addTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {string} url
-   * @param {object} [options] As `addTab` takes them.
-   * @returns {object} the tab.
-   */
-  addTab(window, url, options) {
-    return window.gBrowser.addTab(url, options);
-  },
-
-  /**
-   * Opens a tab with the system principal (`gBrowser.addTrustedTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {string} url
-   * @param {object} [options] As `addTrustedTab` takes them.
-   * @returns {object} the tab.
-   */
-  addTrustedTab(window, url, options) {
-    return window.gBrowser.addTrustedTab(url, options);
-  },
-
-  /**
-   * Closes a tab (`gBrowser.removeTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {object} [options] As `removeTab` takes them.
-   */
-  removeTab(window, tab, options) {
-    window.gBrowser.removeTab(tab, options);
-  },
-
-  /**
-   * Asks the pages in `tabs` whether they may close, before a caller deletes
-   * their nodes: a page holding unsaved work shows its leave prompt, one tab
-   * at a time (`gBrowser.runBeforeUnloadForTabs`). A caller answered false
-   * closes the tabs with `skipPermitUnload`.
-   *
-   * A tab already being asked is answered as staying, and the ask in flight
-   * decides it. `asyncPermitUnload` throws for a second ask while one runs,
-   * which `runBeforeUnloadForTabs` would report as leave to close.
-   *
-   * @param {Window} window A browser window.
-   * @param {object[]} tabs Its tabs.
-   * @returns {Promise<boolean>} whether a page keeps its tab open.
-   */
-  async pagesAskToStay(window, tabs) {
-    if (tabs.some(tab => chromeTabAdapter.isAskingToStay(tab))) {
-      return true;
-    }
-    return window.gBrowser.runBeforeUnloadForTabs(tabs);
-  },
-
-  /**
-   * Closes several tabs at once (`gBrowser.removeTabs`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object[]} tabs Its tabs.
-   * @param {object} [options] As `removeTabs` takes them.
-   */
-  removeTabs(window, tabs, options) {
-    window.gBrowser.removeTabs(tabs, options);
-  },
-
-  /**
-   * Selects the next shown tab by place, or the previous one, around the
-   * ends (`gBrowser.tabContainer.advanceSelectedTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {number} direction 1 for the next tab, -1 for the previous.
-   */
-  advanceSelectedTab(window, direction) {
-    window.gBrowser.tabContainer.advanceSelectedTab(direction, true);
-  },
-
-  /**
-   * Hides a tab from the strip (`gBrowser.hideTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {string} [source] What the session store records as hiding it.
-   */
-  hideTab(window, tab, source) {
-    window.gBrowser.hideTab(tab, source);
-  },
-
-  /**
-   * Shows a hidden tab in the strip (`gBrowser.showTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   */
-  showTab(window, tab) {
-    window.gBrowser.showTab(tab);
-  },
-
-  /**
-   * Moves `tab` to just after `target` (`gBrowser.moveTabAfter`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {object} target Another.
-   */
-  moveTabAfter(window, tab, target) {
-    window.gBrowser.moveTabAfter(tab, target);
-  },
-
-  /**
-   * Runs `move`, which moves `tab` in the strip, as a tab move with its
-   * `TabMove` (`gBrowser.handleTabMove`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {Function} move
-   * @param {object} metricsContext As `handleTabMove` takes it.
-   */
-  handleTabMove(window, tab, move, metricsContext) {
-    window.gBrowser.handleTabMove(tab, move, metricsContext);
-  },
-
-  /**
-   * Puts `tab` before `sibling` among the strip's children
-   * (`gBrowser.tabContainer`), for a {@link handleTabMove} callback.
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {?Element} sibling A child of the strip, or null for its end.
-   * @returns {object} the tab.
-   */
-  insertTabBefore(window, tab, sibling) {
-    return window.gBrowser.tabContainer.insertBefore(tab, sibling);
-  },
-
-  /**
-   * Moves a tab of another window into `window` (`gBrowser.adoptTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab Another window's tab.
-   * @param {object} [options] As `adoptTab` takes them.
-   * @returns {?object} the tab in `window`.
-   */
-  adoptTab(window, tab, options) {
-    return window.gBrowser.adoptTab(tab, options);
-  },
-
-  /**
-   * Releases a tab's content process (`gBrowser.discardBrowser`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {boolean} force Whether to release it whatever its page says.
-   * @returns {boolean} whether it was released.
-   */
-  discardBrowser(window, tab, force) {
-    return window.gBrowser.discardBrowser(tab, force);
-  },
-
-  /**
-   * Whether {@link discardBrowser} would release the tab
-   * (`gBrowser._mayDiscardBrowser`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {boolean} force
-   * @returns {boolean}
-   */
-  mayDiscardBrowser(window, tab, force) {
-    return window.gBrowser._mayDiscardBrowser(tab, force);
-  },
-
-  /**
-   * Brings the session store's copy of a tab's state up to date
-   * (`gBrowser.prepareDiscardBrowser`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @returns {Promise}
-   */
-  prepareDiscardBrowser(window, tab) {
-    return window.gBrowser.prepareDiscardBrowser(tab);
-  },
-
-  /**
-   * Inserts a lazy tab's browser (`gBrowser._insertBrowser`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab A lazy tab of it.
-   */
-  insertBrowser(window, tab) {
-    window.gBrowser._insertBrowser(tab);
-  },
-
-  /**
-   * Whether a key event goes to the page first
-   * (`gBrowser._maybeRequestReplyFromRemoteContent`).
-   *
-   * @param {Window} window A browser window.
-   * @param {KeyboardEvent} event
-   * @returns {boolean}
-   */
-  requestPageReply(window, event) {
-    return window.gBrowser._maybeRequestReplyFromRemoteContent(event);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {Element[]} the window's splits (`gBrowser.splitViews`).
-   */
-  splitViews(window) {
-    return window.gBrowser.splitViews;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {Element[]} the browsers of the selected tab's split
-   *   (`gBrowser.splitViewBrowsers`).
-   */
-  splitViewBrowsers(window) {
-    return window.gBrowser.splitViewBrowsers;
-  },
-
-  /**
-   * Shows `tabs` as one split (`gBrowser.addTabSplitView`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object[]} tabs Its tabs, in pane order.
-   * @param {object} options As `addTabSplitView` takes them.
-   */
-  addTabSplitView(window, tabs, options) {
-    window.gBrowser.addTabSplitView(tabs, options);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {Element} the element holding every tab's panel
-   *   (`gBrowser.tabpanels`), where a page's events bubble to.
-   */
-  tabPanels(window) {
-    return window.gBrowser.tabpanels;
-  },
-
-  /**
-   * Listens for an event of the window's tabs, such as `TabSelect`, at the
-   * strip they bubble to (`gBrowser.tabContainer`).
-   *
-   * @param {Window} window A browser window.
-   * @param {string} type
-   * @param {Function|object} listener
-   */
-  addTabListener(window, type, listener) {
-    window.gBrowser.tabContainer.addEventListener(type, listener);
-  },
-
-  /**
-   * Stops a listener {@link addTabListener} added.
-   *
-   * @param {Window} window A browser window.
-   * @param {string} type
-   * @param {Function|object} listener
-   */
-  removeTabListener(window, type, listener) {
-    window.gBrowser.tabContainer.removeEventListener(type, listener);
-  },
-
-  /**
-   * Listens for the progress of every tab's page
-   * (`gBrowser.addTabsProgressListener`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} listener
-   */
-  addTabsProgressListener(window, listener) {
-    window.gBrowser.addTabsProgressListener(listener);
-  },
-
-  /**
-   * Stops a listener {@link addTabsProgressListener} added.
-   *
-   * @param {Window} window A browser window.
-   * @param {object} listener
-   */
-  removeTabsProgressListener(window, listener) {
-    window.gBrowser.removeTabsProgressListener(listener);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @param {Element} browser
-   * @returns {object} the box of dialogs over `browser`'s tab
-   *   (`gBrowser.getTabDialogBox`).
-   */
-  tabDialogBox(window, browser) {
-    return window.gBrowser.getTabDialogBox(browser);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @returns {?string} the tab's icon (`gBrowser.getIcon`).
-   */
-  tabIcon(window, tab) {
-    return window.gBrowser.getIcon(tab);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {?number} the jar a new tab opened with no opener takes
-   *   (`gBrowser.defaultUserContextId`).
-   */
-  defaultUserContextId(window) {
-    return window.gBrowser.defaultUserContextId;
   },
 
   /**
@@ -6587,304 +7173,15 @@ export const SvalTabs = {
   countInJar(userContextId) {
     let count = 0;
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      for (const tab of win.closed ? [] : (win.gBrowser?.tabs ?? [])) {
+      for (const tab of win.closed
+        ? []
+        : (SvalTabBrowser.of(win)?.tabs ?? [])) {
         if (!tab.closing && tab.userContextId === userContextId) {
           count++;
         }
       }
     }
     return count;
-  },
-
-  /**
-   * Sets {@link defaultUserContextId}.
-   *
-   * @param {Window} window A browser window.
-   * @param {number} userContextId
-   */
-  setDefaultUserContextId(window, userContextId) {
-    window.gBrowser.defaultUserContextId = userContextId;
-  },
-
-  /**
-   * Records what a browser shares (`gBrowser.updateBrowserSharing`).
-   *
-   * @param {Window} window A browser window.
-   * @param {Element} browser
-   * @param {object} state As `updateBrowserSharing` takes it.
-   */
-  updateBrowserSharing(window, browser, state) {
-    window.gBrowser.updateBrowserSharing(browser, state);
-  },
-
-  /**
-   * Opens a tab with a null principal unless `options` names one
-   * (`gBrowser.addWebTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {string} url
-   * @param {object} [options] As `addWebTab` takes them.
-   * @returns {object} the tab.
-   */
-  addWebTab(window, url, options) {
-    return window.gBrowser.addWebTab(url, options);
-  },
-
-  /**
-   * Moves a tab in the strip (`gBrowser.moveTabTo`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {object} [options] As `moveTabTo` takes them.
-   */
-  moveTabTo(window, tab, options) {
-    window.gBrowser.moveTabTo(tab, options);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @param {object} tab Its selected tab.
-   * @param {object[]} [excluded] Tabs closing along with it.
-   * @returns {?object} the tab that closing `tab` would select
-   *   (`gBrowser._findTabToBlurTo`).
-   */
-  tabToBlurTo(window, tab, excluded) {
-    return window.gBrowser._findTabToBlurTo(tab, excluded);
-  },
-
-  /**
-   * Makes `successor` the tab selected when `tab` closes
-   * (`gBrowser.setSuccessor`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @param {?object} successor Another.
-   */
-  setSuccessor(window, tab, successor) {
-    window.gBrowser.setSuccessor(tab, successor);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {nsIWebNavigation} the selected browser's navigation
-   *   (`gBrowser.webNavigation`).
-   */
-  webNavigation(window) {
-    return window.gBrowser.webNavigation;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {?Element} the new tab page loaded ahead in no tab
-   *   (`gBrowser.preloadedBrowser`).
-   */
-  preloadedBrowser(window) {
-    return window.gBrowser.preloadedBrowser;
-  },
-
-  /**
-   * Listens for the progress of the selected tab's page
-   * (`gBrowser.addProgressListener`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} listener
-   */
-  addProgressListener(window, listener) {
-    window.gBrowser.addProgressListener(listener);
-  },
-
-  /**
-   * Stops a listener {@link addProgressListener} added.
-   *
-   * @param {Window} window A browser window.
-   * @param {object} listener
-   */
-  removeProgressListener(window, listener) {
-    window.gBrowser.removeProgressListener(listener);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @returns {boolean} whether the tab's find bar is made
-   *   (`gBrowser.isFindBarInitialized`).
-   */
-  isFindBarInitialized(window, tab) {
-    return window.gBrowser.isFindBarInitialized(tab);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   * @returns {?Element} the tab's find bar, if made
-   *   (`gBrowser.getCachedFindBar`).
-   */
-  cachedFindBar(window, tab) {
-    return window.gBrowser.getCachedFindBar(tab);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @param {?Element} browser
-   * @returns {boolean} whether `browser`'s page stays shown while the window
-   *   is hidden (`gBrowser.keepsPageShown`).
-   */
-  keepsPageShown(window, browser) {
-    return window.gBrowser.keepsPageShown(browser);
-  },
-
-  /**
-   * Applies the window's visibility to its pages again once
-   * {@link keepsPageShown} changes (`gBrowser.pagesShownChanged`).
-   *
-   * @param {Window} window A browser window.
-   */
-  pagesShownChanged(window) {
-    window.gBrowser.pagesShownChanged();
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {?Element} the split the window shows, if any
-   *   (`gBrowser.activeSplitView`).
-   */
-  activeSplitView(window) {
-    return window.gBrowser.activeSplitView;
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {Element} the box holding the strip's pages
-   *   (`gBrowser.tabbox`), the content area.
-   */
-  tabBox(window) {
-    return window.gBrowser.tabbox;
-  },
-
-  /**
-   * Unloads tabs as the user's Unload Tab does
-   * (`gBrowser.explicitUnloadTabs`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object[]} tabs Its tabs.
-   * @returns {Promise<void>}
-   */
-  explicitUnloadTabs(window, tabs) {
-    return window.gBrowser.explicitUnloadTabs(tabs);
-  },
-
-  /**
-   * Reloads a tab as the user's Reload does (`gBrowser.reloadTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   */
-  reloadTab(window, tab) {
-    window.gBrowser.reloadTab(tab);
-  },
-
-  /**
-   * Readies a tab's page to be shown (`gBrowser.warmupTab`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} tab One of its tabs.
-   */
-  warmupTab(window, tab) {
-    window.gBrowser.warmupTab(tab);
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {object[]} the tabs the strip shows, hidden ones left out
-   *   (`gBrowser.visibleTabs`).
-   */
-  visibleTabs(window) {
-    return window.gBrowser.visibleTabs;
-  },
-
-  /**
-   * Makes the strip's tab preview panel
-   * (`gBrowser.tabContainer.ensureTabPreviewPanelLoaded`).
-   *
-   * @param {Window} window A browser window.
-   */
-  ensureTabPreviewPanelLoaded(window) {
-    window.gBrowser.tabContainer.ensureTabPreviewPanelLoaded();
-  },
-
-  /**
-   * @param {Window} window A browser window.
-   * @returns {?object} the strip's tab preview panel, if made
-   *   (`gBrowser.tabContainer.previewPanel`).
-   */
-  tabPreviewPanel(window) {
-    return window.gBrowser.tabContainer.previewPanel;
-  },
-
-  /**
-   * Sets the window's title from its selected tab again
-   * (`gBrowser.updateTitlebar`).
-   *
-   * @param {Window} window A browser window.
-   */
-  updateTitlebar(window) {
-    window.gBrowser.updateTitlebar();
-  },
-
-  /**
-   * Asks the user to grant an extension update's new permissions, over the
-   * window's tabs (`ExtensionsUI.showUpdate`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} update One of `ExtensionsUI.updates`.
-   */
-  showExtensionUpdate(window, update) {
-    const { ExtensionsUI } = ChromeUtils.importESModule(
-      "resource:///modules/ExtensionsUI.sys.mjs"
-    );
-    ExtensionsUI.showUpdate(window.gBrowser, update);
-  },
-
-  /**
-   * Asks the user to enable an extension installed outside Sval, over the
-   * window's tabs (`ExtensionsUI.showSideloaded`).
-   *
-   * @param {Window} window A browser window.
-   * @param {object} addon One of `ExtensionsUI.sideloaded`.
-   */
-  showSideloadedExtension(window, addon) {
-    const { ExtensionsUI } = ChromeUtils.importESModule(
-      "resource:///modules/ExtensionsUI.sys.mjs"
-    );
-    ExtensionsUI.showSideloaded(window.gBrowser, addon);
-  },
-
-  /**
-   * Opens a tab for each state the session store would restore, in one
-   * batch (`gBrowser.createTabsForSessionRestore`).
-   *
-   * @param {Window} window A browser window.
-   * @param {boolean} restoreTabsLazily Whether each tab loads only once
-   *   selected.
-   * @param {number} selectTab The 1-based index of the tab to select, or 0
-   *   for none.
-   * @param {object[]} tabDataList The tabs' session store states.
-   * @param {object[]} tabGroupDataList The tab groups' states.
-   * @returns {object[]} the tabs, in `tabDataList`'s order.
-   */
-  createTabsForSessionRestore(
-    window,
-    restoreTabsLazily,
-    selectTab,
-    tabDataList,
-    tabGroupDataList
-  ) {
-    return window.gBrowser.createTabsForSessionRestore(
-      restoreTabsLazily,
-      selectTab,
-      tabDataList,
-      tabGroupDataList
-    );
   },
 
   /**
@@ -6980,7 +7277,7 @@ export const SvalTabs = {
           "sval: a window on a tree in memory keeps its ids in memory"
         );
       }
-      // SessionStore's custom tab values are never set on such a tab.
+      // The session store's custom tab values are never set on such a tab.
       const { nodeIds } = options;
       adapter = {
         ...adapter,

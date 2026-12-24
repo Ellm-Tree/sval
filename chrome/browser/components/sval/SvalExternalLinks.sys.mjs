@@ -29,7 +29,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ENABLED_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   SvalHandoff: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   SvalLinkDownloads:
     "moz-src:///browser/components/sval/SvalLinkDownloads.sys.mjs",
@@ -285,8 +286,8 @@ const handler = {
       taken.every(([, destination]) => peekOnly(destination))
     ) {
       // A launch for pages that each open in a Peek opens the Peeks alone.
-      // The session waits for the user's first window
-      // (`peek-defers-session-restore.patch`), and a profile that still owes
+      // The session waits for the user's first window (`SvalSessionStore`
+      // gives it to no Peek), and a profile that still owes
       // first run opens that window at once, since first run runs there.
       cmdLine.preventDefault = true;
       open();
@@ -304,7 +305,7 @@ const handler = {
       // each new window (Windows). Firefox opens that window after this
       // handler, so it is looked for once the command line has run, as
       // `handURIToExistingBrowser` waits for a pending window.
-      lazy.SessionStore.promiseAllWindowsRestored
+      lazy.SvalSessionStore.promiseAllWindowsRestored
         .then(() => new Promise(r => Services.tm.dispatchToMainThread(r)))
         .then(() =>
           lazy.BrowserWindowTracker.getPendingWindow({ private: false })

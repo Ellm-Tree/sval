@@ -107,6 +107,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   FLOATING: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
   SvalDownloadsPanel:
@@ -120,7 +121,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLauncher: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
   SvalLoadLine: "moz-src:///browser/components/sval/SvalLoadLine.sys.mjs",
   SvalPanelReveal: "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalZeroGRoom: "moz-src:///browser/components/sval/SvalZeroGRoom.sys.mjs",
   copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
 });
@@ -798,9 +798,9 @@ const BUILDERS = {
           )
         ),
     }),
-  // Shown while the selected tab is in a split (`updateUrlbarButton` in
-  // `tabsplitview.js`); the toolbox's handlers open the split-view menu
-  // from it (`navigator-toolbox.js`).
+  // Shown while the selected tab is in a split (`SvalTabBrowser`'s
+  // `#showSplits`); the toolbox's handlers open the split-view menu from it
+  // (`navigator-toolbox.js`).
   [SPLIT_BUTTON_ID]: doc =>
     button(doc, { id: SPLIT_BUTTON_ID, label: "Split View", hidden: true }),
   // Shown while `SvalBatterySaver` finds Battery Saver on.
@@ -837,7 +837,7 @@ const BUILDERS = {
  */
 function describeHome(win) {
   const page = lazy.HomePage.get(win);
-  const url = lazy.SvalTabs.currentURI(win).spec;
+  const url = lazy.SvalTabBrowser.of(win).currentURI.spec;
   const shown = lazy.SvalHomePage.isHomePage(page)
     ? lazy.SvalHomePage.isHomePage(url)
     : URL.parse(page)?.href === url;
@@ -869,7 +869,7 @@ function describeJavascript(win) {
   if (!node) {
     return;
   }
-  const scope = scopeForURI(lazy.SvalTabs.currentURI(win));
+  const scope = scopeForURI(lazy.SvalTabBrowser.of(win).currentURI);
   if (!scope) {
     node.setAttribute("disabled", "true");
     node.removeAttribute("aria-disabled");
@@ -915,12 +915,12 @@ function describeJavascript(win) {
  * @param {Window} win
  */
 function toggleJavascript(win) {
-  const host = scopeForURI(lazy.SvalTabs.currentURI(win))?.host;
+  const host = scopeForURI(lazy.SvalTabBrowser.of(win).currentURI)?.host;
   if (!host || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return;
   }
   SvalJavascript.setEnabled(host, !SvalJavascript.enabledFor(host));
-  lazy.SvalTabs.selectedBrowser(win).reload();
+  lazy.SvalTabBrowser.of(win).selectedBrowser.reload();
 }
 
 /**
@@ -1621,9 +1621,9 @@ class Toolbar {
         "nsISupportsWeakReference",
       ]),
     };
-    lazy.SvalTabs.addProgressListener(this.win, listener);
+    lazy.SvalTabBrowser.of(this.win).addProgressListener(listener);
     this.lifetime.add(() =>
-      lazy.SvalTabs.removeProgressListener(this.win, listener)
+      lazy.SvalTabBrowser.of(this.win).removeProgressListener(listener)
     );
     // The rules as the policy holds them, which it does only once
     // `SvalJavascript` has applied the branch.
@@ -2877,8 +2877,10 @@ class Toolbar {
     browser.append(corner, line);
     this.followToggleFocus(toggle);
     this.lifetime.add(
-      lazy.SvalLoadLine.follow(this.win, line, () =>
-        lazy.SvalTabs.selectedTab(this.win)
+      lazy.SvalLoadLine.follow(
+        this.win,
+        line,
+        () => lazy.SvalTabBrowser.of(this.win).selectedTab
       )
     );
     const cells = this.doc.querySelector(`#${LIVE_ID} .sval-live-cells`);

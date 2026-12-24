@@ -19,7 +19,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   undoShortcut: "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
 });
 
@@ -90,14 +90,14 @@ const watched = new WeakSet();
  */
 function watchNavigation(browser) {
   const win = browser.documentGlobal;
-  if (watched.has(win) || !lazy.SvalTabs.hasTabStrip(win)) {
+  if (watched.has(win) || !lazy.SvalTabBrowser.of(win)) {
     return;
   }
   watched.add(win);
-  lazy.SvalTabs.addTabListener(win, "TabClose", event =>
+  lazy.SvalTabBrowser.of(win).tabContainer.addEventListener("TabClose", event =>
     SvalElementPicker.stop(event.target.linkedBrowser)
   );
-  lazy.SvalTabs.addTabsProgressListener(win, {
+  lazy.SvalTabBrowser.of(win).addTabsProgressListener({
     onLocationChange(navigated, webProgress, request, location, flags) {
       if (
         webProgress.isTopLevel &&

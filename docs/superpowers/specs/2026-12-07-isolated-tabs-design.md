@@ -82,10 +82,9 @@ grouping, and Sval's group is a Workspace, isolated or not
 - **Duplicating.** A jar is one tab's alone, named for its node. A copy of
   an isolated tab, or of an isolated pin's page, by Duplicate, a copying
   drag or a middle-click on Back, Forward or Reload
-  (`SessionStore.duplicateTab`), gets a jar of its own named for the id
+  (`SvalSessionStore.duplicateTab`), gets a jar of its own named for the id
   its node takes, filled with every cookie of the original's jar before
-  the copy opens (`SvalIsolatedTabs.jarOfCopy`,
-  `isolated-tab-duplicates.patch`). The copy is filed isolated in the
+  the copy opens (`SvalIsolatedTabs.jarOfCopy`). The copy is filed isolated in the
   write that adds it, as Open Link in Isolated Tab's tab is, and opens
   signed in as the original was. The two jars hold copies of one
   server-side session, so a site that ends the session on sign-out, as
@@ -111,8 +110,8 @@ grouping, and Sval's group is a Workspace, isolated or not
   system's Close app command, a page's `window.close()`, an extension's
   `tabs.remove` and an agent's close.
 - **Restore.** An Archive restore and a Workspace restore bring the tab back
-  isolated, in a jar of its own, signed out. Firefox forgets a jar's closed
-  tabs as the jar's data goes (`SessionStore._forgetTabsWithUserContextId`),
+  isolated, in a jar of its own, signed out. The session store forgets a
+  jar's closed tabs as the jar's data goes (`SvalSessionStore`),
   so Undo Close Tab has no closed isolated tab to reopen once the pass after
   the close has run. Before then it reopens the tab isolated, in an empty
   jar. The panel's Undo message is what brings a closed isolated tab back

@@ -1,0 +1,48 @@
+Sval: a copy into a window of its own opens in a Peek
+
+Shift-click on Back, Forward or an entry of their menus copies the tab
+into a new window. A new browser window shows a Workspace of its own,
+so the copy would open there signed out. A Peek is in no Workspace and
+keeps the tab's sign-ins.
+
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -3411,29 +3411,15 @@
+  */
+ function duplicateTabIn(aTab, where, delta) {
+   switch (where) {
+-    case "window": {
+-      let otherWin = OpenBrowserWindow({
+-        private: PrivateBrowsingUtils.isBrowserPrivate(aTab.linkedBrowser),
+-      });
+-      let delayedStartupFinished = (subject, topic) => {
+-        if (
+-          topic == "browser-delayed-startup-finished" &&
+-          subject == otherWin
+-        ) {
+-          Services.obs.removeObserver(delayedStartupFinished, topic);
+-          let otherGBrowser = otherWin.gBrowser;
+-          let otherTab = otherGBrowser.selectedTab;
+-          SvalSessionStore.duplicateTab(otherWin, aTab, delta);
+-          otherGBrowser.removeTab(otherTab, { animate: false });
+-        }
+-      };
+-
+-      Services.obs.addObserver(
+-        delayedStartupFinished,
+-        "browser-delayed-startup-finished"
+-      );
++    case "peek":
++    case "window":
++      // Sval: a copy into a window of its own opens in a Peek, which is in
++      // no Workspace, signed in as the tab. A new browser window would show
++      // another Workspace, and the copy would open there signed out.
++      ChromeUtils.importESModule(
++        "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
++      ).SvalPeek.openCopy(aTab, window, delta);
+       break;
+-    }
+     case "tabshifted":
+       SvalSessionStore.duplicateTab(window, aTab, delta);
+       // A background tab has been opened, nothing else to do here.

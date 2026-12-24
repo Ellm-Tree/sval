@@ -290,11 +290,14 @@ add_task(async function shift_enter_on_a_tab_here_goes_to_it() {
     "the line offers no new window"
   );
   const windows = [...Services.wm.getEnumerator("navigator:browser")].length;
+  // The empty tab closes once its delete lands in the Workspace tree.
+  const closed = BrowserTestUtils.waitForEvent(blank, "TabClose");
   EventUtils.synthesizeKey("KEY_Enter", { shiftKey: true }, window);
   await TestUtils.waitForCondition(
     () => taggedId(gBrowser.selectedTab) === here,
     "the window goes to the tab"
   );
+  await within(closed, 10_000, "the empty tab closing");
   Assert.equal(SvalWindowWorkspace.of(window).id, work, "on its workspace");
   Assert.equal(
     [...Services.wm.getEnumerator("navigator:browser")].length,

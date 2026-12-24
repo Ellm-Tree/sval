@@ -51,7 +51,7 @@ import {
  * the synced document would drag one device's attention onto another's. Two
  * devices sitting in different workspaces at once is most of the point.
  *
- * `SessionStore.setCustomWindowValue` is the store because it is per window
+ * `SvalSessionStore.setCustomWindowValue` is the store because it is per window
  * and survives a restart, which is what §10.7 asks of a torn-off window;
  * `SvalLocalSettings` is per profile and cannot tell two windows apart. It
  * holds strings only, so a workspace id goes in as-is and an absent value
@@ -70,8 +70,8 @@ export const MADE_WORKSPACE_KEY = "sval-made-workspace";
 /**
  * Set in the same store while an agent controls the workspace the window
  * shows (`SvalAgentMarking`), and absent once the user takes it. The session
- * read at launch leaves such a window out (`SvalRestore`): the agent that
- * held it has no session after a restart, and its next call opens the
+ * read at launch leaves such a window out (`SvalSessionStore`): the agent
+ * that held it has no session after a restart, and its next call opens the
  * window again. The tree can't answer which workspaces are an agent's that
  * early, so the window carries the answer it showed.
  */
@@ -117,7 +117,7 @@ export function workspaceKey(outerWindowID) {
  * **This is a hand-off.** The record of what a window shows is
  * `CURRENT_WORKSPACE_KEY`, and the new window's own startup writes it. The
  * opener cannot: `setCustomWindowValue` throws "Window is not tracked" until
- * SessionStore has registered the window, which it does from
+ * SvalSessionStore has registered the window, which it does from
  * `browser-window-before-show`, and the observer order on a topic is not
  * defined.
  *
@@ -482,8 +482,7 @@ export function addToSplitChoices(nodes, tab, root) {
 
 /**
  * The one batch an Alt-click on tab `clicked` writes while the user views tab
- * `selected` (split-view spec §5.2, §6.3), as Firefox's tab strip splits the
- * selected tab with an Alt-clicked one (`MozTabbrowserTab.on_click`). When
+ * `selected` (split-view spec §5.2, §6.3). When
  * `selected` is in a split with room, `clicked` joins it as its rightmost
  * pane, and the widths go back to equal. Otherwise the two become a new split
  * at `selected`'s place, `selected` on the left; a `selected` in a full split
@@ -1474,7 +1473,7 @@ export function emojiAtTone(entry, tone) {
  * window identifiable from the Dock and from ⌘` alone.
  *
  * `titlepreface` on the document element is Firefox's own hook for this
- * (`tabbrowser.js`'s `#determineContentTitle`). The preface is concatenated
+ * (`SvalTabBrowser.getWindowTitleForBrowser`). The preface is concatenated
  * straight onto the page's title, so the trailing separator is ours.
  *
  * A leading robot is taken off the name, so no workspace of the user's
@@ -1781,6 +1780,45 @@ export function typeAheadIndex(labels, from, typed) {
     }
   }
   return -1;
+}
+
+/**
+ * Where `unit` lands among its siblings when a window puts it at a place in
+ * its order of tabs, as a window's tab model asks to move a tab: between
+ * the nearest siblings under its own parent on either side of that place,
+ * a pane standing for its split. The unit keeps its parent unless one is
+ * named, so a tab moved past the end of its group stays the group's last.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {Array<string|null>} order The node id of each of the window's
+ *   tabs, in the window's order, null for a tab with none.
+ * @param {string} unit The tab or split moving.
+ * @param {number} index How many of the window's other tabs come before
+ *   it once moved.
+ * @param {string|null} [newParent] The parent it goes under, such as the
+ *   Workspace a tab from another window arrives in.
+ * @returns {{newParent: string|null, before: string|null, after: string|null}}
+ *   `before` is the sibling it follows, `after` the one it precedes.
+ */
+export function placeAt(
+  nodes,
+  order,
+  unit,
+  index,
+  newParent = nodes[unit]?.placement?.parent ?? null
+) {
+  const standsFor = id => {
+    const parent = nodes[id]?.placement?.parent;
+    return nodes[parent]?.kind === SPLIT ? parent : id;
+  };
+  const sibling = id =>
+    id && id !== unit && nodes[id] && nodes[id].placement?.parent === newParent;
+  const others = order.map(standsFor).filter(id => !unit || id !== unit);
+  const before = others.slice(0, index).findLast(sibling) ?? null;
+  // A place among a split's panes is beside the split.
+  const after =
+    others.slice(index).find(id => sibling(id) && id !== before) ?? null;
+  return { newParent, before, after };
 }
 
 /**
@@ -3351,24 +3389,39 @@ export function shareTabText() {
 
 /**
  * What the confirm says before a move takes tabs into a workspace with
- * another cookie jar (isolated workspaces spec §6).
+ * another cookie jar (isolated workspaces spec §6). It names the Isolated
+ * Workspace the move goes into, or the one it leaves when only that one is
+ * isolated.
  *
  * @param {string} name The destination workspace's name.
  * @param {number} tabs How many tabs move.
+ * @param {object} [isolated] Which side of the move is an Isolated
+ *   Workspace, as the tree marks it.
+ * @param {boolean} [isolated.into] The destination.
+ * @param {boolean} [isolated.from] The workspace the tabs leave.
  * @returns {{title: string, body: string, primary: string}}
  */
-export function moveAcrossJarsText(name, tabs) {
-  return tabs === 1
-    ? {
-        title: `Move this tab to “${name}”?`,
-        body: `It reloads in “${name}”, which has separate sign-ins. You may need to sign in again.`,
-        primary: "Move",
-      }
-    : {
-        title: `Move ${tabs} tabs to “${name}”?`,
-        body: `They reload in “${name}”, which has separate sign-ins. You may need to sign in again.`,
-        primary: "Move tabs",
-      };
+export function moveAcrossJarsText(
+  name,
+  tabs,
+  { into = false, from = false } = {}
+) {
+  const one = tabs === 1;
+  let body;
+  if (into) {
+    body = `“${name}” is an Isolated Workspace, where sites can’t see sign-ins from your other Workspaces. ${one ? "The tab reloads" : "The tabs reload"} in “${name}”, and you may need to sign in again.`;
+  } else if (from) {
+    body = `${one ? "This tab is" : `The ${tabs} tabs are`} leaving an Isolated Workspace and ${one ? "reloads" : "reload"} in “${name}” with your sign-ins, and you may need to sign in again.`;
+  } else {
+    body = `${one ? "It reloads" : "They reload"} in “${name}”, which has separate sign-ins. You may need to sign in again.`;
+  }
+  return {
+    title: one
+      ? `Move this tab to “${name}”?`
+      : `Move ${tabs} tabs to “${name}”?`,
+    body,
+    primary: one ? "Move" : "Move tabs",
+  };
 }
 
 /**

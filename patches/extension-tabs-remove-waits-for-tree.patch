@@ -1,0 +1,51 @@
+Sval: an extension's tabs.remove waits for the Workspace tree
+
+A tab closes once its node's delete lands in the Workspace tree
+(SvalTabBrowser.closeTabs), so tabs.remove awaits each window's close
+and resolves once the tabs are gone, as an extension relies on.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 6d3093f613..bcd65f5b54 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -838,28 +838,22 @@ this.tabs = class extends ExtensionAPIPersistent {
+         async remove(tabIds) {
+           let nativeTabs = getNativeTabsFromIDArray(tabIds);
+ 
+-          if (nativeTabs.length === 1) {
+-            nativeTabs[0].documentGlobal.gBrowser.removeTab(nativeTabs[0]);
+-            return;
+-          }
+-
+-          // Or for multiple tabs, first group them by window
++          // Sval: each window's tabs close once the Workspace tree holds
++          // their close (SvalTabBrowser.closeTabs), and the promise
++          // resolves then, with no tab hidden first.
+           let windowTabMap = new DefaultMap(() => []);
+           for (let nativeTab of nativeTabs) {
+             windowTabMap.get(nativeTab.documentGlobal).push(nativeTab);
+           }
+-
+-          // Then make one call to removeTabs() for each window, to keep the
+-          // count accurate for SvalSessionStore.getLastClosedTabCount().
+-          // Note: always pass options to disable animation and the warning
+-          // dialogue box, so that way all tabs are actually closed when the
+-          // browser.tabs.remove() promise resolves
+-          for (let [eachWindow, tabsToClose] of windowTabMap.entries()) {
+-            eachWindow.gBrowser.removeTabs(tabsToClose, {
+-              animate: false,
+-              suppressWarnAboutClosingWindow: true,
+-            });
+-          }
++          await Promise.all(
++            Array.from(windowTabMap, ([eachWindow, tabsToClose]) =>
++              eachWindow.gBrowser.closeTabs(tabsToClose, {
++                pending: false,
++                countsAsOne: tabsToClose.length > 1,
++                suppressWarnAboutClosingWindow: true,
++              })
++            )
++          );
+         },
+ 
+         async discard(tabIds) {

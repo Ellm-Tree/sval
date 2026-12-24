@@ -9,7 +9,7 @@
 /**
  * A tab the user moves into a window that shows another workspace, by a drag
  * (`gBrowser.adoptTab`), a drop of its row on that window's panel, or Move to
- * New Window (`gBrowser.replaceTabsWithWindow`), joins that window's
+ * New Window (`gBrowser.replaceTabWithWindow`), joins that window's
  * workspace (spec §10.7). Every task runs on the windows' own panels and the
  * profile's engine.
  */
@@ -169,6 +169,85 @@ add_task(
   }
 );
 
+/**
+ * The node ids of the tabs `win` shows, in the strip's order, of those in
+ * `ids`.
+ *
+ * @param {Window} win
+ * @param {string[]} ids
+ * @returns {string[]}
+ */
+function stripOrder(win, ids) {
+  return win.gBrowser.tabs
+    .map(t => win.SvalPanel.observer.nodeIdFor(t))
+    .filter(id => ids.includes(id));
+}
+
+/**
+ * The children of `parent` in the tree, of those in `ids`, in order.
+ *
+ * @param {object} nodes
+ * @param {string} parent
+ * @param {string[]} ids
+ * @returns {string[]}
+ */
+function treeOrder(nodes, parent, ids) {
+  return (childrenByParent(nodes).get(parent) ?? []).filter(id =>
+    ids.includes(id)
+  );
+}
+
+add_task(async function a_tab_moved_between_tabs_of_another_window_stays() {
+  const { win, workspace } = await otherWindow();
+  const first = await filedTab(PAGE, win);
+  const last = await filedTab(PAGE2, win);
+  const { tab, id } = await filedTab(PAGE);
+
+  // As an extension's `tabs.move` to another window's index does.
+  const moved = win.gBrowser.adoptTab(tab, {
+    tabIndex: win.gBrowser.tabs.indexOf(last.tab),
+  });
+  Assert.ok(moved, "the tab moves to the other window");
+  await settledIn(win);
+  await settledIn(window);
+
+  const ids = [first.id, id, last.id];
+  Assert.deepEqual(stripOrder(win, ids), ids, "the window shows it there");
+  Assert.deepEqual(
+    treeOrder(await treeNodes(), workspace, ids),
+    ids,
+    "and the workspace files it there"
+  );
+});
+
+add_task(async function a_tab_moved_back_before_it_was_filed_keeps_its_place() {
+  const { win, workspace } = await otherWindow();
+  const first = await filedTab(PAGE, win);
+  const second = await filedTab(PAGE2, win);
+  const third = await filedTab(PAGE, win);
+
+  // The window is asked to show the tree before its observer has filed
+  // either move, as a redraw for another change asks. The tab comes back
+  // while the workspace still files it where it was.
+  win.SvalPanel.observer.arrange();
+  const away = gBrowser.adoptTab(second.tab);
+  Assert.ok(away, "the tab moves to this window");
+  const back = win.gBrowser.adoptTab(away, {
+    tabIndex: win.gBrowser.tabs.indexOf(first.tab),
+  });
+  Assert.ok(back, "and back, before the first tab");
+  await settledIn(window);
+  await settledIn(win);
+
+  const ids = [second.id, first.id, third.id];
+  Assert.deepEqual(stripOrder(win, ids), ids, "the window shows it there");
+  Assert.deepEqual(
+    treeOrder(await treeNodes(), workspace, ids),
+    ids,
+    "and the workspace files it there"
+  );
+});
+
 add_task(async function a_grouped_tab_dragged_across_leaves_its_group() {
   const { group } = await viewingAGroupedTab();
   const tab = gBrowser.selectedTab;
@@ -229,7 +308,7 @@ add_task(async function a_tab_moved_to_a_new_window_joins_its_workspace() {
 
   const win = await newWindowAfter(() => {
     Assert.ok(
-      gBrowser.replaceTabsWithWindow(tab),
+      gBrowser.replaceTabWithWindow(tab),
       "Move to New Window takes the tab out"
     );
   });

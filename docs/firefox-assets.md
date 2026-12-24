@@ -104,7 +104,7 @@ committed.
 | `browser/themes/shared/preferences/fox-ai.svg`, `browser/themes/shared/preferences/mozilla-16.svg`, `browser/themes/shared/preferences/thunderbird-color-16.svg`, `browser/components/preferences/more-from-mozilla-qr-code-simple.svg`, `toolkit/themes/shared/illustrations/shield-alert.svg`, `toolkit/themes/shared/illustrations/shield-check.svg` | Firefox's settings page: AI controls, More from Mozilla and the security card | Removed (`remove-firefox-settings-page.delete`) |
 | `browser/components/controlcenter/content/assets/*.svg` | Breach alerts in the site information panel, and its Nova graphics | Removed (`remove-firefox-site-panels.delete`) |
 | `browser/themes/shared/identity-block/trustpanel-graphic-*.svg` | Site information panel (padlock) | Removed (`remove-firefox-site-panels.delete`) |
-| `browser/themes/shared/illustrations/tab-groups.svg` | Tab groups | Locked off |
+| `browser/themes/shared/illustrations/tab-groups.svg` | Tab groups | Removed (`remove-firefox-tab-extras.delete`) |
 | `browser/themes/shared/sidebar/foxy.svg` | Vertical tabs pin promo | Removed (`remove-firefox-sidebar-extras.delete`) |
 | `browser/components/firefoxview/content/callout-tab-pickup*.svg`, `browser/components/firefoxview/content/synced-tabs-e*.svg`, `browser/themes/shared/icons/firefox-view.svg` | Firefox View | Removed (`remove-firefox-view.delete`) |
 | `browser/themes/shared/profiler-popup-backdrop.png` | Profiler button | Locked off |

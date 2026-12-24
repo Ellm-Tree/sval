@@ -28,11 +28,11 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalHistorySidebar:
     "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
   SvalElementPicker:
     "moz-src:///browser/components/sval/SvalElementPicker.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   copyAndConfirm: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   MAX_FILE: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
   MAX_NOTES: "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs",
@@ -139,14 +139,14 @@ export const SvalMarkupUI = {
     const draw = () => drawTab(win, tab);
     const onSelect = () => {
       this.selected(win);
-      lazy.SvalTabs.selectedBrowser(win)?.insertAdjacentElement(
+      lazy.SvalTabBrowser.of(win).selectedBrowser?.insertAdjacentElement(
         "afterend",
         tab
       );
       draw();
     };
     const onPage = browser => {
-      if (browser === lazy.SvalTabs.selectedBrowser(win)) {
+      if (browser === lazy.SvalTabBrowser.of(win).selectedBrowser) {
         draw();
       }
     };
@@ -156,7 +156,10 @@ export const SvalMarkupUI = {
     Services.obs.addObserver(onPage, MODE_TOPIC);
     Services.prefs.addObserver(SHOWN_PREF, draw);
     Services.prefs.addObserver(OPEN_PREF, draw);
-    lazy.SvalTabs.addTabListener(win, "TabSelect", onSelect);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabSelect",
+      onSelect
+    );
     const files = {
       onLocationChange(browser, webProgress, request, location, flags) {
         if (!webProgress.isTopLevel) {
@@ -172,7 +175,7 @@ export const SvalMarkupUI = {
         }
       },
     };
-    lazy.SvalTabs.addTabsProgressListener(win, files);
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener(files);
     // The link preview stands in the same corner while the pointer is over
     // it (`[mirror]`), and the tab drops out of sight while it does.
     const status = doc.getElementById("statuspanel");
@@ -191,7 +194,7 @@ export const SvalMarkupUI = {
     // moves to each selected page, so the width goes on their common
     // ancestor.
     const widths = new win.ResizeObserver(([entry]) => {
-      lazy.SvalTabs.tabPanels(win).style.setProperty(
+      lazy.SvalTabBrowser.of(win).tabpanels.style.setProperty(
         "--sval-markup-w",
         `${entry.borderBoxSize[0].inlineSize}px`
       );
@@ -201,7 +204,7 @@ export const SvalMarkupUI = {
     // which the window's root carries in its style and attributes and which
     // follow the system's appearance.
     const recolor = () => {
-      for (const browser of lazy.SvalTabs.browsers(win)) {
+      for (const browser of lazy.SvalTabBrowser.of(win).browsers) {
         SvalMarkupParent.of(browser)?.windowLookChanged();
       }
     };
@@ -217,7 +220,7 @@ export const SvalMarkupUI = {
         Services.obs.removeObserver(onPage, MODE_TOPIC);
         Services.prefs.removeObserver(SHOWN_PREF, draw);
         Services.prefs.removeObserver(OPEN_PREF, draw);
-        lazy.SvalTabs.removeTabsProgressListener(win, files);
+        lazy.SvalTabBrowser.of(win).removeTabsProgressListener(files);
         watching.disconnect();
         widths.disconnect();
         look.disconnect();
@@ -238,7 +241,7 @@ export const SvalMarkupUI = {
    */
   async openAndEnter(win, url) {
     const opened = await lazy.SvalHistorySidebar.openHere(win, url);
-    const browser = lazy.SvalTabs.selectedBrowser(win);
+    const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
     if (opened && browser) {
       entering.add(browser);
     }
@@ -269,7 +272,7 @@ export const SvalMarkupUI = {
     return (
       !!win &&
       showing.has(win) &&
-      lazy.SvalTabs.selectedBrowser(win) === browser &&
+      lazy.SvalTabBrowser.of(win).selectedBrowser === browser &&
       this.offered(browser)
     );
   },
@@ -313,9 +316,9 @@ export const SvalMarkupUI = {
     if (!win || !this.offered(browser) || this.isOn(browser)) {
       return;
     }
-    const tab = lazy.SvalTabs.tabForBrowser(win, browser);
-    if (tab && lazy.SvalTabs.selectedTab(win) !== tab) {
-      lazy.SvalTabs.selectTab(win, tab);
+    const tab = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
+    if (tab && lazy.SvalTabBrowser.of(win).selectedTab !== tab) {
+      lazy.SvalTabBrowser.of(win).selectedTab = tab;
     }
     lazy.SvalElementPicker.stop(browser);
     tools.set(win, "text");
@@ -344,7 +347,7 @@ export const SvalMarkupUI = {
    * @param {Window} win
    */
   toggle(win) {
-    const browser = lazy.SvalTabs.selectedBrowser(win);
+    const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
     if (this.isOn(browser)) {
       this.exit(browser);
     } else {
@@ -383,7 +386,7 @@ export const SvalMarkupUI = {
    * @param {Window} win
    */
   selected(win) {
-    const browser = lazy.SvalTabs.selectedBrowser(win);
+    const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
     if (showing.has(win) && browser && !this.offered(browser)) {
       win.SvalSidebar?.hide();
       return;
@@ -457,7 +460,8 @@ export const SvalMarkupUI = {
    */
   pageLoaded(browser, shared = false) {
     const win = browser?.documentGlobal;
-    const selected = !!win && lazy.SvalTabs.selectedBrowser(win) === browser;
+    const selected =
+      !!win && lazy.SvalTabBrowser.of(win).selectedBrowser === browser;
     // A page opened from a link with notes in it shows them in the mode
     // (markup spec §7.2), once its tab is the one in front: entering never
     // selects a tab the user opened behind.
@@ -499,7 +503,7 @@ function buildTab(win) {
     },
   });
   share.addEventListener("click", () =>
-    SvalMarkupUI.share(lazy.SvalTabs.selectedBrowser(win), share)
+    SvalMarkupUI.share(lazy.SvalTabBrowser.of(win).selectedBrowser, share)
   );
   open.addEventListener("click", () =>
     Services.prefs.setBoolPref(
@@ -531,7 +535,7 @@ function buildTab(win) {
 }
 
 function drawTab(win, tab) {
-  const browser = lazy.SvalTabs.selectedBrowser(win);
+  const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
   const n = SvalMarkupParent.of(browser)?.markup.length ?? 0;
   tab.hidden = n === 0;
   const count = tab.querySelector(".count");

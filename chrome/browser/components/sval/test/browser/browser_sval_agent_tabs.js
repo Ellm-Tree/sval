@@ -249,18 +249,20 @@ add_task(
     const restored = win.SvalPanel.observer.tabFor(tab);
     Assert.ok(restored, "the new window brings the tab back");
     await TestUtils.waitForCondition(
-      () => !SessionStore.isTabRestoring(restored),
+      () => !SvalSessionStore.isTabRestoring(restored),
       "session store has restored the selected tab"
     );
     Assert.ok(
-      !entryAt(restored.linkedBrowser).triggeringPrincipal.isNullPrincipal,
-      "from its restored entry, with the user's authority"
+      entryAt(restored.linkedBrowser).triggeringPrincipal.isNullPrincipal,
+      "from the page this device kept, with the authority that loaded it"
     );
+    const entryId = entryAt(restored.linkedBrowser).ID;
 
     const { browser } = await tabs.tabIn(agent, tab);
     Assert.equal(browser.currentURI.spec, PAGE);
-    Assert.ok(
-      !entryAt(browser).triggeringPrincipal.isNullPrincipal,
+    Assert.equal(
+      entryAt(browser).ID,
+      entryId,
       "a page that has finished loading is left as it is"
     );
     await Assert.rejects(
@@ -331,13 +333,13 @@ add_task(async function a_load_replaces_a_restore_load_not_yet_heard() {
   // `openTab` resolves as the page's `STATE_STOP` is still going out to the
   // tab's listeners, before session store has the page's history entry. A
   // restore asked for then has no entry to load, and takes that stop for its
-  // own end (`SessionStore._waitForStateStop`).
+  // own end (`SvalTabRestore` waitForStateStop).
   await within(TabStateFlusher.flush(browser), 10_000, "the tab's history");
-  const state = JSON.parse(SessionStore.getTabState(tab));
+  const state = JSON.parse(SvalSessionStore.getTabState(tab));
   Assert.equal(state.entries.at(-1)?.url, PAGE, "the tab's state has its page");
-  SessionStore.setTabState(tab, state);
+  SvalSessionStore.setTabState(tab, state);
   Assert.ok(
-    SessionStore.isTabRestoring(tab) &&
+    SvalSessionStore.isTabRestoring(tab) &&
       !tab.hasAttribute("pending") &&
       !browser.browsingContext.webProgress.isLoadingDocument,
     "the restore load is asked for, and the parent has not heard it start"

@@ -7,8 +7,8 @@ opener's, as Gecko gives it. Any other tab opened in a private window is
 given the window's jar, whatever was asked for, and a private popup's
 links open in the window whose session it shares, or in a window of
 their own. Switch to tab offers a private window only its own session's
-tabs, and the content pref service, the last download folder, and the
-tab group editor keep each private session apart too. The jar has to be
+tabs, and the content pref service and the last download folder keep
+each private session apart too. The jar has to be
 chosen as the first browser is made, in _setupInitialBrowserAndTab,
 which every private window reaches, the first one under permanent
 private browsing included; nothing earlier sees them all. Tabs never
@@ -113,22 +113,6 @@ index bc0f50e87c..0290cf68a4 100644
          if (this._svalFilter(download)) {
            DownloadsViewPrototype.onDownloadAdded.call(this, download);
            this._itemCount++;
-diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
-index a69619ad5c..6253d6590a 100644
---- a/browser/components/sessionstore/SessionStore.sys.mjs
-+++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -4347,6 +4347,11 @@ var SessionStoreInternal = {
-         sourceOptions.sourceWindow
-       );
-     }
-+    // Sval: each private window is a session of its own, and lists only the
-+    // tabs closed in it.
-+    if (sourceOptions.private) {
-+      sourceOptions.closedTabsFromAllWindows = false;
-+    }
-     return sourceOptions;
-   },
- 
 diff --git a/browser/components/tabbrowser/content/browser-fullZoom.js b/browser/components/tabbrowser/content/browser-fullZoom.js
 index 34864261b0..a90dece080 100644
 --- a/browser/components/tabbrowser/content/browser-fullZoom.js
@@ -152,110 +136,6 @@ index 34864261b0..a90dece080 100644
      this._cps2.addObserverForName(this.name, this);
  
      this.updateBackgroundTabs = Services.prefs.getBoolPref(
-diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index cfeee66c22..ae9982565b 100644
---- a/browser/components/tabbrowser/content/tabbrowser.js
-+++ b/browser/components/tabbrowser/content/tabbrowser.js
-@@ -202,6 +202,11 @@
-           "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs",
-         SponsorProtection:
-           "moz-src:///browser/components/newtab/SponsorProtection.sys.mjs",
-+        // Sval: a private window's session (SvalPrivateJars).
-+        SvalPrivateJars:
-+          "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
-+        SvalWebDriver:
-+          "moz-src:///browser/components/sval/SvalWebDriver.sys.mjs",
-         TabMetrics:
-           "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs",
-         TabStateFlusher:
-@@ -666,6 +671,17 @@
-         userContextId = openWindowInfo.originAttributes.userContextId;
-       }
- 
-+      // Sval: a private window is a session of its own, and its tabs open in
-+      // its jar (SvalPrivateJars). One a page opened shares its opener's.
-+      if (PrivateBrowsingUtils.isWindowPrivate(window)) {
-+        const keep =
-+          !!(openWindowInfo || tabArgument) ||
-+          (!!userContextId &&
-+            this.SvalWebDriver.isClientsJar(userContextId));
-+        userContextId = this.defaultUserContextId =
-+          this.SvalPrivateJars.jarForWindow(window, userContextId, { keep });
-+      }
-+
-       let remoteTypeOptions = { window, userContextId };
-       if (triggeringRemoteType) {
-         // NOTE: We intentionally don't allow setting preferredRemoteType to
-@@ -4167,6 +4183,19 @@
-       if (userContextId == null) {
-         userContextId = this.defaultUserContextId;
-       }
-+      // Sval: a private window's tabs use its own session's jar alone
-+      // (SvalPrivateJars), save a WebDriver client's own user context.
-+      if (
-+        PrivateBrowsingUtils.isWindowPrivate(window) &&
-+        this.defaultUserContextId != null &&
-+        userContextId != this.defaultUserContextId &&
-+        !(
-+          userContextId &&
-+          this.SvalWebDriver.isClientsJar(userContextId)
-+        )
-+      ) {
-+        userContextId = this.defaultUserContextId;
-+      }
- 
-       if (!noInitialLabel) {
-         if (isBlankPageURL(uriString)) {
-@@ -6353,6 +6382,14 @@
-         return false;
-       }
- 
-+      // Sval: nor between two private windows, each a session of its own.
-+      if (
-+        aOtherTab.documentGlobal != window &&
-+        PrivateBrowsingUtils.isWindowPrivate(window)
-+      ) {
-+        return false;
-+      }
-+
-       // Do not allow transfering a useRemoteSubframes tab to a
-       // non-useRemoteSubframes window and vice versa.
-       if (gFissionBrowser != aOtherTab.documentGlobal.gFissionBrowser) {
-@@ -6841,7 +6878,8 @@
-      *   Key-value pairs that will be serialized into the features string.
-      */
-     replaceTabWithWindow(aTab, aOptions = {}) {
--      if (this.tabs.length == 1) {
-+      // Sval: a private window's tabs stay in its session.
-+      if (this.tabs.length == 1 || PrivateBrowsingUtils.isWindowPrivate(window)) {
-         return null;
-       }
-       // TODO bug 1967925: Consider handling the case where aTab is a tab group
-@@ -6873,6 +6911,10 @@
-      * in the current window, in which case this will do nothing.
-      */
-     replaceTabsWithWindow(contextTab, aOptions = {}) {
-+      // Sval: a private window's tabs stay in its session.
-+      if (PrivateBrowsingUtils.isWindowPrivate(window)) {
-+        return null;
-+      }
-       if (this.isTabGroupLabel(contextTab)) {
-         // TODO bug 1967937: Pass contextTab.group instead.
-         return this.replaceTabWithWindow(contextTab, aOptions);
-diff --git a/browser/components/tabbrowser/content/tabgroup-menu.js b/browser/components/tabbrowser/content/tabgroup-menu.js
-index cf93f332a1..07f767780f 100644
---- a/browser/components/tabbrowser/content/tabgroup-menu.js
-+++ b/browser/components/tabbrowser/content/tabgroup-menu.js
-@@ -928,6 +928,9 @@
-       });
-       document.getElementById("tabGroupEditor_moveGroupToNewWindow").disabled =
-         gBrowser.openTabs.length == this.activeGroup?.tabs.length;
-+      // Sval: a private window's tabs stay in its session.
-+      document.getElementById("tabGroupEditor_moveGroupToNewWindow").hidden =
-+        PrivateBrowsingUtils.isWindowPrivate(window);
-       let linkCount = this.#getGroupLinks(this.activeGroup).length;
-       document.l10n.setAttributes(
-         this.#commandButtons.copyAllLinks,
 diff --git a/browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs b/browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs
 index 32d13667fc..e2d2237e6f 100644
 --- a/browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs

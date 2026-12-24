@@ -36,7 +36,7 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 
 /**
  * A crashed agent tab comes back under the overlay when session store revives
- * it (`SessionStore.reviveCrashedTab`).
+ * it (`SvalSessionStore.reviveCrashedTab`).
  */
 add_task(async function a_crashed_agent_tab_can_be_restored() {
   const { call, tab, win, browser } = await layerSetup();
@@ -47,7 +47,7 @@ add_task(async function a_crashed_agent_tab_can_be_restored() {
   await TabStateFlusher.flush(browser);
   await BrowserTestUtils.crashFrame(browser);
   Assert.ok(firefoxTab.hasAttribute("crashed"), "the tab crashed");
-  SessionStore.reviveCrashedTab(firefoxTab);
+  SvalSessionStore.reviveCrashedTab(firefoxTab);
   await TestUtils.waitForCondition(
     () => !firefoxTab.hasAttribute("crashed"),
     "the tab is revived"

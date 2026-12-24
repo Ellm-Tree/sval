@@ -13,16 +13,69 @@
 
 Object.assign(SvalPanel, {
   /**
-   * "Create Split…" on a tab's row: shows the tab, then runs the add-split
-   * command on it, which opens Firefox's picker beside it as the second pane
-   * (`BrowserCommands.addTabSplitView`, split-view spec §6.3). Firefox makes
-   * the split, and the window's tab observer writes it (§6.1).
+   * "Create Split…" on a tab's row: shows the tab, then opens Firefox's
+   * picker beside it as the second pane ({@link openSplitPicker},
+   * split-view spec §6.3).
    *
    * @param {object} row A tab's row.
    */
   async _openSplitPicker(row) {
     await this.activate(row);
-    window.BrowserCommands.addTabSplitView();
+    await this.openSplitPicker();
+  },
+
+  /**
+   * The add-split command (`Browser:AddTabSplitView`), Sval's in place of
+   * `BrowserCommands.addTabSplitView`: a pane showing Firefox's picker,
+   * `about:opentabs`, beside the selected tab, as the rightmost pane of its
+   * split while the split has room, or as a split of the two
+   * (split-view spec §6.3). The picker's choice then takes the pane's place
+   * (`SvalTabBrowser`'s split's `replaceTab`). A full split is left as it
+   * is.
+   */
+  async openSplitPicker() {
+    const { SvalPanelModel, SvalTabBrowser } = this._modules;
+    const model = SvalTabBrowser.of(window);
+    const tab = model.selectedTab;
+    if (
+      !tab ||
+      tab.hidden ||
+      (tab.splitview?.tabs.length ?? 0) >= SvalPanelModel.SPLIT_MAX_PANES
+    ) {
+      return;
+    }
+    await this.splitWithPage(tab, model.addTrustedTab("about:opentabs"));
+  },
+
+  /**
+   * Puts `tab`, just opened in the background, beside `viewed` in a split
+   * once the tab observer has filed it, in the one write {@link splitBeside}
+   * makes, then shows it once the window shows the split, unless the user
+   * has gone to another tab since. A tab the tree cannot split stays a tab
+   * of its own.
+   *
+   * @param {object} viewed The tab the user is on.
+   * @param {object} tab The new pane's tab.
+   */
+  async splitWithPage(viewed, tab) {
+    const observer = this._observer;
+    await observer?.settled();
+    const viewedId = observer?.nodeIdFor(viewed);
+    const id = observer?.nodeIdFor(tab);
+    if (
+      viewedId &&
+      id &&
+      !viewed.closing &&
+      !tab.closing &&
+      !(await this.splitBeside(viewedId, id))
+    ) {
+      this._modules.SvalLog.warn("a page asked for in a split stayed a tab");
+    }
+    await observer?.arranged();
+    const model = this._modules.SvalTabBrowser.of(window);
+    if (!tab.closing && model.selectedTab === viewed) {
+      model.selectedTab = tab;
+    }
   },
 
   /**
@@ -195,12 +248,12 @@ Object.assign(SvalPanel, {
   /**
    * "Add Tab to Split…" on a pane: shows the pane, then adds a pane showing
    * Firefox's picker to its split, as the add-split shortcut does in a split
-   * (`SvalFirefox.addPickerPane`, split-view spec §6.3).
+   * ({@link openSplitPicker}, split-view spec §6.3).
    *
    * @param {object} row A pane's row.
    */
   async _addPickerPane(row) {
     await this.activate(row);
-    this._modules.SvalFirefox.addPickerPane(window);
+    await this.openSplitPicker();
   },
 });

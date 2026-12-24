@@ -95,7 +95,7 @@ index e5d211ce6f..28203d5c24 100644
 @@ -1503,7 +1506,7 @@ function FillHistoryMenu(event) {
      updateSessionHistory(sessionHistory, true, true);
    } else {
-     sessionHistory = SessionStore.getSessionHistory(
+     sessionHistory = SvalSessionStore.getSessionHistory(
 -      gBrowser.selectedTab,
 +      historyTab,
        updateSessionHistory

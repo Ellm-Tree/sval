@@ -861,7 +861,10 @@ add_task(async function giving_back_closes_settings() {
     await settingsInTakenWindow();
   const id = taggedId(settings);
   await showTab(win, tabEl);
+  // Settings closes once its delete lands in the Workspace tree.
+  const closed = BrowserTestUtils.waitForEvent(settings, "TabClose");
   await giveBackFrom(win, browser);
+  await within(closed, 10_000, "Settings' tab closing");
   Assert.ok(!settings.isConnected, "Settings' tab is closed");
   // The observer deletes the closed tab's node on `TabClose`, in a write
   // that lands after the click returns, and `list_tabs` reads the tree.
@@ -890,11 +893,13 @@ add_task(async function giving_back_from_settings_alone_keeps_the_window() {
     );
   }
   Assert.deepEqual(win.gBrowser.tabs, [settings], "Settings is the last tab");
+  const closed = BrowserTestUtils.waitForEvent(settings, "TabClose");
   // `giveBackFrom` reads the browser after, and Settings' is gone.
   await clickOn(
     partsOf(settings.linkedBrowser).bar.querySelector(".sval-agent-give"),
     "Give Workspace back"
   );
+  await within(closed, 10_000, "Settings' tab closing");
   Assert.ok(!settings.isConnected, "Settings' tab is closed");
   Assert.ok(!win.closed, "the agent's window stays open");
   Assert.equal(win.gBrowser.tabs.length, 1, "with one tab");

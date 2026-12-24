@@ -74,14 +74,16 @@ add_setup(function the_console_is_read() {
  *
  * @param {string[]} workspaces The task's workspaces, read when it ends, so a
  *   caller may fill the array after this call.
+ * @param {Window} [win] The window to switch back.
  */
-function leftWhenTheTaskEnds(workspaces) {
-  const home = SvalWindowWorkspace.of(window).id;
-  expectWorkspaceTabs();
+function leftWhenTheTaskEnds(workspaces, win = window) {
+  const { SvalPanel } = win;
+  const home = SvalWindowWorkspace.of(win).id;
+  expectWorkspaceTabs(win);
   atTaskEnd(async () => {
-    if (home && SvalWindowWorkspace.of(window).id !== home) {
+    if (home && SvalWindowWorkspace.of(win).id !== home) {
       await within(
-        SvalWindowWorkspace.of(window).switchTo(home),
+        SvalWindowWorkspace.of(win).switchTo(home),
         10_000,
         "the switch back home"
       );
@@ -141,6 +143,7 @@ async function nameTheProfilesWorkspace(name) {
  * @param {string[]} [options.names] Their names, in order; one workspace each.
  * @param {string} [options.tabUrl] What each workspace's tab node points at.
  *   A `%s` is replaced by the workspace's number.
+ * @param {Window} [options.win] The window to switch.
  * @returns {Promise<object>} `{ engine, settings, ids, root, keys }`, where
  *   `root` and `keys` are what a peer engine on the same folder takes.
  */
@@ -148,14 +151,16 @@ async function withSwitcherPanel({
   names = null,
   workspaces = names?.length ?? 2,
   tabUrl = "https://example.com/%s",
+  win = window,
 } = {}) {
+  const { SvalPanel } = win;
   await within(SvalPanel.started, 40_000, "the panel's startup");
   const { engine, settings } = SvalPanel;
   const keys = await svalKeys();
 
   const now = Date.now();
   const ids = { workspaces: [], tabs: [] };
-  leftWhenTheTaskEnds(ids.workspaces);
+  leftWhenTheTaskEnds(ids.workspaces, win);
   // Each node is appended after its parent's last child, so creation order is
   // the sibling order, and sibling order is what "the first workspace" means
   // on every device.
@@ -183,7 +188,7 @@ async function withSwitcherPanel({
   await SvalPanel.refresh();
   Assert.ok(
     await within(
-      SvalWindowWorkspace.of(window).switchTo(ids.workspaces[0]),
+      SvalWindowWorkspace.of(win).switchTo(ids.workspaces[0]),
       10_000,
       "the switch to the first workspace"
     ),
@@ -330,9 +335,11 @@ function shownIds() {
  *
  * @param {object} engine A `SvalEngine`.
  * @param {object} observer A `SvalTabObserver`.
+ * @param {Window} [win] The observer's window.
  * @returns {Promise<string>} the document's nodes as one comparable string.
  */
-async function quiet(engine, observer) {
+async function quiet(engine, observer, win = window) {
+  const { gBrowser, SvalPanel } = win;
   const shown = gBrowser.selectedTab;
   if (shown.linkedPanel) {
     await untilRestored(shown);
@@ -399,7 +406,7 @@ function assertNoHandOverFailure() {
 async function untilRestored(tab) {
   await TestUtils.waitForCondition(
     () =>
-      !SessionStore.getInternalObjectState(tab.linkedBrowser) &&
+      !SvalSessionStore.isTabRestoring(tab) &&
       !tab.linkedBrowser.webProgress.isLoadingDocument,
     "the tab's page is restored"
   );
@@ -580,6 +587,7 @@ async function untilFocused(win, why) {
  *   takes them.
  * @param {string} [options.body] Markup each tab's page carries after its
  *   title, for a task about what a page holds.
+ * @param {Window} [options.win] The window to switch.
  * @returns {Promise<object>} `withSwitcherPanel`'s result, plus the window's
  *   `observer` and `baseline` (the settled document as one string).
  */
@@ -587,6 +595,7 @@ async function withSwitcherTabs({
   names = null,
   workspaces = names?.length ?? 2,
   body = "",
+  win = window,
 } = {}) {
   // A page whose title is the node's own name, so showing a tab leaves the
   // observer nothing to write, and "the tree is unchanged" is a statement
@@ -598,24 +607,25 @@ async function withSwitcherTabs({
     names,
     workspaces,
     tabUrl: TITLED_TAB_URL + percentEncoded(body),
+    win,
   });
-  const { observer } = SvalPanel;
+  const { observer } = win.SvalPanel;
 
   // Each other workspace in turn, ending on the first again.
-  let baseline = await quiet(fixture.engine, observer);
+  let baseline = await quiet(fixture.engine, observer, win);
   const [first, ...rest] = fixture.ids.workspaces;
   for (const id of [...rest, first]) {
     await within(
-      SvalWindowWorkspace.of(window).switchTo(id),
+      SvalWindowWorkspace.of(win).switchTo(id),
       10_000,
       "a warm-up switch"
     );
-    baseline = await quiet(fixture.engine, observer);
+    baseline = await quiet(fixture.engine, observer, win);
   }
   // The warm-up leaves the other workspaces hidden and loaded; a task
   // starts from a window holding the workspace it shows and nothing else.
   await releaseHiddenNow(observer);
-  baseline = await quiet(fixture.engine, observer);
+  baseline = await quiet(fixture.engine, observer, win);
 
   return { ...fixture, observer, baseline };
 }

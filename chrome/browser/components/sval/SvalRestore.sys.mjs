@@ -2,44 +2,33 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * What each window holds at launch: the tabs its own tree says its workspace
- * has (spec §10.4). The tree is the tab model, and a document that survives a
+ * What each window holds: the tabs its own tree says its workspace has
+ * (spec §10.4). The tree is the tab model, and a document that survives a
  * restart is the only thing that has to survive one.
  *
- * Two public mechanisms cover it without a patch against Mozilla's code:
+ * A window comes back from `SvalSessionStore` with its place, its size, its
+ * stacking and the workspace it showed (`SvalPanelModel.CURRENT_WORKSPACE_KEY`),
+ * and with no tabs of its own. {@link SvalRestore.restore} opens a tab for
+ * each of its workspace's nodes, and the panel lets go of any other
+ * (`releaseTabsOutside`).
  *
- * 1. *Firefox brings back the windows.* `browser.startup.page` is 3
- *    (`app-sval-prefs.js`), so every launch resumes the last session: each
- *    window with its place, its size, its stacking, the workspace it showed
- *    (`SvalPanelModel.CURRENT_WORKSPACE_KEY`) and the tabs it held, each
- *    tagged with its node id. The session can be older than the tree: another
- *    device can have closed, moved or navigated a tab since. So
- *    {@link SvalRestore.restore} holds each window's tabs to the tree. A tab
- *    whose node is in the workspace is kept, and pointed at the node's
- *    address if it has not loaded yet (`matchNode`); a node with no tab gets
- *    one; and the panel lets the rest go (`releaseTabsOutside`), the observer
- *    closing a tab whose node is gone.
- *
- * 2. *Sval materialises a tab from a node with `SessionStore.setTabState`*,
- *    the same public call `undoCloseTab` uses: create the tab with
- *    `createLazyBrowser`, then hand it the node's page, with its trail
- *    around it, as its history. `restoreTab` puts a lazy tab in
- *    `TAB_LAZY_STATES` and restores it for real when its
- *    browser is inserted, which is when the user selects it, so restored tabs
- *    cost `<tab>` elements and no content processes. The node id travels in
- *    the state's `extData`, where `setCustomTabValue` keeps it, so the tab
- *    comes back already tagged and `SvalTabs` recognises it instead of filing
- *    it as a stray.
- *
- * A window an agent controlled at quit is left out of the session before
- * Firefox reads it ({@link leaveOutAgentWindows}).
+ * *A tab is materialised from a node with `SvalSessionStore.setTabState`*:
+ * create the tab with `createLazyBrowser`, then hand it the node's page. The
+ * page is the one this device kept for the node (`SvalSessionStore.pageFor`),
+ * with its whole history, form data and scroll, when it is still the node's
+ * address; otherwise it is the node's address with its trail around it. A
+ * lazy tab restores for real when its browser is inserted, which is when the
+ * user selects it, so restored tabs cost `<tab>` elements and no content
+ * processes. The node id travels in the state's `extData`, where the store
+ * keeps a tab's custom values, so the tab comes back already tagged and
+ * `SvalTabs` recognises it instead of filing it as a stray.
  *
  * Nothing here reads a clock or mints an id: restoration creates no nodes.
  */
 
+import { SvalTabBrowser } from "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs";
 import { SvalFirefox } from "moz-src:///browser/components/sval/SvalFirefox.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-import { AGENT_WINDOW_KEY } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import {
   TAB,
@@ -57,7 +46,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
 });
 
 /**
@@ -186,21 +176,20 @@ function stepEntry({ url, name }, userContextId) {
 }
 
 /**
- * The session state that restores a tree node's tab, its trail's pages
- * around its own, or null for a node whose tab may not restore
- * (`restoreOf`).
+ * The session state that restores a tree node's tab, or null for a node whose
+ * tab may not restore (`restoreOf`): the page this device kept for the node
+ * when it is still at the node's address, else the node's address with its
+ * trail's pages around it.
  *
  * @param {object} node A tab node from the document.
  * @param {string} id The node's id.
  * @param {number} userContextId The jar of the node's workspace.
  * @param {?number} [lastAccessed] When this device last looked at the node
- *   (`SvalLocalSettings.lastActive`). Firefox's session is not what Sval
- *   restores from, so without it the tab counts as used when it was made,
- *   and Ctrl+Tab's order by use (`SvalCtrlTab`) is the order tabs restored
- *   in.
+ *   (`SvalLocalSettings.lastActive`). Without it the tab counts as used when
+ *   it was made, and Ctrl+Tab's order by use (`SvalCtrlTab`) is the order
+ *   tabs restored in.
  * @param {?object} [extensionValues] What extensions keep on the node's tab
- *   (`sessions.setTabValue`), which the tab carries among its custom values
- *   as Firefox's own restore gives them back.
+ *   (`sessions.setTabValue`), which the tab carries among its custom values.
  * @returns {?object}
  */
 function tabState(
@@ -216,6 +205,15 @@ function tabState(
     return null;
   }
   const { url, principal } = restore;
+  const extData = { ...extensionValues, [SvalTabs.NODE_ID_KEY]: id };
+  const kept = lazy.SvalSessionStore.pageFor(id, url, userContextId);
+  if (kept) {
+    return {
+      ...kept,
+      ...(lastAccessed ? { lastAccessed } : {}),
+      extData: { ...kept.extData, ...extData },
+    };
+  }
   const { back, forward } = trailOfNode(node);
   const steps = list =>
     list.map(step => stepEntry(step, userContextId)).filter(Boolean);
@@ -233,7 +231,7 @@ function tabState(
     index: before.length + 1,
     userContextId,
     ...(lastAccessed ? { lastAccessed } : {}),
-    extData: { ...extensionValues, [SvalTabs.NODE_ID_KEY]: id },
+    extData,
   };
 }
 
@@ -253,7 +251,7 @@ function keptExtensionValues(window, id) {
 /**
  * Every tab a window has announced with `TabOpen` since Sval started watching
  * it (`SvalRestore.watchWindow`). The tab a window is created with is the one
- * tab no `TabOpen` announces (`tabbrowser.js`'s `_setupInitialBrowserAndTab`),
+ * tab no `TabOpen` announces (`SvalTabBrowser`'s `#setupInitialTab`),
  * so a tab in here is one somebody opened: the user, a page, or the session
  * store restoring one.
  *
@@ -267,12 +265,12 @@ const announced = new WeakSet();
  */
 const chromeRestoreAdapter = {
   tabsOf(window) {
-    return Array.from(SvalTabs.allTabs(window));
+    return Array.from(SvalTabBrowser.of(window).tabs);
   },
 
   nodeId(tab) {
     return (
-      lazy.SessionStore.getCustomTabValue(tab, SvalTabs.NODE_ID_KEY) || null
+      lazy.SvalSessionStore.getCustomTabValue(tab, SvalTabs.NODE_ID_KEY) || null
     );
   },
 
@@ -308,7 +306,7 @@ const chromeRestoreAdapter = {
     if (!state) {
       return null;
     }
-    const tab = SvalTabs.addTrustedTab(window, null, {
+    const tab = SvalTabBrowser.of(window).addTrustedTab(null, {
       createLazyBrowser: true,
       skipAnimation: true,
       skipLoad: true,
@@ -316,16 +314,14 @@ const chromeRestoreAdapter = {
       bulkOrderedOpen: true,
       userContextId,
     });
-    lazy.SessionStore.setTabState(tab, state);
+    lazy.SvalSessionStore.setTabState(tab, state);
     return tab;
   },
 
   /**
    * Points a tab that has not loaded its page at the address its node holds,
-   * when the two differ. The session that brought the tab back can predate a
-   * navigation another device made in the tab since, and the tree is what
-   * a tab shows. A tab that has loaded a page is the user's
-   * to navigate, and is left as it is, as is one whose node's address no tab
+   * when the two differ. A tab that has loaded a page is the user's to
+   * navigate, and is left as it is, as is one whose node's address no tab
    * may restore (`tabState`).
    *
    * @param {DOMWindow} window The tab's window.
@@ -337,7 +333,7 @@ const chromeRestoreAdapter = {
    */
   matchNode(window, tab, node, id, userContextId) {
     const loaded =
-      !SvalFirefox.isLazy(tab) && !lazy.SessionStore.isTabRestoring(tab);
+      !SvalFirefox.isLazy(tab) && !lazy.SvalSessionStore.isTabRestoring(tab);
     const url = node.content?.url || "about:blank";
     if (loaded || SvalTabs.openingUrl(tab) === url) {
       return false;
@@ -354,7 +350,7 @@ const chromeRestoreAdapter = {
     if (!state) {
       return false;
     }
-    lazy.SessionStore.setTabState(tab, state);
+    lazy.SvalSessionStore.setTabState(tab, state);
     return true;
   },
 
@@ -384,7 +380,7 @@ const chromeRestoreAdapter = {
     );
     const opening = states.filter(Boolean);
     const tabs = opening.length
-      ? SvalTabs.createTabsForSessionRestore(window, true, 0, opening, [])
+      ? SvalTabBrowser.of(window).createTabsForSessionRestore(true, 0, opening)
       : [];
     let next = 0;
     return states.map(state => {
@@ -392,7 +388,7 @@ const chromeRestoreAdapter = {
         return null;
       }
       const tab = tabs[next++];
-      lazy.SessionStore.setTabState(tab, state);
+      lazy.SvalSessionStore.setTabState(tab, state);
       return tab;
     });
   },
@@ -417,7 +413,7 @@ const chromeRestoreAdapter = {
    * `about:home`, whatever `browser.newtabpage.url` resolves to, and the
    * blank-tab document), read off the window so it stays that definition when
    * upstream changes it. The window is reached through `documentGlobal`, the
-   * ChromeOnly `Node` attribute `SessionStore` itself uses on a tab.
+   * ChromeOnly `Node` attribute tabbrowser itself uses on a tab.
    * `ownerGlobal` is `undefined` on a `<tab>`.
    *
    * **A lazy tab is never debris**, and that check comes first: `canGoBack` is
@@ -457,16 +453,15 @@ const chromeRestoreAdapter = {
   /**
    * Whether `window` was opened on a page of its own, such as a link from
    * another app, which its startup tab holds and still reads as blank while
-   * it loads. Firefox's session restore asks the same before it overwrites a
-   * window's tabs (`SessionStore._isCmdLineEmpty`): a first argument other
-   * than the one `nsIBrowserHandler.defaultArgs` gives a new window. A blank
-   * page, as an agent's window opens on, is no page of its own.
+   * it loads: a first argument other than the one
+   * `nsIBrowserHandler.defaultArgs` gives a new window. A blank page, as an
+   * agent's window opens on, is no page of its own.
    *
    * @param {DOMWindow} window A browser window.
    * @returns {boolean}
    */
   openedOnPage(window) {
-    // An nsISupportsString reads as its data, as `_isCmdLineEmpty` reads it.
+    // An nsISupportsString reads as its data.
     const opened = window.arguments?.[0]?.toString() ?? "";
     return (
       !!opened &&
@@ -478,7 +473,7 @@ const chromeRestoreAdapter = {
   },
 
   removeTab(window, tab) {
-    SvalTabs.removeTab(window, tab, { animate: false });
+    SvalTabBrowser.of(window).removeTab(tab, { animate: false });
   },
 
   /**
@@ -490,7 +485,7 @@ const chromeRestoreAdapter = {
    * @param {object} tab A Firefox tab.
    */
   closeDuplicate(window, tab) {
-    SvalTabs.removeTab(window, tab, {
+    SvalTabBrowser.of(window).removeTab(tab, {
       animate: false,
       skipSessionStore: true,
     });
@@ -506,10 +501,10 @@ const chromeRestoreAdapter = {
   keptElsewhere(window) {
     const kept = new Map();
     for (const other of Services.wm.getEnumerator("navigator:browser")) {
-      if (other === window || other.closed || !SvalTabs.hasTabStrip(other)) {
+      if (other === window || other.closed || !SvalTabBrowser.of(other)) {
         continue;
       }
-      for (const tab of SvalTabs.allTabs(other)) {
+      for (const tab of SvalTabBrowser.of(other).tabs) {
         const id = SvalFirefox.isHiddenForWorkspace(tab) && this.nodeId(tab);
         if (id) {
           kept.set(id, tab);
@@ -524,7 +519,7 @@ const chromeRestoreAdapter = {
   },
 
   selectTab(window, tab) {
-    SvalTabs.selectTab(window, tab);
+    SvalTabBrowser.of(window).selectedTab = tab;
   },
 
   closedUnwatched(window) {
@@ -532,85 +527,15 @@ const chromeRestoreAdapter = {
   },
 
   /**
-   * Resolves once Firefox has finished with its own session, so the set of
-   * tabs restoration sees is final. A tab Firefox was still about to restore
-   * would otherwise look absent and be opened a second time.
+   * Resolves once the store has read the page state this device kept, which
+   * the tabs restoration opens take.
    */
   sessionSettled() {
-    return lazy.SessionStore.promiseAllWindowsRestored;
+    return lazy.SvalSessionStore.promiseInitialized;
   },
 };
 
-/**
- * Leaves out of `state`, a session as SessionStore writes it, every window
- * marked as an agent's ({@link AGENT_WINDOW_KEY}). The agent had a session
- * that a restart ended, so its window would come back holding the user's
- * input under its overlay with no agent behind it. Its Workspace and tabs
- * stay in the tree, and the agent's next call opens the window again.
- * `selectedWindow` keeps pointing at the window it named, as
- * `SessionStore._prepDataForDeferredRestore` keeps it when it drops a window.
- *
- * @param {object} state
- * @returns {boolean} Whether a window was left out.
- */
-export function leaveOutAgentWindows(state) {
-  const windows = state?.windows;
-  if (!Array.isArray(windows)) {
-    return false;
-  }
-  let left = false;
-  for (let i = windows.length - 1; i >= 0; i--) {
-    if (!windows[i].extData?.[AGENT_WINDOW_KEY]) {
-      continue;
-    }
-    windows.splice(i, 1);
-    left = true;
-    if (state.selectedWindow > i + 1) {
-      state.selectedWindow--;
-    }
-  }
-  if (left) {
-    state.selectedWindow = Math.min(
-      Math.max(state.selectedWindow ?? 1, 1),
-      Math.max(windows.length, 1)
-    );
-  }
-  return left;
-}
-
-/**
- * Rewrites the session SessionStartup read before SessionStore uses it,
- * through the notification it raises for that (`sessionstore-state-read`,
- * `SessionStartup._onSessionFileRead`), which reparses the string when an
- * observer changed it.
- *
- * @param {nsISupportsString} subject
- */
-function onSessionRead(subject) {
-  const text = subject.QueryInterface(Ci.nsISupportsString);
-  let state;
-  try {
-    state = JSON.parse(text.data);
-  } catch {
-    // SessionStartup reports a session it can't parse itself.
-    return;
-  }
-  if (leaveOutAgentWindows(state)) {
-    text.data = JSON.stringify(state);
-  }
-}
-
 export const SvalRestore = {
-  /**
-   * Leaves agents' windows out of the session the launch restores. Called
-   * from `browser-before-ui-startup`, which `BrowserGlue._beforeUIStartup`
-   * raises after it has started SessionStartup's read and before that read
-   * resolves.
-   */
-  start() {
-    Services.obs.addObserver(onSessionRead, "sessionstore-state-read");
-  },
-
   /**
    * Starts recording which of `window`'s tabs were opened (`announced`), from
    * before its first tab exists, so that the tab it was created with is the
@@ -704,7 +629,7 @@ export const SvalRestore = {
   ) {
     const tab = this.open(window, node, id, userContextId, adapter);
     if (tab) {
-      SvalTabs.selectTab(window, tab);
+      SvalTabBrowser.of(window).selectedTab = tab;
     }
     return tab;
   },
@@ -889,7 +814,6 @@ export const SvalRestore = {
       const tab = open.get(id);
       if (tab) {
         adopted.push(id);
-        adapter.matchNode?.(window, tab, nodes[id], id, jarOf(id));
       } else {
         opening.push({
           node: nodes[id],

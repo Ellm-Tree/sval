@@ -26,8 +26,8 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const ADDONS_URL = "about:addons";
@@ -245,8 +245,8 @@ export const SvalAddonsNav = {
     return win.openPreferences(pane).then(async () => {
       // A first window `openPreferences` opened is still starting.
       const settings = lazy.SvalPeek.settingsWindow();
-      const browser = lazy.SvalTabs.hasTabStrip(settings)
-        ? lazy.SvalTabs.selectedBrowser(settings)
+      const browser = lazy.SvalTabBrowser.of(settings)
+        ? lazy.SvalTabBrowser.of(settings).selectedBrowser
         : undefined;
       if (!browser) {
         return null;

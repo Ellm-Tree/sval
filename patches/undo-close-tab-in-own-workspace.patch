@@ -1,0 +1,29 @@
+Sval: Undo Close Tab counts and reopens the window's own Workspace's tabs
+
+Every window shares one list of closed tabs (SvalSessionStore), so its first
+tab can be one closed in another window's Workspace. With no index named,
+SessionWindowUI.undoCloseTab reopened the list's first tabs into the window
+that asked. It reopens the ones closed last in the Workspace that window
+shows.
+
+diff --git a/browser/components/sessionstore/SessionWindowUI.sys.mjs b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+index 8099bf398d..683e1acd5e 100644
+--- a/browser/components/sessionstore/SessionWindowUI.sys.mjs
++++ b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+@@ -133,9 +133,15 @@ export var SessionWindowUI = {
+       lazy.SvalSessionStore.getLastClosedTabCount(sourceWindow);
+     // aIndex is undefined if the function is called without a specific tab to restore.
+     let tabsToRemove =
+-      aIndex !== undefined ? [aIndex] : new Array(lastClosedTabCount).fill(0);
++      aIndex !== undefined ? [aIndex] : new Array(lastClosedTabCount).fill(-1);
+     for (let index of tabsToRemove) {
++      if (index == -1) {
++        // Sval: every window shares the list, so the last tab closed in this
++        // one's Workspace may not be its first.
++        index = lazy.SvalSessionStore.lastClosedTabIndex(sourceWindow);
++      }
+       if (
++        index >= 0 &&
+         lazy.SvalSessionStore.getClosedTabCountForWindow(sourceWindow) > index
+       ) {
+         tab = lazy.SvalSessionStore.undoCloseTab(

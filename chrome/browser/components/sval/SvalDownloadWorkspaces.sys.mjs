@@ -24,6 +24,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   workspaceChip:
     "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
   SvalWindowWorkspace:
@@ -180,8 +181,8 @@ function startingWorkspace(download, { top, browser, win }) {
   if (panel) {
     return lazy.SvalTabs.workspaceOfTab(
       win,
-      lazy.SvalTabs.hasTabStrip(win)
-        ? lazy.SvalTabs.tabForBrowser(win, browser)
+      lazy.SvalTabBrowser.of(win)
+        ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
         : undefined
     );
   }
@@ -223,8 +224,8 @@ function startingSession(download, { top }) {
     allowPopups: true,
   });
   return (
-    (lazy.SvalTabs.hasTabStrip(front)
-      ? lazy.SvalTabs.defaultUserContextId(front)
+    (lazy.SvalTabBrowser.of(front)
+      ? lazy.SvalTabBrowser.of(front).defaultUserContextId
       : undefined) ?? null
   );
 }

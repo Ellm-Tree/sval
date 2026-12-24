@@ -55,10 +55,10 @@ const { htmlElement } = ChromeUtils.importESModule(
 );
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalScope: "moz-src:///browser/components/sval/SvalScope.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
 });
 
@@ -315,10 +315,9 @@ function defineHostGlobals() {
   window.CONFIRM_RESTART_PROMPT_RESTART_NOW = 0;
   window.confirmRestartPrompt = confirmRestartPrompt;
   hostGlobal("gSubDialog", () =>
-    lazy.SvalTabs.tabDialogBox(
-      window.browsingContext.topChromeWindow,
-      window.browsingContext.embedderElement
-    ).getTabDialogManager()
+    lazy.SvalTabBrowser.of(window.browsingContext.topChromeWindow)
+      .getTabDialogBox(window.browsingContext.embedderElement)
+      .getTabDialogManager()
   );
   for (const [global, url] of [
     ["BackgroundUpdate", "resource://gre/modules/BackgroundUpdate.sys.mjs"],

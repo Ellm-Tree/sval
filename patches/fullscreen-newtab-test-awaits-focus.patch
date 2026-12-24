@@ -1,0 +1,29 @@
+Sval: Wait for the address bar's focus in the full-screen new tab test
+
+browser_fullscreen_newtab.js read the focused element once, at the first focus
+event the window heard. On Wayland that event can come while the page still has
+focus. The test waits for the address bar to have it.
+
+diff --git a/browser/base/content/test/fullscreen/browser_fullscreen_newtab.js b/browser/base/content/test/fullscreen/browser_fullscreen_newtab.js
+index 6d022a7ff6..0d784dc94b 100644
+--- a/browser/base/content/test/fullscreen/browser_fullscreen_newtab.js
++++ b/browser/base/content/test/fullscreen/browser_fullscreen_newtab.js
+@@ -39,15 +39,12 @@ add_task(async function test_fullscreen_display_none() {
+     () => !document.fullscreenElement
+   );
+ 
+-  let focusPromise = BrowserTestUtils.waitForEvent(window, "focus");
+   EventUtils.synthesizeKey("T", { accelKey: true });
+-  await focusPromise;
+-
+-  is(
+-    document.activeElement,
+-    gURLBar.inputField,
++  await TestUtils.waitForCondition(
++    () => document.activeElement == gURLBar.inputField,
+     "url bar is focused after new tab opened"
+   );
++  ok(true, "url bar is focused after new tab opened");
+ 
+   await fullScreenExited;
+ 

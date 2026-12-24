@@ -836,12 +836,13 @@ Object.assign(SvalPanel, {
    * @param {string} url `SvalKagi.SIGNIN_URL` or `SvalKagi.TRIAL_URL`.
    */
   _openKagi(url) {
-    const { SvalKagi, SvalTabs } = this._modules;
+    const { SvalKagi, SvalTabBrowser } = this._modules;
     if (url !== SvalKagi.SIGNIN_URL && url !== SvalKagi.TRIAL_URL) {
       throw new Error("sval: that is not one of Kagi's pages");
     }
     SvalKagi.start();
-    SvalTabs.selectTab(window, SvalTabs.addTrustedTab(window, url));
+    SvalTabBrowser.of(window).selectedTab =
+      SvalTabBrowser.of(window).addTrustedTab(url);
   },
 
   /** The window opened for Kagi's sign-in, while it is open. */

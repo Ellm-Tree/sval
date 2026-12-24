@@ -60,6 +60,7 @@ import { colorOf } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   workspaceIcon:
     "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
   workspaceName:
@@ -83,7 +84,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   refusedAddress:
     "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** The Open tabs section's group, which the address bar's layout names. */
@@ -300,7 +300,9 @@ function lookUp(queryContext, query, win) {
     currentWorkspaceId: lazy.SvalWindowWorkspace.of(host).id,
     lastActive: id => panel.settings.lastActive(id),
     onlyCurrent: !!panel.inMemory,
-    exclude: panel.observer?.nodeIdFor(lazy.SvalTabs.selectedTab(host)) ?? null,
+    exclude:
+      panel.observer?.nodeIdFor(lazy.SvalTabBrowser.of(host).selectedTab) ??
+      null,
   };
   const limit = lazy.launcherLimit(lazy.LAUNCHER_PREFS.limitTabs);
   // Without `%` or another restriction character, which is no part of a

@@ -8,7 +8,6 @@
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
 @import url("chrome://browser/content/sval/sval-roles.css");
-@import url("chrome://browser/content/sval/sval-palette.css");
 @import url("chrome://browser/content/sval/sval-launcher-rows.css");
 @import url("chrome://browser/content/sval/sval-icons.css");
 

@@ -156,19 +156,19 @@ add_task(async function a_see_through_kindshows_itself_through_the_tab() {
 });
 
 add_task(async function a_split_pane_s_tab_is_part_of_its_footer() {
-  const { SvalFirefox } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
-  );
   // Firefox notes the first split in a pref.
   registerCleanupFunction(() =>
     Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed")
   );
   const other = await openPage(PAGE);
   const tab = await openPage(PAGE);
-  SvalFirefox.showSplit(window, [tab, other]);
-  const footer = gBrowser
-    .getPanel(tab.linkedBrowser)
-    .querySelector("split-view-footer");
+  gBrowser.addTabSplitView([tab, other]);
+  // The split shows once the Workspace holds it.
+  const footer = await TestUtils.waitForCondition(
+    () =>
+      gBrowser.getPanel(tab.linkedBrowser).querySelector("split-view-footer"),
+    "the split showing"
+  );
   await TestUtils.waitForCondition(
     () => BrowserTestUtils.isVisible(footer),
     "the pane shows its footer"
@@ -215,6 +215,12 @@ add_task(async function a_split_pane_s_tab_is_part_of_its_footer() {
     () => !tab.splitview && BrowserTestUtils.isHidden(footer),
     "the tab is separated"
   );
+  // Separating writes the Workspace, and the window's redraw gives it its
+  // own look again, which is solid in this file.
+  await within(SvalPanel.observer.settled(), 10_000, "the separation written");
+  await SvalPanel.refresh();
+  root.setAttribute("data-sval-tint", "");
+  root.setAttribute("data-sval-see-through", "");
   await showLink();
   try {
     Assert.deepEqual(

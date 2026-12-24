@@ -1,0 +1,172 @@
+Sval: Mozilla's tests read the session store Sval keeps
+
+These tests read closed tabs, closed windows, tab state and session
+history from SessionStore, which Sval's own store replaces
+(SvalSessionStore). browser_ext_tabs_lazy.js made its pending tab by
+restoring a browser state, which Sval's store never does: a tab Sval
+restores is made lazy and given its state, as this makes it.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedTab.js b/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedTab.js
+index 65ebf6c35a..66e56db5af 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedTab.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedTab.js
+@@ -43,8 +43,8 @@ async function openAndCloseTab(window, url) {
+ 
+ add_setup(async function prepare() {
+   // Clean up any session state left by previous tests that might impact this one
+-  while (SessionStore.getClosedTabCountForWindow(window) > 0) {
+-    SessionStore.forgetClosedTab(window, 0);
++  while (SvalSessionStore.getClosedTabCountForWindow(window) > 0) {
++    SvalSessionStore.forgetClosedTab(window, 0);
+   }
+   await TestUtils.waitForTick();
+ });
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_incognito.js b/browser/components/extensions/test/browser/browser_ext_sessions_incognito.js
+index aecad9e8ec..ba4be2198c 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_incognito.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_incognito.js
+@@ -3,7 +3,7 @@
+ add_task(async function test_sessions_tab_value_private() {
+   Services.obs.notifyObservers(null, "browser:purge-session-history");
+   is(
+-    SessionStore.getClosedWindowCount(),
++    SvalSessionStore.getClosedWindowCount(),
+     0,
+     "No closed window sessions at start of test"
+   );
+@@ -85,7 +85,7 @@ add_task(async function test_sessions_tab_value_private() {
+   let sessionUpdatePromise = BrowserTestUtils.waitForSessionStoreUpdate(tab);
+   BrowserTestUtils.removeTab(tab);
+   await sessionUpdatePromise;
+-  let closedTabData = SessionStore.getClosedTabDataForWindow(winData.win);
++  let closedTabData = SvalSessionStore.getClosedTabDataForWindow(winData.win);
+ 
+   extension.sendMessage("restore", {
+     sessionId: String(closedTabData[0].closedId),
+@@ -100,7 +100,7 @@ add_task(async function test_sessions_tab_value_private() {
+   await sessionUpdatePromise;
+ 
+   is(
+-    SessionStore.getClosedWindowCount(),
++    SvalSessionStore.getClosedWindowCount(),
+     0,
+     "The closed window was added to Recently Closed Windows"
+   );
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_restoreTab.js b/browser/components/extensions/test/browser/browser_ext_sessions_restoreTab.js
+index 43b0fd4124..8f09509961 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_restoreTab.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_restoreTab.js
+@@ -1,7 +1,7 @@
+ "use strict";
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+ });
+ 
+ /**
+@@ -63,7 +63,7 @@ add_task(async function test_restoringModifiedTab() {
+     contentScriptTabURL,
+     true
+   );
+-  SessionStore.undoCloseTab(win, 0);
++  SvalSessionStore.undoCloseTab(win, 0);
+   let restoredTab = await tabPromise;
+   ok(restoredTab, "We returned a tab here");
+   is(
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_restore_private.js b/browser/components/extensions/test/browser/browser_ext_sessions_restore_private.js
+index 2c4695b02b..971f0b85d2 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_restore_private.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_restore_private.js
+@@ -56,7 +56,7 @@ async function run_test_extension(incognitoOverride, testData) {
+   await openAndCloseTab(window, testData.notPrivate.tabToClose);
+ 
+   let { closedId: nonPrivateClosedTabId, pos: nonPrivateIndex } =
+-    SessionStore.getClosedTabDataForWindow(window)[0];
++    SvalSessionStore.getClosedTabDataForWindow(window)[0];
+   if (!testData.notPrivate.expected.error) {
+     testData.notPrivate.expected.index = nonPrivateIndex;
+   }
+@@ -68,7 +68,7 @@ async function run_test_extension(incognitoOverride, testData) {
+   );
+   await openAndCloseTab(privateWin, testData.private.tabToClose);
+   let { pos: privateIndex } =
+-    SessionStore.getClosedTabDataForWindow(privateWin)[0];
++    SvalSessionStore.getClosedTabDataForWindow(privateWin)[0];
+   if (!testData.private.expected.error) {
+     testData.private.expected.index = privateIndex;
+   }
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_lazy.js b/browser/components/extensions/test/browser/browser_ext_tabs_lazy.js
+index 68205089d5..c063152d35 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_lazy.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_lazy.js
+@@ -2,25 +2,16 @@
+ 
+ const triggeringPrincipal_base64 = E10SUtils.SERIALIZED_SYSTEMPRINCIPAL;
+ 
+-const SESSION = {
+-  windows: [
+-    {
+-      tabs: [
+-        { entries: [{ url: "about:blank", triggeringPrincipal_base64 }] },
+-        {
+-          entries: [
+-            { url: "https://example.com/", triggeringPrincipal_base64 },
+-          ],
+-        },
+-      ],
+-    },
+-  ],
+-};
+-
+ add_task(async function () {
+-  SessionStore.setBrowserState(JSON.stringify(SESSION));
+-  await promiseWindowRestored(window);
+-  const tab = gBrowser.tabs[1];
++  // Sval: a tab Sval restores from its Workspace tree is lazy, as one
++  // restored from a session is.
++  const tab = gBrowser.addTrustedTab(null, {
++    createLazyBrowser: true,
++    skipLoad: true,
++  });
++  SvalSessionStore.setTabState(tab, {
++    entries: [{ url: "https://example.com/", triggeringPrincipal_base64 }],
++  });
+ 
+   is(tab.getAttribute("pending"), "true", "The tab is pending restore");
+   is(tab.linkedBrowser.isConnected, false, "The tab is lazy");
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_update_url.js b/browser/components/extensions/test/browser/browser_ext_tabs_update_url.js
+index 9a33582215..acff988fbb 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_update_url.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_update_url.js
+@@ -1,7 +1,7 @@
+ "use strict";
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   TabStateFlusher: "resource:///modules/sessionstore/TabStateFlusher.sys.mjs",
+ });
+ 
+@@ -169,7 +169,7 @@ add_task(async function test_update_reload() {
+ 
+   async function getTabHistory() {
+     await TabStateFlusher.flush(tabBrowser);
+-    return JSON.parse(SessionStore.getTabState(tab));
++    return JSON.parse(SvalSessionStore.getTabState(tab));
+   }
+ 
+   await extension.startup();
+diff --git a/docshell/test/browser/browser_backforward_userinteraction.js b/docshell/test/browser/browser_backforward_userinteraction.js
+index ee8330fcf3..3abb8a62f5 100644
+--- a/docshell/test/browser/browser_backforward_userinteraction.js
++++ b/docshell/test/browser/browser_backforward_userinteraction.js
+@@ -17,7 +17,7 @@ const IFRAME_PAGE =
+ async function assertMenulist(entries, baseURL = TEST_PAGE) {
+   // Wait for the session data to be flushed before continuing the test
+   await new Promise(resolve =>
+-    SessionStore.getSessionHistory(gBrowser.selectedTab, resolve)
++    SvalSessionStore.getSessionHistory(gBrowser.selectedTab, resolve)
+   );
+ 
+   let backButton = document.getElementById("back-button");

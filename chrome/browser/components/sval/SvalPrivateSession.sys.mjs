@@ -13,8 +13,8 @@
  * - a tree in `SvalPrivate.worker.mjs`, which has no file, network or sync
  *   code in reach, in place of the profile's `SvalEngine`;
  * - settings held in memory, in place of `SvalLocalSettings`;
- * - tab-to-node ids held in memory, in place of SessionStore's custom tab
- *   values.
+ * - tab-to-node ids held in memory, in place of the session store's custom
+ *   tab values.
  *
  * This module imports only what is below and `test_sval_private.js` fails if
  * that changes. Every window of one kind shares one tree, so a tab dragged
@@ -467,7 +467,8 @@ export class SvalMemorySession {
       placed: null,
       // Keyed by the tab's `permanentKey`, which tabbrowser moves onto the
       // new tab when one is dragged to another window (`_swapBrowserDocShells`)
-      // and which SessionStore keys its own records on for the same reason.
+      // and which the session store keys its own records on for the same
+      // reason.
       // The tab element itself does not survive the move.
       nodeIds: new WeakMap(),
       // Each window, or a reservation for one, to its workspace's id.

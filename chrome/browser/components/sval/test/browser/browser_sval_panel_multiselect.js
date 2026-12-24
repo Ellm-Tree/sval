@@ -18,6 +18,10 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+const { hideHoverPreview } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs"
+);
+
 /**
  * @param {string} id
  * @returns {Element} its row.
@@ -191,7 +195,7 @@ add_task(async function the_keyboard_selects_as_the_pointer_does() {
   // Focus on a tab's row opens its preview after a delay, and while it shows
   // the first Escape closes it (`browser_sval_tab_hover_preview.js`). This
   // task is about the selection, so the preview is put away first.
-  gBrowser.tabContainer.previewPanel?.deactivate(null, { force: true });
+  hideHoverPreview(window);
   EventUtils.synthesizeKey("KEY_Escape");
   Assert.deepEqual(selectedIds(), [ids.tab1], "Escape clears it");
 });

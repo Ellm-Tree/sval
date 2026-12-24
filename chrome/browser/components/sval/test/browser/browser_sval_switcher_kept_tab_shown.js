@@ -419,12 +419,12 @@ add_task(async function a_reopened_window_takes_a_kept_tab_without_a_copy() {
   const fixture = await withSwitcherTabs({ body: FORM, workspaces: 3 });
   const { ids, engine } = fixture;
   const [, second, third] = ids.workspaces;
-  for (const { closedId } of SessionStore.getClosedWindowData()) {
-    SessionStore.forgetClosedWindowById(closedId);
+  for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+    SvalSessionStore.forgetClosedWindowById(closedId);
   }
   atTaskEnd(() => {
-    for (const { closedId } of SessionStore.getClosedWindowData()) {
-      SessionStore.forgetClosedWindowById(closedId);
+    for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+      SvalSessionStore.forgetClosedWindowById(closedId);
     }
   });
 
@@ -438,7 +438,7 @@ add_task(async function a_reopened_window_takes_a_kept_tab_without_a_copy() {
     "the window closing"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
+    () => SvalSessionStore.getClosedWindowCount() == 1,
     "the session keeps the closed window"
   );
 
@@ -456,7 +456,7 @@ add_task(async function a_reopened_window_takes_a_kept_tab_without_a_copy() {
   const before = await treeJson(engine);
 
   const opening = BrowserTestUtils.domWindowOpenedAndLoaded();
-  SessionStore.undoCloseWindow(0);
+  SvalSessionStore.undoCloseWindow(0);
   const reopened = await within(opening, 20_000, "the window reopening");
   atTaskEnd(async () => {
     if (!reopened.closed) {

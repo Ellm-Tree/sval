@@ -1,0 +1,29 @@
+Sval: an extension hears of each closed tab once
+
+Every window the session saves shares one list of closed tabs
+(SvalSessionStore), so asking each window for its list named a closed tab
+once for each window.
+
+diff --git a/browser/components/extensions/parent/ext-sessions.js b/browser/components/extensions/parent/ext-sessions.js
+index 439c5144ed..276afff511 100644
+--- a/browser/components/extensions/parent/ext-sessions.js
++++ b/browser/components/extensions/parent/ext-sessions.js
+@@ -45,12 +45,18 @@ const getRecentlyClosed = (maxResults, extension) => {
+ 
+   // Get closed tabs
+   // Private closed tabs are in sessionstore if the owning window is still open .
++  // Sval: windows share one list of closed tabs, private ones aside.
++  let listed = new Set();
+   for (let window of windowTracker.browserWindows()) {
+     if (!extension.canAccessWindow(window)) {
+       continue;
+     }
+     let closedTabData = SvalSessionStore.getClosedTabDataForWindow(window);
+     for (let tab of closedTabData) {
++      if (listed.has(tab.closedId)) {
++        continue;
++      }
++      listed.add(tab.closedId);
+       recentlyClosed.push({
+         lastModified: tab.closedAt,
+         tab: Tab.convertFromSessionStoreClosedData(extension, tab, window),

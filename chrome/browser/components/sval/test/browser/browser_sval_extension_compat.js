@@ -6,8 +6,9 @@
 /**
  * Extensions that Sval's changes break (`SvalExtensionCompat`, extension-
  * compatibility spec): the warning for an extension that hides tabs, none
- * for one that asks for containers, hidden tabs in the panel, and the
- * sidebar's top row for extension sidebars. The notices are read from the
+ * for one that asks for containers, hidden tabs in the panel, highlighted
+ * tabs as the panel's selected rows, pinned tabs as pins, and the sidebar's
+ * top row for extension sidebars. The notices are read from the
  * extensions panel, where the user sees them.
  */
 
@@ -21,6 +22,10 @@ Services.scriptloader.loadSubScript(
 
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+  ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
+  SvalFavoritesStore:
+    "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs",
+  pinGuidOf: "moz-src:///browser/components/sval/SvalPinTab.sys.mjs",
   ExtensionControlledPopup:
     "resource:///modules/ExtensionControlledPopup.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
@@ -335,6 +340,174 @@ add_task(async function a_hidden_tab_has_no_row() {
     rowShown,
     "the extension going shows its tabs, and the row comes back"
   );
+});
+
+add_task(async function highlighted_tabs_are_the_panels_selected_rows() {
+  const tabs = [];
+  for (const name of ["a", "b"]) {
+    tabs.push(
+      await within(
+        BrowserTestUtils.openNewForegroundTab(
+          gBrowser,
+          `https://example.com/browser/?${name}`
+        ),
+        10_000,
+        `tab ${name} loading`
+      )
+    );
+  }
+  registerCleanupFunction(() => tabs.forEach(BrowserTestUtils.removeTab));
+  const [a, b] = tabs;
+  const rowOf = tab =>
+    SvalPanel._rowElementFor(SvalPanel.observer.nodeIdFor(tab));
+  await TestUtils.waitForCondition(
+    () => tabs.every(rowOf),
+    "each tab has a row"
+  );
+  /** @returns {Element[]} the two tabs whose rows say they are selected. */
+  const selectedRows = () =>
+    tabs.filter(tab => rowOf(tab).getAttribute("aria-selected") === "true");
+
+  const extension = ExtensionTestUtils.loadExtension({
+    useAddonManager: "temporary",
+    manifest: { ...gecko("highlighter@sval.invalid"), permissions: ["tabs"] },
+    background() {
+      const { browser } = this;
+      browser.tabs.onHighlighted.addListener(({ tabIds }) =>
+        browser.test.sendMessage("highlighted", tabIds)
+      );
+      browser.test.onMessage.addListener(async (what, indexes) => {
+        if (what === "highlight") {
+          await browser.tabs.highlight({ tabs: indexes, populate: false });
+        }
+        const highlighted = await browser.tabs.query({
+          currentWindow: true,
+          highlighted: true,
+        });
+        browser.test.sendMessage(
+          "done",
+          highlighted.map(tab => tab.id)
+        );
+      });
+    },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  const idsOf = (...each) =>
+    each.map(tab => ExtensionParent.apiManager.global.tabTracker.getId(tab));
+  const run = async (what, indexes) => {
+    extension.sendMessage(what, indexes);
+    return within(extension.awaitMessage("done"), 10_000, `tabs.${what}`);
+  };
+  const heard = () =>
+    within(extension.awaitMessage("highlighted"), 10_000, "onHighlighted");
+
+  // Accel-click adds a's row to the tab on screen's, as a user selects.
+  AccessibilityUtils.setEnv({ nonNegativeTabIndexRule: false });
+  await clickOn(rowOf(a), "a's row", { accelKey: true });
+  AccessibilityUtils.resetEnv();
+  Assert.deepEqual(await heard(), idsOf(a, b), "onHighlighted names both");
+  Assert.deepEqual(await run("query"), idsOf(a, b), "both are highlighted");
+
+  Assert.deepEqual(
+    await run("highlight", [a._tPos]),
+    idsOf(a),
+    "highlighting one tab leaves it alone highlighted"
+  );
+  Assert.deepEqual(await heard(), idsOf(a), "and says so once");
+  Assert.equal(gBrowser.selectedTab, a, "it is the tab on screen");
+  Assert.deepEqual(selectedRows(), [a], "its row alone is selected");
+
+  Assert.deepEqual(
+    await run("highlight", [b._tPos, a._tPos]),
+    idsOf(a, b),
+    "highlighting two tabs"
+  );
+  Assert.deepEqual(await heard(), idsOf(a, b), "is heard");
+  Assert.equal(gBrowser.selectedTab, b, "shows the first named");
+  Assert.deepEqual(selectedRows(), [a, b], "and selects both rows");
+  await within(extension.unload(), 10_000, "the extension's unload");
+});
+
+add_task(async function an_extensions_pinned_tab_is_a_pin() {
+  const store = SvalFavoritesStore.readyInstance;
+  // A pin outlives its page, so one a failed step leaves is taken out.
+  const opened = [];
+  atTaskEnd(async () => {
+    for (const each of opened) {
+      const guid = pinGuidOf(each);
+      if (guid && store.isPinned(guid)) {
+        await within(store.unpin(guid), 10_000, "a pin left behind");
+      }
+    }
+  });
+  const url = "https://example.com/browser/?pin";
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, url),
+    10_000,
+    "the tab's load"
+  );
+  opened.push(tab);
+  const rowOf = each =>
+    SvalPanel._rowElementFor(SvalPanel.observer.nodeIdFor(each));
+  await TestUtils.waitForCondition(() => rowOf(tab), "the tab has a row");
+
+  const extension = ExtensionTestUtils.loadExtension({
+    useAddonManager: "temporary",
+    manifest: { ...gecko("pinner@sval.invalid"), permissions: ["tabs"] },
+    background() {
+      const { browser } = this;
+      browser.tabs.onUpdated.addListener(
+        (tabId, { pinned }) => browser.test.sendMessage("pinned", pinned),
+        { properties: ["pinned"] }
+      );
+      browser.test.onMessage.addListener(async (what, args) => {
+        const answer = await browser.tabs[what](...args);
+        browser.test.sendMessage("done", {
+          id: answer.id,
+          pinned: answer.pinned,
+          index: answer.index,
+        });
+      });
+    },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  const run = async (what, ...args) => {
+    extension.sendMessage(what, args);
+    return within(extension.awaitMessage("done"), 10_000, `tabs.${what}`);
+  };
+  const heard = () =>
+    within(extension.awaitMessage("pinned"), 10_000, "onUpdated's pinned");
+  const id = ExtensionParent.apiManager.global.tabTracker.getId(tab);
+
+  const pinned = await run("update", id, { pinned: true });
+  Assert.deepEqual(
+    pinned,
+    { id, pinned: true, index: 0 },
+    "the tab is pinned, first of the window's tabs"
+  );
+  Assert.ok(await heard(), "onUpdated reports it pinned");
+  const guid = pinGuidOf(tab);
+  Assert.ok(guid && store.isPinned(guid), "it is the page of a pin");
+  Assert.ok(!rowOf(tab), "and left the tab list");
+
+  const unpinned = await run("update", id, { pinned: false });
+  Assert.equal(unpinned.pinned, false, "unpinning answers it unpinned");
+  Assert.equal(await heard(), false, "onUpdated reports it unpinned");
+  Assert.ok(!store.isPinned(guid), "the pin is gone");
+  await TestUtils.waitForCondition(() => rowOf(tab), "the tab is a row again");
+
+  const made = await run("create", { url, pinned: true, active: false });
+  const madeTab = expectOpened(
+    ExtensionParent.apiManager.global.tabTracker.getTab(made.id)
+  );
+  opened.push(madeTab);
+  Assert.ok(made.pinned, "a tab created pinned is a pin's page");
+  Assert.ok(await heard(), "onUpdated reports it pinned");
+  Assert.ok(store.isPinned(pinGuidOf(madeTab)), "of a pin of its page");
+  await run("update", made.id, { pinned: false });
+  Assert.equal(await heard(), false, "and unpinned");
+  BrowserTestUtils.removeTab(madeTab);
+  await within(extension.unload(), 10_000, "the extension's unload");
 });
 
 add_task(async function an_extension_sidebar_shows_the_sidebars_top_row() {

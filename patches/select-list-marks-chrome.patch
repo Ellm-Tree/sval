@@ -1,0 +1,24 @@
+Sval: a select's list says whether the select is in the browser's own UI
+
+One #ContentSelectDropdown in each window serves the pages in its tabs
+and the dialogs Sval opens over it. A page's rows read at the page's
+size, and a dialog's rows at the browser's menu font, so the list needs
+to know which kind of document its select is in.
+
+diff --git a/toolkit/actors/SelectParent.sys.mjs b/toolkit/actors/SelectParent.sys.mjs
+index a99ea1463e..d7c409d465 100644
+--- a/toolkit/actors/SelectParent.sys.mjs
++++ b/toolkit/actors/SelectParent.sys.mjs
+@@ -848,6 +848,12 @@ export class SelectParent extends JSWindowActorParent {
+     switch (message.name) {
+       case "Forms:ShowDropDown": {
+         let menulist = this._menulist || this._createMenulist();
++        // One list serves a window's pages and its own dialogs, whose rows
++        // take the browser's menu font in place of the select's size.
++        menulist.menupopup.toggleAttribute(
++          "sval-chrome",
++          !this.browsingContext.isContent
++        );
+ 
+         if (prefsChanged) {
+           if (AppConstants.platform == "macosx") {

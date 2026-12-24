@@ -58,7 +58,5 @@ browser/components/firefoxview/tests/chrome/test_card_container.html
 browser/components/firefoxview/view-opentabs.css
 browser/components/firefoxview/view-syncedtabs.css
 browser/components/firefoxview/viewpage.mjs
-browser/components/sessionstore/test/browser_firefoxView_restore.js
-browser/components/sessionstore/test/browser_firefoxView_selected_restore.js
 browser/components/tabbrowser/test/browser/tabs/browser_exclude_fxview_hidden_tabs.js
 browser/themes/shared/icons/firefox-view.svg

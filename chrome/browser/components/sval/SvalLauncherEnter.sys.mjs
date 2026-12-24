@@ -41,6 +41,7 @@ import { leavesPin } from "moz-src:///browser/components/sval/SvalPinsModel.sys.
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
@@ -51,7 +52,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPinPages: "moz-src:///browser/components/sval/SvalPinPages.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   agentLabelOf: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   siteOfPage: "moz-src:///browser/components/sval/SvalPins.sys.mjs",
@@ -87,7 +87,7 @@ function keysOf(event) {
  */
 function pageWhere({ alt, accel, shift }, win) {
   if (alt) {
-    const tab = lazy.SvalTabs.selectedTab(win);
+    const tab = lazy.SvalTabBrowser.of(win).selectedTab;
     if (tab.isEmpty) {
       return "current";
     }
@@ -110,7 +110,7 @@ function pageWhere({ alt, accel, shift }, win) {
  * @returns {boolean}
  */
 function leavesPinPage(win, url, browser) {
-  const tab = lazy.SvalTabs.tabForBrowser(win, browser);
+  const tab = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
   const page = isPin(tab) ? lazy.SvalPinPages.pageOfTab(tab) : null;
   return !!page && leavesPin(url, lazy.siteOfPage(page));
 }
@@ -179,31 +179,9 @@ async function splitWithTab(win, viewed, id) {
   await lazy.SvalWindowWorkspace.of(win).takeKeptTabs();
   await panel.goToTab(id);
   // A pane's tab that has just come here is shown in its split once it is
-  // here (`_keepSplits`), as a restore shows it.
-  panel.keepSplits();
+  // here (`arrange`), as a restore shows it.
+  panel.arrange();
   return true;
-}
-
-/**
- * Puts `tab`, just opened for a page, beside `viewed` in a split once the
- * tab observer has filed it, then shows it, unless the user has gone to
- * another tab since. A tab the tree cannot split, such as a private
- * window's, stays a tab of its own.
- *
- * @param {Window} win
- * @param {object} viewed The tab the page was asked for in.
- * @param {object} tab The page's tab.
- */
-async function splitWithPage(win, viewed, tab) {
-  const observer = win.SvalPanel?.observer;
-  await observer?.settled();
-  const id = observer?.nodeIdFor(tab);
-  if (id && !tab.closing && !(await splitBeside(win, viewed, id))) {
-    lazy.SvalLog.warn("a page asked for in a split stayed a tab");
-  }
-  if (!tab.closing && lazy.SvalTabs.selectedTab(win) === viewed) {
-    lazy.SvalTabs.selectTab(win, tab);
-  }
 }
 
 export const SvalLauncherEnter = {
@@ -281,18 +259,18 @@ export const SvalLauncherEnter = {
       win.openTrustedLinkIn(url, where, params);
       return;
     }
-    const viewed = lazy.SvalTabs.selectedTab(win);
+    const viewed = lazy.SvalTabBrowser.of(win).selectedTab;
     let tab = null;
     win.openTrustedLinkIn(url, "tab", {
       ...params,
       // Shown once it is a pane, so the page does not show alone first.
       inBackground: true,
       resolveOnNewTabCreated: browser => {
-        tab = lazy.SvalTabs.tabForBrowser(win, browser);
+        tab = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
       },
     });
     if (tab) {
-      splitWithPage(win, viewed, tab).catch(err =>
+      win.SvalPanel.splitWithPage(viewed, tab).catch(err =>
         lazy.SvalLog.error(
           `splitting with a page failed: ${lazy.describeError(err)}`
         )
@@ -370,7 +348,7 @@ export const SvalLauncherEnter = {
       win,
       favorite.url,
       plain ? "current" : where,
-      lazy.SvalTabs.selectedBrowser(win)
+      lazy.SvalTabBrowser.of(win).selectedBrowser
     );
     lazy.SvalFavorites.open(
       win,

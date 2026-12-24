@@ -489,7 +489,7 @@ add_task(async function a_tab_the_user_takes_is_theirs_for_good() {
   await clickIn(taken, "#allowed-tab");
   await TestUtils.waitForCondition(() => opened.length, "it opens a tab");
   Assert.equal(gate.agentOf(opened[0]), null, "what it opens is not adopted");
-  userWin.gBrowser.moveTabToEnd(userWin.gBrowser.getTabForBrowser(taken));
+  await userWin.gBrowser.moveTabToEnd(userWin.gBrowser.getTabForBrowser(taken));
   await within(
     userWin.SvalPanel.observer.settled(),
     10_000,

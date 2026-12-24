@@ -64,7 +64,7 @@ function historyOf(tab) {
  * @returns {{urls: string[], index: number}}
  */
 function storedHistoryOf(tab) {
-  const state = JSON.parse(SessionStore.getTabState(tab));
+  const state = JSON.parse(SvalSessionStore.getTabState(tab));
   return { urls: state.entries.map(entry => entry.url), index: state.index };
 }
 
@@ -99,7 +99,7 @@ function lazyTab(urls, index) {
     createLazyBrowser: true,
     skipLoad: true,
   });
-  SessionStore.setTabState(tab, {
+  SvalSessionStore.setTabState(tab, {
     entries: urls.map(url => ({
       url,
       title: url,
@@ -279,8 +279,11 @@ add_task(async function a_tab_waiting_to_restore_loses_the_page() {
   );
   // Handed a state behind the selected tab, a tab waits to restore until
   // it is selected (`browser.sessionstore.restore_on_demand`).
-  SessionStore.setTabState(tab, JSON.parse(SessionStore.getTabState(tab)));
-  Assert.ok(SessionStore.isTabRestoring(tab), "the tab waits to restore");
+  SvalSessionStore.setTabState(
+    tab,
+    JSON.parse(SvalSessionStore.getTabState(tab))
+  );
+  Assert.ok(SvalSessionStore.isTabRestoring(tab), "the tab waits to restore");
   Assert.ok(!SvalFirefox.isLazy(tab), "with its browser in place");
 
   await within(
@@ -288,7 +291,7 @@ add_task(async function a_tab_waiting_to_restore_loses_the_page() {
     15_000,
     "the tabs letting go of the page"
   );
-  Assert.ok(SessionStore.isTabRestoring(tab), "the tab still waits");
+  Assert.ok(SvalSessionStore.isTabRestoring(tab), "the tab still waits");
   Assert.deepEqual(
     storedHistoryOf(tab),
     { urls: [pageAt(2)], index: 1 },
@@ -324,7 +327,7 @@ add_task(async function a_lazy_tab_loses_the_page_and_stays_lazy() {
 add_task(async function a_closed_tab_that_held_the_page_is_forgotten() {
   await within(SvalPanel.started, 40_000, "the panel's startup");
   const closedIds = () =>
-    SessionStore.getClosedTabDataForWindow(window).map(c => c.closedId);
+    SvalSessionStore.getClosedTabDataForWindow(window).map(c => c.closedId);
   const close = async tab => {
     await within(
       TabStateFlusher.flush(tab.linkedBrowser),
@@ -342,7 +345,7 @@ add_task(async function a_closed_tab_that_held_the_page_is_forgotten() {
   atTaskEnd(() => {
     for (const id of [heldId, kept]) {
       if (closedIds().includes(id)) {
-        SessionStore.forgetClosedTabById(id);
+        SvalSessionStore.forgetClosedTabById(id);
       }
     }
   });
@@ -359,8 +362,8 @@ add_task(async function a_closed_tab_that_held_the_page_is_forgotten() {
 
 add_task(async function a_closed_windows_tab_that_held_the_page_is_forgotten() {
   const forgetClosedWindows = () => {
-    for (const { closedId } of SessionStore.getClosedWindowData()) {
-      SessionStore.forgetClosedWindowById(closedId);
+    for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+      SvalSessionStore.forgetClosedWindowById(closedId);
     }
   };
   forgetClosedWindows();
@@ -389,11 +392,11 @@ add_task(async function a_closed_windows_tab_that_held_the_page_is_forgotten() {
     "the window's closing"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
+    () => SvalSessionStore.getClosedWindowCount() == 1,
     "the session keeps the closed window"
   );
   const pages = () =>
-    SessionStore.getClosedWindowData().flatMap(closed =>
+    SvalSessionStore.getClosedWindowData().flatMap(closed =>
       closed.tabs.flatMap(tab => tab.entries.map(entry => entry.url))
     );
   Assert.ok(pages().includes(pageAt(1)), "the closed window holds the page");

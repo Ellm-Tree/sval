@@ -34,6 +34,7 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
   CLEAN_ADDRESS_NAME:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
@@ -47,7 +48,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalToolbar: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
   SvalSearchFlip: "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   LAUNCHER_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
@@ -113,7 +113,7 @@ function addressShown(win) {
       .map(part => label.querySelector(part).textContent)
       .join("");
   }
-  let uri = lazy.SvalTabs.currentURI(win);
+  let uri = lazy.SvalTabBrowser.of(win).currentURI;
   try {
     uri = Services.io.createExposableURI(uri);
   } catch {}
@@ -133,7 +133,7 @@ function addressShown(win) {
  */
 function place(win) {
   const urlbar = win.gURLBar;
-  const area = lazy.SvalTabs.tabBox(win).getBoundingClientRect();
+  const area = lazy.SvalTabBrowser.of(win).tabbox.getBoundingClientRect();
   const width = Math.max(0, Math.min(CARD_WIDTH, area.width - 2 * CARD_MARGIN));
   urlbar.style.setProperty("--sval-launcher-width", `${width}px`);
   urlbar.style.setProperty(
@@ -354,10 +354,10 @@ function prepare(win) {
       "nsISupportsWeakReference",
     ]),
   };
-  lazy.SvalTabs.addProgressListener(win, listener);
+  lazy.SvalTabBrowser.of(win).addProgressListener(listener);
   win.addEventListener(
     "unload",
-    () => lazy.SvalTabs.removeProgressListener(win, listener),
+    () => lazy.SvalTabBrowser.of(win).removeProgressListener(listener),
     { once: true }
   );
   return state;
@@ -603,7 +603,7 @@ export const SvalLauncher = {
     if (focusPage) {
       urlbar.view.close();
       lazy.SvalSearchFlip.revert(win);
-      lazy.SvalTabs.selectedBrowser(win).focus();
+      lazy.SvalTabBrowser.of(win).selectedBrowser.focus();
     }
   },
 

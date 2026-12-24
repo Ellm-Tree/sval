@@ -32,6 +32,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   ContextualIdentityService:
     "resource://gre/modules/ContextualIdentityService.sys.mjs",
   ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
@@ -42,7 +43,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
   WORKSPACE: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
@@ -366,7 +366,7 @@ export const SvalContainers = {
   userContextIdOfTab(tab) {
     const jar = tab.userContextId ?? 0;
     return lazy.SvalWorkspaceJar.isOwnJar(jar)
-      ? (lazy.SvalTabs.defaultUserContextId(tab.documentGlobal) ?? 0)
+      ? (lazy.SvalTabBrowser.of(tab.documentGlobal).defaultUserContextId ?? 0)
       : jar;
   },
 

@@ -1316,25 +1316,6 @@ index 847ccd6301..6277f0bb4d 100644
        return buttonNumClicked !== 1;
      }
  
-diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index ccf1b5103d..0b42a01374 100644
---- a/browser/components/tabbrowser/content/tabbrowser.js
-+++ b/browser/components/tabbrowser/content/tabbrowser.js
-@@ -1518,13 +1518,8 @@
-       let isTemporaryPrivateWindow =
-         docElement.getAttribute("privatebrowsingmode") == "temporary";
- 
--      let profileIdentifier =
--        SelectableProfileService?.isEnabled &&
--        SelectableProfileService.getCachedProfileCount() > 1 &&
--        SelectableProfileService.currentProfile?.name.replace(/\0/g, "");
-       // Note that empty/falsy bits get filtered below.
--
--      let parts = [contentTitle, profileIdentifier];
-+      let parts = [contentTitle];
- 
-       // On macOS PB windows, add the private window suffix if we have a content
-       // title. We'll add the brand name and private window suffix for all other
 diff --git a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_tips.js b/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_tips.js
 index b0c46a0c93..eba2b8b40a 100644
 --- a/browser/components/urlbar/tests/browser-engagementTelemetry/browser_glean_telemetry_engagement_tips.js

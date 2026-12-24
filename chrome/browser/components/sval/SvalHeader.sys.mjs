@@ -59,8 +59,8 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
 });
 
@@ -269,7 +269,7 @@ export const SvalHeader = {
     // to each selected page, so the width goes on their common ancestor.
     const statusLabel = doc.getElementById("statuspanel-label");
     const observer = new win.ResizeObserver(([entry]) => {
-      lazy.SvalTabs.tabPanels(win).style.setProperty(
+      lazy.SvalTabBrowser.of(win).tabpanels.style.setProperty(
         "--sval-status-w",
         `${entry.borderBoxSize[0].inlineSize}px`
       );
@@ -278,7 +278,7 @@ export const SvalHeader = {
     // And under Screenshots' buttons, their box's size (`sval-header.css`,
     // status panel). Screenshots makes the box when it first opens and
     // moves it to each page it opens on (`ScreenshotsUtils.openPanel`).
-    const panels = lazy.SvalTabs.tabPanels(win);
+    const panels = lazy.SvalTabBrowser.of(win).tabpanels;
     const shotObserver = new win.ResizeObserver(([entry]) => {
       const [size] = entry.borderBoxSize;
       panels.style.setProperty("--sval-shot-w", `${size.inlineSize}px`);

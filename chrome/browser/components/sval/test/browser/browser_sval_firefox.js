@@ -11,9 +11,6 @@
 const { SvalFirefox } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
 );
-const { PRESETS } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalColor.sys.mjs"
-);
 
 const URL = "https://example.com/browser/";
 
@@ -28,7 +25,7 @@ function lazyTab(url) {
     createLazyBrowser: true,
     skipLoad: true,
   });
-  SessionStore.setTabState(tab, {
+  SvalSessionStore.setTabState(tab, {
     entries: [
       { url, triggeringPrincipal_base64: E10SUtils.SERIALIZED_SYSTEMPRINCIPAL },
     ],
@@ -182,15 +179,5 @@ add_task(async function a_tab_moved_to_a_new_window_names_its_adopter() {
       10_000,
       "the test window closing"
     );
-  }
-});
-
-add_task(async function every_group_colour_has_its_three_properties() {
-  const style = getComputedStyle(document.documentElement);
-  for (const color of PRESETS) {
-    for (const variant of ["", "-invert", "-pale"]) {
-      const name = `--tab-group-color-${color}${variant}`;
-      Assert.ok(style.getPropertyValue(name).trim(), `${name} is defined`);
-    }
   }
 });

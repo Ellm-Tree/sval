@@ -12,13 +12,16 @@
  * The engines and the folder are real, because the document has to survive
  * a restart, and an in-memory stand-in would make that unfalsifiable. The
  * window is faked, so `test/browser/browser_sval_restore.js` proves the real
- * `SessionStore.setTabState` path.
+ * `SvalSessionStore.setTabState` path.
  */
 
-const { SvalRestore, leaveOutAgentWindows } = ChromeUtils.importESModule(
+const { SvalRestore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalRestore.sys.mjs"
 );
-const { AGENT_WINDOW_KEY } = ChromeUtils.importESModule(
+const { leaveOutAgentWindows } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs"
+);
+const { AGENT_WINDOW_KEY, CURRENT_WORKSPACE_KEY } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
 );
 
@@ -798,69 +801,41 @@ add_task(async function a_navigated_tab_comes_back_at_the_url_it_was_on() {
 });
 
 /**
- * A session window as SessionStore writes it.
+ * A saved window as `SvalSessionStore` writes it.
  *
- * @param {string} name What its one tab's address is made from.
+ * @param {string} name The value its Workspace key holds.
  * @param {boolean} agents Whether it is marked as an agent's window.
  * @returns {object}
  */
 function sessionWindow(name, agents) {
-  return {
-    tabs: [{ entries: [{ url: `https://${name}.example/` }] }],
-    extData: agents ? { [AGENT_WINDOW_KEY]: "1" } : {},
-  };
+  const values = { [CURRENT_WORKSPACE_KEY]: name };
+  if (agents) {
+    values[AGENT_WINDOW_KEY] = "1";
+  }
+  return { values, closedTabs: [] };
 }
 
 add_task(function agents_windows_are_left_out_of_the_launch() {
-  const state = {
-    windows: [
-      sessionWindow("user-a", false),
-      sessionWindow("agent", true),
-      sessionWindow("user-b", false),
-    ],
-    selectedWindow: 3,
-  };
-  Assert.ok(leaveOutAgentWindows(state), "a window was left out");
+  const windows = leaveOutAgentWindows([
+    sessionWindow("user-a", false),
+    sessionWindow("agent", true),
+    sessionWindow("user-b", false),
+  ]);
   Assert.deepEqual(
-    state.windows.map(w => w.tabs[0].entries[0].url),
-    ["https://user-a.example/", "https://user-b.example/"],
+    windows.map(w => w.values[CURRENT_WORKSPACE_KEY]),
+    ["user-a", "user-b"],
     "the user's windows stay, in order"
   );
-  Assert.equal(state.selectedWindow, 2, "the selected window is still user-b");
 });
 
 add_task(function a_session_of_agents_windows_alone_keeps_no_window() {
-  const state = {
-    windows: [sessionWindow("agent", true)],
-    selectedWindow: 1,
-  };
-  Assert.ok(leaveOutAgentWindows(state));
-  Assert.equal(state.windows.length, 0);
-  Assert.equal(state.selectedWindow, 1);
+  Assert.deepEqual(leaveOutAgentWindows([sessionWindow("agent", true)]), []);
 });
 
 add_task(function a_session_without_agents_windows_is_untouched() {
-  const state = { windows: [sessionWindow("user", false)], selectedWindow: 1 };
-  Assert.ok(!leaveOutAgentWindows(state));
-  Assert.equal(state.windows.length, 1);
-  Assert.ok(!leaveOutAgentWindows({}), "a session with no windows is fine");
-});
-
-add_task(function the_session_read_at_launch_loses_agents_windows() {
-  SvalRestore.start();
-  const text = Cc["@mozilla.org/supports-string;1"].createInstance(
-    Ci.nsISupportsString
-  );
-  text.data = JSON.stringify({
-    windows: [sessionWindow("agent", true), sessionWindow("user", false)],
-    selectedWindow: 2,
-  });
-  // As `SessionStartup._onSessionFileRead` raises it.
-  Services.obs.notifyObservers(text, "sessionstore-state-read");
-  const read = JSON.parse(text.data);
-  Assert.deepEqual(
-    read.windows.map(w => w.tabs[0].entries[0].url),
-    ["https://user.example/"]
-  );
-  Assert.equal(read.selectedWindow, 1);
+  const windows = leaveOutAgentWindows([
+    sessionWindow("user", false),
+    { closedTabs: [] },
+  ]);
+  Assert.equal(windows.length, 2, "a window with no values stays too");
 });

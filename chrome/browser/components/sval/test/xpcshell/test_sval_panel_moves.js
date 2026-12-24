@@ -459,3 +459,66 @@ add_task(function a_merge_makes_a_group_where_the_target_was() {
     "nor a group onto a group inside it"
   );
 });
+
+/**
+ * A window's move of a tab to a place in its order lands the tab between
+ * the nearest siblings under its own parent on either side, a pane
+ * standing for its split, and never takes it out of its group.
+ */
+add_task(function a_place_in_the_window_names_the_siblings_around_it() {
+  const { placeAt } = SvalPanelModel;
+  const nodes = nestedDocument();
+  const order = ["t-1", "t-2", "t-3", "t-4"];
+
+  Assert.deepEqual(
+    placeAt(nodes, order, "t-3", 0),
+    { newParent: "g-a", before: null, after: "t-1" },
+    "the first place puts the tab before its group's first"
+  );
+  Assert.deepEqual(
+    placeAt(nodes, order, "t-1", 1),
+    { newParent: "g-a", before: "t-2", after: "t-3" },
+    "a place between two siblings puts it between them"
+  );
+  Assert.deepEqual(
+    placeAt(nodes, order, "t-1", 3),
+    { newParent: "g-a", before: "t-3", after: null },
+    "a place past its group's end keeps it its group's last"
+  );
+  Assert.deepEqual(
+    placeAt(nodes, [null, ...order], "t-2", 2),
+    { newParent: "g-a", before: "t-1", after: "t-3" },
+    "a tab with no node counts as a place and as no sibling"
+  );
+
+  Assert.deepEqual(
+    placeAt(nodes, order, "t-4", 1, "g-a"),
+    { newParent: "g-a", before: "t-1", after: "t-2" },
+    "a parent named for it is where its siblings come from"
+  );
+  Assert.deepEqual(
+    placeAt(nodes, order, null, 1, "g-a"),
+    { newParent: "g-a", before: "t-1", after: "t-2" },
+    "and so for a tab with no node yet"
+  );
+
+  nodes.s = node({ kind: "split", name: "", parent: "g-a", order: "b0" });
+  nodes["t-5"] = node({ kind: "tab", name: "Five", parent: "s", order: "20" });
+  nodes["t-6"] = node({ kind: "tab", name: "Six", parent: "s", order: "40" });
+  const withSplit = ["t-1", "t-2", "t-3", "t-5", "t-6", "t-4"];
+  Assert.deepEqual(
+    placeAt(nodes, withSplit, "t-1", 5),
+    { newParent: "g-a", before: "s", after: null },
+    "a pane stands for its split"
+  );
+  Assert.deepEqual(
+    placeAt(nodes, withSplit, "s", 0),
+    { newParent: "g-a", before: null, after: "t-1" },
+    "and a split moves as one, its panes leaving no place behind"
+  );
+  Assert.deepEqual(
+    placeAt(nodes, withSplit, null, 4, "g-a"),
+    { newParent: "g-a", before: "s", after: null },
+    "a place among a split's panes is beside the split"
+  );
+});

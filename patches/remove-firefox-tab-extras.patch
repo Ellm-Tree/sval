@@ -1,0 +1,4343 @@
+Sval: remove Firefox's tab groups, all-tabs menu and duplicate-tab tools
+
+Sval's groups live in the Workspace tree, and the Workspace panel lists
+every tab, so Firefox's own tab organisation is a second copy of state
+the tree holds. Tab groups go whole: the tab-group element, its editor,
+hover preview, list, saved and closed groups in the session store, the
+address bar's tab group actions, the tab strip's group drag and drop,
+the window's tab group menus, their prefs, styles, strings and tests.
+The all-tabs menu goes with TabsList and GroupsList, and the duplicate
+tab commands with their confirmation. Closing tabs asks nothing: the
+prompt Firefox shows past a count of tabs makes the same command act
+differently on a number the user can't see, and Undo brings the tabs
+back. browser.tabs.warnOnCloseOtherTabs goes with it, and closing a
+window skips browser.tabs.warnOnClose, which Sval locks off. The address
+bar's open-tab table keeps its group column, which Places creates, and
+every tab registers there with no group.
+
+diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
+index 8912e4c678..f354c4573a 100644
+--- a/browser/app/profile/firefox.js
++++ b/browser/app/profile/firefox.js
+@@ -990,7 +990,6 @@ pref("browser.tabs.insertAfterCurrent", false);
+ // tabbar.
+ pref("browser.tabs.insertAfterCurrentExceptPinned", false);
+ pref("browser.tabs.warnOnClose", false);
+-pref("browser.tabs.warnOnCloseOtherTabs", true);
+ pref("browser.tabs.warnOnOpen", true);
+ pref("browser.tabs.maxOpenBeforeWarn", 15);
+ pref("browser.tabs.loadDivertedInBackground", false);
+@@ -1035,16 +1034,8 @@ pref("browser.tabs.tooltipsShowPidAndActiveness", false);
+ pref("browser.tabs.hoverPreview.enabled", true);
+ pref("browser.tabs.hoverPreview.showThumbnails", true);
+ 
+-pref("browser.tabs.groups.enabled", true);
+-pref("browser.tabs.groups.hoverPreview.enabled", true);
+-pref("browser.tabs.groups.alternateMenu", false);
+-
+-pref("browser.tabs.dragDrop.createGroup.enabled", true);
+-pref("browser.tabs.dragDrop.createGroup.delayMS", 240);
+-pref("browser.tabs.dragDrop.expandGroup.delayMS", 350);
+ pref("browser.tabs.dragDrop.selectTab.delayMS", 350);
+ pref("browser.tabs.dragDrop.pinInteractionCue.delayMS", 500);
+-pref("browser.tabs.dragDrop.moveOverThresholdPercent", 80);
+ 
+ pref("browser.tabs.firefox-view.logLevel", "Warn");
+ 
+diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
+index 2fe710438b..deccf5176b 100644
+--- a/browser/base/content/appmenu-viewcache.inc.xhtml
++++ b/browser/base/content/appmenu-viewcache.inc.xhtml
+@@ -56,12 +56,6 @@
+                      data-l10n-id="appmenuitem-history"
+                      closemenu="none"
+                      />
+-      <toolbarbutton id="appMenu-tab-groups-button"
+-                     class="subviewbutton subviewbutton-nav"
+-                     data-l10n-id="appmenuitem-tab-groups"
+-                     closemenu="none"
+-                     hidden="true"
+-                     />
+       <toolbarbutton id="appMenu-downloads-button"
+                      class="subviewbutton"
+                      data-l10n-id="appmenuitem-downloads"
+@@ -760,24 +754,4 @@
+     </vbox>
+   </panelview>
+ 
+-  <panelview id="appMenu-tabGroupsListView" class="PanelUI-subView">
+-    <vbox class="panel-subview-body">
+-      <html:tab-groups-list/>
+-    </vbox>
+-  </panelview>
+-
+-  <panelview id="toolbar-tabGroupsListView"
+-             class="PanelUI-subView"
+-             mainview-with-header="true">
+-    <box class="panel-header">
+-      <html:h1>
+-        <html:span data-l10n-id="tab-groups-list-title"></html:span>
+-      </html:h1>
+-    </box>
+-    <toolbarseparator />
+-    <vbox class="panel-subview-body">
+-      <html:tab-groups-list/>
+-    </vbox>
+-  </panelview>
+-
+ </html:template>
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 38ccc96203..7edddca952 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -381,16 +381,7 @@ var gBrowserInit = {
+       gURLBar.removeAttribute("focused");
+ 
+       let swapBrowsers = () => {
+-        if (gBrowser.isTabGroupLabel(tabToAdopt)) {
+-          // TODO bug 1967937: Merge this case with the tab group case below.
+-          gBrowser.adoptTabGroup(tabToAdopt.group, { elementIndex: 0 });
+-          gBrowser.removeTab(gBrowser.selectedTab);
+-        } else if (gBrowser.isTabGroup(tabToAdopt)) {
+-          // Via gBrowser.replaceGroupWithWindow
+-          let tempBlankTab = gBrowser.selectedTab;
+-          gBrowser.adoptTabGroup(tabToAdopt, { tabIndex: 0, selectTab: true });
+-          gBrowser.removeTab(tempBlankTab);
+-        } else if (gBrowser.isSplitViewWrapper(tabToAdopt)) {
++        if (gBrowser.isSplitViewWrapper(tabToAdopt)) {
+           let tempBlankTab = gBrowser.selectedTab;
+           let splitview = gBrowser.adoptSplitView(tabToAdopt, {
+             elementIndex: 0,
+diff --git a/browser/base/content/browser-main.js b/browser/base/content/browser-main.js
+index ad0699ae1e..721d5ba842 100644
+--- a/browser/base/content/browser-main.js
++++ b/browser/base/content/browser-main.js
+@@ -18,8 +18,6 @@
+   Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/split-view-footer.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tab.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabbrowser.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabgroup.js", this);
+-  Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabgroup-menu.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabs.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/tabbrowser/tabsplitview.js", this);
+   Services.scriptloader.loadSubScript("chrome://browser/content/places/places-menupopup.js", this);
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index ba953e7a56..d33f7b3282 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -76,7 +76,6 @@
+ # through the gesture support about:config prefs - see bug 1478626.
+     <command id="Browser:NextTab" />
+     <command id="Browser:PrevTab" />
+-    <command id="Browser:ShowAllTabs" />
+     <command id="Browser:AddTabSplitView" />
+     <command id="Browser:SeparateTabSplitView" />
+     <command id="cmd_fullZoomReduce" />
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index f776d7268c..b4916ff13c 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -159,9 +159,6 @@ document.addEventListener(
+           case "Browser:PrevTab":
+             gBrowser.tabContainer.advanceSelectedTab(-1, true);
+             break;
+-          case "Browser:ShowAllTabs":
+-            gTabsPanel.showAllTabsPanel();
+-            break;
+           case "Browser:AddTabSplitView":
+             BrowserCommands.addTabSplitView();
+             break;
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index b6c0af84b6..e89a0b99a5 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -143,11 +143,6 @@ XPCOMUtils.defineLazyScriptGetter(
+   "gViewSourceUtils",
+   "chrome://global/content/viewSourceUtils.js"
+ );
+-XPCOMUtils.defineLazyScriptGetter(
+-  this,
+-  "gTabsPanel",
+-  "chrome://browser/content/tabbrowser/browser-allTabsMenu.js"
+-);
+ XPCOMUtils.defineLazyScriptGetter(
+   this,
+   [
+@@ -3172,7 +3167,7 @@ function WindowIsClosing(event) {
+ 
+ /**
+  * Checks if this is the last full *browser* window around. If it is, this will
+- * be communicated like quitting. Otherwise, we warn about closing multiple tabs.
++ * be communicated like quitting.
+  *
+  * @returns true if closing can proceed, false if it got cancelled.
+  */
+@@ -3183,10 +3178,7 @@ function warnAboutClosingWindow() {
+     !PrivateBrowsingUtils.permanentPrivateBrowsing;
+ 
+   if (!isPBWindow && !toolbar.visible) {
+-    return gBrowser.warnAboutClosingTabs(
+-      gBrowser.openTabs.length,
+-      gBrowser.closingTabsEnum.ALL
+-    );
++    return true;
+   }
+ 
+   // Figure out if there's at least one other browser window around.
+@@ -3221,13 +3213,7 @@ function warnAboutClosingWindow() {
+   }
+ 
+   if (otherWindowExists) {
+-    return (
+-      isPBWindow ||
+-      gBrowser.warnAboutClosingTabs(
+-        gBrowser.openTabs.length,
+-        gBrowser.closingTabsEnum.ALL
+-      )
+-    );
++    return true;
+   }
+ 
+   let os = Services.obs;
+@@ -3241,18 +3227,7 @@ function warnAboutClosingWindow() {
+   }
+ 
+   os.notifyObservers(null, "browser-lastwindow-close-granted");
+-
+-  // OS X doesn't quit the application when the last window is closed, but keeps
+-  // the session alive. Hence don't prompt users to save tabs, but warn about
+-  // closing multiple tabs.
+-  return (
+-    AppConstants.platform != "macosx" ||
+-    isPBWindow ||
+-    gBrowser.warnAboutClosingTabs(
+-      gBrowser.openTabs.length,
+-      gBrowser.closingTabsEnum.ALL
+-    )
+-  );
++  return true;
+ }
+ 
+ var MailIntegration = {
+diff --git a/browser/base/content/browser.js.globals b/browser/base/content/browser.js.globals
+index fe501c9e42..7984b61c67 100644
+--- a/browser/base/content/browser.js.globals
++++ b/browser/base/content/browser.js.globals
+@@ -143,7 +143,6 @@
+   "FullZoom",
+   "PanelUI",
+   "gViewSourceUtils",
+-  "gTabsPanel",
+   "BrowserAddonUI",
+   "gExtensionsNotifications",
+   "gUnifiedExtensions",
+diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
+index fb3f940bd5..bf44c79676 100644
+--- a/browser/base/content/browser.xhtml
++++ b/browser/base/content/browser.xhtml
+@@ -48,7 +48,6 @@
+   />
+ 
+   <link rel="localization" href="branding/brand.ftl"/>
+-  <link rel="localization" href="browser/allTabsMenu.ftl"/>
+   <link rel="localization" href="browser/appmenu.ftl"/>
+   <link rel="localization" href="browser/browser.ftl"/>
+   <link rel="localization" href="browser/browserContext.ftl"/>
+diff --git a/browser/base/content/main-popupset.inc.xhtml b/browser/base/content/main-popupset.inc.xhtml
+index 55c10ae066..bc7a70fe1a 100644
+--- a/browser/base/content/main-popupset.inc.xhtml
++++ b/browser/base/content/main-popupset.inc.xhtml
+@@ -14,8 +14,6 @@
+   <menupopup id="new-tab-button-popup"/>
+   <!-- for search and content formfill/pw manager -->
+ 
+-  <tabgroup-menu id="tab-group-editor"></tabgroup-menu>
+-
+   <panel is="autocomplete-richlistbox-popup"
+          type="autocomplete-richlistbox"
+          id="PopupAutoComplete"
+@@ -177,22 +175,6 @@
+     </html:div>
+   </panel>
+ 
+-  <panel id="tabgroup-preview-panel"
+-         role="menu"
+-         data-l10n-id="tab-group-preview-name"
+-         type="arrow"
+-         class="toolbar-menupopup animatable-menupopup"
+-         noautofocus="true"
+-         norolluponanchor="true"
+-         consumeoutsideclicks="false">
+-        <arrowscrollbox id="tabgroup-panel-content"
+-                        class="menupopup-arrowscrollbox"
+-                        flex="1"
+-                        orient="vertical"
+-                        smoothscroll="false">
+-        </arrowscrollbox>
+-  </panel>
+-
+ 
+ 
+   <html:template id="confirmation-hint-wrapper">
+@@ -242,7 +224,6 @@
+ #include ../../components/customizableui/content/panelUI.inc.xhtml
+ #include ../../components/translations/content/selectTranslationsPanel.inc.xhtml
+ #include ../../components/translations/content/fullPageTranslationsPanel.inc.xhtml
+-#include ../../components/tabbrowser/content/browser-allTabsMenu.inc.xhtml
+ 
+   <tooltip id="dynamic-shortcut-tooltip"/>
+ 
+diff --git a/browser/base/content/navigator-toolbox.js b/browser/base/content/navigator-toolbox.js
+index 00611175db..a51353ebed 100644
+--- a/browser/base/content/navigator-toolbox.js
++++ b/browser/base/content/navigator-toolbox.js
+@@ -85,7 +85,6 @@ document.addEventListener(
+ 
+     function onMouseDown(event) {
+       let element = event.target.closest(`
+-        #alltabs-button,
+         #pageActionButton,
+         #fxa-toolbar-menu-button,
+         #unified-extensions-button,
+@@ -96,10 +95,6 @@ document.addEventListener(
+       }
+ 
+       switch (element.id) {
+-        case "alltabs-button":
+-          gTabsPanel.showAllTabsPanel(event);
+-          break;
+-
+         case "pageActionButton":
+           BrowserPageActions.mainButtonClicked(event);
+           break;
+@@ -247,7 +242,6 @@ document.addEventListener(
+         #personal-toolbar-empty-description,
+         #home-button,
+         #translations-button,
+-        #alltabs-button,
+         #pageActionButton,
+         #fxa-toolbar-menu-button,
+         #unified-extensions-button,
+@@ -296,10 +290,6 @@ document.addEventListener(
+           FullPageTranslationsPanel.open(event);
+           break;
+ 
+-        case "alltabs-button":
+-          gTabsPanel.showAllTabsPanel(event);
+-          break;
+-
+         case "pageActionButton":
+           BrowserPageActions.mainButtonClicked(event);
+           break;
+diff --git a/browser/base/content/test/tabPrompts/browser.toml b/browser/base/content/test/tabPrompts/browser.toml
+index dd23079853..73664d3394 100644
+--- a/browser/base/content/test/tabPrompts/browser.toml
++++ b/browser/base/content/test/tabPrompts/browser.toml
+@@ -44,15 +44,6 @@ support-files = ["openPromptOffTimeout.html"]
+ 
+ ["browser_prompt_close_event.js"]
+ 
+-["browser_prompt_close_groups.js"]
+-support-files = ["file_beforeunload_stop.html"]
+-fail-if = [
+-  "a11y_checks", # Bug 1953248 a11y_checks fails when testing multiple tab prompts
+-]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && debug && socketprocess_networking", # Bug 1970150
+-]
+-
+ ["browser_prompt_closed_window.js"]
+ 
+ ["browser_switchTabPermissionPrompt.js"]
+diff --git a/browser/components/customizableui/content/panelUI.js b/browser/components/customizableui/content/panelUI.js
+index 5abba86a14..539778e2a8 100644
+--- a/browser/components/customizableui/content/panelUI.js
++++ b/browser/components/customizableui/content/panelUI.js
+@@ -2,11 +2,6 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-ChromeUtils.importESModule(
+-  "chrome://browser/content/tabbrowser/tab-groups-list.mjs",
+-  { global: "current" }
+-);
+-
+ ChromeUtils.defineESModuleGetters(this, {
+   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+   NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+@@ -86,16 +81,6 @@ const PanelUI = {
+       autoHidePref => autoHidePref && Services.appinfo.OS !== "Darwin"
+     );
+ 
+-    XPCOMUtils.defineLazyPreferenceGetter(
+-      this,
+-      "tabGroupsAlternateMenu",
+-      "browser.tabs.groups.alternateMenu",
+-      false,
+-      (_pref, _previousValue, _newValue) => {
+-        this._showTabGroupsMenuItem();
+-      }
+-    );
+-
+     if (this.autoHideToolbarInFullScreen) {
+       window.addEventListener("fullscreen", this);
+     } else {
+@@ -123,7 +108,6 @@ const PanelUI = {
+       "refresh"
+     );
+ 
+-    this._showTabGroupsMenuItem();
+     this._initialized = true;
+   },
+ 
+@@ -377,9 +361,6 @@ const PanelUI = {
+       case "appMenu-history-button":
+         this.showSubView("PanelUI-history", target);
+         break;
+-      case "appMenu-tab-groups-button":
+-        this.showSubView("appMenu-tabGroupsListView", target);
+-        break;
+       case "appMenu-fullscreen-button2":
+         // Note that we're custom-handling the hiding of the panel to make
+         // sure it disappears before entering fullscreen. Otherwise it can
+@@ -1061,14 +1042,6 @@ const PanelUI = {
+     popupnotification.show();
+   },
+ 
+-  _showTabGroupsMenuItem() {
+-    const button = PanelMultiView.getViewNode(
+-      document,
+-      "appMenu-tab-groups-button"
+-    );
+-    button.hidden = !this.tabGroupsAlternateMenu;
+-  },
+-
+   _showBadge(notification) {
+     let badgeStatus = this._getBadgeStatus(notification);
+     this.menuButton?.setAttribute("badge-status", badgeStatus);
+diff --git a/browser/components/customizableui/test/browser.toml b/browser/components/customizableui/test/browser.toml
+index 7af31fb166..7e5880b09e 100644
+--- a/browser/components/customizableui/test/browser.toml
++++ b/browser/components/customizableui/test/browser.toml
+@@ -416,8 +416,6 @@ fail-if = [
+   "a11y_checks", # Bug 1854536 clicked #PanelUI-remotetabs-connect-device-button may not be focusable
+ ]
+ 
+-["browser_tab_groups_button.js"]
+-
+ ["browser_tabbar_big_widgets.js"]
+ 
+ ["browser_toolbar_collapsed_states.js"]
+diff --git a/browser/components/preferences/config/tabs-browsing.mjs b/browser/components/preferences/config/tabs-browsing.mjs
+index 2d86b91772..9c288e011b 100644
+--- a/browser/components/preferences/config/tabs-browsing.mjs
++++ b/browser/components/preferences/config/tabs-browsing.mjs
+@@ -51,8 +51,6 @@ Preferences.addAll([
+   { id: "browser.ctrlTab.sortByRecentlyUsed", type: "bool" },
+   { id: "browser.tabs.hoverPreview.enabled", type: "bool" },
+   { id: "browser.tabs.hoverPreview.showThumbnails", type: "bool" },
+-  { id: "browser.tabs.dragDrop.createGroup.enabled", type: "bool" },
+-  { id: "browser.tabs.groups.enabled", type: "bool" },
+   { id: "privacy.userContext.ui.enabled", type: "bool" },
+ 
+   { id: "privacy.userContext.enabled", type: "bool" },
+@@ -209,14 +207,6 @@ Preferences.addSetting({
+   deps: ["tabHoverPreview"],
+   visible: ({ tabHoverPreview }) => !!tabHoverPreview.value,
+ });
+-Preferences.addSetting({
+-  id: "tabGroups",
+-  pref: "browser.tabs.groups.enabled",
+-});
+-Preferences.addSetting({
+-  id: "tabGroupDragToCreate",
+-  pref: "browser.tabs.dragDrop.createGroup.enabled",
+-});
+ 
+ // "Containers" tabs settings
+ Preferences.addSetting({
+@@ -462,10 +452,6 @@ SettingGroupManager.registerGroups({
+             id: "tabPreviewShowThumbnails",
+             l10nId: "settings-tabs-show-image-in-preview",
+           },
+-          {
+-            id: "tabGroupDragToCreate",
+-            l10nId: "settings-tabs-drag-to-create-tab-groups",
+-          },
+         ],
+       },
+       {
+diff --git a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
+index 54b777476e..12ed0475b6 100644
+--- a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
++++ b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
+@@ -29,19 +29,6 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   "browser.sessionstore.closedTabsFromClosedWindows"
+ );
+ 
+-/**
+- * @returns {Map<string, TabGroupStateData>}
+- *   Map of closed tab groups keyed by tab group ID
+- */
+-function getClosedTabGroupsById() {
+-  const closedTabGroups = lazy.SessionStore.getClosedTabGroups();
+-  const closedTabGroupsById = new Map();
+-  closedTabGroups.forEach(tabGroup =>
+-    closedTabGroupsById.set(tabGroup.id, tabGroup)
+-  );
+-  return closedTabGroupsById;
+-}
+-
+ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+   /**
+    * Builds up a document fragment of UI items for the recently closed tabs.
+@@ -83,45 +70,9 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+         );
+       }
+ 
+-      const closedTabGroupsById = getClosedTabGroupsById();
+-
+-      let currentGroupId = null;
+-
+       closedTabSets.forEach(tabSet => {
+         tabSet.forEach((tab, index) => {
+-          let groupId = tab.closedInTabGroupId;
+-          if (groupId && closedTabGroupsById.has(groupId)) {
+-            if (groupId != currentGroupId) {
+-              // This is the first tab in a new group. Push all the tabs into the menu.
+-              // Note that the calls to the createTabGroup methods below use the
+-              // tab itself as a closed data source, since it will always contain
+-              // one of either sourceClosedId or sourceWindowId.
+-              if (aTagName == "menuitem") {
+-                createTabGroupSubmenu(
+-                  closedTabGroupsById.get(groupId),
+-                  index,
+-                  tab,
+-                  doc,
+-                  fragment
+-                );
+-              } else {
+-                createTabGroupSubpanel(
+-                  closedTabGroupsById.get(groupId),
+-                  index,
+-                  tab,
+-                  doc,
+-                  fragment
+-                );
+-              }
+-
+-              currentGroupId = groupId;
+-            } else {
+-              // We have already seen this group. Ignore.
+-            }
+-          } else {
+-            createEntry(aTagName, false, index, tab, doc, tab.title, fragment);
+-            currentGroupId = null;
+-          }
++          createEntry(aTagName, false, index, tab, doc, tab.title, fragment);
+         });
+       });
+     }
+@@ -210,60 +161,21 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+     const browserWindows = lazy.closedTabsFromAllWindowsEnabled
+       ? lazy.SessionStore.getWindows(currentWindow)
+       : [currentWindow];
+-    const closedTabGroupsById = getClosedTabGroupsById();
+-
+-    const undoAllInTabData = function (tabData, tabMethod, tabGroupMethod) {
+-      while (tabData.length) {
+-        let currentTabGroupId = tabData[0].state.groupId;
+-
+-        if (currentTabGroupId && closedTabGroupsById.has(currentTabGroupId)) {
+-          let currentTabGroup = closedTabGroupsById.get(currentTabGroupId);
+-          let splicedTabs = tabData.splice(0, currentTabGroup.tabs.length);
+-          tabGroupMethod(splicedTabs);
+-        } else {
+-          let splicedTabs = tabData.splice(0, 1);
+-          tabMethod(splicedTabs[0]);
+-        }
+-      }
+-    };
+-
+     for (const sourceWindow of browserWindows) {
+       let tabData = lazy.SessionStore.getClosedTabDataForWindow(sourceWindow);
+-
+-      undoAllInTabData(
+-        tabData,
+-        _tabs => {
+-          lazy.SessionStore.undoCloseTab(sourceWindow, 0, currentWindow);
+-        },
+-        tabs => {
+-          lazy.SessionStore.undoCloseTabGroup(
+-            sourceWindow,
+-            tabs[0].state.groupId,
+-            currentWindow
+-          );
+-        }
+-      );
++      for (let i = 0; i < tabData.length; i++) {
++        lazy.SessionStore.undoCloseTab(sourceWindow, 0, currentWindow);
++      }
+     }
+     if (lazy.closedTabsFromClosedWindowsEnabled) {
+       let tabData = lazy.SessionStore.getClosedTabDataFromClosedWindows();
+-
+-      undoAllInTabData(
+-        tabData,
+-        tab => {
+-          lazy.SessionStore.undoCloseTabFromClosedWindow(
+-            { sourceClosedId: tab.sourceClosedId },
+-            tab.closedId,
+-            currentWindow
+-          );
+-        },
+-        tabs => {
+-          lazy.SessionStore.undoCloseTabGroup(
+-            { sourceClosedId: tabs[0].sourceClosedId },
+-            tabs[0].state.groupId,
+-            currentWindow
+-          );
+-        }
+-      );
++      for (let tab of tabData) {
++        lazy.SessionStore.undoCloseTabFromClosedWindow(
++          { sourceClosedId: tab.sourceClosedId },
++          tab.closedId,
++          currentWindow
++        );
++      }
+     }
+   },
+ 
+@@ -315,185 +227,7 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+ };
+ 
+ /**
+- * @param {Element} element
+- * @param {TabGroupStateData} tabGroup
+- */
+-function setTabGroupColorProperties(element, tabGroup) {
+-  element.style.setProperty(
+-    "--tab-group-color",
+-    `var(--tab-group-color-${tabGroup.color})`
+-  );
+-  element.style.setProperty(
+-    "--tab-group-color-invert",
+-    `var(--tab-group-color-${tabGroup.color}-invert)`
+-  );
+-  element.style.setProperty(
+-    "--tab-group-color-pale",
+-    `var(--tab-group-color-${tabGroup.color}-pale)`
+-  );
+-  element.style.setProperty(
+-    "--tab-group-background-color",
+-    `var(--tab-group-${tabGroup.color})`
+-  );
+-}
+-
+-/**
+- * Creates a `menuitem` for the tab group that will expand to a newly
+- * created submenu of the tab group's tab contents when selected.
+- *
+- * @param {TabGroupStateData} aTabGroup
+- *        Session store state for the closed tab group.
+- * @param {number} aIndex
+- *        The index of the first tab in the tab group, relative to the tab strip.
+- * @param {{sourceClosedId: number}|{sourceWindowId: string}} aSource
+- *        An object that can be resolved to a closed data source.
+- * @param {Document} aDocument
+- *        A document object that can be used to create the entry.
+- * @param {DocumentFragment} aFragment
+- *        The DOM fragment that the created entry will be in.
+- */
+-function createTabGroupSubmenu(
+-  aTabGroup,
+-  aIndex,
+-  aSource,
+-  aDocument,
+-  aFragment
+-) {
+-  let element = aDocument.createXULElement("menu");
+-  if (aTabGroup.name) {
+-    element.setAttribute("label", aTabGroup.name);
+-  } else {
+-    aDocument.l10n.setAttributes(element, "tab-context-unnamed-group");
+-  }
+-
+-  element.classList.add("menu-iconic", "tab-group-icon");
+-  setTabGroupColorProperties(element, aTabGroup);
+-
+-  let menuPopup = aDocument.createXULElement("menupopup");
+-
+-  aTabGroup.tabs.forEach(tab => {
+-    createEntry(
+-      "menuitem",
+-      false,
+-      aIndex,
+-      tab,
+-      aDocument,
+-      tab.title,
+-      menuPopup
+-    );
+-    aIndex++;
+-  });
+-
+-  menuPopup.appendChild(aDocument.createXULElement("menuseparator"));
+-
+-  let reopenTabGroupItem = aDocument.createXULElement("menuitem");
+-  aDocument.l10n.setAttributes(
+-    reopenTabGroupItem,
+-    "tab-context-reopen-tab-group"
+-  );
+-  reopenTabGroupItem.addEventListener("command", () => {
+-    lazy.SessionStore.undoCloseTabGroup(aSource, aTabGroup.id);
+-  });
+-  menuPopup.appendChild(reopenTabGroupItem);
+-
+-  element.appendChild(menuPopup);
+-  aFragment.appendChild(element);
+-}
+-
+-/**
+- * Creates a `toolbarbutton` for the tab group that will navigate to a newly
+- * created subpanel of the tab group's tab contents when selected.
+- *
+- * @param {TabGroupStateData} aTabGroup
+- *        Session store state for the closed tab group.
+- * @param {number} aIndex
+- *        The index of the first tab in the tab group, relative to the tab strip.
+- * @param {{sourceClosedId: number}|{sourceWindowId: string}} aSource
+- *        An object that can be resolved to a closed data source.
+- * @param {Document} aDocument
+- *        A document object that can be used to create the entry.
+- * @param {DocumentFragment} aFragment
+- *        The DOM fragment that the created entry will be in.
+- */
+-function createTabGroupSubpanel(
+-  aTabGroup,
+-  aIndex,
+-  aSource,
+-  aDocument,
+-  aFragment
+-) {
+-  let element = aDocument.createXULElement("toolbarbutton");
+-  if (aTabGroup.name) {
+-    element.setAttribute("label", aTabGroup.name);
+-  } else {
+-    aDocument.l10n.setAttributes(element, "tab-context-unnamed-group");
+-  }
+-
+-  element.classList.add(
+-    "subviewbutton",
+-    "subviewbutton-iconic",
+-    "subviewbutton-nav",
+-    "tab-group-icon"
+-  );
+-  element.setAttribute("closemenu", "none");
+-  setTabGroupColorProperties(element, aTabGroup);
+-
+-  const panelviewId = `closed-tabs-tab-group-${aTabGroup.id}`;
+-  let panelview = aDocument.getElementById(panelviewId);
+-
+-  if (panelview) {
+-    // panelviews get moved around the DOM by PanelMultiView, so if it still
+-    // exists, remove it so we can rebuild a new panelview
+-    panelview.remove();
+-  }
+-
+-  panelview = aDocument.createXULElement("panelview");
+-  panelview.id = panelviewId;
+-  let panelBody = aDocument.createXULElement("vbox");
+-  panelBody.className = "panel-subview-body";
+-
+-  aTabGroup.tabs.forEach(tab => {
+-    createEntry(
+-      "toolbarbutton",
+-      false,
+-      aIndex,
+-      tab,
+-      aDocument,
+-      tab.title,
+-      panelBody
+-    );
+-    aIndex++;
+-  });
+-
+-  panelview.appendChild(panelBody);
+-  panelview.appendChild(aDocument.createXULElement("toolbarseparator"));
+-
+-  let reopenTabGroupItem = aDocument.createXULElement("toolbarbutton");
+-  aDocument.l10n.setAttributes(
+-    reopenTabGroupItem,
+-    "tab-context-reopen-tab-group"
+-  );
+-  reopenTabGroupItem.classList.add(
+-    "reopentabgroupitem",
+-    "subviewbutton",
+-    "panel-subview-footer-button"
+-  );
+-  reopenTabGroupItem.addEventListener("command", () => {
+-    lazy.SessionStore.undoCloseTabGroup(aSource, aTabGroup.id);
+-  });
+-
+-  panelview.appendChild(reopenTabGroupItem);
+-
+-  element.addEventListener("command", () => {
+-    aDocument.documentGlobal.PanelUI.showSubView(panelview.id, element);
+-  });
+-
+-  aFragment.appendChild(panelview);
+-  aFragment.appendChild(element);
+-}
+-
+-/**
+- * Create a UI entry for a recently closed tab, tab group, or window.
++ * Create a UI entry for a recently closed tab or window.
+  *
+  * @param {"menuitem"|"toolbarbutton"} aTagName
+  *        the tag name that will be used when creating the UI entry
+diff --git a/browser/components/sessionstore/SessionWindowUI.sys.mjs b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+index 2703535f5c..357aa78228 100644
+--- a/browser/components/sessionstore/SessionWindowUI.sys.mjs
++++ b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+@@ -9,7 +9,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+-  TabMetrics: "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs",
+ });
+ 
+ /**
+@@ -109,46 +108,17 @@ export var SessionWindowUI = {
+ 
+     let tabsRemoved = false;
+     let tab = null;
+-    const lastClosedTabGroupId =
+-      lazy.SessionStore.getLastClosedTabGroupId(sourceWindow);
+-    if (aIndex === undefined && lastClosedTabGroupId) {
+-      let group;
+-      if (lazy.SessionStore.getSavedTabGroup(lastClosedTabGroupId)) {
+-        group = lazy.SessionStore.openSavedTabGroup(
+-          lastClosedTabGroupId,
+-          targetWindow,
+-          {
+-            source: lazy.TabMetrics.METRIC_SOURCE.RECENT_TABS,
+-          }
+-        );
+-      } else {
+-        group = lazy.SessionStore.undoCloseTabGroup(
+-          window,
+-          lastClosedTabGroupId,
+-          targetWindow
+-        );
+-      }
+-      tabsRemoved = true;
+-      tab = group.tabs.at(-1);
+-    } else {
+-      // We are specifically interested in the lastClosedTabCount for the source window.
+-      // When aIndex is undefined, we restore all the lastClosedTabCount tabs.
+-      let lastClosedTabCount =
+-        lazy.SessionStore.getLastClosedTabCount(sourceWindow);
+-      // aIndex is undefined if the function is called without a specific tab to restore.
+-      let tabsToRemove =
+-        aIndex !== undefined ? [aIndex] : new Array(lastClosedTabCount).fill(0);
+-      for (let index of tabsToRemove) {
+-        if (
+-          lazy.SessionStore.getClosedTabCountForWindow(sourceWindow) > index
+-        ) {
+-          tab = lazy.SessionStore.undoCloseTab(
+-            sourceWindow,
+-            index,
+-            targetWindow
+-          );
+-          tabsRemoved = true;
+-        }
++    // We are specifically interested in the lastClosedTabCount for the source window.
++    // When aIndex is undefined, we restore all the lastClosedTabCount tabs.
++    let lastClosedTabCount =
++      lazy.SessionStore.getLastClosedTabCount(sourceWindow);
++    // aIndex is undefined if the function is called without a specific tab to restore.
++    let tabsToRemove =
++      aIndex !== undefined ? [aIndex] : new Array(lastClosedTabCount).fill(0);
++    for (let index of tabsToRemove) {
++      if (lazy.SessionStore.getClosedTabCountForWindow(sourceWindow) > index) {
++        tab = lazy.SessionStore.undoCloseTab(sourceWindow, index, targetWindow);
++        tabsRemoved = true;
+       }
+     }
+ 
+diff --git a/browser/components/sessionstore/TabState.sys.mjs b/browser/components/sessionstore/TabState.sys.mjs
+index 3513937b5c..b656dbb8b4 100644
+--- a/browser/components/sessionstore/TabState.sys.mjs
++++ b/browser/components/sessionstore/TabState.sys.mjs
+@@ -82,10 +82,6 @@ class _TabState {
+       tabData.muteReason = tab.muteReason;
+     }
+ 
+-    if (tab.group) {
+-      tabData.groupId = tab.group.id;
+-    }
+-
+     if (tab.splitview) {
+       tabData.splitViewId = tab.splitview.splitViewId;
+     }
+diff --git a/browser/components/sessionstore/moz.build b/browser/components/sessionstore/moz.build
+index c12e4cb727..fa2f991de2 100644
+--- a/browser/components/sessionstore/moz.build
++++ b/browser/components/sessionstore/moz.build
+@@ -26,7 +26,6 @@ EXTRA_JS_MODULES.sessionstore = [
+     "SessionWriter.sys.mjs",
+     "StartupPerformance.sys.mjs",
+     "TabAttributes.sys.mjs",
+-    "TabGroupState.sys.mjs",
+     "TabState.sys.mjs",
+     "TabStateCache.sys.mjs",
+     "TabStateFlusher.sys.mjs",
+diff --git a/browser/components/tabbrowser/jar.mn b/browser/components/tabbrowser/jar.mn
+index 007322c4c3..761a8e9a02 100644
+--- a/browser/components/tabbrowser/jar.mn
++++ b/browser/components/tabbrowser/jar.mn
+@@ -3,7 +3,6 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ browser.jar:
+-   content/browser/tabbrowser/browser-allTabsMenu.js      (content/browser-allTabsMenu.js)
+    content/browser/tabbrowser/browser-fullZoom.js         (content/browser-fullZoom.js)
+    content/browser/tabbrowser/drag-and-drop.js            (content/drag-and-drop.js)
+    content/browser/tabbrowser/opentabs.css                (content/opentabs.css)
+@@ -12,10 +11,7 @@ browser.jar:
+    content/browser/tabbrowser/opentabs-splitview.mjs      (content/opentabs-splitview.mjs)
+    content/browser/tabbrowser/split-view-footer.js        (content/split-view-footer.js)
+    content/browser/tabbrowser/tab.js                      (content/tab.js)
+-   content/browser/tabbrowser/tab-groups-list.mjs         (content/tab-groups-list.mjs)
+    content/browser/tabbrowser/tab-hover-preview.mjs       (content/tab-hover-preview.mjs)
+    content/browser/tabbrowser/tabbrowser.js               (content/tabbrowser.js)
+-   content/browser/tabbrowser/tabgroup.js                 (content/tabgroup.js)
+-   content/browser/tabbrowser/tabgroup-menu.js            (content/tabgroup-menu.js)
+    content/browser/tabbrowser/tabs.js                     (content/tabs.js)
+    content/browser/tabbrowser/tabsplitview.js             (content/tabsplitview.js)
+diff --git a/browser/components/tabbrowser/moz.build b/browser/components/tabbrowser/moz.build
+index ba60b1bdeb..7fd595c51e 100644
+--- a/browser/components/tabbrowser/moz.build
++++ b/browser/components/tabbrowser/moz.build
+@@ -4,31 +4,17 @@
+ 
+ with Files("**"):
+     BUG_COMPONENT = ("Firefox", "Tabbed Browser")
+-with Files("GroupsList.sys.mjs"):
+-    BUG_COMPONENT = ("Firefox", "Tabbed Browser: Tab Groups")
+-with Files("content/tabgroup.js"):
+-    BUG_COMPONENT = ("Firefox", "Tabbed Browser: Tab Groups")
+-with Files("content/tabgroup-menu.js"):
+-    BUG_COMPONENT = ("Firefox", "Tabbed Browser: Tab Groups")
+-with Files("content/tab-groups-list.mjs"):
+-    BUG_COMPONENT = ("Firefox", "Tabbed Browser: Tab Groups")
+ 
+ JAR_MANIFESTS += ["jar.mn"]
+ 
+ MOZ_SRC_FILES += [
+     "AsyncTabSwitcher.sys.mjs",
+-    "GroupsList.sys.mjs",
+     "NewTabPagePreloading.sys.mjs",
+     "OpenInTabsUtils.sys.mjs",
+     "TabMetrics.sys.mjs",
+-    "TabsList.sys.mjs",
+     "TabUnloader.sys.mjs",
+ ]
+ 
+-TESTING_JS_MODULES += [
+-    "test/TabGroupTestUtils.sys.mjs",
+-]
+-
+ BROWSER_CHROME_MANIFESTS += [
+     "test/browser/dragdrop/browser.toml",
+     "test/browser/statuspanel/browser.toml",
+diff --git a/browser/components/tabbrowser/test/browser/tabs/browser.toml b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+index a70a20075d..b7f6e5a033 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/browser.toml
++++ b/browser/components/tabbrowser/test/browser/tabs/browser.toml
+@@ -188,8 +188,6 @@ skip-if = [
+   "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1904826
+ ]
+ 
+-["browser_list_all_tabs_telemetry.js"]
+-
+ ["browser_long_data_url_label_truncation.js"]
+ tags = "vertical-tabs"
+ 
+@@ -209,9 +207,6 @@ tags = "vertical-tabs"
+ 
+ ["browser_multiselect_tabs_close.js"]
+ 
+-["browser_multiselect_tabs_close_duplicate_tabs.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_multiselect_tabs_close_other_tabs.js"]
+ tags = "vertical-tabs"
+ 
+@@ -522,34 +517,6 @@ tags = "vertical-tabs"
+ support-files = ["browser_tab_dragdrop2_frame1.xhtml"]
+ tags = "vertical-tabs"
+ 
+-["browser_tab_group_menu.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_groups.js"]
+-support-files = ["file_new_tab_page.html"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_groups_a11y.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_groups_insertAfterCurrent.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_groups_keyboard_focus.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_groups_list.js"]
+-
+-["browser_tab_groups_tab_interactions_telemetry.js"]
+-skip-if = [
+-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && swgl", # Bug 1968371
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1968371
+-  "os == 'win' && os_version == '11.26100' && arch == 'x86_64' && ccov", # Bug 1968371
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && ccov", # Bug 1968371
+-]
+-
+-["browser_tab_groups_telemetry.js"]
+-
+ ["browser_tab_label_character_cap.js"]
+ tags = "vertical-tabs"
+ 
+@@ -559,23 +526,6 @@ tags = "vertical-tabs"
+ ["browser_tab_label_reader_mode.js"]
+ tags = "vertical-tabs"
+ 
+-["browser_tab_manager_close.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_manager_drag.js"]
+-tags = "vertical-tabs"
+-
+-["browser_tab_manager_groups.js"]
+-tags = "vertical-tabs"
+-skip-if = [
+-  "opt && standalone", # Bug 2028649
+-  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1994900
+-  "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && asan", # Bug 2028660
+-]
+-
+-["browser_tab_manager_keyboard_access.js"]
+-tags = "vertical-tabs"
+-
+ ["browser_tab_move_active_tab.js"]
+ tags = "vertical-tabs"
+ 
+diff --git a/browser/components/tabbrowser/test/browser/tabs/head.js b/browser/components/tabbrowser/test/browser/tabs/head.js
+index ebeddf2950..945e47f5a3 100644
+--- a/browser/components/tabbrowser/test/browser/tabs/head.js
++++ b/browser/components/tabbrowser/test/browser/tabs/head.js
+@@ -1,7 +1,3 @@
+-const { TabGroupTestUtils } = ChromeUtils.importESModule(
+-  "resource://testing-common/TabGroupTestUtils.sys.mjs"
+-);
+-
+ async function expectFocusAfterKey(expectedActiveElement, keyName, keyOptions) {
+   let focused = BrowserTestUtils.waitForEvent(expectedActiveElement, "focus");
+   EventUtils.synthesizeKey(keyName, keyOptions);
+@@ -421,17 +417,6 @@ function loadTestSubscript(filePath) {
+   Services.scriptloader.loadSubScript(new URL(filePath, gTestPath).href, this);
+ }
+ 
+-/**
+- * Removes a tab group (along with its tabs). Resolves when the tab group
+- * is gone.
+- *
+- * @param {MozTabbrowserTabGroup} group
+- * @returns {Promise<void>}
+- */
+-async function removeTabGroup(group) {
+-  return TabGroupTestUtils.removeTabGroup(group);
+-}
+-
+ /**
+  * @param {XULMenuElement|XULPopupElement} contextMenu
+  * @returns {Promise<void>}
+diff --git a/browser/components/urlbar/UrlbarPrefs.sys.mjs b/browser/components/urlbar/UrlbarPrefs.sys.mjs
+index a3c8526fbc..872bd90677 100644
+--- a/browser/components/urlbar/UrlbarPrefs.sys.mjs
++++ b/browser/components/urlbar/UrlbarPrefs.sys.mjs
+@@ -607,9 +607,6 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
+   // active window.
+   ["switchTabs.adoptIntoActiveWindow", false],
+ 
+-  // The minimum number of characters needed to match a tab group name.
+-  ["tabGroups.minSearchLength", 1],
+-
+   // The number of remaining times the user can interact with tab-to-search
+   // onboarding results before we stop showing them.
+   ["tabToSearch.onboard.interactionsLeft", 3],
+diff --git a/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs b/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs
+index bdff8d65d9..d361ba2b81 100644
+--- a/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs
++++ b/browser/components/urlbar/UrlbarProviderGlobalActions.sys.mjs
+@@ -38,12 +38,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
+ 
+ import { ActionsProviderQuickActions } from "moz-src:///browser/components/urlbar/ActionsProviderQuickActions.sys.mjs";
+ import { ActionsProviderContextualSearch } from "moz-src:///browser/components/urlbar/ActionsProviderContextualSearch.sys.mjs";
+-import { ActionsProviderTabGroups } from "moz-src:///browser/components/urlbar/ActionsProviderTabGroups.sys.mjs";
+ 
+ let globalActionsProviders = [
+   ActionsProviderContextualSearch,
+   ActionsProviderQuickActions,
+-  ActionsProviderTabGroups,
+ ];
+ 
+ /**
+diff --git a/browser/components/urlbar/UrlbarUtils.sys.mjs b/browser/components/urlbar/UrlbarUtils.sys.mjs
+index 49a3f43db8..b9add3fe90 100644
+--- a/browser/components/urlbar/UrlbarUtils.sys.mjs
++++ b/browser/components/urlbar/UrlbarUtils.sys.mjs
+@@ -1574,7 +1574,6 @@ export var UrlbarUtils = {
+       userContextId: parseInt(
+         gBrowser.selectedBrowser.getAttribute("usercontextid") || 0
+       ),
+-      tabGroup: gBrowser.selectedTab.group?.id ?? null,
+       prohibitRemoteResults: true,
+       providers: [
+         "UrlbarProviderAliasEngines",
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index a318175980..4b78754d41 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -5612,7 +5612,6 @@ ${
+       userContextId: parseInt(
+         this.window.gBrowser.selectedBrowser.getAttribute("usercontextid") || 0
+       ),
+-      tabGroup: this.window.gBrowser.selectedTab.group?.id ?? null,
+       currentPage: this.window.gBrowser.currentURI.spec,
+       prohibitRemoteResults:
+         event &&
+diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
+index fb5df39423..1d67319397 100644
+--- a/browser/components/urlbar/moz.build
++++ b/browser/components/urlbar/moz.build
+@@ -13,7 +13,6 @@ MOZ_SRC_FILES += [
+     "ActionsProvider.sys.mjs",
+     "ActionsProviderContextualSearch.sys.mjs",
+     "ActionsProviderQuickActions.sys.mjs",
+-    "ActionsProviderTabGroups.sys.mjs",
+     "MerinoClient.sys.mjs",
+     "QuickActionsLoaderDefault.sys.mjs",
+     "QuickSuggest.sys.mjs",
+diff --git a/browser/components/urlbar/tests/browser/browser.toml b/browser/components/urlbar/tests/browser/browser.toml
+index 0f1c0d40fb..fc6774c6cd 100644
+--- a/browser/components/urlbar/tests/browser/browser.toml
++++ b/browser/components/urlbar/tests/browser/browser.toml
+@@ -34,8 +34,6 @@ skip-if = [
+ 
+ ["browser_action_searchengine_alias.js"]
+ 
+-["browser_action_tabgroups.js"]
+-
+ ["browser_add_search_engine.js"]
+ support-files = [
+   "add_search_engine_0.xml",
+diff --git a/browser/locales/en-US/browser/appmenu.ftl b/browser/locales/en-US/browser/appmenu.ftl
+index 17ece0edc5..7cf19c6325 100644
+--- a/browser/locales/en-US/browser/appmenu.ftl
++++ b/browser/locales/en-US/browser/appmenu.ftl
+@@ -27,8 +27,6 @@ appmenuitem-new-private-window =
+     .label = New Private Window
+ appmenuitem-history =
+   .label = History
+-appmenuitem-tab-groups =
+-  .label = Tab groups
+ appmenuitem-downloads =
+   .label = Downloads
+ appmenuitem-extensions-and-themes =
+diff --git a/browser/locales/en-US/browser/browser.ftl b/browser/locales/en-US/browser/browser.ftl
+index 9f9d423bca..155a0caeaa 100644
+--- a/browser/locales/en-US/browser/browser.ftl
++++ b/browser/locales/en-US/browser/browser.ftl
+@@ -502,8 +502,6 @@ urlbar-result-action-visit = Visit
+ # Variables
+ # $container (String): the name of the target container
+ urlbar-result-action-switch-tab-with-container = Switch to Tab · <span>{ $container }</span>
+-# Used when the target tab is in a tab group that doesn't have a label.
+-urlbar-result-action-tab-group-unnamed = Unnamed group
+ # Allows the user to visit a URL that was previously copied to the clipboard.
+ urlbar-result-action-visit-from-clipboard = Visit from clipboard
+ # Directs a user to press the Tab key to perform a search with the specified
+@@ -785,13 +783,6 @@ urlbar-result-action-search-history = Search History
+ urlbar-result-action-search-tabs = Search Tabs
+ urlbar-result-action-search-actions = Search Actions
+ 
+-# Label for a quickaction result used to switch to an open tab group.
+-#  $group (String): the name of the tab group to switch to
+-urlbar-result-action-switch-to-tabgroup = Switch to { $group }
+-# Label for a quickaction result used to re-opan a saved tab group.
+-#  $group (String): the name of the tab group to re-open
+-urlbar-result-action-open-saved-tabgroup = Open { $group }
+-
+ ## Used in the context menu in urlbar view.
+ 
+ urlbar-view-context-menu-open-in-tab =
+@@ -1031,10 +1022,6 @@ toolbar-button-share-tab =
+   .label = Share
+   .tooltiptext = Share this page
+ 
+-toolbar-button-tab-groups =
+-  .label = Tab groups
+-  .tooltiptext = Show your tab groups
+-
+ ## EME notification panel
+ 
+ eme-notifications-drm-content-playing = Some audio or video on this site uses DRM software, which may limit what { -brand-short-name } can let you do with it.
+@@ -1133,10 +1120,6 @@ tabs-toolbar =
+ tabs-toolbar-new-tab =
+     .label = New Tab
+ 
+-tabs-toolbar-list-all-tabs =
+-    .label = List all tabs
+-    .tooltiptext = List all tabs
+-
+ ## Drop indicator text for pinned tabs when no tabs are pinned.
+ 
+ pinned-tabs-drop-indicator = Drop tab here to pin
+diff --git a/browser/locales/en-US/browser/confirmationHints.ftl b/browser/locales/en-US/browser/confirmationHints.ftl
+index 94d636e3ae..52cd91906e 100644
+--- a/browser/locales/en-US/browser/confirmationHints.ftl
++++ b/browser/locales/en-US/browser/confirmationHints.ftl
+@@ -14,10 +14,3 @@ confirmation-hint-pin-tab = Pinned!
+ confirmation-hint-pin-tab-description = Right-click the tab to unpin it.
+ confirmation-hint-send-to-device = Sent!
+ confirmation-hint-screenshot-copied = Screenshot copied!
+-# Variables:
+-#   $tabCount (Number): The number of duplicate tabs closed, at least 1.
+-confirmation-hint-duplicate-tabs-closed =
+-  { $tabCount ->
+-      [one] Closed { $tabCount } tab
+-      *[other] Closed { $tabCount } tabs
+-  }
+diff --git a/browser/locales/en-US/browser/preferences/preferences.ftl b/browser/locales/en-US/browser/preferences/preferences.ftl
+index 8168212913..27de66b211 100644
+--- a/browser/locales/en-US/browser/preferences/preferences.ftl
++++ b/browser/locales/en-US/browser/preferences/preferences.ftl
+@@ -183,9 +183,6 @@ settings-tabs-show-image-in-preview =
+     .label = Show an image preview when you hover on a tab
+     .accessKey = h
+ 
+-settings-tabs-drag-to-create-tab-groups =
+-    .label = Drag tabs together to create tab groups
+-
+ page-navigation-group =
+     .label = Page navigation
+ 
+diff --git a/browser/locales/en-US/browser/tabbrowser.ftl b/browser/locales/en-US/browser/tabbrowser.ftl
+index cd6b3837b9..eea786d18c 100644
+--- a/browser/locales/en-US/browser/tabbrowser.ftl
++++ b/browser/locales/en-US/browser/tabbrowser.ftl
+@@ -5,22 +5,11 @@
+ tabbrowser-empty-tab-title = New Tab
+ tabbrowser-empty-private-tab-title = New Private Tab
+ 
+-# Displayed within the tooltip on tabs inside of a tab group.
+-# Variables:
+-#   $tabGroupName (String): the user-defined name of the current tab group.
+-tabbrowser-tab-tooltip-tab-group = { $tabGroupName }
+-
+ # Displayed within the tooltip on tabs in a container.
+ # Variables:
+ #   $containerName (String): the name of the current container.
+ tabbrowser-tab-tooltip-container = { $containerName }
+ 
+-# Displayed within the tooltip on tabs inside of a tab group if the tab is also in a container.
+-# Variables:
+-#   $tabGroupName (String): the user-defined name of the current tab group.
+-#   $containerName (String): the name of the current container.
+-tabbrowser-tab-tooltip-tab-group-container = { $tabGroupName } — { $containerName }
+-
+ # This text serves as an on-screen tooltip as well as an accessible name for
+ # the "X" button that is shown on the active tab or, when multiple tabs are
+ # selected, to all their "X" buttons.
+@@ -153,11 +142,6 @@ tabbrowser-confirm-caretbrowsing-not-now = Not Now
+ 
+ ## Confirmation dialog for closing all duplicate tabs
+ 
+-tabbrowser-confirm-close-all-duplicate-tabs-title = Close duplicate tabs?
+-tabbrowser-confirm-close-all-duplicate-tabs-text = We’ll close duplicate tabs in this window. The last active
+- tab will stay open.
+-tabbrowser-confirm-close-all-duplicate-tabs-button-closetabs = Close tabs
+-
+ ##
+ 
+ # Variables:
+@@ -193,145 +177,11 @@ tabbrowser-context-unmute-selected-tabs =
+ # This string is used as an additional tooltip and accessibility description for tabs playing audio
+ tabbrowser-tab-audio-playing-description = Playing audio
+ 
+-## Tab manager menu buttons
+-## Variables:
+-##  $tabGroupName (String): The name of the tab group. See also tab-group-name-default, which will be
+-##                          used when the group's name is empty.
+-
+-tabbrowser-manager-mute-tab =
+-  .tooltiptext = Mute tab
+-tabbrowser-manager-unmute-tab =
+-  .tooltiptext = Unmute tab
+-tabbrowser-manager-close-tab =
+-  .tooltiptext = Close tab
+-# This is for tab groups that have been "saved and closed" (see tab-group-editor-action-save). It does
+-# not include "deleted" tab groups (see tab-group-editor-action-delete).
+-tabbrowser-manager-closed-tab-group =
+-  .label = { $tabGroupName }
+-  .tooltiptext = { $tabGroupName } — Closed
+-tabbrowser-manager-current-window-tab-group =
+-  .label = { $tabGroupName }
+-  .tooltiptext = { $tabGroupName } — Current window
+-
+-## Tab Groups
+-## Variables:
+-##  $tabGroupName (String): The name of the tab group. See also tab-group-name-default, which will be
+-##                          used when the group's name is empty.
+-
+-# Title placed over a list of all of the user's tab groups
+-tab-groups-list-title = Tab groups
+-
+-tab-group-name-default = Unnamed Group
+-tab-group-editor-title-create = Create tab group
+-tab-group-editor-title-edit = Manage tab group
+-tab-group-editor-name-label = Name
+-tab-group-editor-name-field =
+-  .placeholder = Example: Shopping
+-tab-group-editor-cancel =
+-  .label = Cancel
+-  .accesskey = C
+-
+-tab-group-editor-color-selector =
+-  .aria-label = Tab group color
+-tab-group-editor-color-selector2-blue = Blue
+-  .title = Blue
+-tab-group-editor-color-selector2-purple = Purple
+-  .title = Purple
+-tab-group-editor-color-selector2-cyan = Cyan
+-  .title = Cyan
+-tab-group-editor-color-selector2-orange = Orange
+-  .title = Orange
+-tab-group-editor-color-selector2-yellow = Yellow
+-  .title = Yellow
+-tab-group-editor-color-selector2-pink = Pink
+-  .title = Pink
+-tab-group-editor-color-selector2-green = Green
+-  .title = Green
+-tab-group-editor-color-selector2-gray = Gray
+-  .title = Gray
+-tab-group-editor-color-selector2-red = Red
+-  .title = Red
+-
+-tab-group-menu-closed-tab-group =
+-  .label = { $tabGroupName }
+-  .title = { $tabGroupName } — Closed
+-
+-## Variables:
+-##  $tabGroupName (String): The name of the tab group. Defaults to the value
+-##                          of tab-group-name-default.
+-
+-tab-group-description = { $tabGroupName } — Tab Group
+-tab-group-label-tooltip-collapsed = { $tabGroupName } — Collapsed
+-tab-group-label-tooltip-expanded = { $tabGroupName } — Expanded
+-tab-group-preview-name =
+-  .aria-label = Tabs in a collapsed group
+-
+-## When collapsed, the tab group label's aria-description will indicate
+-## whether the hover menu is open or closed.
+-
+-tab-group-preview-open-description = Tabs list open
+-tab-group-preview-closed-description = Tabs list closed
+-
+-##
+-
+-tab-context-unnamed-group =
+-    .label = Unnamed group
+-
+-## Variables:
+-##  $tabCount (Number): the number of tabs that are affected by the action.
+-
+-# When a tab group containing the active tab is collapsed, the active tab
+-# remains visible. An indicator appears at the end of the group showing the
+-# number of remaining tabs that are hidden by the collapsed group,
+-# e.g. "+2" for a group with 3 total tabs.
+-tab-group-overflow-count = +{ $tabCount }
+-tab-group-overflow-count-tooltip =
+-    { $tabCount ->
+-        [one] { $tabCount } more tab
+-        *[other] { $tabCount } more tabs
+-    }
+-
+ ##
+ 
+ tab-splitview-splitter =
+     .aria-label = Resize split view tabs
+ 
+-tab-group-editor-action-new-tab =
+-    .label = New tab in group
+-tab-group-editor-action-new-window =
+-    .label = Move group to new window
+-# Variables:
+-#  $linkCount (Number): the number of shareable links in the group.
+-tab-group-editor-action-copy-links =
+-    .label =
+-        { $linkCount ->
+-            [1] Copy link in group
+-           *[other] Copy { $linkCount } links in group
+-        }
+-tab-group-editor-action-save =
+-    .label = Save and close group
+-tab-group-editor-action-ungroup =
+-    .label = Ungroup tabs
+-tab-group-editor-action-delete =
+-    .label = Delete group
+-tab-group-editor-done =
+-    .label = Done
+-    .accessKey = D
+-
+-tab-context-reopen-tab-group =
+-    .label = Reopen tab group
+-
+-## The tab groups list provides a list of all open tab groups and saved tab
+-## groups in one place. When the user has no tab groups, the list instead
+-## recommends that the user create a tab group.
+-
+-# Text for a button that, when clicked, creates a new tab group
+-tab-groups-list-create-group-button = New Group
+-
+-tab-groups-list-empty-header = Tidy up your tabs
+-tab-groups-list-empty-description = Drag one tab onto another or right-click a tab to start organizing. We’ll save your groups here so they’re easy to find later.
+-tab-groups-list-empty-button = Create a tab group
+-
+ ## Split View
+ 
+ # Split view tabs display their respective contents side by side
+diff --git a/browser/themes/osx/browser.css b/browser/themes/osx/browser.css
+index 3a5f446a6c..04dea00260 100644
+--- a/browser/themes/osx/browser.css
++++ b/browser/themes/osx/browser.css
+@@ -134,8 +134,7 @@
+ 
+ /* ::::: tabbrowser ::::: */
+ 
+-.tab-label,
+-.tab-group-label {
++.tab-label {
+   margin-block: 1px 0;
+ }
+ 
+diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
+index a356647380..b37ed98171 100644
+--- a/browser/themes/shared/browser-shared.css
++++ b/browser/themes/shared/browser-shared.css
+@@ -11,7 +11,6 @@
+ @import url("chrome://browser/skin/tabbrowser/tab.tokens.css");
+ @import url("chrome://browser/skin/tabbrowser/tabs-navbar.tokens.css");
+ @import url("chrome://browser/skin/tabbrowser/tabs.css");
+-@import url("chrome://browser/skin/tabbrowser/tab-groups-list.css");
+ @import url("chrome://browser/skin/tabbrowser/tab-hover-preview.css");
+ @import url("chrome://browser/skin/toolbarbuttons.css");
+ @import url("chrome://browser/skin/toolbarbutton-icons.css");
+diff --git a/browser/themes/shared/customizableui/panelUI-shared.css b/browser/themes/shared/customizableui/panelUI-shared.css
+index 2306b75663..c3a5a40bc5 100644
+--- a/browser/themes/shared/customizableui/panelUI-shared.css
++++ b/browser/themes/shared/customizableui/panelUI-shared.css
+@@ -509,10 +509,6 @@ menupopup[emptyplacesresult] > .hide-if-empty-places-result {
+   max-width: var(--menu-panel-width-wide);
+ }
+ 
+-#toolbar-tabGroupsListView {
+-  max-width: var(--menu-panel-width);
+-}
+-
+ /* Add 2 * 16px extra width for touch mode button padding. */
+ #appMenu-popup[touchmode] panelview {
+   min-width: calc(var(--menu-panel-width) + 32px);
+diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
+index 38451a7f4c..ac5d692768 100644
+--- a/browser/themes/shared/jar.inc.mn
++++ b/browser/themes/shared/jar.inc.mn
+@@ -200,9 +200,6 @@
+   skin/classic/browser/tabbrowser/tab-audio-blocked-small.svg  (../shared/tabbrowser/tab-audio-blocked-small.svg)
+   skin/classic/browser/tabbrowser/tab-audio-blocked-circle-12.svg (../shared/tabbrowser/tab-audio-blocked-circle-12.svg)
+   skin/classic/browser/tabbrowser/tab-drag-indicator.svg       (../shared/tabbrowser/tab-drag-indicator.svg)
+-  skin/classic/browser/tabbrowser/tab-group-chicklet.svg       (../shared/tabbrowser/tab-group-chicklet.svg)
+-  skin/classic/browser/tabbrowser/tab-groups.svg               (../shared/tabbrowser/tab-groups.svg)
+-  skin/classic/browser/tabbrowser/tab-groups-list.css          (../shared/tabbrowser/tab-groups-list.css)
+   skin/classic/browser/tabbrowser/tab-hover-preview.css        (../shared/tabbrowser/tab-hover-preview.css)
+   skin/classic/browser/tabbrowser/tab.tokens.css               (../shared/tabbrowser/tab.tokens.css)
+   skin/classic/browser/tabbrowser/tabs-navbar.tokens.css       (../shared/tabbrowser/tabs-navbar.tokens.css)
+@@ -230,5 +227,4 @@
+ 
+ 
+   skin/classic/browser/illustrations/market-opt-in.svg         (../shared/illustrations/market-opt-in.svg)
+-  skin/classic/browser/illustrations/tab-groups.svg            (../shared/illustrations/tab-groups.svg)
+   skin/classic/browser/illustrations/yelpRealtime-opt-in.svg   (../shared/illustrations/yelpRealtime-opt-in.svg)
+diff --git a/browser/themes/shared/tabbrowser/tab-hover-preview.css b/browser/themes/shared/tabbrowser/tab-hover-preview.css
+index 5ba0c0b153..388dfd1a68 100644
+--- a/browser/themes/shared/tabbrowser/tab-hover-preview.css
++++ b/browser/themes/shared/tabbrowser/tab-hover-preview.css
+@@ -74,9 +74,3 @@
+     opacity: 1;
+   }
+ }
+-
+-#tabgroup-panel-content {
+-  & toolbarbutton.active-tab {
+-    font-weight: var(--font-weight-semibold);
+-  }
+-}
+diff --git a/browser/themes/shared/tabbrowser/tab.tokens.css b/browser/themes/shared/tabbrowser/tab.tokens.css
+index fcd0dcbcef..4ce1a1fc4e 100644
+--- a/browser/themes/shared/tabbrowser/tab.tokens.css
++++ b/browser/themes/shared/tabbrowser/tab.tokens.css
+@@ -17,51 +17,6 @@
+     --tab-border-radius: var(--toolbarbutton-border-radius);
+     --tab-box-shadow: var(--box-shadow-level-1);
+     --tab-close-button-padding: 6px;
+-    --tab-group-blue: light-dark(var(--color-blue-50), var(--color-blue-10));
+-    --tab-group-blue-hover: light-dark(var(--color-blue-60), var(--color-blue-20));
+-    --tab-group-blue-invert: light-dark(var(--color-blue-10), var(--color-blue-50));
+-    --tab-group-blue-text: light-dark(var(--color-white), var(--color-blue-60));
+-    --tab-group-blue-text-invert: light-dark(var(--color-blue-60), var(--color-white));
+-    --tab-group-cyan: light-dark(var(--color-cyan-50), var(--color-cyan-10));
+-    --tab-group-cyan-hover: light-dark(var(--color-cyan-60), var(--color-cyan-20));
+-    --tab-group-cyan-invert: light-dark(var(--color-cyan-10), var(--color-cyan-50));
+-    --tab-group-cyan-text: light-dark(var(--color-white), var(--color-cyan-60));
+-    --tab-group-cyan-text-invert: light-dark(var(--color-cyan-60), var(--color-white));
+-    --tab-group-gray: light-dark(var(--color-gray-55), var(--color-gray-0));
+-    --tab-group-gray-hover: light-dark(var(--color-gray-65), var(--color-gray-10));
+-    --tab-group-gray-invert: light-dark(var(--color-gray-0), var(--color-gray-55));
+-    --tab-group-gray-text: light-dark(var(--color-white), var(--color-gray-65));
+-    --tab-group-gray-text-invert: light-dark(var(--color-gray-65), var(--color-white));
+-    --tab-group-green: light-dark(var(--color-green-50), var(--color-green-10));
+-    --tab-group-green-hover: light-dark(var(--color-green-60), var(--color-green-20));
+-    --tab-group-green-invert: light-dark(var(--color-green-10), var(--color-green-50));
+-    --tab-group-green-text: light-dark(var(--color-white), var(--color-green-60));
+-    --tab-group-green-text-invert: light-dark(var(--color-green-60), var(--color-white));
+-    --tab-group-orange: light-dark(var(--color-orange-50), var(--color-orange-10));
+-    --tab-group-orange-hover: light-dark(var(--color-orange-60), var(--color-orange-20));
+-    --tab-group-orange-invert: light-dark(var(--color-orange-10), var(--color-orange-50));
+-    --tab-group-orange-text: light-dark(var(--color-white), var(--color-orange-60));
+-    --tab-group-orange-text-invert: light-dark(var(--color-orange-60), var(--color-white));
+-    --tab-group-pink: light-dark(var(--color-pink-50), var(--color-pink-10));
+-    --tab-group-pink-hover: light-dark(var(--color-pink-60), var(--color-pink-20));
+-    --tab-group-pink-invert: light-dark(var(--color-pink-10), var(--color-pink-50));
+-    --tab-group-pink-text: light-dark(var(--color-white), var(--color-pink-60));
+-    --tab-group-pink-text-invert: light-dark(var(--color-pink-60), var(--color-white));
+-    --tab-group-purple: light-dark(var(--color-purple-50), var(--color-purple-10));
+-    --tab-group-purple-hover: light-dark(var(--color-purple-60), var(--color-purple-20));
+-    --tab-group-purple-invert: light-dark(var(--color-purple-10), var(--color-purple-50));
+-    --tab-group-purple-text: light-dark(var(--color-white), var(--color-purple-60));
+-    --tab-group-purple-text-invert: light-dark(var(--color-purple-60), var(--color-white));
+-    --tab-group-red: light-dark(var(--color-red-50), var(--color-red-10));
+-    --tab-group-red-hover: light-dark(var(--color-red-60), var(--color-red-20));
+-    --tab-group-red-invert: light-dark(var(--color-red-10), var(--color-red-50));
+-    --tab-group-red-text: light-dark(var(--color-white), var(--color-red-60));
+-    --tab-group-red-text-invert: light-dark(var(--color-red-60), var(--color-white));
+-    --tab-group-yellow: light-dark(var(--color-yellow-50), var(--color-yellow-10));
+-    --tab-group-yellow-hover: light-dark(var(--color-yellow-60), var(--color-yellow-20));
+-    --tab-group-yellow-invert: light-dark(var(--color-yellow-10), var(--color-yellow-50));
+-    --tab-group-yellow-text: light-dark(var(--color-white), var(--color-yellow-60));
+-    --tab-group-yellow-text-invert: light-dark(var(--color-yellow-60), var(--color-white));
+     --tab-hover-outline-color: transparent;
+     --tab-icon-end-margin: 5.5px;
+     --tab-inline-padding: var(--dimension-8);
+diff --git a/browser/themes/shared/tabbrowser/tab.tokens.json b/browser/themes/shared/tabbrowser/tab.tokens.json
+index d9336df15a..be5e8487ec 100644
+--- a/browser/themes/shared/tabbrowser/tab.tokens.json
++++ b/browser/themes/shared/tabbrowser/tab.tokens.json
+@@ -154,313 +154,5 @@
+         "value": "{space.medium}"
+       }
+     }
+-  },
+-  "group": {
+-    "blue": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.blue.50}",
+-          "dark": "{color.blue.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.blue.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.blue.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.blue.60}",
+-          "dark": "{color.blue.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.blue.10}",
+-          "dark": "{color.blue.50}"
+-        }
+-      }
+-    },
+-    "purple": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.purple.50}",
+-          "dark": "{color.purple.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.purple.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.purple.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.purple.60}",
+-          "dark": "{color.purple.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.purple.10}",
+-          "dark": "{color.purple.50}"
+-        }
+-      }
+-    },
+-    "cyan": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.cyan.50}",
+-          "dark": "{color.cyan.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.cyan.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.cyan.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.cyan.60}",
+-          "dark": "{color.cyan.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.cyan.10}",
+-          "dark": "{color.cyan.50}"
+-        }
+-      }
+-    },
+-    "orange": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.orange.50}",
+-          "dark": "{color.orange.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.orange.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.orange.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.orange.60}",
+-          "dark": "{color.orange.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.orange.10}",
+-          "dark": "{color.orange.50}"
+-        }
+-      }
+-    },
+-    "yellow": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.yellow.50}",
+-          "dark": "{color.yellow.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.yellow.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.yellow.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.yellow.60}",
+-          "dark": "{color.yellow.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.yellow.10}",
+-          "dark": "{color.yellow.50}"
+-        }
+-      }
+-    },
+-    "pink": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.pink.50}",
+-          "dark": "{color.pink.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.pink.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.pink.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.pink.60}",
+-          "dark": "{color.pink.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.pink.10}",
+-          "dark": "{color.pink.50}"
+-        }
+-      }
+-    },
+-    "green": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.green.50}",
+-          "dark": "{color.green.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.green.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.green.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.green.60}",
+-          "dark": "{color.green.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.green.10}",
+-          "dark": "{color.green.50}"
+-        }
+-      }
+-    },
+-    "red": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.red.50}",
+-          "dark": "{color.red.10}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.red.60}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.red.60}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.red.60}",
+-          "dark": "{color.red.20}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.red.10}",
+-          "dark": "{color.red.50}"
+-        }
+-      }
+-    },
+-    "gray": {
+-      "@base": {
+-        "value": {
+-          "light": "{color.gray.55}",
+-          "dark": "{color.gray.0}"
+-        }
+-      },
+-      "text": {
+-        "@base": {
+-          "value": {
+-            "light": "{color.white.@base}",
+-            "dark": "{color.gray.65}"
+-          }
+-        },
+-        "invert": {
+-          "value": {
+-            "dark": "{color.white.@base}",
+-            "light": "{color.gray.65}"
+-          }
+-        }
+-      },
+-      "hover": {
+-        "value": {
+-          "light": "{color.gray.65}",
+-          "dark": "{color.gray.10}"
+-        }
+-      },
+-      "invert": {
+-        "value": {
+-          "light": "{color.gray.0}",
+-          "dark": "{color.gray.55}"
+-        }
+-      }
+-    }
+   }
+ }
+diff --git a/browser/themes/shared/tabbrowser/tabs.css b/browser/themes/shared/tabbrowser/tabs.css
+index c599d74c54..b435d1674f 100644
+--- a/browser/themes/shared/tabbrowser/tabs.css
++++ b/browser/themes/shared/tabbrowser/tabs.css
+@@ -4,34 +4,19 @@
+ 
+ :root {
+   --tabstrip-inner-border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+-  --tab-group-suggestions-loading-animation-color-1: color-mix(in srgb, currentColor 5%, transparent);
+-  --tab-group-suggestions-loading-animation-color-2: color-mix(in srgb, currentColor 35%, transparent);
+   --tab-min-height: 32px;
+-  --tab-group-label-size: var(--tab-min-height);
+-  &[uidensity="touch"] {
+-    --tab-group-label-size: var(--tab-min-height);
+-  }
+   @media not -moz-pref("browser.nova.enabled") {
+     --tab-min-height: 36px;
+-    --tab-group-label-size: 24px;
+     &[uidensity="compact"] {
+       --tab-min-height: 29px;
+     }
+     &[uidensity="touch"] {
+       --tab-min-height: 41px;
+-      --tab-group-label-size: 27px;
+     }
+   }
+-  --tab-group-counter-size: 24px;
+   --split-view-padding-block: 2px;
+   --split-view-tab-padding-inline: 2px;
+   --tabstrip-min-height: calc(var(--tab-min-height) + 2 * var(--tab-block-margin));
+-  --tab-group-label-height: max(1.5em, var(--tab-min-height) - 14px);
+-  --tab-group-label-padding: 4px;
+-  --tab-group-label-highlight-thickness: 3px;
+-  --tab-group-label-animation-duration: 150ms;
+-  --tab-group-line-thickness: 2px;
+-  --tab-group-line-toolbar-border-distance: 1px;
+   /* Collapsed tabs should be square, so set width to match the min height */
+   --tab-collapsed-background-width: var(--tab-min-height);
+   --tab-collapsed-width: calc(var(--tab-collapsed-background-width) + 2 * var(--tab-inner-inline-margin));
+@@ -61,39 +46,6 @@
+     --tab-vertical-scrollbar-color: color-mix(in srgb, currentColor 26%, transparent) transparent;
+   }
+ 
+-  /* TAB GROUP COLORS
+-   * tab-group-color-* is used for expanded groups in light mode and collapsed groups in dark mode
+-   * tab-group-color-*-invert is used for expanded groups in dark mode
+-   * tab-group-color-*-pale is used for collapsed groups in light mode */
+-  --tab-group-color-blue: var(--color-blue-70);
+-  --tab-group-color-blue-invert: var(--color-blue-20);
+-  --tab-group-color-blue-pale: var(--color-blue-0);
+-  --tab-group-color-purple: var(--color-purple-70);
+-  --tab-group-color-purple-invert: var(--color-purple-20);
+-  --tab-group-color-purple-pale: var(--color-purple-0);
+-  --tab-group-color-cyan: var(--color-cyan-70);
+-  --tab-group-color-cyan-invert: var(--color-cyan-20);
+-  --tab-group-color-cyan-pale: var(--color-cyan-0);
+-  --tab-group-color-orange: var(--color-orange-70);
+-  --tab-group-color-orange-invert: var(--color-orange-20);
+-  --tab-group-color-orange-pale: var(--color-orange-0);
+-  --tab-group-color-yellow: var(--color-yellow-70);
+-  --tab-group-color-yellow-invert: var(--color-yellow-20);
+-  --tab-group-color-yellow-pale: var(--color-yellow-0);
+-  --tab-group-color-pink: var(--color-pink-70);
+-  --tab-group-color-pink-invert: var(--color-pink-20);
+-  --tab-group-color-pink-pale: var(--color-pink-0);
+-  --tab-group-color-green: var(--color-green-70);
+-  --tab-group-color-green-invert: var(--color-green-20);
+-  --tab-group-color-green-pale: var(--color-green-0);
+-  --tab-group-color-red: var(--color-red-70);
+-  --tab-group-color-red-invert: var(--color-red-20);
+-  --tab-group-color-red-pale: var(--color-red-0);
+-  --tab-group-color-gray: #5e6a77;
+-  --tab-group-color-gray-invert: #99a6b4;
+-  --tab-group-color-gray-pale: #f2f9ff;
+-
+-  --tab-group-label-text-dark: var(--color-gray-100);
+   /* 5px of padding-block are adding to .tabbrowser-tab */
+   --tab-height-with-margin-padding: calc(5px + var(--tab-min-height) + (2 * var(--tab-block-margin)));
+ }
+@@ -114,10 +66,6 @@
+    * taking all the toolbar space. */
+   flex: 1000 1000;
+ 
+-  &[movingtab-group] {
+-    --tab-dragover-outline-color: var(--dragover-tab-group-color);
+-  }
+-
+   &[orient="horizontal"] {
+     min-height: var(--tabstrip-min-height);
+ 
+@@ -143,14 +91,6 @@
+   &[noshadowfortests] {
+     --tab-selected-shadow: none;
+   }
+-
+-  &[orient="horizontal"] {
+-    --tab-group-label-highlight-radius: 2px;
+-  }
+-
+-  &[orient="vertical"] {
+-    --tab-group-label-highlight-radius: 4px;
+-  }
+ }
+ 
+ #navigator-toolbox[movingtab] > #nav-bar {
+@@ -234,7 +174,7 @@ tab-split-view-wrapper[dragtarget] {
+     position: relative;
+ 
+     @media (prefers-reduced-motion: no-preference) {
+-      :not(tab-group:active) > &[fadein]:not(:active, [multiselected]),
++      &[fadein]:not(:active, [multiselected]),
+       &[multiselected-move-together],
+       &[tabdrop-samewindow] {
+         transition: var(--tab-dragover-transition);
+@@ -920,29 +860,6 @@ tab-split-view-wrapper[dragtarget] {
+       color 50ms ease,
+       outline-color 50ms ease;
+   }
+-
+-  #tabbrowser-tabs[movingtab-group] & {
+-    &[dragover-groupTarget] {
+-      background-color: light-dark(var(--dragover-tab-group-color-pale), var(--dragover-tab-group-color));
+-      color: light-dark(var(--dragover-tab-group-color), var(--dragover-tab-group-color-pale));
+-      outline-color: light-dark(var(--dragover-tab-group-color), var(--dragover-tab-group-color-pale));
+-
+-      @media -moz-pref("browser.nova.enabled") {
+-        background-color: var(--dragover-tab-group-color-invert);
+-        color: currentColor;
+-        outline-color: var(--dragover-tab-group-color);
+-        outline-width: 2px;
+-      }
+-    }
+-
+-    &:is([selected], [multiselected]) {
+-      @media not -moz-pref("browser.nova.enabled") {
+-        outline-color: var(--dragover-tab-group-color);
+-        outline-width: 2px;
+-        outline-offset: -2px;
+-      }
+-    }
+-  }
+ }
+ 
+ /* Keyboard focus outline */
+@@ -1090,44 +1007,6 @@ tab-split-view-wrapper[dragtarget] {
+ 
+ /* Split View */
+ 
+-tab-group > tab-split-view-wrapper {
+-  #tabbrowser-tabs[orient="vertical"] & {
+-    #tabbrowser-tabs[expanded] & {
+-      margin-inline-start: calc(var(--space-medium) + var(--tab-inner-inline-margin) - var(--space-xsmall));
+-    }
+-
+-    #tabbrowser:not([expanded]) & {
+-      margin-inline-start: calc(var(--space-medium) - var(--space-xsmall));
+-    }
+-
+-    #tabbrowser-tabs:not([expanded]) & {
+-      .tab-group-line {
+-        inset-inline-start: calc(((var(--space-medium)) * -1) + 2px) !important;
+-      }
+-    }
+-
+-    > .tabbrowser-tab {
+-      overflow: visible;
+-
+-      .tab-group-line {
+-        inset-inline-start: calc(var(--space-medium) * -1) !important;
+-        inset-block-start: calc(var(--space-xsmall) * -2);
+-        inset-block-end: calc(var(--space-xsmall) * -1);
+-      }
+-
+-      &:last-child {
+-        .tab-group-line {
+-          display: none;
+-
+-          @container vertical-tabs-container (max-width: 210px) {
+-            display: flex;
+-          }
+-        }
+-      }
+-    }
+-  }
+-}
+-
+ #tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper {
+   margin-block: var(--tab-block-margin);
+   margin-inline: 0;
+@@ -1138,36 +1017,10 @@ tab-group > tab-split-view-wrapper {
+   max-width: var(--tab-max-width);
+   transition: var(--tab-width-transition);
+ 
+-  .tab-group-line {
+-    inset-block-end: calc(var(--tab-group-line-toolbar-border-distance) - var(--tab-block-margin) - var(--split-view-padding-block));
+-    @media not -moz-pref("browser.nova.enabled") {
+-      inset-inline-start: calc(var(--space-small) * -2);
+-    }
+-    @media -moz-pref("browser.nova.enabled") {
+-      inset-inline-end: calc(-1 * var(--tab-overflow-clip-margin) - var(--split-view-tab-padding-inline));
+-    }
+-  }
+-
+-  &[last-tab-or-split-view] .tabbrowser-tab:last-child .tab-group-line {
+-    inset-inline-end: calc(var(--tab-border-radius) / 2);
+-    @media -moz-pref("browser.nova.enabled") {
+-      inset-inline-end: calc(-1 * var(--tab-overflow-clip-margin));
+-    }
+-  }
+-
+   &:has(tab:is([muted], [soundplaying], [activemedia-blocked])) {
+     min-width: 200px;
+   }
+ 
+-  tab-group[collapsed] &:not([hasactivetab]) {
+-    min-width: 0 !important;
+-    max-width: 0 !important;
+-    max-height: 0 !important;
+-    padding: 0;
+-    margin: 0;
+-    overflow: hidden;
+-  }
+-
+   .tabbrowser-tab {
+     padding-inline: var(--split-view-tab-padding-inline);
+ 
+@@ -1175,10 +1028,6 @@ tab-group > tab-split-view-wrapper {
+       min-height: calc(var(--tab-min-height) - 4px); /* exclude the 4px padding normally added */
+     }
+ 
+-    tab-group & {
+-      overflow: visible;
+-    }
+-
+     .tab-content[attention]:not(selected) {
+       background-position-y: bottom 0.5px !important;
+       background-position-x: left calc(var(--tab-inline-padding) + var(--icon-size) - 7px) !important;
+@@ -1193,11 +1042,6 @@ tab-group > tab-split-view-wrapper {
+         }
+       }
+     }
+-
+-    /* prettier-ignore */
+-    #tabbrowser-tabs[movingtab-addToGroup] tab-split-view-wrapper[dragtarget] & {
+-      overflow: visible;
+-    }
+   }
+ }
+ 
+@@ -1231,20 +1075,6 @@ tab-group > tab-split-view-wrapper {
+     outline: 1px solid var(--tab-dragover-outline-color);
+   }
+ 
+-  /* show outline when split view wrapper is about to be grouped */
+-  #tabbrowser-tabs[movingtab-group] &[dragover-groupTarget] {
+-    background-color: light-dark(var(--dragover-tab-group-color-pale), var(--dragover-tab-group-color));
+-    color: light-dark(var(--dragover-tab-group-color), var(--dragover-tab-group-color-pale));
+-    outline-color: light-dark(var(--dragover-tab-group-color), var(--dragover-tab-group-color-pale));
+-
+-    @media -moz-pref("browser.nova.enabled") {
+-      background-color: var(--dragover-tab-group-color-invert);
+-      color: currentColor;
+-      outline-color: var(--dragover-tab-group-color);
+-      outline-width: 2px;
+-    }
+-  }
+-
+   .tabbrowser-tab {
+     padding-block: 0 !important;
+ 
+@@ -1556,539 +1386,6 @@ tab-group > tab-split-view-wrapper {
+   }
+ }
+ 
+-/* Tab Groups */
+-
+-/*
+- * .tab-group-line needs to span the drop shadows + space between tabs in the
+- * same tab group so that the whole tab group appears to be underlined by an
+- * unbroken line.
+- *
+- * The last tab in a tab group should have its group underline stop
+- * at the end edge of the tab itself, otherwise it looks like the tab group
+- * extends too far past the edge of the tab.
+- *
+- * When a tab group with the currently selected tab is collapsed, the selected
+- * tab remains visible along with its underline. If there are other tabs in
+- * the group that have been hidden by the collapse, a counter indicating the
+- * number of hidden tabs appears at the end of the group, which continues
+- * the underline, so in this case the line should not terminate underneath
+- * the tab.
+- *
+- */
+-.tab-group-line {
+-  display: none;
+-  position: absolute;
+-  background-color: var(--tab-group-line-color);
+-
+-  /* prettier-ignore */
+-  #tabbrowser-tabs:is([movingtab-ungroup], [movingtab-group]) tab-split-view-wrapper[dragtarget] & {
+-    display: none;
+-  }
+-
+-  /* prettier-ignore */
+-  #tabbrowser-tabs[orient="vertical"]:is([movingtab-ungroup], [movingtab-group]) tab-split-view-wrapper[dragtarget] .tabbrowser-tab:first-child & {
+-    display: flex;
+-  }
+-
+-  /* prettier-ignore */
+-  #tabbrowser-tabs[movingtab][movingtab-addToGroup]:not([movingtab-group], [movingtab-ungroup]) tab-split-view-wrapper[dragtarget] & {
+-    display: flex;
+-    background-color: light-dark(var(--dragover-tab-group-color), var(--dragover-tab-group-color-invert));
+-
+-    @media -moz-pref("browser.nova.enabled") {
+-      background-color: var(--dragover-tab-group-color);
+-    }
+-  }
+-
+-  /* prettier-ignore */
+-  #tabbrowser-tabs[orient="vertical"][movingtab][movingtab-addToGroup]:not([expanded]) tab-split-view-wrapper[dragtarget] & {
+-    inset-inline-start: calc(((var(--space-medium)) * -1) + 2px) !important;
+-  }
+-
+-  /* prettier-ignore */
+-  #tabbrowser-tabs[orient="vertical"][movingtab]:is([expanded]) tab-split-view-wrapper[dragtarget] .tabbrowser-tab:last-child & {
+-    display: none;
+-  }
+-
+-  #tabbrowser-tabs[orient="horizontal"] & {
+-    height: var(--tab-group-line-thickness);
+-    inset-inline: calc(-1 * var(--tab-overflow-clip-margin));
+-    inset-block-end: var(--tab-group-line-toolbar-border-distance);
+-
+-    tab-group:not([collapsed]) > .tabbrowser-tab:last-of-type > .tab-stack > .tab-background > &,
+-    tab-group[collapsed]:not([hasmultipletabs]) & {
+-      inset-inline-end: calc(var(--tab-border-radius) / 2);
+-      border-start-end-radius: calc(var(--tab-group-line-thickness) / 2);
+-      border-end-end-radius: calc(var(--tab-group-line-thickness) / 2);
+-      @media -moz-pref("browser.nova.enabled") {
+-        inset-inline-end: calc(-1 * var(--tab-overflow-clip-margin));
+-      }
+-    }
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"] & {
+-    width: var(--tab-group-line-thickness);
+-    inset-block: -3px -2px;
+-    inset-inline: 2px 0;
+-
+-    #tabbrowser-tabs[expanded] & {
+-      inset-inline-start: 0;
+-    }
+-
+-    tab-group:not([collapsed]) > .tabbrowser-tab:last-of-type > .tab-stack > .tab-background > &,
+-    tab-group[collapsed]:not([hasmultipletabs]) & {
+-      inset-block-end: 0;
+-      border-end-start-radius: calc(var(--tab-group-line-thickness) / 2);
+-      border-end-end-radius: calc(var(--tab-group-line-thickness) / 2);
+-    }
+-  }
+-
+-  tab-group & {
+-    display: flex;
+-  }
+-
+-  /* prettier-ignore */
+-  #tabbrowser-tabs:is([movingtab-ungroup], [movingtab-group]) tab-group > tab-split-view-wrapper:active .tabbrowser-tab > .tab-stack > .tab-background > & {
+-    display: none;
+-  }
+-
+-  /* prettier-ignore */
+-  #tabbrowser-tabs[movingtab]:not([movingtab-group],[movingtab-ungroup]) .tabbrowser-tab:is(:active,[multiselected]) > .tab-stack > .tab-background > & {
+-    display: flex;
+-    background-color: light-dark(var(--dragover-tab-group-color), var(--dragover-tab-group-color-invert));
+-    border-radius: var(--border-radius-xsmall);
+-
+-    @media -moz-pref("browser.nova.enabled") {
+-      background-color: var(--dragover-tab-group-color);
+-    }
+-  }
+-
+-  #tabbrowser-tabs:is([movingtab-group], [movingtab-ungroup]) &:is([selected], [multiselected]) {
+-    display: none;
+-  }
+-}
+-
+-tab-group {
+-  /*
+-   * Let the tab bar flexbox distribute space between all tabs evenly, regardless of
+-   * whether they are children of the tab bar directly or children of tab groups
+-   */
+-  display: contents;
+-
+-  --tab-group-line-color: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+-  @media -moz-pref("browser.nova.enabled") {
+-    --tab-group-line-color: var(--tab-group-background-color);
+-  }
+-
+-  #tabbrowser-tabs[orient="horizontal"] &[movingtabgroup][collapsed] > .tabbrowser-tab[visuallyselected],
+-  #tabbrowser-tabs[orient="horizontal"] &[collapsed] > .tabbrowser-tab:not([visuallyselected], [multiselected]) {
+-    min-width: 0 !important;
+-    max-width: 0 !important;
+-    padding: 0;
+-    overflow-clip-margin: 0;
+-  }
+-
+-  #tabbrowser-tabs[orient="horizontal"] &[movingtabgroup][collapsed] > tab-split-view-wrapper[hasactivetab],
+-  #tabbrowser-tabs[orient="vertical"] &[movingtabgroup][collapsed] > .tabbrowser-tab[visuallyselected],
+-  #tabbrowser-tabs[orient="vertical"] &[movingtabgroup][collapsed] > tab-split-view-wrapper[hasactivetab],
+-  #tabbrowser-tabs[orient="vertical"] &[collapsed] > .tabbrowser-tab:not([visuallyselected], [multiselected]),
+-  #tabbrowser-tabs[orient="vertical"] &[collapsed] > tab-split-view-wrapper:not([hasactivetab]) {
+-    display: none;
+-  }
+-
+-  &[collapsed] {
+-    @media not -moz-pref("browser.nova.enabled") {
+-      --tab-group-line-color: light-dark(var(--tab-group-color), var(--tab-group-color-pale));
+-    }
+-    /* Override xul.css, we're using the collapsed attribute for our own purposes */
+-    visibility: inherit;
+-  }
+-}
+-
+-#tabbrowser-tabs[orient="vertical"][expanded] {
+-  tab-group > :is(.tab-group-label-container, .tabbrowser-tab),
+-  &[movingtab][movingtab-addToGroup]:not([movingtab-group], [movingtab-ungroup]) .tabbrowser-tab:is(:active, [multiselected]) {
+-    margin-inline-start: var(--space-medium);
+-  }
+-
+-  &[movingtab][movingtab-addToGroup]:not([movingtab-group], [movingtab-ungroup]) tab-split-view-wrapper > .tabbrowser-tab:is(:active, [multiselected]) {
+-    margin-inline-start: unset;
+-  }
+-}
+-
+-/**
+-* Tab group label and overflow counter should appear to be underlined
+-* with the same continuous line as the group's tabs. This is achieved
+-* by positioning pseudoelement of the appropriate size and color.
+-*/
+-.tab-group-label-container,
+-.tab-group-overflow-count-container {
+-  position: relative;
+-
+-  #tabbrowser-tabs:is([orient="horizontal"], [orient="vertical"]:not([expanded])) tab-group:not([collapsed]) > &::after,
+-  #tabbrowser-tabs:is([orient="horizontal"], [orient="vertical"]:not([expanded])) tab-group[hasactivetab] > &::after,
+-  #tabbrowser-tabs[orient="vertical"] tab-group[hasactivetab][hasmultipletabs] > &.tab-group-overflow-count-container::after {
+-    content: "";
+-    background-color: var(--tab-group-line-color);
+-    position: absolute;
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"][expanded] & {
+-    contain: inline-size;
+-  }
+-}
+-
+-.tab-group-label-container {
+-  &[dragtarget] {
+-    z-index: 3;
+-    position: absolute;
+-    pointer-events: none; /* avoid blocking dragover events on scroll buttons */
+-  }
+-
+-  @media (prefers-reduced-motion: no-preference) {
+-    #tabbrowser-tabs[movingtab] &:not(:active) {
+-      transition: var(--tab-dragover-transition);
+-    }
+-  }
+-
+-  /*
+-   * Provide some empty space to either side of the tab group label.
+-   * Use margin at the start because the group line should not extend beyond
+-   * the tab group label.
+-   * Use padding at the end because the group line should extend to connect to
+-   * the group line of the first tab in the group.
+-   */
+-  #tabbrowser-tabs[orient="horizontal"] & {
+-    margin-inline-start: 3px;
+-    padding-inline-end: 3px;
+-  }
+-  #tabbrowser-tabs[orient="vertical"] & {
+-    margin-block-start: var(--space-small);
+-
+-    tab-group:not([collapsed]) > &,
+-    tab-group[collapsed][hasactivetab] > & {
+-      padding-block-end: var(--space-small);
+-    }
+-  }
+-
+-  #tabbrowser-tabs[orient="horizontal"] tab-group:not([collapsed]) > &::after,
+-  #tabbrowser-tabs[orient="horizontal"] tab-group[collapsed][hasactivetab]:not([movingtabgroup]) > &::after {
+-    height: var(--tab-group-line-thickness);
+-    inset: auto 0 var(--tab-group-line-toolbar-border-distance);
+-    border-start-start-radius: 1px;
+-    border-end-start-radius: 1px;
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"] tab-group:not([collapsed]) > &::after,
+-  #tabbrowser-tabs[orient="vertical"] tab-group[collapsed][hasactivetab]:not([movingtabgroup]) > &::after {
+-    width: var(--tab-group-line-thickness);
+-    inset-block: 0;
+-    inset-inline: 2px auto;
+-    border-start-start-radius: 1px;
+-    border-start-end-radius: 1px;
+-  }
+-}
+-
+-.tab-group-overflow-count-container {
+-  display: none;
+-
+-  #tabbrowser-tabs:not([movingtab]) tab-group[collapsed][hasmultipletabs][hasactivetab] > & {
+-    display: flex;
+-  }
+-
+-  /*
+-   * Similar to .tab-group-label, use padding/margin to space the indicator
+-   * correctly relative to the group line.
+-   */
+-  #tabbrowser-tabs[orient="horizontal"] & {
+-    padding-inline-end: 3px;
+-    margin-inline-end: 3px;
+-
+-    @media -moz-pref("browser.nova.enabled") {
+-      padding-inline-start: var(--space-xsmall);
+-    }
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"] & {
+-    #tabbrowser-tabs[expanded] & {
+-      margin-inline-start: var(--space-medium);
+-    }
+-
+-    tab-group:not([collapsed]) > & {
+-      margin-block-end: var(--space-small);
+-    }
+-  }
+-
+-  #tabbrowser-tabs[orient="horizontal"] tab-group[hasactivetab][hasmultipletabs] > &::after {
+-    height: var(--tab-group-line-thickness);
+-    inset: auto 0 var(--tab-group-line-toolbar-border-distance);
+-    border-start-end-radius: 1px;
+-    border-end-end-radius: 1px;
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"] tab-group[hasactivetab][hasmultipletabs] > &::after {
+-    width: var(--tab-group-line-thickness);
+-    inset-block: 0;
+-    border-end-start-radius: 1px;
+-    border-end-end-radius: 1px;
+-  }
+-
+-  #tabbrowser-tabs:not([expanded]) &::after {
+-    inset-inline: 2px auto;
+-  }
+-}
+-
+-.tab-group-overflow-count {
+-  color: var(--tab-group-line-color);
+-  margin: 0;
+-  padding: var(--space-small);
+-
+-  #tabbrowser-tabs[orient="vertical"] & {
+-    margin-inline-start: var(--tab-inner-inline-margin);
+-    width: var(--tab-group-counter-size);
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"]:not([expanded]) & {
+-    margin-inline-start: calc(var(--tab-inner-inline-margin) + (var(--tab-min-height) - var(--tab-group-counter-size)) / 2);
+-  }
+-
+-  @media -moz-pref("browser.nova.enabled") {
+-    text-align: center;
+-    color: var(--tab-group-background-color);
+-    padding: var(--space-xsmall);
+-    background-color: color-mix(in srgb, var(--tab-group-background-color) 10%, transparent);
+-    height: var(--tab-group-counter-size);
+-    min-width: var(--tab-group-counter-size);
+-    border-radius: var(--border-radius-circle);
+-    text-overflow: ellipsis;
+-    white-space: nowrap;
+-    line-height: calc(var(--tab-group-counter-size) - 2 * var(--space-xsmall));
+-  }
+-}
+-
+-.tab-group-label-hover-highlight {
+-  tab-group[collapsed] & {
+-    /* Since effective border radius is the sum of border-radius and box-shadow
+-     * spread radius, make sure that these values vary together in order to add
+-     * up to --tab-border-radius.
+-     */
+-    @media not -moz-pref("browser.nova.enabled") {
+-      border-radius: calc(var(--tab-border-radius) - var(--tab-group-label-highlight-radius));
+-
+-      #tabbrowser-tabs[orient="horizontal"] & {
+-        padding-block: 4px;
+-      }
+-    }
+-
+-    #tabbrowser-tabs[orient="vertical"][expanded] & {
+-      margin-inline-end: var(--space-medium);
+-    }
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"]:not([expanded]) & {
+-    /*
+-     * Keep tab group label square in collapsed sidebar centered without
+-     * margin: auto, similar to how tabs' .tab-background use margin in order
+-     * to stay centered in the collapsed sidebar. This helps prevent the tab
+-     * group label from jumping around during the sidebar collapsed-to-expanded
+-     * transition.
+-     */
+-    margin-inline: calc(var(--tab-inner-inline-margin) + (var(--tab-collapsed-background-width) - var(--tab-group-label-size)) / 2);
+-  }
+-
+-  tab-group[collapsed]:not([movingtabgroup]) &:hover,
+-  tab-group[previewpanelactive] & {
+-    @media not -moz-pref("browser.nova.enabled") {
+-      background-color: var(--tab-background-color-hover);
+-      box-shadow: 0 0 0 var(--tab-group-label-highlight-radius) var(--tab-background-color-hover);
+-    }
+-    @media -moz-pref("browser.nova.enabled") {
+-      .tab-group-label {
+-        background-color: var(--tab-group-background-color-hover);
+-      }
+-    }
+-  }
+-}
+-
+-.tab-group-label {
+-  -moz-window-dragging: no-drag;
+-  text-align: center;
+-  font-weight: var(--font-weight-semibold);
+-  text-overflow: ellipsis;
+-  white-space: nowrap;
+-  overflow: hidden;
+-  text-shadow: none;
+-  /* .tab-group-label-hover-highlight shadow surrounds the .tab-group-label; keep
+-   * the border radius of the inside element 2px smaller so that these two elements
+-   * look good when hovering over a collapsed tab group label.
+-   */
+-  border-radius: calc(var(--tab-border-radius) - 2px);
+-  line-height: calc(var(--tab-group-label-height) - var(--tab-group-line-thickness));
+-  min-height: var(--tab-group-label-height);
+-  min-width: var(--tab-group-label-height);
+-  max-width: 10em;
+-  padding-inline: var(--tab-group-label-padding);
+-  color: light-dark(var(--tab-group-color-pale), var(--tab-group-label-text-dark));
+-  background-color: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+-  margin: auto 0;
+-
+-  @media -moz-pref("browser.nova.enabled") {
+-    line-height: var(--tab-group-label-size);
+-    min-width: var(--tab-group-label-size);
+-    color: var(--tab-group-text-color);
+-    background-color: var(--tab-group-background-color);
+-    border-radius: calc(var(--tab-group-label-size) / 2);
+-    border-end-start-radius: calc(var(--tab-group-label-size) / 8);
+-
+-    &:hover {
+-      background-color: var(--tab-group-background-color-hover);
+-    }
+-  }
+-
+-  /* Animations for hovering a tab(s) over a collapsed tab group. Indicates to
+-   * the user that they can drop the tab(s) into the tab group.
+-   */
+-  transition: box-shadow var(--tab-group-label-animation-duration);
+-
+-  &[dragover-groupTarget] {
+-    box-shadow: color-mix(in oklab, light-dark(var(--tab-group-color), var(--tab-group-color-pale)) 30%, transparent) 0 0 0
+-      var(--tab-group-label-highlight-thickness);
+-    @media -moz-pref("browser.nova.enabled") {
+-      box-shadow: none;
+-    }
+-  }
+-
+-  tab-group[collapsed] > .tab-group-label-container & {
+-    background-color: light-dark(var(--tab-group-color-pale), var(--tab-group-color));
+-    color: light-dark(var(--tab-group-color), var(--tab-group-color-pale));
+-    outline: 1px solid light-dark(var(--tab-group-color), var(--tab-group-color-pale));
+-    outline-offset: -1px;
+-    @media -moz-pref("browser.nova.enabled") {
+-      color: var(--tab-group-text-color);
+-      background-color: var(--tab-group-background-color);
+-      outline: none;
+-
+-      &[dragover-groupTarget] {
+-        box-shadow: none;
+-        color: var(--tab-group-text-color-invert);
+-        background-color: var(--tab-group-color-invert);
+-        outline: 2px solid var(--tab-group-background-color);
+-      }
+-    }
+-  }
+-
+-  #tabbrowser-tabs[tablist-has-focus] &.tablist-keyboard-focus {
+-    outline: var(--focus-outline);
+-    outline-offset: var(--focus-outline-offset);
+-  }
+-
+-  #tabbrowser-tabs[orient="vertical"] & {
+-    height: var(--tab-group-label-size);
+-    min-height: auto;
+-    line-height: var(--tab-group-label-size);
+-    min-width: var(--tab-group-label-size);
+-
+-    #tabbrowser-tabs:not([expanded]) & {
+-      width: var(--tab-group-label-size);
+-      max-width: var(--tab-group-label-size);
+-      font-size-adjust: 0;
+-
+-      &::first-letter {
+-        font: message-box;
+-        font-weight: var(--font-weight-semibold);
+-        line-height: var(--tab-group-label-size);
+-      }
+-    }
+-  }
+-
+-  #tabbrowser-tabs[expanded] & {
+-    align-self: start;
+-    max-width: -moz-available;
+-    margin-inline-end: var(--space-medium);
+-  }
+-}
+-
+-.tab-group-editor-panel {
+-  --panel-width: 22em;
+-  font: menu;
+-
+-  &.tab-group-editor-panel-expanded {
+-    --panel-width: 25em;
+-  }
+-
+-  &.tab-group-editor-mode-create .tab-group-edit-mode-only,
+-  &:not(.tab-group-editor-mode-create) .tab-group-create-mode-only {
+-    display: none;
+-  }
+-
+-  .tab-group-editor-name {
+-    display: flex;
+-    flex-direction: column;
+-    margin: var(--panel-menuitem-margin);
+-    padding-top: var(--panel-menuitem-padding-block);
+-
+-    > label {
+-      margin-inline: 0;
+-      margin-bottom: var(--space-small);
+-    }
+-    > input[type="text"] {
+-      padding: var(--space-medium);
+-    }
+-  }
+-
+-  .tab-group-editor-swatches {
+-    display: flex;
+-    flex-flow: row nowrap;
+-    justify-content: space-between;
+-    margin: var(--panel-menuitem-margin);
+-    padding-block: var(--panel-menuitem-padding-block);
+-  }
+-
+-  input[name="tab-group-color"] {
+-    width: 0;
+-    height: 0;
+-    opacity: 0;
+-    margin: 0;
+-    position: absolute;
+-    pointer-events: none;
+-    top: -100px;
+-  }
+-
+-  .tab-group-editor-swatch {
+-    font-size: 0;
+-    width: 16px;
+-    height: 16px;
+-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+-    padding: var(--focus-outline-offset);
+-    border: var(--focus-outline-width) solid transparent;
+-    border-radius: var(--border-radius-medium);
+-    background-clip: content-box;
+-    background-color: light-dark(var(--tabgroup-swatch-color), var(--tabgroup-swatch-color-invert));
+-    @media -moz-pref("browser.nova.enabled") {
+-      background-color: var(--tabgroup-swatch-color);
+-    }
+-
+-    input:checked + & {
+-      border-color: var(--focus-outline-color);
+-    }
+-
+-    input:disabled + & {
+-      opacity: 0.5;
+-    }
+-
+-    input:focus-visible + & {
+-      outline: 1px solid var(--focus-outline-color);
+-      outline-offset: 1px;
+-    }
+-  }
+-}
+-
+-@media not (prefers-contrast) {
+-  #tabGroupEditor_deleteGroup {
+-    color: var(--text-color-error);
+-  }
+-}
+-
+ /* Tab Overflow */
+ 
+ #tabbrowser-arrowscrollbox,
+@@ -2595,54 +1892,10 @@ tab-group {
+   }
+ }
+ 
+-/* The list of tabs is in its own panel-subview-body which will scroll. We don't
+-   want any padding below the scrollbar, so remove the bottom padding
+-   from the outer panel-subview-body. */
+-#allTabsMenu-allTabsView > .panel-subview-body {
+-  padding-bottom: 0;
+-}
+-
+-#allTabsMenu-allTabsView-tabs {
+-  padding-top: 0;
+-}
+-
+-#allTabsMenu-dropIndicatorHolder {
+-  display: block;
+-  position: relative;
+-}
+-
+-#allTabsMenu-dropIndicator {
+-  background: url(chrome://browser/skin/tabbrowser/tab-drag-indicator.svg) no-repeat center;
+-  display: block;
+-  position: absolute;
+-  transform: rotate(-90deg);
+-  width: var(--icon-size-xsmall);
+-  height: 29px;
+-  inset-inline-start: 8px;
+-  top: 0;
+-  pointer-events: none;
+-
+-  &:-moz-locale-dir(rtl) {
+-    transform: rotate(90deg);
+-  }
+-}
+-
+-#allTabsMenu-groupsView {
+-  &:empty,
+-  &:empty + #allTabsMenu-groupsSeparator {
+-    display: none;
+-  }
+-}
+-
+ .all-tabs-item {
+   border-radius: var(--panel-menuitem-border-radius);
+   margin-inline: var(--panel-menuitem-margin-inline);
+ 
+-  &.grouped {
+-    /* Indent further by the size of a favicon and the favicon's padding-inline-start. */
+-    margin-inline-start: calc(var(--panel-menuitem-margin-inline) + var(--icon-size) + var(--dimension-8));
+-  }
+-
+   &[selected] {
+     font-weight: var(--font-weight-semibold);
+   }
+@@ -2661,17 +1914,6 @@ tab-group {
+       color: var(--button-text-color-ghost-active);
+       background-color: var(--button-background-color-ghost-active);
+     }
+-
+-    &.all-tabs-container-indicator {
+-      position: relative;
+-      &::before {
+-        content: "";
+-        position: absolute;
+-        inset: 2px -3px;
+-        background: var(--identity-tab-color);
+-        width: 2px;
+-      }
+-    }
+   }
+ }
+ 
+@@ -2679,27 +1921,6 @@ tab-group {
+   list-style-image: url("chrome://global/skin/icons/defaultFavicon.svg");
+ }
+ 
+-.all-tabs-secondary-button {
+-  -moz-context-properties: fill;
+-  fill: currentColor;
+-
+-  > label {
+-    display: none !important; /* override panelUI-shared.css */
+-  }
+-
+-  &:hover {
+-    opacity: 1;
+-  }
+-}
+-
+-.all-tabs-mute-button[soundplaying] {
+-  list-style-image: url(chrome://global/skin/media/audio.svg);
+-}
+-
+-.all-tabs-mute-button[muted] {
+-  list-style-image: url(chrome://global/skin/media/audio-muted.svg);
+-}
+-
+ .all-tabs-close-button {
+   list-style-image: url(resource://content-accessible/close-12.svg);
+ 
+@@ -2708,183 +1929,3 @@ tab-group {
+   }
+ }
+ 
+-.tab-throbber-tabslist {
+-  height: 16px;
+-  width: 16px;
+-
+-  &[busy] {
+-    list-style-image: url("chrome://global/skin/icons/loading.svg");
+-    -moz-context-properties: fill;
+-    fill: currentColor;
+-    opacity: 0.7;
+-  }
+-
+-  &[progress] {
+-    color: var(--tab-loading-fill);
+-    opacity: 1;
+-  }
+-}
+-
+-/* NOTE(emilio): The double class is an specificity hack to win over the
+- * .subviewbutton-iconic rules */
+-.tab-group-icon.tab-group-icon {
+-  list-style-image: url("chrome://browser/skin/tabbrowser/tab-group-chicklet.svg");
+-  --menuitem-icon: url("chrome://browser/skin/tabbrowser/tab-group-chicklet.svg");
+-  --menuitem-icon-fill: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+-  -moz-context-properties: fill, stroke;
+-  stroke: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+-  @media -moz-pref("browser.nova.enabled") {
+-    --menuitem-icon-fill: var(--tab-group-background-color);
+-    stroke: var(--tab-group-background-color);
+-  }
+-
+-  > .toolbarbutton-icon {
+-    fill: var(--menuitem-icon-fill);
+-  }
+-
+-  &.tab-group-icon-collapsed {
+-    --menuitem-icon-fill: light-dark(var(--tab-group-color-pale), var(--tab-group-color));
+-    stroke: light-dark(var(--tab-group-color), var(--tab-group-color-pale));
+-    @media -moz-pref("browser.nova.enabled") {
+-      --menuitem-icon-fill: var(--tab-group-background-color);
+-      stroke: var(--tab-group-background-color);
+-    }
+-  }
+-
+-  &.tab-group-icon-closed {
+-    --menuitem-icon-fill: transparent;
+-    stroke: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+-    @media -moz-pref("browser.nova.enabled") {
+-      stroke: var(--tab-group-background-color);
+-    }
+-  }
+-}
+-
+-#tab-group-default-actions {
+-  padding-top: var(--space-medium);
+-}
+-
+-#tab-group-default-actions,
+-#tab-group-suggestions-load-actions,
+-#tab-group-suggestion-button,
+-#tab-group-suggestions-message-container {
+-  display: none;
+-}
+-
+-#tab-group-suggestions-heading:not([hidden]),
+-#tab-group-main:not([hidden]),
+-#tab-group-suggestions-separator:not([hidden]),
+-#tab-group-suggestions-load-actions:not([hidden]),
+-#tab-group-suggestions-loading:not([hidden]),
+-#tab-group-default-actions:not([hidden]),
+-#tab-group-suggestion-button:not([hidden]) {
+-  display: flex;
+-}
+-
+-#tab-group-suggestions-message-container:not([hidden]),
+-#tab-group-suggestions-container:not([hidden]) {
+-  display: block;
+-}
+-
+-#tab-group-suggestions-disclaimer > a {
+-  display: inline;
+-  color: inherit;
+-}
+-
+-#tab-group-suggestions-disclaimer:not([hidden]) {
+-  display: initial;
+-}
+-
+-#tab-group-select-checkbox {
+-  margin-top: 0.5em;
+-}
+-
+-#tab-group-suggestion-button {
+-  --button-border-color-ghost: var(--border-color-selected);
+-  color: var(--color-accent-primary);
+-  width: auto;
+-  padding: 0;
+-
+-  &:hover {
+-    --button-border-color-ghost-hover: var(--border-color-selected);
+-  }
+-}
+-
+-#tab-group-suggestions {
+-  margin-inline-start: var(--space-xlarge);
+-  margin-block-start: var(--space-xlarge);
+-  display: flex;
+-  flex-direction: column;
+-  gap: var(--space-xlarge);
+-}
+-
+-#tab-group-suggestions-loading {
+-  gap: 4px;
+-  flex-direction: column;
+-  margin: 0 8px 8px;
+-}
+-
+-#tab-group-suggestions-message-container {
+-  --button-opacity-disabled: 1;
+-  color: inherit;
+-  font-size: 0.85em;
+-  margin-bottom: var(--space-medium);
+-  & > p {
+-    margin-top: 0;
+-    padding-inline: 35px var(--space-medium);
+-  }
+-}
+-
+-#tab-group-suggestions-container,
+-#tab-group-suggestions-optin-container {
+-  margin: var(--panel-menuitem-margin);
+-}
+-
+-.tab-group-suggestions-loading-header,
+-#tab-group-suggestions-header {
+-  margin: 8px 0;
+-}
+-
+-@keyframes tab-group-loading-block-animation {
+-  0% {
+-    background-position: 200% 0;
+-  }
+-
+-  50% {
+-    background-position: 0 0;
+-  }
+-
+-  100% {
+-    background-position: -200% 0;
+-  }
+-}
+-
+-.tab-group-suggestions-loading-block:nth-of-type(2) {
+-  animation-delay: 0.1s;
+-}
+-.tab-group-suggestions-loading-block:nth-of-type(3) {
+-  animation-delay: 0.2s;
+-}
+-.tab-group-suggestions-loading-block:nth-of-type(4) {
+-  animation-delay: 0.3s;
+-}
+-
+-.tab-group-suggestions-loading-block {
+-  animation: tab-group-loading-block-animation 3s infinite;
+-  outline-color: var(--tab-group-suggestions-loading-animation-color-1);
+-  border-color: var(--tab-group-suggestions-loading-animation-color-2);
+-  background: linear-gradient(
+-    100deg,
+-    color-mix(in srgb, var(--tab-group-suggestions-loading-animation-color-2), transparent 60%) 30%,
+-    var(--tab-group-suggestions-loading-animation-color-1) 50%,
+-    color-mix(in srgb, var(--tab-group-suggestions-loading-animation-color-2), transparent 60%) 70%
+-  );
+-  background-size: 200% 100%;
+-  border-radius: var(--border-radius-small);
+-  height: 1.5em;
+-  margin: 0;
+-  margin-bottom: 0.5em;
+-  padding: 0;
+-  white-space: nowrap;
+-  width: 100%;
+-}
+diff --git a/browser/themes/shared/toolbarbutton-icons.css b/browser/themes/shared/toolbarbutton-icons.css
+index 683d79011e..72adbeab1e 100644
+--- a/browser/themes/shared/toolbarbutton-icons.css
++++ b/browser/themes/shared/toolbarbutton-icons.css
+@@ -245,10 +245,6 @@
+   list-style-image: url("chrome://global/skin/icons/content-analysis.svg");
+ }
+ 
+-#tab-groups-button {
+-  list-style-image: url("chrome://browser/skin/tabbrowser/tab-groups.svg");
+-}
+-
+ #document-pip-return-to-opener-button {
+   list-style-image: url("chrome://global/skin/media/picture-in-picture-closed.svg");
+ }
+diff --git a/remote/shared/RecommendedPreferences.sys.mjs b/remote/shared/RecommendedPreferences.sys.mjs
+index 80e9dea224..7a3a81ed6d 100644
+--- a/remote/shared/RecommendedPreferences.sys.mjs
++++ b/remote/shared/RecommendedPreferences.sys.mjs
+@@ -177,9 +177,6 @@ const COMMON_PREFERENCES = new Map([
+   // Do not warn when closing all open tabs
+   ["browser.tabs.warnOnClose", false],
+ 
+-  // Do not warn when closing all other open tabs
+-  ["browser.tabs.warnOnCloseOtherTabs", false],
+-
+   // Do not warn when multiple tabs will be opened
+   ["browser.tabs.warnOnOpen", false],
+ 
+diff --git a/testing/marionette/client/marionette_driver/geckoinstance.py b/testing/marionette/client/marionette_driver/geckoinstance.py
+index 27b0aae2b4..4aeda28a89 100644
+--- a/testing/marionette/client/marionette_driver/geckoinstance.py
++++ b/testing/marionette/client/marionette_driver/geckoinstance.py
+@@ -675,8 +675,6 @@ class DesktopInstance(GeckoInstance):
+         "browser.tabs.unloadOnLowMemory": False,
+         # Do not warn when closing all open tabs
+         "browser.tabs.warnOnClose": False,
+-        # Do not warn when closing all other open tabs
+-        "browser.tabs.warnOnCloseOtherTabs": False,
+         # Do not warn when multiple tabs will be opened
+         "browser.tabs.warnOnOpen": False,
+         # Don't show the Bookmarks Toolbar on any tab (the above pref that
+diff --git a/testing/mochitest/browser-test.js b/testing/mochitest/browser-test.js
+index 2b127f0d00..7231016635 100644
+--- a/testing/mochitest/browser-test.js
++++ b/testing/mochitest/browser-test.js
+@@ -898,24 +898,8 @@ Tester.prototype = {
+     const closedTabCount =
+       window.SessionStore.getClosedTabCountForWindow(window);
+     for (let i = 0; i < closedTabCount; i++) {
+-      try {
+-        window.SessionStore.forgetClosedTab(window, 0);
+-      } catch (err) {
+-        // This will fail if there are tab groups in here
+-      }
++      window.SessionStore.forgetClosedTab(window, 0);
+     }
+-
+-    // Forget saved tab groups.
+-    const savedTabGroups = window.SessionStore.getSavedTabGroups();
+-    savedTabGroups.forEach(tabGroup =>
+-      window.SessionStore.forgetSavedTabGroup(tabGroup.id)
+-    );
+-
+-    // Forget closed tab groups in the test window.
+-    const closedTabGroups = window.SessionStore.getClosedTabGroups(window);
+-    closedTabGroups.forEach(tabGroup =>
+-      window.SessionStore.forgetClosedTabGroup(window, tabGroup.id)
+-    );
+   },
+ 
+   async notifyProfilerOfTestEnd() {
+diff --git a/toolkit/components/nimbus/FeatureManifest.yaml b/toolkit/components/nimbus/FeatureManifest.yaml
+index bdb6a7c606..7136dba677 100644
+--- a/toolkit/components/nimbus/FeatureManifest.yaml
++++ b/toolkit/components/nimbus/FeatureManifest.yaml
+@@ -4407,18 +4407,6 @@ certificateTransparency:
+         What mode Certificate Transparency is in (0=disable, 1=telemetry only,
+         2=enforce).
+ 
+-tabGroups:
+-  description: Prefs to control Tab Groups
+-  owner: dao@mozilla.com
+-  hasExposure: false
+-  variables:
+-    enabled:
+-      type: boolean
+-      setPref:
+-        branch: user
+-        pref: browser.tabs.groups.enabled
+-      description: Controls whether users can create new tab groups via drag and drop or the tab context menu
+-
+ externalLinkHandling:
+   description: Controls how externally-opened URLs will be handled by Firefox.
+   owner: sthompson@mozilla.com
+diff --git a/toolkit/themes/shared/design-system/dist/semantic-categories.mjs b/toolkit/themes/shared/design-system/dist/semantic-categories.mjs
+index b0e29394b6..58775c7db0 100644
+--- a/toolkit/themes/shared/design-system/dist/semantic-categories.mjs
++++ b/toolkit/themes/shared/design-system/dist/semantic-categories.mjs
+@@ -2727,366 +2727,6 @@ export const tokensTable = {
+       },
+       name: "--tab-selected-textcolor",
+     },
+-    {
+-      value: {
+-        light: "var(--color-blue-50)",
+-        dark: "var(--color-blue-10)",
+-        default: "light-dark(var(--color-blue-50), var(--color-blue-10))",
+-      },
+-      name: "--tab-group-blue",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-blue-60)",
+-        default: "light-dark(var(--color-white), var(--color-blue-60))",
+-      },
+-      name: "--tab-group-blue-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-blue-60)",
+-        default: "light-dark(var(--color-blue-60), var(--color-white))",
+-      },
+-      name: "--tab-group-blue-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-blue-60)",
+-        dark: "var(--color-blue-20)",
+-        default: "light-dark(var(--color-blue-60), var(--color-blue-20))",
+-      },
+-      name: "--tab-group-blue-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-blue-10)",
+-        dark: "var(--color-blue-50)",
+-        default: "light-dark(var(--color-blue-10), var(--color-blue-50))",
+-      },
+-      name: "--tab-group-blue-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-purple-50)",
+-        dark: "var(--color-purple-10)",
+-        default: "light-dark(var(--color-purple-50), var(--color-purple-10))",
+-      },
+-      name: "--tab-group-purple",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-purple-60)",
+-        default: "light-dark(var(--color-white), var(--color-purple-60))",
+-      },
+-      name: "--tab-group-purple-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-purple-60)",
+-        default: "light-dark(var(--color-purple-60), var(--color-white))",
+-      },
+-      name: "--tab-group-purple-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-purple-60)",
+-        dark: "var(--color-purple-20)",
+-        default: "light-dark(var(--color-purple-60), var(--color-purple-20))",
+-      },
+-      name: "--tab-group-purple-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-purple-10)",
+-        dark: "var(--color-purple-50)",
+-        default: "light-dark(var(--color-purple-10), var(--color-purple-50))",
+-      },
+-      name: "--tab-group-purple-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-cyan-50)",
+-        dark: "var(--color-cyan-10)",
+-        default: "light-dark(var(--color-cyan-50), var(--color-cyan-10))",
+-      },
+-      name: "--tab-group-cyan",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-cyan-60)",
+-        default: "light-dark(var(--color-white), var(--color-cyan-60))",
+-      },
+-      name: "--tab-group-cyan-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-cyan-60)",
+-        default: "light-dark(var(--color-cyan-60), var(--color-white))",
+-      },
+-      name: "--tab-group-cyan-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-cyan-60)",
+-        dark: "var(--color-cyan-20)",
+-        default: "light-dark(var(--color-cyan-60), var(--color-cyan-20))",
+-      },
+-      name: "--tab-group-cyan-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-cyan-10)",
+-        dark: "var(--color-cyan-50)",
+-        default: "light-dark(var(--color-cyan-10), var(--color-cyan-50))",
+-      },
+-      name: "--tab-group-cyan-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-orange-50)",
+-        dark: "var(--color-orange-10)",
+-        default: "light-dark(var(--color-orange-50), var(--color-orange-10))",
+-      },
+-      name: "--tab-group-orange",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-orange-60)",
+-        default: "light-dark(var(--color-white), var(--color-orange-60))",
+-      },
+-      name: "--tab-group-orange-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-orange-60)",
+-        default: "light-dark(var(--color-orange-60), var(--color-white))",
+-      },
+-      name: "--tab-group-orange-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-orange-60)",
+-        dark: "var(--color-orange-20)",
+-        default: "light-dark(var(--color-orange-60), var(--color-orange-20))",
+-      },
+-      name: "--tab-group-orange-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-orange-10)",
+-        dark: "var(--color-orange-50)",
+-        default: "light-dark(var(--color-orange-10), var(--color-orange-50))",
+-      },
+-      name: "--tab-group-orange-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-yellow-50)",
+-        dark: "var(--color-yellow-10)",
+-        default: "light-dark(var(--color-yellow-50), var(--color-yellow-10))",
+-      },
+-      name: "--tab-group-yellow",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-yellow-60)",
+-        default: "light-dark(var(--color-white), var(--color-yellow-60))",
+-      },
+-      name: "--tab-group-yellow-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-yellow-60)",
+-        default: "light-dark(var(--color-yellow-60), var(--color-white))",
+-      },
+-      name: "--tab-group-yellow-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-yellow-60)",
+-        dark: "var(--color-yellow-20)",
+-        default: "light-dark(var(--color-yellow-60), var(--color-yellow-20))",
+-      },
+-      name: "--tab-group-yellow-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-yellow-10)",
+-        dark: "var(--color-yellow-50)",
+-        default: "light-dark(var(--color-yellow-10), var(--color-yellow-50))",
+-      },
+-      name: "--tab-group-yellow-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-pink-50)",
+-        dark: "var(--color-pink-10)",
+-        default: "light-dark(var(--color-pink-50), var(--color-pink-10))",
+-      },
+-      name: "--tab-group-pink",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-pink-60)",
+-        default: "light-dark(var(--color-white), var(--color-pink-60))",
+-      },
+-      name: "--tab-group-pink-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-pink-60)",
+-        default: "light-dark(var(--color-pink-60), var(--color-white))",
+-      },
+-      name: "--tab-group-pink-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-pink-60)",
+-        dark: "var(--color-pink-20)",
+-        default: "light-dark(var(--color-pink-60), var(--color-pink-20))",
+-      },
+-      name: "--tab-group-pink-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-pink-10)",
+-        dark: "var(--color-pink-50)",
+-        default: "light-dark(var(--color-pink-10), var(--color-pink-50))",
+-      },
+-      name: "--tab-group-pink-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-green-50)",
+-        dark: "var(--color-green-10)",
+-        default: "light-dark(var(--color-green-50), var(--color-green-10))",
+-      },
+-      name: "--tab-group-green",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-green-60)",
+-        default: "light-dark(var(--color-white), var(--color-green-60))",
+-      },
+-      name: "--tab-group-green-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-green-60)",
+-        default: "light-dark(var(--color-green-60), var(--color-white))",
+-      },
+-      name: "--tab-group-green-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-green-60)",
+-        dark: "var(--color-green-20)",
+-        default: "light-dark(var(--color-green-60), var(--color-green-20))",
+-      },
+-      name: "--tab-group-green-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-green-10)",
+-        dark: "var(--color-green-50)",
+-        default: "light-dark(var(--color-green-10), var(--color-green-50))",
+-      },
+-      name: "--tab-group-green-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-red-50)",
+-        dark: "var(--color-red-10)",
+-        default: "light-dark(var(--color-red-50), var(--color-red-10))",
+-      },
+-      name: "--tab-group-red",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-red-60)",
+-        default: "light-dark(var(--color-white), var(--color-red-60))",
+-      },
+-      name: "--tab-group-red-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-red-60)",
+-        default: "light-dark(var(--color-red-60), var(--color-white))",
+-      },
+-      name: "--tab-group-red-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-red-60)",
+-        dark: "var(--color-red-20)",
+-        default: "light-dark(var(--color-red-60), var(--color-red-20))",
+-      },
+-      name: "--tab-group-red-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-red-10)",
+-        dark: "var(--color-red-50)",
+-        default: "light-dark(var(--color-red-10), var(--color-red-50))",
+-      },
+-      name: "--tab-group-red-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-gray-55)",
+-        dark: "var(--color-gray-0)",
+-        default: "light-dark(var(--color-gray-55), var(--color-gray-0))",
+-      },
+-      name: "--tab-group-gray",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-gray-65)",
+-        default: "light-dark(var(--color-white), var(--color-gray-65))",
+-      },
+-      name: "--tab-group-gray-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-gray-65)",
+-        default: "light-dark(var(--color-gray-65), var(--color-white))",
+-      },
+-      name: "--tab-group-gray-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-gray-65)",
+-        dark: "var(--color-gray-10)",
+-        default: "light-dark(var(--color-gray-65), var(--color-gray-10))",
+-      },
+-      name: "--tab-group-gray-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-gray-0)",
+-        dark: "var(--color-gray-55)",
+-        default: "light-dark(var(--color-gray-0), var(--color-gray-55))",
+-      },
+-      name: "--tab-group-gray-invert",
+-    },
+     {
+       value: {
+         default: "solid",
+@@ -4760,231 +4400,6 @@ export const variableLookupTable = {
+   },
+   "tab-vertical-block-margin": "var(--dimension-2)",
+   "tab-vertical-inline-padding": "var(--space-medium)",
+-  "tab-group-blue": {
+-    light: "var(--color-blue-50)",
+-    dark: "var(--color-blue-10)",
+-    default: "light-dark(var(--color-blue-50), var(--color-blue-10))",
+-  },
+-  "tab-group-blue-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-blue-60)",
+-    default: "light-dark(var(--color-white), var(--color-blue-60))",
+-  },
+-  "tab-group-blue-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-blue-60)",
+-    default: "light-dark(var(--color-blue-60), var(--color-white))",
+-  },
+-  "tab-group-blue-hover": {
+-    light: "var(--color-blue-60)",
+-    dark: "var(--color-blue-20)",
+-    default: "light-dark(var(--color-blue-60), var(--color-blue-20))",
+-  },
+-  "tab-group-blue-invert": {
+-    light: "var(--color-blue-10)",
+-    dark: "var(--color-blue-50)",
+-    default: "light-dark(var(--color-blue-10), var(--color-blue-50))",
+-  },
+-  "tab-group-purple": {
+-    light: "var(--color-purple-50)",
+-    dark: "var(--color-purple-10)",
+-    default: "light-dark(var(--color-purple-50), var(--color-purple-10))",
+-  },
+-  "tab-group-purple-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-purple-60)",
+-    default: "light-dark(var(--color-white), var(--color-purple-60))",
+-  },
+-  "tab-group-purple-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-purple-60)",
+-    default: "light-dark(var(--color-purple-60), var(--color-white))",
+-  },
+-  "tab-group-purple-hover": {
+-    light: "var(--color-purple-60)",
+-    dark: "var(--color-purple-20)",
+-    default: "light-dark(var(--color-purple-60), var(--color-purple-20))",
+-  },
+-  "tab-group-purple-invert": {
+-    light: "var(--color-purple-10)",
+-    dark: "var(--color-purple-50)",
+-    default: "light-dark(var(--color-purple-10), var(--color-purple-50))",
+-  },
+-  "tab-group-cyan": {
+-    light: "var(--color-cyan-50)",
+-    dark: "var(--color-cyan-10)",
+-    default: "light-dark(var(--color-cyan-50), var(--color-cyan-10))",
+-  },
+-  "tab-group-cyan-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-cyan-60)",
+-    default: "light-dark(var(--color-white), var(--color-cyan-60))",
+-  },
+-  "tab-group-cyan-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-cyan-60)",
+-    default: "light-dark(var(--color-cyan-60), var(--color-white))",
+-  },
+-  "tab-group-cyan-hover": {
+-    light: "var(--color-cyan-60)",
+-    dark: "var(--color-cyan-20)",
+-    default: "light-dark(var(--color-cyan-60), var(--color-cyan-20))",
+-  },
+-  "tab-group-cyan-invert": {
+-    light: "var(--color-cyan-10)",
+-    dark: "var(--color-cyan-50)",
+-    default: "light-dark(var(--color-cyan-10), var(--color-cyan-50))",
+-  },
+-  "tab-group-orange": {
+-    light: "var(--color-orange-50)",
+-    dark: "var(--color-orange-10)",
+-    default: "light-dark(var(--color-orange-50), var(--color-orange-10))",
+-  },
+-  "tab-group-orange-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-orange-60)",
+-    default: "light-dark(var(--color-white), var(--color-orange-60))",
+-  },
+-  "tab-group-orange-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-orange-60)",
+-    default: "light-dark(var(--color-orange-60), var(--color-white))",
+-  },
+-  "tab-group-orange-hover": {
+-    light: "var(--color-orange-60)",
+-    dark: "var(--color-orange-20)",
+-    default: "light-dark(var(--color-orange-60), var(--color-orange-20))",
+-  },
+-  "tab-group-orange-invert": {
+-    light: "var(--color-orange-10)",
+-    dark: "var(--color-orange-50)",
+-    default: "light-dark(var(--color-orange-10), var(--color-orange-50))",
+-  },
+-  "tab-group-yellow": {
+-    light: "var(--color-yellow-50)",
+-    dark: "var(--color-yellow-10)",
+-    default: "light-dark(var(--color-yellow-50), var(--color-yellow-10))",
+-  },
+-  "tab-group-yellow-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-yellow-60)",
+-    default: "light-dark(var(--color-white), var(--color-yellow-60))",
+-  },
+-  "tab-group-yellow-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-yellow-60)",
+-    default: "light-dark(var(--color-yellow-60), var(--color-white))",
+-  },
+-  "tab-group-yellow-hover": {
+-    light: "var(--color-yellow-60)",
+-    dark: "var(--color-yellow-20)",
+-    default: "light-dark(var(--color-yellow-60), var(--color-yellow-20))",
+-  },
+-  "tab-group-yellow-invert": {
+-    light: "var(--color-yellow-10)",
+-    dark: "var(--color-yellow-50)",
+-    default: "light-dark(var(--color-yellow-10), var(--color-yellow-50))",
+-  },
+-  "tab-group-pink": {
+-    light: "var(--color-pink-50)",
+-    dark: "var(--color-pink-10)",
+-    default: "light-dark(var(--color-pink-50), var(--color-pink-10))",
+-  },
+-  "tab-group-pink-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-pink-60)",
+-    default: "light-dark(var(--color-white), var(--color-pink-60))",
+-  },
+-  "tab-group-pink-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-pink-60)",
+-    default: "light-dark(var(--color-pink-60), var(--color-white))",
+-  },
+-  "tab-group-pink-hover": {
+-    light: "var(--color-pink-60)",
+-    dark: "var(--color-pink-20)",
+-    default: "light-dark(var(--color-pink-60), var(--color-pink-20))",
+-  },
+-  "tab-group-pink-invert": {
+-    light: "var(--color-pink-10)",
+-    dark: "var(--color-pink-50)",
+-    default: "light-dark(var(--color-pink-10), var(--color-pink-50))",
+-  },
+-  "tab-group-green": {
+-    light: "var(--color-green-50)",
+-    dark: "var(--color-green-10)",
+-    default: "light-dark(var(--color-green-50), var(--color-green-10))",
+-  },
+-  "tab-group-green-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-green-60)",
+-    default: "light-dark(var(--color-white), var(--color-green-60))",
+-  },
+-  "tab-group-green-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-green-60)",
+-    default: "light-dark(var(--color-green-60), var(--color-white))",
+-  },
+-  "tab-group-green-hover": {
+-    light: "var(--color-green-60)",
+-    dark: "var(--color-green-20)",
+-    default: "light-dark(var(--color-green-60), var(--color-green-20))",
+-  },
+-  "tab-group-green-invert": {
+-    light: "var(--color-green-10)",
+-    dark: "var(--color-green-50)",
+-    default: "light-dark(var(--color-green-10), var(--color-green-50))",
+-  },
+-  "tab-group-red": {
+-    light: "var(--color-red-50)",
+-    dark: "var(--color-red-10)",
+-    default: "light-dark(var(--color-red-50), var(--color-red-10))",
+-  },
+-  "tab-group-red-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-red-60)",
+-    default: "light-dark(var(--color-white), var(--color-red-60))",
+-  },
+-  "tab-group-red-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-red-60)",
+-    default: "light-dark(var(--color-red-60), var(--color-white))",
+-  },
+-  "tab-group-red-hover": {
+-    light: "var(--color-red-60)",
+-    dark: "var(--color-red-20)",
+-    default: "light-dark(var(--color-red-60), var(--color-red-20))",
+-  },
+-  "tab-group-red-invert": {
+-    light: "var(--color-red-10)",
+-    dark: "var(--color-red-50)",
+-    default: "light-dark(var(--color-red-10), var(--color-red-50))",
+-  },
+-  "tab-group-gray": {
+-    light: "var(--color-gray-55)",
+-    dark: "var(--color-gray-0)",
+-    default: "light-dark(var(--color-gray-55), var(--color-gray-0))",
+-  },
+-  "tab-group-gray-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-gray-65)",
+-    default: "light-dark(var(--color-white), var(--color-gray-65))",
+-  },
+-  "tab-group-gray-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-gray-65)",
+-    default: "light-dark(var(--color-gray-65), var(--color-white))",
+-  },
+-  "tab-group-gray-hover": {
+-    light: "var(--color-gray-65)",
+-    dark: "var(--color-gray-10)",
+-    default: "light-dark(var(--color-gray-65), var(--color-gray-10))",
+-  },
+-  "tab-group-gray-invert": {
+-    light: "var(--color-gray-0)",
+-    dark: "var(--color-gray-55)",
+-    default: "light-dark(var(--color-gray-0), var(--color-gray-55))",
+-  },
+   "tabs-navbar-separator-color": "ThreeDShadow",
+   "tabs-navbar-separator-style": {
+     default: "solid",
+diff --git a/toolkit/themes/shared/design-system/dist/tokens-table.mjs b/toolkit/themes/shared/design-system/dist/tokens-table.mjs
+index c1c2e39e9d..0b0587dd9f 100644
+--- a/toolkit/themes/shared/design-system/dist/tokens-table.mjs
++++ b/toolkit/themes/shared/design-system/dist/tokens-table.mjs
+@@ -2729,366 +2729,6 @@ export const tokensTable = {
+       },
+       name: "--tab-selected-textcolor",
+     },
+-    {
+-      value: {
+-        light: "var(--color-blue-50)",
+-        dark: "var(--color-blue-10)",
+-        default: "light-dark(var(--color-blue-50), var(--color-blue-10))",
+-      },
+-      name: "--tab-group-blue",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-blue-60)",
+-        default: "light-dark(var(--color-white), var(--color-blue-60))",
+-      },
+-      name: "--tab-group-blue-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-blue-60)",
+-        default: "light-dark(var(--color-blue-60), var(--color-white))",
+-      },
+-      name: "--tab-group-blue-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-blue-60)",
+-        dark: "var(--color-blue-20)",
+-        default: "light-dark(var(--color-blue-60), var(--color-blue-20))",
+-      },
+-      name: "--tab-group-blue-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-blue-10)",
+-        dark: "var(--color-blue-50)",
+-        default: "light-dark(var(--color-blue-10), var(--color-blue-50))",
+-      },
+-      name: "--tab-group-blue-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-purple-50)",
+-        dark: "var(--color-purple-10)",
+-        default: "light-dark(var(--color-purple-50), var(--color-purple-10))",
+-      },
+-      name: "--tab-group-purple",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-purple-60)",
+-        default: "light-dark(var(--color-white), var(--color-purple-60))",
+-      },
+-      name: "--tab-group-purple-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-purple-60)",
+-        default: "light-dark(var(--color-purple-60), var(--color-white))",
+-      },
+-      name: "--tab-group-purple-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-purple-60)",
+-        dark: "var(--color-purple-20)",
+-        default: "light-dark(var(--color-purple-60), var(--color-purple-20))",
+-      },
+-      name: "--tab-group-purple-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-purple-10)",
+-        dark: "var(--color-purple-50)",
+-        default: "light-dark(var(--color-purple-10), var(--color-purple-50))",
+-      },
+-      name: "--tab-group-purple-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-cyan-50)",
+-        dark: "var(--color-cyan-10)",
+-        default: "light-dark(var(--color-cyan-50), var(--color-cyan-10))",
+-      },
+-      name: "--tab-group-cyan",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-cyan-60)",
+-        default: "light-dark(var(--color-white), var(--color-cyan-60))",
+-      },
+-      name: "--tab-group-cyan-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-cyan-60)",
+-        default: "light-dark(var(--color-cyan-60), var(--color-white))",
+-      },
+-      name: "--tab-group-cyan-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-cyan-60)",
+-        dark: "var(--color-cyan-20)",
+-        default: "light-dark(var(--color-cyan-60), var(--color-cyan-20))",
+-      },
+-      name: "--tab-group-cyan-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-cyan-10)",
+-        dark: "var(--color-cyan-50)",
+-        default: "light-dark(var(--color-cyan-10), var(--color-cyan-50))",
+-      },
+-      name: "--tab-group-cyan-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-orange-50)",
+-        dark: "var(--color-orange-10)",
+-        default: "light-dark(var(--color-orange-50), var(--color-orange-10))",
+-      },
+-      name: "--tab-group-orange",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-orange-60)",
+-        default: "light-dark(var(--color-white), var(--color-orange-60))",
+-      },
+-      name: "--tab-group-orange-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-orange-60)",
+-        default: "light-dark(var(--color-orange-60), var(--color-white))",
+-      },
+-      name: "--tab-group-orange-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-orange-60)",
+-        dark: "var(--color-orange-20)",
+-        default: "light-dark(var(--color-orange-60), var(--color-orange-20))",
+-      },
+-      name: "--tab-group-orange-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-orange-10)",
+-        dark: "var(--color-orange-50)",
+-        default: "light-dark(var(--color-orange-10), var(--color-orange-50))",
+-      },
+-      name: "--tab-group-orange-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-yellow-50)",
+-        dark: "var(--color-yellow-10)",
+-        default: "light-dark(var(--color-yellow-50), var(--color-yellow-10))",
+-      },
+-      name: "--tab-group-yellow",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-yellow-60)",
+-        default: "light-dark(var(--color-white), var(--color-yellow-60))",
+-      },
+-      name: "--tab-group-yellow-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-yellow-60)",
+-        default: "light-dark(var(--color-yellow-60), var(--color-white))",
+-      },
+-      name: "--tab-group-yellow-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-yellow-60)",
+-        dark: "var(--color-yellow-20)",
+-        default: "light-dark(var(--color-yellow-60), var(--color-yellow-20))",
+-      },
+-      name: "--tab-group-yellow-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-yellow-10)",
+-        dark: "var(--color-yellow-50)",
+-        default: "light-dark(var(--color-yellow-10), var(--color-yellow-50))",
+-      },
+-      name: "--tab-group-yellow-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-pink-50)",
+-        dark: "var(--color-pink-10)",
+-        default: "light-dark(var(--color-pink-50), var(--color-pink-10))",
+-      },
+-      name: "--tab-group-pink",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-pink-60)",
+-        default: "light-dark(var(--color-white), var(--color-pink-60))",
+-      },
+-      name: "--tab-group-pink-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-pink-60)",
+-        default: "light-dark(var(--color-pink-60), var(--color-white))",
+-      },
+-      name: "--tab-group-pink-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-pink-60)",
+-        dark: "var(--color-pink-20)",
+-        default: "light-dark(var(--color-pink-60), var(--color-pink-20))",
+-      },
+-      name: "--tab-group-pink-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-pink-10)",
+-        dark: "var(--color-pink-50)",
+-        default: "light-dark(var(--color-pink-10), var(--color-pink-50))",
+-      },
+-      name: "--tab-group-pink-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-green-50)",
+-        dark: "var(--color-green-10)",
+-        default: "light-dark(var(--color-green-50), var(--color-green-10))",
+-      },
+-      name: "--tab-group-green",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-green-60)",
+-        default: "light-dark(var(--color-white), var(--color-green-60))",
+-      },
+-      name: "--tab-group-green-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-green-60)",
+-        default: "light-dark(var(--color-green-60), var(--color-white))",
+-      },
+-      name: "--tab-group-green-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-green-60)",
+-        dark: "var(--color-green-20)",
+-        default: "light-dark(var(--color-green-60), var(--color-green-20))",
+-      },
+-      name: "--tab-group-green-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-green-10)",
+-        dark: "var(--color-green-50)",
+-        default: "light-dark(var(--color-green-10), var(--color-green-50))",
+-      },
+-      name: "--tab-group-green-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-red-50)",
+-        dark: "var(--color-red-10)",
+-        default: "light-dark(var(--color-red-50), var(--color-red-10))",
+-      },
+-      name: "--tab-group-red",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-red-60)",
+-        default: "light-dark(var(--color-white), var(--color-red-60))",
+-      },
+-      name: "--tab-group-red-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-red-60)",
+-        default: "light-dark(var(--color-red-60), var(--color-white))",
+-      },
+-      name: "--tab-group-red-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-red-60)",
+-        dark: "var(--color-red-20)",
+-        default: "light-dark(var(--color-red-60), var(--color-red-20))",
+-      },
+-      name: "--tab-group-red-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-red-10)",
+-        dark: "var(--color-red-50)",
+-        default: "light-dark(var(--color-red-10), var(--color-red-50))",
+-      },
+-      name: "--tab-group-red-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-gray-55)",
+-        dark: "var(--color-gray-0)",
+-        default: "light-dark(var(--color-gray-55), var(--color-gray-0))",
+-      },
+-      name: "--tab-group-gray",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-white)",
+-        dark: "var(--color-gray-65)",
+-        default: "light-dark(var(--color-white), var(--color-gray-65))",
+-      },
+-      name: "--tab-group-gray-text",
+-    },
+-    {
+-      value: {
+-        dark: "var(--color-white)",
+-        light: "var(--color-gray-65)",
+-        default: "light-dark(var(--color-gray-65), var(--color-white))",
+-      },
+-      name: "--tab-group-gray-text-invert",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-gray-65)",
+-        dark: "var(--color-gray-10)",
+-        default: "light-dark(var(--color-gray-65), var(--color-gray-10))",
+-      },
+-      name: "--tab-group-gray-hover",
+-    },
+-    {
+-      value: {
+-        light: "var(--color-gray-0)",
+-        dark: "var(--color-gray-55)",
+-        default: "light-dark(var(--color-gray-0), var(--color-gray-55))",
+-      },
+-      name: "--tab-group-gray-invert",
+-    },
+     {
+       value: {
+         default: "solid",
+@@ -4762,231 +4402,6 @@ export const variableLookupTable = {
+   },
+   "tab-vertical-block-margin": "var(--dimension-2)",
+   "tab-vertical-inline-padding": "var(--space-medium)",
+-  "tab-group-blue": {
+-    light: "var(--color-blue-50)",
+-    dark: "var(--color-blue-10)",
+-    default: "light-dark(var(--color-blue-50), var(--color-blue-10))",
+-  },
+-  "tab-group-blue-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-blue-60)",
+-    default: "light-dark(var(--color-white), var(--color-blue-60))",
+-  },
+-  "tab-group-blue-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-blue-60)",
+-    default: "light-dark(var(--color-blue-60), var(--color-white))",
+-  },
+-  "tab-group-blue-hover": {
+-    light: "var(--color-blue-60)",
+-    dark: "var(--color-blue-20)",
+-    default: "light-dark(var(--color-blue-60), var(--color-blue-20))",
+-  },
+-  "tab-group-blue-invert": {
+-    light: "var(--color-blue-10)",
+-    dark: "var(--color-blue-50)",
+-    default: "light-dark(var(--color-blue-10), var(--color-blue-50))",
+-  },
+-  "tab-group-purple": {
+-    light: "var(--color-purple-50)",
+-    dark: "var(--color-purple-10)",
+-    default: "light-dark(var(--color-purple-50), var(--color-purple-10))",
+-  },
+-  "tab-group-purple-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-purple-60)",
+-    default: "light-dark(var(--color-white), var(--color-purple-60))",
+-  },
+-  "tab-group-purple-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-purple-60)",
+-    default: "light-dark(var(--color-purple-60), var(--color-white))",
+-  },
+-  "tab-group-purple-hover": {
+-    light: "var(--color-purple-60)",
+-    dark: "var(--color-purple-20)",
+-    default: "light-dark(var(--color-purple-60), var(--color-purple-20))",
+-  },
+-  "tab-group-purple-invert": {
+-    light: "var(--color-purple-10)",
+-    dark: "var(--color-purple-50)",
+-    default: "light-dark(var(--color-purple-10), var(--color-purple-50))",
+-  },
+-  "tab-group-cyan": {
+-    light: "var(--color-cyan-50)",
+-    dark: "var(--color-cyan-10)",
+-    default: "light-dark(var(--color-cyan-50), var(--color-cyan-10))",
+-  },
+-  "tab-group-cyan-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-cyan-60)",
+-    default: "light-dark(var(--color-white), var(--color-cyan-60))",
+-  },
+-  "tab-group-cyan-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-cyan-60)",
+-    default: "light-dark(var(--color-cyan-60), var(--color-white))",
+-  },
+-  "tab-group-cyan-hover": {
+-    light: "var(--color-cyan-60)",
+-    dark: "var(--color-cyan-20)",
+-    default: "light-dark(var(--color-cyan-60), var(--color-cyan-20))",
+-  },
+-  "tab-group-cyan-invert": {
+-    light: "var(--color-cyan-10)",
+-    dark: "var(--color-cyan-50)",
+-    default: "light-dark(var(--color-cyan-10), var(--color-cyan-50))",
+-  },
+-  "tab-group-orange": {
+-    light: "var(--color-orange-50)",
+-    dark: "var(--color-orange-10)",
+-    default: "light-dark(var(--color-orange-50), var(--color-orange-10))",
+-  },
+-  "tab-group-orange-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-orange-60)",
+-    default: "light-dark(var(--color-white), var(--color-orange-60))",
+-  },
+-  "tab-group-orange-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-orange-60)",
+-    default: "light-dark(var(--color-orange-60), var(--color-white))",
+-  },
+-  "tab-group-orange-hover": {
+-    light: "var(--color-orange-60)",
+-    dark: "var(--color-orange-20)",
+-    default: "light-dark(var(--color-orange-60), var(--color-orange-20))",
+-  },
+-  "tab-group-orange-invert": {
+-    light: "var(--color-orange-10)",
+-    dark: "var(--color-orange-50)",
+-    default: "light-dark(var(--color-orange-10), var(--color-orange-50))",
+-  },
+-  "tab-group-yellow": {
+-    light: "var(--color-yellow-50)",
+-    dark: "var(--color-yellow-10)",
+-    default: "light-dark(var(--color-yellow-50), var(--color-yellow-10))",
+-  },
+-  "tab-group-yellow-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-yellow-60)",
+-    default: "light-dark(var(--color-white), var(--color-yellow-60))",
+-  },
+-  "tab-group-yellow-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-yellow-60)",
+-    default: "light-dark(var(--color-yellow-60), var(--color-white))",
+-  },
+-  "tab-group-yellow-hover": {
+-    light: "var(--color-yellow-60)",
+-    dark: "var(--color-yellow-20)",
+-    default: "light-dark(var(--color-yellow-60), var(--color-yellow-20))",
+-  },
+-  "tab-group-yellow-invert": {
+-    light: "var(--color-yellow-10)",
+-    dark: "var(--color-yellow-50)",
+-    default: "light-dark(var(--color-yellow-10), var(--color-yellow-50))",
+-  },
+-  "tab-group-pink": {
+-    light: "var(--color-pink-50)",
+-    dark: "var(--color-pink-10)",
+-    default: "light-dark(var(--color-pink-50), var(--color-pink-10))",
+-  },
+-  "tab-group-pink-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-pink-60)",
+-    default: "light-dark(var(--color-white), var(--color-pink-60))",
+-  },
+-  "tab-group-pink-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-pink-60)",
+-    default: "light-dark(var(--color-pink-60), var(--color-white))",
+-  },
+-  "tab-group-pink-hover": {
+-    light: "var(--color-pink-60)",
+-    dark: "var(--color-pink-20)",
+-    default: "light-dark(var(--color-pink-60), var(--color-pink-20))",
+-  },
+-  "tab-group-pink-invert": {
+-    light: "var(--color-pink-10)",
+-    dark: "var(--color-pink-50)",
+-    default: "light-dark(var(--color-pink-10), var(--color-pink-50))",
+-  },
+-  "tab-group-green": {
+-    light: "var(--color-green-50)",
+-    dark: "var(--color-green-10)",
+-    default: "light-dark(var(--color-green-50), var(--color-green-10))",
+-  },
+-  "tab-group-green-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-green-60)",
+-    default: "light-dark(var(--color-white), var(--color-green-60))",
+-  },
+-  "tab-group-green-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-green-60)",
+-    default: "light-dark(var(--color-green-60), var(--color-white))",
+-  },
+-  "tab-group-green-hover": {
+-    light: "var(--color-green-60)",
+-    dark: "var(--color-green-20)",
+-    default: "light-dark(var(--color-green-60), var(--color-green-20))",
+-  },
+-  "tab-group-green-invert": {
+-    light: "var(--color-green-10)",
+-    dark: "var(--color-green-50)",
+-    default: "light-dark(var(--color-green-10), var(--color-green-50))",
+-  },
+-  "tab-group-red": {
+-    light: "var(--color-red-50)",
+-    dark: "var(--color-red-10)",
+-    default: "light-dark(var(--color-red-50), var(--color-red-10))",
+-  },
+-  "tab-group-red-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-red-60)",
+-    default: "light-dark(var(--color-white), var(--color-red-60))",
+-  },
+-  "tab-group-red-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-red-60)",
+-    default: "light-dark(var(--color-red-60), var(--color-white))",
+-  },
+-  "tab-group-red-hover": {
+-    light: "var(--color-red-60)",
+-    dark: "var(--color-red-20)",
+-    default: "light-dark(var(--color-red-60), var(--color-red-20))",
+-  },
+-  "tab-group-red-invert": {
+-    light: "var(--color-red-10)",
+-    dark: "var(--color-red-50)",
+-    default: "light-dark(var(--color-red-10), var(--color-red-50))",
+-  },
+-  "tab-group-gray": {
+-    light: "var(--color-gray-55)",
+-    dark: "var(--color-gray-0)",
+-    default: "light-dark(var(--color-gray-55), var(--color-gray-0))",
+-  },
+-  "tab-group-gray-text": {
+-    light: "var(--color-white)",
+-    dark: "var(--color-gray-65)",
+-    default: "light-dark(var(--color-white), var(--color-gray-65))",
+-  },
+-  "tab-group-gray-text-invert": {
+-    dark: "var(--color-white)",
+-    light: "var(--color-gray-65)",
+-    default: "light-dark(var(--color-gray-65), var(--color-white))",
+-  },
+-  "tab-group-gray-hover": {
+-    light: "var(--color-gray-65)",
+-    dark: "var(--color-gray-10)",
+-    default: "light-dark(var(--color-gray-65), var(--color-gray-10))",
+-  },
+-  "tab-group-gray-invert": {
+-    light: "var(--color-gray-0)",
+-    dark: "var(--color-gray-55)",
+-    default: "light-dark(var(--color-gray-0), var(--color-gray-55))",
+-  },
+   "tabs-navbar-separator-color": "ThreeDShadow",
+   "tabs-navbar-separator-style": {
+     default: "solid",
+diff --git a/tools/@types/generated/lib.gecko.modules.d.ts b/tools/@types/generated/lib.gecko.modules.d.ts
+index c37ddff158..b10d096181 100644
+--- a/tools/@types/generated/lib.gecko.modules.d.ts
++++ b/tools/@types/generated/lib.gecko.modules.d.ts
+@@ -32,7 +32,6 @@ export interface Modules {
+   "chrome://browser/content/sidebar/sidebar-panel-header.mjs": typeof import("chrome://browser/content/sidebar/sidebar-panel-header.mjs"),
+   "chrome://browser/content/sidebar/sidebar-permissions-ui.mjs": typeof import("chrome://browser/content/sidebar/sidebar-permissions-ui.mjs"),
+   "chrome://browser/content/sidebar/sidebar-permissions.mjs": typeof import("chrome://browser/content/sidebar/sidebar-permissions.mjs"),
+-  "chrome://browser/content/tabbrowser/tab-groups-list.mjs": typeof import("chrome://browser/content/tabbrowser/tab-groups-list.mjs"),
+   "chrome://browser/content/tabbrowser/tab-hover-preview.mjs": typeof import("chrome://browser/content/tabbrowser/tab-hover-preview.mjs"),
+   "chrome://browser/content/translations/TranslationsPanelShared.sys.mjs": typeof import("chrome://browser/content/translations/TranslationsPanelShared.sys.mjs"),
+   "chrome://browser/content/urlbar/SmartbarInput.mjs": typeof import("chrome://browser/content/urlbar/SmartbarInput.mjs"),
+@@ -336,13 +335,11 @@ export interface Modules {
+   "moz-src:///browser/components/sidebar/SidebarState.sys.mjs": typeof import("moz-src:///browser/components/sidebar/SidebarState.sys.mjs"),
+   "moz-src:///browser/components/sidebar/SidebarTreeView.sys.mjs": typeof import("moz-src:///browser/components/sidebar/SidebarTreeView.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs"),
+-  "moz-src:///browser/components/tabbrowser/GroupsList.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/GroupsList.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/OpenInTabsUtils.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/OpenInTabsUtils.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs"),
+   "moz-src:///browser/components/tabbrowser/TabUnloader.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/TabUnloader.sys.mjs"),
+-  "moz-src:///browser/components/tabbrowser/TabsList.sys.mjs": typeof import("moz-src:///browser/components/tabbrowser/TabsList.sys.mjs"),
+   "moz-src:///browser/components/tabnotes/CanonicalURL.sys.mjs": typeof import("moz-src:///browser/components/tabnotes/CanonicalURL.sys.mjs"),
+   "moz-src:///browser/components/tabnotes/TabNotes.sys.mjs": typeof import("moz-src:///browser/components/tabnotes/TabNotes.sys.mjs"),
+   "moz-src:///browser/components/uitour/UITour.sys.mjs": typeof import("moz-src:///browser/components/uitour/UITour.sys.mjs"),
+@@ -589,7 +586,6 @@ export interface Modules {
+   "resource:///modules/sessionstore/SessionWriter.sys.mjs": typeof import("resource:///modules/sessionstore/SessionWriter.sys.mjs"),
+   "resource:///modules/sessionstore/StartupPerformance.sys.mjs": typeof import("resource:///modules/sessionstore/StartupPerformance.sys.mjs"),
+   "resource:///modules/sessionstore/TabAttributes.sys.mjs": typeof import("resource:///modules/sessionstore/TabAttributes.sys.mjs"),
+-  "resource:///modules/sessionstore/TabGroupState.sys.mjs": typeof import("resource:///modules/sessionstore/TabGroupState.sys.mjs"),
+   "resource:///modules/sessionstore/TabState.sys.mjs": typeof import("resource:///modules/sessionstore/TabState.sys.mjs"),
+   "resource:///modules/sessionstore/TabStateCache.sys.mjs": typeof import("resource:///modules/sessionstore/TabStateCache.sys.mjs"),
+   "resource:///modules/sessionstore/TabStateFlusher.sys.mjs": typeof import("resource:///modules/sessionstore/TabStateFlusher.sys.mjs"),
+@@ -1300,7 +1296,6 @@ export interface Modules {
+   "resource://testing-common/SpecialPowersProcessActor.sys.mjs": typeof import("resource://testing-common/SpecialPowersProcessActor.sys.mjs"),
+   "resource://testing-common/SpecialPowersSandbox.sys.mjs": typeof import("resource://testing-common/SpecialPowersSandbox.sys.mjs"),
+   "resource://testing-common/StructuredLog.sys.mjs": typeof import("resource://testing-common/StructuredLog.sys.mjs"),
+-  "resource://testing-common/TabGroupTestUtils.sys.mjs": typeof import("resource://testing-common/TabGroupTestUtils.sys.mjs"),
+   "resource://testing-common/TelemetryArchiveTesting.sys.mjs": typeof import("resource://testing-common/TelemetryArchiveTesting.sys.mjs"),
+   "resource://testing-common/TelemetryEnvironmentTesting.sys.mjs": typeof import("resource://testing-common/TelemetryEnvironmentTesting.sys.mjs"),
+   "resource://testing-common/TelemetryTestUtils.sys.mjs": typeof import("resource://testing-common/TelemetryTestUtils.sys.mjs"),
+diff --git a/tools/@types/generated/tspaths.json b/tools/@types/generated/tspaths.json
+index 122d9d3038..c8257aef82 100644
+--- a/tools/@types/generated/tspaths.json
++++ b/tools/@types/generated/tspaths.json
+@@ -223,9 +223,6 @@
+       "chrome://browser/content/sidebar/sidebar-tab-list.mjs": [
+         "../../../browser/components/sidebar/sidebar-tab-list.mjs"
+       ],
+-      "chrome://browser/content/tabbrowser/tab-groups-list.mjs": [
+-        "../../../browser/components/tabbrowser/content/tab-groups-list.mjs"
+-      ],
+       "chrome://browser/content/tabbrowser/tab-hover-preview.mjs": [
+         "../../../browser/components/tabbrowser/content/tab-hover-preview.mjs"
+       ],
+@@ -1537,9 +1534,6 @@
+       "resource:///modules/sessionstore/TabAttributes.sys.mjs": [
+         "../../../browser/components/sessionstore/TabAttributes.sys.mjs"
+       ],
+-      "resource:///modules/sessionstore/TabGroupState.sys.mjs": [
+-        "../../../browser/components/sessionstore/TabGroupState.sys.mjs"
+-      ],
+       "resource:///modules/sessionstore/TabState.sys.mjs": [
+         "../../../browser/components/sessionstore/TabState.sys.mjs"
+       ],
+@@ -7270,9 +7264,6 @@
+       "resource://testing-common/StructuredLog.sys.mjs": [
+         "../../../testing/modules/StructuredLog.sys.mjs"
+       ],
+-      "resource://testing-common/TabGroupTestUtils.sys.mjs": [
+-        "../../../browser/components/tabbrowser/test/TabGroupTestUtils.sys.mjs"
+-      ],
+       "resource://testing-common/TelemetryArchiveTesting.sys.mjs": [
+         "../../../toolkit/components/telemetry/tests/unit/TelemetryArchiveTesting.sys.mjs"
+       ],

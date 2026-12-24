@@ -19,7 +19,7 @@ import { siteForURI } from "moz-src:///browser/components/sval/SvalSite.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /**
@@ -178,13 +178,19 @@ export const SvalTabVisits = {
       }
       endVisitsOff(id, null);
     };
-    lazy.SvalTabs.addTabsProgressListener(win, progress);
-    lazy.SvalTabs.addTabListener(win, "TabClose", onClose);
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener(progress);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabClose",
+      onClose
+    );
     win.addEventListener(
       "unload",
       () => {
-        lazy.SvalTabs.removeTabsProgressListener(win, progress);
-        lazy.SvalTabs.removeTabListener(win, "TabClose", onClose);
+        lazy.SvalTabBrowser.of(win).removeTabsProgressListener(progress);
+        lazy.SvalTabBrowser.of(win).tabContainer.removeEventListener(
+          "TabClose",
+          onClose
+        );
         for (const [id, owner] of [...windows]) {
           if (owner === win) {
             endVisitsOff(id, null);

@@ -502,7 +502,6 @@ browser/components/preferences/tests/aiFeatures/browser_aiFeatures_telemetry.js
 browser/components/preferences/tests/aiFeatures/browser_aiFeatures_visibility.js
 browser/components/preferences/tests/aiFeatures/head.js
 browser/components/preferences/tests/aiFeatures/head_smart_window.js
-browser/components/sessionstore/test/marionette/test_restore_aiwindow.py
 browser/components/tabbrowser/SmartTabGrouping.sys.mjs
 browser/components/tabbrowser/test/browser/smarttabgrouping/browser.toml
 browser/components/tabbrowser/test/browser/smarttabgrouping/browser_tab_grouping.js

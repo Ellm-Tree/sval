@@ -22,7 +22,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /**
@@ -635,8 +635,8 @@ function fillOf(box) {
  */
 function pageBrowser(doc) {
   const win = doc.defaultView;
-  return lazy.SvalTabs.hasTabStrip(win)
-    ? lazy.SvalTabs.selectedBrowser(win)
+  return lazy.SvalTabBrowser.of(win)
+    ? lazy.SvalTabBrowser.of(win).selectedBrowser
     : null;
 }
 

@@ -4,8 +4,8 @@ Sval's sidebar (SvalSidebar.sys.mjs, built per window by SvalWindow)
 shows History, Markup Notes and extensions' sidebars beside the page.
 Firefox's SidebarController, its state and manager modules, its frame,
 header, switcher menu and splitter, its theme sheet and test utilities
-go. The extension API, the session store, prompts, WebRTC, tab dialogs,
-the History key and the test harness reach Sval's sidebar through
+go. The extension API, prompts, WebRTC, tab dialogs, the History key
+and the test harness reach Sval's sidebar through
 window.SvalSidebar. An extension's sidebar stays shut when the
 extension installs, and reopens as the sidebar the window last had. The
 extension sidebar tests open the sidebar they test, since installing an
@@ -811,40 +811,6 @@ index 6bed36e144..4f385e0ea7 100644
      () => {}
    );
  
-diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
-index 4e2de0f646..4ce91232db 100644
---- a/browser/components/sessionstore/SessionStore.sys.mjs
-+++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -2292,9 +2292,7 @@ var SessionStoreInternal = {
-           let options = { overwriteTabs: this._isCmdLineEmpty(aWindow, state) };
-           this.restoreWindow(aWindow, newWindowState, options);
-           // Unlike #restoreWindowsFeaturesAndTabs, we restore into the window
--          // directly, so notify here as well. Consumers such as
--          // SidebarController wait for this to know that the state we handed
--          // them is all they are going to get.
-+          // directly, so notify here as well.
-           Services.obs.notifyObservers(aWindow, NOTIFY_SINGLE_WINDOW_RESTORED);
-         }
-       }
-@@ -5587,7 +5585,7 @@ var SessionStoreInternal = {
-       delete winData.hidden;
-     }
- 
--    const sidebarUIState = aWindow.SidebarController.getUIState();
-+    const sidebarUIState = aWindow.SvalSidebar.sessionState();
-     if (sidebarUIState) {
-       winData.sidebar = structuredClone(sidebarUIState);
-     }
-@@ -6830,8 +6828,7 @@ var SessionStoreInternal = {
-     if (!aSidebar || isPopup) {
-       return;
-     }
--    aWindow.SidebarController.markSessionRestoreStateReceived();
--    aWindow.SidebarController.updateUIState(aSidebar);
-+    aWindow.SvalSidebar.restore(aSidebar);
-   },
- 
-   /**
 diff --git a/browser/components/sidebar/jar.mn b/browser/components/sidebar/jar.mn
 index ec8b428abe..6a6c4d8541 100644
 --- a/browser/components/sidebar/jar.mn
@@ -878,18 +844,6 @@ index 4d0c9a691f..04f8f0fcfd 100644
 -
  with Files("**"):
      BUG_COMPONENT = ("Firefox", "Sidebar")
-diff --git a/browser/components/tabbrowser/content/drag-and-drop.js b/browser/components/tabbrowser/content/drag-and-drop.js
-index 7101cb673e..f0353d90ca 100644
---- a/browser/components/tabbrowser/content/drag-and-drop.js
-+++ b/browser/components/tabbrowser/content/drag-and-drop.js
-@@ -2645,7 +2645,6 @@
-       pinnedPeriphery && pinnedTabsContainer.removeChild(pinnedPeriphery);
-       pinnedTabsContainer.removeAttribute("dragActive");
-       pinnedTabsContainer.style.minHeight = "";
--      draggedTabDocument.defaultView.SidebarController.updatePinnedTabsHeightOnResize();
-       pinnedTabsContainer.scrollbox.style.height = "";
-       pinnedTabsContainer.scrollbox.style.width = "";
-       let arrowScrollbox = draggedTabDocument.getElementById(
 diff --git a/browser/locales/en-US/browser/customkeys.ftl b/browser/locales/en-US/browser/customkeys.ftl
 index a1fb835a65..cdfaa84670 100644
 --- a/browser/locales/en-US/browser/customkeys.ftl

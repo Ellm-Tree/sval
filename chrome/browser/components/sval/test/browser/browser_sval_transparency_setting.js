@@ -160,7 +160,7 @@ add_task(async function the_link_opens_appearance() {
   await TestUtils.waitForCondition(
     () =>
       gBrowser.selectedBrowser.currentURI.spec.startsWith("about:") &&
-      gBrowser.contentDocument
+      gBrowser.selectedBrowser.contentDocument
         ?.getElementById("sval-transparency")
         ?.checkVisibility(),
     "Settings shows the switch"

@@ -34,6 +34,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   isQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeekTab.sys.mjs",
@@ -41,7 +42,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /**
@@ -98,7 +98,7 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
       !win ||
       lazy.PrivateBrowsingUtils.isBrowserPrivate(browser) ||
       lazy.isPeek(win) ||
-      lazy.isQuickPeek(lazy.SvalTabs.tabForBrowser(win, browser))
+      lazy.isQuickPeek(lazy.SvalTabBrowser.of(win)?.getTabForBrowser(browser))
     );
   }
 
@@ -285,11 +285,11 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
       return false;
     }
     const browser = this.#browser;
-    const tab = lazy.SvalTabs.tabForBrowser(win, browser);
+    const tab = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
     const untouched = !browser.canGoBack && !browser.canGoForward;
     row.select(pin);
     if (tab && untouched && !tab.closing) {
-      lazy.SvalTabs.removeTab(win, tab);
+      lazy.SvalTabBrowser.of(win).closeTabs([tab]);
     }
     return true;
   }

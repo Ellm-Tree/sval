@@ -79,7 +79,7 @@ add_task(async function a_kept_tab_outlasts_the_idle_unload() {
   );
   await TabStateFlusher.flush(tab.linkedBrowser);
   Assert.equal(
-    JSON.parse(SessionStore.getTabState(tab)).attributes?.undiscardable,
+    JSON.parse(SvalSessionStore.getTabState(tab)).attributes?.undiscardable,
     "",
     "session restore keeps the mark"
   );

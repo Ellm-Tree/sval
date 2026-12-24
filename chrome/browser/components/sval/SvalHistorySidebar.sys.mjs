@@ -15,11 +15,12 @@
  *   "Open in This Workspace" hands either row's page to the Workspace the
  *   window shows as a Peek's "Open In…" does, and a click on an archived
  *   tab's row restores it into a Peek.
- * - Closed Tabs: the closed tabs the window can reopen
- *   (`SvalTabs.closedTabs`), of the Workspace it shows,
- *   with what was typed into each page's fields (`SvalFirefox.typedTextOf`). A closed
- *   tab reopens as Undo Close Tab's key reopens one (`SvalPanel`'s
- *   `reopenClosedTab`).
+ * - Closed Tabs: the closed tabs the session keeps
+ *   (`SvalSessionStore.getClosedTabDataForWindow`), of the Workspace the window
+ *   shows, with what was typed into each page's fields
+ *   (`SvalFirefox.typedTextOf`). A closed tab reopens in the Workspace it
+ *   closed in, as Undo Close Tab's key reopens one (`SvalPanel`'s
+ *   `reopenClosedTab`). The History menu lists and reopens the same tabs.
  */
 
 import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
@@ -27,6 +28,7 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -35,7 +37,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLauncherEnter:
     "moz-src:///browser/components/sval/SvalLauncherEnter.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   SvalPreferences: "moz-src:///browser/components/sval/SvalPreferences.sys.mjs",
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
@@ -326,7 +329,9 @@ export const SvalHistorySidebar = {
    * @returns {boolean}
    */
   canQuickPeek(win) {
-    return lazy.SvalQuickPeek.canOpen(lazy.SvalTabs.selectedBrowser(win));
+    return lazy.SvalQuickPeek.canOpen(
+      lazy.SvalTabBrowser.of(win).selectedBrowser
+    );
   },
 
   /**
@@ -338,7 +343,7 @@ export const SvalHistorySidebar = {
    */
   openInQuickPeek(win, url) {
     return lazy.SvalQuickPeek.open(
-      lazy.SvalTabs.selectedBrowser(win),
+      lazy.SvalTabBrowser.of(win).selectedBrowser,
       chromeLoad(url)
     );
   },
@@ -379,8 +384,8 @@ export const SvalHistorySidebar = {
    * @param {object} entry As `SvalArchive.entries` lists it.
    */
   quickPeekArchived(win, entry) {
-    const browser = lazy.SvalTabs.selectedBrowser(win);
-    const owner = lazy.SvalTabs.tabForBrowser(win, browser);
+    const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
+    const owner = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
     this._restoring(entry, archive =>
       archive.openWith(
         entry.id,
@@ -410,7 +415,7 @@ export const SvalHistorySidebar = {
    * @param {object} entry As `SvalArchive.entries` lists it.
    */
   splitArchived(win, entry) {
-    const userContextId = lazy.SvalTabs.defaultUserContextId(win);
+    const userContextId = lazy.SvalTabBrowser.of(win).defaultUserContextId;
     this._restoring(entry, archive =>
       archive.openWith(entry.id, userContextId, (url, principal) =>
         this.splitWithThisTab(win, url, {
@@ -527,7 +532,7 @@ export const SvalHistorySidebar = {
    */
   closedTabs(win, { workspace = lazy.SvalWindowWorkspace.of(win).id } = {}) {
     const shown = lazy.SvalWindowWorkspace.of(win).id;
-    return lazy.SvalTabs.closedTabs(win)
+    return lazy.SvalSessionStore.getClosedTabDataForWindow(win)
       .map(entry => ({
         entry,
         of: entry.state?.extData?.[lazy.SvalTabs.FORMER_WORKSPACE_KEY] || shown,
@@ -591,12 +596,7 @@ export const SvalHistorySidebar = {
    * @param {number} closedId As {@link closedTabs} lists it.
    */
   deleteClosed(win, closedId) {
-    const closed = lazy.SvalTabs.closedTabs(win).find(
-      tab => tab.closedId === closedId
-    );
-    if (closed) {
-      lazy.SessionStore.forgetClosedTabById(closedId, closed.source);
-    }
+    lazy.SvalSessionStore.forgetClosedTabById(closedId, win);
   },
 
   /**

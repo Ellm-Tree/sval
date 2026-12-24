@@ -2391,7 +2391,7 @@ button.sval-notice-row {
  * The find bar opens across the top of the page in the chrome's own colour,
  * as part of the window around the page: the page's rounded frame and its
  * edge start under it. Firefox puts the bar after the page in its
- * `.browserContainer`, a column (`_createFindBar`, `tabbrowser.js`), and
+ * `.browserContainer`, a column (`SvalTabBrowser`'s `#createFindBar`), and
  * slides it in from below (`findbar.css`), so here it is ordered first and
  * slides from above. Its height is its 28px row and 6px either side.
  */
@@ -2750,7 +2750,7 @@ split-view-footer {
 
 /*
  * The address of a hovered link, and a loading page's status, in Firefox's
- * status panel (`StatusPanel`, tabbrowser.js) at the page's foot: a tab of the
+ * status panel (`StatusPanel`, `browser-statuspanel.js`) at the page's foot: a tab of the
  * chrome growing out of the frame's corner. It wears the chrome's colour, ink
  * and scheme, the workspace's tint included, and the frame's line on the two
  * sides that face the page, the far corner rounded as a pane's is. Where that

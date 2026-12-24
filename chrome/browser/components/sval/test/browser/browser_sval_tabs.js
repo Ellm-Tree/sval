@@ -201,8 +201,8 @@ async function onTheTurn(condition, what) {
  */
 function forgetClosedWindows() {
   const forget = () => {
-    for (const { closedId } of SessionStore.getClosedWindowData()) {
-      SessionStore.forgetClosedWindowById(closedId);
+    for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+      SvalSessionStore.forgetClosedWindowById(closedId);
     }
   };
   forget();
@@ -359,7 +359,7 @@ add_task(async function a_lazy_blank_tab_is_left_untagged_and_left_lazy() {
     "the window's closing"
   );
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() == 1,
+    () => SvalSessionStore.getClosedWindowCount() == 1,
     "the session keeps the closed window"
   );
 
@@ -377,7 +377,7 @@ add_task(async function a_lazy_blank_tab_is_left_untagged_and_left_lazy() {
       skipBackgroundNotify: true,
       bulkOrderedOpen: true,
     });
-    SessionStore.setTabState(lazyTab, {
+    SvalSessionStore.setTabState(lazyTab, {
       entries: [
         {
           url: "about:blank",
@@ -389,7 +389,7 @@ add_task(async function a_lazy_blank_tab_is_left_untagged_and_left_lazy() {
     });
     return win;
   });
-  SessionStore.undoCloseWindow(0);
+  SvalSessionStore.undoCloseWindow(0);
   const win = await within(opening, 20_000, "the reopened window's opening");
   atTaskEnd(async () => {
     if (!win.closed) {
@@ -507,7 +507,7 @@ add_task(async function a_deleted_groups_tabs_close_and_can_come_back() {
   }
   await settled();
 
-  const closedBefore = SessionStore.getClosedTabCountForWindow(window);
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(window);
   const before = await nodes(engine);
   await SvalTabs.removeNodes(engine, null, before, [group]);
   Assert.deepEqual(
@@ -525,11 +525,12 @@ add_task(async function a_deleted_groups_tabs_close_and_can_come_back() {
     Assert.ok(!(id in after), "and the document holds neither group nor tab");
   }
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(window) === closedBefore + 2,
+    () =>
+      SvalSessionStore.getClosedTabCountForWindow(window) === closedBefore + 2,
     "Firefox keeps both closed tabs"
   );
 
-  const reopened = SessionStore.undoCloseTab(window, 0);
+  const reopened = SvalSessionStore.undoCloseTab(window, 0);
   await within(
     BrowserTestUtils.waitForEvent(reopened, "SSTabRestored"),
     10_000,
@@ -554,6 +555,7 @@ add_task(async function a_large_delete_opens_no_tab_it_cannot_hand_back() {
     id: crypto.randomUUID(),
     now: Date.now(),
   });
+  atTaskEnd(() => removeWorkspace(elsewhere));
   const ids = [];
   for (let i = 0; i < max + 5; i++) {
     ids.push(
@@ -573,13 +575,13 @@ add_task(async function a_large_delete_opens_no_tab_it_cannot_hand_back() {
   atTaskEnd(() => {
     gBrowser.tabContainer.removeEventListener("TabOpen", count);
     // A full list would hide the next task's close: its count could not grow.
-    while (SessionStore.getClosedTabCountForWindow(window)) {
-      SessionStore.forgetClosedTab(window, 0);
+    while (SvalSessionStore.getClosedTabCountForWindow(window)) {
+      SvalSessionStore.forgetClosedTab(window, 0);
     }
   });
 
   const before = await nodes(engine);
-  await SvalTabs.removeNodes(engine, null, before, [elsewhere]);
+  await SvalTabs.removeNodes(engine, null, before, ids);
   Assert.deepEqual(
     SvalPanel.observer.closeNodes(ids, before),
     ids.slice(-max),
@@ -588,10 +590,14 @@ add_task(async function a_large_delete_opens_no_tab_it_cannot_hand_back() {
   await settled();
   Assert.equal(opened, max, "and no other tab was opened");
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(window) === max,
-    "Firefox keeps as many closed tabs as it can"
+    () =>
+      SvalSessionStore.getClosedTabDataForWindow(window).filter(
+        tab => tab.state.extData[SvalTabs.FORMER_WORKSPACE_KEY] === elsewhere
+      ).length === max,
+    "the session keeps as many of the workspace's closed tabs as it can"
   );
-  Assert.ok(!(elsewhere in (await nodes(engine))), "and the workspace is gone");
+  const after = await nodes(engine);
+  Assert.ok(!ids.some(id => id in after), "and the tabs are gone");
 });
 
 /**
@@ -631,16 +637,16 @@ add_task(async function a_closed_tab_comes_back_into_its_group() {
     "the tab's node is in the group"
   );
 
-  const closedBefore = SessionStore.getClosedTabCountForWindow(window);
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(window);
   BrowserTestUtils.removeTab(tab);
   await settled();
   Assert.ok(!(id in (await nodes(engine))), "closing it deleted its node");
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(window) > closedBefore,
+    () => SvalSessionStore.getClosedTabCountForWindow(window) > closedBefore,
     "Firefox keeps the closed tab"
   );
 
-  const reopened = SessionStore.undoCloseTab(window, 0);
+  const reopened = SvalSessionStore.undoCloseTab(window, 0);
   await within(
     BrowserTestUtils.waitForEvent(reopened, "SSTabRestored"),
     10_000,
@@ -685,7 +691,7 @@ add_task(async function a_tab_dragged_to_another_window_joins_its_workspace() {
   await within(other.SvalPanel.started, 20_000, "the other window's startup");
   await settled(other);
   const [first, second] = opened;
-  gBrowser.moveTabTo(second, { tabIndex: gBrowser.tabs.indexOf(first) });
+  await gBrowser.moveTabTo(second, { tabIndex: gBrowser.tabs.indexOf(first) });
   const moved = other.gBrowser.adoptTab(second);
   ok(moved, "the tab left the window");
   await settled();
@@ -1396,7 +1402,7 @@ add_task(async function a_new_tab_opens_outside_every_group() {
     "a tab opened from a link goes in the group"
   );
   await selectTab(linked);
-  gBrowser.moveTabTo(linked, { tabIndex: gBrowser.tabs.length - 1 });
+  await gBrowser.moveTabTo(linked, { tabIndex: gBrowser.tabs.length - 1 });
   is(gBrowser.tabs.at(-1), linked, "and the grouped tab ends the strip");
 
   const keyed = await newTabFrom(() =>

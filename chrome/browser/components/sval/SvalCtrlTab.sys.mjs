@@ -37,9 +37,9 @@ import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitc
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   KeyboardLockUtils: "resource://gre/modules/KeyboardLockUtils.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 const RECENT_PREF = "browser.ctrlTab.sortByRecentlyUsed";
@@ -163,7 +163,7 @@ export class SvalCtrlTab {
   step(forward) {
     const tab = this.view.move(forward ? 1 : -1);
     if (tab) {
-      lazy.SvalTabs.warmupTab(this.#win, tab);
+      lazy.SvalTabBrowser.of(this.#win).warmupTab(tab);
     }
     if (this.#timer) {
       this.#win.clearTimeout(this.#timer);
@@ -195,7 +195,7 @@ export class SvalCtrlTab {
       this.#win.SvalPanel.closeSplitOf(tab);
     } else if (tab) {
       // `removeTabs` animates unless told not to, and the card goes at once.
-      lazy.SvalTabs.removeTabs(this.#win, this.view.tabsOf(tab), {
+      lazy.SvalTabBrowser.of(this.#win).removeTabs(this.view.tabsOf(tab), {
         animate: false,
       });
     }
@@ -310,20 +310,23 @@ export class SvalCtrlTab {
     win[toggle]("SSWindowRestored", this);
     for (const type of TAB_EVENTS) {
       if (on) {
-        lazy.SvalTabs.addTabListener(win, type, this);
+        lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(type, this);
       } else {
-        lazy.SvalTabs.removeTabListener(win, type, this);
+        lazy.SvalTabBrowser.of(win).tabContainer.removeEventListener(
+          type,
+          this
+        );
       }
     }
     doc[toggle]("keydown", this, { mozSystemGroup: true });
     doc[toggle]("keypress", this);
-    lazy.SvalTabs.tabBox(win).handleCtrlTab = !on;
+    lazy.SvalTabBrowser.of(win).tabbox.handleCtrlTab = !on;
   }
 
   /** Lists the window's shown tabs afresh, most recently used first. */
   #collect() {
     this.#used = Array.prototype.filter.call(
-      lazy.SvalTabs.allTabs(this.#win),
+      lazy.SvalTabBrowser.of(this.#win).tabs,
       tab => !tab.closing && !tab.hidden
     );
     this.#sort();
@@ -369,7 +372,7 @@ export class SvalCtrlTab {
       return;
     }
     this.view.prepare(this.tabList, 1);
-    lazy.SvalTabs.warmupTab(this.#win, this.selected);
+    lazy.SvalTabBrowser.of(this.#win).warmupTab(this.selected);
     this.#timer = this.#win.setTimeout(() => {
       this.#timer = 0;
       this.view.show();
@@ -380,7 +383,7 @@ export class SvalCtrlTab {
   #select(tab) {
     this.#selecting = true;
     try {
-      lazy.SvalTabs.selectTab(this.#win, tab);
+      lazy.SvalTabBrowser.of(this.#win).selectedTab = tab;
     } finally {
       this.#selecting = false;
     }
@@ -420,7 +423,10 @@ export class SvalCtrlTab {
       return;
     }
     if (event.shiftKey) {
-      lazy.SvalTabs.advanceSelectedTab(this.#win, -1);
+      lazy.SvalTabBrowser.of(this.#win).tabContainer.advanceSelectedTab(
+        -1,
+        true
+      );
       return;
     }
     // Removed again when Ctrl comes up, so other keys' releases reach the

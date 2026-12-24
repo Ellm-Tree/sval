@@ -68,7 +68,7 @@ add_task(async function a_reopened_window_lands_on_the_workspace_it_showed() {
   );
 
   // What `SessionStoreInternal.restoreWindow` gives the window.
-  SessionStore.setCustomWindowValue(win, CURRENT_WORKSPACE_KEY, second);
+  SvalSessionStore.setCustomWindowValue(win, CURRENT_WORKSPACE_KEY, second);
   release();
   release = null;
   await within(win.SvalPanel.started, 20_000, "the window's panel starting");

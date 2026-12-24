@@ -16,20 +16,6 @@ when it guesses none. Here it asks for none, so the tab is made in the
 workspace jar and its first request carries that jar. app-sval-prefs.js
 turns the guess off.
 
-diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index c42b1a1a8d..e512377f26 100644
---- a/browser/components/tabbrowser/content/tabbrowser.js
-+++ b/browser/components/tabbrowser/content/tabbrowser.js
-@@ -4162,6 +4162,9 @@
-       if (userContextId == null && openerTab) {
-         userContextId = openerTab.getAttribute("usercontextid") || 0;
-       }
-+      if (userContextId == null) {
-+        userContextId = this.defaultUserContextId;
-+      }
- 
-       if (!noInitialLabel) {
-         if (isBlankPageURL(uriString)) {
 diff --git a/browser/modules/BrowserDOMWindow.sys.mjs b/browser/modules/BrowserDOMWindow.sys.mjs
 index 29c5b15106..46e7202713 100644
 --- a/browser/modules/BrowserDOMWindow.sys.mjs

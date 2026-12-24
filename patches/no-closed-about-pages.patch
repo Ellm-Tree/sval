@@ -287,16 +287,6 @@ index b3454b70e9..84d38921d4 100644
 -    content/browser/protections.html                      (content/protections.html)
      content/browser/protections.mjs                        (content/protections.mjs)
      content/browser/vpn-card.mjs                           (content/vpn-card.mjs)
-diff --git a/browser/components/sessionstore/jar.mn b/browser/components/sessionstore/jar.mn
-index b31a4fb351..78c0b0e324 100644
---- a/browser/components/sessionstore/jar.mn
-+++ b/browser/components/sessionstore/jar.mn
-@@ -3,5 +3,4 @@
- # file, You can obtain one at http://mozilla.org/MPL/2.0/.
- 
- browser.jar:
--*   content/browser/aboutSessionRestore.xhtml             (content/aboutSessionRestore.xhtml)
-     content/browser/aboutSessionRestore.js                (content/aboutSessionRestore.js)
 diff --git a/docshell/base/nsAboutRedirector.cpp b/docshell/base/nsAboutRedirector.cpp
 index 161c0ca562..93cc78602f 100644
 --- a/docshell/base/nsAboutRedirector.cpp

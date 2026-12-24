@@ -16,7 +16,7 @@ import { siteOf } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 const ACTOR = "SvalPin";
@@ -104,9 +104,7 @@ export function quickPeekNewTab(uri, params, where) {
     return undefined;
   }
   const win = opener.documentGlobal;
-  const tab = lazy.SvalTabs.hasTabStrip(win)
-    ? lazy.SvalTabs.tabForBrowser(win, opener)
-    : undefined;
+  const tab = lazy.SvalTabBrowser.of(win)?.getTabForBrowser(opener);
   const page = tab ? SvalPinPages.pageOfTab(tab) : null;
   if (!page) {
     return undefined;
@@ -150,8 +148,8 @@ export function quickPeekFrom(tab, page) {
 function tellDocument(wgp) {
   const browser = wgp.browsingContext?.top?.embedderElement;
   const win = browser?.documentGlobal;
-  const tab = lazy.SvalTabs.hasTabStrip(win)
-    ? lazy.SvalTabs.tabForBrowser(win, browser)
+  const tab = lazy.SvalTabBrowser.of(win)
+    ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
     : undefined;
   const page = tab ? SvalPinPages.pageOfTab(tab) : null;
   if (!page) {

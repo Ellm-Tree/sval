@@ -18,6 +18,7 @@
 const { SvalWorkspaceJar } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs"
 );
+
 const { SvalHistorySidebar } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs"
 );
@@ -38,7 +39,7 @@ const KEPT_URL = OWN_URL + "?kept";
  * @param {string} url
  */
 async function openAndClose(win, url) {
-  const before = SessionStore.getClosedTabCountForWindow(win);
+  const before = SvalSessionStore.getClosedTabCountForWindow(win);
   const tab = await within(
     BrowserTestUtils.openNewForegroundTab(win.gBrowser, url),
     10_000,
@@ -46,7 +47,7 @@ async function openAndClose(win, url) {
   );
   BrowserTestUtils.removeTab(tab);
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(win) === before + 1,
+    () => SvalSessionStore.getClosedTabCountForWindow(win) === before + 1,
     "Firefox keeps the closed tab"
   );
 }
@@ -58,9 +59,24 @@ async function openAndClose(win, url) {
  * @param {Window} [win]
  */
 function forgetClosedTabs(win = window) {
-  while (SessionStore.getClosedTabCountForWindow(win)) {
-    SessionStore.forgetClosedTab(win, 0);
+  while (SvalSessionStore.getClosedTabCountForWindow(win)) {
+    SvalSessionStore.forgetClosedTab(win, 0);
   }
+}
+
+/**
+ * Forgets every closed window now and when the task ends. The session keeps
+ * at most `browser.sessionstore.max_windows_undo` of them, and a window
+ * closed into a full list leaves its count where it was.
+ */
+function forgetClosedWindows() {
+  const forget = () => {
+    for (const { closedId } of SvalSessionStore.getClosedWindowData()) {
+      SvalSessionStore.forgetClosedWindowById(closedId);
+    }
+  };
+  forget();
+  atTaskEnd(forget);
 }
 
 /**
@@ -110,6 +126,60 @@ add_task(async function history_offers_only_the_shown_workspaces_tabs() {
       10_000,
       "the other window closing"
     );
+  }
+});
+
+/**
+ * Closing a selection of tabs is one close, which the key undoes whole:
+ * every tab it took comes back at once, whatever closed in another
+ * Workspace since.
+ */
+add_task(async function the_undo_key_reopens_a_closed_selection_whole() {
+  forgetClosedTabs();
+  const tabs = [];
+  for (const url of [OWN_URL, CLOSED_URL]) {
+    tabs.push(
+      await within(
+        BrowserTestUtils.openNewForegroundTab(gBrowser, url),
+        10_000,
+        "a tab opening"
+      )
+    );
+  }
+  await within(SvalPanel.observer.settled(), 10_000, "the tabs filed");
+  const ids = tabs.map(tab => SvalPanel.observer.nodeIdFor(tab));
+  const before = SvalSessionStore.getClosedTabCountForWindow(window);
+  await within(SvalPanel._close(ids), 10_000, "the selection closing");
+  await TestUtils.waitForCondition(
+    () => SvalSessionStore.getClosedTabCountForWindow(window) === before + 2,
+    "Firefox keeps both closed tabs"
+  );
+  const other = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    15_000,
+    "another window opening"
+  );
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(other), 10_000, "its closing")
+  );
+  await openAndClose(other, KEPT_URL);
+
+  // The tab not on screen comes back unloaded, as a closed tab does.
+  const back = () =>
+    [OWN_URL, CLOSED_URL].map(url =>
+      gBrowser.tabs.find(tab => tab.linkedBrowser.currentURI.spec === url)
+    );
+  await pressUndoKey();
+  await TestUtils.waitForCondition(
+    () => back().every(Boolean),
+    "both tabs back from one press"
+  );
+  Assert.ok(
+    keepsClosed(other, KEPT_URL),
+    "and the other Workspace's tab stays closed"
+  );
+  for (const tab of back()) {
+    BrowserTestUtils.removeTab(tab);
   }
 });
 
@@ -215,15 +285,13 @@ add_task(async function the_undo_key_reopens_only_the_shown_workspaces_tab() {
   );
   try {
     await openAndClose(other, CLOSED_URL);
-    const kept = SessionStore.getClosedTabCountForWindow(other);
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, OWN_URL);
     await pressUndoKey();
     const reopened = await within(opened, 10_000, "this window's tab back");
     BrowserTestUtils.removeTab(reopened);
-    Assert.equal(
-      SessionStore.getClosedTabCountForWindow(other),
-      kept,
-      "and the other window keeps the tab it closed last"
+    Assert.ok(
+      keepsClosed(other, CLOSED_URL),
+      "and the other workspace's tab, closed last, stays closed"
     );
   } finally {
     await within(
@@ -240,7 +308,7 @@ add_task(async function the_undo_key_reopens_only_the_shown_workspaces_tab() {
  * @returns {boolean} whether `win` keeps a closed tab last at `url`.
  */
 function keepsClosed(win, url) {
-  return SessionStore.getClosedTabDataForWindow(win).some(
+  return SvalSessionStore.getClosedTabDataForWindow(win).some(
     ({ state }) => state.entries.at(-1)?.url === url
   );
 }
@@ -405,18 +473,21 @@ add_task(
 
 add_task(async function the_undo_key_leaves_a_closed_window_closed() {
   forgetClosedTabs();
+  forgetClosedWindows();
   await openAndClose(window, OWN_URL);
   const other = await within(
     BrowserTestUtils.openNewBrowserWindow(),
     15_000,
     "another window opening"
   );
+  // A window closed before its panel shows a Workspace is never kept.
+  await within(other.SvalPanel.started, 20_000, "the other window's panel");
   await within(
     BrowserTestUtils.openNewForegroundTab(other.gBrowser, CLOSED_URL),
     10_000,
     "a tab opening in the other window"
   );
-  const closedWindows = SessionStore.getClosedWindowCount();
+  const closedWindows = SvalSessionStore.getClosedWindowCount();
   await within(
     BrowserTestUtils.closeWindow(other),
     10_000,
@@ -424,7 +495,7 @@ add_task(async function the_undo_key_leaves_a_closed_window_closed() {
   );
   // The window closes last, so Firefox's last closed action is a window.
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedWindowCount() === closedWindows + 1,
+    () => SvalSessionStore.getClosedWindowCount() === closedWindows + 1,
     "Firefox keeps the closed window"
   );
   const windows = BrowserWindowTracker.orderedWindows.length;
@@ -439,13 +510,14 @@ add_task(async function the_undo_key_leaves_a_closed_window_closed() {
     "no window opened"
   );
   Assert.equal(
-    SessionStore.getClosedWindowCount(),
+    SvalSessionStore.getClosedWindowCount(),
     closedWindows + 1,
     "and the closed window stays closed"
   );
 });
 
 add_task(async function a_private_windows_key_reaches_no_other_window() {
+  forgetClosedWindows();
   const win = await within(
     BrowserTestUtils.openNewBrowserWindow({ private: true }),
     20_000,
@@ -457,6 +529,8 @@ add_task(async function a_private_windows_key_reaches_no_other_window() {
     15_000,
     "a normal window opening"
   );
+  // A window closed before its panel shows a Workspace is never kept.
+  await within(other.SvalPanel.started, 20_000, "the normal window's panel");
   try {
     await openAndClose(win, OWN_URL);
     // The normal window closes last, so Firefox's last closed action is a
@@ -466,14 +540,14 @@ add_task(async function a_private_windows_key_reaches_no_other_window() {
       10_000,
       "a tab opening in the normal window"
     );
-    const closedWindows = SessionStore.getClosedWindowCount();
+    const closedWindows = SvalSessionStore.getClosedWindowCount();
     await within(
       BrowserTestUtils.closeWindow(other),
       10_000,
       "the normal window closing"
     );
     await TestUtils.waitForCondition(
-      () => SessionStore.getClosedWindowCount() === closedWindows + 1,
+      () => SvalSessionStore.getClosedWindowCount() === closedWindows + 1,
       "Firefox keeps the closed window"
     );
 
@@ -481,7 +555,7 @@ add_task(async function a_private_windows_key_reaches_no_other_window() {
     await pressUndoKey(win);
     await within(opened, 10_000, "the private window's own tab back");
     Assert.equal(
-      SessionStore.getClosedWindowCount(),
+      SvalSessionStore.getClosedWindowCount(),
       closedWindows + 1,
       "and the normal window stays closed"
     );

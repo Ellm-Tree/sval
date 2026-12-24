@@ -43,7 +43,6 @@ add_task(async function tabs_stay_in_their_private_window() {
     Assert.equal(b.gBrowser.adoptTab(tab), null, "no move to another one");
     Assert.equal(tab.documentGlobal, a, "the tab stays");
     Assert.equal(a.gBrowser.replaceTabWithWindow(tab), null, "nor out");
-    Assert.equal(a.gBrowser.replaceTabsWithWindow(tab), null);
     Assert.ok(!tab.closing, "and stays open");
     const normal = await openIsolationPage(window);
     try {

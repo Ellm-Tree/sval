@@ -1,0 +1,24 @@
+Sval: Undo Close Tab takes back a close still being written
+
+A tab the user closes is hidden at once and closes once its node's
+delete lands in the Workspace tree. Until then Firefox keeps no closed
+tab for it, and its last closed action can be a window, so the key asks
+the window for a close still waiting before anything of Firefox's.
+
+diff --git a/browser/components/sessionstore/SessionWindowUI.sys.mjs b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+index 6874c69293..81391f1553 100644
+--- a/browser/components/sessionstore/SessionWindowUI.sys.mjs
++++ b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+@@ -26,6 +26,12 @@ export var SessionWindowUI = {
+     if (lazy.SvalPeek.reopenClosed(window)) {
+       return;
+     }
++    // Sval: a tab the user has just closed may still wait for its node's
++    // delete, with no closed tab kept for it yet. Undo takes that close
++    // back first.
++    if (window.SvalPanel?.undoPendingClose()) {
++      return;
++    }
+     // Tabs Sval holds closed behind its Undo message are the last closed.
+     if (window.SvalPanel?.undoHeldClose()) {
+       return;

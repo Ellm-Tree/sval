@@ -18,9 +18,9 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   linkLoad: "moz-src:///browser/components/sval/SvalLinkClick.sys.mjs",
   SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** One frame of a page, as its pin sees it. */
@@ -29,8 +29,8 @@ export class SvalPinParent extends JSWindowActorParent {
     const browser = this.browsingContext.top.embedderElement;
     const win = browser?.documentGlobal;
     return (
-      (lazy.SvalTabs.hasTabStrip(win)
-        ? lazy.SvalTabs.tabForBrowser(win, browser)
+      (lazy.SvalTabBrowser.of(win)
+        ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
         : undefined) ?? null
     );
   }

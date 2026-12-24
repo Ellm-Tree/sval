@@ -7,7 +7,7 @@ linkedBrowser, and reading its isRemoteBrowser threw. The window then stayed
 open on its blank startup tab. It closes, since it has nothing to show.
 
 diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
-index 68e04468c7..0fc998d417 100644
+index ecea8bd70..c344b90ab 100644
 --- a/browser/base/content/browser-init.js
 +++ b/browser/base/content/browser-init.js
 @@ -381,6 +381,13 @@ var gBrowserInit = {
@@ -21,10 +21,10 @@ index 68e04468c7..0fc998d417 100644
 +          window.close();
 +          return;
 +        }
-         if (gBrowser.isTabGroupLabel(tabToAdopt)) {
-           // TODO bug 1967937: Merge this case with the tab group case below.
-           gBrowser.adoptTabGroup(tabToAdopt.group, { elementIndex: 0 });
-@@ -413,7 +420,7 @@ var gBrowserInit = {
+         if (gBrowser.isSplitViewWrapper(tabToAdopt)) {
+           let tempBlankTab = gBrowser.selectedTab;
+           // Sval: the tab model keeps no multiselection to add the split to.
+@@ -398,7 +405,7 @@ var gBrowserInit = {
        };
        if (
          gBrowser.isTab(tabToAdopt) &&

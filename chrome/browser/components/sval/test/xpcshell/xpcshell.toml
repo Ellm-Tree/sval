@@ -379,6 +379,8 @@ head = "tabs_head.js"
 
 ["test_sval_serial_queue.js"]
 
+["test_sval_session_file.js"]
+
 ["test_sval_settings_engine.js"]
 
 ["test_sval_settings_registry.js"]
@@ -522,6 +524,8 @@ head = "tabs_head.js"
 ["test_sval_translations_collections.js"]
 
 ["test_sval_tree_reads.js"]
+
+["test_sval_tree_snapshot.js"]
 
 ["test_sval_trim_inputs.js"]
 head = "shared_folder_head.js"

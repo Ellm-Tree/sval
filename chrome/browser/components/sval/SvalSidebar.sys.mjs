@@ -39,10 +39,10 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   PANEL_URL: "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
 });
 
@@ -342,7 +342,7 @@ class WindowSidebar {
     this.#leaving = leaving;
     box.removeAttribute(SHOWING_ATTR);
     this.#changed();
-    lazy.SvalTabs.selectedBrowser(this.#win)?.focus();
+    lazy.SvalTabBrowser.of(this.#win).selectedBrowser?.focus();
     return new Promise(resolve => {
       this.#hidden = resolve;
       slide(box, false, () => {

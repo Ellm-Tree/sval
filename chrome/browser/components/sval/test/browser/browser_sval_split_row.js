@@ -907,6 +907,178 @@ add_task(async function add_to_split_moves_a_tab_into_the_chosen_split() {
   await untilSplits([[...ids, loose[0]]], "the tab is the rightmost pane");
 });
 
+add_task(async function tabs_added_to_a_split_separate_where_it_stood() {
+  const { tabs, ids, split } = await shownSplit(2);
+  // New tabs, as the keyboard's new tab opens them: at the top.
+  const added = [];
+  for (let i = 0; i < 2; i++) {
+    const opened = BrowserTestUtils.waitForEvent(
+      gBrowser.tabContainer,
+      "TabOpen"
+    );
+    SvalPanel.observer.openNewTab();
+    const { target } = await within(opened, 10_000, "a new tab opening");
+    expectOpened(target);
+    await settledNodes();
+    added.push(SvalPanel.observer.nodeIdFor(target));
+  }
+  forgetAtTaskEnd(added);
+  // At the top of the Workspace, as the owner's new tabs were, and the
+  // split at its bottom.
+  let first = SvalTree.childrenByParent(await settledNodes()).get(home)[0];
+  for (const id of added.toReversed()) {
+    await SvalPanel.engine.mutate({
+      kind: "moveNode",
+      id,
+      newParent: home,
+      before: null,
+      after: first,
+      now: Date.now(),
+    });
+    first = id;
+  }
+  await SvalPanel.refresh();
+  const children = async () =>
+    SvalTree.childrenByParent(await settledNodes()).get(home);
+  const before = await children();
+  Assert.deepEqual(
+    [before.slice(0, 2), before.at(-1)],
+    [added, split],
+    "the new tabs stand at the top and the split at the bottom"
+  );
+
+  for (const id of added) {
+    const menu = await tabMenu(id);
+    const [entry] = menuItem({ popup: menu }, "addToSplit").querySelectorAll(
+      "menuitem"
+    );
+    await chooseMenuItem(entry, menu, "the split");
+    await TestUtils.waitForCondition(
+      async () => (await settledNodes())[id]?.placement.parent === split,
+      "the tab moving into the split"
+    );
+  }
+  const panes = [...ids, ...added];
+  await untilSplits([panes], "the split holds the tabs added");
+  Assert.deepEqual(
+    await children(),
+    before.filter(id => !added.includes(id)),
+    "the split keeps its place"
+  );
+
+  const menu = document.getElementById("split-view-menu");
+  const footer = document
+    .getElementById(tabs[1].linkedPanel)
+    .querySelector("split-view-footer");
+  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  await clickOn(footer.menuButtonElement, "the footer's menu button");
+  AccessibilityUtils.resetEnv();
+  await within(shown, 10_000, "the footer's split menu");
+  await chooseMenuItem(menuItem({ popup: menu }, "separate"), menu, "Separate");
+  await untilSplits([], "Separate leaves no split");
+  Assert.deepEqual(
+    await children(),
+    [...before.filter(id => id !== split && !added.includes(id)), ...panes],
+    "its tabs stand where it stood, in its order"
+  );
+  const shownIds = SvalPanel.observer.withTabLookups(() =>
+    gBrowser.visibleTabs.map(tab => SvalPanel.observer.nodeIdFor(tab))
+  );
+  Assert.deepEqual(
+    shownIds,
+    (await children()).filter(id => shownIds.includes(id)),
+    "as the window holds them"
+  );
+});
+
+add_task(async function tabs_picked_into_a_split_separate_where_it_stood() {
+  const { tabs, ids, split } = await shownSplit(2);
+  // New tabs, as the keyboard's new tab opens them: at the top.
+  const added = [];
+  for (let i = 0; i < 2; i++) {
+    const opened = BrowserTestUtils.waitForEvent(
+      gBrowser.tabContainer,
+      "TabOpen"
+    );
+    SvalPanel.observer.openNewTab();
+    const { target } = await within(opened, 10_000, "a new tab opening");
+    expectOpened(target);
+    await settledNodes();
+    added.push(SvalPanel.observer.nodeIdFor(target));
+  }
+  forgetAtTaskEnd(added);
+  // At the top of the Workspace, as the owner's new tabs were, and the
+  // split at its bottom.
+  let first = SvalTree.childrenByParent(await settledNodes()).get(home)[0];
+  for (const id of added.toReversed()) {
+    await SvalPanel.engine.mutate({
+      kind: "moveNode",
+      id,
+      newParent: home,
+      before: null,
+      after: first,
+      now: Date.now(),
+    });
+    first = id;
+  }
+  await SvalPanel.refresh();
+  const children = async () =>
+    SvalTree.childrenByParent(await settledNodes()).get(home);
+  const before = await children();
+  Assert.deepEqual(
+    [before.slice(0, 2), before.at(-1)],
+    [added, split],
+    "the new tabs stand at the top and the split at the bottom"
+  );
+
+  for (const id of added) {
+    // Add Tab to Split on a pane, then the new tab picked in the picker.
+    await choose(await paneMenu(ids[0]), "addTabToSplit");
+    const picker = await addedPicker(
+      tabs[0],
+      tabs[0].splitview.tabs.length + 1
+    );
+    tabs[0].splitview.replaceTab(picker, SvalPanel.observer.tabFor(id));
+    await TestUtils.waitForCondition(
+      async () => (await settledNodes())[id]?.placement.parent === split,
+      "the tab picked moving into the split"
+    );
+  }
+  const panes = [...ids, ...added];
+  await untilSplits([panes], "the split holds the tabs added");
+  Assert.deepEqual(
+    await children(),
+    before.filter(id => !added.includes(id)),
+    "the split keeps its place"
+  );
+
+  const menu = document.getElementById("split-view-menu");
+  const footer = document
+    .getElementById(tabs[1].linkedPanel)
+    .querySelector("split-view-footer");
+  const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+  AccessibilityUtils.setEnv({ focusableRule: false });
+  await clickOn(footer.menuButtonElement, "the footer's menu button");
+  AccessibilityUtils.resetEnv();
+  await within(shown, 10_000, "the footer's split menu");
+  await chooseMenuItem(menuItem({ popup: menu }, "separate"), menu, "Separate");
+  await untilSplits([], "Separate leaves no split");
+  Assert.deepEqual(
+    await children(),
+    [...before.filter(id => id !== split && !added.includes(id)), ...panes],
+    "its tabs stand where it stood, in its order"
+  );
+  const shownIds = SvalPanel.observer.withTabLookups(() =>
+    gBrowser.visibleTabs.map(tab => SvalPanel.observer.nodeIdFor(tab))
+  );
+  Assert.deepEqual(
+    shownIds,
+    (await children()).filter(id => shownIds.includes(id)),
+    "as the window holds them"
+  );
+});
+
 add_task(async function a_drop_on_a_split_rows_split_zone_joins_it() {
   const { ids: loose } = await openTabs(1);
   const { ids, split } = await shownSplit(2);
@@ -1384,9 +1556,6 @@ add_task(async function a_footer_follows_its_pane_to_another_site() {
 });
 
 add_task(async function a_restored_panes_footer_names_its_page() {
-  const { SvalFirefox } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
-  );
   const { tabs } = await openTabs(1);
   // As Sval restores a tab: lazy, given its page, loading nothing yet.
   const restored = gBrowser.addTrustedTab(null, {
@@ -1394,7 +1563,7 @@ add_task(async function a_restored_panes_footer_names_its_page() {
     skipLoad: true,
   });
   expectOpened(restored);
-  SessionStore.setTabState(restored, {
+  SvalSessionStore.setTabState(restored, {
     entries: [
       {
         url: "https://example.org/",
@@ -1404,7 +1573,8 @@ add_task(async function a_restored_panes_footer_names_its_page() {
     ],
     index: 1,
   });
-  SvalFirefox.showSplit(window, [tabs[0], restored]);
+  // As the tab observer shows a split of the tree.
+  gBrowser._showSplit([tabs[0], restored]);
   Assert.equal(
     gBrowser.selectedTab,
     tabs[0],

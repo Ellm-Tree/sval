@@ -6,7 +6,7 @@
 /* import-globals-from head.js */
 
 // Quitting hides the windows and then waits for each tab's latest state
-// (SessionStore's flushAllWindowsAsync). A page that is stuck must not hold
+// (`SvalSessionStore.quit`). A page that is stuck must not hold
 // the quit, must not cost the other tabs what was typed in them, and must
 // come back itself on the page it was showing. A test cannot quit the browser it runs in, so this drives the wait itself.
 
@@ -30,19 +30,21 @@ const STUCK_MS = 6000;
 
 /**
  * @param {MozTabbrowserTab} tab
- * @returns {string|undefined} The text SessionStore would restore in the
+ * @returns {string|undefined} The text the session would restore in the
  *   tab's #quit-text field.
  */
 function savedText(tab) {
-  return JSON.parse(SessionStore.getTabState(tab)).formdata?.id?.["quit-text"];
+  return JSON.parse(SvalSessionStore.getTabState(tab)).formdata?.id?.[
+    "quit-text"
+  ];
 }
 
 /**
  * @param {MozTabbrowserTab} tab
- * @returns {string} The address SessionStore would restore the tab on.
+ * @returns {string} The address the session would restore the tab on.
  */
 function savedAddress(tab) {
-  const { entries, index } = JSON.parse(SessionStore.getTabState(tab));
+  const { entries, index } = JSON.parse(SvalSessionStore.getTabState(tab));
   return entries[index - 1].url;
 }
 

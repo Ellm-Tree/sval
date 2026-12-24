@@ -16,7 +16,7 @@ import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtil
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /**
@@ -48,8 +48,8 @@ function sessionOfWindow(win) {
     return null;
   }
   return (
-    (lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.defaultUserContextId(win)
+    (lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).defaultUserContextId
       : undefined) ?? -1
   );
 }

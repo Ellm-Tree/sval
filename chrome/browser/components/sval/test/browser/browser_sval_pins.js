@@ -688,9 +688,4 @@ add_task(async function a_pin_kept_loaded_is_out_of_reach_elsewhere() {
   Assert.ok(reached.has(other), "the keys step through Work's tabs");
   Assert.ok(!reached.has(page), "and never reach Home's pin");
   Assert.ok(!tileOf(guid), "Work has no tile for the pin");
-
-  // The list of all tabs, which would offer hidden ones, opens from the tab
-  // strip Sval hides (`gTabsPanel.canOpen`).
-  gTabsPanel.init();
-  Assert.ok(!gTabsPanel.canOpen, "and no list of all tabs opens to reach it");
 });

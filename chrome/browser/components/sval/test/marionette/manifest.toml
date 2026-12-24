@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+# What survives a real quit, a killed process and the launch after: only a
+# harness that restarts the browser runs Firefox's shutdown and startup, and
+# what they clear.
+[DEFAULT]
+
+["test_sval_session_restart.py"]

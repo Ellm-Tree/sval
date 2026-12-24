@@ -173,8 +173,8 @@ the following:
   - `_rememberWorkspace`;
   - first run.
 
-If the panel fails to start, the window shows Firefox's tab strip, which is
-live underneath, so the window's tabs stay visible (decision 0074).
+If the panel fails to start, the failure is logged and the window shows no
+tab list: Firefox's tab strip is never a fallback (decision 0074).
 
 **Rendering is shared.** `render`, `rows` and the drag and keyboard code
 read only `_nodes`, `_settings` and `_currentWorkspaceId`, so the private window
@@ -276,7 +276,7 @@ wherever it lands.
 Each of these snapshots the whole profile directory and the shared folder
 before and after: every file's path, size and SHA-256. They then:
 
-- force a SessionStore save (`SessionSaver.run()`);
+- force a session store save (`SvalSessionStore.saveForTests()`);
 - wait for the engine to go idle and publish pending;
 - decompress `sessionstore.jsonlz4` and every `.jsonlz4` in
   `sessionstore-backups/`, and search every file for every marker.

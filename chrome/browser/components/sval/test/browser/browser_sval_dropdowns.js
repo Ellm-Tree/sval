@@ -12,7 +12,8 @@
  * its chosen row marked by a check, see-through in a see-through window
  * and solid with Sval's drawn shadow in an opaque one, and inside the
  * window. An HTML `<select>`'s list is `#ContentSelectDropdown` in the top
- * window (`SelectParent`): a Sval dialog's `sval-select`, and a web page's.
+ * window (`SelectParent`): a Sval dialog's `sval-select`, and a web page's,
+ * whose rows read at the page's size, zoom included, in a menu's typeface.
  * A XUL menulist's list is drawn in its own document, as Firefox's own
  * panes in Settings draw theirs, and so is the list of every `sval-select`
  * in Settings, its site page and Sites' defaults among them: Settings keeps
@@ -490,6 +491,17 @@ add_task(async function a_dialogs_select_opens_a_sval_menu() {
   await checkSelects([
     ["the Workspace dialog's archive choice", () => fieldInner(select)],
   ]);
+  // The dialog's field draws its text larger than a menu's on every
+  // platform, so a row that kept the field's size would show here.
+  const popup = await openSelect(fieldInner(select));
+  for (const item of popup.querySelectorAll(":scope > menuitem")) {
+    Assert.equal(
+      getComputedStyle(item).fontSize,
+      getComputedStyle(popup).fontSize,
+      "the dialog's rows read at the menu's size"
+    );
+  }
+  await closeList(popup);
 });
 
 add_task(async function a_web_pages_select_opens_a_sval_menu() {
@@ -524,6 +536,53 @@ add_task(async function a_web_pages_select_opens_a_sval_menu() {
       );
     }
     await closeList(popup);
+  });
+});
+
+add_task(async function a_web_pages_list_reads_at_the_pages_size() {
+  // The minimum font size, which the page's own sizes already hold up, is
+  // browser_selectpopup_minFontSize.js's, under the pref its manifest sets
+  // at startup.
+  const url =
+    "data:text/html,<body lang='en-US'><select style='margin-top:200px'>" +
+    "<option style='font-size:24px'>Large</option>" +
+    "<option style='font-size:12px'>Small</option></select>";
+  await BrowserTestUtils.withNewTab(url, async browser => {
+    const open = async () => {
+      const shown = BrowserTestUtils.waitForSelectPopupShown(window);
+      // As a click on it would, with the user's activation the picker needs.
+      await SpecialPowers.spawn(browser, [], () => {
+        SpecialPowers.wrap(content.document).notifyUserGestureActivation();
+        content.document.querySelector("select").showPicker();
+      });
+      return within(shown, 10_000, "the page's select list");
+    };
+    const sizes = popup =>
+      [...popup.querySelectorAll(":scope > menuitem")].map(item =>
+        parseFloat(getComputedStyle(item).fontSize)
+      );
+    let popup = await open();
+    const [large, small] = sizes(popup);
+    sameLength(large, 24, "a row takes its option's size");
+    sameLength(small, 12, "each its own");
+    Assert.equal(
+      getComputedStyle(popup.querySelector(":scope > menuitem")).fontFamily,
+      getComputedStyle(popup).fontFamily,
+      "in the menu's typeface"
+    );
+    await closeList(popup);
+
+    const changed = BrowserTestUtils.waitForEvent(window, "FullZoomChange");
+    FullZoom.setZoom(2, browser);
+    await within(changed, 5_000, "the page's zoom change");
+    try {
+      popup = await open();
+      const [zoomedLarge] = sizes(popup);
+      sameLength(zoomedLarge, large * 2, "a zoomed page's rows grow with it");
+      await closeList(popup);
+    } finally {
+      await within(FullZoom.reset(browser), 5_000, "the zoom reset");
+    }
   });
 });
 

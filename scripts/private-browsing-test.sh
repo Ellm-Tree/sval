@@ -12,12 +12,12 @@
 # to IndexedDB, then kills the browser with SIGKILL. It searches every file
 # in the profile, the shared folder, the browser's temporary folder and its
 # two app data folders for the markers and the private node ids,
-# decompressing SessionStore's mozLz4 files: once straight after the kill,
-# as a crash leaves the disk, and once more after relaunching the browser and
-# quitting it normally, when it also reads Sval's sealed files through the
-# relaunched browser. A normal tab's own marker must turn up in those, or the
-# search could not see into them. Always-private also requires that Sval
-# created no identity and no local copy.
+# decompressing the session store's mozLz4 files: once straight after the
+# kill, as a crash leaves the disk, and once more after relaunching the
+# browser and quitting it normally, when it also reads Sval's sealed files
+# through the relaunched browser. A normal tab's own marker must turn up in
+# those, or the search could not see into them. Always-private also requires
+# that Sval created no identity and no local copy.
 #
 # The search after the kill leaves out <profile>/storage/private, where Gecko
 # keeps private sites' storage until the next start (drive.py, scan), and

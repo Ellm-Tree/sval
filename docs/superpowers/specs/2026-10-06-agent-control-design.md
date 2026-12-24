@@ -1458,8 +1458,8 @@ which `sval-mcp` does not pass.
 `MOZ_APP_SILENT_START`, which Gecko reads as a start with no window of its
 own (`nsAppStartup::GetWasSilentlyStarted`, `BrowserContentHandler`): Sval
 opens none at launch and runs until one opens, and the agent's first call
-that needs a window opens the agent's own. SessionStore holds the user's
-session back while that window is the first, as it does after a private
+that needs a window opens the agent's own. `SvalSessionStore` holds the
+user's session back while that window is the first, as it does after a private
 window, and restores it into the first window of the user's. The user
 reaches it as they open Sval: on macOS a click on the Dock icon looks past
 agents' windows, and on Windows and Linux an agent's window has a taskbar
@@ -1470,8 +1470,8 @@ opens a window in the Sval running.
 agent's session ended with the process, so the window would come back
 holding the user's input under its overlay with nobody behind it. The
 window carries a session mark while the agent controls it
-(`SvalPanelModel.AGENT_WINDOW_KEY`), and `SvalRestore` drops marked windows
-from the session SessionStartup reads (`sessionstore-state-read`). The
+(`SvalPanelModel.AGENT_WINDOW_KEY`), and `SvalSessionStore` drops marked
+windows from the session it reads at launch. The
 Workspace and its tabs stay in the tree and the switcher, and the agent's
 next call opens its window again. A window whose Workspace the user took
 holds no mark and comes back with the user's windows. While the agent

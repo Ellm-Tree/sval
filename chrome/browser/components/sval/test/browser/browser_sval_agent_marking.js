@@ -326,12 +326,12 @@ add_task(
     );
 
     Assert.equal(
-      SessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY),
+      SvalSessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY),
       "1",
       "the agent's window is marked to be left out of the next launch"
     );
     Assert.equal(
-      SessionStore.getCustomWindowValue(window, AGENT_WINDOW_KEY),
+      SvalSessionStore.getCustomWindowValue(window, AGENT_WINDOW_KEY),
       "",
       "the user's window is not"
     );
@@ -343,7 +343,7 @@ add_task(
 
     win.document.querySelector(".sval-agent-take").click();
     await TestUtils.waitForCondition(
-      () => SessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY) === "",
+      () => SvalSessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY) === "",
       "the window the user took is restored like their own"
     );
     Assert.equal(
@@ -354,7 +354,8 @@ add_task(
 
     win.document.querySelector(".sval-agent-give").click();
     await TestUtils.waitForCondition(
-      () => SessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY) === "1",
+      () =>
+        SvalSessionStore.getCustomWindowValue(win, AGENT_WINDOW_KEY) === "1",
       "given back, the window is the agent's again"
     );
     await SimpleTest.promiseFocus(window);

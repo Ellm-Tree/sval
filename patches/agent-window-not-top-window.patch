@@ -10,8 +10,8 @@ the window's root while the overlay is up, and the tracker passes over
 such a window as it passes over a Peek. A window whose Workspace the user
 took back has no overlay and is the user's again. An agent's request
 line asks with allowAgentWindows, since the user watching the agent in
-front answers it there. So does SessionStore, which takes popups too: a
-tab it reopens with no window named goes to the window in front.
+front answers it there. So does Sval's session store, which takes popups
+too: a tab it reopens with no window named goes to the window in front.
 
 diff --git a/browser/modules/BrowserWindowTracker.sys.mjs b/browser/modules/BrowserWindowTracker.sys.mjs
 index 7b8c02975e..7a1475f2d0 100644
@@ -37,17 +37,3 @@ index 7b8c02975e..7a1475f2d0 100644
          (options.allowTaskbarTabs ||
            !win.document.documentElement.hasAttribute("taskbartab")) &&
          (!("private" in options) ||
-diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
-index 2f4f764d8b..74425bd54b 100644
---- a/browser/components/sessionstore/SessionStore.sys.mjs
-+++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -7091,7 +7091,8 @@ var SessionStoreInternal = {
-    * @returns Window reference
-    */
-   _getTopWindow: function ssi_getTopWindow(isPrivate) {
--    const options = { allowPopups: true };
-+    // Sval: the window in front, an agent's included.
-+    const options = { allowPopups: true, allowAgentWindows: true };
-     if (typeof isPrivate !== "undefined") {
-       options.private = isPrivate;
-     }

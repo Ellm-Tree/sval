@@ -9,9 +9,9 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /**
@@ -54,7 +54,7 @@ export function markdownLink(title, url) {
 /**
  * Copies `tab`'s page as a Markdown link. A tab restored lazily has no page
  * loaded, and tabbrowser answers its `currentURI` from the session
- * (`SessionStore.getLazyTabValue`), so it copies the same link as a loaded one.
+ * (`SvalSessionStore.getLazyTabValue`), so it copies the same link as a loaded one.
  *
  * The address is the one Copy address copies: `createExposableURI` drops the
  * credentials in it.
@@ -117,7 +117,7 @@ export function copyAndConfirm(
  * @param {Window} win A browser window.
  */
 export function copyAddress(win) {
-  const uri = lazy.SvalTabs.currentURI(win);
+  const uri = lazy.SvalTabBrowser.of(win).currentURI;
   if (!uri?.spec) {
     return;
   }
@@ -138,7 +138,7 @@ export function copyAddress(win) {
 export function copyCleanAddress(win, tab) {
   const uri = tab
     ? tab.linkedBrowser.currentURI
-    : lazy.SvalTabs.currentURI(win);
+    : lazy.SvalTabBrowser.of(win).currentURI;
   if (!uri?.spec) {
     return;
   }
@@ -186,7 +186,7 @@ export async function unloadTabs(win, tabs) {
     puttingToSleep.add(tab);
   }
   try {
-    await lazy.SvalTabs.explicitUnloadTabs(win, loaded);
+    await lazy.SvalTabBrowser.of(win).explicitUnloadTabs(loaded);
   } finally {
     for (const tab of loaded) {
       puttingToSleep.delete(tab);
@@ -230,7 +230,7 @@ export function isKeptLoaded(tab) {
  * browser (`gBrowser._insertBrowser`) has session store put its history in
  * place and leave it pending, and session store restores the page itself on
  * a reload that comes once `SSTabRestoring` has fired
- * (`onHistoryReload` in `SessionStore._restoreHistory`).
+ * (`onHistoryReload` in `SvalTabRestore`'s `restoreHistory`).
  *
  * @param {object} tab A Firefox tab.
  * @param {boolean} keep

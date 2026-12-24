@@ -7,7 +7,9 @@
  * The site controls' location button: shown while a site asks for the
  * person's location, its prompt open or closed unanswered, and while the
  * tab uses location; the prompt opens from it, and Firefox's own anchor in
- * the address field never shows.
+ * the address field never shows. Firefox's keyboard test of a prompt's
+ * anchor walks to that anchor, which Sval hides, so the keyboard's way to
+ * the button is tested here.
  */
 
 const LOC_PAGE = "https://example.com/";
@@ -257,3 +259,80 @@ add_task(async function location_in_use_clears_on_navigation() {
     await leaves(browser);
   });
 });
+
+/**
+ * @param {Element} node
+ * @returns {string} `node` as a failure names it.
+ */
+function named(node) {
+  return node ? `${node.localName}#${node.id}.${node.className}` : "nothing";
+}
+
+add_task(
+  async function the_keyboard_answers_the_prompt_and_reaches_its_button() {
+    try {
+      await BrowserTestUtils.withNewTab(LOC_PAGE, async browser => {
+        const popup = byId("notification-popup");
+        const shown = BrowserTestUtils.waitForEvent(popup, "popupshown");
+        const answered = askForLocation(browser);
+        await within(shown, 10_000, "the location prompt's popupshown");
+        const hidden = BrowserTestUtils.waitForEvent(popup, "popuphidden");
+        await keyOn(popup, "KEY_Escape", "the prompt");
+        await within(hidden, 5_000, "the prompt closing on Escape");
+        Assert.ok(
+          await within(answered, 5_000, "the page's answer"),
+          "Escape refuses the page"
+        );
+        assertRefused("Escape");
+
+        // From the address field, as a person starts: Tab to the set of
+        // controls the button stands in, then the arrows along the set.
+        gURLBar.focus();
+        const set = locationButton().closest(".sval-set");
+        const path = [];
+        const press = async key => {
+          const from = Services.focus.focusedElement;
+          await keyOn(from, key, named(from));
+          path.push(named(Services.focus.focusedElement));
+        };
+        for (let i = 0; i < 30; i++) {
+          if (set.contains(Services.focus.focusedElement)) {
+            break;
+          }
+          await press("KEY_Tab");
+        }
+        Assert.ok(
+          set.contains(Services.focus.focusedElement),
+          `Tab reaches the button's set: ${path.join(" > ")}`
+        );
+        await press("KEY_Home");
+        for (let i = 0; i < 15; i++) {
+          if (Services.focus.focusedElement === locationButton()) {
+            break;
+          }
+          await press("KEY_ArrowRight");
+        }
+        Assert.equal(
+          Services.focus.focusedElement,
+          locationButton(),
+          `the arrows reach the button: ${path.join(" > ")}`
+        );
+
+        const reloaded = BrowserTestUtils.browserLoaded(
+          browser,
+          false,
+          LOC_PAGE
+        );
+        await keyOn(locationButton(), " ", "the location button");
+        await within(reloaded, 10_000, "the key's reload");
+        Assert.equal(
+          SitePermissions.getForPrincipal(LOC_PRINCIPAL, "geo").state,
+          SitePermissions.ALLOW,
+          "Space on the button allows the site, as a click does"
+        );
+      });
+    } finally {
+      SitePermissions.removeFromPrincipal(LOC_PRINCIPAL, "geo");
+    }
+  }
+);

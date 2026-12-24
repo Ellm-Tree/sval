@@ -20,7 +20,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /** The browsers whose page has yet to answer, each asked once at a time. */
@@ -64,7 +64,7 @@ export const SvalPageBackground = {
         color(browser);
       }
     };
-    lazy.SvalTabs.addTabsProgressListener(win, {
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener({
       onStateChange(browser, webProgress, _request, flags) {
         const { STATE_STOP, STATE_IS_WINDOW } = Ci.nsIWebProgressListener;
         if (
@@ -76,7 +76,10 @@ export const SvalPageBackground = {
         }
       },
     });
-    lazy.SvalTabs.addTabListener(win, "TabSelect", colorShown);
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabSelect",
+      colorShown
+    );
     win.addEventListener("resize", colorShown);
   },
 };

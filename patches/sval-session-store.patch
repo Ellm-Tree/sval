@@ -1,0 +1,954 @@
+Sval: Sval's session store keeps the browser's page state and windows
+
+Sval's Workspace tree says which tabs exist, and SessionStore kept a second
+record of every window's tabs that Sval held to the tree on each launch.
+SvalSessionStore keeps only what the tree does not: each tab node's page
+state, the windows, their closed tabs and the closed windows. Gecko's
+collection reaches it through nsISessionStoreFunctions, whose component
+stays at SessionStoreFunctions.sys.mjs, and every caller of SessionStore,
+SessionStartup and the restore-last-session UI is pointed at it. Sval
+resumes every launch, so the Restore Previous Session command, its
+observer and infobar, the default-browser prompt's recovery check and the
+update page's restore check go.
+
+diff --git a/browser/actors/AboutTabCrashedParent.sys.mjs b/browser/actors/AboutTabCrashedParent.sys.mjs
+index d24b838a23..b96860cf2b 100644
+--- a/browser/actors/AboutTabCrashedParent.sys.mjs
++++ b/browser/actors/AboutTabCrashedParent.sys.mjs
+@@ -5,7 +5,7 @@
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   TabCrashHandler: "resource:///modules/ContentCrashHandlers.sys.mjs",
+ });
+ 
+@@ -47,13 +47,13 @@ export class AboutTabCrashedParent extends JSWindowActorParent {
+ 
+       case "restoreTab": {
+         lazy.TabCrashHandler.maybeSendCrashReport(browser, message);
+-        lazy.SessionStore.reviveCrashedTab(tab);
++        lazy.SvalSessionStore.reviveCrashedTab(tab);
+         break;
+       }
+ 
+       case "restoreAll": {
+         lazy.TabCrashHandler.maybeSendCrashReport(browser, message);
+-        lazy.SessionStore.reviveAllCrashedTabs();
++        lazy.SvalSessionStore.reviveAllCrashedTabs();
+         break;
+       }
+     }
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 7edddca952..1957021630 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -605,15 +605,12 @@ var gBrowserInit = {
+       );
+     });
+ 
+-    SessionStore.promiseInitialized.then(() => {
++    SvalSessionStore.promiseInitialized.then(() => {
+       // Bail out if the window has been closed in the meantime.
+       if (window.closed) {
+         return;
+       }
+ 
+-      // Enable the Restore Last Session command if needed
+-      gRestoreLastSessionObserver.init();
+-
+       PanicButtonNotifier.init();
+     });
+ 
+@@ -730,7 +727,7 @@ var gBrowserInit = {
+ 
+     CaptivePortalWatcher.delayedStartup();
+ 
+-    SessionStore.promiseAllWindowsRestored.then(() => {
++    SvalSessionStore.promiseAllWindowsRestored.then(() => {
+       this._schedulePerWindowIdleTasks();
+       document.documentElement.setAttribute("sessionrestored", "true");
+     });
+@@ -1101,7 +1098,7 @@ var gBrowserInit = {
+ 
+       // The URI appears to be the the homepage. We want to load it only if
+       // session restore isn't about to override the homepage.
+-      let willOverride = SessionStartup.willOverrideHomepage;
++      let willOverride = SvalSessionStore.willOverrideHomepage;
+       if (typeof willOverride == "boolean") {
+         return willOverride ? null : uri;
+       }
+diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
+index b4916ff13c..e1bda29a50 100644
+--- a/browser/base/content/browser-sets.js
++++ b/browser/base/content/browser-sets.js
+@@ -187,9 +187,6 @@ document.addEventListener(
+           case "Browser:OpenLocation":
+             openLocation(event);
+             break;
+-          case "Browser:RestoreLastSession":
+-            SessionStore.restoreLastSession();
+-            break;
+           case "Browser:NewUserContextTab":
+             openNewUserContextTab(event.sourceEvent);
+             break;
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index e89a0b99a5..6e7b8f12f4 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -71,13 +71,12 @@ ChromeUtils.defineESModuleGetters(this, {
+   ScreenshotsUtils:
+     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
+   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+-  SessionStartup: "resource:///modules/sessionstore/SessionStartup.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+   SessionWindowUI: "resource:///modules/sessionstore/SessionWindowUI.sys.mjs",
+   SharingUtils: "resource:///modules/SharingUtils.sys.mjs",
+   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+   SiteDataManager: "resource:///modules/SiteDataManager.sys.mjs",
+   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   SubDialog: "resource://gre/modules/SubDialog.sys.mjs",
+   SubDialogManager: "resource://gre/modules/SubDialog.sys.mjs",
+   TabCrashHandler: "resource:///modules/ContentCrashHandlers.sys.mjs",
+@@ -393,13 +392,6 @@ ChromeUtils.defineLazyGetter(this, "MacUserActivityUpdater", () => {
+   );
+ });
+ 
+-ChromeUtils.defineLazyGetter(this, "gRestoreLastSessionObserver", () => {
+-  let { RestoreLastSessionObserver } = ChromeUtils.importESModule(
+-    "resource:///modules/sessionstore/SessionWindowUI.sys.mjs"
+-  );
+-  return new RestoreLastSessionObserver(window);
+-});
+-
+ XPCOMUtils.defineLazyPreferenceGetter(
+   this,
+   "gToolbarKeyNavEnabled",
+@@ -1497,7 +1489,7 @@ function FillHistoryMenu(event) {
+ 
+     updateSessionHistory(sessionHistory, true, true);
+   } else {
+-    sessionHistory = SessionStore.getSessionHistory(
++    sessionHistory = SvalSessionStore.getSessionHistory(
+       gBrowser.selectedTab,
+       updateSessionHistory
+     );
+@@ -3431,7 +3423,7 @@ function duplicateTabIn(aTab, where, delta) {
+           Services.obs.removeObserver(delayedStartupFinished, topic);
+           let otherGBrowser = otherWin.gBrowser;
+           let otherTab = otherGBrowser.selectedTab;
+-          SessionStore.duplicateTab(otherWin, aTab, delta);
++          SvalSessionStore.duplicateTab(otherWin, aTab, delta);
+           otherGBrowser.removeTab(otherTab, { animate: false });
+         }
+       };
+@@ -3443,11 +3435,11 @@ function duplicateTabIn(aTab, where, delta) {
+       break;
+     }
+     case "tabshifted":
+-      SessionStore.duplicateTab(window, aTab, delta);
++      SvalSessionStore.duplicateTab(window, aTab, delta);
+       // A background tab has been opened, nothing else to do here.
+       break;
+     case "tab":
+-      SessionStore.duplicateTab(window, aTab, delta, true, {
++      SvalSessionStore.duplicateTab(window, aTab, delta, true, {
+         inBackground: false,
+       });
+       break;
+diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
+index f3f2db69f1..c94c3f52ef 100644
+--- a/browser/components/BrowserContentHandler.sys.mjs
++++ b/browser/components/BrowserContentHandler.sys.mjs
+@@ -17,7 +17,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+-  SessionStartup: "resource:///modules/sessionstore/SessionStartup.sys.mjs",
+   ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
+   UpdatePing: "resource://gre/modules/UpdatePing.sys.mjs",
+ });
+@@ -786,13 +785,8 @@ nsBrowserContentHandler.prototype = {
+             );
+             break;
+           case OVERRIDE_NEW_MSTONE: {
+-            // Check whether we will restore a session. If we will, we assume
+-            // that this is an "update" session. This does not take crashes
+-            // into account because that requires waiting for the session file
+-            // to be read. If a crash occurs after updating, before restarting,
+-            // we may open the startPage in addition to restoring the session.
+-            willRestoreSession =
+-              lazy.SessionStartup.isAutomaticRestoreEnabled();
++            // Sval resumes the last session on every launch.
++            willRestoreSession = true;
+ 
+             overridePage = Services.urlFormatter.formatURLPref(
+               "startup.homepage_override_url"
+diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
+index 6f0e84d458..5d77f71170 100644
+--- a/browser/components/BrowserGlue.sys.mjs
++++ b/browser/components/BrowserGlue.sys.mjs
+@@ -38,8 +38,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ScreenshotsUtils:
+     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+-  SessionStartup: "resource:///modules/sessionstore/SessionStartup.sys.mjs",
+-  SessionWindowUI: "resource:///modules/sessionstore/SessionWindowUI.sys.mjs",
+   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+   StartupOSIntegration:
+     "moz-src:///browser/components/shell/StartupOSIntegration.sys.mjs",
+@@ -326,8 +324,6 @@ BrowserGlue.prototype = {
+   // runs on startup, before the first command line handler is invoked
+   // (i.e. before the first window is opened)
+   _beforeUIStartup: function BG__beforeUIStartup() {
+-    lazy.SessionStartup.init();
+-
+     // check if we're in safe mode
+     if (Services.appinfo.inSafeMode) {
+       Services.ww.openWindow(
+@@ -908,7 +904,6 @@ BrowserGlue.prototype = {
+     }
+ 
+     lazy.Sanitizer.onStartup();
+-    lazy.SessionWindowUI.maybeShowRestoreSessionInfoBar();
+     this._scheduleStartupIdleTasks();
+     this._lateTasksIdleObserver = (idleService, topic) => {
+       if (topic == "idle") {
+diff --git a/browser/components/DefaultBrowserCheck.sys.mjs b/browser/components/DefaultBrowserCheck.sys.mjs
+index c552d10402..6bb0f5fa51 100644
+--- a/browser/components/DefaultBrowserCheck.sys.mjs
++++ b/browser/components/DefaultBrowserCheck.sys.mjs
+@@ -7,7 +7,6 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ let lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+-  SessionStartup: "resource:///modules/sessionstore/SessionStartup.sys.mjs",
+   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
+ });
+ 
+@@ -157,12 +156,6 @@ export var DefaultBrowserCheck = {
+       0
+     );
+ 
+-    // If SessionStartup's state is not initialized, checking sessionType will set
+-    // its internal state to "do not restore".
+-    await lazy.SessionStartup.onceInitialized;
+-    let willRecoverSession =
+-      lazy.SessionStartup.sessionType == lazy.SessionStartup.RECOVER_SESSION;
+-
+     // Don't show the prompt if we're already the default browser.
+     let isDefault = false;
+     try {
+@@ -179,7 +172,7 @@ export var DefaultBrowserCheck = {
+       );
+     }
+ 
+-    let willPrompt = shouldCheck && !isDefault && !willRecoverSession;
++    let willPrompt = shouldCheck && !isDefault;
+ 
+     if (willPrompt) {
+       if (skipDefaultBrowserCheck) {
+diff --git a/browser/components/extensions/parent/ext-sessions.js b/browser/components/extensions/parent/ext-sessions.js
+index 0668c3f52a..ce76ae0106 100644
+--- a/browser/components/extensions/parent/ext-sessions.js
++++ b/browser/components/extensions/parent/ext-sessions.js
+@@ -8,7 +8,7 @@ var { ExtensionError, promiseObserved } = ExtensionUtils;
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+ });
+ 
+ const SS_ON_CLOSED_OBJECTS_CHANGED = "sessionstore-closed-objects-changed";
+@@ -20,7 +20,7 @@ const undoCloseById = (closedId, includePrivate, targetWindow) => {
+   const observer = targetWindow?.SvalPanel?.observer;
+   return observer
+     ? observer.reopenClosedTab(closedId)
+-    : SessionStore.undoCloseById(closedId, includePrivate, targetWindow);
++    : SvalSessionStore.undoCloseById(closedId, includePrivate, targetWindow);
+ };
+ 
+ // A Workspace switch closes the tabs it leaves and makes them again from
+@@ -35,7 +35,7 @@ const getRecentlyClosed = (maxResults, extension) => {
+   // Get closed windows
+   // Closed private windows are not stored in sessionstore, we do
+   // not need to check access for that.
+-  let closedWindowData = SessionStore.getClosedWindowData();
++  let closedWindowData = SvalSessionStore.getClosedWindowData();
+   for (let window of closedWindowData) {
+     recentlyClosed.push({
+       lastModified: window.closedAt,
+@@ -49,7 +49,7 @@ const getRecentlyClosed = (maxResults, extension) => {
+     if (!extension.canAccessWindow(window)) {
+       continue;
+     }
+-    let closedTabData = SessionStore.getClosedTabDataForWindow(window);
++    let closedTabData = SvalSessionStore.getClosedTabDataForWindow(window);
+     for (let tab of closedTabData) {
+       recentlyClosed.push({
+         lastModified: tab.closedAt,
+@@ -150,16 +150,16 @@ this.sessions = class extends ExtensionAPIPersistent {
+     return {
+       sessions: {
+         async getRecentlyClosed(filter) {
+-          await SessionStore.promiseInitialized;
++          await SvalSessionStore.promiseInitialized;
+           // TODO bug 1764376: should be at most MAX_SESSION_RESULTS
+           let maxResults = filter.maxResults ?? Infinity;
+           return getRecentlyClosed(maxResults, extension);
+         },
+ 
+         async forgetClosedTab(windowId, sessionId) {
+-          await SessionStore.promiseInitialized;
++          await SvalSessionStore.promiseInitialized;
+           let window = windowTracker.getWindow(windowId, context);
+-          let closedTabData = SessionStore.getClosedTabDataForWindow(window);
++          let closedTabData = SvalSessionStore.getClosedTabDataForWindow(window);
+           let closedId = getClosedIdFromSessionId(sessionId);
+ 
+           let closedTabIndex = closedTabData.findIndex(closedTab => {
+@@ -172,12 +172,12 @@ this.sessions = class extends ExtensionAPIPersistent {
+             );
+           }
+ 
+-          SessionStore.forgetClosedTab(window, closedTabIndex);
++          SvalSessionStore.forgetClosedTab(window, closedTabIndex);
+         },
+ 
+         async forgetClosedWindow(sessionId) {
+-          await SessionStore.promiseInitialized;
+-          let closedWindowData = SessionStore.getClosedWindowData();
++          await SvalSessionStore.promiseInitialized;
++          let closedWindowData = SvalSessionStore.getClosedWindowData();
+           let closedId = getClosedIdFromSessionId(sessionId);
+           let closedWindowIndex = closedWindowData.findIndex(closedWindow => {
+             return closedWindow.closedId === closedId;
+@@ -189,11 +189,11 @@ this.sessions = class extends ExtensionAPIPersistent {
+             );
+           }
+ 
+-          SessionStore.forgetClosedWindow(closedWindowIndex);
++          SvalSessionStore.forgetClosedWindow(closedWindowIndex);
+         },
+ 
+         async restore(sessionId) {
+-          await SessionStore.promiseInitialized;
++          await SvalSessionStore.promiseInitialized;
+           let session;
+           let closedId;
+           if (sessionId) {
+@@ -203,9 +203,9 @@ this.sessions = class extends ExtensionAPIPersistent {
+ 
+           // closedId is internally represented as an integer and could be 0.
+           if (closedId !== undefined) {
+-            if (SessionStore.getObjectTypeForClosedId(closedId) == "tab") {
++            if (SvalSessionStore.getObjectTypeForClosedId(closedId) == "tab") {
+               // we want to restore the tab to the original window is was closed from
+-              targetWindow = SessionStore.getWindowForTabClosedId(
++              targetWindow = SvalSessionStore.getWindowForTabClosedId(
+                 closedId,
+                 extension.privateBrowsingAllowed
+               );
+@@ -215,16 +215,16 @@ this.sessions = class extends ExtensionAPIPersistent {
+               extension.privateBrowsingAllowed,
+               targetWindow // ignored if we are restoring a window
+             );
+-          } else if (SessionStore.lastClosedObjectType == "window") {
++          } else if (SvalSessionStore.lastClosedObjectType == "window") {
+             // If the most recently closed object is a window, just undo closing the most recent window.
+-            session = SessionStore.undoCloseWindow(0);
++            session = SvalSessionStore.undoCloseWindow(0);
+           } else {
+-            // It is a tab, and we cannot call SessionStore.undoCloseTab without a window,
++            // It is a tab, and we cannot call SvalSessionStore.undoCloseTab without a window,
+             // so we must find the tab in which case we can just use its closedId.
+             let recentlyClosedTabs = [];
+             for (let window of windowTracker.browserWindows()) {
+               let closedTabData =
+-                SessionStore.getClosedTabDataForWindow(window);
++                SvalSessionStore.getClosedTabDataForWindow(window);
+               for (let tab of closedTabData) {
+                 recentlyClosedTabs.push(tab);
+               }
+@@ -237,7 +237,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+               // Use the closedId of the most recently closed tab to restore it.
+               closedId = recentlyClosedTabs[0].closedId;
+               // we want the tab to be re-opened into the same window it was closed from
+-              targetWindow = SessionStore.getWindowForTabClosedId(
++              targetWindow = SvalSessionStore.getWindowForTabClosedId(
+                 closedId,
+                 extension.privateBrowsingAllowed
+               );
+@@ -254,7 +254,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+         setTabValue(tabId, key, value) {
+           let { tab, encodedKey } = getTabParams(key, tabId);
+ 
+-          SessionStore.setCustomTabValue(
++          SvalSessionStore.setCustomTabValue(
+             tab,
+             encodedKey,
+             JSON.stringify(value)
+@@ -265,7 +265,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+         async getTabValue(tabId, key) {
+           let { tab, encodedKey } = getTabParams(key, tabId);
+ 
+-          let value = SessionStore.getCustomTabValue(tab, encodedKey);
++          let value = SvalSessionStore.getCustomTabValue(tab, encodedKey);
+           if (value) {
+             return JSON.parse(value);
+           }
+@@ -276,14 +276,14 @@ this.sessions = class extends ExtensionAPIPersistent {
+         removeTabValue(tabId, key) {
+           let { tab, encodedKey } = getTabParams(key, tabId);
+ 
+-          SessionStore.deleteCustomTabValue(tab, encodedKey);
++          SvalSessionStore.deleteCustomTabValue(tab, encodedKey);
+           keepTabValues(tab);
+         },
+ 
+         setWindowValue(windowId, key, value) {
+           let { win, encodedKey } = getWindowParams(key, windowId);
+ 
+-          SessionStore.setCustomWindowValue(
++          SvalSessionStore.setCustomWindowValue(
+             win,
+             encodedKey,
+             JSON.stringify(value)
+@@ -293,7 +293,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+         async getWindowValue(windowId, key) {
+           let { win, encodedKey } = getWindowParams(key, windowId);
+ 
+-          let value = SessionStore.getCustomWindowValue(win, encodedKey);
++          let value = SvalSessionStore.getCustomWindowValue(win, encodedKey);
+           if (value) {
+             return JSON.parse(value);
+           }
+@@ -304,7 +304,7 @@ this.sessions = class extends ExtensionAPIPersistent {
+         removeWindowValue(windowId, key) {
+           let { win, encodedKey } = getWindowParams(key, windowId);
+ 
+-          SessionStore.deleteCustomWindowValue(win, encodedKey);
++          SvalSessionStore.deleteCustomWindowValue(win, encodedKey);
+         },
+ 
+         onChanged: new EventManager({
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 7b559f3846..e231ccc80a 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -12,7 +12,7 @@ ChromeUtils.defineESModuleGetters(this, {
+   ExtensionControlledPopup:
+     "resource:///modules/ExtensionControlledPopup.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   SvalExtensionGroups:
+     "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
+   SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
+@@ -63,7 +63,7 @@ function showHiddenTabs(id) {
+       if (
+         tab.hidden &&
+         tab.documentGlobal &&
+-        SessionStore.getCustomTabValue(tab, "hiddenBy") === id
++        SvalSessionStore.getCustomTabValue(tab, "hiddenBy") === id
+       ) {
+         win.gBrowser.showTab(tab);
+       }
+@@ -843,7 +843,7 @@ this.tabs = class extends ExtensionAPIPersistent {
+           }
+ 
+           // Then make one call to removeTabs() for each window, to keep the
+-          // count accurate for SessionStore.getLastClosedTabCount().
++          // count accurate for SvalSessionStore.getLastClosedTabCount().
+           // Note: always pass options to disable animation and the warning
+           // dialogue box, so that way all tabs are actually closed when the
+           // browser.tabs.remove() promise resolves
+diff --git a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
+index 12ed0475b6..2d849c15a4 100644
+--- a/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
++++ b/browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs
+@@ -9,7 +9,7 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   SessionWindowUI: "resource:///modules/sessionstore/SessionWindowUI.sys.mjs",
+ });
+ 
+@@ -46,27 +46,29 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+     let isEmpty = true;
+ 
+     if (
+-      lazy.SessionStore.getClosedTabCount({
++      lazy.SvalSessionStore.getClosedTabCount({
+         sourceWindow: aWindow,
+       })
+     ) {
+       isEmpty = false;
+ 
+       const browserWindows = lazy.closedTabsFromAllWindowsEnabled
+-        ? lazy.SessionStore.getWindows(aWindow)
++        ? lazy.SvalSessionStore.getWindows(aWindow)
+         : [aWindow];
+       const closedTabSets = [];
+       for (const win of browserWindows) {
+-        closedTabSets.push(lazy.SessionStore.getClosedTabDataForWindow(win));
++        closedTabSets.push(
++          lazy.SvalSessionStore.getClosedTabDataForWindow(win)
++        );
+       }
+ 
+       if (
+         !isPrivate &&
+         lazy.closedTabsFromClosedWindowsEnabled &&
+-        lazy.SessionStore.getClosedTabCountFromClosedWindows()
++        lazy.SvalSessionStore.getClosedTabCountFromClosedWindows()
+       ) {
+         closedTabSets.push(
+-          lazy.SessionStore.getClosedTabDataFromClosedWindows()
++          lazy.SvalSessionStore.getClosedTabDataFromClosedWindows()
+         );
+       }
+ 
+@@ -101,7 +103,7 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+    * @returns {DocumentFragment} A document fragment with UI items for each recently closed window.
+    */
+   getWindowsFragment(aWindow, aTagName) {
+-    let closedWindowData = lazy.SessionStore.getClosedWindowData();
++    let closedWindowData = lazy.SvalSessionStore.getClosedWindowData();
+     let doc = aWindow.document;
+     let fragment = doc.createDocumentFragment();
+     if (closedWindowData.length) {
+@@ -159,18 +161,19 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+   onRestoreAllTabsCommand(aEvent) {
+     const currentWindow = aEvent.target.documentGlobal;
+     const browserWindows = lazy.closedTabsFromAllWindowsEnabled
+-      ? lazy.SessionStore.getWindows(currentWindow)
++      ? lazy.SvalSessionStore.getWindows(currentWindow)
+       : [currentWindow];
+     for (const sourceWindow of browserWindows) {
+-      let tabData = lazy.SessionStore.getClosedTabDataForWindow(sourceWindow);
++      let tabData =
++        lazy.SvalSessionStore.getClosedTabDataForWindow(sourceWindow);
+       for (let i = 0; i < tabData.length; i++) {
+-        lazy.SessionStore.undoCloseTab(sourceWindow, 0, currentWindow);
++        lazy.SvalSessionStore.undoCloseTab(sourceWindow, 0, currentWindow);
+       }
+     }
+     if (lazy.closedTabsFromClosedWindowsEnabled) {
+-      let tabData = lazy.SessionStore.getClosedTabDataFromClosedWindows();
++      let tabData = lazy.SvalSessionStore.getClosedTabDataFromClosedWindows();
+       for (let tab of tabData) {
+-        lazy.SessionStore.undoCloseTabFromClosedWindow(
++        lazy.SvalSessionStore.undoCloseTabFromClosedWindow(
+           { sourceClosedId: tab.sourceClosedId },
+           tab.closedId,
+           currentWindow
+@@ -186,9 +189,9 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+    *        The command event when the user clicks the restore all menu item
+    */
+   onRestoreAllWindowsCommand() {
+-    const closedData = lazy.SessionStore.getClosedWindowData();
++    const closedData = lazy.SvalSessionStore.getClosedWindowData();
+     for (const { closedId } of closedData) {
+-      lazy.SessionStore.undoCloseById(closedId);
++      lazy.SvalSessionStore.undoCloseById(closedId);
+     }
+   },
+ 
+@@ -204,7 +207,7 @@ export var RecentlyClosedTabsAndWindowsMenuUtils = {
+       return;
+     }
+     if (aEvent.originalTarget.hasAttribute("source-closed-id")) {
+-      lazy.SessionStore.undoClosedTabFromClosedWindow(
++      lazy.SvalSessionStore.undoClosedTabFromClosedWindow(
+         {
+           sourceClosedId:
+             aEvent.originalTarget.getAttribute("source-closed-id"),
+@@ -280,7 +283,7 @@ function createEntry(
+     element.addEventListener(
+       "command",
+       () => {
+-        lazy.SessionStore.undoClosedTabFromClosedWindow(
++        lazy.SvalSessionStore.undoClosedTabFromClosedWindow(
+           { sourceClosedId },
+           aClosedTab.closedId
+         );
+diff --git a/browser/components/sessionstore/SessionStoreFunctions.sys.mjs b/browser/components/sessionstore/SessionStoreFunctions.sys.mjs
+index 4e60d14135..c27a67f993 100644
+--- a/browser/components/sessionstore/SessionStoreFunctions.sys.mjs
++++ b/browser/components/sessionstore/SessionStoreFunctions.sys.mjs
+@@ -1,7 +1,7 @@
+ /* This Source Code Form is subject to the terms of the Mozilla Public
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+-import { SessionStore } from "resource:///modules/sessionstore/SessionStore.sys.mjs";
++import { SvalSessionStore } from "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs";
+ 
+ export class SessionStoreFunctions {
+   UpdateSessionStore(
+@@ -58,7 +58,7 @@ var SessionStoreFuncInternal = {
+       aData.scroll = scroll.toJSON();
+     }
+ 
+-    SessionStore.updateSessionStoreFromTablistener(
++    SvalSessionStore.updateSessionStoreFromTablistener(
+       aBrowser,
+       aBrowsingContext,
+       aPermanentKey,
+@@ -77,7 +77,7 @@ var SessionStoreFuncInternal = {
+     aEpoch,
+     aData
+   ) {
+-    SessionStore.updateSessionStoreFromTablistener(
++    SvalSessionStore.updateSessionStoreFromTablistener(
+       aBrowser,
+       aBrowsingContext,
+       aPermanentKey,
+diff --git a/browser/components/sessionstore/SessionWindowUI.sys.mjs b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+index 357aa78228..6874c69293 100644
+--- a/browser/components/sessionstore/SessionWindowUI.sys.mjs
++++ b/browser/components/sessionstore/SessionWindowUI.sys.mjs
+@@ -5,9 +5,8 @@
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+ });
+ 
+@@ -35,32 +34,34 @@ export var SessionWindowUI = {
+       }
+       return;
+     }
+-    let lastActionTaken = lazy.SessionStore.popLastClosedAction();
++    let lastActionTaken = lazy.SvalSessionStore.popLastClosedAction();
+     if (lastActionTaken) {
+       switch (lastActionTaken.type) {
+-        case lazy.SessionStore.LAST_ACTION_CLOSED_TAB:
++        case lazy.SvalSessionStore.LAST_ACTION_CLOSED_TAB:
+           {
+             // A window that shows a Sval workspace reopens that workspace's
+             // own last closed tab.
+             if (window.SvalPanel?.reopenClosedTab()) {
+               break;
+             }
+-            const sourceWindow = lazy.SessionStore.getWindowForTabClosedId(
++            const sourceWindow = lazy.SvalSessionStore.getWindowForTabClosedId(
+               lastActionTaken.closedId
+             );
+-            this.undoCloseTab(window, undefined, sourceWindow?.__SSi);
++            this.undoCloseTab(
++              window,
++              undefined,
++              sourceWindow && lazy.SvalSessionStore.getWindowId(sourceWindow)
++            );
+           }
+           break;
+-        case lazy.SessionStore.LAST_ACTION_CLOSED_WINDOW: {
++        case lazy.SvalSessionStore.LAST_ACTION_CLOSED_WINDOW: {
+           this.undoCloseWindow();
+           break;
+         }
+       }
+     } else {
+-      let closedTabCount = lazy.SessionStore.getLastClosedTabCount(window);
+-      if (lazy.SessionStore.canRestoreLastSession) {
+-        lazy.SessionStore.restoreLastSession();
+-      } else if (closedTabCount && !window.SvalPanel?.reopenClosedTab()) {
++      let closedTabCount = lazy.SvalSessionStore.getLastClosedTabCount(window);
++      if (closedTabCount && !window.SvalPanel?.reopenClosedTab()) {
+         // we need to support users who have automatic session restore enabled
+         this.undoCloseTab(window);
+       }
+@@ -87,7 +88,7 @@ export var SessionWindowUI = {
+     // the window the tab was closed from
+     let sourceWindow;
+     if (sourceWindowSSId) {
+-      sourceWindow = lazy.SessionStore.getWindowById(sourceWindowSSId);
++      sourceWindow = lazy.SvalSessionStore.getWindowById(sourceWindowSSId);
+       if (!sourceWindow) {
+         throw new Error(
+           "sourceWindowSSId argument to undoCloseTab didn't resolve to a window"
+@@ -111,13 +112,19 @@ export var SessionWindowUI = {
+     // We are specifically interested in the lastClosedTabCount for the source window.
+     // When aIndex is undefined, we restore all the lastClosedTabCount tabs.
+     let lastClosedTabCount =
+-      lazy.SessionStore.getLastClosedTabCount(sourceWindow);
++      lazy.SvalSessionStore.getLastClosedTabCount(sourceWindow);
+     // aIndex is undefined if the function is called without a specific tab to restore.
+     let tabsToRemove =
+       aIndex !== undefined ? [aIndex] : new Array(lastClosedTabCount).fill(0);
+     for (let index of tabsToRemove) {
+-      if (lazy.SessionStore.getClosedTabCountForWindow(sourceWindow) > index) {
+-        tab = lazy.SessionStore.undoCloseTab(sourceWindow, index, targetWindow);
++      if (
++        lazy.SvalSessionStore.getClosedTabCountForWindow(sourceWindow) > index
++      ) {
++        tab = lazy.SvalSessionStore.undoCloseTab(
++          sourceWindow,
++          index,
++          targetWindow
++        );
+         tabsRemoved = true;
+       }
+     }
+@@ -138,157 +145,10 @@ export var SessionWindowUI = {
+    */
+   undoCloseWindow(aIndex) {
+     let restoredWindow = null;
+-    if (lazy.SessionStore.getClosedWindowCount() > (aIndex || 0)) {
+-      restoredWindow = lazy.SessionStore.undoCloseWindow(aIndex || 0);
++    if (lazy.SvalSessionStore.getClosedWindowCount() > (aIndex || 0)) {
++      restoredWindow = lazy.SvalSessionStore.undoCloseWindow(aIndex || 0);
+     }
+ 
+     return restoredWindow;
+   },
+-
+-  /**
+-   * Only show the infobar when canRestoreLastSession and the pref value == 1
+-   */
+-  async maybeShowRestoreSessionInfoBar() {
+-    let win = lazy.BrowserWindowTracker.getTopWindow({
+-      allowFromInactiveWorkspace: true,
+-    });
+-    let count = Services.prefs.getIntPref(
+-      "browser.startup.couldRestoreSession.count",
+-      0
+-    );
+-    if (count < 0 || count >= 2) {
+-      return;
+-    }
+-    if (count == 0) {
+-      // We don't show the infobar right after the update which establishes this pref
+-      // Increment the counter so we can consider it next time
+-      Services.prefs.setIntPref(
+-        "browser.startup.couldRestoreSession.count",
+-        ++count
+-      );
+-      return;
+-    }
+-
+-    // We've restarted at least once; we will show the notification if possible.
+-    // We can't do that if there's no session to restore, or this is a private window.
+-    if (
+-      !lazy.SessionStore.canRestoreLastSession ||
+-      lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+-    ) {
+-      return;
+-    }
+-
+-    Services.prefs.setIntPref(
+-      "browser.startup.couldRestoreSession.count",
+-      ++count
+-    );
+-
+-    const messageFragment = win.document.createDocumentFragment();
+-    const message = win.document.createElement("span");
+-    const icon = win.document.createElement("img");
+-    icon.src = "chrome://browser/skin/menu.svg";
+-    icon.setAttribute("data-l10n-name", "icon");
+-    icon.className = "inline-icon";
+-    message.appendChild(icon);
+-    messageFragment.appendChild(message);
+-    win.document.l10n.setAttributes(
+-      message,
+-      "restore-session-startup-suggestion-message"
+-    );
+-
+-    const buttons = [
+-      {
+-        "l10n-id": "restore-session-startup-suggestion-button",
+-        primary: true,
+-        callback: () => {
+-          win.PanelUI.selectAndMarkItem([
+-            "appMenu-history-button",
+-            "appMenu-restoreSession",
+-          ]);
+-        },
+-      },
+-    ];
+-
+-    const notifyBox = win.gBrowser.getNotificationBox();
+-    const notification = await notifyBox.appendNotification(
+-      "startup-restore-session-suggestion",
+-      {
+-        label: messageFragment,
+-        priority: notifyBox.PRIORITY_INFO_MEDIUM,
+-      },
+-      buttons
+-    );
+-    // Don't allow it to be immediately hidden:
+-    notification.timeout = Date.now() + 3000;
+-  },
+ };
+-
+-export class RestoreLastSessionObserver {
+-  constructor(window) {
+-    this._window = window;
+-    this._window.addEventListener("unload", this);
+-    this._observersAdded = false;
+-  }
+-
+-  init() {
+-    if (
+-      lazy.SessionStore.canRestoreLastSession &&
+-      !lazy.PrivateBrowsingUtils.isWindowPrivate(this._window)
+-    ) {
+-      Services.obs.addObserver(this, "sessionstore-last-session-cleared", true);
+-      Services.obs.addObserver(
+-        this,
+-        "sessionstore-last-session-re-enable",
+-        true
+-      );
+-      this._observersAdded = true;
+-      this._window.goSetCommandEnabled("Browser:RestoreLastSession", true);
+-    } else if (lazy.SessionStore.willAutoRestore) {
+-      this._window.document.getElementById(
+-        "Browser:RestoreLastSession"
+-      ).hidden = true;
+-    }
+-  }
+-
+-  uninit() {
+-    if (this._window) {
+-      if (this._observersAdded) {
+-        Services.obs.removeObserver(this, "sessionstore-last-session-cleared");
+-        Services.obs.removeObserver(
+-          this,
+-          "sessionstore-last-session-re-enable"
+-        );
+-        this._observersAdded = false;
+-      }
+-
+-      this._window.removeEventListener("unload", this);
+-      this._window = null;
+-    }
+-  }
+-
+-  handleEvent(event) {
+-    if (event.type === "unload") {
+-      this.uninit();
+-    }
+-  }
+-
+-  observe(aSubject, aTopic) {
+-    if (!this._window) {
+-      return;
+-    }
+-
+-    switch (aTopic) {
+-      case "sessionstore-last-session-cleared":
+-        this._window.goSetCommandEnabled("Browser:RestoreLastSession", false);
+-        break;
+-      case "sessionstore-last-session-re-enable":
+-        this._window.goSetCommandEnabled("Browser:RestoreLastSession", true);
+-        break;
+-    }
+-  }
+-
+-  QueryInterface = ChromeUtils.generateQI([
+-    "nsIObserver",
+-    "nsISupportsWeakReference",
+-  ]);
+-}
+diff --git a/browser/modules/ContentCrashHandlers.sys.mjs b/browser/modules/ContentCrashHandlers.sys.mjs
+index 5fc799f713..0af9766dc8 100644
+--- a/browser/modules/ContentCrashHandlers.sys.mjs
++++ b/browser/modules/ContentCrashHandlers.sys.mjs
+@@ -13,7 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+   RemoteSettingsCrashPull:
+     "resource://gre/modules/RemoteSettingsCrashPull.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+ });
+@@ -301,7 +301,7 @@ export var TabCrashHandler = {
+       remoteType: lazy.E10SUtils.NOT_REMOTE,
+     });
+ 
+-    lazy.SessionStore.reviveCrashedTab(tab);
++    lazy.SvalSessionStore.reviveCrashedTab(tab);
+   },
+ 
+   /**
+diff --git a/services/sync/tps/extensions/tps/resource/tps.sys.mjs b/services/sync/tps/extensions/tps/resource/tps.sys.mjs
+index 5370c724bc..5b3303a729 100644
+--- a/services/sync/tps/extensions/tps/resource/tps.sys.mjs
++++ b/services/sync/tps/extensions/tps/resource/tps.sys.mjs
+@@ -37,7 +37,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   Preference: "resource://tps/modules/prefs.sys.mjs",
+   STATUS_OK: "resource://services-sync/constants.sys.mjs",
+   Separator: "resource://tps/modules/bookmarks.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   Svc: "resource://services-sync/util.sys.mjs",
+   SyncTelemetry: "resource://services-sync/telemetry.sys.mjs",
+   WEAVE_VERSION: "resource://services-sync/constants.sys.mjs",
+@@ -1000,7 +1000,7 @@ export var TPS = {
+ 
+       // start processing the test actions
+       this._currentAction = 0;
+-      await lazy.SessionStore.promiseAllWindowsRestored;
++      await lazy.SvalSessionStore.promiseAllWindowsRestored;
+       await this.RunNextTestAction();
+     } catch (e) {
+       this.DumpError("_executeTestPhase failed", e);
+diff --git a/toolkit/content/widgets/browser-custom-element.mjs b/toolkit/content/widgets/browser-custom-element.mjs
+index 75fc398492..e20a3d21c9 100644
+--- a/toolkit/content/widgets/browser-custom-element.mjs
++++ b/toolkit/content/widgets/browser-custom-element.mjs
+@@ -57,18 +57,18 @@ Object.defineProperty(lazy, "ProcessHangMonitor", {
+   },
+ });
+ 
+-// Get SessionStore module in the same as ProcessHangMonitor above.
+-Object.defineProperty(lazy, "SessionStore", {
++// Get the session store module in the same way as ProcessHangMonitor above.
++Object.defineProperty(lazy, "SvalSessionStore", {
+   configurable: true,
+   get() {
+-    const kURL = "resource:///modules/sessionstore/SessionStore.sys.mjs";
++    const kURL = "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs";
+     if (Cu.isESModuleLoaded(kURL)) {
+-      let { SessionStore } = ChromeUtils.importESModule(kURL);
++      let { SvalSessionStore } = ChromeUtils.importESModule(kURL);
+       // eslint-disable-next-line mozilla/valid-lazy
+-      Object.defineProperty(lazy, "SessionStore", {
+-        value: SessionStore,
++      Object.defineProperty(lazy, "SvalSessionStore", {
++        value: SvalSessionStore,
+       });
+-      return SessionStore;
++      return SvalSessionStore;
+     }
+     return null;
+   },
+@@ -969,7 +969,7 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
+   onPageHide() {
+     // If we're browsing from the tab crashed UI to a URI that keeps
+     // this browser non-remote, we'll handle that here.
+-    lazy.SessionStore?.maybeExitCrashedState(this);
++    lazy.SvalSessionStore?.maybeExitCrashedState(this);
+ 
+     if (!this.docShell || !this.fastFind) {
+       return;
+@@ -1171,7 +1171,7 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
+     // non-remote browser for a remote one doesn't cause the pagehide event
+     // to be fired. Previously, we used to do this in the frame script's
+     // unload handler.
+-    lazy.SessionStore?.maybeExitCrashedState(this);
++    lazy.SvalSessionStore?.maybeExitCrashedState(this);
+ 
+     // Make sure that any open select is closed.
+     let menulist = document.getElementById("ContentSelectDropdown");

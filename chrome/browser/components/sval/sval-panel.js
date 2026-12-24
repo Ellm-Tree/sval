@@ -207,11 +207,8 @@ var SvalPanel = {
           return !!panel._pins?.pages.selectedGuid;
         },
         get shownId() {
-          return (
-            panel._observer?.nodeIdFor(
-              panel._modules.SvalTabs.selectedTab(window)
-            ) ?? null
-          );
+          const tab = panel._modules.SvalTabBrowser.of(window)?.selectedTab;
+          return (tab && panel._observer?.nodeIdFor(tab)) || null;
         },
         get tree() {
           return panel._els.tree;
@@ -220,6 +217,10 @@ var SvalPanel = {
         movingId: id => panel._movingId(panel._rowFor(id) ?? { id }),
         paintSplit: (element, row) => panel._paintSplitState(element, row),
         render: () => panel.render(),
+        // Extensions read the rows selected as their highlighted tabs, and
+        // hear of a change through this event (`ext-sval.js`).
+        changed: () =>
+          window.dispatchEvent(new CustomEvent("SvalPanelSelectionChange")),
       });
     }
     return this._selection;
@@ -579,7 +580,6 @@ var SvalPanel = {
         this._modules.SvalLog.error(
           `the in-memory panel could not start: ${this._modules.describeError(err)}`
         );
-        this._showTabStripAfterFailure();
       } finally {
         this._started.resolve();
         this._drawn.resolve();
@@ -668,18 +668,6 @@ var SvalPanel = {
   },
 
   /**
-   * Puts Firefox's tab strip back in a private window whose panel failed to
-   * start, so the window still shows its tabs. Sval's other windows keep
-   * theirs hidden.
-   */
-  _showTabStripAfterFailure() {
-    this._modules.SvalFirefox.showTabStrip(window);
-    document
-      .getElementById("sval-panel-container")
-      ?.toggleAttribute("hidden", true);
-  },
-
-  /**
    * Shows or hides the panel in this window: the header's panel toggle
    * (`SvalHeader`), which `sval-header.css` draws as on while the panel shows.
    * The panel slides over the page (`slide`). Zero-G keeps the panel hidden,
@@ -730,7 +718,7 @@ var SvalPanel = {
     }
     const show = container.hasAttribute("sval-collapsed");
     if (!show && container.contains(document.activeElement)) {
-      this._modules.SvalTabs.selectedBrowser(window).focus();
+      this._modules.SvalTabBrowser.of(window).selectedBrowser.focus();
     }
     this.toggleVisible();
     if (show) {
@@ -934,6 +922,8 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalSearchConfig.sys.mjs",
         SvalSettingsSync:
           "moz-src:///browser/components/sval/SvalSettingsSync.sys.mjs",
+        SvalTabBrowser:
+          "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
         SvalHistorySidebar:
           "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
         SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
@@ -949,6 +939,10 @@ var SvalPanel = {
         takeArcCard: "moz-src:///browser/components/sval/SvalCard.sys.mjs",
         latestNodes:
           "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
+        markCopyRead:
+          "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
+        isCopyRead:
+          "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
         SvalWebDriver:
           "moz-src:///browser/components/sval/SvalWebDriver.sys.mjs",
         SvalWorkspaceJar:
@@ -960,7 +954,8 @@ var SvalPanel = {
           "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
         SearchService:
           "moz-src:///toolkit/components/search/SearchService.sys.mjs",
-        SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+        SvalSessionStore:
+          "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
         setTimeout: "resource://gre/modules/Timer.sys.mjs",
         ShellService:
           "moz-src:///browser/components/shell/ShellService.sys.mjs",

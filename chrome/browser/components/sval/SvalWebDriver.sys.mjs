@@ -53,6 +53,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   SvalWorkspaceJar:
@@ -63,8 +64,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   workspaceIds: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
-  UNSAVED_KEY: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 
@@ -172,17 +173,17 @@ async function openWindowNow({ isPrivate, userContextId }, open) {
     }
     // Before the window's panel starts, which asks the session for it.
     session.bind(key, opened);
+    // Out of every session the session store saves, so no restart, crash or
+    // reopened closed window brings it back on the user's document, and
+    // before the store tracks it, so it never takes a launch's saved session.
+    lazy.SvalSessionStore.markUnsaved(opened);
     // The window's own jar for the tabs it opens next, from the moment the
     // client has the window: its panel sets the same one once it has started
     // (`_setJar`), and a tab opened before then would otherwise start in the
     // default jar.
     const browser = await startedWithin(result, opened);
-    // Out of every session SessionStore saves, so no restart, crash or
-    // reopened closed window brings it back on the user's document
-    // (`sessionstore-unsaved-windows.patch`). The session store tracks a
-    // window from before its delayed startup, which `open` waits for.
-    lazy.SessionStore.setCustomWindowValue(opened, lazy.UNSAVED_KEY, "1");
-    lazy.SvalTabs.setDefaultUserContextId(browser.documentGlobal, workspaceJar);
+    lazy.SvalTabBrowser.of(browser.documentGlobal).defaultUserContextId =
+      workspaceJar;
     return browser;
   } catch (err) {
     if (opened && !opened.closed) {
@@ -395,7 +396,10 @@ export const SvalWebDriver = {
           )
       );
       const win = browser.documentGlobal;
-      return { window: win, tab: lazy.SvalTabs.tabForBrowser(win, browser) };
+      return {
+        window: win,
+        tab: lazy.SvalTabBrowser.of(win).getTabForBrowser(browser),
+      };
     });
   },
 };

@@ -23,10 +23,10 @@ import { isSafeStyle } from "moz-src:///browser/components/sval/SvalPageRulesChi
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   mostSpecificRule: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   scopeOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 export const STYLES_PREF = "browser.sval.siteStyles";
@@ -543,8 +543,8 @@ export function endPreview(browser) {
 /** Gives every open page the look it shows now. */
 function showEverywhere() {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const browser of lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.browsers(win)
+    for (const browser of lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).browsers
       : []) {
       showIn(browser, lookShownIn(browser, browser.currentURI));
     }

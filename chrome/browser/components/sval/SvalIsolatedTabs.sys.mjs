@@ -19,11 +19,11 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
 });
@@ -69,7 +69,7 @@ export const SvalIsolatedTabs = {
   /**
    * Puts sign-ins, cookies, from jar `from` into jar `to`: `site`'s alone,
    * for Isolate Tab, or every one, for a copy of an isolated tab ({@link
-   * jarOfCopy}) (isolated tabs spec §4). The cookie service finds a site's
+   * jarForCopy}) (isolated tabs spec §4). The cookie service finds a site's
    * cookies by its registrable domain, its subdomains' included, and every
    * cookie of the jar given no host
    * (`CookieService::GetCookiesWithOriginAttributes`). Each cookie keeps
@@ -138,23 +138,23 @@ export const SvalIsolatedTabs = {
   },
 
   /**
-   * The jar a copy of `tab` opens in (`isolated-tab-duplicates.patch`):
-   * Duplicate, a copying drag and a middle-click on Back, Forward or Reload
-   * all copy a tab through `SessionStore.duplicateTab`. A copy of an
-   * isolated tab, or of an isolated pin's page, gets a new jar named for
-   * the id its node takes, which files it as an isolated tab (`SvalTabs`),
-   * holding the original jar's cookies, so the copy opens signed in as
-   * the original is. A jar is one tab's alone (`SvalWorkspaceJar.tabJar`).
+   * The jar a copy of a tab in jar `from` opens in, once its node `id` is
+   * written: Duplicate and a middle-click on Back, Forward or Reload copy a
+   * tab. A copy of an isolated tab, or of an isolated pin's page, gets a
+   * new jar named for its node, which files it as an isolated tab
+   * (`SvalTabs`), holding the original jar's cookies, so the copy opens
+   * signed in as the original is. A jar is one tab's alone
+   * (`SvalWorkspaceJar.tabJar`).
    *
-   * @param {object} tab The tab copied.
+   * @param {number} from The original's jar.
+   * @param {string} id The copy's node id.
    * @returns {number|null} the copy's jar, or null for the original's.
    */
-  jarOfCopy(tab) {
-    const from = tab.userContextId ?? 0;
+  jarForCopy(from, id) {
     if (!onIsland(from)) {
       return null;
     }
-    const to = lazy.SvalWorkspaceJar.tabJar(crypto.randomUUID());
+    const to = lazy.SvalWorkspaceJar.tabJar(id);
     this.carrySignIns(from, to);
     return to;
   },
@@ -234,11 +234,11 @@ export const SvalIsolatedTabs = {
             false
           ));
       const opener = params.openerBrowser;
-      lazy.SvalTabs.addTab(win, uri?.spec ?? "about:blank", {
+      lazy.SvalTabBrowser.of(win).addTab(uri?.spec ?? "about:blank", {
         triggeringPrincipal: params.triggeringPrincipal,
         referrerInfo: params.referrerInfo,
         policyContainer: params.policyContainer,
-        userContextId: lazy.SvalTabs.defaultUserContextId(win) ?? 0,
+        userContextId: lazy.SvalTabBrowser.of(win).defaultUserContextId ?? 0,
         inBackground,
         openerBrowser: opener?.documentGlobal === win ? opener : null,
       });

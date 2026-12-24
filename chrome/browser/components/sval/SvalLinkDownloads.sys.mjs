@@ -26,8 +26,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 XPCOMUtils.defineLazyServiceGetters(lazy, {
   mime: ["@mozilla.org/mime;1", Ci.nsIMIMEService],
@@ -105,8 +105,8 @@ export function handOver(download) {
   const win = top?.topChromeWindow;
   const tab =
     browser &&
-    (lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.tabForBrowser(win, browser)
+    (lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
       : undefined);
   // A tab is still busy with the load that became the download as the
   // download starts, so `isEmpty` says no: what tells is that it has
@@ -123,7 +123,9 @@ export function handOver(download) {
     return lazy.SvalPeek.handOver(win, download);
   }
   if (openedForLinks.has(browser)) {
-    lazy.SvalTabs.removeTab(win, tab, { closeWindowWithLastTab: false });
+    lazy.SvalTabBrowser.of(win).removeTab(tab, {
+      closeWindowWithLastTab: false,
+    });
   }
   return null;
 }

@@ -34,33 +34,3 @@ index 8024ef1286..e5d211ce6f 100644
    },
  });
  
-diff --git a/browser/components/tabbrowser/content/tabbrowser.js b/browser/components/tabbrowser/content/tabbrowser.js
-index dc2dc3856a..4d031d2b28 100644
---- a/browser/components/tabbrowser/content/tabbrowser.js
-+++ b/browser/components/tabbrowser/content/tabbrowser.js
-@@ -136,6 +136,8 @@
-       this.splitViewCommandSet = document.getElementById("splitViewCommands");
- 
-       ChromeUtils.defineESModuleGetters(this, {
-+        SvalQuickPeek:
-+          "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
-         AsyncTabSwitcher:
-           "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs",
-         OpenInTabsUtils:
-@@ -7964,6 +7966,16 @@
-       return !!aBrowser?.hasAttribute("sval-agent-layer");
-     }
- 
-+    /**
-+     * Sval: the tab whose page is on screen, an open Quick Peek's or else the
-+     * selected tab, for the commands that act on the page the user sees.
-+     *
-+     * @returns {MozTabbrowserTab}
-+     */
-+    get frontTab() {
-+      return this.SvalQuickPeek.activeTab(window);
-+    }
-+
-     /**
-      * Sval: whether `aBrowser`'s page shows over the selected tab, as a
-      * Quick Peek's does (SvalQuickPeekTab marks its tab). Its own code keeps it active

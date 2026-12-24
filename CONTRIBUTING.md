@@ -138,7 +138,9 @@ The sections below are the project's working rules. Code comments cite them as
   tab is in, who owns a tab and what a window shows. No module keeps a
   derived record of the tree's answers or acts before the tree has
   answered. Code that changes the tree writes the tree first and acts once
-  the write lands. When the write fails, the same code refuses, undoes its
+  the write lands. A tab that Sval doesn't open itself, a new tab, and a
+  tab torn off into a new window are written to the Workspace once they
+  exist. When the write fails, the same code refuses, undoes its
   own action or retries through the existing pass. A synchronous reader may
   hold one snapshot of the tree that a single place replaces, and keeps
   nothing per item.
@@ -157,7 +159,9 @@ The sections below are the project's working rules. Code comments cite them as
   tabs: on the device alone, deleted once seven days old in timer time
   (Loro sync spec, "Time decides nothing that syncs"), and deleted by
   Forget and Clear Recent History. Until there is timer time, the count
-  limit alone deletes them. The
+  limit alone deletes them. The previous build's session files after an
+  upgrade keep closed tabs too: deleted once 14 days old, and by Forget and
+  Clear Recent History. The
   copies a move to Loro keeps of the sync data from before the update hold
   closed tabs too, and so does the profile's file the move began from: the
   profile's copy goes 30 days after the move, with that file, both copies

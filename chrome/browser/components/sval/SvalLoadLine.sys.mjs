@@ -20,7 +20,7 @@ import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /** @type {WeakMap<Window, Map<Element, () => (Element|null)>>} */
@@ -96,9 +96,9 @@ function watch(win) {
   }
   lines = new Map();
   linesOf.set(win, lines);
-  lazy.SvalTabs.addTabsProgressListener(win, {
+  lazy.SvalTabBrowser.of(win).addTabsProgressListener({
     onProgressChange(browser, _wp, _req, _cs, _ms, current, max) {
-      const tab = lazy.SvalTabs.tabForBrowser(win, browser);
+      const tab = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
       if (!max || !tab?.hasAttribute("busy")) {
         return;
       }
@@ -109,17 +109,20 @@ function watch(win) {
       drawFor(win, browser);
     },
   });
-  lazy.SvalTabs.addTabListener(win, "TabAttrModified", event => {
-    if (!event.detail.changed.includes("busy")) {
-      return;
+  lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+    "TabAttrModified",
+    event => {
+      if (!event.detail.changed.includes("busy")) {
+        return;
+      }
+      const browser = event.target.linkedBrowser;
+      if (event.target.hasAttribute("busy")) {
+        reached.delete(browser);
+      }
+      drawFor(win, browser);
     }
-    const browser = event.target.linkedBrowser;
-    if (event.target.hasAttribute("busy")) {
-      reached.delete(browser);
-    }
-    drawFor(win, browser);
-  });
-  lazy.SvalTabs.addTabListener(win, "TabSelect", () => {
+  );
+  lazy.SvalTabBrowser.of(win).tabContainer.addEventListener("TabSelect", () => {
     for (const [line, tabOf] of lines) {
       draw(line, tabOf(), true);
     }
@@ -168,6 +171,6 @@ export const SvalLoadLine = {
     const line = this.create(win.document);
     line.id = "sval-load-line";
     container.append(line);
-    this.follow(win, line, () => lazy.SvalTabs.selectedTab(win));
+    this.follow(win, line, () => lazy.SvalTabBrowser.of(win).selectedTab);
   },
 };

@@ -543,7 +543,7 @@ Object.assign(SvalPanel, {
       return;
     }
     // Accel-click and Shift-click select without showing anything (spec
-    // §10.5), as `MozTabbrowserTab.on_mousedown` reads the same modifiers.
+    // §10.5).
     const accel = event.getModifierState("Accel");
     if (event.shiftKey) {
       this.selection.selectTo(row.id, { add: accel });

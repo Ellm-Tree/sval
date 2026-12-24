@@ -23,7 +23,7 @@ import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
 });
 
 /**
@@ -37,7 +37,10 @@ export function tabAfterClose(tab, exclude) {
   const pages = SvalPinPages.of(window)?.tabsOfShownWorkspace() ?? [];
   let best = null;
   let tied = false;
-  for (const candidate of [...lazy.SvalTabs.visibleTabs(window), ...pages]) {
+  for (const candidate of [
+    ...lazy.SvalTabBrowser.of(window).visibleTabs,
+    ...pages,
+  ]) {
     if (
       candidate === tab ||
       candidate.closing ||

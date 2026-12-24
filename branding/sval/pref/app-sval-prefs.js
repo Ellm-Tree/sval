@@ -194,7 +194,10 @@ pref("browser.sval.adblock.myFiltersTrustedHere", "");
 // Which buttons are pinned in the site controls, a JSON array of
 // "javascript", "remove" (Remove from this site) and "snip" (Snip).
 // Global, and synced (SvalSiteControls).
-pref("browser.sval.siteControls.toolbarButtons", '["javascript","snip","markup"]');
+pref(
+  "browser.sval.siteControls.toolbarButtons",
+  '["javascript","snip","markup"]'
+);
 // The ids of the extensions whose install warning the user has answered, a
 // JSON array (SvalExtensionCompat). Local, as the extensions installed are.
 pref("browser.sval.extensions.warned", "[]");
@@ -721,17 +724,6 @@ pref("devtools.performance.recording.preset.remote", "web-developer");
 pref("devtools.performance.aboutprofiling.has-developer-options", false);
 pref("devtools.command-button-experimental-prefs.enabled", false);
 
-// Sval's workspace panel is the only place a tab is drawn, so Firefox's own tab
-// chrome is turned off. The strip itself is hidden through CustomizableUI at
-// window setup: a toolbar's visibility is window state, which a pref cannot
-// hold. Firefox's tab hover preview, on by default
-// (`browser.tabs.hoverPreview.enabled`), shows beside the panel's tab rows
-// (`SvalTabHoverPreview`); the hidden strip has no tab to point at.
-//
-// Tab groups are Firefox's answer to the problem workspaces exist to solve, and
-// a second grouping mechanism inside gBrowser would compete with the tree for
-// the same tabs.
-pref("browser.tabs.groups.enabled", false); // upstream: true
 // Ctrl+Tab goes to the tab used before this one, and holding Ctrl lists the
 // window's tabs by use. A hidden tab, another workspace's, is never in that
 // list (`SvalCtrlTab`). Settings › Keyboard shortcuts turns it off.
@@ -751,54 +743,17 @@ pref("browser.shell.checkDefaultBrowser", false); // upstream: true
 // disabled, PageThumbs._prefEnabled is false and no such load starts.
 pref("browser.pagethumbnails.capturing_disabled", true); // upstream: false
 
-// Every launch brings back the windows the last session had (spec §10.4):
-// each window's place, size, stacking and the workspace it showed. Firefox's
-// session restore brings them back, and Sval then makes each window's tabs
-// match its tree (SvalRestore), so the tree decides which tabs exist and what
-// each shows. These prefs make Firefox resume every launch without asking.
-//
-// SessionStartup.isAutomaticRestoreEnabled resumes a session at 3, and
-// sessionType then answers RESUME_SESSION before it reads anything else, a
-// launch after a crash included: SessionFile reads the recovery file when the
-// clean one is missing (SessionFile.Paths.loadOrder). A window opened later
-// gets the home page at 3 as at 1 (BrowserContentHandler.getNewWindowArgs).
+// Every launch brings back the windows the last session had, each with its
+// place, size, stacking and the workspace it showed (spec §10.4), whatever
+// this says: Sval's session store does it (SvalSessionStore). At 3 a window
+// opened later gets the home page, as at 1
+// (BrowserContentHandler.getNewWindowArgs).
 pref("browser.startup.page", 3); // upstream: 1
-
-// resume_from_crash is the one gate on about:sessionrestore: sessionType
-// becomes RECOVER_SESSION only when it is true and automatic restore is off
-// (SessionStartup.sys.mjs), and willRestoreAsCrashed() is the only way to the
-// about:sessionrestore branch (SessionStore.sys.mjs).
-pref("browser.sessionstore.resume_from_crash", false); // upstream: true
-
-// Sval offers a Workspace's closed tabs, whichever window they closed in, and
-// reopens each in its Workspace's jar (SvalTabs' closedTabs). Firefox's own
-// lists would reopen a tab in the jar it closed in, in a window showing any
-// Workspace, so they stay with each window's own.
-pref("browser.sessionstore.closedTabsFromAllWindows", false); // upstream: true
-pref("browser.sessionstore.closedTabsFromClosedWindows", false); // upstream: true
-
-// A closed window's closed tabs are kept as long as the window is, and agents'
-// windows take places in this list too.
-pref("browser.sessionstore.max_windows_undo", 10); // upstream: 5
 
 // Firefox asks "Close window and quit?" on Cmd+Q because quitting loses the
 // tabs. Sval brings back every window and its workspace's tabs on the next
 // launch, so the question guards nothing.
 pref("browser.warnOnQuitShortcut", false); // upstream: true on macOS
-
-// Firefox also asks about a session in an infobar, which BrowserGlue shows
-// unconditionally. Its only gate is this counter:
-// SessionWindowUI.maybeShowRestoreSessionInfoBar returns when it is negative or
-// at least 2, and a negative count is never written back, so -1 keeps the bar
-// away for good.
-pref("browser.startup.couldRestoreSession.count", -1); // upstream: 0
-
-// Sval depends on this, so it is stated here. A tab the session or Sval
-// restores stays pending until the user selects it; TabRestoreQueue.shift()
-// returns nothing for a visible pending tab while this holds, so a large
-// workspace costs <tab> elements and no content processes. False would load
-// every tab at launch.
-pref("browser.sessionstore.restore_on_demand", true); // upstream: true
 
 // TabUnloader discards the least recently used tabs when the system runs low
 // on memory, which spec §10.7 relies on before a hidden workspace's three

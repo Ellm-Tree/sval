@@ -34,12 +34,12 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   glyph: "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs",
   scopeForURI: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
   SvalPopover: "moz-src:///browser/components/sval/SvalPopover.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 /** How far in from the page's top and end corner the dialog opens. */
@@ -257,7 +257,10 @@ class StylePanel {
       }
     });
     this.panel = panel;
-    lazy.SvalTabs.addTabListener(this.win, "TabSelect", () => this.cancel());
+    lazy.SvalTabBrowser.of(this.win).tabContainer.addEventListener(
+      "TabSelect",
+      () => this.cancel()
+    );
     // A closing window tears the panel down without its popuphidden
     // (`nsMenuPopupFrame::Destroy`).
     this.win.addEventListener("unload", () => this.observe(false), {
@@ -337,7 +340,7 @@ class StylePanel {
   /** @param {{focus?: boolean}} [options] */
   open({ focus = false } = {}) {
     const { win } = this;
-    const browser = lazy.SvalTabs.selectedBrowser(win);
+    const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
     const scope = styleScopeOf(browser);
     if (!scope) {
       return;
@@ -1038,10 +1041,10 @@ export const SvalSiteStylePanel = {
         }
       },
     };
-    lazy.SvalTabs.addTabsProgressListener(win, progress);
+    lazy.SvalTabBrowser.of(win).addTabsProgressListener(progress);
     win.addEventListener(
       "unload",
-      () => lazy.SvalTabs.removeTabsProgressListener(win, progress),
+      () => lazy.SvalTabBrowser.of(win).removeTabsProgressListener(progress),
       { once: true }
     );
   },
@@ -1059,7 +1062,7 @@ export const SvalSiteStylePanel = {
    * @returns {boolean} Whether the selected tab's page can have a style.
    */
   offered(win) {
-    return !!styleScopeOf(lazy.SvalTabs.selectedBrowser(win));
+    return !!styleScopeOf(lazy.SvalTabBrowser.of(win).selectedBrowser);
   },
 
   /**

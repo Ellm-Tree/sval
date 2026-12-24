@@ -13,8 +13,8 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalMenu: "moz-src:///browser/components/sval/SvalMenu.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 export const RELOAD_MENU_ID = "sval-reload-menu";
@@ -58,7 +58,7 @@ const menus = new WeakMap();
  * @param {Window} win A browser window.
  */
 function clearSiteCacheAndReload(win) {
-  const browser = lazy.SvalTabs.selectedBrowser(win);
+  const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
   const { userContextId, privateBrowsingId } =
     browser.contentPrincipal.originAttributes;
   Services.clearData.deleteDataFromSite(
@@ -83,7 +83,7 @@ function clearSiteCacheAndReload(win) {
  */
 function onShowing(event, handle) {
   const win = event.target.documentGlobal;
-  const uri = lazy.SvalTabs.selectedBrowser(win).currentURI;
+  const uri = lazy.SvalTabBrowser.of(win).selectedBrowser.currentURI;
   handle
     .item("clearCache")
     .toggleAttribute(

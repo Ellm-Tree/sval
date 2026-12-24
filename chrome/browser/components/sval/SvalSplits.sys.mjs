@@ -3,9 +3,9 @@
 
 /**
  * Split view between the tree and a window (split-view spec §6.1): which
- * splits a window shows for the document, and what the document writes when
- * the user changes a split through Firefox's own UI. Pure, so both answers
- * are asserted without a window; `SvalTabs` reads the window and acts on them.
+ * splits a window shows for the document, and what the document writes for
+ * an act on a window's splits. Pure, so both answers are asserted without a
+ * window; `SvalTabs` acts on them.
  *
  * A window's splits are given as lists of node ids, one list per Firefox
  * split in strip order, each in pane order. Which panes a split node shows is
@@ -82,10 +82,10 @@ export function splitChanges(nodes, present, splits) {
 }
 
 /**
- * The one batch that brings the document's splits in line with the window's
- * after the user changed one through Firefox's own UI (split-view spec §5.2,
- * §6.1): the link menu's "Open Link in Split View", the address bar's split
- * menu, a pane's footer, the picker, or closing a pane.
+ * The one batch that writes an act on a window's splits (split-view spec
+ * §5.2, §6.1), given the window's splits as the act leaves them: the split
+ * view menu's Separate and Reverse, the picker's choice, or a caller of the
+ * window's tab model, such as an extension.
  *
  * Only the splits the act reached are written: those holding a tab it moved
  * or closed, and the window's splits holding one of their tabs. Each of the
@@ -97,9 +97,9 @@ export function splitChanges(nodes, present, splits) {
  * its place. So a split a merge left over-full, or holding one tab, is back
  * in shape (§5.1).
  *
- * Nothing is written when the window already shows what the document holds
- * for those tabs, as when Firefox separates the other pane of a split Sval
- * closed one pane of.
+ * Nothing is written when the document already holds what the act leaves
+ * for those tabs, as when the window separates the other pane of a split
+ * whose closed pane's node took the split with it.
  *
  * @param {object} nodes The document's `nodes` map.
  * @param {object} window

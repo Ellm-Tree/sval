@@ -17,8 +17,8 @@ import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs"
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   FLOATING: "moz-src:///browser/components/sval/SvalLauncher.sys.mjs",
-  SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
 });
 
 export const FLIP_ID = "sval-urlbar-flip";
@@ -103,8 +103,10 @@ export const SvalSearchFlip = {
         "nsISupportsWeakReference",
       ]),
     };
-    lazy.SvalTabs.addProgressListener(win, listener);
-    lifetime.add(() => lazy.SvalTabs.removeProgressListener(win, listener));
+    lazy.SvalTabBrowser.of(win).addProgressListener(listener);
+    lifetime.add(() =>
+      lazy.SvalTabBrowser.of(win).removeProgressListener(listener)
+    );
     draw();
   },
 
@@ -120,7 +122,7 @@ export const SvalSearchFlip = {
     const search = searchOf(win);
     if (
       !search ||
-      shownAddress.get(win)?.has(lazy.SvalTabs.selectedBrowser(win))
+      shownAddress.get(win)?.has(lazy.SvalTabBrowser.of(win).selectedBrowser)
     ) {
       gURLBar.handleRevert();
       return;
@@ -156,7 +158,9 @@ function showSearch(win, search) {
  * @returns {string}
  */
 function searchOf(win) {
-  const state = win.gURLBar.getBrowserState(lazy.SvalTabs.selectedBrowser(win));
+  const state = win.gURLBar.getBrowserState(
+    lazy.SvalTabBrowser.of(win).selectedBrowser
+  );
   return state?.persist?.searchTerms ?? "";
 }
 
@@ -164,7 +168,7 @@ function searchOf(win) {
 function drawButton(win) {
   const button = win.document.getElementById(FLIP_ID);
   const { gURLBar } = win;
-  const browser = lazy.SvalTabs.selectedBrowser(win);
+  const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
   const asked = shownAddress.get(win);
   const search = searchOf(win);
   // A page that is no longer the results page forgets the address was asked
@@ -206,7 +210,7 @@ function drawButton(win) {
  */
 async function flip(win) {
   const { gURLBar } = win;
-  const browser = lazy.SvalTabs.selectedBrowser(win);
+  const browser = lazy.SvalTabBrowser.of(win).selectedBrowser;
   const asked = shownAddress.get(win);
   const box = gURLBar.querySelector(".urlbar-input-box");
   const still = win.matchMedia("(prefers-reduced-motion: reduce)").matches;

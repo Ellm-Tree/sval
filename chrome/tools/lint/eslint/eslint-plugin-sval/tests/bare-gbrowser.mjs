@@ -14,10 +14,10 @@ const bad = (code, count = 1) => ({
 
 ruleTester.run("bare-gbrowser", rule, {
   valid: [
-    ok("const tab = SvalTabs.selectedTab(win);"),
+    ok("const tab = SvalTabBrowser.of(win).selectedTab;"),
     // A comment may cite the symbol.
     ok(
-      "// `gBrowser.hideTab` records the source.\nSvalTabs.hideTab(win, tab);"
+      "// `gBrowser.hideTab` records the source.\nSvalTabBrowser.of(win).hideTab(tab);"
     ),
     ok("win.gBrowserInit.onLoad();"),
   ],

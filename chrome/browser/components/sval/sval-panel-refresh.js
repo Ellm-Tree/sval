@@ -58,11 +58,11 @@ Object.assign(SvalPanel, {
       this._nodes,
       this._workspace.id
     );
-    const { SvalTabs } = this._modules;
-    if ((SvalTabs.defaultUserContextId(window) ?? 0) === jar) {
+    const { SvalTabBrowser } = this._modules;
+    if ((SvalTabBrowser.of(window).defaultUserContextId ?? 0) === jar) {
       return false;
     }
-    SvalTabs.setDefaultUserContextId(window, jar);
+    SvalTabBrowser.of(window).defaultUserContextId = jar;
     return true;
   },
 
@@ -87,12 +87,13 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Shows in this window the splits the document holds, after anything that
-   * can have changed them or put a pane's tab here (split-view spec §6.1,
-   * `SvalTabObserver.keepSplits`). Queued and not awaited, as in `_keepJar`.
+   * Shows in this window the splits and the order of tabs the document
+   * holds, after anything that can have changed them or put a pane's tab
+   * here (split-view spec §6.1, `SvalTabObserver.arrange`). Queued and not
+   * awaited, as in `_keepJar`.
    */
-  keepSplits() {
-    this._observer?.keepSplits?.();
+  arrange() {
+    this._observer?.arrange?.();
   },
 
   /**
@@ -106,10 +107,7 @@ Object.assign(SvalPanel, {
     // The tree as last drawn, which holds each node this redraw finds gone.
     const before = this._treeNodes;
     this._treeNodes = next;
-    // A closed window takes no workspace and keeps no tab. The session store
-    // drops its record of a window once it is closing
-    // (`SessionStoreInternal.onClose`), and recording a workspace for it
-    // then throws.
+    // A closed window takes no workspace and keeps no tab.
     if (window.closed) {
       return;
     }
@@ -128,7 +126,7 @@ Object.assign(SvalPanel, {
     }
     this._keepKeptTabsWithTheirWindows();
     await this._keepJar();
-    this.keepSplits();
+    this.arrange();
     const revealed = this.selection.reveal();
     this.render();
     if (revealed) {
@@ -151,7 +149,7 @@ Object.assign(SvalPanel, {
     this._workspace.takeKeptTabsLater();
     const { isHiddenForWorkspace } = this._modules.SvalFirefox;
     if (
-      this._modules.SvalTabs.allTabs(window).some(tab =>
+      this._modules.SvalTabBrowser.of(window).tabs.some(tab =>
         isHiddenForWorkspace(tab)
       )
     ) {

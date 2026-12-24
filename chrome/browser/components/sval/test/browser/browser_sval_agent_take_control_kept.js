@@ -188,7 +188,7 @@ add_task(async function history_the_user_made_survives_the_tab_going() {
   await TestUtils.waitForCondition(
     () =>
       restored.linkedBrowser.browsingContext?.sessionHistory?.count > 1 &&
-      !SessionStore.isTabRestoring(restored),
+      !SvalSessionStore.isTabRestoring(restored),
     "its history is back"
   );
   await Assert.rejects(

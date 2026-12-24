@@ -186,6 +186,28 @@
     },
 
     /**
+     * Draws once for every tab hidden or shown in this turn. Closing tabs
+     * hides each of them while the close waits on the tree's write
+     * (`SvalTabBrowser.closeTabs`), and a draw for each would draw every row
+     * once per tab.
+     */
+    renderAfterThisTurn() {
+      if (this._renderQueued) {
+        return;
+      }
+      this._renderQueued = true;
+      queueMicrotask(() => {
+        this._renderQueued = false;
+        if (!window.closed) {
+          this.render();
+        }
+      });
+    },
+
+    /** Whether {@link renderAfterThisTurn} has a draw waiting. */
+    _renderQueued: false,
+
+    /**
      * The children of each node of `_nodes` (`SvalTree.childrenByParent`)
      * while a {@link _withTabLookups} pass runs, built on its first use in the
      * pass and dropped when the pass ends. `nodes` is the map it indexes,
@@ -245,6 +267,7 @@
       const tree = this._els.tree;
 
       this._renderSwitcher();
+      this.selection.follow();
       const drawn = this._rows;
       this._rows = this._rowsToDraw();
 
@@ -849,7 +872,7 @@
      */
     _nowPlaying() {
       return this._modules.SvalFirefox.nowPlayingOf(
-        Array.from(this._modules.SvalTabs.allTabs(window))
+        Array.from(this._modules.SvalTabBrowser.of(window).tabs)
       );
     },
 
@@ -864,11 +887,11 @@
       if (!bar) {
         return;
       }
-      const { SvalFirefox, SvalTabs } = this._modules;
+      const { SvalFirefox, SvalTabBrowser } = this._modules;
       const tab = this._nowPlaying();
       const shown =
         !!tab &&
-        tab !== SvalTabs.selectedTab(window) &&
+        tab !== SvalTabBrowser.of(window).selectedTab &&
         !SvalFirefox.inPictureInPictureOrFullscreen(tab);
       bar.hidden = !shown;
       this._mediaTab = shown ? tab : null;
@@ -1109,7 +1132,7 @@
           if (id) {
             return this.goToTab(id);
           }
-          this._modules.SvalTabs.selectTab(window, tab);
+          this._modules.SvalTabBrowser.of(window).selectedTab = tab;
           return undefined;
         }
         case "mediaToggle":
@@ -2438,7 +2461,7 @@
       }
       return this._modules.SvalRestore.opensHere(
         node,
-        this._modules.SvalTabs.defaultUserContextId(window) ?? 0
+        this._modules.SvalTabBrowser.of(window).defaultUserContextId ?? 0
       );
     },
 
@@ -2453,7 +2476,7 @@
     _hiddenTabIds() {
       const { isHiddenForWorkspace } = this._modules.SvalFirefox;
       const ids = new Set();
-      for (const tab of this._modules.SvalTabs.allTabs(window)) {
+      for (const tab of this._modules.SvalTabBrowser.of(window).tabs) {
         const id =
           tab.hidden &&
           !isHiddenForWorkspace(tab) &&

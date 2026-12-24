@@ -147,8 +147,8 @@ only where the page doesn't show it.
 - **What it is:** a full browser window with one page, belonging to no
   workspace (`SvalQuickWindow.sys.mjs`). It runs no panel and no tab
   observer, so its page is never written to the tree. It is marked unsaved
-  (`sessionstore-unsaved-windows.patch`), so no restart, crash or Restore
-  Previous Session brings it back. It is never the top window for Firefox's
+  (`SvalSessionStore.UNSAVED_KEY`), so no restart, crash or reopened closed
+  window brings it back. It is never the top window for Firefox's
   "open this in the top window" (`quick-window-not-top-window.patch`).
 - **What it offers:** the main window's address bar, "Open in <workspace>"
   with a menu of the other workspaces, the count of quick windows with a

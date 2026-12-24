@@ -11,6 +11,7 @@
  * `browser-init.js`, three of the files Mozilla changes most.
  */
 
+import { SvalTabBrowser } from "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
 import { SvalMarkupUI } from "moz-src:///browser/components/sval/SvalMarkupUI.sys.mjs";
@@ -41,7 +42,6 @@ import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitc
 import { SvalCtrlTab } from "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs";
 import { SvalTabHoverPreview } from "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs";
 import {
-  SPLIT_MAX_PANES,
   isHandedToAgent,
   pendingHandOffs,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
@@ -224,13 +224,13 @@ function openNewWindowOnNextWorkspace(doc) {
 }
 
 /**
- * Makes the add-split command, the shortcut's, add a pane to a split the
- * selected tab is already in, as long as the split has room: a pane showing
- * the picker, as the command opens beside a tab in no split (split-view spec
- * §6.3). Firefox's command does nothing for a tab in a split
- * (`BrowserCommands.addTabSplitView`), so a tab in one is answered here, on
- * the command element, before `mainCommandSet`'s listener; a full split is
- * left as it is.
+ * Answers the add-split command, the shortcut's, with the panel's own
+ * (`SvalPanel.openSplitPicker`), which writes the split to the tree before
+ * the window shows it: a pane showing the picker beside the selected tab,
+ * joining its split while the split has room (split-view spec §6.3). It runs
+ * on the command element, before `mainCommandSet`'s listener runs
+ * `BrowserCommands.addTabSplitView`. A window with no panel, a Peek, keeps
+ * Firefox's command.
  *
  * @param {Document} doc A browser window's document.
  */
@@ -239,14 +239,12 @@ function addPaneToSplitOnCommand(doc) {
   doc
     .getElementById("Browser:AddTabSplitView")
     ?.addEventListener("command", event => {
-      const split = SvalTabs.selectedTab(win)?.splitview;
-      if (!split) {
+      const panel = win.SvalPanel;
+      if (!panel?.observer) {
         return;
       }
       event.stopImmediatePropagation();
-      if (split.tabs.length < SPLIT_MAX_PANES) {
-        SvalFirefox.addPickerPane(win);
-      }
+      panel.openSplitPicker();
     });
 }
 
@@ -263,7 +261,7 @@ function closeSplitOnCommand(doc) {
   doc
     .getElementById("splitViewCmd_closeTabs")
     ?.addEventListener("command", event => {
-      const tab = SvalTabs.selectedTab(win);
+      const tab = SvalTabBrowser.of(win)?.selectedTab;
       if (tab?.splitview && win.SvalPanel) {
         event.stopImmediatePropagation();
         win.SvalPanel.closeSplitOf(tab);
@@ -326,7 +324,7 @@ function fitSplitViewMenu(doc) {
       return;
     }
     const { anchorNode } = menu;
-    const split = SvalTabs.activeSplitView(win);
+    const split = SvalTabBrowser.of(win).activeSplitView;
     pane = anchorNode?.closest("split-view-footer")
       ? (split?.tabs.find(tab =>
           doc.getElementById(tab.linkedPanel)?.contains(anchorNode)
@@ -334,7 +332,7 @@ function fitSplitViewMenu(doc) {
       : null;
     win.SvalPanel?.rowMenu.syncSplitMenu(
       menu,
-      pane ?? SvalTabs.selectedTab(win)
+      pane ?? SvalTabBrowser.of(win).selectedTab
     );
     for (const id of ["movePaneLeft", "movePaneRight"]) {
       itemOf(id).hidden = !pane;
@@ -352,12 +350,12 @@ function fitSplitViewMenu(doc) {
     const id = event.target.getAttribute(MENU_ID_ATTR);
     if (id === "closeTab") {
       if (pane && !pane.closing) {
-        SvalTabs.removeTab(win, pane);
+        SvalTabBrowser.of(win).closeTabs([pane]);
       }
     } else if (id in items) {
       win.SvalPanel?.rowMenu.runSplitCommand(
         id,
-        pane ?? SvalTabs.selectedTab(win)
+        pane ?? SvalTabBrowser.of(win).selectedTab
       );
     }
   });
@@ -445,7 +443,10 @@ function addPanelToF6(win) {
         focused &&
         focused !== doc.documentElement &&
         focused.localName !== "browser";
-      if (event.shiftKey && focused === SvalTabs.selectedBrowser(win)) {
+      if (
+        event.shiftKey &&
+        focused === SvalTabBrowser.of(win).selectedBrowser
+      ) {
         Services.focus.setFocus(row, Services.focus.FLAG_BYKEY);
       } else if (event.shiftKey && inPanel) {
         const urlbar = doc.getElementById(

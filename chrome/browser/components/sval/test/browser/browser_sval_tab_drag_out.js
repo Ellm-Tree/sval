@@ -19,6 +19,8 @@ const { SvalPeek, isPeek } = ChromeUtils.importESModule(
 );
 
 const DRAG_PAGE = "https://example.com/browser/?drag-out";
+const PANE_PAGE = "https://example.org/browser/?drag-out-pane";
+const SEEN_PAGE = "https://example.net/browser/?drag-out-seen";
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
@@ -56,11 +58,22 @@ async function openFiledTab() {
  * @param {number} y
  * @param {object} [options]
  * @param {boolean} [options.taken] Whether what it was dropped on took it.
+ * @param {boolean} [options.pane] Whether `id` is a split's pane, dragged by
+ *   its tile in the split's row.
  * @param {boolean} [options.back] Whether the drag came back over the window,
  *   which is all that says so on Wayland.
  */
-function dragOutTo(id, x, y, { taken = false, back = false } = {}) {
-  const row = SvalPanel._rowElementFor(id);
+function dragOutTo(
+  id,
+  x,
+  y,
+  { taken = false, pane = false, back = false } = {}
+) {
+  const row = pane
+    ? SvalPanel._els.tree.querySelector(
+        `.sval-split-pane[data-node-id="${CSS.escape(id)}"]`
+      )
+    : SvalPanel._rowElementFor(id);
   const dataTransfer = new DataTransfer();
   const send = (type, init = {}) =>
     row.dispatchEvent(
@@ -114,8 +127,10 @@ add_task(async function a_tab_let_go_outside_every_window_opens_in_a_peek() {
   Assert.equal(
     peek.gBrowser.selectedBrowser.currentURI.spec,
     DRAG_PAGE,
-    "the Peek shows its page"
+    "the Peek has its page"
   );
+  await pageReady(peek.gBrowser.selectedBrowser, DRAG_PAGE);
+  await selectedPageShown(peek);
   await within(
     SvalPanel.observer.settled(),
     10_000,
@@ -123,6 +138,151 @@ add_task(async function a_tab_let_go_outside_every_window_opens_in_a_peek() {
   );
   Assert.ok(!(await nodes(SvalPanel.engine))[id], "and it left the Workspace");
   Assert.ok(!document.querySelector(".sval-page-drop"), "the page is clear");
+});
+
+/**
+ * Opens a tab on `url` in front, in the workspace the window shows.
+ *
+ * @param {string} url
+ * @returns {Promise<{tab: object, id: string}>}
+ */
+async function openPane(url) {
+  const tab = await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser, url),
+    10_000,
+    "a tab opening"
+  );
+  await pageReady(tab.linkedBrowser, url);
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+  return { tab, id: SvalPanel.observer.nodeIdFor(tab) };
+}
+
+/**
+ * Writes a split of `ids` into the tree, as another device's pass brings
+ * one in, and waits for the window to show it.
+ *
+ * @param {object[]} tabs The tabs of `ids`.
+ * @param {string[]} ids Tab ids in the workspace the window shows.
+ */
+async function splitFromTree(tabs, ids) {
+  const { childrenByParent } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalTree.sys.mjs"
+  );
+  const all = await nodes(SvalPanel.engine);
+  const split = crypto.randomUUID();
+  const parent = all[ids[0]].placement.parent;
+  const siblings = childrenByParent(all).get(parent);
+  const ops = [
+    {
+      kind: "addSplit",
+      parent,
+      id: split,
+      before: siblings[siblings.indexOf(ids[0]) - 1] ?? null,
+      after: ids[0],
+    },
+  ];
+  let last = null;
+  for (const id of ids) {
+    ops.push({
+      kind: "moveNode",
+      id,
+      newParent: split,
+      before: last,
+      after: null,
+    });
+    last = id;
+  }
+  await SvalPanel.engine.mutate({ kind: "batch", ops, now: Date.now() });
+  await SvalPanel.refresh();
+  await TestUtils.waitForCondition(
+    () =>
+      tabs[0].splitview && tabs.every(t => t.splitview === tabs[0].splitview),
+    "the window shows the split"
+  );
+}
+
+/**
+ * Drags pane `id` of a split out of every window, and resolves with the
+ * Peek once it shows the pane's page.
+ *
+ * @param {string} id
+ * @param {string} url The pane's page.
+ * @returns {Promise<Window>}
+ */
+async function paneToPeek(id, url) {
+  await TestUtils.waitForCondition(
+    () =>
+      SvalPanel._els.tree.querySelector(
+        `.sval-split-pane[data-node-id="${CSS.escape(id)}"]`
+      ),
+    "the split's row shows its panes"
+  );
+  const { x, y } = besideTheWindow();
+  const opened = BrowserTestUtils.waitForNewWindow();
+  dragOutTo(id, x, y, { pane: true });
+  const peek = await within(opened, 20_000, "the Peek");
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(peek), 10_000, "the Peek closing")
+  );
+  Assert.ok(isPeek(peek), "it opens a Peek");
+  await pageReady(peek.gBrowser.selectedBrowser, url);
+  await selectedPageShown(peek);
+  await within(
+    SvalPanel.observer.settled(),
+    10_000,
+    "SvalPanel.observer settling"
+  );
+  return peek;
+}
+
+add_task(async function a_pane_let_go_outside_every_window_opens_in_a_peek() {
+  const { tab: left, id: leftId } = await openPane(DRAG_PAGE);
+  const { tab: right, id: rightId } = await openPane(PANE_PAGE);
+  Assert.ok(await SvalPanel.splitBeside(leftId, rightId), "a split is made");
+  await TestUtils.waitForCondition(
+    () => left.splitview && left.splitview === right.splitview,
+    "the window shows the split"
+  );
+  await selectTab(left);
+  await paneToPeek(leftId, DRAG_PAGE);
+  Assert.equal(
+    gBrowser.selectedTab,
+    right,
+    "the window shows the split's other pane"
+  );
+  await selectedPageShown(window);
+});
+
+add_task(async function a_synced_splits_pane_leaves_its_other_pane_shown() {
+  // The other pane, never selected in the split, was seen before the
+  // tab seen last.
+  const { tab: right, id: rightId } = await openPane(PANE_PAGE);
+  const { tab: left, id: leftId } = await openPane(DRAG_PAGE);
+  await openPane(SEEN_PAGE);
+  await splitFromTree([left, right], [leftId, rightId]);
+  await selectTab(left);
+  await paneToPeek(leftId, DRAG_PAGE);
+  Assert.equal(
+    gBrowser.selectedTab,
+    right,
+    "the window shows the split's other pane"
+  );
+  await selectedPageShown(window);
+});
+
+add_task(async function a_pane_of_a_split_not_on_screen_opens_in_a_peek() {
+  const { tab: left, id: leftId } = await openPane(DRAG_PAGE);
+  const { tab: right, id: rightId } = await openPane(PANE_PAGE);
+  await splitFromTree([left, right], [leftId, rightId]);
+  const { tab: shown } = await openPane(SEEN_PAGE);
+  await selectTab(shown);
+  await paneToPeek(rightId, PANE_PAGE);
+  Assert.equal(gBrowser.selectedTab, shown, "the window keeps its tab");
+  await selectedPageShown(window);
 });
 
 /**

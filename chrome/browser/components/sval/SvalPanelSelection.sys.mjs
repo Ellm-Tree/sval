@@ -28,13 +28,17 @@ import {
  * @property {object} settings The window's `SvalLocalSettings` store.
  * @property {?string} workspaceId The Workspace the panel draws.
  * @property {boolean} pinShown Whether a pin's page is selected over the tabs.
- * @property {?string} shownId The node of the tab the window shows.
+ * @property {string|null} shownId The node the window's selected tab stands
+ *   for, or null for a tab with none, such as a pin's page or a tab not yet
+ *   filed.
  * @property {Element} tree The rows' scrolled box.
  * @property {(id: string) => Element|null} rowElementFor A drawn row's element.
  * @property {(id: string) => string} movingId The node a move of a row moves.
  * @property {(element: Element, row: object) => void} paintSplit Repaints a
  *   split's row.
  * @property {() => void} render Redraws the rows.
+ * @property {() => void} changed Called once the rows selected beyond the
+ *   tab on screen change.
  */
 
 /** One window's selection in its Workspace panel. */
@@ -51,6 +55,9 @@ export class SvalPanelSelection {
 
   /** The row a Shift-click or Shift with an arrow selects from. */
   #anchor = null;
+
+  /** The tab on screen's node when the selection last took it in. */
+  #followed = null;
 
   /**
    * The selection and the containers above it when `reveal` last looked, as
@@ -129,6 +136,7 @@ export class SvalPanelSelection {
     if (!workspaceId) {
       return;
     }
+    this.#followed = this.#view.shownId;
     // The tab already selected is selected again whenever its tabs come back
     // (a switch back to its workspace, a launch), and that is no new
     // selection: a group the user folded over it stays folded.
@@ -148,6 +156,30 @@ export class SvalPanelSelection {
     if (changed) {
       this.#scrollToViewed();
     }
+    settings.saveSoon();
+  }
+
+  /**
+   * Makes the tab on screen the selection once it has changed, whatever
+   * brought it there. The panel calls this on every render, so a tab
+   * selected before it had a node, such as one Undo Close Tab reopens, is
+   * the selected row once its node is drawn. A row the user selected since
+   * the tab on screen last changed, the row menu's, stays selected.
+   */
+  follow() {
+    const { settings, shownId, workspaceId } = this.#view;
+    if (!workspaceId || !shownId || shownId === this.#followed) {
+      return;
+    }
+    this.#followed = shownId;
+    if (settings.selectionIn(workspaceId) === shownId) {
+      return;
+    }
+    settings.setSelection(workspaceId, shownId);
+    this.reveal({ force: true });
+    // The render that calls this draws the row next, so its scroll waits
+    // until the row is there.
+    Promise.resolve().then(() => this.#scrollToViewed());
     settings.saveSoon();
   }
 
@@ -291,6 +323,7 @@ export class SvalPanelSelection {
    * @param {string} id A row id.
    */
   toggle(id) {
+    const before = this.#key();
     if (!this.#several.size) {
       const viewed = this.viewedId();
       if (viewed && this.#rowIds().includes(viewed)) {
@@ -302,6 +335,7 @@ export class SvalPanelSelection {
     }
     this.#anchor = id;
     this.paint();
+    this.#announce(before);
   }
 
   /**
@@ -314,6 +348,7 @@ export class SvalPanelSelection {
    *   Accel+Shift-click does.
    */
   selectTo(id, { add = false } = {}) {
+    const before = this.#key();
     const ids = this.#rowIds();
     const anchor = ids.includes(this.#anchor)
       ? this.#anchor
@@ -326,6 +361,7 @@ export class SvalPanelSelection {
     }
     this.#anchor = ids.includes(anchor) ? anchor : id;
     this.paint();
+    this.#announce(before);
   }
 
   /**
@@ -337,11 +373,13 @@ export class SvalPanelSelection {
    * @param {string} to A row id.
    */
   extend(from, to) {
+    const before = this.#key();
     if (!this.#several.size || !this.#anchor) {
       this.#anchor = from;
     }
     this.#several = new Set(rangeIds(this.#rowIds(), this.#anchor, to));
     this.paint();
+    this.#announce(before);
   }
 
   /**
@@ -354,6 +392,7 @@ export class SvalPanelSelection {
     if (this.#several.size) {
       this.#several.clear();
       this.paint();
+      this.#view.changed();
     }
   }
 
@@ -362,6 +401,7 @@ export class SvalPanelSelection {
    * to another workspace, folded away or left by a switch leaves it.
    */
   prune() {
+    const before = this.#key();
     const ids = new Set(this.#rowIds());
     for (const id of this.#several) {
       if (!ids.has(id)) {
@@ -370,6 +410,68 @@ export class SvalPanelSelection {
     }
     if (!ids.has(this.#anchor)) {
       this.#anchor = null;
+    }
+    this.#announce(before);
+  }
+
+  // ------------------------------------------- an extension's selection
+
+  /**
+   * Whether `id`'s row is one of the rows selected beyond the tab on
+   * screen: what an extension reads as a highlighted tab.
+   *
+   * @param {string} id A row id.
+   * @returns {boolean}
+   */
+  holds(id) {
+    return this.#several.has(id);
+  }
+
+  /**
+   * Takes a row out of the rows selected, and leaves the tab on screen the
+   * one selected row once fewer than two are left, as Firefox's tab strip
+   * keeps no multiselection of one tab: an extension unhighlighting a tab.
+   *
+   * @param {string} id A row id.
+   */
+  remove(id) {
+    if (!this.#several.has(id)) {
+      return;
+    }
+    if (this.#several.size <= 2) {
+      this.clear();
+      return;
+    }
+    this.toggle(id);
+  }
+
+  /**
+   * Makes `ids` the rows selected, or none beyond the tab on screen for
+   * fewer than two: an extension highlighting tabs.
+   *
+   * @param {string[]} ids Row ids.
+   */
+  choose(ids) {
+    if (ids.length < 2) {
+      this.clear(ids[0] ?? null);
+      return;
+    }
+    const before = this.#key();
+    this.#several = new Set(ids);
+    this.#anchor = ids[0];
+    this.paint();
+    this.#announce(before);
+  }
+
+  /** @returns {string} the rows selected beyond the tab on screen, as one key. */
+  #key() {
+    return [...this.#several].sort().join(" ");
+  }
+
+  /** @param {string} before {@link #key} as it was before a change. */
+  #announce(before) {
+    if (this.#key() !== before) {
+      this.#view.changed();
     }
   }
 

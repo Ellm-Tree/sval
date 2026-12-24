@@ -356,9 +356,9 @@ placement. A 34-inch monitor has room to leave open what a laptop folds away.
 - `icon` is an optional emoji on workspaces and groups. Tabs use the site favicon.
 - **A tab's node carries six pages of its Back and Forward history** each
   way, as `content.trail`, beside the address they were read at (decision
-  2710). A tab opening from its node takes them as its history. A tab already
-  showing a page keeps its own, which session restore keeps while the tab's
-  address matches its node (decision 0050). Clearing history clears them
+  2710). A tab opening from its node takes them as its history. A tab whose
+  node this device keeps page state for takes its own whole history instead,
+  while the node's address is still the page's (§10.4). Clearing history clears them
   (history-sync spec §4.2).
 - **Scroll position is never in the tree, the shared folder or the
   profile.** Devices connected by direct sync tell each other where a tab
@@ -1558,7 +1558,7 @@ requires:
 | Need | Existing API — no patch |
 |---|---|
 | Track tab lifecycle | `TabOpen`, `TabClose`, `TabSelect` events |
-| Read a tab's history stack | `SessionStore.getTabState()` |
+| Read a tab's history stack | `SvalSessionStore.getTabState()` |
 | A cookie jar per isolated workspace | `ContextualIdentityService` |
 
 All of that lives in an **added** JS module.
@@ -1717,20 +1717,29 @@ copy of what happens to be open; a workspace holds its tabs whether or not they 
 loaded. Firefox's open tabs are a *view* of that model, so on every startup — crash
 or not — Sval holds each window's tabs to the tree.
 
-**Firefox's session restore brings back the windows**
-([0050](../../decisions/0050-tabs-restore-from-the-tree.md)). Every launch
-resumes the last session, so each window returns with its place, its size, its
-stacking and the workspace it showed, which is what §10.7 asks. The tabs the
-session brings back are held to the tree: a tab whose node is in the window's
-workspace stays, pointed at the node's address if it has not loaded; a node with
-no tab gets one; a tab whose node is gone closes; and one whose node is in
-another workspace goes as a switch lets it go.
+**Sval's own session store brings back the windows** (`SvalSessionStore`).
+Every launch resumes the last session, so each window returns with its place,
+its size, its stacking and the workspace it showed, which is what §10.7 asks,
+and with no tabs of its own: its panel opens the workspace's tabs from the
+tree. On macOS, where Sval keeps running once its last window closes, a click
+on the Dock icon brings back the latest recently closed window the same way,
+and takes it off the recently closed windows. A window closed before it showed
+a workspace has none to reopen on, and is never a recently closed window. The
+store keeps only what the tree cannot carry, each tab node's page
+state on this device: its whole history with the principals that loaded it,
+its form data, its scroll and its sessionStorage. A tab opened for a node
+takes that state while it is still at the node's address, and a node another
+device has since navigated opens at the tree's address with its trail. The
+store is device-local and never synced, it writes no private window, and a
+node's page state goes with the next write once the tree no longer holds the
+node. Gecko collects the page state (`nsISessionStoreFunctions`), and the store
+writes it to one profile file whose previous write is its backup, which a
+launch after a crash reads when the file does not.
 
-Each Firefox tab carries its Sval node UUID via `SessionStore.setCustomTabValue`
-(`browser/components/sessionstore/SessionStore.sys.mjs:674`; it accepts string
-values only, and `getCustomTabValue`/`deleteCustomTabValue` are its partners), which
-persists across restarts, making the match trivial. A restored tab with no known
-UUID is a stray and becomes a child of the workspace itself.
+Each Firefox tab carries its Sval node UUID as one of the store's custom tab
+values (`SvalSessionStore.setCustomTabValue`, strings only), which moves with
+the tab to another window and comes back with a reopened closed tab. A tab
+with no known UUID is a stray and becomes a child of the workspace itself.
 
 **A workspace holds tabs and groups as siblings.** There is no catch-all group for
 loose tabs, and a tab that belongs to no group is not wrapped in one. The panel
@@ -1923,7 +1932,7 @@ unloader already honours (`isNonDiscardable` in `TabUnloader.sys.mjs`). A
 switch keeps such a tab loaded and hidden, as it keeps one holding form data,
 so its page goes on running in a hidden workspace; the idle-tab archive skips
 it too. Unload still unloads it when the user asks. The mark is per device,
-kept by session restore, and never synced: memory is a fact about one machine.
+kept by Sval's session store, and never synced: memory is a fact about one machine.
 
 **A workspace can be torn off into its own window, and has at most one.**
 "Open in new window" gives a window whose current workspace is that one. The

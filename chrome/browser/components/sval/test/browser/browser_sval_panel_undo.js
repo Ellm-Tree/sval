@@ -29,6 +29,9 @@ const { SPLIT, TAB } = ChromeUtils.importESModule(
 const { SvalTabs } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTabs.sys.mjs"
 );
+const { SvalSessionFile } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSessionFile.sys.mjs"
+);
 
 /**
  * @param {Window} [win]
@@ -346,7 +349,7 @@ add_task(async function the_delete_is_made_when_the_message_times_out() {
     () => tabs.every(tab => !gBrowser.tabs.includes(tab)),
     "their tabs close"
   );
-  const closed = SessionStore.getClosedTabDataForWindow(window).slice(0, 2);
+  const closed = SvalSessionStore.getClosedTabDataForWindow(window).slice(0, 2);
   Assert.ok(
     closed.every(entry => !entry.state.hidden),
     "each closed tab Firefox keeps comes back shown"
@@ -610,15 +613,16 @@ add_task(async function a_tab_selected_while_its_page_is_asked_stays_loaded() {
   Assert.ok(!behind.selected && behind.linkedPanel, "the tab is behind");
 
   // Runs once the unload is waiting for the page's answer.
-  Services.tm.dispatchToMainThread(() => SvalTabs.selectTab(window, behind));
-  const unloaded = SvalTabs.discardBrowser(window, behind, true);
+  let switched;
+  Services.tm.dispatchToMainThread(() => (switched = selectTab(behind)));
+  const unloaded = gBrowser.discardBrowser(behind, true);
   Assert.ok(behind.selected, "the tab came to the front while it was asked");
   Assert.ok(!unloaded, "so it was not unloaded");
   Assert.ok(
     gBrowser.selectedBrowser?.frameLoader,
     "and the tab on screen holds its page"
   );
-  await switchDone(window);
+  await switched;
 });
 
 add_task(async function a_group_whose_tabs_move_out_shows_them_meanwhile() {
@@ -807,7 +811,7 @@ add_task(async function closing_the_window_makes_the_delete() {
     const all = await nodes(SvalPanel.engine);
     return ids.every(id => !(id in all));
   }, "the document loses both nodes");
-  const kept = SessionStore.getClosedWindowData().flatMap(
+  const kept = SvalSessionStore.getClosedWindowData().flatMap(
     data => data.tabs ?? []
   );
   Assert.ok(
@@ -942,16 +946,11 @@ add_task(async function a_quit_makes_the_delete() {
     const all = await nodes(SvalPanel.engine);
     return ids.every(id => !(id in all));
   }, "the document loses both nodes");
-  const saved = JSON.parse(SessionStore.getBrowserState()).windows.flatMap(
-    data => data.tabs ?? []
-  );
+  await SvalSessionStore.saveForTests();
+  const { state } = await SvalSessionFile.read();
   Assert.ok(
-    !saved.some(entry => entry.hidden),
-    "the session saves no hidden tab"
-  );
-  Assert.ok(
-    !saved.some(entry => ids.includes(entry.extData?.[SvalTabs.NODE_ID_KEY])),
-    "and neither deleted tab as open"
+    !ids.some(id => id in state.pages),
+    "the session keeps the page of neither deleted tab"
   );
 });
 
@@ -960,10 +959,10 @@ add_task(async function a_restored_hide_no_delete_holds_shows_again() {
   const [tab] = tabs;
   // The session store's record of a tab whose window closed while its
   // delete waited on the message, a delete that was never made.
-  const state = JSON.parse(SessionStore.getTabState(tab));
+  const state = JSON.parse(SvalSessionStore.getTabState(tab));
   state.hidden = true;
   state.extData = { ...state.extData, hiddenBy: "sval-pending-delete" };
-  SessionStore.setTabState(tab, JSON.stringify(state));
+  SvalSessionStore.setTabState(tab, JSON.stringify(state));
   Assert.ok(SvalFirefox.isHiddenForDelete(tab), "the tab comes back hidden");
 
   await within(SvalPanel.refresh(), 10_000, "a redraw");
@@ -1405,6 +1404,27 @@ add_task(async function a_tab_with_typed_text_waits_loaded() {
   BrowserTestUtils.removeTab(tab);
 });
 
+/**
+ * A tab whose page holds typed text hides as soon as it is closed, as any
+ * close does, while its page is asked about the text, and the Undo message
+ * follows.
+ */
+add_task(async function a_tab_with_typed_text_hides_at_once() {
+  messageLasts();
+  const { tab, id } = await aTabWithTypedText("Dear team,");
+  await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
+  SvalPanel._focusRow(id);
+
+  await keyOn(SvalPanel._rowElementFor(id), "KEY_Delete", "Delete on the row");
+  Assert.ok(tab.hidden, "the tab is hidden at once");
+  await TestUtils.waitForCondition(message, "Undo is offered");
+  await assertHeldBack([tab], [id]);
+
+  await pressUndo(() => SvalPanel._rowFor(id));
+  assertShownAgain([tab], [id]);
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function a_held_tab_goes_to_the_closed_list_with_its_text() {
   messageLasts();
   const { tab, id } = await aTabWithTypedText("Half a reply");
@@ -1418,12 +1438,12 @@ add_task(async function a_held_tab_goes_to_the_closed_list_with_its_text() {
   await within(SvalPanel.undo.commit(), 10_000, "the close made");
   await TestUtils.waitForCondition(
     () =>
-      SessionStore.getClosedTabDataForWindow(window)[0]?.state?.formdata?.id
+      SvalSessionStore.getClosedTabDataForWindow(window)[0]?.state?.formdata?.id
         ?.note === "Half a reply",
     "the closed tab keeps the text"
   );
   Assert.ok(
-    !SessionStore.getClosedTabDataForWindow(window)[0].state.muted,
+    !SvalSessionStore.getClosedTabDataForWindow(window)[0].state.muted,
     "and comes back unmuted"
   );
 });

@@ -1155,3 +1155,46 @@ add_task(function sync_page_describes_the_profile_from_any_window() {
     "an automated window's panel answers for the profile"
   );
 });
+
+/**
+ * The move confirm names the Isolated Workspace a move goes into, or the one
+ * it leaves, and the one it goes into when both are isolated.
+ */
+add_task(function a_move_across_jars_names_the_isolated_workspace() {
+  const { moveAcrossJarsText } = SvalPanelModel;
+  const into =
+    "“Work” is an Isolated Workspace, where sites can’t see sign-ins from your other Workspaces.";
+  Assert.deepEqual(
+    moveAcrossJarsText("Work", 1, { into: true }),
+    {
+      title: "Move this tab to “Work”?",
+      body: `${into} The tab reloads in “Work”, and you may need to sign in again.`,
+      primary: "Move",
+    },
+    "one tab into an Isolated Workspace"
+  );
+  Assert.deepEqual(
+    moveAcrossJarsText("Work", 3, { into: true, from: true }),
+    {
+      title: "Move 3 tabs to “Work”?",
+      body: `${into} The tabs reload in “Work”, and you may need to sign in again.`,
+      primary: "Move tabs",
+    },
+    "tabs between two, named by where they go"
+  );
+  Assert.equal(
+    moveAcrossJarsText("Home", 1, { from: true }).body,
+    "This tab is leaving an Isolated Workspace and reloads in “Home” with your sign-ins, and you may need to sign in again.",
+    "one tab out of an Isolated Workspace"
+  );
+  Assert.equal(
+    moveAcrossJarsText("Home", 2, { from: true }).body,
+    "The 2 tabs are leaving an Isolated Workspace and reload in “Home” with your sign-ins, and you may need to sign in again.",
+    "tabs out of one"
+  );
+  Assert.equal(
+    moveAcrossJarsText("Agent", 1).body,
+    "It reloads in “Agent”, which has separate sign-ins. You may need to sign in again.",
+    "another jar that is no Isolated Workspace"
+  );
+});

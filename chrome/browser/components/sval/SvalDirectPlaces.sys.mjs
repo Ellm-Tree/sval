@@ -14,6 +14,7 @@ import { workspaceOfNode } from "moz-src:///browser/components/sval/SvalTree.sys
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
@@ -112,11 +113,11 @@ function sendable(browser) {
   if (
     !win?.SvalPanel ||
     lazy.PrivateBrowsingUtils.isBrowserPrivate(browser) ||
-    lazy.SvalTabs.selectedBrowser(win) !== browser
+    lazy.SvalTabBrowser.of(win).selectedBrowser !== browser
   ) {
     return null;
   }
-  const tab = lazy.SvalTabs.tabForBrowser(win, browser);
+  const tab = lazy.SvalTabBrowser.of(win).getTabForBrowser(browser);
   const id = tab && lazy.SvalTabs.nodeIdOf(tab);
   const nodes = win.SvalPanel.nodes ?? {};
   const node = id && nodes[id];
@@ -229,16 +230,19 @@ export const SvalDirectPlaces = {
    * @param {Window} win A browser window.
    */
   startWindow(win) {
-    let front = lazy.SvalTabs.selectedTab(win);
-    lazy.SvalTabs.addTabListener(win, "TabSelect", () => {
-      const tab = lazy.SvalTabs.selectedTab(win);
-      const left = front && lazy.SvalTabs.nodeIdOf(front);
-      if (left) {
-        keep(used, left, now(), MOST_USED);
+    let front = lazy.SvalTabBrowser.of(win).selectedTab;
+    lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
+      "TabSelect",
+      () => {
+        const tab = lazy.SvalTabBrowser.of(win).selectedTab;
+        const left = front && lazy.SvalTabs.nodeIdOf(front);
+        if (left) {
+          keep(used, left, now(), MOST_USED);
+        }
+        front = tab;
+        this.cameTo(win, tab);
       }
-      front = tab;
-      this.cameTo(win, tab);
-    });
+    );
   },
 
   /**

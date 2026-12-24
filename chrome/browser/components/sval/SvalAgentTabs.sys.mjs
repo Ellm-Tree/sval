@@ -10,8 +10,8 @@
  *
  * Every load an agent starts carries a null principal. The system principal
  * would let a page the agent names inherit chrome privileges; a null
- * principal is what tabbrowser itself gives web content it opens
- * (`Tabbrowser.addWebTab`).
+ * principal is what the tab model gives web content it opens
+ * (`SvalTabBrowser.addWebTab`).
  *
  * A tab is the agent's only while its node sits under the agent's workspace
  * and a window showing that workspace holds a live tab for it. Anything else
@@ -73,6 +73,7 @@ import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
@@ -84,7 +85,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   ProgressListener: "chrome://remote/content/shared/Navigate.sys.mjs",
-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+  SvalSessionStore:
+    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
 });
 
 const DELAYED_STARTUP_TOPIC = "browser-delayed-startup-finished";
@@ -303,11 +305,11 @@ function openElsewhere(workspaceId) {
     ) {
       continue;
     }
-    const tabs = lazy.SvalTabs.hasTabStrip(win)
-      ? lazy.SvalTabs.allTabs(win)
+    const tabs = lazy.SvalTabBrowser.of(win)
+      ? lazy.SvalTabBrowser.of(win).tabs
       : [];
     for (const tab of tabs) {
-      const id = lazy.SessionStore.getCustomTabValue(
+      const id = lazy.SvalSessionStore.getCustomTabValue(
         tab,
         lazy.SvalTabs.NODE_ID_KEY
       );
@@ -420,7 +422,9 @@ const pageChanged = () =>
  */
 function isUnsettled(browser) {
   try {
-    const tab = lazy.SvalTabs.tabForBrowser(browser.documentGlobal, browser);
+    const tab = lazy.SvalTabBrowser.of(browser.documentGlobal).getTabForBrowser(
+      browser
+    );
     return lazy.SvalTabs.isUnsettled(tab);
   } catch {
     return true;
@@ -433,7 +437,9 @@ function isUnsettled(browser) {
  */
 function nodeIdOf(browser) {
   try {
-    const tab = lazy.SvalTabs.tabForBrowser(browser.documentGlobal, browser);
+    const tab = lazy.SvalTabBrowser.of(browser.documentGlobal).getTabForBrowser(
+      browser
+    );
     return lazy.SvalTabs.nodeIdOf(tab);
   } catch {
     return null;
@@ -806,7 +812,7 @@ export async function settled(browser) {
  * in `browser`'s tab start, or session store has finished restoring the tab.
  *
  * Session store asks for the restore load of a tab it restores at once, such
- * as a window's selected tab (`SessionStore.restoreTabContent`). The load is
+ * as a window's selected tab (`SvalTabRestore.restoreTabContent`). The load is
  * sent to the content process (`nsSHistory::LoadURIOrBFCache`), so the
  * parent's web progress hears its `STATE_START` a while later and reads as
  * loading nothing until then. A load started in that gap replaces the
@@ -820,8 +826,8 @@ export async function settled(browser) {
  */
 function restoreLoadHeard(browser, webProgress) {
   const win = browser.documentGlobal;
-  const tab = lazy.SvalTabs.hasTabStrip(win)
-    ? lazy.SvalTabs.tabForBrowser(win, browser)
+  const tab = lazy.SvalTabBrowser.of(win)
+    ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
     : null;
   if (!tab || !lazy.SvalFirefox.isRestoreLoading(tab)) {
     return Promise.resolve();
@@ -917,13 +923,17 @@ async function endLoadInFlight(browser, webProgress) {
  */
 export function workIn(browser) {
   const win = browser.documentGlobal;
-  const tab = lazy.SvalTabs.hasTabStrip(win)
-    ? lazy.SvalTabs.tabForBrowser(win, browser)
+  const tab = lazy.SvalTabBrowser.of(win)
+    ? lazy.SvalTabBrowser.of(win).getTabForBrowser(browser)
     : undefined;
   // An open Quick Peek is shown over the selected tab, and selecting its own
   // hidden tab would close it (`SvalQuickPeek`, on `TabSelect`).
-  if (tab && !isQuickPeek(tab) && lazy.SvalTabs.selectedTab(win) !== tab) {
-    lazy.SvalTabs.selectTab(win, tab);
+  if (
+    tab &&
+    !isQuickPeek(tab) &&
+    lazy.SvalTabBrowser.of(win).selectedTab !== tab
+  ) {
+    lazy.SvalTabBrowser.of(win).selectedTab = tab;
   }
 }
 
@@ -1150,7 +1160,7 @@ const materializing = new WeakMap();
  * restore the tab's saved history. The entry it would load carries the
  * user's authority (`SvalRestore`), so the node's page is loaded afresh with
  * a null principal instead. A tab session store is still restoring
- * (`SessionStore.isTabRestoring`) is loaded afresh for the same reason.
+ * (`SvalSessionStore.isTabRestoring`) is loaded afresh for the same reason.
  *
  * A tab that has finished loading is left as it is, whatever its entry's
  * triggering principal: the page's own principal does not depend on it, and
@@ -1160,7 +1170,7 @@ const materializing = new WeakMap();
  *
  * The fresh load waits for `SSTabRestoring` after an insertion: session store
  * dispatches it once the history is in place and it is listening for a load
- * it did not start (`SessionStore._restoreHistory`), and a load that started
+ * it did not start (`SvalTabRestore`'s `restoreHistory`), and a load that started
  * before then would leave the tab pending, to be replaced by the restored
  * entry when it is next selected. The wait is bounded because a failed
  * history restore dispatches nothing.
@@ -1257,7 +1267,7 @@ export function createAgentTabs({ engine, gate }) {
    * at all, and its first load, with any redirect, is already checked.
    *
    * `skipLoad` keeps the browser on its initial document. Without it a blank
-   * tab's browser loads `about:blank` once it is set up (tabbrowser.js only
+   * tab's browser loads `about:blank` once it is set up (`SvalTabBrowser` only
    * sets `nodefaultsrc` for a tab that will load something else), and in a
    * window that has just opened that load can start after the navigation's
    * listener has, which would then report the blank page as the result.
@@ -1287,7 +1297,7 @@ export function createAgentTabs({ engine, gate }) {
     );
     // Again after the last wait: the user can take the workspace during it.
     refuseIfWorkspaceHeld(workspaceId);
-    const tab = lazy.SvalTabs.addWebTab(win, "about:blank", {
+    const tab = lazy.SvalTabBrowser.of(win).addWebTab("about:blank", {
       triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({
         userContextId,
       }),
@@ -1298,7 +1308,7 @@ export function createAgentTabs({ engine, gate }) {
     await observer.settled();
     const id = observer.nodeIdFor(tab);
     if (!id) {
-      lazy.SvalTabs.removeTab(win, tab, { animate: false });
+      lazy.SvalTabBrowser.of(win).removeTab(tab, { animate: false });
       SvalLog.warn(`agent tab was not filed in workspace ${workspaceId}`);
       throw noWindow();
     }
@@ -1441,7 +1451,7 @@ export function createAgentTabs({ engine, gate }) {
       return;
     }
     win.SvalPanel.observer?.keepOneTab([tabId], { blank: true });
-    lazy.SvalTabs.removeTab(win, tab, { animate: false });
+    await lazy.SvalTabBrowser.of(win).closeTabs([tab], { pending: false });
     await win.SvalPanel.observer?.settled();
   }
 

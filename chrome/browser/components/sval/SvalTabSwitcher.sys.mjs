@@ -40,6 +40,7 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   switcherItemLabel:
     "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs",
   SvalWindowWorkspace:
@@ -166,7 +167,7 @@ function forget(tab) {
 
 /**
  * The tabs a card shows: a Split's panes in the order the window shows them
- * (`MozTabSplitViewWrapper.tabs`), or the tab alone.
+ * (`SvalTabBrowser`'s split's `tabs`), or the tab alone.
  *
  * @param {Element} tab
  * @returns {Element[]}
@@ -552,7 +553,7 @@ export class SvalTabSwitcher {
     if (prev?.isConnected) {
       Services.focus.setFocus(prev, Ci.nsIFocusManager.FLAG_NOSCROLL);
     } else {
-      lazy.SvalTabs.selectedBrowser(this.#win).focus();
+      lazy.SvalTabBrowser.of(this.#win).selectedBrowser.focus();
     }
   }
 
@@ -772,7 +773,9 @@ export class SvalTabSwitcher {
    * share of its width, as tall as the height left over the page allows.
    */
   #place() {
-    const area = lazy.SvalTabs.tabBox(this.#win).getBoundingClientRect();
+    const area = lazy.SvalTabBrowser.of(
+      this.#win
+    ).tabbox.getBoundingClientRect();
     Object.assign(this.#root.style, {
       left: `${area.left}px`,
       top: `${area.top}px`,
@@ -1275,7 +1278,7 @@ export class SvalTabSwitcher {
       this.#target = this.#index;
       this.#animate();
       if (this.selectedTab) {
-        lazy.SvalTabs.warmupTab(this.#win, this.selectedTab);
+        lazy.SvalTabBrowser.of(this.#win).warmupTab(this.selectedTab);
       }
     }, SETTLE_MS);
   }

@@ -35,7 +35,7 @@ ChromeUtils.defineESModuleGetters(this, {
             asPage, videoProbe, canvasProbe, nodes, taggedId, randomBytes,
             failOnConsoleErrors, drawnBehind, paintedOver, switchDone,
             selectTab, accessibleOf, translated, fluentText, committed,
-            pageReady, loadState, openPage, moveWindowOnScreen, windowStill, nativeMouse,
+            pageReady, loadState, selectedPageShown, openPage, moveWindowOnScreen, windowStill, nativeMouse,
             DOWNLOAD_SJS, agentDownloads, clearPrefBranches, download,
             downloadsSetup, drawnRows, fileTab, filedAt, listedAs, pageRuns,
             restoreFixtureFavorites, rgbaOf, runCommandLine, useUpdateChannel,
@@ -1003,7 +1003,11 @@ async function noOtherBrowsers() {
         !more.length &&
         taggedId(only) !== known.tabId
       ) {
-        SessionStore.setCustomTabValue(only, SvalTabs.NODE_ID_KEY, known.tabId);
+        SvalSessionStore.setCustomTabValue(
+          only,
+          SvalTabs.NODE_ID_KEY,
+          known.tabId
+        );
       }
       if (workspace in restored) {
         for (const tab of gBrowser.tabs) {
@@ -3201,14 +3205,14 @@ async function refFor(call, tab, pattern) {
 async function closeAndRestore(win, tab) {
   const observer = win.SvalPanel.observer;
   const id = observer.nodeIdFor(tab);
-  const closedBefore = SessionStore.getClosedTabCountForWindow(win);
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(win);
   await BrowserTestUtils.removeTab(tab);
   await within(observer.settled(), 10_000, "the observer settling");
   await TestUtils.waitForCondition(
-    () => SessionStore.getClosedTabCountForWindow(win) > closedBefore,
+    () => SvalSessionStore.getClosedTabCountForWindow(win) > closedBefore,
     "Firefox keeps the closed tab"
   );
-  const restored = SessionStore.undoCloseTab(win, 0);
+  const restored = SvalSessionStore.undoCloseTab(win, 0);
   atTaskEnd(async () => {
     if (!restored.closing && restored.documentGlobal?.gBrowser) {
       await BrowserTestUtils.removeTab(restored);
@@ -3780,7 +3784,7 @@ function taggedId(tab) {
   const { SvalTabs } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalTabs.sys.mjs"
   );
-  return SessionStore.getCustomTabValue(tab, SvalTabs.NODE_ID_KEY) || null;
+  return SvalSessionStore.getCustomTabValue(tab, SvalTabs.NODE_ID_KEY) || null;
 }
 
 /**
@@ -4235,6 +4239,47 @@ function loadState(target) {
     hidden: win?.document.hidden,
     front: Services.focus.activeWindow === win,
   };
+}
+
+/**
+ * Resolves once `win` shows its selected tab's page on screen: the deck
+ * shows that tab's panel with no spinner and nothing blanked, the page is
+ * live and drawn into the compositor, and the tab switcher has settled.
+ *
+ * @param {Window} win
+ */
+async function selectedPageShown(win) {
+  const gBrowser = win.gBrowser;
+  const browser = gBrowser.selectedBrowser;
+  const panel = gBrowser.getPanel(browser);
+  const state = () => ({
+    ...loadState(browser),
+    panelShown: gBrowser.tabpanels.selectedPanel === panel,
+    deckSelected: panel?.classList.contains("deck-selected"),
+    spinner: gBrowser.tabpanels.hasAttribute("pendingpaint"),
+    blank: browser.hasAttribute("blank"),
+    switcher: !!gBrowser._switcher,
+  });
+  await explained(
+    TestUtils.waitForCondition(() => {
+      const now = state();
+      return (
+        now.panelShown &&
+        now.deckSelected &&
+        !now.spinner &&
+        !now.blank &&
+        now.active &&
+        now.renderLayers &&
+        now.hasLayers
+      );
+    }, "the selected tab's page showing"),
+    state
+  );
+  await switchDone(win);
+  Assert.ok(
+    browser.docShellIsActive && browser.renderLayers && browser.hasLayers,
+    "the page stays shown once the switch is done"
+  );
 }
 
 /**

@@ -1,0 +1,76 @@
+Sval: an extension's tabs.duplicate waits for the Workspace tree
+
+A copy opens once its node is written to the Workspace tree
+(SvalTabBrowser.duplicateTab), and starts restoring as it opens, so
+tabs.duplicate listens for SSTabRestoring before it asks for the copy,
+and fails when the tree refuses it.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 8a61039dec..eff36727ba 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -1248,7 +1248,7 @@ this.tabs = class extends ExtensionAPIPersistent {
+           return tabsMoved.map(nativeTab => tabManager.convert(nativeTab));
+         },
+ 
+-        duplicate(tabId, duplicateProperties) {
++        async duplicate(tabId, duplicateProperties) {
+           const { active, index: tabIndex } = duplicateProperties || {};
+           const inBackground = active === undefined ? false : !active;
+ 
+@@ -1256,23 +1256,40 @@ this.tabs = class extends ExtensionAPIPersistent {
+           let nativeTab = getTabOrActive(tabId);
+ 
+           let gBrowser = nativeTab.documentGlobal.gBrowser;
+-          let newTab = gBrowser.duplicateTab(nativeTab, true, {
+-            inBackground,
+-            tabIndex,
+-          });
+-
+-          tabTracker.addTabReadyBlocker(newTab);
+-          return new Promise(resolve => {
+-            // Use SSTabRestoring to ensure that the tab's URL is ready before
+-            // resolving the promise.
+-            // We do not wait for SSTabRestored; tab methods using
+-            // tabTracker.awaitTabReady will wait as needed.
+-            newTab.addEventListener(
++          // Sval: the copy opens once the Workspace tree holds it
++          // (SvalTabBrowser.duplicateTab), and starts restoring as it opens,
++          // so SSTabRestoring is listened for before the copy is asked for.
++          // Use SSTabRestoring to ensure that the tab's URL is ready before
++          // resolving the promise.
++          // We do not wait for SSTabRestored; tab methods using
++          // tabTracker.awaitTabReady will wait as needed.
++          let restoring = new WeakSet();
++          let onRestoring = event => restoring.add(event.target);
++          gBrowser.tabContainer.addEventListener("SSTabRestoring", onRestoring);
++          let newTab;
++          try {
++            newTab = await gBrowser.duplicateTab(nativeTab, true, {
++              inBackground,
++              tabIndex,
++              onOpen: copy => tabTracker.addTabReadyBlocker(copy),
++            });
++          } finally {
++            gBrowser.tabContainer.removeEventListener(
+               "SSTabRestoring",
+-              () => resolve(tabManager.convert(newTab)),
+-              { once: true }
++              onRestoring
+             );
+-          });
++          }
++          if (!newTab) {
++            throw new ExtensionError("The tab could not be duplicated");
++          }
++          if (!restoring.has(newTab)) {
++            await new Promise(resolve =>
++              newTab.addEventListener("SSTabRestoring", resolve, {
++                once: true,
++              })
++            );
++          }
++          return tabManager.convert(newTab);
+         },
+ 
+         getZoom(tabId) {

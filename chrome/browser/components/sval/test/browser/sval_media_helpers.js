@@ -7,12 +7,13 @@
 /* import-globals-from sval_switcher_helpers.js */
 
 /**
- * What the now-playing card's test files share: a page playing media the
- * card stands for, another tab to leave it behind, and the card's parts.
- * Each file loads this with `loadSubScript` after `sval_switcher_helpers.js`.
+ * What the media button's and the now-playing card's browser test files
+ * share: a page playing media, another tab to leave it behind, and the
+ * card's parts. Each file loads this with `loadSubScript` into its own
+ * scope, after `sval_switcher_helpers.js`.
  */
 
-/* exported playVideo, showAnotherTab, card */
+/* exported playVideo, videoPaused, mediaPlaysWithoutAsking, showAnotherTab, card */
 
 /**
  * Plays a looping media element with sound in `tab`'s page, and waits for
@@ -62,6 +63,30 @@ async function playVideo(tab) {
     () => tab.hasAttribute("soundplaying"),
     "the tab is playing sound"
   );
+}
+
+/**
+ * @param {Element} tab A tab playing {@link playVideo}'s video.
+ * @returns {Promise<boolean>} whether the video is paused.
+ */
+function videoPaused(tab) {
+  return SpecialPowers.spawn(
+    tab.linkedBrowser,
+    [],
+    () => content.document.querySelector("video").paused
+  );
+}
+
+/** Sets the prefs each file's media plays under, as its `add_setup`. */
+async function mediaPlaysWithoutAsking() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["media.autoplay.site-permission-only.default", 1],
+      // Firefox's own delay before it takes `soundplaying` off a tab, which
+      // the test profile sets to nothing: the controls must not wait for it.
+      ["browser.tabs.delayHidingAudioPlayingIconMS", 3000],
+    ],
+  });
 }
 
 /**
