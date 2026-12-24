@@ -170,8 +170,10 @@ stage() {
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends build-essential debhelper dpkg-dev rpm \
       makepkg pacman-package-manager fakeroot libarchive-tools zstd
+    local channel
+    channel="$(./scripts/release-channel.sh "$SVAL_RELEASE_VERSION")"
     ./scripts/package-linux.sh "$DIST/target.tar.xz" \
-      "${SVAL_RELEASE_VERSION%%-*}" "$SVAL_BUILD_NUMBER" "$OUT"
+      "${SVAL_RELEASE_VERSION%%-*}" "$SVAL_BUILD_NUMBER" "$channel" "$OUT"
     package_arch
   fi
   ls -la "$OUT"

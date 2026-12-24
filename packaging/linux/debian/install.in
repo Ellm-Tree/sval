@@ -8,3 +8,5 @@ debian/sval-peek.desktop usr/share/applications
 debian/sval-pip.desktop usr/share/applications
 debian/app.sval.sval.xml usr/share/mime/packages
 debian/apparmor-profile usr/share/${PKG_NAME}
+debian/sval.sources usr/share/${PKG_NAME}
+debian/sval-archive-keyring.asc usr/share/${PKG_NAME}

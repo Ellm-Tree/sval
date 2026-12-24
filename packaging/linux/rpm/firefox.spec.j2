@@ -20,6 +20,11 @@ Source{{ loop.index + 2 }}:        {{ metadata.extension_id }}.xpi
 # Sval opens Gecko's own windows where GTK 4 is missing or too old, so the
 # library that needs it asks for nothing.
 %global __requires_exclude_from ^/usr/lib/sval.*/(libonnxruntime|libsval-window)\\.so$
+# The libraries in Sval's own directory are for Sval alone. Listed as
+# provided, its NSS and NSPR would stand in for the system's, and an app that
+# needs those would install without them.
+%global __provides_exclude_from ^/usr/lib/sval/.*\\.so
+%global __requires_exclude ^lib(clearkey|freeblpriv3|gkcodecs|lgpllibs|moz[a-z0-9]+|nspr4|nss3|nssutil3|onnxruntime|plc4|plds4|smime3|softokn3|ssl3|xul)\\.so
 Recommends:     gtk4 >= 4.14
 # GTK 4 loads these two while it runs, so its own package doesn't ask for them.
 Recommends:     libglvnd-egl
@@ -43,6 +48,8 @@ Recommends:     libglvnd-gles
 %{__install} -m 0644 %{_sourcedir}/sval-agent.desktop %{buildroot}%{appdir}/sval-agent.desktop
 %{__install} -m 0644 %{_sourcedir}/sval-peek.desktop %{buildroot}%{appdir}/sval-peek.desktop
 %{__install} -m 0644 %{_sourcedir}/sval-pip.desktop %{buildroot}%{appdir}/sval-pip.desktop
+%{__install} -D -m 0644 %{_sourcedir}/sval.repo %{buildroot}%{_datadir}/%{name}/sval.repo
+%{__install} -m 0644 %{_sourcedir}/sval-archive-keyring.asc %{buildroot}%{_datadir}/%{name}/sval-archive-keyring.asc
 %{__ln_s} %{mozappdir}/sval %{buildroot}%{_bindir}/%{name}
 %{__mkdir_p} %{buildroot}/%{mozappdir}/distribution/extensions
 %{__install} -m 0644 %{_sourcedir}/sval/distribution/distribution.ini %{buildroot}%{mozappdir}/distribution/distribution.ini
@@ -71,6 +78,35 @@ Supplements:   (%{name} = %{version}-%{release} and langpacks-{{ codename }})
 %{mozappdir}/distribution/extensions/{{ metadata.extension_id }}.xpi
 {% endfor %}
 
+# Add Sval's repository once, unless the system names it already, so dnf or
+# zypper updates a downloaded package. The marker keeps an upgrade from adding
+# back a repository the user deleted.
+%post
+added=/var/lib/%{name}/repository-added
+if [ ! -e "$added" ]; then
+  if ! grep -rqsF download.sval.app/rpm /etc/yum.repos.d /etc/zypp/repos.d; then
+    for dir in /etc/yum.repos.d /etc/zypp/repos.d; do
+      if [ -d "$dir" ]; then
+        cp %{_datadir}/%{name}/sval.repo "$dir/sval.repo"
+      fi
+    done
+  fi
+  mkdir -p /var/lib/%{name}
+  touch "$added"
+fi
+
+# The repository %%post added names the key this package carries, so it goes
+# with the package. One the user added names a key of its own, and stays.
+%preun
+if [ "$1" -eq 0 ]; then
+  for file in /etc/yum.repos.d/sval.repo /etc/zypp/repos.d/sval.repo; do
+    if grep -qsF %{_datadir}/%{name}/sval-archive-keyring.asc "$file"; then
+      rm -f "$file"
+    fi
+  done
+  rm -rf /var/lib/%{name}
+fi
+
 %files
 %dir %{mozappdir}
 %{mozappdir}/*
@@ -81,6 +117,7 @@ Supplements:   (%{name} = %{version}-%{release} and langpacks-{{ codename }})
 %{appdir}/sval-peek.desktop
 %{appdir}/sval-pip.desktop
 %{_datadir}/mime/packages/app.sval.sval.xml
+%{_datadir}/%{name}/
 %{_bindir}/%{name}
 %{_mandir}/man1/%{name}.1*
 %{_datadir}/icons/hicolor/16x16/apps/%{name}.png

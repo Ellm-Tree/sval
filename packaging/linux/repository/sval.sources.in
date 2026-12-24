@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+#
+# Added when Sval was installed, so apt keeps Sval up to date. Delete this
+# file to stop that. Sval's updates don't add it again.
+Types: deb
+URIs: https://download.sval.app/apt
+Suites: @SUITE@
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/sval/sval-archive-keyring.asc

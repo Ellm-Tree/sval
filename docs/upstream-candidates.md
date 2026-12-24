@@ -21,6 +21,21 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### The .rpm provides Firefox's private NSS to the whole system
+
+- **Patch**: none. Sval's copy of the template, `packaging/linux/rpm/firefox.spec.j2`,
+  excludes the bundled libraries from what the package provides and requires.
+- **Mozilla bug**: not searched for yet.
+- **Defect**: `browser/installer/linux/app/rpm/firefox.spec.j2` sets no
+  `__provides_exclude_from`, so rpm lists the libraries in the application's
+  directory, `libnss3.so` and `libnspr4.so` among them, as provided. dnf then
+  counts them as the system's, which the loader never finds there.
+- **Evidence**: on a clean Fedora, installing Sval's .rpm brought in poppler
+  without `nss`, and rpm refused to remove Sval because poppler needed
+  `libnss3.so`. `scripts/check-linux-repository.sh` fails without the fix.
+- **Upstream**: the two `%global` lines, with Mozilla's library names. Not
+  submitted.
+
 ### A split view divider announces a width its pane no longer has
 
 - **Patch**: `patches/splitter-value-after-ease.patch`

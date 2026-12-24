@@ -35,6 +35,7 @@ path = [
   "mobile/ios/Sval/Assets.xcassets/**/*.json",
   "mobile/ios/Licenses.json",
   "chrome/toolkit/mozapps/update/updater/*.der",
+  "packaging/linux/repository/sval-archive-keyring.asc",
 ]
 SPDX-FileCopyrightText = "2026 Ellm Tree, Inc."
 SPDX-License-Identifier = "AGPL-3.0-only WITH AdditionRef-sval-app-store"

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+#
+# Added when Sval was installed, so your package manager keeps Sval up to
+# date. Delete this file to stop that. Sval's updates don't add it again.
+[@ID@]
+name=@ID@
+baseurl=https://download.sval.app/rpm/@PATH@$basearch
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///usr/share/sval/sval-archive-keyring.asc
+skip_if_unavailable=1

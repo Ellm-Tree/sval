@@ -12,8 +12,8 @@ Mozilla's tree carries repackagers for .deb, .rpm, Flatpak and Snap
 (`python/mozbuild/mozbuild/repackaging/`), so building any of them is cheap.
 What costs is getting each to users and keeping it up to date.
 
-- A bare .deb or .rpm never updates. Only a signed APT or DNF repository
-  updates one, and that needs a GPG key and public hosting.
+- A bare .deb or .rpm never updates by itself. Only a signed APT or DNF
+  repository updates one, and that needs a GPG key and public hosting.
 - Flathub builds and updates a Flatpak, but its sandbox needs a hole for each
   of Sval's sync folders, native messaging for password managers and the
   sval-mcp bridge, and Flathub's reviewers judge each one.
@@ -40,5 +40,10 @@ are not built.
 - The tarball updates itself through Sval's update channel (0110). The .deb
   and .rpm update through the signed repository, with the in-app updater off
   for them, as Mozilla does for its own .deb.
+- Installing the .deb or .rpm adds that repository, as VS Code's .deb does, so
+  a package from the Download page gets updates. It is added once, and a user
+  who deletes it keeps it deleted. The Arch package can't do the same, because
+  pacman's repositories are in the user's own `/etc/pacman.conf`, so the
+  Download page links to the pacman steps in place of that package.
 - The package metadata names a maintainer address, `packages@sval.app`.
 - Adding Flatpak costs its sandbox review; the build itself is cheap.

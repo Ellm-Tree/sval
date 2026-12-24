@@ -8,9 +8,7 @@ import Until from "../../../../../components/docs/Until.astro";
 
 Add Sval's repository on Arch Linux or an Arch-based system such as
 Omarchy, and pacman installs Sval and updates Sval along with the rest of
-your system. The Arch Linux package on the [Download page](/download/)
-doesn't add the repository, so Sval installed from the Arch Linux package
-never updates by itself.
+your system.
 
 You use Omarchy, and you want Sval's updates to arrive when you run
 `omarchy update`.
@@ -62,8 +60,8 @@ each candidate and each regular release.
   and `sudo pacman -Syu` on Arch Linux and other Arch-based systems.
 - Before installing anything, pacman checks every Sval package and the list
   of packages in Sval's repository against Sval's release key.
-- If you installed Sval from the Arch Linux package on the Download page,
-  follow the same steps, and pacman updates the copy of Sval you have.
+- If you installed Sval from an Arch Linux package you downloaded, follow
+  the same steps, and pacman updates the copy of Sval you have.
 - Sval installed with pacman leaves updates to pacman, so Sval's own
   updater stays off.
 - On Omarchy, Sval doesn't appear under Setup › Defaults › Browser. In

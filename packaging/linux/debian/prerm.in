@@ -13,3 +13,12 @@ if [ "$$1" = "remove" ] && [ -f /etc/apparmor.d/${PKG_NAME} ] ; then
     apparmor_parser --remove /etc/apparmor.d/${PKG_NAME} > /dev/null 2>&1 || true
     rm -f /etc/apparmor.d/${PKG_NAME}
 fi
+
+# The repository postinst added names the key this package carries, so it goes
+# with the package. One the user added names a key of its own, and stays.
+if [ "$$1" = "remove" ] ; then
+    if grep -qsF /usr/share/${PKG_NAME}/sval-archive-keyring.asc /etc/apt/sources.list.d/sval.sources ; then
+        rm -f /etc/apt/sources.list.d/sval.sources
+    fi
+    rm -rf /var/lib/${PKG_NAME}
+fi

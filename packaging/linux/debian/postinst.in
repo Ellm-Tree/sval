@@ -33,4 +33,17 @@ if [ "$$1" = "configure" ] || [ "$$1" = "abort-upgrade" ] || [ "$$1" = "abort-re
             apparmor_parser --replace --write-cache --skip-read-cache "$$profile" || true
         fi
     fi
+
+    # Add Sval's repository once, unless the system names it already, so apt
+    # updates a downloaded package. The marker keeps an upgrade from adding
+    # back a repository the user deleted.
+    added=/var/lib/${PKG_NAME}/repository-added
+    if [ ! -e "$$added" ] ; then
+        if [ -d /etc/apt/sources.list.d ] &&
+            ! grep -rqsF download.sval.app/apt /etc/apt/sources.list /etc/apt/sources.list.d ; then
+            cp /usr/share/${PKG_NAME}/sval.sources /etc/apt/sources.list.d/sval.sources
+        fi
+        mkdir -p /var/lib/${PKG_NAME}
+        touch "$$added"
+    fi
 fi
