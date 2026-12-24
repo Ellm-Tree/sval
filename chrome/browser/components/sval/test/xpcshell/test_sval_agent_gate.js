@@ -138,10 +138,14 @@ add_task(function prototype_names_are_new_sites() {
 const AGENT = { agentId: "a1", label: "Test Agent", workspaceId: "w1" };
 const WIN = {};
 
+/** The gate `gateWith` last opened: Sval has one open at a time. */
+let lastGate = null;
+registerCleanupFunction(() => lastGate?.close());
+
 /**
  * Sval's agent store, its file holding one agent with a policy of `fields`
  * as a hand edit leaves it, and a gate over the store whose alert is
- * answered by `answer`.
+ * answered by `answer`. The gate opened before it is closed.
  *
  * @param {object} [options]
  * @param {object} [options.fields] Policy fields.
@@ -170,6 +174,7 @@ async function gateWith({
   const store = await SvalAgentStore.open(path);
   const asked = [];
   const windowsFor = [];
+  lastGate?.close();
   const gate = createAgentGate({
     store,
     ask: (win, options) => {
@@ -181,7 +186,7 @@ async function gateWith({
       return WIN;
     },
   });
-  registerCleanupFunction(() => gate.close());
+  lastGate = gate;
   const currentPolicy = () => store.policyOf(AGENT.agentId);
   return {
     gate,

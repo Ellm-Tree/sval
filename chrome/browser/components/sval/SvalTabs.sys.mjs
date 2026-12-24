@@ -658,7 +658,8 @@ const chromeTabAdapter = {
   /**
    * Puts `tab`'s content in the user's control, which every agent dispatch
    * checks (`SvalAgentControl.takeControl`). Synchronous. In an agent's
-   * window that takes the workspace for the user (`SvalAgentMarking`).
+   * workspace the user does not hold, that takes the workspace for them
+   * once the tree files the tab there (`SvalAgentControl.followWorkspace`).
    *
    * @param {object} tab A Firefox tab.
    */
@@ -5801,11 +5802,11 @@ class SvalTabObserver {
    * once (`#userOwnsCopy`): every agent dispatch checks, so a tool already
    * running on the tab sends it nothing more, and in an agent's workspace
    * the user does not hold, that takes the workspace for them
-   * (`SvalAgentMarking`). A copy this observer had filed gets its own id
-   * back. The rest is queued (`#settleCopy`), and a copy not filed yet is
-   * filed by the reconciliation its `TabOpen` queued (`#keepOwnNode`). A tab
-   * that is no copy and was filed under nothing is restored in place
-   * (`#claimRestored`).
+   * (`SvalAgentControl.followWorkspace`). A copy this observer had filed
+   * gets its own id back. The rest is queued (`#settleCopy`), and a copy not
+   * filed yet is filed by the reconciliation its `TabOpen` queued
+   * (`#keepOwnNode`). A tab that is no copy and was filed under nothing is
+   * restored in place (`#claimRestored`).
    *
    * @param {object} tab A Firefox tab in this window.
    */

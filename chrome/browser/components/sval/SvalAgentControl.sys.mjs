@@ -20,16 +20,18 @@
  * settings (`SvalLocalSettings`), so the take outlives every tab's content: a
  * discarded tab, a closed tab brought back, a crash and a restart find the
  * workspace still the user's, and the tools refuse it before any tab has a
- * browser (`isWorkspaceHeld`). And by `browserId`, for each tab's content in
- * a window showing the workspace, which stays with the content as it moves
- * between `<browser>` elements and windows and is never reused, for the
- * gates' checks, which see only browsing contexts. The gates read the first
- * through the tree: a tab filed under a held workspace is in the user's
- * control because of where it is, every tab opened there included
- * (`isUserInControl`). A window's marking keeps the second to the first as
- * each tab's content goes in (`SvalAgentMarking`). Both are shared by every
- * gate and every window, so they hold across agent access being switched off
- * and on.
+ * browser (`isWorkspaceHeld`). And by `browserId`, for the content of each
+ * tab in the workspace (`tabsIn`), in whichever window the tab is,
+ * shown there or kept hidden: the `browserId` stays with the content as it
+ * moves between `<browser>` elements and windows and is never reused, for
+ * the gates' checks, which see only browsing contexts. The gates read the
+ * first through the tree: a tab filed under a held workspace is in the
+ * user's control because of where it is, every tab opened there included
+ * (`isUserInControl`). A take and a Give back write both in one call
+ * (`holdWorkspace`), and content that arrives later in a tab filed there
+ * follows the workspace (`followWorkspace`). Both are shared by every gate
+ * and every window, so they hold across agent access being switched off and
+ * on.
  *
  * Taking control wins over a tool already running in the workspace. Its
  * pending page queries reject with `user_in_control` (`untilTaken`, which
@@ -70,7 +72,11 @@
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import { onTabGone } from "moz-src:///browser/components/sval/SvalAgentTabLife.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-import { WORKSPACE } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+import {
+  descendantIds,
+  TAB,
+  WORKSPACE,
+} from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 
 /**
  * Notified with a tab content's `browserId` as data whenever it changes
@@ -85,9 +91,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   agentHomeOfId:
     "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs",
+  takeHomeOf: "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs",
   SvalSessionStore:
     "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
+  userNodes:
+    "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
 });
 
 /** The `browserId`s of the tab contents in the user's control. */
@@ -209,7 +218,20 @@ export function isWorkspaceHeld(workspaceId) {
 /**
  * Records, or drops, a take of a workspace, writes it down at once, since a
  * take must survive the browser quitting straight after, and tells every
- * window (`CONTROL_TOPIC`).
+ * window (`CONTROL_TOPIC`). The content of every tab in the workspace
+ * changes hands with it, in whichever window the tab is and whether or not
+ * it shows there (`tabsIn`): a take ends what the agent has under way in
+ * each (`takeControl`), and a Give back hands each to the agent again
+ * (`giveBack`). The content of a tab the tree files anywhere else is left as
+ * it is.
+ *
+ * A Give back also marks as the user's the history of every tab that can
+ * come back with pages the user loaded while no record of them is left
+ * (`markUserHistory`): the record goes with a tab's content. That is each
+ * tab the tree holds in the workspace whose content was not given back
+ * here, unloaded in a window or open in none, and each closed tab Firefox
+ * can reopen, whichever workspace it closed in: a closed tab has no node
+ * to read its workspace from.
  *
  * @param {string} workspaceId
  * @param {boolean} held
@@ -240,7 +262,54 @@ export function holdWorkspace(workspaceId, held) {
       ? "the user took control of an agent's workspace"
       : "the user gave an agent's workspace back"
   );
+  const tabs = tabsIn(workspaceId);
+  if (held) {
+    for (const { id } of tabs) {
+      takeControl(id);
+    }
+  } else {
+    const unrecorded = new Set([
+      ...tabs.map(({ nodeId }) => nodeId),
+      ...tabNodeIdsIn(workspaceId),
+      ...closedTabNodeIds(),
+    ]);
+    for (const { id, nodeId } of tabs) {
+      if (id && giveBack(id, nodeId)) {
+        unrecorded.delete(nodeId);
+      }
+    }
+    markUserHistory([...unrecorded]);
+  }
   Services.obs.notifyObservers(null, CONTROL_TOPIC, "0");
+}
+
+/**
+ * Keeps the content of one tab to the take of the workspace its tab is in.
+ * Content that arrives in a tab of a workspace the user holds is theirs
+ * before anything loads in it: a tab opened or filed there, and one whose
+ * browser goes in again after a discard or a restart. Content already in
+ * the user's control that lands in an agent's workspace they do not hold,
+ * such as a copy of one of their tabs, takes the workspace for them. The
+ * content of a tab in no agent's workspace is left as it is.
+ *
+ * @param {number} browserId
+ * @param {?string} home The agent's workspace its tab is in
+ *   (`SvalAgentTabRegistry.takeHomeOf`), or null.
+ */
+export function followWorkspace(browserId, home) {
+  if (!browserId || !home) {
+    return;
+  }
+  if (isWorkspaceHeld(home)) {
+    takeControl(browserId);
+  } else if (taken.has(browserId)) {
+    try {
+      holdWorkspace(home, true);
+    } catch (err) {
+      // Not kept, and the content stays the user's all the same (`taken`).
+      SvalLog.warn(`a take could not be kept: ${SvalLog.errorName(err)}`);
+    }
+  }
 }
 
 /**
@@ -479,21 +548,101 @@ function contentIdOf(browser) {
   }
 }
 
+const STOP_ANSWERED = "stop_answered";
+
 /**
- * Refuses an agent's input or load in `browser` while the agent is paused
- * for the user or stopped. Called just before the input or load is
- * dispatched.
+ * Why the agent may not act in a workspace: the one answer every refusal
+ * and every wait reads, from every record of a halt, in one order.
+ *
+ * @param {?string} workspaceId An agent's workspace node id.
+ * @returns {?string} `"user_in_control"`, `"stopped_by_user"`, or null
+ *   where the agent may act. `STOP_ANSWERED` is a workspace whose agent
+ *   goes on while a call Stop answered is still running (`stoppedCalls`).
+ */
+function haltOf(workspaceId) {
+  if (isWorkspacePaused(workspaceId)) {
+    return "user_in_control";
+  }
+  if (isWorkspaceStopped(workspaceId)) {
+    return "stopped_by_user";
+  }
+  return stoppedCalls.has(workspaceId) ? STOP_ANSWERED : null;
+}
+
+/**
+ * @param {number} browserId
+ * @returns {?string} `haltOf` for the tab whose content is `browserId`:
+ *   content in the user's control (`taken`), then the workspace the tab is
+ *   filed under.
+ */
+function haltIn(browserId) {
+  if (!browserId) {
+    return null;
+  }
+  return taken.has(browserId)
+    ? "user_in_control"
+    : haltOf(lazy.agentHomeOfId(browserId));
+}
+
+/**
+ * @param {?string} halt What `haltOf` answered.
+ * @returns {?ToolError} The refusal for it. A call Stop answered was told
+ *   it stopped, so what it does next is refused as stopped.
+ */
+function refusalFor(halt) {
+  if (!halt) {
+    return null;
+  }
+  return halt === "user_in_control" ? userInControl() : stoppedByUser();
+}
+
+/**
+ * @param {number} browserId
+ * @returns {?ToolError} The refusal for an agent paused for the user or
+ *   stopped in the tab whose content is `browserId`, which is what changes
+ *   as the user presses a control. A workspace where only a call Stop
+ *   answered still runs has none: no press ends that, so nothing that
+ *   follows the presses (`untilTaken`, `isAgentHalted`) may wait on it.
+ */
+function pausedOrStopped(browserId) {
+  const halt = haltIn(browserId);
+  return halt === STOP_ANSWERED ? null : refusalFor(halt);
+}
+
+/**
+ * @param {number} browserId
+ * @returns {boolean} Whether the agent is paused for the user, or stopped,
+ *   in the tab whose content is `browserId`: what its pages are told
+ *   (`SvalAgentPageParent`), and when the loads it has under way are
+ *   cancelled (`SvalAgentGate`).
+ */
+export function isAgentHalted(browserId) {
+  return !!pausedOrStopped(browserId);
+}
+
+/**
+ * Refuses a query to a page in the tab whose content is `browserId` while
+ * the agent may not act there (`haltOf`).
+ *
+ * @param {number} browserId
+ */
+export function refuseIfHaltedIn(browserId) {
+  const refusal = refusalFor(haltIn(browserId));
+  if (refusal) {
+    throw refusal;
+  }
+}
+
+/**
+ * Refuses an agent's input or load in `browser` while the agent may not act
+ * there (`haltOf`). Called just before the input or load is dispatched: a
+ * call can reach here long after its last check, past a wait that neither a
+ * take nor Stop ends.
  *
  * @param {Element} browser A `<browser>`.
  */
 export function refuseIfUserHolds(browser) {
-  const id = contentIdOf(browser);
-  if (isAgentPaused(id)) {
-    throw userInControl();
-  }
-  if (isAgentStopped(id)) {
-    throw stoppedByUser();
-  }
+  refuseIfHaltedIn(contentIdOf(browser));
 }
 
 /**
@@ -578,21 +727,6 @@ export function isWorkspacePaused(workspaceId) {
 }
 
 /**
- * @param {number} browserId
- * @returns {boolean} Whether the agent is paused for the user in the tab
- *   whose content is `browserId`: the tab is in the user's control, or it is
- *   filed under a workspace its agent handed to the user. Only the first
- *   makes the tab the user's for the gates (`isUserInControl`).
- */
-export function isAgentPaused(browserId) {
-  return (
-    !!browserId &&
-    (isUserInControl(browserId) ||
-      handedOver.has(lazy.agentHomeOfId(browserId)))
-  );
-}
-
-/**
  * A promise that settles once the user gives back `workspaceId`, at once if
  * its agent is not paused for them. `done` stops the wait.
  *
@@ -619,45 +753,28 @@ export function untilGivenBack(workspaceId) {
   return { promise, done };
 }
 
-let givingBack = null;
-
 /**
- * The user gives the agent's workspace back: the one way a take ends. Every
- * window showing it gives each tab's content back as it hears of it
- * (`CONTROL_TOPIC`, `isGivingBack`).
+ * The user gives the agent's workspace back: the one way a take ends, and
+ * the only time content in the user's control goes back to the agent.
  *
  * @param {string} workspaceId
  * @throws {Error} When there are no settings to keep the give-back in, which
  *   leaves the workspace the user's.
  */
 export function giveBackWorkspace(workspaceId) {
-  givingBack = workspaceId;
-  try {
-    holdWorkspace(workspaceId, false);
-  } finally {
-    givingBack = null;
-  }
+  holdWorkspace(workspaceId, false);
 }
 
 /**
- * @param {string} workspaceId
- * @returns {boolean} Whether the user's Give back of that workspace is under
- *   way, which is the only time content in the user's control in it goes
- *   back to the agent.
- */
-export function isGivingBack(workspaceId) {
-  return !!workspaceId && givingBack === workspaceId;
-}
-
-/**
+ * Refuses what an agent does in `workspaceId` while it may not act there
+ * (`haltOf`).
+ *
  * @param {string} workspaceId
  */
 export function refuseIfWorkspaceHeld(workspaceId) {
-  if (isWorkspacePaused(workspaceId)) {
-    throw userInControl();
-  }
-  if (isWorkspaceStopped(workspaceId) || stoppedCalls.has(workspaceId)) {
-    throw stoppedByUser();
+  const refusal = refusalFor(haltOf(workspaceId));
+  if (refusal) {
+    throw refusal;
   }
 }
 
@@ -681,12 +798,9 @@ export function untilTaken(browserId, onTaken) {
     onTaken?.();
     rejectWith(err);
   };
-  if (isAgentPaused(browserId)) {
-    reject(userInControl());
-    return { promise, done() {} };
-  }
-  if (isAgentStopped(browserId)) {
-    reject(stoppedByUser());
+  const refusal = pausedOrStopped(browserId);
+  if (refusal) {
+    reject(refusal);
     return { promise, done() {} };
   }
   let set = waiting.get(browserId);
@@ -723,8 +837,10 @@ export function isUserInControl(browserId) {
 
 /**
  * Puts the tab whose content is `browserId` in the user's control: a tab in
- * a workspace the user holds (`SvalAgentMarking`), or one a page in such a tab
- * opened (`SvalAgentGate`).
+ * a workspace the user holds (`holdWorkspace`, `followWorkspace`), or one a
+ * page in such a tab opened (`SvalAgentGate`). The history entries it has
+ * are noted as it is taken, so the ones the user makes can be told from
+ * them at the Give back.
  *
  * @param {number} browserId
  * @returns {boolean} Whether this changed anything.
@@ -807,13 +923,19 @@ export function inheritUserHistory(fromBrowserId, fromNodeId, toNodeId) {
  * from here on (`isUserEntry`). A tab the user hands to an agent with its
  * history kept from it is marked so (agent-control spec §5.4).
  *
- * @param {string} nodeId
+ * @param {string|string[]} nodeId A tab's node id, or several, written
+ *   down together.
  */
 export function markUserHistory(nodeId) {
-  if (!nodeId || !settings || settings.hasUserHistory(nodeId)) {
+  const unmarked = [nodeId]
+    .flat()
+    .filter(id => id && settings && !settings.hasUserHistory(id));
+  if (!unmarked.length) {
     return;
   }
-  settings.setUserHistory(nodeId, true);
+  for (const id of unmarked) {
+    settings.setUserHistory(id, true);
+  }
   settings
     .flush()
     .catch(err =>
@@ -867,33 +989,15 @@ export function isWorkspaceStopped(workspaceId) {
 }
 
 /**
- * @param {number} browserId
- * @returns {boolean} Whether the tab whose content is `browserId` is filed
- *   under an agent's workspace whose agent the user has stopped.
- */
-export function isAgentStopped(browserId) {
-  return !!browserId && isWorkspaceStopped(lazy.agentHomeOfId(browserId));
-}
-
-/**
  * The calls Stop answered whose tools are still running, by workspace node
  * id (`untilStopped`'s `keepStopped`). The agent has been told each one
  * stopped, so none may act from then on, a Resume meanwhile included: the
  * workspace is refused at every step (`refuseIfWorkspaceHeld`,
- * `isStopAnswered`) until they have all ended.
+ * `refuseIfHaltedIn`) until they have all ended.
  *
  * @type {Map<string, Set<Promise>>}
  */
 const stoppedCalls = new Map();
-
-/**
- * @param {number} browserId
- * @returns {boolean} Whether a call Stop answered is still running in the
- *   workspace the tab whose content is `browserId` is filed under.
- */
-export function isStopAnswered(browserId) {
-  return !!browserId && stoppedCalls.has(lazy.agentHomeOfId(browserId));
-}
 
 /**
  * What waits on a workspace's agent being stopped, by workspace node id
@@ -904,23 +1008,53 @@ export function isStopAnswered(browserId) {
 const stopWaits = new Map();
 
 /**
+ * The tabs in a workspace, in every window
+ * (`SvalAgentTabRegistry.takeHomeOf`): what a take, a Give back, a
+ * hand-over and a Stop of the workspace reach. A window keeps a tab loaded
+ * and hidden for a workspace it has stopped showing, so the windows showing
+ * the workspace hold only some of them, and such a window's own hidden tabs
+ * are another workspace's.
+ *
  * @param {string} workspaceId
- * @returns {number[]} The `browserId`s of the tabs filed under the workspace
- *   in every window, peeks included.
+ * @returns {{id: number, nodeId: ?string}[]} Each one's `browserId`, 0 for
+ *   a tab with no content, and its tab's node id.
  */
-function contentIdsIn(workspaceId) {
-  const ids = [];
+function tabsIn(workspaceId) {
+  const found = [];
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const browser of lazy.SvalTabBrowser.of(win)
-      ? lazy.SvalTabBrowser.of(win).browsers
-      : []) {
-      const id = contentIdOf(browser);
-      if (id && lazy.agentHomeOfId(id) === workspaceId) {
-        ids.push(id);
+    for (const tab of lazy.SvalTabBrowser.of(win)?.tabs ?? []) {
+      if (lazy.takeHomeOf(tab.linkedBrowser) !== workspaceId) {
+        continue;
       }
+      // A lazy tab's browser is outside the document and has no content.
+      const id = tab.linkedPanel ? contentIdOf(tab.linkedBrowser) : 0;
+      found.push({ id, nodeId: lazy.SvalTabs.nodeIdOf(tab) ?? null });
     }
   }
-  return ids;
+  return found;
+}
+
+/**
+ * @param {string} workspaceId
+ * @returns {string[]} The node ids of the tabs the tree holds in the
+ *   workspace, a window's or no window's. None before any tree is read.
+ */
+function tabNodeIdsIn(workspaceId) {
+  const nodes = lazy.userNodes();
+  return nodes
+    ? descendantIds(nodes, workspaceId).filter(id => nodes[id].kind === TAB)
+    : [];
+}
+
+/**
+ * @param {string} workspaceId
+ * @returns {number[]} The `browserId`s of {@link tabsIn}'s tabs that have
+ *   content.
+ */
+function contentIdsIn(workspaceId) {
+  return tabsIn(workspaceId)
+    .map(({ id }) => id)
+    .filter(Boolean);
 }
 
 /**

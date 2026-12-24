@@ -35,8 +35,8 @@ const { setPolite } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs"
 );
 
-const { openGates } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalAgentHooks.sys.mjs"
+const { refusesDevicePrompt } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentGate.sys.mjs"
 );
 const { agentHomeOfId, awaitsFiling } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs"
@@ -281,7 +281,7 @@ add_task(async function a_request_from_a_window_the_page_opens_is_refused() {
     atOpen.resolve({
       unfiled: awaitsFiling(tab.linkedBrowser),
       home: agentHomeOfId(bc.browserId),
-      refused: [...openGates()].some(gate => gate.refusesDevices(bc)),
+      refused: refusesDevicePrompt(bc),
     });
   };
   win.gBrowser.tabContainer.addEventListener("TabOpen", onOpen, {

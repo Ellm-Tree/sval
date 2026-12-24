@@ -23,8 +23,12 @@ Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_agent_session_helpers.js",
   this
 );
-const { isWorkspaceStopped, stopWorkspace } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
+const { AGENT_ACTIVITY_TOPIC, isWorkspaceStopped, stopWorkspace } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
+  );
+const { answerDialog } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAgentToolsInput.sys.mjs"
 );
 
 add_setup(async function () {
@@ -213,4 +217,88 @@ add_task(async function stop_holds_a_session_that_connects_again() {
       `${name} is stopped`
     );
   }
+});
+
+/**
+ * A call Stop answered answers no dialog once the user has pressed Resume.
+ * The call waits out a site tool that has answered while its page still
+ * reads (`SvalAgentWrites`' `settledGuard`), which Stop does not end, so it
+ * goes on after the Resume. The dialog stays up for the agent's next call.
+ */
+add_task(async function a_stopped_call_answers_no_dialog_after_resume() {
+  await SpecialPowers.pushPrefEnv({
+    set: [[SvalAgents.PAGE_TOOLS_PREF, true]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const { call, store, agent, tab, browser, stop, resume } = await stopSetup();
+  await store.setPageTools(agent.agentId, "on");
+  await store.setPageToolSite(agent.agentId, "example.com", "allow");
+  await call("navigate_tab", { tab, to: ROOT + "sval_agent_tools.html" });
+  const slow = ROOT + "sval_agent_slow.sjs";
+  const key = crypto.randomUUID();
+  atTaskEnd(() => fetch(`${slow}?release=${key}`));
+  // The tool asks, and once told to go on it starts a read the test holds,
+  // answers, and asks again.
+  await SpecialPowers.spawn(browser, [`${slow}?hold=${key}`], read => {
+    const script = content.document.createElement("script");
+    script.textContent = `navigator.modelContext.registerTool({
+      name: "asks_twice",
+      description: "Asks, and asks again once it has answered.",
+      annotations: { readOnlyHint: true },
+      execute: async () => {
+        const told = new Promise(resolve =>
+          addEventListener("message", e => e.data === "again" && resolve())
+        );
+        confirm("First?");
+        await told;
+        fetch(${JSON.stringify(read)}).catch(() => {});
+        setTimeout(() => {
+          document.body.dataset.answer = String(confirm("Second?"));
+        });
+        return {};
+      },
+    });`;
+    content.document.body.append(script);
+  });
+  const called = await call("call_page_tool", {
+    tab,
+    name: "asks_twice",
+    input: {},
+  });
+  Assert.ok(called.dialog_open, "the tool waits on its first dialog");
+  await call("answer_dialog", { tab, accept: true });
+  await SpecialPowers.spawn(browser, [], () =>
+    content.postMessage("again", "*")
+  );
+  await TestUtils.waitForCondition(
+    () => SvalAgents.dialogs.openDialog(browser)?.message === "Second?",
+    "the page asks again once its tool has answered"
+  );
+
+  // The call has found its tab once the window is told what it does there,
+  // and from there it meets the tool's guard before anything else.
+  const found = TestUtils.topicObserved(
+    AGENT_ACTIVITY_TOPIC,
+    (subject, data) =>
+      subject === browser && data.startsWith(answerDialog.activity)
+  );
+  const answering = call("answer_dialog", { tab, accept: false });
+  answering.catch(() => {});
+  await within(found, 10_000, "the call finding its tab");
+  stop.click();
+  await Assert.rejects(answering, isStopped, "Stop answers the waiting call");
+  resume.click();
+  await fetch(`${slow}?release=${key}`);
+
+  await call("answer_dialog", { tab, accept: true });
+  let answer;
+  await TestUtils.waitForCondition(async () => {
+    answer = await SpecialPowers.spawn(
+      browser,
+      [],
+      () => content.document.body.dataset.answer
+    );
+    return answer !== undefined;
+  }, "the page has its answer");
+  Assert.equal(answer, "true", "the agent's next call answered the dialog");
 });

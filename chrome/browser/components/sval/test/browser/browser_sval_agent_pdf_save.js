@@ -144,12 +144,12 @@ add_task(async function a_pdf_saved_on_an_allowed_site_is_saved_unasked() {
 
 /** A save the gate fails to place is dropped, never handed to PDF.js. */
 add_task(async function a_save_the_gate_cannot_place_is_dropped() {
-  const { addPdfSaverForTests } = ChromeUtils.importESModule(
+  const { setPdfSaverForTests } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalAgentGate.sys.mjs"
   );
   const setup = await pdfSetup("allow");
   atTaskEnd(
-    addPdfSaverForTests(() => {
+    setPdfSaverForTests(() => {
       throw new Error("injected");
     })
   );

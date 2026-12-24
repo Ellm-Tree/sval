@@ -2,19 +2,16 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * What the open gates answer Gecko with. Gecko asks Sval about every content
+ * What the open gate answers Gecko with. Gecko asks Sval about every content
  * tab: whose a file picker, a clipboard write, a launch of another
  * application, a download, a PDF.js save or a new tab is
- * (`SvalAgentGate`, `SvalAgentDownloads`, `SvalAgentRouting`). Each open
- * gate answers for its own agents' tabs, with one object it adds here as it
- * opens.
- *
- * Production has one gate, for the listen. Tests open several at once, so
- * each question goes to every open gate.
+ * (`SvalAgentGate`, `SvalAgentDownloads`, `SvalAgentRouting`). The gate of
+ * the listen answers for its agents' tabs, with one object it puts here as
+ * it opens. With agent access off there is none, and no tab is an agent's.
  */
 
 /**
- * One gate's answers. Each function answers null, or false, for a tab none
+ * The gate's answers. Each function answers null, or false, for a tab none
  * of the gate's agents works in.
  *
  * @typedef {object} GateAnswers
@@ -39,30 +36,28 @@
  *   window, null while it has none, and how to open one.
  */
 
-/** @type {GateAnswers} */
-export const NO_ANSWERS = Object.freeze({
-  holdsTab: () => false,
-  refusesDevices: () => false,
-  decideApp: () => null,
-  downloadHandler: () => null,
-  startOf: () => null,
-  pdfSaver: () => null,
-  routeTab: () => null,
-});
-
-/** @type {Set<GateAnswers>} */
-const gates = new Set();
+/** @type {GateAnswers|null} */
+let gate = null;
 
 /**
- * @param {GateAnswers} answers
+ * @param {GateAnswers} answers The answers of a gate that opens.
  * @returns {() => void} Takes the gate out, as it closes.
+ * @throws {Error} While a gate is open: its tabs would be answered for
+ *   twice.
  */
-export function addGate(answers) {
-  gates.add(answers);
-  return () => gates.delete(answers);
+export function openGate(answers) {
+  if (gate) {
+    throw new Error("a gate is already open");
+  }
+  gate = answers;
+  return () => {
+    if (gate === answers) {
+      gate = null;
+    }
+  };
 }
 
-/** @returns {Iterable<GateAnswers>} The open gates' answers, oldest first. */
-export function openGates() {
-  return gates;
+/** @returns {GateAnswers|null} The open gate's answers. */
+export function gateAnswers() {
+  return gate;
 }

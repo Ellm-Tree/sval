@@ -5,11 +5,11 @@
  * Where a tab a page in an agent's tab opens goes, and what PDF.js's Save
  * does there (spec §4.1, §5.2). Firefox's `BrowserDOMWindow`,
  * `URILoadingHelper` and `PdfjsParent` ask here first
- * (`sval-agent-routing.patch`), and each open gate answers for its agents
+ * (`sval-agent-routing.patch`), and the open gate answers for its agents
  * (`SvalAgentHooks`).
  */
 
-import { openGates } from "moz-src:///browser/components/sval/SvalAgentHooks.sys.mjs";
+import { gateAnswers } from "moz-src:///browser/components/sval/SvalAgentHooks.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -42,19 +42,13 @@ const LINK_TABS = new Set(["tab", "tabshifted", "peek"]);
 const ROUTED = Symbol("routed");
 
 /**
- * The route of the first gate that answers for `opener`, or null.
+ * The open gate's route for `opener`, or null.
  *
  * @param {Element|undefined} opener
  * @returns {{window: Window|null, open: () => Promise<Window>}|null}
  */
 function routeOf(opener) {
-  for (const gate of openGates()) {
-    const route = gate.routeTab(opener);
-    if (route) {
-      return route;
-    }
-  }
-  return null;
+  return gateAnswers()?.routeTab(opener) ?? null;
 }
 
 /**
@@ -199,9 +193,9 @@ export function routeLinkOpen(window, url, where, params) {
  * (`SvalAgentDownloads`) never learns whose save it is. In an agent's tab the
  * save is the agent's saver's, a download like any other.
  *
- * Every gate is asked, and PDF.js saves only when each answered that the tab
- * is no agent's. A saver that throws may have been an agent's, so the save is
- * dropped, and the viewer is told it is over.
+ * PDF.js saves only when the gate answered that the tab is no agent's. An
+ * answer that throws may have been an agent's, so the save is dropped, and
+ * the viewer is told it is over.
  *
  * @param {PdfjsParent} actor
  * @param {{data: {blobUrl: string}}} message
@@ -210,9 +204,7 @@ export function routeLinkOpen(window, url, where, params) {
 export function takePdfSave(actor, message) {
   let save = null;
   try {
-    for (const gate of openGates()) {
-      save = gate.pdfSaver(actor.browser) ?? save;
-    }
+    save = gateAnswers()?.pdfSaver(actor.browser) ?? null;
   } catch (err) {
     lazy.SvalLog.warn(`a PDF save was dropped: ${lazy.SvalLog.errorName(err)}`);
     endPdfSave(message);

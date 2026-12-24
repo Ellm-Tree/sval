@@ -40,6 +40,12 @@ add_setup(async function () {
 const control = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs"
 );
+const { SvalFirefox } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
+);
+const { TabStateFlusher } = ChromeUtils.importESModule(
+  "resource:///modules/sessionstore/TabStateFlusher.sys.mjs"
+);
 
 /**
  * `list_tabs` lists every tab of a taken workspace, with nothing of what the
@@ -395,4 +401,338 @@ add_task(async function no_session_takes_or_deletes_a_taken_workspace() {
     return refused !== "workspace_in_use";
   }, "the first session has gone");
   Assert.equal(refused, "user_in_control", "the user has it");
+});
+
+/**
+ * A Workspace of the user's with nothing in it, deleted as the task ends.
+ *
+ * @returns {Promise<string>} its id.
+ */
+async function aWorkspaceOfTheUsers() {
+  const id = await SvalPanel.engine.mutate({
+    kind: "addWorkspace",
+    name: "The user's own",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  atTaskEnd(() => removeWorkspace(id));
+  return id;
+}
+
+/**
+ * Has `win` show Workspace `id`, as the user's choice of it in the window's
+ * Workspace menu does.
+ *
+ * @param {Window} win
+ * @param {string} id
+ */
+async function showWorkspace(win, id) {
+  Assert.ok(
+    await within(
+      SvalWindowWorkspace.of(win).switchTo(id),
+      10_000,
+      "the window's switch of Workspace"
+    ),
+    "the window shows the Workspace"
+  );
+  await within(
+    win.SvalPanel.observer.settled(),
+    10_000,
+    "the observer filing the switch's tabs"
+  );
+}
+
+/**
+ * A take and a Give back are the agent's workspace's alone. A window keeps
+ * the user's own tabs loaded and hidden while it shows the agent's
+ * workspace, and neither reaches them.
+ */
+add_task(async function a_take_leaves_the_users_hidden_tabs_alone() {
+  const { win, browser, tabEl, ws } = await layerSetup();
+  const users = await aWorkspaceOfTheUsers();
+  await showWorkspace(win, users);
+  const own = await within(
+    BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE2),
+    10_000,
+    "the user's page opening"
+  );
+  let ownNode;
+  await TestUtils.waitForCondition(
+    () => (ownNode = win.SvalPanel.observer.nodeIdFor(own)),
+    "the user's tab is filed"
+  );
+  await showWorkspace(win, ws);
+  Assert.ok(
+    own.linkedPanel && SvalFirefox.isHiddenForWorkspace(own),
+    "the window keeps the user's tab loaded, hidden"
+  );
+  const ownBrowser = own.linkedBrowser;
+  const ownId = ownBrowser.browsingContext.browserId;
+  await showTab(win, tabEl);
+  await within(SimpleTest.promiseFocus(win), 10_000, "the window's focus");
+  Assert.ok(
+    !ownBrowser.hasAttribute("sval-agent-layer"),
+    "the user's tab is not held under the overlay"
+  );
+
+  await takeControlOf(win, browser);
+  Assert.ok(!isUserInControl(ownId), "a take leaves the user's tab alone");
+  Assert.ok(!partsOf(ownBrowser).bar, "with no bar above its page");
+
+  await giveBackFrom(win, browser);
+  Assert.ok(!isUserInControl(ownId), "and so does a Give back");
+  Assert.ok(
+    !ownBrowser.hasAttribute("sval-agent-layer"),
+    "which puts it under no overlay"
+  );
+  Assert.ok(
+    !win.SvalPanel.settings.hasUserHistory(ownNode),
+    "and notes nothing about its history"
+  );
+});
+
+/**
+ * A take reaches every tab of the agent's workspace, wherever it is. The
+ * agent's own window keeps a tab loaded and hidden once it shows another
+ * workspace, while a popup the agent's page opened still shows the agent's,
+ * with Take control: a call running in the hidden tab ends at the take, the
+ * pages the user loads in it while holding the workspace stay out of the
+ * agent's reach, and Give back hands the tab to the agent again.
+ */
+add_task(async function a_take_reaches_a_tab_hidden_in_another_window() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.disable_open_during_load", false]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const { win, browser, tab, tabEl, call, ws } = await layerSetup();
+  await call("navigate_tab", { tab, to: PAGE });
+  const popupWin = await newWindowAfter(() =>
+    SpecialPowers.spawn(browser, [PAGE2], url => {
+      content.open(url, "_blank", "popup,width=400,height=400");
+    })
+  );
+  Assert.equal(
+    SvalWindowWorkspace.of(popupWin).id,
+    ws,
+    "the popup shows the agent's workspace"
+  );
+  const popupTab = popupWin.gBrowser.selectedTab;
+  await TestUtils.waitForCondition(
+    () => popupWin.SvalPanel.observer?.nodeIdFor(popupTab),
+    "the popup's tab is filed"
+  );
+  const popupBrowser = popupTab.linkedBrowser;
+
+  const pending = call("wait_for_text", {
+    tab,
+    text: "Never on this page",
+    timeout_ms: 30_000,
+  });
+  pending.catch(() => {});
+  await settle(browser);
+  await showWorkspace(win, await aWorkspaceOfTheUsers());
+  Assert.ok(
+    tabEl.linkedPanel && SvalFirefox.isHiddenForWorkspace(tabEl),
+    "the agent's window keeps its tab loaded, hidden"
+  );
+  Assert.equal(tabEl.documentGlobal, win, "in the window that left");
+  const id = browser.browsingContext.browserId;
+
+  await TestUtils.waitForCondition(
+    () => partsOf(popupBrowser).card,
+    "the popup's card"
+  );
+  await within(SimpleTest.promiseFocus(popupWin), 10_000, "the popup's focus");
+  await clickOn(
+    partsOf(popupBrowser).card.querySelector(".sval-agent-take"),
+    "Take control"
+  );
+  Assert.ok(
+    isUserInControl(popupBrowser.browsingContext.browserId),
+    "the take is made"
+  );
+  await Assert.rejects(
+    within(pending, 10_000, "the call in the hidden tab ending"),
+    e => e.code === "user_in_control",
+    "the call running in the hidden tab ends at the take"
+  );
+  Assert.ok(isUserInControl(id), "the hidden tab is the user's");
+
+  const loaded = BrowserTestUtils.browserLoaded(browser, false, PAGE2);
+  await SpecialPowers.spawn(browser, [PAGE2], url => {
+    content.location.href = url;
+  });
+  await within(loaded, 10_000, "the hidden tab's load");
+
+  await clickOn(
+    partsOf(popupBrowser).bar.querySelector(".sval-agent-give"),
+    "Give Workspace back"
+  );
+  Assert.ok(!isUserInControl(id), "Give back hands the hidden tab back");
+  Assert.ok(
+    !isUserInControl(popupBrowser.browsingContext.browserId),
+    "with the popup's"
+  );
+
+  await within(
+    BrowserTestUtils.closeWindow(popupWin),
+    10_000,
+    "the popup closing"
+  );
+  await showWorkspace(win, ws);
+  await showTab(win, tabEl);
+  Assert.equal(
+    (await call("navigate_tab", { tab, to: "back" })).url,
+    PAGE,
+    "the agent acts in the tab again, back to its own page"
+  );
+  await Assert.rejects(
+    call("navigate_tab", { tab, to: "forward" }),
+    e => e.code === "no_history",
+    "and may not go forward to the page the user loaded"
+  );
+});
+
+/**
+ * Content that arrives in a tab of a held workspace is the user's before
+ * its history is back: once given back, the agent may step into none of the
+ * entries the restore brought, since the user may have made any of them.
+ */
+add_task(async function content_arriving_in_a_held_workspace_is_the_users() {
+  const { win, tabEl, tab, call } = await layerSetup();
+  await call("navigate_tab", { tab, to: PAGE });
+  const { tab: other } = await call("open_tab", { url: PAGE2 });
+  const otherEl = win.SvalPanel.observer.tabFor(other);
+  await showTab(win, otherEl);
+  Assert.ok(win.gBrowser.discardBrowser(tabEl), "the tab is discarded");
+  Assert.ok(!tabEl.linkedPanel, "and has no content");
+  await within(SimpleTest.promiseFocus(win), 10_000, "the window's focus");
+  await takeControlOf(win, otherEl.linkedBrowser);
+
+  await showTab(win, tabEl);
+  const again = tabEl.linkedBrowser;
+  await TestUtils.waitForCondition(
+    () =>
+      again.browsingContext?.sessionHistory?.count > 1 &&
+      !SvalSessionStore.isTabRestoring(tabEl),
+    "its history is back"
+  );
+  Assert.ok(
+    isUserInControl(again.browsingContext.browserId),
+    "the new content is the user's"
+  );
+  await giveBackFrom(win, again);
+  await Assert.rejects(
+    call("navigate_tab", { tab, to: "back" }),
+    e => e.code === "no_history",
+    "an entry that came back while the user held the tab is refused"
+  );
+});
+
+/**
+ * History the user made in a tab whose content went while they held the
+ * workspace stays out of the agent's reach: the tab is discarded with the
+ * user's page in it, the workspace is given back from another tab, and the
+ * agent may not step back from what the tab then loads again.
+ */
+add_task(async function history_made_in_a_tab_discarded_while_held_is_kept() {
+  const { win, browser, tabEl, tab, call } = await layerSetup();
+  await call("navigate_tab", { tab, to: PAGE });
+  const { tab: other } = await call("open_tab", { url: PAGE2 });
+  const otherEl = win.SvalPanel.observer.tabFor(other);
+  await showTab(win, tabEl);
+  await within(SimpleTest.promiseFocus(win), 10_000, "the window's focus");
+  await takeControlOf(win, browser);
+  const loaded = BrowserTestUtils.browserLoaded(browser, false, PAGE2);
+  await SpecialPowers.spawn(browser, [PAGE2], url => {
+    content.location.href = url;
+  });
+  await within(loaded, 10_000, "the user's load");
+  await within(
+    TabStateFlusher.flush(browser),
+    10_000,
+    "the session store hearing of the user's page"
+  );
+
+  await showTab(win, otherEl);
+  Assert.ok(win.gBrowser.discardBrowser(tabEl), "the tab is discarded");
+  Assert.ok(!tabEl.linkedPanel, "and has no content");
+  await giveBackFrom(win, otherEl.linkedBrowser);
+
+  await showTab(win, tabEl);
+  await TestUtils.waitForCondition(
+    () =>
+      tabEl.linkedBrowser.browsingContext?.sessionHistory?.count > 2 &&
+      !SvalSessionStore.isTabRestoring(tabEl),
+    "its history is back, the user's page included"
+  );
+  await Assert.rejects(
+    call("navigate_tab", { tab, to: "back" }),
+    e => e.code === "no_history",
+    "the agent may not step back through what the user loaded"
+  );
+});
+
+/**
+ * History the user made in a tab they closed while holding the workspace
+ * stays out of the agent's reach: the workspace is given back from another
+ * tab, Undo Close Tab brings the tab back with the user's page in its
+ * history, and the agent may not step back through it.
+ */
+add_task(async function history_made_in_a_tab_closed_while_held_is_kept() {
+  const { win, browser, tabEl, tab, call } = await layerSetup();
+  await call("navigate_tab", { tab, to: PAGE });
+  const { tab: other } = await call("open_tab", { url: PAGE2 });
+  const observer = win.SvalPanel.observer;
+  const otherEl = observer.tabFor(other);
+  await showTab(win, tabEl);
+  await within(SimpleTest.promiseFocus(win), 10_000, "the window's focus");
+  await takeControlOf(win, browser);
+  const loaded = BrowserTestUtils.browserLoaded(browser, false, PAGE2);
+  await SpecialPowers.spawn(browser, [PAGE2], url => {
+    content.location.href = url;
+  });
+  await within(loaded, 10_000, "the user's load");
+  await within(
+    TabStateFlusher.flush(browser),
+    10_000,
+    "the session store hearing of the user's page"
+  );
+
+  const id = observer.nodeIdFor(tabEl);
+  const closedBefore = SvalSessionStore.getClosedTabCountForWindow(win);
+  await BrowserTestUtils.removeTab(tabEl);
+  await within(observer.settled(), 10_000, "the observer settling");
+  await TestUtils.waitForCondition(
+    () => SvalSessionStore.getClosedTabCountForWindow(win) > closedBefore,
+    "the closed tab is kept"
+  );
+  await showTab(win, otherEl);
+  await giveBackFrom(win, otherEl.linkedBrowser);
+
+  const restored = await within(
+    observer.reopenClosedTab(),
+    10_000,
+    "Undo Close Tab"
+  );
+  atTaskEnd(async () => {
+    if (!restored.closing) {
+      await BrowserTestUtils.removeTab(restored);
+      await within(observer.settled(), 10_000, "the observer settling");
+    }
+  });
+  await within(observer.settled(), 10_000, "the observer settling");
+  Assert.equal(observer.nodeIdFor(restored), id, "it is the same node");
+  await showTab(win, restored);
+  await TestUtils.waitForCondition(
+    () =>
+      restored.linkedBrowser.browsingContext?.sessionHistory?.count > 1 &&
+      !SvalSessionStore.isTabRestoring(restored),
+    "its history is back, the user's page included"
+  );
+  await Assert.rejects(
+    call("navigate_tab", { tab, to: "back" }),
+    e => e.code === "no_history",
+    "the agent may not step back through what the user loaded"
+  );
 });

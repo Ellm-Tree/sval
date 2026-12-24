@@ -113,11 +113,11 @@
  * process, beneath the overlay (`SvalAgentPageChild`, through WebDriver's
  * `Event.sys.mjs`).
  *
- * A take is kept by the workspace's node id (`SvalAgentControl`), and each
- * tab's content is put in the user's control as it goes in while the
- * workspace is held: a tab opened in it, by the user or by a page, and one
- * whose browser goes in again after a discard or a restart, before anything
- * loads in it.
+ * A take is the workspace's, kept and made by `SvalAgentControl` for every
+ * tab the tree files under it. This module draws what that module answers,
+ * and takes or gives back nothing itself. A tab this window keeps loaded
+ * and hidden for another workspace is drawn as in a window showing no
+ * agent's workspace.
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
@@ -131,17 +131,14 @@ import {
   AGENT_ACTED_TOPIC,
   CONTROL_TOPIC,
   forgetControl,
-  giveBack,
   giveBackWorkspace,
   handedOverMessage,
   holdWorkspace,
-  isGivingBack,
   isAgentLoadDispatch,
   isUserInControl,
   isWorkspaceHeld,
   isWorkspaceStopped,
   stopWorkspace,
-  takeControl,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import {
   CHALLENGE_TOPIC,
@@ -159,6 +156,7 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   AGENT_WINDOW_KEY: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+  homeOf: "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs",
   SvalSessionStore:
     "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -971,8 +969,7 @@ export class AgentWindowMarking {
    * Holds `tab`'s page under the overlay, or gives it to the user with the
    * bar above it, or takes it all away when the window shows no agent's
    * workspace. A tab with no content yet has nothing to hold; it is drawn
-   * when its browser goes in (`TabBrowserInserted`), which is also when the
-   * workspace's take is put on its new content.
+   * when its browser goes in (`TabBrowserInserted`).
    *
    * @param {object} tab A Firefox tab.
    */
@@ -1085,7 +1082,11 @@ export class AgentWindowMarking {
       return;
     }
     let bar = container.querySelector(":scope > .sval-agent-bar");
-    if (!this.#label) {
+    // A tab the tree files under another workspace is kept here, hidden,
+    // from before the window showed this one, and is no part of it.
+    const home = lazy.homeOf(browser);
+    const workspace = this.#workspaceId();
+    if (!this.#label || (home && home !== workspace)) {
       bar?.remove();
       if (browser.hasAttribute(LAYER_ATTRIBUTE)) {
         browser.removeAttribute(LAYER_ATTRIBUTE);
@@ -1095,33 +1096,7 @@ export class AgentWindowMarking {
       return;
     }
 
-    // The tab's content follows the workspace's take, and goes back to the
-    // agent only in the user's Give back. Content in the user's control that
-    // lands in a workspace they do not hold, such as a copy of one of their
-    // tabs, takes the workspace for them instead. A change renders this tab
-    // again on its own (`CONTROL_TOPIC`).
     const id = contentIdOf(browser);
-    const workspace = this.#workspaceId();
-    const nodeId = nodeIdOf(tab);
-    if (this.#held()) {
-      if (takeControl(id)) {
-        return;
-      }
-    } else if (isUserInControl(id)) {
-      if (isGivingBack(workspace)) {
-        giveBack(id, nodeId);
-      } else {
-        try {
-          holdWorkspace(workspace, true);
-        } catch (err) {
-          // Not kept, and the workspace counts as the user's all the same
-          // (`isWorkspaceHeld`).
-          SvalLog.warn(`a take could not be kept: ${SvalLog.errorName(err)}`);
-        }
-      }
-      return;
-    }
-
     bar ??= this.#makeBar(container, stack);
     this.#setText(
       bar.querySelector(".sval-agent-give-text"),

@@ -102,8 +102,8 @@ Object.assign(SvalPanel, {
       await takeBackSave?.();
       await this._undoTreeRemoval(pending);
     };
-    pending.commit = options =>
-      this._commitTreeRemoval(pending, going, options);
+    pending.going = going;
+    pending.commit = options => this._commitTreeRemoval(pending, options);
     await this.undo.defer(text, pending, async () => {
       if (!workspace && !keepContents) {
         Object.assign(pending, hidden ?? this._hideTabsForDelete(going));
@@ -111,7 +111,10 @@ Object.assign(SvalPanel, {
       await this.refresh();
       if (focusTree && index >= 0 && !workspace) {
         const landing = this._rows[Math.min(index, this._rows.length - 1)];
-        this._focusRow(landing?.id);
+        // Focus leaves the tree where it is, as after a close made at once
+        // (`_removeSubtree`): the tab selected in the closed ones' place
+        // has scrolled the tree to its own row.
+        this._focusRow(landing?.id, { preventScroll: true });
         // The tab switch the delete started can end after this and give the
         // page focus, which keeps the undo key from the message. The tree
         // takes it back while the message shows.
@@ -122,7 +125,7 @@ Object.assign(SvalPanel, {
               this.undo.held === pending &&
               focusedElement?.localName === "browser"
             ) {
-              this._focusRow(landing?.id);
+              this._focusRow(landing?.id, { preventScroll: true });
             }
           });
         }
@@ -272,26 +275,62 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Makes a held-back delete of nodes. The engine deletes them as an
-   * immediate delete does (`SvalTabs.removeNodes`, or
-   * `removeKeepingChildren` for a group whose contents move out), and each
-   * hidden tab is shown and closed as a person's close is, so Firefox's
-   * recently-closed list keeps it unhidden (`SvalTabObserver.closeNodes`).
-   * An agent paired with a deleted Workspace is no longer paired, unless the
-   * user lets it connect without asking (agent-control spec §5.1).
+   * Makes a held-back delete of nodes ({@link _deleteNodes}), from the
+   * document as it stands when the message goes.
    *
    * @param {object} pending What {@link _deferRemoval} held back.
-   * @param {string[]} going The nodes whose tabs close.
    * @param {object} options
    * @param {boolean} options.closing As `SvalPanelUndo.commit`.
    * @param {boolean} options.inUnload As `SvalPanelUndo.commit`.
    * @returns {Promise<void>|Array<Promise|Function>} the delete, or with
    *   `closing` its steps (`finishBeforeShutdown`).
    */
-  _commitTreeRemoval(pending, going, { closing, inUnload }) {
+  _commitTreeRemoval(pending, { closing, inUnload }) {
+    if (closing) {
+      return this._deleteNodes(pending, this._treeNodes, { closing, inUnload });
+    }
+    return (async () => {
+      await this._observer?.settled();
+      const nodes = (await this._engine.tree()).nodes ?? {};
+      await this._deleteNodes(pending, nodes);
+    })();
+  },
+
+  /**
+   * Deletes nodes from the document and closes this window's tabs for them:
+   * the one place a delete the user asked for is made, at once
+   * (`_removeSubtree`) or when the Undo message goes
+   * ({@link _commitTreeRemoval}).
+   *
+   * The engine deletes each node with everything the document holds beneath
+   * it (`SvalTabs.removeNodes`), or moves a container's contents out to its
+   * parent first (`removeKeepingChildren`), each in one call, so no peer
+   * reads a container half emptied. Each tab closes as a person's close
+   * does, shown first if the Undo message hid it, so Firefox's
+   * recently-closed list can hand it back (`SvalTabObserver.closeNodes`).
+   * An agent paired with a deleted Workspace is no longer paired, unless the
+   * user lets it connect without asking (agent-control spec §5.1).
+   *
+   * @param {object} removal What goes.
+   * @param {object} removal.tree `{ ids, keepContents, workspace }`: the
+   *   nodes to delete, whether what is inside the one container moves out
+   *   to its parent, and whether it is a Workspace.
+   * @param {string[]} removal.going The nodes whose tabs close.
+   * @param {object[]} removal.tabs The tabs hidden for it in this window.
+   * @param {boolean} removal.closesTabs Whether it is tabs or a split the
+   *   user closed.
+   * @param {object} nodes The document's nodes as read before the delete.
+   * @param {object} [options]
+   * @param {boolean} [options.closing] As `SvalPanelUndo.commit`.
+   * @param {boolean} [options.inUnload] As `SvalPanelUndo.commit`.
+   * @returns {Promise<void>|Array<Promise|Function>} the delete, or with
+   *   `closing` its steps (`finishBeforeShutdown`).
+   */
+  _deleteNodes(removal, nodes, { closing = false, inUnload = false } = {}) {
+    const { going } = removal;
+    const { ids, keepContents, workspace } = removal.tree;
     // The delete's posted write, then what follows it.
-    const remove = nodes => {
-      const { ids, keepContents } = pending.tree;
+    const remove = () => {
       if (keepContents) {
         const [id] = ids;
         if (!nodes[id]) {
@@ -311,14 +350,14 @@ Object.assign(SvalPanel, {
         ),
       ];
     };
-    const closeTabs = nodes => {
+    const closeTabs = () => {
       const { isHiddenForDelete } = this._modules.SvalFirefox;
-      for (const tab of pending.tabs) {
+      for (const tab of removal.tabs) {
         if (!tab.closing && isHiddenForDelete(tab)) {
           this._modules.SvalTabBrowser.of(window).showTab(tab);
         }
       }
-      if (!pending.tree.keepContents) {
+      if (!keepContents) {
         this._observer?.closeNodes(going, nodes);
       }
     };
@@ -328,11 +367,10 @@ Object.assign(SvalPanel, {
     // tabs and splits take none, since only the newest few are kept and
     // everyday closes would push out a deleted Workspace's.
     const backUp = () => {
-      const { ids, keepContents } = pending.tree;
       if (
         this._inMemory ||
         keepContents ||
-        pending.closesTabs ||
+        removal.closesTabs ||
         going.length <= ids.length
       ) {
         return [];
@@ -348,33 +386,34 @@ Object.assign(SvalPanel, {
       ];
     };
     const after = () => {
+      // Read as stored, so a selection already gone from `_nodes` is cleared
+      // with the rest.
+      const selected = this._settings.selectionIn(this._workspace.id);
+      if (going.includes(selected)) {
+        this._settings.setSelection(this._workspace.id, null);
+      }
       this._settings.saveSoon();
-      if (pending.tree.workspace) {
-        return this._modules.SvalAgents.store?.workspaceDeleted(
-          pending.tree.ids[0]
-        );
+      if (workspace) {
+        return this._modules.SvalAgents.store?.workspaceDeleted(ids[0]);
       }
       return undefined;
     };
     if (closing) {
-      const nodes = this._treeNodes;
       const backedUp = backUp();
       // Posted before the closes, so each close's own delete finds its node
       // gone (`SvalTabObserver.#remove` reads the document first).
-      const removed = remove(nodes);
+      const removed = remove();
       if (!inUnload) {
-        closeTabs(nodes);
+        closeTabs();
       }
       return [...backedUp, ...removed, after];
     }
     return (async () => {
-      await this._observer?.settled();
-      const nodes = (await this._engine.tree()).nodes ?? {};
       backUp();
-      const [removed, then] = remove(nodes);
+      const [removed, then] = remove();
       await removed;
       then?.();
-      closeTabs(nodes);
+      closeTabs();
       await after();
     })();
   },

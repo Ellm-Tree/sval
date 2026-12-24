@@ -16,7 +16,9 @@
  * §3.1). Whether agent access is on is the gate's own question: with no
  * gate open, no agent can act anywhere. From the same walk it writes each
  * tab's Workspace (`svalWorkspace`), which decides the extensions that reach
- * the tab's pages (extension Workspaces spec §1.4).
+ * the tab's pages (extension Workspaces spec §1.4). Each time the tree
+ * changes or a tab's content goes in, it also has the content follow the
+ * take of the workspace the tab is in (`takeHomeOf`, `followWorkspace`).
  *
  * A tab a page opens has the owner of the tab it was opened from, from the
  * moment it exists: Gecko copies an agent's mark and its workspace to the
@@ -34,6 +36,7 @@ import { forgetRecorded } from "moz-src:///browser/components/sval/SvalAgentNetw
 import { isQuickPeek } from "moz-src:///browser/components/sval/SvalQuickPeekTab.sys.mjs";
 import {
   CONTROL_TOPIC,
+  followWorkspace,
   forgetControl,
   isUserInControl,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
@@ -136,6 +139,24 @@ function quickPeekAgentHomeOf(browser) {
     return null;
   }
   const id = lazy.SvalWindowWorkspace.of(win).id;
+  return id && latestNodes(win.SvalPanel.engine)?.[id]?.agent ? id : null;
+}
+
+/**
+ * @param {object} browser A `<browser>`.
+ * @returns {string|null} The agent's workspace whose take `browser`'s tab
+ *   follows: the Workspace the tab is in, when that is an agent's. A tab
+ *   its window has yet to file is in the Workspace the window shows
+ *   (`SvalExtensionWorkspaces.workspaceOf`), so a tab opened in a workspace
+ *   the user holds is theirs from the moment it opens, and a Quick Peek for
+ *   as long as it is open.
+ */
+export function takeHomeOf(browser) {
+  const win = tabOf(browser)?.documentGlobal;
+  if (!win?.SvalPanel || isPrivateOrInMemory(win)) {
+    return null;
+  }
+  const id = lazy.SvalExtensionWorkspaces.workspaceOf(browser);
   return id && latestNodes(win.SvalPanel.engine)?.[id]?.agent ? id : null;
 }
 
@@ -369,6 +390,7 @@ function mark(browser) {
   if (!bc?.browserId) {
     return;
   }
+  followWorkspace(bc.browserId, takeHomeOf(browser));
   const home = agentHomeOf(browser);
   const was = marked.get(bc.browserId);
   const known = !!home || !!nodeOf(browser) || was !== undefined;
@@ -550,6 +572,32 @@ const contexts = {
   },
 };
 Services.obs.addObserver(contexts, "browsing-context-attached");
+
+/**
+ * A tab's browser has gone in: its content follows its workspace's take
+ * here, where it has an embedder and nothing has loaded in it. Captured at
+ * the window, so it runs before session store, which restores the tab's
+ * history from its own `TabBrowserInserted` listener: the entries a take
+ * notes (`takeControl`) are then none, and every entry the restore brings
+ * back counts as one the user may have made.
+ *
+ * @param {Event} event A `TabBrowserInserted` event.
+ */
+function onBrowserInserted(event) {
+  const browser = event.target?.linkedBrowser;
+  followWorkspace(contextOf(browser)?.browserId ?? 0, takeHomeOf(browser));
+}
+
+/**
+ * @param {Window} win A browser window.
+ */
+function watchInsertions(win) {
+  win.addEventListener("TabBrowserInserted", onBrowserInserted, true);
+}
+for (const win of Services.wm.getEnumerator("navigator:browser")) {
+  watchInsertions(win);
+}
+Services.obs.addObserver(watchInsertions, "browser-window-before-show");
 onTabGone(browserId => marked.delete(browserId));
 
 /**
@@ -566,16 +614,7 @@ export function browserIdOf(browser) {
 }
 
 /**
- * The gate whose tools last handed a tab in each workspace, by workspace id,
- * as its resolver. Production has one gate; tests open more than one over
- * the same pairing, and then the gate whose agent acted there last answers.
- *
- * @type {Map<string, Function>}
- */
-const claims = new Map();
-
-/**
- * One gate's view of the tree's answer: which of its agents a tab is, and
+ * The gate's view of the tree's answer: which of its agents a tab is, and
  * where the windows and tabs its agents' pages open go.
  *
  * @param {object} options
@@ -602,10 +641,6 @@ export function createTabRegistry({ isClosed, agentFor }) {
     if (isClosed() || !workspaceId) {
       return null;
     }
-    const claimant = claims.get(workspaceId);
-    if (claimant && claimant !== agentIn) {
-      return null;
-    }
     return known.get(workspaceId) ?? agentFor(workspaceId) ?? null;
   }
 
@@ -630,7 +665,6 @@ export function createTabRegistry({ isClosed, agentFor }) {
       return;
     }
     known.set(agent.workspaceId, agent);
-    claims.set(agent.workspaceId, agentIn);
   }
 
   /**
@@ -802,11 +836,6 @@ export function createTabRegistry({ isClosed, agentFor }) {
         }
       }
       hooked.clear();
-      for (const [workspaceId, claimant] of claims) {
-        if (claimant === agentIn) {
-          claims.delete(workspaceId);
-        }
-      }
       known.clear();
     },
   };

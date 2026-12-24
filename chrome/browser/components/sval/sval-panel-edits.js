@@ -1297,21 +1297,14 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Deletes `id` and everything inside it: a closed tab, a deleted group's
-   * contents with it, a deleted workspace.
-   *
-   * **Closing a row closes the browser.** Every tab this window has for the
-   * nodes going closes as a person's close does, so Firefox's recently-closed
-   * list can hand it back (`SvalTabObserver.closeNodes`).
+   * Deletes `id` and everything inside it at once, with no Undo message: a
+   * closed tab, or a split whose panes stay.
    *
    * **The pages are asked first** ({@link _pagesLetGo}), and Stay on Page
    * leaves the document, the rows and the tabs as they were.
    *
-   * **The engine deletes the container.** `remove` takes the node with
-   * everything the document holds beneath it, and `removeKeepingChildren`
-   * moves its children out to its parent first, each in one call, so the
-   * contents it acts on are the document's, not the rows this panel last
-   * drew, and no peer reads a container half emptied.
+   * The delete itself is `_deleteNodes`, which a delete held behind the
+   * Undo message makes too.
    *
    * @param {string|string[]} id A node id, or several, removed in one batch.
    * @param {object} [options]
@@ -1321,7 +1314,7 @@ Object.assign(SvalPanel, {
   async _removeSubtree(id, { keepContents = false } = {}) {
     await this.undo.commit();
     const { rowIndexIn } = this._modules.SvalPanelModel;
-    const { descendantIds } = this._modules.SvalTree;
+    const { SPLIT, TAB, descendantIds } = this._modules.SvalTree;
     const ids = [id].flat();
     // Every tab event this window has seen is filed first, so a tab just
     // opened inside `id` is among what goes.
@@ -1330,49 +1323,39 @@ Object.assign(SvalPanel, {
       return;
     }
     const index = rowIndexIn(this._rows, ids[0]);
-    const descendants = keepContents
-      ? []
-      : ids.flatMap(each => descendantIds(this._nodes, each));
+    const going = keepContents
+      ? ids
+      : [...ids.flatMap(each => descendantIds(this._nodes, each)), ...ids];
 
     // Before anything is closed: if these tabs are every tab the window has,
     // the window would close under the awaits below and the rest of this
     // removal would never run: the settings write and the sync pass. A
     // torn-off window showing a one-tab workspace is the ordinary case for
     // that. `SvalTabObserver.keepOneTab` is where the reasoning lives.
-    this._observer?.keepOneTab([...descendants, ...ids]);
+    this._observer?.keepOneTab(going);
 
-    if (!keepContents) {
-      // The tree as it stood before the delete, which is where each closed
-      // tab's node sat.
-      const before = this._nodes;
-      await this._modules.SvalTabs.removeNodes(
-        this._engine,
-        this._settings,
-        before,
-        ids
+    try {
+      await this._deleteNodes(
+        {
+          tree: { ids, keepContents, workspace: false },
+          going,
+          tabs: [],
+          closesTabs: ids.every(each =>
+            [SPLIT, TAB].includes(this._nodes[each]?.kind)
+          ),
+        },
+        // The tree as it stood before the delete, which is where each closed
+        // tab's node sat.
+        this._nodes
       );
-      this._observer?.closeNodes([...descendants, ...ids], before);
-    } else if (this._nodes[id]) {
-      try {
-        await this._engine.mutate({
-          kind: "removeKeepingChildren",
-          id,
-          now: this._modules.SvalClock.now(),
-        });
-      } catch (err) {
-        this._logRefusal(id, err);
-        await this.refresh();
-        return;
+    } catch (err) {
+      if (!keepContents) {
+        throw err;
       }
-      this._settings.forgetNode(id);
+      this._logRefusal(id, err);
+      await this.refresh();
+      return;
     }
-    // Read as stored, so a selection already gone from `_nodes` is cleared
-    // with the rest.
-    const selected = this._settings.selectionIn(this._workspace.id);
-    if (ids.includes(selected) || descendants.includes(selected)) {
-      this._settings.setSelection(this._workspace.id, null);
-    }
-    this._settings.saveSoon();
     await this.refresh();
     // Focus lands where the removed row was, so closing several rows by
     // keyboard does not send focus back to the top of the tree each time.

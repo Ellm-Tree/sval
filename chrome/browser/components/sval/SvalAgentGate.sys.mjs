@@ -193,8 +193,7 @@ import {
 import {
   CONTROL_TOPIC,
   isAgentNavigating,
-  isAgentPaused,
-  isAgentStopped,
+  isAgentHalted,
   isUserInControl,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import {
@@ -210,9 +209,8 @@ import {
   uploadFoldersFor,
 } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
 import {
-  addGate,
-  NO_ANSWERS,
-  openGates,
+  gateAnswers,
+  openGate,
 } from "moz-src:///browser/components/sval/SvalAgentHooks.sys.mjs";
 import { endPdfSave } from "moz-src:///browser/components/sval/SvalAgentRouting.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
@@ -317,18 +315,23 @@ function isTopLevelDocument(loadInfo) {
 }
 
 /**
- * Adds a saver to the ones PDF.js's saves are put to, for a test of what a
- * failing one does.
+ * Puts `saver` in place of the open gate's answer to whose a PDF.js save
+ * is, for a test of what a failing one does.
  *
  * @param {Function} saver
- * @returns {Function} Removes it.
+ * @returns {Function} Puts the gate's own back.
  */
-export function addPdfSaverForTests(saver) {
-  return addGate({ ...NO_ANSWERS, pdfSaver: saver });
+export function setPdfSaverForTests(saver) {
+  const answers = gateAnswers();
+  const { pdfSaver } = answers;
+  answers.pdfSaver = saver;
+  return () => {
+    answers.pdfSaver = pdfSaver;
+  };
 }
 
 /**
- * Whether an open gate holds the tab of `bc`: its agent controls it, and the
+ * Whether the open gate holds the tab of `bc`: its agent controls it, and the
  * user has not taken control. Gecko asks about every content tab, and whose
  * tab it is is the tab record's answer (`SvalAgentTabRegistry`); when working
  * that out fails, this throws, and Gecko's helpers in `SvalAgentFiles.h`
@@ -344,11 +347,9 @@ function heldByAgent(bc, what) {
     if (!top?.isContent) {
       return false;
     }
-    for (const gate of openGates()) {
-      if (gate.holdsTab(top)) {
-        SvalLog.info(`${what} in an agent's tab was refused`);
-        return true;
-      }
+    if (gateAnswers()?.holdsTab(top)) {
+      SvalLog.info(`${what} in an agent's tab was refused`);
+      return true;
     }
   } catch (err) {
     SvalLog.warn(
@@ -419,13 +420,9 @@ export function refusesDevicePrompt(bc) {
     if (!top?.isContent) {
       return false;
     }
-    for (const gate of openGates()) {
-      if (gate.refusesDevices(top)) {
-        SvalLog.info(
-          "a device request in an unattended agent's tab was refused"
-        );
-        return true;
-      }
+    if (gateAnswers()?.refusesDevices(top)) {
+      SvalLog.info("a device request in an unattended agent's tab was refused");
+      return true;
     }
     return false;
   } catch (err) {
@@ -462,13 +459,7 @@ export async function mayOpenApp(uri, principal, bc, appName) {
   if (!bc) {
     return true;
   }
-  for (const gate of openGates()) {
-    const answer = gate.decideApp(uri, principal, bc, appName);
-    if (answer) {
-      return answer;
-    }
-  }
-  return true;
+  return gateAnswers()?.decideApp(uri, principal, bc, appName) || true;
 }
 
 /**
@@ -512,6 +503,11 @@ export function createAgentGate({
   agentWindow = workspaceId =>
     lazy.windowForWorkspace(workspaceId, { open: true }),
 }) {
+  // Refused before it observes anything, so a gate that cannot answer Gecko
+  // never checks a load.
+  if (gateAnswers()) {
+    throw new Error("a gate is already open");
+  }
   // Before any upload can be asked for, so Sval's own profile is known by
   // what it holds (`SvalAgentUploads`, `inAProfile`).
   markProfile();
@@ -1113,7 +1109,7 @@ export function createAgentGate({
       const users = isUserInControl(id);
       if (!users) {
         forgetCachedPages(browser => !id || browserIdOf(browser) === id);
-        if (!isAgentStopped(id) && !isAgentPaused(id)) {
+        if (!isAgentHalted(id)) {
           return;
         }
       }
@@ -1511,7 +1507,7 @@ export function createAgentGate({
     pdfSaver,
     routeTab,
   };
-  const leave = addGate(answers);
+  const leave = openGate(answers);
 
   /**
    * Refuses to let the agent read what a page on `site` shows, unless it may

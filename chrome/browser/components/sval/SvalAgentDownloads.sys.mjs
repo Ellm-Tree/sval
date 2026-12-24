@@ -53,12 +53,12 @@
  * waits on it. The downloads panel does not open for an agent's download in
  * the user's window.
  *
- * Who a download is for is the gates' answer (`SvalAgentHooks`). Working
+ * Who a download is for is the gate's answer (`SvalAgentHooks`). Working
  * that out is allowed to fail open, as it is for loads, so a bug in Sval
  * cannot break the user's own downloads.
  */
 
-import { openGates } from "moz-src:///browser/components/sval/SvalAgentHooks.sys.mjs";
+import { gateAnswers } from "moz-src:///browser/components/sval/SvalAgentHooks.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
   hostOf,
@@ -109,11 +109,10 @@ function handlerFor(bc, startSite) {
     if (!bc) {
       return null;
     }
-    for (const gate of openGates()) {
-      const handler = gate.downloadHandler(bc, startSite);
-      if (handler) {
-        return { handler, gate };
-      }
+    const gate = gateAnswers();
+    const handler = gate?.downloadHandler(bc, startSite);
+    if (handler) {
+      return { handler, gate };
     }
   } catch (err) {
     SvalLog.warn(
@@ -145,16 +144,18 @@ function foundForLauncher(launcher) {
     return null;
   }
   try {
-    for (const gate of openGates()) {
-      const started = gate.startOf(id);
-      const known = started?.spec === spec && !!started.site;
-      const handler = gate.downloadHandler(
-        bc,
-        known ? started.site : sourceSiteOf(launcher.source)
-      );
-      if (handler) {
-        return { handler, gate, unsure: !known };
-      }
+    const gate = gateAnswers();
+    if (!gate) {
+      return null;
+    }
+    const started = gate.startOf(id);
+    const known = started?.spec === spec && !!started.site;
+    const handler = gate.downloadHandler(
+      bc,
+      known ? started.site : sourceSiteOf(launcher.source)
+    );
+    if (handler) {
+      return { handler, gate, unsure: !known };
     }
   } catch (err) {
     SvalLog.warn(

@@ -57,6 +57,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   `finishBeforeShutdown`: a promise, or an array of them.
  * @property {object} [tree] `{ ids, keepContents, workspace }`, document
  *   nodes every panel leaves out of its view.
+ * @property {string[]} [going] The document nodes whose tabs close with it.
  * @property {object[]} [tabs] The tabs hidden for it in its window.
  * @property {boolean} [closesTabs] Whether it is tabs or a split the user
  *   closed, which Reopen Last Closed Tab brings back as Undo does.

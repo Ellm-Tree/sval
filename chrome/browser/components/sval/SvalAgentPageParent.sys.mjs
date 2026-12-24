@@ -13,10 +13,8 @@
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
   CONTROL_TOPIC,
-  isAgentPaused,
-  isAgentStopped,
-  isStopAnswered,
-  stoppedByUser,
+  isAgentHalted,
+  refuseIfHaltedIn,
   untilTaken,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import {
@@ -205,7 +203,7 @@ function tellPagesWhoHolds() {
   Services.obs.addObserver((_subject, _topic, data) => {
     const id = Number(data);
     const top = BrowsingContext.getCurrentTopByBrowserId(id);
-    const held = isAgentPaused(id) || isAgentStopped(id);
+    const held = isAgentHalted(id);
     for (const bc of top?.getAllBrowsingContextsInSubtree() ?? []) {
       try {
         bc.currentWindowGlobal
@@ -237,12 +235,7 @@ export class SvalAgentPageParent extends JSWindowActorParent {
     // a query already on its way is given up, and none starts, a call's
     // that Stop answered included after a Resume.
     const id = this.browsingContext.top.browserId;
-    if (isAgentPaused(id)) {
-      throw new ToolError("user_in_control");
-    }
-    if (isAgentStopped(id) || isStopAnswered(id)) {
-      throw stoppedByUser();
-    }
+    refuseIfHaltedIn(id);
     const taken = untilTaken(id);
     const late = Promise.withResolvers();
     const timer = setTimeout(

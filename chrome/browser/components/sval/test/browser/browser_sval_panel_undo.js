@@ -326,6 +326,74 @@ add_task(async function a_hidden_tab_is_unloaded_and_its_audio_stops() {
 });
 
 /**
+ * @param {Element} tree The panel's tree.
+ * @param {string} id A row's node id.
+ * @returns {boolean} whether the row lies wholly inside the tree's box.
+ */
+function rowInSight(tree, id) {
+  const box = tree.getBoundingClientRect();
+  const rect = SvalPanel._rowElementFor(id).getBoundingClientRect();
+  return (
+    (rect.top >= box.top || edgesMeet(rect.top, box.top)) &&
+    (rect.bottom <= box.bottom || edgesMeet(rect.bottom, box.bottom))
+  );
+}
+
+add_task(async function closing_several_tabs_never_scrolls_the_tree() {
+  messageLasts();
+  const tree = SvalPanel._els.tree;
+  for (let i = 0; i < 40; i++) {
+    BrowserTestUtils.addTab(gBrowser, `${PAGE2}?scroll${i}`, {
+      createLazyBrowser: true,
+    });
+  }
+  await TestUtils.waitForCondition(
+    () =>
+      gBrowser.tabs.every(tab =>
+        SvalPanel._rowElementFor(SvalPanel.observer.nodeIdFor(tab))
+      ),
+    "a row for every tab"
+  );
+  const first = gBrowser.tabs[0];
+  const firstId = SvalPanel.observer.nodeIdFor(first);
+  const closing = gBrowser.tabs.slice(-2);
+  const ids = closing.map(tab => SvalPanel.observer.nodeIdFor(tab));
+  // The tab seen before the closed one is the tab a close lands on.
+  await selectTab(first);
+  await selectTab(closing[1]);
+  await TestUtils.waitForCondition(
+    () => rowInSight(tree, ids[1]),
+    "the tree scrolled to the last tab's row"
+  );
+  Assert.ok(!rowInSight(tree, firstId), "the first tab's row is out of sight");
+
+  // Rows with no tab here can follow the tabs' rows, so the place is read.
+  const place = SvalPanel._rows.findIndex(row => row.id === ids[0]);
+  await closeRows(ids);
+  await switchDone();
+  await TestUtils.waitForCondition(
+    () =>
+      gBrowser.selectedTab === first &&
+      !tree
+        .getAnimations({ subtree: true })
+        .some(each => each.playState === "running"),
+    "the first tab on screen and the rows at rest"
+  );
+  const landing =
+    SvalPanel._rows[Math.min(place, SvalPanel._rows.length - 1)].id;
+  Assert.equal(
+    document.activeElement,
+    SvalPanel._rowElementFor(landing),
+    "focus is on the row that took the closed rows' place"
+  );
+  Assert.ok(rowInSight(tree, firstId), "the tree shows the selected tab's row");
+  Assert.ok(
+    !rowInSight(tree, landing),
+    "and did not scroll to the focused row"
+  );
+});
+
+/**
  * The one task that waits out the message's own timer (`SvalPanelUndo.messageMs`).
  * The pointer is moved off the message first, since resting on it is what
  * holds the message up.
