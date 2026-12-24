@@ -171,6 +171,32 @@ tabModelTask(async function addTabSplitView_shows_its_tabs_side_by_side({
   );
 });
 
+// Picture-in-Picture asks as its window closes, and puts the page to sleep on
+// a no.
+tabModelTask(async function each_page_of_the_split_on_screen_stays_awake({
+  win,
+  gBrowser,
+}) {
+  const first = await openLoaded(PAGE, win);
+  const second = await openLoaded(PAGE2, win);
+  const other = await openLoaded(PAGE, win);
+  await selectTab(first);
+  await splitTabs(win, [first, second]);
+  await selectTab(second);
+  // While a tab switch runs, its switcher answers.
+  await TestUtils.waitForCondition(
+    () => !gBrowser._switcher,
+    "the tab switch ending"
+  );
+  Assert.deepEqual(
+    [first, second, other].map(tab =>
+      gBrowser.shouldActivateDocShell(tab.linkedBrowser)
+    ),
+    [true, true, false],
+    "both pages on screen stay awake, and a background tab's doesn't"
+  );
+});
+
 tabModelTask(async function a_split_shows_while_one_of_its_tabs_is_selected({
   win,
   gBrowser,

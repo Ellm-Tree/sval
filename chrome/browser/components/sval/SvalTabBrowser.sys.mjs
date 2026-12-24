@@ -1678,7 +1678,7 @@ export class SvalTabBrowser {
       return this._switcher.shouldActivateDocShell(browser);
     }
     return (
-      (browser == this.selectedBrowser &&
+      (this.selectedBrowsers.includes(browser) &&
         (!this.#doc.hidden || this.keepsPageShown(browser))) ||
       this._printPreviewBrowsers.has(browser) ||
       lazy.PictureInPicture.isOriginatingBrowser(browser)
