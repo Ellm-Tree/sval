@@ -69,7 +69,6 @@ browser/base/content/test/forms/browser_selectpopup_dir.js  # actor contract for
 browser/base/content/test/forms/browser_selectpopup_display_inherit.js  # actor contract for Sval's tab model
 browser/base/content/test/forms/browser_selectpopup_focus.js  # actor contract for Sval's tab model
 browser/base/content/test/forms/browser_selectpopup_hr.js  # actor contract for Sval's tab model
-browser/base/content/test/forms/browser_selectpopup_large.js  # actor contract for Sval's tab model
 browser/base/content/test/forms/browser_selectpopup_minFontSize.js  # covers own-menu-styles
 browser/base/content/test/forms/browser_selectpopup_navigation.js  # actor contract for Sval's tab model
 browser/base/content/test/forms/browser_selectpopup_searchfocus.js  # actor contract for Sval's tab model
@@ -427,9 +426,7 @@ toolkit/components/pictureinpicture/tests/browser_privateWindow.js  # actor cont
 toolkit/components/pictureinpicture/tests/browser_reconnectPiPAfterVideoReparented.js media.autoplay.site-permission-only.default=1  # actor contract for Sval's tab model; Settings, Sites: "Allow sites to play video and audio" Always allow, so its play() runs
 toolkit/components/pictureinpicture/tests/browser_removeVideoElement.js  # covers remove-firefox-pip-urlbar-button
 toolkit/components/pictureinpicture/tests/browser_resistFingerprinting.js  # actor contract for Sval's tab model
-toolkit/components/pictureinpicture/tests/browser_resizeVideo.js  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_reversePiP.js  # actor contract for Sval's tab model
-toolkit/components/pictureinpicture/tests/browser_saveLastPiPLoc.js x11-only  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_shortcutsAfterFocus.js  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_showMessage.js  # actor contract for Sval's tab model
 toolkit/components/pictureinpicture/tests/browser_smallVideoLayout.js  # actor contract for Sval's tab model

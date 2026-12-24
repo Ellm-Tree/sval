@@ -19,6 +19,7 @@ browser/base/content/test/favicons/browser_favicon_svg.js sval-panel.js Sval col
 browser/base/content/test/favicons/browser_mixed_content.js remove-firefox-site-panels.patch Firefox's identity panel is gone, whose handler the test reads
 browser/base/content/test/favicons/browser_title_flicker.js sval-panel.js Sval collapses the tab strip, so the tab label whose flicker the test measures never shows
 browser/base/content/test/forms/browser_selectpopup_colors.js own-menu-styles.patch a dropdown takes Sval's menu look, its colors for the window's theme included, where the test expects the page's
+browser/base/content/test/forms/browser_selectpopup_large.js start-test-desktop.sh on X11 a dropdown filling the page starts a third of a pixel above the page's top edge, where the test allows nothing
 browser/base/content/test/fullscreen/browser_bug1557041.js remove-firefox-site-panels.patch Firefox's permission box in the address field is gone, which the test clicks to leave full screen
 browser/base/content/test/fullscreen/browser_fullscreen_context_menu.js remove-firefox-menu-button.patch Sval draws no app menu button, which the test opens the toolbar's context menu on
 browser/base/content/test/fullscreen/browser_fullscreen_tab_preview.js sval-panel.js Sval collapses the tab strip, so the tab hover preview and the new tab button the test uses never show
@@ -128,6 +129,8 @@ toolkit/components/pictureinpicture/tests/browser_autotoggle.js remove-unrecorde
 toolkit/components/pictureinpicture/tests/browser_close_unpip_focus.js pip-back-to-tab-stays.patch the player's Minimize button closes the player and leaves the video's window and tab as they were, where the test expects Back to Tab to focus the video's window
 toolkit/components/pictureinpicture/tests/browser_multiPip.js remove-unrecorded-metrics.patch Sval records no telemetry, so the Glean metrics the test reads are not built
 toolkit/components/pictureinpicture/tests/browser_preserveTabPipIconOverlay.js sval-panel.js Sval collapses the tab strip, so the tab the test drags to another window never shows
+toolkit/components/pictureinpicture/tests/browser_resizeVideo.js start-test-desktop.sh on X11 a Picture-in-Picture window does not keep its place as its video changes shape, and Mozilla skips the test there (bug 1594223)
+toolkit/components/pictureinpicture/tests/browser_saveLastPiPLoc.js start-test-desktop.sh the test needs a window to move itself, which Wayland refuses, and Mozilla skips it on X11 (bug 1594223)
 toolkit/components/pictureinpicture/tests/browser_tabIconOverlayPiP.js sval-panel.js Sval collapses the tab strip, so the tab icon's Picture-in-Picture overlay the test reads never shows
 toolkit/components/pictureinpicture/tests/browser_telemetry_enhancements.js remove-unrecorded-metrics.patch Sval records no telemetry, so the Glean metrics the test reads are not built
 toolkit/components/pictureinpicture/tests/browser_toggleMode_2.js pip-toggle-label.patch the compact toggle shows its label while hovered, where the test expects the label hidden
