@@ -764,27 +764,39 @@ sval-choice {
    (`sval-row.css`). A list's rows sit evenly: each has the same space
    above and below its words, and a divider stands between two rows, with
    none over the first. */
+:is(.sval-launcher-sections, .sval-sites-rows, .sval-blocking-list, #sval-agents-list, #sval-agent-clients-list, #sval-extensions-list, #sval-themes-list)
+  > sval-row
+  + sval-row {
+  --sval-row-divider: 1px solid var(--sval-border);
+
+  &[level="2"] {
+    --sval-row-divider: 1px solid var(--sval-border-subtle);
+  }
+}
+
+/* A row that belongs to the one above it sits in from that row's words,
+   which a reorderable list's grip sets in already. */
+sval-list > sval-row[level="2"] {
+  --sval-row-indent: var(--space-xlarge);
+}
+
+sval-list[reorderable] > sval-row[level="2"] {
+  --sval-row-indent: calc(var(--sval-button-small-height, 30px) + var(--sval-row-gap, 12px) + var(--space-xlarge));
+}
 
 /* Sites: the whole row opening the site's page. The rows reach into the
    card's padding, so the hover fill clears the words while they line up
    with the card's own. A host's row sits under its site's (host-scoped
-   rules spec §5), behind a fainter divider. */
+   rules spec §5). */
 .sval-sites-rows {
   --sval-row-min-height: 52px;
   --sval-row-padding-block: var(--space-small);
   --sval-row-padding-inline: var(--space-medium);
   --sval-row-margin-inline: calc(-1 * var(--space-medium));
-  --sval-row-divider: 1px solid var(--sval-border);
   --sval-row-hover-fill: var(--sval-card-hover);
 
   > sval-row[level="2"] {
     --sval-row-min-height: 44px;
-    --sval-row-indent: var(--space-xlarge);
-    --sval-row-divider: 1px solid var(--sval-border-subtle);
-  }
-
-  > sval-row:first-child {
-    --sval-row-divider: none;
   }
 }
 
@@ -811,14 +823,10 @@ sval-choice {
   }
 }
 
-/* Blocking's lists and allowed domains: a divider between rows. */
+/* Blocking's lists and allowed domains. */
 .sval-blocking-list {
   --sval-row-gap: var(--space-large);
   --sval-row-padding-block: var(--space-small);
-
-  > sval-row + sval-row {
-    --sval-row-divider: 1px solid var(--sval-border-subtle);
-  }
 }
 
 /* A site's page: a card's rows, the same space above and below each, a
@@ -1225,6 +1233,13 @@ sval-choice {
   --sval-row-wrap: wrap;
   --sval-row-gap: var(--space-small);
   --sval-row-min-height: 44px;
+  --sval-row-padding-block: var(--space-small);
+
+  /* A section that is off has no grip, and its name lines up with the
+     others'. */
+  &[fixed]:not([level="2"]) {
+    --sval-row-padding-inline: calc(var(--sval-button-small-height, 30px) + var(--sval-row-gap)) 0;
+  }
 
   > .sval-lead,
   > .sval-launcher-words {
@@ -1388,13 +1403,9 @@ sval-choice {
 }
 
 /* The paired agents, the AI apps, the extensions and the themes: a row
-   each, a divider between two. */
+   each. */
 :is(#sval-agents-list, #sval-agent-clients-list, #sval-extensions-list, #sval-themes-list) {
   --sval-row-padding-block: var(--space-large);
-
-  > sval-row + sval-row {
-    --sval-row-divider: 1px solid var(--sval-border-subtle);
-  }
 }
 
 /* An app's row drawn before its settings are read keeps the line its note
