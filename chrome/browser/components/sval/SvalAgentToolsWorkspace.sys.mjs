@@ -192,7 +192,7 @@ export const closeWindow = {
   name: "close_window",
   title: "Close your window",
   description:
-    "Close your workspace's window when you have finished. Your workspace keeps its tabs, and opening or acting in a tab opens the window again.",
+    "Close your workspace's window when the user agrees. Your workspace keeps its tabs, and opening or acting in a tab opens the window again.",
   inputSchema: EMPTY_INPUT,
   annotations: {
     readOnlyHint: false,
