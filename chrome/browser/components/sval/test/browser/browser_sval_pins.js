@@ -207,6 +207,121 @@ add_task(async function a_pin_off_its_page_goes_back_by_its_button() {
   );
 });
 
+/**
+ * Takes the pin `guid` back to its saved page with its refresh button.
+ *
+ * @param {string} guid
+ * @param {object} page The pin's page, off its saved page.
+ */
+async function pressRefresh(guid, page) {
+  const slot = () => tileOf(guid).closest(".sval-pin-slot");
+  await TestUtils.waitForCondition(
+    () => slot().querySelector(".sval-pin-refresh"),
+    "the refresh button shows"
+  );
+  await clickOn(
+    slot().querySelector(".sval-pin-refresh"),
+    "the refresh button"
+  );
+  await pageReady(page.linkedBrowser, LINKS_PAGE);
+  await TestUtils.waitForCondition(
+    () => !slot().hasAttribute("data-off"),
+    "the pin is on its saved page"
+  );
+}
+
+add_task(async function back_after_the_refresh_leaves_the_saved_page() {
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  const slot = () => tileOf(guid).closest(".sval-pin-slot");
+  await clickPage(page.linkedBrowser);
+  await SpecialPowers.spawn(page.linkedBrowser, [], () =>
+    content.document.querySelector("#link").click()
+  );
+  await pageReady(page.linkedBrowser, PAGE2);
+  await pressRefresh(guid, page);
+
+  gBrowser.goBack();
+  await pageReady(page.linkedBrowser, PAGE2);
+  await TestUtils.waitForCondition(
+    () => slot().querySelector(".sval-pin-refresh"),
+    "Back leaves the saved page, so the pin offers the way back to it"
+  );
+
+  gBrowser.goForward();
+  await pageReady(page.linkedBrowser, LINKS_PAGE);
+  await TestUtils.waitForCondition(
+    () => !slot().hasAttribute("data-off"),
+    "Forward returns to the saved page"
+  );
+});
+
+add_task(async function an_address_entered_leaves_the_saved_page() {
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  await pageReady(page.linkedBrowser, LINKS_PAGE);
+  const slot = () => tileOf(guid).closest(".sval-pin-slot");
+
+  // As the address bar, Home and a Favorite load an address in the tab.
+  openTrustedLinkIn(PAGE2, "current");
+  await pageReady(page.linkedBrowser, PAGE2);
+  await TestUtils.waitForCondition(
+    () => slot().querySelector(".sval-pin-refresh"),
+    "the pin offers the way back to its saved page"
+  );
+  await pressRefresh(guid, page);
+});
+
+add_task(async function a_pages_own_redirect_settles_the_saved_page() {
+  await aTab();
+  const guid = await pinFavorite(ROOT + "sval_pin_redirect.html", "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  await pageReady(page.linkedBrowser, LINKS_PAGE);
+  await clickPage(page.linkedBrowser);
+  await TestUtils.waitForCondition(
+    () => SvalPinPages.pageOfTab(page).touched,
+    "the click reaches the pin's page"
+  );
+  Assert.ok(
+    !tileOf(guid).closest(".sval-pin-slot").hasAttribute("data-off"),
+    "the page the redirect reached is the saved page"
+  );
+});
+
+add_task(async function the_name_gives_up_room_only_to_a_refresh_that_shows() {
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  await pageReady(page.linkedBrowser, LINKS_PAGE);
+  openTrustedLinkIn(PAGE2, "current");
+  await pageReady(page.linkedBrowser, PAGE2);
+  const slot = () => tileOf(guid).closest(".sval-pin-slot");
+  await TestUtils.waitForCondition(
+    () => slot().querySelector(".sval-pin-refresh"),
+    "the pin is off its saved page"
+  );
+  // The click that selected the pin left the pointer and the focus on it.
+  EventUtils.synthesizeMouseAtCenter(page.linkedBrowser, { type: "mousemove" });
+  page.linkedBrowser.focus();
+  await TestUtils.waitForCondition(
+    () => !slot().matches(":is(:hover, :focus-within)"),
+    "the pointer and the focus leave the pin"
+  );
+  const room = () =>
+    parseFloat(getComputedStyle(tileOf(guid)).paddingInlineEnd);
+  const shows = () =>
+    getComputedStyle(slot().querySelector(".sval-pin-refresh")).opacity;
+  Assert.equal(shows(), "0", "the refresh button is out of sight");
+  const atRest = room();
+
+  InspectorUtils.addPseudoClassLock(slot(), ":hover");
+  Assert.equal(shows(), "1", "the refresh button shows on hover");
+  Assert.greater(room(), atRest, "and the name makes room for it then");
+  InspectorUtils.clearPseudoClassLocks(slot());
+});
+
 add_task(async function closing_a_pin_resets_it_and_keeps_its_icon() {
   await aTab();
   const guid = await pinFavorite(LINKS_PAGE, "Links");

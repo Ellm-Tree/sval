@@ -126,6 +126,7 @@ support-files = [
   "sval_panel_startup_helpers.js",
   "sval_quick_peek_links.html",
   "sval_pin_frame.html",
+  "sval_pin_redirect.html",
   "sval_pin_sandboxed_frame.html",
   "sval_pins_helpers.js",
   "sval_pip_helpers.js",

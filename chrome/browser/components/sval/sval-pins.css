@@ -195,7 +195,8 @@
   inset-inline-start: 17px;
 }
 
-.sval-pin-slot[data-wide]:has(> .sval-pin-refresh) > .sval-pin {
+/* The name makes room for the refresh button only while the button shows. */
+.sval-pin-slot[data-wide]:is(:hover, :focus-within):has(> .sval-pin-refresh) > .sval-pin {
   padding-inline-end: 38px;
 }
 

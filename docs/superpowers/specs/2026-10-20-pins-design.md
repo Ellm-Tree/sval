@@ -145,8 +145,9 @@ to Home isn't there, and Gmail shows their work account.
   way back, as the last tab looked at is. Only closing and a long idle
   reset.
 - **The saved page** is the address a fresh load of the saved address
-  reaches before the user first presses a key or a button in the page,
-  redirects included, fragment included. That is what "off its saved page"
+  reaches before the user first presses a key or a button in the page, or
+  moves it with Back, Forward, Home or an address, redirects included,
+  fragment included. That is what "off its saved page"
   compares against. The saved address itself changes only through "Save
   current page as this pin" or "Edit address…", never on its own, so a pin
   can't save a logout page.

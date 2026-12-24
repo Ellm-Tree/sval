@@ -48,8 +48,9 @@
  *
  * The saved page (§5) is where a fresh load of the saved address settles: the
  * page follows its own redirects until the user first touches it, which its
- * actor reports (`SvalPinParent`). Off the saved page is a page the user has
- * touched showing anything else.
+ * actor reports (`SvalPinParent`), or moves it with the browser's own
+ * controls ({@link leftByBrowser}). Off the saved page is a page the user
+ * has touched showing anything else.
  *
  * **Names and addresses are never logged** (Sval `CONTRIBUTING.md` rule 10).
  */
@@ -287,6 +288,34 @@ function factsOf(tab) {
   return page;
 }
 
+/**
+ * Whether the user took a pin's page off its saved page with the browser's
+ * own controls, which the page's actor never sees: Back and Forward, or an
+ * address loaded in it, as by the address bar, Home and a Favorite. The
+ * browser also starts the fresh load of the saved address, which is the
+ * first to arrive. A page's own redirect is started by the page.
+ *
+ * @param {Element} browser
+ * @param {nsIWebProgress} webProgress
+ * @param {object} page As {@link factsOf} answers it.
+ * @returns {boolean}
+ */
+function leftByBrowser(browser, webProgress, page) {
+  const { loadType } = webProgress;
+  if (loadType & Ci.nsIDocShell.LOAD_CMD_HISTORY) {
+    return true;
+  }
+  if (!page.savedPage || !(loadType & Ci.nsIDocShell.LOAD_CMD_NORMAL)) {
+    return false;
+  }
+  const history = browser.browsingContext?.sessionHistory;
+  return (
+    !!history?.count &&
+    !!history.getEntryAtIndex(history.index)?.triggeringPrincipal
+      ?.isSystemPrincipal
+  );
+}
+
 /** Tells every window's row that what it draws of a page may have changed. */
 function changed() {
   for (const pages of byWindow.values()) {
@@ -489,7 +518,7 @@ export class SvalPinPages {
   #progress = {
     onLocationChange: (browser, webProgress) => {
       if (webProgress?.isTopLevel) {
-        this.#moved(browser);
+        this.#moved(browser, webProgress);
       }
     },
   };
@@ -1195,14 +1224,22 @@ export class SvalPinPages {
     }
   }
 
-  /** @param {Element} browser A browser whose page moved. */
-  #moved(browser) {
+  /**
+   * @param {Element} browser A browser whose page moved.
+   * @param {nsIWebProgress} webProgress
+   */
+  #moved(browser, webProgress) {
     const tab = SvalTabBrowser.of(this.#window).getTabForBrowser(browser);
     if (!tab || !isPinPage(tab)) {
       return;
     }
     const page = factsOf(tab);
     const spec = browser.currentURI?.spec;
+    if (!page.touched && leftByBrowser(browser, webProgress, page)) {
+      page.savedPage ??= page.url;
+      SvalPinPages.touched(tab);
+      return;
+    }
     // A fresh load follows its own redirects and settles before the user
     // touches it: that is the saved page.
     if (!page.touched && spec && spec !== "about:blank") {
