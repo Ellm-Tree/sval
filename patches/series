@@ -732,3 +732,4 @@ launcher-history-workspaces.patch
 own-find-bar.patch
 own-find-bar.delete
 linux-default-browser-symlink.patch
+omarchy-default-browser.patch

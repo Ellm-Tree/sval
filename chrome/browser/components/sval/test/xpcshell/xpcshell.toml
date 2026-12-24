@@ -237,6 +237,7 @@ support-files = ["data/import/zen/**"]
 head = "panel_model_head.js"
 
 ["test_sval_linux_default_browser.js"]
+head = "linux_install_head.js"
 # GLib's choice of default applications is Linux's alone.
 run-if = ["os == 'linux'"]
 
@@ -276,6 +277,10 @@ run-if = [
 ]
 
 ["test_sval_no_crash_ping.js"]
+
+["test_sval_omarchy_default_browser.js"]
+head = "linux_install_head.js"
+run-if = ["os == 'linux'"]
 
 ["test_sval_own_copy_damaged.js"]
 head = "shared_folder_head.js"

@@ -1,0 +1,67 @@
+Sval: the default browser check follows Omarchy's choice
+
+Omarchy's list for Hyprland sends every web link to an entry of its own,
+omarchy-browser.desktop, which opens the browser mimeapps.list names. GLib
+reads the desktop's list first, so nsGNOMEShellService saw Omarchy's entry
+whichever browser was chosen, and Sval asked to be the default at each start
+after the user had chosen it. For that entry the check reads the choice
+behind it. Making Sval the default already writes to mimeapps.list, and
+Omarchy's own list stays as it is.
+
+diff --git a/browser/components/shell/nsGNOMEShellService.cpp b/browser/components/shell/nsGNOMEShellService.cpp
+index c4efb641cc..03fc27be6f 100644
+--- a/browser/components/shell/nsGNOMEShellService.cpp
++++ b/browser/components/shell/nsGNOMEShellService.cpp
+@@ -213,6 +213,39 @@ nsGNOMEShellService::IsDefaultBrowser(bool aForAllTypes,
+   return NS_OK;
+ }
+ 
++// Omarchy's hyprland-mimeapps.list, which GLib reads first, sends web links to
++// omarchy-browser.desktop. That entry opens the browser the user's
++// mimeapps.list names, which is also where GLib writes a new choice. Returns
++// that browser's command, or nothing when the list names none installed.
++static nsAutoCString GetOmarchyBrowserCommand(const nsACString& aScheme) {
++  nsAutoCString command;
++  GUniquePtr<gchar> path(
++      g_build_filename(g_get_user_config_dir(), "mimeapps.list", nullptr));
++  nsAutoCString type("x-scheme-handler/");
++  type.Append(aScheme);
++
++  GKeyFile* list = g_key_file_new();
++  GUniquePtr<gchar*> ids;
++  if (g_key_file_load_from_file(list, path.get(), G_KEY_FILE_NONE, nullptr)) {
++    ids.reset(g_key_file_get_string_list(list, "Default Applications",
++                                         type.get(), nullptr, nullptr));
++  }
++  g_key_file_free(list);
++
++  for (gchar** id = ids.get(); id && *id; ++id) {
++    if (strcmp(*id, "omarchy-browser.desktop") == 0) {
++      continue;
++    }
++    // Null for an entry whose program is not installed.
++    RefPtr<GDesktopAppInfo> app = dont_AddRef(g_desktop_app_info_new(*id));
++    if (app) {
++      command = g_app_info_get_commandline(G_APP_INFO(app.get()));
++      break;
++    }
++  }
++  return command;
++}
++
+ bool nsGNOMEShellService::IsDefaultForSchemeHelper(
+     const nsACString& aScheme, nsIGIOService* giovfs) const {
+   nsCOMPtr<nsIGIOService> gioService;
+@@ -234,6 +267,12 @@ bool nsGNOMEShellService::IsDefaultForSchemeHelper(
+   }
+ 
+   nsAutoCString handler;
++  nsAutoCString id;
++  gioApp->GetId(id);
++  if (id.EqualsLiteral("omarchy-browser.desktop")) {
++    handler = GetOmarchyBrowserCommand(aScheme);
++    return !handler.IsEmpty() && CheckHandlerMatchesAppName(handler);
++  }
+   gioApp->GetCommand(handler);
+   return CheckHandlerMatchesAppName(handler);
+ }
