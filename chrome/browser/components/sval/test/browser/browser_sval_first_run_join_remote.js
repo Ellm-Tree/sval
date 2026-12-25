@@ -10,7 +10,8 @@
  * signs in, browses the Dropbox and keeps the sign-in for the folder used.
  * A folder Sval can't reach leaves its panel open with what was typed or
  * browsed to, so a second try needs no retyping. Escape closes a panel and
- * gives focus back to the button that opened it.
+ * gives focus back to the button that opened it. A folder in use takes the
+ * place of the ways to choose one, which Change brings back.
  *
  * Nothing reaches a server: Dropbox's sign-in and listings are stubbed, and
  * so is the panel's `chooseSharedFolder`, which would reach the folder.
@@ -122,6 +123,30 @@ async function failToReach(reach, section, go, used) {
 }
 
 /**
+ * Checks that the step shows the folder in use in place of the ways to
+ * choose one, with Continue ready to press, then presses Change.
+ *
+ * @param {Document} doc
+ * @param {string} name What the step says the folder is.
+ * @param {string} place Where it says the folder is.
+ */
+function showsChosenThenChange(doc, name, place) {
+  const section = shownSection(doc);
+  const ways = section.querySelector(".sval-fr-folder-ways");
+  const change = section.querySelector(".sval-fr-change-folder");
+  const text = selector => section.querySelector(selector).textContent;
+  Assert.ok(ways.hidden, "the ways to choose a folder are put away");
+  Assert.equal(text(".sval-fr-folder-name"), name, "the step says it's in use");
+  Assert.equal(text(".sval-fr-folder"), place, "and where it is");
+  Assert.equal(doc.activeElement, button(doc, "continue"), "Continue is next");
+  change.click();
+  Assert.ok(!ways.hidden, "Change brings the ways back");
+  Assert.ok(change.hidden, "in its own place");
+  Assert.equal(text(".sval-fr-folder-name"), name, "keeping the folder in use");
+  Assert.ok(!button(doc, "continue").disabled, "which Continue still takes");
+}
+
+/**
  * @param {Element} section The folder step.
  * @returns {string[]} the folders the Dropbox panel lists.
  */
@@ -195,7 +220,11 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   );
   Assert.ok(smb.hidden, "the SMB panel closes");
   Assert.ok(!section.dataset.connecting, "and the folder zone is back");
-  Assert.equal(doc.activeElement, smbButton, "focus goes back to its button");
+  showsChosenThenChange(
+    doc,
+    "Connected to nas.local",
+    SvalRemoteFolder.remoteFolderPlace(smbRoot)
+  );
   Assert.deepEqual(
     await SvalRemoteFolder.authFor(smbRoot),
     { password: "secret" },
@@ -273,10 +302,10 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   Assert.ok(working.hidden, "until Sval has reached it");
   Assert.ok(!dropboxButton.disabled);
   Assert.ok(dropbox.hidden, "the Dropbox panel closes");
-  Assert.equal(
-    doc.activeElement,
-    dropboxButton,
-    "focus goes back to its button"
+  showsChosenThenChange(
+    doc,
+    "Connected to Dropbox",
+    SvalRemoteFolder.remoteFolderPlace(dropboxRoot)
   );
   Assert.deepEqual(
     await SvalRemoteFolder.authFor(dropboxRoot),

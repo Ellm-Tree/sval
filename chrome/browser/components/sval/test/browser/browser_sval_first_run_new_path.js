@@ -18,6 +18,9 @@ for (const helpers of [
   );
 }
 
+const SvalDialogBox = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalDialogBox.sys.mjs"
+);
 const MockFilePicker = SpecialPowers.MockFilePicker;
 
 /**
@@ -68,6 +71,23 @@ add_task(async function continuing_through_first_run_keeps_each_answer() {
     () => SvalPanel.windowColor === "pink",
     "and the colour, on the window"
   );
+  // The sheet is fitted again as its card changes, which is when a dialog
+  // takes the window's colour.
+  const secondary = () =>
+    doc.defaultView
+      .getComputedStyle(doc.documentElement)
+      .getPropertyValue("--sval-dialog-secondary");
+  const own = secondary();
+  Assert.ok(
+    document.documentElement.hasAttribute("data-sval-tint"),
+    "the window wears a colour"
+  );
+  SvalDialogBox.fitFrame(doc);
+  Assert.ok(
+    !doc.documentElement.hasAttribute("data-sval-tint"),
+    "and the sheet takes none of it"
+  );
+  Assert.equal(secondary(), own, "the sheet's buttons keep their own colour");
   const emoji = step.querySelector(".sval-nw-emoji-value").textContent;
   Assert.equal(
     switcher.querySelector(".sval-switcher-emoji").textContent,
@@ -80,7 +100,7 @@ add_task(async function continuing_through_first_run_keeps_each_answer() {
     "the step's own header follows too"
   );
 
-  // The picker opens in the step, and Escape closes it before it skips.
+  // The picker opens in the step, and Escape closes it alone.
   step.querySelector(".sval-nw-emoji").click();
   await TestUtils.waitForCondition(
     () =>

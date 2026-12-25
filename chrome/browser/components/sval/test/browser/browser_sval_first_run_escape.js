@@ -4,10 +4,10 @@
 "use strict";
 
 /**
- * Escape (first-run spec §7, 2026-11-09 spec §2.3): nothing on the
- * introduction, which has no Skip setup; Skip setup on a step; and Start
- * browsing on the welcome. Left from the search step with Kagi chosen and
- * not continued through, Skip setup applies its own answers: the search
+ * Escape (first-run spec §7, 2026-11-09 spec §2.3) leaves no screen of first
+ * run: not the introduction, a step or the welcome. Skip setup, pressed on
+ * the search step with Kagi chosen and
+ * not continued through, applies its own answers: the search
  * engine and the side stay as they were, nothing of Kagi opens, and the one
  * workspace made is the one the Workspace step named.
  */
@@ -44,17 +44,25 @@ add_task(async function escape_on_each_screen() {
   pick(doc, "kagi");
   const tabs = gBrowser.tabs.length;
   EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
+  await settled(doc);
+  Assert.ok(gDialogBox.isOpen, "Escape on a step leaves nothing");
+  Assert.equal(shownStep(doc), STEPS.search, "and stays on it");
+  button(doc, "later").click();
   await TestUtils.waitForCondition(
     () => shownStep(doc) === STEPS.welcome,
-    "Escape on a step is Skip setup, which shows the welcome"
+    "Skip setup shows the welcome"
   );
   const start = shownSection(doc).querySelector(".sval-fr-start");
   await TestUtils.waitForCondition(() => !start.disabled, "nothing runs");
   await settled(doc);
   EventUtils.synthesizeKey("KEY_Escape", {}, doc.defaultView);
+  await settled(doc);
+  Assert.ok(gDialogBox.isOpen, "Escape on the welcome leaves nothing");
+  Assert.equal(shownStep(doc), STEPS.welcome, "and stays on it");
+  start.click();
   await TestUtils.waitForCondition(
     () => !gDialogBox.isOpen,
-    "Escape on the welcome starts browsing"
+    "Start browsing closes it"
   );
   await within(SvalPanel.started, 40_000, "the panel's startup");
 

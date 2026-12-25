@@ -493,7 +493,13 @@ export function fitFrame(doc) {
   const state = stateOf(doc);
   const settings = overSettings(frame);
   root.toggleAttribute("data-sval-settings", settings);
-  const tinted = !settings && browserRoot.hasAttribute("data-sval-tint");
+  // A page drawn in colours of its own, as first run is, takes none of the
+  // window's: they would reach only the parts it shares with dialogs, such
+  // as their buttons and fields.
+  const tinted =
+    !settings &&
+    !root.hasAttribute("data-sval-own-colors") &&
+    browserRoot.hasAttribute("data-sval-tint");
   state.color = tinted ? (panel?.windowColor ?? null) : null;
   state.transparency = tinted ? (panel?.windowLook?.transparency ?? 0) : 0;
   // Whether the window can see through, whatever it shows now, so a

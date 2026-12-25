@@ -133,6 +133,9 @@ const FIRST_RUN_MARK_URL = "chrome://browser/content/sval/home/app-icon.svg";
 const FIRST_RUN_WORDMARK_URL =
   "chrome://browser/content/sval/home/wordmark-light-on-dark.svg";
 
+const FIRST_RUN_DROPBOX_URL =
+  "chrome://browser/content/sval/sync-services/dropbox.svg";
+
 /**
  * Every word the page shows, kept as one set. A sentence never names Sval's
  * own terms a new user has not met.
@@ -181,7 +184,11 @@ const STRINGS = Object.freeze({
     notKept:
       "Sval couldn't save the Dropbox sign-in, so it didn't use the folder.",
   },
-  savingTo: folder => `Saving to ${folder}`,
+  // The folder chosen, above its place, with the button that brings back
+  // the ways to choose another.
+  connectedTo: where => `Connected to ${where}`,
+  folderChosen: "Folder chosen",
+  changeFolder: "Change",
   chooseAnother: "Choose another folder",
   sendReport: "Send report…",
   startNewInstead: "Start new instead",
@@ -1038,7 +1045,7 @@ const SvalFirstRunPage = {
           htmlElement(document, "img", {
             attrs: {
               class: "sval-fr-brand",
-              src: "chrome://browser/content/sval/sync-services/dropbox.svg",
+              src: FIRST_RUN_DROPBOX_URL,
               alt: "",
             },
           }),
@@ -1050,15 +1057,25 @@ const SvalFirstRunPage = {
           dropbox
         );
         // The folder is said as it is shown: the native picker hands focus
-        // back to the button with nothing else announced.
-        const chosen = htmlElement(document, "p", {
-          attrs: {
-            class: "sval-fr-folder-chosen",
-            role: "status",
-          },
+        // back with nothing else announced.
+        const chosen = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-folder-chosen" },
         });
+        const said = htmlElement(document, "div", {
+          attrs: { class: "sval-fr-folder-words", role: "status" },
+        });
+        said.append(
+          htmlElement(document, "p", {
+            attrs: { class: "sval-fr-folder-name" },
+          }),
+          htmlElement(document, "p", { attrs: { class: "sval-fr-folder" } })
+        );
         chosen.append(
-          htmlElement(document, "span", { attrs: { class: "sval-fr-folder" } })
+          htmlElement(document, "img", {
+            attrs: { class: "sval-fr-folder-mark", alt: "" },
+          }),
+          said,
+          this._button("change-folder", STRINGS.changeFolder)
         );
         // Saving a sign-in may wait on the Keychain, and reaching a remote
         // folder on the network: the step says it is working meanwhile.
@@ -1069,7 +1086,7 @@ const SvalFirstRunPage = {
           },
         });
         working.hidden = true;
-        zone.append(ways, chosen, working);
+        zone.append(chosen, ways, working);
         content.append(zone, this._buildSmb(), this._buildDropbox(), status);
         break;
       }
@@ -1636,7 +1653,7 @@ const SvalFirstRunPage = {
   /**
    * Shows the emoji picker in the step, in place of the fields, and puts
    * them back with what was chosen. Escape in the picker is its Cancel
-   * (`emoji-picker.js`), so Escape closes the picker before it skips setup.
+   * (`emoji-picker.js`).
    */
   _openEmoji() {
     const section = this._section(STEPS.workspace);
@@ -2226,6 +2243,7 @@ const SvalFirstRunPage = {
    */
   _show(step) {
     this._step = step;
+    this._changingFolder = false;
     // A Continue that arrives in the same task as the step change was aimed
     // at the last step: every step's Continue sits in the same place. The
     // window's own clock ends it, since the opener's may be a test's, which
@@ -2298,7 +2316,7 @@ const SvalFirstRunPage = {
         target = this._workspaceForm.els.name;
         break;
       case STEPS.joinFolder:
-        target = section.querySelector(".sval-fr-choose-folder");
+        target = this._folderFocus(section);
         break;
       case STEPS.joinCode:
       case STEPS.joinBackup:
@@ -2344,14 +2362,8 @@ const SvalFirstRunPage = {
     let canContinue = true;
     switch (step) {
       case STEPS.joinFolder: {
-        // Written only when the folder changes: the line is live, and a
-        // rewrite would say the same folder again.
         const folder = this._answers.folder;
-        const line = folder ? STRINGS.savingTo(this._folderName(folder)) : "";
-        const path = section.querySelector(".sval-fr-folder");
-        if (path.textContent !== line) {
-          path.textContent = line;
-        }
+        this._syncChosen(section, folder);
         canContinue = !!folder && !this._working;
         const working = section.querySelector(".sval-fr-working");
         working.hidden = !this._working;
@@ -2360,7 +2372,7 @@ const SvalFirstRunPage = {
           working.textContent = doing;
         }
         for (const way of section.querySelectorAll(
-          ".sval-fr-folder-ways > sval-button, .sval-fr-smb :is(sval-field, sval-button)"
+          ".sval-fr-change-folder, .sval-fr-folder-ways > sval-button, .sval-fr-smb :is(sval-field, sval-button)"
         )) {
           way.disabled = !!this._working;
         }
@@ -2441,6 +2453,69 @@ const SvalFirstRunPage = {
     }
     next.disabled = !canContinue;
     this._syncProgress(section);
+  },
+
+  /**
+   * Draws the folder chosen in place of the ways to choose one, or both
+   * while the user is choosing another.
+   *
+   * @param {Element} section The folder step's section.
+   * @param {?string} folder The folder chosen.
+   */
+  _syncChosen(section, folder) {
+    const choosing = !folder || this._changingFolder;
+    section.querySelector(".sval-fr-folder-ways").hidden = !choosing;
+    section.querySelector(".sval-fr-change-folder").hidden = choosing;
+    const smb = parseSmbRoot(folder);
+    const dropbox = !!parseDropboxRoot(folder);
+    let name = "";
+    if (dropbox || smb) {
+      name = STRINGS.connectedTo(dropbox ? "Dropbox" : smb.host);
+    } else if (folder) {
+      name = STRINGS.folderChosen;
+    }
+    section
+      .querySelector(".sval-fr-folder-mark")
+      .setAttribute("src", dropbox ? FIRST_RUN_DROPBOX_URL : iconURL("folder"));
+    // Written only when the folder changes: the lines are live, and a
+    // rewrite would say the same folder again.
+    for (const [selector, line] of [
+      [".sval-fr-folder-name", name],
+      [".sval-fr-folder", folder ? this._folderName(folder) : ""],
+    ]) {
+      const el = section.querySelector(selector);
+      if (el.textContent !== line) {
+        el.textContent = line;
+      }
+    }
+  },
+
+  /** Whether the ways to choose a folder show beside the one chosen. */
+  _changingFolder: false,
+
+  /** Brings back the ways to choose a folder, keeping the one chosen. */
+  _changeFolder() {
+    if (this._busy) {
+      return;
+    }
+    this._changingFolder = true;
+    this._sync();
+    this._focusStep();
+  },
+
+  /**
+   * @param {Element} section The folder step's section.
+   * @returns {Element} What the step asks next: the first way to choose a
+   *   folder, or with one chosen Continue, or Change where Continue waits.
+   */
+  _folderFocus(section) {
+    if (!section.querySelector(".sval-fr-folder-ways").hidden) {
+      return section.querySelector(".sval-fr-choose-folder");
+    }
+    const next = section.querySelector(".sval-fr-continue");
+    return next.disabled || next.hidden
+      ? section.querySelector(".sval-fr-change-folder")
+      : next;
   },
 
   /**
@@ -2669,6 +2744,9 @@ const SvalFirstRunPage = {
       case "sval-fr-choose-another":
         this._chooseAnother();
         break;
+      case "sval-fr-change-folder":
+        this._changeFolder();
+        break;
       case "sval-fr-connect-smb":
         this._openSmb();
         break;
@@ -2771,12 +2849,12 @@ const SvalFirstRunPage = {
   },
 
   /**
-   * Enter is Continue, or Try again where it stands in Continue's place, and
-   * Escape is Skip setup on every step (spec §7), and is kept from the dialog
-   * box, which would close the dialog unanswered. A focused button keeps
-   * Enter for itself. The introduction has no Skip setup, so Escape does
-   * nothing there, and its frames move by the arrow keys and Enter. On the
-   * welcome both keys start browsing, once nothing is running.
+   * Enter is Continue, or Try again where it stands in Continue's place. A
+   * focused button keeps Enter for itself. The introduction's frames move by
+   * the arrow keys and Enter, and on the welcome Enter starts browsing, once
+   * nothing is running. Escape closes an open SMB or Dropbox panel and does
+   * nothing else (spec §7): setup skipped by a stray press can't be got back.
+   * It is kept from the dialog box, which would close the dialog unanswered.
    *
    * @param {KeyboardEvent} event The key pressed.
    */
@@ -2804,11 +2882,13 @@ const SvalFirstRunPage = {
       }
       return;
     }
+    if (escape) {
+      event.preventDefault();
+      return;
+    }
     switch (this._step) {
       case STEPS.intro:
-        if (escape) {
-          event.preventDefault();
-        } else if (enter && !onButton) {
+        if (enter && !onButton) {
           event.preventDefault();
           this._toFrame(this._frame + 1);
         } else if (event.key === "ArrowRight") {
@@ -2820,7 +2900,7 @@ const SvalFirstRunPage = {
         }
         return;
       case STEPS.welcome:
-        if (escape || (enter && !onButton)) {
+        if (enter && !onButton) {
           event.preventDefault();
           if (!this._in(".sval-fr-start").disabled) {
             this._close();
@@ -2828,10 +2908,7 @@ const SvalFirstRunPage = {
         }
         return;
     }
-    if (escape) {
-      event.preventDefault();
-      this._skipSetup();
-    } else if (enter && !onButton) {
+    if (enter && !onButton) {
       event.preventDefault();
       const retry = this._section(this._step).querySelector(".sval-fr-retry");
       if (retry && !retry.hidden) {
@@ -3117,7 +3194,9 @@ const SvalFirstRunPage = {
         this._sync();
         const lost =
           !document.activeElement || document.activeElement === document.body;
-        if (lost && from?.isConnected && !from.disabled) {
+        if (from?.closest(".sval-fr-folder-ways")?.hidden) {
+          this._focusStep();
+        } else if (lost && from?.isConnected && !from.disabled) {
           from.focus();
         }
       }
@@ -3207,7 +3286,8 @@ const SvalFirstRunPage = {
 
   /**
    * Puts the folder zone back in place of the panel open, with focus on the
-   * button that opened it.
+   * button that opened it, or on what the step asks next once the panel's
+   * folder is chosen.
    */
   _closeConnect() {
     const section = this._section(STEPS.joinFolder);
@@ -3219,7 +3299,11 @@ const SvalFirstRunPage = {
     section.querySelector(`.sval-fr-${which}`).hidden = true;
     this._holdLines(null);
     this._dropbox = null;
-    section.querySelector(`.sval-fr-connect-${which}`).focus();
+    if (section.querySelector(".sval-fr-folder-ways").hidden) {
+      this._focusStep();
+    } else {
+      section.querySelector(`.sval-fr-connect-${which}`).focus();
+    }
   },
 
   /**
@@ -3527,6 +3611,7 @@ const SvalFirstRunPage = {
       return;
     }
     this._answers.folder = path;
+    this._changingFolder = false;
     this._status("", step);
     await this._recover();
   },

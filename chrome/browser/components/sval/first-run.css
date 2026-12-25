@@ -654,22 +654,47 @@ body {
   background: rgb(var(--sval-palette-wash-light) / 0.16);
 }
 
-/* A path outside the cloud services shows whole, wrapped wherever it must
-   break: a folder's place in the user's storage is what tells it apart from
-   another of the same name. */
+/* The folder chosen: its service's logo, what it is, its place, and Change. */
 .sval-fr-folder-chosen {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   min-width: 0;
-  margin: 0;
 
-  &:has(> .sval-fr-folder:empty) {
+  &:has(.sval-fr-folder:empty) {
     display: none;
+  }
+
+  > sval-button {
+    flex: none;
   }
 }
 
+.sval-fr-folder-mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  -moz-context-properties: fill;
+  fill: var(--sval-neon);
+}
+
+.sval-fr-folder-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.sval-fr-folder-name {
+  color: var(--text-strong);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* A path outside the cloud services shows whole, wrapped wherever it must
+   break: a folder's place in the user's storage is what tells it apart from
+   another of the same name. */
 .sval-fr-folder {
-  display: block;
-  color: var(--text-body);
-  font: 13px/1.4 var(--sval-mono);
+  color: var(--text-muted);
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 

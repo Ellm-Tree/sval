@@ -247,7 +247,8 @@ is patched.
 ## 7. Accessibility
 
 Per Sval spec §10.5. Each step is a labelled radio group, and focus lands on the selected
-choice. Enter is Continue, Escape is Skip setup. Each step's heading is
+choice. Enter is Continue. Escape closes an open panel and never leaves a
+step. Each step's heading is
 announced when the step changes. The live panel move never takes focus from the
 dialog.
 

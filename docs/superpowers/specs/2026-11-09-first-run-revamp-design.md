@@ -70,9 +70,13 @@ manager, a few more things, then the welcome. The join steps work as the
   started. A quiet **Skip** jumps to the question. There's no Skip setup on
   the introduction, and Escape does nothing there.
 - **Every step** has Skip setup on the left and Back and Continue on the
-  right. Enter is Continue, Escape is Skip setup.
-- **The welcome** has one button, Start browsing. Enter and Escape both start
-  browsing.
+  right. Enter is Continue. Escape closes an open SMB, Dropbox or emoji panel
+  and does nothing else, because setup skipped by a stray press can't be got
+  back.
+- **The folder step** shows the folder in use in place of the ways to choose
+  one, with Change to bring them back.
+- **The welcome** has one button, Start browsing. Enter starts browsing, and
+  Escape does nothing.
 
 ### 2.4 Skip setup
 
@@ -186,8 +190,8 @@ Under the card:
   finishes, because the importer reports progress per browser. When the
   import ends, the row says what arrived. When something failed, the row
   shows the import page's own result lines, with their Try again and Send
-  report… buttons. Start browsing, and Enter and Escape, wait until the
-  import ends, whether it succeeded or failed.
+  report… buttons. Start browsing, and Enter, wait until the import ends,
+  whether it succeeded or failed.
 - **The sync row.** New path: "Your tabs are only on this computer for now."
   and **Set up sync**, which closes first run and opens Settings › Sync and
   devices. Join path: a line that sync is on, with no button.
