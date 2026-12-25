@@ -183,15 +183,13 @@ published() {
 }
 apt_published="$(published "apt/dists/$apt_suite/InRelease")"
 rpm_published="$(published "rpm/${rpm_path}x86_64/repodata/repomd.xml")"
-cp scripts/check-linux-repository.sh "$OUT/linux64/"
 start='sval --version && timeout 120 sval --headless --screenshot /tmp/s.png about:blank && test -s /tmp/s.png'
-(cd "$OUT/linux64" && tar -c sval.deb check-linux-repository.sh) | docker run --rm -i debian:bookworm sh -c "mkdir /p && tar -x -C /p &&
+tar -c -C "$OUT/linux64" sval.deb -C "$REPO_ROOT/scripts" check-linux-repository.sh | docker run --rm -i debian:bookworm sh -c "mkdir /p && tar -x -C /p &&
   apt-get update -qq && apt-get install -y -qq /p/sval.deb > /dev/null && $start &&
   /p/check-linux-repository.sh /p/sval.deb $apt_published"
-(cd "$OUT/linux64" && tar -c sval.rpm check-linux-repository.sh) | docker run --rm -i fedora:latest sh -c "mkdir /p && tar -x -C /p &&
+tar -c -C "$OUT/linux64" sval.rpm -C "$REPO_ROOT/scripts" check-linux-repository.sh | docker run --rm -i fedora:latest sh -c "mkdir /p && tar -x -C /p &&
   dnf install -y -q /p/sval.rpm > /dev/null && $start &&
   /p/check-linux-repository.sh /p/sval.rpm $rpm_published"
-rm "$OUT/linux64/check-linux-repository.sh"
 (cd "$OUT/linux64" && tar -c sval.pkg.tar.zst) | docker run --rm -i archlinux:latest sh -c "mkdir /p && tar -x -C /p &&
   pacman -Sy --noconfirm --disable-sandbox > /dev/null &&
   pacman -U --noconfirm --disable-sandbox /p/sval.pkg.tar.zst > /dev/null && $start"
