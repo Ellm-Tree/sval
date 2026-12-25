@@ -1,0 +1,21 @@
+Sval: an extension's sessions.restore waits for a window's tabs
+
+A closed window opens first, and its tabs come back from its Workspace once
+the window's panel has started. An extension that reopened a window was
+told of it before then, with one blank tab in place of its own.
+
+diff --git a/browser/components/extensions/parent/ext-sessions.js b/browser/components/extensions/parent/ext-sessions.js
+index 276afff511..953192b26b 100644
+--- a/browser/components/extensions/parent/ext-sessions.js
++++ b/browser/components/extensions/parent/ext-sessions.js
+@@ -85,6 +85,10 @@ const createSession = async function createSession(
+       "sessionstore-single-window-restored",
+       subject => subject == restored
+     );
++    // Sval: a window's tabs come back from its Workspace once its panel has
++    // started, after the window itself has.
++    await restored.SvalPanel?.started;
++    await restored.SvalPanel?.observer?.settled();
+     sessionObj.window = extension.windowManager.convert(restored, {
+       populate: true,
+     });

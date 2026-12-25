@@ -128,7 +128,10 @@ var BrowserPageActions = {
   /** The extension actions that show for the selected tab. */
   shownExtensionActions() {
     return PageActions.actions.filter(
-      action => action.extensionID && !action.getDisabled(window)
+      action =>
+        action.extensionID &&
+        !action.getDisabled(window) &&
+        WebExtensionPolicy.getByID(action.extensionID)?.canAccessWindow(window)
     );
   },
 

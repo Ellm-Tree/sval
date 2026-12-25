@@ -1,0 +1,980 @@
+Sval: Mozilla's extension tests use Sval's window
+
+These tests check extension APIs that work in Sval, by way of parts of
+Firefox's window that Sval replaces:
+
+- A page action is clicked on its extension's row of the extensions menu,
+  where Sval shows it, instead of in the address field.
+- Installing an extension opens no sidebar, so a test opens the one it
+  needs. A sidebar opened again while it slides out keeps its page, so a
+  test that wants a new page waits for the sidebar to be gone.
+- Settings shows what about:addons showed.
+- about:robots and about:mozilla are not built.
+- Alt+A and Alt+Shift+A open the Favorites menu on Linux and Windows.
+- A window keeps its Workspace once a web page was browsed in it, and a new
+  window takes a Workspace no window shows, so a test that counts tabs
+  removes the last window's first.
+
+The tasks that go tested Firefox's sidebar switcher, its own "always
+private" setting and blank tabs in a closed window, none of which Sval has.
+
+diff --git a/browser/components/extensions/test/AppUiTestDelegate.sys.mjs b/browser/components/extensions/test/AppUiTestDelegate.sys.mjs
+index a7047e027b..cb27de29ea 100644
+--- a/browser/components/extensions/test/AppUiTestDelegate.sys.mjs
++++ b/browser/components/extensions/test/AppUiTestDelegate.sys.mjs
+@@ -51,13 +51,21 @@ async function getPageActionButton(window, extensionId) {
+   return window.document.getElementById(pageActionId);
+ }
+ 
++// Sval: a page action shows on its extension's row of the extensions menu,
++// and its popup opens on the extensions button once the menu has closed.
+ async function clickPageAction(window, extensionId, modifiers = {}) {
+-  let pageActionId = await getPageActionButtonId(window, extensionId);
++  await promiseAnimationFrame(window);
++  let panel = window.gUnifiedExtensions.panel;
++  let shown = BrowserTestUtils.waitForPopupEvent(panel, "shown");
++  window.gUnifiedExtensions.togglePanel();
++  await shown;
++  let hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
+   await BrowserTestUtils.synthesizeMouseAtCenter(
+-    `#${pageActionId}`,
++    `.unified-extensions-list > [extension-id="${extensionId}"] .sval-page-action`,
+     modifiers,
+     window.browsingContext
+   );
++  await hidden;
+   return new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
+ }
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_canOpenModalPicker.js b/browser/components/extensions/test/browser/browser_ext_canOpenModalPicker.js
+index d87b2105c6..aa90d9651a 100644
+--- a/browser/components/extensions/test/browser/browser_ext_canOpenModalPicker.js
++++ b/browser/components/extensions/test/browser/browser_ext_canOpenModalPicker.js
+@@ -74,10 +74,11 @@ add_task(async function test_canOpenModalPicker_in_sidebar() {
+   });
+ 
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("sidebar_ready");
+ 
+   // <browser> with webext-panels.xhtml contains <browser> with moz-extension:.
+-  let sidebarBrowser = SidebarController.browser;
++  let sidebarBrowser = SvalSidebar.browser;
+   is(
+     sidebarBrowser.currentURI.spec,
+     "chrome://browser/content/webext-panels.xhtml",
+@@ -163,10 +164,10 @@ add_task(async function test_canOpenModalPicker_in_options_ui() {
+   await extension.awaitMessage("options_ready");
+ 
+   let aboutaddonsBrowser = browserWindow.gBrowser.selectedBrowser;
+-  is(
+-    aboutaddonsBrowser.currentURI.spec,
+-    "about:addons",
+-    "openOptionsPage() opened about:addons tab"
++  // Sval: Settings shows an extension's options page.
++  ok(
++    aboutaddonsBrowser.currentURI.spec.startsWith("about:preferences"),
++    "openOptionsPage() opened Settings"
+   );
+ 
+   let optionsBrowser = aboutaddonsBrowser.contentDocument.getElementById(
+diff --git a/browser/components/extensions/test/browser/browser_ext_commands_onCommand.js b/browser/components/extensions/test/browser/browser_ext_commands_onCommand.js
+index 14d7e7f..5906c56 100644
+--- a/browser/components/extensions/test/browser/browser_ext_commands_onCommand.js
++++ b/browser/components/extensions/test/browser/browser_ext_commands_onCommand.js
+@@ -22,8 +22,9 @@ add_task(async function test_user_defined_commands() {
+     // Alt Shortcuts
+     {
+       name: "toggle-alt-a",
+-      shortcut: "Alt+A",
+-      key: "A",
++      // Sval: Alt+A opens the Favorites menu on Linux and Windows.
++      shortcut: "Alt+K",
++      key: "K",
+       modifiers: {
+         altKey: true,
+       },
+@@ -87,8 +88,8 @@ add_task(async function test_user_defined_commands() {
+     },
+     {
+       name: "toggle-alt-shift-a",
+-      shortcut: "Alt+Shift+A",
+-      key: "A",
++      shortcut: "Alt+Shift+K",
++      key: "K",
+       modifiers: {
+         altKey: true,
+         shiftKey: true,
+@@ -181,12 +182,12 @@ add_task(async function test_user_defined_commands() {
+   let win1 = await BrowserTestUtils.openNewBrowserWindow();
+   BrowserTestUtils.startLoadingURIString(
+     win1.gBrowser.selectedBrowser,
+-    "about:robots"
++    "about:license"
+   );
+   await BrowserTestUtils.browserLoaded(win1.gBrowser.selectedBrowser);
+ 
+   // We would have previously focused the window's content area after the
+-  // navigation from about:blank to about:robots, but bug 1596738 changed this
++  // navigation from about:blank to about:license, but bug 1596738 changed this
+   // to prevent the browser element from stealing focus from the urlbar.
+   //
+   // Some of these command tests (specifically alt-a on linux) were designed
+@@ -278,7 +279,7 @@ add_task(async function test_user_defined_commands() {
+   let win2 = await BrowserTestUtils.openNewBrowserWindow();
+   BrowserTestUtils.startLoadingURIString(
+     win2.gBrowser.selectedBrowser,
+-    "about:robots"
++    "about:license"
+   );
+   await BrowserTestUtils.browserLoaded(win2.gBrowser.selectedBrowser);
+ 
+@@ -321,7 +322,7 @@ add_task(async function test_user_defined_commands() {
+   });
+   BrowserTestUtils.startLoadingURIString(
+     privateWin.gBrowser.selectedBrowser,
+-    "about:robots"
++    "about:license"
+   );
+   await BrowserTestUtils.browserLoaded(privateWin.gBrowser.selectedBrowser);
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_commands_update.js b/browser/components/extensions/test/browser/browser_ext_commands_update.js
+index f317648647..e33a72750a 100644
+--- a/browser/components/extensions/test/browser/browser_ext_commands_update.js
++++ b/browser/components/extensions/test/browser/browser_ext_commands_update.js
+@@ -360,88 +360,6 @@ add_task(async function test_update_defined_command() {
+   await cleanup();
+ });
+ 
+-add_task(async function updateSidebarCommand() {
+-  // This test doesn't work with the new sidebar because it relies on the
+-  // switcher, which is no longer a thing in the new sidebar. See the
+-  // `test_extension_sidebar_shortcuts` task, which covers shortcuts for the
+-  // new sidebar separately.
+-  if (Services.prefs.getBoolPref("sidebar.revamp", false)) {
+-    info("skipping test because sidebar.revamp is set");
+-    return;
+-  }
+-
+-  let extension = ExtensionTestUtils.loadExtension({
+-    useAddonManager: "temporary",
+-    manifest: {
+-      commands: {
+-        _execute_sidebar_action: {
+-          suggested_key: {
+-            default: "Ctrl+Shift+E",
+-          },
+-        },
+-      },
+-      sidebar_action: {
+-        default_panel: "sidebar.html",
+-      },
+-    },
+-    background() {
+-      browser.test.onMessage.addListener(async (msg, data) => {
+-        if (msg == "updateShortcut") {
+-          await browser.commands.update(data);
+-          return browser.test.sendMessage("done");
+-        }
+-        throw new Error("Unknown message");
+-      });
+-    },
+-    files: {
+-      "sidebar.html": `
+-        <!DOCTYPE html>
+-        <html>
+-        <head><meta charset="utf-8"/>
+-        <script src="sidebar.js"></script>
+-        </head>
+-        <body>
+-        A Test Sidebar
+-        </body></html>
+-      `,
+-
+-      "sidebar.js": function () {
+-        window.onload = () => {
+-          browser.test.sendMessage("sidebar");
+-        };
+-      },
+-    },
+-  });
+-  await extension.startup();
+-  await extension.awaitMessage("sidebar");
+-
+-  // Show and hide the switcher panel to generate the initial shortcuts.
+-  let switcherShown = promisePopupShown(SidebarController._switcherPanel);
+-  SidebarController.showSwitcherPanel();
+-  await switcherShown;
+-  let switcherHidden = promisePopupHidden(SidebarController._switcherPanel);
+-  SidebarController.hideSwitcherPanel();
+-  await switcherHidden;
+-
+-  let menuitemId = `sidebarswitcher_menu_${makeWidgetId(
+-    extension.id
+-  )}-sidebar-action`;
+-  let menuitem = document.getElementById(menuitemId);
+-  let acceltext = menuitem.getAttribute("acceltext");
+-  ok(acceltext.endsWith("E"), "The menuitem has the accel text set");
+-
+-  extension.sendMessage("updateShortcut", {
+-    name: "_execute_sidebar_action",
+-    shortcut: "Ctrl+Shift+M",
+-  });
+-  await extension.awaitMessage("done");
+-
+-  acceltext = menuitem.getAttribute("acceltext");
+-  ok(acceltext.endsWith("M"), "The menuitem accel text has been updated");
+-
+-  await extension.unload();
+-});
+-
+ add_task(async function test_extension_sidebar_shortcuts() {
+   // TODO: Bug 1905766 - we can remove the push/pop pref and the need for a new
+   // window in this test once the new sidebar is enabled by default.
+@@ -490,19 +408,19 @@ add_task(async function test_extension_sidebar_shortcuts() {
+   });
+   await extension.startup();
+   // The sidebar panel is shown in the initial window.
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("sidebar");
+ 
+   const win = await BrowserTestUtils.openNewBrowserWindow();
+   // The sidebar panel is shown in the new window.
++  await openExtensionSidebar(extension, win);
+   await extension.awaitMessage("sidebar");
+-  const sidebar = win.document.querySelector("sidebar-main");
+-  ok(sidebar, "sidebar is shown");
+-  ok(win.SidebarController.isOpen, "sidebar panel is open by default");
++  ok(win.SvalSidebar.isOpen, "sidebar panel is open by default");
+ 
+   // The sidebar panel is open by default, so let's just close it.
+   EventUtils.synthesizeKey("KEY_F1", {}, win);
+-  await sidebar.updateComplete;
+-  ok(!win.SidebarController.isOpen, "sidebar is closed");
++  ok(!win.SvalSidebar.isOpen, "sidebar is closed");
++  await promiseSidebarGone(win);
+ 
+   // Update shortcut.
+   extension.sendMessage("updateShortcut", {
+@@ -513,10 +431,9 @@ add_task(async function test_extension_sidebar_shortcuts() {
+ 
+   // Re-open the sidebar panel with the new shortcut.
+   EventUtils.synthesizeKey("KEY_F2", {}, win);
+-  await sidebar.updateComplete;
+   // The sidebar panel is shown again.
+   await extension.awaitMessage("sidebar");
+-  ok(win.SidebarController.isOpen, "sidebar is open");
++  ok(win.SvalSidebar.isOpen, "sidebar is open");
+ 
+   await extension.unload();
+   await BrowserTestUtils.closeWindow(win);
+diff --git a/browser/components/extensions/test/browser/browser_ext_contentscript_nontab_connect.js b/browser/components/extensions/test/browser/browser_ext_contentscript_nontab_connect.js
+index 7eff52f1f0..a470cff584 100644
+--- a/browser/components/extensions/test/browser/browser_ext_contentscript_nontab_connect.js
++++ b/browser/components/extensions/test/browser/browser_ext_contentscript_nontab_connect.js
+@@ -94,6 +94,7 @@ add_task(async function connect_from_sidebar_panel() {
+     },
+   });
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("disconnected_in_content_script");
+   await extension.unload();
+ });
+diff --git a/browser/components/extensions/test/browser/browser_ext_contentscript_sender_url.js b/browser/components/extensions/test/browser/browser_ext_contentscript_sender_url.js
+index 44dfefd818..acc6a5e328 100644
+--- a/browser/components/extensions/test/browser/browser_ext_contentscript_sender_url.js
++++ b/browser/components/extensions/test/browser/browser_ext_contentscript_sender_url.js
+@@ -48,14 +48,14 @@ add_task(async function test_sender_url() {
+   });
+ 
+   function awaitAboutPage() {
+-    return BrowserTestUtils.waitForLocationChange(gBrowser, "about:robots");
++    return BrowserTestUtils.waitForLocationChange(gBrowser, "about:license");
+   }
+ 
+   await extension.startup();
+ 
+   await BrowserTestUtils.withNewTab({ gBrowser }, async browser => {
+     let newTab = awaitAboutPage();
+-    BrowserTestUtils.startLoadingURIString(browser, "about:robots");
++    BrowserTestUtils.startLoadingURIString(browser, "about:license");
+     await newTab;
+ 
+     BrowserTestUtils.startLoadingURIString(browser, image);
+diff --git a/browser/components/extensions/test/browser/browser_ext_currentWindow.js b/browser/components/extensions/test/browser/browser_ext_currentWindow.js
+index ae295ffaaf..8954172131 100644
+--- a/browser/components/extensions/test/browser/browser_ext_currentWindow.js
++++ b/browser/components/extensions/test/browser/browser_ext_currentWindow.js
+@@ -62,7 +62,7 @@ add_task(async function () {
+ 
+   BrowserTestUtils.startLoadingURIString(
+     win1.gBrowser.selectedBrowser,
+-    "about:robots"
++    "about:license"
+   );
+   await BrowserTestUtils.browserLoaded(win1.gBrowser.selectedBrowser);
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_devtools_inspectedWindow_targetSwitch.js b/browser/components/extensions/test/browser/browser_ext_devtools_inspectedWindow_targetSwitch.js
+index 1b5fe24872..883518819b 100644
+--- a/browser/components/extensions/test/browser/browser_ext_devtools_inspectedWindow_targetSwitch.js
++++ b/browser/components/extensions/test/browser/browser_ext_devtools_inspectedWindow_targetSwitch.js
+@@ -6,7 +6,7 @@ requestLongerTimeout(4);
+ 
+ loadTestSubscript("head_devtools.js");
+ 
+-const MAIN_PROCESS_PAGE = "about:robots";
++const MAIN_PROCESS_PAGE = "about:license";
+ const CONTENT_PROCESS_PAGE =
+   "data:text/html,<title>content process page</title>";
+ const CONTENT_PROCESS_PAGE2 = "http://example.com/";
+diff --git a/browser/components/extensions/test/browser/browser_ext_getViews.js b/browser/components/extensions/test/browser/browser_ext_getViews.js
+index 9e59868279..05c02ff1c8 100644
+--- a/browser/components/extensions/test/browser/browser_ext_getViews.js
++++ b/browser/components/extensions/test/browser/browser_ext_getViews.js
+@@ -116,6 +116,9 @@ add_task(async function () {
+     extension.awaitMessage("background-ready"),
+   ]);
+ 
++  for (let win of BrowserWindowIterator()) {
++    await openExtensionSidebar(extension, win);
++  }
+   await extension.awaitMessage("sidebar-ready");
+   await extension.awaitMessage("sidebar-ready");
+   await extension.awaitMessage("sidebar-ready");
+diff --git a/browser/components/extensions/test/browser/browser_ext_incognito_popup.js b/browser/components/extensions/test/browser/browser_ext_incognito_popup.js
+index 1d077e3806..7c2cbcbeab 100644
+--- a/browser/components/extensions/test/browser/browser_ext_incognito_popup.js
++++ b/browser/components/extensions/test/browser/browser_ext_incognito_popup.js
+@@ -193,11 +193,13 @@ add_task(async function test_pageAction_incognito_not_allowed() {
+     true
+   );
+ 
+-  let elem = await getPageActionButton(extension, window);
+-  ok(elem, "pageAction button state correct in non-PB");
+-
+-  elem = await getPageActionButton(extension, privateWindow);
+-  ok(!elem, "pageAction button state correct in private window");
++  // Sval: a page action shows on its extension's row of the extensions menu.
++  let isShown = win =>
++    win.BrowserPageActions.shownExtensionActions().some(
++      action => action.extensionID === extension.id
++    );
++  ok(isShown(window), "pageAction state correct in non-PB");
++  ok(!isShown(privateWindow), "pageAction state correct in private window");
+ 
+   BrowserTestUtils.removeTab(tab);
+   await BrowserTestUtils.closeWindow(privateWindow);
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_incognito.js b/browser/components/extensions/test/browser/browser_ext_menus_incognito.js
+index 397b140ab6..b2e2f246e7 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_incognito.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_incognito.js
+@@ -89,7 +89,7 @@ add_task(async function test_no_show_hide_for_private_window() {
+ 
+   let tab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:robots"
++    "about:config"
+   );
+ 
+   // Open and close a menu on the public window.
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_replace_menu.js b/browser/components/extensions/test/browser/browser_ext_menus_replace_menu.js
+index c430b6ad71..0f11474c11 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_replace_menu.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_replace_menu.js
+@@ -13,7 +13,7 @@ function checkIsLinkMenuItemVisible(visibleMenuItemIds) {
+   // In most of this test file, we open a menu on a link. Assume that all
+   // relevant menu items are shown if one link-specific menu item is shown.
+   ok(
+-    visibleMenuItemIds.includes("context-openlink"),
++    visibleMenuItemIds.includes("context-openlinkintab"),
+     `The default 'Open Link in New Tab' menu item should be in ${visibleMenuItemIds}.`
+   );
+ }
+@@ -458,6 +458,7 @@ add_task(async function overrideContext_sidebar_edge_cases() {
+ 
+   await extension.startup();
+   await extension.awaitMessage("bg_test_done");
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("sidebar_ready");
+ 
+   const EXPECTED_EXTENSION_MENU_ID = `${makeWidgetId(
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_context.js b/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_context.js
+index d3180ea487..1a807c1369 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_context.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_context.js
+@@ -13,7 +13,7 @@ function checkIsDefaultMenuItemVisible(visibleMenuItemIds) {
+   // In this whole test file, we open a menu on a link. Assume that all
+   // default menu items are shown if one link-specific menu item is shown.
+   ok(
+-    visibleMenuItemIds.includes("context-openlink"),
++    visibleMenuItemIds.includes("context-openlinkintab"),
+     `The default 'Open Link in New Tab' menu item should be in ${visibleMenuItemIds}.`
+   );
+ }
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_permissions.js b/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_permissions.js
+index 7960dd74dc..fcacf8c0e4 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_permissions.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_replace_menu_permissions.js
+@@ -185,13 +185,12 @@ add_task(async function overrideContext_permissions() {
+     },
+   });
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("sidebar_ready");
+ 
+   // permissions.request requires user input, export helper.
+   await SpecialPowers.spawn(
+-    SidebarController.browser.contentDocument.getElementById(
+-      "webext-panels-browser"
+-    ),
++    SvalSidebar.browser.contentDocument.getElementById("webext-panels-browser"),
+     [],
+     () => {
+       const { ExtensionCommon } = ChromeUtils.importESModule(
+@@ -214,7 +213,7 @@ add_task(async function overrideContext_permissions() {
+     await BrowserTestUtils.synthesizeMouseAtCenter(
+       "a",
+       { type: "contextmenu" },
+-      SidebarController.browser.contentDocument.getElementById(
++      SvalSidebar.browser.contentDocument.getElementById(
+         "webext-panels-browser"
+       )
+     );
+diff --git a/browser/components/extensions/test/browser/browser_ext_menus_targetElement_extension.js b/browser/components/extensions/test/browser/browser_ext_menus_targetElement_extension.js
+index 4712ab7b1d..e19a687a89 100644
+--- a/browser/components/extensions/test/browser/browser_ext_menus_targetElement_extension.js
++++ b/browser/components/extensions/test/browser/browser_ext_menus_targetElement_extension.js
+@@ -188,6 +188,7 @@ add_task(async function getTargetElement_in_sidebar_panel() {
+   });
+ 
+   await extension.startup();
++  await openExtensionSidebar(extension);
+   await extension.awaitMessage("ready");
+ 
+   let sidebarMenu = await openContextMenuInSidebar("button");
+diff --git a/browser/components/extensions/test/browser/browser_ext_mousewheel_zoom.js b/browser/components/extensions/test/browser/browser_ext_mousewheel_zoom.js
+index 444bbdabb7..4cd605a58e 100644
+--- a/browser/components/extensions/test/browser/browser_ext_mousewheel_zoom.js
++++ b/browser/components/extensions/test/browser/browser_ext_mousewheel_zoom.js
+@@ -113,12 +113,12 @@ async function test_mousewheel_zoom(test) {
+   info("Awaiting notification that extension has loaded.");
+ 
+   if (test == TESTS.SIDEBAR) {
++    await openExtensionSidebar(extension);
+     await extension.awaitMessage("content-loaded");
+ 
+-    const sidebar = document.getElementById("sidebar-box");
+-    ok(!sidebar.hidden, "Sidebar box is visible");
++    ok(SvalSidebar.isOpen, "Sidebar is visible");
+ 
+-    browser = SidebarController.browser.contentWindow.gBrowser.selectedBrowser;
++    browser = SvalSidebar.browser.contentWindow.gBrowser.selectedBrowser;
+   } else if (test == TESTS.BROWSER_ACTION) {
+     browser = await openBrowserActionPanel(extension, undefined, true);
+   } else if (test == TESTS.PAGE_ACTION) {
+diff --git a/browser/components/extensions/test/browser/browser_ext_nontab_process_switch.js b/browser/components/extensions/test/browser/browser_ext_nontab_process_switch.js
+index c78c6650a1..171c5707b5 100644
+--- a/browser/components/extensions/test/browser/browser_ext_nontab_process_switch.js
++++ b/browser/components/extensions/test/browser/browser_ext_nontab_process_switch.js
+@@ -111,6 +111,7 @@ add_task(async function process_switch_in_sidebars_popups() {
+   // observations for the specific extension that we are going to start now.
+ 
+   await extension.startup();
++  await openExtensionSidebar(extension);
+ 
+   const extBcgId = getExtBcgId(extension);
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_openPanel.js b/browser/components/extensions/test/browser/browser_ext_openPanel.js
+index 7d5a8ab490..7d4283d655 100644
+--- a/browser/components/extensions/test/browser/browser_ext_openPanel.js
++++ b/browser/components/extensions/test/browser/browser_ext_openPanel.js
+@@ -138,22 +138,22 @@ add_task(async function test_openPopup_requires_user_interaction() {
+     {},
+     gBrowser.selectedBrowser
+   );
+-  await TestUtils.waitForCondition(() => !SidebarController.isOpen);
++  await promiseSidebarGone();
+ 
+   await click("#toggleSidebarAction");
+-  await TestUtils.waitForCondition(() => SidebarController.isOpen);
++  await TestUtils.waitForCondition(() => SvalSidebar.isOpen);
+   await BrowserTestUtils.synthesizeMouseAtCenter(
+     "#toggleSidebarAction",
+     {},
+     gBrowser.selectedBrowser
+   );
+-  await TestUtils.waitForCondition(() => !SidebarController.isOpen);
++  await promiseSidebarGone();
+ 
+   await click("#toggleSidebarAction");
+-  await TestUtils.waitForCondition(() => SidebarController.isOpen);
++  await TestUtils.waitForCondition(() => SvalSidebar.isOpen);
+ 
+   extension.sendMessage("window_close");
+-  await TestUtils.waitForCondition(() => !SidebarController.isOpen);
++  await promiseSidebarGone();
+ 
+   BrowserTestUtils.removeTab(gBrowser.selectedTab);
+   await extension.unload();
+diff --git a/browser/components/extensions/test/browser/browser_ext_popup_after_close.js b/browser/components/extensions/test/browser/browser_ext_popup_after_close.js
+index 255f36dc97..40f898d5bd 100644
+--- a/browser/components/extensions/test/browser/browser_ext_popup_after_close.js
++++ b/browser/components/extensions/test/browser/browser_ext_popup_after_close.js
+@@ -245,8 +245,10 @@ add_task(async function test_click_inside_extensions_panel_is_unaffected() {
+     EventUtils.synthesizeMouseAtCenter(gUnifiedExtensions.button, {}, window);
+     await viewShown;
+     info("Extensions panel is shown, now clicking on extension button");
+-    const { node } = getBrowserActionWidget(gPopupExtension).forWindow(window);
+-    const but = node.querySelector(".unified-extensions-item-action-button");
++    // Sval: the extensions menu shows its own row for a button it holds.
++    const but = gUnifiedExtensions.panel.querySelector(
++      `.unified-extensions-list > [data-widget-id="${getBrowserActionWidget(gPopupExtension).id}"] .unified-extensions-item-action-button`
++    );
+ 
+     let popupOpenedAgain = awaitExtensionPanel(gPopupExtension);
+     EventUtils.synthesizeMouseAtCenter(but, {}, window);
+diff --git a/browser/components/extensions/test/browser/browser_ext_popup_focus.js b/browser/components/extensions/test/browser/browser_ext_popup_focus.js
+index 17aa65fc20..c72e8067f8 100644
+--- a/browser/components/extensions/test/browser/browser_ext_popup_focus.js
++++ b/browser/components/extensions/test/browser/browser_ext_popup_focus.js
+@@ -5,6 +5,7 @@ const DUMMY_PAGE =
+ 
+ add_task(async function testPageActionFocus() {
+   let extension = ExtensionTestUtils.loadExtension({
++    useAddonManager: "temporary",
+     manifest: {
+       page_action: {
+         default_popup: "popup.html",
+@@ -49,6 +50,7 @@ add_task(async function testPageActionFocus() {
+ 
+ add_task(async function testBrowserActionFocus() {
+   let extension = ExtensionTestUtils.loadExtension({
++    useAddonManager: "temporary",
+     manifest: {
+       browser_action: { default_popup: "popup.html" },
+     },
+diff --git a/browser/components/extensions/test/browser/browser_ext_runtime_getContexts.js b/browser/components/extensions/test/browser/browser_ext_runtime_getContexts.js
+index 854ed14e7a..edc852af45 100644
+--- a/browser/components/extensions/test/browser/browser_ext_runtime_getContexts.js
++++ b/browser/components/extensions/test/browser/browser_ext_runtime_getContexts.js
+@@ -180,6 +180,9 @@ add_task(async function test_runtime_getContexts() {
+ 
+   await extension.startup();
+   const bgPartialContext = await extension.awaitMessage("background-loaded");
++  for (let win of BrowserWindowIterator()) {
++    await openExtensionSidebar(extension, win);
++  }
+ 
+   // Expect 3 sidebars (2 non-private and 1 private windows).
+   const sidebarPartialContexts = [
+@@ -592,15 +595,15 @@ add_task(async function test_runtime_getContexts() {
+   info(
+     "Test getContexts after opening an options page embedded in an about:addons tab"
+   );
+-  await BrowserTestUtils.withNewTab("about:addons", async () => {
++  await BrowserTestUtils.withNewTab("about:preferences", async () => {
+     extension.sendMessage("background-open-options-page");
+     const optionsPartialContext =
+       await extension.awaitMessage("options-loaded");
+     const { selectedBrowser } = firstWin.gBrowser;
+-    Assert.equal(
+-      selectedBrowser.currentURI.spec,
+-      "about:addons",
+-      "Expect an about:addons tab to be current active tab"
++    // Sval: Settings shows an extension's options page.
++    Assert.ok(
++      selectedBrowser.currentURI.spec.startsWith("about:preferences"),
++      "Expect Settings to be the current active tab"
+     );
+     let optionsTabId = tabTracker.getBrowserData(selectedBrowser).tabId;
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedWindow.js b/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedWindow.js
+index 0e9439f305..851d30db7a 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedWindow.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedWindow.js
+@@ -44,7 +44,7 @@ add_task(async function test_sessions_forget_closed_window() {
+   await extension.startup();
+ 
+   await openAndCloseWindow("about:config");
+-  await openAndCloseWindow("about:robots");
++  await openAndCloseWindow("about:license");
+ 
+   extension.sendMessage("check-sessions");
+   let recentlyClosed = await extension.awaitMessage("recentlyClosed");
+@@ -97,7 +97,7 @@ add_task(async function test_sessions_forget_closed_window_private() {
+   await extension.startup();
+ 
+   await openAndCloseWindow("about:config", true);
+-  await openAndCloseWindow("about:robots", true);
++  await openAndCloseWindow("about:license", true);
+ 
+   pb_extension.sendMessage("check-sessions");
+   let recentlyClosed = await pb_extension.awaitMessage("recentlyClosed");
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed.js b/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed.js
+index cdfa7ef898..b2a61208ed 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed.js
+@@ -5,7 +5,14 @@ requestLongerTimeout(2);
+ loadTestSubscript("head_sessions.js");
+ 
+ add_task(async function test_sessions_get_recently_closed() {
++  const { SvalTestLeftovers } = ChromeUtils.importESModule(
++    "resource://testing-common/SvalTestLeftovers.sys.mjs"
++  );
++
+   async function openAndCloseWindow(url = "https://example.com", tabUrls) {
++    // Sval: a new window would show the workspace the last one browsed in,
++    // and restore its tabs.
++    await SvalTestLeftovers.beforeFile(window);
+     let win = await BrowserTestUtils.openNewBrowserWindow();
+     BrowserTestUtils.startLoadingURIString(win.gBrowser.selectedBrowser, url);
+     await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser);
+@@ -62,7 +69,7 @@ add_task(async function test_sessions_get_recently_closed() {
+     currentWindowId
+   );
+ 
+-  await openAndCloseWindow("about:config", ["about:robots", "about:mozilla"]);
++  await openAndCloseWindow("about:config", ["about:license", "about:support"]);
+   extension.sendMessage("check-sessions");
+   recentlyClosed = await extension.awaitMessage("recentlyClosed");
+   // Check for multiple tabs in most recently closed window
+@@ -139,9 +146,15 @@ add_task(async function test_sessions_get_recently_closed_navigated() {
+     background,
+   });
+ 
++  // Sval: a new window would show the workspace the last one browsed in, and
++  // restore its tabs.
++  const { SvalTestLeftovers } = ChromeUtils.importESModule(
++    "resource://testing-common/SvalTestLeftovers.sys.mjs"
++  );
++  await SvalTestLeftovers.beforeFile(window);
+   // Test with a window with navigation history.
+   let win = await BrowserTestUtils.openNewBrowserWindow();
+-  for (let url of ["about:robots", "about:mozilla", "https://example.com/"]) {
++  for (let url of ["about:license", "about:support", "https://example.com/"]) {
+     BrowserTestUtils.startLoadingURIString(win.gBrowser.selectedBrowser, url);
+     await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser);
+   }
+@@ -153,65 +166,6 @@ add_task(async function test_sessions_get_recently_closed_navigated() {
+   await extension.unload();
+ });
+ 
+-add_task(
+-  async function test_sessions_get_recently_closed_empty_history_in_closed_window() {
+-    function background() {
+-      browser.sessions
+-        .getRecentlyClosed({ maxResults: 1 })
+-        .then(recentlyClosed => {
+-          let win = recentlyClosed[0].window;
+-          browser.test.assertEq(
+-            3,
+-            win.tabs.length,
+-            "The closed window has 3 tabs."
+-          );
+-          browser.test.assertEq(
+-            "about:blank",
+-            win.tabs[0].url,
+-            "The first tab is about:blank."
+-          );
+-          browser.test.assertFalse(
+-            "url" in win.tabs[1],
+-            "The second tab with HTTP 204 has no url field due to empty history."
+-          );
+-          browser.test.assertEq(
+-            "https://example.com/",
+-            win.tabs[2].url,
+-            "The third tab is example.com."
+-          );
+-          browser.test.notifyPass("getRecentlyClosed with empty history");
+-        });
+-    }
+-
+-    let extension = ExtensionTestUtils.loadExtension({
+-      manifest: {
+-        permissions: ["sessions", "tabs"],
+-      },
+-      background,
+-    });
+-
+-    // Test with a window with empty history.
+-    let xpi =
+-      "https://example.com/browser/browser/components/extensions/test/browser/204.sjs";
+-    let newWin = await BrowserTestUtils.openNewBrowserWindow();
+-    await BrowserTestUtils.openNewForegroundTab({
+-      gBrowser: newWin.gBrowser,
+-      url: xpi,
+-      // A tab with broken xpi file doesn't finish loading.
+-      waitForLoad: false,
+-    });
+-    await BrowserTestUtils.openNewForegroundTab({
+-      gBrowser: newWin.gBrowser,
+-      url: "https://example.com/",
+-    });
+-    await BrowserTestUtils.closeWindow(newWin);
+-
+-    await extension.startup();
+-    await extension.awaitFinish();
+-    await extension.unload();
+-  }
+-);
+-
+ add_task(async function test_sessions_get_recently_closed_no_default_cap() {
+   await SpecialPowers.pushPrefEnv({
+     set: [["browser.sessionstore.max_tabs_undo", 40]],
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed_tabs.js b/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed_tabs.js
+index a298a7a858..adf343a668 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed_tabs.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed_tabs.js
+@@ -50,7 +50,7 @@ add_task(async function test_sessions_get_recently_closed_tabs() {
+ 
+   let win = await BrowserTestUtils.openNewBrowserWindow();
+   let tabBrowser = win.gBrowser.selectedBrowser;
+-  for (let url of ["about:robots", "about:mozilla", "about:config"]) {
++  for (let url of ["about:license", "about:support", "about:config"]) {
+     BrowserTestUtils.startLoadingURIString(tabBrowser, url);
+     await BrowserTestUtils.browserLoaded(tabBrowser, false, url);
+   }
+@@ -59,7 +59,7 @@ add_task(async function test_sessions_get_recently_closed_tabs() {
+   // button has been used.
+   let goBackPromise = BrowserTestUtils.waitForLocationChange(
+     win.gBrowser,
+-    "about:mozilla"
++    "about:support"
+   );
+   tabBrowser.goBack();
+   await goBackPromise;
+@@ -83,9 +83,9 @@ add_task(async function test_sessions_get_recently_closed_tabs() {
+   }
+   expectedTabs.push(expectedTabInfo(tab, win));
+   let lastAccessedTimes = new Map();
+-  lastAccessedTimes.set("about:mozilla", tab.lastAccessed);
++  lastAccessedTimes.set("about:support", tab.lastAccessed);
+ 
+-  for (let url of ["about:robots", "about:buildconfig"]) {
++  for (let url of ["about:license", "about:buildconfig"]) {
+     tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, url);
+     try {
+       await BrowserTestUtils.waitForCondition(
+@@ -233,6 +233,12 @@ add_task(
+       "chrome://mochitests/content",
+       "https://example.com"
+     );
++    // Sval: a new window would show the workspace the last one browsed in, and
++    // restore its tabs.
++    const { SvalTestLeftovers } = ChromeUtils.importESModule(
++      "resource://testing-common/SvalTestLeftovers.sys.mjs"
++    );
++    await SvalTestLeftovers.beforeFile(window);
+     let url = `${testRoot}file_has_non_web_controlled_blank_page_link.html`;
+     let win = await BrowserTestUtils.openNewBrowserWindow();
+     BrowserTestUtils.startLoadingURIString(win.gBrowser.selectedBrowser, url);
+diff --git a/browser/components/extensions/test/browser/browser_ext_sessions_restore.js b/browser/components/extensions/test/browser/browser_ext_sessions_restore.js
+index 8882c4bc68..d64f3f9061 100644
+--- a/browser/components/extensions/test/browser/browser_ext_sessions_restore.js
++++ b/browser/components/extensions/test/browser/browser_ext_sessions_restore.js
+@@ -2,10 +2,10 @@
+ 
+ SimpleTest.requestCompleteLog();
+ 
+-ChromeUtils.defineESModuleGetters(this, {
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
+-  TabStateFlusher: "resource:///modules/sessionstore/TabStateFlusher.sys.mjs",
+-});
++// Sval: a closed window comes back with its Workspace, which is kept once a web
++// page was browsed in it.
++const ROOT =
++  "https://example.com/browser/browser/components/extensions/test/browser/";
+ 
+ add_task(async function test_sessions_restore() {
+   function background() {
+@@ -68,7 +68,7 @@ add_task(async function test_sessions_restore() {
+ 
+   function checkLocalTab(tab, expectedUrl) {
+     let realTab = tabTracker.getTab(tab.id);
+-    let tabState = JSON.parse(SessionStore.getTabState(realTab));
++    let tabState = JSON.parse(SvalSessionStore.getTabState(realTab));
+     is(
+       tabState.entries[0].url,
+       expectedUrl,
+@@ -81,10 +81,10 @@ add_task(async function test_sessions_restore() {
+   let win = await BrowserTestUtils.openNewBrowserWindow();
+   BrowserTestUtils.startLoadingURIString(
+     win.gBrowser.selectedBrowser,
+-    "about:config"
++    `${ROOT}file_dummy.html`
+   );
+   await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser);
+-  for (let url of ["about:robots", "about:mozilla"]) {
++  for (let url of [`${ROOT}context.html`, `${ROOT}file_title.html`]) {
+     await BrowserTestUtils.openNewForegroundTab(win.gBrowser, url);
+   }
+   await BrowserTestUtils.closeWindow(win);
+@@ -104,15 +104,14 @@ add_task(async function test_sessions_restore() {
+   extension.sendMessage("restore");
+   await assertNotificationCount(2);
+   let restored = await extension.awaitMessage("restored");
+-
+   is(
+     restored.window.tabs.length,
+     3,
+     "restore returned a window with the expected number of tabs"
+   );
+-  checkLocalTab(restored.window.tabs[0], "about:config");
+-  checkLocalTab(restored.window.tabs[1], "about:robots");
+-  checkLocalTab(restored.window.tabs[2], "about:mozilla");
++  checkLocalTab(restored.window.tabs[0], `${ROOT}file_dummy.html`);
++  checkLocalTab(restored.window.tabs[1], `${ROOT}context.html`);
++  checkLocalTab(restored.window.tabs[2], `${ROOT}file_title.html`);
+ 
+   // Close the window again.
+   let window = windowTracker.getWindow(restored.window.id);
+@@ -131,9 +130,9 @@ add_task(async function test_sessions_restore() {
+     3,
+     "restore returned a window with the expected number of tabs"
+   );
+-  checkLocalTab(restored.window.tabs[0], "about:config");
+-  checkLocalTab(restored.window.tabs[1], "about:robots");
+-  checkLocalTab(restored.window.tabs[2], "about:mozilla");
++  checkLocalTab(restored.window.tabs[0], `${ROOT}file_dummy.html`);
++  checkLocalTab(restored.window.tabs[1], `${ROOT}context.html`);
++  checkLocalTab(restored.window.tabs[2], `${ROOT}file_title.html`);
+ 
+   // Close the window again.
+   window = windowTracker.getWindow(restored.window.id);
+@@ -144,9 +143,8 @@ add_task(async function test_sessions_restore() {
+   // Open and close a tab.
+   let tab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:robots"
++    `${ROOT}context.html`
+   );
+-  await TabStateFlusher.flush(tab.linkedBrowser);
+   BrowserTestUtils.removeTab(tab);
+   await assertNotificationCount(6);
+ 
+@@ -157,7 +155,7 @@ add_task(async function test_sessions_restore() {
+ 
+   tab = restored.tab;
+   ok(tab, "restore returned a tab");
+-  checkLocalTab(tab, "about:robots");
++  checkLocalTab(tab, `${ROOT}context.html`);
+ 
+   // Close the tab again.
+   let realTab = tabTracker.getTab(tab.id);
+@@ -173,7 +171,7 @@ add_task(async function test_sessions_restore() {
+ 
+   tab = restored.tab;
+   ok(tab, "restore returned a tab");
+-  checkLocalTab(tab, "about:robots");
++  checkLocalTab(tab, `${ROOT}context.html`);
+ 
+   // Close the tab again.
+   realTab = tabTracker.getTab(tab.id);
+@@ -210,6 +208,13 @@ add_task(async function test_sessions_event_page() {
+   await extension.startup();
+   await extension.awaitMessage("ready");
+ 
++  // Sval: a new window would show the workspace the last one browsed in, and
++  // restore its tabs.
++  const { SvalTestLeftovers } = ChromeUtils.importESModule(
++    "resource://testing-common/SvalTestLeftovers.sys.mjs"
++  );
++  await SvalTestLeftovers.beforeFile(window);
++
+   // test events waken background
+   await extension.terminateBackground();
+   let win = await BrowserTestUtils.openNewBrowserWindow();
+@@ -218,7 +223,7 @@ add_task(async function test_sessions_event_page() {
+     "about:config"
+   );
+   await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser);
+-  for (let url of ["about:robots", "about:mozilla"]) {
++  for (let url of ["about:license", "about:support"]) {
+     await BrowserTestUtils.openNewForegroundTab(win.gBrowser, url);
+   }
+   await BrowserTestUtils.closeWindow(win);
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_create_url.js b/browser/components/extensions/test/browser/browser_ext_tabs_create_url.js
+index 3e53002a6d..e8c3fccca2 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_create_url.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_create_url.js
+@@ -175,11 +175,11 @@ add_task(async function default_url() {
+ 
+   info("Testing with multiple homepages.");
+   await SpecialPowers.pushPrefEnv({
+-    set: [["browser.startup.homepage", "about:robots|about:blank|about:home"]],
++    set: [["browser.startup.homepage", "about:license|about:blank|about:home"]],
+   });
+   extension.sendMessage("start", {
+     incognito: false,
+-    expectedNewWindowUrl: "about:robots",
++    expectedNewWindowUrl: "about:license",
+     expectedNewTabUrl: "about:newtab",
+   });
+   await extension.awaitMessage("done");
+@@ -191,24 +191,6 @@ add_task(async function default_url() {
+   await extension.awaitMessage("done");
+   await SpecialPowers.popPrefEnv();
+ 
+-  info("Testing with perma-private browsing mode.");
+-  await SpecialPowers.pushPrefEnv({
+-    set: [["browser.privatebrowsing.autostart", true]],
+-  });
+-  extension.sendMessage("start", {
+-    incognito: false,
+-    expectedNewWindowUrl: "about:home",
+-    expectedNewTabUrl: "about:newtab",
+-  });
+-  await extension.awaitMessage("done");
+-  extension.sendMessage("start", {
+-    incognito: true,
+-    expectedNewWindowUrl: "about:home",
+-    expectedNewTabUrl: "about:newtab",
+-  });
+-  await extension.awaitMessage("done");
+-  await SpecialPowers.popPrefEnv();
+-
+   info("Testing with disabled private browsing mode.");
+   await runWithDisabledPrivateBrowsing(async () => {
+     extension.sendMessage("start", {
+diff --git a/browser/components/extensions/test/browser/head.js b/browser/components/extensions/test/browser/head.js
+index 4f385e0ea7..9421c1023d 100644
+--- a/browser/components/extensions/test/browser/head.js
++++ b/browser/components/extensions/test/browser/head.js
+@@ -12,7 +12,7 @@
+  *          toggleBookmarksToolbar
+  *          openContextMenu closeContextMenu promiseContextMenuClosed
+  *          openContextMenuInSidebar openContextMenuInPopup
+- *          openExtensionSidebar
++ *          openExtensionSidebar promiseSidebarGone
+  *          openExtensionContextMenu closeExtensionContextMenu
+  *          openSubmenu
+  *          openToolsMenu closeToolsMenu
+@@ -524,6 +524,17 @@ function openExtensionSidebar(extension, win = window) {
+   return win.SvalSidebar.show(`${makeWidgetId(extension.id)}-sidebar-action`);
+ }
+ 
++// Sval: resolves once the sidebar has slid out and its page has unloaded. One
++// opened again before then keeps the page it had.
++function promiseSidebarGone(win = window) {
++  return TestUtils.waitForCondition(
++    () =>
++      !win.SvalSidebar.isOpen &&
++      win.document.getElementById("sval-sidebar").hidden,
++    "Waiting for the sidebar to be gone"
++  );
++}
++
+ async function openContextMenuInSidebar(selector = "body") {
+   let contentAreaContextMenu =
+     SvalSidebar.browser.contentDocument.getElementById(
+@@ -541,9 +552,7 @@ async function openContextMenuInSidebar(selector = "body") {
+   // fail intermittently if synthesizeMouseAtCenter is being called
+   // while the sidebar is still opening and the browser window layout
+   // being recomputed.
+-  await SvalSidebar.browser.contentWindow.promiseDocumentFlushed(
+-    () => {}
+-  );
++  await SvalSidebar.browser.contentWindow.promiseDocumentFlushed(() => {});
+ 
+   info("Opening context menu in sidebarAction panel");
+   await BrowserTestUtils.synthesizeMouseAtCenter(

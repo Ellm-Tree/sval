@@ -323,6 +323,36 @@ browser/components/extensions/test/browser/browser_ext_webNavigation_onCreatedNa
 browser/components/extensions/test/browser/browser_ext_webRequest.js  # extension APIs in Sval's window
 browser/components/extensions/test/browser/browser_ext_webRequest_error_after_stopped_or_closed.js  # extension APIs in Sval's window
 browser/components/extensions/test/browser/browser_ext_windows_allowScriptsToClose.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_canOpenModalPicker.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_commands_onCommand.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_commands_update.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_contentscript_nontab_connect.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_contentscript_sender_url.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_currentWindow.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_devtools_inspectedWindow_targetSwitch.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_getViews.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_incognito_popup.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_menus_incognito.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_menus_replace_menu.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_menus_replace_menu_context.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_menus_replace_menu_permissions.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_menus_targetElement_extension.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_mousewheel_zoom.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_nontab_process_switch.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_openPanel.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_popup_after_close.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_popup_api_injection.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_popup_background.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_popup_focus.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_popup_sendMessage.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_popup_shutdown.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_runtime_getContexts.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_sessions_forgetClosedWindow.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClosed_tabs.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_sessions_restore.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_tabs_create_url.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_user_events.js  # extension APIs in Sval's window
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_DownloadLastDirWithCPS.js  # covers private-window-sessions
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_downloadLastDir.js  # covers private-window-sessions
