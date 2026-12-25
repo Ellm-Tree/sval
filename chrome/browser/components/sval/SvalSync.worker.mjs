@@ -667,9 +667,10 @@ class SvalSyncWorker {
    * The absolute path of each own file in the profile that a pass of this
    * session has read or written. A file on this list that stops opening is
    * behind the document in memory, which writes it again. One that is not is
-   * all this device has of the document.
+   * all this device has of the document. Each path gives its document's
+   * name, so a document let go takes its paths with it.
    */
-  #opened = new Set();
+  #opened = new Map();
 
   /**
    * When the newest backup of each own file was taken, by the file's absolute
@@ -818,6 +819,13 @@ class SvalSyncWorker {
       this.#sharedCopies.delete(documentName);
       if (this.#extra.delete(documentName)) {
         this.#retired.add(documentName);
+        // The document opened again begins with nothing in memory, and its
+        // own file is once more all this device has of it.
+        for (const [path, opened] of this.#opened) {
+          if (opened === documentName) {
+            this.#opened.delete(path);
+          }
+        }
       }
     });
   }
@@ -1700,6 +1708,7 @@ class SvalSyncWorker {
     return {
       path,
       relative,
+      workspace,
       moved,
       paths,
       now,
@@ -2315,7 +2324,7 @@ class SvalSyncWorker {
             }
             // The restored document is the one the next pass writes, and no
             // copy is put back in its place.
-            this.#opened.add(own.path);
+            this.#opened.set(own.path, own.workspace);
           }
         }
         this.#doc.revertTo(earlier, options.deviceId, options.now);
@@ -2461,7 +2470,7 @@ class SvalSyncWorker {
     // Both own files: the pass that moves the document to Loro writes the
     // `.loro` file in the session that read the `.json` one.
     for (const { path } of own.paths) {
-      this.#opened.add(path);
+      this.#opened.set(path, own.workspace);
     }
     const bytes = snapshot.files[snapshot.paths.indexOf(own.relative)];
     if (report.wrote || !bytes) {

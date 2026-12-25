@@ -430,3 +430,48 @@ add_task(
     );
   }
 );
+
+/**
+ * Nobody saw the file while its document was let go, so the ten minutes
+ * start again when the document is opened again.
+ */
+add_task(async function the_wait_starts_again_for_a_document_opened_again() {
+  const SETTINGS = "settings";
+  const { shared, keyBytes, deviceId, make } = await device("opened-again");
+  const engine = stepping(make);
+  await engine.addDocument(SETTINGS);
+  await engine.mutate({
+    kind: "setSetting",
+    document: SETTINGS,
+    key: "kept",
+    valueJson: "true",
+    now: 1000,
+  });
+  await engine.sync(WORKSPACE, 2000);
+  const { prefix, mine, moved } = await engine.post("layout", [
+    { workspace: SETTINGS, keyBytes, deviceId },
+  ]);
+  const dir = PathUtils.join(shared, ...prefix.split("/"));
+  let own = PathUtils.join(dir, moved);
+  if (!(await IOUtils.exists(own))) {
+    own = PathUtils.join(dir, mine);
+  }
+  Assert.ok(await IOUtils.exists(own), "the document's own file is published");
+
+  await IOUtils.write(own, GARBAGE);
+  await engine.sync(WORKSPACE, T0);
+  await engine.removeDocument(SETTINGS);
+  await engine.addDocument(SETTINGS);
+  await engine.sync(WORKSPACE, T0 + 11 * MINUTE);
+  Assert.deepEqual(
+    await copiesOf(own),
+    [],
+    "eleven minutes on, the file first seen again is where it was"
+  );
+  await engine.sync(WORKSPACE, T0 + 21 * MINUTE);
+  Assert.equal(
+    (await copiesOf(own)).length,
+    1,
+    "ten minutes after that it is set aside"
+  );
+});

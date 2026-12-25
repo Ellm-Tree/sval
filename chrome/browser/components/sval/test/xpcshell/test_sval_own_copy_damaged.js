@@ -482,3 +482,47 @@ add_task(async function a_newer_builds_own_file_is_left_alone() {
     restarted.terminate();
   }
 });
+
+/**
+ * A document let go and opened again begins with nothing in memory, as at a
+ * start, so its damaged own file opens from the second copy.
+ */
+add_task(async function a_document_opened_again_reads_its_second_copy() {
+  const SETTINGS = "settings";
+  const root = await makeTempDir("sval-own-copy-opened-again");
+  const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+  const deviceId = crypto.getRandomValues(new Uint8Array(16));
+  const engine = new SvalEngine({ root, keyBytes, deviceId });
+  try {
+    await engine.addDocument(SETTINGS);
+    await engine.mutate({
+      kind: "setSetting",
+      document: SETTINGS,
+      key: "kept",
+      valueJson: "true",
+      now: 1000,
+    });
+    await engine.sync(WORKSPACE, 2000);
+    Assert.deepEqual(await engine.settings(SETTINGS), { kept: true });
+    const { prefix, mine, moved } = await engine.post("layout", [
+      { workspace: SETTINGS, keyBytes, deviceId },
+    ]);
+    const dir = PathUtils.join(root, ...prefix.split("/"));
+    let own = PathUtils.join(dir, moved);
+    if (!(await IOUtils.exists(own))) {
+      own = PathUtils.join(dir, mine);
+    }
+
+    await engine.removeDocument(SETTINGS);
+    await IOUtils.write(own, DAMAGE["other bytes"](await IOUtils.read(own)));
+    await engine.addDocument(SETTINGS);
+    await engine.sync(WORKSPACE, 3000);
+    Assert.deepEqual(
+      await engine.settings(SETTINGS),
+      { kept: true },
+      "the document holds what its second copy held"
+    );
+  } finally {
+    engine.terminate();
+  }
+});

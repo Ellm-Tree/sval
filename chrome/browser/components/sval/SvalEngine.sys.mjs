@@ -3499,6 +3499,8 @@ export class SvalEngine extends SvalWorkerClient {
     if (!this.#extraDocuments.has(name)) {
       // The worker lets go of the files it held with the document.
       this.#sharedHeld.delete(name);
+      // Nobody sees the document's own file until it is registered again.
+      this.#ownUnreadSince.delete(name);
       await this.post("removeDocument", [name]);
     }
   }
