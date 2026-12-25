@@ -145,6 +145,36 @@ add_task(async function the_address_bar_keeps_a_long_hosts_end_in_view() {
 });
 
 /**
+ * An extension names itself, so a long name ending in a site's address must
+ * leave in view what says the page is an extension's.
+ */
+add_task(async function the_address_bar_keeps_an_extensions_start_in_view() {
+  const name = `${"Long ".repeat(8)}example.com`;
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: { name },
+    files: { "page.html": "<!doctype html><meta charset=utf-8><p>Page" },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  atTaskEnd(() => within(extension.unload(), 10_000, "its unloading"));
+  const label = document.getElementById("sval-urlbar-domain");
+  const host = label.querySelector(".sval-urlbar-host");
+  // Too narrow for the name, which the manifest's reader keeps short.
+  label.style.maxWidth = "160px";
+  atTaskEnd(() => label.style.removeProperty("max-width"));
+  const tab = await openPage(`moz-extension://${extension.uuid}/page.html`);
+  await TestUtils.waitForCondition(
+    () => BrowserTestUtils.isVisible(label) && host.textContent.endsWith(name),
+    "the extension's name shows"
+  );
+  Assert.greater(host.scrollWidth, host.clientWidth, "the name is too long");
+  const text = textBox(host, 0);
+  const box = host.getBoundingClientRect();
+  Assert.greaterOrEqual(text.left, box.left - 1, "its start is in view");
+  Assert.greater(text.right, box.right, "and its end is cut");
+  BrowserTestUtils.removeTab(tab);
+});
+
+/**
  * Alt-clicks link `selector` in `browser`'s page and waits for the Quick Peek to
  * show `url` loaded.
  *

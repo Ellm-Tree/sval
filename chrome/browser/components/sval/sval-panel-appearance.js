@@ -759,9 +759,8 @@ Object.assign(SvalPanel, {
    * Prefaces the window's title with the workspace it shows.
    *
    * `titlepreface` on the document element is Firefox's own hook for this
-   * (`SvalTabBrowser.getWindowTitleForBrowser` reads it, and `ext-sval.js`'s
-   * `setTitlePreface` is the WebExtension route to the same attribute), so this
-   * needs no patch, and `updateTitlebar` makes it take effect at once rather
+   * (`SvalTabBrowser.getWindowTitleForBrowser` reads it, after an extension's
+   * own preface), so this needs no patch, and `updateTitlebar` makes it take effect at once rather
    * than at the next tab switch.
    *
    * Every window does this, not only a torn-off one. A window that was torn off

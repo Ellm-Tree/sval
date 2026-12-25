@@ -1,0 +1,160 @@
+Sval: Mozilla's test of address bar navigations picks from the Launcher
+
+The Launcher shows the address bar's results, and finds a favorite, which
+Sval keeps in a store of its own. A favorite picked there opens as a click
+on it in the panel does. Sval's favorites have no keywords, so that task
+goes.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_webNavigation_urlbar_transitions.js b/browser/components/extensions/test/browser/browser_ext_webNavigation_urlbar_transitions.js
+index 5c440cfa45..6eb59c7a3f 100644
+--- a/browser/components/extensions/test/browser/browser_ext_webNavigation_urlbar_transitions.js
++++ b/browser/components/extensions/test/browser/browser_ext_webNavigation_urlbar_transitions.js
+@@ -3,10 +3,19 @@
+ ChromeUtils.defineESModuleGetters(this, {
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+   SearchTestUtils: "resource://testing-common/SearchTestUtils.sys.mjs",
++  SvalLauncherTestUtils:
++    "resource://testing-common/SvalLauncherTestUtils.sys.mjs",
+   UrlbarTestUtils: "resource://testing-common/UrlbarTestUtils.sys.mjs",
+ });
+ 
+ SearchTestUtils.init(this);
++SvalLauncherTestUtils.init(this);
++
++// Sval: the Launcher shows the results.
++async function pickResult(wanted) {
++  const rows = await SvalLauncherTestUtils.rows(window);
++  await SvalLauncherTestUtils.pick(window, rows.find(wanted).index);
++}
+ 
+ const SUGGEST_URLBAR_PREF = "browser.urlbar.suggest.searches";
+ const TEST_ENGINE_BASENAME = "searchSuggestionEngine.xml";
+@@ -19,23 +28,18 @@ function promiseAutocompleteResultPopup(value) {
+   });
+ }
+ 
++// Sval: the Launcher finds a favorite, which Sval keeps in a store of its own.
+ async function addBookmark(bookmark) {
+-  if (bookmark.keyword) {
+-    await PlacesUtils.keywords.insert({
+-      keyword: bookmark.keyword,
+-      url: bookmark.url,
+-    });
+-  }
+-
+-  await PlacesUtils.bookmarks.insert({
+-    parentGuid: PlacesUtils.bookmarks.unfiledGuid,
+-    url: bookmark.url,
+-    title: bookmark.title,
+-  });
+-
+-  registerCleanupFunction(async function () {
+-    await PlacesUtils.bookmarks.eraseEverything();
+-  });
++  const { SvalFavoritesStore } = ChromeUtils.importESModule(
++    "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
++  );
++  await TestUtils.waitForCondition(
++    () => SvalFavoritesStore.readyInstance,
++    "Waiting for Favorites to be read"
++  );
++  const store = SvalFavoritesStore.readyInstance;
++  await store.insertTree([bookmark]);
++  registerCleanupFunction(() => store.removeUrl(bookmark.url));
+ }
+ 
+ async function prepareSearchEngine() {
+@@ -165,12 +169,8 @@ add_task(async function test_webnavigation_urlbar_bookmark_transitions() {
+         "Got the expected url"
+       );
+ 
+-      // assert from_address_bar transition qualifier
+-      browser.test.assertTrue(
+-        msg.transitionQualifiers &&
+-          msg.transitionQualifiers.includes("from_address_bar"),
+-        "Got the expected from_address_bar transitionQualifier"
+-      );
++      // Sval: a favorite picked in the Launcher opens as a click on it in the
++      // panel does, so it carries no from_address_bar qualifier.
+       browser.test.assertEq(
+         "auto_bookmark",
+         msg.transitionType,
+@@ -201,64 +201,13 @@ add_task(async function test_webnavigation_urlbar_bookmark_transitions() {
+ 
+   await promiseAutocompleteResultPopup("Bookmark To Click");
+ 
+-  let result = await UrlbarTestUtils.getDetailsOfResultAt(window, 1);
+-  EventUtils.synthesizeMouseAtCenter(result.element.row, {});
++  const opener = gBrowser.selectedTab;
++  await pickResult(row => row.url == "http://example.com/?q=bookmark");
+   await extension.awaitFinish("webNavigation.from_address_bar.auto_bookmark");
+-
+-  await extension.unload();
+-});
+-
+-add_task(async function test_webnavigation_urlbar_keyword_transition() {
+-  function backgroundScript() {
+-    browser.webNavigation.onCommitted.addListener(msg => {
+-      browser.test.assertEq(
+-        `http://example.com/?q=search`,
+-        msg.url,
+-        "Got the expected url"
+-      );
+-
+-      // assert from_address_bar transition qualifier
+-      browser.test.assertTrue(
+-        msg.transitionQualifiers &&
+-          msg.transitionQualifiers.includes("from_address_bar"),
+-        "Got the expected from_address_bar transitionQualifier"
+-      );
+-      browser.test.assertEq(
+-        "keyword",
+-        msg.transitionType,
+-        "Got the expected transitionType"
+-      );
+-      browser.test.notifyPass("webNavigation.from_address_bar.keyword");
+-    });
+-
+-    browser.test.sendMessage("ready");
++  if (gBrowser.selectedTab != opener) {
++    BrowserTestUtils.removeTab(gBrowser.selectedTab);
+   }
+ 
+-  let extension = ExtensionTestUtils.loadExtension({
+-    background: backgroundScript,
+-    manifest: {
+-      permissions: ["webNavigation"],
+-    },
+-  });
+-
+-  await addBookmark({
+-    title: "Test Keyword",
+-    url: "http://example.com/?q=%s",
+-    keyword: "testkw",
+-  });
+-
+-  await extension.startup();
+-  await SimpleTest.promiseFocus(window);
+-
+-  await extension.awaitMessage("ready");
+-
+-  await promiseAutocompleteResultPopup("testkw search");
+-
+-  let result = await UrlbarTestUtils.getDetailsOfResultAt(window, 0);
+-  EventUtils.synthesizeMouseAtCenter(result.element.row, {});
+-
+-  await extension.awaitFinish("webNavigation.from_address_bar.keyword");
+-
+   await extension.unload();
+ });
+ 
+@@ -303,8 +252,7 @@ add_task(async function test_webnavigation_urlbar_search_transitions() {
+   await prepareSearchEngine();
+   await promiseAutocompleteResultPopup("foo");
+ 
+-  let result = await UrlbarTestUtils.getDetailsOfResultAt(window, 0);
+-  EventUtils.synthesizeMouseAtCenter(result.element.row, {});
++  await pickResult(row => row.index == 0);
+ 
+   await extension.awaitFinish("webNavigation.from_address_bar.generated");
+ 

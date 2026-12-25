@@ -798,11 +798,14 @@
       return this.window.document.title;
     }
 
+    // `titlepreface`, which Firefox's own uses, names the window's Workspace
+    // (`SvalPanel._applyWindowTitle`).
     setTitlePreface(titlePreface) {
       this.window.document.documentElement.setAttribute(
-        "titlepreface",
+        "sval-extension-titlepreface",
         titlePreface
       );
+      lazy.SvalTabBrowser.of(this.window).updateTitlebar();
     }
 
     get focused() {

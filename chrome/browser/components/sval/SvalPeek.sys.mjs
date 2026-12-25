@@ -2351,17 +2351,33 @@ export const SvalPeek = {
         originStoragePrincipal: inJar(params.originStoragePrincipal),
       },
     });
-    const { resolveOnContentBrowserCreated } = params;
-    if (resolveOnContentBrowserCreated) {
+    const { resolveOnContentBrowserCreated, frameID } = params;
+    // A link in a page names its frame, which an extension hears of as
+    // `webNavigation.onCreatedNavigationTarget`, as `openInWindow` tells it.
+    const source =
+      frameID != undefined && lazy.SvalTabBrowser.of(win)?.selectedBrowser;
+    if (resolveOnContentBrowserCreated || source) {
       const started = subject => {
         if (subject === peek) {
           Services.obs.removeObserver(
             started,
             "browser-delayed-startup-finished"
           );
-          resolveOnContentBrowserCreated(
-            lazy.SvalTabBrowser.of(peek).selectedBrowser
-          );
+          const browser = lazy.SvalTabBrowser.of(peek).selectedBrowser;
+          resolveOnContentBrowserCreated?.(browser);
+          if (source) {
+            Services.obs.notifyObservers(
+              {
+                wrappedJSObject: {
+                  url,
+                  createdTabBrowser: browser,
+                  sourceTabBrowser: source,
+                  sourceFrameID: frameID,
+                },
+              },
+              "webNavigation-createdNavigationTarget"
+            );
+          }
         }
       };
       Services.obs.addObserver(started, "browser-delayed-startup-finished");

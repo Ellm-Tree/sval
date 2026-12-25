@@ -523,17 +523,22 @@ export const SvalContainers = {
   },
 
   /**
-   * The window `tabs.create` opens a tab of container `cookieStoreId` in: the
-   * one showing its Workspace, or the frontmost one switched to it
+   * The window an extension's tab of container `cookieStoreId` opens in: the
+   * one showing its Workspace, or the frontmost one switched to it, for
+   * `tabs.create`, or a new one, for `windows.create`
    * (`SvalPeek.showWorkspace`).
    *
    * @param {string} cookieStoreId
+   * @param {object} [options]
+   * @param {boolean} [options.newWindow] Whether a window that shows another
+   *   Workspace stays as it is.
    * @returns {Promise<Window>}
    */
-  async windowFor(cookieStoreId) {
+  async windowFor(cookieStoreId, { newWindow = false } = {}) {
     const nodes = await nodesOf();
     const id = this.workspaceOf(nodes, cookieStoreId);
-    const win = id && (await lazy.SvalPeek.showWorkspace(id, nodes));
+    const win =
+      id && (await lazy.SvalPeek.showWorkspace(id, nodes, { newWindow }));
     if (!win) {
       throw refusal(`No cookie store exists with ID ${cookieStoreId}`);
     }

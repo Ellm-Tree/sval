@@ -5568,8 +5568,10 @@ export class SvalTabBrowser {
         ))
     ) {
       const root = doc.documentElement;
-      if (root.hasAttribute("titlepreface")) {
-        content += root.getAttribute("titlepreface");
+      // An extension's own preface (`windows.update`) comes first, where
+      // the extension is promised it, then the Workspace's name.
+      for (const name of ["sval-extension-titlepreface", "titlepreface"]) {
+        content += root.getAttribute(name) ?? "";
       }
       const tab = this.getTabForBrowser(browser);
       if (tab?._labelIsContentTitle) {

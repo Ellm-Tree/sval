@@ -1,0 +1,52 @@
+Sval: a new extension may run in private windows when every window is one
+
+Firefox's install prompt selects its private windows box when Firefox is
+always private. Sval opens every new window as private through a setting of
+its own (SvalAlwaysPrivate), which the prompt reads as well.
+
+diff --git a/browser/components/extensions/test/browser/browser_always_on_pbm_prompt.js b/browser/components/extensions/test/browser/browser_always_on_pbm_prompt.js
+index 67005c3120..606ba5f147 100644
+--- a/browser/components/extensions/test/browser/browser_always_on_pbm_prompt.js
++++ b/browser/components/extensions/test/browser/browser_always_on_pbm_prompt.js
+@@ -59,11 +59,10 @@ async function uninstall() {
+ }
+ 
+ add_task(async function () {
+-  is(
+-    PrivateBrowsingUtils.permanentPrivateBrowsing,
+-    true,
+-    "We are in permanent PBM for this test"
+-  );
++  // Sval: its own setting opens every new window as private.
++  await SpecialPowers.pushPrefEnv({
++    set: [["browser.sval.privateWindows.always", true]],
++  });
+ 
+   xpi = AddonTestUtils.createTempWebExtensionFile({
+     manifest: {
+diff --git a/browser/modules/ExtensionsUI.sys.mjs b/browser/modules/ExtensionsUI.sys.mjs
+index e12f29a277..faf6d6a238 100644
+--- a/browser/modules/ExtensionsUI.sys.mjs
++++ b/browser/modules/ExtensionsUI.sys.mjs
+@@ -17,6 +17,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   QuarantinedDomains: "resource://gre/modules/ExtensionPermissions.sys.mjs",
++  SvalAlwaysPrivate:
++    "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
+ });
+ 
+ ChromeUtils.defineLazyGetter(
+@@ -421,8 +423,11 @@ export var ExtensionsUI = {
+       !!strings.dataCollectionPermissions?.collectsTechnicalAndInteractionData;
+ 
+     const incognitoPermissionName = "internal:privateBrowsingAllowed";
++    // Sval: with every new window private, an extension kept out of private
++    // windows would run in none of them.
+     let grantPrivateBrowsingAllowed =
+-      lazy.PrivateBrowsingUtils.permanentPrivateBrowsing;
++      lazy.PrivateBrowsingUtils.permanentPrivateBrowsing ||
++      lazy.SvalAlwaysPrivate.on;
+     if (
+       showIncognitoCheckbox &&
+       // Usually false, unless the user tries to install a XPI file whose ID

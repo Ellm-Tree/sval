@@ -1,0 +1,68 @@
+Sval: a container's window is its isolated Workspace's own
+
+windows.create with a container's store opened a window on a new, shared
+Workspace, whose jar the page was then moved to, so it loaded with the
+user's other sign-ins. A container is an isolated Workspace, which one
+window at a time shows: the window showing it takes the page as a tab, or a
+new one opens on it.
+
+diff --git a/browser/components/extensions/parent/ext-windows.js b/browser/components/extensions/parent/ext-windows.js
+index 2bb7a45f4d..9fd546d011 100644
+--- a/browser/components/extensions/parent/ext-windows.js
++++ b/browser/components/extensions/parent/ext-windows.js
+@@ -7,6 +7,7 @@
+ ChromeUtils.defineESModuleGetters(this, {
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
++  SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
+ });
+ 
+ var { ExtensionError, promiseObserved } = ExtensionUtils;
+@@ -389,6 +390,47 @@ this.windows = class extends ExtensionAPIPersistent {
+           // There is no CSP associated with this extension, hence we explicitly pass null as the CSP argument.
+           args.appendElement(null); // csp
+ 
++          // Sval: a container is an isolated Workspace (SvalContainers), whose
++          // pages show in its own window alone, one it has or a new one.
++          if (
++            createData.tabId === null &&
++            (createData.type === null || createData.type == "normal") &&
++            isContainerCookieStoreId(createData.cookieStoreId)
++          ) {
++            const userContextId = getUserContextIdForCookieStoreId(
++              extension,
++              createData.cookieStoreId,
++              createData.incognito
++            );
++            const before = new Set(windowTracker.browserWindows());
++            const shown = await SvalContainers.windowFor(
++              createData.cookieStoreId,
++              { newWindow: true }
++            );
++            const opened = [createData.url ?? []].flat().map(url =>
++              shown.gBrowser.addTab(context.uri.resolve(url), {
++                triggeringPrincipal: principal,
++                userContextId,
++              })
++            );
++            if (opened.length) {
++              shown.gBrowser.selectedTab = opened[0];
++            }
++            const win = windowManager.getWrapper(shown);
++            if (!before.has(shown)) {
++              if (needResize) {
++                sanitizePositionParams(createData, shown);
++                win.updateGeometry(createData);
++              } else if (createData.state !== null) {
++                await win.setState(createData.state);
++              }
++            }
++            if (createData.titlePreface !== null) {
++              win.setTitlePreface(createData.titlePreface);
++            }
++            return win.convert({ populate: true });
++          }
++
+           let features = ["chrome"];
+ 
+           if (createData.type === null || createData.type == "normal") {

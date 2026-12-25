@@ -777,6 +777,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   direction: rtl;
+
+  /* The start says the page is an extension's, whatever the name it chose
+     ends in. */
+  &[data-extension] {
+    direction: ltr;
+  }
 }
 
 /* `fitAddress` reads the tail's overflow to choose how much of it fits. */

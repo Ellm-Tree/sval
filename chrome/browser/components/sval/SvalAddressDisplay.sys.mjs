@@ -3,7 +3,8 @@
 
 /**
  * What the address field shows while it is not focused: the site's host,
- * and the tail after it that {@link DISPLAY_PREF} asks for, in a label
+ * and the tail after it that {@link DISPLAY_PREF} asks for, or the name of
+ * the extension whose page it is, in a label
  * drawn over the field with the Launcher's key. The field keeps the full
  * address, so screen readers, copy and editing all see it; the label is
  * `aria-hidden`, and `sval-toolbar.css` hides the field's text under it.
@@ -41,6 +42,21 @@ export function displayDomain(uri) {
   } catch {
     return "";
   }
+}
+
+/**
+ * What the address bar shows for an extension's page while it is not focused,
+ * in place of an address that is only an id. An extension chooses its own
+ * name, a site's among them, so the name never stands alone.
+ *
+ * @param {nsIURI} uri
+ * @returns {string} "" for any other page.
+ */
+export function displayExtension(uri) {
+  const name =
+    uri?.schemeIs("moz-extension") && WebExtensionPolicy.getByURI(uri)?.name;
+  // Format and control characters could turn the text round.
+  return name ? `Extension - ${name.replace(/[\p{Cc}\p{Cf}]/gu, "")}` : "";
 }
 
 /**
@@ -203,10 +219,12 @@ export const SvalAddressDisplay = {
       try {
         uri = Services.io.createExposableURI(uri);
       } catch {}
-      const host = displayDomain(uri);
+      const domain = displayDomain(uri);
+      const host = domain || displayExtension(uri);
       hostText.textContent = host;
+      hostEl.toggleAttribute("data-extension", !domain && !!host);
       chunks =
-        host && mode !== "domain"
+        domain && mode !== "domain"
           ? tailChunks(addressTail(uri, gURLBar.untrimmedValue ?? "", mode))
           : [];
       fit();

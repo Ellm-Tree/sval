@@ -59,6 +59,12 @@ async function containersExtension() {
             const tab = await browser.tabs.create({ url, cookieStoreId });
             return { id: tab.id, cookieStoreId: tab.cookieStoreId };
           },
+          openWindow: async (url, cookieStoreId) => {
+            const win = await browser.windows.create({ url, cookieStoreId });
+            return win.tabs
+              .filter(tab => tab.active)
+              .map(tab => tab.cookieStoreId);
+          },
           byStore: async cookieStoreId =>
             (await browser.tabs.query({ cookieStoreId })).map(tab => tab.id),
           shownStore: async () =>
@@ -179,6 +185,68 @@ add_task(async function a_container_is_an_isolated_workspace() {
   const removed = await ask("remove", second.value.cookieStoreId);
   Assert.equal(removed.value?.name, "Bank", "remove answers the container");
   Assert.ok(!(await treeNodes())[bank], "the Workspace is deleted");
+});
+
+/**
+ * A container's window is its isolated Workspace's own, so its page never
+ * loads with the user's other sign-ins.
+ */
+add_task(async function a_containers_window_shows_its_workspace() {
+  const { ask } = await containersExtension();
+  const made = await ask("create", {
+    name: "Work",
+    color: "blue",
+    icon: "briefcase",
+  });
+  const store = made.value.cookieStoreId;
+  const work = workspaceNamed(await treeNodes(), "Work");
+  const showing = () =>
+    BrowserWindowTracker.orderedWindows.filter(
+      win => SvalWindowWorkspace.of(win).id === work
+    );
+  Assert.equal(showing().length, 0, "no window shows the Workspace yet");
+
+  Assert.deepEqual(
+    await ask("openWindow", OTHER_PAGE, store),
+    { value: [store] },
+    "the extension is given its page, in the container"
+  );
+  const [win] = showing();
+  Assert.ok(win && win !== window, "a new window shows the Workspace");
+  atTaskEnd(async () => {
+    await within(BrowserTestUtils.closeWindow(win), 10_000, "it closing");
+    if ((await treeNodes())[work]) {
+      await removeWorkspace(work);
+    }
+  });
+  const jar = SvalWorkspaceJar.userContextIdFor(await treeNodes(), work);
+  const pages = () =>
+    win.gBrowser.tabs.filter(
+      tab => tab.linkedBrowser.currentURI.spec === OTHER_PAGE
+    );
+  await pageReady(win.gBrowser.selectedBrowser, OTHER_PAGE);
+  await within(win.SvalPanel.observer.settled(), 10_000, "its tabs settling");
+  Assert.deepEqual(
+    pages().map(tab => tab.userContextId),
+    [jar],
+    "its page is in the Workspace's jar"
+  );
+
+  const windows = BrowserWindowTracker.orderedWindows.length;
+  await ask("openWindow", OTHER_PAGE, store);
+  await TestUtils.waitForCondition(
+    () => pages().length === 2,
+    "a second page opening in the Workspace's window"
+  );
+  Assert.equal(
+    BrowserWindowTracker.orderedWindows.length,
+    windows,
+    "with no window more"
+  );
+  Assert.ok(
+    pages().every(tab => tab.userContextId === jar),
+    "both in its jar"
+  );
 });
 
 /**

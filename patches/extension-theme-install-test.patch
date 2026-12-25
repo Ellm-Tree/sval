@@ -1,0 +1,27 @@
+Sval: Mozilla's theme install test leaves the colors to Sval's own
+
+Sval draws a theme's colors itself, over the Workspace's
+(browser_sval_extension_theme.js), so the test checks that the theme an
+extension installs is in use.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_management.js b/browser/components/extensions/test/browser/browser_ext_management.js
+index e4776583a8..7419045cee 100644
+--- a/browser/components/extensions/test/browser/browser_ext_management.js
++++ b/browser/components/extensions/test/browser/browser_ext_management.js
+@@ -111,13 +111,10 @@ add_task(async function test_management_install() {
+   is(id, "tiger@persona.beard", "Static web extension theme installed");
+   is(type, "theme", "Extension type is correct");
+ 
+-  is(
+-    getToolboxBackgroundColor(),
+-    "rgb(255, 165, 0)",
+-    "Background is the new black"
+-  );
+-
++  // Sval: a theme is drawn over the Workspace's colors, which Sval's own tests
++  // of themes check.
+   let addon = await AddonManager.getAddonByID("tiger@persona.beard");
++  ok(addon.isActive, "The theme is in use");
+ 
+   Assert.deepEqual(
+     addon.installTelemetryInfo,

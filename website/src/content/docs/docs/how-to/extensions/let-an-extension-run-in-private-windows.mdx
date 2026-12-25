@@ -3,6 +3,8 @@ title: Let an extension run in private windows
 description: Allow an extension to work in private windows, or stop it.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 An extension doesn't run in private windows until you let it. Once it
 runs in a private window, the extension can see what you do there.
 
@@ -23,6 +25,14 @@ The extension restarts so the change takes effect.
 - Some extensions can't run in private windows. Their page shows **Never**.
 - Some extensions need private windows to work. Their page shows
   **Always**. You can't change the setting for those extensions.
+
+<Since v="0.1.0-rc.16">
+
+- **Allow extension to run in private windows** starts checked if you've turned
+  on **Open every new window as a private window** in
+  Settings › Privacy and protection.
+
+</Since>
 
 ## Related pages
 

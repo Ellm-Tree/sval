@@ -236,6 +236,33 @@ add_task(async function the_address_bar_shows_only_the_domain_until_focused() {
   );
 });
 
+/**
+ * An extension picks its own name, so the address bar says it is one: a
+ * name that is a site's address must not read as that site.
+ */
+add_task(async function an_extensions_page_shows_the_extensions_name() {
+  const name = "example.com";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: { name },
+    files: { "page.html": "<!doctype html><meta charset=utf-8><p>Page" },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  atTaskEnd(() => within(extension.unload(), 10_000, "its unloading"));
+  const url = `moz-extension://${extension.uuid}/page.html`;
+  await BrowserTestUtils.withNewTab(url, async browser => {
+    browser.focus();
+    const host = document.querySelector(
+      "#sval-urlbar-domain .sval-urlbar-host"
+    );
+    await TestUtils.waitForCondition(
+      () => host.textContent.endsWith(name) && host.textContent !== name,
+      "the address bar naming the extension, and that it is one"
+    );
+    Assert.ok(BrowserTestUtils.isVisible(host), "the name shows");
+    Assert.equal(gURLBar.untrimmedValue, url, "the field keeps the address");
+  });
+});
+
 add_task(async function the_path_drops_whole_pieces_from_its_left() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.sval.urlbar.display", "path"]],

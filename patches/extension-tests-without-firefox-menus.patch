@@ -1,0 +1,336 @@
+Sval: Mozilla's extension tests leave out the menus Sval doesn't have
+
+The page menu's Open Link in Peek takes the place of Open Link in New
+Window, and a window's title names its Workspace before the page.
+
+The tasks that go opened the app menu, the bookmarks toolbar, Firefox's
+sidebar and the Library. An extension's items for a bookmark show in the
+Favorites menu, whose own test covers them
+(browser_sval_favorites_menu_extension_items.js).
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_action_openPopup.js b/browser/components/extensions/test/browser/browser_ext_action_openPopup.js
+index d404568e29..946957135b 100644
+--- a/browser/components/extensions/test/browser/browser_ext_action_openPopup.js
++++ b/browser/components/extensions/test/browser/browser_ext_action_openPopup.js
+@@ -69,18 +69,6 @@ add_task(async function test_contextmenu_in_content() {
+   );
+ });
+ 
+-add_task(async function test_appmenu() {
+-  const { CustomizableUITestUtils } = ChromeUtils.importESModule(
+-    "resource://testing-common/CustomizableUITestUtils.sys.mjs"
+-  );
+-  const cuiTestUtils = new CustomizableUITestUtils(window);
+-  await cuiTestUtils.openMainMenu();
+-
+-  await assertCannotOpenPopup();
+-
+-  await cuiTestUtils.hideMainMenu();
+-});
+-
+ add_task(async function test_notification_permission() {
+   await SpecialPowers.pushPrefEnv({
+     set: [["dom.webnotifications.requireuserinteraction", false]],
+diff --git a/browser/components/extensions/test/browser/browser_ext_contextMenus.js b/browser/components/extensions/test/browser/browser_ext_contextMenus.js
+index 812196d16a..5795725fca 100644
+--- a/browser/components/extensions/test/browser/browser_ext_contextMenus.js
++++ b/browser/components/extensions/test/browser/browser_ext_contextMenus.js
+@@ -1,12 +1,5 @@
+ "use strict";
+ 
+-Services.scriptloader.loadSubScript(
+-  "chrome://mochitests/content/browser/browser/components/places/tests/browser/head.js",
+-  this
+-);
+-/* globals withSidebarTree, synthesizeClickOnSelectedTreeCell, promiseLibrary, promiseLibraryClosed
+- */
+-
+ const PAGE =
+   "http://mochi.test:8888/browser/browser/components/extensions/test/browser/context.html";
+ 
+@@ -635,229 +628,3 @@ add_task(async function testRemoveAllWithTwoExtensions() {
+   await second.unload();
+   BrowserTestUtils.removeTab(tab);
+ });
+-
+-function bookmarkContextMenuExtension() {
+-  return ExtensionTestUtils.loadExtension({
+-    manifest: {
+-      permissions: ["contextMenus", "bookmarks", "activeTab"],
+-    },
+-    async background() {
+-      const url = "https://example.com/";
+-      const title = "Example";
+-      let newBookmark = await browser.bookmarks.create({
+-        url,
+-        title,
+-        parentId: "toolbar_____",
+-      });
+-      browser.contextMenus.onClicked.addListener(async (info, tab) => {
+-        browser.test.assertEq(
+-          undefined,
+-          tab,
+-          "click event in bookmarks menu is not associated with any tab"
+-        );
+-        browser.test.assertEq(
+-          newBookmark.id,
+-          info.bookmarkId,
+-          "Bookmark ID matches"
+-        );
+-
+-        await browser.test.assertRejects(
+-          browser.tabs.executeScript({ code: "'some code';" }),
+-          /Missing host permission for the tab/,
+-          "Content script should not run, activeTab should not be granted to bookmark menu events"
+-        );
+-
+-        let [bookmark] = await browser.bookmarks.get(info.bookmarkId);
+-        browser.test.assertEq(title, bookmark.title, "Bookmark title matches");
+-        browser.test.assertEq(url, bookmark.url, "Bookmark url matches");
+-        browser.test.assertFalse(
+-          info.hasOwnProperty("pageUrl"),
+-          "Context menu does not expose pageUrl"
+-        );
+-        await browser.bookmarks.remove(info.bookmarkId);
+-        browser.test.sendMessage("test-finish");
+-      });
+-      browser.contextMenus.create(
+-        {
+-          title: "Get bookmark",
+-          contexts: ["bookmark"],
+-        },
+-        () => {
+-          browser.test.sendMessage("bookmark-created", newBookmark.id);
+-        }
+-      );
+-    },
+-  });
+-}
+-
+-add_task(async function test_bookmark_contextmenu() {
+-  info("Adding a bookmark to the bookmarks toolbar.");
+-  let addedBookmark = await PlacesUtils.bookmarks.insert({
+-    parentGuid: PlacesUtils.bookmarks.toolbarGuid,
+-    title: "Test",
+-    url: "https://example.com",
+-  });
+-
+-  registerCleanupFunction(async () => {
+-    await PlacesUtils.bookmarks.remove(addedBookmark);
+-  });
+-
+-  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+-
+-  await toggleBookmarksToolbar(true);
+-
+-  const extension = bookmarkContextMenuExtension();
+-
+-  await extension.startup();
+-  await extension.awaitMessage("bookmark-created");
+-  let menu = await openChromeContextMenu(
+-    "placesContext",
+-    "#PersonalToolbar .bookmark-item:last-child"
+-  );
+-
+-  let menuItem = menu.getElementsByAttribute("label", "Get bookmark")[0];
+-  closeChromeContextMenu("placesContext", menuItem);
+-
+-  await extension.awaitMessage("test-finish");
+-  await extension.unload();
+-  await toggleBookmarksToolbar(false);
+-
+-  BrowserTestUtils.removeTab(tab);
+-});
+-
+-add_task(async function test_bookmark_sidebar_contextmenu() {
+-  await withSidebarTree("bookmarks", async tree => {
+-    let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+-
+-    let extension = bookmarkContextMenuExtension();
+-    await extension.startup();
+-    let bookmarkGuid = await extension.awaitMessage("bookmark-created");
+-
+-    let sidebar = window.SidebarController.browser;
+-    let menu = sidebar.contentDocument.getElementById("placesContext");
+-    tree.selectItems([bookmarkGuid]);
+-    let shown = BrowserTestUtils.waitForEvent(menu, "popupshown");
+-    synthesizeClickOnSelectedTreeCell(tree, { type: "contextmenu" });
+-    await shown;
+-
+-    let menuItem = menu.getElementsByAttribute("label", "Get bookmark")[0];
+-    closeChromeContextMenu("placesContext", menuItem, sidebar.contentWindow);
+-    await extension.awaitMessage("test-finish");
+-    await extension.unload();
+-
+-    BrowserTestUtils.removeTab(tab);
+-  });
+-});
+-
+-function bookmarkFolderContextMenuExtension() {
+-  return ExtensionTestUtils.loadExtension({
+-    manifest: {
+-      permissions: ["contextMenus", "bookmarks"],
+-    },
+-    async background() {
+-      const title = "Example";
+-      let newBookmark = await browser.bookmarks.create({
+-        title,
+-        parentId: "toolbar_____",
+-      });
+-      await new Promise(resolve =>
+-        browser.contextMenus.create(
+-          {
+-            title: "Get bookmark",
+-            contexts: ["bookmark"],
+-          },
+-          resolve
+-        )
+-      );
+-      browser.contextMenus.onClicked.addListener(async info => {
+-        browser.test.assertEq(
+-          newBookmark.id,
+-          info.bookmarkId,
+-          "Bookmark ID matches"
+-        );
+-
+-        let [bookmark] = await browser.bookmarks.get(info.bookmarkId);
+-        browser.test.assertEq(title, bookmark.title, "Bookmark title matches");
+-        browser.test.assertFalse(
+-          info.hasOwnProperty("pageUrl"),
+-          "Context menu does not expose pageUrl"
+-        );
+-        await browser.bookmarks.remove(info.bookmarkId);
+-        browser.test.sendMessage("test-finish");
+-      });
+-      browser.test.sendMessage("bookmark-created", newBookmark.id);
+-    },
+-  });
+-}
+-
+-add_task(async function test_organizer_contextmenu() {
+-  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+-  let library = await promiseLibrary("BookmarksToolbar");
+-
+-  let menu = library.document.getElementById("placesContext");
+-  let mainTree = library.document.getElementById("placeContent");
+-  let leftTree = library.document.getElementById("placesList");
+-
+-  let tests = [
+-    [mainTree, bookmarkContextMenuExtension],
+-    [mainTree, bookmarkFolderContextMenuExtension],
+-    [leftTree, bookmarkFolderContextMenuExtension],
+-  ];
+-
+-  for (let [tree, makeExtension] of tests) {
+-    let extension = makeExtension();
+-    await extension.startup();
+-    let bookmarkGuid = await extension.awaitMessage("bookmark-created");
+-
+-    tree.selectItems([bookmarkGuid]);
+-    let shown = BrowserTestUtils.waitForEvent(menu, "popupshown");
+-    synthesizeClickOnSelectedTreeCell(tree, { type: "contextmenu" });
+-    await shown;
+-
+-    let menuItem = menu.getElementsByAttribute("label", "Get bookmark")[0];
+-    closeChromeContextMenu("placesContext", menuItem, library);
+-    await extension.awaitMessage("test-finish");
+-    await extension.unload();
+-  }
+-
+-  await promiseLibraryClosed(library);
+-  BrowserTestUtils.removeTab(tab);
+-});
+-
+-add_task(async function test_bookmark_context_requires_permission() {
+-  await toggleBookmarksToolbar(true);
+-
+-  const extension = ExtensionTestUtils.loadExtension({
+-    manifest: {
+-      permissions: ["contextMenus"],
+-    },
+-    background() {
+-      browser.contextMenus.create(
+-        {
+-          title: "Get bookmark",
+-          contexts: ["bookmark"],
+-        },
+-        () => {
+-          browser.test.sendMessage("bookmark-created");
+-        }
+-      );
+-    },
+-  });
+-  await extension.startup();
+-  await extension.awaitMessage("bookmark-created");
+-  let menu = await openChromeContextMenu(
+-    "placesContext",
+-    "#PersonalToolbar .bookmark-item:last-child"
+-  );
+-
+-  Assert.equal(
+-    menu.getElementsByAttribute("label", "Get bookmark").length,
+-    0,
+-    "bookmark context menu not created with `bookmarks` permission."
+-  );
+-
+-  closeChromeContextMenu("placesContext");
+-
+-  await extension.unload();
+-  await toggleBookmarksToolbar(false);
+-});
+diff --git a/browser/components/extensions/test/browser/browser_ext_webNavigation_onCreatedNavigationTarget_contextmenu.js b/browser/components/extensions/test/browser/browser_ext_webNavigation_onCreatedNavigationTarget_contextmenu.js
+index c09f49330b..60fe5b04fc 100644
+--- a/browser/components/extensions/test/browser/browser_ext_webNavigation_onCreatedNavigationTarget_contextmenu.js
++++ b/browser/components/extensions/test/browser/browser_ext_webNavigation_onCreatedNavigationTarget_contextmenu.js
+@@ -95,14 +95,14 @@ add_task(async function test_on_created_navigation_target_from_context_menu() {
+     },
+   });
+ 
+-  info("Open link in a new window from the context menu");
++  info("Open link in a Peek from the context menu");
+ 
+   await runCreatedNavigationTargetTest({
+     extension,
+     async openNavTarget() {
+       await clickContextMenuItem({
+         pageElementSelector: "#test-create-new-window-from-context-menu",
+-        contextMenuItemLabel: "Open Link in New Window",
++        contextMenuItemLabel: "Open Link in Peek",
+       });
+     },
+     expectedWebNavProps: {
+@@ -162,7 +162,7 @@ add_task(
+         await clickContextMenuItem({
+           pageElementSelector:
+             "#test-create-new-window-from-context-menu-subframe",
+-          contextMenuItemLabel: "Open Link in New Window",
++          contextMenuItemLabel: "Open Link in Peek",
+           frameIndex: 0,
+         });
+       },
+diff --git a/browser/components/extensions/test/browser/browser_ext_windows.js b/browser/components/extensions/test/browser/browser_ext_windows.js
+index 0e85ccabb2..ba0c339600 100644
+--- a/browser/components/extensions/test/browser/browser_ext_windows.js
++++ b/browser/components/extensions/test/browser/browser_ext_windows.js
+@@ -126,7 +126,8 @@ add_task(async function testWindowTitle() {
+       realWin,
+       () => {
+         return (
+-          realWin.document.title.startsWith(expectedPreface || START_TITLE) &&
++          // Sval: the title names the window's Workspace before the page.
++          realWin.document.title.startsWith(expectedPreface) &&
+           realWin.document.title.includes(START_TITLE)
+         );
+       },
+@@ -143,9 +144,8 @@ add_task(async function testWindowTitle() {
+       realWin,
+       () => {
+         return (
+-          realWin.document.title.startsWith(
+-            expected.after.preface || expected.after.text
+-          ) && realWin.document.title.includes(expected.after.text)
++          realWin.document.title.startsWith(expected.after.preface) &&
++          realWin.document.title.includes(expected.after.text)
+         );
+       },
+       "Updated window starts with the expected preface and includes the right title text."

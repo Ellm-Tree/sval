@@ -369,6 +369,18 @@ browser/components/extensions/test/browser/browser_ext_incognito_views.js  # ext
 browser/components/extensions/test/browser/browser_ext_menus_targetElement.js  # extension APIs in Sval's window
 browser/components/extensions/test/browser/browser_ext_webrtc.js  # extension APIs in Sval's window
 browser/components/extensions/test/browser/browser_ext_windows_size.js x11-only  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_action_openPopup.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_contextMenus.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_webNavigation_onCreatedNavigationTarget.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_webNavigation_onCreatedNavigationTarget_contextmenu.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_windows.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_webNavigation_urlbar_transitions.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_management.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_browsingData_cookieStoreId.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_tabs_onUpdated_filter.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_windows_create_cookieStoreId.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_tabs_discarded.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_always_on_pbm_prompt.js  # covers extension-install-in-always-private
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_DownloadLastDirWithCPS.js  # covers private-window-sessions
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_downloadLastDir.js  # covers private-window-sessions

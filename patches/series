@@ -742,3 +742,9 @@ confirmation-hint-over-the-page.patch
 extension-tests-in-settings.patch
 extension-tabs-events-in-private-windows.patch
 extension-search-tests-on-svals-engines.patch
+extension-container-windows.patch
+extension-install-in-always-private.patch
+extension-tests-without-firefox-menus.patch
+extension-launcher-transitions.patch
+extension-container-tests-on-workspaces.patch
+extension-theme-install-test.patch
