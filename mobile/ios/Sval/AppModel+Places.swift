@@ -3,8 +3,8 @@
 
 import Foundation
 
-/// Where each tab was last read, here or on another device, and when this
-/// device last had each tab in front (direct sync spec §6.2). In memory
+/// Where each tab was last read, here or on another device, and when the
+/// user last came to or used each tab here (direct sync spec §6.2). In memory
 /// alone, since a place holds the page's address and text.
 final class HeldPlaces {
     /// How many tabs places are held for.
@@ -22,6 +22,8 @@ final class HeldPlaces {
     private var order: [String] = []
     private var used: [String: ContinuousClock.Instant] = [:]
     private var usedOrder: [String] = []
+    /// The tab in front, once the user has used it.
+    private var inUse: String?
 
     func keep(_ place: DirectPlace, at: ContinuousClock.Instant) {
         held[place.tab] = Held(place: place, at: at)
@@ -35,7 +37,18 @@ final class HeldPlaces {
         return held.removeValue(forKey: tab)
     }
 
+    /// The user scrolled, tapped or typed in `tab`, or opened a page in it.
     func use(_ tab: String, at: ContinuousClock.Instant) {
+        come(to: tab, at: at)
+        inUse = tab
+    }
+
+    /// Whether the user has used `tab` since coming to it.
+    func isUsed(_ tab: String) -> Bool { inUse == tab }
+
+    /// The user came to `tab`, which counts as its last use.
+    func come(to tab: String, at: ContinuousClock.Instant) {
+        inUse = nil
         used[tab] = at
         usedOrder.removeAll { $0 == tab }
         usedOrder.append(tab)
@@ -67,10 +80,12 @@ extension AppModel {
         if !placesOn { places.clear() }
     }
 
-    /// Sends where tab `tab` is read here: never for a private tab, a tab
-    /// that is no tab of the tree, or one in an agent's Workspace.
+    /// Sends where tab `tab` is read here: only once the user has used it
+    /// since coming to it, as a page Sval moved, or left where it was, says
+    /// nothing new. Never for a private tab, a tab that is no tab of the
+    /// tree, or one in an agent's Workspace.
     func sendPlace(tab: String, url: URL, _ reading: MarkupScript.Place) {
-        guard placesOn, let direct, ["https", "http"].contains(url.scheme), !isPrivate(tab),
+        guard placesOn, let direct, places.isUsed(tab), ["https", "http"].contains(url.scheme), !isPrivate(tab),
               row(tab)?.kind == .tab, workspace(of: tab).flatMap(row)?.agent == nil
         else { return }
         let quote = reading.quote.map {
@@ -79,7 +94,6 @@ extension AppModel {
         let place = DirectPlace(tab: tab, url: url.absoluteString, at: reading.at, quote: quote,
                                 device: direct.syncer.deviceHex)
         places.keep(place, at: .now)
-        places.use(tab, at: .now)
         direct.run.send([place])
     }
 
@@ -109,20 +123,21 @@ extension AppModel {
         }
     }
 
-    /// The place to scroll tab `id` to as the user comes to it, showing
-    /// `url`: one another device read since this one last had it in front.
-    /// It is used up, and `left` is the tab that left the front.
-    func placeComing(to id: String, showing url: URL?, left: String?) -> DirectPlace? {
-        let now = ContinuousClock.now
-        if let left, left != id { places.use(left, at: now) }
+    /// The place to take tab `id` to as the user comes to it: one another
+    /// device read since the user last used the tab here. It is used up.
+    func placeComing(to id: String) -> DirectPlace? {
         let last = places.lastUse(id)
-        places.use(id, at: now)
-        guard placesOn, let own = direct?.syncer.deviceHex, let had = places.held[id],
-              had.place.device != own, last.map({ had.at > $0 }) ?? true
-        else { return nil }
+        places.come(to: id, at: .now)
+        guard placesOn, let own = direct?.syncer.deviceHex else { return nil }
+        guard let had = places.held[id], had.place.device != own else {
+            Diagnostics.log("places: none from a computer for tab \(Browser.tag(id)), of \(places.held.count) held")
+            return nil
+        }
+        guard last.map({ had.at > $0 }) ?? true else {
+            Diagnostics.log("places: tab \(Browser.tag(id)) was used here since a computer read it")
+            return nil
+        }
         _ = places.take(id)
-        let page = { (text: String) in text.split(separator: "#", maxSplits: 1).first.map(String.init) ?? text }
-        guard let url, page(url.absoluteString) == page(had.place.url) else { return nil }
         return had.place
     }
 

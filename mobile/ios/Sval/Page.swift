@@ -13,6 +13,8 @@ import WebKit
 protocol PageOwner: AnyObject {
     /// Whether a load may run JavaScript.
     func scriptAllowed(for action: WKNavigationAction, in view: WKWebView, of page: Page) -> Bool
+    /// The user touched the page or pressed a key in it.
+    func pressed(_ page: Page)
     /// The page has held `url` and `title` for `Page.settle`.
     func navigated(_ page: Page, to url: URL, title: String, fromHistory: Bool)
     /// The page's address, title, progress or Back and Forward changed.
@@ -1030,6 +1032,7 @@ final class Page: NSObject, WKNavigationDelegate {
 
     private static let pressedMessage = "svalPressed"
     fileprivate func notePressed() {
+        owner?.pressed(self)
         guard suspensions.contains(.hold) else { return }
         lift([.hold])
         log("a touch in the page ended Sval's hold")
@@ -1299,7 +1302,7 @@ final class Page: NSObject, WKNavigationDelegate {
     /// Whether the page has media playing, as its frames last said.
     var playing: Bool { !playingFrames.isEmpty }
 
-    fileprivate func noteTyping() {
+    func noteTyping() {
         typedInto = true
     }
 

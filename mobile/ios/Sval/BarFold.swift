@@ -102,6 +102,11 @@ final class PageScroll: NSObject, UIScrollViewDelegate {
         report(.touched)
     }
 
+    /// A tap on the status bar, which drags nothing.
+    func scrollViewDidScrollToTop(_ scroll: UIScrollView) {
+        report(.moved(by: 0, atTop: true))
+    }
+
     /// Offsets the page sets itself, as a load or an anchor does, move the
     /// bar not at all: only a finger's drag or its coasting do.
     func scrollViewDidScroll(_ scroll: UIScrollView) {

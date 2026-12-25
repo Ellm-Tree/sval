@@ -18,6 +18,7 @@ final class PageOwnerStub: PageOwner {
     func scriptAllowed(for action: WKNavigationAction, in view: WKWebView, of page: Page) -> Bool { true }
     func navigated(_ page: Page, to url: URL, title: String, fromHistory: Bool) {}
     func stateChanged(_ page: Page) {}
+    func pressed(_ page: Page) {}
     func scrolled(_ page: Page, _ report: ScrollReport) {}
     func mediaChoice(for host: String?, on page: Page) -> SiteRules.Media { page.media }
     func remake(_ page: Page, loading url: URL, why: String) {}

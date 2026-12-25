@@ -17,6 +17,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
+  SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   UndoCountdown: "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
   agentLabelOf: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -26,6 +27,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   registerActor: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   scrollBack: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   scrollTab: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
+  turnTab: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
 });
 
 /**
@@ -37,14 +39,23 @@ export const PLACES_PREF = "browser.sval.direct.places";
 /** How many tabs places are held for (spec §6.2). */
 const MOST = 50;
 
+/** How much younger a copy of a place may come back than it left. */
+const COPY_MS = 2_000;
+
 /** How many tabs this device's own last use is remembered for. */
 const MOST_USED = 500;
 
 /** Where each tab was last read: `{ place, at }` by tab id, oldest first. */
 const held = new Map();
 
-/** When this device last had each tab in front, by tab id, oldest first. */
+/** When the user last came to or used each tab here, by id, oldest first. */
 const used = new Map();
+
+/** When the user came to each tab that had no id yet, as a new one has none. */
+const cameBefore = new WeakMap();
+
+/** The id of the tab last come to, once the user has used it. */
+let inUse = null;
 
 /**
  * Direct sync's run while it has connections to send through: `{ own,
@@ -130,6 +141,16 @@ function sendable(browser) {
   return { win, tab, id };
 }
 
+/**
+ * @param {string} device The hex id of the device that read the page.
+ * @param {boolean} exact Whether the page is at the place itself.
+ * @returns {string} What the message over a page Sval scrolled says.
+ */
+function pickedUpText(device, exact) {
+  const name = lazy.SvalDeviceNames.nameOf(device) || "your other device";
+  return `Scrolled ${exact ? "to" : "near"} where you left off on ${name}`;
+}
+
 export const SvalDirectPlaces = {
   /**
    * Starts sending and taking places through direct sync's run, or stops
@@ -152,20 +173,36 @@ export const SvalDirectPlaces = {
   },
 
   /**
-   * Takes where the page in `browser` is read here, and sends it.
+   * The user pressed a key or the pointer in the page in `browser`.
+   *
+   * @param {Element} browser
+   */
+  use(browser) {
+    const shown = isOn() && sendable(browser);
+    if (shown) {
+      keep(used, shown.id, now(), MOST_USED);
+      inUse = shown.id;
+    }
+  },
+
+  /**
+   * Takes where the page in `browser` is read here, and sends it. A page
+   * that opened in a tab the user has not used since coming to it, as one
+   * restored or opened by Sval does, says nothing new.
    *
    * @param {Element} browser
    * @param {object} reading From `SvalHandoffChild`.
    * @param {string} reading.url The page's address.
    * @param {number} reading.at The share of the page above the screen.
    * @param {?object} reading.quote The text at the top of the screen.
+   * @param {boolean} [reading.opened] Whether the page has just opened.
    */
-  read(browser, { url, at, quote }) {
+  read(browser, { url, at, quote, opened = false }) {
     if (!isOn() || !/^https?:/.test(url ?? "")) {
       return;
     }
     const shown = sendable(browser);
-    if (!shown) {
+    if (!shown || (opened && inUse !== shown.id)) {
       return;
     }
     const place = { tab: shown.id, url, at, device: link.own };
@@ -174,6 +211,7 @@ export const SvalDirectPlaces = {
     }
     keep(held, shown.id, { place, at: now() }, MOST);
     keep(used, shown.id, now(), MOST_USED);
+    inUse = shown.id;
     link.send([{ ...place, age: 0 }]);
   },
 
@@ -198,8 +236,10 @@ export const SvalDirectPlaces = {
       const had = held.get(place.tab);
       // A copy of the place held comes back a little younger than it left,
       // since time on the wire counts in no age. Taking it as newer would
-      // pass it round the devices forever.
-      if (had && (had.at >= at || same(had.place, place))) {
+      // pass it round the devices forever. The same place well after it is
+      // the user back there, at the top of the page for one.
+      const copy = had && same(had.place, place) && at - had.at < COPY_MS;
+      if (had && (had.at >= at || copy)) {
         continue;
       }
       keep(held, place.tab, { place, at }, MOST);
@@ -230,53 +270,59 @@ export const SvalDirectPlaces = {
    * @param {Window} win A browser window.
    */
   startWindow(win) {
-    let front = lazy.SvalTabBrowser.of(win).selectedTab;
     lazy.SvalTabBrowser.of(win).tabContainer.addEventListener(
       "TabSelect",
       () => {
         const tab = lazy.SvalTabBrowser.of(win).selectedTab;
-        const left = front && lazy.SvalTabs.nodeIdOf(front);
-        if (left) {
-          keep(used, left, now(), MOST_USED);
-        }
-        front = tab;
-        this.cameTo(win, tab);
+        this.cameTo(win, tab).catch(err =>
+          lazy.SvalLog.warn(
+            `a tab took no place from another device: ${lazy.SvalLog.errorName(err)}`
+          )
+        );
       }
     );
   },
 
   /**
-   * Scrolls `tab`, which the user has just come to, to where another device
-   * read it since this one last had it in front, once.
+   * Takes `tab`, which the user has just come to, to where another device
+   * read it since the user last used it here, once: to the page read there
+   * first, when the tab is at another.
    *
    * @param {Window} win
    * @param {object} tab
    */
-  cameTo(win, tab) {
+  async cameTo(win, tab) {
     const id = tab && lazy.SvalTabs.nodeIdOf(tab);
     if (!id) {
+      if (tab) {
+        cameBefore.set(tab, now());
+      }
       return;
     }
     const had = held.get(id);
-    const last = used.get(id) ?? -Infinity;
+    const last = used.get(id) ?? cameBefore.get(tab) ?? -Infinity;
     keep(used, id, now(), MOST_USED);
+    inUse = null;
     if (!isOn() || !had || had.place.device === link.own || had.at <= last) {
       return;
     }
-    const { currentWindowGlobal } = tab.linkedBrowser.browsingContext ?? {};
-    const url =
-      currentWindowGlobal?.documentURI?.spec ?? lazy.SvalTabs.openingUrl(tab);
+    const url = lazy.SvalTabs.openingUrl(tab);
     held.delete(id);
-    if (
-      page(had.place.url) !== page(url) ||
-      lazy.PrivateBrowsingUtils.isBrowserPrivate(tab.linkedBrowser)
-    ) {
+    if (lazy.PrivateBrowsingUtils.isBrowserPrivate(tab.linkedBrowser)) {
       return;
     }
     const { at, quote } = had.place;
     const selectors = quote && [{ type: "TextQuoteSelector", ...quote }];
-    lazy.scrollTab(win, tab, url, { at, selectors });
-    this.showPickedUp(win, tab, had.place.device);
+    const turns = page(had.place.url) !== page(url);
+    if (!turns) {
+      lazy.scrollTab(win, tab, url, { at, selectors });
+    } else if (
+      !/^https?:/.test(had.place.url) ||
+      !(await lazy.turnTab(win, tab, had.place.url, { at, selectors }))
+    ) {
+      return;
+    }
+    this.showPickedUp(win, tab, had.place.device, turns);
   },
 
   /**
@@ -286,19 +332,17 @@ export const SvalDirectPlaces = {
    * @param {Window} win
    * @param {object} tab
    * @param {string} device The hex id of the device that read it.
+   * @param {boolean} turns Whether the tab went to another page.
    */
-  showPickedUp(win, tab, device) {
+  showPickedUp(win, tab, device, turns) {
     const stack = tab.linkedBrowser.parentNode;
     stack.querySelector(".sval-picked-up")?.remove();
-    const name = lazy.SvalDeviceNames.nameOf(device);
     const make = (tag, attrs = {}) =>
       lazy.htmlElement(win.document, tag, { attrs });
     const { el, undoButton, dismissButton, ring } = lazy.buildUndoMessage(
       make,
       {
-        text: name
-          ? `Scrolled to where you left off on ${name}`
-          : "Scrolled to where you left off on your other device",
+        text: pickedUpText(device, true),
         action: "Go Back",
       }
     );
@@ -311,7 +355,13 @@ export const SvalDirectPlaces = {
       box.remove();
     };
     undoButton.addEventListener("click", () => {
-      lazy.scrollBack(tab);
+      const browser = tab.linkedBrowser;
+      if (turns && browser.canGoBackIgnoringUserInteraction) {
+        // Gecko's Back passes over a page the user never clicked in.
+        browser.goBack(false);
+      } else {
+        lazy.scrollBack(tab);
+      }
       close();
     });
     dismissButton.addEventListener("click", close);
@@ -331,6 +381,24 @@ export const SvalDirectPlaces = {
       reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
       onEnd: close,
     });
+  },
+
+  /**
+   * Has the message over `browser`'s page say whether the page shows the
+   * place itself, once the page has scrolled.
+   *
+   * @param {Element} browser
+   * @param {{exact: boolean}} ended From `SvalHandoffChild`.
+   */
+  scrolled(browser, { exact }) {
+    const box = browser.parentNode?.querySelector(".sval-picked-up");
+    if (box) {
+      box.dataset.exact = exact;
+      box.querySelector(".sval-undo-text").textContent = pickedUpText(
+        box.dataset.device,
+        exact
+      );
+    }
   },
 
   /** The places held, for tests. */

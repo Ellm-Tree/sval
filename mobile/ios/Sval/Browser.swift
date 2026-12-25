@@ -761,8 +761,8 @@ final class Browser {
         let moved = id != currentTabId
         if moved, let left = currentTabId { media[left]?.leftFront = .now }
         media[id]?.leftFront = nil
-        let left = currentTabId
         currentTabId = id
+        let kept = pages[id] == nil ? offloaded.saved(id)?.address : nil
         // The tab that left the front may sleep, and the one in front may not.
         if moved, !media.isEmpty { startMediaChecks() }
         makeShownPages()
@@ -800,7 +800,7 @@ final class Browser {
             }
             leftAt[workspace] = nil
         }
-        if moved { pickUp(id, left: left) }
+        if moved { pickUp(id, kept: kept) }
         useTimer?.cancel()
         useTimer = Task { [weak self] in
             try? await Task.sleep(for: Self.useDwell)
@@ -875,6 +875,7 @@ final class Browser {
         }
         if let id = currentTabId, let page = pages[id] {
             visitTransition[id] = transition
+            model.places.use(id, at: .now)
             page.load(url)
         } else if let parent = workspaceId ?? model.workspaces.first?.id {
             await openNewTab(url, in: parent, transition: transition)
@@ -1282,29 +1283,55 @@ final class Browser {
 
     @ObservationIgnored private var pickingUp: Task<Void, Never>?
 
-    /// Scrolls tab `id`, which the user has just come to, to where a
-    /// computer read it since this device last had it in front, and says so
-    /// with Go Back (direct sync spec §6.2 and §6.3).
-    private func pickUp(_ id: String, left: String?) {
-        let shown = pages[id]?.view.url ?? model.row(id)?.url.flatMap(URL.init(string:))
-        guard let place = model.placeComing(to: id, showing: shown, left: left) else { return }
+    /// Takes tab `id`, which the user has just come to, to where a computer
+    /// read it since the user last used it here, and says so with Go Back
+    /// (direct sync spec §6.2 and §6.3): to the page read there first, when
+    /// the tab is at another. `kept` is the address of the saved state the
+    /// tab's page was made from.
+    private func pickUp(_ id: String, kept: String?) {
+        guard let place = model.placeComing(to: id) else { return }
         pickingUp?.cancel()
         pickingUp = Task { [weak self] in
-            // A page made as it comes to the front loads first.
-            for _ in 0..<300 {
-                guard let self, !Task.isCancelled, currentTabId == id else { return }
-                if let view = pages[id]?.view, !view.isLoading || view.estimatedProgress > 0.5 { break }
-                try? await Task.sleep(for: .milliseconds(100))
+            guard let self, let page = pages[id] else { return }
+            let view = page.view
+            let had = kept ?? view.url?.absoluteString ?? model.row(id)?.url ?? ""
+            let turns = DirectPlace.page(had) != place.page
+            // A page made for a tab another device moved is loading the
+            // tree's address already.
+            let opening = kept == nil ? had : model.row(id)?.url ?? had
+            let left = view.backForwardList.currentItem
+            if DirectPlace.page(opening) != place.page {
+                guard AppModel.opensHere(place.url), let url = URL(string: place.url) else { return }
+                if await page.mustStay() {
+                    Diagnostics.log("places: tab \(Self.tag(id)) stays on its page, which something would be lost with")
+                    return
+                }
+                guard !Task.isCancelled, currentTabId == id, pages[id] === page else { return }
+                Diagnostics.log("places: tab \(Self.tag(id)) goes to the page a computer read")
+                page.load(url)
             }
-            guard let self, !Task.isCancelled, currentTabId == id, let view = pages[id]?.view,
-                  let before = await MarkupScript.go(to: place, in: view)
-            else { return }
-            let name = model.deviceName(place.device)
+            // The page may still be loading, and one that redirects never
+            // shows the place's address.
+            var shown: MarkupScript.Gone?
+            for _ in 0..<300 where shown == nil {
+                guard !Task.isCancelled, currentTabId == id, pages[id] === page else { return }
+                let item = view.backForwardList.currentItem
+                let landed = !view.isLoading && item != nil && (!turns || item !== left)
+                shown = await MarkupScript.go(to: place, anywhere: landed, in: view)
+                if shown == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            }
+            guard !Task.isCancelled, currentTabId == id, let gone = shown else { return }
+            Diagnostics.log("places: tab \(Self.tag(id)) scrolled \(gone.exact ? "to" : "near") a computer's place")
+            let name = model.deviceName(place.device) ?? "your computer"
             model.toasts.show(Toast(
-                text: name.map { "Scrolled to where you left off on \($0)" } ?? "Scrolled to where you left off on your computer",
+                text: "Scrolled \(gone.exact ? "to" : "near") where you left off on \(name)",
                 undo: { [weak view] in
                     guard let view else { return }
-                    Task { await MarkupScript.back(to: before, in: view) }
+                    if turns, view.canGoBack {
+                        view.goBack()
+                    } else {
+                        Task { await MarkupScript.back(in: view) }
+                    }
                 },
                 action: "Go Back", symbol: "laptopcomputer"))
         }

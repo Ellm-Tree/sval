@@ -312,6 +312,8 @@ and the share of the page above it. This is what the Handoff link carries.
 
 - At most one a second, and only the newest. One that hasn't gone yet is
   replaced.
+- Only once the user has used the tab since coming to it. A page Sval opened or
+  scrolled says nothing new, and would replace a newer place elsewhere.
 - Never for a private tab, a local node (`Content::local`), or a tab of an
   agent's Workspace that only the agent is using.
 - A page's text is in it, so it is held in memory alone and never logged.
@@ -320,12 +322,19 @@ and the share of the page above it. This is what the Handoff link carries.
 
 The receiving device keeps the newest place for each tab, for the 50 tabs most
 recently heard about. It uses one when the user comes to that tab, and only
-when all of these hold:
+when both of these hold:
 
 1. **The user is coming to the tab.** A tab already on screen never moves.
-2. **The place is newer than this device's own last use of the tab.** Both are
-   measured on this device's own clock, from when the place arrived.
-3. **The addresses match.** A place for another page is dropped.
+2. **The place is newer than the user's own last use of the tab here:** the last
+   time they came to it, scrolled it, pressed something in it or opened a page in
+   it. Leaving a tab is no use of it, so one left in front while the user read it
+   on another device still picks up. Both times are measured on this device's own
+   clock, the place's from when it arrived.
+
+**A place on another page** opens that page in the tab first, as a page of its
+own in the tab's history, and Go Back returns to the one the tab was on. A tab
+stays on its page when leaving it would lose something: what the user typed,
+sound, a call, or a page that asks to stay.
 
 The place is then used up, so coming back a second time leaves the page where
 it is.
@@ -333,6 +342,17 @@ it is.
 **A page that has to load** scrolls once it is parsed, and again once its images
 have loaded, unless the user has touched it, as a handed-over page does
 (`SvalHandoffChild`).
+
+**A page made from its saved state** is scrolled to its old place by the browser
+engine too, which would undo this. The desktop scrolls to the other device's
+place once the tab is restored. WebKit gives no such sign, so the iPhone holds
+the page at the place until five seconds after its load, and lets go when the
+user touches it.
+
+**A page that hides the text here,** as a phone layout's collapsed sections do,
+scrolls to the last text it shows before it, which is the section's heading. The
+share of the page stands in only where the page has neither. The message then
+says "near" in place of "to" (§6.3).
 
 **Passing places along.** A computer also gives the places it holds to a device
 that connects later, each with its age, counted from when it arrived. So a page

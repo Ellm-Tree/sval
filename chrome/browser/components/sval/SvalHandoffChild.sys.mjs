@@ -18,6 +18,12 @@ import {
 /** What a user scrolls or acts on a page with. */
 const USES = ["wheel", "pointerdown", "touchstart", "keydown"];
 
+/** What says the user is using a page they don't scroll. */
+const PRESSES = ["pointerdown", "keydown"];
+
+/** The least time between two words that the user is using a page. */
+const PRESS_MS = 1_000;
+
 /** How long a page holds still before where it is read is said (spec §6.1). */
 const STILL_MS = 400;
 
@@ -115,21 +121,61 @@ export function readingOf(window) {
 }
 
 /**
- * Brings the text that was at the top of the iPhone's screen to the top of
- * the page's viewport. The two lay a page out differently, so the share of
- * the page scrolled past stands in only where the page doesn't show the text.
+ * @param {Range} range
+ * @returns {boolean} Whether the page draws the text in `range`.
+ */
+function shows(range) {
+  const { width, height } = range.getBoundingClientRect();
+  return (
+    width > 0 &&
+    height > 0 &&
+    range.startContainer.parentElement.checkVisibility({
+      visibilityProperty: true,
+    })
+  );
+}
+
+/**
+ * The last text the page shows before `range`, which it hides: the heading
+ * of a collapsed section, for one.
+ *
+ * @param {Window} window
+ * @param {Range} range
+ * @returns {?Range}
+ */
+function shownBefore(window, range) {
+  const { document } = window;
+  const { nodes } = pageText(document.body);
+  for (let i = nodes.indexOf(range.startContainer) - 1; i >= 0; i--) {
+    if (!nodes[i].data.trim()) {
+      continue;
+    }
+    const text = document.createRange();
+    text.selectNodeContents(nodes[i]);
+    if (shows(text) && !stays(window, nodes[i].parentElement)) {
+      return text;
+    }
+  }
+  return null;
+}
+
+/**
+ * Brings the text that was at the top of the other device's screen to the
+ * top of the page's viewport, or the last text shown before it where this
+ * layout of the page hides it. The two lay a page out differently, so the
+ * share of the page scrolled past stands in only where the page has neither.
  *
  * @param {Window} window
  * @param {{at: number, selectors: ?object[]}} place From `parseHandoff`.
+ * @returns {boolean} Whether the page is at the place itself, rather than
+ *   near it.
  */
 function scrollToPlace(window, { at, selectors }) {
   const { document } = window;
-  const range = at > 0 ? findQuote(document, selectors) : null;
-  const shows = () => {
-    const { width, height } = range.getBoundingClientRect();
-    return width > 0 && height > 0;
-  };
-  if (range && shows()) {
+  const quote = at > 0 ? findQuote(document, selectors) : null;
+  const exact = !!quote && shows(quote);
+  const range = quote && !exact ? shownBefore(window, quote) : quote;
+  if (range) {
     // The element first, which scrolls every box around the text, then on to
     // the line inside it.
     const element = range.startContainer.parentElement;
@@ -137,24 +183,32 @@ function scrollToPlace(window, { at, selectors }) {
     const within =
       range.getBoundingClientRect().top - element.getBoundingClientRect().top;
     window.scrollBy({ top: within, behavior: "instant" });
-    return;
+    return exact;
   }
   const root = document.scrollingElement;
   if (root) {
     const room = root.scrollHeight - window.innerHeight;
     window.scrollTo({ top: room * at, behavior: "instant" });
   }
+  return at === 0;
 }
 
 /** Takes the place to scroll to from `SvalHandoff`. */
 export class SvalHandoffChild extends JSWindowActorChild {
   #still = null;
-  /** Where the page was before Sval first moved it, for Go Back. */
+  /** Where the page was before Sval last moved it, for Go Back. */
   #before = null;
+  /** Where Sval last left the page, which says nothing of the user. */
+  #ours = null;
+  /** When this page last said the user is using it. */
+  #pressed = -Infinity;
+  /** Watches a page that is to scroll later for the user's use of it. */
+  #waiting = null;
 
   /**
-   * Says where the page is read once it has held still, for a page the user
-   * scrolled: a page's own scrolling of a box inside it says nothing.
+   * Says that the user is using the page, and where it is read once it has
+   * held still, for a page that has opened or that the user scrolled: a
+   * page's own scrolling of a box inside it says nothing.
    *
    * @param {Event} event
    */
@@ -165,20 +219,46 @@ export class SvalHandoffChild extends JSWindowActorChild {
     }
     if (event.type === "pageshow") {
       window.addEventListener("scroll", this, { passive: true });
+      for (const type of PRESSES) {
+        window.addEventListener(type, this, { capture: true, passive: true });
+      }
+      this.#sayWhereRead({ opened: true });
       return;
     }
-    if (event.type !== "scroll" || event.target !== window.document) {
+    if (PRESSES.includes(event.type)) {
+      const now = ChromeUtils.now();
+      if (event.isTrusted && now - this.#pressed >= PRESS_MS) {
+        this.#pressed = now;
+        this.sendAsyncMessage("SvalHandoff:Used");
+      }
       return;
     }
+    if (event.type === "scroll" && event.target === window.document) {
+      this.#sayWhereRead({ opened: false });
+    }
+  }
+
+  /**
+   * @param {object} how
+   * @param {boolean} how.opened Whether the page has just opened, rather than
+   *   scrolled.
+   */
+  #sayWhereRead({ opened }) {
     clearTimeout(this.#still);
     this.#still = setTimeout(() => {
-      if (!this.contentWindow) {
+      const window = this.contentWindow;
+      if (
+        !window ||
+        (this.#ours !== null && Math.abs(window.scrollY - this.#ours) < 2)
+      ) {
         return;
       }
+      this.#ours = null;
       const reading = readingOf(window);
       try {
         this.sendAsyncMessage("SvalHandoff:Read", {
           url: window.document.documentURI,
+          opened,
           ...reading,
         });
       } catch {
@@ -190,6 +270,9 @@ export class SvalHandoffChild extends JSWindowActorChild {
   didDestroy() {
     clearTimeout(this.#still);
     this.contentWindow?.removeEventListener("scroll", this);
+    for (const type of PRESSES) {
+      this.contentWindow?.removeEventListener(type, this, { capture: true });
+    }
   }
 
   /**
@@ -208,15 +291,40 @@ export class SvalHandoffChild extends JSWindowActorChild {
     if (name === "SvalHandoff:Back") {
       if (this.#before !== null) {
         window.scrollTo({ top: this.#before, behavior: "instant" });
+        this.#ours = window.scrollY;
       }
       return;
     }
     if (name !== "SvalHandoff:Scroll") {
       return;
     }
+    if (data.later) {
+      this.#waiting?.abort();
+      this.#waiting = new window.AbortController();
+      const { signal } = this.#waiting;
+      const use = event => event.isTrusted && this.#waiting?.abort();
+      for (const type of USES) {
+        window.addEventListener(type, use, {
+          capture: true,
+          passive: true,
+          signal,
+        });
+      }
+      return;
+    }
+    const usedSince = this.#waiting?.signal.aborted;
+    this.#waiting?.abort();
+    this.#waiting = null;
+    if (usedSince) {
+      return;
+    }
     const { document } = window;
-    this.#before ??= window.scrollY;
-    const scroll = () => scrollToPlace(window, data);
+    this.#before = window.scrollY;
+    const scroll = () => {
+      const exact = scrollToPlace(window, data);
+      this.#ours = window.scrollY;
+      this.sendAsyncMessage("SvalHandoff:Scrolled", { exact });
+    };
     if (document.readyState === "complete") {
       scroll();
       return;

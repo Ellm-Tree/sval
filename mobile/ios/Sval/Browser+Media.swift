@@ -532,8 +532,13 @@ extension Browser: PageOwner {
         refreshState()
     }
 
+    func pressed(_ page: Page) {
+        if page.tabId == currentTabId { model.places.use(page.tabId, at: .now) }
+    }
+
     func scrolled(_ page: Page, _ report: ScrollReport) {
         guard page.tabId == currentTabId else { return }
+        model.places.use(page.tabId, at: .now)
         fold.pageScrolled(report)
         notePlace()
     }

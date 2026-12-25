@@ -38,10 +38,12 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
+  SvalFirefox: "moz-src:///browser/components/sval/SvalFirefox.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
+  SvalTabRestore: "moz-src:///browser/components/sval/SvalTabRestore.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
   SvalWorkspaceJar:
     "moz-src:///browser/components/sval/SvalWorkspaceJar.sys.mjs",
@@ -51,6 +53,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const LINK = "sval://tab?";
 /** How long a handed-over page may take to come and still be scrolled. */
 const ARRIVAL_MS = 30_000;
+/** How long a page may take to say whether it asks to stay. */
+const UNLOAD_ANSWER_MS = 1_000;
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 let registered = false;
@@ -459,7 +463,9 @@ async function showPage(handoff, engine) {
 
 /**
  * Scrolls `tab` to `place`: at once when it shows `url`, or once its page
- * has come.
+ * has come. A tab being restored takes its own scroll back after its page
+ * has loaded, so it goes to `place` after that, unless the user has used the
+ * page since it came.
  *
  * @param {Window} win The tab's window.
  * @param {object} tab
@@ -467,12 +473,69 @@ async function showPage(handoff, engine) {
  * @param {object} place `{ at, selectors }`.
  */
 export function scrollTab(win, tab, url, place) {
+  if (lazy.SvalTabRestore.isTabRestoring(tab)) {
+    scrollOnArrival(win, tab, { ...place, later: true });
+    tab.addEventListener(
+      "SSTabRestored",
+      () => sendPlace(tab.linkedBrowser, place),
+      { once: true }
+    );
+    return;
+  }
   const { currentWindowGlobal } = tab.linkedBrowser.browsingContext ?? {};
   if (currentWindowGlobal?.documentURI?.spec === url) {
     sendPlace(tab.linkedBrowser, place);
   } else {
     scrollOnArrival(win, tab, place);
   }
+}
+
+/**
+ * Opens `url`, which another device read, in `tab`, which is in front, and
+ * scrolls to `place` there. A tab that would lose something by leaving its
+ * page stays on it: what the user typed, sound, a call, or a page that asks
+ * to stay.
+ *
+ * @param {Window} win The tab's window.
+ * @param {object} tab
+ * @param {string} url
+ * @param {object} place `{ at, selectors }`.
+ * @returns {Promise<boolean>} Whether the tab goes there.
+ */
+export async function turnTab(win, tab, url, place) {
+  const { userContextId } = tab;
+  const triggeringPrincipal = lazy.SvalRestore.principalOf(
+    { url },
+    userContextId
+  );
+  if (!triggeringPrincipal) {
+    return false;
+  }
+  if (lazy.SvalTabRestore.isTabRestoring(tab)) {
+    const id = lazy.SvalTabs.nodeIdOf(tab);
+    const node = win.SvalPanel.nodes?.[id];
+    if (
+      node?.content?.url === url &&
+      lazy.SvalRestore.matchNode(win, tab, node, id, userContextId)
+    ) {
+      scrollTab(win, tab, url, place);
+      return true;
+    }
+    await new Promise(resolve =>
+      tab.addEventListener("SSTabRestored", resolve, { once: true })
+    );
+  }
+  const stays =
+    !(await lazy.SvalFirefox.flushState(win, tab)) ||
+    lazy.SvalFirefox.mustStayLoaded(tab) ||
+    tab.soundPlaying ||
+    !(await lazy.SvalFirefox.pageAllowsUnload(tab, UNLOAD_ANSWER_MS));
+  if (stays || tab.closing || !tab.selected) {
+    return false;
+  }
+  scrollOnArrival(win, tab, place);
+  tab.linkedBrowser.loadURI(Services.io.newURI(url), { triggeringPrincipal });
+  return true;
 }
 
 /**

@@ -61,6 +61,90 @@ final class TabHandoffTests: AppModelTestCase {
         XCTAssertLessThan(place.at, 0.4)
     }
 
+    func testAPlaceInACollapsedSectionComesToItsHeading() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.addSubview(view)
+        let sections = (0..<20).map {
+            "<h2 style='height:300px;margin:0'>Section heading \($0)</h2>"
+                + "<div id=s\($0) style='display:none'><p>This is the text of section \($0).</p></div>"
+        }.joined()
+        view.loadHTMLString("<meta name=viewport content='width=device-width'>" + sections,
+                            baseURL: URL(string: "https://example.com/"))
+        try await harness.until("the page loads") { !view.isLoading }
+        let drawn = "await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));"
+        _ = try await view.callAsyncJavaScript(drawn, contentWorld: .defaultClient)
+        let quote = DirectPlace.Quote(exact: "This is the text of section 7.", prefix: "", suffix: "")
+        let place = DirectPlace(tab: AppHarness.id(), url: "https://example.com/", at: 0.9, quote: quote, device: "bb")
+
+        let near = await MarkupScript.go(to: place, in: view)
+        XCTAssertFalse(try XCTUnwrap(near).exact)
+        let top = "return document.querySelectorAll('h2')[7].getBoundingClientRect().top"
+        let heading = try await view.callAsyncJavaScript(drawn + top, contentWorld: .defaultClient) as? Double
+        XCTAssertEqual(try XCTUnwrap(heading), 0, accuracy: 40, "the heading is at the top of the screen")
+
+        _ = try await view.callAsyncJavaScript("s7.style.display = 'block'", contentWorld: .defaultClient)
+        let there = await MarkupScript.go(to: place, in: view)
+        XCTAssertTrue(try XCTUnwrap(there).exact, "the text shows once its section is open")
+    }
+
+    /// WebKit scrolls a page made from its saved state to where it was, and
+    /// this page grows above the place once it has loaded.
+    func testAPageMadeFromItsSavedStateStaysAtThePlace() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let url = "\(SlowPages.scheme)://pages/long"
+        func made() -> WKWebView {
+            let configuration = WKWebViewConfiguration()
+            configuration.setURLSchemeHandler(SlowPages(), forURLScheme: SlowPages.scheme)
+            let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: configuration)
+            window.addSubview(view)
+            return view
+        }
+        func run(_ script: String, in view: WKWebView) async -> Double? {
+            try? await view.callAsyncJavaScript(script, contentWorld: .defaultClient) as? Double
+        }
+        func reaches(_ n: Int, in view: WKWebView, _ what: String) async throws {
+            let top = "return document.querySelectorAll('p')[\(n)]?.getBoundingClientRect().top ?? 1e6"
+            var last: Double?
+            for _ in 0..<100 {
+                last = await run(top, in: view)
+                if let last, abs(last) < 40 { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTFail("\(what): paragraph \(n) is at \(String(describing: last))")
+        }
+        let old = made()
+        old.load(URLRequest(url: try XCTUnwrap(URL(string: url))))
+        try await harness.until("the page loads") { !old.isLoading }
+        _ = await run("while (!document.querySelector('header')) await new Promise(done => setTimeout(done, 20))", in: old)
+        _ = await run("document.querySelectorAll('p')[14].scrollIntoView()", in: old)
+        try await reaches(14, in: old, "this phone's own place")
+        let state = try XCTUnwrap(old.interactionState)
+        old.removeFromSuperview()
+
+        let view = made()
+        view.interactionState = state
+        let quote = DirectPlace.Quote(exact: "This is paragraph number 5.", prefix: "", suffix: "")
+        let place = DirectPlace(tab: AppHarness.id(), url: url, at: 0.3, quote: quote, device: "bb")
+        var gone: MarkupScript.Gone?
+        for _ in 0..<500 where gone == nil {
+            gone = await MarkupScript.go(to: place, in: view)
+            if gone == nil { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        XCTAssertNotNil(gone)
+        XCTAssertTrue(view.isLoading, "Sval scrolls before the page has loaded")
+        try await harness.until("the page loads") { !view.isLoading }
+        let grown = "while (!document.querySelector('header')) await new Promise(done => setTimeout(done, 20))"
+        _ = await run(grown, in: view)
+        try await reaches(5, in: view, "the other device's place")
+    }
+
     func testALinkToNoWebPageHandsNothingOver() {
         XCTAssertNil(TabHandoff(link: "sval://tab?url=file%3A%2F%2F%2Fetc%2Fpasswd"))
         XCTAssertNil(TabHandoff(link: "sval://tab?id=\(AppHarness.id())"))
@@ -184,4 +268,31 @@ final class TabHandoffTests: AppModelTestCase {
         try await harness.peerEdits(ops)
         return try await harness.launch()
     }
+}
+
+/// A long page whose image arrives half a second after it, and which adds a
+/// banner at its top once it has loaded.
+private final class SlowPages: NSObject, WKURLSchemeHandler {
+    static let scheme = "sval-slow-test"
+
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        let url = task.request.url!
+        let isImage = url.pathExtension == "png"
+        let banner = "<script>addEventListener('load', () => setTimeout(() => {"
+            + "const b = document.createElement('header'); b.style.height = '400px'; document.body.prepend(b);"
+            + "}, 300))</script>"
+        let page = "<!doctype html><meta name=viewport content='width=device-width'>"
+            + "<style>html, body { height: 100%; margin: 0 }</style>" + banner
+            + (0..<20).map { "<p style='height:600px;margin:0'>This is paragraph number \($0).</p>" }.joined()
+            + "<img src='slow.png'>"
+        let body = isImage ? Data() : Data(page.utf8)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (isImage ? 0.5 : 0)) {
+            task.didReceive(URLResponse(url: url, mimeType: isImage ? "image/png" : "text/html",
+                                        expectedContentLength: body.count, textEncodingName: "utf-8"))
+            task.didReceive(body)
+            task.didFinish()
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
 }

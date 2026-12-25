@@ -9,9 +9,10 @@ import XCTest
 
 /// Serves pages over HTTP on the loopback interface: `/slow` sends its
 /// 200 KB in 40 parts 40 ms apart, so its load reports progress many
-/// times, and any other path answers at once. While `holds` is set, no
+/// times, a path that starts with `/long` answers with twenty numbered
+/// paragraphs, and any other path answers at once. While `holds` is set, no
 /// request is answered.
-private final class PageServer: @unchecked Sendable {
+final class PageServer: @unchecked Sendable {
     private let listener: NWListener
     /// Known once the listener is ready. Before then the listener reports
     /// port 0, where a load is refused.
@@ -82,6 +83,14 @@ private final class PageServer: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
             if held.holdsRequest() { return }
             let request = String(decoding: data ?? Data(), as: UTF8.self)
+            if request.hasPrefix("GET /long") {
+                let body = "<!doctype html><title>Long</title><meta name=viewport content='width=device-width'>"
+                    + (0..<20).map { "<p style='height:600px;margin:0'>This is paragraph number \($0).</p>" }.joined()
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\n"
+                    + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in connection.cancel() })
+                return
+            }
             let slow = request.hasPrefix("GET /slow ")
             let part = 5000, parts = slow ? 40 : 1
             let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(part * parts)\r\n"

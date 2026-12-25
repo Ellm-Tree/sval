@@ -39,6 +39,13 @@ struct DirectPlace: Codable, Sendable, Equatable {
     var device: String
     /// Milliseconds since it was read or taken in.
     var age: UInt64 = 0
+
+    /// Its page's address, without the fragment that names a place on it.
+    var page: String { Self.page(url) }
+
+    static func page(_ url: String) -> String {
+        url.split(separator: "#", maxSplits: 1).first.map(String.init) ?? url
+    }
 }
 
 /// Where direct sync may connect (direct sync spec §3.2 and §3.3).

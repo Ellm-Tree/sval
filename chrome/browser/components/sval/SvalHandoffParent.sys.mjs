@@ -2,8 +2,10 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Takes where a page is read (`SvalHandoffChild`) to `SvalDirectPlaces`,
- * which decides whether the user's other devices hear of it.
+ * Takes that a page is used, and where it is read (`SvalHandoffChild`), to
+ * `SvalDirectPlaces`, which decides whether the user's other devices hear of
+ * it, and whether a page Sval scrolled is at the place asked for, which its
+ * message says.
  */
 
 const lazy = {};
@@ -12,7 +14,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalDirectPlaces.sys.mjs",
 });
 
-/** Passes each page's reading on. */
+/** Passes on each page's use and reading, and how each scroll Sval made ended. */
 export class SvalHandoffParent extends JSWindowActorParent {
   /**
    * @param {object} message
@@ -21,8 +23,15 @@ export class SvalHandoffParent extends JSWindowActorParent {
    */
   receiveMessage({ name, data }) {
     const browser = this.browsingContext.top.embedderElement;
-    if (name === "SvalHandoff:Read" && browser) {
+    if (!browser) {
+      return;
+    }
+    if (name === "SvalHandoff:Read") {
       lazy.SvalDirectPlaces.read(browser, data);
+    } else if (name === "SvalHandoff:Used") {
+      lazy.SvalDirectPlaces.use(browser);
+    } else if (name === "SvalHandoff:Scrolled") {
+      lazy.SvalDirectPlaces.scrolled(browser, data);
     }
   }
 }

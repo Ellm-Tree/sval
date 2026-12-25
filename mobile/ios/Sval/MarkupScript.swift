@@ -59,21 +59,28 @@ enum MarkupScript {
         await call("reading()", [:], in: view)
     }
 
-    /// Scrolls the page in `view` to `place`, read on another device, and
-    /// gives where it was.
+    /// How a scroll to a place ended: whether the page is at the place
+    /// itself or only near it.
+    struct Gone: Decodable {
+        let exact: Bool
+    }
+
+    /// Scrolls the page in `view` to `place`, read on another device, or
+    /// gives nil while the view shows a document at another address, unless
+    /// it may be `anywhere`.
     @MainActor
-    static func go(to place: DirectPlace, in view: WKWebView) async -> Double? {
-        var shape: [String: Any] = ["at": place.at]
+    static func go(to place: DirectPlace, anywhere: Bool = false, in view: WKWebView) async -> Gone? {
+        var shape: [String: Any] = ["at": place.at, "page": place.page, "anywhere": anywhere]
         if let quote = place.quote {
             shape["quote"] = ["exact": quote.exact, "prefix": quote.prefix, "suffix": quote.suffix]
         }
         return await call("go(place)", ["place": shape], in: view)
     }
 
-    /// Scrolls the page in `view` back to `y`, where `go` found it.
+    /// Scrolls the page in `view` back to where it was before `go`.
     @MainActor
-    static func back(to y: Double, in view: WKWebView) async {
-        let _: Bool? = await call("back(y)", ["y": y], in: view)
+    static func back(in view: WKWebView) async {
+        let _: Bool? = await call("back()", [:], in: view)
     }
 
     @MainActor
@@ -228,6 +235,32 @@ enum MarkupScript {
             attributeFilter: ["class", "style", "hidden", "open"] });
       }
 
+      // Whether el or a box around it stays on screen as the page scrolls,
+      // as a header does, which says nothing of where the page is.
+      function stays(el) {
+        for (; el; el = el.parentElement) {
+          if (["fixed", "sticky"].includes(getComputedStyle(el).position)) return true;
+        }
+        return false;
+      }
+
+      // The last text the page shows before a range it hides: the heading
+      // of a collapsed section, for one.
+      function shownBefore(index, hidden) {
+        for (let i = index.nodes.indexOf(hidden.startContainer) - 1; i >= 0; i--) {
+          const node = index.nodes[i];
+          if (!node.data.trim() || !node.parentElement.checkVisibility({ visibilityProperty: true })) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const r = range.getBoundingClientRect();
+          if (r.width && r.height && !stays(node.parentElement)) return range;
+        }
+        return null;
+      }
+
+      // Where the page was before `go`, and what ends its hold on the page.
+      let before = 0, leave = null;
+
       globalThis.__svalMarkup = {
         locate(notes) {
           const index = document.body ? pageText(document.body) : { text: "", nodes: [], starts: [] };
@@ -239,14 +272,6 @@ enum MarkupScript {
           const room = document.documentElement.scrollHeight - innerHeight;
           const out = { at: room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0 };
           if (!document.body || out.at === 0) return out;
-          // A header that stays on screen as the page scrolls says nothing
-          // of where the page is.
-          const stays = el => {
-            for (; el; el = el.parentElement) {
-              if (["fixed", "sticky"].includes(getComputedStyle(el).position)) return true;
-            }
-            return false;
-          };
           for (let y = 8; y < innerHeight; y += 12) {
             for (const x of [innerWidth / 2, innerWidth / 4, 24]) {
               const caret = document.caretRangeFromPoint(x, y);
@@ -282,40 +307,77 @@ enum MarkupScript {
         },
         // Scrolls to where another device read the page (direct sync spec
         // §6.2), as the desktop's `SvalHandoffChild` does: the text first,
-        // and the share of the page where the page doesn't show it. Once
-        // the document is parsed, and again once its images have loaded,
-        // unless the user has touched it. Gives where the page was, for Go
-        // Back.
+        // the last text shown before it where the page hides it, and the
+        // share of the page where the page has neither. It holds the page
+        // there until five seconds after the load, or until the user
+        // touches it: WebKit scrolls a page made from its saved state to
+        // where it was, as late as just after its load, and content put in
+        // above the place moves it. Go Back goes to where WebKit had put the
+        // page. Gives null in the document a page shows until the place's
+        // arrives.
         go(place) {
-          const before = scrollY;
+          if (!place.anywhere && location.href.split("#")[0] !== place.page) return null;
+          let text = null;
+          const topOf = range => range?.getBoundingClientRect().top ?? 0;
           const move = () => {
             const quote = place.quote && [{ type: "TextQuoteSelector", ...place.quote }];
-            const found = place.at > 0 && document.body ? findQuote(pageText(document.body), quote) : null;
+            const index = place.at > 0 && document.body ? pageText(document.body) : null;
+            const found = index && findQuote(index, quote);
             const r = found?.range.getBoundingClientRect();
-            if (found?.shown && r && r.width && r.height) {
-              const el = found.range.startContainer.parentElement;
+            const exact = !!(found?.shown && r.width && r.height);
+            const range = exact ? found.range : found && shownBefore(index, found.range);
+            text = range;
+            if (range) {
+              const el = range.startContainer.parentElement;
               el.scrollIntoView({ block: "start", behavior: "instant" });
-              scrollBy({ top: found.range.getBoundingClientRect().top - el.getBoundingClientRect().top, behavior: "instant" });
-              return;
+              scrollBy({ top: range.getBoundingClientRect().top - el.getBoundingClientRect().top, behavior: "instant" });
+              return exact;
             }
             const room = document.documentElement.scrollHeight - innerHeight;
             scrollTo({ top: room * place.at, behavior: "instant" });
+            return place.at === 0;
           };
-          move();
-          if (document.readyState !== "complete") {
-            let used = false;
-            const use = event => { used ||= event.isTrusted; };
-            const uses = ["touchstart", "pointerdown", "wheel", "keydown"];
-            for (const type of uses) addEventListener(type, use, { capture: true, passive: true });
-            addEventListener("load", () => {
-              for (const type of uses) removeEventListener(type, use, { capture: true });
-              if (!used) move();
-            }, { once: true });
-          }
-          return before;
+          leave?.();
+          before = scrollY;
+          const exact = move();
+          let at = scrollY, top = topOf(text), restored = false, timer = null;
+          const again = () => { move(); at = scrollY; top = topOf(text); };
+          const scrolled = () => {
+            if (Math.abs(scrollY - at) < 2) return;
+            if (restored) return leave();
+            before = scrollY;
+            again();
+          };
+          // A page whose root is as tall as the screen, as Wikipedia's is,
+          // changes no box a ResizeObserver could watch as it grows.
+          const grown = setInterval(() => {
+            if (Math.abs(scrollY - at) < 2 && Math.abs(topOf(text) - top) > 2) again();
+          }, 100);
+          const settle = () => {
+            timer = setTimeout(() => {
+              restored = true;
+              timer = setTimeout(() => leave?.(), 4000);
+            }, 1000);
+          };
+          const load = () => { again(); settle(); };
+          const use = event => { if (event.isTrusted) leave(); };
+          const uses = ["touchstart", "pointerdown", "wheel", "keydown"];
+          leave = () => {
+            leave = null;
+            clearTimeout(timer);
+            clearInterval(grown);
+            removeEventListener("scroll", scrolled);
+            removeEventListener("load", load);
+            for (const type of uses) removeEventListener(type, use, { capture: true });
+          };
+          for (const type of uses) addEventListener(type, use, { capture: true, passive: true });
+          addEventListener("scroll", scrolled, { passive: true });
+          if (document.readyState === "complete") settle(); else addEventListener("load", load, { once: true });
+          return { exact };
         },
-        back(y) {
-          scrollTo({ top: y, behavior: "instant" });
+        back() {
+          leave?.();
+          scrollTo({ top: before, behavior: "instant" });
           return true;
         },
         fragmentNamesElement() {

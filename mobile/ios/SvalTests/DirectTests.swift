@@ -264,28 +264,33 @@ final class DirectModelTests: XCTestCase {
         try await harness.until("it shows") { model.rows.contains { $0.name == "Straight across" } }
 
         do {
-            let url = URL(string: "https://example.com/long#top")!
             let there = DirectPlace(tab: tab, url: "https://example.com/long", at: 0.5, device: hex)
             model.takePlaces([there])
-            XCTAssertNil(model.placeComing(to: tab, showing: URL(string: "https://example.com/other"), left: nil),
-                         "a place for another page is dropped")
+            XCTAssertEqual(model.placeComing(to: tab), there, "a tab the user comes to takes a newer place")
+            XCTAssertNil(model.placeComing(to: tab), "the place is used up")
             model.takePlaces([there])
-            XCTAssertEqual(model.placeComing(to: tab, showing: url, left: nil), there,
-                           "a tab the user comes to takes a newer place")
-            XCTAssertNil(model.placeComing(to: tab, showing: url, left: nil), "the place is used up")
-            var older = there
-            older.age = 60_000
-            model.takePlaces([older])
-            XCTAssertNil(model.placeComing(to: tab, showing: url, left: nil),
-                         "a place older than this device's last use is left")
+            _ = model.placeComing(to: newId())
+            XCTAssertEqual(model.placeComing(to: tab), there, "leaving the tab is no use of it")
+            model.takePlaces([there])
+            model.places.use(tab, at: .now)
+            XCTAssertNil(model.placeComing(to: tab), "a place older than this device's last use is left")
             model.takePlaces([DirectPlace(tab: tab, url: there.url, at: 0.5, device: model.direct!.syncer.deviceHex)])
-            XCTAssertNil(model.placeComing(to: tab, showing: url, left: nil), "this device's own place is never taken")
+            XCTAssertNil(model.placeComing(to: tab), "this device's own place is never taken")
+
+            let url = URL(string: there.url)!
+            let reading = MarkupScript.Place(at: 0.2)
+            model.takePlaces([there])
+            model.sendPlace(tab: tab, url: url, reading)
+            XCTAssertEqual(model.places.held[tab]?.place, there, "a tab the user hasn't used here says nothing")
+            model.places.use(tab, at: .now)
+            model.sendPlace(tab: tab, url: url, reading)
+            XCTAssertEqual(model.places.held[tab]?.place.at, 0.2, "one the user has used says where it is read")
 
             UserDefaults.standard.set(false, forKey: AppModel.placesKey)
             defer { UserDefaults.standard.removeObject(forKey: AppModel.placesKey) }
             model.placesSwitched()
             model.takePlaces([there])
-            XCTAssertNil(model.placeComing(to: tab, showing: url, left: nil), "with the switch off none is taken")
+            XCTAssertNil(model.placeComing(to: tab), "with the switch off none is taken")
         }
 
         UserDefaults.standard.set(false, forKey: AppModel.directKey)
