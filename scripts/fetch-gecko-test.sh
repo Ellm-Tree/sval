@@ -112,7 +112,7 @@ publish() {
   printf '%s' "$2" > "$dir/target.tar.xz"
   (cd "$dir" && sha256 target.tar.xz) > "$dir/SHA256SUMS"
   printf 'published' > "$dir/target.tar.xz"
-  printf '{}' > "$dir/meta.json"
+  printf '{"key": "%s"}' "$1" > "$dir/meta.json"
 }
 publish whole published
 publish damaged other
@@ -148,6 +148,18 @@ fetched whole 0 published
 [[ -f "$work/dir-whole/meta.json" ]] || { echo "fetch-gecko-test: a fetched version has no meta.json" >&2; failed=1; }
 fetched damaged 1 earlier
 [[ ! -e "$work/dir-damaged/meta.json" ]] || { echo "fetch-gecko-test: a version that failed its checksums has a meta.json" >&2; failed=1; }
+
+# A directory holding another key's whole version takes the one asked for.
+other="$work/dir-other"
+mkdir -p "$other"
+printf 'other' > "$other/target.tar.xz"
+(cd "$other" && sha256 target.tar.xz) > "$other/SHA256SUMS"
+printf '{"key": "other"}' > "$other/meta.json"
+env SVAL_PACKAGES_TOKEN=any HOME="$work/bare" "$FETCH" linux64 whole "$other" >/dev/null 2>&1 || true
+if [[ "$(cat "$other/target.tar.xz")" != published ]]; then
+  echo "fetch-gecko-test: a fetch kept another key's version" >&2
+  failed=1
+fi
 
 [[ "$failed" == 0 ]] && echo "fetch-gecko-test: ok"
 exit "$failed"

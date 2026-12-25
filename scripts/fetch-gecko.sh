@@ -96,7 +96,8 @@ fi
 
 get() { api -o "$2" -w '%{http_code}' "$BASE/$1"; }
 
-if [[ -f "$DIR/meta.json" ]] && (cd "$DIR" && sha256_check SHA256SUMS) 2>/dev/null; then
+# <dir> may hold another key's version: build/sval-engine takes every engine.
+if grep -qsF "\"$KEY\"" "$DIR/meta.json" && (cd "$DIR" && sha256_check SHA256SUMS) 2>/dev/null; then
   exit 0
 fi
 
