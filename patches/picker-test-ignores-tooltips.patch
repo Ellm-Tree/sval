@@ -1,0 +1,28 @@
+Sval: browser_picker_blocked_background_tab.js ignores hover tooltips
+
+The test takes the target of the last popupshowing event for the picker, and
+hides it. A hover tooltip that opens between the picker and the end of the
+step takes its place. The window's default tooltip is native anonymous, so
+the target is the window's root element, and the test throws "hidePopup is
+not a function".
+
+diff --git a/browser/base/content/test/forms/browser_picker_blocked_background_tab.js b/browser/base/content/test/forms/browser_picker_blocked_background_tab.js
+index c4394b6b97..1f4c025b2d 100644
+--- a/browser/base/content/test/forms/browser_picker_blocked_background_tab.js
++++ b/browser/base/content/test/forms/browser_picker_blocked_background_tab.js
+@@ -23,7 +23,14 @@ async function withBackgroundTab(url, fn) {
+ 
+ async function testPicker(cb, { shouldOpen }) {
+   let shownTarget = null;
+-  let onShown = e => (shownTarget = e.target);
++  // A hover tooltip can open meanwhile. The window's default one is native
++  // anonymous, so its event's target is the root element, which has no
++  // hidePopup().
++  let onShown = e => {
++    if (e.originalTarget.localName != "tooltip") {
++      shownTarget = e.target;
++    }
++  };
+   document.addEventListener("popupshowing", onShown);
+ 
+   await cb();

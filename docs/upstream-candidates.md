@@ -50,6 +50,20 @@ Each entry gives:
   first pane holds a width, and the value never changes.
 - **Upstream**: the patch, with a test that drags the divider twice and reads
   `aria-valuenow` after the second drag. Not submitted.
+### A hover tooltip fails the test for pickers in background tabs
+
+- **Patch**: `patches/picker-test-ignores-tooltips.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `browser_picker_blocked_background_tab.js` takes the target of
+  the last `popupshowing` event for the picker it opened, and hides it. A
+  hover tooltip can open in the same step. The window's default tooltip is
+  native anonymous, so the event's target is the root element, which has no
+  `hidePopup()`, and the test throws.
+- **Evidence**: the test failed in two of Sval's Linux CI runs, each time with
+  its retry. A tooltip opened during the step gives the same error every
+  time, and none with the patch.
+- **Upstream**: the patch. Not submitted.
+
 ### Canvas noise corrupts WebGL buffers that hold no pixels
 
 - **Patch**: `patches/fp-webgl-noise-pixels-only.patch`
