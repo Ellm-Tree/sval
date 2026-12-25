@@ -302,7 +302,7 @@ Object.assign(SvalPanel, {
    * (launcher spec §6), as does any workspace at `newWindow`. Any other
    * workspace is switched to here, through `SvalWindowWorkspace.switchTo`. The tab is marked used before a switch, so the window
    * that shows the workspace selects it as it starts or is handed over
-   * (`SvalWindowWorkspace.mostRecentlyActive`), and no other tab of the workspace loads
+   * (`SvalWindowWorkspace.whereLeft`), and no other tab of the workspace loads
    * on the way.
    *
    * Nothing here makes a node: a tab gone from the tree since its row was

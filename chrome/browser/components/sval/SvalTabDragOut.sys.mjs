@@ -217,14 +217,8 @@ export function tabSubject(win, id) {
     canPin: () => !!panel.pins?.canPin(id),
     async openInPeek(where) {
       const { observer } = panel;
-      // A window keeps a tab to show: the Workspace's last tab leaving
-      // opens a new one first, as a Workspace with no tab does.
-      const others = lazy.SvalTabBrowser.of(win).visibleTabs.filter(
-        t => t !== tab
-      );
-      if (!others.length) {
-        observer.openUnfiledTab();
-      }
+      // A window keeps a tab to show once the Workspace's last tab leaves.
+      observer.keepOneTab([id]);
       if (!(await observer.unfile(tab)) || tab.closing || win.closed) {
         return null;
       }

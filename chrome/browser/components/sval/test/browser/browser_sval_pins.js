@@ -412,6 +412,46 @@ add_task(async function closing_a_tab_reopened_over_a_pin_returns_to_the_pin() {
   Assert.equal(selectedPinGuid(), guid, "and its tile shows it");
 });
 
+add_task(async function moving_tabs_to_another_workspace_returns_to_the_pin() {
+  const { home, work } = pinsFixture;
+  await aTab();
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  // Both seen after the pin, and both leaving.
+  const first = await aTab();
+  const second = await aTab();
+  await switchDone(window);
+  Assert.equal(gBrowser.selectedTab, second.tab, "a moving tab is selected");
+
+  await within(
+    SvalPanel.moveToWorkspace([first.id, second.id], work),
+    10_000,
+    "the tabs moving"
+  );
+  await switchDone(window);
+  Assert.equal(SvalWindowWorkspace.of(window).id, home, "the window stays");
+  Assert.equal(gBrowser.selectedTab, page, "the pin's page is selected again");
+  Assert.equal(selectedPinGuid(), guid, "and its tile shows it");
+});
+
+add_task(async function closing_the_last_tab_from_its_row_shows_the_pin() {
+  const { tab, id } = await aTab();
+  for (const other of gBrowser.visibleTabs.filter(each => each !== tab)) {
+    BrowserTestUtils.removeTab(other);
+  }
+  await within(SvalPanel.observer.settled(), 10_000, "the closes being filed");
+  const guid = await pinFavorite(LINKS_PAGE, "Links");
+  const page = await clickTile(guid, LINKS_PAGE);
+  await selectTab(tab);
+  Assert.deepEqual([...gBrowser.visibleTabs], [tab], "one tab, and the pin");
+
+  await within(SvalPanel._close(id), 10_000, "the tab closing");
+  await switchDone(window);
+  Assert.equal(gBrowser.selectedTab, page, "the pin's page is selected");
+  Assert.equal(selectedPinGuid(), guid, "and its tile shows it");
+  Assert.deepEqual([...gBrowser.visibleTabs], [page], "no new tab opened");
+});
+
 add_task(async function a_pin_limited_to_another_workspace_leaves_this_one() {
   await aTab();
   const { store, work } = pinsFixture;

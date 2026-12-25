@@ -298,15 +298,10 @@ Object.assign(SvalPanel, {
     // at last.
     if (workspace) {
       const { TAB, descendantIds } = SvalTree;
-      const { mostRecentlyActiveOf, pinLookedAtAfter } = this._modules;
       const tabs = descendantIds(nodes, workspace).filter(
         id => nodes[id]?.kind === TAB
       );
-      this._landingPin = pinLookedAtAfter(
-        settings,
-        workspace,
-        mostRecentlyActiveOf(settings, tabs)
-      );
+      this._landingPin = this._modules.whereLeft(settings, workspace, tabs).pin;
       this._landsOnItsPage = !!this._landingPin || !!tabs.length;
     }
     this._applyPlacement();
@@ -707,9 +702,9 @@ Object.assign(SvalPanel, {
     // marks that tab as looked at.
     let pinGuid = null;
     const show = ids => {
-      const target = this._workspace.mostRecentlyActive(ids);
-      pinGuid = this._workspace.lastPinAfter(target);
-      return target;
+      const left = this._workspace.whereLeft(ids);
+      pinGuid = left.pin;
+      return left.tab;
     };
     const restored = await SvalRestore.restoreOnce(window, {
       engine: this._engine,

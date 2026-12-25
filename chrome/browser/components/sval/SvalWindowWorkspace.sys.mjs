@@ -51,43 +51,33 @@ let reopened = SvalSessionStore.promiseAllWindowsRestored.then(() => {
 });
 
 /**
- * Which of `ids` this device looked at most recently, or the first of them
- * (`SvalWindowWorkspace.mostRecentlyActive`).
+ * Where this device left `workspaceId` (pins spec §5): the tab it looked at
+ * last, and the pin it looked at after that tab, which is then the one to
+ * show. This answers for a workspace whose tabs may not be open yet;
+ * `tabbrowser`'s `_findTabToBlurTo` answers for the tabs a window holds.
  *
- * @param {object} settings The profile's `SvalLocalSettings`.
- * @param {string[]} ids Node ids in the order the panel draws them.
- * @returns {string|null}
- */
-export function mostRecentlyActiveOf(settings, ids) {
-  let best = null;
-  let bestWhen = -Infinity;
-  for (const id of ids) {
-    const when = settings.lastActive(id) ?? -Infinity;
-    if (when > bestWhen) {
-      best = id;
-      bestWhen = when;
-    }
-  }
-  return best ?? ids[0] ?? null;
-}
-
-/**
- * The guid of the pin this device looked at in `workspaceId` after `tabId`,
- * or null: where this device left the workspace (pins spec §5), when the
- * pin still shows there.
+ * When a node was last active is device-local (spec §5.6), so another
+ * machine's idea of where it was has no say. With no tab ever looked at, the
+ * tab is the first, which is the same on every device.
  *
  * @param {object} settings The profile's `SvalLocalSettings`.
  * @param {string} workspaceId
- * @param {string|null} tabId The tab the window would otherwise land on.
- * @returns {string|null}
+ * @param {string[]} tabIds Its tabs' node ids in the order the panel draws
+ *   them.
+ * @returns {{tab: ?string, pin: ?string}} a node id, and a pin's guid.
  */
-export function pinLookedAtAfter(settings, workspaceId, tabId) {
-  const last = settings.lastPin(workspaceId);
-  if (!last) {
-    return null;
+export function whereLeft(settings, workspaceId, tabIds) {
+  let tab = tabIds[0] ?? null;
+  let tabWhen = -Infinity;
+  for (const id of tabIds) {
+    const when = settings.lastActive(id) ?? -Infinity;
+    if (when > tabWhen) {
+      tab = id;
+      tabWhen = when;
+    }
   }
-  const tabWhen = (tabId && settings.lastActive(tabId)) ?? -Infinity;
-  return last.when > tabWhen ? last.guid : null;
+  const last = settings.lastPin(workspaceId);
+  return { tab, pin: last && last.when > tabWhen ? last.guid : null };
 }
 
 /**
@@ -829,10 +819,9 @@ export class SvalWindowWorkspace {
       }
 
       const keep = new Set(wanted);
-      const target = this.mostRecentlyActive(wanted);
       // A pin's page is a tab of the window that no release takes away, so
       // it is on screen as a tab would be.
-      const guid = this.lastPinAfter(target);
+      const { tab: target, pin: guid } = this.whereLeft(wanted);
       const pin = guid ? pins.pinOf(guid) : null;
       const onPin = !!pin;
       // Something of this workspace has to be on screen before anything is
@@ -893,33 +882,16 @@ export class SvalWindowWorkspace {
   }
 
   /**
-   * The guid of the pin this device looked at in the window's workspace
-   * after `tabId`, the tab it would otherwise land on, or null. That pin is
-   * where this device left the workspace (pins spec §5), if it still shows
-   * there.
+   * Where this device left the window's workspace ({@link whereLeft}). A
+   * window with no pins has no pin to go back to.
    *
-   * @param {string|null} tabId
-   * @returns {string|null}
+   * @param {string[]} tabIds Node ids in the order the panel draws them.
+   * @returns {{tab: ?string, pin: ?string}}
    */
-  lastPinAfter(tabId) {
+  whereLeft(tabIds) {
     const { pins, settings } = this.#host;
-    return pins ? pinLookedAtAfter(settings, this.#id, tabId) : null;
-  }
-
-  /**
-   * Which of `ids` this device looked at most recently, or the first of them.
-   *
-   * When a tab was last active is device-local (spec §5.6), which is what
-   * this question wants: switching back to a workspace lands where this
-   * machine left it, and another machine's idea of where it was is not an
-   * answer to it. The fallback is sibling order: the order the panel draws,
-   * and the same order on every device.
-   *
-   * @param {string[]} ids Node ids in the order the panel draws them.
-   * @returns {string|null}
-   */
-  mostRecentlyActive(ids) {
-    return mostRecentlyActiveOf(this.#host.settings, ids);
+    const left = whereLeft(settings, this.#id, tabIds);
+    return pins ? left : { ...left, pin: null };
   }
 
   /**

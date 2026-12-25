@@ -933,9 +933,7 @@ var SvalPanel = {
         siteOf: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
         SvalWindowWorkspace:
           "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
-        mostRecentlyActiveOf:
-          "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
-        pinLookedAtAfter:
+        whereLeft:
           "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
         workspaceOfBrowser:
           "moz-src:///browser/components/sval/SvalVisitWorkspaces.sys.mjs",

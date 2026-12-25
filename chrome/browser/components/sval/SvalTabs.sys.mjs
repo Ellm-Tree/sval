@@ -1635,6 +1635,24 @@ const chromeTabAdapter = {
   },
 
   /**
+   * Shows the tab the window goes to once `leaving` go
+   * (`SvalTabBrowser._findTabToBlurTo`), a pin's page included.
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @param {Set<object>} leaving Tabs about to close, the selected one among
+   *   them.
+   * @returns {boolean} whether there was one to show.
+   */
+  showNext(window, leaving) {
+    const model = SvalTabBrowser.of(window);
+    const next = model._findTabToBlurTo(model.selectedTab, [...leaving]);
+    if (next) {
+      model.selectedTab = next;
+    }
+    return !!next;
+  },
+
+  /**
    * Marks `tab` as the blank tab Sval opened for the window's sake. See
    * `SVAL_UNFILED_ATTRIBUTE`.
    *
@@ -3921,8 +3939,9 @@ class SvalTabObserver {
   }
 
   /**
-   * Gives the window a blank tab when `ids` account for every visible tab it
-   * has, so that closing them does not close the window.
+   * Gives the window a tab to show when `ids` account for every visible tab
+   * it has, so that closing them does not close the window: the page of a pin
+   * of its workspace, which is hidden until it is shown, or else a blank tab.
    *
    * `removeTab` on a window's last tab closes the window
    * (`browser.tabs.closeWindowWithLastTab`), and a panel in the middle of a
@@ -3940,8 +3959,8 @@ class SvalTabObserver {
    *
    * @param {Iterable<string>} ids Node ids whose tabs are about to be closed.
    * @param {object} [options] As {@link openUnfiledTab}.
-   * @returns {object|null} the tab opened, or null when the window keeps a
-   *   tab of its own regardless.
+   * @returns {object|null} the tab opened, or null when the window has
+   *   another to show.
    */
   keepOneTab(ids, options = {}) {
     const doomed = new Set();
@@ -3958,6 +3977,9 @@ class SvalTabObserver {
     // (`#isLastTabInWindow`), so a hidden workspace's tabs keep nothing open.
     const tabs = this.#adapter.tabsOf(this.#window);
     if (tabs.some(tab => !doomed.has(tab) && !tab.hidden)) {
+      return null;
+    }
+    if (this.#adapter.showNext?.(this.#window, doomed)) {
       return null;
     }
     return this.#openUnfiled(options.blank ?? false, (window, url) =>

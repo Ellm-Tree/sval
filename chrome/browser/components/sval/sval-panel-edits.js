@@ -1693,9 +1693,9 @@ Object.assign(SvalPanel, {
 
   /**
    * Lets go of every tab in this window whose node is no longer in the
-   * workspace the window shows, putting one of the workspace's own on screen
-   * first if the selected tab is among them, for the reasons
-   * `SvalWindowWorkspace.handOver` gives.
+   * workspace the window shows. If the selected tab is among them, the window
+   * first shows what closing it would show (`_findTabToBlurTo`), a pin's page
+   * included, for the reasons `SvalWindowWorkspace.handOver` gives.
    *
    * @returns {Promise<void>}
    */
@@ -1705,20 +1705,18 @@ Object.assign(SvalPanel, {
     if (!observer || !current) {
       return;
     }
-    const { descendantIds, TAB } = this._modules.SvalTree;
+    const { descendantIds } = this._modules.SvalTree;
     const keep = [current, ...descendantIds(this._nodes, current)];
-    const selected = observer.nodeIdFor(
-      this._modules.SvalTabBrowser.of(window).selectedTab
-    );
-    if (selected && !keep.includes(selected)) {
-      // Only a tab this window holds can be put on screen; a node of the
-      // workspace with no tab here would leave the moved tab selected, and a
-      // selected tab is never released.
-      const tabs = keep.filter(
-        n => this._nodes[n]?.kind === TAB && observer.tabFor(n)
-      );
-      const next = this._workspace.mostRecentlyActive(tabs);
-      if (!next || !observer.selectNode(next)) {
+    const model = this._modules.SvalTabBrowser.of(window);
+    const leaving = model.tabs.filter(tab => {
+      const id = observer.nodeIdFor(tab);
+      return id && !keep.includes(id);
+    });
+    if (leaving.includes(model.selectedTab)) {
+      const next = model._findTabToBlurTo(model.selectedTab, leaving);
+      if (next) {
+        model.selectedTab = next;
+      } else {
         observer.openUnfiledTab();
       }
     }
