@@ -16,7 +16,7 @@ Each message Sval gives the user has its own place:
 |---|---|
 | Sync state and sync problems | One indicator in the footer (§3) |
 | This device's own copy can't be saved or opened | A critical dialog (§4) |
-| Sval updates | A notices button in the header (§5) |
+| Sval itself: updates, a pairing that failed, a changed search engine | A notices button in the header (§5) |
 | Extension notices, and refusals at install | The extensions button (§6) |
 | The result of something the user did in a dialog or on a page of Sval's | That dialog or page (§7) |
 | Something just happened, with Undo or Go Back | A pill over the foot of the page (§7.1) |
@@ -184,9 +184,20 @@ holds Sval's update notices, in Firefox's own translated strings
 "Another copy running" is Sval's own sentence: Firefox's runs to three
 sentences.
 
-It also holds Sval's own notices about Sval itself, after the updates. The one
-there is offers Crosslink Sync to a device that already syncs (direct sync
-spec §9).
+It also holds Sval's own notices about Sval itself, after the updates. Each
+stands for the whole app, so every window shows it until it is answered:
+
+| Notice | Text | Buttons |
+|---|---|---|
+| Crosslink Sync (direct sync spec §9) | Offers it to a device that already syncs | Turn on · Not now |
+| The pairing first run began was refused | This device isn't syncing with your other device. The code from your other device didn't work. | Enter code again · Not now |
+| That pairing had no window left to finish in | The same title. Sval stopped looking for the code from your other device. | Enter code again · Not now |
+| The default search engine is gone | Your search engine changed. *Old engine* is no longer available in Sval. You now search with *new engine*. | Search settings · OK |
+| The search settings couldn't be read | The same title. Sval couldn't read your search settings. You now search with *new engine*. | Search settings · OK |
+
+The bar above the page is for what the page or its window needs, such as a
+blocked pop-up. A message about Sval there would push down a page it has
+nothing to do with. Joining another device takes the pairing notice away.
 
 ## 6. The extensions button
 

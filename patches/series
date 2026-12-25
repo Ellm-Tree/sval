@@ -750,3 +750,5 @@ extension-launcher-transitions.patch
 extension-container-tests-on-workspaces.patch
 extension-theme-install-test.patch
 extension-hidden-tabs-notice.patch
+search-engine-notices.patch
+search-engine-notices.delete

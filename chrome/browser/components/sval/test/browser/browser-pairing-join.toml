@@ -9,6 +9,7 @@
 prefs = [
   "browser.sval.firstRun.enabled=false",
   "browser.sval.sync.background.enabled=false",
+  "browser.sval.batterySaver.mode=never",
   "services.settings.clock_skew_seconds=0",
   "browser.crashReports.cleanupCheck.enabled=false",
   "browser.search.suggest.enabled=false",

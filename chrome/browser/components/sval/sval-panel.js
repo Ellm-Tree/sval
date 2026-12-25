@@ -910,6 +910,10 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalIsolatedTabs.sys.mjs",
         SvalKeyJoin: "moz-src:///browser/components/sval/SvalKeyJoin.sys.mjs",
         SvalPairing: "moz-src:///browser/components/sval/SvalPairing.sys.mjs",
+        forgetPairingEnded:
+          "moz-src:///browser/components/sval/SvalOwnNotices.sys.mjs",
+        sayPairingEnded:
+          "moz-src:///browser/components/sval/SvalOwnNotices.sys.mjs",
         SvalPairingLook:
           "moz-src:///browser/components/sval/SvalPairing.sys.mjs",
         SvalPreferences:

@@ -1,0 +1,167 @@
+Sval: a changed search engine is said on the notices button
+
+A default search engine that was removed or reset is news about the whole
+browser, and an infobar put it over whichever page was showing. Sval says
+such things on its notices button (SvalOwnNotices). Firefox's test of the
+two infobars goes with them.
+
+diff --git a/browser/components/search/SearchUIUtils.sys.mjs b/browser/components/search/SearchUIUtils.sys.mjs
+index a72bac2132..9933bbf7c6 100644
+--- a/browser/components/search/SearchUIUtils.sys.mjs
++++ b/browser/components/search/SearchUIUtils.sys.mjs
+@@ -26,6 +26,10 @@ const lazy = XPCOMUtils.declareLazy({
+   SearchEngineInstallError:
+     "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
++  saySearchEngineRemoved:
++    "moz-src:///browser/components/sval/SvalOwnNotices.sys.mjs",
++  saySearchSettingsReset:
++    "moz-src:///browser/components/sval/SvalOwnNotices.sys.mjs",
+   SearchUIUtilsL10n: () => {
+     return new Localization(["browser/search.ftl", "branding/brand.ftl"]);
+   },
+@@ -78,14 +82,15 @@ export var SearchUIUtils = {
+       }
+       case "search-settings-reset": {
+         let [newEngine] = args;
+-        this.searchSettingsResetNotificationBox(newEngine);
++        // Sval: a notice on the notices button, in place of an infobar.
++        lazy.saySearchSettingsReset(newEngine);
+         break;
+       }
+     }
+   },
+ 
+   /**
+-   * Infobar to notify the user's search engine has been removed
++   * Notifies the user that their search engine has been removed
+    * and replaced with an application default search engine.
+    *
+    * @param {string} oldEngine
+@@ -94,37 +99,8 @@ export var SearchUIUtils = {
+    *   name of the application default engine to replaced the removed engine.
+    */
+   async removalOfSearchEngineNotificationBox(oldEngine, newEngine) {
+-    let win = lazy.BrowserWindowTracker.getTopWindow({
+-      allowFromInactiveWorkspace: true,
+-    });
+-
+-    let buttons = [
+-      {
+-        "l10n-id": "remove-search-engine-button",
+-        primary: true,
+-        callback() {
+-          const notificationBox = win.gNotificationBox.getNotificationWithValue(
+-            "search-engine-removal"
+-          );
+-          win.gNotificationBox.removeNotification(notificationBox);
+-        },
+-      },
+-      {
+-        supportPage: "search-engine-removal",
+-      },
+-    ];
+-
+-    await win.gNotificationBox.appendNotification(
+-      "search-engine-removal",
+-      {
+-        label: {
+-          "l10n-id": "removed-search-engine-message2",
+-          "l10n-args": { oldEngine, newEngine },
+-        },
+-        priority: win.gNotificationBox.PRIORITY_SYSTEM,
+-      },
+-      buttons
+-    );
++    // Sval: a notice on the notices button, in place of an infobar.
++    lazy.saySearchEngineRemoved(oldEngine, newEngine);
+ 
+     // _updatePlaceholderFromDefaultEngine only updates the pref if the search service
+     // hasn't finished initializing, so we explicitly update it here to be sure.
+@@ -144,47 +120,6 @@ export var SearchUIUtils = {
+     }
+   },
+ 
+-  /**
+-   * Infobar informing the user that the search settings had to be reset
+-   * and what their new default engine is.
+-   *
+-   * @param {string} newEngine
+-   *   Name of the new default engine.
+-   */
+-  async searchSettingsResetNotificationBox(newEngine) {
+-    let win = lazy.BrowserWindowTracker.getTopWindow({
+-      allowFromInactiveWorkspace: true,
+-    });
+-
+-    let buttons = [
+-      {
+-        "l10n-id": "reset-search-settings-button",
+-        primary: true,
+-        callback() {
+-          const notificationBox = win.gNotificationBox.getNotificationWithValue(
+-            "search-settings-reset"
+-          );
+-          win.gNotificationBox.removeNotification(notificationBox);
+-        },
+-      },
+-      {
+-        supportPage: "prefs-search",
+-      },
+-    ];
+-
+-    await win.gNotificationBox.appendNotification(
+-      "search-settings-reset",
+-      {
+-        label: {
+-          "l10n-id": "reset-search-settings-message",
+-          "l10n-args": { newEngine },
+-        },
+-        priority: win.gNotificationBox.PRIORITY_SYSTEM,
+-      },
+-      buttons
+-    );
+-  },
+-
+   /**
+    * Adds an open search engine and handles error UI.
+    *
+diff --git a/browser/components/search/test/browser/browser.toml b/browser/components/search/test/browser/browser.toml
+index bd9cce101a..a761c0966e 100644
+--- a/browser/components/search/test/browser/browser.toml
++++ b/browser/components/search/test/browser/browser.toml
+@@ -56,8 +56,6 @@ skip-if = [
+ 
+ ["browser_contextmenu_whereToOpenLink.js"]
+ 
+-["browser_displayNotification.js"]
+-
+ ["browser_hiddenOneOffs_diacritics.js"]
+ 
+ ["browser_ime_composition.js"]
+diff --git a/browser/locales/en-US/browser/search.ftl b/browser/locales/en-US/browser/search.ftl
+index 716e62d639..1909104dd1 100644
+--- a/browser/locales/en-US/browser/search.ftl
++++ b/browser/locales/en-US/browser/search.ftl
+@@ -29,21 +29,6 @@ searchbar-input =
+ searchbar-icon =
+     .tooltiptext = Search
+ 
+-## Infobar shown when search engine is removed and replaced.
+-## Variables
+-## $oldEngine (String) - the search engine to be removed.
+-## $newEngine (String) - the search engine to replace the removed search engine.
+-
+-removed-search-engine-message2 = <strong>Your default search engine has been changed.</strong> { $oldEngine } is no longer available as a default search engine in { -brand-short-name }. { $newEngine } is now your default search engine. To change to another default search engine, go to settings.
+-remove-search-engine-button = OK
+-
+-## Infobar shown when default search engine is reset due to an issue reading the settings file.
+-## Variables
+-## $newEngine (String) - the name of the new default search engine.
+-
+-reset-search-settings-message = Due to a technical issue, your default search engine has been changed back to { $newEngine }. To change the default search engine, go to settings.
+-reset-search-settings-button = OK
+-
+ ## Infobar shown when user is prompted to install search engine.
+ ## Variables
+ ## $engineName (String) - the name of the search engine to install.

@@ -15,6 +15,9 @@ ChromeUtils.defineESModuleGetters(this, {
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
   noticeLines: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
   removeNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
+  forgetPairingEnded:
+    "moz-src:///browser/components/sval/SvalOwnNotices.sys.mjs",
+  sayPairingEnded: "moz-src:///browser/components/sval/SvalOwnNotices.sys.mjs",
   showNotice: "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs",
 });
 
@@ -472,4 +475,85 @@ add_task(async function svals_own_notice_shows_until_it_is_answered() {
   await within(hidden, 10_000, "an answer closes the popover");
   Assert.deepEqual(answers, ["on"], "the button runs its action once");
   await buttonShown(false);
+});
+
+/**
+ * Presses a notice's main button from a blank tab, which Settings may open
+ * in, and waits for Settings.
+ *
+ * @param {Element} notice
+ * @returns {Promise<string>} the part of Settings it opened, the address's
+ *   fragment. The tabs are closed again.
+ */
+async function settingsOpenedBy(notice) {
+  const before = new Set(gBrowser.tabs);
+  await within(
+    BrowserTestUtils.openNewForegroundTab(gBrowser),
+    10_000,
+    "a blank tab opening"
+  );
+  notice.querySelector(".sval-notice-buttons > button.primary").click();
+  await committed(
+    () => gBrowser.selectedBrowser,
+    browser => browser.currentURI.spec.startsWith("about:preferences"),
+    "Settings opens"
+  );
+  const { ref } = gBrowser.selectedBrowser.currentURI;
+  for (const tab of [...gBrowser.tabs].filter(each => !before.has(each))) {
+    BrowserTestUtils.removeTab(tab);
+  }
+  return ref;
+}
+
+/** A pairing that ended says so on the button, with the way to pair again. */
+add_task(async function a_pairing_that_ended_offers_the_code_again() {
+  const shown = popoverShown("the notices popover opening itself");
+  sayPairingEnded("refused");
+  await shown;
+  Assert.equal(notices().length, 1, "one notice");
+  Assert.ok(!gNotificationBox.currentNotification, "and no bar over the page");
+  sayPairingEnded("stopped");
+  Assert.equal(notices().length, 1, "a later ending takes its place");
+  Assert.equal(
+    await settingsOpenedBy(notices()[0]),
+    "devices-claim",
+    "where the code is entered"
+  );
+  await buttonShown(false);
+});
+
+add_task(async function joining_a_device_takes_the_pairing_notice_away() {
+  const shown = popoverShown("the notices popover opening itself");
+  sayPairingEnded("refused");
+  await shown;
+  forgetPairingEnded();
+  await buttonShown(false);
+});
+
+/** The search service's two messages, through the category it calls. */
+add_task(async function a_changed_search_engine_is_a_notice() {
+  for (const [message, ...engines] of [
+    ["search-engine-removal", "Old Engine", "New Engine"],
+    ["search-settings-reset", "New Engine"],
+  ]) {
+    const shown = popoverShown("the notices popover opening itself");
+    BrowserUtils.callModulesFromCategory(
+      { categoryName: "search-service-notification" },
+      message,
+      ...engines
+    );
+    await shown;
+    const [notice] = notices();
+    const text = notice.querySelector(".sval-notice-text").textContent;
+    for (const engine of engines) {
+      Assert.stringContains(text, engine, `${message} names ${engine}`);
+    }
+    Assert.ok(!gNotificationBox.currentNotification, "with no bar");
+    Assert.equal(
+      await settingsOpenedBy(notice),
+      "search",
+      "Search settings opens them"
+    );
+    await buttonShown(false);
+  }
 });

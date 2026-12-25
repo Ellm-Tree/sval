@@ -1557,6 +1557,14 @@ panel[type="arrow"] {
   background-image: var(--sval-icon-crosslink);
 }
 
+.sval-notice-tile[data-icon="search"]::before {
+  background-image: var(--sval-icon-search);
+}
+
+.sval-notice-tile[data-icon="sync"]::before {
+  background-image: var(--sval-icon-sync);
+}
+
 .sval-battery-saver-tile::before {
   background-image: var(--sval-icon-battery-saver);
 }
@@ -1567,6 +1575,8 @@ panel[type="arrow"] {
 }
 
 .sval-notice-body {
+  /* The popover's width, so the buttons end at its edge under a short text. */
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1647,10 +1657,6 @@ button.sval-notice-row {
   --sval-button-primary-fill: var(--sval-action);
   --sval-button-primary-border: var(--sval-action);
   --sval-button-primary-ink: #ffffff;
-
-  > .sval-notice-body {
-    flex: 1;
-  }
 }
 
 .sval-request-tile::before {

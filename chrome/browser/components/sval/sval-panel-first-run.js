@@ -1003,9 +1003,9 @@ Object.assign(SvalPanel, {
       }
     };
     // A closed window looks no more. With no normal window to take the claim
-    // over it ends, the windows waiting on it go on, and a private window
-    // says so: it cannot adopt a key (`adoptKey`), so the claim cannot move
-    // there.
+    // over it ends, the windows waiting on it go on, and a notice says so.
+    // A private window cannot adopt a key (`adoptKey`), so the claim cannot
+    // move there.
     const handOver = () => {
       if (join.stopped || join.landed) {
         ended();
@@ -1018,7 +1018,7 @@ Object.assign(SvalPanel, {
         next._keepClaiming(join);
       } else {
         ended();
-        this._sayPairingEnded("stopped");
+        this._modules.sayPairingEnded("stopped");
       }
     };
 
@@ -1071,7 +1071,7 @@ Object.assign(SvalPanel, {
               return;
             case "no-match":
               join.stopped = true;
-              this._sayPairingEnded("refused");
+              this._modules.sayPairingEnded("refused");
               ended();
               return;
             case "failed":
@@ -1091,72 +1091,5 @@ Object.assign(SvalPanel, {
     } else {
       look();
     }
-  },
-
-  /**
-   * Says that the pairing first run left claiming ended unpaired, with the
-   * way to pair again: its code was refused (first-run spec §8: a wrong code
-   * is said), or no normal window was left to claim it. A bar over the page,
-   * because the panel's message area is redrawn by every pass, and nothing
-   * else will say it: this device then never joins.
-   *
-   * A closing window's bar is never seen, so the window on top says it
-   * instead, a private one when no other is left. Settings pairs only through
-   * a normal window, so a private window's bar names the way rather than
-   * offering it.
-   *
-   * @param {string} why `"refused"` or `"stopped"`.
-   */
-  _sayPairingEnded(why) {
-    if (window.closed) {
-      const { BrowserWindowTracker } = this._modules;
-      (
-        BrowserWindowTracker.getTopWindow({ private: false }) ??
-        BrowserWindowTracker.getTopWindow({ private: true })
-      )?.SvalPanel?._sayPairingEnded(why);
-      return;
-    }
-    const label =
-      why === "refused"
-        ? "The code from your other device didn't work, so this device " +
-          "isn't syncing with it."
-        : "This device stopped looking for the code from your other " +
-          "device, so it isn't syncing with it.";
-    const pairElsewhere = this._isPrivate
-      ? "Open a normal window to enter the code again."
-      : "Open one of your own windows to enter the code again.";
-    const box = window.gNotificationBox;
-    Promise.resolve(
-      box?.appendNotification(
-        `sval-pairing-${why}`,
-        {
-          label: this._inMemory ? `${label} ${pairElsewhere}` : label,
-          priority: box.PRIORITY_WARNING_MEDIUM,
-        },
-        this._inMemory
-          ? []
-          : [
-              {
-                label: "Enter code again",
-                callback: () => {
-                  this.openSettingsPage("claim");
-                },
-              },
-            ]
-      )
-    )
-      .then(bar => {
-        if (bar && this._inMemory) {
-          bar.setAttribute(
-            "data-pair-in",
-            this._isPrivate ? "normal-window" : "own-window"
-          );
-        }
-      })
-      .catch(err =>
-        this._modules.SvalLog.warn(
-          `the end of pairing was not said: ${this._modules.SvalLog.errorName(err)}`
-        )
-      );
   },
 });

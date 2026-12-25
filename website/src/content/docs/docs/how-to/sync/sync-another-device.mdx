@@ -3,6 +3,8 @@ title: Sync another device with this one
 description: Give another device the key to your sync folder with a one-time code.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 Your sync folder is encrypted, so a device that joins needs the key. A
 one-time code carries the key to that device through the folder.
 
@@ -62,6 +64,15 @@ device used the code.
 - **That code didn't work.** Check what you typed, or show a new code on the
   other device.
 - **That code expired. Show a new one.** Select **Show code** again.
+
+<Since v="0.1.0-rc.16">
+
+- **This device isn't syncing with your other device.** This message opens
+  under the Notices button when the code you typed while setting up Sval
+  didn't work, or when Sval stopped looking for the code. To type a code,
+  select **Enter code again**.
+
+</Since>
 
 - **No Enter code… on the new device.** The new device has no sync folder
   yet. Choose the folder the first device uses, and the Sync card then

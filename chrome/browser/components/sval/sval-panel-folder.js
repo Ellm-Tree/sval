@@ -497,6 +497,9 @@ Object.assign(SvalPanel, {
       this._modules.SvalLog.info(`pairing ended as ${outcome}`);
     }
     const adopted = outcome === "adopted";
+    if (adopted) {
+      this._modules.forgetPairingEnded();
+    }
     const shown = { adopted, failure: adopted ? null : failure };
     const { text } = this._modules.SvalPanelModel.pairingLine(
       shown,
