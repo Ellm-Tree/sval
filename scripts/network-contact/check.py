@@ -680,7 +680,9 @@ def collect_switches(port, profile):
 
     "Open every new window as a private window" is left out. With it on, the
     run would open no normal window to measure sync in. It has a run of
-    its own, SVAL_NETWORK_PRIVATE in network-contact-test.sh.
+    its own, SVAL_NETWORK_PRIVATE in network-contact-test.sh. Gecko's own
+    pref for it is left out too: Settings registers it and shows no switch
+    for it, and Sval turns its own on in a profile that has it on.
     """
     m = Marionette(port)
     actual = m.js("arguments[0](PathUtils.profileDir)")
@@ -731,6 +733,7 @@ def collect_switches(port, profile):
     except (OSError, ConnectionError, RuntimeError):
         pass
     found.discard("browser.sval.privateWindows.always")
+    found.discard("browser.privatebrowsing.autostart")
     return sorted(found)
 
 
