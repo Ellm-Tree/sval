@@ -268,7 +268,9 @@ struct TreeView: UIViewRepresentable {
             view.addGestureRecognizer(swipe)
             view.panGestureRecognizer.require(toFail: swipe)
             if parent.layout == .list {
-                view.contentInset.top = 7
+                // The last block stands as far from the list's end as the
+                // first does from its top.
+                view.contentInset = UIEdgeInsets(top: 7, left: 0, bottom: 7 + ListMetrics.gap, right: 0)
                 let row = UICollectionView.CellRegistration<TreeRowCell, String> { [weak self] cell, _, id in
                     cell.boxes = self?.view?.collectionViewLayout as? GroupBoxLayout
                     self?.configure(row: cell, id: id)
@@ -287,7 +289,7 @@ struct TreeView: UIViewRepresentable {
                 update(parent)
                 return view
             }
-            view.contentInset.top = 6
+            view.contentInset = UIEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
             let card = UICollectionView.CellRegistration<GridCell, String> { [weak self] cell, _, id in
                 self?.configure(cell, id: id)
             }

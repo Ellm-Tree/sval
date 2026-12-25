@@ -565,6 +565,11 @@ extension Browser: PageOwner {
         refreshState()
     }
 
+    /// A split's panes draw their pages alone (`SplitStage`).
+    func showsFailure(of page: Page) -> Bool {
+        splitInFront?.slots.contains(page.tabId) != true
+    }
+
     func loadFailed(_ page: Page, overPage reason: String) {
         guard currentTabId == page.tabId else { return }
         model.toasts.show(Toast(text: reason, symbol: "exclamationmark.triangle.fill"))

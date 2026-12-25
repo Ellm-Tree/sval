@@ -260,7 +260,8 @@ struct FailedPage: View {
         TabNotice(symbol: "exclamationmark.triangle",
                   title: failure.keepsClosing ? "Page cannot load" : "Sval can't open this page",
                   detail: failure.keepsClosing ? nil : failure.reason,
-                  address: failure.url.absoluteString, row: row, workspace: workspace) {
+                  address: failure.url.absoluteString, row: row, workspace: workspace,
+                  openAnyway: failure.opensAnyway ? { model.browser.openAnyway() } : nil) {
             Button("Try Again", systemImage: "arrow.clockwise") { model.browser.reload() }
                 .foregroundStyle(theme.text)
         }
@@ -280,6 +281,8 @@ struct TabNotice<Actions: View>: View {
     let address: String
     let row: OutlineRow?
     let workspace: OutlineRow?
+    /// Opens a page whose certificate iOS doesn't trust.
+    var openAnyway: (() -> Void)?
     @ViewBuilder let actions: Actions
 
     var body: some View {
@@ -312,6 +315,11 @@ struct TabNotice<Actions: View>: View {
                 }
                 .glassButtonStyle()
                 .padding(.top, 4)
+                if let openAnyway {
+                    Button("Open Anyway", action: openAnyway)
+                        .foregroundStyle(theme.text)
+                        .glassButtonStyle()
+                }
             }
             .padding(.horizontal, NoticePage.side)
             .padding(.vertical, NoticePage.ends)

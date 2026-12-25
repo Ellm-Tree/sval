@@ -26,8 +26,10 @@ protocol PageOwner: AnyObject {
     func mediaBlocked(_ page: Page)
     /// A tap on the page's player was taken as consent.
     func mediaGranted(_ page: Page)
-    /// A load failed and left the page empty.
+    /// A load failed, and the page's `failure` says how.
     func loadFailed(_ page: Page)
+    /// Whether the page's `failure` would show in place of the page.
+    func showsFailure(of page: Page) -> Bool
     /// The system's reason for a load that failed while the page it left
     /// still shows.
     func loadFailed(_ page: Page, overPage reason: String)
@@ -195,14 +197,19 @@ final class Page: NSObject, WKNavigationDelegate {
         owner?.log(event(), of: self)
     }
 
-    /// A load that failed with no page to show in its place: where it was
-    /// going, and the system's reason.
+    /// A load that failed with no page to show in its place, or over a
+    /// certificate: where it was going, and the system's reason.
     struct LoadFailure: Equatable {
         let url: URL
         let reason: String
         /// Set when the page's web process kept ending (`Crashes`), which
         /// has no reason of the system's to give.
         var keepsClosing = false
+        /// The server's certificate when iOS doesn't trust it.
+        var certificate: Data?
+        /// Whether the user may open the page despite its certificate, once
+        /// its host is known to allow that.
+        var opensAnyway = false
     }
 
     /// The times the page's web process ended at one address, to stop
@@ -231,13 +238,23 @@ final class Page: NSObject, WKNavigationDelegate {
         }
     }
     private var crashes = Crashes()
-    /// The load that failed and left this page empty, until another starts.
+    /// The load that failed and left this page empty, or that failed over a
+    /// certificate, until another starts.
     private(set) var failure: LoadFailure?
+    /// The failure the user sees. In a split the page still loaded shows
+    /// instead, so the address and Reload are that page's.
+    private var shownFailure: LoadFailure? {
+        guard let failure, failure.certificate != nil, view.url != nil else { return failure }
+        return owner?.showsFailure(of: self) == true ? failure : nil
+    }
+    /// Whether the failure shows over a page that is still loaded under it,
+    /// which Back returns to.
+    var failureCoversPage: Bool { shownFailure?.certificate != nil && view.url != nil }
     /// Where the page was loading when the user stopped it, until its next
     /// load. WebKit forgets the address of a load stopped before it commits.
     private var stoppedAt: URL?
-    /// Where the page is, or where the load that left it empty was going.
-    var address: URL? { view.url ?? failure?.url ?? stoppedAt }
+    /// Where the failed load on show was going, or else where the page is.
+    var address: URL? { shownFailure?.url ?? view.url ?? stoppedAt }
     /// Whether the user has typed into the page since it last navigated.
     private(set) var typedInto = false
     private var observations: [NSKeyValueObservation] = []
@@ -506,8 +523,8 @@ final class Page: NSObject, WKNavigationDelegate {
     /// was stopped has nothing of its own to reload, so that load starts
     /// over, in the history entry it was for if a restore made one.
     func reload() {
-        if let failure {
-            load(failure.url)
+        if let shownFailure {
+            load(shownFailure.url)
         } else if view.url == nil, let stoppedAt {
             if let step = restoredStep(to: stoppedAt) {
                 lift([.hold])
@@ -519,6 +536,32 @@ final class Page: NSObject, WKNavigationDelegate {
             lift([.hold])
             view.reload()
         }
+    }
+
+    /// Loads the page that failed over its certificate, and trusts that
+    /// certificate on its host in this page's jar.
+    func openAnyway() {
+        guard let failure, failure.opensAnyway, let certificate = failure.certificate else { return }
+        CertificateExceptions.shared.add(certificate, for: failure.url, in: store.jar)
+        load(failure.url)
+    }
+
+    /// Lets the user open the page that failed over its certificate, unless
+    /// its host allows no exception.
+    private func offerOpenAnyway() {
+        guard let failed = failure else { return }
+        Task { [weak self] in
+            guard await !CertificateExceptions.requiresTrust(failed.url), let self, failure == failed else { return }
+            failure?.opensAnyway = true
+            owner?.stateChanged(self)
+        }
+    }
+
+    /// Takes the failure off the page still loaded under it.
+    func uncover() {
+        guard failureCoversPage else { return }
+        failure = nil
+        owner?.stateChanged(self)
     }
 
     /// Whether a load Sval started is under way in the top frame, until it
@@ -1044,12 +1087,30 @@ final class Page: NSObject, WKNavigationDelegate {
         let replaced = error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled
         let handedOn = error.domain == "WebKitErrorDomain" && error.code == 102
         guard !replaced, !handedOn else { return }
-        if webView.url == nil, let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL {
-            failure = LoadFailure(url: url, reason: error.localizedDescription)
+        let certificate = CertificateExceptions.certificate(refusedIn: error)
+        if let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL,
+           webView.url == nil || certificate != nil && owner?.showsFailure(of: self) == true {
+            failure = LoadFailure(url: url, reason: error.localizedDescription, certificate: certificate)
             owner?.loadFailed(self)
+            if certificate != nil { offerOpenAnyway() }
         } else {
             owner?.loadFailed(self, overPage: error.localizedDescription)
         }
+    }
+
+    /// Accepts a certificate the user chose to open this host with, and
+    /// leaves every other challenge to WebKit.
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = space.serverTrust,
+              let certificate = CertificateExceptions.certificate(of: trust),
+              CertificateExceptions.shared.holds(certificate, host: space.host, port: space.port, in: store.jar)
+        else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

@@ -146,6 +146,25 @@ final class TreeScrollTests: AppModelTestCase {
         XCTAssertEqual(view.contentOffset.y, before, accuracy: 1)
     }
 
+    /// Scrolled to its end, the last row stands clear of the tree's foot.
+    func testTheLastRowStandsClearOfTheFoot() async throws {
+        let (model, workspace) = try await launched()
+        for layout in [TabLayout.list, .grid] {
+            let view = try shown(layout, in: model, workspace: workspace).view
+            try await settle(view)
+            let source = try XCTUnwrap(view.dataSource as? UICollectionViewDiffableDataSource<String, String>)
+            let last = try XCTUnwrap(source.indexPath(for: loose[4]))
+            view.scrollToItem(at: last, at: .bottom, animated: false)
+            try await settle(view)
+            let end = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
+            view.contentOffset.y = end
+            // A card stands inside its cell, which keeps `padY` around it.
+            let margin = layout == .grid ? GridMetrics.padY : 0
+            let foot = try XCTUnwrap(view.layoutAttributesForItem(at: last)).frame.maxY - margin - view.contentOffset.y
+            XCTAssertLessThanOrEqual(foot, view.bounds.height - 6, "in the \(layout.rawValue)")
+        }
+    }
+
     /// A tree opens with the tab in front on screen.
     func testATreeOpensOnTheTabInFront() async throws {
         let (model, workspace) = try await launched()

@@ -186,6 +186,7 @@ final class Browser {
         frontTabs = frontTabs.filter { !ids.contains($0.value) }
         downloads.endPrivateSession()
         stores.endPrivateSession()
+        CertificateExceptions.shared.forget { $0 == .privateSession }
         PageZoom.endSession()
         let wasPrivate = currentTabId.map(ids.contains) ?? false || workspaceId.map(ids.contains) ?? false
         if wasPrivate {
@@ -1194,6 +1195,9 @@ final class Browser {
         if let id = currentTabId, live(id) {
             if workspaceId == nil { workspaceId = model.workspace(of: id) }
             makeShownPages()
+            // A tab whose failure covers its page names the page once it
+            // is a split's pane (`showsFailure`).
+            if pages[id]?.address != currentURL { refreshState() }
             return
         }
         // An empty Workspace stays shown, empty, for as long as it exists,
@@ -1333,6 +1337,10 @@ final class Browser {
 
     private func step(_ offset: Int) {
         guard let id = currentTabId, let view = pages[id]?.view else { return }
+        if offset < 0, let page = pages[id], page.failureCoversPage {
+            page.uncover()
+            return
+        }
         pages[id]?.lift([.hold])
         let list = view.backForwardList
         Diagnostics.log("nav: step \(offset) with \(list.backList.count) back, \(list.forwardList.count) forward")
@@ -1351,6 +1359,7 @@ final class Browser {
     /// as it next settles or the app leaves the front.
     func clearBrowsingData() async {
         await WebStores.clearAll()
+        CertificateExceptions.shared.forget { $0 != .privateSession }
         SiteIcons.shared.forgetAll()
         PagePreviews.shared.forgetSaved()
         model.translation.forgetOffers()
@@ -1373,6 +1382,7 @@ final class Browser {
 
     /// Loads the page in front again.
     func reload() { pages[currentTabId ?? ""]?.reload() }
+    func openAnyway() { pages[currentTabId ?? ""]?.openAnyway() }
     func stopLoading() { pages[currentTabId ?? ""]?.stop() }
 
     /// Each tab's media, for tabs that have played.
@@ -1498,6 +1508,7 @@ final class Browser {
     func refreshState() {
         let view = pages[currentTabId ?? ""]?.view
         canGoBack = view.map { canStepBack(currentTabId ?? "", $0) } ?? false
+            || pages[currentTabId ?? ""]?.failureCoversPage == true
         canGoForward = view.map { canStepForward(currentTabId ?? "", $0) } ?? false
         loading = view?.isLoading ?? false
         progress = view?.estimatedProgress ?? 0

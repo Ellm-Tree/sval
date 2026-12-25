@@ -12,6 +12,8 @@ import WebKit
 final class PageOwnerStub: PageOwner {
     var onLoad: (() -> Void)?
     var onFailure: (() -> Void)?
+    /// Whether the page is a split's pane, which shows no failure over it.
+    var inSplit = false
 
     func scriptAllowed(for action: WKNavigationAction, in view: WKWebView, of page: Page) -> Bool { true }
     func navigated(_ page: Page, to url: URL, title: String, fromHistory: Bool) {}
@@ -22,6 +24,7 @@ final class PageOwnerStub: PageOwner {
     func mediaBlocked(_ page: Page) {}
     func mediaGranted(_ page: Page) {}
     func loadFailed(_ page: Page) { onFailure?() }
+    func showsFailure(of page: Page) -> Bool { !inSplit }
     func loadFailed(_ page: Page, overPage reason: String) {}
     func loaded(_ page: Page) { onLoad?() }
     func log(_ event: String, of page: Page) {}
