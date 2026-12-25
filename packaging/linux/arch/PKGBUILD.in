@@ -50,14 +50,11 @@ package() {
   install -Dm644 app.sval.sval.xml "$pkgdir/usr/share/mime/packages/app.sval.sval.xml"
 
   local size
-  for size in 16 32 48 64 128 256; do
+  for size in 16 32 48 64 128 256 512; do
     install -d "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps"
     ln -s "/opt/sval/browser/chrome/icons/default/default${size}.png" \
       "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/sval.png"
   done
-  install -d "$pkgdir/usr/share/icons/hicolor/scalable/apps"
-  ln -s /opt/sval/browser/chrome/icons/default/default.svg \
-    "$pkgdir/usr/share/icons/hicolor/scalable/apps/sval.svg"
 
   install -Dm644 AdditionRef-sval-app-store.txt \
     "$pkgdir/usr/share/licenses/$pkgname/AdditionRef-sval-app-store.txt"

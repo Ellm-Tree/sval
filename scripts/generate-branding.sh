@@ -110,8 +110,8 @@ def app_icon(px, base="01-app-icon.svg"):
     return rsvg(master(f"02-app-icon-small-{px}.svg"), px)
 
 
-# Windows, Linux and macOS before 26 draw an icon file as it is, with no mask
-# of their own, so the app icon's plate gets its rounded corners here. The
+# Windows and macOS before 26 draw an icon file as it is, with no mask of
+# their own, so the app icon's plate gets its rounded corners here. The
 # radius is Apple's, 185.4 on the 824-unit body of its macOS icon grid. On
 # the grid the body sits 100 units in from each edge of the 1024 canvas, as
 # macOS expects of an icon file. Elsewhere the body fills the canvas, at the
@@ -320,7 +320,6 @@ svg_png_targets = {
     "default48.png": "01-app-icon.svg",
     "default64.png": "01-app-icon.svg",
     "default128.png": "01-app-icon.svg",
-    "default256.png": "01-app-icon.svg",
     "VisualElements_150.png": "01-app-icon.svg",
     "VisualElements_70.png": "01-app-icon.svg",
     "content/about-logo.png": "01-app-icon.svg",
@@ -337,7 +336,7 @@ svg_png_targets = {
     "content/about-logo-private.png": "03-app-icon-private.svg",
     "content/about-logo-private@2x.png": "03-app-icon-private.svg",
 }
-# The window icons and the About dialog's logo are the app icon itself, so
+# The icons Sval's own pages show and the About dialog's logo are the app icon itself, so
 # they take its rounded plate. The Start tiles keep the square plate, which
 # Windows draws as a tile.
 rounded_targets = {rel for rel in svg_png_targets
@@ -408,6 +407,21 @@ try:
                    check=True, capture_output=True)
     write("Assets.car", open(os.path.join(car, "Assets.car"), "rb").read(),
           f"actool, the layered icon, macOS {min_macos} and up")
+    # Linux shows the unplated icon, cropped to the edge of its glow so it is
+    # as large as the icons beside it. It ships as PNGs alone: Qt, which draws
+    # the icons in KDE's and Omarchy's launchers, ignores SVG clip paths, and
+    # the art needs them. At 16 and 32 px the "S" is drawn larger to stay
+    # readable. moz.build installs the files as chrome/icons/default.
+    def svg_body(path):
+        return re.sub(r"^.*?<svg[^>]*>|</svg>\s*$", "", open(path, encoding="utf-8").read(), flags=re.S)
+
+    for px, letter_scale in ((16, 1.3), (32, 1.15), (48, 1), (64, 1), (128, 1), (256, 1), (512, 1)):
+        globe, letter = (svg_body(os.path.join(work, f"{layer}.svg")) for layer in ("globe", "letter"))
+        linux_svg = os.path.join(work, "linux.svg")
+        with open(linux_svg, "w", encoding="utf-8") as f:
+            f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="72 72 880 880">{globe}'
+                    f'<g transform="translate(512 512) scale({letter_scale}) translate(-512 -512)">{letter}</g></svg>')
+        write(f"linux/default{px}.png", rsvg(linux_svg, px), f"{px}x{px}, unplated, for Linux")
     # The home and private-window pages draw the mark straight on their own
     # background, so they ship the unplated icons as SVG: the light variant on
     # the light home page, the dark one on the dark home page, and the private
@@ -550,9 +564,6 @@ finally:
 # private-browsing page, light or dark by theme, which tint it through
 # -moz-context-properties: fill; the context-fill wordmark takes that tint.
 svg_copies = {
-    # The Linux packages install it as the hicolor theme's scalable icon,
-    # which desktops draw at any size.
-    "default.svg": "01-app-icon.svg",
     "content/about-logo.svg": "01-app-icon.svg",
     "content/document_pdf.svg": "06-document-pdf.svg",
     "content/about-wordmark.svg": "04-wordmark-light-on-dark.svg",

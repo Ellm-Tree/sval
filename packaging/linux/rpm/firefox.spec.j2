@@ -62,7 +62,7 @@ Recommends:     libglvnd-gles
 %{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default64.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/%{name}.png
 %{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default128.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/%{name}.png
 %{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
-%{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+%{__install} -D -m 0644 %{buildroot}%{mozappdir}/browser/chrome/icons/default/default512.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/%{name}.png
 
 {% for codename, metadata in LANGUAGES.items() %}
 %package l10n-{{ codename }}
@@ -126,4 +126,4 @@ fi
 %{_datadir}/icons/hicolor/64x64/apps/%{name}.png
 %{_datadir}/icons/hicolor/128x128/apps/%{name}.png
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
-%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+%{_datadir}/icons/hicolor/512x512/apps/%{name}.png

@@ -108,7 +108,7 @@ require_entry defaults/sval-permissions
 # GTK draws a window's icon from these; macOS and Windows take theirs from the
 # bundle and the executable.
 if [[ "$pkg" == *.tar.xz ]]; then
-  for size in 16 32 48 64 128; do
+  for size in 16 32 48 64 128 256 512; do
     if ! grep -q "/browser/chrome/icons/default/default$size.png\$" <<<"$files"; then
       echo "error: $pkg lacks browser/chrome/icons/default/default$size.png" >&2
       failed=1

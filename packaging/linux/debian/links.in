@@ -8,4 +8,4 @@ ${PKG_INSTALL_PATH}/browser/chrome/icons/default/default48.png usr/share/icons/h
 ${PKG_INSTALL_PATH}/browser/chrome/icons/default/default64.png usr/share/icons/hicolor/64x64/apps/${PKG_NAME}.png
 ${PKG_INSTALL_PATH}/browser/chrome/icons/default/default128.png usr/share/icons/hicolor/128x128/apps/${PKG_NAME}.png
 ${PKG_INSTALL_PATH}/browser/chrome/icons/default/default256.png usr/share/icons/hicolor/256x256/apps/${PKG_NAME}.png
-${PKG_INSTALL_PATH}/browser/chrome/icons/default/default.svg usr/share/icons/hicolor/scalable/apps/${PKG_NAME}.svg
+${PKG_INSTALL_PATH}/browser/chrome/icons/default/default512.png usr/share/icons/hicolor/512x512/apps/${PKG_NAME}.png
