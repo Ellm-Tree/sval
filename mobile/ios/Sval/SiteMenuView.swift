@@ -48,7 +48,7 @@ struct SiteMenuView: View {
                     SheetSection {
                         toggleRow(
                             icon: "pr-shield", title: "Protections",
-                            detail: protections ? "Blocks ads and trackers on this site." : "Protections are off, so ads and trackers load on this site.",
+                            detail: protections ? "Sval blocks ads and trackers on this site." : "Ads and trackers load on this site.",
                             isOn: Binding(get: { protections }, set: { on in
                                 if inPrivate {
                                     model.setPrivateProtections(scope, on: on)
@@ -169,7 +169,7 @@ struct SiteMenuView: View {
                 Text(title)
                     .font(SvalFont.title(.title3))
                     .titleLines()
-                Text(protections == nil ? "Not a website. Protections don't apply."
+                Text(protections == nil ? "Protections apply only to websites."
                      : (protections! ? "Protections on" : "Protections off for this site"))
                     .font(.system(.subheadline))
                     .foregroundStyle(theme.muted)
