@@ -268,11 +268,17 @@ Object.assign(SvalPanel, {
     const handed = SvalPanelModel.pendingHandOffs().find(
       ([win]) => win === window
     )?.[1];
-    const workspace = SvalPanelModel.currentWorkspace(
-      nodes,
-      handed ?? this._workspace.remembered(),
-      this._workspace.takenElsewhere()
-    );
+    const preferred = handed ?? this._workspace.remembered();
+    // An extension's window makes a Workspace of its own
+    // (`SvalWindowWorkspace`), whose page is the start page.
+    const workspace =
+      !preferred && SvalPanelModel.isExtensionWindow(window)
+        ? null
+        : SvalPanelModel.currentWorkspace(
+            nodes,
+            preferred,
+            this._workspace.takenElsewhere()
+          );
     // The window's styles were computed as it loaded, so each change of
     // look below would start a transition from the look it had then. It
     // first paints in its own look, with transitions off until the styles

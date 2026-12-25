@@ -1,0 +1,291 @@
+Sval: Mozilla's extension search tests use the engines Sval ships
+
+The tests replaced the list of search engines through Remote Settings, which
+Sval's list doesn't come from (sval-search-config.patch), and waited for a
+reload that never came. They use engines of Sval's list, and drop the checks
+of Firefox's telemetry.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_search_favicon.js b/browser/components/extensions/test/browser/browser_ext_search_favicon.js
+index 5dc8034fad..4776f02424 100644
+--- a/browser/components/extensions/test/browser/browser_ext_search_favicon.js
++++ b/browser/components/extensions/test/browser/browser_ext_search_favicon.js
+@@ -9,12 +9,6 @@ const { XPCShellContentUtils } = ChromeUtils.importESModule(
+ const { SearchTestUtils } = ChromeUtils.importESModule(
+   "resource://testing-common/SearchTestUtils.sys.mjs"
+ );
+-const { sinon } = ChromeUtils.importESModule(
+-  "resource://testing-common/Sinon.sys.mjs"
+-);
+-const { AppProvidedConfigEngine } = ChromeUtils.importESModule(
+-  "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs"
+-);
+ const { SearchService } = ChromeUtils.importESModule(
+   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
+ );
+@@ -31,9 +25,6 @@ const HTTP_ICON_DATA =
+   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4//8/AAX+Av7czFnnAAAAAElFTkSuQmCC";
+ const HTTP_ICON_URL = "http://example.org/ico.png";
+ 
+-const IMAGE_DATA_URI =
+-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4//8/AAX+Av7czFnnAAAAAElFTkSuQmCC";
+-
+ add_setup(async () => {
+   const server = XPCShellContentUtils.createHttpServer({
+     hosts: ["example.org"],
+@@ -42,29 +33,6 @@ add_setup(async () => {
+     response.setHeader("Content-Type", "image/png");
+     response.write(atob(HTTP_ICON_DATA));
+   });
+-
+-  await SearchTestUtils.updateRemoteSettingsConfig([
+-    { identifier: "appEngineWithIcon" },
+-  ]);
+-
+-  let createdBlobURLs = [];
+-
+-  sinon
+-    .stub(AppProvidedConfigEngine.prototype, "getIconURL")
+-    .callsFake(async () => {
+-      let response = await fetch(IMAGE_DATA_URI);
+-
+-      let blobURL = URL.createObjectURL(await response.blob());
+-      createdBlobURLs.push(blobURL);
+-      return blobURL;
+-    });
+-
+-  registerCleanupFunction(async () => {
+-    sinon.restore();
+-    for (let blobURL of createdBlobURLs) {
+-      URL.revokeObjectURL(blobURL);
+-    }
+-  });
+ });
+ 
+ async function promiseEngineIconLoaded(engineName) {
+@@ -237,7 +205,7 @@ add_task(async function test_app_provided_return_data_uris() {
+       let engines = await browser.search.get();
+       browser.test.sendMessage(
+         "appEngine",
+-        engines.find(engine => engine.name == "appEngineWithIcon")
++        engines.find(engine => engine.name == "DuckDuckGo")
+       );
+     },
+   });
+@@ -245,15 +213,11 @@ add_task(async function test_app_provided_return_data_uris() {
+   await extension.startup();
+   await AddonTestUtils.waitForSearchProviderStartup(extension);
+ 
+-  Assert.deepEqual(
+-    await extension.awaitMessage("appEngine"),
+-    {
+-      name: "appEngineWithIcon",
+-      isDefault: true,
+-      alias: undefined,
+-      favIconUrl: IMAGE_DATA_URI,
+-    },
+-    "browser.search.get result for app provided engine should have a data URL for the icon"
++  const { name, favIconUrl } = await extension.awaitMessage("appEngine");
++  Assert.equal(name, "DuckDuckGo", "an engine Sval ships is listed");
++  Assert.ok(
++    favIconUrl?.startsWith("data:image/"),
++    `browser.search.get result for app provided engine should have a data URL for the icon: ${favIconUrl?.slice(0, 40)}`
+   );
+ 
+   await extension.unload();
+diff --git a/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js b/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js
+index b17a6da4d4..ef8982f39e 100644
+--- a/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js
++++ b/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js
+@@ -15,105 +15,27 @@ const DEFAULT_SEARCH_SETTING_NAME = "defaultSearch";
+ AddonTestUtils.initMochitest(this);
+ SearchTestUtils.init(this);
+ 
+-const DEFAULT_ENGINE = {
+-  id: "basic",
+-  name: "basic",
+-  loadPath: "[app]basic",
+-  submissionUrl:
+-    "https://mochi.test:8888/browser/browser/components/search/test/browser/?foo=1&search=",
+-};
+-const ALTERNATE_ENGINE = {
+-  id: "simple",
+-  name: "Simple Engine",
+-  loadPath: "[app]simple",
+-  submissionUrl: "https://example.com/?sourceId=Mozilla-search&search=",
+-};
+-const ALTERNATE2_ENGINE = {
+-  id: "another",
+-  name: "another",
+-  loadPath: "",
+-  submissionUrl: "",
+-};
+-
+-const CONFIG = [
+-  {
+-    identifier: DEFAULT_ENGINE.id,
+-    base: {
+-      urls: {
+-        search: {
+-          base: "https://mochi.test:8888/browser/browser/components/search/test/browser/",
+-          params: [
+-            {
+-              name: "foo",
+-              value: "1",
+-            },
+-          ],
+-          searchTermParamName: "search",
+-        },
+-      },
+-    },
+-  },
+-  {
+-    identifier: ALTERNATE_ENGINE.id,
+-    base: {
+-      name: ALTERNATE_ENGINE.name,
+-      urls: {
+-        search: {
+-          base: "https://example.com",
+-          params: [
+-            {
+-              name: "sourceId",
+-              value: "Mozilla-search",
+-            },
+-          ],
+-          searchTermParamName: "search",
+-        },
+-      },
+-    },
+-  },
+-  { identifier: ALTERNATE2_ENGINE.id },
+-  { globalDefault: DEFAULT_ENGINE.id },
+-];
++// Sval: three of the engines Sval ships, whose list no test can replace
++// (SvalSearchConfig).
++const DEFAULT_ENGINE = { name: "DuckDuckGo" };
++const ALTERNATE_ENGINE = { name: "Brave Search" };
++const ALTERNATE2_ENGINE = { name: "Ecosia" };
+ 
+ async function restoreDefaultEngine() {
+   let engine = SearchService.getEngineByName(DEFAULT_ENGINE.name);
+   await SearchService.setDefault(engine, SearchService.CHANGE_REASON.UNKNOWN);
+ }
+ 
+-function clearTelemetry() {
+-  Services.telemetry.clearEvents();
+-  Services.fog.testResetFOG();
+-}
+-
+-function checkTelemetry(source, prevEngine, newEngine) {
+-  let snapshot = Glean.searchEngineDefault.changed.testGetValue();
+-  delete snapshot[0].timestamp;
+-  Assert.deepEqual(
+-    snapshot[0],
+-    {
+-      category: "search.engine.default",
+-      name: "changed",
+-      extra: {
+-        change_reason: source,
+-        previous_engine_id: prevEngine.id,
+-        new_engine_id: newEngine.id,
+-        new_display_name: newEngine.name,
+-        new_load_path: newEngine.loadPath,
+-        new_submission_url: newEngine.submissionUrl,
+-      },
+-    },
+-    "Should have received the correct event details"
+-  );
+-}
+-
+ add_setup(async function () {
+-  await SearchTestUtils.updateRemoteSettingsConfig(CONFIG);
++  const wasDefault = await SearchService.getDefault();
++  await restoreDefaultEngine();
++  registerCleanupFunction(() =>
++    SearchService.setDefault(wasDefault, SearchService.CHANGE_REASON.UNKNOWN)
++  );
+ });
+ 
+ /* This tests setting a default engine. */
+ add_task(async function test_extension_setting_default_engine() {
+-  clearTelemetry();
+-
+   let ext1 = ExtensionTestUtils.loadExtension({
+     manifest: {
+       chrome_settings_overrides: {
+@@ -136,10 +58,6 @@ add_task(async function test_extension_setting_default_engine() {
+     `Default engine is ${ALTERNATE_ENGINE.name}`
+   );
+ 
+-  checkTelemetry("addon-install", DEFAULT_ENGINE, ALTERNATE_ENGINE);
+-
+-  clearTelemetry();
+-
+   await ext1.unload();
+ 
+   is(
+@@ -147,8 +65,6 @@ add_task(async function test_extension_setting_default_engine() {
+     DEFAULT_ENGINE.name,
+     `Default engine is ${DEFAULT_ENGINE.name}`
+   );
+-
+-  checkTelemetry("addon-uninstall", ALTERNATE_ENGINE, DEFAULT_ENGINE);
+ });
+ 
+ /* This tests what happens when the engine you're setting it to is hidden. */
+@@ -260,8 +176,6 @@ add_task(async function test_extension_setting_default_engine_external() {
+ 
+   await extension.unload();
+ 
+-  clearTelemetry();
+-
+   // Do it again, this time accept the prompt.
+   ({ panel, extension } = await startExtension());
+ 
+@@ -274,14 +188,6 @@ add_task(async function test_extension_setting_default_engine_external() {
+     "Default engine was changed after accepting prompt"
+   );
+ 
+-  checkTelemetry("addon-install", DEFAULT_ENGINE, {
+-    id: "other-Example Engine",
+-    name: "Example Engine",
+-    loadPath: "[addon]extension1@mozilla.com",
+-    submissionUrl: "https://example.com/?q=",
+-  });
+-  clearTelemetry();
+-
+   // Do this twice to make sure we're definitely handling disable/enable
+   // correctly.  Disabling and enabling the addon here like this also
+   // replicates the behavior when an addon is added then removed in the
+@@ -297,18 +203,6 @@ add_task(async function test_extension_setting_default_engine_external() {
+     `Default engine is ${DEFAULT_ENGINE.name} after disabling`
+   );
+ 
+-  checkTelemetry(
+-    "addon-uninstall",
+-    {
+-      id: "other-Example Engine",
+-      name: "Example Engine",
+-      loadPath: "[addon]extension1@mozilla.com",
+-      submissionUrl: "https://example.com/?q=",
+-    },
+-    DEFAULT_ENGINE
+-  );
+-  clearTelemetry();
+-
+   let opened = promisePopupNotificationShown(
+     "addon-webext-defaultsearch",
+     window
+@@ -324,13 +218,6 @@ add_task(async function test_extension_setting_default_engine_external() {
+     `Default engine is ${NAME} after enabling`
+   );
+ 
+-  checkTelemetry("addon-install", DEFAULT_ENGINE, {
+-    id: "other-Example Engine",
+-    name: "Example Engine",
+-    loadPath: "[addon]extension1@mozilla.com",
+-    submissionUrl: "https://example.com/?q=",
+-  });
+-
+   await extension.unload();
+ 
+   is(

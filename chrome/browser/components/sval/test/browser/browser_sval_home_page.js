@@ -188,6 +188,29 @@ add_task(async function new_tab_from_the_keyboard_focuses_the_search_field() {
   BrowserTestUtils.removeTab(tab);
 });
 
+add_task(async function a_new_tab_on_another_page_types_in_the_address_bar() {
+  await shownWorkspace();
+  const url = "https://example.com/";
+  await SpecialPowers.pushPrefEnv({ set: [["browser.sval.newTab.url", url]] });
+  await TestUtils.waitForCondition(
+    () => AboutNewTab.newTabURL === url,
+    "new tabs opening the user's own address"
+  );
+
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, url, true);
+  await keyOn(window, "t", "the window", { accelKey: true });
+  const tab = await within(opened, 20_000, "the new tab loading its page");
+  await TestUtils.waitForCondition(
+    () => gURLBar.focused,
+    "the address bar taking the focus"
+  );
+  EventUtils.sendString("k");
+  is(gURLBar.value, "k", "typing goes into the address bar");
+
+  BrowserTestUtils.removeTab(tab);
+  await SpecialPowers.popPrefEnv();
+});
+
 /**
  * The page holds the brand lockup and one search field, nothing else: no
  * shortcuts, no settings, no links. The field says what the Launcher finds,

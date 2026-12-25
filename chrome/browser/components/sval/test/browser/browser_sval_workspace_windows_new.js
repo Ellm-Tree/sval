@@ -365,6 +365,18 @@ for (const how of ["close-window", "user"]) {
 }
 
 /**
+ * An extension that names no page gets the home page in its window, though a
+ * Workspace with tabs of its own is free for a new window to take.
+ */
+add_task(async function an_extensions_window_loads_the_home_page() {
+  await workspaceWith("Spare", { pages: [page("Unshown")] });
+  const extension = await loadWindowExtension();
+  const win = await extensionWindow(extension);
+  await pageReady(win.gBrowser.selectedBrowser, win.HomePage.get(win));
+  Assert.equal(win.gBrowser.tabs.length, 1, "in its one tab");
+});
+
+/**
  * An extension's window that closes with nothing opened in it leaves no
  * workspace behind, as a window the New Window command made does.
  */

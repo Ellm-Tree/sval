@@ -1,0 +1,178 @@
+Sval: Mozilla's tab events test expects a private tab to stay in its window
+
+Each private window is a browsing session of its own, so a tab never moves
+between two (SvalPrivateJars). The test moved one, and now checks that the
+move is refused and the tab keeps its window and its id.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_events.js b/browser/components/extensions/test/browser/browser_ext_tabs_events.js
+index f21e9527bd..2a03b2b4f0 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_events.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_events.js
+@@ -118,39 +118,19 @@ add_task(async function test_tab_events_incognito_monitored() {
+         "Got expected tab index"
+       );
+ 
+-      browser.test.log("Move tab to window 2");
+-      await browser.tabs.move([tab.id], { windowId: otherWindowId, index: 0 });
+-
+-      let [detached, attached] = await expectEvents([
+-        "onDetached",
+-        "onAttached",
+-      ]);
+-      browser.test.assertEq(
+-        tab.id,
+-        detached.tabId,
+-        "Expected onDetached tab ID"
+-      );
+-      browser.test.assertEq(
+-        oldIndex,
+-        detached.oldPosition,
+-        "Expected old index"
+-      );
++      // Sval: each private window is a session of its own, so no tab moves
++      // between two.
++      browser.test.log("Move tab to window 2, which is refused");
++      let refused = await browser.tabs.move([tab.id], {
++        windowId: otherWindowId,
++        index: 0,
++      });
++      browser.test.assertEq(0, refused.length, "Expected no tab moved");
++      browser.test.assertEq(0, events.length, "Expected no event");
+       browser.test.assertEq(
+         windowId,
+-        detached.oldWindowId,
+-        "Expected old window ID"
+-      );
+-
+-      browser.test.assertEq(
+-        tab.id,
+-        attached.tabId,
+-        "Expected onAttached tab ID"
+-      );
+-      browser.test.assertEq(0, attached.newPosition, "Expected new index");
+-      browser.test.assertEq(
+-        otherWindowId,
+-        attached.newWindowId,
+-        "Expected new window ID"
++        (await browser.tabs.get(tab.id)).windowId,
++        "Expected the tab in its own window, under its own id"
+       );
+ 
+       browser.test.log("Move tab within the same window");
+@@ -161,11 +141,7 @@ add_task(async function test_tab_events_incognito_monitored() {
+       browser.test.assertEq(tab.id, moved.tabId, "Expected tab ID");
+       browser.test.assertEq(0, moved.fromIndex, "Expected old index");
+       browser.test.assertEq(1, moved.toIndex, "Expected new index");
+-      browser.test.assertEq(
+-        otherWindowId,
+-        moved.windowId,
+-        "Expected window ID"
+-      );
++      browser.test.assertEq(windowId, moved.windowId, "Expected window ID");
+ 
+       browser.test.log("Remove tab");
+       await browser.tabs.remove(tab.id);
+@@ -177,7 +153,7 @@ add_task(async function test_tab_events_incognito_monitored() {
+         "Expected removed tab ID for tabs.remove"
+       );
+       browser.test.assertEq(
+-        otherWindowId,
++        windowId,
+         removed.windowId,
+         "Expected removed tab window ID"
+       );
+@@ -212,94 +188,6 @@ add_task(async function test_tab_events_incognito_monitored() {
+       await expectEvents(["onCreated"]);
+       browser.test.assertEq(tab.incognito, incognito, "Tab is incognito");
+ 
+-      browser.test.log("Create a new window, adopting the new tab");
+-      // We have to explicitly wait for the event here, since its timing is
+-      // not predictable.
+-      let promiseAttached = new Promise(resolve => {
+-        browser.tabs.onAttached.addListener(function listener() {
+-          browser.tabs.onAttached.removeListener(listener);
+-          resolve();
+-        });
+-      });
+-
+-      let [window] = await Promise.all([
+-        browser.windows.create({ tabId: tab.id, incognito }),
+-        promiseAttached,
+-      ]);
+-
+-      [detached, attached] = await expectEvents(["onDetached", "onAttached"]);
+-
+-      browser.test.assertEq(
+-        tab.id,
+-        detached.tabId,
+-        "Expected onDetached tab ID"
+-      );
+-      browser.test.assertEq(
+-        1,
+-        detached.oldPosition,
+-        "Expected onDetached old index"
+-      );
+-      browser.test.assertEq(
+-        windowId,
+-        detached.oldWindowId,
+-        "Expected onDetached old window ID"
+-      );
+-
+-      browser.test.assertEq(
+-        tab.id,
+-        attached.tabId,
+-        "Expected onAttached tab ID"
+-      );
+-      browser.test.assertEq(
+-        0,
+-        attached.newPosition,
+-        "Expected onAttached new index"
+-      );
+-      browser.test.assertEq(
+-        window.id,
+-        attached.newWindowId,
+-        "Expected onAttached new window id"
+-      );
+-
+-      browser.test.log(
+-        "Close the new window by moving the tab into former window"
+-      );
+-      await browser.tabs.move(tab.id, { index: 1, windowId });
+-      [detached, attached] = await expectEvents(["onDetached", "onAttached"]);
+-
+-      browser.test.assertEq(
+-        tab.id,
+-        detached.tabId,
+-        "Expected onDetached tab ID"
+-      );
+-      browser.test.assertEq(
+-        0,
+-        detached.oldPosition,
+-        "Expected onDetached old index"
+-      );
+-      browser.test.assertEq(
+-        window.id,
+-        detached.oldWindowId,
+-        "Expected onDetached old window ID"
+-      );
+-
+-      browser.test.assertEq(
+-        tab.id,
+-        attached.tabId,
+-        "Expected onAttached tab ID"
+-      );
+-      browser.test.assertEq(
+-        1,
+-        attached.newPosition,
+-        "Expected onAttached new index"
+-      );
+-      browser.test.assertEq(
+-        windowId,
+-        attached.newWindowId,
+-        "Expected onAttached new window id"
+-      );
+-      browser.test.assertEq(tab.incognito, incognito, "Tab is incognito");
+-
+       browser.test.log("Remove the tab");
+       await browser.tabs.remove(tab.id);
+       browser.windows.remove(windowId);

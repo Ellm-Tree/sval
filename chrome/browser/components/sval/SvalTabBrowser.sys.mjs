@@ -4770,9 +4770,15 @@ export class SvalTabBrowser {
    *
    * @param {Element} tab
    * @param {object} [options]
-   * @returns {Element|null} the tab in this window.
+   * @returns {Element|null} the tab in this window, or null when the windows
+   *   may not share a page.
    */
   adoptTab(tab, options = {}) {
+    // Before any tab opens here for it: an extension's id for `tab` goes to
+    // that one as it opens (`adoptedTab`).
+    if (!this.#maySharePagesWith(tab.documentGlobal)) {
+      return null;
+    }
     const { elementIndex, tabIndex, selectTab = false } = options;
     const browser = tab.linkedBrowser;
     const ours = this.addWebTab("about:blank", {

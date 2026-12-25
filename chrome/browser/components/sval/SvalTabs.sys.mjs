@@ -5268,10 +5268,11 @@ class SvalTabObserver {
     if (!nodes[unit]) {
       return { ops: [] };
     }
+    const target = { id: unit, ...placeAt(nodes, order, unit, index) };
+    // Past a tab with no node, such as a blank one, the tree's order stays
+    // the same, and the window makes the move alone.
     return {
-      ops: [
-        { kind: "moveNode", id: unit, ...placeAt(nodes, order, unit, index) },
-      ],
+      ops: standsAt(nodes, target) ? [] : [{ kind: "moveNode", ...target }],
     };
   }
 

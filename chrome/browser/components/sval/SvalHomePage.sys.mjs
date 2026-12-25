@@ -274,7 +274,9 @@ export const SvalHomePage = {
 
   /**
    * Puts focus in the page, not the address bar, of every new tab the user
-   * opens. Once per process; later calls do nothing.
+   * opens on the home page. Once per process; later calls do nothing. A new
+   * tab on an extension's page or the user's own address keeps the address
+   * bar's focus, since such a page may have no field to type in.
    *
    * The promise resolves once the tab exists and has been selected, and the
    * page focuses its own field as it loads (`home.js`), so focusing the
@@ -288,7 +290,11 @@ export const SvalHomePage = {
     Services.obs.addObserver(subject => {
       subject?.wrappedJSObject?.then?.(browser => {
         const window = browser?.documentGlobal;
-        if (window?.gURLBar && !window.closed) {
+        if (
+          window?.gURLBar &&
+          !window.closed &&
+          this.isHomePage(window.BROWSER_NEW_TAB_URL)
+        ) {
           SvalFirefox.focusPageNotUrlbar(window, browser);
         }
       });

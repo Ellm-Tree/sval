@@ -251,7 +251,11 @@ export const SvalAddonsNav = {
       if (!browser) {
         return null;
       }
-      if (browser.contentDocument?.readyState !== "complete") {
+      // A new tab holds a blank page, itself complete, until Settings arrives.
+      while (
+        browser.contentDocument?.readyState !== "complete" ||
+        !SvalPreferences.isPreferencesURL(browser.contentDocument.documentURI)
+      ) {
         await new Promise(resolve =>
           browser.addEventListener("load", resolve, {
             capture: true,

@@ -353,6 +353,22 @@ browser/components/extensions/test/browser/browser_ext_sessions_getRecentlyClose
 browser/components/extensions/test/browser/browser_ext_sessions_restore.js  # extension APIs in Sval's window
 browser/components/extensions/test/browser/browser_ext_tabs_create_url.js  # extension APIs in Sval's window
 browser/components/extensions/test/browser/browser_ext_user_events.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_chrome_settings_overrides_home.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_commands_openShortcutSettings.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_optionsPage_activity.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_optionsPage_links_open_in_tabs.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_optionsPage_modals.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage_uninstall.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_url_overrides_newtab.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_tabs_events.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_search_favicon.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_incognito_views.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_menus_targetElement.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_webrtc.js  # extension APIs in Sval's window
+browser/components/extensions/test/browser/browser_ext_windows_size.js x11-only  # extension APIs in Sval's window
 browser/components/places/tests/browser/browser_bookmark_titles.js  # covers sval-menu-bar
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_DownloadLastDirWithCPS.js  # covers private-window-sessions
 browser/components/privatebrowsing/test/browser/browser_privatebrowsing_downloadLastDir.js  # covers private-window-sessions

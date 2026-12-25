@@ -86,6 +86,26 @@ tabModelTask(async function moveTabTo_moves_a_tab_and_fires_TabMove({
   await observerSettled(win);
 });
 
+tabModelTask(async function a_tab_moves_past_a_blank_one({ openWindow }) {
+  const win = await openWindow();
+  const { gBrowser } = win;
+  const { observer } = win.SvalPanel;
+  // The tab a window opens with, while it shows nothing.
+  const blank = gBrowser.selectedTab;
+  const tab = await openLoaded(PAGE, win);
+  await observerSettled(win);
+  Assert.ok(!observer.nodeIdFor(blank), "the blank tab is in no Workspace");
+  for (const to of [blank._tPos, tab._tPos]) {
+    Assert.ok(
+      await within(gBrowser.moveTabTo(tab, { tabIndex: to }), 10_000, "a move"),
+      "the move lands"
+    );
+    Assert.equal(tab._tPos, to, "the tab is where it was asked to go");
+  }
+  assertPlaces(gBrowser, "after both moves");
+  await observerSettled(win);
+});
+
 tabModelTask(async function a_move_in_the_panel_fires_TabMove_for_that_tab({
   win,
   gBrowser,

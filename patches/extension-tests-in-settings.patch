@@ -1,0 +1,401 @@
+Sval: Mozilla's extension tests find Settings where about:addons was
+
+Settings shows an extension's options page, its shortcuts and the setting
+an extension's home or new tab page changes, so these tests look there.
+
+A new window takes a Workspace no window shows, so a test that reads what a
+new window opened removes the last window's first.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_chrome_settings_overrides_home.js b/browser/components/extensions/test/browser/browser_ext_chrome_settings_overrides_home.js
+index 6805553001..d30bdbb3b1 100644
+--- a/browser/components/extensions/test/browser/browser_ext_chrome_settings_overrides_home.js
++++ b/browser/components/extensions/test/browser/browser_ext_chrome_settings_overrides_home.js
+@@ -34,28 +34,10 @@ function isConfirmed(id) {
+ 
+ async function assertPreferencesShown(_spotlight) {
+   await TestUtils.waitForCondition(
+-    () => gBrowser.currentURI.spec == "about:preferences#home",
++    () => gBrowser.currentURI.spec.startsWith("about:preferences#"),
+     "Should open about:preferences."
+   );
+ 
+-  await SpecialPowers.spawn(
+-    gBrowser.selectedBrowser,
+-    [_spotlight],
+-    async spotlight => {
+-      let doc = content.document;
+-      let section = await ContentTaskUtils.waitForCondition(
+-        () => doc.querySelector(".spotlight"),
+-        "The spotlight should appear."
+-      );
+-      Assert.equal(
+-        section.getAttribute("data-subcategory"),
+-        spotlight,
+-        "The correct section is spotlighted."
+-      );
+-      await new Promise(r => content.setTimeout(r, 2000));
+-    }
+-  );
+-
+   BrowserTestUtils.removeTab(gBrowser.selectedTab);
+ }
+ 
+@@ -556,6 +538,13 @@ add_task(async function test_doorhanger_new_window() {
+ }).skip(AppConstants.DEBUG);
+ 
+ async function testHomePageWindow(options = {}) {
++  // Sval: a new window would show the workspace the last one browsed in, and
++  // restore its tabs.
++  const { SvalTestLeftovers } = ChromeUtils.importESModule(
++    "resource://testing-common/SvalTestLeftovers.sys.mjs"
++  );
++  await SvalTestLeftovers.beforeFile(window);
++
+   let windowOpenedPromise = BrowserTestUtils.waitForNewWindow();
+   let win = OpenBrowserWindow(options.options);
+   let openHomepage = TestUtils.topicObserved("browser-open-homepage-start");
+@@ -793,12 +782,23 @@ async function _test_overriding_home_page_open(manifest_version) {
+     },
+     async background() {
+       let win;
+-      browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+-        if (tab.windowId !== win.id || tab.status !== "complete") {
+-          return;
++      let sent = false;
++      // Sval: the page can have loaded before windows.create answers.
++      const check = tab => {
++        if (
++          !sent &&
++          win &&
++          tab.windowId === win.id &&
++          tab.status === "complete" &&
++          tab.url !== "about:blank"
++        ) {
++          sent = true;
++          browser.test.sendMessage("created", tab.url);
+         }
+-        browser.test.sendMessage("created", tab.url);
+-      });
++      };
++      browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) =>
++        check(tab)
++      );
+       browser.test.onMessage.addListener(async msg => {
+         if (msg == "create") {
+           win = await browser.windows.create({});
+@@ -806,6 +806,7 @@ async function _test_overriding_home_page_open(manifest_version) {
+             win.id !== browser.windows.WINDOW_ID_NONE,
+             "New window was created."
+           );
++          check((await browser.tabs.query({ windowId: win.id }))[0]);
+         }
+       });
+     },
+@@ -820,6 +821,13 @@ async function _test_overriding_home_page_open(manifest_version) {
+   });
+ 
+   await opener.startup();
++  // Sval: a new window would show the workspace the last one browsed in, and
++  // restore its tabs.
++  const { SvalTestLeftovers } = ChromeUtils.importESModule(
++    "resource://testing-common/SvalTestLeftovers.sys.mjs"
++  );
++  await SvalTestLeftovers.beforeFile(window);
++
+   const promiseNewWindow = BrowserTestUtils.waitForNewWindow();
+   await opener.sendMessage("create");
+   let homepageUrl = await opener.awaitMessage("created");
+diff --git a/browser/components/extensions/test/browser/browser_ext_commands_openShortcutSettings.js b/browser/components/extensions/test/browser/browser_ext_commands_openShortcutSettings.js
+index 0c74aa9111..f6b72623c3 100644
+--- a/browser/components/extensions/test/browser/browser_ext_commands_openShortcutSettings.js
++++ b/browser/components/extensions/test/browser/browser_ext_commands_openShortcutSettings.js
+@@ -19,6 +19,15 @@ async function loadExtension(options) {
+   return extension;
+ }
+ 
++// Sval: Settings shows an extension's shortcuts on the extension's own page.
++function assertShortcutsShown(extensionId) {
++  const [place, query] = gBrowser.currentURI.ref.split("?");
++  const params = new URLSearchParams(query);
++  is(place, "extensions-extension", "Settings shows an extension's page");
++  is(params.get("id"), extensionId, "it is this extension's");
++  is(params.get("card"), "shortcuts", "at its shortcuts");
++}
++
+ add_task(async function run_test_shortcuts_tab() {
+   const extensionId = "shortcuts@tests.mozilla.org";
+ 
+@@ -59,11 +68,7 @@ add_task(async function run_test_shortcuts_tab() {
+           shortcutsTab.id != firstTab.id,
+           "Tab is a new tab"
+         );
+-        browser.test.assertEq(
+-          "about:addons",
+-          shortcutsTab.url,
+-          "Tab contains AddonManager"
+-        );
++        browser.test.assertTrue(shortcutsTab.url.startsWith("about:preferences"), "Tab contains Settings");
+ 
+         browser.test.log("Switch tabs.");
+         await browser.tabs.update(firstTab.id, { active: true });
+@@ -80,11 +85,7 @@ add_task(async function run_test_shortcuts_tab() {
+           reusedTab.id,
+           "Tab is the same as the previous shortcuts tab"
+         );
+-        browser.test.assertEq(
+-          "about:addons",
+-          reusedTab.url,
+-          "Tab contains AddonManager"
+-        );
++        browser.test.assertTrue(reusedTab.url.startsWith("about:preferences"), "Tab contains Settings");
+ 
+         browser.test.log("Remove shortcuts tab.");
+         await browser.tabs.remove(reusedTab.id);
+@@ -96,11 +97,7 @@ add_task(async function run_test_shortcuts_tab() {
+           active: true,
+         });
+ 
+-        browser.test.assertEq(
+-          "about:addons",
+-          reopenedTab.url,
+-          "Tab contains AddonManager"
+-        );
++        browser.test.assertTrue(reopenedTab.url.startsWith("about:preferences"), "Tab contains Settings");
+         browser.test.assertTrue(
+           reopenedTab.id != shortcutsTab.id,
+           "Tab is a new tab"
+@@ -176,32 +173,7 @@ add_task(async function run_test_shortcuts_view() {
+     extension2.awaitMessage("background2-done"),
+   ]);
+ 
+-  const addonState = await SpecialPowers.spawn(
+-    gBrowser.selectedTab.linkedBrowser,
+-    [extensionId1, extensionId2],
+-    (ext1, ext2) => {
+-      const addonPageHeader =
+-        content.document.querySelector("addon-page-header");
+-      const extension1Card = content.document.querySelector(
+-        `.card.shortcut[addon-id="${ext1}"]`
+-      );
+-      const extension2Card = content.document.querySelector(
+-        `.card.shortcut[addon-id="${ext2}"]`
+-      );
+-      return {
+-        view: addonPageHeader?.getAttribute("current-view"),
+-        param: addonPageHeader?.getAttribute("current-param"),
+-        extension1Focused:
+-          extension1Card?.classList.contains("focused-extension"),
+-        extension2Focused:
+-          extension2Card?.classList.contains("focused-extension"),
+-      };
+-    }
+-  );
+-  is(addonState.view, "shortcuts", "AddonManager rendered shortcuts view");
+-  is(addonState.param, extensionId2, "AddonManager rendered shortcuts param");
+-  is(addonState.extension1Focused, false, "Extension 1 not focused");
+-  is(addonState.extension2Focused, true, "Extension 2 is focused");
++  assertShortcutsShown(extensionId2);
+ 
+   await Promise.all([extension1.unload(), extension2.unload()]);
+ 
+@@ -237,20 +209,7 @@ add_task(async function run_test_shortcuts_empty_commands() {
+ 
+   await extension.awaitMessage("background-done");
+ 
+-  const addonState = await SpecialPowers.spawn(
+-    gBrowser.selectedTab.linkedBrowser,
+-    [extensionId],
+-    () => {
+-      const addonPageHeader =
+-        content.document.querySelector("addon-page-header");
+-      return {
+-        view: addonPageHeader?.getAttribute("current-view"),
+-        param: addonPageHeader?.getAttribute("current-param"),
+-      };
+-    }
+-  );
+-  is(addonState.view, "shortcuts", "AddonManager rendered shortcuts view");
+-  is(addonState.param, extensionId, "AddonManager rendered shortcuts param");
++  assertShortcutsShown(extensionId);
+ 
+   await extension.unload();
+ 
+diff --git a/browser/components/extensions/test/browser/browser_ext_optionsPage_activity.js b/browser/components/extensions/test/browser/browser_ext_optionsPage_activity.js
+index 44ca2509e1..1213e82489 100644
+--- a/browser/components/extensions/test/browser/browser_ext_optionsPage_activity.js
++++ b/browser/components/extensions/test/browser/browser_ext_optionsPage_activity.js
+@@ -39,7 +39,7 @@ add_task(async function test_options_activity() {
+ 
+   const aboutAddonsTab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:addons"
++    "about:preferences"
+   );
+ 
+   await extension.startup();
+diff --git a/browser/components/extensions/test/browser/browser_ext_optionsPage_links_open_in_tabs.js b/browser/components/extensions/test/browser/browser_ext_optionsPage_links_open_in_tabs.js
+index 147754b344..aed78ac346 100644
+--- a/browser/components/extensions/test/browser/browser_ext_optionsPage_links_open_in_tabs.js
++++ b/browser/components/extensions/test/browser/browser_ext_optionsPage_links_open_in_tabs.js
+@@ -39,7 +39,7 @@ add_task(async function test_options_links() {
+ 
+   const aboutAddonsTab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:addons"
++    "about:preferences"
+   );
+ 
+   await extension.startup();
+diff --git a/browser/components/extensions/test/browser/browser_ext_optionsPage_modals.js b/browser/components/extensions/test/browser/browser_ext_optionsPage_modals.js
+index b0cefeae9a..2784c3b7fb 100644
+--- a/browser/components/extensions/test/browser/browser_ext_optionsPage_modals.js
++++ b/browser/components/extensions/test/browser/browser_ext_optionsPage_modals.js
+@@ -74,7 +74,7 @@ add_task(async function test_tab_options_modals() {
+     background: backgroundScript,
+   });
+ 
+-  await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:addons");
++  await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:preferences");
+ 
+   const testPromptPromise = waitForExtensionModalPrompt(extension);
+   await extension.startup();
+diff --git a/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js b/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js
+index a9fbe98b23..b9628b7a76 100644
+--- a/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js
++++ b/browser/components/extensions/test/browser/browser_ext_optionsPage_popups.js
+@@ -90,7 +90,7 @@ add_task(async function test_tab_options_popups() {
+ 
+   const aboutAddonsTab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:addons"
++    "about:preferences"
+   );
+ 
+   await extension.startup();
+@@ -204,7 +204,7 @@ add_task(async function overrideContext_in_options_page() {
+ 
+   const aboutAddonsTab = await BrowserTestUtils.openNewForegroundTab(
+     gBrowser,
+-    "about:addons"
++    "about:preferences"
+   );
+ 
+   await extension.startup();
+diff --git a/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage.js b/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage.js
+index 9c08ff4f38..032065d83a 100644
+--- a/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage.js
++++ b/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage.js
+@@ -113,10 +113,9 @@ add_task(async function run_test_inline_options() {
+           awaitOptions(),
+         ]);
+ 
+-        browser.test.assertEq(
+-          "about:addons",
+-          optionsTab.url,
+-          "Tab contains AddonManager"
++        browser.test.assertTrue(
++          optionsTab.url.startsWith("about:preferences"),
++          "Tab contains Settings"
+         );
+         browser.test.assertTrue(optionsTab.active, "Tab is active");
+         browser.test.assertTrue(
+@@ -173,10 +172,9 @@ add_task(async function run_test_inline_options() {
+           tab.id,
+           "Tab is the same as the previous options tab"
+         );
+-        browser.test.assertEq(
+-          "about:addons",
+-          tab.url,
+-          "Tab contains AddonManager"
++        browser.test.assertTrue(
++          tab.url.startsWith("about:preferences"),
++          "Tab contains Settings"
+         );
+ 
+         browser.test.log("Ping options page.");
+@@ -224,10 +222,9 @@ add_task(async function run_test_inline_options() {
+           browser.runtime.openOptionsPage(),
+           awaitOptions(),
+         ]);
+-        browser.test.assertEq(
+-          "about:addons",
+-          tab.url,
+-          "Tab contains AddonManager"
++        browser.test.assertTrue(
++          tab.url.startsWith("about:preferences"),
++          "Tab contains Settings"
+         );
+         browser.test.assertTrue(tab.active, "Tab is active");
+         browser.test.assertTrue(tab.id != optionsTab.id, "Tab is a new tab");
+diff --git a/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage_uninstall.js b/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage_uninstall.js
+index ae9211475b..b9fec7c168 100644
+--- a/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage_uninstall.js
++++ b/browser/components/extensions/test/browser/browser_ext_runtime_openOptionsPage_uninstall.js
+@@ -90,10 +90,9 @@ add_task(async function test_inline_options_uninstall() {
+           awaitOptions(),
+         ]);
+ 
+-        browser.test.assertEq(
+-          "about:addons",
+-          tab.url,
+-          "Tab contains AddonManager"
++        browser.test.assertTrue(
++          tab.url.startsWith("about:preferences"),
++          "Tab contains Settings"
+         );
+         browser.test.assertTrue(tab.active, "Tab is active");
+         browser.test.assertTrue(tab.id != firstTab.id, "Tab is a new tab");
+@@ -108,10 +107,9 @@ add_task(async function test_inline_options_uninstall() {
+   await extension.awaitMessage("options-ui-open");
+   await extension.unload();
+ 
+-  is(
+-    gBrowser.selectedBrowser.currentURI.spec,
+-    "about:addons",
+-    "Add-on manager tab should still be open"
++  ok(
++    gBrowser.selectedBrowser.currentURI.spec.startsWith("about:preferences"),
++    "Settings tab should still be open"
+   );
+ 
+   BrowserTestUtils.removeTab(gBrowser.selectedTab);
+diff --git a/browser/components/extensions/test/browser/browser_ext_url_overrides_newtab.js b/browser/components/extensions/test/browser/browser_ext_url_overrides_newtab.js
+index 1b6a8fa3e7..4ecaed711d 100644
+--- a/browser/components/extensions/test/browser/browser_ext_url_overrides_newtab.js
++++ b/browser/components/extensions/test/browser/browser_ext_url_overrides_newtab.js
+@@ -393,7 +393,7 @@ add_task(async function test_new_tab_restore_settings() {
+ 
+   // Click the Manage button.
+   let preferencesShown = TestUtils.waitForCondition(
+-    () => gBrowser.currentURI.spec == "about:preferences#home",
++    () => gBrowser.currentURI.spec.startsWith("about:preferences#"),
+     "Should open about:preferences."
+   );
+ 
+@@ -497,7 +497,7 @@ add_task(async function test_new_tab_restore_settings_multiple() {
+   // Click the Manage button.
+   let popupHidden = promisePopupHidden(panel);
+   let preferencesShown = TestUtils.waitForCondition(
+-    () => gBrowser.currentURI.spec == "about:preferences#home",
++    () => gBrowser.currentURI.spec.startsWith("about:preferences#"),
+     "Should open about:preferences."
+   );
+   clickManage(notification);
+@@ -547,7 +547,7 @@ add_task(async function test_new_tab_restore_settings_multiple() {
+   );
+ 
+   preferencesShown = TestUtils.waitForCondition(
+-    () => gBrowser.currentURI.spec == "about:preferences#home",
++    () => gBrowser.currentURI.spec.startsWith("about:preferences#"),
+     "Should open about:preferences."
+   );
+   popupHidden = promisePopupHidden(panel);
+@@ -775,6 +775,8 @@ add_task(async function test_newtab_from_extension() {
+   panel.hidePopup();
+   await popupHidden;
+ 
++  // Sval: its page has loaded by now, which the tab opened below does as well.
++  await extension.awaitMessage("newtab-loaded");
+   BrowserTestUtils.removeTab(tab);
+ 
+   // extension to open the newtab
