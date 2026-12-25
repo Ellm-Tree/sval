@@ -1,0 +1,24 @@
+Sval: an extension's options page can show dialogs in Settings
+
+An options page that calls alert, confirm or prompt gets its dialog in the
+tab that shows the page. The prompt code finds that tab only for a page
+about:addons shows, and Sval shows options pages in Settings.
+
+diff --git a/browser/actors/PromptParent.sys.mjs b/browser/actors/PromptParent.sys.mjs
+index 30bd2cfb1b..935a8ca01d 100644
+--- a/browser/actors/PromptParent.sys.mjs
++++ b/browser/actors/PromptParent.sys.mjs
+@@ -85,9 +85,12 @@ export class PromptParent extends JSWindowActorParent {
+       return false;
+     }
+ 
++    // Sval: Settings shows an extension's options page in the same element.
+     return (
+       embedderWindowGlobal.documentPrincipal.isSystemPrincipal &&
+-      embedderWindowGlobal.documentURI.spec === "about:addons" &&
++      ["about:addons", "about:preferences", "about:settings"].includes(
++        embedderWindowGlobal.documentURI.specIgnoringRef
++      ) &&
+       name === "addon-inline-options"
+     );
+   }

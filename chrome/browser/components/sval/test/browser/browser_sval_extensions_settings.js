@@ -6,6 +6,7 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 /* import-globals-from sval_preferences_helpers.js */
+/* globals browser */
 
 /**
  * Settings' Extensions category: the list and its switch, an
@@ -24,6 +25,7 @@ ChromeUtils.defineESModuleGetters(this, {
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   ExtensionTestCommon: "resource://testing-common/ExtensionTestCommon.sys.mjs",
   Management: "resource://gre/modules/Extension.sys.mjs",
+  PromptTestUtils: "resource://testing-common/PromptTestUtils.sys.mjs",
 });
 
 const ID = "settings@sval.invalid";
@@ -324,6 +326,65 @@ add_task(async function an_extensions_own_request_opens_its_page_in_settings() {
       t => t.linkedBrowser.currentURI?.spec === "about:addons"
     ),
     "with no add-ons page"
+  );
+});
+
+/**
+ * An extension's options page asks its own questions, such as whether to
+ * reset, with the page's dialogs.
+ */
+add_task(async function an_options_page_in_settings_can_ask_a_question() {
+  await SvalSettingsTestUtils.closeAll();
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id: ID } },
+      name: NAME,
+      options_ui: { page: "options.html" },
+    },
+    background() {
+      browser.test.onMessage.addListener(() =>
+        browser.runtime.openOptionsPage()
+      );
+    },
+    files: {
+      "options.html":
+        '<!doctype html><meta charset="utf-8"><script src="options.js"></script>',
+      "options.js": () => {
+        // eslint-disable-next-line no-alert
+        browser.test.sendMessage("answer", window.confirm("Reset?"));
+      },
+    },
+    useAddonManager: "temporary",
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  atTaskEnd(() => within(extension.unload(), 10_000, "its unloading"));
+
+  await openPage(PAGE);
+  const opened = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    url => url.startsWith("about:preferences"),
+    true
+  );
+  extension.sendMessage("open");
+  const tab = await within(opened, 15_000, "Settings opening");
+  expectOpened(tab);
+  const prompt = await within(
+    PromptTestUtils.waitForPrompt(tab.linkedBrowser, {
+      modalType: Services.prompt.MODAL_TYPE_CONTENT,
+      promptType: "confirm",
+    }),
+    15_000,
+    "the page's question"
+  );
+  await within(
+    PromptTestUtils.handlePrompt(prompt, { buttonNumClick: 0 }),
+    10_000,
+    "the question closing"
+  );
+  Assert.equal(
+    await within(extension.awaitMessage("answer"), 15_000, "its answer"),
+    true,
+    "the page is told what the user chose"
   );
 });
 

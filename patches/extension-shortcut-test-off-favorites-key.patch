@@ -1,0 +1,28 @@
+Sval: Mozilla's extension shortcut test presses a key no menu has
+
+On Linux and Windows, Alt and Shift with a menu's access key opens that
+menu before any extension's shortcut is read. Sval's Favorites menu has
+A, which the test gives its extension.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_commands_execute_browser_action.js b/browser/components/extensions/test/browser/browser_ext_commands_execute_browser_action.js
+index 47ba7f9d85..2e1b8a5c13 100644
+--- a/browser/components/extensions/test/browser/browser_ext_commands_execute_browser_action.js
++++ b/browser/components/extensions/test/browser/browser_ext_commands_execute_browser_action.js
+@@ -13,7 +13,7 @@ async function testExecuteBrowserActionWithOptions(options = {}) {
+ 
+   let browser_action =
+     options.manifest_version > 2 ? "action" : "browser_action";
+-  let browser_action_key = options.manifest_version > 2 ? "a" : "j";
++  let browser_action_key = options.manifest_version > 2 ? "k" : "j";
+ 
+   // We accept any command in the manifest, so here we add commands for
+   // both V2 and V3, but only the command that matches the manifest version
+@@ -28,7 +28,7 @@ async function testExecuteBrowserActionWithOptions(options = {}) {
+       },
+       _execute_action: {
+         suggested_key: {
+-          default: "Alt+Shift+A",
++          default: "Alt+Shift+K",
+         },
+       },
+     },

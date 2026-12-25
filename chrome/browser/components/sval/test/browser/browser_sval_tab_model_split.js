@@ -4,6 +4,7 @@
 "use strict";
 
 /* import-globals-from sval_tab_model_helpers.js */
+/* globals browser */
 
 /**
  * Splits in the window's tab model (`gBrowser`), as Firefox's split view
@@ -330,6 +331,77 @@ tabModelTask(async function moving_a_pane_moves_its_split({ win, gBrowser }) {
   Assert.equal(opened.splitview, null, "a tab opened among panes joins none");
   Assert.greater(opened._tPos, second._tPos, "it opens after the split");
   await observerSettled(win);
+});
+
+tabModelTask(async function an_extension_moves_a_split_whole({
+  win,
+  gBrowser,
+}) {
+  const first = await openLoaded(PAGE, win);
+  const second = await openLoaded(PAGE2, win);
+  const others = [];
+  for (let i = 0; i < 3; i++) {
+    others.push(await openLoaded(PAGE, win));
+  }
+  const split = await splitTabs(win, [first, second]);
+  await observerSettled(win);
+
+  const extension = ExtensionTestUtils.loadExtension({
+    background() {
+      const moves = [];
+      browser.tabs.onMoved.addListener((id, { fromIndex, toIndex }) =>
+        moves.push({ id, fromIndex, toIndex })
+      );
+      browser.test.onMessage.addListener(async (ids, index) => {
+        const moved = await browser.tabs.move(ids, { index });
+        browser.test.sendMessage("moved", {
+          moved: moved.map(tab => tab.id),
+          moves: moves.splice(0),
+        });
+      });
+    },
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  const { tabTracker } = ChromeUtils.importESModule(
+    "resource://gre/modules/Extension.sys.mjs"
+  ).Management.global;
+  const ids = [first, second].map(tab => tabTracker.getId(tab));
+  const order = () => gBrowser.tabs.map(tab => tabTracker.getId(tab));
+
+  for (const [asked, by, name] of [
+    [ids, 2, "both panes forward"],
+    [ids, -2, "both panes back"],
+    [[ids[0]], 2, "one pane forward"],
+  ]) {
+    const from = first._tPos;
+    const replayed = order();
+    extension.sendMessage(asked, from + by);
+    const { moved, moves } = await within(
+      extension.awaitMessage("moved"),
+      15_000,
+      name
+    );
+    Assert.deepEqual(moved, asked, `${name}: the tabs asked for are answered`);
+    Assert.equal(first._tPos, from + by, `${name}: the split is there`);
+    Assert.equal(second._tPos, first._tPos + 1, `${name}: its panes adjoin`);
+    Assert.equal(first.splitview, split, `${name}: and still split`);
+    Assert.equal(second.splitview, split, `${name}: both of them`);
+    for (const { id, fromIndex, toIndex } of moves) {
+      Assert.equal(
+        replayed[fromIndex],
+        id,
+        `${name}: a tab moves from its place`
+      );
+      replayed.splice(toIndex, 0, ...replayed.splice(fromIndex, 1));
+    }
+    Assert.deepEqual(
+      replayed,
+      order(),
+      `${name}: the moves told lead to the window's order`
+    );
+    Assert.equal((await treeSplitsOf(win)).length, 1, `${name}: the tree too`);
+  }
+  await within(extension.unload(), 10_000, "its unloading");
 });
 
 tabModelTask(async function a_tab_picked_in_the_picker_takes_its_pane({

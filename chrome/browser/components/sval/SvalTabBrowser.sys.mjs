@@ -1301,8 +1301,14 @@ export class SvalTabBrowser {
     return element?.localName == "sval-split-view";
   }
 
+  /**
+   * @param {Element} browser
+   * @returns {Element|undefined} undefined for a browser in no tab, as an
+   *   extension's popup is: ext-menus.js hands the answer to the
+   *   extension's listener, which reads no tab as undefined.
+   */
   getTabForBrowser(browser) {
-    return this.#tabForBrowser.get(browser) ?? null;
+    return this.#tabForBrowser.get(browser);
   }
 
   getBrowserForTab(tab) {

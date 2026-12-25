@@ -734,3 +734,5 @@ own-find-bar.delete
 linux-default-browser-symlink.patch
 omarchy-default-browser.patch
 picker-test-ignores-tooltips.patch
+extension-options-ask-in-settings.patch
+extension-shortcut-test-off-favorites-key.patch
