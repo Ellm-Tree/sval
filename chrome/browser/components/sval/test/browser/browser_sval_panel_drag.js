@@ -156,6 +156,80 @@ add_task(async function a_drop_on_an_edge_lands_beside_the_row() {
 });
 
 /**
+ * Either side of a gap draws one line, in the gap's middle, and every gap
+ * beside a nested group's card is the same size.
+ */
+add_task(async function a_gap_between_items_has_one_line() {
+  const inner = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const { ids } = await withFreshPanel({
+    before: async ({ engine, ids: fixture }) => {
+      const now = Date.now();
+      for (const id of inner) {
+        await engine.mutate({
+          kind: "addGroup",
+          parent: fixture.groupA,
+          name: "Inner",
+          id,
+          now,
+        });
+        await engine.mutate({
+          kind: "addTab",
+          parent: id,
+          name: "Deep",
+          url: "https://example.com/Deep",
+          id: crypto.randomUUID(),
+          now,
+        });
+      }
+      for (const id of [fixture.groupA, fixture.groupB, ...inner]) {
+        await engine.mutate({
+          kind: "setAppearance",
+          id,
+          color: id === fixture.groupA ? "green" : "red",
+          emoji: null,
+          now,
+        });
+      }
+    },
+  });
+  for (const id of [...inner, ids.groupB]) {
+    collapse(id);
+  }
+  const rect = id => SvalPanel._rowElementFor(id).getBoundingClientRect();
+  const { dropLine, tree } = SvalPanel._els;
+  const lastTab = SvalPanel._rowElementFor(inner[0]).parentElement
+    .previousElementSibling.dataset.nodeId;
+  const drag = new DispatchedDrag(ids.tab1);
+  const gaps = [];
+  try {
+    for (const [above, below, what] of [
+      [lastTab, inner[0], "a tab and a card"],
+      [inner[0], inner[1], "two cards"],
+      [inner[1], inner[2], "the next two cards"],
+      [ids.loose, ids.groupB, "a tab and a coloured group"],
+    ]) {
+      drag.over(above, 0.95);
+      Assert.ok(!dropLine.hidden, `${what}: a line under the first`);
+      const under = parseFloat(dropLine.style.top);
+      drag.over(below, 0.05);
+      Assert.ok(!dropLine.hidden, `${what}: a line over the second`);
+      const over = parseFloat(dropLine.style.top);
+      sameLength(under, over, `${what}: the same line`);
+      const origin = tree.getBoundingClientRect().top - tree.scrollTop;
+      const middle = (rect(above).bottom + rect(below).top) / 2 - origin;
+      sameLength(over, middle, `${what}: mid-gap`);
+      gaps.push(rect(below).top - rect(above).bottom);
+    }
+  } finally {
+    drag.end();
+  }
+  for (const gap of gaps) {
+    Assert.greater(gap, 0, "there is a gap");
+    sameLength(gap, gaps[0], "and every gap is one size");
+  }
+});
+
+/**
  * What a drop would do is drawn before it is done: a line between rows, at
  * the depth the node will land, a solid outline on a group it will join, and
  * nothing over the node itself, where the drop is refused.

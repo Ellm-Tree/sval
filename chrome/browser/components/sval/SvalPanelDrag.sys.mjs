@@ -979,9 +979,8 @@ export class SvalPanelDrag {
         if (!overElement || !overRow) {
           break;
         }
-        const { top, bottom } = this.#inTree(overElement);
         this.#showLine(
-          kind === "before" ? top : bottom,
+          this.#gapAt(overElement, kind),
           overRow.depth + (kind === "firstChild" ? 1 : 0)
         );
         break;
@@ -1126,6 +1125,62 @@ export class SvalPanelDrag {
     const rect = element.getBoundingClientRect();
     const at = tree.getBoundingClientRect().top - tree.scrollTop;
     return { top: rect.top - at, bottom: rect.bottom - at };
+  }
+
+  /**
+   * The height a drop beside `element` lands at: the middle of the gap
+   * between the two items it lands between, so either item's edge gives the
+   * same line. After a group's last item it is that item's bottom edge,
+   * inside the group.
+   *
+   * @param {Element} element The row the pointer is over.
+   * @param {string} kind `before`, `after` or `firstChild`.
+   * @returns {number} In the tree's own coordinates.
+   */
+  #gapAt(element, kind) {
+    const item = row =>
+      row.matches(".sval-group > .sval-row:first-child")
+        ? row.parentElement
+        : row;
+    // A row fading out has no node id.
+    const beside = (from, step) => {
+      let each = from[step];
+      while (each && !each.matches("[data-node-id], [data-group-id]")) {
+        each = each[step];
+      }
+      return each;
+    };
+    const topOf = each =>
+      this.#inTree(each.matches(".sval-group") ? each.firstElementChild : each)
+        .top;
+    // A card's box paints the gap around the card, so the card ends where its
+    // outline does.
+    const bottomOf = each => {
+      if (each.matches("[data-sval-card]")) {
+        const { paddingBottom } = this.#window.getComputedStyle(each);
+        return this.#inTree(each).bottom - parseFloat(paddingBottom);
+      }
+      if (each.matches(".sval-group:not([data-sval-block])")) {
+        const inner = [...each.children].findLast(child =>
+          child.matches("[data-node-id], [data-group-id]")
+        );
+        return inner ? bottomOf(inner) : this.#inTree(each).bottom;
+      }
+      return this.#inTree(each).bottom;
+    };
+    // An open group's own row is what its first child lands under.
+    const near = kind === "firstChild" ? element : item(element);
+    const [above, below] =
+      kind === "before"
+        ? [beside(near, "previousElementSibling"), near]
+        : [near, beside(near, "nextElementSibling")];
+    if (!above) {
+      return topOf(below);
+    }
+    if (!below) {
+      return bottomOf(above);
+    }
+    return (bottomOf(above) + topOf(below)) / 2;
   }
 
   /**

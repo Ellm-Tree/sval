@@ -2129,7 +2129,8 @@
     /**
      * Marks the last row drawn in each coloured box, a row fading out
      * included, so the stylesheet ends the block's rail and trims a card's
-     * last row inside the card.
+     * last row inside the card. Marks each card drawn right under another
+     * one too, so the two share one gap.
      *
      * @param {Element} [root] The tree the boxes are drawn in.
      * @param {Iterable<Element>} [boxes] Its group boxes.
@@ -2145,7 +2146,16 @@
         const last = [...box.querySelectorAll(".sval-row")].at(-1);
         (card ? cardEnds : ends).add(last);
       }
+      let above = null;
       for (const row of root.querySelectorAll(".sval-row")) {
+        const box = row.parentElement;
+        if (box.firstElementChild === row) {
+          box.toggleAttribute(
+            "data-sval-under-card",
+            box.hasAttribute("data-sval-card") && cardEnds.has(above)
+          );
+        }
+        above = row;
         row.toggleAttribute("data-sval-group-end", ends.has(row));
         row.toggleAttribute("data-sval-nested-end", cardEnds.has(row));
       }

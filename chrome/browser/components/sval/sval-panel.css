@@ -1844,6 +1844,11 @@
   --sval-card-end: 0px;
 }
 
+/* The card above already paints the gap between the two. */
+.sval-group[data-sval-under-card] {
+  --sval-card-start: 0px;
+}
+
 /* The block's last stretch is a card's box when the card ends the block. */
 .sval-group[data-sval-block] > .sval-group[data-sval-card]:last-child {
   border-end-start-radius: var(--border-radius-medium);
