@@ -60,6 +60,27 @@ export function displayExtension(uri) {
 }
 
 /**
+ * What the title of a window with no address bar, such as an extension's
+ * popup, starts with: whose page it shows. A page chooses its own title, so
+ * without this one could pass for another's.
+ *
+ * @param {Window} win A browser window.
+ * @param {nsIURI} uri The page's address.
+ * @returns {string} "" in a window that shows its page's address.
+ */
+export function titleOrigin(win, uri) {
+  if (!uri || win.locationbar.visible) {
+    return "";
+  }
+  try {
+    uri = Services.io.createExposableURI(uri);
+  } catch {}
+  return (
+    displayExtension(uri) || (uri.schemeIs("about") ? uri.spec : uri.prePath)
+  );
+}
+
+/**
  * What the address bar shows of a web page's address after its host, while
  * the field is not focused: for `DISPLAY_PREF`'s "path" the path alone, for
  * "full" the rest of the address. A bare root is "".

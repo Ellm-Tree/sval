@@ -14,6 +14,18 @@
  * (`popup-custom-titlebar.patch`, `SvalWindow` `mountPopupTitle`).
  */
 
+/**
+ * What a popup's titlebar reads: whose page it shows, then the page's title.
+ *
+ * @param {Window} popup
+ * @returns {string}
+ */
+function titleOf(popup) {
+  return ["sval-popup-origin", "sval-popup-page-title"]
+    .map(id => popup.document.getElementById(id).textContent)
+    .join(" ");
+}
+
 add_setup(async function () {
   failOnConsoleErrors();
   await within(SvalPanel.started, 10_000, "the panel's startup");
@@ -30,6 +42,7 @@ add_setup(async function () {
  */
 async function loadPromptExtension() {
   const extension = ExtensionTestUtils.loadExtension({
+    manifest: { name: "Vault" },
     background() {
       let id = null;
       browser.test.onMessage.addListener(async message => {
@@ -87,9 +100,16 @@ add_task(async function an_extensions_popup_leaves_no_tab_behind() {
   );
   const title = popup.document.getElementById("sval-popup-title");
   await within(
-    TestUtils.waitForCondition(() => title.value === "Prompt", "the title"),
+    TestUtils.waitForCondition(
+      () => titleOf(popup) === "Extension - Vault - Prompt",
+      "the title"
+    ),
     10_000,
-    "the popup's title"
+    "the popup's title, after the extension's name"
+  );
+  Assert.ok(
+    popup.document.title.startsWith(titleOf(popup)),
+    "the system is told the same title"
   );
   Assert.ok(
     BrowserTestUtils.isVisible(title),
@@ -102,6 +122,49 @@ add_task(async function an_extensions_popup_leaves_no_tab_behind() {
   await within(closed, 10_000, "the popup's window going");
   await SvalPanel.refresh();
   Assert.equal(drawnRows().length, rows, "the panel gains no row");
+});
+
+add_task(async function a_popup_of_a_web_page_names_its_site() {
+  const page = site =>
+    `${site}/document-builder.sjs?html=<title>Sign in</title>`;
+  const extension = ExtensionTestUtils.loadExtension({
+    background() {
+      browser.test.onMessage.addListener(async url => {
+        await browser.windows.create({ type: "popup", url });
+        browser.test.sendMessage("opened");
+      });
+    },
+  });
+  await within(extension.startup(), 20_000, "the extension starting");
+  atTaskEnd(() =>
+    within(extension.unload(), 10_000, "the extension unloading")
+  );
+  const popup = await newWindowAfter(async () => {
+    extension.sendMessage(page("https://example.com"));
+    await within(extension.awaitMessage("opened"), 20_000, "the popup opening");
+  });
+  const titled = site =>
+    within(
+      TestUtils.waitForCondition(
+        () =>
+          titleOf(popup) === `${site} - Sign in` &&
+          popup.document.title.startsWith(titleOf(popup)),
+        `both titles naming ${site}`
+      ),
+      10_000,
+      `the titles naming ${site}`
+    );
+  await titled("https://example.com");
+  BrowserTestUtils.startLoadingURIString(
+    popup.gBrowser.selectedBrowser,
+    page("https://example.org")
+  );
+  await titled("https://example.org");
+  await within(
+    BrowserTestUtils.closeWindow(popup),
+    10_000,
+    "the popup closing"
+  );
 });
 
 add_task(async function an_extensions_popup_wears_its_parents_look() {

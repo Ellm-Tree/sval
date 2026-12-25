@@ -264,12 +264,34 @@
   #sval-popup-title {
     display: flex;
     flex: 1;
+    gap: var(--space-xsmall);
     align-self: center;
+    min-width: 0;
     margin-inline: var(--space-small);
     /* The address field's size (`.urlbar-input`). */
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     font-size: 14px;
     font-weight: var(--font-weight-semibold);
+
+    white-space: nowrap;
+
+    > span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  /* An address too long for the row loses its start, as in the address bar
+     (`.sval-urlbar-host`). */
+  #sval-popup-origin[data-site] {
+    direction: rtl;
+  }
+
+  /* The page's own title takes the room left, so it gives way before what
+     says whose page it is. */
+  #sval-popup-page-title {
+    flex: 1 1 0;
   }
 }
 

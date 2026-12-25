@@ -11,6 +11,7 @@
  * `browser-init.js`, three of the files Mozilla changes most.
  */
 
+import { titleOrigin } from "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs";
 import { SvalTabBrowser } from "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
@@ -362,6 +363,50 @@ function fitSplitViewMenu(doc) {
 }
 
 /**
+ * Draws the title {@link mountPopupTitle} gives a popup: whose page it is,
+ * then the page's own title.
+ *
+ * @param {Window} win A browser window.
+ */
+function drawPopupTitle(win) {
+  const doc = win.document;
+  const tabs = SvalTabBrowser.of(win);
+  const uri = tabs.currentURI;
+  const from = titleOrigin(win, uri);
+  const origin = doc.getElementById("sval-popup-origin");
+  origin.firstChild.textContent = from;
+  origin.toggleAttribute(
+    "data-site",
+    uri.schemeIs("https") || uri.schemeIs("http")
+  );
+  const { label } = tabs.selectedTab;
+  doc.getElementById("sval-popup-page-title").textContent = from
+    ? `- ${label}`
+    : label;
+}
+
+/**
+ * Keeps the titles of a popup with no address on the page it shows: a page
+ * with the last one's title changes no label.
+ *
+ * @param {Window} win A browser window.
+ */
+function followPopupTitle(win) {
+  if (win.toolbar.visible) {
+    return;
+  }
+  const tabs = SvalTabBrowser.of(win);
+  tabs.addTabsProgressListener({
+    onLocationChange(browser) {
+      if (browser === tabs.selectedBrowser) {
+        tabs.updateTitlebar();
+        drawPopupTitle(win);
+      }
+    },
+  });
+}
+
+/**
  * Gives a popup with no address, such as an extension's prompt
  * (`windows.create`), its page's title in the row its window buttons sit
  * in, where a page's popup shows its address (`sval-panel.css`).
@@ -373,13 +418,20 @@ function mountPopupTitle(win) {
     return;
   }
   const doc = win.document;
-  const title = doc.createXULElement("label");
+  const title = doc.createElement("div");
   title.id = "sval-popup-title";
-  title.setAttribute("crop", "end");
+  const origin = doc.createElement("span");
+  origin.id = "sval-popup-origin";
+  const text = doc.createElement("bdi");
+  text.dir = "ltr";
+  origin.append(text);
+  const pageTitle = doc.createElement("span");
+  pageTitle.id = "sval-popup-page-title";
+  title.append(origin, pageTitle);
   doc.getElementById("nav-bar-customization-target").after(title);
   win.addEventListener("TabAttrModified", event => {
     if (event.target.selected) {
-      title.value = event.target.label;
+      drawPopupTitle(win);
     }
   });
 }
@@ -786,6 +838,7 @@ export const SvalWindow = {
       SvalFirefox.announceTabStripHidden(win);
       SvalHeader.startWindow(win);
       SvalPagePopup.startWindow(win);
+      followPopupTitle(win);
       SvalMarkupUI.initWindow(win);
     };
     Services.obs.addObserver(started, "browser-delayed-startup-finished");

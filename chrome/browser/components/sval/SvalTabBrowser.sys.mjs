@@ -88,6 +88,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   tabAfterClose: "moz-src:///browser/components/sval/SvalTabAfterClose.sys.mjs",
   webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
+  titleOrigin: "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
 });
 
 const {
@@ -5539,7 +5540,8 @@ export class SvalTabBrowser {
 
   /**
    * The window's title for `browser`'s page: the page's own title where
-   * the privacy prefs expose it, and the window's name.
+   * the privacy prefs expose it, after whose page it is in a window with no
+   * address bar (`titleOrigin`), and the window's name.
    *
    * @param {Element} browser
    * @returns {string}
@@ -5567,6 +5569,10 @@ export class SvalTabBrowser {
           true
         ))
     ) {
+      const origin = lazy.titleOrigin(win, browser.currentURI);
+      if (origin) {
+        content = `${origin} - `;
+      }
       const root = doc.documentElement;
       // An extension's own preface (`windows.update`) comes first, where
       // the extension is promised it, then the Workspace's name.

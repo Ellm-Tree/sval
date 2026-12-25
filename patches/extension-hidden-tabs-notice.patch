@@ -1,0 +1,416 @@
+Sval: The notice about hidden tabs says how to show them again
+
+Firefox's notice sends the user to its All Tabs button, which Sval has none
+of. Disable Extension, a button on the notice, shows every tab the extension
+hid. The test opens windows itself, since Sval's session store takes no whole
+browser state.
+
+diff --git a/browser/components/extensions/parent/ext-tabs.js b/browser/components/extensions/parent/ext-tabs.js
+index 237c6a452a..2f6bcf4760 100644
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -5,14 +5,12 @@
+ "use strict";
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+-  BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
+-  CustomizableUI:
+-    "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
+   ExtensionControlledPopup:
+     "resource:///modules/ExtensionControlledPopup.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+-  SvalSessionStore: "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
++  SvalSessionStore:
++    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   SvalExtensionGroups:
+     "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
+   SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
+@@ -37,19 +35,6 @@ ChromeUtils.defineLazyGetter(this, "tabHidePopup", () => {
+     popupnotificationId: "extension-tab-hide-notification",
+     descriptionId: "extension-tab-hide-notification-description",
+     descriptionMessageId: "tabHideControlled.message",
+-    getLocalizedDescription: (doc, message, addonDetails) => {
+-      let image = doc.createXULElement("image");
+-      image.classList.add("extension-controlled-icon", "alltabs-icon");
+-      if (!doc.getElementById("alltabs-button")?.closest("#TabsToolbar")) {
+-        image.classList.add("alltabs-icon-generic");
+-      }
+-      return BrowserUIUtils.getLocalizedFragment(
+-        doc,
+-        message,
+-        addonDetails,
+-        image
+-      );
+-    },
+     learnMoreLink: "extension-hiding-tabs",
+   });
+ });
+@@ -1721,17 +1706,6 @@ this.tabs = class extends ExtensionAPIPersistent {
+           }
+           if (hidden.length) {
+             let win = Services.wm.getMostRecentWindow("navigator:browser");
+-
+-            // Before showing the hidden tabs warning,
+-            // move alltabs-button to somewhere visible if it isn't already.
+-            if (!CustomizableUI.widgetIsLikelyVisible("alltabs-button", win)) {
+-              CustomizableUI.addWidgetToArea(
+-                "alltabs-button",
+-                CustomizableUI.verticalTabsEnabled
+-                  ? CustomizableUI.AREA_NAVBAR
+-                  : CustomizableUI.AREA_TABSTRIP
+-              );
+-            }
+             tabHidePopup.open(win, extension.id);
+           }
+           return hidden;
+diff --git a/browser/components/extensions/test/browser/browser_ext_tabs_hide.js b/browser/components/extensions/test/browser/browser_ext_tabs_hide.js
+index 85150d40bd..9f119cc4ee 100644
+--- a/browser/components/extensions/test/browser/browser_ext_tabs_hide.js
++++ b/browser/components/extensions/test/browser/browser_ext_tabs_hide.js
+@@ -3,12 +3,11 @@
+ ChromeUtils.defineESModuleGetters(this, {
+   ExtensionControlledPopup:
+     "resource:///modules/ExtensionControlledPopup.sys.mjs",
+-  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
++  SvalSessionStore:
++    "moz-src:///browser/components/sval/SvalSessionStore.sys.mjs",
+   TabStateFlusher: "resource:///modules/sessionstore/TabStateFlusher.sys.mjs",
+ });
+ 
+-const triggeringPrincipal_base64 = E10SUtils.SERIALIZED_SYSTEMPRINCIPAL;
+-
+ async function doorhangerTest(testFn, manifestProps = {}) {
+   let extension = ExtensionTestUtils.loadExtension({
+     manifest: {
+@@ -79,7 +78,7 @@ add_task(function test_doorhanger_keep() {
+     );
+     is(
+       description.textContent,
+-      "An extension,  Generated extension, is hiding some of your tabs. You can still access all of your tabs from .",
++      "An extension,  Generated extension, is hiding some of your tabs. To show them again, select Disable Extension.",
+       "The extension name is in the description"
+     );
+ 
+@@ -117,136 +116,6 @@ add_task(function test_doorhanger_keep() {
+   });
+ });
+ 
+-add_task(function test_doorhanger_alltabs_button_in_menubar() {
+-  if (Services.appinfo.nativeMenubar) {
+-    info("skipping test because the menubar is not customizable");
+-    return;
+-  }
+-
+-  return doorhangerTest(async function (extension) {
+-    is(gBrowser.visibleTabs.length, 3, "There are 3 visible tabs");
+-
+-    CustomizableUI.addWidgetToArea(
+-      "alltabs-button",
+-      CustomizableUI.AREA_MENUBAR
+-    );
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button").area,
+-      CustomizableUI.AREA_MENUBAR,
+-      "alltabs-button is in the menubar"
+-    );
+-
+-    // Hide the first tab, expect the doorhanger.
+-    let panel = ExtensionControlledPopup._getAndMaybeCreatePanel(document);
+-    let popupShown = promisePopupShown(panel);
+-    extension.sendMessage("hide", { url: "*://*/?one" });
+-    await extension.awaitMessage("done");
+-    await popupShown;
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button").area,
+-      CustomizableUI.AREA_TABSTRIP,
+-      "alltabs-button has been moved back to the tabstrip"
+-    );
+-
+-    is(gBrowser.visibleTabs.length, 2, "There are 2 visible tabs now");
+-  });
+-});
+-
+-add_task(function test_doorhanger_alltabs_button_in_personaltoolbar() {
+-  return doorhangerTest(async function (extension) {
+-    is(gBrowser.visibleTabs.length, 3, "There are 3 visible tabs");
+-
+-    CustomizableUI.addWidgetToArea(
+-      "alltabs-button",
+-      CustomizableUI.AREA_BOOKMARKS
+-    );
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button").area,
+-      CustomizableUI.AREA_BOOKMARKS,
+-      "alltabs-button is in the bookmarks bar"
+-    );
+-
+-    // Hide the first tab, expect the doorhanger.
+-    let panel = ExtensionControlledPopup._getAndMaybeCreatePanel(document);
+-    let popupShown = promisePopupShown(panel);
+-    extension.sendMessage("hide", { url: "*://*/?one" });
+-    await extension.awaitMessage("done");
+-    await popupShown;
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button").area,
+-      CustomizableUI.AREA_TABSTRIP,
+-      "alltabs-button has been moved back to the tabstrip"
+-    );
+-
+-    is(gBrowser.visibleTabs.length, 2, "There are 2 visible tabs now");
+-  });
+-});
+-
+-add_task(function test_doorhanger_alltabs_button_in_overflow_menu() {
+-  return doorhangerTest(async function (extension) {
+-    is(gBrowser.visibleTabs.length, 3, "There are 3 visible tabs");
+-
+-    CustomizableUI.addWidgetToArea(
+-      "alltabs-button",
+-      CustomizableUI.AREA_FIXED_OVERFLOW_PANEL
+-    );
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button").area,
+-      CustomizableUI.AREA_FIXED_OVERFLOW_PANEL,
+-      "alltabs-button is in the overflow menu"
+-    );
+-
+-    // Hide the first tab, expect the doorhanger.
+-    let panel = ExtensionControlledPopup._getAndMaybeCreatePanel(document);
+-    let popupShown = promisePopupShown(panel);
+-    extension.sendMessage("hide", { url: "*://*/?one" });
+-    await extension.awaitMessage("done");
+-    await popupShown;
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button").area,
+-      CustomizableUI.AREA_TABSTRIP,
+-      "alltabs-button has been moved back to the tabstrip"
+-    );
+-
+-    is(gBrowser.visibleTabs.length, 2, "There are 2 visible tabs now");
+-  });
+-});
+-
+-add_task(function test_doorhanger_alltabs_button_removed() {
+-  return doorhangerTest(async function (extension) {
+-    is(gBrowser.visibleTabs.length, 3, "There are 3 visible tabs");
+-
+-    CustomizableUI.removeWidgetFromArea("alltabs-button");
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button"),
+-      null,
+-      "alltabs-button is removed"
+-    );
+-
+-    // Hide the first tab, expect the doorhanger.
+-    let panel = ExtensionControlledPopup._getAndMaybeCreatePanel(document);
+-    let popupShown = promisePopupShown(panel);
+-    extension.sendMessage("hide", { url: "*://*/?one" });
+-    await extension.awaitMessage("done");
+-    await popupShown;
+-
+-    is(
+-      CustomizableUI.getPlacementOfWidget("alltabs-button").area,
+-      CustomizableUI.AREA_TABSTRIP,
+-      "alltabs-button has been moved back to the tabstrip"
+-    );
+-
+-    is(gBrowser.visibleTabs.length, 2, "There are 2 visible tabs now");
+-  });
+-});
+-
+ const doorHangerDisable = (
+   manifestProps = {},
+   expectedAnchorID = "unified-extensions-button"
+@@ -281,19 +150,11 @@ const doorHangerDisable = (
+       "The extension name is in the description"
+     );
+     let images = Array.from(description.querySelectorAll("image"));
+-    is(images.length, 2, "There are two images");
++    is(images.length, 1, "There is one image");
+     ok(
+-      images.some(img => img.src.includes("addon-icon.png")),
++      images[0].src.includes("addon-icon.png"),
+       "There's an icon for the extension"
+     );
+-    ok(
+-      images.some(img =>
+-        getComputedStyle(img).backgroundImage.includes(
+-          gBrowser.tabContainer.verticalMode ? "/tabs.svg" : "/arrow-down.svg"
+-        )
+-      ),
+-      "There's an icon for the all tabs menu"
+-    );
+ 
+     // Click the Disable Extension button.
+     let popupHidden = promisePopupHidden(panel);
+@@ -418,41 +279,25 @@ add_task(async function test_tabs_showhide() {
+   let extension = ExtensionTestUtils.loadExtension(extdata);
+   await extension.startup();
+ 
+-  let sessData = {
+-    windows: [
+-      {
+-        tabs: [
+-          { entries: [{ url: "about:blank", triggeringPrincipal_base64 }] },
+-          {
+-            entries: [
+-              { url: "https://example.com/", triggeringPrincipal_base64 },
+-            ],
+-          },
+-          {
+-            entries: [
+-              { url: "https://mochi.test:8888/", triggeringPrincipal_base64 },
+-            ],
+-          },
+-        ],
+-      },
+-      {
+-        tabs: [
+-          { entries: [{ url: "about:blank", triggeringPrincipal_base64 }] },
+-          {
+-            entries: [
+-              { url: "http://test1.example.com/", triggeringPrincipal_base64 },
+-            ],
+-          },
+-        ],
+-      },
+-    ],
+-  };
+-
+-  info("Set up a test session with 2 windows and 5 tabs.");
+-  let oldState = SessionStore.getBrowserState();
+-  let restored = TestUtils.topicObserved("sessionstore-browser-state-restored");
+-  SessionStore.setBrowserState(JSON.stringify(sessData));
+-  await restored;
++  info("Set up 2 windows with 5 tabs.");
++  let otherwin = await BrowserTestUtils.openNewBrowserWindow();
++  // Sval: a window's tabs come back with its Workspace, which is kept once a
++  // web page was browsed in it.
++  BrowserTestUtils.startLoadingURIString(
++    otherwin.gBrowser.selectedBrowser,
++    "https://test2.example.com/"
++  );
++  await BrowserTestUtils.browserLoaded(otherwin.gBrowser.selectedBrowser);
++  let opened = [];
++  for (let [win, url] of [
++    [window, "https://example.com/"],
++    [window, "https://example.org/"],
++    [otherwin, "https://test1.example.com/"],
++  ]) {
++    let tab = BrowserTestUtils.addTab(win.gBrowser, url);
++    await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
++    opened.push(tab);
++  }
+ 
+   info(
+     "Attempt to hide all the tabs, however the active tab in each window cannot be hidden, so the result will be 3 hidden tabs."
+@@ -466,42 +311,31 @@ add_task(async function test_tabs_showhide() {
+       "The rest of the tabs should be hidden at this point.  Hidden status was already" +
+       "validated inside the extension, this double checks from chrome code."
+   );
+-  let otherwin;
+   for (let win of BrowserWindowIterator()) {
+-    if (win != window) {
+-      otherwin = win;
+-    }
+     let tabs = Array.from(win.gBrowser.tabs);
+     ok(!tabs[0].hidden, "first tab not hidden");
+     for (let i = 1; i < tabs.length; i++) {
+       ok(tabs[i].hidden, "tab hidden value is correct");
+-      let id = SessionStore.getCustomTabValue(tabs[i], "hiddenBy");
++      let id = SvalSessionStore.getCustomTabValue(tabs[i], "hiddenBy");
+       is(id, extension.id, "tab hiddenBy value is correct");
+       await TabStateFlusher.flush(tabs[i].linkedBrowser);
+     }
+-
+-    let allTabsButton = win.document.getElementById("alltabs-button");
+-    isnot(
+-      getComputedStyle(allTabsButton).display,
+-      "none",
+-      "The all tabs button is visible"
+-    );
+   }
+ 
+-  info(
+-    "Close the other window then restore it to test that the tabs are restored with proper hidden state, and the correct extension id."
+-  );
++  info("Close the other window then restore it.");
+   await BrowserTestUtils.closeWindow(otherwin);
+ 
+-  otherwin = SessionStore.undoCloseWindow(0);
+-  await BrowserTestUtils.waitForEvent(otherwin, "load");
+-  let tabs = Array.from(otherwin.gBrowser.tabs);
+-  ok(!tabs[0].hidden, "first tab not hidden");
+-  for (let i = 1; i < tabs.length; i++) {
+-    ok(tabs[i].hidden, "tab hidden value is correct");
+-    let id = SessionStore.getCustomTabValue(tabs[i], "hiddenBy");
+-    is(id, extension.id, "tab hiddenBy value is correct");
+-  }
++  // Sval: a window's tabs come from its Workspace, which doesn't record that
++  // an extension hid one, so each comes back shown.
++  otherwin = SvalSessionStore.undoCloseWindow(0);
++  await TestUtils.waitForCondition(
++    () => otherwin.gBrowser?.tabs.length == 2,
++    "Waiting for the window's tabs to come back"
++  );
++  ok(
++    Array.from(otherwin.gBrowser.tabs).every(tab => !tab.hidden),
++    "The reopened window's tabs are shown"
++  );
+ 
+   info("Showall will unhide any remaining hidden tabs.");
+   extension.sendMessage("showall");
+@@ -520,10 +354,8 @@ add_task(async function test_tabs_showhide() {
+ 
+   await extension.unload();
+ 
+-  info("Restore pre-test state.");
+-  restored = TestUtils.topicObserved("sessionstore-browser-state-restored");
+-  SessionStore.setBrowserState(oldState);
+-  await restored;
++  BrowserTestUtils.removeTab(opened[0]);
++  BrowserTestUtils.removeTab(opened[1]);
+ });
+ 
+ // Test our shutdown handling.  Currently this means any hidden tabs will be
+diff --git a/browser/themes/shared/addons/extension-controlled.css b/browser/themes/shared/addons/extension-controlled.css
+index e3a1198193..f51b415b17 100644
+--- a/browser/themes/shared/addons/extension-controlled.css
++++ b/browser/themes/shared/addons/extension-controlled.css
+@@ -18,16 +18,6 @@
+   height: 16px;
+   width: 16px;
+   vertical-align: bottom;
+-
+-  &.alltabs-icon {
+-    background: url("chrome://global/skin/icons/arrow-down.svg");
+-    -moz-context-properties: fill;
+-    fill: currentColor;
+-
+-    &.alltabs-icon-generic {
+-      background-image: url("chrome://browser/skin/tabs.svg");
+-    }
+-  }
+ }
+ 
+ /* prettier-ignore */
+diff --git a/toolkit/locales/en-US/chrome/global/extensions.properties b/toolkit/locales/en-US/chrome/global/extensions.properties
+index 965c779b46..5c4d5168f7 100644
+--- a/toolkit/locales/en-US/chrome/global/extensions.properties
++++ b/toolkit/locales/en-US/chrome/global/extensions.properties
+@@ -19,5 +19,5 @@ newTabControlled.message2 = An extension, %S, changed the page you see when you
+ #LOCALIZATION NOTE (homepageControlled.message) %S is the icon and name of the extension which updated the homepage.
+ homepageControlled.message = An extension, %S, changed what you see when you open your homepage and new windows.
+ 
+-#LOCALIZATION NOTE (tabHideControlled.message) %1$S is the icon and name of the extension which hid tabs, %2$S is the icon of the all tabs button.
+-tabHideControlled.message = An extension, %1$S, is hiding some of your tabs. You can still access all of your tabs from %2$S.
++#LOCALIZATION NOTE (tabHideControlled.message) %S is the icon and name of the extension which hid tabs. "Disable Extension" is the label of the button below it (appmenu-tab-hide-controlled).
++tabHideControlled.message = An extension, %S, is hiding some of your tabs. To show them again, select Disable Extension.

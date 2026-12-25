@@ -749,3 +749,4 @@ extension-tests-without-firefox-menus.patch
 extension-launcher-transitions.patch
 extension-container-tests-on-workspaces.patch
 extension-theme-install-test.patch
+extension-hidden-tabs-notice.patch

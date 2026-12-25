@@ -95,7 +95,7 @@ function insideAll(inner, clips) {
  */
 function assertEndInView(hostEl, clips) {
   const text = hostEl.textContent;
-  Assert.ok(text.startsWith("accounts.google.com."), "the long host shows");
+  Assert.ok(text.includes("accounts.google.com."), "the long host shows");
   const whole = textBox(hostEl, 0);
   const room = Math.min(...clips.map(c => c.getBoundingClientRect().width));
   info(`the host is ${whole.width}px wide in ${room}px`);
@@ -244,4 +244,39 @@ add_task(async function a_quick_peeks_bar_keeps_a_long_hosts_end_in_view() {
 
   BrowserTestUtils.removeTab(tab);
   await PlacesUtils.history.clear();
+});
+
+add_task(async function an_extensions_popup_keeps_a_long_hosts_end_in_view() {
+  const extension = ExtensionTestUtils.loadExtension({
+    background() {
+      const { browser } = this;
+      browser.test.onMessage.addListener(async url => {
+        await browser.windows.create({ type: "popup", url, width: 380 });
+        browser.test.sendMessage("opened");
+      });
+    },
+  });
+  await within(extension.startup(), 20_000, "the extension starting");
+  atTaskEnd(() =>
+    within(extension.unload(), 10_000, "the extension unloading")
+  );
+  const popup = await newWindowAfter(async () => {
+    extension.sendMessage(`${longOrigin}/`);
+    await within(extension.awaitMessage("opened"), 20_000, "the popup opening");
+  });
+  const origin = popup.document.getElementById("sval-popup-origin");
+  await TestUtils.waitForCondition(
+    () => origin.textContent === longOrigin,
+    "the title shows the long address"
+  );
+  await popup.promiseDocumentFlushed(() => {});
+  assertEndInView(origin, [
+    origin,
+    popup.document.getElementById("sval-popup-title"),
+  ]);
+  await within(
+    BrowserTestUtils.closeWindow(popup),
+    10_000,
+    "the popup closing"
+  );
 });
