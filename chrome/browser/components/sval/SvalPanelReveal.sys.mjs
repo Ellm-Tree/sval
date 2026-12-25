@@ -400,7 +400,16 @@ class Reveal {
       lazy.SvalTabBrowser.of(this.win).selectedBrowser.focus();
     }
     this.container.setAttribute("sval-reveal", "hidden");
+    this.clearSelection();
     this.disarm();
+  }
+
+  /**
+   * Ends a selection of several rows as the panel goes out of sight, so Close
+   * Tab's key never closes tabs the user can't see are selected.
+   */
+  clearSelection() {
+    this.win.SvalPanel?.selection.clear();
   }
 
   /** Waits for the pointer to move off the strip before it reveals again. */
@@ -436,6 +445,7 @@ class Reveal {
     }
     this.collapsed = collapsed;
     if (collapsed) {
+      this.clearSelection();
       this.disarm();
     } else {
       this.stopFollowing();

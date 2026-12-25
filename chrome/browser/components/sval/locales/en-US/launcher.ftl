@@ -110,12 +110,18 @@ launcher-command-copy-address-description = Put the page’s address on the clip
 # Shown in a small confirmation next to the address bar once the address is
 # on the clipboard.
 launcher-command-copy-address-done = Address copied
+# Shown in the same place once the addresses of several selected tabs are on
+# the clipboard.
+launcher-command-copy-addresses-done = Addresses copied
 launcher-command-copy-clean-address = Copy clean address
 launcher-command-copy-clean-address-synonyms = url, link, copy link, clean link, strip, tracking, utm
 launcher-command-copy-clean-address-description = Copy the page’s address without tracking parameters
 # Shown in a small confirmation next to the address bar once the address is
 # on the clipboard with its tracking parameters taken out.
 launcher-command-copy-clean-address-done = Clean address copied
+# Shown in the same place once the addresses of several selected tabs are on
+# the clipboard with their tracking parameters taken out.
+launcher-command-copy-clean-addresses-done = Clean addresses copied
 launcher-command-copy-markdown-link = Copy Markdown link
 launcher-command-copy-markdown-link-synonyms = md, link, copy link, title
 launcher-command-copy-markdown-link-description = Copy the page’s title and address as a Markdown link

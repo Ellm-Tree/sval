@@ -1400,8 +1400,11 @@ export class SvalTabBrowser {
    * hear of it as they would from tabbrowser.
    *
    * @param {Element} newTab
+   * @param {object} [options]
+   * @param {boolean} [options.previousLeaves] Whether the tab selected before
+   *   is closing or moving to another window, so nobody picked `newTab`.
    */
-  #select(newTab) {
+  #select(newTab, { previousLeaves = false } = {}) {
     const win = this.#win;
     const oldTab = this._selectedTab;
     const oldBrowser = this._selectedBrowser;
@@ -1475,7 +1478,7 @@ export class SvalTabBrowser {
       );
     }
 
-    this.#announceSelect(newTab, oldTab);
+    this.#announceSelect(newTab, oldTab, previousLeaves);
     this.#showSplits();
   }
 
@@ -1485,13 +1488,14 @@ export class SvalTabBrowser {
    * @param {Element} newTab
    * @param {Element} oldTab The tab selected before, `newTab` itself when
    *   the selected tab's page was replaced.
+   * @param {boolean} [previousLeaves] As {@link #select} takes it.
    */
-  #announceSelect(newTab, oldTab) {
+  #announceSelect(newTab, oldTab, previousLeaves = false) {
     newTab.dispatchEvent(
       new this.#win.CustomEvent("TabSelect", {
         bubbles: true,
         cancelable: false,
-        detail: { previousTab: oldTab },
+        detail: { previousTab: oldTab, previousLeaves },
       })
     );
     if (oldTab != newTab) {
@@ -3773,7 +3777,7 @@ export class SvalTabBrowser {
     // Past the `selectedTab` setter, which refuses a switch while a
     // window-modal dialog is open and would leave a closed tab selected.
     if (next && next != this._selectedTab) {
-      this.#select(next);
+      this.#select(next, { previousLeaves: true });
     }
   }
 

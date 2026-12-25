@@ -181,7 +181,11 @@
         const others = this.tabsOf(win).filter(each => each != tab);
         const next = others.find(each => each._tPos > tab._tPos) ?? others[0];
         if (next) {
+          // The switch ends the selection, so the rest of it is chosen again.
+          const rest = (selection.chosen() ?? []).filter(id => id !== row);
           modelOf(win).selectedTab = next;
+          selection.choose(rest);
+          return;
         }
       }
       selection.remove(row);

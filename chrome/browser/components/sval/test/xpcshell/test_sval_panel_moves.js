@@ -522,3 +522,117 @@ add_task(function a_place_in_the_window_names_the_siblings_around_it() {
     "a place among a split's panes is beside the split"
   );
 });
+
+/**
+ * Applies moves in order to each parent's children, as the engine's batch
+ * does, and checks that each lands between the two siblings it names.
+ *
+ * @param {object} children Child ids by parent id, in order.
+ * @param {object[]} moves `moveTargets`' answer.
+ * @returns {object} the children afterwards.
+ */
+function applied(children, moves) {
+  const after = structuredClone(children);
+  for (const move of moves) {
+    for (const parent of Object.keys(after)) {
+      after[parent] = after[parent].filter(id => id !== move.id);
+    }
+    const siblings = after[move.newParent];
+    const at = move.before === null ? 0 : siblings.indexOf(move.before) + 1;
+    Assert.ok(
+      move.before === null || at > 0,
+      `${move.id} lands after a node that is there`
+    );
+    if (move.after !== null) {
+      Assert.greaterOrEqual(
+        siblings.indexOf(move.after),
+        at,
+        `${move.id} lands before a node that is there`
+      );
+    }
+    siblings.splice(at, 0, move.id);
+  }
+  return after;
+}
+
+/**
+ * @param {object} children Child ids by parent id, in order. An id starting
+ *   with "g" is a group.
+ * @returns {object} a `nodes` map with those children under a workspace, ws.
+ */
+function nodesOf(children) {
+  const nodes = { ws: { kind: "workspace", placement: null } };
+  for (const [parent, ids] of Object.entries(children)) {
+    ids.forEach((id, index) => {
+      nodes[id] = {
+        kind: id.startsWith("g") ? "group" : "tab",
+        placement: { parent, order: String.fromCharCode(97 + index) },
+      };
+    });
+  }
+  return nodes;
+}
+
+add_task(function a_selection_moves_a_step_together() {
+  const { moveTargets } = SvalPanelModel;
+  const step = (children, ids, command) =>
+    applied(children, moveTargets(nodesOf(children), ids, command));
+
+  const flat = { ws: ["a", "b", "c", "d", "e"] };
+  Assert.deepEqual(step(flat, ["b", "c"], "moveBefore").ws, [
+    "b",
+    "c",
+    "a",
+    "d",
+    "e",
+  ]);
+  Assert.deepEqual(step(flat, ["b", "c"], "moveAfter").ws, [
+    "a",
+    "d",
+    "b",
+    "c",
+    "e",
+  ]);
+  Assert.deepEqual(
+    step(flat, ["b", "d"], "moveBefore").ws,
+    ["b", "a", "d", "c", "e"],
+    "tabs apart keep their distance"
+  );
+  Assert.deepEqual(
+    step(flat, ["a", "c"], "moveBefore").ws,
+    ["a", "c", "b", "d", "e"],
+    "the first stays, and the next closes up to it"
+  );
+  Assert.deepEqual(
+    moveTargets(nodesOf(flat), ["d", "e"], "moveAfter"),
+    [],
+    "at the end there is nowhere to go"
+  );
+
+  const grouped = {
+    ws: ["g1", "a", "b", "g2", "c"],
+    g1: ["x", "y", "z"],
+    g2: [],
+  };
+  Assert.deepEqual(
+    step(grouped, ["a", "b", "c"], "moveIn"),
+    { ws: ["g1", "g2"], g1: ["x", "y", "z", "a", "b"], g2: ["c"] },
+    "neighbours go into the group above them"
+  );
+  Assert.deepEqual(
+    step(grouped, ["x", "z", "a"], "moveOut"),
+    { ws: ["g1", "x", "z", "a", "b", "g2", "c"], g1: ["y"], g2: [] },
+    "tabs leave their group in order, and one in no group stays"
+  );
+  Assert.deepEqual(
+    step(grouped, ["y", "b"], "moveBefore"),
+    { ws: ["g1", "b", "a", "g2", "c"], g1: ["y", "x", "z"], g2: [] },
+    "each moves within its own parent"
+  );
+  const nested = { ws: ["g1", "c"], g1: ["g2", "b"], g2: ["a"] };
+  Assert.deepEqual(
+    step(nested, ["a", "b"], "moveOut"),
+    { ws: ["g1", "b", "c"], g1: ["g2", "a"], g2: [] },
+    "a group can take one in as it lets one out"
+  );
+});

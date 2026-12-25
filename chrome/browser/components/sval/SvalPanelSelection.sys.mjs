@@ -298,7 +298,22 @@ export class SvalPanelSelection {
     if (this.#several.size < 2 || !this.#several.has(row?.id)) {
       return null;
     }
-    return this.#rowIds().filter(id => this.#several.has(id));
+    return this.chosen();
+  }
+
+  /**
+   * The selection a command with no row of its own acts on, such as Close
+   * Tab's key (spec §10.5): every selected row, in the order they are drawn.
+   * One row can be left selected with another tab on screen, and the command
+   * is for the row drawn as selected.
+   *
+   * @returns {string[]|null} row ids, or null when nothing is selected beyond
+   *   the tab on screen.
+   */
+  chosen() {
+    return this.#several.size
+      ? this.#rowIds().filter(id => this.#several.has(id))
+      : null;
   }
 
   /**
@@ -386,13 +401,17 @@ export class SvalPanelSelection {
    * Leaves the tab on screen the one selected row: Escape, a click.
    *
    * @param {string|null} [anchor] Where the next Shift-click starts.
+   * @param {object} [options]
+   * @param {boolean} [options.announce] Whether to call `PanelView.changed`.
    */
-  clear(anchor = this.#anchor) {
+  clear(anchor = this.#anchor, { announce = true } = {}) {
     this.#anchor = anchor;
     if (this.#several.size) {
       this.#several.clear();
       this.paint();
-      this.#view.changed();
+      if (announce) {
+        this.#view.changed();
+      }
     }
   }
 

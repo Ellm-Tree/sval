@@ -65,7 +65,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   QUICK_PEEK_PREF: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   quickPeekClick: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
-  copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  copySelectedCleanAddresses:
+    "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   SvalSiteControls:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
@@ -581,7 +582,7 @@ export const SvalShortcuts = {
         return;
       }
       if (event.target.id === COPY_CLEAN_ADDRESS_KEY) {
-        lazy.copyCleanAddress(win);
+        lazy.copySelectedCleanAddresses(win);
         return;
       }
       if (event.target.id === NEW_PEEK_KEY) {

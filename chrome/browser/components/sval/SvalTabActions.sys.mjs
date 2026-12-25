@@ -154,6 +154,31 @@ export function copyCleanAddress(win, tab) {
 }
 
 /**
+ * Copy Clean Address, from its key and the menu bar: the clean address of
+ * every tab selected in the Workspace panel, one to a line, or with none
+ * selected, of the page `win` shows ({@link copyCleanAddress}).
+ *
+ * @param {Window} win A browser window.
+ */
+export function copySelectedCleanAddresses(win) {
+  const uris = win.SvalPanel?.selectedAddresses();
+  if (!uris?.length) {
+    copyCleanAddress(win);
+    return;
+  }
+  const exposable = uris.map(uri => Services.io.createExposableURI(uri));
+  const clean = exposable.map(cleanAddressOf);
+  const address = uris.length === 1 ? "address" : "addresses";
+  copyAndConfirm(
+    win,
+    exposable.map((uri, i) => (clean[i] ?? uri).spec).join("\n"),
+    clean.some(Boolean)
+      ? `launcher-command-copy-clean-${address}-done`
+      : `launcher-command-copy-${address}-done`
+  );
+}
+
+/**
  * Whether `tab` has a page to unload and the user lets it go. A tab restored
  * lazily or already unloaded has no `linkedPanel`, which is how
  * `explicitUnloadTabs` tells the unloaded tabs apart, and a tab kept loaded

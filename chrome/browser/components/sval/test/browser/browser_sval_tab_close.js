@@ -422,6 +422,14 @@ add_task(async function a_tab_using_the_camera_hides_until_its_delete_lands() {
     () => tab.getAttribute("sharing") === "camera",
     "the tab shows the camera in use"
   );
+  // The camera's indicator is a window that opens on a later turn, and has no
+  // document element until it loads.
+  await TestUtils.waitForCondition(
+    () =>
+      Services.wm.getMostRecentWindow("Browser:WebRTCGlobalIndicator")?.document
+        .readyState === "complete",
+    "the camera's indicator opening"
+  );
 
   const hold = holdDeleteOf(ids[1]);
   BrowserCommands.closeTabOrWindow();

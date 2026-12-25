@@ -4,6 +4,7 @@ description: Select several rows in the Workspace, then close them, move them, g
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 You can select several rows in the Workspace and act on all of them at once.
 
@@ -23,11 +24,38 @@ four of them.
    **New Group with Selection**, **Move to Workspace**, **Archive Tabs**, or
    **Never Archive**.
 
+<Since v="0.1.0-rc.16">
+
+## Use the keyboard
+
+These shortcuts act on every tab you've selected:
+
+| Command | macOS | Windows and Linux |
+|---|---|---|
+| Close the tabs | <kbd>⌘W</kbd> | <kbd>Ctrl+W</kbd> |
+| Reload the tabs | <kbd>⌘R</kbd> | <kbd>Ctrl+R</kbd> |
+| Reload the tabs without the cache | <kbd>⇧⌘R</kbd> | <kbd>Ctrl+Shift+R</kbd> |
+| Mute or unmute the tabs | <kbd>⌃M</kbd> | <kbd>Ctrl+M</kbd> |
+| Copy the addresses without tracking parameters, one per line | <kbd>⇧⌘C</kbd> | <kbd>Ctrl+Shift+C</kbd> |
+
+While a selected row has focus, <kbd>⌥</kbd> (Alt on Windows and Linux) with
+an arrow key moves all the selected rows together.
+
+</Since>
+
 ## Details
 
 - <kbd>⌘</kbd>-clicking a selected row takes it out of the selection.
 - Selecting a row this way doesn't show the row's page. The page on screen
   stays as it was.
+<Since v="0.1.0-rc.16">
+
+- Going to another tab or hiding the Workspace panel clears the selection.
+- Reloading skips any selected tab that's asleep.
+- <kbd>⌘W</kbd> (Ctrl+W) closes nothing while a group is selected.
+
+</Since>
+
 - You can drag the selected rows together. They land where you drop them,
   in the same order. A dragged selection never makes a group or a Split.
 

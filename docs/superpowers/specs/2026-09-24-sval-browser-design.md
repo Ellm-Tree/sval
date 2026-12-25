@@ -1829,7 +1829,10 @@ which Firefox's tab strip follows too (`MozTabbrowserTab.on_mousedown`):
 - A selection holds drawn rows only. A row its group folds over leaves the
   selection, and a selected group carries everything in it. A selection is
   of the workspace the window shows: a switch clears it, and a row that
-  moves to another workspace leaves it.
+  moves to another workspace leaves it. Going to another tab clears it, and
+  so does the panel going out of sight, so no key acts on rows the user has
+  left or can't see are selected. When the tab on screen closes or moves to
+  another window, the other rows stay selected.
 - The tree is `aria-multiselectable`, and each row says whether it is
   selected in `aria-selected`. A selected row is drawn as the tab on screen's
   row is.
@@ -1843,7 +1846,17 @@ for the whole selection. Only a tab closes, so a selection with a group in it
 cannot be closed. A dropped selection lands beside a row or inside a group;
 the drops that make a group or a Split take one row. The row menu's other
 entries act on one row, and the menu disables them while it is open on a
-selection. The selection lives in the window's memory, device-local
+selection.
+
+**The keys of a tab act on the selection too**, wherever the focus is. Close
+Tab closes every selected tab behind one Undo message, and closes nothing when
+a group is selected. Reload and Reload Without the Cache reload every selected
+tab that is loaded, and leave a sleeping one asleep. Mute mutes or unmutes
+them all, whichever changes the tab on screen. Copy Clean Address copies every
+address, one to a line. The last three take in the tabs of a selected group.
+In the panel, Alt with an arrow moves the selected rows one step together,
+each within its own parent. Under a Quick Peek these keys act on the Quick
+Peek's page alone. The selection lives in the window's memory, device-local
 (§5.6) and unsaved, as Firefox's tab multiselection is.
 
 **The selection is the panel's own.** Gecko's tab multiselection

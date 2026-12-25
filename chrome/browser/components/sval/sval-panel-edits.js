@@ -848,9 +848,17 @@ Object.assign(SvalPanel, {
       return undefined;
     }
     const several = this.selection.around(row);
-    if (!several) {
-      return this._closeTab(row.id);
-    }
+    return several ? this._closeSelection(several) : this._closeTab(row.id);
+  },
+
+  /**
+   * Closes every selected row, behind one Undo message.
+   *
+   * @param {string[]} several The selected rows.
+   * @returns {Promise<void>|undefined} undefined when one of them is no tab,
+   *   and nothing closes.
+   */
+  _closeSelection(several) {
     return this._closesSelection(several)
       ? this._deferRemoval(`Closed ${several.length} tabs`, several)
       : undefined;
@@ -1023,16 +1031,43 @@ Object.assign(SvalPanel, {
    * that is not held closes the tab as `SvalTabBrowser.closeTabs` does. The
    * window's last tab is left to Firefox: it takes the window with it,
    * which keeps its node (`SvalTabObserver`).
+   *
+   * With rows selected, Close Tab, Reload and Mute act on all of
+   * them ({@link _runOnSelection}).
    */
-  _watchCloseCommand() {
-    if (this._closeCommandWatched) {
+  _watchTabCommands() {
+    if (this._tabCommandsWatched) {
       return;
     }
-    this._closeCommandWatched = true;
+    this._tabCommandsWatched = true;
+    // Another tab on screen ends the selection, as it ends Firefox's own
+    // multiselection (`updateCurrentBrowser`), so Close Tab never closes rows
+    // selected before the user went elsewhere. Extensions hear of the switch
+    // and its highlighted tab from `TabSelect` itself (`ext-sval.js`). A tab
+    // that closes or moves to another window hands over to one the user did
+    // not pick, and the rows selected beside it stay selected.
+    this._modules.SvalTabBrowser.of(window).tabContainer.addEventListener(
+      "TabSelect",
+      event => {
+        // `TabSelect` also reports the tab on screen taking another page.
+        const { previousTab, previousLeaves } = event.detail;
+        if (previousTab !== event.target && !previousLeaves) {
+          this.selection.clear(undefined, { announce: false });
+        }
+      }
+    );
     document.getElementById("mainCommandSet")?.addEventListener(
       "command",
       event => {
-        if (event.target?.id !== "cmd_close" || event.defaultPrevented) {
+        if (event.defaultPrevented) {
+          return;
+        }
+        if (this._runOnSelection(event)) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        if (event.target?.id !== "cmd_close") {
           return;
         }
         const { SvalTabBrowser } = this._modules;
@@ -1059,6 +1094,108 @@ Object.assign(SvalPanel, {
       },
       true
     );
+  },
+
+  /**
+   * Runs Close Tab, Reload, Reload Without the Cache or Mute on every
+   * selected row (spec §10.5), from its key and its menu item alike. Under a
+   * Quick Peek the command is the Quick Peek's page's.
+   *
+   * @param {Event} event A `command` event.
+   * @returns {boolean} whether the command was the selection's.
+   */
+  _runOnSelection(event) {
+    const { SvalTabBrowser } = this._modules;
+    const { frontTab, selectedTab } = SvalTabBrowser.of(window);
+    const several = this.selection.chosen();
+    if (!several || !this._observer || frontTab !== selectedTab) {
+      return false;
+    }
+    switch (event.target?.id) {
+      case "cmd_close":
+        (several.length === 1
+          ? this._closeRows(this._rowFor(several[0]))
+          : this._closeSelection(several)
+        )?.catch(err =>
+          this._modules.SvalLog.warn(
+            `the selected tabs did not close: ${this._modules.describeError(err)}`
+          )
+        );
+        return true;
+      case "Browser:Reload":
+      case "Browser:ReloadSkipCache": {
+        const skipCache =
+          event.shiftKey || event.target.id === "Browser:ReloadSkipCache";
+        for (const tab of this._tabsOf(several)) {
+          // A sleeping tab loads its page afresh when it is next shown.
+          if (tab.linkedPanel) {
+            tab.linkedBrowser.reloadWithFlags(
+              skipCache
+                ? window.kSkipCacheFlags
+                : Ci.nsIWebNavigation.LOAD_FLAGS_NONE
+            );
+          }
+        }
+        return true;
+      }
+      case "cmd_toggleMute": {
+        const tabs = this._tabsOf(several);
+        const lead = tabs.includes(selectedTab) ? selectedTab : tabs[0];
+        const mute = !lead?.muted;
+        for (const tab of tabs) {
+          if (!!tab.muted !== mute) {
+            tab.toggleMuteAudio();
+          }
+        }
+        return true;
+      }
+      default:
+        return false;
+    }
+  },
+
+  /**
+   * The tab nodes a command on the selected rows acts on: each tab, and each
+   * tab in a selected group.
+   *
+   * @param {string[]} several The selected rows.
+   * @returns {string[]} in the order they are drawn, each once.
+   */
+  _tabIdsOf(several) {
+    const { TAB, descendantIds } = this._modules.SvalTree;
+    const ids = several.flatMap(id => [id, ...descendantIds(this._nodes, id)]);
+    return [...new Set(ids)].filter(id => this._nodes[id]?.kind === TAB);
+  },
+
+  /**
+   * @param {string[]} several The selected rows.
+   * @returns {object[]} this window's tabs for {@link _tabIdsOf}.
+   */
+  _tabsOf(several) {
+    return this._tabIdsOf(several)
+      .map(id => this._observer.tabFor(id))
+      .filter(Boolean);
+  },
+
+  /**
+   * The addresses of the selected tabs, for Copy Clean Address. A tab this
+   * window has not opened yet answers from the tree.
+   *
+   * @returns {nsIURI[]|null} null when no row is selected beyond the
+   *   tab on screen.
+   */
+  selectedAddresses() {
+    const several = this.selection.chosen();
+    if (!several || !this._observer) {
+      return null;
+    }
+    return this._tabIdsOf(several)
+      .map(
+        id =>
+          this._observer.tabFor(id)?.linkedBrowser.currentURI ??
+          URL.parse(this._nodes[id].content?.url ?? "")?.URI
+      )
+      .filter(uri => uri?.spec);
   },
 
   /**
@@ -1399,6 +1536,26 @@ Object.assign(SvalPanel, {
     );
     if (target) {
       await this._applyMove(target, { focus });
+    }
+  },
+
+  /**
+   * Moves every selected row one step in a direction, in one batch: Alt with
+   * an arrow on one of them (spec §10.5).
+   *
+   * @param {string[]} several The selected rows, as `SvalPanelSelection.around`
+   *   gives them.
+   * @param {string} command One of moveBefore, moveAfter, moveIn, moveOut.
+   * @param {string} focus The row that keeps the focus.
+   */
+  async _moveSelection(several, command, focus) {
+    const targets = this._modules.SvalPanelModel.moveTargets(
+      this._nodes,
+      this.selection.roots(several),
+      command
+    );
+    if (targets.length) {
+      await this._applyMove(targets, { focus });
     }
   },
 

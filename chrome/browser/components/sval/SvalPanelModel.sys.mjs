@@ -1528,10 +1528,17 @@ export function windowTitlePreface(emoji, name, placeholder = "") {
  * @param {object} [options]
  * @param {boolean} [options.selecting] Whether rows are selected beyond the
  *   tab on screen.
+ * @param {boolean} [options.several] Whether `row` is one of several
+ *   selected. Alt with an arrow then moves the selection, so on a pane Left
+ *   and Right take it out of or into a group.
  * @returns {string|null} A command name, or null when the key is not ours and
  *   must be left to the browser.
  */
-export function keyCommand(event, row, { selecting = false } = {}) {
+export function keyCommand(
+  event,
+  row,
+  { selecting = false, several = false } = {}
+) {
   const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
 
   // The context-menu key and Shift+F10 open the row's menu. Only the Windows
@@ -1568,12 +1575,12 @@ export function keyCommand(event, row, { selecting = false } = {}) {
         return "moveAfter";
       // A pane moves within its run, as its menu offers (`splitPanes`).
       case "ArrowLeft":
-        if (row.split) {
+        if (row.split && !several) {
           return row.posinset > 1 ? "movePaneLeft" : null;
         }
         return "moveOut";
       case "ArrowRight":
-        if (row.split) {
+        if (row.split && !several) {
           return row.posinset < row.setsize ? "movePaneRight" : null;
         }
         return "moveIn";
@@ -1910,6 +1917,102 @@ export function moveTarget(nodes, id, command) {
     }
     default:
       return null;
+  }
+}
+
+/**
+ * The moves that take every node of a selection one step in a direction, as
+ * {@link moveTarget} takes one. Each goes within its own parent. Neighbours
+ * go together: up, down or into the group above the first of them. One with
+ * nowhere to go stays, and those after it close up to it.
+ *
+ * @param {object} nodes The document's `nodes` map.
+ * @param {string[]} ids The nodes moving, in the order they are drawn, none
+ *   inside another ({@link outermostIds}).
+ * @param {string} command One of moveBefore, moveAfter, moveIn, moveOut.
+ * @returns {object[]} `{ id, newParent, before, after }` each, to be applied
+ *   in order as one batch.
+ */
+export function moveTargets(nodes, ids, command) {
+  const byParent = childrenByParent(nodes);
+  const moving = new Set(ids);
+  const parentOf = id => nodes[id]?.placement?.parent ?? null;
+  const parents = [...new Set(ids.map(parentOf))].filter(
+    parent => parent !== null
+  );
+  const siblingsIn = parent => byParent.get(parent) ?? [];
+
+  switch (command) {
+    case "moveBefore":
+    case "moveAfter":
+      return parents.flatMap(parent => {
+        const up = command === "moveBefore";
+        const order = [...siblingsIn(parent)];
+        if (!up) {
+          order.reverse();
+        }
+        const moved = new Set();
+        for (let i = 1; i < order.length; i++) {
+          if (moving.has(order[i]) && !moving.has(order[i - 1])) {
+            moved.add(order[i]);
+            [order[i - 1], order[i]] = [order[i], order[i - 1]];
+          }
+        }
+        return orderedMoves(parent, up ? order : order.reverse(), moved);
+      });
+    case "moveIn":
+      return parents.flatMap(parent => {
+        const runs = [];
+        let above = null;
+        for (const id of siblingsIn(parent)) {
+          if (!moving.has(id)) {
+            above = id;
+          } else if (above !== null) {
+            if (runs.at(-1)?.above !== above) {
+              runs.push({ above, run: [] });
+            }
+            runs.at(-1).run.push(id);
+          }
+        }
+        return runs.flatMap(({ above: target, run }) =>
+          moveIntoTargets(nodes, run, target)
+        );
+      });
+    case "moveOut": {
+      // The children each parent ends up with, worked out before any move is
+      // written, as a parent can both take nodes in and let nodes out.
+      const final = new Map();
+      const finalIn = parent => {
+        if (!final.has(parent)) {
+          final.set(parent, [...siblingsIn(parent)]);
+        }
+        return final.get(parent);
+      };
+      const arriving = new Map();
+      for (const parent of parents) {
+        const grandparent = parentOf(parent);
+        // A workspace is a root, so what is directly in one stays there.
+        if (grandparent === null) {
+          continue;
+        }
+        const leaving = siblingsIn(parent).filter(id => moving.has(id));
+        final.set(
+          parent,
+          finalIn(parent).filter(id => !leaving.includes(id))
+        );
+        const into = finalIn(grandparent);
+        into.splice(into.indexOf(parent) + 1, 0, ...leaving);
+        arriving.set(grandparent, [
+          ...(arriving.get(grandparent) ?? []),
+          ...leaving,
+        ]);
+      }
+      return [...arriving].flatMap(([parent, arrived]) =>
+        orderedMoves(parent, final.get(parent), new Set(arrived))
+      );
+    }
+    default:
+      return [];
   }
 }
 

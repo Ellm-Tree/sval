@@ -105,7 +105,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalWindowWorkspace:
     "moz-src:///browser/components/sval/SvalWindowWorkspace.sys.mjs",
   copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
-  copyCleanAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
+  copySelectedCleanAddresses:
+    "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   newWorkspace: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
   openCardDialog: "moz-src:///browser/components/sval/SvalCardArt.sys.mjs",
   setZeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
@@ -1037,7 +1038,7 @@ function tabMenu(win) {
       if (id === "copyAddress") {
         lazy.copyAddress(win);
       } else if (id === "copyCleanAddress") {
-        lazy.copyCleanAddress(win);
+        lazy.copySelectedCleanAddresses(win);
       } else if (id.startsWith("mode:")) {
         lazy.SvalSiteControls.toggleMode(
           win,

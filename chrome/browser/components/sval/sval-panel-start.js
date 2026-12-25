@@ -429,7 +429,7 @@ Object.assign(SvalPanel, {
       settings: this._settings,
     });
     this._listenToEngine();
-    this._watchCloseCommand();
+    this._watchTabCommands();
 
     // Each window redraws when an agent's workspace is added. Adopting a key
     // runs `_start` again, so the window's earlier listener goes first.

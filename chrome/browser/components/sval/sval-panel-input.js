@@ -35,6 +35,7 @@ Object.assign(SvalPanel, {
     const row = this._rowFor(this._focusedId);
     const command = keyCommand(event, row, {
       selecting: this.selection.several,
+      several: !!this.selection.around(row),
     });
     if (!command) {
       if (event.key === "Escape" && this.undo.dismiss()) {
@@ -287,9 +288,14 @@ Object.assign(SvalPanel, {
       case "moveBefore":
       case "moveAfter":
       case "moveIn":
-      case "moveOut":
+      case "moveOut": {
+        const several = this.selection.around(row);
+        if (several) {
+          return this._moveSelection(several, command, row.id);
+        }
         // A pane's moves move its split (split-view spec §6.3).
         return this._move(this._movingId(row), command, row.id);
+      }
       case "addTab":
         return this._addTab(row);
       case "addWorkspace":

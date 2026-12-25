@@ -133,6 +133,18 @@ add_task(function the_keyboard_map_covers_every_action() {
   );
 });
 
+add_task(function alt_and_an_arrow_on_a_selected_pane_moves_the_selection() {
+  const { keyCommand } = SvalPanelModel;
+  const pane = { kind: "tab", split: "s", posinset: 1, setsize: 2 };
+  const right = { key: "ArrowRight", altKey: true };
+  Assert.equal(keyCommand(right, pane), "movePaneRight");
+  Assert.equal(keyCommand(right, pane, { several: true }), "moveIn");
+  Assert.equal(
+    keyCommand({ ...right, key: "ArrowLeft" }, pane, { several: true }),
+    "moveOut"
+  );
+});
+
 add_task(function type_ahead_finds_the_next_row_starting_with_what_was_typed() {
   const { typeAheadIndex } = SvalPanelModel;
   const labels = ["Reading", "One", "Two", "Three", "Loose", "Shipping"];

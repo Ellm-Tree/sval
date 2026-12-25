@@ -402,3 +402,164 @@ add_task(async function a_dragged_selection_lands_together() {
     "after the row it was dropped on, in the order drawn"
   );
 });
+
+/**
+ * Selects rows with the page focused, where a tab's shortcuts are pressed.
+ *
+ * @param {...string} rows
+ */
+async function selectFromThePage(...rows) {
+  await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
+  accelClick(...rows);
+  gBrowser.selectedBrowser.focus();
+}
+
+add_task(async function close_tab_closes_every_selected_tab() {
+  const { engine, ids } = await viewingTab1();
+  await selectFromThePage(ids.tab3, ids.tab4);
+  await keyOn(window, "w", "the window", { accelKey: true });
+  await dismissUndoMessage();
+  await TestUtils.waitForCondition(async () => {
+    const nodes = (await engine.tree()).nodes;
+    return !nodes[ids.tab1] && !nodes[ids.tab3] && !nodes[ids.tab4];
+  }, "the selected tabs closed");
+  const nodes = (await engine.tree()).nodes;
+  Assert.ok(nodes[ids.tab2] && nodes[ids.loose], "and nothing else");
+});
+
+add_task(async function close_tab_leaves_a_selection_with_a_group_in_it() {
+  const { ids } = await viewingTab1();
+  await selectFromThePage(ids.groupB);
+  await keyOn(window, "w", "the window", { accelKey: true });
+  await within(SvalPanel.observer.settled(), 10_000, "the window settling");
+  Assert.ok(!SvalPanel.undo.held, "nothing is closed");
+  Assert.deepEqual(
+    selectedIds(),
+    [ids.tab1, ids.groupB],
+    "and the selection stays"
+  );
+});
+
+add_task(async function close_tab_closes_the_one_row_left_selected() {
+  const { engine, ids } = await viewingTab1();
+  await selectFromThePage(ids.tab3, ids.tab1);
+  Assert.deepEqual(selectedIds(), [ids.tab3]);
+  await keyOn(window, "w", "the window", { accelKey: true });
+  await TestUtils.waitForCondition(
+    async () => !(await engine.tree()).nodes[ids.tab3],
+    "the selected tab closed"
+  );
+  Assert.ok(
+    (await engine.tree()).nodes[ids.tab1],
+    "and the tab on screen stays"
+  );
+});
+
+add_task(async function going_to_another_tab_ends_the_selection() {
+  const { ids } = await viewingTab1();
+  accelClick(ids.tab3, ids.tab4);
+  await viewTab(ids.tab2);
+  Assert.deepEqual(selectedIds(), [ids.tab2]);
+});
+
+add_task(async function hiding_the_panel_ends_the_selection() {
+  const { ids } = await viewingTab1();
+  accelClick(ids.tab3, ids.tab4);
+  atTaskEnd(() => SvalPanel.setVisible(true));
+  SvalPanel.setVisible(false);
+  await TestUtils.waitForCondition(
+    () => !SvalPanel.selection.several,
+    "a selection out of sight ends"
+  );
+});
+
+add_task(async function mute_acts_on_every_selected_tab() {
+  const { ids } = await viewingTab1();
+  const tabs = [ids.tab1, ids.tab2, ids.tab3].map(id =>
+    SvalPanel.observer.tabFor(id)
+  );
+  tabs[1].toggleMuteAudio();
+  await selectFromThePage(ids.tab2, ids.tab3);
+  // The page has the key first, and Sval once the page has left it alone.
+  await keyOn(window, "m", "the window", { ctrlKey: true });
+  await TestUtils.waitForCondition(
+    () => tabs.every(tab => tab.muted),
+    "every one is muted with the tab on screen"
+  );
+  await keyOn(window, "m", "the window", { ctrlKey: true });
+  await TestUtils.waitForCondition(
+    () => tabs.every(tab => !tab.muted),
+    "and unmuted with it"
+  );
+});
+
+add_task(async function reload_acts_on_every_selected_tab_that_is_awake() {
+  const { ids } = await viewingTab1();
+  await viewTab(ids.tab3);
+  await viewTab(ids.tab1);
+  const [first, third, asleep] = [ids.tab1, ids.tab3, ids.tab4].map(id =>
+    SvalPanel.observer.tabFor(id)
+  );
+  Assert.ok(!asleep.linkedPanel, "a tab not shown yet has no page");
+  await selectFromThePage(ids.tab3, ids.tab4);
+  const loads = [first, third].map(tab =>
+    BrowserTestUtils.browserLoaded(tab.linkedBrowser, { wantLoad: () => true })
+  );
+  await keyOn(window, "r", "the window", { accelKey: true });
+  await within(Promise.all(loads), 20_000, "both pages loading again");
+  Assert.ok(!asleep.linkedPanel, "the sleeping tab stays asleep");
+});
+
+add_task(async function copy_clean_address_copies_every_selected_tabs() {
+  const { ids } = await viewingTab1();
+  await selectFromThePage(ids.tab3, ids.tab4);
+  await within(
+    SimpleTest.promiseClipboardChange(
+      ["One", "Three", "Four"]
+        .map(name => `https://example.com/${name}`)
+        .join("\n"),
+      () => keyOn(window, "c", "the window", { accelKey: true, shiftKey: true })
+    ),
+    10_000,
+    "one address to a line"
+  );
+});
+
+add_task(async function alt_and_an_arrow_moves_the_selection() {
+  const { engine, ids } = await viewingTab1();
+  await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
+  accelClick(ids.tab2);
+  SvalPanel._focusRow(ids.tab2);
+  await keyOn(rowOf(ids.tab2), "KEY_ArrowDown", "the focused row", {
+    altKey: true,
+  });
+  await TestUtils.waitForCondition(
+    async () => (await childrenOf(engine, ids.groupA))[0] === ids.tab3,
+    "the selection moved down"
+  );
+  Assert.deepEqual(await childrenOf(engine, ids.groupA), [
+    ids.tab3,
+    ids.tab1,
+    ids.tab2,
+  ]);
+  await TestUtils.waitForCondition(
+    () => document.activeElement.dataset.nodeId === ids.tab2,
+    "the focus stays on its row"
+  );
+  Assert.deepEqual(selectedIds(), [ids.tab1, ids.tab2], "still selected");
+
+  await keyOn(rowOf(ids.tab2), "KEY_ArrowLeft", "the focused row", {
+    altKey: true,
+  });
+  await TestUtils.waitForCondition(
+    async () => (await childrenOf(engine, ids.groupA)).length === 1,
+    "the selection left its group"
+  );
+  Assert.deepEqual(await childrenOf(engine, ids.workspace), [
+    ids.groupA,
+    ids.tab1,
+    ids.tab2,
+    ids.loose,
+    ids.groupB,
+  ]);
+});
