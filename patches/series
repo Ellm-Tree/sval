@@ -738,3 +738,4 @@ extension-options-ask-in-settings.patch
 extension-shortcut-test-off-favorites-key.patch
 extension-sessions-restore-waits-for-window.patch
 extension-tests-on-svals-window.patch
+confirmation-hint-over-the-page.patch

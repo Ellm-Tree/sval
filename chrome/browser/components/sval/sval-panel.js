@@ -1292,7 +1292,8 @@ var SvalPanel = {
 
     const undoRegion = this._buildUndoRegion();
     page.append(header, tree);
-    root.append(undoRegion, footer);
+    root.append(footer);
+    document.getElementById("tabbrowser-tabbox").append(undoRegion);
     container.append(root, this._buildResizer(container));
     // The records' set stands beside Favorites while the toolbar is in the
     // panel.

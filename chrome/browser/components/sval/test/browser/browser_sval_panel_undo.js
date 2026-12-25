@@ -88,7 +88,7 @@ function messageLasts(win = window) {
 }
 
 /**
- * Moves the pointer onto the page, off the panel's Undo message.
+ * Moves the pointer onto the page, off the Undo message.
  *
  * @param {Window} [win]
  */
@@ -1272,9 +1272,8 @@ add_task(async function the_undo_key_undoes_with_focus_in_the_panel() {
 });
 
 /**
- * The message names the undo key on its Undo button, starts Undo under its
- * text, keeps Dismiss at the end of the text's line, and counts its time
- * down along its foot.
+ * The message names the undo key on its Undo button, and holds its text, Undo
+ * and Dismiss on one line, over the foot of the page and centred on it.
  */
 add_task(async function the_message_lays_out_its_parts() {
   messageLasts();
@@ -1291,19 +1290,51 @@ add_task(async function the_message_lays_out_its_parts() {
     el.querySelector(".sval-undo-button").getAttribute("aria-keyshortcuts"),
     "and tells a screen reader"
   );
-  const text = el.querySelector(".sval-undo-text").getBoundingClientRect();
-  const undo = el.querySelector(".sval-undo-button").getBoundingClientRect();
-  const dismiss = el
-    .querySelector(".sval-undo-dismiss")
-    .getBoundingClientRect();
-  const bar = el.querySelector(".sval-undo-bar").getBoundingClientRect();
+  await Promise.all(
+    el.getAnimations().map(animation => animation.finished.catch(() => {}))
+  );
+  const rectOf = selector => el.querySelector(selector).getBoundingClientRect();
+  const text = rectOf(".sval-undo-text");
+  const undo = rectOf(".sval-undo-button");
+  const dismiss = rectOf(".sval-undo-dismiss");
+  const middle = rect => rect.top + rect.height / 2;
+  Assert.greaterOrEqual(undo.left, text.right, "Undo follows the text");
+  Assert.greaterOrEqual(dismiss.left, undo.right, "Dismiss ends the line");
+  sameLength(middle(undo), middle(text), "Undo is on the text's line");
+  sameLength(middle(dismiss), middle(text), "and so is Dismiss");
   const box = el.getBoundingClientRect();
-  const border = parseFloat(getComputedStyle(el).borderBottomWidth);
-  sameLength(undo.left, text.left, "Undo starts where the text starts");
-  Assert.greaterOrEqual(undo.top, text.bottom, "under the text");
-  Assert.greaterOrEqual(dismiss.left, text.right, "Dismiss ends the line");
-  Assert.less(dismiss.top, undo.top, "above Undo");
-  sameLength(bar.bottom, box.bottom - border, "the bar runs along the foot");
+  const page = document
+    .getElementById("tabbrowser-tabbox")
+    .getBoundingClientRect();
+  sameLength(
+    box.left + box.width / 2,
+    page.left + page.width / 2,
+    "the message is centred on the page"
+  );
+  Assert.less(box.bottom, page.bottom, "inside its foot");
+  Assert.greater(box.top, middle(page), "in its lower half");
+});
+
+/** A click on each of the message's buttons reaches it over the page. */
+add_task(async function the_message_takes_clicks_over_the_page() {
+  messageLasts();
+  const { tabs, ids } = await openTabs(2);
+  await closeRows(ids);
+  await clickOn(message().querySelector(".sval-undo-button"), "Undo");
+  Assert.ok(!message(), "Undo takes the message away");
+  await TestUtils.waitForCondition(
+    () => SvalPanel._rowFor(ids[1]),
+    "Undo brings the rows back"
+  );
+  assertShownAgain(tabs, ids);
+
+  await closeRows(ids);
+  await clickOn(message().querySelector(".sval-undo-dismiss"), "Dismiss");
+  Assert.ok(!message(), "Dismiss takes the message away");
+  await TestUtils.waitForCondition(async () => {
+    const all = await nodes(SvalPanel.engine);
+    return ids.every(id => !(id in all));
+  }, "and the tabs are deleted");
 });
 
 /**

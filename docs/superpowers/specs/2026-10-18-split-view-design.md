@@ -204,7 +204,7 @@ whole content group, with `shares` beside `name`, `url` and `icon`
 | Move a pane left or right | `moveNode` the pane within the split, to before its left neighbour or after its right one. |
 | Move the split (drag, Move to group, Move to workspace) | `moveNode` the split. |
 | Close one pane | `remove` the pane. If one tab is left, also `removeKeepingChildren` on the split. |
-| Close all | `remove` the split, which takes its tabs with it, once the panel's Undo message goes (browser design spec §5.4). Undo writes nothing, so the split keeps its name, widths and place. |
+| Close all | `remove` the split, which takes its tabs with it, once the Undo message goes (browser design spec §5.4). Undo writes nothing, so the split keeps its name, widths and place. |
 | Pick a tab in the picker | `remove` the picker's tab, then `moveNode` the chosen tab into the split at the picker's place. |
 | Drag one pane out | `moveNode` the pane to where it was dropped. If one tab is left, also `removeKeepingChildren` on the split. |
 | Rename the split | `rename` on the split. |

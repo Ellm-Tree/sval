@@ -4,7 +4,7 @@
 /**
  * The Workspace panel's Undo message: after closing several tabs or a split,
  * deleting a group, a pin or a Workspace, or unpinning a pin, a message with
- * Undo shows at the panel's foot for a few seconds. It is the Undo message
+ * Undo shows over the foot of the page for a few seconds. It is the Undo message
  * every timed Undo shows (`SvalUndoMessage`).
  *
  * **The delete waits on the message.** What the user deleted leaves the
@@ -453,12 +453,16 @@ export class SvalPanelUndo {
     const { region } = this.#view;
     this.#remove();
     const win = this.#window;
-    const { el, undoButton, dismissButton, bar } = buildUndoMessage(
+    const { el, undoButton, dismissButton, ring } = buildUndoMessage(
       (tag, attrs) => htmlElement(win.document, tag, { attrs }),
       { text, shortcut: undoShortcut(win) }
     );
     undoButton.dataset.command = "undo";
     dismissButton.dataset.command = "dismissUndo";
+    undoButton.addEventListener("click", () => this.#take());
+    dismissButton.addEventListener("click", () =>
+      this.dismiss({ refocus: true })
+    );
     const offer = { el, countdown: null };
     // Gecko logs mouseenter and mouseleave in chrome as slower than
     // mouseover and mouseout (`EventListenerManager`, `SlowChromeEvent`).
@@ -484,7 +488,7 @@ export class SvalPanelUndo {
     this.#offer = offer;
     region.append(el);
     offer.countdown = new UndoCountdown({
-      bar,
+      ring,
       reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
       ms: this.messageMs,
       onEnd: () => {

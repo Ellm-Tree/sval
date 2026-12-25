@@ -383,9 +383,9 @@ async function hintAnchor(show) {
 /**
  * Firefox anchors a confirmation hint to its app menu button when the widget
  * the hint is about is not in the toolbar. The header draws no app menu
- * button, so each of those hints shows on the panel toggle.
+ * button, so each of those hints shows over the foot of the page.
  */
-add_task(async function a_screenshot_copied_hint_shows_on_the_panel_toggle() {
+add_task(async function a_screenshot_copied_hint_shows_over_the_page() {
   const { ScreenshotsUtils } = ChromeUtils.importESModule(
     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs"
   );
@@ -396,17 +396,15 @@ add_task(async function a_screenshot_copied_hint_shows_on_the_panel_toggle() {
   const anchor = await hintAnchor(() =>
     ScreenshotsUtils.showCopiedConfirmationHint(gBrowser.selectedBrowser)
   );
-  Assert.equal(anchor.id, "sval-panel-button", "the hint is on the toggle");
-  Assert.ok(anchor.checkVisibility(), "which is drawn");
+  Assert.equal(anchor.id, "tabbrowser-tabpanels", "the hint is on the page");
 });
 
-add_task(async function a_page_bookmarked_hint_shows_on_the_panel_toggle() {
+add_task(async function a_page_bookmarked_hint_shows_over_the_page() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.bookmarks.editDialog.confirmationHintShowCount", 0]],
   });
   const anchor = await hintAnchor(() => StarUI.showConfirmation());
-  Assert.equal(anchor.id, "sval-panel-button", "the hint is on the toggle");
-  Assert.ok(anchor.checkVisibility(), "which is drawn");
+  Assert.equal(anchor.id, "tabbrowser-tabpanels", "the hint is on the page");
   await SpecialPowers.popPrefEnv();
 });
 

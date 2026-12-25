@@ -98,7 +98,7 @@ grouping, and Sval's group is a Workspace, isolated or not
 - **Closing holds the delete.** Closing an isolated tab from the panel
   (its row's Close, the row menu, the Delete key) or with Close Tab
   (`cmd_close`, from its key and the menu bar) holds the delete behind the
-  panel's Undo message, as closing several tabs does
+  Undo message, as closing several tabs does
   (`SvalPanel._closeTab`, `_deferRemoval`). The node stays in the tree
   meanwhile, so no pass removes the jar, and Undo brings the tab back
   signed in. When the message goes (its timeout, Dismiss, a new message,
@@ -114,7 +114,7 @@ grouping, and Sval's group is a Workspace, isolated or not
   jar's closed tabs as the jar's data goes (`SvalSessionStore`),
   so Undo Close Tab has no closed isolated tab to reopen once the pass after
   the close has run. Before then it reopens the tab isolated, in an empty
-  jar. The panel's Undo message is what brings a closed isolated tab back
+  jar. The Undo message is what brings a closed isolated tab back
   signed in.
 - **Pins.** Pinning an isolated tab makes an isolated pin, whose pages open
   in the pin's jar in every Workspace. The pin takes the tab's jar, signed in

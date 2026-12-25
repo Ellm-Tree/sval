@@ -2975,6 +2975,20 @@ Each entry gives:
 - **Upstream**: the patch applies as it is, with a test beside
   `test_desktopEntryStatus.js`.
 
+### A confirmation hint shown while another is up is blank and stays up
+
+- **Patch**: `confirmation-hint-over-the-page.patch`.
+- **Mozilla bug**: not searched for yet.
+- **Defect**: `ConfirmationHint.show` first takes away the attribute that
+  shows the text and clears the timer that closes the panel, and sets both
+  again on `popupshown`. `openPopup` does nothing to a panel already open, so
+  that event never comes.
+- **Evidence**: pressing the bookmark key twice in three seconds left an empty
+  bubble. `a_second_notice_replaces_the_one_showing` in
+  `browser_sval_favorites.js` covers it.
+- **Upstream**: the branch for an open panel, without the lines that place a
+  hint over the page. Not submitted.
+
 ## Backports carried until the pin reaches them
 
 Mozilla has fixed these upstream. They stay listed only so the patch or pref is

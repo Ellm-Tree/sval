@@ -98,7 +98,7 @@ add_task(async function the_button_adds_and_removes_a_favorite() {
   await BrowserTestUtils.withNewTab(PAGE, async () => {
     const button = favoriteButton();
     let notice = await noticeAfter(() =>
-      EventUtils.synthesizeMouseAtCenter(button, {})
+      clickOn(button, "the favorite button")
     );
     Assert.equal(notice.id, "sval-favorites-hint-added", "a notice says so");
     Assert.equal(notice.anchor, button, "on the button");
@@ -132,9 +132,7 @@ add_task(async function the_button_adds_and_removes_a_favorite() {
       "with the button pressed, so name and state never contradict"
     );
 
-    notice = await noticeAfter(() =>
-      EventUtils.synthesizeMouseAtCenter(button, {})
-    );
+    notice = await noticeAfter(() => clickOn(button, "the favorite button"));
     Assert.equal(
       notice.id,
       "sval-favorites-hint-removed",
@@ -146,6 +144,32 @@ add_task(async function the_button_adds_and_removes_a_favorite() {
     );
     Assert.deepEqual(favoritesFor(PAGE), [], "and Favorites hold none");
   });
+});
+
+/** A notice asked for while one shows takes its place, text and all. */
+add_task(async function a_second_notice_replaces_the_one_showing() {
+  await BrowserTestUtils.withNewTab(PAGE, async () => {
+    await noticeAfter(() => clickOn(favoriteButton(), "the favorite button"));
+    const panel = document.getElementById("confirmation-hint");
+    const message = document.getElementById("confirmation-hint-message");
+    document.getElementById("Browser:AddBookmarkAs").doCommand();
+    await TestUtils.waitForCondition(
+      () =>
+        document.l10n.getAttributes(message).id !== "sval-favorites-hint-added",
+      "the second notice's text"
+    );
+    Assert.equal(panel.state, "open", "the notice is still up");
+    await TestUtils.waitForCondition(
+      () => getComputedStyle(message.parentElement).opacity === "1",
+      "and its text is drawn"
+    );
+    await within(
+      BrowserTestUtils.waitForPopupEvent(panel, "hidden"),
+      10_000,
+      "the notice closing by itself"
+    );
+  });
+  await eraseFavorites();
 });
 
 add_task(async function the_button_follows_the_selected_tab() {

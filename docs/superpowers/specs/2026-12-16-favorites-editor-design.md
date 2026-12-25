@@ -76,10 +76,11 @@ From the top:
   (`SvalFavoritesStore.countIn`). A separator is a thin line across both
   columns. Rows are a fixed height and virtualised, so 5,000 favorites
   draw as fast as 50.
-- **A footer:** the Undo message, as the panel shows it
-  (`SvalUndoMessage`), then the keys the outline answers, each with what it
-  does, as the tab switcher's footer shows its own, and the Done pill. A
-  window too short for the keys leaves them out.
+- **The Undo message** (`SvalUndoMessage`), over the foot of the outline, so
+  no row moves as it comes and goes.
+- **A footer:** the keys the outline answers, each with what it does, as the
+  tab switcher's footer shows its own, and the Done pill. A window too short
+  for the keys leaves them out.
 
 An open folder's rows hang from a rail under its twisty, as a group's rows
 do in the Workspace panel. Folders start collapsed. Which folders are open is kept per device in
@@ -204,7 +205,7 @@ Workspace panel's is, one `treeitem` per row carrying `aria-level`,
 `aria-expanded`, `aria-selected`, `aria-setsize` and `aria-posinset`, since
 only the rows in view are drawn. Focus is a roving `tabindex`, as in the
 panel: the focused row holds the focus, and the virtualised rows keep it
-drawn. The Undo message is a status region, as in the panel. A move or
+drawn. The Undo message is a status region, as it is over the page. A move or
 delete by keyboard is announced by the Undo message's own text, so no extra
 announcement is added.
 

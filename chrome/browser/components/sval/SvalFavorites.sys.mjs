@@ -73,8 +73,8 @@ ChromeUtils.defineLazyGetter(lazy, "l10n", () => new Localization([HINT_FTL]));
 
 /**
  * Shows `messageId` in Firefox's `ConfirmationHint` on the favorite button,
- * or, in a window without one, on the panel toggle `ConfirmationHint.show`
- * falls back to.
+ * or, in a window without one, over the foot of the page, where
+ * `ConfirmationHint.show` falls back to.
  *
  * @param {Window} win A browser window.
  * @param {string} messageId One of {@link HINTS}.

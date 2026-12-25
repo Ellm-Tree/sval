@@ -293,13 +293,15 @@ export const SvalDirectPlaces = {
     const name = lazy.SvalDeviceNames.nameOf(device);
     const make = (tag, attrs = {}) =>
       lazy.htmlElement(win.document, tag, { attrs });
-    const { el, undoButton, dismissButton, bar } = lazy.buildUndoMessage(make, {
-      text: name
-        ? `Scrolled to where you left off on ${name}`
-        : "Scrolled to where you left off on your other device",
-      icon: "device",
-      action: "Go Back",
-    });
+    const { el, undoButton, dismissButton, ring } = lazy.buildUndoMessage(
+      make,
+      {
+        text: name
+          ? `Scrolled to where you left off on ${name}`
+          : "Scrolled to where you left off on your other device",
+        action: "Go Back",
+      }
+    );
     const box = make("div", { class: "sval-picked-up", "data-device": device });
     box.setAttribute("role", "status");
     box.append(el);
@@ -325,7 +327,7 @@ export const SvalDirectPlaces = {
     );
     stack.append(box);
     countdown = new lazy.UndoCountdown({
-      bar,
+      ring,
       reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
       onEnd: close,
     });

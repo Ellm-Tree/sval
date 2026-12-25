@@ -1,24 +1,39 @@
 ---
 title: Undo closing tabs or deleting a group
-description: Put back tabs you closed together, or a group, pin, or Workspace you deleted, from the message at the bottom of the Workspace panel.
+description: Put back tabs you closed together, or a group, pin, or Workspace you deleted, from the message that offers Undo.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
 import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
-When you close several tabs at once, or delete a group, a pin, or a
-Workspace, a message at the bottom of the Workspace panel offers
-**Undo** for 8 seconds. Undo puts everything back where it was.
+You can put back tabs you closed together, or a group, pin, or Workspace you
+deleted. A message offers **Undo** for 8 seconds.
 
 You closed four Codeberg tabs together, and one of them still had a review
 you hadn't sent.
 
+<Until v="0.1.0-rc.16">
+
 <Screenshot name="docs-undo-message" frame="rounded" maxWidth={280} alt="Closed 2 tabs, with an Undo button, at the bottom of the Workspace panel" />
+
+</Until>
 
 ## Steps
 
-1. At the bottom of the Workspace panel, in the message such as "Closed 4 tabs",
-   select **Undo** before the message goes.
+<Until v="0.1.0-rc.16">
+
+1. At the bottom of the Workspace panel, select **Undo** in a message such as
+   "Closed 4 tabs" before the message goes.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+1. At the bottom of the page, select **Undo** in a message such as "Closed 4
+   tabs" before the message goes.
+
+</Since>
 
 The tabs, group, pin, or Workspace come back where they were.
 

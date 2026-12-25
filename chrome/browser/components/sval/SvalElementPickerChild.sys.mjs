@@ -1272,14 +1272,11 @@ class PickerOverlay {
   #showToast(refusal) {
     const doc = this.#document;
     let text = this.#snip ? SNIPPED : `Removed from ${this.#at}`;
-    let glyph = this.#snip ? "snip" : "check";
     if (refusal) {
       text = SAVE_REFUSED[refusal];
-      glyph = "remove-element";
     }
     const parts = buildUndoMessage((tag, attrs) => h(doc, tag, attrs), {
       text,
-      icon: glyph,
       undo: !refusal,
       shortcut: this.#undoKey,
     });
@@ -1297,7 +1294,7 @@ class PickerOverlay {
     this.#overlay.append(this.#toast);
     this.#state = "toast";
     this.#toastCountdown = new UndoCountdown({
-      bar: parts.bar,
+      ring: parts.ring,
       reducedMotion: this.#reducedMotion,
       onEnd: () => this.#closeToast(),
     });

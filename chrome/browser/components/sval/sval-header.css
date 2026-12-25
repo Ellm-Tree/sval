@@ -2522,9 +2522,11 @@ button.sval-notice-row {
   }
 }
 
-#tabbrowser-tabpanels {
+#tabbrowser-tabbox {
   --sval-split-footer-h: 28px;
+}
 
+#tabbrowser-tabpanels {
   /* A footer's fill and ink, which the tabs standing on it wear too. */
   > .split-view-panel {
     --sval-footer-fill: var(--sval-window-color);

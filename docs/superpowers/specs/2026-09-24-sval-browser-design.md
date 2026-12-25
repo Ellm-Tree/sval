@@ -630,7 +630,7 @@ the rest of this section is how that absence reaches every device.
 at once, closing a split, deleting a group, deleting a workspace and deleting
 a pin each take what went out of the panel at once, and hide and unload its tabs, so none of
 them plays or holds memory. The document and the Favorites store keep it
-until the panel's Undo message goes: it times out after a few seconds, the
+until the Undo message goes (messages spec §7.1): it times out after a few seconds, the
 user dismisses it, another delete replaces it, or the window closes or Sval
 quits. Undo cancels the delete, so nothing is rebuilt and no peer hears of a
 delete that was never made. Closing one tab is made at once, because Firefox's

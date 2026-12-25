@@ -1,0 +1,79 @@
+Sval: a confirmation hint with nothing to point at shows over the page
+
+ConfirmationHint.show falls back to the panel toggle when its caller has no
+anchor on screen, such as a copied address with the address bar hidden. The
+toggle has nothing to do with what the user did. The foot of the page is where
+Sval's Undo message shows, so the hint shows there too.
+
+A hint asked for while another is up takes its place. openPopup does nothing
+to an open panel, so popupshown never came to show the text and start the
+timer, and an empty panel stayed up.
+
+diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
+index ac9bdd5c7f..64e2c1bda2 100644
+--- a/browser/base/content/browser.js
++++ b/browser/base/content/browser.js
+@@ -4153,9 +4153,10 @@ var ConfirmationHint = {
+       event,
+     } = {}
+   ) {
+-    // Sval: the header draws no app menu button, so its panel toggle takes
+-    // the hints Firefox anchors there.
+-    anchor ??= document.getElementById("sval-panel-button");
++    // Sval: a hint with nothing on screen to point at shows over the foot of
++    // the page, where the Undo message does.
++    const overPage = !anchor;
++    anchor ??= document.getElementById("tabbrowser-tabpanels");
+ 
+     this._reset();
+ 
+@@ -4183,16 +4184,29 @@ var ConfirmationHint = {
+     // 3s after the text transition (duration=120ms) has finished.
+     // If there is a description, we show for 6s after the text transition.
+     const DURATION = showDescription ? 6000 : 3000;
+-    this._panel.addEventListener(
+-      "popupshown",
+-      () => {
+-        this._animationBox.setAttribute("animate", "true");
+-        this._timerID = setTimeout(() => {
+-          this._panel.hidePopup(true);
+-        }, DURATION + 120);
+-      },
+-      { once: true }
+-    );
++    const onShown = () => {
++      this._animationBox.setAttribute("animate", "true");
++      this._timerID = setTimeout(() => {
++        this._panel.hidePopup(true);
++      }, DURATION + 120);
++    };
++
++    position = overPage
++      ? "bottomcenter bottomcenter"
++      : (position ?? "bottomleft topleft");
++    // Over a Split's footers, as the Undo message is.
++    const footer = gBrowser.tabpanels.hasAttribute("splitview") ? 28 : 0;
++    const y = overPage ? -28 - footer : 0;
++
++    // Sval: openPopup does nothing to an open panel, so popupshown, which
++    // shows the text and starts the timer, never comes for a second hint.
++    if (this._panel.state == "open") {
++      this._panel.moveToAnchor(anchor, position, 0, y);
++      onShown();
++      return;
++    }
++
++    this._panel.addEventListener("popupshown", onShown, { once: true });
+ 
+     this._panel.addEventListener(
+       "popuphidden",
+@@ -4204,7 +4218,8 @@ var ConfirmationHint = {
+     );
+ 
+     this._panel.openPopup(anchor, {
+-      position: position ?? "bottomleft topleft",
++      position,
++      y,
+       triggerEvent: event,
+     });
+   },

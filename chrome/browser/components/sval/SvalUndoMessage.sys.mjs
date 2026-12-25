@@ -8,13 +8,13 @@
  * them the same parts, the same countdown and the same undo key, so the
  * message looks and behaves the same wherever it shows.
  *
- * `sval-undo-message.css` draws the parts. A host's sheet sets the message's
- * `--sval-undo-*` colours from its own tokens.
+ * `sval-undo-message.css` draws the parts, in colours it takes from the ink
+ * and action colour a host's sheet sets.
  *
  * The message's parts are:
- * - `.sval-undo` holding, in order, the icon, the text, the dismiss button,
- *   the Undo button with the undo key beside its label, and the countdown
- *   bar.
+ * - `.sval-undo` holding, in order, the text, the Undo button with the undo
+ *   key beside its label, and the dismiss button with the countdown ring
+ *   around it.
  */
 
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
@@ -23,6 +23,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
 });
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** How long the message stays, while neither the pointer nor focus is on it. */
 export const UNDO_MESSAGE_MS = 8000;
@@ -88,26 +90,19 @@ export function undoShortcut(win) {
  *   document.
  * @param {object} options
  * @param {string} options.text What happened, in a few words.
- * @param {string} [options.icon] The icon's name in `sval-icons.css`
- *   (`--sval-icon-<name>`), set as the icon's `data-icon`.
  * @param {boolean} [options.undo] Whether the message offers Undo.
  * @param {string} [options.action] What the Undo button says, for an undo
  *   with a name of its own, such as Go Back.
  * @param {{label: string, aria: string}} [options.shortcut] The undo key, as
  *   {@link undoShortcut} gives it.
  * @returns {{el: Element, undoButton: Element|null, dismissButton: Element,
- *   bar: Element}}
+ *   ring: SVGElement}}
  */
 export function buildUndoMessage(
   make,
-  { text, icon = "check", undo = true, action = "Undo", shortcut = null }
+  { text, undo = true, action = "Undo", shortcut = null }
 ) {
   const el = make("div", { class: "sval-undo" });
-  const iconEl = make("span", {
-    class: "sval-undo-icon",
-    "data-icon": icon,
-    "aria-hidden": "true",
-  });
   const label = make("span", { class: "sval-undo-text" });
   label.textContent = text;
   const dismissButton = make("button", {
@@ -115,17 +110,13 @@ export function buildUndoMessage(
     title: "Dismiss",
     "aria-label": "Dismiss",
   });
-  el.append(iconEl, label, dismissButton);
+  el.append(label);
   let undoButton = null;
   if (undo) {
     undoButton = make("button", { class: "sval-undo-button" });
-    const glyph = make("span", {
-      class: "sval-undo-glyph",
-      "aria-hidden": "true",
-    });
     const word = make("span", { class: "sval-undo-label" });
     word.textContent = action;
-    undoButton.append(glyph, word);
+    undoButton.append(word);
     if (shortcut?.label) {
       undoButton.setAttribute("aria-keyshortcuts", shortcut.aria);
       const keys = make("kbd", {
@@ -137,16 +128,38 @@ export function buildUndoMessage(
     }
     el.append(undoButton);
   }
-  const bar = make("span", { class: "sval-undo-bar", "aria-hidden": "true" });
-  el.append(bar);
-  return { el, undoButton, dismissButton, bar };
+  const ring = buildRing(el.ownerDocument);
+  dismissButton.append(ring);
+  el.append(dismissButton);
+  return { el, undoButton, dismissButton, ring };
+}
+
+/**
+ * The countdown ring, one unit long whatever its size, so a dash offset is
+ * the share of the time gone.
+ *
+ * @param {Document} doc
+ * @returns {SVGElement}
+ */
+function buildRing(doc) {
+  const ring = doc.createElementNS(SVG_NS, "svg");
+  ring.setAttribute("class", "sval-undo-ring");
+  ring.setAttribute("viewBox", "0 0 28 28");
+  ring.setAttribute("aria-hidden", "true");
+  const circle = doc.createElementNS(SVG_NS, "circle");
+  circle.setAttribute("cx", 14);
+  circle.setAttribute("cy", 14);
+  circle.setAttribute("r", 12);
+  circle.setAttribute("pathLength", 1);
+  ring.append(circle);
+  return ring;
 }
 
 /**
  * The message's time: it runs out once, after {@link UNDO_MESSAGE_MS} of
  * running, and stands still while anything holds it, such as the pointer or
- * focus on the message. The bar empties as the time runs, and stops with it.
- * With reduced motion the bar is not drawn and the time still runs. The time
+ * focus on the message. The ring empties as the time runs, and stops with it.
+ * With reduced motion the ring is not drawn and the time still runs. The time
  * runs on the privileged clock, so a page the message shows over cannot
  * slow it or stop it.
  */
@@ -162,13 +175,13 @@ export class UndoCountdown {
 
   /**
    * @param {object} options
-   * @param {Element} [options.bar] The message's countdown bar.
-   * @param {boolean} [options.reducedMotion] Leaves the bar still.
+   * @param {SVGElement} [options.ring] The message's countdown ring.
+   * @param {boolean} [options.reducedMotion] Leaves the ring still.
    * @param {Function} options.onEnd Called once, when the time runs out.
    * @param {number} [options.ms] How long it runs.
    */
   constructor({
-    bar = null,
+    ring = null,
     reducedMotion = false,
     onEnd,
     ms = UNDO_MESSAGE_MS,
@@ -176,9 +189,9 @@ export class UndoCountdown {
     this.#onEnd = onEnd;
     this.#ms = ms;
     this.#left = ms;
-    if (bar && !reducedMotion) {
-      this.#animation = bar.animate(
-        [{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }],
+    if (ring && !reducedMotion) {
+      this.#animation = ring.animate(
+        [{ strokeDashoffset: "0" }, { strokeDashoffset: "-1" }],
         { duration: ms, easing: "linear", fill: "forwards" }
       );
       this.#animation.pause();

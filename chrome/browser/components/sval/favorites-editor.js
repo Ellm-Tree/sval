@@ -571,14 +571,14 @@ const SvalFavoritesEditorPage = {
     const showUndo = text => {
       undoMessage?.countdown.stop();
       const host = $(".sval-fe-undo-host");
-      const { el, undoButton, dismissButton, bar } = buildUndoMessage(
+      const { el, undoButton, dismissButton, ring } = buildUndoMessage(
         (tag, attrs) => htmlElement(doc, tag, { attrs }),
         {
           text,
         }
       );
       const countdown = new UndoCountdown({
-        bar,
+        ring,
         reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
           .matches,
         onEnd: () => hideUndo(),

@@ -1,92 +1,82 @@
 /* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
  * Copyright 2026 Ellm Tree, Inc. */
 
-/* The Undo message (`SvalUndoMessage.sys.mjs`), wherever it shows. A host
- * sets the colours below from its own tokens. The text, with its icon and
- * dismiss button, is the first line, and Undo starts the second, under the
- * text. The bar along the foot empties as the message's time runs out. */
+/* The Undo message (`SvalUndoMessage.sys.mjs`), wherever it shows: a pill as
+ * wide as its words, holding the text, Undo and Dismiss on one line. The ring
+ * around Dismiss empties as the message's time runs out. */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
-.sval-undo {
-  --sval-undo-surface: Canvas;
-  --sval-undo-edge: CanvasText;
-  --sval-undo-shadow: none;
-  --sval-undo-ink: CanvasText;
-  --sval-undo-muted: GrayText;
-  --sval-undo-done: CanvasText;
-  --sval-undo-button: transparent;
-  --sval-undo-button-hover: transparent;
-  --sval-undo-button-ink: ButtonText;
-  --sval-undo-focus: Highlight;
-  --sval-undo-track: transparent;
-  --sval-undo-fill: CanvasText;
-  --sval-undo-font: system-ui, sans-serif;
 
-  position: relative;
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 28px;
-  grid-template-areas:
-    "icon text dismiss"
-    ". undo .";
+/* The message's colours, and Firefox's confirmation hint's (`sval-panel.css`).
+ * The surface is the host's strongest ink and the words are its opposite, so
+ * the message stands off the window in every palette, where a surface in the
+ * window's own colour is lost against it. The edge is a wash of the words'
+ * colour, which keeps a dark message's outline over a dark page and a light
+ * one's over a light page. A host sets:
+ *
+ *   --sval-undo-host-ink     its strongest text colour
+ *   --sval-undo-host-action  its primary button's fill, which takes white text
+ *   --sval-undo-font         its font
+ */
+@media not (forced-colors) {
+  .sval-undo,
+  #confirmation-hint {
+    --sval-undo-surface: var(--sval-undo-host-ink);
+    --sval-undo-ink: oklch(from var(--sval-undo-surface) clamp(0.18, (0.6 - l) * 1000, 1) 0 0);
+    --sval-undo-muted: color-mix(in srgb, var(--sval-undo-ink) 74%, var(--sval-undo-surface));
+    --sval-undo-edge: color-mix(in srgb, var(--sval-undo-ink) 34%, var(--sval-undo-surface));
+    --sval-undo-shadow: 0 8px 28px rgba(3, 5, 26, 0.38), 0 1px 4px rgba(3, 5, 26, 0.3);
+    --sval-undo-button: var(--sval-undo-host-action);
+    --sval-undo-button-hover: color-mix(in srgb, var(--sval-undo-host-action) 86%, #000000);
+    --sval-undo-button-ink: #ffffff;
+    --sval-undo-focus: var(--sval-undo-ink);
+    --sval-undo-fill: var(--sval-undo-ink);
+  }
+}
+
+@media (forced-colors) {
+  .sval-undo,
+  #confirmation-hint {
+    --sval-undo-surface: Canvas;
+    --sval-undo-ink: CanvasText;
+    --sval-undo-muted: CanvasText;
+    --sval-undo-edge: CanvasText;
+    --sval-undo-shadow: none;
+    --sval-undo-button: ButtonFace;
+    --sval-undo-button-hover: ButtonFace;
+    --sval-undo-button-ink: ButtonText;
+    --sval-undo-focus: Highlight;
+    --sval-undo-fill: Highlight;
+  }
+}
+
+.sval-undo {
+  display: flex;
   align-items: center;
-  justify-items: start;
-  gap: 8px 10px;
-  padding: 10px 8px 12px 14px;
-  overflow: hidden;
+  gap: 6px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 5px 5px 5px 16px;
   border: 1px solid var(--sval-undo-edge);
-  border-radius: 14px;
+  /* Half the one-line height, so a text on two lines keeps the same ends. */
+  border-radius: 20px;
   background: var(--sval-undo-surface);
   box-shadow: var(--sval-undo-shadow);
   color: var(--sval-undo-ink);
-  font-family: var(--sval-undo-font);
+  font-family: var(--sval-undo-font, system-ui, sans-serif);
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
-}
 
-.sval-undo:not(:has(.sval-undo-button)) {
-  grid-template-areas: "icon text dismiss";
-}
-
-.sval-undo-icon,
-.sval-undo-glyph,
-.sval-undo-dismiss::before {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  background-color: currentColor;
-  mask-size: 100% 100%;
-  mask-repeat: no-repeat;
-}
-
-.sval-undo-icon {
-  grid-area: icon;
-  color: var(--sval-undo-done);
-
-  &[data-icon="check"] {
-    mask-image: var(--sval-icon-check);
-  }
-
-  &[data-icon="snip"] {
-    mask-image: var(--sval-icon-snip);
-  }
-
-  &[data-icon="remove-element"] {
-    mask-image: var(--sval-icon-remove-element);
-  }
-
-  /* An outline icon, which paints by context fill alone and so draws
-   * nothing as a mask. */
-  &[data-icon="device"] {
-    mask-image: none;
-    background: var(--sval-icon-device) center / 100% no-repeat;
-    -moz-context-properties: fill;
-    fill: currentColor;
+  &:dir(rtl) {
+    padding: 5px 16px 5px 5px;
   }
 }
 
 .sval-undo-text {
-  grid-area: text;
   min-width: 0;
+  margin-inline-end: 6px;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -97,9 +87,13 @@
 .sval-undo-button,
 .sval-undo-dismiss {
   appearance: none;
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  height: 28px;
+  margin: 0;
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--sval-undo-button);
@@ -114,44 +108,33 @@
 
   &:focus-visible {
     outline: 2px solid var(--sval-undo-focus);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 }
 
 .sval-undo-button {
-  grid-area: undo;
   gap: 6px;
-  height: 30px;
-  padding: 0 12px 0 10px;
-}
-
-.sval-undo-glyph {
-  width: 14px;
-  height: 14px;
-  mask-image: var(--sval-icon-undo);
+  padding: 0 12px;
 }
 
 .sval-undo-key {
-  margin-inline-start: 2px;
-  color: var(--sval-undo-muted);
   font: inherit;
   font-weight: 500;
 }
 
 .sval-undo-dismiss {
-  grid-area: dismiss;
-  justify-self: end;
+  position: relative;
   width: 28px;
-  height: 28px;
   padding: 0;
   background: transparent;
   color: var(--sval-undo-muted);
 
   &::before {
     content: "";
-    width: 14px;
-    height: 14px;
-    mask-image: var(--sval-icon-close);
+    width: 12px;
+    height: 12px;
+    background-color: currentColor;
+    mask: var(--sval-icon-close) center / 100% 100% no-repeat;
   }
 
   &:hover {
@@ -159,16 +142,18 @@
   }
 }
 
-.sval-undo-bar {
+.sval-undo-ring {
   position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  background: var(--sval-undo-fill);
-  transform-origin: left;
-
-  &:dir(rtl) {
-    transform-origin: right;
-  }
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* The ring starts at the top. */
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: var(--sval-undo-fill);
+  stroke-width: 2px;
+  stroke-dasharray: 1;
+  pointer-events: none;
 
   @media (prefers-reduced-motion: reduce) {
     display: none;
@@ -176,20 +161,6 @@
 }
 
 @media (forced-colors) {
-  .sval-undo {
-    --sval-undo-surface: Canvas;
-    --sval-undo-edge: CanvasText;
-    --sval-undo-shadow: none;
-    --sval-undo-ink: CanvasText;
-    --sval-undo-muted: CanvasText;
-    --sval-undo-done: CanvasText;
-    --sval-undo-button: ButtonFace;
-    --sval-undo-button-hover: ButtonFace;
-    --sval-undo-button-ink: ButtonText;
-    --sval-undo-focus: Highlight;
-    --sval-undo-fill: Highlight;
-  }
-
   .sval-undo-button {
     border-color: ButtonText;
   }

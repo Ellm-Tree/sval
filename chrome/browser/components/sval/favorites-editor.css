@@ -273,26 +273,22 @@
   text-align: center;
 }
 
+/* Over the foot of the list, so no row moves as the message comes and goes. */
 .sval-fe-undo-host {
+  position: relative;
+  z-index: 1;
   flex: none;
-  padding: 0 24px;
-
-  &:empty {
-    display: none;
-  }
+  height: 0;
 
   > .sval-undo {
-    --sval-undo-surface: var(--surface-card);
-    --sval-undo-edge: var(--border-default);
-    --sval-undo-ink: var(--text-strong);
-    --sval-undo-muted: var(--text-muted);
-    --sval-undo-button: var(--sval-dialog-secondary);
-    --sval-undo-button-hover: var(--sval-dialog-secondary-hover);
-    --sval-undo-button-ink: var(--sval-dialog-secondary-ink);
-    --sval-undo-focus: var(--focus-ring);
-    --sval-undo-fill: var(--focus-ring);
+    --sval-undo-host-ink: var(--text-strong);
+    --sval-undo-host-action: var(--action-primary);
     --sval-undo-font: var(--sval-font);
-    margin-block-start: 12px;
+    position: absolute;
+    inset-block-end: 12px;
+    inset-inline: 24px;
+    max-width: calc(100% - 48px);
+    margin-inline: auto;
   }
 }
 

@@ -18,7 +18,9 @@ Each message Sval gives the user has its own place:
 | This device's own copy can't be saved or opened | A critical dialog (§4) |
 | Sval updates | A notices button in the header (§5) |
 | Extension notices, and refusals at install | The extensions button (§6) |
-| The result of something the user did | The dialog or page they did it in (§7) |
+| The result of something the user did in a dialog or on a page of Sval's | That dialog or page (§7) |
+| Something just happened, with Undo or Go Back | A pill over the foot of the page (§7.1) |
+| Something just happened, with nothing to press | A bubble beside what the user acted on (§7.1) |
 
 A user who never has a sync problem sees one small moon at the bottom of the
 panel and nothing else. A user whose sync folder is offline sees the moon dim
@@ -259,6 +261,26 @@ Success: "Done. Both devices are synced." Failure: the join lines, with
 "Restore failed:" in place of "Join failed:". What is said before the key reaches the folder
 (not a backup, no folder, a key for other workspaces) stays a plain line.
 
+### 7.1 What just happened
+
+Two small messages share one look (§9.7).
+
+**The pill** says what was done and offers to take it back: Undo after a
+close or a delete, and Go Back after a page scrolls to where another device
+left off. It stands centred over the foot of the page, above a Split's
+footers, and one shows at a time. It goes after 8 seconds, which a ring around
+Dismiss counts down, and waits while the pointer or focus is on it. Manage
+Favorites shows it over the foot of its own list, because the dialog covers
+the page.
+
+**The bubble** confirms something with nothing to take back, such as "Added
+to Favorites". It is Firefox's `ConfirmationHint`, beside the control the user
+acted on, for 3 seconds. With nothing on screen to point at, it stands where
+the pill does. A second one takes the place of the first and starts its time
+again.
+
+A copy button in Settings or a dialog says "Copied" on the button itself.
+
 ## 8. In the engine
 
 ### 8.1 The folder's reason
@@ -353,3 +375,12 @@ aligned with the sentence. Success, warning and error each have their own
 colour, light and dark. A warning sits in a tinted well, and an error is
 tinted only when the line has buttons. The values are in `settings.css`,
 `import.css` and `new-workspace.css`.
+
+### 9.7 The pill and the bubble
+
+Their fill is the window's strongest text colour, and their words are its
+opposite: near-black in a light Workspace and white in a dark one. A surface
+in the Workspace's own colour is lost against the window, and the page under
+it can be any colour. A thin edge in the words' colour keeps the outline over
+a page as dark or as light as the fill. Undo and Go Back are filled with the
+action colour. The values are in `sval-undo-message.css`.

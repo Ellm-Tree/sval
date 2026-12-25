@@ -164,23 +164,33 @@ new tab, Back goes through those pages first.
 <Until v="0.1.0">
 
 After you close several tabs, or delete a group, a pin, or a Workspace, a
-message at the bottom says what you removed.
+message says what you removed.
 
 </Until>
 
 <Since v="0.1.0">
 
-When you close several tabs or a whole Split, a message at the bottom says
-what you removed. The message also shows when you delete a group, a pin, or a
-Workspace.
+A message says what you removed when you close several tabs or a whole Split.
+The message also shows when you delete a group, a pin, or a Workspace.
 
 </Since>
 
 - **Undo.** Sval puts back what you removed.
 - **Dismiss.** The message closes.
 
-The message stays for 8 seconds, and longer while the pointer is on it or
-it has focus.
+<Until v="0.1.0-rc.16">
+
+The message shows at the bottom of the Workspace panel for 8 seconds, and
+longer while the pointer is on the message or the message has focus.
+
+</Until>
+
+<Since v="0.1.0-rc.16">
+
+The message shows at the bottom of the page for 8 seconds, and longer while
+the pointer is on the message or the message has focus.
+
+</Since>
 
 ## The media controls
 

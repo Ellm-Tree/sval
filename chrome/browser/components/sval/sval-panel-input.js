@@ -208,11 +208,8 @@ Object.assign(SvalPanel, {
     if (selecting) {
       return selecting();
     }
-    // The panel's own controls, which act on no row: the Undo message's and
-    // the footer's media controls.
+    // The footer's media controls, which act on no row.
     const offRow = {
-      undo: () => this.undo.take(),
-      dismissUndo: () => this.undo.dismiss({ refocus: true }),
       mediaGoToTab: () => this._runMediaBar(command),
       mediaPrevious: () => this._runMediaBar(command),
       mediaToggle: () => this._runMediaBar(command),

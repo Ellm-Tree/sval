@@ -45,7 +45,6 @@
   --level-ring: transparent;
   --slider-thumb: #ffffff;
   --slider-thumb-edge: #1f6bff;
-  --done-icon: #4fcf6a;
 
   /* The design system's tokens the overlay uses, at the values
      `sval-header.css` and `sval-protection.css` give them. */
@@ -86,7 +85,6 @@
   --kbd-border: rgba(19, 50, 143, 0.18);
   --kbd-ink: #1c2a6b;
   --level-dot: rgba(19, 50, 143, 0.25);
-  --done-icon: #1e8c3a;
 
   --text-strong: #060a2e;
   --text-body: #3a4673;
@@ -131,7 +129,6 @@
     --level-ring: CanvasText;
     --slider-thumb: Canvas;
     --slider-thumb-edge: Highlight;
-    --done-icon: CanvasText;
 
     --text-strong: CanvasText;
     --text-body: CanvasText;
@@ -742,34 +739,14 @@
    tokens. */
 
 .toast {
-  min-width: min(300px, 100% - 32px);
-  max-width: 420px;
+  max-width: min(560px, 100% - 32px);
 
-  @media not (forced-colors) {
-    --sval-undo-surface: var(--overlay-surface);
-    --sval-undo-edge: var(--overlay-border);
-    --sval-undo-shadow: var(--overlay-shadow);
-    --sval-undo-ink: var(--text-strong);
-    --sval-undo-muted: var(--text-muted);
-    --sval-undo-done: var(--done-icon);
-    --sval-undo-button: var(--secondary);
-    --sval-undo-button-hover: var(--secondary-hover);
-    --sval-undo-button-ink: var(--secondary-ink);
-    --sval-undo-focus: var(--focus-ring);
-    --sval-undo-fill: var(--accent);
-    --sval-undo-font: var(--font);
-
-    .overlay[mode="snip"] & {
-      --sval-undo-done: var(--snip-icon);
-    }
-
-    &.refused {
-      --sval-undo-done: var(--text-muted);
-    }
-  }
+  --sval-undo-host-ink: var(--text-strong);
+  --sval-undo-host-action: var(--action-primary);
+  --sval-undo-font: var(--font);
 }
 
-.overlay[reduced-motion] .sval-undo-bar {
+.overlay[reduced-motion] .sval-undo-ring {
   display: none;
 }
 
