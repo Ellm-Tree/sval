@@ -228,6 +228,10 @@ class Mouse(EngineTest):
                          state=state, count=count)
 
     def test_two_buttons_at_once(self):
+        # A context menu opens at the pointer on the press, and takes a release
+        # that comes once it is open.
+        self.window.page(
+            "addEventListener('contextmenu', e => e.preventDefault())")
         self.button(1, 1)
         self.button(3, 1, p.MOD_BUTTON1)
         self.button(1, 0, p.MOD_BUTTON1 | p.MOD_BUTTON3)
@@ -238,7 +242,6 @@ class Mouse(EngineTest):
             [["mousedown", 0, 1], ["mousedown", 2, 3], ["mouseup", 0, 2],
              ["mouseup", 2, 0]],
         )
-        self.keys.press("Escape")
 
     def test_the_back_and_forward_buttons(self):
         first = self.window.page("return location.href")

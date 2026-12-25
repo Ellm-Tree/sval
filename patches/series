@@ -739,6 +739,7 @@ extension-shortcut-test-off-favorites-key.patch
 extension-sessions-restore-waits-for-window.patch
 extension-tests-on-svals-window.patch
 confirmation-hint-over-the-page.patch
+xpcshell-exits-at-once.patch
 extension-tests-in-settings.patch
 extension-tabs-events-in-private-windows.patch
 extension-search-tests-on-svals-engines.patch

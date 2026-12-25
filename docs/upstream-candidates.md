@@ -36,6 +36,25 @@ Each entry gives:
 - **Upstream**: the two `%global` lines, with Mozilla's library names. Not
   submitted.
 
+### xpcshell can crash as it exits, after its test has passed
+
+- **Patch**: `patches/xpcshell-exits-at-once.patch`
+- **Mozilla bug**: 1777373 collects crashes with this message. Bug 2041608
+  gave Linux futex locks in Firefox 163, and Mozilla expects them to end the
+  message there.
+- **Defect**: xpcshell returns from `main` in every build, so static
+  destructors run while other threads can still be alive. A thread that takes
+  a lock they destroyed, as one leaving the profiler does with `gPSMutex`,
+  crashes the process. The browser and its child processes call `_exit` first
+  in a build without `NS_FREE_PERMANENT_DATA`.
+- **Evidence**: three Linux CI runs failed with `pthread_mutex_lock failed:
+  Invalid argument` and exit code -11 after the last test had finished, in
+  `test_ext_webRequest_filterResponseData.js` and
+  `test_native_messaging_closed_host.js`. No crash has given a stack. With a
+  delay added to the sandbox's file broker threads, they were still running
+  when the process reached its library destructors.
+- **Upstream**: the patch. Not submitted.
+
 ### A split view divider announces a width its pane no longer has
 
 - **Patch**: `patches/splitter-value-after-ease.patch`

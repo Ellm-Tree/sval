@@ -1,0 +1,33 @@
+Sval: xpcshell ends its process once XPCOM has shut down
+
+Returning from main runs the static destructors while threads that nothing
+joins can still be running. One that takes a lock they destroyed crashes
+the process after its test has passed. Builds that check for leaks or
+collect a profile need their exit hooks, and keep returning.
+
+diff --git a/js/xpconnect/src/XPCShellImpl.cpp b/js/xpconnect/src/XPCShellImpl.cpp
+index f058fb8307..18c7d70ece 100644
+--- a/js/xpconnect/src/XPCShellImpl.cpp
++++ b/js/xpconnect/src/XPCShellImpl.cpp
+@@ -14,6 +14,7 @@
+ #include "js/PropertyAndElement.h"  // JS_DefineElement, JS_DefineFunctions, JS_DefineProperty
+ #include "js/PropertySpec.h"
+ #include "js/SourceText.h"  // JS::SourceText
++#include "mozilla/AppShutdown.h"
+ #include "mozilla/ChaosMode.h"
+ #include "mozilla/dom/AutoEntryScript.h"
+ #include "mozilla/dom/ScriptSettings.h"
+@@ -1424,6 +1425,13 @@ int XRE_XPCShellMain(int argc, char** argv, char** envp,
+ 
+   XRE_DeinitCommandLine();
+ 
++#if !defined(NS_FREE_PERMANENT_DATA) && !defined(MOZ_WIDGET_ANDROID)
++  // Threads nothing joins can still be running, and one that takes a lock
++  // the static destructors destroyed crashes. The browser and its child
++  // processes exit without running them too.
++  AppShutdown::DoImmediateExit(result);
++#endif
++
+   return result;
+ }
+ 
