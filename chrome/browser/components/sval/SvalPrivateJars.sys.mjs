@@ -157,6 +157,15 @@ export const SvalPrivateJars = {
   isPrivateJar,
 
   /**
+   * @param {number} jar
+   * @returns {boolean} whether `jar` is a private window's, from the window's
+   *   first tab until its data is cleared.
+   */
+  isOpen(jar) {
+    return live.has(jar);
+  },
+
+  /**
    * The jar a private window's first tab opens in, and the window's own
    * jar for the tabs it opens later. Called by tabbrowser as that tab is
    * made, which every private window reaches, the first one Sval opens

@@ -540,6 +540,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_extension_popup_window.js"]
 
+["browser_sval_extension_private_cookies.js"]
+
 ["browser_sval_extension_quick_peek.js"]
 
 ["browser_sval_extension_remove_where.js"]

@@ -1,0 +1,31 @@
+Sval: Wait for an extension page to leave the back/forward cache in its test
+
+The parent process evicts the page, and the extension's process closes the
+page's context once it hears of it. The test asked for the context once, as
+the last page loaded, and on a busy machine found it still there.
+
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_extension_page_navigated.js b/toolkit/components/extensions/test/xpcshell/test_ext_extension_page_navigated.js
+index 7f66e6b6fd..74f05a5fc2 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_extension_page_navigated.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_extension_page_navigated.js
+@@ -313,12 +313,14 @@ add_task(async function test_extension_page_context_navigated_to_web_page() {
+       info(`Navigating to ${url}`);
+       await extPage.loadURL(url);
+     }
+-    equal(
+-      await extPage2.spawn(
+-        [extension.id, contextId],
+-        getExtensionContextStatusByContextId
+-      ),
+-      undefined,
++    // The parent process evicts the page, and the extension's process closes
++    // its context when it hears of it.
++    await TestUtils.waitForCondition(
++      async () =>
++        (await extPage2.spawn(
++          [extension.id, contextId],
++          getExtensionContextStatusByContextId
++        )) === undefined,
+       "extension page context should have been evicted"
+     );
+   }

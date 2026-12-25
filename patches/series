@@ -752,3 +752,9 @@ extension-theme-install-test.patch
 extension-hidden-tabs-notice.patch
 search-engine-notices.patch
 search-engine-notices.delete
+extension-api-tests-on-container-jars.patch
+extension-api-tests-without-telemetry.patch
+extension-api-tests-on-svals-defaults.patch
+extension-api-browser-tests.patch
+extension-private-window-cookies.patch
+extension-page-eviction-test-waits.patch

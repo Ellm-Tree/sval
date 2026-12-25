@@ -1,0 +1,65 @@
+Sval: Mozilla's extension process and theme image tests run in Sval's window
+
+The process test leaves out the metrics Sval doesn't record, and the theme
+test opens the extension's sidebar as Sval does.
+
+diff --git a/toolkit/components/extensions/test/browser/browser_ext_process_crash_handling.js b/toolkit/components/extensions/test/browser/browser_ext_process_crash_handling.js
+index d2108c0c73..144506f56d 100644
+--- a/toolkit/components/extensions/test/browser/browser_ext_process_crash_handling.js
++++ b/toolkit/components/extensions/test/browser/browser_ext_process_crash_handling.js
+@@ -104,22 +104,7 @@ add_task(async function test_ExtensionProcessCrashObserver() {
+   await mv3Extension.awaitMessage("background_running");
+   const bgPageBrowser = await promiseBackgroundBrowser;
+ 
+-  Assert.greater(
+-    Glean.extensions.processEvent.created_fg.testGetValue(),
+-    0,
+-    "Expect glean processEvent.created_fg to be set."
+-  );
+-  Assert.equal(
+-    undefined,
+-    Glean.extensions.processEvent.created_bg.testGetValue(),
+-    "Creating in the background is not expected on desktop."
+-  );
+-
+   info("Force extension process crash");
+-  // Clear any existing telemetry data, so that we can be sure we can
+-  // assert the glean process_event metric labels values to be strictly
+-  // equal to 1 after the extension process crashed.
+-  Services.fog.testResetFOG();
+   // NOTE: shouldShowTabCrashPage option needs to be set to false
+   // to make sure crashFrame method resolves without waiting for a
+   // tab crash page (which is not going to be shown for a background
+@@ -160,17 +145,6 @@ add_task(async function test_ExtensionProcessCrashObserver() {
+     "Got the expected childID notified as part of the extension-process-crash Management event"
+   );
+ 
+-  Assert.greater(
+-    Glean.extensions.processEvent.crashed_fg.testGetValue(),
+-    0,
+-    "Expect glean processEvent.crashed_fg to be set"
+-  );
+-  Assert.equal(
+-    undefined,
+-    Glean.extensions.processEvent.crashed_bg.testGetValue(),
+-    "Crashing in the background is not expected on desktop."
+-  );
+-
+   info("Wait for mv3 extension shutdown");
+   await mv3Extension.unload();
+   info("Wait for mv2 extension shutdown");
+diff --git a/toolkit/components/extensions/test/browser/browser_ext_themes_getCurrent_differentExt.js b/toolkit/components/extensions/test/browser/browser_ext_themes_getCurrent_differentExt.js
+index 86d794669d..84ddad12a5 100644
+--- a/toolkit/components/extensions/test/browser/browser_ext_themes_getCurrent_differentExt.js
++++ b/toolkit/components/extensions/test/browser/browser_ext_themes_getCurrent_differentExt.js
+@@ -139,9 +139,7 @@ add_task(async function test_getcurrent_privateBrowsing() {
+     "resource://gre/modules/ExtensionCommon.sys.mjs"
+   );
+   const { makeWidgetId } = ExtensionCommon;
+-  privateWin.SidebarController.show(
+-    `${makeWidgetId(extension.id)}-sidebar-action`
+-  );
++  privateWin.SvalSidebar.show(`${makeWidgetId(extension.id)}-sidebar-action`);
+ 
+   let imageLoaded = extension.awaitMessage("theme-image");
+   Assert.deepEqual(await imageLoaded, { success: true }, "theme image loaded");

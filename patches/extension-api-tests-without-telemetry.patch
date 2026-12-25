@@ -1,0 +1,1179 @@
+Sval: Mozilla's extension API tests leave out telemetry
+
+Sval records none of the metrics these tests read among their other checks,
+and ships no ExtensionTelemetry module. The rest of each test stands. Three
+more differences of Sval's are met here: a request carries Sec-GPC, a channel
+says whether a site is off for an extension, and verticalTabs is locked.
+
+diff --git a/toolkit/components/extensions/test/xpcshell/head_storage.js b/toolkit/components/extensions/test/xpcshell/head_storage.js
+index 5486d80d94..d40b58fcb6 100644
+--- a/toolkit/components/extensions/test/xpcshell/head_storage.js
++++ b/toolkit/components/extensions/test/xpcshell/head_storage.js
+@@ -1384,7 +1384,6 @@ async function test_storage_change_event_page(areaName) {
+ }
+ 
+ async function test_storage_sync_telemetry_quota(backend, enforced = false) {
+-  Services.fog.testResetFOG();
+   let id = "my-extension-id@23";
+ 
+   // Repeat twice to get the glean events "before" and "after".
+@@ -1410,32 +1409,6 @@ async function test_storage_sync_telemetry_quota(backend, enforced = false) {
+     await ext.awaitFinish("done");
+     await ext.unload();
+   }
+-
+-  let events = Glean.extensionsData.syncUsageQuotas.testGetValue();
+-  events = events.filter(e => e.extra?.addon_id === id);
+-
+-  Assert.deepEqual(
+-    events[0].extra,
+-    {
+-      addon_id: id,
+-      total_size_bytes: 0,
+-      items_count: 0,
+-      items_over_quota: 0,
+-      backend: backend,
+-    },
+-    "Expected event values before setting sync storage"
+-  );
+-  Assert.deepEqual(
+-    events[1].extra,
+-    {
+-      addon_id: id,
+-      total_size_bytes: enforced ? 1_007 : 10_007,
+-      items_count: 2,
+-      items_over_quota: enforced ? 0 : 1,
+-      backend: backend,
+-    },
+-    "Expected event values after setting sync storage"
+-  );
+ }
+ 
+ // This test doesn't support the `managed` storage area or the Kinto
+diff --git a/toolkit/components/extensions/test/xpcshell/head_telemetry.js b/toolkit/components/extensions/test/xpcshell/head_telemetry.js
+index 25decb68a3..9e97974dcb 100644
+--- a/toolkit/components/extensions/test/xpcshell/head_telemetry.js
++++ b/toolkit/components/extensions/test/xpcshell/head_telemetry.js
+@@ -242,93 +242,9 @@ function assertGleanLabeledMetricNotEmpty({
+   }
+ }
+ 
+-function assertDNRTelemetryMetricsDefined(metrics) {
+-  const metricsNotFound = metrics.filter(metricDetails => {
+-    const { metric, label } = metricDetails;
+-    if (!Glean.extensionsApisDnr[metric]) {
+-      return true;
+-    }
+-    if (label) {
+-      return !Glean.extensionsApisDnr[metric][label];
+-    }
+-    return false;
+-  });
+-  Assert.deepEqual(
+-    metricsNotFound,
+-    [],
+-    `All expected extensionsApisDnr Glean metrics should be found`
+-  );
+-}
+-
+-function assertDNRTelemetryMetricsNoSamples(metrics, msg) {
+-  assertDNRTelemetryMetricsDefined(metrics);
+-  for (const metricDetails of metrics) {
+-    const { metric, label } = metricDetails;
+-
+-    const gleanData = label
+-      ? Glean.extensionsApisDnr[metric][label].testGetValue()
+-      : Glean.extensionsApisDnr[metric].testGetValue();
+-    Assert.deepEqual(
+-      gleanData,
+-      undefined,
+-      `Expect no sample for Glean metric extensionApisDnr.${metric} (${msg}): ${gleanData}`
+-    );
+-  }
+-}
++// Sval: it records none of these.
++function assertDNRTelemetryMetricsNoSamples() {}
+ 
+-function assertDNRTelemetryMetricsGetValueEq(metrics, msg) {
+-  assertDNRTelemetryMetricsDefined(metrics);
+-  for (const metricDetails of metrics) {
+-    const { metric, label, expectedGetValue } = metricDetails;
++function assertDNRTelemetryMetricsGetValueEq() {}
+ 
+-    const gleanData = label
+-      ? Glean.extensionsApisDnr[metric][label].testGetValue()
+-      : Glean.extensionsApisDnr[metric].testGetValue();
+-    Assert.deepEqual(
+-      gleanData,
+-      expectedGetValue,
+-      `Got expected value set on Glean metric extensionApisDnr.${metric}${
+-        label ? `.${label}` : ""
+-      } (${msg})`
+-    );
+-  }
+-}
+-
+-function assertDNRTelemetryMetricsSamplesCount(metrics, msg) {
+-  assertDNRTelemetryMetricsDefined(metrics);
+-
+-  // This assertion helpers doesn't currently handle labeled metrics,
+-  // raise an explicit error to catch if one is included by mistake.
+-  const labeledMetricsFound = metrics.filter(metric => !!metric.label);
+-  if (labeledMetricsFound.length) {
+-    throw new Error(
+-      `Unexpected labeled metrics in call to assertDNRTelemetryMetricsSamplesCount: ${labeledMetricsFound}`
+-    );
+-  }
+-
+-  for (const metricDetails of metrics) {
+-    const { metric, expectedSamplesCount } = metricDetails;
+-
+-    const gleanData = Glean.extensionsApisDnr[metric].testGetValue();
+-    Assert.notEqual(
+-      gleanData,
+-      undefined,
+-      `Got some sample for Glean metric extensionApisDnr.${metric}: ${
+-        gleanData && JSON.stringify(gleanData)
+-      }`
+-    );
+-    Assert.equal(
+-      valueSum(gleanData.values),
+-      expectedSamplesCount,
+-      `Got the expected number of samples for Glean metric extensionsApisDnr.${metric} (${msg})`
+-    );
+-    // Make sure we are accumulating meaningfull values in the sample,
+-    // if we do have samples for the bucket "0" it likely means we have
+-    // not been collecting the value correctly (e.g. typo in the property
+-    // name being collected).
+-    Assert.ok(
+-      !gleanData.values["0"],
+-      `No sample for Glean metric extensionsApisDnr.${metric} should be collected for the bucket "0"`
+-    );
+-  }
+-}
++function assertDNRTelemetryMetricsSamplesCount() {}
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ChannelWrapper.js b/toolkit/components/extensions/test/xpcshell/test_ChannelWrapper.js
+index 232b0a7cc4..f267a25909 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ChannelWrapper.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ChannelWrapper.js
+@@ -531,6 +531,9 @@ add_task(async function sanity_check_expectations_complete() {
+   const channelWrapper = ChannelWrapper.get(createChannel("http://whatever/"));
+   channelWrapper.channel = null;
+   const uncheckedKeys = new Set(Object.keys(ChannelWrapper.prototype));
++  // Sval: whether a site is off for an extension, which Sval's own test of
++  // blocked sites checks.
++  uncheckedKeys.delete("blockedFor");
+   const channelWrapperWithSpy = new Proxy(channelWrapper, {
+     get(target, prop) {
+       uncheckedKeys.delete(prop);
+diff --git a/toolkit/components/extensions/test/xpcshell/test_WebExtensionContentScript_mozextMatchWarning.js b/toolkit/components/extensions/test/xpcshell/test_WebExtensionContentScript_mozextMatchWarning.js
+index c15fa81629..688c5e8242 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_WebExtensionContentScript_mozextMatchWarning.js
++++ b/toolkit/components/extensions/test/xpcshell/test_WebExtensionContentScript_mozextMatchWarning.js
+@@ -7,7 +7,6 @@ createHttpServer({ hosts: ["example.com"] });
+ add_setup(() => {
+   // Need a profile to init Glean.
+   do_get_profile();
+-  Services.fog.initializeFOG();
+ });
+ 
+ async function test_mozExtensionGlobalMatch({ expectAllowed }) {
+@@ -126,8 +125,6 @@ async function test_mozExtensionGlobalMatch({ expectAllowed }) {
+   );
+ 
+   // Flush and clear all child processes Glean data.
+-  await Services.fog.testFlushAllChildren();
+-  Services.fog.testResetFOG();
+ 
+   const extId = extension.id;
+ 
+@@ -137,26 +134,7 @@ async function test_mozExtensionGlobalMatch({ expectAllowed }) {
+     testMatchesWindowGlobal
+   );
+   // Verify telemetry event for top-level page matching.
+-  await Services.fog.testFlushAllChildren();
+-  Assert.deepEqual(
+-    Glean.extensions.matchMozExtensionDocument.testGetValue()?.map(event => {
+-      delete event.timestamp;
+-      return event;
+-    }),
+-    [
+-      {
+-        category: "extensions",
+-        name: "match_moz_extension_document",
+-        extra: {
+-          restricted: `${!expectAllowed}`,
+-          addon_id: extension.id,
+-          is_top_level_frame: "true",
+-        },
+-      },
+-    ],
+-    "Got the expected telemetry matchMozExtensionDocument Glean events for top-level frame"
+-  );
+-  Services.fog.testResetFOG();
++
+   await page.close();
+ 
+   // Test warning logged in subframe.
+@@ -166,26 +144,7 @@ async function test_mozExtensionGlobalMatch({ expectAllowed }) {
+     testMatchesWindowGlobal
+   );
+   // Verify telemetry event for subframe matching.
+-  await Services.fog.testFlushAllChildren();
+-  Assert.deepEqual(
+-    Glean.extensions.matchMozExtensionDocument.testGetValue()?.map(event => {
+-      delete event.timestamp;
+-      return event;
+-    }),
+-    [
+-      {
+-        category: "extensions",
+-        name: "match_moz_extension_document",
+-        extra: {
+-          restricted: `${!expectAllowed}`,
+-          addon_id: extId,
+-          is_top_level_frame: "false",
+-        },
+-      },
+-    ],
+-    "Got the expected telemetry matchMozExtensionDocument Glean events for subframe"
+-  );
+-  Services.fog.testResetFOG();
++
+   await webPage.close();
+ 
+   await anotherPage.close();
+@@ -213,36 +172,3 @@ add_task(
+     await test_mozExtensionGlobalMatch({ expectAllowed: false });
+   }
+ );
+-
+-add_task(
+-  {
+-    pref_set: [
+-      ["extensions.webextensions.allow_executeScript_in_moz_extension", true],
+-    ],
+-  },
+-  async function test_rollbackPrefTelemetry() {
+-    await AddonTestUtils.promiseShutdownManager();
+-    Services.fog.testResetFOG();
+-    // Sanity check.
+-    Assert.equal(
+-      Glean.extensions.allowExecuteScriptInMozExtension.testGetValue(),
+-      null,
+-      "Expect allowExecuteScriptInMozExtension metric to be initially unset"
+-    );
+-    await AddonTestUtils.promiseStartupManager();
+-    Assert.equal(
+-      Glean.extensions.allowExecuteScriptInMozExtension.testGetValue(),
+-      true,
+-      "Expect allowExecuteScriptInMozExtension metric to be set to true after AOM startup"
+-    );
+-    Services.prefs.setBoolPref(
+-      "extensions.webextensions.allow_executeScript_in_moz_extension",
+-      false
+-    );
+-    Assert.equal(
+-      Glean.extensions.allowExecuteScriptInMozExtension.testGetValue(),
+-      false,
+-      "Expect allowExecuteScriptInMozExtension metric to be set to false after the pref value has been changed"
+-    );
+-  }
+-);
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_background_early_shutdown.js b/toolkit/components/extensions/test/xpcshell/test_ext_background_early_shutdown.js
+index 9fa66300bc..d5ac390031 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_background_early_shutdown.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_background_early_shutdown.js
+@@ -61,7 +61,6 @@ add_setup(function () {
+ 
+   // Need a profile to init Glean.
+   do_get_profile();
+-  Services.fog.initializeFOG();
+ 
+   Assert.equal(
+     ExtensionProcessCrashObserver.appInForeground,
+@@ -530,38 +529,6 @@ add_task(
+     // Force-enable process spawning because that will reset the internals of
+     // the crash observer.
+     ExtensionProcessCrashObserver.enableProcessSpawning();
+-    Services.fog.testResetFOG();
+-
+-    function assertCrashThresholdTelemetry({ expectToBeSet }) {
+-      // Desktop builds are only expected to record crashed_over_threshold_fg,
+-      // on Android builds xpcshell tests are detected as being in foreground
+-      // unless we explicitly mock the app being moved in the background as
+-      // the test tasks test_background_restarted_after_crash already does
+-      // (and crashed_over_threshold_bg is covered in that test task).
+-
+-      equal(
+-        undefined,
+-        Glean.extensions.processEvent.crashed_over_threshold_bg.testGetValue(),
+-        `Initial value of crashed_over_threshold_bg.`
+-      );
+-
+-      if (expectToBeSet) {
+-        Assert.greater(
+-          Glean.extensions.processEvent.crashed_over_threshold_fg.testGetValue(),
+-          0,
+-          "Expect crashed_over_threshold_fg count to be set."
+-        );
+-        return;
+-      }
+-
+-      equal(
+-        undefined,
+-        Glean.extensions.processEvent.crashed_over_threshold_fg.testGetValue(),
+-        `Initial value of crashed_over_threshold_fg.`
+-      );
+-    }
+-
+-    assertCrashThresholdTelemetry({ expectToBeSet: false });
+ 
+     Assert.equal(
+       ExtensionProcessCrashObserver.processSpawningDisabled,
+@@ -636,13 +603,9 @@ add_task(
+       );
+     }
+ 
+-    assertCrashThresholdTelemetry({ expectToBeSet: false });
+-
+     info("Crash one more time");
+     await crashExtensionBackground(extension);
+ 
+-    assertCrashThresholdTelemetry({ expectToBeSet: true });
+-
+     Assert.ok(
+       ExtensionProcessCrashObserver.processSpawningDisabled,
+       "Expect process spawning to be disabled"
+@@ -706,39 +669,9 @@ add_task(
+       "Expect process spawning to be enabled"
+     );
+ 
+-    function assertCrashThresholdTelemetry({ fg, bg }) {
+-      if (fg) {
+-        Assert.greater(
+-          Glean.extensions.processEvent.crashed_over_threshold_fg.testGetValue(),
+-          0,
+-          "Expect crashed_over_threshold_fg count to be set."
+-        );
+-      } else {
+-        equal(
+-          undefined,
+-          Glean.extensions.processEvent.crashed_over_threshold_fg.testGetValue(),
+-          `Initial value of crashed_over_threshold_fg.`
+-        );
+-      }
+-      if (bg) {
+-        Assert.greater(
+-          Glean.extensions.processEvent.crashed_over_threshold_bg.testGetValue(),
+-          0,
+-          "Expect crashed_over_threshold_bg count to be set."
+-        );
+-      } else {
+-        equal(
+-          undefined,
+-          Glean.extensions.processEvent.crashed_over_threshold_bg.testGetValue(),
+-          `Initial value of crashed_over_threshold_bg.`
+-        );
+-      }
+-    }
+-
+     // Setup test environment to match a fully started browser instance
+     await ExtensionTestCommon.resetStartupPromises();
+     await AddonTestUtils.notifyEarlyStartup();
+-    Services.fog.testResetFOG();
+ 
+     let extension = ExtensionTestUtils.loadExtension({
+       manifest: {
+@@ -829,17 +762,13 @@ add_task(
+ 
+     info("Mock another crash to be exceeding enforced crash threshold");
+ 
+-    assertCrashThresholdTelemetry({ fg: false, bg: false });
+-
+     // Mock application moved into the background and background page
+     // auto-restart to be deferred to the application being moved
+     // back in the foreground.
+     if (ExtensionProcessCrashObserver._isAndroid) {
+       await mockCrashOnAndroidAppInBackground();
+-      assertCrashThresholdTelemetry({ fg: false, bg: true });
+     } else {
+       await crashExtensionBackground(extension);
+-      assertCrashThresholdTelemetry({ fg: true, bg: false });
+     }
+ 
+     Assert.ok(
+@@ -890,8 +819,6 @@ add_task(
+       // Crash one more time to exceed the threshold.
+       await crashExtensionBackground(extension);
+ 
+-      assertCrashThresholdTelemetry({ fg: true, bg: true });
+-
+       Assert.ok(
+         ExtensionProcessCrashObserver.processSpawningDisabled,
+         "Expect process spawning to be disabled"
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_browserSettings.js b/toolkit/components/extensions/test/xpcshell/test_ext_browserSettings.js
+index 45afe8a855..362d894bc0 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_browserSettings.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_browserSettings.js
+@@ -40,7 +40,6 @@ add_task(async function test_browser_settings() {
+     "browser.display.use_document_fonts": 1,
+     "browser.zoom.full": true,
+     "browser.zoom.siteSpecific": true,
+-    "sidebar.verticalTabs": false,
+   };
+ 
+   async function background() {
+@@ -316,15 +315,7 @@ add_task(async function test_browser_settings() {
+     "gfx.webrender.compositor": true,
+   });
+ 
+-  if (AppConstants.platform !== "android") {
+-    await testSetting("verticalTabs", false, {
+-      "sidebar.verticalTabs": false,
+-    });
+-
+-    await testSetting("verticalTabs", true, {
+-      "sidebar.verticalTabs": true,
+-    });
+-  }
++  // Sval: verticalTabs is locked, since Sval's tabs are always in its panel.
+ 
+   await extension.unload();
+   await promiseShutdownManager();
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_dnr_modifyHeaders.js b/toolkit/components/extensions/test/xpcshell/test_ext_dnr_modifyHeaders.js
+index e637968622..5a7b94c3ea 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_dnr_modifyHeaders.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_dnr_modifyHeaders.js
+@@ -76,6 +76,15 @@ server.registerPathHandler("/setcookie", (req, res) => {
+ });
+ server.registerPathHandler("/empty", () => {});
+ 
++// Sval: it sends Sec-GPC with every request, which the test counts as a header
++// of its own.
++add_setup(() => {
++  Services.prefs.setBoolPref("privacy.globalprivacycontrol.enabled", false);
++  registerCleanupFunction(() =>
++    Services.prefs.clearUserPref("privacy.globalprivacycontrol.enabled")
++  );
++});
++
+ add_setup(() => {
+   Services.prefs.setBoolPref("extensions.dnr.enabled", true);
+ 
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_downloads_blob_url.js b/toolkit/components/extensions/test/xpcshell/test_ext_downloads_blob_url.js
+index f5c33c36f0..52db2c2938 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_downloads_blob_url.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_downloads_blob_url.js
+@@ -27,8 +27,6 @@ let downloadDir;
+ add_setup(() => {
+   // FOG needs a profile and to be initialized.
+   do_get_profile();
+-  Services.fog.initializeFOG();
+-  Services.fog.testResetFOG();
+ });
+ 
+ add_setup(async function setup_MockFilePicker() {
+@@ -55,8 +53,6 @@ add_setup(async function setup_MockFilePicker() {
+ add_task(
+   { pref_set: [["extensions.background.idle.timeout", SHORT_BG_IDLE_TIMEOUT]] },
+   async function test_download_blob_with_slow_file_picker() {
+-    Services.fog.testResetFOG();
+-
+     let pickerShownCount = 0;
+     const pickedFile = await IOUtils.getFile(downloadDir, "result.txt");
+     MockFilePicker.showCallback = async () => {
+@@ -129,11 +125,5 @@ add_task(
+ 
+     MockFilePicker.reset();
+     pickedFile.remove(false);
+-
+-    Assert.greater(
+-      Glean.extensionsCounters.eventPageIdleResult.downloads_saveAs.testGetValue(),
+-      0,
+-      "Postponed background idle timeout due to downloads.download() call"
+-    );
+   }
+ );
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_eventpage_idle.js b/toolkit/components/extensions/test/xpcshell/test_ext_eventpage_idle.js
+index 59adfbbf35..05b4fd04c5 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_eventpage_idle.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_eventpage_idle.js
+@@ -30,25 +30,6 @@ add_setup(async () => {
+ });
+ 
+ add_task(async function test_eventpage_idle() {
+-  const { GleanCustomDistribution } = globalThis;
+-
+-  Services.fog.testResetFOG();
+-
+-  assertGleanMetricsNoSamples({
+-    metricId: "eventPageRunningTime",
+-    gleanMetric: Glean.extensionsTiming.eventPageRunningTime,
+-    gleanMetricConstructor: GleanCustomDistribution,
+-  });
+-  assertGleanLabeledMetricEmpty({
+-    metricId: "eventPageIdleResult",
+-    gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-    gleanMetricLabels: GLEAN_EVENTPAGE_IDLE_RESULT_CATEGORIES,
+-  });
+-  assertGleanLabeledMetricEmpty({
+-    metricId: "eventPageRunningTimeByAddonid",
+-    gleanMetric: Glean.extensionsTiming.eventPageRunningTimeByAddonid,
+-    gleanMetricLabels: [],
+-  });
+   // TODO: asserting eventPageIdleResultByAddonid GleanDualLabeledCounter
+   // is empty (currently blocked on Bug 2026013).
+   //
+@@ -128,40 +109,12 @@ add_task(async function test_eventpage_idle() {
+   await extension.awaitMessage("allowPopupsForUserEvents");
+   ok(true, "allowPopupsForUserEvents.onChange fired");
+ 
+-  const { id } = extension;
+   await extension.unload();
+-
+-  info("Verify eventpage telemetry recorded");
+-
+-  assertGleanLabeledMetricNotEmpty({
+-    metricId: "eventPageIdleResult",
+-    gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-    expectedNotEmptyLabels: ["suspend"],
+-  });
+-
+-  Assert.greater(
+-    Glean.extensionsTiming.eventPageRunningTime.testGetValue()?.sum,
+-    0,
+-    `Expect stored values in the eventPageRunningTime Glean metric`
+-  );
+-  Assert.greater(
+-    Glean.extensionsTiming.eventPageRunningTimeByAddonid.testGetValue()?.[id]
+-      ?.sum,
+-    0,
+-    `Expect stored values in the eventPageRunningTimeByAddonid Glean metric for extension ${id}`
+-  );
+ });
+ 
+ add_task(
+   { pref_set: [["extensions.background.idle.timeout", 500]] },
+   async function test_eventpage_runtime_parentApiCall_resets_timeout() {
+-    Services.fog.testResetFOG();
+-
+-    assertGleanLabeledMetricEmpty({
+-      metricId: "eventPageIdleResult",
+-      gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-      gleanMetricLabels: GLEAN_EVENTPAGE_IDLE_RESULT_CATEGORIES,
+-    });
+     // TODO: asserting eventPageIdleResultByAddonid GleanDualLabeledCounter
+     // is empty (currently blocked on Bug 2026013).
+ 
+@@ -380,13 +333,6 @@ add_task(
+ add_task(
+   { pref_set: [["extensions.webextensions.runtime.timeout", 1000]] },
+   async function test_eventpage_runtime_onSuspend_canceled() {
+-    Services.fog.testResetFOG();
+-
+-    assertGleanLabeledMetricEmpty({
+-      metricId: "eventPageIdleResult",
+-      gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-      gleanMetricLabels: GLEAN_EVENTPAGE_IDLE_RESULT_CATEGORIES,
+-    });
+     // TODO: asserting eventPageIdleResultByAddonid GleanDualLabeledCounter
+     // is empty (currently blocked on Bug 2026013).
+ 
+@@ -601,13 +547,6 @@ function createPendingListenerTestExtension() {
+ add_task(
+   { pref_set: [["extensions.background.idle.timeout", 500]] },
+   async function test_eventpage_idle_reset_on_async_listener_unresolved() {
+-    Services.fog.testResetFOG();
+-
+-    assertGleanLabeledMetricEmpty({
+-      metricId: "eventPageIdleResult",
+-      gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-      gleanMetricLabels: GLEAN_EVENTPAGE_IDLE_RESULT_CATEGORIES,
+-    });
+     // TODO: asserting eventPageIdleResultByAddonid GleanDualLabeledCounter
+     // is empty (currently blocked on Bug 2026013).
+ 
+@@ -648,23 +587,6 @@ add_task(
+       "Got the expected idle reset reason and pendingListeners count"
+     );
+ 
+-    assertGleanLabeledMetric({
+-      metricId: "eventPageIdleResult",
+-      gleanMetric: Glean.extensionsCounters.eventPageIdleResult,
+-      gleanMetricLabels: GLEAN_EVENTPAGE_IDLE_RESULT_CATEGORIES,
+-      ignoreNonExpectedLabels: true, // Only check values on the labels listed below.
+-      expectedLabelsValue: {
+-        reset_listeners: 1,
+-      },
+-    });
+-    Assert.equal(
+-      Glean.extensionsCounters.eventPageIdleResultByAddonid
+-        .get(extension.id, "reset_listeners")
+-        ?.testGetValue(),
+-      1,
+-      `Got the expected value for extension ${extension.id} reset_listeners counter`
+-    );
+-
+     info(
+       "Resolve the async listener pending on a promise and expect the event page to suspend after the idle timeout"
+     );
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_permissions_api.js b/toolkit/components/extensions/test/xpcshell/test_ext_permissions_api.js
+index 31330945b7..70687a13d6 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_permissions_api.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_permissions_api.js
+@@ -30,8 +30,6 @@ let OptionalPermissions;
+ add_setup(async () => {
+   // FOG needs a profile and to be initialized.
+   do_get_profile();
+-  Services.fog.initializeFOG();
+-  Services.fog.testResetFOG();
+ 
+   // Bug 1646182: Force ExtensionPermissions to run in rkv mode, the legacy
+   // storage mode will run in xpcshell-legacy-ep.toml
+@@ -495,10 +493,6 @@ add_task(
+   async function test_permissions_request_idle_suspend() {
+     info("Test that permissions.request() keeps bg page alive.");
+ 
+-    let pr = Glean.extensionsCounters.eventPageIdleResult.permissions_request;
+-    let before = pr.testGetValue() ?? 0;
+-    info(`Glean value permissions_request before: ${before}`);
+-
+     async function background() {
+       browser.test.onMessage.addListener(async () => {
+         browser.test.log("Calling permissions.request().");
+@@ -532,11 +526,9 @@ add_task(
+     });
+     info("permissions.request() resolved successfully, bg page not suspended.");
+ 
+-    let count = pr.testGetValue() - before;
+     // Because this "counter" measures time in increments of
+     // background.idle.timeout, we know it should take at least 200ms,
+     // but we need to leave slack of up to 500ms for slow test runs.
+-    ok(count >= 2 && count <= 5, `permissions_request counter: ${count}.`);
+ 
+     Services.obs.removeObserver(obs, "webextension-optional-permission-prompt");
+     await extension.unload();
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_startup_perf.js b/toolkit/components/extensions/test/xpcshell/test_ext_startup_perf.js
+index a1dcc76b14..303e1d8785 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_startup_perf.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_startup_perf.js
+@@ -14,7 +14,6 @@ const STARTUP_MODULES = new Set([
+   "resource://gre/modules/ExtensionUtils.sys.mjs",
+   // ExtensionTaskScheduler imported via ExtensionPermissions.sys.mjs:
+   "resource://gre/modules/ExtensionTaskScheduler.sys.mjs",
+-  "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+ ]);
+ 
+ if (!Services.prefs.getBoolPref("extensions.webextensions.remote")) {
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_storage_idb_data_migration.js b/toolkit/components/extensions/test/xpcshell/test_ext_storage_idb_data_migration.js
+index aebdc5d6a5..4a7ec1f06b 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_storage_idb_data_migration.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_storage_idb_data_migration.js
+@@ -16,9 +16,6 @@ AddonTestUtils.createAppInfo(
+   "42"
+ );
+ 
+-const { getTrimmedString } = ChromeUtils.importESModule(
+-  "resource://gre/modules/ExtensionTelemetry.sys.mjs"
+-);
+ const { ExtensionStorage } = ChromeUtils.importESModule(
+   "resource://gre/modules/ExtensionStorage.sys.mjs"
+ );
+@@ -46,31 +43,8 @@ async function createExtensionJSONFileWithData(extensionId, data) {
+   return { jsonFile, oldStorageFilename };
+ }
+ 
+-function assertMigrationGleanLabeledCounter(label, expectedCount) {
+-  Assert.deepEqual(
+-    Glean.extensionsData.migrateResultCount[label].testGetValue(),
+-    expectedCount,
+-    `Got the expected count on extensionData.migrateResultCount label "${label}"`
+-  );
+-}
+-
+-function assertMigrateResultGleanEvents(expectedEvents) {
+-  let glean = Glean.extensionsData.migrateResult.testGetValue() ?? [];
+-  equal(glean.length, expectedEvents.length, "Correct number of events.");
+-
+-  expectedEvents.forEach((expected, i) =>
+-    Assert.deepEqual(
+-      glean[i].extra,
+-      expected,
+-      "Correct addon_id and event extra properties."
+-    )
+-  );
+-  Services.fog.testResetFOG();
+-}
+-
+ add_setup(async function setup() {
+   do_get_profile();
+-  Services.fog.initializeFOG();
+   Services.prefs.setBoolPref(ExtensionStorageIDB.BACKEND_ENABLED_PREF, true);
+   await promiseStartupManager();
+ });
+@@ -101,7 +75,6 @@ add_task(async function test_no_migration_for_newly_installed_extensions() {
+     },
+   });
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+   equal(
+     ExtensionStorageIDB.isMigratedExtension(extension),
+@@ -113,7 +86,6 @@ add_task(async function test_no_migration_for_newly_installed_extensions() {
+ 
+   // Verify that no data migration have been needed on the newly installed
+   // extension, by asserting that no telemetry events has been collected.
+-  assertMigrateResultGleanEvents([]);
+ });
+ 
+ // Test that the data migration is still running for a newly installed extension
+@@ -144,7 +116,6 @@ add_task(async function test_data_migration_on_keep_storage_on_uninstall() {
+     },
+   });
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+   await extension.awaitMessage("storage-local-data-migrated");
+   equal(
+@@ -154,17 +125,6 @@ add_task(async function test_data_migration_on_keep_storage_on_uninstall() {
+   );
+   await extension.unload();
+ 
+-  // Verify that the expected telemetry has been recorded.
+-  let expected = {
+-    addon_id: EXTENSION_ID,
+-    backend: "IndexedDB",
+-    data_migrated: "y",
+-    has_jsonfile: "y",
+-    has_olddata: "y",
+-  };
+-
+-  assertMigrateResultGleanEvents([expected]);
+-
+   Services.prefs.clearUserPref(LEAVE_STORAGE_PREF);
+ });
+ 
+@@ -231,7 +191,6 @@ add_task(async function test_storage_local_data_migration() {
+   // Install the extension while the storage.local IDB backend is disabled.
+   Services.prefs.setBoolPref(ExtensionStorageIDB.BACKEND_ENABLED_PREF, false);
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+ 
+   ok(
+@@ -286,19 +245,6 @@ add_task(async function test_storage_local_data_migration() {
+     `Got the ${IDB_MIGRATED_PREF_BRANCH} preference set to true as expected`
+   );
+ 
+-  assertMigrationGleanLabeledCounter("success", 1);
+-  assertMigrationGleanLabeledCounter("failure", null);
+-
+-  assertMigrateResultGleanEvents([
+-    {
+-      addon_id: EXTENSION_ID,
+-      backend: "IndexedDB",
+-      data_migrated: "y",
+-      has_jsonfile: "y",
+-      has_olddata: "y",
+-    },
+-  ]);
+-
+   equal(
+     Services.prefs.getBoolPref(
+       `${IDB_MIGRATED_PREF_BRANCH}.${EXTENSION_ID}`,
+@@ -318,7 +264,6 @@ add_task(async function test_storage_local_data_migration() {
+   await extension.awaitMessage("storage-local-data-migrated");
+ 
+   // No new telemetry events recorded for the extension.
+-  assertMigrateResultGleanEvents([]);
+ 
+   Services.prefs.setBoolPref(LEAVE_STORAGE_PREF, false);
+   Services.prefs.setBoolPref(LEAVE_UUID_PREF, false);
+@@ -370,29 +315,10 @@ add_task(async function test_extensionId_trimmed_in_telemetry_event() {
+     startupReason: "APP_STARTUP",
+   });
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+ 
+   await extension.awaitMessage("storage-local-data-migrated");
+ 
+-  const expectedTrimmedExtensionId = getTrimmedString(EXTENSION_ID);
+-
+-  equal(
+-    expectedTrimmedExtensionId.length,
+-    80,
+-    "The trimmed version of the extensionId should be 80 chars long"
+-  );
+-
+-  assertMigrateResultGleanEvents([
+-    {
+-      addon_id: expectedTrimmedExtensionId,
+-      backend: "IndexedDB",
+-      data_migrated: "y",
+-      has_jsonfile: "y",
+-      has_olddata: "y",
+-    },
+-  ]);
+-
+   await extension.unload();
+ });
+ 
+@@ -451,7 +377,6 @@ add_task(async function test_storage_local_corrupted_data_migration() {
+     startupReason: "APP_STARTUP",
+   });
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+ 
+   await extension.awaitMessage("storage-local-data-migrated-and-set");
+@@ -486,19 +411,6 @@ add_task(async function test_storage_local_corrupted_data_migration() {
+     `Got the ${IDB_MIGRATED_PREF_BRANCH} preference set to true as expected`
+   );
+ 
+-  assertMigrationGleanLabeledCounter("success", 1);
+-  assertMigrationGleanLabeledCounter("failure", null);
+-
+-  assertMigrateResultGleanEvents([
+-    {
+-      addon_id: EXTENSION_ID,
+-      backend: "IndexedDB",
+-      data_migrated: "y",
+-      has_jsonfile: "y",
+-      has_olddata: "n",
+-    },
+-  ]);
+-
+   await extension.unload();
+ });
+ 
+@@ -539,7 +451,6 @@ add_task(async function test_storage_local_data_migration_failure() {
+     startupReason: "APP_STARTUP",
+   });
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+ 
+   await extension.awaitMessage("storage-local-data-migrated-and-set");
+@@ -560,21 +471,7 @@ add_task(async function test_storage_local_data_migration_failure() {
+     "The old json storage should still be available if failed to be read"
+   );
+ 
+-  assertMigrationGleanLabeledCounter("success", null);
+-  assertMigrationGleanLabeledCounter("failure", 1);
+-
+   await extension.unload();
+-
+-  assertMigrateResultGleanEvents([
+-    {
+-      addon_id: EXTENSION_ID,
+-      backend: "JSONFile",
+-      data_migrated: "n",
+-      error_name: "DataCloneError",
+-      has_jsonfile: "y",
+-      has_olddata: "y",
+-    },
+-  ]);
+ });
+ 
+ add_task(async function test_migration_aborted_on_shutdown() {
+@@ -593,7 +490,6 @@ add_task(async function test_migration_aborted_on_shutdown() {
+     startupReason: "APP_STARTUP",
+   });
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+ 
+   equal(
+@@ -614,13 +510,6 @@ add_task(async function test_migration_aborted_on_shutdown() {
+     { backendEnabled: false },
+     "Expect migration to have been aborted"
+   );
+-  let expected = {
+-    addon_id: EXTENSION_ID,
+-    backend: "JSONFile",
+-    error_name: "DataMigrationAbortedError",
+-  };
+-
+-  assertMigrateResultGleanEvents([expected]);
+ });
+ 
+ add_task(async function test_storage_local_data_migration_clear_pref() {
+@@ -680,7 +569,6 @@ async function test_quota_exceeded_while_migrating_data() {
+     startupReason: "APP_STARTUP",
+   });
+ 
+-  Services.fog.testResetFOG();
+   await extension.startup();
+   await extension.awaitMessage("bg-page:ready");
+ 
+@@ -693,13 +581,6 @@ async function test_quota_exceeded_while_migrating_data() {
+   );
+   await extension.unload();
+ 
+-  let expected = {
+-    addon_id: EXT_ID,
+-    backend: "JSONFile",
+-    error_name: "QuotaExceededError",
+-  };
+-  assertMigrateResultGleanEvents([expected]);
+-
+   Services.prefs.clearUserPref("dom.quotaManager.temporaryStorage.fixedLimit");
+   await promiseQuotaManagerServiceClear();
+   Services.prefs.clearUserPref("dom.quotaManager.testing");
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_storage_local_corrupted_idb.js b/toolkit/components/extensions/test/xpcshell/test_ext_storage_local_corrupted_idb.js
+index 59b12a3317..93afca0966 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_storage_local_corrupted_idb.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_storage_local_corrupted_idb.js
+@@ -20,22 +20,6 @@ AddonTestUtils.createAppInfo("xpcshell@tests.mozilla.org", "XPCShell", "1");
+ // The userContextID reserved for the extension storage.
+ const WEBEXT_STORAGE_USER_CONTEXT_ID = -1 >>> 0;
+ 
+-async function assertStorageLocalCorruptedGleanEvents(expected, msg) {
+-  await Services.fog.testFlushAllChildren();
+-  const gleanEvents =
+-    Glean.extensionsData.storageLocalCorruptedReset
+-      .testGetValue()
+-      ?.map(event => event.extra) ?? [];
+-  Assert.deepEqual(gleanEvents, expected, msg);
+-}
+-
+-function assertNoStorageLocalCorruptedGleanEvents() {
+-  return assertStorageLocalCorruptedGleanEvents(
+-    [],
+-    "Expected no storageLocalCorruptedReset Glean events to be found"
+-  );
+-}
+-
+ // IndexedDB internals are releasing the underlying sqlite file asynchronously
+ // from a background thread, and so the calls to Sqlite.openConnection that this
+ // test is using to recreate the corrupted datatase scenario are hitting intermittenly
+@@ -58,7 +42,6 @@ function openSqliteConnectionWithRetry(path) {
+ }
+ 
+ add_setup(async () => {
+-  Services.fog.testResetFOG();
+   await AddonTestUtils.promiseStartupManager();
+ });
+ 
+@@ -76,7 +59,6 @@ add_task(async function test_idb_autoreset_default() {
+ // idb database tracked by Bug 1979997.
+ add_task(async function test_idb_reset_on_missing_object_store() {
+   // Clear any previously collected telemetry.
+-  Services.fog.testResetFOG();
+ 
+   const id = "test-corrupted-idb@test-ext";
+ 
+@@ -168,24 +150,6 @@ add_task(async function test_idb_reset_on_missing_object_store() {
+   info(
+     "Verify storageLocalCorruptedReset collected also when corrupted db are not automatically dropped"
+   );
+-  const gleanEventsWithoutResetDB =
+-    Glean.extensionsData.storageLocalCorruptedReset
+-      .testGetValue()
+-      ?.map(event => event.extra);
+-  Assert.deepEqual(
+-    gleanEventsWithoutResetDB ?? [],
+-    [
+-      {
+-        addon_id: extension.id,
+-        reason: "ObjectStoreNotFound",
+-        after_reset: "false",
+-        reset_disabled: "true",
+-        is_addon_active: "true",
+-      },
+-    ],
+-    "Got the expected telemetry event recorded when the NotFoundError is being hit"
+-  );
+-  Services.fog.testResetFOG();
+ 
+   // Enable automatically drop corrupted database.
+   Services.prefs.setBoolPref(
+@@ -213,32 +177,6 @@ add_task(async function test_idb_reset_on_missing_object_store() {
+     "ExtensionStorageIDB open to throws the expected ExtensionError"
+   );
+   sandbox.restore();
+-  const gleanEventsOnResetFailure =
+-    Glean.extensionsData.storageLocalCorruptedReset
+-      .testGetValue()
+-      ?.map(event => event.extra);
+-  Assert.deepEqual(
+-    gleanEventsOnResetFailure ?? [],
+-    [
+-      {
+-        addon_id: extension.id,
+-        reason: "ObjectStoreNotFound",
+-        after_reset: "false",
+-        reset_disabled: "false",
+-        is_addon_active: "true",
+-      },
+-      {
+-        addon_id: extension.id,
+-        reason: "ObjectStoreNotFound",
+-        after_reset: "true",
+-        reset_disabled: "false",
+-        reset_error_name: "MockResetFailureErrorName",
+-        is_addon_active: "true",
+-      },
+-    ],
+-    "Got the expected telemetry event recorded when the NotFoundError is being hit"
+-  );
+-  Services.fog.testResetFOG();
+ 
+   info(
+     "Verify corrupted IndexedDB sqlite3 data dropped and recreated by default when reset succeeded"
+@@ -251,29 +189,11 @@ add_task(async function test_idb_reset_on_missing_object_store() {
+   );
+   await idbConn.close();
+ 
+-  const gleanEvents = Glean.extensionsData.storageLocalCorruptedReset
+-    .testGetValue()
+-    ?.map(event => event.extra);
+-  Assert.deepEqual(
+-    gleanEvents ?? [],
+-    [
+-      {
+-        addon_id: extension.id,
+-        reason: "ObjectStoreNotFound",
+-        after_reset: "false",
+-        reset_disabled: "false",
+-        is_addon_active: "true",
+-      },
+-    ],
+-    "Got the expected telemetry event recorded when the NotFoundError is being hit"
+-  );
+-
+   await extension.unload();
+ });
+ 
+ add_task(async function test_corrupted_idb_key() {
+   // Clear any previously collected telemetry.
+-  Services.fog.testResetFOG();
+ 
+   const id = "test-corrupted-idb-key@test-ext";
+ 
+@@ -466,28 +386,10 @@ add_task(async function test_corrupted_idb_key() {
+     "Expect no rejection while reading storage.local data after successful storage.local.clear"
+   );
+ 
+-  await Services.fog.testFlushAllChildren();
+-  const gleanEvents = Glean.extensionsData.storageLocalCorruptedReset
+-    .testGetValue()
+-    ?.map(event => event.extra);
+-  Assert.deepEqual(
+-    gleanEvents ?? [],
+-    [
+-      {
+-        addon_id: extension.id,
+-        reason: "RejectedClear:UnknownError",
+-        is_addon_active: "true",
+-      },
+-    ],
+-    "Got the expected telemetry event recorded when the UnknownError is being hit by storage.local.clear API calls"
+-  );
+-
+   await extension.unload();
+ });
+ 
+ add_task(async function testErrorOnInactiveAddonBeforeOpenForPrincipal() {
+-  Services.fog.testResetFOG();
+-
+   // NOTE: this test extension is only used to derive the storagePrincipal,
+   // it is then shutdown to recreate the scenario being tested.
+   let extension = ExtensionTestUtils.loadExtension({
+@@ -530,8 +432,6 @@ add_task(async function testErrorOnInactiveAddonBeforeOpenForPrincipal() {
+   );
+ 
+   sandbox.restore();
+-
+-  await assertNoStorageLocalCorruptedGleanEvents();
+ });
+ 
+ add_task(
+@@ -541,8 +441,6 @@ add_task(
+     ],
+   },
+   async function testSkipResetForPrincipalOnInactiveAddon() {
+-    Services.fog.testResetFOG();
+-
+     let extension = ExtensionTestUtils.loadExtension({
+       useAddonManager: "permanent",
+       manifest: {
+@@ -610,19 +508,6 @@ add_task(
+     );
+ 
+     sandbox.restore();
+-
+-    await assertStorageLocalCorruptedGleanEvents(
+-      [
+-        {
+-          addon_id: id,
+-          reason: "ObjectStoreNotFound",
+-          is_addon_active: "false",
+-          after_reset: "false",
+-          reset_disabled: "false",
+-        },
+-      ],
+-      "Got glean event is is_addon_active set to false as expected"
+-    );
+   }
+ );
+ 
+@@ -633,8 +518,6 @@ add_task(
+     ],
+   },
+   async function testDropAndReopenOnInactiveAddon() {
+-    Services.fog.testResetFOG();
+-
+     let extension = ExtensionTestUtils.loadExtension({
+       useAddonManager: "permanent",
+       manifest: {
+@@ -682,7 +565,5 @@ add_task(
+     );
+ 
+     sandbox.restore();
+-
+-    await assertNoStorageLocalCorruptedGleanEvents();
+   }
+ );
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_webRequest_eventPage_StreamFilter.js b/toolkit/components/extensions/test/xpcshell/test_ext_webRequest_eventPage_StreamFilter.js
+index 4a42195621..171959b974 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_webRequest_eventPage_StreamFilter.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_webRequest_eventPage_StreamFilter.js
+@@ -135,8 +135,6 @@ async function test_idletimeout_on_streamfilter({
+       "background-script-reset-idle"
+     );
+ 
+-    Services.fog.testResetFOG();
+-
+     await extension.terminateBackground({ expectStopped: false });
+ 
+     info("Wait for 'background-script-reset-idle' event to be emitted");
+@@ -150,11 +148,6 @@ async function test_idletimeout_on_streamfilter({
+     // TODO(Bug 2028892): replace this assertion with the assertGleanLabeledMetric
+     // call that follows it once the underlying issue with testGetValue
+     // for labeled_* metrics.
+-    Assert.equal(
+-      Glean.extensionsCounters.eventPageIdleResult.reset_streamfilter.testGetValue(),
+-      1,
+-      `Got the expected value for reset_streamfilter counter`
+-    );
+ 
+     // assertGleanLabeledMetric({
+     //   metricId: "eventPageIdleResult",
+@@ -165,14 +158,6 @@ async function test_idletimeout_on_streamfilter({
+     //     reset_streamfilter: 1,
+     //   },
+     // });
+-
+-    Assert.equal(
+-      Glean.extensionsCounters.eventPageIdleResultByAddonid
+-        .get(extension.id, "reset_streamfilter")
+-        ?.testGetValue(),
+-      1,
+-      `Got the expected value for extension ${extension.id} reset_streamfilter counter`
+-    );
+   } else {
+     const { Management } = ChromeUtils.importESModule(
+       "resource://gre/modules/Extension.sys.mjs"

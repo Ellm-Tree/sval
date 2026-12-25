@@ -83,6 +83,21 @@ Each entry gives:
   time, and none with the patch.
 - **Upstream**: the patch. Not submitted.
 
+### Two extension tests check a result before it has arrived
+
+- **Patches**: `patches/extension-page-eviction-test-waits.patch`, and the
+  wait for `uninstall-complete` in
+  `patches/extension-api-tests-on-svals-defaults.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: `test_ext_extension_page_navigated.js` asks the extension's
+  process for a page's context once, as soon as the parent process has
+  evicted the page from the back/forward cache. `test_ext_privacy.js` reads a
+  setting as soon as an extension is uninstalled, while `Management`'s
+  `uninstall` listeners are still removing what the extension had set.
+- **Evidence**: each failed once in Sval's Linux CI and passed in other runs of
+  the same code. With its wait, each passes.
+- **Upstream**: both waits. Not submitted.
+
 ### Canvas noise corrupts WebGL buffers that hold no pixels
 
 - **Patch**: `patches/fp-webgl-noise-pixels-only.patch`

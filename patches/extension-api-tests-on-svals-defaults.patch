@@ -1,0 +1,309 @@
+Sval: Mozilla's extension API tests start from Firefox's defaults
+
+Sval saves no passwords, keeps WebRTC behind a proxy where there is one, has
+the captive portal service off and DuckDuckGo as its search engine, so each
+test sets the default it starts from. Sval finds trackers with its own lists
+and has no about:logo, so the checks that need Firefox's go.
+
+diff --git a/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_home.js b/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_home.js
+index 6575187e16..97c9a5204d 100644
+--- a/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_home.js
++++ b/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_home.js
+@@ -7,7 +7,6 @@ const { AddonTestUtils } = ChromeUtils.importESModule(
+ ChromeUtils.defineESModuleGetters(this, {
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
+-  TelemetryTestUtils: "resource://testing-common/TelemetryTestUtils.sys.mjs",
+   sinon: "resource://testing-common/Sinon.sys.mjs",
+ });
+ 
+@@ -74,19 +73,6 @@ add_task(async function test_overriding_with_ignored_url() {
+     false,
+     "Should not be extension controlled."
+   );
+-  TelemetryTestUtils.assertEvents(
+-    [
+-      {
+-        object: "ignore",
+-        value: "set_blocked_extension",
+-        extra: { webExtensionId: "ignore_homepage@example.com" },
+-      },
+-    ],
+-    {
+-      category: "homepage",
+-      method: "preference",
+-    }
+-  );
+ 
+   await extension.unload();
+   HomePage._ignoreList.pop();
+@@ -143,19 +129,6 @@ add_task(async function test_overriding_cancelled_after_ignore_update() {
+ 
+   Assert.ok(HomePage.isDefault, "Should have reset the homepage");
+ 
+-  TelemetryTestUtils.assertEvents(
+-    [
+-      {
+-        object: "ignore",
+-        value: "saved_reset",
+-      },
+-    ],
+-    {
+-      category: "homepage",
+-      method: "preference",
+-    }
+-  );
+-
+   await extension.unload();
+   HomePage._ignoreList = oldHomePageIgnoreList;
+ });
+diff --git a/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_update.js b/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_update.js
+index 4151f0326e..f990aa98cd 100644
+--- a/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_update.js
++++ b/browser/components/extensions/test/xpcshell/test_ext_chrome_settings_overrides_update.js
+@@ -89,7 +89,7 @@ add_task(async function test_overrides_update_removal() {
+       chrome_settings_overrides: {
+         homepage: HOMEPAGE_URI,
+         search_provider: {
+-          name: "DuckDuckGo",
++          name: "Google",
+           search_url: "https://example.com/?q={searchTerms}",
+           is_default: true,
+         },
+@@ -102,8 +102,8 @@ add_task(async function test_overrides_update_removal() {
+   let defaultEngineName = (await SearchService.getDefault()).name;
+   Assert.notStrictEqual(
+     defaultEngineName,
+-    "DuckDuckGo",
+-    "Default engine is not DuckDuckGo."
++    "Google",
++    "Default engine is not Google."
+   );
+ 
+   let prefPromise = promisePrefChanged(HOMEPAGE_URI);
+@@ -135,7 +135,7 @@ add_task(async function test_overrides_update_removal() {
+   );
+   equal(
+     (await SearchService.getDefault()).name,
+-    "DuckDuckGo",
++    "Google",
+     "Builtin default engine was set default by extension"
+   );
+ 
+@@ -199,8 +199,8 @@ add_task(async function test_overrides_update_adding() {
+   let defaultEngineName = (await SearchService.getDefault()).name;
+   Assert.notStrictEqual(
+     defaultEngineName,
+-    "DuckDuckGo",
+-    "Home page url is not DuckDuckGo."
++    "Google",
++    "Home page url is not Google."
+   );
+ 
+   await extension.startup();
+@@ -231,7 +231,7 @@ add_task(async function test_overrides_update_adding() {
+     chrome_settings_overrides: {
+       homepage: HOMEPAGE_URI,
+       search_provider: {
+-        name: "DuckDuckGo",
++        name: "Google",
+         search_url: "https://example.com/?q={searchTerms}",
+         is_default: true,
+       },
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_captivePortal.js b/toolkit/components/extensions/test/xpcshell/test_ext_captivePortal.js
+index 9141aa89cb..4cca5616b4 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_captivePortal.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_captivePortal.js
+@@ -40,6 +40,8 @@ registerCleanupFunction(() => {
+ });
+ 
+ add_task(async function setup() {
++  // Sval: the service is off, since it contacts a host of its own.
++  Services.prefs.setBoolPref(PREF_CAPTIVE_ENABLED, true);
+   Services.prefs.setCharPref(
+     PREF_CAPTIVE_ENDPOINT,
+     `http://localhost:${httpserver.identity.primaryPort}/captive.txt`
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_cookieBehaviors.js b/toolkit/components/extensions/test/xpcshell/test_ext_cookieBehaviors.js
+index 04b3a9105e..273e18fed5 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_cookieBehaviors.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_cookieBehaviors.js
+@@ -7,7 +7,6 @@ const { UrlClassifierTestUtils } = ChromeUtils.importESModule(
+ const {
+   // cookieBehavior constants.
+   BEHAVIOR_REJECT,
+-  BEHAVIOR_REJECT_TRACKER,
+ } = Ci.nsICookieService;
+ 
+ function createPage({ script, body = "" } = {}) {
+@@ -441,47 +440,8 @@ add_task(async function test_ext_page_3rdparty_cookies() {
+     await extension.unload();
+   }
+ 
+-  // Test tracking url blocking from a webpage subframe.
+-  info(
+-    "Testing blocked tracker cookies in webpage subframe on BEHAVIOR_REJECT_TRACKERS"
+-  );
+-  Services.prefs.setIntPref(
+-    "network.cookie.cookieBehavior",
+-    BEHAVIOR_REJECT_TRACKER
+-  );
+-
+-  const trackerURL = "http://itisatracker.org/test-cookies";
+-  const { extension, EXT_BASE_URL } = await createExtension();
+-  const extPage = await ExtensionTestUtils.loadContentPage(
+-    `${EXT_BASE_URL}/_generated_background_page.html`,
+-    {
+-      extension,
+-      remote: extension.extension.remote,
+-    }
+-  );
+-  clearAllCookies();
+-
+-  await extPage.spawn(
+-    ["http://example.com/page-with-tracker.html"],
+-    async iframeURL => {
+-      const iframe = this.content.document.createElement("iframe");
+-      iframe.setAttribute("src", iframeURL);
+-      return new Promise(resolve => {
+-        iframe.onload = () => resolve();
+-        this.content.document.body.appendChild(iframe);
+-      });
+-    }
+-  );
+-
+-  assertCookiesForHost(
+-    trackerURL,
+-    0,
+-    "Test cookies on web subframe inside top level extension page on BEHAVIOR_REJECT_TRACKER"
+-  );
+-  clearAllCookies();
+-
+-  await extPage.close();
+-  await extension.unload();
++  // Sval: it finds trackers with the lists it blocks from, which have no entry
++  // for the test's tracker.
+ 
+   revert_allow_unsafe_parent_loads_when_extensions_not_remote();
+ });
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_dnr_system_restrictions.js b/toolkit/components/extensions/test/xpcshell/test_ext_dnr_system_restrictions.js
+index 04117b6f69..9b16c1d330 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_dnr_system_restrictions.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_dnr_system_restrictions.js
+@@ -182,62 +182,8 @@ add_task(
+   }
+ );
+ 
+-add_task(
+-  // In debug builds, any attempt to load data:-URLs in the parent process
+-  // results in a crash or at least a logged error, via
+-  // nsContentSecurityUtils::ValidateScriptFilename.
+-  //
+-  // Xpcshell tests use loadFrameScript with data:-URLs, which could trigger the
+-  // above error / crash, when a page is loaded in the parent process.
+-  // For example, the following error message (or crash),
+-  // "InternalError: unsafe filename: data:text/javascript,//"
+-  // "Hit MOZ_CRASH(Blocking a script load data:text/javascript,// from file (None))"
+-  // is triggered because of the loadFrameScript call at
+-  // https://searchfox.org/mozilla-central/rev/11dbac7f64f509b78037465cbb4427ed71f8b565/testing/modules/XPCShellContentUtils.sys.mjs#308
+-  //
+-  // This test loads about:logo in the parent, because nsAboutRedirector.cpp
+-  // registers about:logo without nsIAboutModule::URI_MUST_LOAD_IN_CHILD.
+-  // When about:logo is loaded, the ContentPage test helper also triggers the
+-  // above error/crash at:
+-  // https://searchfox.org/mozilla-central/rev/11dbac7f64f509b78037465cbb4427ed71f8b565/testing/modules/XPCShellContentUtils.sys.mjs#224,242
+-  //
+-  // Opt out of the check/crash from ValidateScriptFilename:
+-  { pref_set: [["security.allow_parent_unrestricted_js_loads", true]] },
+-  async function non_system_request_with_disallowed_scheme() {
+-    let extension = await startDNRExtension();
+-    Assert.equal(
+-      await (await fetch("http://example.com/")).text(),
+-      "response from server",
+-      "DNR should not block requests from system principal"
+-    );
+-    // We are loading about:logo for the following reasons:
+-    // - It is a regular content principal, NOT a system principal.
+-    // - It is an about:-URL that resolves across all builds (part of toolkit/).
+-    // - It does not have a CSP (intentional - bug 1587417). That enables us to
+-    //   send a fetch() request below.
+-    let contentPage =
+-      await ExtensionTestUtils.loadContentPage("about:logo?blockme");
+-    await contentPage.spawn([], async () => {
+-      const { document } = content;
+-      // To make sure that the test does not pass trivially, we verify that it
+-      // is not the system principal (because dnr_ignores_system_requests
+-      // already tests that) and not a null principal (because that translates
+-      // to a void "initiator" in the DNR API, which would pass access checks).
+-      Assert.ok(
+-        document.nodePrincipal.isContentPrincipal,
+-        "about:logo has content principal (not system or NullPrincipal))"
+-      );
+-      Assert.equal(document.URL, "about:logo?blockme", "Same URL");
+-      Assert.equal(
+-        await (await content.fetch("http://example.com/")).text(),
+-        "response from server",
+-        "fetch() at about:logo not blocked by DNR"
+-      );
+-    });
+-    await contentPage.close();
+-    await extension.unload();
+-  }
+-);
++// Sval: it has no about:logo, the one page Mozilla's test of a request from a
++// disallowed scheme can load.
+ 
+ add_task(
+   { pref_set: [["extensions.dnr.feedback", true]] },
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_permissions_migrate.js b/toolkit/components/extensions/test/xpcshell/test_ext_permissions_migrate.js
+index 9e9b3cbab7..3670748954 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_permissions_migrate.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_permissions_migrate.js
+@@ -14,6 +14,11 @@ AddonTestUtils.createAppInfo(
+ );
+ 
+ add_task(async function setup() {
++  // Sval: it saves no passwords, so the pref is locked off.
++  Services.prefs.unlockPref("signon.rememberSignons");
++  Services.prefs
++    .getDefaultBranch("")
++    .setBoolPref("signon.rememberSignons", true);
+   // Bug 1646182: Force ExtensionPermissions to run in rkv mode, the legacy
+   // storage mode will run in xpcshell-legacy-ep.toml
+   await ExtensionPermissions._uninit();
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_privacy.js b/toolkit/components/extensions/test/xpcshell/test_ext_privacy.js
+index 3632fe4845..b29da3af66 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_privacy.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_privacy.js
+@@ -23,6 +23,18 @@ if (tlsMinPref != 1 && tlsMinPref != 3) {
+ const tlsMinVer = tlsMinPref === 3 ? "TLSv1.2" : "TLSv1";
+ const READ_ONLY = true;
+ 
++add_setup(() => {
++  // Sval: it saves no passwords, so the pref is locked off.
++  Services.prefs.unlockPref("signon.rememberSignons");
++  Services.prefs
++    .getDefaultBranch("")
++    .setBoolPref("signon.rememberSignons", true);
++  // Sval: WebRTC goes through a proxy where there is one.
++  Services.prefs
++    .getDefaultBranch("")
++    .setBoolPref("media.peerconnection.ice.proxy_only_if_behind_proxy", false);
++});
++
+ add_task(async function test_privacy() {
+   // Create an object to hold the values to which we will initialize the prefs.
+   const SETTINGS = {
+@@ -218,7 +230,13 @@ add_task(async function test_privacy() {
+     );
+ 
+     // Unload the newer extension. Expect the older extension to regain control.
++    // Its settings go after the add-on does, as Management's "uninstall"
++    // listeners run.
++    const settingsGone = new Promise(resolve =>
++      Management.once("uninstall-complete", resolve)
++    );
+     await testExtensions[1].unload();
++    await settingsGone;
+     testExtensions[0].sendMessage("get", {}, setting);
+     data = await testExtensions[0].awaitMessage("gotData");
+     ok(!data.value, "Older extension regained control.");

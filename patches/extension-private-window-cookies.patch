@@ -1,0 +1,290 @@
+Sval: Each private window is a cookie store of its own to an extension
+
+A private window has a cookie jar no other window uses (SvalPrivateJars),
+and firefox-private, the one store Firefox gives every private window, named
+a jar none of Sval's uses. An extension allowed in private windows found no
+cookie there and set cookies no page read, and was told that a page's own
+cookie was a container's. A private window's store is firefox-private- and
+its jar's number, on its tabs, requests, downloads and cookies, and it takes
+no cookie once the window's data is cleared. An extension not allowed in
+private windows is refused one the same way whether or not its window is
+open, and can't clear its cookies.
+
+diff --git a/toolkit/components/extensions/parent/.eslintrc.mjs b/toolkit/components/extensions/parent/.eslintrc.mjs
+index 72463a6b2..eab3398a3 100644
+--- a/toolkit/components/extensions/parent/.eslintrc.mjs
++++ b/toolkit/components/extensions/parent/.eslintrc.mjs
+@@ -55,6 +55,9 @@ export default [
+         getOriginAttributesPatternForCookieStoreId: true,
+         isContainerCookieStoreId: true,
+         isDefaultCookieStoreId: true,
++        getCookieStoreIdForPrivateJar: true,
++        getPrivateJarForCookieStoreId: true,
++        isOpenPrivateJar: true,
+         isPrivateCookieStoreId: true,
+         isValidCookieStoreId: true,
+       },
+diff --git a/toolkit/components/extensions/parent/ext-browsingData.js b/toolkit/components/extensions/parent/ext-browsingData.js
+index 660d96aed..d0a206352 100644
+--- a/toolkit/components/extensions/parent/ext-browsingData.js
++++ b/toolkit/components/extensions/parent/ext-browsingData.js
+@@ -132,7 +132,7 @@ const clearCookies = async function (options) {
+ async function clearQuotaManager(options, dataType) {
+   // Can not clear localStorage/indexedDB in private browsing mode,
+   // just ignore.
+-  if (options.cookieStoreId == PRIVATE_STORE) {
++  if (isPrivateCookieStoreId(options.cookieStoreId)) {
+     return;
+   }
+ 
+@@ -346,6 +346,16 @@ class BrowsingDataImpl {
+         }
+       }
+ 
++      if (
++        isPrivateCookieStoreId(options.cookieStoreId) &&
++        !this.extension.privateBrowsingAllowed
++      ) {
++        return Promise.reject({
++          message:
++            "Extension disallowed access to the private cookies storeId.",
++        });
++      }
++
+       if (
+         !isPrivateCookieStoreId(options.cookieStoreId) &&
+         !isDefaultCookieStoreId(options.cookieStoreId) &&
+diff --git a/toolkit/components/extensions/parent/ext-contentScripts.js b/toolkit/components/extensions/parent/ext-contentScripts.js
+index a0778e86d..04506e7ba 100644
+--- a/toolkit/components/extensions/parent/ext-contentScripts.js
++++ b/toolkit/components/extensions/parent/ext-contentScripts.js
+@@ -20,7 +20,7 @@ function getOriginAttributesPatternForCookieStoreId(cookieStoreId) {
+   }
+   if (isPrivateCookieStoreId(cookieStoreId)) {
+     return {
+-      userContextId: Ci.nsIScriptSecurityManager.DEFAULT_USER_CONTEXT_ID,
++      userContextId: getPrivateJarForCookieStoreId(cookieStoreId),
+       privateBrowsingId: 1,
+     };
+   }
+diff --git a/toolkit/components/extensions/parent/ext-cookies.js b/toolkit/components/extensions/parent/ext-cookies.js
+index 48cbe0810..55f5d8b8f 100644
+--- a/toolkit/components/extensions/parent/ext-cookies.js
++++ b/toolkit/components/extensions/parent/ext-cookies.js
+@@ -143,12 +143,14 @@ const convertCookie = ({ cookie, isPrivate }) => {
+     result.expirationDate = cookie.expiry / 1000;
+   }
+ 
+-  if (cookie.originAttributes.userContextId) {
++  if (cookie.originAttributes.privateBrowsingId || isPrivate) {
++    result.storeId = getCookieStoreIdForPrivateJar(
++      cookie.originAttributes.userContextId
++    );
++  } else if (cookie.originAttributes.userContextId) {
+     result.storeId = getCookieStoreIdForContainer(
+       cookie.originAttributes.userContextId
+     );
+-  } else if (cookie.originAttributes.privateBrowsingId || isPrivate) {
+-    result.storeId = PRIVATE_STORE;
+   } else {
+     result.storeId = DEFAULT_STORE;
+   }
+@@ -305,13 +307,21 @@ const oaFromDetails = (details, context, allowPattern) => {
+   };
+ 
+   let isPrivate = context.incognito;
+-  let storeId = isPrivate ? PRIVATE_STORE : DEFAULT_STORE;
++  let storeId = DEFAULT_STORE;
++  if (isPrivate) {
++    // Sval: an extension's page in a private window is in its window's store.
++    originAttributes.userContextId =
++      context.principal.originAttributes.userContextId;
++    storeId = getCookieStoreIdForPrivateJar(originAttributes.userContextId);
++  }
+   if (details.storeId) {
++    originAttributes.userContextId = 0;
+     storeId = details.storeId;
+     if (isDefaultCookieStoreId(storeId)) {
+       isPrivate = false;
+     } else if (isPrivateCookieStoreId(storeId)) {
+       isPrivate = true;
++      originAttributes.userContextId = getPrivateJarForCookieStoreId(storeId);
+     } else {
+       isPrivate = false;
+       let userContextId = getContainerForCookieStoreId(storeId);
+@@ -329,6 +339,9 @@ const oaFromDetails = (details, context, allowPattern) => {
+         "Extension disallowed access to the private cookies storeId."
+       );
+     }
++    if (!isOpenPrivateJar(originAttributes.userContextId)) {
++      throw new ExtensionError(`Invalid cookie store id: "${storeId}"`);
++    }
+   }
+ 
+   // If any of the originAttributes's keys are deleted, isPattern becomes true.
+@@ -811,7 +824,7 @@ this.cookies = class extends ExtensionAPIPersistent {
+             result.push({
+               id: key,
+               tabIds: data[key],
+-              incognito: key == PRIVATE_STORE,
++              incognito: isPrivateCookieStoreId(key),
+             });
+           }
+           return Promise.resolve(result);
+diff --git a/toolkit/components/extensions/parent/ext-downloads.js b/toolkit/components/extensions/parent/ext-downloads.js
+index d3d1234e9..49dfc5d50 100644
+--- a/toolkit/components/extensions/parent/ext-downloads.js
++++ b/toolkit/components/extensions/parent/ext-downloads.js
+@@ -181,7 +181,7 @@ class DownloadItem {
+ 
+   get cookieStoreId() {
+     if (this.download.source.isPrivate) {
+-      return PRIVATE_STORE;
++      return getCookieStoreIdForPrivateJar(this.download.source.userContextId);
+     }
+     if (this.download.source.userContextId) {
+       return getCookieStoreIdForContainer(this.download.source.userContextId);
+diff --git a/toolkit/components/extensions/parent/ext-tabs-base.js b/toolkit/components/extensions/parent/ext-tabs-base.js
+index b22aaedb8..2c814b7f9 100644
+--- a/toolkit/components/extensions/parent/ext-tabs-base.js
++++ b/toolkit/components/extensions/parent/ext-tabs-base.js
+@@ -229,7 +229,9 @@ class TabBase {
+    *        @readonly
+    */
+   get matchesHostPermission() {
+-    return !this.svalBlocked && this.extension.allowedOrigins.matches(this._uri);
++    return (
++      !this.svalBlocked && this.extension.allowedOrigins.matches(this._uri)
++    );
+   }
+ 
+   /**
+@@ -2638,6 +2640,16 @@ function getUserContextIdForCookieStoreId(
+     );
+   }
+ 
++  if (isPrivateBrowsing) {
++    let jar = getPrivateJarForCookieStoreId(cookieStoreId);
++    if (!extension.privateBrowsingAllowed || !isOpenPrivateJar(jar)) {
++      throw new ExtensionError(
++        `No cookie store exists with ID ${cookieStoreId}`
++      );
++    }
++    return jar;
++  }
++
+   if (isContainerCookieStoreId(cookieStoreId)) {
+     if (PrivateBrowsingUtils.permanentPrivateBrowsing) {
+       // Container tabs are not supported in perma-private browsing mode - bug 1320757
+diff --git a/toolkit/components/extensions/parent/ext-toolkit.js b/toolkit/components/extensions/parent/ext-toolkit.js
+index 770abf8f4..758484520 100644
+--- a/toolkit/components/extensions/parent/ext-toolkit.js
++++ b/toolkit/components/extensions/parent/ext-toolkit.js
+@@ -13,6 +13,7 @@
+ 
+ ChromeUtils.defineESModuleGetters(this, {
+   SvalContainers: "moz-src:///browser/components/sval/SvalContainers.sys.mjs",
++  SvalPrivateJars: "moz-src:///browser/components/sval/SvalPrivateJars.sys.mjs",
+ });
+ 
+ XPCOMUtils.defineLazyGlobalGetters(this, ["URL"]);
+@@ -32,7 +33,7 @@ global.CONTAINER_STORE = "firefox-container-";
+ 
+ global.getCookieStoreIdForTab = function (data, tab) {
+   if (data.incognito) {
+-    return PRIVATE_STORE;
++    return getCookieStoreIdForPrivateJar(tab.userContextId);
+   }
+ 
+   // Sval: a tab's store is its Workspace's (SvalContainers).
+@@ -46,7 +47,7 @@ global.getCookieStoreIdForTab = function (data, tab) {
+ 
+ global.getCookieStoreIdForOriginAttributes = function (originAttributes) {
+   if (originAttributes.privateBrowsingId) {
+-    return PRIVATE_STORE;
++    return getCookieStoreIdForPrivateJar(originAttributes.userContextId);
+   }
+ 
+   if (originAttributes.userContextId) {
+@@ -56,8 +57,36 @@ global.getCookieStoreIdForOriginAttributes = function (originAttributes) {
+   return DEFAULT_STORE;
+ };
+ 
++// Sval: each private window's cookies are a store of their own, named for the
++// window's jar (SvalPrivateJars). PRIVATE_STORE alone is the jar no window
++// uses.
++global.getCookieStoreIdForPrivateJar = function (userContextId) {
++  return userContextId ? `${PRIVATE_STORE}-${userContextId}` : PRIVATE_STORE;
++};
++
++// The jar a private store's id names, or null for any other store. It may be no
++// open window's, which only an extension allowed in private windows may learn
++// (isOpenPrivateJar), so each caller checks that first.
++global.getPrivateJarForCookieStoreId = function (storeId) {
++  if (storeId == PRIVATE_STORE) {
++    return Ci.nsIScriptSecurityManager.DEFAULT_USER_CONTEXT_ID;
++  }
++  if (!storeId?.startsWith(`${PRIVATE_STORE}-`)) {
++    return null;
++  }
++  let jar = Number(storeId.substring(PRIVATE_STORE.length + 1));
++  return SvalPrivateJars.isPrivateJar(jar) &&
++    getCookieStoreIdForPrivateJar(jar) === storeId
++    ? jar
++    : null;
++};
++
++global.isOpenPrivateJar = function (jar) {
++  return !jar || SvalPrivateJars.isOpen(jar);
++};
++
+ global.isPrivateCookieStoreId = function (storeId) {
+-  return storeId == PRIVATE_STORE;
++  return getPrivateJarForCookieStoreId(storeId) !== null;
+ };
+ 
+ global.isDefaultCookieStoreId = function (storeId) {
+@@ -109,7 +138,7 @@ global.getOriginAttributesPatternForCookieStoreId = function (cookieStoreId) {
+   }
+   if (isPrivateCookieStoreId(cookieStoreId)) {
+     return {
+-      userContextId: Ci.nsIScriptSecurityManager.DEFAULT_USER_CONTEXT_ID,
++      userContextId: getPrivateJarForCookieStoreId(cookieStoreId),
+       privateBrowsingId: 1,
+     };
+   }
+diff --git a/toolkit/components/extensions/test/mochitest/test_ext_cookies.html b/toolkit/components/extensions/test/mochitest/test_ext_cookies.html
+index 397a9e301..623fc5dc3 100644
+--- a/toolkit/components/extensions/test/mochitest/test_ext_cookies.html
++++ b/toolkit/components/extensions/test/mochitest/test_ext_cookies.html
+@@ -106,6 +106,7 @@ add_task(async function test_cookies() {
+         url: PRIVATE_TEST_URL,
+       });
+       let tabId = await tabReadyPromise;
++      PRIVATE_STORE_ID = (await browser.tabs.get(tabId)).cookieStoreId;
+       return {windowId, tabId};
+     }
+ 
+@@ -127,7 +128,8 @@ add_task(async function test_cookies() {
+     const TEST_URL_WITH_PATH = TEST_URL + TEST_PATH;
+     const TEST_COOKIE_PATH = `/${TEST_PATH}`;
+     const STORE_ID = "firefox-default";
+-    const PRIVATE_STORE_ID = "firefox-private";
++    // Sval: each private window is a store of its own.
++    let PRIVATE_STORE_ID;
+ 
+     let expected = {
+       name: "name1",
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js b/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js
+index 158b8bd9c..488ab4d78 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js
+@@ -82,6 +82,8 @@ add_task(async function testCookies() {
+   }
+ 
+   let extension = ExtensionTestUtils.loadExtension({
++    // Sval: clearing a private window's cookies takes access to it.
++    incognitoOverride: "spanning",
+     background,
+     manifest: {
+       permissions: ["browsingData"],

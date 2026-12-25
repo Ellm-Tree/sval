@@ -11,8 +11,9 @@
 #   scripts/upstream-tests.sh --shard 2/2
 #
 # --shard I/N prints the I'th of N shards. The tests on the defaults go by
-# directory, each to the shard with the fewest so far, and every group with
-# prefs goes to the last shard. Mozilla's tests in one directory run in
+# directory, each to the shard with the least so far, and every group with
+# prefs goes to the last shard. An xpcshell test counts as a tenth of one:
+# it opens no browser, and the harness runs many at once. Mozilla's tests in one directory run in
 # order and some leave state the next one in that order clears, so a
 # directory stays whole. Each group a shard holds costs a harness start-up
 # per kind of test in it, so a group with prefs runs once, whole. CI's first
@@ -87,7 +88,7 @@ done | LC_ALL=C sort -u | awk -F'\t' -v shard="$shard" -v shards="$shards" '
   $1 == "" {
     dir = $2; sub(/\/[^\/]*$/, "", dir)
     if (!(dir in owner)) { order[++dirs] = dir; owner[dir] = 0 }
-    size[dir]++
+    size[dir] += dir ~ /\/xpcshell$/ ? 0.1 : 1
   }
   END {
     # Directories in list order, each to the shard with the fewest tests.

@@ -1,0 +1,96 @@
+Sval: Mozilla's container API tests take jars of their own as containers
+
+A container is an isolated Workspace of the user's (SvalContainers), which
+needs a window's engine, and these tests open no window. A stand-in makes the
+first five jars containers, so the tests of cookies, downloads and scripts in
+a container run as Mozilla wrote them.
+
+diff --git a/toolkit/components/extensions/test/xpcshell/head.js b/toolkit/components/extensions/test/xpcshell/head.js
+index 20754c39fc..d88b35a141 100644
+--- a/toolkit/components/extensions/test/xpcshell/head.js
++++ b/toolkit/components/extensions/test/xpcshell/head.js
+@@ -651,3 +651,20 @@ async function crashExtensionBackground(extension, bgBrowser) {
+   info("Waiting for crash to be detected by the internals");
+   await byeProm;
+ }
++
++// Sval: a container is an isolated Workspace of the user's, which needs a
++// window's engine. This makes the jars from 1 to `count` containers for the
++// test, whose cookies, downloads and scripts only read the jar.
++function useContainerJars(count) {
++  const { SvalContainers } = ChromeUtils.importESModule(
++    "moz-src:///browser/components/sval/SvalContainers.sys.mjs"
++  );
++  const { isContainerJar } = SvalContainers;
++  SvalContainers.isContainerJar = id => {
++    const jar = Number(id);
++    return Number.isInteger(jar) && jar >= 1 && jar <= count;
++  };
++  registerCleanupFunction(() => {
++    SvalContainers.isContainerJar = isContainerJar;
++  });
++}
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js b/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js
+index 82403590c4..158b8bd9cc 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_browsingData_cookies_cookieStoreId.js
+@@ -65,6 +65,8 @@ async function setUpCookies() {
+   addCookie(COOKIE_CONTAINER);
+ }
+ 
++add_setup(() => useContainerJars(5));
++
+ add_task(async function testCookies() {
+   Services.prefs.setBoolPref("privacy.userContext.enabled", true);
+ 
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_contentScripts_register.js b/toolkit/components/extensions/test/xpcshell/test_ext_contentScripts_register.js
+index d914a9a4d4..4b6ed8dcba 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_contentScripts_register.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_contentScripts_register.js
+@@ -25,6 +25,8 @@ function check_applied_styles() {
+   });
+ }
+ 
++add_setup(() => useContainerJars(5));
++
+ add_task(async function test_contentscripts_register_css() {
+   async function background() {
+     let cssCode = `
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_cookies_errors.js b/toolkit/components/extensions/test/xpcshell/test_ext_cookies_errors.js
+index 1c40f2f73f..47eecbf0b3 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_cookies_errors.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_cookies_errors.js
+@@ -1,5 +1,7 @@
+ "use strict";
+ 
++add_setup(() => useContainerJars(5));
++
+ add_task(async function setup_cookies() {
+   let extension = ExtensionTestUtils.loadExtension({
+     incognitoOverride: "spanning",
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_downloads_cookieStoreId.js b/toolkit/components/extensions/test/xpcshell/test_ext_downloads_cookieStoreId.js
+index 08a2214833..026cf33f34 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_downloads_cookieStoreId.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_downloads_cookieStoreId.js
+@@ -421,6 +421,8 @@ async function populateDownloads(extension) {
+   });
+ }
+ 
++add_setup(() => useContainerJars(5));
++
+ add_task(async function setup() {
+   const nsIFile = Ci.nsIFile;
+   const downloadDir = FileUtils.getDir("TmpD", ["downloads"]);
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_userScripts_register.js b/toolkit/components/extensions/test/xpcshell/test_ext_userScripts_register.js
+index fd57cd2736..9a81cd3214 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_userScripts_register.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_userScripts_register.js
+@@ -11,6 +11,8 @@ server.registerDirectory("/data/", do_get_file("data"));
+ 
+ const BASE_URL = `http://localhost:${server.identity.primaryPort}/data`;
+ 
++add_setup(() => useContainerJars(5));
++
+ add_task(async function test_userscripts_register_cookieStoreId() {
+   async function background() {
+     const matches = ["<all_urls>"];
