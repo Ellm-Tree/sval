@@ -4732,14 +4732,17 @@ browser[sval-agent-layer] {
 /* ------------------------------------------------------------ undo */
 
 /* The Undo message (`SvalUndoMessage.sys.mjs`, `sval-undo-message.css`) on
- * the chrome's tokens, centred over the foot of the page area: the panel's
+ * the chrome's tokens, centred over the top of the page area: the panel's
  * for the whole window (`SvalPanelUndo`), and a page picked up from another
  * device for its own tab (`SvalDirectPlaces`). */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 .sval-undo-region,
-.sval-picked-up {
+:is(.sval-picked-up, .sval-picked-up-leaving) {
+  /* Zero-G's pill floats over the page's top (`sval-toolbar.css`), and the
+   * message stands below it. */
+  --sval-undo-drop: 0px;
   position: absolute;
-  inset-block-end: var(--space-large);
+  inset-block-start: calc(var(--space-large) + var(--sval-undo-drop));
   inset-inline: 0;
   display: flex;
   justify-content: center;
@@ -4749,26 +4752,21 @@ browser[sval-agent-layer] {
   > .sval-undo {
     pointer-events: auto;
   }
+
+  :root[sval-zero-g]:not([inDOMFullscreen]) & {
+    --sval-undo-drop: calc(12px + var(--sval-control-h) + var(--sval-zero-g-drop, 0px));
+  }
 }
 
 .sval-undo-region {
   /* Over a Quick Peek, which stands at 11 in the same box. */
   z-index: 12;
-  /* The page's own foot, inside the window's margin. */
-  inset-block-end: calc(var(--sval-window-margin) + var(--space-large));
+  /* The page's own top, below the notification bars. */
+  inset-block-start: calc(anchor(--sval-page top, 0px) + var(--sval-frame-top, 0px) + var(--space-large) + var(--sval-undo-drop));
 
   :root[inDOMFullscreen] & {
     display: none;
   }
-}
-
-/* Over a Split's footers, which name each pane's page. */
-#tabbrowser-tabbox:has(> #tabbrowser-tabpanels[splitview]) > .sval-undo-region {
-  inset-block-end: calc(var(--sval-window-margin) + var(--sval-split-footer-h) + var(--space-large));
-}
-
-.browserStack:has(> split-view-footer:not([hidden])) > .sval-picked-up {
-  inset-block-end: calc(var(--sval-split-footer-h) + var(--space-large));
 }
 
 /* One message shows at a time: the panel's holds a delete back. */
@@ -4776,26 +4774,11 @@ browser[sval-agent-layer] {
   visibility: hidden;
 }
 
-.sval-undo,
+:is(.sval-undo, .sval-undo-leaving),
 #confirmation-hint {
-  --sval-undo-host-ink: var(--sval-text);
-  --sval-undo-host-action: var(--sval-action);
+  --sval-undo-host-ground: var(--sval-window-color);
+  --sval-undo-host-dark: var(--sval-surface-dark);
   --sval-undo-font: var(--sval-font);
-}
-
-.sval-undo {
-  animation: sval-undo-rise 160ms cubic-bezier(0.22, 0.8, 0.24, 1);
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-@keyframes sval-undo-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 
 /* Firefox's confirmation hint (`ConfirmationHint`), a small message beside

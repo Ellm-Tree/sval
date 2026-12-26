@@ -947,6 +947,8 @@ support-files = ["sval_typed_text.html"]
 
 ["browser_sval_passkey_transports.js"]
 
+["browser_sval_pdf_close.js"]
+
 ["browser_sval_peek.js"]
 
 ["browser_sval_peek_archive.js"]

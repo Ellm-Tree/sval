@@ -155,6 +155,83 @@ function buildRing(doc) {
   return ring;
 }
 
+/** How long the message takes to shrink away, and to rewind. */
+const GONE_MS = 160;
+const UNDONE_MS = 560;
+
+/**
+ * Starts the message's way out. One that ran out or was dismissed shrinks
+ * away. One whose Undo was taken rewinds: it folds into the circle its
+ * Dismiss stands in, where an arrow turns back once
+ * (`sval-undo-message.css`), and the circle goes.
+ *
+ * @param {Element} el
+ * @param {boolean} undone
+ * @returns {number} how long it takes, in milliseconds.
+ */
+function startLeaving(el, undone) {
+  const { width, height } = el.getBoundingClientRect();
+  el.classList.replace("sval-undo", "sval-undo-leaving");
+  if (!undone) {
+    el.animate([{ opacity: 0, transform: "scale(0.88)" }], {
+      duration: GONE_MS,
+      easing: "ease-in",
+      fill: "forwards",
+    });
+    return GONE_MS;
+  }
+  el.classList.add("sval-undo-rewinding");
+  el.animate(
+    [
+      { width: `${width}px`, height: `${height}px` },
+      { width: "40px", height: "40px" },
+    ],
+    {
+      duration: UNDONE_MS * 0.5,
+      easing: "cubic-bezier(0.45, 0, 0.15, 1)",
+      fill: "forwards",
+    }
+  );
+  el.animate([{ opacity: 0, transform: "scale(0.6)" }], {
+    delay: UNDONE_MS * 0.75,
+    duration: UNDONE_MS * 0.25,
+    easing: "ease-in",
+    fill: "forwards",
+  });
+  return UNDONE_MS;
+}
+
+/**
+ * Animates the message out and takes it away, the one way every Undo message
+ * goes. From the call on it is no message: it takes no press, focus or screen
+ * reader, and a new message can stand in its place. The end is timed on the
+ * privileged clock, which a page the message shows over cannot stop.
+ *
+ * @param {Element} el The message, as {@link buildUndoMessage} made it.
+ * @param {object} [options]
+ * @param {boolean} [options.undone] Whether its Undo was taken.
+ * @param {Element} [options.box] What goes with it, when a host wraps it.
+ * @param {boolean} [options.reducedMotion] Takes it away at once.
+ * @returns {Promise<void>} once it is gone.
+ */
+export async function leaveUndoMessage(
+  el,
+  {
+    undone = false,
+    box = el,
+    reducedMotion = el.documentGlobal?.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches,
+  } = {}
+) {
+  if (el.isConnected && !reducedMotion) {
+    const ms = startLeaving(el, undone);
+    el.inert = true;
+    await new Promise(resolve => setTimeout(resolve, ms));
+  }
+  box.remove();
+}
+
 /**
  * The message's time: it runs out once, after {@link UNDO_MESSAGE_MS} of
  * running, and stands still while anything holds it, such as the pointer or

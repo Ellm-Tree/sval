@@ -1297,8 +1297,10 @@
     0 2px 6px rgba(3, 5, 26, 0.16);
 }
 
-:root[sval-zero-g] #tabbrowser-tabpanels {
-  anchor-name: --sval-zero-g-page;
+/* The page area, below the notification bars. The Undo message
+   (`sval-panel.css`) stands from it too. */
+#tabbrowser-tabpanels {
+  anchor-name: --sval-page;
 }
 
 :root[sval-zero-g]:not([inDOMFullscreen]) #tabbrowser-tabbox > #sval-zero-g-pill {
@@ -1306,7 +1308,7 @@
   --sval-zero-g-w: min(560px, 100% - 2 * var(--sval-zero-g-side));
   display: flex;
   position: absolute;
-  top: calc(anchor(--sval-zero-g-page top, 0px) + var(--sval-frame-top, var(--sval-window-margin)) + 12px + var(--sval-zero-g-drop, 0px));
+  top: calc(anchor(--sval-page top, 0px) + var(--sval-frame-top, var(--sval-window-margin)) + 12px + var(--sval-zero-g-drop, 0px));
   /* The pill's start on the panel's side stays 12px past the hidden
      panel's corner (`SvalToolbar.clearCorner`), which narrows the pill
      where the page has too little room for both. */

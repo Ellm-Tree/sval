@@ -49,8 +49,8 @@ import {
   buildUndoMessage,
   focusTypesIn,
   isUndoKey,
+  leaveUndoMessage,
 } from "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs";
-import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
 const STYLESHEET = "chrome://browser/content/sval/sval-element-picker.css";
 
@@ -1387,7 +1387,7 @@ class PickerOverlay {
       await this.#undoRule();
     }
     this.#state = "toast";
-    this.#closeToast();
+    this.#closeToast({ undone: true });
   }
 
   async #undoRule() {
@@ -1415,21 +1415,16 @@ class PickerOverlay {
     }
   }
 
-  async #closeToast() {
+  async #closeToast({ undone = false } = {}) {
     if (this.#state != "toast") {
       return;
     }
     this.#state = "closing";
     this.#toastCountdown?.stop();
-    if (!this.#reducedMotion) {
-      const fade = this.#toast.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: FADE_MS,
-        easing: EASE_IN,
-        fill: "forwards",
-      });
-      await new Promise(resolve => setTimeout(resolve, FADE_MS));
-      fade.cancel();
-    }
+    await leaveUndoMessage(this.#toast, {
+      undone,
+      reducedMotion: this.#reducedMotion,
+    });
     this.#actor.overlayGone(this, false);
   }
 

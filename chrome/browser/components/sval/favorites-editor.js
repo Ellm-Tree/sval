@@ -57,10 +57,15 @@ const SvalFavoritesEditorPage = {
     const { SvalLocalSettings } = ChromeUtils.importESModule(
       "moz-src:///browser/components/sval/SvalLocalSettings.sys.mjs"
     );
-    const { buildUndoMessage, UndoCountdown, isUndoKey, focusTypesIn } =
-      ChromeUtils.importESModule(
-        "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs"
-      );
+    const {
+      buildUndoMessage,
+      leaveUndoMessage,
+      UndoCountdown,
+      isUndoKey,
+      focusTypesIn,
+    } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs"
+    );
     const { AppConstants } = ChromeUtils.importESModule(
       "resource://gre/modules/AppConstants.sys.mjs"
     );
@@ -592,17 +597,18 @@ const SvalFavoritesEditorPage = {
       el.addEventListener("focusin", () => countdown.hold("focus", true));
       el.addEventListener("focusout", () => countdown.hold("focus", false));
       undoButton.addEventListener("click", () => {
-        hideUndo();
         undo();
       });
       dismissButton.addEventListener("click", () => hideUndo());
       host.replaceChildren(el);
       undoMessage = { el, countdown };
     };
-    const hideUndo = () => {
-      undoMessage?.countdown.stop();
-      undoMessage = null;
-      $(".sval-fe-undo-host").replaceChildren();
+    const hideUndo = ({ undone = false } = {}) => {
+      if (undoMessage) {
+        undoMessage.countdown.stop();
+        leaveUndoMessage(undoMessage.el, { undone });
+        undoMessage = null;
+      }
     };
 
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -634,7 +640,7 @@ const SvalFavoritesEditorPage = {
 
     const undo = () =>
       run("undo", async () => {
-        hideUndo();
+        hideUndo({ undone: true });
         await SvalFavorites.undo();
       });
     const redo = () =>

@@ -341,10 +341,10 @@
   bottom: 16px;
   width: fit-content;
   margin-inline: auto;
-  animation: sval-picker-bar-in var(--dur-fast) var(--ease-orbit);
 }
 
 .bar {
+  animation: sval-picker-bar-in var(--dur-fast) var(--ease-orbit);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -739,11 +739,17 @@
    tokens. */
 
 .toast {
+  top: 16px;
+  bottom: auto;
   max-width: min(560px, 100% - 32px);
 
-  --sval-undo-host-ink: var(--text-strong);
-  --sval-undo-host-action: var(--action-primary);
+  --sval-undo-host-ground: var(--overlay-surface);
+  --sval-undo-host-dark: 1;
   --sval-undo-font: var(--font);
+}
+
+.overlay[scheme="light"] .toast {
+  --sval-undo-host-dark: 0;
 }
 
 .overlay[reduced-motion] .sval-undo-ring {

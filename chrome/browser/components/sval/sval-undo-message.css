@@ -6,35 +6,35 @@
  * around Dismiss empties as the message's time runs out. */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
-/* The message's colours, and Firefox's confirmation hint's (`sval-panel.css`).
- * The surface is the host's strongest ink and the words are its opposite, so
- * the message stands off the window in every palette, where a surface in the
- * window's own colour is lost against it. The edge is a wash of the words'
- * colour, which keeps a dark message's outline over a dark page and a light
- * one's over a light page. A host sets:
+/* The message's colours, and Firefox's confirmation hint's (`sval-panel.css`):
+ * the host's hue at the far end of its lightness, pale on a dark host and deep
+ * on a light one. A surface near the host's own colour is lost against the
+ * window. The words take the same hue from the other end, and Undo is a wash of
+ * them, so the words lead.
+ * A host sets:
  *
- *   --sval-undo-host-ink     its strongest text colour
- *   --sval-undo-host-action  its primary button's fill, which takes white text
+ *   --sval-undo-host-ground  its background colour
+ *   --sval-undo-host-dark    1 where that background is dark, else 0
  *   --sval-undo-font         its font
  */
 @media not (forced-colors) {
-  .sval-undo,
+  :is(.sval-undo, .sval-undo-leaving),
   #confirmation-hint {
-    --sval-undo-surface: var(--sval-undo-host-ink);
-    --sval-undo-ink: oklch(from var(--sval-undo-surface) clamp(0.18, (0.6 - l) * 1000, 1) 0 0);
+    --sval-undo-surface: oklch(from var(--sval-undo-host-ground) calc(0.32 + 0.56 * var(--sval-undo-host-dark)) min(c * 1.4, 0.11) h);
+    --sval-undo-ink: oklch(from var(--sval-undo-host-ground) calc(0.97 - 0.75 * var(--sval-undo-host-dark)) min(c, 0.05) h);
     --sval-undo-muted: color-mix(in srgb, var(--sval-undo-ink) 74%, var(--sval-undo-surface));
     --sval-undo-edge: color-mix(in srgb, var(--sval-undo-ink) 34%, var(--sval-undo-surface));
     --sval-undo-shadow: 0 8px 28px rgba(3, 5, 26, 0.38), 0 1px 4px rgba(3, 5, 26, 0.3);
-    --sval-undo-button: var(--sval-undo-host-action);
-    --sval-undo-button-hover: color-mix(in srgb, var(--sval-undo-host-action) 86%, #000000);
-    --sval-undo-button-ink: #ffffff;
+    --sval-undo-button: color-mix(in srgb, var(--sval-undo-ink) 16%, var(--sval-undo-surface));
+    --sval-undo-button-hover: color-mix(in srgb, var(--sval-undo-ink) 28%, var(--sval-undo-surface));
+    --sval-undo-button-ink: var(--sval-undo-ink);
     --sval-undo-focus: var(--sval-undo-ink);
     --sval-undo-fill: var(--sval-undo-ink);
   }
 }
 
 @media (forced-colors) {
-  .sval-undo,
+  :is(.sval-undo, .sval-undo-leaving),
   #confirmation-hint {
     --sval-undo-surface: Canvas;
     --sval-undo-ink: CanvasText;
@@ -49,7 +49,36 @@
   }
 }
 
+/* It grows in as the Launcher over the page does (`sval-launcher.css`), and
+ * leaves by `leaveUndoMessage`, under `.sval-undo-leaving`, which nothing
+ * presses or finds as a message. */
 .sval-undo {
+  animation:
+    sval-undo-grow 520ms var(--sval-launcher-spring, cubic-bezier(0.3, 1.4, 0.5, 1)),
+    sval-undo-fade 160ms linear;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+.sval-undo-leaving {
+  pointer-events: none;
+}
+
+@keyframes sval-undo-grow {
+  from {
+    transform: scale(0.88);
+  }
+}
+
+@keyframes sval-undo-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+:is(.sval-undo, .sval-undo-leaving) {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -102,10 +131,6 @@
   white-space: nowrap;
   cursor: default;
 
-  &:hover {
-    background: var(--sval-undo-button-hover);
-  }
-
   &:focus-visible {
     outline: 2px solid var(--sval-undo-focus);
     outline-offset: 1px;
@@ -115,6 +140,10 @@
 .sval-undo-button {
   gap: 6px;
   padding: 0 12px;
+
+  &:hover {
+    background: var(--sval-undo-button-hover);
+  }
 }
 
 .sval-undo-key {
@@ -138,25 +167,63 @@
   }
 
   &:hover {
+    background: var(--sval-undo-button);
     color: var(--sval-undo-ink);
   }
 }
 
 .sval-undo-ring {
+  /* Inside the hover's disc, clear of its edge. */
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
   /* The ring starts at the top. */
   transform: rotate(-90deg);
   fill: none;
   stroke: var(--sval-undo-fill);
-  stroke-width: 2px;
+  stroke-width: 1.5px;
   stroke-dasharray: 1;
   pointer-events: none;
 
   @media (prefers-reduced-motion: reduce) {
     display: none;
+  }
+}
+
+/* A message whose Undo was taken folds into its Dismiss's circle, at its end.
+ * What it said fades before the fold reaches it, and an arrow turning back
+ * takes the cross's place. */
+.sval-undo-rewinding {
+  justify-content: flex-end;
+  overflow: hidden;
+
+  > :is(.sval-undo-text, .sval-undo-button) {
+    flex: none;
+    opacity: 0;
+    transition: opacity 120ms linear;
+  }
+
+  > .sval-undo-dismiss {
+    background: transparent;
+    color: var(--sval-undo-ink);
+
+    &::before {
+      width: 16px;
+      height: 16px;
+      mask-image: var(--sval-icon-restore);
+      animation: sval-undo-turn-back 420ms cubic-bezier(0.45, 0, 0.15, 1);
+    }
+  }
+
+  .sval-undo-ring {
+    display: none;
+  }
+}
+
+@keyframes sval-undo-turn-back {
+  to {
+    rotate: -360deg;
   }
 }
 

@@ -361,7 +361,10 @@ export const SvalFirefox = {
    * shape): each text value of `id` and `xpath`, in its frames' too, a blank
    * line between each. A checkbox's, a list's or a file field's value is no
    * string, and an editable document's `innerHTML` is markup, so neither is
-   * typed text.
+   * typed text. A colour field's value is a string that is always `#` and six
+   * lowercase hex digits, and every colour field has one, chosen or not: the
+   * PDF viewer has two. The form data does not name a field's type, so a value
+   * of that form is taken for a colour.
    *
    * @param {?object} formdata
    * @returns {string} "" when nothing was typed.
@@ -377,7 +380,11 @@ export const SvalFirefox = {
           continue;
         }
         for (const value of Object.values(fields)) {
-          if (typeof value === "string" && value.trim()) {
+          if (
+            typeof value === "string" &&
+            value.trim() &&
+            !/^#[0-9a-f]{6}$/.test(value)
+          ) {
             texts.push(value);
           }
         }

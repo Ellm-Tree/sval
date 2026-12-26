@@ -410,7 +410,7 @@ async function hintAnchor(show) {
 /**
  * Firefox anchors a confirmation hint to its app menu button when the widget
  * the hint is about is not in the toolbar. The header draws no app menu
- * button, so each of those hints shows over the foot of the page.
+ * button, so each of those hints shows over the top of the page.
  */
 add_task(async function a_screenshot_copied_hint_shows_over_the_page() {
   const { ScreenshotsUtils } = ChromeUtils.importESModule(

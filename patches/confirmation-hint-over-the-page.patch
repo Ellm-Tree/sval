@@ -2,7 +2,7 @@ Sval: a confirmation hint with nothing to point at shows over the page
 
 ConfirmationHint.show falls back to the panel toggle when its caller has no
 anchor on screen, such as a copied address with the address bar hidden. The
-toggle has nothing to do with what the user did. The foot of the page is where
+toggle has nothing to do with what the user did. The top of the page is where
 Sval's Undo message shows, so the hint shows there too.
 
 A hint asked for while another is up takes its place. openPopup does nothing
@@ -20,7 +20,7 @@ index ac9bdd5c7f..64e2c1bda2 100644
 -    // Sval: the header draws no app menu button, so its panel toggle takes
 -    // the hints Firefox anchors there.
 -    anchor ??= document.getElementById("sval-panel-button");
-+    // Sval: a hint with nothing on screen to point at shows over the foot of
++    // Sval: a hint with nothing on screen to point at shows over the top of
 +    // the page, where the Undo message does.
 +    const overPage = !anchor;
 +    anchor ??= document.getElementById("tabbrowser-tabpanels");
@@ -49,11 +49,11 @@ index ac9bdd5c7f..64e2c1bda2 100644
 +    };
 +
 +    position = overPage
-+      ? "bottomcenter bottomcenter"
++      ? "topcenter topcenter"
 +      : (position ?? "bottomleft topleft");
-+    // Over a Split's footers, as the Undo message is.
-+    const footer = gBrowser.tabpanels.hasAttribute("splitview") ? 28 : 0;
-+    const y = overPage ? -28 - footer : 0;
++    const top = el => el.getBoundingClientRect().top;
++    const undo = overPage && document.querySelector(".sval-undo-region");
++    const y = undo ? Math.max(0, top(undo) - top(anchor)) : 0;
 +
 +    // Sval: openPopup does nothing to an open panel, so popupshown, which
 +    // shows the text and starts the timer, never comes for a second hint.

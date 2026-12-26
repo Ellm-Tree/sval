@@ -4,7 +4,7 @@
 /**
  * The Workspace panel's Undo message: after closing several tabs or a split,
  * deleting a group, a pin or a Workspace, or unpinning a pin, a message with
- * Undo shows over the foot of the page for a few seconds. It is the Undo message
+ * Undo shows over the top of the page for a few seconds. It is the Undo message
  * every timed Undo shows (`SvalUndoMessage`).
  *
  * **The delete waits on the message.** What the user deleted leaves the
@@ -38,6 +38,7 @@ import {
   UndoCountdown,
   buildUndoMessage,
   isUndoKey,
+  leaveUndoMessage,
   undoShortcut,
 } from "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs";
 
@@ -307,7 +308,7 @@ export class SvalPanelUndo {
     }
     held.settled = true;
     this.#held = null;
-    this.#remove({ refocus: true });
+    this.#remove({ refocus: true, undone: true });
     await held.undo();
   }
 
@@ -486,7 +487,7 @@ export class SvalPanelUndo {
       }
     });
     this.#offer = offer;
-    region.append(el);
+    region.replaceChildren(el);
     offer.countdown = new UndoCountdown({
       ring,
       reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -505,9 +506,10 @@ export class SvalPanelUndo {
    * @param {object} [options]
    * @param {boolean} [options.refocus] Gives focus back to the tree, for a
    *   message that held it.
+   * @param {boolean} [options.undone] Whether its Undo was taken.
    * @returns {boolean} whether a message was showing.
    */
-  #remove({ refocus = false } = {}) {
+  #remove({ refocus = false, undone = false } = {}) {
     const offer = this.#offer;
     if (!offer) {
       return false;
@@ -515,7 +517,7 @@ export class SvalPanelUndo {
     this.#offer = null;
     offer.countdown?.stop();
     const had = offer.el.contains(this.#window.document.activeElement);
-    offer.el.remove();
+    leaveUndoMessage(offer.el, { undone });
     if (refocus || had) {
       this.#view.refocus();
     }

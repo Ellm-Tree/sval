@@ -1273,7 +1273,7 @@ add_task(async function the_undo_key_undoes_with_focus_in_the_panel() {
 
 /**
  * The message names the undo key on its Undo button, and holds its text, Undo
- * and Dismiss on one line, over the foot of the page and centred on it.
+ * and Dismiss on one line, over the top of the page and centred on it.
  */
 add_task(async function the_message_lays_out_its_parts() {
   messageLasts();
@@ -1311,8 +1311,8 @@ add_task(async function the_message_lays_out_its_parts() {
     page.left + page.width / 2,
     "the message is centred on the page"
   );
-  Assert.less(box.bottom, page.bottom, "inside its foot");
-  Assert.greater(box.top, middle(page), "in its lower half");
+  Assert.greater(box.top, page.top, "inside its top");
+  Assert.less(box.bottom, middle(page), "in its upper half");
 });
 
 /** A click on each of the message's buttons reaches it over the page. */
@@ -1331,6 +1331,10 @@ add_task(async function the_message_takes_clicks_over_the_page() {
   await closeRows(ids);
   await clickOn(message().querySelector(".sval-undo-dismiss"), "Dismiss");
   Assert.ok(!message(), "Dismiss takes the message away");
+  await TestUtils.waitForCondition(
+    () => !SvalPanel._els.undoRegion.childElementCount,
+    "and it has shrunk out of sight"
+  );
   await TestUtils.waitForCondition(async () => {
     const all = await nodes(SvalPanel.engine);
     return ids.every(id => !(id in all));

@@ -76,7 +76,7 @@ From the top:
   (`SvalFavoritesStore.countIn`). A separator is a thin line across both
   columns. Rows are a fixed height and virtualised, so 5,000 favorites
   draw as fast as 50.
-- **The Undo message** (`SvalUndoMessage`), over the foot of the outline, so
+- **The Undo message** (`SvalUndoMessage`), over the top of the outline, so
   no row moves as it comes and goes.
 - **A footer:** the keys the outline answers, each with what it does, as the
   tab switcher's footer shows its own, and the Done pill. A window too short

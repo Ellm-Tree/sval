@@ -19,7 +19,7 @@ Each message Sval gives the user has its own place:
 | Sval itself: updates, a pairing that failed, a changed search engine | A notices button in the header (§5) |
 | Extension notices, and refusals at install | The extensions button (§6) |
 | The result of something the user did in a dialog or on a page of Sval's | That dialog or page (§7) |
-| Something just happened, with Undo or Go Back | A pill over the foot of the page (§7.1) |
+| Something just happened, with Undo or Go Back | A pill over the top of the page (§7.1) |
 | Something just happened, with nothing to press | A bubble beside what the user acted on (§7.1) |
 
 A user who never has a sync problem sees one small moon at the bottom of the
@@ -278,10 +278,10 @@ Two small messages share one look (§9.7).
 
 **The pill** says what was done and offers to take it back: Undo after a
 close or a delete, and Go Back after a page scrolls to where another device
-left off. It stands centred over the foot of the page, above a Split's
-footers, and one shows at a time. It goes after 8 seconds, which a ring around
+left off. It stands centred over the top of the page, below Zero-G's
+pill, and one shows at a time. It goes after 8 seconds, which a ring around
 Dismiss counts down, and waits while the pointer or focus is on it. Manage
-Favorites shows it over the foot of its own list, because the dialog covers
+Favorites shows it over the top of its own list, because the dialog covers
 the page.
 
 **The bubble** confirms something with nothing to take back, such as "Added
@@ -389,9 +389,16 @@ tinted only when the line has buttons. The values are in `settings.css`,
 
 ### 9.7 The pill and the bubble
 
-Their fill is the window's strongest text colour, and their words are its
-opposite: near-black in a light Workspace and white in a dark one. A surface
-in the Workspace's own colour is lost against the window, and the page under
-it can be any colour. A thin edge in the words' colour keeps the outline over
-a page as dark or as light as the fill. Undo and Go Back are filled with the
-action colour. The values are in `sval-undo-message.css`.
+Their fill is the Workspace's hue at the far end of its lightness: pale in a
+dark Workspace and deep in a light one, with the words in the same hue from
+the other end. A surface near the Workspace's own colour is lost against the
+window, and the page under it can be any colour. A thin edge in the words'
+colour keeps the outline over a page as dark or as light as the fill. Undo
+and Go Back are a wash of the words' colour, so the words lead. The values are
+in `sval-undo-message.css`.
+
+The pill grows in as the Launcher over the page does, and shrinks out when its
+time runs out or it is dismissed. When its Undo or Go Back is taken, by button
+or key, it rewinds instead: it folds into Dismiss's circle, where an arrow
+turns back once, and the circle goes. Every pill moves through the same code
+(`leaveUndoMessage`). With reduced motion it comes and goes at once.

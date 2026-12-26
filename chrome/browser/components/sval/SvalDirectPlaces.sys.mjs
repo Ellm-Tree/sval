@@ -24,6 +24,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   buildUndoMessage:
     "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
   htmlElement: "moz-src:///browser/components/sval/SvalDom.sys.mjs",
+  leaveUndoMessage:
+    "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
   registerActor: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   scrollBack: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   scrollTab: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
@@ -350,9 +352,11 @@ export const SvalDirectPlaces = {
     box.setAttribute("role", "status");
     box.append(el);
     let countdown = null;
-    const close = () => {
+    const close = ({ undone = false } = {}) => {
       countdown?.stop();
-      box.remove();
+      // A message that comes meanwhile finds no box of this one's.
+      box.classList.replace("sval-picked-up", "sval-picked-up-leaving");
+      lazy.leaveUndoMessage(el, { undone, box });
     };
     undoButton.addEventListener("click", () => {
       const browser = tab.linkedBrowser;
@@ -362,9 +366,9 @@ export const SvalDirectPlaces = {
       } else {
         lazy.scrollBack(tab);
       }
-      close();
+      close({ undone: true });
     });
-    dismissButton.addEventListener("click", close);
+    dismissButton.addEventListener("click", () => close());
     el.addEventListener("mouseover", () => countdown?.hold("hover", true));
     el.addEventListener("mouseout", event => {
       if (!el.contains(event.relatedTarget)) {
@@ -379,7 +383,7 @@ export const SvalDirectPlaces = {
     countdown = new lazy.UndoCountdown({
       ring,
       reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      onEnd: close,
+      onEnd: () => close(),
     });
   },
 
