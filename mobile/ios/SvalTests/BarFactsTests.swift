@@ -369,6 +369,22 @@ final class BarFactsTests: AppModelTestCase {
         XCTAssertEqual(browser.bar.address, .text("Renamed Pin", placeholder: false))
     }
 
+    /// Off its saved page, a pin's bar names the site, as any tab's does.
+    func testAPinOffItsSavedPageShowsTheSite() async throws {
+        let url = try page("127.0.0.1")
+        let model = try await launchedShowing(url)
+        let browser = model.browser!
+        let tab = try XCTUnwrap(browser.currentTabId.flatMap(model.row))
+        await browser.pin(tab, url: url)
+        await model.renamePin(try XCTUnwrap(browser.currentPin), to: "Renamed Pin")
+        try await harness.until("the rename arrives") { browser.bar.address == .text("Renamed Pin", placeholder: false) }
+        let other = try page("127.0.0.1", "/other")
+        await browser.open(other)
+        try await loaded(other, in: model)
+        try await harness.until("the pin is off its saved page") { browser.pinOffSaved }
+        XCTAssertEqual(browser.bar.address, .text("127.0.0.1", placeholder: false))
+    }
+
     /// Turning protections off for a site in the private session shows on
     /// its shield.
     func testAPrivateProtectionsChangeShowsAtOnce() async throws {

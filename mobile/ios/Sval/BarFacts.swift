@@ -88,14 +88,11 @@ extension BarFacts {
         if browser.onPrivateHome {
             return .search
         }
-        // A pin's page reads as the pin, and once off its saved page, where
-        // it is now (pins spec §4).
-        if let pin = browser.currentPin {
-            let name = pin.name.isEmpty ? (pin.url ?? "") : pin.name
-            guard browser.pinOffSaved, let title = browser.currentTitle, !title.isEmpty else {
-                return .text(name, placeholder: false)
-            }
-            return .text("\(name) / \(title)", placeholder: false)
+        // A pin on its saved page reads as the pin. Off it, the bar names
+        // the site as for any tab: the page's title is text the page
+        // chose, and in the bar it could pass for another site's name.
+        if let pin = browser.currentPin, !browser.pinOffSaved {
+            return .text(pin.name.isEmpty ? (pin.url ?? "") : pin.name, placeholder: false)
         }
         if let url = browser.currentURL, let host = url.host() {
             return .text(SiteRules.site(of: host) ?? host, placeholder: false)
