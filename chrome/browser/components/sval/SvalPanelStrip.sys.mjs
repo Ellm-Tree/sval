@@ -282,9 +282,9 @@ export class SvalPanelStrip {
   }
 
   /**
-   * The row over the strip: its name, the Workspace you're in while the
-   * strip is folded, and the button that folds and unfolds it
-   * (`SvalPanelModel.STRIP_FOLDED_PREF`).
+   * The row over the strip: the button that folds and unfolds it
+   * (`SvalPanelModel.STRIP_FOLDED_PREF`), its name, and the Workspace
+   * you're in while the strip is folded.
    *
    * @returns {Element}
    */
@@ -313,7 +313,7 @@ export class SvalPanelStrip {
         !Services.prefs.getBoolPref(STRIP_FOLDED_PREF, false)
       );
     });
-    label.append(heading, peek, fold);
+    label.append(fold, heading, peek);
     return label;
   }
 

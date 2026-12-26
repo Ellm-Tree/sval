@@ -571,8 +571,8 @@
  * together. From 222px the strip's tiles are larger, and a name shows below
  * its tile or beside it as Settings says (`data-at`).
  *
- * DOM: .sval-strip > .sval-strip-label (.sval-strip-heading +
- * .sval-strip-peek + button.sval-strip-fold), .sval-strip-track > .sval-strip-view > .sval-strip-row >
+ * DOM: .sval-strip > .sval-strip-label (button.sval-strip-fold +
+ * .sval-strip-heading + .sval-strip-peek), .sval-strip-track > .sval-strip-view > .sval-strip-row >
  * (.sval-strip-tabs[role=tablist] > .sval-strip-item[role=tab] >
  * .sval-strip-tile > .sval-strip-face + .sval-strip-isolated +
  * button.sval-strip-audio + .sval-strip-count + .sval-strip-elsewhere, then
@@ -635,12 +635,13 @@
    strip's name shows before it only while the whole of both fit. Laid out
    from the end, the Workspace's name starts the first line, and the
    strip's name wraps onto a second line, out of sight, when it has no room
-   beside it. The fold button stands apart at the row's end. */
+   beside it. The fold button stands apart at the row's start, its chevron
+   in the column of the groups' twisties. */
 .sval-strip-label {
   position: relative;
   height: 24px;
   margin: 0 0 -2px;
-  padding-inline: 6px 30px;
+  padding-inline: 24px 6px;
   display: flex;
   flex-direction: row-reverse;
   flex-wrap: wrap;
@@ -657,7 +658,7 @@
   > .sval-strip-fold {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-end: 0;
+    inset-inline-start: 0;
   }
 }
 
@@ -735,6 +736,15 @@
 
   &[aria-expanded="false"]::before {
     rotate: 0deg;
+  }
+
+  /* Mirrored, as a group's twisty is. */
+  &:dir(rtl)::before {
+    scale: -1 1;
+  }
+
+  &[aria-expanded="true"]:dir(rtl)::before {
+    rotate: -90deg;
   }
 
   &:hover {
