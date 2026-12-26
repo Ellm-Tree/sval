@@ -205,6 +205,13 @@ export class SvalExtensionSync {
   #removing = new Set();
 
   /**
+   * Whether this device is writing an entry, which is not another device's
+   * word to act on. `AddonWrapper.reload` turns an extension off and on
+   * again, so following the entry of the first would turn it off for good.
+   */
+  #writing = false;
+
+  /**
    * @param {object} [options] Test seams.
    * @param {nsIPrefBranch} [options.prefs]
    * @param {object} [options.addons] `{ byId, addons, listen }`.
@@ -301,13 +308,17 @@ export class SvalExtensionSync {
     }
     const id = pref.slice(INSTALLED_BRANCH.length);
     const entry = this.#entry(id);
-    if (entry) {
+    if (entry && !this.#writing) {
       this.#follow(entry).catch(err =>
         SvalLog.warn(
           `an extension was not switched to match another device: ${SvalLog.errorName(err)}`
         )
       );
-    } else if (!this.#prefs.prefHasUserValue(pref) && !this.#removing.has(id)) {
+    } else if (
+      !entry &&
+      !this.#prefs.prefHasUserValue(pref) &&
+      !this.#removing.has(id)
+    ) {
       this.#removeHere(id).catch(err =>
         SvalLog.warn(
           `an extension removed on another device stayed: ${SvalLog.errorName(err)}`
@@ -375,15 +386,20 @@ export class SvalExtensionSync {
 
   /** @param {object} addon */
   #write(addon) {
-    this.#prefs.setStringPref(
-      INSTALLED_BRANCH + addon.id,
-      JSON.stringify({
-        id: addon.id,
-        type: addon.type,
-        name: addon.name,
-        enabled: !addon.userDisabled,
-      })
-    );
+    this.#writing = true;
+    try {
+      this.#prefs.setStringPref(
+        INSTALLED_BRANCH + addon.id,
+        JSON.stringify({
+          id: addon.id,
+          type: addon.type,
+          name: addon.name,
+          enabled: !addon.userDisabled,
+        })
+      );
+    } finally {
+      this.#writing = false;
+    }
   }
 
   /**

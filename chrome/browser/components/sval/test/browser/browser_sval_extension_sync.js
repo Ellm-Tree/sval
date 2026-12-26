@@ -21,6 +21,8 @@ Services.scriptloader.loadSubScript(
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   SvalAddons: "moz-src:///browser/components/sval/SvalAddons.sys.mjs",
+  SvalExtensionWorkspaces:
+    "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
   XPIDatabase: "resource://gre/modules/addons/XPIDatabase.sys.mjs",
 });
 const { INSTALLED_BRANCH, NOTICE_KEY, NOTICE_OFF_PREF, entryOf } =
@@ -320,22 +322,25 @@ add_task(async function dont_show_again_keeps_the_notice_away() {
 });
 
 /**
- * Installs a theme that syncs, off: from a file, with the record of where
- * it came from an AMO install has, and its entry, as on a device syncing it.
+ * Installs an add-on that syncs: from a file, with the record of where it
+ * came from an AMO install has.
  *
  * @param {string} id
- * @returns {Promise<object>} The theme's `AddonWrapper`.
+ * @param {object} manifest What its manifest holds besides its name and id.
+ * @param {object} [files] The files it holds besides its manifest.
+ * @returns {Promise<object>} The add-on's `AddonWrapper`.
  */
-async function syncedTheme(id) {
+async function syncedAddon(id, manifest, files = {}) {
   const xpi = AddonTestUtils.createTempWebExtensionFile({
     manifest: {
       name: id,
       browser_specific_settings: { gecko: { id } },
-      theme: { colors: { frame: "#123456" } },
+      ...manifest,
     },
+    files,
   });
   const install = await AddonManager.getInstallForFile(xpi);
-  await within(install.install(), 10_000, "the theme installing");
+  await within(install.install(), 10_000, "the add-on installing");
   XPIDatabase.setAddonProperties(await XPIDatabase.getVisibleAddonForID(id), {
     sourceURI: "https://addons.mozilla.org/firefox/downloads/file/1/x.xpi",
   });
@@ -343,7 +348,20 @@ async function syncedTheme(id) {
     await (await AddonManager.getAddonByID(id))?.uninstall();
     Services.prefs.clearUserPref(INSTALLED_BRANCH + id);
   });
-  const theme = await AddonManager.getAddonByID(id);
+  return AddonManager.getAddonByID(id);
+}
+
+/**
+ * Installs a theme that syncs, off, with its entry, as on a device syncing
+ * it.
+ *
+ * @param {string} id
+ * @returns {Promise<object>} The theme's `AddonWrapper`.
+ */
+async function syncedTheme(id) {
+  const theme = await syncedAddon(id, {
+    theme: { colors: { frame: "#123456" } },
+  });
   await theme.disable();
   Services.prefs.setStringPref(
     INSTALLED_BRANCH + id,
@@ -401,3 +419,94 @@ add_task(async function one_theme_on_follows_between_devices() {
   );
   await entrySays(dawn.id, false, "and the theme it replaced is off here too");
 });
+
+add_task(
+  async function a_synced_extension_kept_to_a_workspace_runs_privately() {
+    const id = "private@sval.test";
+    const addon = await syncedAddon(
+      id,
+      {
+        browser_action: { default_area: "navbar" },
+        content_scripts: [
+          { matches: ["https://example.com/*"], js: ["ran.js"] },
+        ],
+      },
+      { "ran.js": "document.documentElement.dataset.ran = 'yes'" }
+    );
+    SvalExtensionWorkspaces.setAvailableIn(id, [
+      SvalWindowWorkspace.of(window).id,
+    ]);
+    atTaskEnd(() => SvalExtensionWorkspaces.setAvailableIn(id, null));
+    Services.prefs.setStringPref(
+      INSTALLED_BRANCH + id,
+      JSON.stringify({ id, type: "extension", name: id, enabled: true })
+    );
+    await BrowserTestUtils.withNewTab(
+      `about:preferences#extensions-extension?id=${encodeURIComponent(id)}`,
+      async browser => {
+        const shown = key => browser.contentDocument?.getElementById(key);
+        await within(
+          TestUtils.waitForCondition(
+            () => shown("sval-extension-page-private"),
+            "the extension's page"
+          ),
+          10_000,
+          "the extension's page showing"
+        );
+        const restarted = AddonTestUtils.promiseWebExtensionStartup(id);
+        shown("sval-extension-page-private").click();
+        await within(restarted, 10_000, "the extension restarting");
+        await within(
+          TestUtils.waitForCondition(
+            () => shown("sval-extension-page-private")?.checked,
+            "the switch is on"
+          ),
+          10_000,
+          "Run in private windows turning on"
+        );
+      }
+    );
+    await entrySays(id, true, "the extension is on everywhere");
+
+    const win = await within(
+      BrowserTestUtils.openNewBrowserWindow({ private: true }),
+      20_000,
+      "a private window opening"
+    );
+    atTaskEnd(() =>
+      within(BrowserTestUtils.closeWindow(win), 10_000, "its closing")
+    );
+    const button = () =>
+      win.gUnifiedExtensions
+        .browserActionFor(WebExtensionPolicy.getByID(id))
+        ?.widget.forWindow(win).node;
+    await within(
+      TestUtils.waitForCondition(
+        () => WebExtensionPolicy.getByID(id) && button()?.checkVisibility(),
+        "the extension's button"
+      ),
+      10_000,
+      "the extension's button showing in a private window"
+    );
+    Assert.ok(addon.isActive, "the extension stays on");
+
+    const tab = await within(
+      BrowserTestUtils.openNewForegroundTab(
+        win.gBrowser,
+        "https://example.com/"
+      ),
+      10_000,
+      "a page loading in the private window"
+    );
+    await within(
+      SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+        ContentTaskUtils.waitForCondition(
+          () => content.document.documentElement.dataset.ran === "yes",
+          "the extension's script runs on the page"
+        )
+      ),
+      10_000,
+      "the extension running on the private window's page"
+    );
+  }
+);

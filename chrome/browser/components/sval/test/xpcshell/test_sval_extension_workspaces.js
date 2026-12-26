@@ -16,10 +16,14 @@ const { ExtensionTestUtils } = ChromeUtils.importESModule(
 const { SvalExtensionSites } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs"
 );
-const { AVAILABLE_BRANCH, PIN_BRANCH, SvalExtensionWorkspaces } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs"
-  );
+const {
+  AVAILABLE_BRANCH,
+  PIN_BRANCH,
+  PRIVATE_WORKSPACE,
+  SvalExtensionWorkspaces,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs"
+);
 const { SvalSettingsRegistry } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSettingsRegistry.sys.mjs"
 );
@@ -63,7 +67,14 @@ add_task(function test_scope_reads_and_writes() {
   Assert.ok(SvalExtensionWorkspaces.isAvailableIn(A, "work"));
   Assert.ok(!SvalExtensionWorkspaces.isAvailableIn(A, "home"));
   Assert.ok(!SvalExtensionWorkspaces.isAvailableIn(A, null), "nor a Peek");
-  Assert.deepEqual(SvalExtensionWorkspaces.policyEntries(A), ["%work"]);
+  Assert.ok(
+    SvalExtensionWorkspaces.isAvailableIn(A, PRIVATE_WORKSPACE),
+    "a private window is outside every scope's reach"
+  );
+  Assert.deepEqual(SvalExtensionWorkspaces.policyEntries(A), [
+    "%/private",
+    "%work",
+  ]);
 
   SvalExtensionWorkspaces.setAvailableIn(A, null);
   Assert.ok(!Services.prefs.prefHasUserValue(AVAILABLE_BRANCH + A));
@@ -96,10 +107,16 @@ add_task(async function test_policy_follows_the_scope() {
   Assert.ok(!policy.blockedInWorkspace(""), "every Workspace, none included");
 
   SvalExtensionWorkspaces.setAvailableIn(A, ["work"]);
-  Assert.deepEqual([...policy.blockedSites], ["%work"]);
+  // Gecko holds the entries in a set, in no order.
+  Assert.deepEqual([...policy.blockedSites].sort(), ["%/private", "%work"]);
   Assert.ok(!policy.blockedInWorkspace("work"));
   Assert.ok(policy.blockedInWorkspace("home"));
   Assert.ok(policy.blockedInWorkspace(""), "a tab with no Workspace");
+  Assert.ok(!policy.blockedInWorkspace(PRIVATE_WORKSPACE), "a private tab");
+
+  SvalExtensionWorkspaces.setAvailableIn(A, []);
+  Assert.ok(policy.blockedInWorkspace("work"), "no Workspace at all");
+  Assert.ok(!policy.blockedInWorkspace(PRIVATE_WORKSPACE), "a private tab");
   Assert.ok(
     !policy.blockedOnTopSite("example.com"),
     "a Workspace entry is no site"

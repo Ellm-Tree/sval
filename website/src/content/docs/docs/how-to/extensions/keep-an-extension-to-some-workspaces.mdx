@@ -3,6 +3,8 @@ title: Keep an extension to some Workspaces
 description: Keep an extension away from your pages everywhere but the Workspaces you choose.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 You can keep an extension to the Workspaces you choose. Anywhere else the
 extension can't read or change the pages in your tabs, and you won't see its
 button or menu items or use its keyboard shortcuts.
@@ -32,6 +34,15 @@ longer reach.
   put on its page until the page loads again.
 - An extension you keep to some Workspaces can't reach a page in a Peek
   window, because a Peek window doesn't belong to a Workspace.
+
+<Since v="0.1.0-rc.16">
+
+- Your choice of Workspaces doesn't apply in private windows, where the
+  extension runs if you turn on **Run in private windows** on the
+  extension's page.
+
+</Since>
+
 - When you delete every Workspace you chose, the extension runs in every
   Workspace again.
 - Your choice syncs to your other devices.

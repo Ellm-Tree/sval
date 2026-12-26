@@ -41,11 +41,12 @@ let started = false;
 export const WORKSPACE_MARK = "%";
 
 /**
- * The entry of an extension available in no Workspace: it names a
- * Workspace no tab is in, since a Workspace's id never holds "/", and a tab
- * of no Workspace matches the bare mark.
+ * What stands for the Workspace of a private window's tabs, whose temporary
+ * one no scope can name. Every scope takes it in, since the extension's
+ * "Run in private windows" alone decides there and Gecko enforces it. No
+ * Workspace has this id: one never holds "/".
  */
-const NO_WORKSPACE = `${WORKSPACE_MARK}/`;
+export const PRIVATE_WORKSPACE = "/private";
 
 /**
  * @param {string} pref
@@ -146,7 +147,7 @@ export const SvalExtensionWorkspaces = {
   /**
    * The Workspace a tab is in (spec §1.3): the one the tree files it under,
    * or for a tab the tree does not hold yet, the one its window shows. A
-   * Peek shows none.
+   * Peek shows none, and a private window's tab is in `PRIVATE_WORKSPACE`.
    *
    * @param {object} browser A tab's `<browser>`.
    * @returns {string|null}
@@ -155,6 +156,9 @@ export const SvalExtensionWorkspaces = {
     const win = browser?.documentGlobal;
     if (!win || lazy.isPeek(win)) {
       return null;
+    }
+    if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+      return PRIVATE_WORKSPACE;
     }
     return lazy.homeOf(browser) ?? lazy.SvalWindowWorkspace.of(win).id ?? null;
   },
@@ -186,6 +190,17 @@ export const SvalExtensionWorkspaces = {
   },
 
   /**
+   * @param {Window} win A browser window.
+   * @returns {string|null} What a scope holds `win` against: the Workspace
+   *   it shows, `PRIVATE_WORKSPACE` for a private window, none for a Peek.
+   */
+  scopedWorkspaceOf(win) {
+    return !lazy.isPeek(win) && lazy.PrivateBrowsingUtils.isWindowPrivate(win)
+      ? PRIVATE_WORKSPACE
+      : this.workspaceOfWindow(win);
+  },
+
+  /**
    * Whether `win` holds one page and shows the extensions button without
    * the pinned buttons: a Peek or a site's popup, whose narrow row is for
    * the page's address. Every extension opens from the extensions button
@@ -206,7 +221,7 @@ export const SvalExtensionWorkspaces = {
    *   context menu items and its shortcuts work there (spec §1.5).
    */
   availableInWindow(id, win) {
-    return this.isAvailableIn(id, this.workspaceOfWindow(win));
+    return this.isAvailableIn(id, this.scopedWorkspaceOf(win));
   },
 
   /**
@@ -225,7 +240,7 @@ export const SvalExtensionWorkspaces = {
     if (!extensions) {
       return;
     }
-    const ws = this.workspaceOfWindow(win);
+    const ws = this.scopedWorkspaceOf(win);
     for (const policy of WebExtensionPolicy.getActiveExtensions()) {
       const widgetId = widgetIdOf(win, policy);
       const node =
@@ -315,6 +330,9 @@ export const SvalExtensionWorkspaces = {
    * @returns {boolean}
    */
   isAvailableIn(id, workspaceId) {
+    if (workspaceId === PRIVATE_WORKSPACE) {
+      return true;
+    }
     const scope = this.availableIn(id);
     return !scope || scope.includes(workspaceId);
   },
@@ -330,16 +348,15 @@ export const SvalExtensionWorkspaces = {
   /**
    * @param {string} id
    * @returns {string[]} The entries the extension's policy holds for its
-   *   scope (`blockedSites`): one per Workspace it is available in, none
-   *   for every Workspace, `NO_WORKSPACE` for none. Gecko refuses it in a
-   *   tab whose Workspace has no entry when there is one.
+   *   scope (`blockedSites`): none for every Workspace, else one per
+   *   Workspace it is available in and one for private windows. Gecko
+   *   refuses it in a tab whose Workspace has no entry when there is one.
    */
   policyEntries(id) {
     const scope = this.availableIn(id);
-    if (scope && !scope.length) {
-      return [NO_WORKSPACE];
-    }
-    return (scope ?? []).map(ws => WORKSPACE_MARK + ws);
+    return scope
+      ? [PRIVATE_WORKSPACE, ...scope].map(ws => WORKSPACE_MARK + ws)
+      : [];
   },
 
   /**

@@ -33,13 +33,16 @@ everywhere, so the first kind needs a switch on every site the user visits.
    the tree does not hold yet, the one its window shows. A Peek shows no
    Workspace, and a tab whose Workspace is not known yet has none. An
    extension with a scope is unavailable in a tab with no Workspace, so a
-   page loads with it absent until its Workspace is known.
+   page loads with it absent until its Workspace is known. A private window
+   shows a temporary Workspace no scope can name, so the scope says nothing
+   about it: the extension's "Run in private windows" alone decides there.
 4. Sval tells Gecko each tab's Workspace through a parent-only
    `BrowsingContext` field, `SvalWorkspace`, set on the tab's top-level
    context as `svalAgentTab` is (`SvalAgentTabRegistry`), and carried across a
    replacement of the context. A policy's `blockedSites` carries an entry
-   `%<workspace id>` for each Workspace the extension is available in, and
-   none for every Workspace. Where it carries one, Gecko refuses the
+   `%<workspace id>` for each Workspace the extension is available in and
+   `%/private` for private windows' tabs, which carry `/private`, and none for
+   every Workspace. Where it carries one, Gecko refuses the
    extension in a tab whose top-level context's `SvalWorkspace` has no entry,
    wherever it checks the top-level host (`extension-workspaces.patch`). The
    JS checks of `extension-blocked-sites-js.patch` do the same through the
