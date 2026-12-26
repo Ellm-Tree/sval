@@ -6,6 +6,12 @@
  * `about:preferences` (`settings/settings.xhtml`, spec §10.8).
  */
 
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
+  SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
+});
+
 /**
  * The addresses `about:preferences` answers to. `about:settings` is the same
  * page under its other name (`AboutRedirector.cpp`'s `kRedirMap`).
@@ -27,6 +33,21 @@ function isPreferencesURL(spec) {
 
 export const SvalPreferences = {
   isPreferencesURL,
+
+  /**
+   * The Settings tab of the workspace `win` shows, which opening Settings
+   * brings forward. The window also holds hidden tabs of workspaces it has
+   * left, and selecting one of those takes the window to its workspace
+   * (`SvalWindowWorkspace.keptTabShown`).
+   *
+   * @param {Window} win A browser window.
+   * @returns {Element|undefined}
+   */
+  settingsTabIn(win) {
+    return lazy.SvalTabBrowser.of(win).visibleTabs.find(tab =>
+      isPreferencesURL(tab.linkedBrowser?.currentURI?.spec ?? "")
+    );
+  },
 
   /**
    * The form data the session store may keep and put back for a tab, or null

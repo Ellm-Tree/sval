@@ -1,0 +1,61 @@
+Sval: Keep the user in their workspace when Settings opens
+
+openPreferences looks for an open Settings tab with switchToTabHavingURI,
+which searches every window and the hidden tabs Sval keeps loaded for
+workspaces a window has left. Selecting such a tab takes the window to
+its workspace, or raises another window. Settings is a tab of the
+workspace it was opened in, so openPreferences brings forward the Settings
+tab of the workspace on screen (SvalPreferences.settingsTabIn), and opens
+one there when it has none.
+
+diff --git a/browser/base/content/utilityOverlay.js b/browser/base/content/utilityOverlay.js
+index b95837accd..b7c5dd8eac 100644
+--- a/browser/base/content/utilityOverlay.js
++++ b/browser/base/content/utilityOverlay.js
+@@ -419,30 +419,27 @@ async function openPreferences(paneID, extraArgs) {
+       windowArguments
+     );
+   } else {
+-    let shouldReplaceFragment = friendlyCategoryName
+-      ? "whenComparingAndReplace"
+-      : "whenComparing";
+-    newLoad = !win.switchToTabHavingURI(
+-      "about:settings" + preferencesURLSuffix,
+-      false,
+-      {
+-        ignoreFragment: shouldReplaceFragment,
+-        replaceQueryString: true,
+-        triggeringPrincipal:
+-          Services.scriptSecurityManager.getSystemPrincipal(),
+-      }
+-    );
+-    if (newLoad) {
+-      newLoad = !win.switchToTabHavingURI(
+-        "about:preferences" + preferencesURLSuffix,
+-        true,
++    // Sval: only the workspace on screen is searched for a Settings tab.
++    const tab = ChromeUtils.importESModule(
++      "moz-src:///browser/components/sval/SvalPreferences.sys.mjs"
++    ).SvalPreferences.settingsTabIn(win);
++    newLoad = !tab;
++    if (tab) {
++      win.focus();
++      const [page] = tab.linkedBrowser.currentURI.spec.split(/[?#]/);
++      tab.linkedBrowser.loadURI(
++        Services.io.newURI(page + preferencesURLSuffix),
+         {
+-          ignoreFragment: shouldReplaceFragment,
+-          replaceQueryString: true,
+           triggeringPrincipal:
+             Services.scriptSecurityManager.getSystemPrincipal(),
+         }
+       );
++      win.gBrowser.selectedTab = tab;
++    } else {
++      win.openTrustedLinkIn(
++        "about:preferences" + preferencesURLSuffix,
++        win.gBrowser.selectedTab.isEmpty ? "current" : "tab"
++      );
+     }
+     browser = win.gBrowser.selectedBrowser;
+   }

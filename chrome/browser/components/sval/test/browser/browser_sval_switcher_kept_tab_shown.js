@@ -23,6 +23,10 @@ const { SvalFirefox } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
 );
 
+const { SvalProtectionButton } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalProtectionButton.sys.mjs"
+);
+
 const FORM = `<textarea></textarea>`;
 
 /**
@@ -119,6 +123,85 @@ add_task(async function switching_to_a_kept_tab_by_address_goes_there() {
   Assert.equal(untagged(), before, "and no blank tab opened");
   Assert.equal(await quiet(engine, observer), baseline, "the tree unchanged");
   await assertNoHandOverFailure();
+});
+
+/** Every way Sval opens Settings that looks for a Settings tab first. */
+const SETTINGS_OPENERS = [
+  [
+    "Manage Extensions",
+    () => BrowserAddonUI.openAddonsMgr("addons://list/extension"),
+  ],
+  ["the Settings menu item", () => openPreferences()],
+  ["the panel's cog", () => SvalPanel.openSettingsPage()],
+  [
+    "the protections panel",
+    () => SvalProtectionButton.forWindow(window).manageSites("example.com"),
+  ],
+];
+
+/**
+ * Opens Settings by `open` and answers with the tab it shows.
+ *
+ * @param {Function} open One of {@link SETTINGS_OPENERS}.
+ * @param {string} how What `open` is.
+ * @returns {Promise<Element>}
+ */
+async function settingsBy(open, how) {
+  const opening = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    url => url.startsWith("about:preferences"),
+    true
+  );
+  open();
+  return within(opening, 10_000, `a new Settings tab from ${how}`);
+}
+
+add_task(async function settings_opens_in_the_workspace_on_screen() {
+  const { ids, observer } = await withSwitcherTabs();
+  const [, second] = ids.workspaces;
+  const theirs = await settingsBy(openPreferences, "the first workspace");
+  await TestUtils.waitForCondition(() => taggedId(theirs), "it is filed");
+  await within(observer.settled(), 10_000, "the observer settling");
+  Assert.ok(
+    await SvalWindowWorkspace.of(window).switchTo(second),
+    "switched away"
+  );
+  Assert.ok(theirs.hidden, "the first workspace's Settings tab is kept");
+
+  for (const [how, open] of SETTINGS_OPENERS) {
+    const ours = await settingsBy(open, how);
+    await TestUtils.waitForCondition(() => taggedId(ours), "it is filed");
+    await within(observer.settled(), 10_000, "the observer settling");
+    await SvalWindowWorkspace.of(window).switchesSettled();
+    Assert.equal(
+      SvalWindowWorkspace.of(window).id,
+      second,
+      `${how} stays in the workspace`
+    );
+    Assert.equal(gBrowser.selectedTab, ours, `${how} shows its Settings tab`);
+    Assert.ok(theirs.hidden, "and leaves the other workspace's alone");
+
+    await selectTab(observer.tabFor(ids.tabs[1]));
+    const count = gBrowser.tabs.length;
+    await open();
+    Assert.equal(gBrowser.selectedTab, ours, `${how} goes back to that tab`);
+    Assert.equal(gBrowser.tabs.length, count, "and opens no other");
+    BrowserTestUtils.removeTab(ours);
+    await within(observer.settled(), 10_000, "the observer settling");
+  }
+});
+
+add_task(async function settings_in_another_window_stays_there() {
+  const { ids } = await withSwitcherTabs();
+  const win = await tearOff(ids.workspaces[1]);
+  const theirs = win.SvalPanel.openSettingsPage();
+  await TestUtils.waitForCondition(() => taggedId(theirs), "it is filed");
+  await within(SimpleTest.promiseFocus(window), 10_000, "this window's focus");
+
+  const [how, open] = SETTINGS_OPENERS[0];
+  const ours = expectOpened(await settingsBy(open, how));
+  Assert.equal(gBrowser.selectedTab, ours, "this window shows its own");
+  Assert.ok(!theirs.closing, "and the other window keeps its Settings tab");
 });
 
 add_task(async function a_new_window_on_a_workspace_takes_its_kept_tab() {

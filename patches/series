@@ -761,3 +761,4 @@ extension-page-eviction-test-waits.patch
 extension-rules-cache-test-waits.patch
 extensions-menu-empty-wording.patch
 linux-icon-by-extension.patch
+settings-in-own-workspace.patch

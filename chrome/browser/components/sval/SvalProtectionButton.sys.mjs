@@ -3060,19 +3060,15 @@ export class ProtectionButton {
   }
 
   /**
-   * Opens `url` in a new settings tab, or, where this window has a settings
-   * tab, selects it and hands its page to `show` once the page is ready.
+   * Opens `url` in a new settings tab, or, where this window's workspace has
+   * a settings tab, selects it and hands its page to `show` once the page is ready.
    *
    * @param {string} url
    * @param {function(Window): void} show
    */
   openSettings(url, show) {
     const { win } = this;
-    const existing = Array.from(lazy.SvalTabBrowser.of(win).tabs).find(tab =>
-      lazy.SvalPreferences.isPreferencesURL(
-        tab.linkedBrowser?.currentURI?.spec ?? ""
-      )
-    );
+    const existing = lazy.SvalPreferences.settingsTabIn(win);
     if (existing) {
       lazy.SvalTabBrowser.of(win).selectedTab = existing;
       const page = existing.linkedBrowser.contentWindow;

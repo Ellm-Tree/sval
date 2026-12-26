@@ -153,11 +153,9 @@
      *
      * One tab, not one per press: a pairing offer is a file in the shared folder
      * and a second page would make a second one, leaving the user with two codes
-     * and no way to tell which the other device is being shown. Only this
-     * window's tabs are searched, which are the tabs of the workspace it shows
-     * (spec §10.7): a settings tab in another workspace is that workspace's, and
-     * Firefox's `openPreferences`, which searches every window through
-     * `switchToTabHavingURI`, would switch the user away to it.
+     * and no way to tell which the other device is being shown. Only the
+     * workspace this window shows is searched (`SvalPreferences.settingsTabIn`):
+     * a settings tab in another workspace is that workspace's.
      *
      * `addTrustedTab` is what loads `about:preferences` with the system
      * principal, as Firefox's own `openPreferences` does.
@@ -169,14 +167,8 @@
      * @returns {Element} the tab now showing the page.
      */
     openSettingsPage(section) {
-      const isSettings = tab =>
-        this._modules.SvalPreferences.isPreferencesURL(
-          tab.linkedBrowser?.currentURI?.spec ?? ""
-        );
-      const { SvalTabBrowser } = this._modules;
-      const existing = Array.from(SvalTabBrowser.of(window).tabs).find(
-        isSettings
-      );
+      const { SvalPreferences, SvalTabBrowser } = this._modules;
+      const existing = SvalPreferences.settingsTabIn(window);
       if (existing) {
         SvalTabBrowser.of(window).selectedTab = existing;
         // Selecting the tab already selected moves no focus, and the page
