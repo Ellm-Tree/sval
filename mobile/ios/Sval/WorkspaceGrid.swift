@@ -114,7 +114,7 @@ extension WorkspaceSheet {
             closeSplit: { closeSplit($0, panes: $1) },
             drop: { plan in
                 switch plan {
-                case .ops(let ops): Task { await model.editTree(ops) }
+                case .ops(let ops): Task { await model.editTree(ops, side: browser.side) }
                 case .merge(let merge): look = .mergeGroup(merge)
                 }
             },

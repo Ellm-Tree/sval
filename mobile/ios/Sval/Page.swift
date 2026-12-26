@@ -377,7 +377,8 @@ final class Page: NSObject, WKNavigationDelegate {
         }
         #endif
         barFill = BarFill.make(for: configuration)
-        view = WKWebView(frame: .zero, configuration: configuration)
+        view = isPrivate ? PrivateWebView(frame: .zero, configuration: configuration)
+            : WKWebView(frame: .zero, configuration: configuration)
         markup = PageMarkup(view: view, isPrivate: isPrivate, tabId: tabId)
         super.init()
         configuration.userContentController.add(

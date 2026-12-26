@@ -63,7 +63,8 @@ extension Browser {
         let front = currentTabId == key
         let kept = page.keptState
         let first = model.children(of: workspace).first?.id
-        guard let id = await model.addTab(to: workspace, url: url, before: first) else { return nil }
+        guard let id = await model.addTab(to: workspace, url: url, side: Side(isPrivate: page.isPrivate), before: first)
+        else { return nil }
         // The tab is at the address the page shows, and has no saved page.
         if let kept {
             keepOffloaded(id, PageStates.Saved(state: kept.state, address: url.absoluteString, pages: kept.pages,
@@ -100,17 +101,18 @@ extension Browser {
 
     /// Pin `pin`'s page under `key`: its own, or one made at the saved
     /// address, or at `url` when given, its saved page `savedPage`.
-    func pinPage(_ key: String, _ pin: PinRow, at url: URL? = nil, savedPage: URL? = nil) -> Page {
+    func pinPage(_ key: String, _ pin: PinRow, at url: URL? = nil, savedPage: URL? = nil) -> Page? {
         if let page = pages[key] { return page }
         let saved = pin.url.flatMap(URL.init(string:))
         let site = saved?.host().map { SiteRules.site(of: $0) ?? $0 } ?? ""
-        let page = makePage(key, address: nil, opens: nil, pin: true)
+        let side = model.side(of: key)
+        guard let page = makePage(key, side: side, address: nil, opens: nil, pin: true) else { return nil }
         page.pinRules = Page.PinRules(site: site) { [weak self] in
             self?.model.settings[Self.pinLinksKey] as? Bool ?? true
         } onLeave: { [weak self] url in
             guard let self, let workspace = Self.pinParts(key)?.workspace else { return }
             Diagnostics.log("pins: a link to another site opens as a tab")
-            Task { await self.openNewTab(url, in: workspace) }
+            Task { await self.openNewTab(url, in: workspace, side: side) }
         }
         if let restored = takeSaved(key, in: page.store.jar) {
             page.restore(restored)

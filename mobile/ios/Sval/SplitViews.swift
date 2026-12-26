@@ -561,9 +561,10 @@ struct PickPage: View {
 
     private func pick(_ tab: OutlineRow) {
         Task {
+            let side = model.side(of: pane)
             guard let undo = await model.pick(tab, for: pane) else { return }
             model.browser.select(tab.id)
-            model.toasts.show(Toast(text: "Moved the tab into the Split") { Task { await model.editTree(undo) } })
+            model.toasts.show(Toast(text: "Moved the tab into the Split") { Task { await model.editTree(undo, side: side) } })
         }
     }
 }

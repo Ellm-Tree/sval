@@ -34,7 +34,7 @@ final class LinkTabPlaceTests: AppModelTestCase {
         let model = try await launched()
         let loose = AppHarness.id()
         await model.edit(["kind": "addTab", "parent": workspace, "name": "Loose", "url": address(3), "id": loose,
-                          "before": group, "after": last])
+                          "before": group, "after": last], side: .shared)
         let opened = try await openWindow(from: loose, in: model)
         XCTAssertEqual(model.children(of: workspace).map(\.id), [group, loose, opened, last])
     }
@@ -46,7 +46,7 @@ final class LinkTabPlaceTests: AppModelTestCase {
             ["kind": "addSplit", "parent": workspace, "name": "", "id": split, "before": group, "after": last],
             ["kind": "addTab", "parent": split, "name": "Left", "url": address(4), "id": pane],
             ["kind": "addTab", "parent": split, "name": "Right", "url": address(5), "id": other, "before": pane],
-        ])
+        ], side: .shared)
         let place = try XCTUnwrap(model.placeBeside(pane))
         XCTAssertEqual(place.parent, workspace)
         XCTAssertEqual(place.previous, split)

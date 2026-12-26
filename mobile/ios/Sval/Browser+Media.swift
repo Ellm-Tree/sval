@@ -343,7 +343,8 @@ extension Browser {
         media[id] = nil
         // The page's own jar, fixed when it was made: the session's ids no
         // longer hold a tab that is closing.
-        let page = makePage(id, address: nil, opens: nil, pin: false, at: site, store: store ?? old.store)
+        guard let page = makePage(id, side: Side(isPrivate: old.isPrivate), address: nil, opens: nil, pin: false,
+                                  at: site, store: store ?? old.store) else { return }
         if let kept {
             page.restore(kept)
             if url == nil { restoring.insert(id) }
@@ -451,25 +452,31 @@ extension Browser {
         media(id, "mute")
     }
 
-    func page(for row: OutlineRow) -> Page {
+    func page(for row: OutlineRow) -> Page? {
         if let page = pages[row.id] {
             return page
         }
+        let side = model.side(of: row)
+        guard let store = pageStore(for: row.id, side: side) else { return nil }
         // A page with no history of its own here starts from the node's
         // Back and Forward lists.
-        let store = pageStore(for: row.id)
         if offloaded.saved(row.id)?.jar != store.jar { borrowTrail(row.id, from: row) }
-        return makePage(row.id, address: row.url, opens: Self.openable(row), pin: false, store: store)
+        return makePage(row.id, side: side, address: row.url, opens: Self.openable(row), pin: false, store: store)
     }
 
     /// A page for `id`, in `store` or else the store of the jar `id`
     /// belongs in, put back as it was let go when it was at `address`, or
     /// else loading `opens`. A state let go in another jar is dropped
-    /// (`takeSaved`).
-    func makePage(_ id: String, address: String?, opens: URL?, pin: Bool, at site: URL? = nil,
-                  store given: PageStore? = nil, configuration: WKWebViewConfiguration? = nil) -> Page {
-        let store = given ?? pageStore(for: id)
+    /// (`takeSaved`). Every page is made here, on the `side` it was asked
+    /// for from, and none is made in the other side's store.
+    func makePage(_ id: String, side: Side, address: String?, opens: URL?, pin: Bool, at site: URL? = nil,
+                  store given: PageStore? = nil, configuration: WKWebViewConfiguration? = nil) -> Page? {
+        guard let store = given ?? pageStore(for: id, side: side) else { return nil }
         let isPrivate = store.jar == .privateSession
+        guard isPrivate == (side == .private) else {
+            Diagnostics.log("jars: a page on one side of the private boundary was refused the other's store")
+            return nil
+        }
         let rules = model.siteRules(private: isPrivate)
         let host = site?.host() ?? offloaded.saved(id)?.address.flatMap(URL.init(string:))?.host() ?? opens?.host()
         // A page made at another site than its tab's visit ends the visit.

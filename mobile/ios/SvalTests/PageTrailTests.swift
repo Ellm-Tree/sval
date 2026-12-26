@@ -131,7 +131,7 @@ final class PageTrailTests: AppModelTestCase {
         let (model, tab) = try await launched()
         try await show(model, tab, at: "here")
         let other = server.url("other")
-        await model.browser.open(other)
+        await model.browser.open(other, side: .shared)
         try await until(model, tab, at: "other")
         try await harness.until("the tree follows to other", limit: .seconds(20)) {
             model.row(tab)?.url == other.absoluteString
@@ -179,7 +179,7 @@ final class PageTrailTests: AppModelTestCase {
         let (model, tab) = try await launched()
         try await show(model, tab, at: "here")
         let other = server.url("other")
-        await model.browser.open(other)
+        await model.browser.open(other, side: .shared)
         try await until(model, tab, at: "other")
         let row = try XCTUnwrap(model.row(tab))
         let closed = await model.browser.close(row)
@@ -225,7 +225,7 @@ final class PageTrailTests: AppModelTestCase {
             ["kind": "addSplit", "parent": workspace, "name": "", "id": split],
             ["kind": "addTab", "parent": split, "name": "One", "url": one, "id": panes[0]],
             ["kind": "addTab", "parent": split, "name": "Two", "url": two, "id": panes[1], "before": panes[0]],
-        ])
+        ], side: .shared)
         XCTAssertTrue(made)
         XCTAssertEqual(model.children(of: split).map(\.id), panes)
         let behind = server.url("behind").absoluteString
@@ -304,7 +304,7 @@ final class PageTrailTests: AppModelTestCase {
     func testBackAfterANewPageGoesThroughWebKitsEntriesThenTheBorrowedOnes() async throws {
         let (model, tab) = try await launched()
         try await show(model, tab, at: "here")
-        await model.browser.open(server.url("other"))
+        await model.browser.open(server.url("other"), side: .shared)
         try await until(model, tab, at: "other")
 
         for page in ["here", "one", "zero"] {
@@ -385,7 +385,7 @@ final class PageTrailTests: AppModelTestCase {
     func testANewPageDropsTheForwardPagesAndKeepsTheBackOnes() async throws {
         let (model, tab) = try await launched()
         try await show(model, tab, at: "here")
-        await model.browser.open(server.url("other"))
+        await model.browser.open(server.url("other"), side: .shared)
         try await harness.until("the tree follows to other", limit: .seconds(20)) {
             model.row(tab)?.url == self.server.url("other").absoluteString
         }

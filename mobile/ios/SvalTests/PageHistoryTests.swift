@@ -54,7 +54,7 @@ final class PageHistoryTests: AppModelTestCase {
     /// Opens `page` in the tab in front and waits for the tree to follow,
     /// as it does once the page has held its address for `Page.settle`.
     private func browse(_ model: AppModel, _ id: String, to page: String) async throws {
-        await model.browser.open(server.url(page))
+        await model.browser.open(server.url(page), side: .shared)
         try await harness.until("the tree follows to \(page)", limit: .seconds(20)) {
             model.row(id)?.url == self.server.url(page).absoluteString
         }
@@ -157,7 +157,7 @@ final class PageHistoryTests: AppModelTestCase {
         let own = try XCTUnwrap(model.ownWorkspace?.id)
         let tab = AppHarness.id()
         await model.editTree([["kind": "addTab", "parent": own, "name": "Tab 0",
-                               "url": server.url("tab-0").absoluteString, "id": tab]])
+                               "url": server.url("tab-0").absoluteString, "id": tab]], side: .shared)
         try await browseThree(model, tab)
         let before = entries(model, tab)
         try await harness.quit()
@@ -233,10 +233,10 @@ final class PageHistoryTests: AppModelTestCase {
         let session = try XCTUnwrap(opened)
         let secret = AppHarness.id()
         let added = await model.editTree([["kind": "addTab", "parent": session, "name": "Secret",
-                                           "url": server.url("secret-0").absoluteString, "id": secret]])
+                                           "url": server.url("secret-0").absoluteString, "id": secret]], side: .private)
         XCTAssertTrue(added)
         try await show(model, secret, at: "secret-0")
-        await model.browser.open(server.url("secret-1"))
+        await model.browser.open(server.url("secret-1"), side: .private)
         try await harness.until("the private page moves on", limit: .seconds(20)) {
             model.browser.paneView(secret)?.url?.lastPathComponent == "secret-1"
         }
@@ -256,7 +256,7 @@ final class PageHistoryTests: AppModelTestCase {
         let session = try XCTUnwrap(opened)
         let secret = AppHarness.id()
         let added = await model.editTree([["kind": "addTab", "parent": session, "name": "Secret",
-                                           "url": server.url("secret.bin").absoluteString, "id": secret]])
+                                           "url": server.url("secret.bin").absoluteString, "id": secret]], side: .private)
         XCTAssertTrue(added)
         model.browser.select(secret)
         try await harness.until("the private tab's load becomes a download", limit: .seconds(20)) {

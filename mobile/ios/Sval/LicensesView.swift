@@ -118,7 +118,8 @@ struct LicensesView: View {
 
     private func open(_ url: URL) {
         guard let workspace = model.browser.workspaceId else { return }
-        Task { await model.browser.openNewTab(url, in: workspace) }
+        let side = model.browser.side
+        Task { await model.browser.openNewTab(url, in: workspace, side: side) }
         onDone()
     }
 }

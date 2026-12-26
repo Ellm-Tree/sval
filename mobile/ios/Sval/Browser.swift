@@ -98,7 +98,7 @@ final class Browser {
     #if DEBUG
     /// Loads `html` into a tab's page, for the privacy check alone.
     func loadForCheck(_ id: String, html: String, base: URL) {
-        model.row(id).map { page(for: $0) }?.view.loadHTMLString(html, baseURL: base)
+        model.row(id).flatMap { page(for: $0) }?.view.loadHTMLString(html, baseURL: base)
     }
     #endif
 
@@ -113,6 +113,9 @@ final class Browser {
 
     /// Whether the private session's Workspace is the one shown.
     var inPrivate: Bool { workspaceId.map(model.isPrivate) ?? false }
+    /// The side of the private boundary shown, which a change asked for
+    /// from the bar or a sheet over it is on.
+    var side: Side { Side(isPrivate: inPrivate) }
 
     /// Pauses the media of every page on the other side of the private
     /// session from the Workspace shown. Private and other Workspaces never
@@ -208,6 +211,8 @@ final class Browser {
     struct OpeningWindow {
         let parent: String
         let opener: String
+        /// The opener's side, which its window's tab takes.
+        let side: Side
         var adding = false
     }
     private(set) var windowsOpening: [String: OpeningWindow] = [:]
@@ -237,10 +242,14 @@ final class Browser {
         }
         guard let workspace = model.workspace(of: opener) ?? Self.pinParts(opener)?.workspace,
               let parent = model.newTabWorkspace(from: workspace) else { return nil }
+        // The opener's store says its side: a window a private page opens
+        // is private, whatever the tree holds.
+        let side = Side(isPrivate: store.jar == .privateSession)
         let id = UUID().uuidString.lowercased()
-        windowsOpening[id] = OpeningWindow(parent: parent, opener: opener)
+        guard let page = makePage(id, side: side, address: nil, opens: nil, pin: false, store: store,
+                                  configuration: configuration) else { return nil }
+        windowsOpening[id] = OpeningWindow(parent: parent, opener: opener, side: side)
         openers[id] = opener
-        let page = makePage(id, address: nil, opens: nil, pin: false, store: store, configuration: configuration)
         Diagnostics.log("tabs: a page opened a window")
         // A window opened on a blank page gets its tab once a script sends
         // it to a web address (`navigated`).
@@ -282,7 +291,8 @@ final class Browser {
             let beside = model.workspace(of: opening.opener) == opening.parent ? model.placeBeside(opening.opener) : nil
             let place = beside ?? AppModel.Place(parent: opening.parent,
                                                  previous: model.children(of: opening.parent).last?.id)
-            let added = await model.addTab(to: place.parent, url: url, after: place.previous, before: place.next, id: id)
+            let added = await model.addTab(to: place.parent, url: url, side: opening.side, after: place.previous,
+                                           before: place.next, id: id)
             windowsOpening[id] = nil
             guard added != nil else {
                 closePage(id)
@@ -806,7 +816,7 @@ final class Browser {
             try? await Task.sleep(for: Self.useDwell)
             guard let self, !Task.isCancelled, currentTabId == id,
                   UIApplication.shared.applicationState == .active else { return }
-            await model.markUsed(id)
+            await model.markUsed(id, side: side)
         }
         refreshState()
         Task { await trimPages() }
@@ -863,35 +873,42 @@ final class Browser {
 
     /// Opens `url` in the tab in front, or in a new tab when there is none.
     /// A pin keeps its site: another site opens in a new tab
-    /// (`SvalLauncherEnter.whereToLoad`).
-    func open(_ url: URL, transition: UInt32 = HistoryPage.link) async {
+    /// (`SvalLauncherEnter.whereToLoad`). `side` is the side the address
+    /// came from, and a page or Workspace on the other side never takes it.
+    func open(_ url: URL, side: Side, transition: UInt32 = HistoryPage.link) async {
         // History and Favorites carry other devices' addresses, and the
         // phone opens the web alone (`openable`).
         guard AppModel.opensHere(url.absoluteString) else { return }
         if let id = currentTabId, let rules = pages[id]?.pinRules, let host = url.host(),
            (SiteRules.site(of: host) ?? host) != rules.site, let workspace = Self.pinParts(id)?.workspace {
-            await openNewTab(url, in: workspace, transition: transition)
+            await openNewTab(url, in: workspace, side: side, transition: transition)
             return
         }
         if let id = currentTabId, let page = pages[id] {
+            guard page.isPrivate == (side == .private) else {
+                Diagnostics.log("tabs: an address from the other side of the private boundary was refused")
+                return
+            }
             visitTransition[id] = transition
             model.places.use(id, at: .now)
             page.load(url)
         } else if let parent = workspaceId ?? model.workspaces.first?.id {
-            await openNewTab(url, in: parent, transition: transition)
+            await openNewTab(url, in: parent, side: side, transition: transition)
         }
     }
 
     /// Opens the user's own new tab at the end of the Workspace's top level,
     /// where the desktop files a tab that no other tab's page opened
     /// (`SvalTabs`' `#newTabParent`).
-    func openNewTab(_ url: URL, in workspace: String, transition: UInt32 = HistoryPage.link) async {
+    /// `side` is the side the address came from, and `workspace` must be on
+    /// it.
+    func openNewTab(_ url: URL, in workspace: String, side: Side, transition: UInt32 = HistoryPage.link) async {
         guard AppModel.opensHere(url.absoluteString) else { return }
         let last = model.children(of: workspace).last?.id
         // A link's Markup Notes stay out of the tab's address in the tree,
         // which syncs, and go to its page when it is made.
         let split = MarkupLink.split(url)
-        if let id = await model.addTab(to: workspace, url: split?.address ?? url, after: last) {
+        if let id = await model.addTab(to: workspace, url: split?.address ?? url, side: side, after: last) {
             if split != nil { carriedMarkup[id] = url }
             visitTransition[id] = transition
             Diagnostics.log("tabs: a new tab at the end of its Workspace, \(model.children(of: workspace).count) at the top level")
@@ -910,7 +927,7 @@ final class Browser {
             return
         }
         offloaded.forget(id)
-        await model.edit(Self.originalPageOp(id, name: row.name, url: url))
+        await model.edit(Self.originalPageOp(id, name: row.name, url: url), side: model.side(of: row))
     }
 
     /// What puts item tab `id` back at the address its feed lists it at: a
@@ -921,9 +938,11 @@ final class Browser {
     }
 
     /// Brings tab `id` to the front at `url`, as another device handed it
-    /// over. A page let go is made afresh at `url`.
+    /// over. A page let go is made afresh at `url`. A handed-over address
+    /// is the user's, and never loads in a private page.
     func show(_ id: String, at url: URL, title: String) async {
         if let page = pages[id] {
+            guard !page.isPrivate else { return }
             if page.view.url != url {
                 visitTransition[id] = HistoryPage.link
                 page.load(url)
@@ -931,7 +950,7 @@ final class Browser {
         } else if let row = model.row(id), row.url != url.absoluteString {
             offloaded.forget(id)
             let name = title.isEmpty ? url.absoluteString : title
-            await model.edit(AppModel.content(row, name: name, url: url.absoluteString))
+            await model.edit(AppModel.content(row, name: name, url: url.absoluteString), side: .shared)
         }
         select(id)
     }
@@ -949,8 +968,8 @@ final class Browser {
     /// (feeds spec §1.3).
     func openItemInNewTab(_ item: OutlineRow) async {
         guard let place = model.placeBeside(item.id), let url = item.url.flatMap(URL.init(string:)) else { return }
-        if let id = await model.addTab(to: place.parent, url: url, after: place.previous, before: place.next,
-                                       name: item.name) {
+        if let id = await model.addTab(to: place.parent, url: url, side: model.side(of: item), after: place.previous,
+                                       before: place.next, name: item.name) {
             select(id)
         }
     }
@@ -1000,7 +1019,7 @@ final class Browser {
 
     /// What closed here that an Undo or the Launcher may still put back,
     /// newest first, as many of each kind as `recentlyClosedLimit`.
-    private var closed: [Closed] = []
+    private(set) var closed: [Closed] = []
     static let recentlyClosedLimit = 10
 
     /// The tabs closed here, newest first.
@@ -1009,7 +1028,10 @@ final class Browser {
     }
 
     /// Keeps `entries`, newest first, ahead of what closed before them.
+    /// An entry from the private session is never kept: its names and
+    /// addresses would outlive the session.
     private func keep(_ entries: [Closed]) {
+        let entries = entries.filter { !$0.rows.wasPrivate }
         var kept: [NodeKind: Int] = [:]
         closed = (entries + closed).filter { entry in
             kept[entry.row.kind, default: 0] += 1
@@ -1053,7 +1075,9 @@ final class Browser {
         let histories = Dictionary(tabs.map { ($0.id, ClosedHistory(keptHistory($0.id))) },
                                    uniquingKeysWith: { first, _ in first })
         guard let deleted = await model.deleteGroup(group, keepingContents: keepingContents) else { return nil }
-        guard !keepingContents, deleted.undoable else { return DeletedGroup(deleted: deleted, closed: nil) }
+        guard !keepingContents, deleted.undoable, !deleted.wasPrivate else {
+            return DeletedGroup(deleted: deleted, closed: nil)
+        }
         let entry = Closed(rows: deleted.closed, histories: histories, front: nil)
         keep([entry])
         return DeletedGroup(deleted: deleted, closed: entry)

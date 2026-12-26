@@ -410,7 +410,7 @@ extension AppModel {
     /// Split With…: `picked` joins `target` in a split.
     func split(_ target: OutlineRow, with picked: OutlineRow) async {
         guard let ops = tree.splitWithOps(target.id, picked.id) else { return }
-        await editTree(ops)
+        await editTree(ops, side: side(of: target))
     }
 
     /// Makes the group a merge waits on, named, and moves the two rows in,
@@ -430,6 +430,6 @@ extension AppModel {
         ops.append(OutlineIndex.moveOp(plan.target, into: id, previous: nil, next: nil))
         ops.append(OutlineIndex.moveOp(plan.id, into: id, previous: plan.target, next: nil))
         ops += splitShapeOps(leaving: dragged)
-        return await editTree(ops) ? id : nil
+        return await editTree(ops, side: side(of: dragged)) ? id : nil
     }
 }

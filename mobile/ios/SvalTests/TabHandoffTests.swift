@@ -170,7 +170,7 @@ final class TabHandoffTests: AppModelTestCase {
         XCTAssertNotNil(model.browser.handoff)
         let opened = await model.openPrivateSession()
         let session = try XCTUnwrap(opened)
-        await model.browser.openNewTab(try XCTUnwrap(URL(string: address(7))), in: session)
+        await model.browser.openNewTab(try XCTUnwrap(URL(string: address(7))), in: session, side: .private)
         XCTAssertTrue(model.browser.privateInFront)
         XCTAssertNil(model.browser.handoff)
     }
@@ -181,7 +181,7 @@ final class TabHandoffTests: AppModelTestCase {
         let opened = await model.openPrivateSession()
         let session = try XCTUnwrap(opened)
         let secret = try XCTUnwrap(URL(string: address(7)))
-        await model.browser.openNewTab(secret, in: session)
+        await model.browser.openNewTab(secret, in: session, side: .private)
         let front = try XCTUnwrap(model.browser.currentTabId)
         let row = try XCTUnwrap(model.row(front))
         // The state a refresh passes through as the tab closes: its page gone,
@@ -215,11 +215,11 @@ final class TabHandoffTests: AppModelTestCase {
         await model.edit([
             ["kind": "addGroup", "parent": trip, "name": "Hotels", "id": group],
             ["kind": "addTab", "parent": group, "name": "Inn", "url": address(3), "id": tab],
-        ])
+        ], side: .shared)
         model.browser.select(tab)
         let activity = try XCTUnwrap(model.browser.handoff).activity()
         // The other device, which has neither: the same phone once both go.
-        await model.edit(["kind": "remove", "id": trip])
+        await model.edit(["kind": "remove", "id": trip], side: .shared)
         XCTAssertNil(model.row(tab))
         await model.openHandoff(activity)
         XCTAssertEqual(model.browser.currentTabId, tab)

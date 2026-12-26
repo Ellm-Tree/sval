@@ -137,8 +137,10 @@ extension AppModel {
     /// one used only here (idle-tab archive spec §4.1). The engine stamps a
     /// tab at most once an hour (`mark_used`), so this writes rarely, and
     /// the next pass carries it.
-    func markUsed(_ id: String) async {
-        guard let syncer, row(id)?.kind == .tab, !isPrivate(id) else { return }
+    /// A private tab's use is never recorded.
+    func markUsed(_ id: String, side: Side) async {
+        guard side == .shared, let syncer, row(id)?.kind == .tab,
+              admits([["kind": "markUsed", "id": id]], side: side, in: workspacesDocument) else { return }
         do {
             try await syncer.edit(workspacesDocument, opsJson: #"[{"kind":"markUsed","id":"\#(id)"}]"#)
         } catch {
@@ -160,7 +162,7 @@ extension AppModel {
         // alone leaves every row where it was.
         guard snapshot.othersChanged, case .whole(_, let after) = snapshot.tree else { return false }
         let ops = Self.keptInFrontOps(tree, after: after, privateIds: privateIds, inFront: browser.isInFront)
-        guard !ops.isEmpty, await write(ops, in: workspacesDocument) else { return false }
+        guard !ops.isEmpty, await write(ops, side: .shared, in: workspacesDocument) else { return false }
         Diagnostics.log("sync: kept \(ops.filter { $0["kind"] as? String == "addTab" }.count) tab(s) in front that another device closed")
         return true
     }
@@ -188,27 +190,32 @@ extension AppModel {
     }
 
     @discardableResult
-    func edit(_ op: [String: Any], file: String = #fileID, function: String = #function, line: Int = #line) async -> Bool {
-        await edit([op], file: file, function: function, line: line)
+    func edit(_ op: [String: Any], side: Side, file: String = #fileID, function: String = #function,
+              line: Int = #line) async -> Bool {
+        await edit([op], side: side, file: file, function: function, line: line)
     }
 
     /// Every change the user makes, to any document, comes through here:
     /// applied as one batch, all of it or none, and shown at once. The pass
     /// that carries it to the shared folder runs behind it, since a pass can
-    /// take seconds and nothing on screen waits for it.
+    /// take seconds and nothing on screen waits for it. `side` is the side
+    /// of the private boundary the change came from, and a change naming
+    /// the other side's nodes is refused (`admits`).
     @discardableResult
     func edit(
-        _ ops: [[String: Any]], in document: String = workspacesDocument,
+        _ ops: [[String: Any]], side: Side, in document: String = workspacesDocument,
         file: String = #fileID, function: String = #function, line: Int = #line
     ) async -> Bool {
-        if document == workspacesDocument, touchesPrivate(ops) { return await editPrivate(ops) }
+        if side == .private { return await editPrivate(ops, in: document) }
         // This change's own pass would take in what a connection brought,
         // and one refresh would show both: a tab in front that the other
         // device closed and one the user closes here would look alike.
         if document == workspacesDocument, let syncer = await loadedSyncer(), await syncer.arrivalsWait {
             await takeArrivals()
         }
-        guard await write(ops, in: document, file: file, function: function, line: line) else { return false }
+        guard await write(ops, side: side, in: document, file: file, function: function, line: line) else {
+            return false
+        }
         await refreshRows()
         passSoon()
         return true
@@ -216,15 +223,22 @@ extension AppModel {
 
     /// Applies `ops` to `document` as one batch, all of it or none, and
     /// returns whether it was applied. The caller shows the change and
-    /// asks for the pass that carries it (`edit`).
-    func write(_ ops: [[String: Any]], in document: String, file: String = #fileID, function: String = #function,
-               line: Int = #line) async -> Bool {
-        guard let syncer = await loadedSyncer() else { return false }
+    /// asks for the pass that carries it (`edit`). The documents it writes
+    /// sync, so a private change is refused.
+    func write(_ ops: [[String: Any]], side: Side, in document: String, file: String = #fileID,
+               function: String = #function, line: Int = #line) async -> Bool {
+        guard side == .shared, admits(ops, side: side, in: document), let syncer = await loadedSyncer() else {
+            return false
+        }
         // Titles held back go out with any other change to the tree, as
         // the desktop's flush carries them, ahead of it so a tab the
         // change removes still takes its title first.
         let (held, taken) = document == workspacesDocument ? heldTitleOps() : ([], [:])
         let ops = held + ops
+        guard held.isEmpty || admits(ops, side: side, in: document) else {
+            TitleHold.shared.putBack(taken)
+            return false
+        }
         let kind = ops.compactMap { $0["kind"] as? String }.joined(separator: "+")
         let started = ContinuousClock.now
         do {
@@ -417,7 +431,7 @@ extension AppModel {
             ["kind": "addFavorite", "favoriteKind": "folder", "guid": $0, "name": ""]
         }
         if marked { ops.append(["kind": "movePinsToRoot"]) }
-        guard await write(ops, in: favoritesDocument) else { return false }
+        guard await write(ops, side: .shared, in: favoritesDocument) else { return false }
         Diagnostics.log("favorites: made \(missing.count) roots\(marked ? ", moved pins to their root" : "")")
         return true
     }

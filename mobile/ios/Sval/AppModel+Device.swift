@@ -67,7 +67,7 @@ extension AppModel {
         let id = UUID().uuidString.lowercased()
         var op: [String: Any] = ["kind": "addTab", "parent": parent, "name": name, "url": url, "id": id]
         op["before"] = children(of: parent).last?.id
-        return await edit([op]) ? id : nil
+        return await edit([op], side: .shared) ? id : nil
     }
 
     /// A split of `tabs`, each a name and an address, for the demo tree.
@@ -84,7 +84,7 @@ extension AppModel {
             ops.append(add)
             previous = tab
         }
-        return await edit(ops) ? id : nil
+        return await edit(ops, side: .shared) ? id : nil
     }
     #endif
 
@@ -105,11 +105,11 @@ extension AppModel {
             guard browsing else { return (false, nil) }
             let add: [String: Any] = ["kind": "addDeviceWorkspace", "name": UIDevice.current.name,
                                       "id": UUID().uuidString.lowercased()]
-            guard await write([add], in: workspacesDocument) else { return (false, nil) }
+            guard await write([add], side: .shared, in: workspacesDocument) else { return (false, nil) }
             Diagnostics.log("workspaces: made this device's own Workspace")
             return (true, nil)
         }
-        guard mine.count > 1, await write(Self.foldOps(mine, in: tree), in: workspacesDocument) else {
+        guard mine.count > 1, await write(Self.foldOps(mine, in: tree), side: .shared, in: workspacesDocument) else {
             return (false, nil)
         }
         Diagnostics.log("workspaces: folded \(mine.count - 1) more of this device's own into one")

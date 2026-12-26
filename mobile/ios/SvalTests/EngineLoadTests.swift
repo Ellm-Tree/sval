@@ -32,7 +32,7 @@ final class EngineLoadTests: AppModelTestCase {
         harness.keys.refusing = false
         let loaded = await model.loadedSyncer()
         XCTAssertNotNil(loaded, "the engine loads once the keys read")
-        let made = await model.edit([["kind": "addWorkspace", "name": "Made later", "id": AppHarness.id()]])
+        let made = await model.edit([["kind": "addWorkspace", "name": "Made later", "id": AppHarness.id()]], side: .shared)
         XCTAssertTrue(made, "and an edit is taken")
     }
 
@@ -67,7 +67,7 @@ final class EngineLoadTests: AppModelTestCase {
         XCTAssertTrue(offered, "the phone moved, and the restore is offered")
         XCTAssertNotNil(model.row(OwnCopyTests.oldKept), "the Workspace from before the update is shown")
         for index in 0..<20 {
-            let made = await model.edit([["kind": "addWorkspace", "name": "Since \(index)", "id": AppHarness.id()]])
+            let made = await model.edit([["kind": "addWorkspace", "name": "Since \(index)", "id": AppHarness.id()]], side: .shared)
             XCTAssertTrue(made)
         }
         let old = try XCTUnwrap(model.syncer)
@@ -78,7 +78,7 @@ final class EngineLoadTests: AppModelTestCase {
         XCTAssertNotNil(model.row(OwnCopyTests.oldKept), "the Workspace from before the update stays")
 
         let late = AppHarness.id()
-        let made = await model.edit([["kind": "addWorkspace", "name": "After", "id": late]])
+        let made = await model.edit([["kind": "addWorkspace", "name": "After", "id": late]], side: .shared)
         XCTAssertTrue(made)
         XCTAssertNotNil(model.row(late), "the tree shows the new engine's Workspace")
     }

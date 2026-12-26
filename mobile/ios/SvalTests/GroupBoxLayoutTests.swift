@@ -28,7 +28,7 @@ final class GroupBoxLayoutTests: AppModelTestCase {
         for (n, group) in [ids[1], ids[1], ids[2], ids[3], ids[3]].enumerated() {
             ops.append(["kind": "addTab", "parent": group, "name": "Tab \(n)", "url": "about:blank", "id": AppHarness.id()])
         }
-        let added = await model.editTree(ops)
+        let added = await model.editTree(ops, side: .shared)
         XCTAssertTrue(added)
         let actions = TreeActions(open: { _ in }, toggle: { _ in }, close: { _ in Task { true } }, closeSplit: { _, _ in Task { true } },
                                   drop: { _ in }, tabMenu: { _ in UIMenu() },

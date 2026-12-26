@@ -23,8 +23,10 @@ struct BrowserView: View {
     @State private var movingTab: OutlineRow?
     /// The tab whose media card is open.
     @State private var mediaCard: String?
-    /// What the address field is open for: the tab in front or a new tab.
-    @State private var entering: Entry?
+    /// What the address field is open for, and the side of the private
+    /// boundary it opened on.
+    @State private var entering: LauncherOpening?
+    @Environment(\.scenePhase) private var scenePhase
     /// The bar's swipe toward another Workspace.
     @State private var swipe = BarSwipeSession()
     /// Whether a finger is on the bar's Workspace swipe. SwiftUI resets it
@@ -86,7 +88,6 @@ struct BrowserView: View {
     /// Remove from This Site, while the person picks an element.
     @State private var picking: ElementPick?
 
-    private enum Entry { case current, newTab }
 
     /// What the bar's controls do. One instance for the view's life, so the
     /// bar's inputs compare equal across this view's redraws.
@@ -275,6 +276,14 @@ struct BrowserView: View {
         }
         .onChange(of: horizontalSize) { placeWorkspace() }
         .onChange(of: model.linksArrived) { closeForLink() }
+        // The Launcher closes as the app leaves the screen, and whenever
+        // the side shown is no longer the one it opened on.
+        .onChange(of: browser.side) {
+            if let entering, !entering.stays(shown: browser.side, active: scenePhase != .background) { enter(nil) }
+        }
+        .onChange(of: scenePhase) {
+            if let entering, !entering.stays(shown: browser.side, active: scenePhase != .background) { enter(nil) }
+        }
         .onChange(of: model.newTabAsked, initial: true) {
             guard model.newTabAsked else { return }
             model.newTabAsked = false
@@ -502,8 +511,8 @@ struct BrowserView: View {
         Diagnostics.log("layout: \(verticalSize == .compact ? "sideways" : "upright"), kept clear left \(Int(safeArea.leading)) right \(Int(safeArea.trailing)) top \(Int(safeArea.top)) bottom \(Int(safeArea.bottom))")
     }
 
-    private func enter(_ entry: Entry?) {
-        entering = entry
+    private func enter(_ entry: LauncherOpening.Entry?) {
+        entering = entry.map { LauncherOpening(entry: $0, side: browser.side) }
     }
 
     /// A hardware keyboard's commands, as Safari names and keys them. They
@@ -534,8 +543,11 @@ struct BrowserView: View {
     }
 
     /// The Launcher, open for `entering`.
-    private func launcher(_ entering: Entry) -> some View {
-        AddressEntry(newTab: entering == .newTab) { enter(nil) }
+    private func launcher(_ entering: LauncherOpening) -> some View {
+        AddressEntry(newTab: entering.entry == .newTab, side: entering.side) { enter(nil) }
+            // Each opening is a Launcher of its own: one opened for the
+            // other side never shows the text typed into the last.
+            .id(entering.id)
             // A dark keyboard in private, as Firefox's is.
             .environment(\.colorScheme, browser.privateInFront ? .dark : scheme)
     }

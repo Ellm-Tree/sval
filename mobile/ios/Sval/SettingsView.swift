@@ -137,7 +137,8 @@ struct SettingsView: View {
 
     private func openPrivacyPolicy() {
         guard let workspace = model.browser.workspaceId else { return }
-        Task { await model.browser.openNewTab(Self.privacyPolicy, in: workspace) }
+        let side = model.browser.side
+        Task { await model.browser.openNewTab(Self.privacyPolicy, in: workspace, side: side) }
         done()
     }
 

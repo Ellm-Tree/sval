@@ -219,7 +219,8 @@ struct FavoritesView: View {
     private func open(_ item: Favorite) {
         guard let address = item.url, AppModel.opensHere(address), let url = URL(string: address),
               let workspace = browser.workspaceId else { return }
-        Task { await browser.openNewTab(url, in: workspace, transition: HistoryPage.bookmark) }
+        let side = browser.side
+        Task { await browser.openNewTab(url, in: workspace, side: side, transition: HistoryPage.bookmark) }
         onDone()
     }
 
@@ -244,8 +245,9 @@ struct FavoritesView: View {
     /// the first in front, as the desktop's Open All does.
     private func openAll(_ urls: [URL]) async {
         guard let workspace = browser.workspaceId else { return }
+        let side = browser.side
         onDone()
-        if let first = await model.addTabs(to: workspace, urls: urls).first { browser.select(first) }
+        if let first = await model.addTabs(to: workspace, urls: urls, side: side).first { browser.select(first) }
     }
 
     /// Deletes at once, and offers Undo, which puts it all back.

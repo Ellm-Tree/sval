@@ -153,7 +153,7 @@ final class GridOverModelTests: AppModelTestCase {
         let model = try await harness.launch()
         let workspace = try XCTUnwrap(model.browser.workspaceId)
         let id = AppHarness.id()
-        _ = await model.editTree([["kind": "addTab", "parent": workspace, "name": "Tab", "url": "about:blank", "id": id]])
+        _ = await model.editTree([["kind": "addTab", "parent": workspace, "name": "Tab", "url": "about:blank", "id": id]], side: .shared)
         let tab = try XCTUnwrap(model.row(id))
         let actions = TreeActions(open: { _ in }, toggle: { _ in }, close: { _ in Task { true } }, closeSplit: { _, _ in Task { true } },
                                   drop: { _ in }, tabMenu: { _ in UIMenu() },
@@ -176,7 +176,7 @@ final class GridOverModelTests: AppModelTestCase {
         let model = try await harness.launch()
         let workspace = try XCTUnwrap(model.browser.workspaceId)
         let id = AppHarness.id()
-        _ = await model.editTree([["kind": "addTab", "parent": workspace, "name": "Tab", "url": "about:blank", "id": id]])
+        _ = await model.editTree([["kind": "addTab", "parent": workspace, "name": "Tab", "url": "about:blank", "id": id]], side: .shared)
         let tab = try XCTUnwrap(model.row(id))
         let actions = TreeActions(open: { _ in }, toggle: { _ in }, close: { _ in Task { true } }, closeSplit: { _, _ in Task { true } },
                                   drop: { _ in }, tabMenu: { _ in UIMenu() },

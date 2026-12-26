@@ -195,7 +195,7 @@ final class SatelliteFeeds {
             save()
         }
         if model.row(tab) != nil {
-            Task { await model.edit([["kind": "remove", "id": tab]]) }
+            Task { await model.edit([["kind": "remove", "id": tab]], side: .shared) }
         }
         revision += 1
     }
@@ -349,7 +349,7 @@ final class SatelliteFeeds {
         sources[feed] = nil
         let nodes = (records[feed]?.items.values.map(\.node) ?? []).filter { model.row($0) != nil }
         if !nodes.isEmpty {
-            Task { await model.edit(nodes.map { ["kind": "remove", "id": $0] }) }
+            Task { await model.edit(nodes.map { ["kind": "remove", "id": $0] }, side: .shared) }
         }
         if records.removeValue(forKey: feed) != nil { save() }
         Secrets.keychain.forgetFeedSecret(feed)
@@ -505,7 +505,7 @@ final class SatelliteFeeds {
         let result = FeedFiling.reconcile(place, items: items, record: record,
                                           showHidden: record.showHidden == true) { UUID().uuidString.lowercased() }
         if !result.ops.isEmpty {
-            guard await model.edit(result.ops.map { $0 as [String: Any] }) else { return }
+            guard await model.edit(result.ops.map { $0 as [String: Any] }, side: .shared) else { return }
         }
         var kept = records[feed] ?? FeedRecord()
         kept.items = result.items

@@ -16,17 +16,27 @@ extension Browser {
         return .of(workspace: row)
     }
 
-    /// The store of the jar `id`'s page belongs in. A page is made only for
-    /// a tab or pin the tree holds, or for a window in its opener's store
-    /// (`openWindow`), so every page made here has a jar; a key with none
-    /// gets the shared store, which `keepInJars` corrects once the tree
-    /// gives the page a Workspace.
-    func pageStore(for id: String) -> PageStore {
-        guard let jar = jar(for: id) else {
-            Diagnostics.log("jars: a page was made with no Workspace in the tree")
-            return stores.store(for: .shared)
+    /// The store of the jar `id`'s page belongs in, for a page on `side`.
+    /// A private page's is the session's alone. A page of the user's with
+    /// no Workspace in the tree yet gets the shared store, which
+    /// `keepInJars` corrects once the tree gives the page one. Nil when the
+    /// tree puts `id` on the other side, and no page is made.
+    func pageStore(for id: String, side: Side) -> PageStore? {
+        let jar = jar(for: id)
+        switch side {
+        case .private:
+            guard jar == nil || jar == .privateSession else { return refuseStore() }
+            return stores.store(for: .privateSession)
+        case .shared:
+            guard jar != .privateSession else { return refuseStore() }
+            if jar == nil { Diagnostics.log("jars: a page was made with no Workspace in the tree") }
+            return stores.store(for: jar ?? .shared)
         }
-        return stores.store(for: jar)
+    }
+
+    private func refuseStore() -> PageStore? {
+        Diagnostics.log("jars: a page on one side of the private boundary was refused the other's store")
+        return nil
     }
 
     /// The state kept for `id`, for a page made in `jar`. A state taken

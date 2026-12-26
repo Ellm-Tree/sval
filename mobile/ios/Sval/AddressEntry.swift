@@ -3,6 +3,23 @@
 
 import SwiftUI
 
+/// One opening of the Launcher: what it is open for, and the side of the
+/// private boundary it opened on, which it keeps for as long as it is
+/// open.
+struct LauncherOpening: Identifiable {
+    enum Entry { case current, newTab }
+
+    let id = UUID()
+    let entry: Entry
+    let side: Side
+
+    /// Whether it stays open with `shown` the side shown, and the app on
+    /// screen when `active`.
+    func stays(shown: Side, active: Bool) -> Bool {
+        active && shown == side
+    }
+}
+
 /// Typing an address: the field rides on the keyboard, and suggestions grow
 /// up from it, so the best match sits right above the thumb.
 struct AddressEntry: View {
@@ -11,6 +28,9 @@ struct AddressEntry: View {
     @Environment(\.verticalSizeClass) private var verticalSize
     /// Whether what's entered opens in a new tab in the Workspace shown.
     let newTab: Bool
+    /// The side of the private boundary it opened on. What is typed here
+    /// goes to that side alone, and nowhere once another side is shown.
+    let side: Side
     let onDone: () -> Void
 
     @State private var text = ""
@@ -29,8 +49,12 @@ struct AddressEntry: View {
     @State private var focused = false
 
     /// In the private palette while a private tab is in front (13g).
-    private var theme: Theme { Theme(scheme, tint: browser.inPrivate ?Theme.privateToken : nil) }
+    private var theme: Theme { Theme(scheme, tint: inPrivate ?Theme.privateToken : nil) }
     private var browser: Browser { model.browser }
+    private var inPrivate: Bool { side == .private }
+    /// Whether the side shown is the one it opened on, which every open
+    /// and every search asks first.
+    private var onItsSide: Bool { browser.side == side }
     /// The address of the tab in front. A tab whose load became a
     /// download has no page, so its address is the tab's own, as the bar
     /// shows it.
@@ -79,13 +103,13 @@ struct AddressEntry: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             Diagnostics.log("launcher: the keyboard will hide")
         }
-        .task(id: Search(query: query, generation: model.launcherIndex.generation, inPrivate: browser.inPrivate,
+        .task(id: Search(query: query, generation: model.launcherIndex.generation, inPrivate: inPrivate,
                          currentTabId: browser.currentTabId, workspaceId: browser.workspaceId,
                          currentPin: browser.currentPin?.guid)) {
             await search()
         }
         .task(id: SuggestionSearch(query: query, engine: SearchEngine(settings: model.settings).id,
-                                   limit: SearchSuggestions.limit(settings: model.settings, inPrivate: browser.inPrivate))) {
+                                   limit: SearchSuggestions.limit(settings: model.settings, inPrivate: inPrivate))) {
             await suggest()
         }
         .onChange(of: focused) { _, now in Self.logFocus(now ? "took" : "lost") }
@@ -121,8 +145,8 @@ struct AddressEntry: View {
     private func suggest() async {
         let query = query
         let settings = model.settings
-        let limit = SearchSuggestions.limit(settings: settings, inPrivate: browser.inPrivate)
-        guard let rows = try? await SearchSuggestions.fetch(query, settings: settings, limit: limit),
+        let limit = SearchSuggestions.limit(settings: settings, inPrivate: inPrivate)
+        guard onItsSide, let rows = try? await SearchSuggestions.fetch(query, settings: settings, limit: limit),
               !Task.isCancelled else { return }
         suggested = rows
     }
@@ -133,13 +157,13 @@ struct AddressEntry: View {
     /// last key's search matched.
     private func search() async {
         let query = query
-        guard !query.isEmpty else {
+        guard !query.isEmpty, onItsSide else {
             found = LauncherResults()
             return
         }
         let index = model.launcherIndex
         let context = LauncherResults.Context(
-            inPrivate: browser.inPrivate, currentTabId: browser.currentTabId, workspaceId: browser.workspaceId,
+            inPrivate: inPrivate, currentTabId: browser.currentTabId, workspaceId: browser.workspaceId,
             currentPin: browser.currentPin?.guid, usedAt: browser.usedAtSnapshot)
         let previous = found.matched
         let task = Task.detached(priority: .userInitiated) {
@@ -160,15 +184,7 @@ struct AddressEntry: View {
         let host = URL(string: page.url)?.host() ?? page.url
         return Button {
             guard let url = URL(string: page.url) else { return }
-            onDone()
-            Task {
-                if newTab || browser.currentTabId == nil,
-                   let workspace = model.newTabWorkspace(from: browser.workspaceId) {
-                    await browser.openNewTab(url, in: workspace, transition: HistoryPage.typed)
-                } else {
-                    await browser.open(url, transition: HistoryPage.typed)
-                }
-            }
+            open(url)
         } label: {
             LauncherRow(title: page.title.isEmpty ? host : page.title, subtitle: host, colors: colors) {
                 SiteTile(url: page.url, name: page.title, size: Tile.row)
@@ -188,12 +204,13 @@ struct AddressEntry: View {
     private func keptRow(_ kept: LauncherResults.Kept) -> some View {
         let host = URL(string: kept.url)?.host() ?? kept.url
         return Button {
+            guard onItsSide else { return onDone() }
             if let pin = kept.pin {
                 browser.selectPin(pin)
                 onDone()
             } else if let url = URL(string: kept.url), let workspace = model.newTabWorkspace(from: browser.workspaceId) {
                 onDone()
-                Task { await browser.openNewTab(url, in: workspace, transition: HistoryPage.bookmark) }
+                Task { await browser.openNewTab(url, in: workspace, side: side, transition: HistoryPage.bookmark) }
             }
         } label: {
             LauncherRow(title: kept.name.isEmpty ? host : kept.name, subtitle: host, colors: colors) {
@@ -236,7 +253,7 @@ struct AddressEntry: View {
                         // it or the desktop's synonyms for it
                         // (`launcher-command-private-window-synonyms`, 13a3);
                         // never from inside the session.
-                        if !browser.inPrivate, LauncherMatch.words(query).allSatisfy({ word in
+                        if !inPrivate, LauncherMatch.words(query).allSatisfy({ word in
                             ["New Private Tab", "incognito, private browsing"].contains { LauncherMatch.onBoundary(word, $0) }
                         }) {
                             privateCommandRow
@@ -259,8 +276,8 @@ struct AddressEntry: View {
     @ViewBuilder private var emptySuggestions: some View {
         let recent = LauncherResults.suggests("openpage", settings: model.settings) ? browser.recentTabs() : []
         // Closed tabs are the user's: a private tab leaves none.
-        let closed = browser.inPrivate ? [] : Array(browser.recentlyClosed.prefix(3))
-        let pins = (browser.inPrivate ? [] : browser.workspaceId.flatMap { model.pinsByWorkspace[$0] } ?? [])
+        let closed = inPrivate ? [] : Array(browser.recentlyClosed.prefix(3))
+        let pins = (inPrivate ? [] : browser.workspaceId.flatMap { model.pinsByWorkspace[$0] } ?? [])
             .filter { $0.kind == "favorite" && $0.guid != browser.currentPin?.guid }
             .compactMap { pin in pin.url.map { LauncherResults.Kept(id: pin.id, name: pin.name, url: $0, pin: pin) } }
             .prefix(3)
@@ -309,7 +326,7 @@ struct AddressEntry: View {
         VStack(spacing: 0) {
             switch section {
             case .tabs:
-                caption(browser.inPrivate ?"Private tabs" : "Open tabs").accessibilitySortPriority(1)
+                caption(inPrivate ?"Private tabs" : "Open tabs").accessibilitySortPriority(1)
                 ForEach(Array(results.tabs.enumerated()).reversed(), id: \.element.id) { rank, tab in
                     tabRow(tab).accessibilitySortPriority(Double(-rank))
                 }
@@ -407,6 +424,7 @@ struct AddressEntry: View {
             : host
         return Button {
             onDone()
+            guard onItsSide else { return }
             browser.select(tab.id)
         } label: {
             LauncherRow(title: tab.title.isEmpty ? host : tab.title, subtitle: subtitle, colors: colors) {
@@ -424,6 +442,7 @@ struct AddressEntry: View {
         let host = entry.row.url.flatMap { URL(string: $0)?.host() } ?? ""
         return Button {
             onDone()
+            guard onItsSide else { return }
             Task { await browser.reopen(entry) }
         } label: {
             LauncherRow(title: entry.row.title.isEmpty ? host : entry.row.title, subtitle: host, colors: colors) {
@@ -457,13 +476,13 @@ struct AddressEntry: View {
                                 .frame(width: RowMetrics.target, height: BarShape.standard.address)
                         }
                         .accessibilityLabel("Share")
-                        CopyButton(title: "Copy Address", text: url.absoluteString, localOnly: browser.inPrivate, url: url,
+                        CopyButton(title: "Copy Address", text: url.absoluteString, localOnly: inPrivate, url: url,
                                    glyphFrame: CGSize(width: RowMetrics.target, height: BarShape.standard.address))
                             .font(.system(size: Glyph.control, weight: .medium))
                     }
                     LauncherField(text: $text, autofill: $autofill, focused: $focused, original: original,
                                   ink: UIColor(colors.ink),
-                                  site: { browser.inPrivate ? nil : model.launcherIndex.autofill($0) },
+                                  site: { inPrivate ? nil : model.launcherIndex.autofill($0) },
                                   onSubmit: go, onEscape: onDone)
                         .padding(.leading, browser.currentURL == nil || newTab ? 14 : 4)
                     if !text.isEmpty {
@@ -509,12 +528,13 @@ struct AddressEntry: View {
     /// for.
     private func open(_ url: URL) {
         onDone()
+        guard onItsSide else { return }
         Task {
             if newTab || browser.currentTabId == nil,
                let workspace = model.newTabWorkspace(from: browser.workspaceId) {
-                await browser.openNewTab(url, in: workspace, transition: HistoryPage.typed)
+                await browser.openNewTab(url, in: workspace, side: side, transition: HistoryPage.typed)
             } else {
-                await browser.open(url, transition: HistoryPage.typed)
+                await browser.open(url, side: side, transition: HistoryPage.typed)
             }
         }
     }

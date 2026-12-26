@@ -123,7 +123,7 @@ final class IsolatedWorkspacesTests: AppModelTestCase {
     func testATabMovedOutOfAnIsolatedWorkspaceLeavesItsStore() async throws {
         let (model, _, tab) = try await launched()
         let own = try XCTUnwrap(model.ownWorkspace?.id)
-        let moved = await model.edit(["kind": "moveNode", "id": tab, "newParent": own])
+        let moved = await model.edit(["kind": "moveNode", "id": tab, "newParent": own], side: .shared)
         XCTAssertTrue(moved)
         try await harness.until("the moved tab's page is in the shared store", limit: .seconds(20)) {
             model.browser.pages[tab]?.store.jar == .shared
@@ -178,8 +178,8 @@ final class IsolatedWorkspacesTests: AppModelTestCase {
         let made = await model.addWorkspace(named: "Home", emoji: nil, color: nil)
         let shared = try XCTUnwrap(made)
         let url = server.url("there")
-        let first = await model.addTab(to: own, url: url)
-        let second = await model.addTab(to: own, url: url)
+        let first = await model.addTab(to: own, url: url, side: .shared)
+        let second = await model.addTab(to: own, url: url, side: .shared)
         let ownTab = try XCTUnwrap(first.flatMap(model.row))
         let otherTab = try XCTUnwrap(second.flatMap(model.row))
         let grouped = await model.addGroup(named: "Both", in: own, holding: [ownTab, otherTab])

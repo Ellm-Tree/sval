@@ -162,7 +162,7 @@ struct WorkspaceSheet: View {
                 // a tab of the feed's own Workspace, and the sheets give way.
                 model.feeds?.signingIn = nil
                 if let workspace = model.workspace(of: target.id) {
-                    Task { await model.browser.openNewTab(page, in: workspace) }
+                    Task { await model.browser.openNewTab(page, in: workspace, side: .shared) }
                 }
                 close()
             }

@@ -15,14 +15,14 @@ extension AppModel {
 
     /// Separate: the panes become tabs in the split's place, in order.
     func separate(_ split: OutlineRow) async {
-        await edit(["kind": "removeKeepingChildren", "id": split.id])
+        await edit(["kind": "removeKeepingChildren", "id": split.id], side: side(of: split))
     }
 
     /// Rename Split: an empty name clears it.
     func renameSplit(_ split: OutlineRow, to name: String) async {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name != split.name else { return }
-        await edit(["kind": "rename", "id": split.id, "name": name])
+        await edit(["kind": "rename", "id": split.id, "name": name], side: side(of: split))
     }
 
     /// Moves `row` one place among its siblings, -1 back or 1 on, as the
@@ -40,7 +40,7 @@ extension AppModel {
         // before, as every placement op takes them.
         op["before"] = to > 0 ? others[to - 1].id : nil
         op["after"] = to < others.count ? others[to].id : nil
-        await edit(op)
+        await edit(op, side: side(of: pane))
     }
 
     /// Whether `row` has a sibling `step` places along to move past.
@@ -55,12 +55,12 @@ extension AppModel {
         var op: [String: Any] = ["kind": "setContent", "id": split.id, "name": split.name, "shares": shares]
         op["url"] = split.url
         op["icon"] = split.icon
-        await edit(op)
+        await edit(op, side: side(of: split))
     }
 
     /// Close Both or Close All: the split and every pane, as one write.
     func closeSplit(_ split: OutlineRow) async -> Bool {
-        await edit(["kind": "remove", "id": split.id])
+        await edit(["kind": "remove", "id": split.id], side: side(of: split))
     }
 
     /// Fills a pane waiting for a pick with `tab`: the picker's tab goes,
@@ -74,7 +74,7 @@ extension AppModel {
         var move: [String: Any] = ["kind": "moveNode", "id": tab.id, "newParent": split]
         move["before"] = at > 0 ? panes[at - 1].id : nil
         move["after"] = at + 1 < panes.count ? panes[at + 1].id : nil
-        guard await edit([["kind": "remove", "id": pane.id], move]) else { return nil }
+        guard await edit([["kind": "remove", "id": pane.id], move], side: side(of: pane)) else { return nil }
         var back: [String: Any] = ["kind": "moveNode", "id": tab.id, "newParent": from.parent]
         back["before"] = from.previous
         back["after"] = from.next
@@ -91,8 +91,8 @@ extension AppModel {
 
     /// Applies `ops` to the tree as one batch, as an Undo does.
     @discardableResult
-    func editTree(_ ops: [[String: Any]]) async -> Bool {
-        await edit(ops)
+    func editTree(_ ops: [[String: Any]], side: Side) async -> Bool {
+        await edit(ops, side: side)
     }
 
     /// Renames a row. A tab's name is its label, which its navigations
@@ -104,11 +104,11 @@ extension AppModel {
         if row.kind == .tab {
             let label: String? = name.isEmpty ? nil : name
             guard label != row.label else { return }
-            await edit(["kind": "setLabel", "id": row.id, "label": label ?? NSNull()])
+            await edit(["kind": "setLabel", "id": row.id, "label": label ?? NSNull()], side: side(of: row))
             return
         }
         guard !name.isEmpty, name != row.name else { return }
-        await edit(["kind": "rename", "id": row.id, "name": name])
+        await edit(["kind": "rename", "id": row.id, "name": name], side: side(of: row))
     }
 
     /// Saves a Workspace's or group's name, emoji and colour from its Edit
@@ -137,14 +137,15 @@ extension AppModel {
             look["transparency"] = row.transparency
             ops.append(look)
         }
-        return ops.isEmpty ? true : await edit(ops)
+        return ops.isEmpty ? true : await edit(ops, side: side(of: row))
     }
 
     /// Adds a tab for `url` at the end of `parent`, named by its address
     /// until the page gives it a title, and returns its id: `id` when given,
-    /// for a tab whose page is made ahead of its row.
-    func addTab(to parent: String, url: URL, after previous: String? = nil, before next: String? = nil, name: String? = nil,
-                id given: String? = nil) async -> String? {
+    /// for a tab whose page is made ahead of its row. `side` is the side
+    /// the address came from, and `parent` must be on it.
+    func addTab(to parent: String, url: URL, side: Side, after previous: String? = nil, before next: String? = nil,
+                name: String? = nil, id given: String? = nil) async -> String? {
         // The phone writes only web addresses into synced data: any other
         // stays on the device it was made on.
         guard Self.opensHere(url.absoluteString) else { return nil }
@@ -157,12 +158,12 @@ extension AppModel {
         // (`tree::order_between`).
         op["before"] = previous
         op["after"] = next
-        return await edit(op) ? id : nil
+        return await edit(op, side: side) ? id : nil
     }
 
     /// Adds a tab for each of `urls` at the end of `parent`, in their
     /// order, as one write, and returns the tabs' ids.
-    func addTabs(to parent: String, urls: [URL]) async -> [String] {
+    func addTabs(to parent: String, urls: [URL], side: Side) async -> [String] {
         var previous = children(of: parent).last?.id
         var ids: [String] = []
         let ops = urls.filter { Self.opensHere($0.absoluteString) }.map { url in
@@ -175,7 +176,7 @@ extension AppModel {
             ids.append(id)
             return op
         }
-        guard !ops.isEmpty, await edit(ops) else { return [] }
+        guard !ops.isEmpty, await edit(ops, side: side) else { return [] }
         return ids
     }
 
@@ -326,9 +327,12 @@ extension AppModel {
     /// name, with its label and the marks it was made with, and a split or
     /// group with everything it held. A place may name a row put back
     /// before it. Returns the ids of the rows of `closed` that came back.
+    /// Rows from both sides of the private boundary never go back together.
     func putBack(_ closed: [Closed]) async -> [String] {
+        let sides = Set(closed.map { Side(isPrivate: $0.wasPrivate) })
+        guard sides.count == 1, let side = sides.first else { return [] }
         let (ops, ids) = Self.putBackOps(closed, in: tree, shown: browser.workspaceId)
-        guard !ops.isEmpty, await edit(ops) else { return [] }
+        guard !ops.isEmpty, await edit(ops, side: side) else { return [] }
         return ids
     }
 
@@ -437,7 +441,7 @@ extension AppModel {
             appearance["color"] = Self.appearanceColor(color)
             ops.append(appearance)
         }
-        return await edit(ops) ? id : nil
+        return await edit(ops, side: .shared) ? id : nil
     }
 
     /// Makes a group in Workspace `parent` holding `members`, as one
@@ -483,7 +487,7 @@ extension AppModel {
             ops.append(move)
         }
         ops += splitShapeOps(leaving: members)
-        return await edit(ops) ? id : nil
+        return await edit(ops, side: side(of: parent)) ? id : nil
     }
 
     /// Where a new group holding `members` goes among `siblings`: the place
@@ -503,7 +507,7 @@ extension AppModel {
     @discardableResult
     func setIsolation(_ id: String, isolated: Bool) async -> Bool {
         guard let op = isolationOp(id, isolated: isolated) else { return false }
-        return await edit(op)
+        return await edit(op, side: .shared)
     }
 
     /// The write that makes Workspace `id` isolated or shared, or nil when
@@ -533,7 +537,7 @@ extension AppModel {
         var op: [String: Any] = ["kind": "moveWorkspace", "id": id]
         op["before"] = before
         op["after"] = after
-        await edit(op)
+        await edit(op, side: side(of: id))
     }
 
     /// Moves a tab to the end of `parent`, a workspace or a group.
@@ -566,7 +570,7 @@ extension AppModel {
             return op
         } + splitShapeOps(leaving: moving)
         let undo = returnOps(for: moving)
-        return await edit(ops) ? undo : nil
+        return await edit(ops, side: side(of: parent)) ? undo : nil
     }
 
     /// `rows` in tree order, leaving out any inside another of them.
@@ -609,8 +613,9 @@ extension AppModel {
 
     /// Puts back rows `move(_:to:)` moved. A neighbour that has since
     /// left the place is dropped, unless an earlier move in the batch puts
-    /// it back there.
+    /// it back there. The moves are on the side of the rows they move.
     func moveBack(_ undo: [[String: Any]]) async {
+        guard let first = undo.first?["id"] as? String else { return }
         var placed: [String: String] = [:]
         let ops = undo.map { op in
             guard let parent = op["newParent"] as? String, let id = op["id"] as? String else { return op }
@@ -623,7 +628,7 @@ extension AppModel {
             placed[id] = parent
             return op
         }
-        _ = await edit(ops)
+        _ = await edit(ops, side: side(of: first))
     }
 
     /// Moves node `id` into `place`, after the sibling it names.
@@ -632,7 +637,7 @@ extension AppModel {
         var op: [String: Any] = ["kind": "moveNode", "id": id, "newParent": place.parent]
         op["before"] = sibling(place.previous, in: place.parent)
         op["after"] = sibling(place.next, in: place.parent)
-        return await edit(op)
+        return await edit(op, side: side(of: place.parent))
     }
 
     /// What puts a deleted group back where it was, as the rows it held
@@ -681,7 +686,7 @@ extension AppModel {
     func deleteGroup(_ row: OutlineRow, keepingContents: Bool) async -> DeletedGroup? {
         guard let deleted = Self.deletedGroup(row, keepingContents: keepingContents, in: tree,
                                               wasPrivate: isPrivate(row.id)) else { return nil }
-        return await edit(["kind": keepingContents ? "removeKeepingChildren" : "remove", "id": row.id])
+        return await edit(["kind": keepingContents ? "removeKeepingChildren" : "remove", "id": row.id], side: side(of: row))
             ? deleted : nil
     }
 
@@ -689,7 +694,7 @@ extension AppModel {
     @discardableResult
     func restore(_ deleted: DeletedGroup) async -> Bool {
         guard let ops = Self.restoreOps(deleted, in: tree, shown: browser.workspaceId) else { return false }
-        return await edit(ops)
+        return await edit(ops, side: Side(isPrivate: deleted.wasPrivate))
     }
 
     /// The ops that put `deleted` back into `tree`, or nil when the tree
@@ -746,7 +751,7 @@ extension AppModel {
         let next = order.firstIndex(of: id).flatMap { index in
             order.indices.contains(index + 1) ? order[index + 1] : (index > 0 ? order[index - 1] : nil)
         }
-        if await edit(["kind": "remove", "id": id]), let next {
+        if await edit(["kind": "remove", "id": id], side: side(of: id)), let next {
             browser.showWorkspace(next)
         }
     }
@@ -772,14 +777,26 @@ extension AppModel {
             op["back"] = trail.back.map { ["url": $0.url, "name": $0.name] }
             op["forward"] = trail.forward.map { ["url": $0.url, "name": $0.name] }
         }
-        await edit(op)
+        await edit(op, side: Side(isPrivate: pagePrivate))
     }
 
     /// Drops the page at `url` from every tab's Back and Forward lists, as a
     /// page deleted from history goes from every device's
-    /// (`SvalHistorySync`'s `clearTrails` on the desktop).
+    /// (`SvalHistorySync`'s `clearTrails` on the desktop). The private
+    /// session's tabs and the user's go in a write each, since one batch
+    /// never spans both trees.
     func dropFromTrails(_ url: String) async {
-        let ops = rows.compactMap { row -> [String: Any]? in
+        let ops = Self.trailDrops(url, in: rows)
+        let own = ops.filter { ($0["id"] as? String).map(isPrivate) == true }
+        let synced = ops.filter { ($0["id"] as? String).map(isPrivate) != true }
+        if !own.isEmpty { await edit(own, side: .private) }
+        if !synced.isEmpty { await edit(synced, side: .shared) }
+    }
+
+    /// The `setContent` ops that drop `url` from the Back and Forward lists
+    /// of each of `rows` that holds it.
+    static func trailDrops(_ url: String, in rows: [OutlineRow]) -> [[String: Any]] {
+        rows.compactMap { row -> [String: Any]? in
             guard let address = row.url,
                   row.back.contains(where: { $0.url == url }) || row.forward.contains(where: { $0.url == url })
             else { return nil }
@@ -791,7 +808,6 @@ extension AppModel {
             op["forward"] = kept(row.forward)
             return op
         }
-        if !ops.isEmpty { await edit(ops) }
     }
 
     /// The name tab `row` is written with now that its page is at `url`,
@@ -840,7 +856,7 @@ extension AppModel {
     func writeHeldTitles(_ ids: [String]? = nil) async {
         let (ops, taken) = heldTitleOps(ids)
         guard !ops.isEmpty else { return }
-        if !(await edit(ops)) { TitleHold.shared.putBack(taken) }
+        if !(await edit(ops, side: .shared)) { TitleHold.shared.putBack(taken) }
     }
 
     func row(_ id: String) -> OutlineRow? {
@@ -887,7 +903,7 @@ extension AppModel {
             ops.append(op)
         }
         guard !ops.isEmpty else { return }
-        await edit(ops, in: settingsDocument)
+        await edit(ops, side: .shared, in: settingsDocument)
     }
 
     /// The ops removing the node of each setting the document holds that
@@ -907,7 +923,7 @@ extension AppModel {
     func removeEmptySiteSettings() async {
         let ops = await settingRemovals { key, valued in !valued && SiteRules.namesSite(key) }
         guard !ops.isEmpty else { return }
-        await edit(ops, in: settingsDocument)
+        await edit(ops, side: .shared, in: settingsDocument)
     }
 
     /// Opens a link another app hands Sval, as its default browser, in a new
@@ -935,7 +951,7 @@ extension AppModel {
         // whichever Workspace is in front.
         guard let workspace = newTabWorkspace(from: nil) else { return }
         Diagnostics.log("links: a link from another app")
-        await browser.openNewTab(url, in: workspace)
+        await browser.openNewTab(url, in: workspace, side: .shared)
     }
 
     /// Goes to the tab another iPhone or iPad handed over, as the desktop
@@ -952,7 +968,7 @@ extension AppModel {
         guard let id = handoff.id else { return await openIncoming(handoff.url) }
         if row(id) == nil {
             if handoffOps(handoff, as: id) == nil { await sync() }
-            if row(id) == nil, let ops = handoffOps(handoff, as: id) { await edit(ops) }
+            if row(id) == nil, let ops = handoffOps(handoff, as: id) { await edit(ops, side: .shared) }
         }
         guard row(id)?.kind == .tab else { return await openIncoming(handoff.url) }
         settingUp = false
@@ -1058,7 +1074,7 @@ extension AppModel {
         // The page goes before the edit drops the tab from the session's
         // ids, so nothing it reports later can be taken for the user's.
         for tab in tabs where isPrivate(tab.id) { browser.closePage(tab.id) }
-        guard await edit(tabs.map { ["kind": "remove", "id": $0.id] } + splitShapeOps(leaving: tabs)) else {
+        guard await edit(tabs.map { ["kind": "remove", "id": $0.id] } + splitShapeOps(leaving: tabs), side: side(of: tabs[0])) else {
             return false
         }
         for tab in tabs { TitleHold.shared.forget(tab.id) }

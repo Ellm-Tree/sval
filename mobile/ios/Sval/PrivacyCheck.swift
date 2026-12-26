@@ -21,7 +21,7 @@ enum PrivacyCheck {
         Diagnostics.log("privacy check: started")
         guard let workspace = await model.openPrivateSession(),
               let url = URL(string: "https://privacy-check.sval.invalid/\(marker)?q=\(marker)"),
-              let tab = await model.addTab(to: workspace, url: url, name: marker) else {
+              let tab = await model.addTab(to: workspace, url: url, side: .private, name: marker) else {
             Diagnostics.log("privacy check: FAIL, the session did not open")
             return
         }

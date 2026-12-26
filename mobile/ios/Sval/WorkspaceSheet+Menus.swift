@@ -64,7 +64,7 @@ extension WorkspaceSheet {
         ]
         if let site = feeds.site(of: row.id), let workspace = model.workspace(of: row.id) {
             items.append(MenuItem(title: "Open Website", symbol: "safari") {
-                Task { await browser.openNewTab(site, in: workspace) }
+                Task { await browser.openNewTab(site, in: workspace, side: .shared) }
                 close()
             })
         }

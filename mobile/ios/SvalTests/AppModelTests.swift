@@ -71,7 +71,7 @@ final class AppModelTests: AppModelTestCase {
             ["kind": "addTab", "parent": split, "name": "Left", "url": blank, "id": tabs[2]],
             ["kind": "addTab", "parent": split, "name": "Right", "url": blank, "id": tabs[3], "before": tabs[2]],
             ["kind": "setContent", "id": split, "name": "", "shares": [30.0, 70.0]],
-        ])
+        ], side: .shared)
         XCTAssertTrue(made)
         let before = model.rows
         for keeping in [false, true] {
@@ -376,7 +376,7 @@ final class AppModelTests: AppModelTestCase {
         let opened = await model.openPrivateSession()
         let session = try XCTUnwrap(opened)
         let tab = AppHarness.id()
-        let added = await model.editTree([["kind": "addTab", "parent": session, "name": "Secret", "url": blank, "id": tab]])
+        let added = await model.editTree([["kind": "addTab", "parent": session, "name": "Secret", "url": blank, "id": tab]], side: .private)
         XCTAssertTrue(added)
         XCTAssertEqual(model.row(tab)?.parentId, session)
         let held = model.privateIds
@@ -392,7 +392,7 @@ final class AppModelTests: AppModelTestCase {
         let workspace = AppHarness.id(), tabs = [AppHarness.id(), AppHarness.id()]
         let added = await model.editTree([["kind": "addWorkspace", "name": "Second", "id": workspace]] + tabs.map {
             ["kind": "addTab", "parent": workspace, "name": "Tab", "url": blank, "id": $0]
-        })
+        }, side: .shared)
         XCTAssertTrue(added)
         XCTAssertNotEqual(model.workspaces.first?.id, workspace, "the Workspace isn't the first")
         let tab = tabs[1]
@@ -425,7 +425,7 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertTrue(showing)
         let session = try XCTUnwrap(model.privateWorkspace)
         let tab = AppHarness.id()
-        let added = await model.editTree([["kind": "addTab", "parent": session, "name": "Secret", "url": blank, "id": tab]])
+        let added = await model.editTree([["kind": "addTab", "parent": session, "name": "Secret", "url": blank, "id": tab]], side: .private)
         XCTAssertTrue(added)
         let row = try XCTUnwrap(model.row(tab))
         let place = try XCTUnwrap(model.closedPlace(of: row))
@@ -461,7 +461,7 @@ final class AppModelTests: AppModelTestCase {
         let added = await model.editTree(tabs.enumerated().map { n, id in
             ["kind": "addTab", "parent": desk.workspace, "name": "Page \(n)", "url": "https://example.invalid/\(n)",
              "id": id]
-        })
+        }, side: .shared)
         XCTAssertTrue(added)
         let order = model.children(of: desk.workspace).map(\.id)
         let closing = try [tabs[3], tabs[0], tabs[1]].map { try XCTUnwrap(model.row($0)) }
@@ -506,7 +506,7 @@ final class AppModelTests: AppModelTestCase {
             ["kind": "addTab", "parent": split, "name": "", "url": splitPickAddress, "id": panes[2],
              "before": panes[1], "local": true],
             ["kind": "setContent", "id": split, "name": "", "shares": [20.0, 30.0, 50.0]],
-        ])
+        ], side: .shared)
         XCTAssertTrue(made)
         let syncer = try XCTUnwrap(model.syncer)
         let before = model.rows
@@ -537,7 +537,7 @@ final class AppModelTests: AppModelTestCase {
         let urls = try (0..<3).map { try XCTUnwrap(URL(string: "https://example.invalid/\($0)")) }
         let order = model.children(of: desk.workspace).map(\.id)
         let before = await syncer.revisions().workspaces
-        let ids = await model.addTabs(to: desk.workspace, urls: urls)
+        let ids = await model.addTabs(to: desk.workspace, urls: urls, side: .shared)
         let after = await syncer.revisions().workspaces
         XCTAssertEqual(after, before + 1, "the tabs opened in one write")
         XCTAssertEqual(ids.count, 3)
@@ -603,7 +603,7 @@ final class AppModelTests: AppModelTestCase {
         await model.moveWorkspace(own, before: desk.workspace, after: nil)
         XCTAssertEqual(model.workspaces.map(\.id), [desk.workspace, own], "another Workspace comes first")
         let tab = AppHarness.id()
-        _ = await model.editTree([["kind": "addTab", "parent": own, "name": "Kept", "url": blank, "id": tab]])
+        _ = await model.editTree([["kind": "addTab", "parent": own, "name": "Kept", "url": blank, "id": tab]], side: .shared)
         try await harness.quit()
         // Nothing of what was in front is saved: the launch picks it.
         UserDefaults.standard.removeObject(forKey: "currentWorkspace")

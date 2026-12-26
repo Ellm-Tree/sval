@@ -55,7 +55,7 @@ final class TreeScrollTests: AppModelTestCase {
             loose.append(AppHarness.id())
             ops.append(["kind": "addTab", "parent": workspace, "name": "Loose \(group)", "url": "about:blank", "id": loose[group]])
         }
-        let added = await model.editTree(ops)
+        let added = await model.editTree(ops, side: .shared)
         XCTAssertTrue(added)
         return (model, workspace)
     }

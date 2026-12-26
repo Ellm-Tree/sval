@@ -156,7 +156,7 @@ final class BarFactsTests: AppModelTestCase {
     /// Launches the phone and loads `url` in a new tab in front.
     private func launchedShowing(_ url: URL) async throws -> AppModel {
         let model = try await harness.launch()
-        await model.browser.open(url)
+        await model.browser.open(url, side: .shared)
         let view = try XCTUnwrap(model.browser.currentPage())
         view.frame = window.bounds
         window.rootViewController?.view.addSubview(view)
@@ -186,7 +186,7 @@ final class BarFactsTests: AppModelTestCase {
         XCTAssertEqual(model.browser.bar.address, .text("127.0.0.1", placeholder: false))
         XCTAssertTrue(model.browser.bar.reloads)
         let second = try page("localhost")
-        await model.browser.open(second)
+        await model.browser.open(second, side: .shared)
         // Checked as the address changes, ahead of the visit's write to
         // the tree, which would set the facts again.
         try await harness.until("the page is at its new address") { model.browser.currentURL == second }
@@ -217,7 +217,7 @@ final class BarFactsTests: AppModelTestCase {
         let url = try page("127.0.0.1")
         let model = try await harness.launch()
         server.holds = true
-        await model.browser.open(url)
+        await model.browser.open(url, side: .shared)
         try await stopAndReload(url, in: model)
     }
 
@@ -260,9 +260,9 @@ final class BarFactsTests: AppModelTestCase {
         let browser = model.browser!
         let shown = try XCTUnwrap(browser.workspaceId)
         let other = AppHarness.id()
-        _ = await model.editTree([["kind": "addWorkspace", "name": "Other", "id": other]])
+        _ = await model.editTree([["kind": "addWorkspace", "name": "Other", "id": other]], side: .shared)
         _ = await model.editTree([["kind": "addTab", "parent": other, "name": "Away", "url": "about:blank",
-                                   "id": AppHarness.id()]])
+                                   "id": AppHarness.id()]], side: .shared)
         await harness.pass()
 
         let unrelated = try await barWrites(model) {
@@ -291,7 +291,7 @@ final class BarFactsTests: AppModelTestCase {
         let tabs = model.tabs(in: shown).count
         XCTAssertEqual(browser.bar.tabCount, tabs)
         _ = await model.editTree([["kind": "addTab", "parent": shown, "name": "More", "url": "about:blank",
-                                   "id": AppHarness.id()]])
+                                   "id": AppHarness.id()]], side: .shared)
         try await harness.until("the tab shows") { model.tabs(in: shown).count == tabs + 1 }
         XCTAssertEqual(browser.bar.tabCount, tabs + 1)
     }
@@ -334,7 +334,7 @@ final class BarFactsTests: AppModelTestCase {
         let browser = model.browser!
         let behind = try XCTUnwrap(browser.currentTabId)
         let workspace = try XCTUnwrap(browser.workspaceId)
-        await browser.openNewTab(try page("localhost"), in: workspace)
+        await browser.openNewTab(try page("localhost"), in: workspace, side: .shared)
         try await harness.until("the new tab is in front") { browser.currentTabId != behind }
         try await reportPlaying(try XCTUnwrap(browser.paneView(behind)))
         try await harness.until("the media plays") { browser.playingTabs.contains(behind) }
@@ -393,7 +393,7 @@ final class BarFactsTests: AppModelTestCase {
         let shown = await model.showPrivateSession()
         XCTAssertTrue(shown)
         let url = try page("127.0.0.1")
-        await browser.open(url)
+        await browser.open(url, side: .private)
         let view = try XCTUnwrap(browser.currentPage())
         view.frame = window.bounds
         window.rootViewController?.view.addSubview(view)

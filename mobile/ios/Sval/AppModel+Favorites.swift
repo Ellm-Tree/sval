@@ -219,6 +219,6 @@ extension AppModel {
     /// Applies `ops` to Favorites and pins as one batch.
     @discardableResult
     func editFavorites(_ ops: [[String: Any]]) async -> Bool {
-        await edit(ops, in: favoritesDocument)
+        await edit(ops, side: .shared, in: favoritesDocument)
     }
 }

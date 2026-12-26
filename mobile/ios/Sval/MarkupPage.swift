@@ -63,6 +63,9 @@ final class PageMarkup {
     /// Whether Keep, Delete and a to-do's state write: a private tab reads
     /// notes and writes none, as a private window does on the desktop.
     var writes: Bool { !isPrivate && page != nil }
+    /// The side of the private boundary the page is on, which every write
+    /// of its notes names.
+    private var side: Side { Side(isPrivate: isPrivate) }
 
     /// Whether markup shows on pages (`browser.sval.markup.shown`).
     var shown: Bool { model?.settings[Markup.shownSetting] as? Bool ?? true }
@@ -234,7 +237,7 @@ final class PageMarkup {
     func keep() async {
         guard writes, let page, let model, !shared.isEmpty else { return }
         let ops = Markup.keeping(shared, into: stored, page: page)
-        let kept = ops.isEmpty ? true : await model.edit(ops, in: markupDocument)
+        let kept = ops.isEmpty ? true : await model.edit(ops, side: side, in: markupDocument)
         if kept {
             shared = []
             await reload()
@@ -259,11 +262,11 @@ final class PageMarkup {
         }
         guard writes, let page, let model, let note = stored.first(where: { $0.id == id }),
               let ops = try? Markup.removal(of: id, from: stored, page: page) else { return }
-        guard await model.edit(ops, in: markupDocument) else { return }
+        guard await model.edit(ops, side: side, in: markupDocument) else { return }
         await reload()
-        model.toasts.show(Toast(text: "Note deleted", icon: "delete", undo: { [weak self, weak model] in
+        model.toasts.show(Toast(text: "Note deleted", icon: "delete", undo: { [weak self, weak model, side] in
             Task {
-                guard let model, await model.edit(Markup.restoring(note, page: page), in: markupDocument) else { return }
+                guard let model, await model.edit(Markup.restoring(note, page: page), side: side, in: markupDocument) else { return }
                 await self?.reload()
             }
         }))
@@ -275,7 +278,7 @@ final class PageMarkup {
         guard writes, let page, let model, stored.contains(where: { $0.id == id }),
               let creator = await author() else { return }
         let ops = Markup.reply(to: id, status: done ? Markup.done : Markup.open, page: page, creator: creator)
-        if await model.edit(ops, in: markupDocument) { await reload() }
+        if await model.edit(ops, side: side, in: markupDocument) { await reload() }
     }
 
     /// The user as a reply's `creator`. The first reply this person makes
@@ -297,7 +300,7 @@ final class PageMarkup {
         guard writes, let page, let model, stored.contains(where: { $0.id == id }),
               let creator = await author() else { return }
         let ops = Markup.reply(to: id, text: text, page: page, creator: creator)
-        if !ops.isEmpty, await model.edit(ops, in: markupDocument) { await reload() }
+        if !ops.isEmpty, await model.edit(ops, side: side, in: markupDocument) { await reload() }
     }
 
     /// The page's own notes to share (markup spec §7.1): a link that
