@@ -8,6 +8,7 @@ popups, keys, clicks and clipboard, with a script for the engine.
 """
 
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -95,6 +96,50 @@ class Windows(WindowTest):
         self.engine.send("MSG_BLUR", view=1, down=1)
         self.engine.paint(1, 640, 400, RED)
         self.until(lambda: self.desktop.box(bytes(RED)) is not None, True, "red")
+
+    def test_a_picture_shows_with_its_solid_part_named(self):
+        size = self.engine.open()
+        for rects in ([(0, 50, size.width, size.height - 50)], [(0, 0, 9999, 9999)], []):
+            solid = b"".join(struct.pack("<4i", *rect) for rect in rects)
+            self.engine.send("MSG_OPAQUE", solid or None, view=1)
+            for color in (RED, BLUE):
+                self.engine.paint(1, size.width, size.height, color)
+                self.until(
+                    lambda: (b := self.desktop.box(bytes(color))) and (b[3] - b[1]),
+                    400, "the picture's height",
+                )
+
+    def test_the_engine_learns_when_the_window_draws(self):
+        size = self.engine.open()
+        self.engine.drain()
+        before = time.monotonic() * 1e6
+        self.engine.paint(1, size.width, size.height, RED)
+        clock, _ = self.engine.wait_for("MSG_FRAME_CLOCK")
+        self.assertGreaterEqual(clock.x, before)
+        self.assertLessEqual(clock.x, time.monotonic() * 1e6)
+        self.assertGreater(clock.y, 0)
+
+    def test_a_long_session_leaves_little_waiting_on_the_desktop(self):
+        # A picture from memory is one GTK draws itself. The desktop ends the
+        # connection of a window that has too much to be told as it closes.
+        desktop = Desktop(rate=600)
+        self.addCleanup(desktop.close)
+        desktop.environment["WAYLAND_DEBUG"] = "client"
+        engine = FakeEngine(desktop, os.environ["SVAL_WINDOW"])
+        self.addCleanup(engine.close)
+        size = engine.open(width=60, height=40)
+        engine.drain()
+        for n in range(2500):
+            engine.paint(1, size.width, size.height, (n % 200, 9, 9))
+            engine.wait_for("MSG_FRAME_CLOCK")
+        engine.settle()
+        said = Path(desktop.log.name).read_text(errors="replace")
+        waiting = set()
+        for made, gone in re.findall(
+            r"new id wl_callback[@#](\d+)|delete_id\((\d+)\)", said
+        ):
+            waiting.add(made) if made else waiting.discard(gone)
+        self.assertLess(len(waiting), 1500)
 
     def test_a_replaced_picture_comes_back(self):
         size = self.engine.open()

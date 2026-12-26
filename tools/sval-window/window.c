@@ -15,6 +15,7 @@
 #include <gtk/a11y/gtkatspi.h>
 #include <gtk/gtk.h>
 #include <gtk/gtkunixprint.h>
+#include <math.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -229,6 +230,19 @@ struct _SvalView {
   int blur_width, blur_height;
   GskRoundedRect blur_area;
   GskPath* blur_outline; /* in place of the area, for a popup that has one */
+  /* The parts of the picture nothing shows through, in device pixels. */
+  cairo_region_t* opaque;
+  /* What the engine last named, until a picture that has it is here
+   * (take_opaque). */
+  cairo_region_t* opaque_next;
+  int opaque_frames;
+  guint opaque_timer;
+  cairo_region_t* opaque_told; /* what the desktop has of them */
+  /* What hands a window's picture to the desktop, a GtkGraphicsOffload, and
+   * how much of the view it covers, in logical pixels. */
+  GtkWidget *direct, *direct_holder;
+  int direct_width, direct_height;
+  guint draws;
   /* While its edge is dragged a blurred window is drawn solid, and fades back
    * after (resize_solid). */
   gboolean dragged;
@@ -344,6 +358,28 @@ static GdkTexture* memory_texture(const Msg* m, Held* held, GError** error) {
                                 m->stride);
 }
 
+/* The engine draws at most two pictures at a time
+ * (RenderThread::TooManyPendingFrames), so the third after it names the opaque
+ * parts was laid out with them. */
+#define OPAQUE_FRAMES 3
+/* A window that stops drawing sooner has its last picture by then, in ms. */
+#define OPAQUE_WAIT 250
+
+static gboolean show_opaque(gpointer data) {
+  SvalView* view = data;
+  g_clear_handle_id(&view->opaque_timer, g_source_remove);
+  g_clear_pointer(&view->opaque, cairo_region_destroy);
+  view->opaque = g_steal_pointer(&view->opaque_next);
+  g_clear_pointer(&view->blur_node, gsk_render_node_unref);
+  gtk_widget_queue_draw(GTK_WIDGET(view));
+  return G_SOURCE_REMOVE;
+}
+
+static void wait_for_opaque(SvalView* view) {
+  g_clear_handle_id(&view->opaque_timer, g_source_remove);
+  view->opaque_timer = g_timeout_add(OPAQUE_WAIT, show_opaque, view);
+}
+
 static void take_frame(const Msg* m, int fd) {
   SvalView* view = find_view(m->view);
   Held* held = g_new(Held, 1);
@@ -372,6 +408,16 @@ static void take_frame(const Msg* m, int fd) {
   view->width = m->width;
   view->height = m->height;
   gtk_widget_queue_draw(GTK_WIDGET(view));
+  if (view->direct) {
+    gtk_widget_queue_draw(view->direct);
+  }
+  if (view->opaque_next) {
+    if (--view->opaque_frames > 0) {
+      wait_for_opaque(view);
+    } else {
+      show_opaque(view);
+    }
+  }
 }
 
 static void handle(const Msg* m, int fd);
@@ -559,6 +605,20 @@ static void resize_solid(SvalView* self) {
   self->still_timer = g_timeout_add(DRAG_STILL_MS, on_still, self);
 }
 
+/* The desktop takes a picture only at whole pixels, its own and logical ones,
+ * so this is the most of a length that ends on both. Scales are whole numbers
+ * of 120ths. */
+static int whole_pixels(int length, double scale) {
+  for (int n = length; n > 0 && n > length - 120; n--) {
+    if (fabs(n * scale - round(n * scale)) < 1e-3) {
+      return n;
+    }
+  }
+  return 0;
+}
+
+static void use_direct(SvalView* view, gboolean use);
+
 static void sval_view_size_allocate(GtkWidget* widget, int width, int height,
                                     int baseline) {
   SvalView* self = SVAL_VIEW(widget);
@@ -569,6 +629,14 @@ static void sval_view_size_allocate(GtkWidget* widget, int width, int height,
   }
   self->scale = surface ? gdk_surface_get_scale(surface) : 1.0;
   place_popovers(self);
+  /* GDK may put a region of its own in place as the window is laid out. */
+  g_clear_pointer(&self->opaque_told, cairo_region_destroy);
+  self->direct_width = whole_pixels(width, self->scale);
+  self->direct_height = whole_pixels(height, self->scale);
+  gtk_widget_measure(self->direct_holder, GTK_ORIENTATION_HORIZONTAL, -1, NULL,
+                     NULL, NULL, NULL);
+  gtk_widget_size_allocate(self->direct_holder,
+                           &(GtkAllocation){0, 0, width, height}, -1);
   const int w = MAX(1, (int)(width * self->scale + 0.5));
   const int h = MAX(1, (int)(height * self->scale + 0.5));
   if (w == self->want_width && h == self->want_height) {
@@ -577,6 +645,7 @@ static void sval_view_size_allocate(GtkWidget* widget, int width, int height,
   const gboolean first = !self->texture;
   self->want_width = w;
   self->want_height = h;
+  use_direct(self, TRUE);
   Msg m = {.type = MSG_SIZE, .view = self->id, .width = w, .height = h,
            .scale = self->scale};
   msg_send(sock, &m, -1);
@@ -593,6 +662,104 @@ static void sval_view_size_allocate(GtkWidget* widget, int width, int height,
  * nothing. The desktop picks its own radius. */
 static void (*push_copy)(GtkSnapshot*);
 static void (*append_paste)(GtkSnapshot*, const graphene_rect_t*, gsize);
+
+typedef cairo_region_t Region;
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(Region, cairo_region_destroy)
+
+/* The window's own corners are GTK's to round, in the css below. */
+#define CORNER 15
+
+/* The parts nothing shows through in logical pixels, each rounded inward, of
+ * the picture shown. NULL for none. */
+static cairo_region_t* opaque_parts(SvalView* self) {
+  if (!self->opaque || !self->texture) {
+    return NULL;
+  }
+  g_autoptr(Region) shown = cairo_region_copy(self->opaque);
+  cairo_region_intersect_rectangle(
+      shown, &(cairo_rectangle_int_t){0, 0, self->width, self->height});
+  cairo_region_t* parts = cairo_region_create();
+  for (int n = 0; n < cairo_region_num_rectangles(shown); n++) {
+    cairo_rectangle_int_t r;
+    cairo_region_get_rectangle(shown, n, &r);
+    const int x = (int)ceil(r.x / self->scale);
+    const int y = (int)ceil(r.y / self->scale);
+    const int right = (int)floor((r.x + r.width) / self->scale);
+    const int bottom = (int)floor((r.y + r.height) / self->scale);
+    if (right > x && bottom > y) {
+      cairo_region_union_rectangle(
+          parts, &(cairo_rectangle_int_t){x, y, right - x, bottom - y});
+    }
+  }
+  return parts;
+}
+
+/* The desktop then draws nothing under those parts, which it otherwise does
+ * for every picture: what is behind the window, and the blur of it. GDK loses
+ * a change that comes with a picture handed over (gdk_wayland_subsurface_attach
+ * clears opaque_region_dirty), and the desktop would leave out what shows
+ * through, so it is told here. GTK's next commit carries it. */
+static void set_opaque(SvalView* self) {
+  GtkNative* native = gtk_widget_get_native(GTK_WIDGET(self));
+  graphene_point_t place;
+  double left, top;
+  if (self->popup ||
+      !gtk_widget_compute_point(GTK_WIDGET(self), GTK_WIDGET(native),
+                                &GRAPHENE_POINT_INIT(0, 0), &place)) {
+    return;
+  }
+  gtk_native_get_surface_transform(native, &left, &top);
+  g_autoptr(Region) parts = opaque_parts(self);
+  if (parts && left > 0) {
+    /* A shadow around the window means round corners too. */
+    const int right = gtk_widget_get_width(GTK_WIDGET(self)) - CORNER;
+    const int bottom = gtk_widget_get_height(GTK_WIDGET(self)) - CORNER;
+    for (int n = 0; n < 4; n++) {
+      cairo_region_subtract_rectangle(
+          parts, &(cairo_rectangle_int_t){n & 1 ? right : 0,
+                                          n & 2 ? bottom : 0, CORNER, CORNER});
+    }
+  }
+  if (parts) {
+    cairo_region_translate(parts, (int)(left + place.x), (int)(top + place.y));
+  }
+  GdkSurface* surface = gtk_native_get_surface(native);
+  if (!GDK_IS_WAYLAND_SURFACE(surface) ||
+      (self->opaque_told && parts &&
+       cairo_region_equal(self->opaque_told, parts))) {
+    return;
+  }
+  g_clear_pointer(&self->opaque_told, cairo_region_destroy);
+  self->opaque_told = parts ? cairo_region_copy(parts) : NULL;
+  struct wl_region* region =
+      wl_compositor_create_region(gdk_wayland_display_get_wl_compositor(
+          gtk_widget_get_display(GTK_WIDGET(self))));
+  for (int n = 0; parts && n < cairo_region_num_rectangles(parts); n++) {
+    cairo_rectangle_int_t r;
+    cairo_region_get_rectangle(parts, n, &r);
+    wl_region_add(region, r.x, r.y, r.width, r.height);
+  }
+  wl_surface_set_opaque_region(gdk_wayland_surface_get_wl_surface(surface),
+                               region);
+  wl_region_destroy(region);
+}
+
+/* The view but for its opaque parts, or NULL when it has none. */
+static GskPath* blur_around(SvalView* self, const graphene_rect_t* whole) {
+  g_autoptr(Region) parts = self->popup ? NULL : opaque_parts(self);
+  if (!parts || cairo_region_is_empty(parts)) {
+    return NULL;
+  }
+  g_autoptr(GskPathBuilder) path = gsk_path_builder_new();
+  gsk_path_builder_add_rect(path, whole);
+  for (int n = 0; n < cairo_region_num_rectangles(parts); n++) {
+    cairo_rectangle_int_t r;
+    cairo_region_get_rectangle(parts, n, &r);
+    gsk_path_builder_add_rect(
+        path, &GRAPHENE_RECT_INIT(r.x, r.y, r.width, r.height));
+  }
+  return gsk_path_builder_to_path(path);
+}
 
 static void ask_for_blur(SvalView* self, GtkSnapshot* snapshot) {
   const float shrink = 1.0f / 256;
@@ -614,8 +781,11 @@ static void ask_for_blur(SvalView* self, GtkSnapshot* snapshot) {
   g_autoptr(GskRenderNode) blur = gtk_snapshot_free_to_node(apart);
   g_autoptr(GskTransform) scale = gsk_transform_scale(NULL, shrink, shrink);
   g_autoptr(GskRenderNode) shrunk = gsk_transform_node_new(blur, scale);
+  g_autoptr(GskPath) around = blur_around(self, &area.bounds);
   push_copy(snapshot);
-  if (self->blur_outline) {
+  if (around) {
+    gtk_snapshot_push_fill(snapshot, around, GSK_FILL_RULE_EVEN_ODD);
+  } else if (self->blur_outline) {
     gtk_snapshot_push_fill(snapshot, self->blur_outline,
                            GSK_FILL_RULE_EVEN_ODD);
   } else {
@@ -626,11 +796,101 @@ static void ask_for_blur(SvalView* self, GtkSnapshot* snapshot) {
   gtk_snapshot_pop(snapshot);
 }
 
+static void append_part(SvalView* self, GtkSnapshot* snapshot, float x,
+                        float y, float width, float height) {
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(x, y, width, height));
+  gtk_snapshot_append_texture(
+      snapshot, self->texture,
+      &GRAPHENE_RECT_INIT(0, 0,
+                          gdk_texture_get_width(self->texture) / self->scale,
+                          gdk_texture_get_height(self->texture) / self->scale));
+  gtk_snapshot_pop(snapshot);
+}
+
+/* The window's picture. GTK hands it to the desktop as it is, where it can,
+ * and otherwise draws it like any other. A slow GPU has no time to copy a
+ * whole window for each picture of a scroll. It never moves within the
+ * window: Hyprland has shown one that did with its new picture in the old
+ * place. */
+#define SVAL_TYPE_DIRECT (sval_direct_get_type())
+G_DECLARE_FINAL_TYPE(SvalDirect, sval_direct, SVAL, DIRECT, GtkWidget)
+struct _SvalDirect {
+  GtkWidget parent;
+  SvalView* view; /* which holds it */
+};
+G_DEFINE_FINAL_TYPE(SvalDirect, sval_direct, GTK_TYPE_WIDGET)
+
+static void sval_direct_snapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
+  SvalView* view = SVAL_DIRECT(widget)->view;
+  if (view->texture) {
+    /* A late picture keeps its own size. */
+    append_part(view, snapshot, 0, 0,
+                MIN(view->direct_width, view->width / view->scale),
+                MIN(view->direct_height, view->height / view->scale));
+  }
+}
+
+static void sval_direct_class_init(SvalDirectClass* klass) {
+  GTK_WIDGET_CLASS(klass)->snapshot = sval_direct_snapshot;
+}
+
+static void sval_direct_init(SvalDirect* self) {}
+
+static void add_direct(SvalView* view) {
+  view->direct = g_object_new(SVAL_TYPE_DIRECT, NULL);
+  SVAL_DIRECT(view->direct)->view = view;
+  view->direct_holder = gtk_graphics_offload_new(view->direct);
+  gtk_widget_set_can_target(view->direct_holder, FALSE);
+  gtk_widget_set_parent(view->direct_holder, GTK_WIDGET(view));
+}
+
+static void use_direct(SvalView* view, gboolean use) {
+  if (view->direct_holder) {
+    gtk_graphics_offload_set_enabled(
+        GTK_GRAPHICS_OFFLOAD(view->direct_holder),
+        use ? GTK_GRAPHICS_OFFLOAD_ENABLED : GTK_GRAPHICS_OFFLOAD_DISABLED);
+  }
+}
+
+/* How many requests may wait on the desktop, and how many draws go between two
+ * looks at them. */
+#define WAITING_MOST 1000
+#define WAITING_LOOK 64
+
+/* With each draw GDK asks the desktop when the picture it hands over shows
+ * (gdk_wayland_subsurface_request_frame), and asks again though it has no
+ * answer. While GTK draws the picture itself, as it does one from memory, none
+ * comes. The desktop answers them all as the window closes, and ends Sval's
+ * connection where so many overflow it, so a window whose requests pile up
+ * stops handing its picture over, which it was not doing, until its size
+ * changes. libwayland reuses the numbers of objects that are gone before it
+ * takes a higher one, so a number this high means as many are left. */
+static void check_waiting(SvalView* self) {
+  static guint32 most = WAITING_MOST;
+  if (!self->direct_holder || ++self->draws % WAITING_LOOK) {
+    return;
+  }
+  struct wl_region* object =
+      wl_compositor_create_region(gdk_wayland_display_get_wl_compositor(
+          gtk_widget_get_display(GTK_WIDGET(self))));
+  const guint32 number = wl_proxy_get_id((struct wl_proxy*)object);
+  wl_region_destroy(object);
+  if (number > most) {
+    /* GDK keeps the numbers of those let go. */
+    most = number + WAITING_MOST;
+    use_direct(self, FALSE);
+  }
+}
+
 static void sval_view_snapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
   SvalView* self = SVAL_VIEW(widget);
   if (!self->texture) {
     return;
   }
+  set_opaque(self);
   if (self->blur && !self->dragged) {
     /* The same node again tells GTK that nothing there changed. */
     const int width = gtk_widget_get_width(widget);
@@ -657,13 +917,17 @@ static void sval_view_snapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
                             gtk_widget_get_height(widget)));
     gtk_snapshot_pop(snapshot);
   }
-  gtk_snapshot_push_clip(snapshot, &bounds);
-  gtk_snapshot_append_texture(
-      snapshot, self->texture,
-      &GRAPHENE_RECT_INIT(0, 0,
-                          gdk_texture_get_width(self->texture) / self->scale,
-                          gdk_texture_get_height(self->texture) / self->scale));
-  gtk_snapshot_pop(snapshot);
+  const float width = bounds.size.width, height = bounds.size.height;
+  if (!self->direct_holder) {
+    append_part(self, snapshot, 0, 0, width, height);
+    return;
+  }
+  /* What is left at the right and the bottom. */
+  append_part(self, snapshot, self->direct_width, 0, width - self->direct_width,
+              height);
+  append_part(self, snapshot, 0, self->direct_height, self->direct_width,
+              height - self->direct_height);
+  gtk_widget_snapshot_child(widget, self->direct_holder, snapshot);
 }
 
 static void sval_view_realize(GtkWidget* widget) {
@@ -688,6 +952,8 @@ static void unlock_pointer(SvalView* self);
 static void sval_view_dispose(GObject* object) {
   SvalView* self = SVAL_VIEW(object);
   unlock_pointer(self);
+  g_clear_pointer(&self->direct_holder, gtk_widget_unparent);
+  self->direct = NULL;
   g_clear_handle_id(&self->size_check, g_source_remove);
   if (find_view(self->id) == self) {
     g_hash_table_remove(views, GUINT_TO_POINTER(self->id));
@@ -696,6 +962,10 @@ static void sval_view_dispose(GObject* object) {
   g_clear_pointer(&self->class_name, g_free);
   g_clear_pointer(&self->blur_outline, gsk_path_unref);
   g_clear_pointer(&self->blur_node, gsk_render_node_unref);
+  g_clear_handle_id(&self->opaque_timer, g_source_remove);
+  g_clear_pointer(&self->opaque, cairo_region_destroy);
+  g_clear_pointer(&self->opaque_next, cairo_region_destroy);
+  g_clear_pointer(&self->opaque_told, cairo_region_destroy);
   g_clear_pointer(&self->fingers, g_hash_table_unref);
   g_clear_object(&self->accessible);
   g_clear_object(&self->tint);
@@ -1534,6 +1804,22 @@ static struct {
   char* token;
 } keep;
 
+/* The engine draws in step with the window used last. Two on screens of their
+ * own draw at different times. */
+static void on_frame_clock(GdkFrameClock* clock, SvalView* self) {
+  check_waiting(self);
+  GtkWindow* active = gtk_application_get_active_window(app);
+  if (active && GTK_WIDGET(active) != self->holder) {
+    return;
+  }
+  gint64 interval = 0;
+  gdk_frame_clock_get_refresh_info(clock, gdk_frame_clock_get_frame_time(clock),
+                                   &interval, NULL);
+  Msg m = {.type = MSG_FRAME_CLOCK, .view = self->id,
+           .x = (double)g_get_monotonic_time(), .y = (double)interval};
+  msg_send(sock, &m, -1);
+}
+
 static void send_window_state(SvalView* self) {
   GtkWindow* window = GTK_WINDOW(self->holder);
   GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(window));
@@ -1629,6 +1915,8 @@ static void on_window_realized(GtkWidget* window, SvalView* view) {
   g_signal_connect_object(gtk_native_get_surface(GTK_NATIVE(window)),
                           "notify::state", G_CALLBACK(send_window_state), view,
                           G_CONNECT_SWAPPED);
+  g_signal_connect_object(gtk_widget_get_frame_clock(window), "before-paint",
+                          G_CALLBACK(on_frame_clock), view, 0);
 }
 
 /* A size the desktop sent before it heard of the one asked for puts GTK back
@@ -1671,6 +1959,7 @@ static void make_window(const Msg* m) {
     gtk_window_set_titlebar(GTK_WINDOW(window), titlebar);
     gtk_widget_set_overflow(window, GTK_OVERFLOW_HIDDEN);
     view = view_new(m->view, window, FALSE);
+    add_direct(view);
     gtk_window_set_child(GTK_WINDOW(window), GTK_WIDGET(view));
     g_signal_connect(window, "close-request", G_CALLBACK(on_close), view);
     GtkEventController* back = gtk_event_controller_motion_new();
@@ -1942,6 +2231,34 @@ static void set_blur(SvalView* view, const Msg* m, int fd) {
   gsk_rounded_rect_init_from_rect(
       &view->blur_area, &GRAPHENE_RECT_INIT(m->x, m->y, m->width, m->height),
       m->scale);
+  gtk_widget_queue_draw(GTK_WIDGET(view));
+}
+
+/* The engine names the parts as it lays the window out, ahead of the picture
+ * they are in. A part named too early shows black where the desktop leaves out
+ * what is behind it, so only what the engine takes back changes at once. */
+static void take_opaque(SvalView* view, int fd) {
+  g_autoptr(GMappedFile) file =
+      fd >= 0 ? g_mapped_file_new_from_fd(fd, FALSE, NULL) : NULL;
+  cairo_region_t* next = cairo_region_create();
+  if (file) {
+    const OpaqueRect* rects =
+        (const OpaqueRect*)g_mapped_file_get_contents(file);
+    const gsize count = g_mapped_file_get_length(file) / sizeof(OpaqueRect);
+    for (gsize n = 0; n < count; n++) {
+      cairo_region_union_rectangle(
+          next, &(cairo_rectangle_int_t){rects[n].x, rects[n].y,
+                                         rects[n].width, rects[n].height});
+    }
+  }
+  if (view->opaque) {
+    cairo_region_intersect(view->opaque, next);
+  }
+  g_clear_pointer(&view->opaque_next, cairo_region_destroy);
+  view->opaque_next = next;
+  view->opaque_frames = OPAQUE_FRAMES;
+  wait_for_opaque(view);
+  g_clear_pointer(&view->blur_node, gsk_render_node_unref);
   gtk_widget_queue_draw(GTK_WIDGET(view));
 }
 
@@ -2986,6 +3303,9 @@ static void handle(const Msg* m, int fd) {
         case MSG_BLUR:
           set_blur(view, m, fd);
           break;
+        case MSG_OPAQUE:
+          take_opaque(view, fd);
+          break;
         case MSG_LOCK_POINTER:
           if (m->down) {
             lock_pointer(view, m->count);
@@ -3050,7 +3370,7 @@ static const char css[] =
     /* GTK's plain theme rounds the top alone. This is libadwaita's corner. */
     "window.sval.csd:not(.maximized):not(.fullscreen):not(.tiled)"
     ":not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) {"
-    "  border-radius: 15px; }"
+    "  border-radius: 15px; }" /* CORNER */
     "popover.sval, popover.sval > contents { padding: 0; margin: 0;"
     "  border: none; box-shadow: none; background: none; }";
 

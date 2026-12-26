@@ -72,6 +72,19 @@ const SWIPE_REST_MS = 250;
 const SWIPE_LIFT_MS = 300;
 
 /**
+ * What the window tells as a touchpad's fingers lift, on Linux, which sends
+ * a swipe no momentum (`SvalHostedWidget::OnPan`).
+ */
+const LIFT_TOPIC = "sval-touchpad-lift";
+
+/**
+ * Fingers that moved this many CSS pixels, this many ms or less before they
+ * lifted, flicked the page.
+ */
+const FLICK_PX = 2;
+const FLICK_MS = 50;
+
+/**
  * How far a gesture travels, in CSS pixels on either axis, before it is
  * locked sideways or upright (`SvalPanelSwitcher`). A
  * trackpad's first events wander, and a few pixels is enough to read
@@ -186,6 +199,13 @@ export class SvalPanelSwitcher {
     root.addEventListener("wheel", event => this.#onPanelWheel(event), {
       passive: false,
     });
+    const onLift = () => this.#onLift();
+    Services.obs.addObserver(onLift, LIFT_TOPIC);
+    this.#window.addEventListener(
+      "unload",
+      () => Services.obs.removeObserver(onLift, LIFT_TOPIC),
+      { once: true }
+    );
     switcher.addEventListener("keydown", event =>
       this.#onSwitcherKeyDown(event)
     );
@@ -1075,9 +1095,10 @@ export class SvalPanelSwitcher {
    * A trackpad's sideways swipe over the panel, once it is locked sideways:
    * the tab list moves with the fingers, and the switch is decided as they
    * let go ({@link #letGo}), never before. They let go as the momentum of a
-   * flick starts, which macOS sends within a frame of the lift, or after a
-   * rest of {@link SWIPE_LIFT_MS} where they lift without one. The rest of
-   * a decided swipe, its momentum included, moves nothing.
+   * flick starts, which macOS sends within a frame of the lift, as the
+   * window says they lifted ({@link #onLift}), or after a rest of
+   * {@link SWIPE_LIFT_MS} where nothing marks it. The rest of a decided
+   * swipe, its momentum included, moves nothing.
    *
    * @param {object} swipe The gesture, as {@link #onPanelWheel} keeps it.
    * @param {number} delta This event's sideways travel, in CSS pixels.
@@ -1101,8 +1122,24 @@ export class SvalPanelSwitcher {
     swipe.travel += delta;
     swipe.dragging = true;
     swipe.movedAt = this.#window.performance.now();
+    swipe.moved = delta;
     this.#follow(swipe.travel);
     this.#awaitLift(swipe);
+  }
+
+  /**
+   * The touchpad's fingers lifted: lets go of this window's drag, flicked
+   * where they were still moving.
+   */
+  #onLift() {
+    const swipe = this.#swipe;
+    if (!swipe?.dragging || swipe.done) {
+      return;
+    }
+    const flicked =
+      Math.abs(swipe.moved) >= FLICK_PX &&
+      this.#window.performance.now() - swipe.movedAt <= FLICK_MS;
+    this.#letGo(swipe, flicked ? Math.sign(swipe.moved) : 0);
   }
 
   /**

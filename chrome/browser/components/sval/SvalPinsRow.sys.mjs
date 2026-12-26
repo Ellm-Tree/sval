@@ -591,34 +591,56 @@ export class SvalPinsRow {
    * @returns {string[]} workspace ids.
    */
   workspacesShowing(guid, jar) {
+    const { workspaces, shows } = this.#placement();
+    const here = lazy.SvalWindowWorkspace.of(this.#window).id;
+    return workspaces
+      .filter(id => shows(id, guid, jar))
+      .sort((a, b) => (b === here) - (a === here));
+  }
+
+  /**
+   * Where the pins show, as the store and the tree have them at this moment.
+   * The store's pins are read once for all that is asked of the answer, since
+   * reading them parses every pin's address.
+   *
+   * @returns {{workspaces: string[], shows: Function}} The workspace ids, and
+   *   whether workspace `id` shows pin `guid`'s page in `jar`.
+   */
+  #placement() {
     const store = this.#store;
-    const pin = store?.get(guid);
-    if (!pin) {
-      return [];
-    }
     const nodes = this.#panel.nodes ?? {};
     const { WORKSPACE } = SvalTree;
     const workspaces = Object.keys(nodes).filter(
       id => nodes[id]?.kind === WORKSPACE
     );
     const known = new Set(workspaces);
-    const owner = lazy.SvalWorkspaceJar.identityOf(jar);
-    const inJar = workspaceId => {
+    let home = null;
+    const guids = new Map();
+    const guidsIn = id => {
+      if (!guids.has(id)) {
+        home ??= store.home();
+        guids.set(id, new Set(slotsIn(home, id, known).flatMap(guidsOf)));
+      }
+      return guids.get(id);
+    };
+    const inJar = (pin, id, jar) => {
+      const owner = lazy.SvalWorkspaceJar.identityOf(jar);
       if (pin.isolated) {
         return owner?.pinId === pin.id;
       }
-      return lazy.SvalWorkspaceJar.isIsolated(nodes, workspaceId)
-        ? owner?.workspaceId === workspaceId
+      return lazy.SvalWorkspaceJar.isIsolated(nodes, id)
+        ? owner?.workspaceId === id
         : !jar;
     };
-    const here = lazy.SvalWindowWorkspace.of(this.#window).id;
-    return workspaces
-      .filter(
-        id =>
-          inJar(id) &&
-          slotsIn(store.home(), id, known).flatMap(guidsOf).includes(guid)
-      )
-      .sort((a, b) => (b === here) - (a === here));
+    return {
+      workspaces,
+      shows: (id, guid, jar) => {
+        const pin = store?.get(guid);
+        return (
+          !!pin && known.has(id) && inJar(pin, id, jar) && guidsIn(id).has(guid)
+        );
+      },
+    };
   }
 
   /**
@@ -629,8 +651,9 @@ export class SvalPinsRow {
    * @returns {object[]} Firefox tabs.
    */
   pagesOf(id) {
+    const { shows } = this.#placement();
     return pinPages(this.#window).filter(tab =>
-      this.workspacesShowing(pinGuidOf(tab), tab.userContextId).includes(id)
+      shows(id, pinGuidOf(tab), tab.userContextId)
     );
   }
 

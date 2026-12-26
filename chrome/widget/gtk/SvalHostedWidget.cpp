@@ -23,6 +23,7 @@
 #include "mozilla/MouseEvents.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/PresShell.h"
+#include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_apz.h"
 #include "mozilla/TextEventDispatcher.h"
 #include "mozilla/TextEvents.h"
@@ -36,6 +37,7 @@
 #include "mozilla/dom/WheelEventBinding.h"
 #include "mozilla/widget/Screen.h"
 #include "mozilla/widget/ScreenManager.h"
+#include "nsIObserverService.h"
 #include "nsIRollupListener.h"
 #include "nsMenuPopupFrame.h"
 #ifdef ACCESSIBILITY
@@ -252,6 +254,7 @@ void SvalHostedWidget::Show(bool aState) {
       }
     }
     SendBlur();
+    SendOpaque();
     SendCursor();
     if (!IsPopupWindow()) {
       Present(std::exchange(mOpenInBackground, false));
@@ -433,6 +436,34 @@ void SvalHostedWidget::SendBlur() {
                         .down = mBlur});
 }
 
+void SvalHostedWidget::UpdateOpaqueRegion(
+    const LayoutDeviceIntRegion& aRegion) {
+  if (mOpaqueRegion != aRegion) {
+    mOpaqueRegion = aRegion;
+    SendOpaque();
+  }
+}
+
+void SvalHostedWidget::SendOpaque() {
+  if (!mShown || IsPopupWindow()) {
+    return;
+  }
+  nsTArray<OpaqueRect> rects;
+  for (auto iter = mOpaqueRegion.RectIter(); !iter.Done(); iter.Next()) {
+    const LayoutDeviceIntRect& rect = iter.Get();
+    rects.AppendElement(OpaqueRect{rect.x, rect.y, rect.width, rect.height});
+  }
+  const int fd =
+      rects.IsEmpty()
+          ? -1
+          : SvalWindowHost::MakeFile(nsDependentCSubstring(
+                reinterpret_cast<const char*>(rects.Elements()),
+                rects.Length() * sizeof(OpaqueRect)));
+  SvalWindowHost::Send({.type = MSG_OPAQUE, .view = mView}, fd);
+  if (fd >= 0) {
+    close(fd);
+  }
+}
 
 nsresult SvalHostedWidget::SetTitle(const nsAString& aTitle) {
   CopyUTF16toUTF8(aTitle, mTitle);
@@ -1179,6 +1210,14 @@ static ScreenPoint ToScreen(const LayoutDeviceIntPoint& aPoint) {
 // A touchpad's scroll, which glides on when the fingers lift, and goes back
 // or forward when it is sideways and the page has no more to show.
 void SvalHostedWidget::OnPan(const Msg& aMsg) {
+  // A DOM wheel event marks no lift, and the Workspace panel's swipe goes on
+  // as the fingers let go (`SvalPanelSwitcher`).
+  if (aMsg.code == GESTURE_END || aMsg.code == GESTURE_CANCEL) {
+    if (nsCOMPtr<nsIObserverService> observers =
+            services::GetObserverService()) {
+      observers->NotifyObservers(nullptr, "sval-touchpad-lift", nullptr);
+    }
+  }
   const LayoutDeviceIntPoint point = ToDevice(aMsg.x, aMsg.y);
   if (aMsg.code == GESTURE_BEGIN && RollUp(point, /* aWheel */ true)) {
     return;

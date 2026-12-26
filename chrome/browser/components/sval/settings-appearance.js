@@ -62,7 +62,7 @@
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
   });
 
-  /** How long each step of a switcher choice's preview shows. */
+  /** How long each step of a switcher choice's preview shows as it moves. */
   const PREVIEW_STEP_MS = 1400;
 
   /**
@@ -682,39 +682,89 @@
     },
 
     /**
-     * Draws each switcher choice's preview, and steps it every
-     * {@link PREVIEW_STEP_MS}: the menu opening over its button, the strip
-     * sliding from one Workspace to the next in each way it shows names, and
-     * the wheel sliding the strip or stepping along it. Under reduced motion
-     * each shows one still step.
+     * Draws each switcher choice's preview, still. The one chosen, and the one
+     * whose choice the pointer is over or the keyboard is on, step every
+     * {@link PREVIEW_STEP_MS} while they are on the screen: the menu opening
+     * over its button, the strip sliding from one Workspace to the next in
+     * each way it shows names, and the wheel sliding the strip or stepping
+     * along it. Under reduced motion none steps.
      *
      * @param {SvalScope} lifetime
      */
     _drawSwitcherPreviews(lifetime) {
-      const draws = this._previews.map(box => this._buildSwitcherPreview(box));
       const still = window.matchMedia("(prefers-reduced-motion: reduce)");
-      let step = 1;
-      let timer = null;
-      const draw = () => {
-        for (const drawOne of draws) {
-          drawOne(step);
-        }
+      const previews = this._previews.map(box => {
+        const drawOne = this._buildSwitcherPreview(box);
+        // The menu rests on its last open step, so it moves at once.
+        const rest = box.dataset.preview === "menu" ? 2 : 1;
+        drawOne(rest);
+        return { box, drawOne, rest, step: rest, timer: null, seen: false };
+      });
+      const stop = shown => {
+        window.clearInterval(shown.timer);
+        shown.timer = null;
       };
+      // Where each last went, since a page asked as either leaves can still
+      // answer with where it was.
+      let pointed = null;
+      let focused = null;
       const follow = () => {
-        window.clearInterval(timer);
-        timer = null;
-        step = 1;
-        draw();
-        if (!still.matches) {
-          timer = window.setInterval(() => {
-            step++;
-            draw();
-          }, PREVIEW_STEP_MS);
+        for (const shown of previews) {
+          const { box, drawOne } = shown;
+          const option = box.closest("sval-choice-option");
+          const moves =
+            !still.matches &&
+            shown.seen &&
+            !!option &&
+            (option.group?.value === option.value ||
+              option === pointed ||
+              option === focused);
+          if (moves === (shown.timer !== null)) {
+            continue;
+          }
+          if (moves) {
+            drawOne(++shown.step);
+            shown.timer = window.setInterval(
+              () => drawOne(++shown.step),
+              PREVIEW_STEP_MS
+            );
+          } else {
+            stop(shown);
+            shown.step = shown.rest;
+            drawOne(shown.rest);
+          }
         }
       };
+      const optionOf = node =>
+        Element.isInstance(node) ? node.closest("sval-choice-option") : null;
+      const listen = (type, take) =>
+        document.addEventListener(type, event => {
+          take(event);
+          follow();
+        });
+      listen("pointerover", e => (pointed = optionOf(e.target)));
+      listen("pointerout", e => (pointed = optionOf(e.relatedTarget)));
+      listen("focusin", e => {
+        const option = optionOf(e.target);
+        focused = option?.radio?.matches(":focus-visible") ? option : null;
+      });
+      listen("focusout", () => (focused = null));
       still.addEventListener("change", follow);
-      lifetime.add(() => window.clearInterval(timer));
-      follow();
+      document.addEventListener("input", follow);
+      // Another window or device can change a choice too: coming back is when
+      // to read it.
+      window.addEventListener("focus", follow);
+      const seen = new IntersectionObserver(entries => {
+        for (const { target, isIntersecting } of entries) {
+          previews.find(({ box }) => box === target).seen = isIntersecting;
+        }
+        follow();
+      });
+      previews.forEach(({ box }) => seen.observe(box));
+      lifetime.add(() => {
+        seen.disconnect();
+        previews.forEach(stop);
+      });
     },
 
     /**

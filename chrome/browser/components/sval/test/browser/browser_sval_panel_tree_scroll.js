@@ -13,7 +13,10 @@
  */
 
 /**
- * Opens enough tabs that the tree scrolls, and waits for their rows.
+ * Opens enough tabs that the tree scrolls, and waits for their rows to
+ * unfold. A row unfolds from no height, so one still opening can lie in
+ * sight before the panel has scrolled to it. Each tab's own row is waited
+ * for, since the tree can still hold rows of tabs an earlier task closed.
  *
  * @returns {Promise<Element>} the tree.
  */
@@ -26,10 +29,12 @@ async function withScrollingTree() {
   const tree = document.querySelector(".sval-tree");
   await TestUtils.waitForCondition(
     () =>
-      tree.querySelectorAll('[role="treeitem"][data-kind="tab"]').length ===
-      gBrowser.tabs.length,
+      gBrowser.tabs.every(tab =>
+        SvalPanel._rowElementFor(SvalPanel.observer.nodeIdFor(tab))
+      ),
     "a row for every tab"
   );
+  await rowsSettled();
   Assert.greater(
     tree.scrollHeight,
     tree.clientHeight,

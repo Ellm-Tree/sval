@@ -12,6 +12,8 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <mutex>
 #include <set>
@@ -456,6 +458,28 @@ bool SvalWindowHost::LookFont(nsString& aName, gfxFontStyle& aStyle) {
   return true;
 }
 
+// The window's last MSG_FRAME_CLOCK, in microseconds.
+static Atomic<int64_t> sDrawsAt{0};
+static Atomic<int64_t> sDrawsEvery{0};
+
+TimeStamp SvalWindowHost::TowardWindowClock(const TimeStamp& aNext) {
+  const double every = double(int64_t(sDrawsEvery)) / 1000.0;
+  if (every <= 0) {
+    return aNext;
+  }
+  const TimeStamp drew = TimeStamp::FromSystemTime(
+      BaseTimeDurationPlatformUtils::TicksFromMilliseconds(
+          double(int64_t(sDrawsAt)) / 1000.0));
+  const double since = (aNext - drew).ToMilliseconds();
+  // The rate is never exact, so an old time says nothing of the next one.
+  if (since < 0 || since > 1000) {
+    return aNext;
+  }
+  // How far past the nearest start aNext is, or before it when negative.
+  const double off = since - std::round(since / every) * every;
+  return aNext - TimeDuration::FromMilliseconds(std::clamp(off / 4, -1.0, 1.0));
+}
+
 static Atomic<int32_t> sFrameRate{0};
 
 int SvalWindowHost::FrameRate() {
@@ -721,6 +745,11 @@ void SvalWindowHost::Read() {
     if (msg.type == MSG_SCREEN && !msg.view) {
       MonitorAutoLock lock(state.mMonitor);
       state.mScreen = msg;
+      continue;
+    }
+    if (msg.type == MSG_FRAME_CLOCK) {
+      sDrawsAt = int64_t(msg.x);
+      sDrawsEvery = int64_t(msg.y);
       continue;
     }
     // Buffers come back while the main thread is busy, or while it waits on

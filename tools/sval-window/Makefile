@@ -42,7 +42,7 @@ $(OUT)/libsval-window.so: window.c $(PROTOCOL) $(PROTOCOLS)
 	  -Wl,--allow-shlib-undefined -DSVAL_BUILD_ID='"$(SVAL_BUILD_ID)"' \
 	  -I$(WAYLAND) $(shell $(PKG_CONFIG) --cflags $(LIBRARIES)) -o $@ \
 	  window.c $(PROTOCOLS) \
-	  $(shell $(PKG_CONFIG) --libs $(LIBRARIES)) -ldl
+	  $(shell $(PKG_CONFIG) --libs $(LIBRARIES)) -ldl -lm
 
 $(OUT)/stand-in: stand-in.c $(PROTOCOL)
 	$(CC) $(CFLAGS) $(shell $(PKG_CONFIG) --cflags gbm egl glesv2) -o $@ stand-in.c $(shell $(PKG_CONFIG) --libs gbm egl glesv2)

@@ -22,6 +22,11 @@ import {
   rgbOf,
   roman,
 } from "moz-src:///browser/components/sval/SvalCardArt.sys.mjs";
+import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import {
+  SvalLog,
+  describeError,
+} from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 const EASE = {
   expoOut: "cubic-bezier(0.16, 1, 0.3, 1)",
@@ -161,7 +166,8 @@ function moonOf(svg, card) {
   const atRest = cols ? null : facets.map(f => field(f.x, f.y));
   let shown = 0;
   return {
-    rays: svg.querySelector(".sval-mcard-turn"),
+    svg,
+    rays: centred(svg.querySelector(".sval-mcard-turn")),
     /** @param {number} degrees */
     turn(degrees) {
       const a = ((((degrees % 360) + 360) % 360) * Math.PI) / 180;
@@ -169,7 +175,7 @@ function moonOf(svg, card) {
         return;
       }
       shown = a;
-      centred(this.rays).style.transform = `rotate(${degrees}deg)`;
+      this.rays.style.transform = `rotate(${degrees}deg)`;
       const cos = Math.cos(-a);
       const sin = Math.sin(-a);
       facets.forEach((f, i) => {
@@ -184,9 +190,13 @@ function moonOf(svg, card) {
         const dy = f.y - ICON_CENTRE;
         const x = ICON_CENTRE + dx * cos - dy * sin;
         const y = ICON_CENTRE + dx * sin + dy * cos;
-        const c = cols
-          ? arcFacetColour(cols, x, y, f.L)
-          : f.colour.map((v, j) => v + field(x, y)[j] - atRest[i][j]);
+        let c;
+        if (cols) {
+          c = arcFacetColour(cols, x, y, f.L);
+        } else {
+          const lit = field(x, y);
+          c = f.colour.map((v, j) => v + lit[j] - atRest[i][j]);
+        }
         f.el.setAttribute("fill", hexOf(c));
       });
     },
@@ -408,6 +418,122 @@ function revealCard(box, card, moon) {
 }
 
 /**
+ * Splits the drawing into one of its size for each part that moves on its
+ * own, stacked in the order they were drawn in. Gecko paints a drawing whole
+ * for a change to any part of it, which on a slow computer takes longer than
+ * a frame. Split, the stars and the words are painted once, the rays are
+ * turned as they are, and each frame paints the moon's facets and the shine
+ * alone.
+ *
+ * @param {object} moon From {@link moonOf}, whose rays become the drawing
+ *   that holds them.
+ */
+function splitDrawing(moon) {
+  const { svg } = moon;
+  const $ = selector => svg.querySelector(selector);
+  const sky = $(".sval-mcard-sky");
+  const shine = $(".sval-mcard-shine");
+  const above = [];
+  for (let el = sky.nextElementSibling; el !== shine; ) {
+    above.push(el);
+    el = el.nextElementSibling;
+  }
+  const inSky = (...parts) => {
+    const held = sky.cloneNode(false);
+    held.append(...parts.filter(Boolean));
+    return held;
+  };
+  const drawings = [
+    [inSky($(".sval-mcard-rays"))],
+    [inSky($(".sval-mcard-moon"))],
+    $(".sval-mcard-tint") && [inSky($(".sval-mcard-tint"))],
+    above,
+    [shine],
+  ]
+    .filter(Boolean)
+    .map(parts => {
+      const drawing = svg.cloneNode(false);
+      drawing.removeAttribute("role");
+      drawing.removeAttribute("aria-label");
+      drawing.setAttribute("aria-hidden", "true");
+      drawing.append(...parts);
+      return drawing;
+    });
+  sky.remove();
+  svg.after(...drawings);
+  const [rays] = drawings;
+  const { y, height } = svg.viewBox.baseVal;
+  rays.style.transformOrigin = `50% ${((sky.dataset.y - y) / height) * 100}%`;
+  rays.style.transform = moon.rays.style.transform;
+  rays.style.willChange = "transform";
+  moon.rays.style.removeProperty("transform");
+  moon.rays = rays;
+  for (const drawing of drawings) {
+    if (drawing.querySelector("polygon")) {
+      flattenOverFacets(drawing).catch(ex =>
+        SvalLog.warn(`The card's moon stays a drawing: ${describeError(ex)}`)
+      );
+    }
+  }
+}
+
+/** How many pixels the flattened picture holds for each the screen shows. */
+const FLAT_SCALE = 2;
+
+/**
+ * Replaces everything that lies over a moon's facets, the craters, the
+ * shading and the S, with one picture of it. Only the facets change as the
+ * moon turns, but what overlaps them is painted again with them, and its
+ * blur, masks and see-through layers take a slow graphics chip several
+ * frames.
+ *
+ * @param {Element} drawing One of {@link splitDrawing}'s, holding a moon.
+ * @returns {Promise<void>} once the picture is in place.
+ */
+async function flattenOverFacets(drawing) {
+  const doc = drawing.ownerDocument;
+  const win = doc.defaultView;
+  const partsOver = root => {
+    const parts = Array.from(root.querySelector("polygon").parentNode.children);
+    return parts.slice(parts.findLastIndex(p => p.localName === "polygon") + 1);
+  };
+  const over = partsOver(drawing);
+  const alone = drawing.cloneNode(true);
+  const kept = new Set(partsOver(alone));
+  for (const part of Array.from(
+    alone.querySelector("polygon").parentNode.children
+  )) {
+    if (part.localName !== "defs" && !kept.has(part)) {
+      part.remove();
+    }
+  }
+  // The card's own page can forbid the image (its CSP), so a browser window
+  // loads it.
+  const loader = Services.wm.getMostRecentWindow("navigator:browser") ?? win;
+  const img = new loader.Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    new win.XMLSerializer().serializeToString(alone)
+  )}`;
+  await img.decode();
+  // A page closed meanwhile has no style to give.
+  const style = drawing.isConnected && win.getComputedStyle(drawing);
+  if (!style) {
+    return;
+  }
+  const { width, height } = style;
+  const scale = win.devicePixelRatio * FLAT_SCALE;
+  const picture = htmlElement(doc, "canvas", {
+    className: "sval-mcard-art sval-mcard-flat",
+    width: Math.round(parseFloat(width) * scale),
+    height: Math.round(parseFloat(height) * scale),
+    attrs: { "aria-hidden": "true" },
+  });
+  picture.getContext("2d").drawImage(img, 0, 0, picture.width, picture.height);
+  drawing.after(picture);
+  over.forEach(part => part.remove());
+}
+
+/**
  * The tilt, glare, border shine and turning rays that follow the pointer
  * over the card, easing back to rest when it leaves.
  *
@@ -424,6 +550,7 @@ function followPointer(box, moon) {
   const now = { x: 0, y: 0, h: 0, a: 0 };
   const to = { x: 0, y: 0, h: 0, a: 0 };
   let running = false;
+  let split = false;
 
   const draw = () => {
     const { x, y, h } = now;
@@ -461,6 +588,10 @@ function followPointer(box, moon) {
     }
   };
   const wake = () => {
+    if (!split) {
+      split = true;
+      splitDrawing(moon);
+    }
     if (!running) {
       running = true;
       win.requestAnimationFrame(frame);

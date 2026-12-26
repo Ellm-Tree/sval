@@ -13,7 +13,8 @@
 # come forward only after a click or a key, and the suites make theirs inside
 # the browser; sway can be told to let any. It runs as the test user, whose
 # programs alone can reach its socket. Its seat has a keyboard for as long as
-# wtype holds one, as a desktop's does.
+# wtype holds one, as a desktop's does. scripts/test.sh prints its log
+# (SVAL_TEST_DESKTOP_LOG) when Sval loses its connection to it.
 #
 # Everything started here outlives the step, because every step runs in the
 # same container. Each step is its own shell, so the bus address reaches later
@@ -94,7 +95,7 @@ focus_on_window_activation focus
 for_window [app_id=".*"] floating enable
 CONFIG
   WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
-    "$REPO_ROOT/scripts/as-test-user.sh" sway -c /tmp/sway.conf >/tmp/sway.log 2>&1 &
+    "$REPO_ROOT/scripts/as-test-user.sh" sway -V -c /tmp/sway.conf >/tmp/sway.log 2>&1 &
   local socket=
   for _ in $(seq 1 30); do
     socket="$(find "$XDG_RUNTIME_DIR" -name 'wayland-*' -type s | head -1)"
@@ -114,6 +115,7 @@ CONFIG
     echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"
     echo "WAYLAND_DISPLAY=$WAYLAND_DISPLAY"
     echo "XDG_SESSION_TYPE=wayland"
+    echo "SVAL_TEST_DESKTOP_LOG=/tmp/sway.log"
   } >> "$GITHUB_ENV"
 }
 

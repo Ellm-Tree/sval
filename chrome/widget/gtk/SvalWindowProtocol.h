@@ -58,6 +58,8 @@ enum {
   MSG_SCREEN, /* the screen view is on, or for view 0 the one its first window
                  is likely on: width x height logical pixels at scale, count
                  refreshes a second */
+  MSG_FRAME_CLOCK, /* the window in use starts to draw, at x on the monotonic
+                      clock, and does so every y, both in microseconds */
   MSG_CLIPBOARD_OFFER, /* another application filled clipboard code; the file
                           attached lists its types, one to a line */
   MSG_CLIPBOARD_DATA,  /* answers read or token count, with the data attached as
@@ -110,6 +112,9 @@ enum {
                radius scale. No width means the whole view. An outline may be
                attached in their place: rings filled even-odd, each a float
                that counts its points and a float x and y for each */
+  MSG_OPAQUE, /* the parts of the window's pictures nothing shows through,
+                 attached as OpaqueRects in device pixels, or no file for
+                 none */
   MSG_CLIPBOARD_ADD,  /* data of type text for clipboard code, attached as a
                          file */
   MSG_CLIPBOARD_SET,  /* clipboard code takes what was added */
@@ -236,6 +241,10 @@ enum {
   KEY_HAS_LATIN = 8, /* the layout in use has no Latin letters, and another
                         does */
 };
+
+typedef struct {
+  int32_t x, y, width, height;
+} OpaqueRect;
 
 /* Bytes start to end of the composed text. A color is 0xRRGGBB. */
 typedef struct {

@@ -57,6 +57,7 @@ class SvalHostedWidget final : public HeadlessWidget {
       const LayoutDeviceIntRegion& aRegion) override {
     mDraggingRegion = aRegion;
   }
+  void UpdateOpaqueRegion(const LayoutDeviceIntRegion& aRegion) override;
   void SetInputContext(const InputContext& aContext,
                        const InputContextAction& aAction) override;
   TransparencyMode GetTransparencyMode() override {
@@ -112,6 +113,7 @@ class SvalHostedWidget final : public HeadlessWidget {
   void SendMinimum();
   void SendTitle();
   void SendBlur();
+  void SendOpaque();
   void SendCursor();
   void TitlebarClick(bool aDouble);
   void SendSizeMode(nsSizeMode aWas);
@@ -157,6 +159,7 @@ class SvalHostedWidget final : public HeadlessWidget {
   // The room around a menu that holds its shadow.
   LayoutDeviceIntCoord mMargin = 0;
   LayoutDeviceIntRegion mDraggingRegion;
+  LayoutDeviceIntRegion mOpaqueRegion;
   // Where the pointer is for a page that holds it, and the part of a pixel the
   // page has yet to hear it moved.
   Maybe<LayoutDeviceIntPoint> mLockedAt;

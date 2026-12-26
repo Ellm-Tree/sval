@@ -12,6 +12,7 @@
 #include "mozilla/LookAndFeel.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/widget/SvalWindowProtocol.h"
 #include "nsColor.h"
 #include "nsString.h"
@@ -66,6 +67,13 @@ class SvalWindowHost final {
   static bool IsResizing();
   static bool HoldsPictures();
   static void EndResize();
+
+  // Any thread. aNext, the engine's own time for its next picture, moved a step
+  // toward when the window starts to draw. A picture made from then on is done
+  // well before the window draws again. One made at any other time can come as
+  // the window draws, and then two come between two draws and the next has
+  // none. The engine keeps its own time while the window draws nothing.
+  static TimeStamp TowardWindowClock(const TimeStamp& aNext);
 
   // Main thread. What the desktop's settings say, or false for what they
   // leave to Gecko.

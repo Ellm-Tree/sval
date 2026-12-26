@@ -480,3 +480,60 @@ add_task(async function forced_colours_draw_in_system_colours() {
     );
   }
 });
+
+/**
+ * A switcher choice's preview moves while its choice is the one chosen, and
+ * otherwise only while the pointer or the keyboard is on it.
+ */
+add_task(async function a_preview_moves_when_chosen_or_pointed_at() {
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  const ui = await openSvalSettings("appearance");
+  await ui.view.show("appearance");
+  const doc = ui.page.document;
+  const box = kind => doc.querySelector(`[data-preview="${kind}"]`);
+  const optionOf = kind => box(kind).closest("sval-choice-option");
+  const stripAt = () =>
+    [...box("strip").querySelectorAll(".sval-pv-tile")].findIndex(tile =>
+      tile.hasAttribute("data-current")
+    );
+  const menuOpen = () =>
+    box("menu").querySelector(".sval-pv-popup").hasAttribute("data-open");
+  const rest = stripAt();
+  Assert.equal(optionOf("menu").group.value, "menu", "the menu is chosen");
+  Assert.ok(menuOpen(), "its preview rests open");
+
+  optionOf("strip").scrollIntoView({ block: "center" });
+  await TestUtils.waitForCondition(
+    () => !menuOpen(),
+    "the chosen one's preview moves once it is on the screen"
+  );
+  Assert.equal(stripAt(), rest, "and the other stands still");
+
+  EventUtils.synthesizeMouseAtCenter(
+    optionOf("strip"),
+    { type: "mousemove" },
+    ui.page
+  );
+  await TestUtils.waitForCondition(
+    () => stripAt() !== rest,
+    "the preview under the pointer moves"
+  );
+  EventUtils.synthesizeMouseAtCenter(
+    doc.getElementById("sval-settings-nav"),
+    { type: "mousemove" },
+    ui.page
+  );
+  await TestUtils.waitForCondition(
+    () => stripAt() === rest,
+    "it goes back to rest as the pointer leaves"
+  );
+
+  optionOf("strip").shadowRoot.getElementById("radio").focus({
+    focusVisible: true,
+  });
+  await TestUtils.waitForCondition(
+    () => stripAt() !== rest,
+    "the preview of the choice the keyboard is on moves"
+  );
+  await SpecialPowers.popPrefEnv();
+});

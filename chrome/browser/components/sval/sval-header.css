@@ -430,8 +430,9 @@
  * stacking context holds it (`SceneBuilder::add_tile_cache_barrier_if_needed`
  * for a root iframe). A mask is such a stacking context
  * (`nsDisplayMasksAndClipPaths::CreateWebRenderCommands`), so while a card
- * can be frosted every page wears one that hides nothing. The status panel's
- * mask, more specific, cuts its tab out instead. */
+ * can be frosted every page wears one that hides nothing. A page cut under
+ * its corner tabs (status panel, below) needs it too: the cut alone makes no
+ * stacking context. */
 :root[data-sval-see-through]:where(:has(#window-modal-dialog[open])) #tabbrowser-tabpanels browser {
   mask-image: linear-gradient(#000 0 0);
 }
@@ -2755,14 +2756,22 @@ split-view-footer {
   --sval-status-ring: calc(var(--sval-status-r) - var(--sval-status-inset));
   /* The corner of a fillet the ring's centre sits in, away from the frame. */
   --sval-status-ring-x: 100%;
+  /* A pixel toward the side of the page the tab stands at. */
+  --sval-status-near: -1px;
   /* Where the tab stands: below the frame's edge while it is hidden, from
      where it rises as it shows. */
   --sval-status-drop: 0px;
 
   font: 500 12px var(--sval-font);
   /* What rises past the panel's foot is cut there, so the tab grows out of
-     the frame's edge rather than over what lies below. */
+     the frame's edge rather than over what lies below. The page fills the
+     pixel its edge falls inside, so the label paints one past that edge. */
   overflow: clip;
+  overflow-clip-margin: 1px;
+
+  > :is(#statuspanel-label, #sval-markup-tab-label) {
+    box-shadow: var(--sval-status-near) 0 0 var(--sval-status-bg);
+  }
 
   &[inactive] {
     --sval-status-drop: calc(var(--sval-status-h) + var(--sval-status-r));
@@ -2831,6 +2840,7 @@ split-view-footer {
   &:not([mirror]):-moz-locale-dir(rtl),
   &[mirror]:-moz-locale-dir(ltr) {
     --sval-status-ring-x: 0%;
+    --sval-status-near: 1px;
 
     &::before {
       right: 0;
@@ -2855,24 +2865,31 @@ split-view-footer {
   > .split-view-panel.split-view-panel-active:not(:has(> .browserContainer > .browserStack > split-view-footer:not([hidden]))) {
   &:has(#statuspanel:not([inactive], [mirror])) {
     border-end-start-radius: 0;
-    transition: border-end-start-radius 0s 160ms;
+    transition:
+      border-end-start-radius 0s 160ms,
+      --sval-status-hole-drop 160ms var(--sval-ease),
+      --sval-markup-hole-drop 160ms var(--sval-ease);
   }
 
   &:has(#statuspanel[mirror]:not([inactive]), #sval-markup-tab:not([inactive], [hidden])) {
     border-end-end-radius: 0;
-    transition: border-end-end-radius 0s 160ms;
+    transition:
+      border-end-end-radius 0s 160ms,
+      --sval-status-hole-drop 160ms var(--sval-ease),
+      --sval-markup-hole-drop 160ms var(--sval-ease);
   }
 }
 
 /*
  * A see-through window shows the system's material around the page, which
- * only the window's own transparent pixels reveal: a colour painted over the
- * page cannot match it. There the tab is the window seen through a cut in
+ * only the window's own transparent pixels reveal, and one whose colour runs
+ * to a second (`[data-sval-fade]`) has another colour at every height: a
+ * colour painted over the page cannot match either. There the tab is the window seen through a cut in
  * the page. The tab paints its ink and lines with no colour of its own, and
- * the page, its backdrop and the frame's edge are masked out in the tab's
+ * the page, its backdrop and the frame's edge are cut away in the tab's
  * outline, so the material shows through as it does around the frame.
  *
- * The mask is the tab's shape: the label with its far corner rounded, and the
+ * The cut is the tab's shape: the label with its far corner rounded, and the
  * corner each fillet fills outside its ring. `SvalHeader.startWindow` writes
  * the label's width (`--sval-status-w`). A pane carries the tab's rise
  * (`--sval-status-hole-drop`) so the cut moves with the tab.
@@ -2888,8 +2905,8 @@ split-view-footer {
  * `.split-view-panel` off its panel.
  *
  * Screenshots' buttons hang from the page's top corner as a tab of the same
- * kind (screenshots, below), cut the same way in the same mask, which a
- * second mask on the same boxes would replace. `SvalHeader.startWindow`
+ * kind (screenshots, below), cut the same way in the same outline, which a
+ * second on the same boxes would replace. `SvalHeader.startWindow`
  * writes their box's size (`--sval-shot-w`, `--sval-shot-h`). A piece of a
  * tab that is not shown has no size, or stands below the page.
  */
@@ -2905,9 +2922,23 @@ split-view-footer {
   initial-value: 32px;
 }
 
-:root[data-sval-see-through]:not([inDOMFullscreen]) {
+:root:is([data-sval-see-through], [data-sval-fade]):not([inDOMFullscreen]) {
+  /* A tab moves by its cut's own value, so each frame draws the two at one
+     place. A transition of its own would run in the compositor, ahead of
+     the cut. */
   :is(#statuspanel, #sval-markup-tab) {
     --sval-status-bg: transparent;
+    --sval-status-drop: var(--sval-status-hole-drop);
+
+    &::before,
+    &::after,
+    > :is(#statuspanel-label, #sval-markup-tab-label) {
+      transition: none;
+    }
+  }
+
+  #sval-markup-tab {
+    --sval-status-drop: var(--sval-markup-hole-drop);
   }
 
   .screenshotsPagePanel {
@@ -2947,27 +2978,25 @@ split-view-footer {
       ),
       :has(> .screenshotsPagePanel:not([hidden]))
     ) {
-    --sval-hole-r: 8px;
-    --sval-hole-h: 24px;
-    --sval-hole-ring: 7px;
+    /* Each tab's width, how far it has slid below the page's foot, the side
+       it stands on and which way it reaches from there. */
     --sval-hole-w: var(--sval-status-w, 0px);
     --sval-hole-d: var(--sval-status-hole-drop);
+    --sval-hole-from: 0%;
+    --sval-hole-dir: 1;
     --sval-hole-side: left;
     --sval-hole-far: right;
-    --sval-hole-corner: 0 100%;
-    --sval-hole-fillet: 100% 0;
+    --sval-hole-ring: 7px;
     /* The Markup tab's cut, in the corner `[mirror]` names. */
     --sval-mark-w: var(--sval-markup-w, 0px);
     --sval-mark-d: var(--sval-markup-hole-drop);
+    --sval-mark-from: 100%;
+    --sval-mark-dir: -1;
     --sval-mark-side: right;
     --sval-mark-far: left;
-    --sval-mark-corner: 100% 100%;
-    --sval-mark-fillet: 0 0;
     --sval-shot-on: 0;
-    --sval-shot-r: 8px;
-    --sval-shot-side: right;
-    --sval-shot-corner: 100% 0;
-    --sval-shot-fillet: 0 100%;
+    --sval-shot-from: 100%;
+    --sval-shot-dir: -1;
 
     &:not(:has(> .browserContainer > .browserStack > #statuspanel:not([hidden]))) {
       --sval-hole-d: 40px;
@@ -2983,97 +3012,219 @@ split-view-footer {
     }
 
     &:-moz-locale-dir(rtl) {
-      --sval-shot-side: left;
-      --sval-shot-corner: 0 0;
-      --sval-shot-fillet: 100% 100%;
+      --sval-shot-from: 0%;
+      --sval-shot-dir: 1;
     }
 
     &:has(#statuspanel[mirror]):-moz-locale-dir(ltr),
     &:has(#statuspanel:not([mirror])):-moz-locale-dir(rtl) {
       --sval-hole-side: right;
       --sval-hole-far: left;
-      --sval-hole-corner: 100% 100%;
-      --sval-hole-fillet: 0 0;
+      --sval-hole-from: 100%;
+      --sval-hole-dir: -1;
     }
 
     &:-moz-locale-dir(rtl) {
       --sval-mark-side: left;
       --sval-mark-far: right;
-      --sval-mark-corner: 0 100%;
-      --sval-mark-fillet: 100% 0;
+      --sval-mark-from: 0%;
+      --sval-mark-dir: 1;
     }
 
     &::after,
     > .browserContainer > .browserStack > browser,
     > .browserContainer:not(:has(> findbar:is(:not([hidden]), [sval-sliding])))::before {
-      transition: mask-image 0s 160ms allow-discrete;
-      mask-size:
-        100% 100%,
-        max(0px, var(--sval-hole-w) - var(--sval-hole-r)) var(--sval-hole-h),
-        var(--sval-hole-r) calc(var(--sval-hole-h) - var(--sval-hole-r)),
-        var(--sval-hole-r) var(--sval-hole-r),
-        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
-        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
-        max(0px, var(--sval-mark-w) - var(--sval-hole-r)) var(--sval-hole-h),
-        var(--sval-hole-r) calc(var(--sval-hole-h) - var(--sval-hole-r)),
-        var(--sval-hole-r) var(--sval-hole-r),
-        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
-        calc(var(--sval-hole-ring) + 1px) calc(var(--sval-hole-ring) + 1px),
-        /* The buttons' box less its near column, the column above its
-           rounded corner, the corner, and the fillet beside it and below. */
-        calc(var(--sval-shot-on) * max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r))) calc(var(--sval-shot-on) * var(--sval-shot-h, 0px)),
-        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * max(0px, var(--sval-shot-h, 0px) - var(--sval-shot-r))),
-        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * var(--sval-shot-r)),
-        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * var(--sval-shot-r)),
-        calc(var(--sval-shot-on) * var(--sval-shot-r)) calc(var(--sval-shot-on) * var(--sval-shot-r));
-      mask-position:
+      /* The page's box, then each tab's outline in rows a pixel high, whose
+         steps lie under the tab's own line. Only a polygon of horizontal and
+         vertical edges is cut without a mask
+         (`nsDisplayMasksAndClipPaths::GetCut`), which would draw the whole
+         page through a surface on every frame. */
+      clip-path: polygon(
+        evenodd,
         0 0,
-        var(--sval-hole-side) 0 bottom calc(0px - var(--sval-hole-d)),
-        var(--sval-hole-side) calc(var(--sval-hole-w) - var(--sval-hole-r)) bottom calc(0px - var(--sval-hole-d)),
-        var(--sval-hole-side) calc(var(--sval-hole-w) - var(--sval-hole-r)) bottom calc(var(--sval-hole-h) - var(--sval-hole-r) - var(--sval-hole-d)),
-        var(--sval-hole-side) 0 bottom calc(var(--sval-hole-h) - 1px - var(--sval-hole-d)),
-        var(--sval-hole-side) calc(var(--sval-hole-w) - 1px) bottom calc(0px - var(--sval-hole-d)),
-        var(--sval-mark-side) 0 bottom calc(0px - var(--sval-mark-d)),
-        var(--sval-mark-side) calc(var(--sval-mark-w) - var(--sval-hole-r)) bottom calc(0px - var(--sval-mark-d)),
-        var(--sval-mark-side) calc(var(--sval-mark-w) - var(--sval-hole-r)) bottom calc(var(--sval-hole-h) - var(--sval-hole-r) - var(--sval-mark-d)),
-        var(--sval-mark-side) 0 bottom calc(var(--sval-hole-h) - 1px - var(--sval-mark-d)),
-        var(--sval-mark-side) calc(var(--sval-mark-w) - 1px) bottom calc(0px - var(--sval-mark-d)),
-        var(--sval-shot-side) 0 top 0,
-        var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r)) top 0,
-        var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - var(--sval-shot-r)) top max(0px, var(--sval-shot-h, 0px) - var(--sval-shot-r)),
-        var(--sval-shot-side) max(0px, var(--sval-shot-w, 0px) - 1px) top 0,
-        var(--sval-shot-side) 0 top max(0px, var(--sval-shot-h, 0px) - 1px);
-      mask-repeat: no-repeat;
-      /* The page less the union of the tabs' pieces. A shorter list would
-         repeat, subtracting every other piece. */
-      mask-composite: subtract, add, add, add, add, add, add, add, add, add, add, add, add, add, add, add;
-    }
-
-    /* A mask makes the renderer draw the page through a surface of its own
-       on every frame, so the page carries the cut only while a tab hangs
-       into it, and through the 160ms its cut takes to fall below the
-       page's foot. A status panel out of sight can stand `[inactive]`
-       without being hidden. */
-    &:is(
-      :has(> .browserContainer > .browserStack > :is(#statuspanel, #sval-markup-tab):not([inactive], [hidden])),
-      :has(> .screenshotsPagePanel:not([hidden]))
-    ) {
-      &::after,
-      > .browserContainer > .browserStack > browser,
-      > .browserContainer:not(:has(> findbar:is(:not([hidden]), [sval-sliding])))::before {
-        mask-image:
-          linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0),
-          radial-gradient(circle at var(--sval-hole-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
-          radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
-          radial-gradient(circle at var(--sval-hole-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
-          linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-mark-corner), #000 var(--sval-hole-r), transparent var(--sval-hole-r)),
-          radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)),
-          radial-gradient(circle at var(--sval-mark-fillet), transparent var(--sval-hole-ring), #000 var(--sval-hole-ring)), linear-gradient(#000 0 0),
-          linear-gradient(#000 0 0), radial-gradient(circle at var(--sval-shot-corner), #000 var(--sval-shot-r), transparent var(--sval-shot-r)),
-          radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px)),
-          radial-gradient(circle at var(--sval-shot-fillet), transparent calc(var(--sval-shot-r) - 1px), #000 calc(var(--sval-shot-r) - 1px));
-        transition: none;
-      }
+        100% 0,
+        100% 100%,
+        0 100%,
+        0 0,
+        0 calc(100% + var(--sval-hole-d) - 31px),
+        var(--sval-hole-from) calc(100% + var(--sval-hole-d) - 31px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.02px) calc(100% + var(--sval-hole-d) - 31px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.02px) calc(100% + var(--sval-hole-d) - 30px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.16px) calc(100% + var(--sval-hole-d) - 30px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.16px) calc(100% + var(--sval-hole-d) - 29px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.46px) calc(100% + var(--sval-hole-d) - 29px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.46px) calc(100% + var(--sval-hole-d) - 28px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.94px) calc(100% + var(--sval-hole-d) - 28px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 1.94px) calc(100% + var(--sval-hole-d) - 27px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 2.64px) calc(100% + var(--sval-hole-d) - 27px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 2.64px) calc(100% + var(--sval-hole-d) - 26px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 3.67px) calc(100% + var(--sval-hole-d) - 26px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 3.67px) calc(100% + var(--sval-hole-d) - 25px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 5.4px) calc(100% + var(--sval-hole-d) - 25px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * 5.4px) calc(100% + var(--sval-hole-d) - 24px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -5.22px)) calc(100% + var(--sval-hole-d) - 24px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -5.22px)) calc(100% + var(--sval-hole-d) - 23px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -3.34px)) calc(100% + var(--sval-hole-d) - 23px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -3.34px)) calc(100% + var(--sval-hole-d) - 22px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -2.19px)) calc(100% + var(--sval-hole-d) - 22px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -2.19px)) calc(100% + var(--sval-hole-d) - 21px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -1.39px)) calc(100% + var(--sval-hole-d) - 21px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -1.39px)) calc(100% + var(--sval-hole-d) - 20px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.81px)) calc(100% + var(--sval-hole-d) - 20px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.81px)) calc(100% + var(--sval-hole-d) - 19px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.4px)) calc(100% + var(--sval-hole-d) - 19px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.4px)) calc(100% + var(--sval-hole-d) - 18px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.14px)) calc(100% + var(--sval-hole-d) - 18px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.14px)) calc(100% + var(--sval-hole-d) - 17px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.02px)) calc(100% + var(--sval-hole-d) - 17px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + -0.02px)) calc(100% + var(--sval-hole-d) - 16px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0px)) calc(100% + var(--sval-hole-d) - 16px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0px)) calc(100% + var(--sval-hole-d) - 8px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.02px)) calc(100% + var(--sval-hole-d) - 8px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.02px)) calc(100% + var(--sval-hole-d) - 7px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.16px)) calc(100% + var(--sval-hole-d) - 7px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.16px)) calc(100% + var(--sval-hole-d) - 6px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.46px)) calc(100% + var(--sval-hole-d) - 6px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.46px)) calc(100% + var(--sval-hole-d) - 5px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.94px)) calc(100% + var(--sval-hole-d) - 5px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 0.94px)) calc(100% + var(--sval-hole-d) - 4px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 1.64px)) calc(100% + var(--sval-hole-d) - 4px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 1.64px)) calc(100% + var(--sval-hole-d) - 3px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 2.67px)) calc(100% + var(--sval-hole-d) - 3px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 2.67px)) calc(100% + var(--sval-hole-d) - 2px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 4.4px)) calc(100% + var(--sval-hole-d) - 2px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 4.4px)) calc(100% + var(--sval-hole-d) - 1px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 7px)) calc(100% + var(--sval-hole-d) - 1px),
+        calc(var(--sval-hole-from) + var(--sval-hole-dir) * (var(--sval-hole-w) + 7px)) calc(100% + var(--sval-hole-d) - 0px),
+        var(--sval-hole-from) calc(100% + var(--sval-hole-d) - 0px),
+        var(--sval-hole-from) calc(100% + var(--sval-hole-d) - 31px),
+        0 calc(100% + var(--sval-hole-d) - 31px),
+        0 0,
+        0 calc(100% + var(--sval-mark-d) - 31px),
+        var(--sval-mark-from) calc(100% + var(--sval-mark-d) - 31px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.02px) calc(100% + var(--sval-mark-d) - 31px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.02px) calc(100% + var(--sval-mark-d) - 30px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.16px) calc(100% + var(--sval-mark-d) - 30px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.16px) calc(100% + var(--sval-mark-d) - 29px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.46px) calc(100% + var(--sval-mark-d) - 29px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.46px) calc(100% + var(--sval-mark-d) - 28px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.94px) calc(100% + var(--sval-mark-d) - 28px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 1.94px) calc(100% + var(--sval-mark-d) - 27px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 2.64px) calc(100% + var(--sval-mark-d) - 27px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 2.64px) calc(100% + var(--sval-mark-d) - 26px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 3.67px) calc(100% + var(--sval-mark-d) - 26px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 3.67px) calc(100% + var(--sval-mark-d) - 25px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 5.4px) calc(100% + var(--sval-mark-d) - 25px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * 5.4px) calc(100% + var(--sval-mark-d) - 24px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -5.22px)) calc(100% + var(--sval-mark-d) - 24px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -5.22px)) calc(100% + var(--sval-mark-d) - 23px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -3.34px)) calc(100% + var(--sval-mark-d) - 23px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -3.34px)) calc(100% + var(--sval-mark-d) - 22px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -2.19px)) calc(100% + var(--sval-mark-d) - 22px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -2.19px)) calc(100% + var(--sval-mark-d) - 21px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -1.39px)) calc(100% + var(--sval-mark-d) - 21px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -1.39px)) calc(100% + var(--sval-mark-d) - 20px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.81px)) calc(100% + var(--sval-mark-d) - 20px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.81px)) calc(100% + var(--sval-mark-d) - 19px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.4px)) calc(100% + var(--sval-mark-d) - 19px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.4px)) calc(100% + var(--sval-mark-d) - 18px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.14px)) calc(100% + var(--sval-mark-d) - 18px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.14px)) calc(100% + var(--sval-mark-d) - 17px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.02px)) calc(100% + var(--sval-mark-d) - 17px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + -0.02px)) calc(100% + var(--sval-mark-d) - 16px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0px)) calc(100% + var(--sval-mark-d) - 16px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0px)) calc(100% + var(--sval-mark-d) - 8px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.02px)) calc(100% + var(--sval-mark-d) - 8px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.02px)) calc(100% + var(--sval-mark-d) - 7px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.16px)) calc(100% + var(--sval-mark-d) - 7px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.16px)) calc(100% + var(--sval-mark-d) - 6px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.46px)) calc(100% + var(--sval-mark-d) - 6px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.46px)) calc(100% + var(--sval-mark-d) - 5px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.94px)) calc(100% + var(--sval-mark-d) - 5px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 0.94px)) calc(100% + var(--sval-mark-d) - 4px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 1.64px)) calc(100% + var(--sval-mark-d) - 4px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 1.64px)) calc(100% + var(--sval-mark-d) - 3px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 2.67px)) calc(100% + var(--sval-mark-d) - 3px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 2.67px)) calc(100% + var(--sval-mark-d) - 2px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 4.4px)) calc(100% + var(--sval-mark-d) - 2px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 4.4px)) calc(100% + var(--sval-mark-d) - 1px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 7px)) calc(100% + var(--sval-mark-d) - 1px),
+        calc(var(--sval-mark-from) + var(--sval-mark-dir) * (var(--sval-mark-w) + 7px)) calc(100% + var(--sval-mark-d) - 0px),
+        var(--sval-mark-from) calc(100% + var(--sval-mark-d) - 0px),
+        var(--sval-mark-from) calc(100% + var(--sval-mark-d) - 31px),
+        0 calc(100% + var(--sval-mark-d) - 31px),
+        0 0,
+        0 0,
+        var(--sval-shot-from) 0,
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 7px)) calc(var(--sval-shot-on) * 0px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 7px)) calc(var(--sval-shot-on) * 1px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 4.4px)) calc(var(--sval-shot-on) * 1px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 4.4px)) calc(var(--sval-shot-on) * 2px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 2.67px)) calc(var(--sval-shot-on) * 2px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 2.67px)) calc(var(--sval-shot-on) * 3px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 1.64px)) calc(var(--sval-shot-on) * 3px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 1.64px)) calc(var(--sval-shot-on) * 4px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.94px)) calc(var(--sval-shot-on) * 4px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.94px)) calc(var(--sval-shot-on) * 5px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.46px)) calc(var(--sval-shot-on) * 5px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.46px)) calc(var(--sval-shot-on) * 6px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.16px)) calc(var(--sval-shot-on) * 6px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.16px)) calc(var(--sval-shot-on) * 7px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.02px)) calc(var(--sval-shot-on) * 7px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0.02px)) calc(var(--sval-shot-on) * 8px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0px)) calc(var(--sval-shot-on) * 8px),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + 0px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 8px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.02px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 8px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.02px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 7px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.14px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 7px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.14px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 6px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.4px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 6px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.4px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 5px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.81px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 5px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -0.81px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 4px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -1.39px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 4px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -1.39px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 3px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -2.19px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 3px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -2.19px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 2px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -3.34px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 2px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -3.34px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 1px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -5.22px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 1px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * (var(--sval-shot-w, 0px) + -5.22px))
+          calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 0px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 5.4px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - 0px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 5.4px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -1px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 3.67px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -1px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 3.67px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -2px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 2.64px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -2px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 2.64px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -3px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.94px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -3px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.94px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -4px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.46px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -4px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.46px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -5px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.16px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -5px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.16px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -6px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.02px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -6px)),
+        calc(var(--sval-shot-from) + var(--sval-shot-dir) * var(--sval-shot-on) * 1.02px) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -7px)),
+        var(--sval-shot-from) calc(var(--sval-shot-on) * (var(--sval-shot-h, 0px) - -7px)),
+        var(--sval-shot-from) 0,
+        0 0
+      );
     }
 
     /* The label's lines run on under the fillets, whose rings take over
@@ -3109,7 +3260,7 @@ split-view-footer {
     }
 
     /* The backdrop Firefox paints behind the page (`.browserContainer` in
-       `content-area.css`) moves to a layer of its own, which the mask can
+       `content-area.css`) moves to a layer of its own, which can be
        cut without cutting the tab. The find bar's rule above clears it. */
     > .browserContainer {
       isolation: isolate;

@@ -1,0 +1,35 @@
+Sval: Draw in step with the window that shows the pictures
+
+On Wayland a GTK 4 program shows what Gecko draws, and Gecko times its
+pictures by a clock of its own. Where the two clocks stand to each other is
+chance, set as Sval starts. When a picture is due just as the window draws,
+two come between two draws and the next has none, for as long as Sval runs.
+The clock moves toward the window's, and runs on alone while the window draws
+nothing.
+
+diff --git a/gfx/thebes/SoftwareVsyncSource.cpp b/gfx/thebes/SoftwareVsyncSource.cpp
+index 83d29958f9..7f535bfa6d 100644
+--- a/gfx/thebes/SoftwareVsyncSource.cpp
++++ b/gfx/thebes/SoftwareVsyncSource.cpp
+@@ -7,6 +7,9 @@
+ #include "base/task.h"
+ #include "gfxPlatform.h"
+ #include "nsThreadUtils.h"
++#ifdef MOZ_WIDGET_GTK
++#  include "mozilla/widget/SvalWindowHost.h"
++#endif
+ 
+ namespace mozilla::gfx {
+ 
+@@ -114,6 +117,11 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
+   MOZ_ASSERT(IsInSoftwareVsyncThread());
+   TimeDuration vsyncRate = GetVsyncRate();
+   TimeStamp nextVsync = aVsyncTimestamp + vsyncRate;
++#ifdef MOZ_WIDGET_GTK
++  if (widget::SvalWindowHost::IsHosted()) {
++    nextVsync = widget::SvalWindowHost::TowardWindowClock(nextVsync);
++  }
++#endif
+   TimeDuration delay = nextVsync - TimeStamp::Now();
+   if (delay.ToMilliseconds() < 0) {
+     delay = TimeDuration::FromMilliseconds(0);

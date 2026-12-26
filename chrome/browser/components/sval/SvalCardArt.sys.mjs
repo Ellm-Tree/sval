@@ -487,7 +487,7 @@ export function cardSVG(
     `<g class="sval-mcard-dust">${dust}</g>`,
     `<g class="sval-mcard-border"><rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".75" stroke-width="1"/><rect x="12.5" y="12.5" width="${W - 25}" height="${H - 25}" rx="6" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width=".6"/>${corners}</g>`,
     `<g class="sval-mcard-count"><text class="sval-mcard-numeral" x="${cx}" y="42" text-anchor="middle" font-family="Audiowide" font-size="19" letter-spacing="2" fill="${CREAM}">${roman(count)}</text>${count ? "" : spark(cx, 35, 7, GOLD)}<text class="sval-mcard-word" x="${cx}" y="54" text-anchor="middle" font-family="${MONO}" font-size="6.5" letter-spacing="1.8" fill="${MUTED}">${countWord}</text></g>`,
-    `<g transform="translate(${cx} ${f1(cy)}) scale(${sc.toFixed(3)}) translate(${-cx} ${-C0})">`,
+    `<g class="sval-mcard-sky" data-y="${f1(cy)}" transform="translate(${cx} ${f1(cy)}) scale(${sc.toFixed(3)}) translate(${-cx} ${-C0})">`,
     `<g class="sval-mcard-rays"><g class="sval-mcard-turn">${rays}<circle cx="${cx}" cy="${C0}" r="${r0 - 4}" fill="none" stroke="${GOLD}" stroke-opacity=".5" stroke-width=".8"/></g></g>`,
     `<g class="sval-mcard-moon">${moon}</g>`,
     tint && `<g class="sval-mcard-tint">${tint}</g>`,

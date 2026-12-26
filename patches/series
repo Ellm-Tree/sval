@@ -703,6 +703,7 @@ tab-switcher-forgets-discarded-tab.patch
 no-narrow-window-rules.patch
 pip-window-class.patch
 gtk4-window.patch
+linux-window-clock.patch
 package-sval-window.patch
 windows-no-caption-color-under-backdrop.patch
 windows-private-shortcut-name.patch
@@ -762,3 +763,5 @@ extension-rules-cache-test-waits.patch
 extensions-menu-empty-wording.patch
 linux-icon-by-extension.patch
 settings-in-own-workspace.patch
+page-cut-without-mask.patch
+page-slides-keep-tiles.patch

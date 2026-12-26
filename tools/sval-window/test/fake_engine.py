@@ -22,7 +22,7 @@ LONG = 15
 HERE = Path(__file__).resolve().parent
 
 SWAY = """
-output HEADLESS-1 resolution 1280x800 scale {scale}
+output HEADLESS-1 mode --custom 1280x800@{rate}Hz scale {scale}
 default_border none
 xwayland disable
 focus_follows_mouse no
@@ -33,11 +33,11 @@ for_window [app_id=".*"] floating enable
 
 
 class Desktop:
-    def __init__(self, scale=1):
+    def __init__(self, scale=1, rate=60):
         self.scale = scale
         self.folder = tempfile.mkdtemp(prefix="sval-desktop-")
         config = Path(self.folder, "config")
-        config.write_text(SWAY.format(scale=scale))
+        config.write_text(SWAY.format(scale=scale, rate=rate))
         self.environment = {
             **{k: v for k, v in os.environ.items()
                if k not in ("DISPLAY", "WAYLAND_DISPLAY", "SWAYSOCK")},

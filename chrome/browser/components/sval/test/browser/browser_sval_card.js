@@ -142,6 +142,105 @@ add_task(async function view_opens_the_card() {
   Assert.ok(doc.querySelector(".sval-card-dialog"));
 });
 
+/**
+ * Once the pointer is on the card, what lies over the moon's facets is one
+ * picture of the drawing's size and place, and only the facets are drawn
+ * again as the moon turns. The dialog's page forbids `data:` images.
+ */
+add_task(async function the_moon_is_flattened_under_the_pointer() {
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  document.getElementById("svalCardMenu").doCommand();
+  const { doc } = await cardDialogShown();
+  const card = doc.querySelector(".sval-mcard");
+  const moon = () => doc.querySelector(".sval-mcard-moon svg");
+  const facet = moon().querySelector("polygon");
+  const colour = facet.getAttribute("fill");
+  const lastPart = () => moon().lastElementChild.localName;
+  Assert.notEqual(lastPart(), "polygon", "the S is drawn over the facets");
+
+  EventUtils.synthesizeMouse(
+    card,
+    20,
+    60,
+    { type: "mousemove" },
+    doc.defaultView
+  );
+  await TestUtils.waitForCondition(
+    () => doc.querySelector(".sval-mcard-flat"),
+    "the picture is in place"
+  );
+  Assert.equal(lastPart(), "polygon", "and nothing is left over the facets");
+  const flat = doc.querySelector(".sval-mcard-flat");
+  const drawing = moon().closest(".sval-mcard-art");
+  Assert.equal(flat.previousElementSibling, drawing, "it lies over the moon");
+  const at = el => {
+    const { left, top, width, height } = doc.defaultView.getComputedStyle(el);
+    return [left, top, width, height];
+  };
+  Assert.deepEqual(at(flat), at(drawing), "in the drawing's own box");
+  const { data } = flat
+    .getContext("2d")
+    .getImageData(flat.width / 2, 0, 1, flat.height);
+  Assert.ok(
+    data.some((value, i) => i % 4 === 3 && value === 255),
+    "the S is in the picture"
+  );
+  await TestUtils.waitForCondition(
+    () => facet.getAttribute("fill") !== colour,
+    "the facets still turn"
+  );
+  await SpecialPowers.popPrefEnv();
+});
+
+/**
+ * In a see-through window Settings is cut away under a hovered link's address
+ * while the card in its nav tilts. The card has a space of its own, which a
+ * clip from outside it cannot be mapped into: handed one, Gecko crashes.
+ */
+add_task(async function the_card_tilts_while_settings_is_cut() {
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  const { outerWidth, outerHeight } = window;
+  window.resizeTo(Math.max(outerWidth, 1200), outerHeight);
+  atTaskEnd(() => {
+    XULBrowserWindow.setOverLink("", { hideStatusPanelImmediately: true });
+    window.resizeTo(outerWidth, outerHeight);
+  });
+  await panelWithFolder(null);
+  await windowSeeThrough(true);
+  const ui = await openSettings();
+  const card = await TestUtils.waitForCondition(
+    () => ui.byId("sval-nav-card")?.querySelector(".sval-mcard"),
+    "the nav shows the card"
+  );
+  XULBrowserWindow.setOverLink("https://example.com/a/long/address");
+  await TestUtils.waitForCondition(
+    () =>
+      getComputedStyle(gBrowser.selectedBrowser).getPropertyValue(
+        "--sval-hole-d"
+      ) === "0px",
+    "Settings is cut under the address"
+  );
+  card.scrollIntoView({ block: "center" });
+  const tilt = card.querySelector(".sval-mcard-tilt");
+  const tilts = new Set();
+  for (const x of [20, 60, 100, 40]) {
+    EventUtils.synthesizeMouse(
+      card,
+      x,
+      60,
+      { type: "mousemove" },
+      card.documentGlobal
+    );
+    await TestUtils.waitForCondition(() => {
+      const { transform } = tilt.style;
+      const moved = transform && !tilts.has(transform);
+      tilts.add(transform);
+      return moved;
+    }, "the card tilts");
+  }
+  await SpecialPowers.popPrefEnv();
+});
+
 /** An Arc card's dialog says when its user joined Arc. */
 add_task(async function an_arc_card_says_when_it_began() {
   const pref = "browser.sval.card";

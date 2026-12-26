@@ -1,0 +1,106 @@
+Sval: Keep the page's tiles while a panel slides beside it
+
+As the Workspace panel slides, the page moves by an animated `translate`.
+WebRender was told no more than that its transform is animated, so it drew
+every tile of the page again on each frame. In the browser's own documents, a
+box that moves by `translate` alone is marked as one that only moves. An
+`inset()` clip path there, such as those that round the page's edges while
+History slides, is applied to each item as a box's rounded corners are, where
+it drew the whole page through a surface of its own.
+
+diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.cpp
+index f56aa2c0b3..655662e4fd 100644
+--- a/layout/painting/nsDisplayList.cpp
++++ b/layout/painting/nsDisplayList.cpp
+@@ -6901,6 +6901,27 @@ const Matrix4x4& nsDisplayTransform::GetAccumulatedPreserved3DTransform(
+   return *mTransformPreserves3D;
+ }
+ 
++/**
++ * Whether a box of the browser's own documents moves by `translate` alone, as
++ * the page does beside a panel that slides. WebRender then keeps the tiles of
++ * what the box holds and moves them. For any other animated transform it has
++ * to assume a rotation, and draws the box again on every frame.
++ */
++static bool MovesByTranslateAlone(nsIFrame* aFrame) {
++  if (!aFrame->PresContext()->IsChrome() || aFrame->HasPerspective() ||
++      aFrame->Combines3DTransformWithAncestors() || aFrame->Extend3DContext()) {
++    return false;
++  }
++  const nsStyleDisplay* display = aFrame->StyleDisplay();
++  if (!display->mTransform.IsNone() || !display->mRotate.IsNone() ||
++      !display->mScale.IsNone() || !display->mOffsetPath.IsNone()) {
++    return false;
++  }
++  nsCSSPropertyIDSet others = nsCSSPropertyIDSet::TransformLikeProperties();
++  others.RemoveProperty(eCSSProperty_translate);
++  return !nsLayoutUtils::HasAnimationOfPropertySet(aFrame, others);
++}
++
+ bool nsDisplayTransform::CreateWebRenderCommands(
+     wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
+     const StackingContextHelper& aSc, RenderRootStateManager* aManager,
+@@ -6983,6 +7004,11 @@ bool nsDisplayTransform::CreateWebRenderCommands(
+   // this determination separately to accurately match with when FLB would
+   // normally disable subpixel AA.
+   params.mRasterizeLocally = animated && Frame()->HasAnimationOfTransform();
++  if (animationsId && MovesByTranslateAlone(mFrame)) {
++    params.is_2d_scale_translation = true;
++    params.should_snap = true;
++    params.mRasterizeLocally = false;
++  }
+   params.SetPreserve3D(mFrame->Extend3DContext() && !mIsTransformSeparator);
+   params.clip =
+       wr::WrStackingContextClip::ClipChain(aBuilder.CurrentClipChainId());
+@@ -8472,6 +8498,13 @@ static Maybe<wr::WrClipChainId> CreateWRClipPathAndMasks(
+   return Some(clipChainId);
+ }
+ 
++bool nsDisplayMasksAndClipPaths::IsInsetOfChrome() const {
++  const auto* style = mFrame->StyleSVGReset();
++  return mFrame->PresContext()->IsChrome() && !mWrapsBackdropFilter &&
++         !mForceIsolation && !style->HasMask() && style->mClipPath.IsShape() &&
++         style->mClipPath.AsShape()._0->IsRect();
++}
++
+ nsDisplayMasksAndClipPaths::Cut nsDisplayMasksAndClipPaths::GetCut() const {
+   Cut cut;
+   const auto* style = mFrame->StyleSVGReset();
+@@ -8568,6 +8601,23 @@ bool nsDisplayMasksAndClipPaths::CreateWebRenderCommands(
+     return true;
+   }
+ 
++  // An `inset()` there is a rounded rectangle, which each item can take as it
++  // takes its box's rounded corners.
++  if (IsInsetOfChrome()) {
++    if (Maybe<wr::WrClipChainId> clip =
++            CreateSimpleClipRegion(*this, aBuilder)) {
++      aManager->CommandBuilder().PushBaseClipChain(*clip, aSc);
++      const DisplayItemClipChain* outerClipChain =
++          aBuilder.GetInheritedClipChain();
++      aBuilder.SetInheritedClipChain(nullptr);
++      CreateWebRenderCommandsNewClipListOption(
++          aBuilder, aResources, aSc, aManager, aDisplayListBuilder, false);
++      aBuilder.SetInheritedClipChain(outerClipChain);
++      aManager->CommandBuilder().PopBaseClipChain();
++      return true;
++    }
++  }
++
+   bool snap;
+   auto appUnitsPerDevPixel = mFrame->PresContext()->AppUnitsPerDevPixel();
+   nsRect displayBounds = GetBounds(aDisplayListBuilder, &snap);
+diff --git a/layout/painting/nsDisplayList.h b/layout/painting/nsDisplayList.h
+index 06835f73e8..c6c97016d1 100644
+--- a/layout/painting/nsDisplayList.h
++++ b/layout/painting/nsDisplayList.h
+@@ -6032,6 +6032,9 @@ class nsDisplayMasksAndClipPaths final : public nsDisplayEffectsBase {
+   };
+   Cut GetCut() const;
+ 
++  // Whether this is an `inset()` in the browser's own documents.
++  bool IsInsetOfChrome() const;
++
+   bool CreateWebRenderCommands(
+       wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
+       const StackingContextHelper& aSc,

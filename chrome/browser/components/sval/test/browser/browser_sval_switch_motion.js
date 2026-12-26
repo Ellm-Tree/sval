@@ -593,6 +593,51 @@ add_task(async function a_long_drag_switches_as_the_fingers_rest() {
   Assert.equal(SvalWindowWorkspace.of(window).id, second, "the drag switched");
 });
 
+/**
+ * On Linux a swipe has no momentum, and the window says when the fingers
+ * lift: the page slides on at once, with no rest to wait for.
+ */
+add_task(async function a_lift_lets_go_at_once() {
+  const { ids } = await withSwitcherPanel();
+  const [first, second] = ids.workspaces;
+  const page = SvalPanel._els.page;
+  const lift = () => Services.obs.notifyObservers(null, "sval-touchpad-lift");
+
+  lift();
+  Assert.equal(listOffset(), 0, "fingers that swiped nothing move nothing");
+
+  fingers([15, 15]);
+  Assert.less(
+    -listOffset(),
+    SvalPanel._els.root.offsetWidth / 3,
+    "the fingers drag the list less than a third of the panel"
+  );
+  lift();
+  Assert.ok(page.getAnimations().length, "a flicked page slides on at once");
+  await within(
+    SvalWindowWorkspace.of(window).switchesSettled(),
+    10_000,
+    "the flick's switch"
+  );
+  Assert.equal(SvalWindowWorkspace.of(window).id, second, "it switched");
+
+  fingers([-15, -15]);
+  // Fingers that rest before they lift flick nothing.
+  const rested = window.performance.now() + 60;
+  await TestUtils.waitForCondition(
+    () => window.performance.now() > rested,
+    "the fingers resting"
+  );
+  lift();
+  await TestUtils.waitForCondition(
+    () => listOffset() === 0,
+    "a short drag goes back to its place"
+  );
+  Assert.equal(SvalWindowWorkspace.of(window).id, second, "and stays");
+  Assert.notEqual(first, second);
+  Assert.ok(!switchLeftovers(), "with nothing of the slide left");
+});
+
 add_task(async function a_swipe_while_the_page_settles_moves_nothing() {
   const { ids } = await withSwitcherPanel({ workspaces: 3 });
   const [, second] = ids.workspaces;

@@ -9,6 +9,7 @@ are made inside the engine and never pass this way.
 """
 
 import os
+import struct
 import time
 import unittest
 from pathlib import Path
@@ -496,6 +497,31 @@ class Window(EngineTest):
         self.assertIn("HOME", names)
         self.assertNotIn("MOZ_HEADLESS", names)
         self.assertNotIn("SVAL_WINDOW_FD", names)
+
+    def test_the_window_learns_that_a_page_is_solid(self):
+        # The desktop draws what is behind the window under every part that is
+        # not named, for each picture.
+        box = self.window.chrome(
+            """const box = gBrowser.selectedBrowser.getBoundingClientRect();
+            const scale = window.devicePixelRatio;
+            return [box.x, box.y, box.right, box.bottom].map(n => n * scale);"""
+        )
+        middle = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+        def solid():
+            named = [data for kind, msg, data in self.window.messages
+                     if kind == "MSG_OPAQUE" and msg.view == self.window.view]
+            return any(
+                left <= middle[0] < left + width and top <= middle[1] < top + height
+                for left, top, width, height in struct.iter_unpack(
+                    "<4i", (named and named[-1]) or b""
+                )
+            )
+
+        deadline = time.monotonic() + 10
+        while not solid() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(solid(), "the middle of the page")
 
     def test_a_popup_names_the_room_for_its_shadow(self):
         since = self.window.mark()

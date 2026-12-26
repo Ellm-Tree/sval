@@ -1,0 +1,615 @@
+Sval: Cut a stepped outline out of a page as it is drawn
+
+In a see-through window the page is cut away under the tabs at its corners,
+such as the hovered link's address. As a mask, the cut had the renderer draw
+the whole page through a surface of its own on every frame and paint the mask
+again on every frame of a tab's slide, which a slow graphics chip takes
+several frames to do. In the browser's own documents, a `clip-path: polygon()`
+of horizontal and vertical edges becomes rectangles clipped out of each item.
+Where WebRender draws a page's tiles to the window itself, a clip-out
+rectangle that all of a slice shares is left out as the tiles are placed, so
+the page scrolls with nothing in it drawn again. The rest of the page still
+counts as solid, so the desktop draws nothing behind it.
+
+diff --git a/gfx/layers/wr/ClipManager.cpp b/gfx/layers/wr/ClipManager.cpp
+index 0ef5a49be0..c20ff5f867 100644
+--- a/gfx/layers/wr/ClipManager.cpp
++++ b/gfx/layers/wr/ClipManager.cpp
+@@ -87,6 +87,18 @@ void ClipManager::BeginList(const StackingContextHelper& aStackingContext) {
+            clips.mChain, clips.mASR, clips.mScrollId.id,
+            clips.mClipChainId.valueOr(wr::WrClipChainId{0}).id);
+ 
++  // PushBaseClipChain and PopBaseClipChain pair up within a list, so this is
++  // as empty when the list ends.
++  if (!mBaseClips.empty()) {
++    const BaseClip& outer = mBaseClips.top();
++    mBaseClips.push(outer.mStackingContext == &aStackingContext
++                        ? BaseClip(outer)
++                        : BaseClip{Nothing(), &aStackingContext});
++    // The clips in the cache can descend from another base.
++    PushCacheScope();
++    clips.mClipChainId.reset();
++  }
++
+   mItemClipStack.push(clips);
+ }
+ 
+@@ -97,6 +109,11 @@ void ClipManager::EndList(const StackingContextHelper& aStackingContext) {
+ 
+   mItemClipStack.pop();
+ 
++  if (!mBaseClips.empty()) {
++    mBaseClips.pop();
++    PopCacheScope();
++  }
++
+   if (aStackingContext.AffectsClipPositioning()) {
+     if (aStackingContext.ReferenceFrameId()) {
+       PopOverrideForASR(mItemClipStack.empty() ? nullptr
+@@ -156,6 +173,25 @@ void ClipManager::PopOverrideForASR(const ActiveScrolledRoot* aASR) {
+   }
+ }
+ 
++void ClipManager::PushBaseClipChain(
++    const wr::WrClipChainId& aClipChain,
++    const StackingContextHelper& aStackingContext) {
++  mBaseClips.push({Some(aClipChain), &aStackingContext});
++  // The clips in the cache descend from the base before this one.
++  PushCacheScope();
++  if (!mItemClipStack.empty()) {
++    mItemClipStack.top().mClipChainId.reset();
++  }
++}
++
++void ClipManager::PopBaseClipChain() {
++  mBaseClips.pop();
++  PopCacheScope();
++  if (!mItemClipStack.empty()) {
++    mItemClipStack.top().mClipChainId.reset();
++  }
++}
++
+ wr::WrSpatialId ClipManager::SpatialIdAfterOverride(
+     const wr::WrSpatialId& aSpatialId) {
+   auto it = mASROverride.find(aSpatialId);
+@@ -226,7 +262,7 @@ wr::WrSpaceAndClipChain ClipManager::SwitchItem(nsDisplayListBuilder* aBuilder,
+     }
+     return wr::WrSpaceAndClipChain{clips.mScrollId, clips.mClipChainId
+                                                         ? clips.mClipChainId->id
+-                                                        : wr::ROOT_CLIP_CHAIN};
++                                                        : BaseClipChainId()};
+   }
+ 
+   // Pop aItem's previous sibling's stuff from mBuilder in preparation for
+@@ -265,7 +301,7 @@ wr::WrSpaceAndClipChain ClipManager::SwitchItem(nsDisplayListBuilder* aBuilder,
+   // the WR stack.
+   const wr::WrSpaceAndClipChain spaceAndClipChain{
+       clips.mScrollId,
+-      clips.mClipChainId ? clips.mClipChainId->id : wr::ROOT_CLIP_CHAIN};
++      clips.mClipChainId ? clips.mClipChainId->id : BaseClipChainId()};
+ 
+   CLIP_LOG("  push: clip: %p, asr: %p, scroll = %" PRIuPTR ", clip = %" PRIu64
+            "\n",
+@@ -644,7 +680,7 @@ Maybe<wr::WrClipChainId> ClipManager::DefineClipChain(
+     const DisplayItemClipChain* aChain, int32_t aAppUnitsPerDevPixel) {
+   MOZ_ASSERT(mCacheStackTop > 0);
+   if (!aChain) {
+-    return Nothing();
++    return BaseClipChain();
+   }
+ 
+   ClipIdMap& cache = mCacheStack[mCacheStackTop - 1];
+diff --git a/gfx/layers/wr/ClipManager.h b/gfx/layers/wr/ClipManager.h
+index 31022beff8..3818ad39df 100644
+--- a/gfx/layers/wr/ClipManager.h
++++ b/gfx/layers/wr/ClipManager.h
+@@ -67,7 +67,24 @@ class ClipManager {
+                           const wr::WrSpatialId& aSpatialId);
+   void PopOverrideForASR(const ActiveScrolledRoot* aASR);
+ 
++  // Makes the clip chains defined until PopBaseClipChain descend from
++  // aClipChain, so it applies to each item by itself and needs no stacking
++  // context, whose clip would take a surface of the items' size. A stacking
++  // context below aStackingContext takes aClipChain as its own clip, and
++  // items inside it do not: in a space of their own, such as a 3D transform's,
++  // WebRender cannot map a clip from outside it.
++  void PushBaseClipChain(const wr::WrClipChainId& aClipChain,
++                         const StackingContextHelper& aStackingContext);
++  void PopBaseClipChain();
++
+  private:
++  Maybe<wr::WrClipChainId> BaseClipChain() const {
++    return mBaseClips.empty() ? Nothing() : mBaseClips.top().mClipChain;
++  }
++  uint64_t BaseClipChainId() const {
++    Maybe<wr::WrClipChainId> base = BaseClipChain();
++    return base ? base->id : wr::ROOT_CLIP_CHAIN;
++  }
+   void PushCacheScope();
+   void PopCacheScope();
+ 
+@@ -150,6 +167,12 @@ class ClipManager {
+   // we are currently processing and items deeper on the stack are for that
+   // display item's ancestors.
+   std::stack<ItemClips> mItemClipStack;
++
++  struct BaseClip {
++    Maybe<wr::WrClipChainId> mClipChain;
++    const StackingContextHelper* mStackingContext;
++  };
++  std::stack<BaseClip> mBaseClips;
+ };
+ 
+ }  // namespace layers
+diff --git a/gfx/layers/wr/WebRenderCommandBuilder.cpp b/gfx/layers/wr/WebRenderCommandBuilder.cpp
+index dce580e20b..e47077fdee 100644
+--- a/gfx/layers/wr/WebRenderCommandBuilder.cpp
++++ b/gfx/layers/wr/WebRenderCommandBuilder.cpp
+@@ -1931,6 +1931,12 @@ struct NewLayerData {
+ static Maybe<nsPoint> AllowComputingOpaqueRegionAcross(
+     nsDisplayItem* aWrappingItem, nsDisplayListBuilder* aBuilder) {
+   MOZ_ASSERT(aWrappingItem);
++  if (aWrappingItem->GetType() == DisplayItemType::TYPE_MASK &&
++      !static_cast<nsDisplayMasksAndClipPaths*>(aWrappingItem)
++           ->GetCut()
++           .mInside.IsEmpty()) {
++    return Some(nsPoint());
++  }
+   if (aWrappingItem->GetType() != DisplayItemType::TYPE_TRANSFORM) {
+     return {};
+   }
+@@ -2072,6 +2078,13 @@ void WebRenderCommandBuilder::CreateWebRenderCommandsFromDisplayList(
+           for (auto& [item, offset] : Reversed(mOpaqueRegionWrappers)) {
+             result =
+                 item->GetClip().ApproximateIntersectInward(result + offset);
++            if (item->GetType() == DisplayItemType::TYPE_MASK) {
++              nsRegion left(result);
++              left.AndWith(static_cast<nsDisplayMasksAndClipPaths*>(item)
++                               ->GetCut()
++                               .mInside);
++              result = left.GetLargestRectangle();
++            }
+             if (result.IsEmpty()) {
+               break;
+             }
+diff --git a/gfx/layers/wr/WebRenderCommandBuilder.h b/gfx/layers/wr/WebRenderCommandBuilder.h
+index b61d260aac..80299ba2bc 100644
+--- a/gfx/layers/wr/WebRenderCommandBuilder.h
++++ b/gfx/layers/wr/WebRenderCommandBuilder.h
+@@ -55,6 +55,12 @@ class WebRenderCommandBuilder final {
+                               WebRenderScrollData& aScrollData,
+                               WrFiltersHolder&& aFilters);
+ 
++  void PushBaseClipChain(const wr::WrClipChainId& aClipChain,
++                         const StackingContextHelper& aStackingContext) {
++    mClipManager.PushBaseClipChain(aClipChain, aStackingContext);
++  }
++  void PopBaseClipChain() { mClipManager.PopBaseClipChain(); }
++
+   void PushOverrideForASR(const ActiveScrolledRoot* aASR,
+                           const wr::WrSpatialId& aSpatialId);
+   void PopOverrideForASR(const ActiveScrolledRoot* aASR);
+diff --git a/gfx/wr/webrender/src/clip.rs b/gfx/wr/webrender/src/clip.rs
+index cb010fbbb9..60796f0b42 100644
+--- a/gfx/wr/webrender/src/clip.rs
++++ b/gfx/wr/webrender/src/clip.rs
+@@ -783,7 +783,8 @@ impl ClipTreeBuilder {
+     }
+ 
+     /// Check if all complex clips in a clip chain are fixed-position rounded
+-    /// rectangles (in Clip mode). When true, the intermediate surface for a
++    /// rectangles (in Clip mode), or clip-out rectangles where the compositor
++    /// can place tiles around them (`can_cut_out`). When true, the intermediate surface for a
+     /// root-level stacking context can be skipped because the clips will be
+     /// promoted to compositor clips on the tile cache slices.
+     pub fn clip_chain_complex_clips_are_promotable(
+@@ -791,9 +792,10 @@ impl ClipTreeBuilder {
+         clip_chain_id: ClipChainId,
+         interners: &Interners,
+         spatial_tree: &SceneSpatialTree,
++        can_cut_out: bool,
+     ) -> bool {
+         let clip_chain_index = self.clip_chain_map[&clip_chain_id];
+-        self.complex_clips_are_promotable_impl(clip_chain_index, interners, spatial_tree)
++        self.complex_clips_are_promotable_impl(clip_chain_index, interners, spatial_tree, can_cut_out)
+     }
+ 
+     fn complex_clips_are_promotable_impl(
+@@ -801,6 +803,7 @@ impl ClipTreeBuilder {
+         clip_chain_index: usize,
+         interners: &Interners,
+         spatial_tree: &SceneSpatialTree,
++        can_cut_out: bool,
+     ) -> bool {
+         let mut index = clip_chain_index;
+ 
+@@ -812,6 +815,11 @@ impl ClipTreeBuilder {
+ 
+                 match clip_info.key.kind {
+                     ClipItemKeyKind::Rectangle(ClipMode::Clip) => {}
++                    ClipItemKeyKind::Rectangle(ClipMode::ClipOut) if can_cut_out => {
++                        if !spatial_tree.is_root_coord_system(clip_entry.spatial_node_index) {
++                            return false;
++                        }
++                    }
+                     ClipItemKeyKind::RoundedRectangle(_, ClipMode::Clip) => {
+                         if !spatial_tree.is_root_coord_system(clip_entry.spatial_node_index) {
+                             return false;
+diff --git a/gfx/wr/webrender/src/composite.rs b/gfx/wr/webrender/src/composite.rs
+index a69214fb4a..12cee9123c 100644
+--- a/gfx/wr/webrender/src/composite.rs
++++ b/gfx/wr/webrender/src/composite.rs
+@@ -16,6 +16,7 @@ use crate::tile_cache::{TileCacheInstance, TileSurface};
+ use crate::tile_cache::TileId;
+ use crate::prim_store::{DeferredResolve, PrimitiveInstanceIndex};
+ use crate::resource_cache::{ImageRequest, ResourceCache};
++use crate::rectangle_occlusion::rects_around;
+ use crate::segment::EdgeMask;
+ use crate::util::{extract_inner_rect_safe, Preallocator, ScaleOffset};
+ use crate::tile_cache::PictureCacheDebugInfo;
+@@ -548,6 +549,8 @@ pub struct CompositeSurfaceDescriptor {
+ pub struct CompositeDescriptor {
+     pub surfaces: Vec<CompositeSurfaceDescriptor>,
+     pub external_surfaces_rect: DeviceRect,
++    /// Every surface's cut-outs (`TileCacheInstance::cut_outs`).
++    pub cut_outs: Vec<DeviceRect>,
+ }
+ 
+ impl CompositeDescriptor {
+@@ -556,6 +559,7 @@ impl CompositeDescriptor {
+         CompositeDescriptor {
+             surfaces: Vec::new(),
+             external_surfaces_rect: DeviceRect::zero(),
++            cut_outs: Vec::new(),
+         }
+     }
+ }
+@@ -998,6 +1002,7 @@ impl CompositeState {
+         deferred_resolves: &mut FrameVec<DeferredResolve>,
+     ) {
+         let slice_transform = self.get_compositor_transform(tile_cache.transform_index);
++        self.descriptor.cut_outs.extend_from_slice(&tile_cache.cut_outs);
+ 
+         let image_rendering = if self.low_quality_pinch_zoom {
+             ImageRendering::Auto
+@@ -1061,7 +1066,21 @@ impl CompositeState {
+             }
+ 
+             // Append the visible tiles from this sub-slice
+-            self.tiles.extend_from_slice(&sub_slice.composite_tiles);
++            if tile_cache.cut_outs.is_empty() {
++                self.tiles.extend_from_slice(&sub_slice.composite_tiles);
++            } else {
++                for tile in &sub_slice.composite_tiles {
++                    let rect = self
++                        .get_device_rect(&tile.local_rect, tile.transform_index)
++                        .intersection_unchecked(&tile.device_clip_rect);
++                    if rect.is_empty() {
++                        continue;
++                    }
++                    for device_clip_rect in rects_around(&rect, &tile_cache.cut_outs) {
++                        self.tiles.push(CompositeTile { device_clip_rect, ..tile.clone() });
++                    }
++                }
++            }
+ 
+             // If the clip rect is too large, it can cause accuracy and correctness problems
+             // for some native compositors (specifically, CoreAnimation in this case). To
+@@ -1145,6 +1164,13 @@ impl CompositeState {
+         //           dirty rects (e.g. if the surface ordering changed, or the external
+         //           surface itself is animated?)
+ 
++        // A cut-out that moved uncovers or hides parts of tiles that did not
++        // change themselves.
++        if old_descriptor.cut_outs != self.descriptor.cut_outs {
++            self.dirty_rects_are_valid = false;
++            return;
++        }
++
+         if old_descriptor.surfaces.len() != self.descriptor.surfaces.len() {
+             self.dirty_rects_are_valid = false;
+             return;
+diff --git a/gfx/wr/webrender/src/rectangle_occlusion.rs b/gfx/wr/webrender/src/rectangle_occlusion.rs
+index f104a3c42b..03a83d2453 100644
+--- a/gfx/wr/webrender/src/rectangle_occlusion.rs
++++ b/gfx/wr/webrender/src/rectangle_occlusion.rs
+@@ -144,6 +144,19 @@ impl<K> FrontToBackBuilder<K> where K: Copy {
+ 
+ 
+ // Split out the parts of the rects in the provided vector
++/// The parts of `rect` that lie outside every one of `cut_outs`.
++pub fn rects_around(rect: &DeviceBox2D, cut_outs: &[DeviceBox2D]) -> SmallVec<[DeviceBox2D; 16]> {
++    let mut rects: SmallVec<[DeviceBox2D; 16]> = SmallVec::new();
++    rects.push(*rect);
++    for cut_out in cut_outs {
++        if rects.is_empty() {
++            break;
++        }
++        apply_occluder(cut_out, &mut rects);
++    }
++    rects
++}
++
+ fn apply_occluder(occluder: &DeviceBox2D, rects: &mut SmallVec<[DeviceBox2D; 16]>) {
+     // Iterate in reverse order so that we can push new rects at the back without
+     // visiting them;
+@@ -206,3 +219,33 @@ fn apply_occluder(occluder: &DeviceBox2D, rects: &mut SmallVec<[DeviceBox2D; 16]
+         i -= 1;
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> DeviceBox2D {
++        DeviceBox2D { min: point2(x0, y0), max: point2(x1, y1) }
++    }
++
++    #[test]
++    fn rects_around_leaves_out_the_cut_outs_alone() {
++        let tile = rect(0.0, 0.0, 100.0, 100.0);
++        // Two rows of a corner's outline, one reaching out of the tile.
++        let cut_outs = [rect(-5.0, 80.0, 40.0, 90.0), rect(-5.0, 90.0, 45.0, 120.0)];
++        let rects = rects_around(&tile, &cut_outs);
++        let area: f32 = rects.iter().map(|r| r.area()).sum();
++        assert_eq!(area, 100.0 * 100.0 - 40.0 * 10.0 - 45.0 * 10.0);
++        for (i, r) in rects.iter().enumerate() {
++            assert!(tile.contains_box(r));
++            assert!(!cut_outs.iter().any(|cut_out| cut_out.intersects(r)));
++            assert!(!rects[i + 1..].iter().any(|other| other.intersects(r)));
++        }
++    }
++
++    #[test]
++    fn rects_around_drops_a_rect_cut_out_whole() {
++        let cut_outs = [rect(0.0, 0.0, 10.0, 10.0), rect(3.0, 3.0, 4.0, 4.0)];
++        assert!(rects_around(&rect(2.0, 2.0, 8.0, 8.0), &cut_outs).is_empty());
++    }
++}
+diff --git a/gfx/wr/webrender/src/scene_building.rs b/gfx/wr/webrender/src/scene_building.rs
+index 801ba36c01..0967e62e10 100644
+--- a/gfx/wr/webrender/src/scene_building.rs
++++ b/gfx/wr/webrender/src/scene_building.rs
+@@ -48,6 +48,7 @@ use api::{ReferenceTransformBinding, Rotation, FillRule, SpatialTreeItem, Refere
+ use api::{FilterOpGraphPictureBufferId, SVGFE_GRAPH_MAX};
+ use api::channel::{unbounded_channel, Receiver, Sender};
+ use api::units::*;
++use crate::composite::CompositorKind;
+ use crate::image_tiling::simplify_repeated_primitive;
+ use crate::box_shadow::BLUR_SAMPLE_SCALE;
+ use crate::clip::{ClipIntern, ClipItemKey, ClipItemKeyKind, ClipItemEntry, ClipStore};
+@@ -2305,6 +2306,7 @@ impl<'a> SceneBuilder<'a> {
+                        clip_chain_id,
+                        &self.interners,
+                        &self.spatial_tree,
++                       matches!(self.config.compositor_kind, CompositorKind::Draw { .. }),
+                    )
+                 {
+                     blit_reason |= BlitReason::CLIP;
+diff --git a/gfx/wr/webrender/src/tile_cache/mod.rs b/gfx/wr/webrender/src/tile_cache/mod.rs
+index 5205194881..b766aca359 100644
+--- a/gfx/wr/webrender/src/tile_cache/mod.rs
++++ b/gfx/wr/webrender/src/tile_cache/mod.rs
+@@ -762,6 +762,8 @@ pub struct TileCacheInstance {
+     pub local_clip_rect: PictureRect,
+     /// Registered clip in CompositeState for this picture cache
+     pub compositor_clip: Option<CompositorClipIndex>,
++    /// Shared clip-out rects, left out of the tiles as they are composited.
++    pub cut_outs: Vec<DeviceRect>,
+     /// The screen rect, transformed to local picture space.
+     pub screen_rect_in_pic_space: PictureRect,
+     /// The surface index that this tile cache will be drawn into.
+@@ -863,6 +865,7 @@ impl TileCacheInstance {
+             local_rect: PictureRect::zero(),
+             local_clip_rect: PictureRect::zero(),
+             compositor_clip: None,
++            cut_outs: Vec::new(),
+             screen_rect_in_pic_space: PictureRect::zero(),
+             surface_index: SurfaceIndex(0),
+             background_color: params.background_color,
+@@ -1113,6 +1116,7 @@ impl TileCacheInstance {
+             // that are actually off-screen.
+             self.local_clip_rect = PictureRect::zero();
+             self.compositor_clip = None;
++            self.cut_outs.clear();
+ 
+             if let Some(clip_chain) = clip_chain_instance {
+                 self.local_clip_rect = clip_chain.pic_coverage_rect;
+@@ -1127,6 +1131,21 @@ impl TileCacheInstance {
+                             .get_instance_from_range(&clip_chain.clips_range, i);
+                         let clip_node = &frame_state.data_stores.clip[clip_instance.handle];
+ 
++                        if let ClipItemKind::Rectangle { mode: ClipMode::ClipOut } = clip_node.item.kind {
++                            let map = ClipSpaceConversion::new(
++                                frame_context.root_spatial_node_index,
++                                clip_instance.spatial_node_index,
++                                frame_context.root_spatial_node_index,
++                                frame_context.spatial_tree,
++                            );
++                            let rect: DeviceRect = match map {
++                                ClipSpaceConversion::Local => clip_instance.clip_rect.cast_unit(),
++                                ClipSpaceConversion::ScaleOffset(so) => so.map_rect(&clip_instance.clip_rect),
++                                ClipSpaceConversion::Transform(..) => unreachable!(),
++                            };
++                            self.cut_outs.push(rect.round());
++                        }
++
+                         if let ClipItemKind::RoundedRectangle { radius, mode } = clip_node.item.kind {
+                             assert_eq!(mode, ClipMode::Clip);
+ 
+@@ -3165,6 +3184,12 @@ impl TileCacheInstance {
+             underlay.z_id = state.composite_state.z_generator.next();
+         }
+ 
++        // What lies behind a cut-out shows through it, so nothing here hides
++        // what is behind the whole of it.
++        if !self.cut_outs.is_empty() {
++            return;
++        }
++
+         // Register any opaque external compositor surfaces as potential occluders. This
+         // is especially useful when viewing video in full-screen mode, as it is
+         // able to occlude every background tile (avoiding allocation, rasterizion
+diff --git a/gfx/wr/webrender/src/tile_cache/slice_builder.rs b/gfx/wr/webrender/src/tile_cache/slice_builder.rs
+index 595377d04d..ca7729a9bf 100644
+--- a/gfx/wr/webrender/src/tile_cache/slice_builder.rs
++++ b/gfx/wr/webrender/src/tile_cache/slice_builder.rs
+@@ -7,6 +7,7 @@ use api::units::*;
+ use crate::clip::{clamped_radius, ClipItemKeyKind, ClipNodeId, ClipTreeBuilder, intersect_rounded_rects};
+ use crate::frame_builder::FrameBuilderConfig;
+ use crate::internal_types::FastHashMap;
++use crate::composite::CompositorKind;
+ use crate::picture::{PrimitiveList, PictureCompositeMode, PictureInstance, Picture3DContext, PictureFlags};
+ use crate::tile_cache::{SliceId, TileCacheParams};
+ use crate::prim_store::{PrimitiveInstance, PrimitiveStore, PictureIndex};
+@@ -567,8 +568,15 @@ fn create_tile_cache(
+ 
+         let node_valid = if is_rcs {
+             match clip_node_data.key.kind {
++                ClipItemKeyKind::Rectangle(ClipMode::ClipOut) => {
++                    // The Draw compositor places a tile as the rectangles left
++                    // around each clip-out rect.
++                    matches!(
++                        frame_builder_config.compositor_kind,
++                        CompositorKind::Draw { .. }
++                    )
++                }
+                 ClipItemKeyKind::ImageMask(..) |
+-                ClipItemKeyKind::Rectangle(ClipMode::ClipOut) |
+                 ClipItemKeyKind::RoundedRectangle(_, ClipMode::ClipOut) => {
+                     // Has an image-mask or clip-out clip, we can't handle this as a shared clip
+                     false
+diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.cpp
+index df3f0345e8..f56aa2c0b3 100644
+--- a/layout/painting/nsDisplayList.cpp
++++ b/layout/painting/nsDisplayList.cpp
+@@ -8472,10 +8472,102 @@ static Maybe<wr::WrClipChainId> CreateWRClipPathAndMasks(
+   return Some(clipChainId);
+ }
+ 
++nsDisplayMasksAndClipPaths::Cut nsDisplayMasksAndClipPaths::GetCut() const {
++  Cut cut;
++  const auto* style = mFrame->StyleSVGReset();
++  if (!mFrame->PresContext()->IsChrome() || mWrapsBackdropFilter ||
++      mForceIsolation || style->HasMask() || !style->mClipPath.IsShape() ||
++      !style->mClipPath.AsShape()._0->IsPolygon()) {
++    return cut;
++  }
++  const auto& shape = *style->mClipPath.AsShape()._0;
++  const nsRect refBox = nsLayoutUtils::ComputeClipPathGeometryBox(
++      mFrame, style->mClipPath.AsShape()._1);
++  const nscoord pixel = mFrame->PresContext()->AppUnitsPerDevPixel();
++  // Whole pixels, so neighbouring rectangles meet with no seam between them.
++  nsTArray<nsPoint> points = ShapeUtils::ComputePolygonVertices(shape, refBox);
++  nsTArray<nscoord> rows;
++  for (nsPoint& point : points) {
++    point += ToReferenceFrame();
++    point.x = NSToCoordRound(float(point.x) / float(pixel)) * pixel;
++    point.y = NSToCoordRound(float(point.y) / float(pixel)) * pixel;
++    rows.AppendElement(point.y);
++  }
++  const size_t count = points.Length();
++  for (size_t i = 0; i < count; i++) {
++    const nsPoint& from = points[i];
++    const nsPoint& to = points[(i + 1) % count];
++    if (from.x != to.x && from.y != to.y) {
++      return cut;
++    }
++  }
++  rows.Sort();
++  nsRegion inside;
++  for (size_t row = 1; row < rows.Length(); row++) {
++    const nscoord top = rows[row - 1];
++    const nscoord bottom = rows[row];
++    if (top == bottom) {
++      continue;
++    }
++    // The upright edges that cross the row, each pair of them holding a run
++    // of the polygon.
++    nsTArray<nscoord> crossings;
++    for (size_t i = 0; i < count; i++) {
++      const nsPoint& from = points[i];
++      const nsPoint& to = points[(i + 1) % count];
++      if (std::min(from.y, to.y) <= top && std::max(from.y, to.y) >= bottom) {
++        crossings.AppendElement(from.x);
++      }
++    }
++    crossings.Sort();
++    for (size_t i = 1; i < crossings.Length(); i += 2) {
++      inside.OrWith(nsRect(crossings[i - 1], top,
++                           crossings[i] - crossings[i - 1], bottom - top));
++    }
++  }
++  // Past this, one mask costs less than the clips.
++  static constexpr uint32_t kMaxCuts = 96;
++  nsRegion outside(inside.GetBounds());
++  outside.SubWith(inside);
++  // A cut that has slid out from under the items costs them no clip.
++  outside.AndWith(mBounds);
++  if (inside.IsEmpty() || outside.GetNumRects() > kMaxCuts) {
++    return cut;
++  }
++  cut.mInside = std::move(inside);
++  cut.mOutside = std::move(outside);
++  return cut;
++}
++
+ bool nsDisplayMasksAndClipPaths::CreateWebRenderCommands(
+     wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
+     const StackingContextHelper& aSc, RenderRootStateManager* aManager,
+     nsDisplayListBuilder* aDisplayListBuilder) {
++  if (const Cut cut = GetCut(); !cut.mInside.IsEmpty()) {
++    const auto pixel = mFrame->PresContext()->AppUnitsPerDevPixel();
++    AutoTArray<wr::WrClipId, 32> clips;
++    clips.AppendElement(aBuilder.DefineRectClip(
++        Nothing(), wr::ToLayoutRect(LayoutDeviceRect::FromAppUnits(
++                       cut.mInside.GetBounds(), pixel))));
++    for (auto iter = cut.mOutside.RectIter(); !iter.Done(); iter.Next()) {
++      wr::ComplexClipRegion out =
++          wr::ToComplexClipRegion(iter.Get(), nsRectCornerRadii(), pixel);
++      out.mode = wr::ClipMode::ClipOut;
++      clips.AppendElement(aBuilder.DefineRoundedRectClip(Nothing(), out));
++    }
++    aManager->CommandBuilder().PushBaseClipChain(
++        aBuilder.DefineClipChain(clips, aBuilder.CurrentClipChainIdIfNotRoot()),
++        aSc);
++    const DisplayItemClipChain* outerClipChain =
++        aBuilder.GetInheritedClipChain();
++    aBuilder.SetInheritedClipChain(nullptr);
++    CreateWebRenderCommandsNewClipListOption(
++        aBuilder, aResources, aSc, aManager, aDisplayListBuilder, false);
++    aBuilder.SetInheritedClipChain(outerClipChain);
++    aManager->CommandBuilder().PopBaseClipChain();
++    return true;
++  }
++
+   bool snap;
+   auto appUnitsPerDevPixel = mFrame->PresContext()->AppUnitsPerDevPixel();
+   nsRect displayBounds = GetBounds(aDisplayListBuilder, &snap);
+diff --git a/layout/painting/nsDisplayList.h b/layout/painting/nsDisplayList.h
+index dd2aba0351..06835f73e8 100644
+--- a/layout/painting/nsDisplayList.h
++++ b/layout/painting/nsDisplayList.h
+@@ -6017,6 +6017,21 @@ class nsDisplayMasksAndClipPaths final : public nsDisplayEffectsBase {
+ 
+   const nsTArray<nsRect>& GetDestRects() { return mDestRects; }
+ 
++  /**
++   * In the browser's own documents, a `clip-path: polygon()` of horizontal
++   * and vertical edges alone is applied to each item as it is drawn. As a
++   * mask it would draw the items, a whole page among them, through a surface
++   * on every frame.
++   */
++  struct Cut {
++    // What the polygon keeps and what it leaves out of its bounds, in app
++    // units from the reference frame, on whole device pixels. Both are empty
++    // for every other item.
++    nsRegion mInside;
++    nsRegion mOutside;
++  };
++  Cut GetCut() const;
++
+   bool CreateWebRenderCommands(
+       wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
+       const StackingContextHelper& aSc,

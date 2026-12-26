@@ -147,7 +147,7 @@ cp "$SCRIPT" "$repo/scripts/test.sh"
 # it cannot resolve, "skip" logs the files it was given as SKIP, as a manifest
 # condition does, "ran:<id>" passes and logs the test id <id> alone, with "+"
 # for a space, "crash:<path>"
-# logs a crash against <path>, and
+# logs a crash against <path>, "lost" logs what GTK says as the desktop goes, and
 # "quiet:<path>" fails <path> but exits 0, as `mach test` can for a crashtest),
 # and fails if it named any but a quiet one.
 cat >"$repo/build/firefox/mach" <<'EOF'
@@ -186,6 +186,8 @@ if [[ -n "${ARGS_FILE:-}" ]]; then
       status=0
     elif [[ "$test" == crash:* ]]; then
       printf '{"action": "crash", "test": "%s", "signature": "fake"}\n' "${test#crash:}" >>"$3"
+    elif [[ "$test" == lost ]]; then
+      echo '{"action": "process_output", "data": "Gdk-Message: Lost connection to Wayland compositor."}' >>"$3"
     else
       printf '{"action": "test_end", "test": "%s", "status": "FAIL", "expected": "PASS"}\n' "$test" >>"$3"
     fi
@@ -475,6 +477,14 @@ expect_retry manifest-crash 1 "x/unit/test_a.js,crash:x/unit/xpcshell.toml" \
   "exit=1 results=[failed:test_a.js unattributed] runs=1" x/unit/
 grep -qF '"reason": "crashed in xpcshell.toml: fake"' "$work/results" ||
   fail "a crash that names no file was recorded without its reason"
+# A run that ends as the desktop does says so, with the desktop's own log.
+echo "the desktop's last word" >"$work/desktop.log"
+SVAL_TEST_DESKTOP_LOG="$work/desktop.log" \
+  expect_retry lost-desktop 1 "lost" "exit=1 results=[unattributed] runs=1" x/unit/
+grep -qF '"reason": "Sval lost its connection to the desktop' "$work/results" ||
+  fail "a lost desktop was recorded without its reason"
+grep -qF "the desktop's last word" "$work/retry.log" ||
+  fail "a lost desktop's log was not printed"
 # A file the re-run logs no result for did not pass.
 expect_retry not-run 1 "x/unit/test_a.js unknown" "exit=1 results=[failed:test_a.js] runs=2" \
   x/unit/

@@ -41,32 +41,48 @@ async function hideLink() {
   );
 }
 
-/** The layers of each element the tab cuts through, empty where uncut. */
+/** Whether each element the tab cuts through has the cuts' outline. */
 function cuts() {
   const pane = gBrowser.selectedBrowser.closest(".browserSidebarContainer");
-  const masks = [
-    getComputedStyle(gBrowser.selectedBrowser).maskImage,
-    getComputedStyle(pane, "::after").maskImage,
-    getComputedStyle(pane.querySelector(".browserContainer"), "::before")
-      .maskImage,
-  ];
-  return masks.map(mask =>
-    mask === "none" ? 0 : mask.split("gradient(").length - 1
-  );
+  return [
+    getComputedStyle(gBrowser.selectedBrowser),
+    getComputedStyle(pane, "::after"),
+    getComputedStyle(pane.querySelector(".browserContainer"), "::before"),
+  ].map(({ clipPath }) => clipPath !== "none");
 }
 
 /**
- * The size of the cut under Screenshots' buttons' box, as `w h`: the first
- * of its pieces, after the page and the status and Markup tabs' five each.
+ * Whether the page is cut away at a point in from its box's corner.
+ *
+ * @param {number} x From the far side where negative.
+ * @param {number} y From the foot where negative.
+ * @returns {boolean}
  */
-function buttonsCut() {
-  return getComputedStyle(gBrowser.selectedBrowser).maskSize.split(", ")[11];
+function cutAt(x, y) {
+  const page = gBrowser.selectedBrowser;
+  const { width, height } = page.getBoundingClientRect();
+  const probe = document.createElementNS("http://www.w3.org/1999/xhtml", "div");
+  probe.style.cssText = `position: fixed; inset: 0 auto auto 0; width: ${width}px; height: ${height}px; z-index: 2147483647;`;
+  probe.style.clipPath = getComputedStyle(page).clipPath;
+  document.documentElement.append(probe);
+  const hit = document.elementFromPoint(
+    x < 0 ? width + x : x,
+    y < 0 ? height + y : y
+  );
+  probe.remove();
+  return hit !== probe;
 }
 
-/** Where the label's body is cut from the page, as `x y`. */
-function labelCut() {
-  return getComputedStyle(gBrowser.selectedBrowser).maskPosition.split(", ")[1];
-}
+/**
+ * Whether the label's corner is cut from the page's foot.
+ *
+ * @param {boolean} far
+ * @returns {boolean}
+ */
+const labelCut = far => cutAt(far ? -20 : 20, -10);
+
+/** Whether the page is cut under Screenshots' buttons. */
+const buttonsCut = () => cutAt(-20, 10);
 
 add_setup(solidWindows);
 
@@ -82,18 +98,13 @@ add_task(async function a_tab_out_of_sight_leaves_the_page_whole() {
     () => !panel.hidden && !panel.hasAttribute("inactive"),
     "the status panel shows the status"
   );
-  Assert.deepEqual(cuts(), [16, 16, 16], "the tab is cut from the page");
+  Assert.deepEqual(cuts(), [true, true, true], "the tab is cut from the page");
 
   XULBrowserWindow.setDefaultStatus("");
   Assert.ok(panel.hasAttribute("inactive"), "the tab goes out of sight");
-  Assert.deepEqual(
-    cuts(),
-    [16, 16, 16],
-    "the cut stays while the tab falls below the page"
-  );
   await waitForCondition(
-    () => cuts().every(layers => layers === 0),
-    "the cut goes once the tab has fallen"
+    () => !labelCut(false),
+    "the cut falls below the page with the tab"
   );
   Assert.ok(!panel.hidden, "the panel stands out of sight without hiding");
 
@@ -102,7 +113,7 @@ add_task(async function a_tab_out_of_sight_leaves_the_page_whole() {
   document.documentElement.removeAttribute("data-sval-tint");
 });
 
-add_task(async function a_plain_kindpaints_the_tab_over_the_page() {
+add_task(async function a_plain_kind_paints_the_tab_over_the_page() {
   await showLink();
   try {
     Assert.notEqual(
@@ -110,7 +121,11 @@ add_task(async function a_plain_kindpaints_the_tab_over_the_page() {
       "rgba(0, 0, 0, 0)",
       "the tab wears the window's colour"
     );
-    Assert.deepEqual(cuts(), [0, 0, 0], "nothing is cut from the page");
+    Assert.deepEqual(
+      cuts(),
+      [false, false, false],
+      "nothing is cut from the page"
+    );
   } finally {
     await hideLink();
   }
@@ -127,7 +142,7 @@ add_task(async function a_see_through_kindshows_itself_through_the_tab() {
     );
     Assert.deepEqual(
       cuts(),
-      [16, 16, 16],
+      [true, true, true],
       "the page, the frame's edge and the backdrop are cut in the tab's shape, beside the Markup tab's and Screenshots' (`sval-header.css`)"
     );
     await TestUtils.waitForCondition(
@@ -136,23 +151,90 @@ add_task(async function a_see_through_kindshows_itself_through_the_tab() {
         `${label.getBoundingClientRect().width}px`,
       "the cut is the label's width"
     );
-    Assert.equal(buttonsCut(), "0px 0px", "nothing is cut for no buttons");
-    Assert.equal(
-      labelCut(),
-      "0px 100%",
+    Assert.ok(!buttonsCut(), "nothing is cut for no buttons");
+    await waitForCondition(
+      () => labelCut(false) && !labelCut(true),
       "the label's cut stands in the page's near corner"
     );
 
     panel.setAttribute("mirror", "true");
-    Assert.equal(
-      labelCut(),
-      "100% 100%",
+    Assert.ok(
+      labelCut(true) && !labelCut(false),
       "a mirrored tab's cut stands in the far corner"
     );
   } finally {
     await hideLink();
   }
-  Assert.deepEqual(cuts(), [0, 0, 0], "a hidden tab leaves the page whole");
+  Assert.deepEqual(
+    cuts(),
+    [false, false, false],
+    "a hidden tab leaves the page whole"
+  );
+});
+
+/**
+ * A solid window whose colour runs to a second one shows its gradient through
+ * the tab, which no one colour of the tab's own could match.
+ */
+add_task(async function a_gradient_window_shows_itself_through_the_tab() {
+  const shown = SvalPanel._tintArgs;
+  atTaskEnd(() => SvalPanel._applyWindowTint(...shown));
+  SvalPanel._applyWindowTint(
+    { h: 275, c: 0.1, l: 0.25, to: { h: 275, c: 0.1, l: 0.55 } },
+    0
+  );
+  Assert.ok(
+    !document.documentElement.hasAttribute("data-sval-see-through"),
+    "the window is solid"
+  );
+  await showLink();
+  try {
+    Assert.equal(
+      getComputedStyle(label).backgroundColor,
+      "rgba(0, 0, 0, 0)",
+      "the tab paints no colour of its own"
+    );
+    await waitForCondition(() => labelCut(false), "the page is cut under it");
+  } finally {
+    await hideLink();
+  }
+});
+
+/** All the way through its slide, a tab stands where its cut does. */
+add_task(async function a_tab_and_its_cut_move_together() {
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  seeThrough();
+  const page = gBrowser.selectedBrowser;
+  const moving = () =>
+    document
+      .getAnimations()
+      .filter(a => a.transitionProperty === "--sval-status-hole-drop");
+  await showLink();
+  try {
+    // Held still, so each point of the slide is read however slow the run is.
+    const slides = moving();
+    Assert.greater(slides.length, 0, "the tab slides in");
+    slides.forEach(slide => slide.pause());
+    for (const share of [0, 0.25, 0.5, 0.75, 0.99]) {
+      for (const slide of slides) {
+        slide.currentTime = slide.effect.getComputedTiming().duration * share;
+      }
+      const tab = new DOMMatrix(getComputedStyle(label).transform).f;
+      const cut = parseFloat(
+        getComputedStyle(page).getPropertyValue("--sval-hole-d")
+      );
+      Assert.greater(tab, 0, `the tab is on its way at ${share}`);
+      Assert.less(
+        Math.abs(tab - cut),
+        0.01,
+        `the cut stands where the tab does at ${share}`
+      );
+    }
+    slides.forEach(slide => slide.finish());
+  } finally {
+    await hideLink();
+  }
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_split_pane_s_tab_is_part_of_its_footer() {
@@ -199,7 +281,11 @@ add_task(async function a_split_pane_s_tab_is_part_of_its_footer() {
         "none",
         "with no curve above it"
       );
-      Assert.deepEqual(cuts(), [0, 0, 0], "and nothing is cut from the page");
+      Assert.deepEqual(
+        cuts(),
+        [false, false, false],
+        "and nothing is cut from the page"
+      );
       sameLength(
         panel.getBoundingClientRect().bottom,
         footer.getBoundingClientRect().top,
@@ -225,10 +311,10 @@ add_task(async function a_split_pane_s_tab_is_part_of_its_footer() {
   try {
     Assert.deepEqual(
       cuts(),
-      [16, 16, 16],
+      [true, true, true],
       "separated, the page is cut in the tab's shape again"
     );
-    Assert.equal(labelCut(), "0px 100%", "in the page's near corner");
+    await waitForCondition(() => labelCut(false), "in the page's near corner");
     sameLength(
       panel.getBoundingClientRect().bottom,
       tab.linkedBrowser.getBoundingClientRect().bottom,
@@ -261,7 +347,7 @@ add_task(async function screenshots_buttons_show_a_see_through_window() {
     );
     Assert.deepEqual(
       cuts(),
-      [16, 16, 16],
+      [true, true, true],
       "the page, the frame's edge and the backdrop are cut in the tab's shape"
     );
     await waitForCondition(() => {
@@ -272,7 +358,8 @@ add_task(async function screenshots_buttons_show_a_see_through_window() {
         style.getPropertyValue("--sval-shot-h") === `${box.height}px`
       );
     }, "the cut is the buttons' box");
-    Assert.notEqual(buttonsCut(), "0px 0px", "the buttons' box is cut");
+    // The box grows as its buttons load.
+    await waitForCondition(() => buttonsCut(), "the buttons' box is cut");
   } finally {
     ScreenshotsUtils.cancel(browser, "Escape");
     await waitForCondition(() => buttons.hidden, "the buttons hiding");
@@ -280,7 +367,7 @@ add_task(async function screenshots_buttons_show_a_see_through_window() {
   // The status panel may show the page's status in the same pane, and cut
   // its own tab.
   Assert.ok(
-    cuts()[0] === 0 || buttonsCut() === "0px 0px",
+    !buttonsCut(),
     "hidden buttons leave the page whole where they stood"
   );
 });

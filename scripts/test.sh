@@ -625,6 +625,24 @@ for path in sys.argv[1:]:
 PY
 }
 
+# Whether Sval ended because its connection to the Wayland desktop did, in
+# GTK's words. The desktop crashed, or cut Sval off for a request it refused,
+# and its own log alone says which, so that is printed where
+# SVAL_TEST_DESKTOP_LOG names one.
+lost_desktop() {
+  grep -qsF "Lost connection to Wayland compositor" "$@" || return 1
+  echo "" >&2
+  echo "Sval lost its connection to the desktop." >&2
+  [[ -r "${SVAL_TEST_DESKTOP_LOG:-}" ]] || return 0
+  # One that crashed can stay as a zombie, which no container's init reaps.
+  if { ps -A -o stat=,comm= || true; } | grep -qE '^[^Z].* sway$'; then
+    echo "The desktop is still running. The end of its log:" >&2
+  else
+    echo "The desktop has ended. The end of its log:" >&2
+  fi
+  tail -n 100 "$SVAL_TEST_DESKTOP_LOG" | sed 's/^/  /' >&2
+}
+
 # The files the run's structured logs record a test_end for, one per line, as
 # the tree names them.
 ran_files() {
@@ -741,10 +759,15 @@ run_with_retry() {
     done <<<"$unrun"
     return 1
   fi
-  local files=() file files_out
+  local files=() file files_out lost=""
+  if lost_desktop "$RAW_LOG" "$RAW_LOG.https"; then
+    lost="Sval lost its connection to the desktop; read the job's log"
+  fi
   if ! files_out="$(failed_files "$RAW_LOG" "$RAW_LOG.https")"; then
     while IFS= read -r file; do [[ -n "$file" ]] && record failed "$file"; done <<<"$files_out"
-    record unattributed "" "$(crash_reason "$RAW_LOG" "$RAW_LOG.https")"
+    local reason
+    reason="$(crash_reason "$RAW_LOG" "$RAW_LOG.https")"
+    record unattributed "" "${reason:-$lost}"
     return "$status"
   fi
   while IFS= read -r file; do files+=("$file"); done <<<"$files_out"
