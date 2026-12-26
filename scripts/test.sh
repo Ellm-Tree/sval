@@ -567,6 +567,12 @@ for path in sys.argv[1:]:
             if not unexpected:
                 continue
             test = event.get("test")
+            # XPCShell ids a test listed in two manifests "<manifest>:<path>"
+            # (`XPCShellTests.normalizeTest`).
+            if isinstance(test, str):
+                manifest, sep, name = test.partition(":")
+                if sep and manifest.endswith(".toml"):
+                    test = name
             # A crash outside a test, such as the dump of a browser the
             # harness killed for hanging, is logged against the manifest that
             # was running (Mochitest.runApp), and a manifest names no one
@@ -639,8 +645,11 @@ for path in sys.argv[1:]:
                 event = json.loads(line)
             except ValueError:
                 continue
-            if event.get("action") == "test_end" and isinstance(event.get("test"), str):
-                ran.add(event["test"])
+            test = event.get("test")
+            if event.get("action") == "test_end" and isinstance(test, str):
+                # As failed_files names it.
+                manifest, sep, name = test.partition(":")
+                ran.add(name if sep and manifest.endswith(".toml") else test)
 print("\n".join(sorted(ran)))
 PY
 }

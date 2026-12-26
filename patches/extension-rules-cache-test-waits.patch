@@ -1,0 +1,21 @@
+Sval: Wait for an extension's rules to load in the test of their cache
+
+An extension's background page doesn't wait for its declarativeNetRequest
+rules, and their cache is queued to be saved once they load. The test
+restarted the add-on manager when the page was ready, and with the rules
+still loading, it found no cache.
+
+diff --git a/toolkit/components/extensions/test/xpcshell/test_ext_dnr_static_rules.js b/toolkit/components/extensions/test/xpcshell/test_ext_dnr_static_rules.js
+index 508287066f..e9b84d6693 100644
+--- a/toolkit/components/extensions/test/xpcshell/test_ext_dnr_static_rules.js
++++ b/toolkit/components/extensions/test/xpcshell/test_ext_dnr_static_rules.js
+@@ -445,6 +445,9 @@ add_task(async function test_enable_disabled_static_rules_after_restart() {
+   );
+   await extension2.startup();
+   await extension2.awaitMessage("bgpage:ready");
++  // The background page doesn't wait for the rules, whose cache is queued to be
++  // saved once they load. This call answers when they have.
++  await assertDNRGetEnabledRulesets(extension2, ["my_ruleset"]);
+   assertStoreReadsSinceLastCall(1, "Read for new extension");
+ 
+   await dnrStore.waitSaveCacheDataForTesting();

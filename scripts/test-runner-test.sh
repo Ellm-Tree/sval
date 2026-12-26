@@ -459,6 +459,13 @@ print(" ".join(r["result"] + (":" + r["file"].rsplit("/", 1)[-1] if "file" in r 
 }
 # The plan's lines are separated by spaces here, a run's files by commas.
 expect_retry flaky 1 "x/unit/test_a.js -" "exit=0 results=[flaky:test_a.js] runs=2" x/unit/
+# XPCShell's id for a test listed in two manifests, in both runs' logs.
+expect_retry flaky-manifest-id 1 \
+  "xpcshell-remote.toml:x/unit/test_a.js ran:xpcshell-remote.toml:x/unit/test_a.js" \
+  "exit=0 results=[flaky:test_a.js] runs=2" x/unit/
+expect_retry failure-manifest-id 1 \
+  "xpcshell-remote.toml:x/unit/test_a.js xpcshell-remote.toml:x/unit/test_a.js" \
+  "exit=1 results=[failed:test_a.js] runs=2" x/unit/
 expect_retry failure 1 "x/unit/test_a.js x/unit/test_a.js" \
   "exit=1 results=[failed:test_a.js] runs=2" x/unit/
 expect_retry unattributed 1 "none" "exit=1 results=[unattributed] runs=1" x/unit/

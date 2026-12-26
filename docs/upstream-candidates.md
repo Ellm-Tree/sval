@@ -83,9 +83,10 @@ Each entry gives:
   time, and none with the patch.
 - **Upstream**: the patch. Not submitted.
 
-### Two extension tests check a result before it has arrived
+### Three extension tests check a result before it has arrived
 
-- **Patches**: `patches/extension-page-eviction-test-waits.patch`, and the
+- **Patches**: `patches/extension-page-eviction-test-waits.patch`,
+  `patches/extension-rules-cache-test-waits.patch`, and the
   wait for `uninstall-complete` in
   `patches/extension-api-tests-on-svals-defaults.patch`
 - **Mozilla bug**: none filed.
@@ -94,9 +95,13 @@ Each entry gives:
   evicted the page from the back/forward cache. `test_ext_privacy.js` reads a
   setting as soon as an extension is uninstalled, while `Management`'s
   `uninstall` listeners are still removing what the extension had set.
+  `test_ext_dnr_static_rules.js` saves the rules' startup cache once an
+  extension's background page is ready, which can come before its rules have
+  loaded and queued that save.
 - **Evidence**: each failed once in Sval's Linux CI and passed in other runs of
-  the same code. With its wait, each passes.
-- **Upstream**: both waits. Not submitted.
+  the same code. With its wait, each passes. With the rules' load held
+  back 400 ms, the third fails without its wait and passes with it.
+- **Upstream**: the three waits. Not submitted.
 
 ### Canvas noise corrupts WebGL buffers that hold no pixels
 
