@@ -37,6 +37,7 @@
     AboutReaderParent: "resource:///actors/AboutReaderParent.sys.mjs",
     BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
     PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+    SvalAddonsNav: "moz-src:///browser/components/sval/SvalAddonsNav.sys.mjs",
     SvalExtensionGroups:
       "moz-src:///browser/components/sval/SvalExtensionGroups.sys.mjs",
     SvalQuickPeek: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
@@ -1204,12 +1205,9 @@
         return Promise.reject({ message: "No options page" });
       }
       if (page.open_in_tab) {
-        win.switchToTabHavingURI(
-          page.page,
-          true,
-          { triggeringPrincipal: extension.principal },
-          0
-        );
+        lazy.SvalAddonsNav.openOptionsInTab(win, page.page, {
+          triggeringPrincipal: extension.principal,
+        });
         return Promise.resolve();
       }
       return win.BrowserAddonUI.openAddonsMgr(

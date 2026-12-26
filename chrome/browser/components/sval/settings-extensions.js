@@ -41,6 +41,7 @@
     ExtensionShortcutKeyMap:
       "resource://gre/modules/ExtensionShortcuts.sys.mjs",
     ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+    SvalAddonsNav: "moz-src:///browser/components/sval/SvalAddonsNav.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
     SvalUpdateDelay:
@@ -927,14 +928,10 @@
      * @param {object} addon
      */
     openOptions(addon) {
-      window.browsingContext.topChromeWindow.switchToTabHavingURI(
+      lazy.SvalAddonsNav.openOptionsInTab(
+        window.browsingContext.topChromeWindow,
         addon.optionsURL,
-        true,
-        {
-          relatedToCurrent: true,
-          triggeringPrincipal:
-            Services.scriptSecurityManager.getSystemPrincipal(),
-        }
+        { relatedToCurrent: true }
       );
     },
 

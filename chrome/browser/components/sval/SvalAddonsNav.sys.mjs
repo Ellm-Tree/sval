@@ -267,6 +267,34 @@ export const SvalAddonsNav = {
     });
   },
 
+  /**
+   * Shows an extension's options page that opens in a tab: brings forward
+   * the tab holding it in the workspace `win` shows, or opens one there. The
+   * window also holds hidden tabs of workspaces it has left, and selecting
+   * one of those takes the window to its workspace
+   * (`SvalWindowWorkspace.keptTabShown`).
+   *
+   * @param {Window} win A browser window.
+   * @param {string} url The options page's address.
+   * @param {object} [params] What `openTrustedLinkIn` takes for a new tab.
+   */
+  openOptionsInTab(win, url, params = {}) {
+    const tabs = lazy.SvalTabBrowser.of(win);
+    const existing = tabs.visibleTabs.find(
+      tab => tab.linkedBrowser?.currentURI?.spec === url
+    );
+    if (existing) {
+      win.focus();
+      tabs.selectedTab = existing;
+      return;
+    }
+    win.openTrustedLinkIn(
+      url,
+      tabs.selectedTab.isEmpty ? "current" : "tab",
+      params
+    );
+  },
+
   /** Watches the add-ons page. Idempotent. */
   start() {
     if (started) {

@@ -6,6 +6,7 @@
 /* import-globals-from ../../sval-panel.js */
 /* import-globals-from head.js */
 /* import-globals-from sval_switcher_helpers.js */
+/* globals browser */
 
 /**
  * A window shows one workspace, and a workspace lives in one window (spec
@@ -202,6 +203,135 @@ add_task(async function settings_in_another_window_stays_there() {
   const ours = expectOpened(await settingsBy(open, how));
   Assert.equal(gBrowser.selectedTab, ours, "this window shows its own");
   Assert.ok(!theirs.closing, "and the other window keeps its Settings tab");
+});
+
+/**
+ * Installs an extension whose options page opens in a tab, and answers with
+ * the ways to open that page.
+ *
+ * @returns {Promise<Array<[string, Function]>>}
+ */
+async function optionsOpeners() {
+  const id = "options-in-tab@sval.invalid";
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_specific_settings: { gecko: { id } },
+      options_ui: { page: "options.html", open_in_tab: true },
+    },
+    background() {
+      browser.test.onMessage.addListener(async () => {
+        await browser.runtime.openOptionsPage();
+        browser.test.sendMessage("asked");
+      });
+    },
+    files: { "options.html": "<!doctype html><title>Options</title>" },
+    useAddonManager: "temporary",
+  });
+  await within(extension.startup(), 10_000, "the extension starting");
+  atTaskEnd(() => within(extension.unload(), 10_000, "its unloading"));
+  return [
+    [
+      "the extension's own request",
+      async () => {
+        extension.sendMessage("open");
+        await within(extension.awaitMessage("asked"), 10_000, "its answer");
+      },
+    ],
+    [
+      "the Open button in Settings",
+      async () => {
+        const page = await within(
+          BrowserAddonUI.openAddonsMgr(`addons://detail/${id}`),
+          10_000,
+          "Settings opening"
+        );
+        const button = () =>
+          page.document.querySelector('[data-sval-key="page-options"]');
+        await TestUtils.waitForCondition(button, "the Open button shows");
+        button().click();
+      },
+    ],
+  ];
+}
+
+/**
+ * Opens the extension's options by `open` and answers with the new tab.
+ *
+ * @param {Function} open One of {@link optionsOpeners}'s.
+ * @param {string} how What `open` is.
+ * @returns {Promise<Element>}
+ */
+async function optionsBy(open, how) {
+  const opening = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    url => url.endsWith("/options.html"),
+    true,
+    true
+  );
+  await open();
+  return within(opening, 10_000, `a new options tab from ${how}`);
+}
+
+add_task(async function extension_options_open_in_the_workspace_on_screen() {
+  const { ids, observer } = await withSwitcherTabs();
+  const [, second] = ids.workspaces;
+  const openers = await optionsOpeners();
+  const theirs = await optionsBy(openers[0][1], "the first workspace");
+  await TestUtils.waitForCondition(() => taggedId(theirs), "it is filed");
+  await within(observer.settled(), 10_000, "the observer settling");
+  Assert.ok(
+    await SvalWindowWorkspace.of(window).switchTo(second),
+    "switched away"
+  );
+  Assert.ok(theirs.hidden, "the first workspace's options tab is kept");
+
+  for (const [how, open] of openers) {
+    const ours = await optionsBy(open, how);
+    await TestUtils.waitForCondition(() => taggedId(ours), "it is filed");
+    await within(observer.settled(), 10_000, "the observer settling");
+    await SvalWindowWorkspace.of(window).switchesSettled();
+    Assert.equal(
+      SvalWindowWorkspace.of(window).id,
+      second,
+      `${how} stays in the workspace`
+    );
+    Assert.equal(gBrowser.selectedTab, ours, `${how} shows its options tab`);
+    Assert.ok(theirs.hidden, "and leaves the other workspace's alone");
+
+    await selectTab(observer.tabFor(ids.tabs[1]));
+    const count = gBrowser.tabs.length;
+    await open();
+    await TestUtils.waitForCondition(
+      () => gBrowser.selectedTab === ours,
+      `${how} goes back to that tab`
+    );
+    Assert.equal(gBrowser.tabs.length, count, "and opens no other");
+    BrowserTestUtils.removeTab(ours);
+    await within(observer.settled(), 10_000, "the observer settling");
+  }
+});
+
+add_task(async function extension_options_in_another_window_stay_there() {
+  const { ids } = await withSwitcherTabs();
+  const openers = await optionsOpeners();
+  const theirs = await optionsBy(openers[0][1], "this window");
+  await TestUtils.waitForCondition(() => taggedId(theirs), "it is filed");
+  const win = await tearOff(ids.workspaces[1]);
+  await within(
+    SimpleTest.promiseFocus(win),
+    10_000,
+    "the other window's focus"
+  );
+
+  const opening = BrowserTestUtils.waitForNewTab(
+    win.gBrowser,
+    url => url.endsWith("/options.html"),
+    true
+  );
+  await openers[0][1]();
+  const ours = await within(opening, 10_000, "a new options tab there");
+  Assert.equal(win.gBrowser.selectedTab, ours, "that window shows its own");
+  Assert.ok(!theirs.closing, "and this one keeps its options tab");
 });
 
 add_task(async function a_new_window_on_a_workspace_takes_its_kept_tab() {
