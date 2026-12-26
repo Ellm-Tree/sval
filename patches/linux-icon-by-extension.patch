@@ -1,0 +1,24 @@
+Sval: find the icon of a download in progress by its file type on Linux
+
+nsIconChannel asks the MIME service for a file's type by an extension that
+still has its dot, and the service's own table has none, so the type of a
+file that is not on disk yet stays unknown. The icon named "unknown" stands
+in for it, which Adwaita does not have, and an extension's
+downloads.getFileIcon() then fails.
+
+diff --git a/image/decoders/icon/gtk/nsIconChannel.cpp b/image/decoders/icon/gtk/nsIconChannel.cpp
+index 369fcb7a6a..ed8d920bb3 100644
+--- a/image/decoders/icon/gtk/nsIconChannel.cpp
++++ b/image/decoders/icon/gtk/nsIconChannel.cpp
+@@ -227,6 +227,11 @@ static nsresult GetIconWithGIO(nsIMozIconURI* aIconURI, ByteBuf* aDataOut) {
+       if (ms) {
+         nsAutoCString fileExt;
+         aIconURI->GetFileExtension(fileExt);
++        // nsMozIconURI gives the extension with its dot, and the MIME service
++        // looks one up without it.
++        if (StringBeginsWith(fileExt, "."_ns)) {
++          fileExt.Cut(0, 1);
++        }
+         ms->GetTypeFromExtension(fileExt, type);
+       }
+     }

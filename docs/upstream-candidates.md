@@ -21,6 +21,21 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A download in progress can have no file icon on Linux
+
+- **Patch**: `patches/linux-icon-by-extension.patch`
+- **Mozilla bug**: not searched for yet.
+- **Defect**: `GetIconWithGIO` passes `nsIMIMEService.getTypeFromExtension`
+  the extension from `nsMozIconURI::GetFileExtension`, which keeps its dot.
+  `defaultMimeEntries` lists extensions without one, so the type of a file
+  that is not on disk yet is found only if the system's own lookup knows it.
+  Without a type, the icon named `unknown` stands in, which Adwaita 43 does
+  not have, and `downloads.getFileIcon()` fails.
+- **Evidence**: `test_getFileIcon` in `test_ext_downloads_misc.js` fails on
+  Debian 12 under X11, in an image with GTK's own icons and no
+  `/etc/mime.types`. In headless mode the test expects the failure.
+- **Upstream**: the patch. Not submitted.
+
 ### The .rpm provides Firefox's private NSS to the whole system
 
 - **Patch**: none. Sval's copy of the template, `packaging/linux/rpm/firefox.spec.j2`,
