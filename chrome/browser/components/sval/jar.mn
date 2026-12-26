@@ -294,6 +294,7 @@ browser.jar:
     content/browser/sval/pages/update-history.css (pages/update-history.css)
     content/browser/sval/pages/webauthn.css (pages/webauthn.css)
     content/browser/sval/pages/update-elevation.css (pages/update-elevation.css)
+    content/browser/sval/pages/print.css      (pages/print.css)
     content/browser/sval/pages/reader.css     (pages/reader.css)
     content/browser/sval/pages/support.css    (pages/support.css)
     content/browser/sval/pages/blocked.css     (pages/blocked.css)

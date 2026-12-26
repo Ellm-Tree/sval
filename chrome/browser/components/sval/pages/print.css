@@ -1,0 +1,202 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/* The print dialog's settings, after `dialog.css`. The page's controls are
+   native ones that `print.js` extends, so each is drawn here as the Sval
+   element it stands for: `sval-select`, `sval-field`, `sval-checkbox` and
+   `sval-choice`'s segments. They take Settings' height, as the settings
+   share one narrow column. The `#print` form's id outweighs the rules of
+   `print.css` and `common-shared.css`. */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+#sheet-count {
+  font: 13px var(--sval-font);
+}
+
+/* A number steps with the arrow keys, as in `sval-field`. */
+#print input::-moz-number-spin-box {
+  display: none;
+}
+
+@media not ((forced-colors) or (prefers-contrast)) {
+  :root {
+    --sval-field-height: 34px;
+    --sval-field-padding-inline: 14px;
+    --sval-field-font-size: 14px;
+  }
+
+  #print {
+    select,
+    input:is([type="number"], [type="text"]) {
+      box-sizing: border-box;
+      height: var(--sval-field-height);
+      min-height: 0;
+      padding-block: 0;
+      border: 1px solid var(--sval-field-border);
+      border-radius: 999px;
+      background-color: var(--sval-field-fill);
+      color: var(--sval-field-ink);
+      font-size: var(--sval-field-font-size);
+      font-weight: var(--sval-field-font-weight);
+
+      &:hover:enabled {
+        border-color: var(--sval-control-hover-edge);
+      }
+
+      &:focus-visible {
+        border-color: var(--sval-field-focus-border);
+        outline: none;
+        box-shadow: var(--sval-field-focus-shadow);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+      }
+    }
+
+    select {
+      padding-inline: var(--sval-field-padding-inline) calc(var(--sval-field-padding-inline) + 20px);
+      background-image: var(--sval-icon-expand);
+      background-position: right var(--sval-field-padding-inline) center;
+      background-size: 14px;
+      text-overflow: ellipsis;
+
+      &:dir(rtl) {
+        background-position: left var(--sval-field-padding-inline) center;
+      }
+    }
+
+    #printer-picker {
+      padding-inline-start: calc(var(--sval-field-padding-inline) + 24px);
+      background-image: var(--sval-icon-expand), url("chrome://global/skin/icons/print.svg");
+      background-position:
+        right var(--sval-field-padding-inline) center,
+        left var(--sval-field-padding-inline) center;
+      background-size: 14px, 16px;
+
+      &[output="pdf"] {
+        background-image: var(--sval-icon-expand), url("chrome://global/skin/icons/page-portrait.svg");
+      }
+
+      &:dir(rtl) {
+        background-position:
+          left var(--sval-field-padding-inline) center,
+          right var(--sval-field-padding-inline) center;
+      }
+    }
+
+    input:is([type="number"], [type="text"]) {
+      padding-inline: var(--sval-field-padding-inline);
+
+      &:user-invalid {
+        border-color: var(--sval-field-error-border);
+        outline: none;
+
+        &:focus-visible {
+          box-shadow: var(--sval-field-error-shadow);
+        }
+      }
+    }
+
+    input[type="number"]:not(.margin-input) {
+      width: 80px;
+    }
+
+    input:is([type="checkbox"], [type="radio"]:not(.toggle-group-input)) {
+      appearance: none;
+      box-sizing: border-box;
+      width: 20px;
+      height: 20px;
+      border: 1.5px solid var(--sval-field-check-border);
+      border-radius: 6px;
+      background: var(--sval-field-check-fill) center / 14px no-repeat;
+      -moz-context-properties: fill;
+      fill: #ffffff;
+
+      &:checked {
+        border-color: var(--sval-field-check-on);
+        background-color: var(--sval-field-check-on);
+      }
+
+      &:focus-visible {
+        outline: var(--sval-field-check-focus-outline);
+        outline-offset: 2px;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+      }
+    }
+
+    input[type="checkbox"]:checked {
+      background-image: var(--sval-icon-dialog-check);
+    }
+
+    input[type="radio"]:not(.toggle-group-input) {
+      border-radius: 50%;
+
+      &:checked {
+        background-image: radial-gradient(circle, #ffffff 0 4px, transparent 4.5px);
+        background-size: auto;
+      }
+    }
+
+    /* Portrait or Landscape: one track of two equal segments. The page keeps
+       each radio off its start edge, and the label after it draws the
+       choice. */
+    .toggle-group {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2px;
+      box-sizing: border-box;
+      min-height: var(--sval-field-height);
+      padding: 2px;
+      border-radius: 999px;
+      background: light-dark(rgb(var(--sval-palette-wash-light) / 0.06), rgb(var(--sval-palette-wash-dark) / 0.08));
+    }
+
+    .toggle-group-label {
+      justify-content: center;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: none;
+      color: var(--sval-dialog-text);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .toggle-group-input:enabled + .toggle-group-label:hover {
+      background: var(--sval-dialog-well);
+    }
+
+    .toggle-group-input:checked + .toggle-group-label,
+    .toggle-group-input:enabled:checked + .toggle-group-label:hover {
+      background: light-dark(#ffffff, rgb(var(--sval-palette-wash-dark) / 0.16));
+      box-shadow: 0 1px 2px light-dark(rgb(var(--sval-palette-wash-light) / 0.16), transparent);
+      color: var(--sval-dialog-text);
+      font-weight: 600;
+    }
+
+    .row.cols-2 {
+      min-height: 32px;
+    }
+
+    #custom-margins {
+      margin-top: 12px;
+    }
+
+    #custom-range {
+      margin-top: 8px;
+    }
+
+    #more-settings > summary > .twisty {
+      width: 14px;
+      height: 14px;
+      background: var(--sval-icon-expand) center / 14px no-repeat;
+    }
+
+    #more-settings[open] > summary > .twisty {
+      transform: rotate(180deg);
+    }
+  }
+}

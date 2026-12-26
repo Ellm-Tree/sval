@@ -186,6 +186,7 @@ const DIALOG_SHEETS = [
 
 /** Each dialog with parts of its own, and its sheet. */
 const DIALOG_PAGES = new Map([
+  ["chrome://global/content/print.html", `${PAGES_DIR}/print.css`],
   [
     "chrome://global/content/commonDialog.xhtml",
     `${PAGES_DIR}/common-dialog.css`,
