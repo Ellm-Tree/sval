@@ -735,8 +735,8 @@ function protectionName(state) {
   const { kind } = state.connection;
   if (state.internal) {
     return state.internal.vouched
-      ? `${state.internal.name}. Protections don't apply.`
-      : "Not a website. Protections don't apply.";
+      ? `${state.internal.name}. Protections apply only to websites.`
+      : "Protections apply only to websites.";
   }
   if (CONNECTION_NAMES[kind]) {
     return CONNECTION_NAMES[kind];
