@@ -72,6 +72,7 @@ cargo run --release \
   --manifest-path "$REPO_ROOT/mobile/uniffi-bindgen/Cargo.toml" \
   --target-dir "$ENGINE/target" -- \
   generate --library "$ENGINE/target/${TARGETS[0]}/$PROFILE/libsval_mobile.a" \
+  --config "$REPO_ROOT/mobile/ios/uniffi.toml" \
   --language swift --out-dir "$OUT/swift"
 
 mv "$OUT/swift/"*.h "$OUT/headers/"

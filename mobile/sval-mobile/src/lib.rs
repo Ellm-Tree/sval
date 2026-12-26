@@ -72,15 +72,16 @@ pub struct FileEntry {
     pub modified_ms: i64,
 }
 
-/// Why a connector call failed. Each message is the one the app shows, and
-/// names no file.
+/// Why a connector call failed. The iPhone app words each case itself
+/// (`UserMessage.swift`), and a case's `message` is the connector's own
+/// text, which no app shows.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum ConnectorError {
     /// The path does not exist.
-    #[error("That folder isn't on the server.")]
+    #[error("Sval can't find that folder.")]
     NotFound,
     /// The server refused the username or password.
-    #[error("The server didn't accept that username and password.")]
+    #[error("The server didn't accept that user name and password.")]
     SignIn,
     /// Signed in, with no access to this share or path.
     #[error("This account can't open that share or folder.")]

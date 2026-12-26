@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+# How build-engine.sh generates the Swift bindings, for every crate in them.
+
+[defaults.bindings.swift]
+# The generated `errorDescription` prints the error's Swift source form, a
+# socket's error included. The app words errors itself (UserMessage.swift).
+omit_localized_error_conformance = true

@@ -188,8 +188,15 @@ final class AppModel {
     var connected: SharedFolder?
     /// The files the last pass could not use.
     var lastProblems: Set<String> = []
-    /// When the folder stopped answering, while it hasn't since.
+    /// When the folder stopped answering, while it hasn't since. Only time
+    /// in the foreground counts, so each return starts afresh.
     var unreachableSince: Date?
+    /// How many times the app has gone to the background or come back.
+    /// iOS suspends the app there and its connections die, so a pass that
+    /// saw this change says nothing of the folder by failing.
+    @ObservationIgnored var crossings = 0
+    /// What `message` says of a pass that failed, until one succeeds.
+    @ObservationIgnored var passFailure: String?
     /// How long the folder may go unanswered before the app says so, as the
     /// desktop's `FOLDER_UNAVAILABLE_AFTER_MS`: blips are
     /// normal on every folder Sval supports.
@@ -271,6 +278,7 @@ final class AppModel {
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.crossings += 1
                 self?.stopWatching()
                 self?.stopDirect()
                 // iOS may end the app in the background without a word, so
@@ -290,6 +298,8 @@ final class AppModel {
             forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.crossings += 1
+                self?.forgetOutage()
                 self?.startWatching()
                 self?.updateBlocker(always: true)
             }
@@ -349,6 +359,12 @@ final class AppModel {
         browser.stopObserving()
     }
 
+    /// What the app says when the engine's load fails with no sentence of
+    /// its own.
+    static var loadFailedText: String {
+        "Sval couldn't open the Workspaces on this \(UIDevice.current.model). Close Sval and open Sval again."
+    }
+
     /// The engine's load, off the main thread.
     private static func load(_ edges: Edges) -> Task<Syncer, Error> {
         Task.detached(priority: .userInitiated) { [ownCopy = edges.ownCopy, secrets = edges.secrets] in
@@ -372,7 +388,7 @@ final class AppModel {
             syncerLoadFailed = false
         } catch {
             if syncer == nil {
-                if !syncerLoadFailed { message = error.localizedDescription }
+                if !syncerLoadFailed { message = error.userMessage(or: Self.loadFailedText) }
                 syncerLoadFailed = true
             }
         }

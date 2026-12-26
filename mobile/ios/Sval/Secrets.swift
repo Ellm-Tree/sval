@@ -252,13 +252,14 @@ struct ICloudKeychain: KeyStore {
     }
 }
 
-enum SecretsError: LocalizedError {
+/// The Keychain refused a request. Its status is the error's code, which
+/// the log keeps (`Diagnostics.name`).
+enum SecretsError: CustomNSError {
     case status(OSStatus)
 
-    var errorDescription: String? {
+    var errorCode: Int {
         switch self {
-        case .status(let status):
-            return "The Keychain refused the request (\(status))."
+        case .status(let status): Int(status)
         }
     }
 }

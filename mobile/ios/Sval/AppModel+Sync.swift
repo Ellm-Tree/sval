@@ -11,8 +11,18 @@ extension AppModel {
     /// Clears what the app says about sync, for a new folder or key.
     func clearMessages() {
         message = nil
+        passFailure = nil
         newerVersion = nil
         announcedNewer = []
+    }
+
+    /// Lets go of an outage seen before the app went to the background,
+    /// and of what the app said about it.
+    func forgetOutage() {
+        guard unreachableSince != nil else { return }
+        unreachableSince = nil
+        if let passFailure, message == passFailure { message = nil }
+        passFailure = nil
     }
 
     /// Starts a pass that nobody waits for, and every such pass starts
@@ -77,6 +87,7 @@ extension AppModel {
         // A pass that ends after the phone left the folder reports on a
         // folder it no longer uses.
         let from = source
+        let crossed = crossings
         do {
             let report = try await syncer.sync(shared: sharedFolder(), syncKey: key, starting: starting)
             guard source == from else { return }
@@ -84,6 +95,7 @@ extension AppModel {
             Diagnostics.log("sync: merged \(report.merged), errors \(report.errors.count), unreadable \(report.unreadable.count), wrote \(report.wrote)")
             lastSynced = .now
             unreachableSince = nil
+            passFailure = nil
             // A file caught mid-write fails once and is read on the next
             // pass, so only a file that fails twice running is reported.
             let lasting = report.problems.intersection(lastProblems)
@@ -117,11 +129,18 @@ extension AppModel {
             if error is ConnectorError {
                 connected = nil
             }
-            let since = unreachableSince ?? .now
-            unreachableSince = since
-            let away = Date.now.timeIntervalSince(since)
-            if away < 0 || away >= Self.unavailableAfter {
-                message = error.localizedDescription
+            if crossed != crossings || UIApplication.shared.applicationState == .background {
+                // Coming back runs a pass of its own (`RootView`).
+                Diagnostics.log("sync: the app was in the background, so the failure is not counted")
+            } else if (error as? ConnectorError)?.refusesSignIn == true {
+                // The folder answered, and waiting mends nothing.
+                unreachableSince = nil
+                sayPassFailed(error)
+            } else {
+                let since = unreachableSince ?? .now
+                unreachableSince = since
+                let away = Date.now.timeIntervalSince(since)
+                if away < 0 || away >= Self.unavailableAfter { sayPassFailed(error) }
             }
         }
         await refreshRows()
@@ -131,6 +150,12 @@ extension AppModel {
         if !deleted.isEmpty { browser.forgetPages(deleted) }
         await removeEmptySiteSettings()
         await refreshHistory()
+    }
+
+    private func sayPassFailed(_ error: Error) {
+        let text = error.userMessage(or: "Sval can't sync right now and will keep trying.")
+        passFailure = text
+        if message != text { message = text }
     }
 
     /// Records a use of tab `id`, so a device that archives idle tabs keeps
@@ -248,10 +273,12 @@ extension AppModel {
                 Diagnostics.tree("write \(document): \(Diagnostics.opsForLog(ops)) from \(function)@\(file)#\(line)")
             }
             Diagnostics.log("edit: \(document) \(kind) in \((ContinuousClock.now - started).components.attoseconds / 1_000_000_000_000_000 + (ContinuousClock.now - started).components.seconds * 1000) ms")
-            if message != nil { message = nil }
+            // An edit says nothing of the folder, and clearing what a pass
+            // said would have the next pass show it again.
+            if message != nil, message != passFailure { message = nil }
         } catch {
             Diagnostics.log("edit: \(document) \(kind) failed \(Diagnostics.name(error))")
-            message = error.localizedDescription
+            message = error.userMessage(or: "Sval couldn't save that change. Try again.")
             TitleHold.shared.putBack(taken)
             return false
         }
@@ -468,7 +495,7 @@ extension AppModel {
             }.value
         } catch {
             syncerLoadFailed = true
-            message = error.localizedDescription
+            message = error.userMessage(or: Self.loadFailedText)
             return true
         }
         // The new syncer's revisions count afresh, and a read no newer than

@@ -64,7 +64,7 @@ struct PairingSheet: View {
             do {
                 offer = try await model.offerPairing()
             } catch {
-                if !(error is CancellationError) { failure = error.localizedDescription }
+                if !(error is CancellationError) { failure = error.userMessage(or: "Sval couldn't make a code. Try again.") }
                 return
             }
             self.offer = offer

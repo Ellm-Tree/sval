@@ -78,7 +78,8 @@ extension AppModel {
                 await refreshRows()
                 if let own = ownWorkspace?.id { browser.showWorkspace(own) }
             } catch {
-                message = error.localizedDescription
+                Diagnostics.log("setup: the folder's data was not left: \(Diagnostics.name(error))")
+                message = error.userMessage(or: Self.loadFailedText)
             }
         }
     }
@@ -147,7 +148,7 @@ extension AppModel {
         } catch {
             Diagnostics.log("join: failed \(Diagnostics.name(error))")
             joinFailure = error as? JoinError
-            message = error.localizedDescription
+            message = error.userMessage(or: "Sval couldn't join that folder. Try again.")
         }
     }
 
@@ -329,13 +330,18 @@ extension AppModel {
             look = try found.get()
             UserDefaults.standard.set(try bookmark.get(), forKey: Self.bookmarkKey)
         } catch {
-            message = error.localizedDescription
+            Diagnostics.log("files: the folder was not opened: \(Diagnostics.name(error))")
+            message = error.userMessage(or: Self.openFailedText)
             return
         }
         source = .files(url)
         clearMessages()
         settle(look)
     }
+
+    /// What the app says when a picked folder doesn't open, for an error
+    /// with no sentence of its own.
+    static let openFailedText = "Sval couldn't open that folder. Try again."
 
     /// Connects to a folder on an SMB share, and keeps it as the shared
     /// folder once it holds Sval's data.
@@ -360,7 +366,7 @@ extension AppModel {
             return nil
         } catch {
             Diagnostics.log("smb: connect failed \(Diagnostics.name(error))")
-            message = error.localizedDescription
+            message = error.userMessage(or: Self.openFailedText)
             return error
         }
     }
@@ -487,7 +493,8 @@ extension AppModel {
         do {
             try secrets.storeSyncKey(key)
         } catch {
-            message = error.localizedDescription
+            Diagnostics.log("start: the sync key was not kept: \(Diagnostics.name(error))")
+            message = error.userMessage(or: "This \(UIDevice.current.model) couldn't save the sync key. Try again.")
             return
         }
         startedKey = key

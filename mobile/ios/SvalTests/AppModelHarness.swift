@@ -42,6 +42,7 @@ final class LockedFolder: SharedFolder, @unchecked Sendable {
     private let lock = NSLock()
     private let folder = MemoryFolder()
     private var handed = 0
+    private var beforeFailing: (@Sendable () -> Void)?
 
     /// How many times the model took the folder, which a model that syncs
     /// does once as each pass begins (`AppModel.sharedFolder`).
@@ -54,12 +55,29 @@ final class LockedFolder: SharedFolder, @unchecked Sendable {
 
     /// Cuts the folder off, as one out of reach: every call throws.
     func cutOff() {
-        lock.withLock { folder.failure = ConnectorError.Unreachable(message: "") }
+        fail(ConnectorError.Unreachable(message: ""))
+    }
+
+    /// Every call throws `error`. `first` runs before a pass's first call
+    /// to the folder, `exists`, throws, off the main thread and outside the
+    /// lock.
+    func fail(_ error: Error, first: (@Sendable () -> Void)? = nil) {
+        lock.withLock {
+            folder.failure = error
+            beforeFailing = first
+        }
     }
 
     func list(_ directory: String) throws -> [String] { try lock.withLock { try folder.list(directory) } }
     func files(_ directory: String) throws -> [FileEntry] { try lock.withLock { try folder.files(directory) } }
-    func exists(_ path: String) throws -> Bool { try lock.withLock { try folder.exists(path) } }
+    func exists(_ path: String) throws -> Bool {
+        let first = lock.withLock {
+            defer { beforeFailing = nil }
+            return beforeFailing
+        }
+        first?()
+        return try lock.withLock { try folder.exists(path) }
+    }
     func read(_ path: String) throws -> Data { try lock.withLock { try folder.read(path) } }
     func write(_ path: String, _ data: Data) throws { try lock.withLock { try folder.write(path, data) } }
     func delete(_ path: String) throws { try lock.withLock { try folder.delete(path) } }

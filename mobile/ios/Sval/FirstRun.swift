@@ -245,7 +245,7 @@ private struct FolderSteps: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url): Task { await model.chooseFolder(url) }
-            case .failure(let error): model.message = error.localizedDescription
+            case .failure(let error): model.message = error.userMessage(or: AppModel.openFailedText)
             }
         }
     }
@@ -422,7 +422,7 @@ private struct ServerStep: View {
         let (title, detail): (String, String) = switch ring {
         case .host: ("Can't reach \(triedHost)", "Check that the server is on, and that this \(UIDevice.current.model) is on the same network.")
         case .signIn: ("\(triedHost) didn't accept that user name and password.", "")
-        default: (error.localizedDescription, "")
+        default: (error.userMessage(or: AppModel.openFailedText), "")
         }
         return WarningBox(title: title, detail: detail)
     }
@@ -516,7 +516,7 @@ private struct DropboxStep: View {
     }
 
     private func problem(_ error: Error) -> some View {
-        WarningBox(title: error.localizedDescription, detail: "")
+        WarningBox(title: error.userMessage(or: browser == nil ? "Sval couldn't sign in to Dropbox. Try again." : AppModel.openFailedText), detail: "")
     }
 
     /// Back goes up a folder while there is one to go up to.
