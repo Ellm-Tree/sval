@@ -762,7 +762,6 @@ final class Browser {
         if id != currentTabId, !media.isEmpty || pages.values.contains(where: { $0.inPictureInPicture }) {
             mediaLog("tab \(Self.tag(id)) to the front, from \(Self.tag(currentTabId))")
         }
-        let previous = currentTabId.flatMap { model.workspace(of: $0) }
         let leaving = currentTabId.flatMap { $0 == id ? nil : pages[$0] }
         // Coming back to a stopped tab, its media counts again.
         if id != currentTabId { stopped.remove(id) }
@@ -802,13 +801,7 @@ final class Browser {
         UserDefaults.standard.set(usedAt.filter { !model.isPrivate($0.key) }, forKey: Self.usedKey)
         if openingBar { fold.open() } else { fold.endRun() }
         if let workspace = model.workspace(of: id) ?? Self.pinParts(id)?.workspace {
-            frontTabs[workspace] = id
-            UserDefaults.standard.set(frontTabs.filter { !model.isPrivate($0.key) }, forKey: Self.frontKey)
-            workspaceId = workspace
-            if let previous, previous != workspace {
-                leftAt[previous] = .now
-            }
-            leftAt[workspace] = nil
+            enter(workspace, showing: id)
         }
         if moved { pickUp(id, kept: kept) }
         useTimer?.cancel()
@@ -820,6 +813,16 @@ final class Browser {
         }
         refreshState()
         Task { await trimPages() }
+    }
+
+    /// Makes `workspace` the one shown, with `id`, a tab or pin in it, as
+    /// its tab in front.
+    private func enter(_ workspace: String, showing id: String) {
+        frontTabs[workspace] = id
+        UserDefaults.standard.set(frontTabs.filter { !model.isPrivate($0.key) }, forKey: Self.frontKey)
+        if let previous = workspaceId, previous != workspace { leftAt[previous] = .now }
+        workspaceId = workspace
+        leftAt[workspace] = nil
     }
 
     /// Shows Workspace `id` with the tab it last had in front, or its first
@@ -1218,7 +1221,9 @@ final class Browser {
         // leaves behind.
         guard model.opened else { return }
         if let id = currentTabId, live(id) {
-            if workspaceId == nil { workspaceId = model.workspace(of: id) }
+            // A move, its Undo or another device can put the tab in front
+            // in another Workspace, and the Workspace shown goes with it.
+            if let workspace = model.workspace(of: id), workspace != workspaceId { enter(workspace, showing: id) }
             makeShownPages()
             // A tab whose failure covers its page names the page once it
             // is a split's pane (`showsFailure`).

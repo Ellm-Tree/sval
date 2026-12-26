@@ -127,6 +127,43 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertTrue(peerRows.contains { $0.id == front }, "the other device has the tab again")
     }
 
+    /// The tab in front moved to another Workspace takes the user there
+    /// with its page as it was, and Undo brings both back.
+    func testMovingTheTabInFrontShowsItsNewWorkspace() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let own = try XCTUnwrap(model.ownWorkspace?.id)
+        let front = desk.tabs[1]
+        model.browser.select(front)
+        let page = try XCTUnwrap(model.browser.currentPage())
+
+        let moved = await model.move([try XCTUnwrap(model.row(front))], to: own)
+        let undo = try XCTUnwrap(moved)
+        XCTAssertEqual(model.workspace(of: front), own)
+        XCTAssertEqual(model.browser.workspaceId, own, "the Workspace shown is the one the tab went to")
+        XCTAssertEqual(model.browser.currentTabId, front)
+        XCTAssertTrue(model.browser.currentPage() === page, "the page stays as it was")
+        XCTAssertEqual(model.browser.frontTab(of: own), front)
+
+        await model.moveBack(undo)
+        XCTAssertEqual(model.browser.workspaceId, desk.workspace, "Undo goes back with the tab")
+        XCTAssertEqual(model.browser.currentTabId, front)
+    }
+
+    /// A tab behind the one in front moves without changing what is shown.
+    func testMovingATabBehindKeepsTheWorkspaceShown() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let own = try XCTUnwrap(model.ownWorkspace?.id)
+        model.browser.select(desk.tabs[1])
+
+        let moved = await model.move([try XCTUnwrap(model.row(desk.tabs[0]))], to: own)
+        XCTAssertNotNil(moved)
+        XCTAssertEqual(model.workspace(of: desk.tabs[0]), own)
+        XCTAssertEqual(model.browser.workspaceId, desk.workspace)
+        XCTAssertEqual(model.browser.currentTabId, desk.tabs[1])
+    }
+
     /// A tab another device closes takes its page here with it, and the
     /// page in front stays as it is.
     func testAClosedTabsPageGoes() async throws {
