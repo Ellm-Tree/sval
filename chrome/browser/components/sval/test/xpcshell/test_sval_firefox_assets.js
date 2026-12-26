@@ -18,7 +18,7 @@ const { NetUtil } = ChromeUtils.importESModule(
 const SVAL = "chrome://browser/content/sval/";
 const APP_ICON = "chrome://branding/content/about-logo.svg";
 const OVERRIDES = {
-  "chrome://browser/skin/addons/extensions-panel-empty-illustration.svg": `${SVAL}illustrations/puzzle.svg`,
+  "chrome://browser/skin/addons/extensions-panel-empty-illustration.svg": `${SVAL}header-icons/extensions.svg`,
   "chrome://global/skin/illustrations/no-connection.svg": `${SVAL}illustrations/unplug.svg`,
   "chrome://global/skin/illustrations/security-error.svg": `${SVAL}illustrations/shield-alert.svg`,
   "chrome://mozapps/skin/extensions/line.svg": `${SVAL}firefox-icons/badge-check-16x16.svg`,

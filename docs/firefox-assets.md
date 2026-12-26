@@ -13,8 +13,8 @@ surfaces draw take Sval's art the same way, each from the entry in
 does too when the inventory has a name for it. `browser_sval_icon_audit.js`
 fails on any Firefox image a surface still draws. A Lucide glyph stands in where
 the image says what the surface is about, and Sval's mark where it said
-"Firefox". The Lucide files are in `chrome/browser/components/sval/illustrations/`
-and `icons/`, under ISC (`REUSE.toml`). `test_sval_firefox_assets.js` checks
+"Firefox". The Lucide files are in `chrome/browser/components/sval/illustrations/`,
+`icons/` and `header-icons/`, under ISC (`REUSE.toml`). `test_sval_firefox_assets.js` checks
 that each overridden URL resolves to Sval's file.
 
 `scripts/branding-inventory.sh` reads the first column of the tables below. It

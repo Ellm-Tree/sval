@@ -1744,6 +1744,30 @@ button.sval-notice-row {
   min-height: 40px;
 }
 
+/* With no extension to list, the menu says so beside the toolbar button's
+   icon, in line with the Manage extensions row. */
+#unified-extensions-panel #unified-extensions-empty-state:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: center;
+  margin: var(--panel-menuitem-margin);
+  padding: var(--panel-menuitem-padding);
+
+  > img {
+    grid-row: span 2;
+    width: 24px;
+    height: 24px;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  > :is(h2, description) {
+    margin: 0;
+    padding: 0;
+  }
+}
+
 /* The menu lists every extension in its one list, by name
    (`SvalExtensionsMenu.listAll`). Firefox's buttons it holds while unpinned
    or overflowed stay in the menu to open their popups there, out of sight. */

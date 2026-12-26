@@ -160,7 +160,7 @@ browser.jar:
 # surface is about, or Sval's own mark. docs/firefox-assets.md lists every
 # Firefox image Sval could show and what happens to each;
 # test_sval_firefox_assets.js holds this list to it.
-% override chrome://browser/skin/addons/extensions-panel-empty-illustration.svg chrome://browser/content/sval/illustrations/puzzle.svg
+% override chrome://browser/skin/addons/extensions-panel-empty-illustration.svg chrome://browser/content/sval/header-icons/extensions.svg
 % override chrome://global/skin/illustrations/no-connection.svg chrome://browser/content/sval/illustrations/unplug.svg
 % override chrome://global/skin/illustrations/security-error.svg chrome://browser/content/sval/illustrations/shield-alert.svg
 % override chrome://browser/content/firefoxview/history-empty.svg chrome://browser/content/sval/illustrations/history.svg
@@ -653,7 +653,6 @@ browser.jar:
     content/browser/sval/password-managers/nordpass.png (password-managers/nordpass.png)
     content/browser/sval/password-managers/protonpass.png (password-managers/protonpass.png)
     content/browser/sval/illustrations/history.svg (illustrations/history.svg)
-    content/browser/sval/illustrations/puzzle.svg (illustrations/puzzle.svg)
     content/browser/sval/illustrations/shield-alert.svg (illustrations/shield-alert.svg)
     content/browser/sval/illustrations/unplug.svg (illustrations/unplug.svg)
     content/browser/sval/sval_core.mjs         (sval_core.mjs)

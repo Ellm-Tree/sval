@@ -759,3 +759,4 @@ extension-api-browser-tests.patch
 extension-private-window-cookies.patch
 extension-page-eviction-test-waits.patch
 extension-rules-cache-test-waits.patch
+extensions-menu-empty-wording.patch
