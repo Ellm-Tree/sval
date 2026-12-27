@@ -247,8 +247,10 @@ export class SvalHandoffChild extends JSWindowActorChild {
     clearTimeout(this.#still);
     this.#still = setTimeout(() => {
       const window = this.contentWindow;
+      // A closing page can still have its window here with its docshell gone,
+      // and `innerHeight` throws without one.
       if (
-        !window ||
+        !window?.docShell ||
         (this.#ours !== null && Math.abs(window.scrollY - this.#ours) < 2)
       ) {
         return;
