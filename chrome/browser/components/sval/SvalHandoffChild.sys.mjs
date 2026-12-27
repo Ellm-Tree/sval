@@ -259,7 +259,6 @@ export class SvalHandoffChild extends JSWindowActorChild {
       const reading = readingOf(window);
       try {
         this.sendAsyncMessage("SvalHandoff:Read", {
-          url: window.document.documentURI,
           opened,
           ...reading,
         });

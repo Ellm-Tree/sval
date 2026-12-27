@@ -27,7 +27,10 @@ export class SvalHandoffParent extends JSWindowActorParent {
       return;
     }
     if (name === "SvalHandoff:Read") {
-      lazy.SvalDirectPlaces.read(browser, data);
+      // Another device opens this address, so it is the one Gecko holds to the
+      // page's origin: a page's process could name any site in its message.
+      const url = this.manager.documentURI?.spec;
+      lazy.SvalDirectPlaces.read(browser, { ...data, url });
     } else if (name === "SvalHandoff:Used") {
       lazy.SvalDirectPlaces.use(browser);
     } else if (name === "SvalHandoff:Scrolled") {

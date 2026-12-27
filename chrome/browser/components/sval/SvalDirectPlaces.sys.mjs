@@ -194,7 +194,7 @@ export const SvalDirectPlaces = {
    *
    * @param {Element} browser
    * @param {object} reading From `SvalHandoffChild`.
-   * @param {string} reading.url The page's address.
+   * @param {string} reading.url The page's address, from `SvalHandoffParent`.
    * @param {number} reading.at The share of the page above the screen.
    * @param {?object} reading.quote The text at the top of the screen.
    * @param {boolean} [reading.opened] Whether the page has just opened.

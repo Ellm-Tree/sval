@@ -323,6 +323,30 @@ add_task(async function test_where_a_tab_is_read_goes_to_the_other_devices() {
   );
 });
 
+add_task(async function test_a_page_cannot_send_another_sites_address() {
+  const sent = attached();
+  const { tab } = await longTabBehind();
+  await selectTab(tab);
+  sent.length = 0;
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.windowGlobalChild
+      .getActor("SvalHandoff")
+      .sendAsyncMessage("SvalHandoff:Read", {
+        url: "https://example.org/",
+        at: 0.3,
+      })
+  );
+  await TestUtils.waitForCondition(
+    () => sent.some(place => place.at === 0.3),
+    "the place is sent"
+  );
+  Assert.equal(
+    sent.find(place => place.at === 0.3).url,
+    LONG_PAGE,
+    "it names the page the tab is at"
+  );
+});
+
 add_task(async function test_a_private_tab_sends_nothing() {
   const sent = attached();
   const win = await within(
