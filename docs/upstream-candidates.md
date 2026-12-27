@@ -98,11 +98,12 @@ Each entry gives:
   time, and none with the patch.
 - **Upstream**: the patch. Not submitted.
 
-### Three extension tests check a result before it has arrived
+### Four extension tests check a result before it has arrived
 
 - **Patches**: `patches/extension-page-eviction-test-waits.patch`,
-  `patches/extension-rules-cache-test-waits.patch`, and the
-  wait for `uninstall-complete` in
+  `patches/extension-rules-cache-test-waits.patch`,
+  `patches/extension-default-search-test-waits.patch`, and the wait for
+  `uninstall-complete` in
   `patches/extension-api-tests-on-svals-defaults.patch`
 - **Mozilla bug**: none filed.
 - **Defect**: `test_ext_extension_page_navigated.js` asks the extension's
@@ -113,10 +114,15 @@ Each entry gives:
   `test_ext_dnr_static_rules.js` saves the rules' startup cache once an
   extension's background page is ready, which can come before its rules have
   loaded and queued that save.
+  `browser_ext_settings_overrides_default_search.js` removes an extension it
+  turned back on once the extension is ready, which can come before its
+  search engine is set up.
 - **Evidence**: each failed once in Sval's Linux CI and passed in other runs of
   the same code. With its wait, each passes. With the rules' load held
-  back 400 ms, the third fails without its wait and passes with it.
-- **Upstream**: the three waits. Not submitted.
+  back 400 ms, the third fails without its wait and passes with it. With the
+  search engine's setup held back 400 ms, the fourth logs the error that
+  failed it, "extension is null", without its wait, and logs none with it.
+- **Upstream**: the four waits. Not submitted.
 
 ### Canvas noise corrupts WebGL buffers that hold no pixels
 

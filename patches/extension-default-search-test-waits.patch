@@ -1,0 +1,30 @@
+Sval: a default search test waits for the extension's search engine
+
+The test turns an extension back on, waits for it to be ready and removes
+it. The extension's search provider is set up after that, so removing the
+extension could come in the middle, which failed the test.
+
+diff --git a/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js b/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js
+index ef8982f39e..9030ad721d 100644
+--- a/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js
++++ b/browser/components/extensions/test/browser/browser_ext_settings_overrides_default_search.js
+@@ -556,7 +556,8 @@ add_task(async function test_two_addons_with_first_disabled_before_second() {
+     `Default engine is ${ALTERNATE2_ENGINE.name}`
+   );
+ 
+-  let enabledPromise = awaitEvent("ready", EXTENSION1_ID);
++  // Sval: its search provider is set up after the extension is ready.
++  let enabledPromise = awaitEvent("searchEngineProcessed", EXTENSION1_ID);
+   await addon1.enable();
+   await enabledPromise;
+ 
+@@ -644,7 +645,8 @@ add_task(async function test_two_addons_with_first_disabled() {
+     `Default engine is ${ALTERNATE2_ENGINE.name}`
+   );
+ 
+-  let enabledPromise = awaitEvent("ready", EXTENSION1_ID);
++  // Sval: its search provider is set up after the extension is ready.
++  let enabledPromise = awaitEvent("searchEngineProcessed", EXTENSION1_ID);
+   await addon1.enable();
+   await enabledPromise;
+ 
