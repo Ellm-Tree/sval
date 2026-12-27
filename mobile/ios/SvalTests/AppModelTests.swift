@@ -676,6 +676,46 @@ final class AppModelTests: AppModelTestCase {
         }
     }
 
+    /// Back on the default browser step after a join returns to the
+    /// Workspaces, and Start Browsing there brings the step back.
+    func testBackFromTheDefaultBrowserStepReturnsToTheWorkspaces() async throws {
+        let desk = Desk()
+        try await peerMakes(desk)
+        harness.keys.delete(account: "sync-key")
+        try harness.sharedKeys.store(harness.syncKey, account: "sync key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        XCTAssertTrue(model.settingUp)
+        await model.chooseFolder(harness.picked)
+        model.welcoming = false
+        XCTAssertTrue(model.offeringDefaultBrowser, "the default browser step shows")
+
+        model.backFromDefaultBrowser()
+
+        XCTAssertTrue(model.welcoming, "the Workspaces show again")
+        XCTAssertTrue(model.showsSetup)
+        XCTAssertEqual(model.stage, .ready)
+        model.welcoming = false
+        XCTAssertTrue(model.offeringDefaultBrowser, "and the default browser step follows them again")
+    }
+
+    /// Back on the default browser step after Use Without Syncing returns
+    /// to the welcome, and closing setup again offers the step again.
+    func testBackFromTheDefaultBrowserStepReturnsToTheWelcome() async throws {
+        harness.keys.delete(account: "sync-key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        XCTAssertTrue(model.settingUp)
+        model.settingUp = false
+        XCTAssertTrue(model.offeringDefaultBrowser)
+
+        model.backFromDefaultBrowser()
+
+        XCTAssertTrue(model.settingUp, "the welcome shows")
+        XCTAssertFalse(model.offeringDefaultBrowser)
+        XCTAssertTrue(model.showsSetup)
+        model.settingUp = false
+        XCTAssertTrue(model.offeringDefaultBrowser, "the default browser step shows again")
+    }
+
     /// A key in iCloud Keychain that opens nothing in the folder is another
     /// folder's, so the phone asks for the code and keeps no key.
     func testAKeyFromICloudKeychainForAnotherFolderIsNotTaken() async throws {
@@ -702,6 +742,91 @@ final class AppModelTests: AppModelTestCase {
 
         let key = try XCTUnwrap(model.startedKey)
         XCTAssertEqual(try harness.sharedKeys.find(account: "sync key"), key)
+    }
+
+    /// Back from the backup key leaves the folder and drops the new key,
+    /// and the phone keeps its own tabs.
+    func testBackFromTheBackupKeyLeavesTheNewSync() async throws {
+        harness.keys.delete(account: "sync-key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        let own = try XCTUnwrap(model.ownWorkspace?.id)
+        let tab = AppHarness.id()
+        _ = await model.editTree([["kind": "addTab", "parent": own, "name": "Kept", "url": blank, "id": tab]], side: .shared)
+        await model.chooseFolder(harness.picked)
+        model.startSync()
+        XCTAssertNotNil(model.startedKey)
+
+        model.leaveStart()
+
+        XCTAssertEqual(model.stage, .chooseFolder, "the folder choices show again")
+        XCTAssertNil(model.startedKey)
+        XCTAssertNil(model.source, "the folder is left")
+        XCTAssertNil(try harness.keys.find(account: "sync-key"), "the new key is dropped")
+        XCTAssertTrue(model.showsSetup)
+        XCTAssertEqual(model.ownWorkspace?.id, own)
+        XCTAssertNotNil(model.row(tab), "the phone's own tab stays")
+    }
+
+    /// Back from the Workspaces leaves the folder as Start Over does: the
+    /// key and everything taken from the folder go, and setup opens again.
+    func testBackFromTheWorkspacesStartsOver() async throws {
+        let desk = Desk()
+        try await peerMakes(desk)
+        harness.keys.delete(account: "sync-key")
+        try harness.sharedKeys.store(harness.syncKey, account: "sync key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        await model.chooseFolder(harness.picked)
+        XCTAssertTrue(model.welcoming)
+        try await harness.until("the other device's Workspace arrives") {
+            model.workspaces.contains { $0.id == desk.workspace }
+        }
+
+        model.leaveArrival()
+
+        XCTAssertEqual(model.stage, .chooseFolder)
+        XCTAssertNil(model.source)
+        XCTAssertNil(try harness.keys.find(account: "sync-key"), "the key goes")
+        XCTAssertFalse(model.welcoming)
+        XCTAssertFalse(model.offeringDirect)
+        XCTAssertFalse(model.offeringDefaultBrowser, "setup shows, and the default browser step waits for it")
+        XCTAssertTrue(model.settingUp)
+        XCTAssertTrue(model.showsSetup)
+        try await harness.until("the phone browses on a fresh Workspace of its own") {
+            model.ownWorkspace != nil && !model.workspaces.contains { $0.id == desk.workspace }
+        }
+        XCTAssertNil(model.row(desk.tabs[0]), "nothing taken from the folder stays")
+        model.settingUp = false
+        XCTAssertTrue(model.offeringDefaultBrowser, "closing setup offers the default browser step again")
+    }
+
+    /// A picked folder that looked empty and then shows another device's
+    /// Sval data moves setup on to the code.
+    func testAPickedFolderLookedInAgainJoinsOnceSvalDataArrives() async throws {
+        harness.keys.delete(account: "sync-key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        await model.chooseFolder(harness.picked)
+        XCTAssertEqual(model.stage, .start)
+
+        await model.recheckPickedFolder()
+        XCTAssertEqual(model.stage, .start, "an empty folder stays on the start step")
+
+        try await peerMakes(Desk())
+        await model.recheckPickedFolder()
+        XCTAssertEqual(model.stage, .join)
+    }
+
+    /// Once Start Syncing has made a key, a later look leaves setup on the
+    /// key's backup.
+    func testAPickedFolderIsNotLookedInAgainOnceStarted() async throws {
+        harness.keys.delete(account: "sync-key")
+        let model = try await harness.launch(chosen: false, ready: { $0.ownWorkspace != nil })
+        await model.chooseFolder(harness.picked)
+        model.startSync()
+        XCTAssertNotNil(model.startedKey)
+
+        try await peerMakes(Desk())
+        await model.recheckPickedFolder()
+        XCTAssertEqual(model.stage, .start)
     }
 
     /// The folder is watched once however many times the app comes to the

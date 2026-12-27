@@ -653,13 +653,13 @@ final class WalkthroughTests: XCTestCase {
         sleep(2)
         shot("intro")
         XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 5), "the empty phone Workspace shows its walkthrough")
-        for page in ["launcher", "new-tab", "workspace", "last"] {
+        for page in ["launcher", "new-tab", "workspace"] {
             app.buttons["Next"].tap()
             sleep(1)
             shot("intro-\(page)")
         }
         XCTAssertFalse(app.buttons["Skip"].exists, "the last page has no Skip")
-        XCTAssertTrue(app.staticTexts["You're All Set"].exists, "Next reaches the last page")
+        XCTAssertTrue(app.buttons["Start Browsing"].exists, "the Workspace page, the last, carries Start Browsing")
     }
 
     /// Opens the Workspace sheet's list on Work.
@@ -1202,14 +1202,14 @@ final class WalkthroughTests: XCTestCase {
         app.terminate()
         app.launchArguments = []
         app.launch()
-        let choose = app.buttons["Choose Your Folder"]
+        let choose = app.buttons["Set Up Sync"]
         XCTAssertTrue(choose.waitForExistence(timeout: 30), "setup's welcome shows")
         choose.tap()
-        let server = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A server on your network'")).firstMatch
+        let server = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'SMB share'")).firstMatch
         XCTAssertTrue(server.waitForExistence(timeout: 10), "the folder choices show")
         shot("setup-choose")
         server.tap()
-        XCTAssertTrue(app.staticTexts["Connect to your server"].waitForExistence(timeout: 10), "the server form shows")
+        XCTAssertTrue(app.staticTexts["Connect to an SMB share"].waitForExistence(timeout: 10), "the server form shows")
         sleep(1)
         shot("setup-server")
     }
@@ -1220,10 +1220,10 @@ final class WalkthroughTests: XCTestCase {
         app.terminate()
         app.launchArguments = []
         app.launch()
-        let notNow = app.buttons["Not Now"]
-        XCTAssertTrue(notNow.waitForExistence(timeout: 30), "setup's welcome shows")
-        notNow.tap()
-        XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 10), "the default browser step shows")
+        let skip = app.buttons["Use Without Syncing"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 30), "setup's welcome shows")
+        skip.tap()
+        XCTAssertTrue(app.buttons["Set as Default"].waitForExistence(timeout: 10), "the default browser step shows")
         sleep(1)
         shot("setup-default-browser")
         app.buttons["Not Now"].tap()
@@ -1231,7 +1231,25 @@ final class WalkthroughTests: XCTestCase {
         app.terminate()
         app.launch()
         waitForBar()
-        XCTAssertFalse(app.buttons["Open Settings"].exists, "a later launch skips the step")
+        XCTAssertFalse(app.buttons["Set as Default"].exists, "a later launch skips the step")
+    }
+
+    /// Back on the default browser step after Use Without Syncing returns
+    /// to the welcome, and the step shows again once setup closes again.
+    func testFirstRunGoesBackFromDefaultBrowser() {
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        let skip = app.buttons["Use Without Syncing"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 30), "setup's welcome shows")
+        skip.tap()
+        XCTAssertTrue(app.buttons["Set as Default"].waitForExistence(timeout: 10), "the default browser step shows")
+        app.buttons["first-run-back"].tap()
+        XCTAssertTrue(skip.waitForExistence(timeout: 10), "Back returns to the welcome")
+        skip.tap()
+        XCTAssertTrue(app.buttons["Set as Default"].waitForExistence(timeout: 10), "the default browser step shows again")
+        app.buttons["Not Now"].tap()
+        waitForBar()
     }
 
     /// The ••• menu's List and Grid, and the grid in a Workspace with a
@@ -1392,7 +1410,7 @@ final class WalkthroughTests: XCTestCase {
         sleep(1)
         shot("start")
         start.tap()
-        XCTAssertTrue(app.staticTexts["Back up your sync key"].waitForExistence(timeout: 10), "the backup key shows")
+        XCTAssertTrue(app.staticTexts["Save your backup key"].waitForExistence(timeout: 10), "the backup key shows")
         sleep(1)
         shot("backup")
         app.buttons["Continue"].tap()
@@ -1401,6 +1419,10 @@ final class WalkthroughTests: XCTestCase {
         sleep(3)
         shot("arrived")
         browse.tap()
+        // A launch onto Start Syncing is a first run, so setup ends on the
+        // default browser step.
+        XCTAssertTrue(app.buttons["Set as Default"].waitForExistence(timeout: 10), "the default browser step shows")
+        app.buttons["Not Now"].tap()
         XCTAssertTrue(app.buttons["New Tab"].firstMatch.waitForExistence(timeout: 30), "the browser opens")
         sleep(2)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'tabs' OR label CONTAINS '1 tab' OR label CONTAINS '0 tabs'")).firstMatch.tap()

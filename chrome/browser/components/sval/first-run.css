@@ -1256,6 +1256,7 @@ section[data-join="landed"] .sval-fr-join::before {
 .sval-fr-brand {
   width: 16px;
   height: 16px;
+  border-radius: 4px;
 }
 
 .sval-fr-connect-actions > sval-button,

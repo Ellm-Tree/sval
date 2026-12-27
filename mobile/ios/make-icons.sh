@@ -72,8 +72,7 @@ for pair in markup:icons/highlighter markup-comment:icons/message-square-text ma
 JSON
 done
 
-# Art drawn as it is, not tinted: the app icon as the desktop's About page
-# shows it, and the home page's starfield. A size, in points, replaces an
+# Art drawn as it is, not tinted: the home page's starfield and the marks. A size, in points, replaces an
 # SVG's own width and height: actool rasterises an SVG at its stated size at
 # each scale, so the stated size is the largest the app draws it.
 art() {
@@ -92,8 +91,10 @@ art() {
  "properties":{"preserves-vector-representation":true,"template-rendering-intent":"original"}}
 JSON
 }
-art app-icon "$here/../../branding/sval/content/about-logo@2x.png"
 art starfield "$here/../../chrome/browser/components/sval/home/starfield-stars-only-1920x1080.svg"
+# Dropbox's tab as the desktop draws it, in Dropbox's own colours: its
+# brand rules forbid recolouring it. The size is the folder choice's tile.
+art service-dropbox "$here/../../chrome/browser/components/sval/sync-services/dropbox.svg" 48
 # The marks at the home page's size (DeviceHome.swift, WalkthroughMark),
 # the largest the app draws one.
 art mark-private "$here/../../branding/sval/content/app-icon-private-unplated.svg" 144

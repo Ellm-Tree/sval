@@ -35,6 +35,9 @@ final class NetworkContactTests: XCTestCase {
         let browse = app.buttons["Start Browsing"]
         XCTAssertTrue(browse.waitForExistence(timeout: 30), "setup ends on the new sync")
         browse.tap()
+        let notNow = app.buttons["Not Now"]
+        XCTAssertTrue(notNow.waitForExistence(timeout: 10), "setup ends on the default browser step")
+        notNow.tap()
         XCTAssertTrue(app.buttons["New Tab"].firstMatch.waitForExistence(timeout: 30), "the browser opens")
         sleep(2)
 

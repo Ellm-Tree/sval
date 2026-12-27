@@ -84,6 +84,26 @@ extension AppModel {
         }
     }
 
+    /// Back from the backup key: the phone leaves the folder it started in
+    /// and drops the new sync key, so the folder's choice opens again. No
+    /// pass runs before Continue, since `sync` waits for `.ready`, so the
+    /// own copy holds only what the phone had, and it stays.
+    func leaveStart() {
+        secrets.forgetSyncKey()
+        startedKey = nil
+        leaveFolder(startOver: false)
+    }
+
+    /// Back from the Workspaces: the phone leaves the folder as Start Over
+    /// does, so nothing a pass took from the folder stays, and setup opens
+    /// again at its start.
+    func leaveArrival() {
+        welcoming = false
+        offeringDirect = false
+        leaveFolder(startOver: true)
+        reopenSetup()
+    }
+
     /// How often a join looks for the offer again (`CLAIM_POLL_MS` on the
     /// desktop): a code is usually typed before the provider has delivered
     /// the file.
@@ -337,6 +357,41 @@ extension AppModel {
         source = .files(url)
         clearMessages()
         settle(look)
+    }
+
+    /// How often setup looks in a picked folder again while it offers to
+    /// start syncing there.
+    static let recheckInterval: Duration = .seconds(3)
+
+    /// Looks in the picked folder again while setup offers to start
+    /// syncing in it, and moves setup on once the folder holds Sval's
+    /// data. A file provider lists a folder's items as it downloads them,
+    /// so a folder another device syncs to can look empty when it is first
+    /// picked. An SMB share or a Dropbox folder is read from its server,
+    /// so its first look stands.
+    func recheckPickedFolder() async {
+        guard stage == .start, startedKey == nil, case .files(let url) = source else { return }
+        let secrets = secrets
+        let files = edges.files
+        let look = await Task.detached {
+            Self.askToDownload(url)
+            return try? Self.look(in: files(url), secrets: secrets)
+        }.value
+        // Start Syncing or Back may have been chosen while the look ran.
+        guard let look, look.holdsSval, stage == .start, startedKey == nil, source == .files(url) else { return }
+        Diagnostics.log("files: Sval's data arrived in the picked folder")
+        settle(look)
+    }
+
+    /// Asks iCloud to download the picked folder and Sval's directory in
+    /// it. `startDownloadingUbiquitousItem(at:)` takes a directory as well
+    /// as a file (`NSFileManager.h`).
+    nonisolated private static func askToDownload(_ picked: URL) {
+        let root = Folder(shared: picked).root
+        for url in [root, root.appending(path: topDir, directoryHint: .isDirectory)] {
+            guard (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true else { continue }
+            try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        }
     }
 
     /// What the app says when a picked folder doesn't open, for an error

@@ -19,6 +19,10 @@ struct FirstRunView: View {
     /// whole width of an upright 11-inch iPad.
     static let sheetWidth: CGFloat = 580
 
+    /// The folder steps' place, kept here so Back from a chosen folder
+    /// returns to the folder choices.
+    @State private var folderStep: FolderSteps.Step = .welcome
+
     var body: some View {
         ZStack {
             NightSky()
@@ -31,7 +35,7 @@ struct FirstRunView: View {
                             DefaultBrowserStep()
                         } else {
                             switch model.stage {
-                            case .chooseFolder: FolderSteps()
+                            case .chooseFolder: FolderSteps(step: $folderStep)
                             case .start: StartStep()
                             case .join: CodeStep()
                             case .ready: ArrivalStep()
@@ -46,6 +50,12 @@ struct FirstRunView: View {
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        // Leaving a folder before it syncs goes back to the folder choices,
+        // and leaving one that synced starts setup again.
+        .onChange(of: model.stage) { old, new in
+            guard new == .chooseFolder else { return }
+            folderStep = old == .ready ? .welcome : .choose
+        }
     }
 }
 
@@ -151,14 +161,7 @@ private struct StepBar: View {
             .accessibilityLabel("Step \(step + 1) of 3")
             if let onBack {
                 HStack {
-                    Button(action: onBack) {
-                        HStack(spacing: 2) {
-                            Image(systemName: "chevron.left").font(.system(.title3, weight: .semibold))
-                            Text("Back").font(.system(.body))
-                        }
-                        .foregroundStyle(FirstRunStyle.cyan)
-                        .frame(minHeight: RowMetrics.target)
-                    }
+                    BackButton(action: onBack)
                     Spacer()
                 }
             }
@@ -167,6 +170,24 @@ private struct StepBar: View {
         .frame(minHeight: RowMetrics.target)
         // Back as a navigation bar's is: VoiceOver's escape gesture takes it.
         .accessibilityAction(.escape) { onBack?() }
+    }
+}
+
+/// First run's Back, at the top leading corner of a page.
+private struct BackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 2) {
+                Image(systemName: "chevron.left").font(.system(.title3, weight: .semibold))
+                Text("Back").font(.system(.body))
+            }
+            .foregroundStyle(FirstRunStyle.cyan)
+            .frame(minHeight: RowMetrics.target)
+        }
+        // The browser under setup has a Back of its own.
+        .accessibilityIdentifier("first-run-back")
     }
 }
 
@@ -187,40 +208,54 @@ private struct FirstRunStep<Content: View>: View {
     }
 }
 
-/// A page that opens or ends first run: the app's icon over a large
+/// A page that opens or ends first run: Sval's mark over a large
 /// headline and its lead, centred, with the page's buttons at the foot
-/// and Not Now last.
+/// and the one that skips the page last.
 private struct FirstRunHero<Headline: View, Foot: View>: View {
-    let lead: String
-    let onNotNow: () -> Void
+    var lead: String?
+    let skip: String
+    let onSkip: () -> Void
+    var onBack: (() -> Void)?
     @ViewBuilder let headline: Headline
     @ViewBuilder let foot: Foot
 
     var body: some View {
         VStack(spacing: 0) {
+            if let onBack {
+                // The hero's margin is a step's and its step bar's
+                // inset together, so Back lines up with a step's.
+                HStack {
+                    BackButton(action: onBack)
+                    Spacer()
+                }
+                .frame(minHeight: RowMetrics.target)
+            }
             VStack(spacing: 28) {
-                Image("app-icon")
+                Image("mark")
                     .resizable()
-                    .frame(width: 112, height: 112)
-                    .clipShape(.rect(cornerRadius: 26))
+                    .scaledToFit()
+                    .frame(width: 144, height: 144)
                     .shadow(color: Color(hex: Palette.neon, opacity: 0.35), radius: 30)
                     .accessibilityHidden(true)
                 headline
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                FirstRunStyle.lead(lead)
-                    .multilineTextAlignment(.center)
+                if let lead {
+                    FirstRunStyle.lead(lead)
+                        .multilineTextAlignment(.center)
+                }
             }
             .frame(maxHeight: .infinity)
             VStack(spacing: 14) {
                 foot
-                Button("Not Now", action: onNotNow)
+                Button(skip, action: onSkip)
                     .foregroundStyle(FirstRunStyle.cyan)
                     .frame(minHeight: RowMetrics.target)
             }
         }
         .padding(.horizontal, 28)
         .padding(.bottom, FirstRunStyle.side)
+        .accessibilityAction(.escape) { onBack?() }
     }
 }
 
@@ -229,7 +264,7 @@ private struct FirstRunHero<Headline: View, Foot: View>: View {
 private struct FolderSteps: View {
     @Environment(AppModel.self) private var model
     enum Step { case welcome, choose, dropbox, server }
-    @State private var step: Step = .welcome
+    @Binding var step: Step
     @State private var picking = false
 
     var body: some View {
@@ -252,44 +287,35 @@ private struct FolderSteps: View {
 
     private var welcome: some View {
         FirstRunHero(
-            lead: "Sval syncs through a folder you already have, with no account and no Sval cloud.",
+            lead: "Sval syncs tabs through any folder your devices can all reach, such as iCloud Drive, a Dropbox folder, or an SMB share.",
+            skip: "Use Without Syncing",
             // Sval browses without a folder, so setup can wait.
-            onNotNow: {
+            onSkip: {
                 model.message = nil
                 model.settingUp = false
             }
         ) {
-            VStack(spacing: 0) {
-                FirstRunStyle.headline("Your Workspaces.", size: 40)
-                FirstRunStyle.headline("Now in your pocket.", size: 40)
-                    .foregroundStyle(LinearGradient(
-                        colors: [.white, Color(hex: Palette.neon), Color(hex: 0x0AA0FF)],
-                        startPoint: .top, endPoint: .bottom))
-            }
-            .accessibilityElement(children: .combine)
+            FirstRunStyle.headline("Your tabs follow you to every device", size: 40)
         } foot: {
-            FirstRunStyle.primary("Choose Your Folder") { step = .choose }
-            Text("Choose the folder your other devices sync to, or an empty folder to start syncing from this \(UIDevice.current.model).")
-                .font(.system(.footnote))
-                .foregroundStyle(FirstRunStyle.muted)
-                .multilineTextAlignment(.center)
+            FirstRunStyle.primary("Set Up Sync") { step = .choose }
         }
     }
 
     private var choose: some View {
         FirstRunStep(step: 0, onBack: { step = .welcome }) {
-            FirstRunStyle.title("Where's your Sval folder?")
-            FirstRunStyle.stepLead("Pick the folder your other devices sync to, or an empty one.")
+            FirstRunStyle.title("Choose a sync folder")
+            FirstRunStyle.stepLead("If you use Sval elsewhere, pick the folder your other devices are syncing to.")
                 .padding(.bottom, 14)
             List {
+                // iCloud Drive and Other folder both open the system's
+                // folder picker. The app has no iCloud
+                // container entitlement, so it holds no URL in iCloud Drive
+                // for `fileDialogDefaultDirectory` to start at.
                 Section {
-                    option(icon: "icloud", title: "iCloud Drive", detail: "A folder in your iCloud Drive") { picking = true }
-                    option(icon: "shippingbox", title: "Dropbox", detail: "A folder in your Dropbox") {
-                        step = .dropbox
-                    }
-                    option(icon: "server.rack", title: "A server on your network", detail: "A shared folder on a Mac, PC, or NAS") {
-                        step = .server
-                    }
+                    option(.serviceSymbol("icloud.fill"), title: "iCloud Drive") { picking = true }
+                    option(.logo("service-dropbox"), title: "Dropbox") { step = .dropbox }
+                    option(.symbol("server.rack"), title: "SMB share") { step = .server }
+                    option(.symbol("folder"), title: "Other folder") { picking = true }
                 }
                 .listRowBackground(FirstRunStyle.field)
             }
@@ -301,23 +327,48 @@ private struct FolderSteps: View {
         }
     }
 
-    private func option(icon: String, title: String, detail: String, action: @escaping () -> Void) -> some View {
+    /// A folder choice's tile: a service's logo that is a tile of its own,
+    /// as Dropbox's tab is, or for a service that publishes no logo for
+    /// apps, a symbol in the system blue on white. Any other choice is a
+    /// symbol on Sval's gradient.
+    private enum OptionTile {
+        case logo(String)
+        case serviceSymbol(String)
+        case symbol(String)
+    }
+
+    @ViewBuilder private func tile(_ tile: OptionTile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.tile(48))
+        switch tile {
+        case .logo(let name):
+            Image(name)
+                .resizable()
+                .frame(width: 48, height: 48)
+                .clipShape(shape)
+        case .serviceSymbol(let name):
+            Image(systemName: name)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(.blue)
+                .frame(width: 48, height: 48)
+                .background(.white, in: shape)
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(LinearGradient(colors: [Color(hex: 0x2FD0FF), Color(hex: 0x1557E0)],
+                                           startPoint: .top, endPoint: .bottom),
+                            in: shape)
+        }
+    }
+
+    private func option(_ icon: OptionTile, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Space.rowGap) {
-                Image(systemName: icon)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(LinearGradient(colors: [Color(hex: 0x2FD0FF), Color(hex: 0x1557E0)],
-                                               startPoint: .top, endPoint: .bottom),
-                                in: .rect(cornerRadius: Radius.tile(48)))
-                VStack(alignment: .leading, spacing: Space.lines) {
-                    Text(title).font(.system(.body, weight: .semibold))
-                    Text(detail)
-                        .font(.system(.subheadline))
-                        .foregroundStyle(FirstRunStyle.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                tile(icon)
+                Text(title)
+                    .font(.system(.body, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Chevron(color: FirstRunStyle.muted)
             }
             .padding(.vertical, 6)
@@ -364,7 +415,7 @@ private struct ServerStep: View {
         FirstRunStep(step: 1, onBack: onBack) {
             Form {
                 Section {
-                    FirstRunStyle.headline("Connect to your server")
+                    FirstRunStyle.headline("Connect to an SMB share")
                         .padding(.top, FirstRunStyle.top)
                         .accessibilityAddTraits(.isHeader)
                     if let failure { problem(failure) }
@@ -377,8 +428,6 @@ private struct ServerStep: View {
                         .focused($serverFocused)
                     field("Share", "Home", text: $share, ringed: ring == .folder)
                     field("Folder", "Optional", text: $path, ringed: ring == .folder)
-                } header: {
-                    caption("Server")
                 }
                 .listRowBackground(FirstRunStyle.field)
                 Section {
@@ -390,7 +439,7 @@ private struct ServerStep: View {
                 } header: {
                     caption("Sign in")
                 } footer: {
-                    Text("Sval connects over SMB. The password stays in this \(UIDevice.current.model)'s Keychain.")
+                    Text("Sval keeps the password encrypted on this device.")
                         .font(.system(.footnote))
                         .foregroundStyle(FirstRunStyle.muted)
                 }
@@ -420,7 +469,7 @@ private struct ServerStep: View {
 
     private func problem(_ error: Error) -> some View {
         let (title, detail): (String, String) = switch ring {
-        case .host: ("Can't reach \(triedHost)", "Check that the server is on, and that this \(UIDevice.current.model) is on the same network.")
+        case .host: ("Can't reach \(triedHost)", "Check that the server is on and this device is on the same network.")
         case .signIn: ("\(triedHost) didn't accept that user name and password.", "")
         default: (error.userMessage(or: AppModel.openFailedText), "")
         }
@@ -467,10 +516,10 @@ private struct DropboxStep: View {
     private var signIn: some View {
         VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
             FirstRunStyle.title("Sign in to Dropbox")
-            FirstRunStyle.stepLead("Dropbox asks you to let Sval read and change your files. Sval reads and writes only the folder you choose next.")
+            FirstRunStyle.stepLead("Dropbox asks for access to all your files, but Sval only uses the folder you pick next.")
             if let failure { problem(failure) }
             Spacer()
-            FirstRunStyle.primary("Sign In to Dropbox", busy: working, action: startSignIn)
+            FirstRunStyle.primary("Sign In", busy: working, action: startSignIn)
                 .disabled(working)
         }
     }
@@ -616,10 +665,16 @@ private struct FieldRow: ViewModifier {
 
 // MARK: Starting a sync
 
-/// The chosen folder holds no Sval data: this iPhone can be the first
-/// device in it. Once started, the sync key's backup shows, to keep.
+/// The chosen folder holds no Sval data: this device can be the first
+/// in it. Once started, the sync key's backup shows, to keep.
 private struct StartStep: View {
     @Environment(AppModel.self) private var model
+
+    /// Whether the folder is looked in again while the step shows
+    /// (`AppModel.recheckPickedFolder`).
+    private var checking: Bool {
+        if case .files = model.source { true } else { false }
+    }
 
     var body: some View {
         if let key = model.startedKey {
@@ -631,14 +686,31 @@ private struct StartStep: View {
 
     private var start: some View {
         FirstRunStep(step: 2, onBack: { model.leaveFolder(startOver: false) }) {
-            FirstRunStyle.title("Start syncing here")
-            FirstRunStyle.stepLead("This folder doesn't hold any Sval Workspaces yet. Sval on this \(UIDevice.current.model) can start syncing to this folder. Your other devices can then join this folder.",
+            FirstRunStyle.title("Start syncing in this folder?")
+            FirstRunStyle.stepLead("This folder has no Sval data yet. Start syncing here, then pick the same folder on your other devices.",
                                    font: .system(.subheadline))
             if let message = model.message {
                 WarningBox(title: message, detail: "")
             }
             Spacer()
+            if checking {
+                HStack(spacing: Space.rowGap) {
+                    ProgressView().tint(FirstRunStyle.cyan)
+                    FirstRunStyle.lead("Checking the folder for Sval data…", font: .system(.subheadline))
+                }
+                .padding(.horizontal, FirstRunStyle.textInset)
+                .accessibilityElement(children: .combine)
+            }
             FirstRunStyle.primary("Start Syncing") { model.startSync() }
+        }
+        // The look stops as the step goes: on Start Syncing, on Back, or
+        // once Sval's data arrives.
+        .task(id: checking) {
+            guard checking else { return }
+            while true {
+                do { try await Task.sleep(for: AppModel.recheckInterval) } catch { return }
+                await model.recheckPickedFolder()
+            }
         }
     }
 }
@@ -650,9 +722,9 @@ private struct BackupStep: View {
     let backup: String
 
     var body: some View {
-        FirstRunStep(step: 2, onBack: nil) {
-            FirstRunStyle.title("Back up your sync key")
-            FirstRunStyle.stepLead("Keep it in your password manager. With this key, a new device can open your Workspaces in this folder, even if you lose this \(UIDevice.current.model).",
+        FirstRunStep(step: 2, onBack: { model.leaveStart() }) {
+            FirstRunStyle.title("Save your backup key")
+            FirstRunStyle.stepLead("Keep the backup key in your password manager, so a new device can still open your synced tabs if you lose this device.",
                                    font: .system(.subheadline))
             Text(backup)
                 .font(SvalFont.code(.body, .medium))
@@ -702,8 +774,8 @@ private struct CodeStep: View {
             FirstRunStyle.title(backup ? "Enter the backup key" : "Enter the pairing code")
             FirstRunStyle.stepLead(
                 backup
-                    ? "Type the 52-character key you saved when you set up sync. Spaces and dashes don't matter."
-                    : "On a computer, open Settings › Sync and devices › Devices › Add a device… This will show a code.",
+                    ? "Type the key you saved when you first set up sync."
+                    : "On another device that is syncing to this folder, go to Settings › Sync and devices › Devices and choose Add a device… to get a code.",
                 font: .system(.subheadline))
             if backup { keyField } else { codeField }
             if let failure, let message = failure.errorDescription {
@@ -820,11 +892,11 @@ private struct JoiningView: View {
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 2) {
                 line(folder.map { "Folder found: \($0)" } ?? "Folder found", done: true)
-                line(waiting ? "Waiting for the code to reach this folder" : "Checking the code", done: false)
+                line(waiting ? "Waiting for your other device to answer" : "Checking the code", done: false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if waiting {
-                Text("Keep Sval open. The code reaches this \(UIDevice.current.model) through the folder you chose. If your other device syncs to a different folder, cancel and choose that folder.")
+                Text("Keep Sval open on both devices. If nothing happens, check that your other device is syncing to the same folder.")
                     .font(.system(.subheadline))
                     .foregroundStyle(FirstRunStyle.muted)
                     .multilineTextAlignment(.center)
@@ -873,9 +945,14 @@ private struct ArrivalStep: View {
         // had before it joined.
         let reading = model.lastSynced == nil
         VStack(alignment: .leading, spacing: 10) {
-            FirstRunStyle.title("You're in.", size: 40, top: 60)
-            FirstRunStyle.stepLead(reading ? "Reading your Workspaces from the folder…"
-                                       : "Your Workspaces are arriving from the folder.")
+            HStack {
+                BackButton { model.leaveArrival() }
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: RowMetrics.target)
+            FirstRunStyle.title("Your Workspaces", size: 40)
+            FirstRunStyle.stepLead("Each device keeps its tabs in a Workspace named after the device.")
                 .padding(.bottom, 12)
             if workspaces.isEmpty {
                 ProgressView().tint(FirstRunStyle.cyan).frame(maxWidth: .infinity)
@@ -910,7 +987,7 @@ private struct ArrivalStep: View {
                         }
                     }
                     .tint(FirstRunStyle.cyan)
-                    Text("While Sval is open, your Workspaces sync directly with your computers, so changes arrive within a few seconds on the same network.")
+                    Text("When your devices are on the same network, Sval syncs changes between the devices directly, within a few seconds.")
                         .font(.system(.footnote))
                         .foregroundStyle(FirstRunStyle.muted)
                 }
@@ -918,7 +995,7 @@ private struct ArrivalStep: View {
                 .background(FirstRunStyle.field, in: .rect(cornerRadius: 12))
                 .padding(.bottom, 12)
             }
-            // Sval starts on this phone's own Workspace, made once the
+            // Sval starts on this device's own Workspace, made once the
             // folder is read (14l).
             FirstRunStyle.primary("Start Browsing") {
                 if model.offeringDirect {
@@ -933,6 +1010,7 @@ private struct ArrivalStep: View {
         }
         .padding(.horizontal, FirstRunStyle.side)
         .padding(.bottom, FirstRunStyle.side)
+        .accessibilityAction(.escape) { model.leaveArrival() }
     }
 
     private func row(_ workspace: OutlineRow) -> some View {
@@ -966,20 +1044,21 @@ private struct ArrivalStep: View {
 // MARK: The default browser
 
 /// First run's last step. iOS lets only the user choose the default
-/// browser, in Settings › Apps › Sval › Default Browser App, so Open
-/// Settings takes them to Sval's page there.
+/// browser, in Settings › Apps › Sval › Default Browser App, so Set as
+/// Default takes them to Sval's page there.
 private struct DefaultBrowserStep: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         FirstRunHero(
-            lead: "In iOS Settings, tap Default Browser App, then Sval, so links you tap in other apps open in Sval.",
-            onNotNow: { model.offeringDefaultBrowser = false }
+            skip: "Not Now",
+            onSkip: { model.offeringDefaultBrowser = false },
+            onBack: { model.backFromDefaultBrowser() }
         ) {
-            FirstRunStyle.headline("Make Sval your default browser.", size: 40)
+            FirstRunStyle.headline("Make Sval your default browser?", size: 40)
         } foot: {
-            FirstRunStyle.primary("Open Settings") {
+            FirstRunStyle.primary("Set as Default") {
                 model.offeringDefaultBrowser = false
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }

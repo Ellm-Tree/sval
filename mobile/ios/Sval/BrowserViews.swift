@@ -577,7 +577,7 @@ struct BrowserView: View {
                       // tab's own: the tree's address catches up after.
                       browser.currentURL == nil {
                 elsewhere(row, address: address, theme: theme)
-            } else if browser.currentTabId == nil, workspace != nil, workspace?.id == model.ownWorkspace?.id {
+            } else if browser.currentTabId == nil, let workspace, workspace.id == model.ownWorkspace?.id {
                 DeviceHome(workspace: workspace, done: $walkthroughDone, page: $walkthroughPage) { enter(.newTab) }
             } else if browser.currentTabId == nil {
                 EmptyHome(workspace: workspace) { enter(.newTab) }

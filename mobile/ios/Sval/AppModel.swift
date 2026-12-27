@@ -49,6 +49,27 @@ final class AppModel {
     /// app the default browser, so the step opens Sval's page in Settings.
     var offeringDefaultBrowser = false
     private static let offeredSetupKey = "offeredSetup"
+
+    /// Back from the default browser step, to the step before it: the
+    /// Workspaces once the folder syncs, or else the welcome. Setup
+    /// counts as offered once it closes again, which offers this step
+    /// again.
+    func backFromDefaultBrowser() {
+        if stage == .ready {
+            welcoming = true
+            return
+        }
+        reopenSetup()
+    }
+
+    /// Opens setup at its welcome. On first run the default browser step
+    /// waits again for setup to close.
+    func reopenSetup() {
+        settingUp = true
+        guard offeringDefaultBrowser else { return }
+        UserDefaults.standard.removeObject(forKey: Self.offeredSetupKey)
+        offeringDefaultBrowser = false
+    }
     /// Setup asked for from Settings, which opens once the sheet Settings
     /// is in has gone: one presentation can't open over another.
     var setUpRequested = false
@@ -267,7 +288,10 @@ final class AppModel {
         } else {
             stage = source == nil ? .chooseFolder : (secrets.syncKey() == nil || keyUnconfirmed ? .join : .ready)
         }
-        settingUp = stage == .chooseFolder && !UserDefaults.standard.bool(forKey: Self.offeredSetupKey)
+        // A launch onto starting or joining a sync is setup left part way,
+        // so Back from it keeps setup open on the folder choices.
+        settingUp = stage == .start || stage == .join
+            || (stage == .chooseFolder && !UserDefaults.standard.bool(forKey: Self.offeredSetupKey))
         offeringDefaultBrowser = LaunchOption.given("-svalOfferDefaultBrowser")
         browser = Browser(model: self, blocker: edges.blocker(), states: PageStates(directory: edges.pageStates))
         feeds = SatelliteFeeds(model: self)

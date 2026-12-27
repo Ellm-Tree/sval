@@ -161,7 +161,7 @@ final class DocsShots: XCTestCase {
         XCTAssertTrue(app.buttons["New Tab"].firstMatch.waitForExistence(timeout: 30), "the demo opens")
         app.terminate()
         launch([])
-        XCTAssertTrue(app.buttons["Choose Your Folder"].waitForExistence(timeout: 30), "setup's welcome shows")
+        XCTAssertTrue(app.buttons["Set Up Sync"].waitForExistence(timeout: 30), "setup's welcome shows")
         sleep(2)
         save("welcome")
     }

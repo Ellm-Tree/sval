@@ -3,14 +3,14 @@
 
 import SwiftUI
 
-/// The walkthrough this phone's own Workspace shows while it has no tabs,
+/// The walkthrough this device's own Workspace shows while it has no tabs,
 /// until it is finished or skipped: what the Workspace is for, then each
-/// of the bar's capsules in turn, lit by `BarSpotlight`, then New Tab.
+/// of the bar's capsules in turn, lit by `BarSpotlight`.
 enum Walkthrough {
     /// Set once the walkthrough is finished or skipped.
     static let doneKey = "deviceWalkthroughDone"
-    /// The welcome, a page for each capsule but Back and Forward, and New Tab.
-    static let pages = 5
+    /// The welcome and a page for each capsule but Back and Forward.
+    static let pages = 4
 
     /// The capsule a page lights, as `GlassFold.rest` orders them.
     static func capsule(on page: Int) -> Int? {
@@ -18,10 +18,10 @@ enum Walkthrough {
     }
 }
 
-/// The page this phone's own Workspace shows while it has no tabs, on the
+/// The page this device's own Workspace shows while it has no tabs, on the
 /// night sky first run is drawn on.
 struct DeviceHome: View {
-    let workspace: OutlineRow?
+    let workspace: OutlineRow
     @Binding var done: Bool
     @Binding var page: Int
     let onNewTab: () -> Void
@@ -32,7 +32,7 @@ struct DeviceHome: View {
             if done {
                 DeviceHomeRest(workspace: workspace, onNewTab: onNewTab)
             } else {
-                WalkthroughPages(page: $page, onSkip: finish) {
+                WalkthroughPages(workspace: workspace, page: $page, onSkip: finish) {
                     finish()
                     onNewTab()
                 }
@@ -50,14 +50,14 @@ struct DeviceHome: View {
 /// The Workspace's name and what it is for, over New Tab, once the
 /// walkthrough is over.
 private struct DeviceHomeRest: View {
-    let workspace: OutlineRow?
+    let workspace: OutlineRow
     let onNewTab: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(spacing: NoticePage.spacing) {
                 WorkspaceTile(workspace: workspace, size: 64)
-                FirstRunStyle.headline("Your \(UIDevice.current.model)'s Workspace")
+                FirstRunStyle.headline(WalkthroughPages.title(workspace))
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 FirstRunStyle.lead(WalkthroughPages.purpose)
@@ -82,14 +82,17 @@ private struct DeviceHomeRest: View {
 /// The walkthrough's pages, swiped through or stepped with Next, with Skip
 /// at the top until the last.
 private struct WalkthroughPages: View {
+    let workspace: OutlineRow
     @Binding var page: Int
     let onSkip: () -> Void
     let onNewTab: () -> Void
     @Environment(\.verticalSizeClass) private var verticalSize
 
-    static var purpose: String {
-        "Tabs opened here sync to your other devices as a new “\(UIDevice.current.model)” Workspace. You can rename and recolor the Workspace."
+    static func title(_ workspace: OutlineRow) -> String {
+        "The “\(WorkspaceTile.name(workspace))” Workspace"
     }
+
+    static let purpose = "Tabs you open on this device go in this Workspace. You can rename and recolor the Workspace."
 
     private var last: Bool { page == Walkthrough.pages - 1 }
     /// Where the pages are scrolled to, and where they last came to rest:
@@ -146,24 +149,17 @@ private struct WalkthroughPages: View {
         switch index {
         case 0:
             VStack(alignment: .leading, spacing: 16) {
-                FirstRunStyle.headline("Your \(UIDevice.current.model)'s Workspace")
+                FirstRunStyle.headline(Self.title(workspace))
                     .accessibilityAddTraits(.isHeader)
                 lead(Self.purpose)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case 1:
-            step("The Launcher", "Search the web or open an address in the current tab. The shield opens the site's settings.")
+            step("The Launcher", "Search the web or type an address, and tap the shield for this site's settings.")
         case 2:
-            step("New Tab", "Open the Launcher for a new tab.")
-        case 3:
-            step("Your Workspace", "See this Workspace's tabs and your other Workspaces.")
+            step("New Tab", "Tap + to search or type an address in a new tab.")
         default:
-            VStack(alignment: .leading, spacing: 16) {
-                FirstRunStyle.headline("You're All Set")
-                    .accessibilityAddTraits(.isHeader)
-                lead("We hope you enjoy Sval.")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            step("Workspaces", "See this Workspace's tabs and switch to your other Workspaces.")
         }
     }
 

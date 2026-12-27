@@ -1994,6 +1994,7 @@ dialog .sval-smb-fields {
 :is(.sval-pane, dialog) .sval-button-brand {
   width: 16px;
   height: 16px;
+  border-radius: 4px;
 }
 
 /* The Dropbox folder browser: where it is, then the folders there, one per
