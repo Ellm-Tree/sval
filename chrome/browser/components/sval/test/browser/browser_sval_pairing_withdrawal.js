@@ -87,3 +87,38 @@ add_task(async function moving_the_offering_page_keeps_its_offer() {
     "closing it withdrew it"
   );
 });
+
+/**
+ * Leaving the offering page for another address in the same tab takes the
+ * offer back, and leaves nothing of the page behind: the tab, which stays
+ * open, holds no listener of the page's.
+ */
+add_task(async function leaving_the_offering_page_in_its_tab_frees_it() {
+  await thisDevice("leave-page");
+  let ui = await openSettingsPage("offer");
+  await showACode(ui);
+  const { path } = ui.page.SvalPairingSettings._offer;
+  const ref = Cu.getWeakReference(ui.page);
+  const { tab } = ui;
+  // The event names the page, so the test lets go of it once it has come.
+  let hidden = BrowserTestUtils.waitForEvent(ui.page, "pagehide");
+  ui = null;
+  const loaded = BrowserTestUtils.browserLoaded(
+    tab.linkedBrowser,
+    false,
+    "about:blank"
+  );
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, "about:blank");
+  await within(hidden, 10_000, "the settings page's pagehide");
+  await within(loaded, 10_000, "the next address loading");
+  hidden = null;
+  // Back would bring the page out of the back-forward cache. Once the cache
+  // lets it go, as it does for a page left long enough, nothing may hold it.
+  tab.linkedBrowser.browsingContext.sessionHistory.evictAllDocumentViewers();
+  await TestUtils.waitForCondition(
+    async () => !(await IOUtils.exists(path)),
+    "leaving the page took the offer back"
+  );
+  ok(await pageFreed(ref), "the page left behind is not a ghost window");
+  BrowserTestUtils.removeTab(tab);
+});

@@ -1150,6 +1150,8 @@ run-if = ["os == 'linux'", "os == 'mac'"]
 
 ["browser_sval_settings_choices.js"]
 
+["browser_sval_settings_closed_lets_go.js"]
+
 ["browser_sval_settings_closed_while_loading.js"]
 
 ["browser_sval_settings_colors_dialog.js"]

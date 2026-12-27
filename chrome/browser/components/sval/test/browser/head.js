@@ -5393,3 +5393,33 @@ function dragging(el, pseudo = "") {
   }
   return value;
 }
+
+/**
+ * Whether the page window `ref` names has been freed, after collecting
+ * garbage and cycles until it is or five seconds pass. The collection is a
+ * shrinking one, which also drops the JIT's caches: a shared module's code
+ * that once touched the page's objects keeps them in its caches until then,
+ * as Sval does itself within a few minutes of going idle.
+ *
+ * @param {nsIWeakReference} ref From `Cu.getWeakReference` on the page's
+ *   window, so that the test itself holds nothing.
+ * @returns {Promise<boolean>}
+ */
+async function pageFreed(ref) {
+  try {
+    await TestUtils.waitForCondition(
+      () => {
+        Cu.forceShrinkingGC();
+        Cu.forceCC();
+        Cu.forceShrinkingGC();
+        return !ref.get();
+      },
+      "the page freed",
+      200,
+      25
+    );
+  } catch {
+    // The caller's assertion reports it.
+  }
+  return !ref.get();
+}

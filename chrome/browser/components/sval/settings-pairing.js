@@ -431,11 +431,25 @@
         );
       };
 
+      // The tab outlives a page that leaves it for another address, so its
+      // listener goes with the page: left on the tab, it would hold the page
+      // in memory as long as the tab stays open.
+      const listening = new AbortController();
       const tab = this._ownTab();
       if (tab) {
-        tab.addEventListener("TabClose", withdraw, { once: true });
+        tab.addEventListener("TabClose", withdraw, {
+          once: true,
+          signal: listening.signal,
+        });
       }
-      window.addEventListener("pagehide", withdraw, { once: true });
+      window.addEventListener(
+        "pagehide",
+        event => {
+          withdraw(event);
+          listening.abort();
+        },
+        { once: true }
+      );
     },
 
     /**
