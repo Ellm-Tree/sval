@@ -379,7 +379,7 @@ final class BarFactsTests: AppModelTestCase {
         await model.renamePin(try XCTUnwrap(browser.currentPin), to: "Renamed Pin")
         try await harness.until("the rename arrives") { browser.bar.address == .text("Renamed Pin", placeholder: false) }
         let other = try page("127.0.0.1", "/other")
-        await browser.open(other)
+        await browser.open(other, side: .shared)
         try await loaded(other, in: model)
         try await harness.until("the pin is off its saved page") { browser.pinOffSaved }
         XCTAssertEqual(browser.bar.address, .text("127.0.0.1", placeholder: false))
