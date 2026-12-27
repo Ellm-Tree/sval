@@ -21,7 +21,7 @@ final class UserMessageTests: XCTestCase {
             XCTAssertFalse(text.contains("ConnectorError"), text)
         }
         XCTAssertEqual(ConnectorError.DropboxUnreachable(message: socket).userMessage(or: ""),
-                       "Can't reach Dropbox. Check that this \(UIDevice.current.model) is online.")
+                       "Can't reach Dropbox. Check that this device is online.")
     }
 
     func testAnErrorWithNoSentenceGivesTheFallback() {

@@ -140,7 +140,7 @@ extension AppModel {
                     } catch JoinError.noOffer {
                         Diagnostics.log("join: no offer yet")
                         waitingForOffer = true
-                        message = "Waiting for the code to reach this \(UIDevice.current.model). Keep Sval open."
+                        message = "Waiting for the code to reach this device. Keep Sval open."
                         let sleep = Task { try await Task.sleep(for: Self.claimInterval) }
                         joinSleep = sleep
                         _ = try? await sleep.value
@@ -542,14 +542,14 @@ extension AppModel {
         var key = Data(count: 32)
         let made = key.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
         guard made == errSecSuccess else {
-            message = "This \(UIDevice.current.model) couldn't make a sync key. Try again."
+            message = "This device couldn't make a sync key. Try again."
             return
         }
         do {
             try secrets.storeSyncKey(key)
         } catch {
             Diagnostics.log("start: the sync key was not kept: \(Diagnostics.name(error))")
-            message = error.userMessage(or: "This \(UIDevice.current.model) couldn't save the sync key. Try again.")
+            message = error.userMessage(or: "This device couldn't save the sync key. Try again.")
             return
         }
         startedKey = key

@@ -95,7 +95,7 @@ struct GridCard: View {
         var parts = [row.displayTitle]
         if let site = row.site { parts.append(site) }
         if playing { parts.append("playing") }
-        if elsewhere { parts.append("can't open on \(UIDevice.current.model)") }
+        if elsewhere { parts.append("can't open on this device") }
         return parts.joined(separator: ", ")
     }
 }
@@ -327,7 +327,7 @@ struct CardPicture: View {
                                 .lineLimit(1)
                         }
                         if elsewhere {
-                            Label("Can't open on \(UIDevice.current.model)", systemImage: "laptopcomputer")
+                            Label("Can't open on this device", systemImage: "laptopcomputer")
                                 .font(.system(.caption, weight: .semibold))
                                 .foregroundStyle(theme.text)
                                 .padding(.horizontal, 9)

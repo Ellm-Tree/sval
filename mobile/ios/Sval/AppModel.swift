@@ -384,7 +384,7 @@ final class AppModel {
     /// What the app says when the engine's load fails with no sentence of
     /// its own.
     static var loadFailedText: String {
-        "Sval couldn't open the Workspaces on this \(UIDevice.current.model). Close Sval and open Sval again."
+        "Sval couldn't open the Workspaces on this device. Close Sval and open Sval again."
     }
 
     /// The engine's load, off the main thread.

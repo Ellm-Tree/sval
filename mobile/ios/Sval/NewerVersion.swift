@@ -18,11 +18,11 @@ enum NewerVersion {
 
     /// The sentence Settings shows for `devices`, or nil when there are
     /// none. `names` holds the name each device published, by hex id
-    /// (`sval.device.name.<id>`), and `model` is `UIDevice.current.model`.
+    /// (`sval.device.name.<id>`).
     /// The desktop's `newerSchemaDetail` says the same.
-    static func detail(devices: [String], names: [String: String], model: String) -> String? {
+    static func detail(devices: [String], names: [String: String]) -> String? {
         guard !devices.isEmpty else { return nil }
-        let mine = "this \(model)"
+        let mine = "this device"
         let named = Self.named(devices, names)
         if named.count == 1, !named[0].isEmpty {
             return "\(named[0]) is running a newer version of Sval, so \(mine) can't sync with \(named[0]). Update Sval on \(mine)."

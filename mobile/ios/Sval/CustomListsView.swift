@@ -42,7 +42,7 @@ struct CustomListsView: View {
                                 // Borderless, so a tap on the row's switch
                                 // doesn't reach the button too, as a Form
                                 // row hands a tap to every button in it.
-                                Button("Allow on This \(UIDevice.current.model)") { model.allowAddedList(list.url) }
+                                Button("Allow on This Device") { model.allowAddedList(list.url) }
                                     .buttonStyle(.borderless)
                             }
                         }

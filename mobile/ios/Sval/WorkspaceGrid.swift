@@ -103,7 +103,7 @@ extension WorkspaceSheet {
                     return
                 }
                 if Browser.openable(row) == nil, row.url != nil {
-                    toasts.show(Toast(text: "Sval on \(UIDevice.current.model) can't open this tab", undo: { close(row) }, action: "Close Tab"))
+                    toasts.show(Toast(text: "Sval can't open this tab on this device", undo: { close(row) }, action: "Close Tab"))
                     return
                 }
                 browser.select(row.id)

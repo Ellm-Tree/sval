@@ -173,7 +173,7 @@ struct LookEditor: View {
                         .confirmsWorkspaceDelete($deleting, onDelete: onClose)
                     } footer: {
                         if ownDevices {
-                            Text("This \(UIDevice.current.model) can't delete its own Workspace.")
+                            Text("This device can't delete its own Workspace.")
                                 .foregroundStyle(look.muted)
                         }
                     }

@@ -1351,7 +1351,7 @@ final class Browser {
             }
             guard !Task.isCancelled, currentTabId == id, let gone = shown else { return }
             Diagnostics.log("places: tab \(Self.tag(id)) scrolled \(gone.exact ? "to" : "near") a computer's place")
-            let name = model.deviceName(place.device) ?? "your computer"
+            let name = model.deviceName(place.device) ?? "another device"
             model.toasts.show(Toast(
                 text: "Scrolled \(gone.exact ? "to" : "near") where you left off on \(name)",
                 undo: { [weak view] in

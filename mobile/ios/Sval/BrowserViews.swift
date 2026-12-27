@@ -592,12 +592,12 @@ struct BrowserView: View {
     private func elsewhere(_ row: OutlineRow, address: String, theme: Theme) -> some View {
         VStack(spacing: NoticePage.spacing) {
             NoticeMark(symbol: "laptopcomputer", theme: theme)
-            Text("Sval on \(UIDevice.current.model) can't open this tab")
+            Text("Sval can't open this tab on this device")
                 .font(SvalFont.title(.title2))
                 .foregroundStyle(theme.text)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text("Sval on \(UIDevice.current.model) opens only web pages, and this tab's address isn't a web address. The tab stays in your Workspace and keeps syncing to your other devices.")
+            Text("Sval opens only web pages, and this tab's address isn't a web address. The tab stays in your Workspace and keeps syncing to your other devices.")
                 .font(.system(.body))
                 .foregroundStyle(theme.body)
                 .multilineTextAlignment(.center)

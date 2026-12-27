@@ -34,15 +34,14 @@ extension ConnectorError {
     /// so no sentence holds one.
     @MainActor
     fileprivate var sentence: String? {
-        let device = UIDevice.current.model
-        return switch self {
+        switch self {
         case .NotFound: "Sval can't find that folder."
         case .SignIn: "The server didn't accept that user name and password."
         case .AccessDenied: "This account can't open that share or folder."
         case .Unreachable:
-            "Can't reach the server. Check that this \(device) is on the same network, or connected to it by VPN."
-        case .DropboxSignIn: "Dropbox didn't accept this \(device)'s sign-in. Sign in to Dropbox again."
-        case .DropboxUnreachable: "Can't reach Dropbox. Check that this \(device) is online."
+            "Can't reach the server. Check that this device is on the same network, or connected to it by VPN."
+        case .DropboxSignIn: "Dropbox didn't accept this device's sign-in. Sign in to Dropbox again."
+        case .DropboxUnreachable: "Can't reach Dropbox. Check that this device is online."
         case .Other: nil
         }
     }

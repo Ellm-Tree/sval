@@ -373,7 +373,7 @@ struct TreeTabRow: View {
                     .foregroundStyle(ink.muted)
                     .backed(ink.backing)
                     .frame(width: 36, height: 36)
-                    .accessibilityLabel("Can't open on \(UIDevice.current.model)")
+                    .accessibilityLabel("Can't open on this device")
             }
             if item?.unread == true {
                 Circle()
@@ -566,7 +566,7 @@ extension OutlineRow {
     /// A tab row's spoken label: its title, its site, and whether it plays
     /// or can't open here.
     @MainActor func spokenLabel(elsewhere: Bool, playing: Bool) -> String {
-        [displayTitle, site, playing ? "playing" : nil, elsewhere ? "can't open on \(UIDevice.current.model)" : nil]
+        [displayTitle, site, playing ? "playing" : nil, elsewhere ? "can't open on this device" : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

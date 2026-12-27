@@ -107,7 +107,7 @@ extension AppModel {
                 }
             }
             let newer = NewerVersion.devices(in: report)
-            let detail = NewerVersion.detail(devices: newer, names: names, model: UIDevice.current.model)
+            let detail = NewerVersion.detail(devices: newer, names: names)
             if detail != newerVersion { newerVersion = detail }
             let announcement = NewerVersion.announcement(devices: newer, names: names, announced: announcedNewer)
             announcedNewer = announcement.announced

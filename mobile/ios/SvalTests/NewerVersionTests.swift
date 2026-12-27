@@ -15,42 +15,42 @@ final class NewerVersionTests: XCTestCase {
         SyncReport(merged: 0, errors: [], schemaTooNew: newer, ownWatermark: 0, refusedWrite: false)
     }
 
-    private let unnamed = "Another device is running a newer version of Sval, so this iPhone can't sync with the newer version. Update Sval on this iPhone."
+    private let unnamed = "Another device is running a newer version of Sval, so this device can't sync with the newer version. Update Sval on this device."
 
     func testNoDeviceHasNoMessage() {
-        XCTAssertNil(NewerVersion.detail(devices: [], names: ["aa": "Studio Mac"], model: "iPhone"))
+        XCTAssertNil(NewerVersion.detail(devices: [], names: ["aa": "Studio Mac"]))
         XCTAssertNil(NewerVersion.toast(devices: [], names: ["aa": "Studio Mac"]))
     }
 
     func testOneNamedDevice() {
         XCTAssertEqual(
-            NewerVersion.detail(devices: ["aa"], names: ["aa": "Studio Mac"], model: "iPhone"),
-            "Studio Mac is running a newer version of Sval, so this iPhone can't sync with Studio Mac. Update Sval on this iPhone.")
+            NewerVersion.detail(devices: ["aa"], names: ["aa": "Studio Mac"]),
+            "Studio Mac is running a newer version of Sval, so this device can't sync with Studio Mac. Update Sval on this device.")
         XCTAssertEqual(NewerVersion.toast(devices: ["aa"], names: ["aa": "Studio Mac"]),
                        "Update Sval to keep syncing with Studio Mac.")
     }
 
     func testAnIPadSaysIPad() {
         XCTAssertEqual(
-            NewerVersion.detail(devices: ["aa"], names: ["aa": "Desk PC"], model: "iPad"),
-            "Desk PC is running a newer version of Sval, so this iPad can't sync with Desk PC. Update Sval on this iPad.")
+            NewerVersion.detail(devices: ["aa"], names: ["aa": "Desk PC"]),
+            "Desk PC is running a newer version of Sval, so this device can't sync with Desk PC. Update Sval on this device.")
     }
 
     func testSeveralNamedDevices() {
         let names = ["aa": "Studio Mac", "bb": "Desk PC", "cc": "Laptop"]
         XCTAssertEqual(
-            NewerVersion.detail(devices: ["aa", "bb"], names: names, model: "iPhone"),
-            "Studio Mac and Desk PC are running a newer version of Sval, so this iPhone can't sync with the newer version. Update Sval on this iPhone.")
+            NewerVersion.detail(devices: ["aa", "bb"], names: names),
+            "Studio Mac and Desk PC are running a newer version of Sval, so this device can't sync with the newer version. Update Sval on this device.")
         XCTAssertEqual(NewerVersion.toast(devices: ["aa", "bb"], names: names),
                        "Update Sval to keep syncing with Studio Mac and Desk PC.")
         XCTAssertEqual(
-            NewerVersion.detail(devices: ["aa", "bb", "cc"], names: names, model: "iPhone"),
-            "Studio Mac, Desk PC, and Laptop are running a newer version of Sval, so this iPhone can't sync with the newer version. Update Sval on this iPhone.")
+            NewerVersion.detail(devices: ["aa", "bb", "cc"], names: names),
+            "Studio Mac, Desk PC, and Laptop are running a newer version of Sval, so this device can't sync with the newer version. Update Sval on this device.")
     }
 
     func testADeviceWithNoNameYet() {
         for (devices, names) in [(["aa"], [:]), (["aa"], ["aa": "  "]), (["aa", "bb"], ["aa": "Studio Mac"])] as [([String], [String: String])] {
-            XCTAssertEqual(NewerVersion.detail(devices: devices, names: names, model: "iPhone"), unnamed)
+            XCTAssertEqual(NewerVersion.detail(devices: devices, names: names), unnamed)
             XCTAssertEqual(NewerVersion.toast(devices: devices, names: names),
                            "Update Sval to keep syncing with your other devices.")
         }
