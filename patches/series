@@ -763,6 +763,11 @@ extension-rules-cache-test-waits.patch
 extension-default-search-test-waits.patch
 extensions-menu-empty-wording.patch
 linux-icon-by-extension.patch
+pdf-viewer-look.patch
+pdf-viewer-look.delete
+stem-popup-closes-into-button.patch
 settings-in-own-workspace.patch
 page-cut-without-mask.patch
 page-slides-keep-tiles.patch
+pdf-tool-by-key-after-zoom.patch
+fullscreen-keyboard-lock-test-waits-for-window.patch

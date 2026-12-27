@@ -30,6 +30,7 @@ import { SvalKeepLinks } from "moz-src:///browser/components/sval/SvalKeepLinks.
 import { SvalLauncherCommands } from "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs";
 import { SvalLauncherTabs } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPageStyle } from "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs";
+import { SvalPdf } from "moz-src:///browser/components/sval/SvalPdf.sys.mjs";
 import { SvalPins } from "moz-src:///browser/components/sval/SvalPins.sys.mjs";
 import { SvalReleaseCandidates } from "moz-src:///browser/components/sval/SvalReleaseCandidates.sys.mjs";
 import { SvalSession } from "moz-src:///browser/components/sval/SvalSession.sys.mjs";
@@ -69,6 +70,8 @@ export const SvalStartup = {
     // Before any page loads, so a page shown in Zero-G can take the room
     // above it.
     SvalZeroGRoom.registerActor();
+    // Before any page loads, so a PDF's toolbar is part of the window.
+    SvalPdf.registerActor();
     SvalPanelUndo.registerActor();
     // Before any page loads, so a page with markup shows them from its
     // first paint.

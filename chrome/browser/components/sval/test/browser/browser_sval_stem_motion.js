@@ -8,13 +8,16 @@
 /**
  * How a popover that grows from its button comes and goes (messages spec
  * §9.4, `SvalStem`'s `growOut` and `shrink`). It opens out of the button, its
- * neck first, from its first opening on, and goes back into the button when
- * it is dismissed. One closed by code, as a choice made in it closes it, is
- * gone at once. A press on what it has not yet uncovered lands all the same.
+ * neck first, from its first opening on, and goes back into the button
+ * whatever closes it. A press on what it has not yet uncovered lands all the
+ * same.
  * Where motion is reduced, and anywhere but macOS, it neither grows nor
  * shrinks, and a permission prompt never does.
  */
 
+const { SvalMenu } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalMenu.sys.mjs"
+);
 const { SvalPopover } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPopover.sys.mjs"
 );
@@ -164,7 +167,10 @@ add_task(async function it_grows_out_of_its_button_from_the_first_opening() {
       "with nothing of its content cut off"
     );
     handle.close();
-    Assert.equal(popup.state, "closed", "closed by code, it is gone at once");
+    await TestUtils.waitForCondition(
+      () => popup.state === "closed",
+      "the popover closing"
+    );
     Assert.ok(
       !anchor().hasAttribute("sval-stem"),
       "and its button is its own again"
@@ -203,6 +209,7 @@ add_task(async function dismissed_it_goes_back_into_its_button() {
     "sval-stem",
     "sval-stem-growing",
     "sval-stem-shrinking",
+    "sval-stem-moves",
     "animate",
   ]) {
     Assert.ok(!popup.hasAttribute(name), `closed, it carries no ${name}`);
@@ -213,6 +220,125 @@ add_task(async function dismissed_it_goes_back_into_its_button() {
   );
   const again = await open(handle);
   Assert.greater(again.length, 2, "it grows again the next time");
+});
+
+add_task(async function anything_that_closes_it_sends_it_back() {
+  if (STAYS_PUT || CLOSES_AT_ONCE) {
+    Assert.ok(true, "nothing is seen closing here");
+    return;
+  }
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  let ran = null;
+  const menu = SvalMenu.create(document, {
+    stem: { hang: true },
+    items: [{ id: "one", label: "One" }],
+    onCommand: () => {
+      ran = menu.popup.state;
+    },
+  });
+  atTaskEnd(() => menu.popup.remove());
+  const closes = async (popup, close, what) => {
+    // macOS blinks a chosen item before its menu starts to close.
+    const hiding = BrowserTestUtils.waitForEvent(popup, "popuphiding");
+    await close();
+    await within(hiding, 10_000, `${what}: it starts to close`);
+    Assert.equal(popup.state, "hiding", `${what}: it stays to be seen going`);
+    const sizes = await sizesUntil(
+      popup,
+      () => popup.state === "closed",
+      `${what}: closing`
+    );
+    Assert.greater(sizes.length, 1, `${what}: it takes some frames`);
+  };
+
+  const handle = popover();
+  await open(handle);
+  await closes(handle.popup, () => handle.close(), "closed by code");
+  await open(handle);
+  await closes(
+    handle.popup,
+    () => clickOn(anchor(), "its button"),
+    "a press on its button"
+  );
+  await open(menu);
+  await closes(
+    menu.popup,
+    () => menu.popup.activateItem(menu.item("one")),
+    "an item chosen"
+  );
+  Assert.equal(ran, "hiding", "what was chosen runs without waiting for it");
+});
+
+add_task(async function opened_again_as_it_closes_it_comes_back() {
+  if (STAYS_PUT || CLOSES_AT_ONCE) {
+    Assert.ok(true, "nothing is seen closing here");
+    return;
+  }
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const handle = popover();
+  await open(handle);
+  handle.close();
+  Assert.equal(handle.popup.state, "hiding", "it is closing");
+  await open(handle);
+  Assert.equal(handle.popup.state, "open", "and it opens again");
+
+  handle.close();
+  handle.openFrom(anchor());
+  handle.close();
+  await TestUtils.waitForCondition(
+    () => handle.popup.state === "closed",
+    "closed last, it stays closed"
+  );
+});
+
+add_task(async function keys_typed_as_it_closes_go_where_the_focus_is() {
+  if (STAYS_PUT || CLOSES_AT_ONCE) {
+    Assert.ok(true, "nothing is seen closing here");
+    return;
+  }
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const field = document.createElementNS(
+    "http://www.w3.org/1999/xhtml",
+    "input"
+  );
+  document.documentElement.append(field);
+  const menu = SvalMenu.create(document, {
+    stem: { hang: true },
+    items: [{ id: "one", label: "One" }],
+    onCommand: () => field.focus(),
+  });
+  atTaskEnd(() => {
+    field.remove();
+    menu.popup.remove();
+  });
+  await open(menu);
+  menu.popup.activateItem(menu.item("one"));
+  await keyOn(field, "a", "the field the item chosen focuses");
+  Assert.equal(menu.popup.state, "hiding", "the menu is still closing");
+  Assert.equal(field.value, "a", "and the key goes to the field");
+});
+
+add_task(async function removed_as_it_closes_it_lets_its_button_go() {
+  if (STAYS_PUT || CLOSES_AT_ONCE) {
+    Assert.ok(true, "nothing is seen closing here");
+    return;
+  }
+  await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const handle = popover();
+  await open(handle);
+  handle.close();
+  Assert.equal(handle.popup.state, "hiding", "it is closing");
+  handle.popup.remove();
+  await TestUtils.waitForCondition(
+    () =>
+      !anchor().hasAttribute("sval-stem") &&
+      !document.querySelector("[sval-stem-anchor], [sval-stem-copied]"),
+    "its button is its own again"
+  );
 });
 
 add_task(async function dismissed_partway_it_turns_back_from_there() {

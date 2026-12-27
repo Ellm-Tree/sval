@@ -1,0 +1,508 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * The toolbar above a tab's PDF (`SvalPdfBar`), in the look of Find in
+ * Page's bar (`sval-find-bar.css`): the window's own colour and controls,
+ * with the page's frame starting under it. Find in Page's bar opens between
+ * the two. The colours are the window's roles (`sval-header.css`).
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+@import url("chrome://browser/content/sval/sval-icons.css");
+
+.sval-pdf-bar {
+  order: -2;
+  /* The pane sets the bar's width, and the bar never widens the pane. */
+  container: sval-pdf-bar / inline-size;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 6px 8px;
+  overflow: clip;
+  background: var(--toolbar-background-color);
+  color: var(--toolbar-text-color);
+  color-scheme: var(--toolbar-color-scheme);
+  font: 500 13px/1.3 var(--sval-font);
+  /* The page's edge starts at the bar's foot (`--sval-page-edge-top`,
+     `sval-header.css`). */
+  anchor-name: --sval-pdf-bar;
+
+  :root[inDOMFullscreen] & {
+    display: none;
+  }
+
+  /* An agent has the page, and its cover takes the clicks there. */
+  .browserContainer:has(browser[sval-agent-layer]) > & {
+    pointer-events: none;
+  }
+}
+
+/* The agent's bar stays the topmost. */
+.browserContainer:has(> .sval-pdf-bar) > .sval-agent-bar {
+  order: -3;
+}
+
+:is(.sval-pdf-start, .sval-pdf-middle, .sval-pdf-end, .sval-pdf-place) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sval-pdf-end {
+  justify-content: flex-end;
+}
+
+/* The groups draw as the header's clusters do. */
+:is(.sval-pdf-step, .sval-pdf-middle, .sval-pdf-tools, .sval-pdf-file) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  box-sizing: border-box;
+  height: 32px;
+  padding-inline: 1px;
+  border: 1px solid var(--sval-cluster-border);
+  border-radius: 999px;
+  background-color: var(--sval-cluster-bg);
+}
+
+/* A 16px icon in a 28px circle, as the toolbar's controls are. */
+.sval-pdf-button {
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  transition: background-color 160ms var(--sval-ease);
+
+  /* Apart from the button's own background, which gives way under a stem
+     (`sval-stem.css`). */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--icon) center / 16px no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover {
+    background-color: var(--sval-wash);
+  }
+
+  &:hover:active {
+    background-color: var(--sval-wash-strong);
+  }
+
+  &[aria-pressed="true"] {
+    background-color: var(--sval-on-bg);
+    color: var(--sval-on-ink);
+
+    &:hover {
+      background-color: var(--sval-on-hover);
+    }
+  }
+
+  &:disabled {
+    background-color: transparent;
+    opacity: 0.45;
+  }
+
+  /* The PDF has an outline, layers or attachments to show. */
+  &[data-notice]::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    inset-inline-end: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--sval-accent);
+  }
+
+  &[data-control="sidebar"] {
+    --icon: var(--sval-icon-pdf-sidebar);
+  }
+  &[data-control="previous"] {
+    --icon: var(--sval-icon-collapse);
+  }
+  &[data-control="next"] {
+    --icon: var(--sval-icon-expand);
+  }
+  &[data-control="zoom-out"] {
+    --icon: var(--sval-icon-pdf-zoom-out);
+  }
+  &[data-control="zoom-in"] {
+    --icon: var(--sval-icon-add);
+  }
+  &[data-control="comment"] {
+    --icon: var(--sval-icon-pdf-comment);
+  }
+  &[data-control="signature"] {
+    --icon: var(--sval-icon-pdf-signature);
+  }
+  &[data-control="highlight"] {
+    --icon: var(--sval-icon-pdf-highlight);
+  }
+  &[data-control="text"] {
+    --icon: var(--sval-icon-pdf-text);
+  }
+  &[data-control="draw"] {
+    --icon: var(--sval-icon-edit);
+  }
+  &[data-control="image"] {
+    --icon: var(--sval-icon-images);
+  }
+  &[data-control="print"] {
+    --icon: var(--sval-icon-print);
+  }
+  &[data-control="save"] {
+    --icon: var(--sval-icon-downloads);
+  }
+  &[data-control="more"] {
+    --icon: var(--sval-icon-more);
+  }
+  &[data-control="remove"] {
+    --icon: var(--sval-icon-delete);
+  }
+}
+
+:is(.sval-pdf-button, .sval-pdf-zoom, .sval-pdf-page):focus-visible {
+  outline: 2px solid var(--sval-focus);
+  outline-offset: -2px;
+}
+
+.sval-pdf-page {
+  box-sizing: border-box;
+  width: 48px;
+  height: 32px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--sval-pill-border);
+  border-radius: 999px;
+  background: var(--sval-pill-bg);
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.sval-pdf-pages {
+  color: var(--sval-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The words and their count come with the PDF's pages. */
+.sval-pdf-bar:not([data-ready]) :is(.sval-pdf-place, .sval-pdf-zoom) {
+  visibility: hidden;
+}
+
+.sval-pdf-zoom {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 112px;
+  height: 28px;
+  margin: 0;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+
+  &::after {
+    content: "";
+    width: 12px;
+    height: 12px;
+    background: var(--sval-icon-expand) center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: var(--sval-muted);
+  }
+
+  &:hover {
+    background-color: var(--sval-wash);
+  }
+}
+
+/* ---------------------------------------------------------------- narrow panes */
+
+/* What a narrow bar leaves out is in its menu, or for the zoom's words and
+   the count, in the page's own size and the sidebar. */
+@container sval-pdf-bar (width < 760px) {
+  .sval-pdf-tools {
+    display: none;
+  }
+}
+
+@container sval-pdf-bar (width < 540px) {
+  .sval-pdf-file {
+    display: none;
+  }
+}
+
+@container sval-pdf-bar (width < 440px) {
+  :is(.sval-pdf-zoom, .sval-pdf-step) {
+    display: none;
+  }
+}
+
+@container sval-pdf-bar (width < 300px) {
+  .sval-pdf-pages {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- tool panel */
+
+/* What a tool is set to, in the popover its button opens (`SvalPdfTool`). */
+.sval-pdf-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 260px;
+  padding: 16px;
+  font: 500 13px/1.3 var(--sval-font);
+
+  &:is([data-tool="signature"], [data-tool="image"]) {
+    gap: 2px;
+    padding: 8px;
+  }
+
+  &[data-tool="comment"] {
+    gap: 4px;
+    width: 320px;
+    padding: 8px;
+  }
+}
+
+.sval-pdf-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sval-pdf-range {
+  flex: 0 1 120px;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--sval-accent);
+}
+
+.sval-pdf-color {
+  appearance: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+
+  &::-moz-color-swatch {
+    border: 1px solid var(--sval-border-strong);
+    border-radius: 999px;
+  }
+}
+
+.sval-pdf-swatches {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sval-pdf-swatch {
+  appearance: none;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--sval-border-strong);
+  border-radius: 999px;
+  background-color: var(--swatch);
+  forced-color-adjust: none;
+
+  &[aria-pressed="true"] {
+    outline: 2px solid var(--sval-accent);
+    outline-offset: 2px;
+  }
+}
+
+:is(.sval-pdf-row, .sval-pdf-comment) {
+  appearance: none;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+
+  &:hover {
+    background-color: var(--sval-wash);
+  }
+
+  &:hover:active {
+    background-color: var(--sval-wash-strong);
+  }
+}
+
+.sval-pdf-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 10px;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > svg {
+    flex: none;
+    width: 32px;
+    height: 28px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    > path {
+      vector-effect: non-scaling-stroke;
+    }
+
+    &[data-filled] {
+      fill: currentColor;
+      stroke-width: 0.5px;
+    }
+  }
+}
+
+.sval-pdf-signature {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sval-pdf-comment {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+
+  &[aria-pressed="true"] {
+    background-color: var(--sval-wash-strong);
+  }
+
+  &:not([aria-pressed="true"]) > .sval-pdf-words {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
+
+.sval-pdf-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sval-muted);
+  font-size: 12px;
+
+  /* The color of what the comment is on. */
+  &::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background-color: var(--swatch);
+    forced-color-adjust: none;
+  }
+}
+
+.sval-pdf-words {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sval-pdf-none {
+  padding: 8px;
+}
+
+:is(.sval-pdf-row, .sval-pdf-comment, .sval-pdf-swatch, .sval-pdf-color, .sval-pdf-range):focus-visible {
+  outline: 2px solid var(--sval-focus);
+}
+
+/* ---------------------------------------------------------------- page edge */
+
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels > .browserSidebarContainer:has(> .browserContainer > .sval-pdf-bar) {
+  > .browserContainer {
+    background: var(--toolbar-background-color);
+  }
+
+  > .browserContainer > .browserStack {
+    border-start-start-radius: 8px;
+    border-start-end-radius: 8px;
+    overflow: clip;
+  }
+}
+
+.sval-quick-peek-panel > .browserContainer:has(> .sval-pdf-bar) {
+  background: transparent;
+
+  &::after {
+    top: anchor(--sval-find-bar bottom, anchor(--sval-pdf-bar bottom));
+    border-radius: 8px;
+  }
+
+  > .sval-pdf-bar {
+    background: transparent;
+  }
+}
+
+/* ---------------------------------------------------------------- contrast */
+
+@media (forced-colors) {
+  .sval-pdf-button[aria-pressed="true"] {
+    outline: 2px solid SelectedItem;
+    outline-offset: -2px;
+  }
+
+  :is(.sval-pdf-button, .sval-pdf-zoom, .sval-pdf-row, .sval-pdf-comment):not(:disabled):hover {
+    outline: 1px solid SelectedItem;
+    outline-offset: -1px;
+  }
+}

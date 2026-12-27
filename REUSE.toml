@@ -285,12 +285,14 @@ path = [
   "chrome/browser/components/sval/icons/link.svg",
   "chrome/browser/components/sval/icons/maximize.svg",
   "chrome/browser/components/sval/icons/minimize.svg",
+  "chrome/browser/components/sval/icons/minus.svg",
   "chrome/browser/components/sval/icons/moon.svg",
   "chrome/browser/components/sval/icons/panel-left.svg",
   "chrome/browser/components/sval/icons/plus.svg",
   "chrome/browser/components/sval/icons/rss.svg",
   "chrome/browser/components/sval/icons/search.svg",
   "chrome/browser/components/sval/icons/square.svg",
+  "chrome/browser/components/sval/icons/type.svg",
   "chrome/browser/components/sval/icons/x.svg",
   "chrome/browser/components/sval/notification-icons/chevron-down.svg",
 ]
@@ -405,6 +407,13 @@ SPDX-License-Identifier = "MIT AND LicenseRef-third-party-logos"
 path = "branding/sval/*.sfx"
 SPDX-FileCopyrightText = ["Mozilla contributors", "2026 Ellm Tree, Inc."]
 SPDX-License-Identifier = "MPL-2.0 AND LicenseRef-sval-brand-art"
+
+# How the PDF viewer lays out a document: rules from pdf.js's viewer.css,
+# under pdf.js's license.
+[[annotations]]
+path = "chrome/toolkit/components/pdfjs/content/web/pdf-document.css"
+SPDX-FileCopyrightText = ["2014 Mozilla Foundation", "2026 Ellm Tree, Inc."]
+SPDX-License-Identifier = "Apache-2.0"
 
 # Mozilla's code, or Sval's modification of it. MPL 2.0 is per-file copyleft,
 # so each of these stays MPL 2.0 and keeps Mozilla's header.

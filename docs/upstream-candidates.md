@@ -21,6 +21,21 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A PDF markup tool turned on by key during a zoom never finishes turning on
+
+- **Patch**: `patches/pdf-tool-by-key-after-zoom.patch`
+- **Mozilla bug**: not searched for yet.
+- **Defect**: `AnnotationEditorUIManager.addNewEditorFromKeyboard` reads
+  `this.currentLayer` without checking it. A zoom draws the page again, and
+  until that is done the page has no editor layer, so the call throws inside
+  `updateMode`. `annotationeditormodechanged` is never sent, and the toolbar
+  never shows the tool as on.
+- **Evidence**: on Linux, Enter on Draw just after Zoom In left
+  `annotationEditorMode` at INK and the button's `aria-expanded` at false for
+  25 seconds, with "this.currentLayer is undefined" in the console.
+  `browser_sval_pdf_toolbar.js` fails there without the patch.
+- **Upstream**: a one-line fix for the PDF.js repository. Not submitted.
+
 ### A download in progress can have no file icon on Linux
 
 - **Patch**: `patches/linux-icon-by-extension.patch`

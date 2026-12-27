@@ -2350,9 +2350,10 @@ button.sval-notice-row {
  */
 #tabbrowser-tabpanels {
   /* A page's edge starts at the foot of the bars above it, and follows its
-     find bar as that opens, closes and wraps. Resolved where the edge reads
-     it (`sval-find-bar.css` names the anchor). */
-  --sval-page-edge-top: anchor(--sval-find-bar bottom, var(--sval-agent-edge, 0px));
+     find bar as that opens, closes and wraps, or else the toolbar above a PDF.
+     Resolved where the edge reads it (`sval-find-bar.css` and
+     `sval-pdf-bar.css` name the anchors). */
+  --sval-page-edge-top: anchor(--sval-find-bar bottom, anchor(--sval-pdf-bar bottom, var(--sval-agent-edge, 0px)));
   --sval-frame-start: var(--sval-window-margin);
   --sval-frame-end: var(--sval-window-margin);
 
@@ -3033,7 +3034,7 @@ split-view-footer {
 
     &::after,
     > .browserContainer > .browserStack > browser,
-    > .browserContainer:not(:has(> findbar:is(:not([hidden]), [sval-sliding])))::before {
+    > .browserContainer:not(:has(> :is(.sval-pdf-bar, findbar:is(:not([hidden]), [sval-sliding]))))::before {
       /* The page's box, then each tab's outline in rows a pixel high, whose
          steps lie under the tab's own line. Only a polygon of horizontal and
          vertical edges is cut without a mask
@@ -3266,7 +3267,7 @@ split-view-footer {
       isolation: isolate;
       background: transparent;
 
-      &:not(:has(> findbar:is(:not([hidden]), [sval-sliding])))::before {
+      &:not(:has(> :is(.sval-pdf-bar, findbar:is(:not([hidden]), [sval-sliding]))))::before {
         content: "";
         position: absolute;
         inset: 0;

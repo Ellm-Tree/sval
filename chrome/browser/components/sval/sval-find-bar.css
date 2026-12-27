@@ -369,7 +369,7 @@ findbar {
 
 #tabbrowser-tabpanels > .browserSidebarContainer {
   /* `--browser-with-dialog` is Firefox's (`content-area.css`). */
-  anchor-scope: --browser-with-dialog, --sval-find-bar;
+  anchor-scope: --browser-with-dialog, --sval-find-bar, --sval-pdf-bar;
 }
 
 /* The edge keeps its height as it slides, its foot out of sight. */

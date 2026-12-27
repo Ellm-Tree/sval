@@ -192,6 +192,14 @@ export const ICONS = Object.freeze({
   overflow: "icons/chevrons-right.svg",
   "open-external": "icons/external-link.svg",
   link: "icons/link.svg",
+  // The toolbar above a PDF.
+  "pdf-sidebar": "icons/panel-left.svg",
+  "pdf-zoom-out": "icons/minus.svg",
+  "pdf-comment": "icons/message-square-text.svg",
+  "pdf-signature": "icons/signature.svg",
+  "pdf-highlight": "icons/highlighter.svg",
+  "pdf-text": "icons/type.svg",
+  print: "icons/printer.svg",
   // How a list is grouped and ordered.
   "group-by": "icons/list-tree.svg",
   // The Archive's tabs, as History's list beside them names them.

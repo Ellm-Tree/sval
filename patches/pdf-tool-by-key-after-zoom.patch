@@ -1,0 +1,21 @@
+Sval: Let a key turn on a PDF tool while its page is drawn again
+
+A zoom draws the page again, and until that is done the page has no editor
+layer. A markup tool turned on from the keyboard in that time starts an
+editor on the missing layer, which throws inside the change of mode, and
+the viewer never says the tool is on or turns it off again. Without a layer
+there is no editor to start, and the tool turns on as it does for a click.
+
+diff --git a/toolkit/components/pdfjs/content/build/pdf.mjs b/toolkit/components/pdfjs/content/build/pdf.mjs
+index b1df641818..7fd76a9283 100644
+--- a/toolkit/components/pdfjs/content/build/pdf.mjs
++++ b/toolkit/components/pdfjs/content/build/pdf.mjs
+@@ -3560,7 +3560,7 @@ class AnnotationEditorUIManager {
+     this.#updateModeCapability.resolve();
+   }
+   addNewEditorFromKeyboard() {
+-    if (this.currentLayer.canCreateNewEmptyEditor()) {
++    if (this.currentLayer?.canCreateNewEmptyEditor()) {
+       this.currentLayer.addNewEditor();
+     }
+   }

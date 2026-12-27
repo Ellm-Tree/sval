@@ -12,7 +12,7 @@
  */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
-@import url("chrome://browser/content/sval/sval-tokens.css");
+@import url("sval-tokens.css");
 
 :root {
   --sval-blue: var(--sval-palette-blue);

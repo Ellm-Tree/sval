@@ -1,0 +1,56 @@
+Sval: Wait for the window's keyboard lock in the full-screen lock test
+
+A page that changes its keyboard lock while already in full screen tells the
+window so in a message sent after its own fullscreenchange. The test pressed
+Escape as soon as the page had changed, so the window could still hold the
+earlier lock and leave full screen altogether, or keep it. The test waits for
+the window to have the page's lock.
+
+diff --git a/browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock.js b/browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock.js
+index e66803ead1..be18542844 100644
+--- a/browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock.js
++++ b/browser/base/content/test/fullscreen/browser_fullscreen_keyboard_lock.js
+@@ -197,6 +197,19 @@ add_task(async function test_enter_keyboardlock_while_already_fullscreen() {
+   });
+ });
+ 
++/**
++ * The page's keyboard lock reaches the window in a message of its own
++ * (DOMFullscreen:UpdateKeyboardLock), after the page's fullscreenchange.
++ *
++ * @param {string} lock
++ */
++async function windowHasKeyboardLock(lock) {
++  await TestUtils.waitForCondition(
++    () => document.fullscreenKeyboardLock == lock,
++    `the window's keyboard lock is ${lock}`
++  );
++}
++
+ add_task(async function test_leave_keyboardlock_while_already_fullscreen() {
+   await BrowserTestUtils.withNewTab("https://example.com", async browser => {
+     await SpecialPowers.spawn(browser, [], async () => {
+@@ -235,6 +248,7 @@ add_task(async function test_leave_keyboardlock_while_already_fullscreen() {
+         });
+       });
+     });
++    await windowHasKeyboardLock("none");
+     EventUtils.synthesizeKey("KEY_Escape", {}, browser.documentGlobal);
+     await SpecialPowers.spawn(browser, [], async () => {
+       await content.window.fullscreenChanged;
+@@ -287,6 +301,7 @@ add_task(async function test_restore_keyboardlock_nested_elements() {
+ 
+     info("entered nested fullscreen");
+ 
++    await windowHasKeyboardLock("browser");
+     EventUtils.synthesizeKey("KEY_Escape", {}, browser.documentGlobal);
+     await SpecialPowers.spawn(browser, [], async () => {
+       await content.window.escapePressed;
+@@ -321,6 +336,7 @@ add_task(async function test_restore_keyboardlock_nested_elements() {
+       false,
+       () => !document.fullscreenElement
+     );
++    await windowHasKeyboardLock("none");
+     EventUtils.synthesizeKey("KEY_Escape", {}, browser.documentGlobal);
+     await fullscreenExited;
+     isStillFullscreen = await SpecialPowers.spawn(browser, [], async () => {

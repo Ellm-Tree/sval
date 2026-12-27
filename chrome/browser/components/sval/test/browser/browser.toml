@@ -949,6 +949,9 @@ support-files = ["sval_typed_text.html"]
 
 ["browser_sval_pdf_close.js"]
 
+["browser_sval_pdf_toolbar.js"]
+support-files = ["!/toolkit/components/pdfjs/test/file_pdfjs_test.pdf"]
+
 ["browser_sval_peek.js"]
 
 ["browser_sval_peek_archive.js"]

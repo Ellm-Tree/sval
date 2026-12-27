@@ -12,14 +12,14 @@
 
 @font-face {
   font-family: "Outfit";
-  src: url("chrome://browser/content/sval/home/Outfit.ttf") format("truetype");
+  src: url("home/Outfit.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
 }
 
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("chrome://browser/content/sval/home/JetBrainsMono.ttf") format("truetype");
+  src: url("home/JetBrainsMono.ttf") format("truetype");
   font-weight: 100 800;
   font-style: normal;
 }

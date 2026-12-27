@@ -218,6 +218,10 @@ python3 "$REPO_ROOT/scripts/check-ui-labels.py" || labels_status=$?
 # network-contact test cannot see (scripts/check-installer-network.py says why).
 installer_status=0
 python3 "$REPO_ROOT/scripts/check-installer-network.py" || installer_status=$?
+# Mozilla's viewer.css is the one Sval's PDF viewer sheets were compared with
+# (scripts/check-pdf-viewer-css.py says why).
+pdf_status=0
+python3 "$REPO_ROOT/scripts/check-pdf-viewer-css.py" || pdf_status=$?
 
 if [[ "$license_status" -ne 0 ]]; then
   echo "error: scripts/check-licenses.py found files without the right license notice" >&2
@@ -242,6 +246,10 @@ fi
 if [[ "$installer_status" -ne 0 ]]; then
   echo "error: scripts/check-installer-network.py found the Windows installer contacting Mozilla" >&2
   exit "$installer_status"
+fi
+if [[ "$pdf_status" -ne 0 ]]; then
+  echo "error: scripts/check-pdf-viewer-css.py found a viewer.css Sval's PDF viewer sheets were not compared with" >&2
+  exit "$pdf_status"
 fi
 if [[ "$tokens_status" -ne 0 ]]; then
   echo "error: scripts/check-css-tokens.py found a custom property that nothing reads" >&2

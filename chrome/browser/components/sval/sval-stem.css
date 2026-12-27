@@ -4,8 +4,8 @@
 /*
  * The stem (`SvalStem`, messages spec §9.4): every rule that draws a popover
  * joined to the button it grows from, from any side of the button. A popup
- * opts in with `sval-stem-host`, and an element in the window's document
- * with `sval-stem-doc`; no component draws any part of a stem itself.
+ * opts in with `sval-stem-host`; no component draws any part of a stem
+ * itself.
  *
  * The popover and its button are two native windows, and the popover's
  * window draws the whole of the joined shape: one SVG path in its shadow
@@ -36,8 +36,7 @@
  * anything in it repaints, as a menu does each time its active item moves,
  * and macOS paints a popup's window on the main thread
  * (`nsCocoaWindow::ShouldUseOffMainThreadCompositing`). A box shadow is
- * drawn outside its box alone, so none falls on the face. An element in the
- * window's document repaints with the window, so a filter casts its shadow.
+ * drawn outside its box alone, so none falls on the face.
  *
  * The popover's window stands as far outside its content on every side as
  * the content stands from the window's edge on the button's side, the room
@@ -157,12 +156,9 @@
 }
 
 :root {
-  /* Each drop shadow shadows what the one before it drew, so the near one
-     also shadows the far one. */
-  --sval-stem-shadow: drop-shadow(0 2px 4px var(--sval-float-far)) drop-shadow(0 1px 1px var(--sval-float-near));
-  /* `--sval-stem-shadow` as box shadows, cast by a box with its 1px edge.
-     The third is the near shadow of the far one: offsets add, and
-     deviations add in quadrature. */
+  /* Two shadows, the near one also shadowing the far one, cast by a box with
+     its 1px edge. The third is the near shadow of the far one: offsets add,
+     and deviations add in quadrature. */
   --sval-stem-box-shadow:
     0 2px 8px 1px var(--sval-float-far), 0 1px 2px 1px var(--sval-float-near),
     0 3px 8.25px 1px rgb(var(--sval-float-shade) / calc(var(--sval-float-far-alpha) * var(--sval-float-near-alpha)));
@@ -205,40 +201,8 @@
   }
 }
 
-/* An element in the window's document: its outline lies under its
-   children, from its own top left, and shows while placed. */
-[sval-stem-doc] > .sval-stem-outline {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: -1;
-  width: 1px;
-  height: 1px;
-  overflow: visible;
-  pointer-events: none;
-  fill: var(--panel-background-color);
-  stroke: var(--sval-stem-edge, transparent);
-  stroke-width: 1px;
-}
-
-[sval-stem-doc]:not([sval-stem="placed"]) > .sval-stem-outline {
-  display: none;
-}
-
-[sval-stem-doc][sval-stem="placed"] [sval-stem-content] {
-  background: transparent;
-}
-
-@media (forced-colors) {
-  [sval-stem-doc] > .sval-stem-outline {
-    fill: Canvas;
-    stroke: CanvasText;
-  }
-}
-
 @media not ((forced-colors) or ((-moz-platform: linux) and (not (-moz-gtk-csd-transparency-available)))) {
-  :is(panel, menupopup),
-  [sval-stem-doc] {
+  :is(panel, menupopup) {
     /* The pill's edge laid over the popover's fill, opaque whether or not
        the fill is: the stroke's inner half lies over the fill and its outer
        half over the window's transparent margin, and a translucent colour
@@ -250,10 +214,6 @@
     @media (prefers-contrast) {
       --sval-stem-edge: currentColor;
     }
-  }
-
-  [sval-stem-doc] {
-    filter: var(--sval-stem-shadow);
   }
 
   /* The button's face under its popover's stem wears the popover's fill,

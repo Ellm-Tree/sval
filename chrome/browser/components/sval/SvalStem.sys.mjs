@@ -22,7 +22,9 @@
  * see-through window's do, gives the backdrop the same shape
  * ({@link shapeWindow}).
  * It grows out of its button as it opens ({@link growOut}) and back into it as
- * it is dismissed ({@link shrink}), unless motion is reduced.
+ * it closes, whatever closes it ({@link shrink}), unless motion is reduced.
+ * One that moves carries `sval-stem-moves`, which has Gecko keep it on screen
+ * until it is back in its button (`nsXULPopupManager`).
  * A popover whose button stands inside an element whose `sval-stem-beside`
  * names a width, while that element is no wider, opens beside the button,
  * on the side facing the window's middle, in place of its own.
@@ -33,18 +35,9 @@
  * circle. The button carries `sval-stem` and the face `sval-stem-anchor`,
  * each naming the side, while the stem is drawn, and the face is then one
  * surface in the popover's fill (`sval-stem.css`).
- *
- * An element in a window's own document draws the same shape around itself
- * through {@link SvalStem.drawIn}, from a face it gives.
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-
-const lazy = {};
-ChromeUtils.defineESModuleGetters(lazy, {
-  PanelMultiView:
-    "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
-});
 
 const STEM_CSS = "chrome://browser/content/sval/sval-stem.css";
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -748,6 +741,7 @@ function detach(popup) {
   button?.removeAttribute("sval-stem");
   popup.removeAttribute("sval-stem");
   popup.removeAttribute("sval-stem-pending");
+  popup.removeAttribute("sval-stem-moves");
   clearShape(popup);
   popup._svalStemSettling = false;
   for (const name of STEM_PROPERTIES) {
@@ -1350,11 +1344,11 @@ function stopGrowing(popup) {
 
 /**
  * `popuphiding`: draws `popup` back into its button, from however far it has
- * grown. Gecko keeps a popup that is dismissed on screen while a CSS
- * transition runs on it and its `animate` is "cancel"
- * (`nsXULPopupManager::FirePopupHidingEvent`), and the transition
- * `sval-stem.css` gives it is the clock here. One closed any other way, by a
- * choice made in it or by code, is hidden as this event returns.
+ * grown. Gecko keeps a popup marked `sval-stem-moves` on screen while a CSS
+ * transition runs on it (`nsXULPopupManager::FirePopupHidingEvent`), and the
+ * transition `sval-stem.css` gives it is the clock here. One hidden by
+ * another popup closing after it, or by its window losing the focus, is
+ * hidden as this event returns.
  *
  * @param {Element} popup
  * @param {Window} win The popup's browser window.
@@ -1363,7 +1357,7 @@ function shrink(popup, win) {
   if (
     popup.getAttribute("sval-stem") !== "placed" ||
     popup.hasAttribute("sval-stem-pending") ||
-    !moves(popup, win)
+    !popup.hasAttribute("sval-stem-moves")
   ) {
     return;
   }
@@ -1371,12 +1365,17 @@ function shrink(popup, win) {
   popup._svalStemClock?.cancel();
   popup._svalStemClock = null;
   popup._svalStemObserver?.disconnect();
-  popup._svalStemShrinking = { animate: popup.getAttribute("animate") };
+  popup._svalStemShrinking = true;
   popup._svalStemGrown = from;
-  popup.setAttribute("animate", "cancel");
   popup.setAttribute("sval-stem-shrinking", "");
   const step = () => {
     if (!popup._svalStemShrinking) {
+      return;
+    }
+    // Taken out of the document as it closed, it hears no `popuphidden`.
+    if (!popup.isConnected) {
+      stopShrinking(popup);
+      detach(popup);
       return;
     }
     // A listener after this one kept it open.
@@ -1405,17 +1404,8 @@ function shrink(popup, win) {
  * @param {Element} popup
  */
 function stopShrinking(popup) {
-  const was = popup._svalStemShrinking;
-  if (!was) {
-    return;
-  }
-  popup._svalStemShrinking = null;
+  popup._svalStemShrinking = false;
   popup.removeAttribute("sval-stem-shrinking");
-  if (was.animate === null) {
-    popup.removeAttribute("animate");
-  } else {
-    popup.setAttribute("animate", was.animate);
-  }
 }
 
 /** Ids `document.mozSetImageElement` names each popover's face by. */
@@ -1989,7 +1979,9 @@ function attach(popup, button) {
   }
   // Unseen until placed, so its first paint is where it stays. An open
   // popover that is joined again stays seen while it is placed again.
-  if (popup.state !== "open" && moves(popup, win)) {
+  const moving = moves(popup, win);
+  popup.toggleAttribute("sval-stem-moves", moving);
+  if (popup.state !== "open" && moving) {
     popup._svalStemGrown = 0;
   }
   if (outlineOf(popup) && popup.state !== "open") {
@@ -2152,27 +2144,7 @@ function onPress(event) {
       return;
     }
   }
-  lazy.PanelMultiView.hidePopup(popup);
-}
-
-// ------------------------------------------------- in-document hosts
-
-/**
- * @param {Element} host
- * @returns {SVGSVGElement} The outline {@link SvalStem.drawIn} draws in
- *   `host`, made the first time and kept as its first child.
- */
-function documentOutlineOf(host) {
-  let svg = host.querySelector(":scope > .sval-stem-outline");
-  if (!svg) {
-    const doc = host.ownerDocument;
-    svg = doc.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "sval-stem-outline");
-    svg.setAttribute("aria-hidden", "true");
-    svg.append(doc.createElementNS(SVG_NS, "path"));
-    host.prepend(svg);
-  }
-  return svg;
+  popup.hidePopup();
 }
 
 export const SvalStem = {
@@ -2250,48 +2222,5 @@ export const SvalStem = {
     }
     attach(popup, button);
     place(popup);
-  },
-
-  /**
-   * Draws the stem's shape around `host`, an element in a window's own
-   * document, from `face` to `content`: one path, filled in the popover's
-   * fill and stroked in its edge, under `host`'s children, while `content`
-   * gives up its own fill (`sval-stem.css`). The face is drawn in full,
-   * since nothing of the window shows through it. Where `content` is not
-   * beyond the face's `side`, or not across from it, nothing is drawn.
-   *
-   * @param {Element} host Positioned; the shape is drawn in its frame.
-   * @param {object} shape
-   * @param {{left: number, top: number, right: number, bottom: number}} shape.face
-   *   In the window's viewport.
-   * @param {{tl: number, tr: number, br: number, bl: number}} shape.faceRadii
-   * @param {Element} shape.content
-   * @param {string} shape.side A key of {@link SIDES}.
-   */
-  drawIn(host, { face, faceRadii, content, side: sideName }) {
-    const side = SIDES[sideName];
-    const path = documentOutlineOf(host).firstElementChild;
-    const frame = host.getBoundingClientRect();
-    const box = content.getBoundingClientRect();
-    const inHost = rect => ({
-      left: rect.left - frame.left,
-      right: rect.right - frame.left,
-      top: rect.top - frame.top,
-      bottom: rect.bottom - frame.top,
-    });
-    const layout = layOut(
-      { face: inHost(face), content: inHost(box) },
-      side,
-      0.5
-    );
-    content.toggleAttribute("sval-stem-content", !!layout);
-    if (!layout) {
-      host.removeAttribute("sval-stem");
-      path.removeAttribute("d");
-      return;
-    }
-    const traced = trace(layout, side, faceRadii, cornerRadii(content, box));
-    path.setAttribute("d", traced.edge);
-    host.setAttribute("sval-stem", "placed");
   },
 };

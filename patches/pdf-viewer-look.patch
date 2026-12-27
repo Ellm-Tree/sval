@@ -1,0 +1,164 @@
+Sval: the PDF viewer takes Sval's sheets, and its toolbar joins the window
+
+Sval's own sheets draw the PDF viewer, so viewer.css and the icons it used
+are not packaged. pdf-document.css lays the document out for pdf.js's scripts
+and pdf-viewer.css draws the interface. The viewer's page may load only
+resource: files, so Sval's palette, typeface and icons are packaged beside
+them.
+
+A PDF's document has the PDF's own address, which no window actor's matches
+can tell from a web page's, so PdfStreamConverter starts the actor that
+connects the viewer to the toolbar in the window (SvalPdf.sys.mjs).
+
+diff --git a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
+index 63a898219c..8599a425aa 100644
+--- a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
++++ b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
+@@ -1310,6 +1310,7 @@ PdfStreamConverter.prototype = {
+ 
+         let actor = getActor(domWindow);
+         actor?.init(actions.supportsIntegratedFind());
++        domWindow.windowGlobalChild?.getActor("SvalPdf").start();
+         actor?.sendAsyncMessage("PDFJS:Parent:recordExposure");
+         listener.onStopRequest(aRequest, statusCode);
+       },
+diff --git a/toolkit/components/pdfjs/content/web/viewer.html b/toolkit/components/pdfjs/content/web/viewer.html
+index 73b84f344e..48572029ba 100644
+--- a/toolkit/components/pdfjs/content/web/viewer.html
++++ b/toolkit/components/pdfjs/content/web/viewer.html
+@@ -35,7 +35,8 @@ See https://github.com/adobe-type-tools/cmap-resources
+ <!-- This snippet is used in the Firefox extension (included from viewer.html) -->
+ <script src="resource://pdf.js/build/pdf.mjs" type="module"></script>
+ 
+-  <link rel="stylesheet" href="resource://pdf.js/web/viewer.css">
++  <link rel="stylesheet" href="resource://pdf.js/web/pdf-document.css">
++  <link rel="stylesheet" href="resource://pdf.js/web/pdf-viewer.css">
+   <link rel="localization" href="toolkit/pdfviewer/viewer.ftl"/>
+ 
+   <script src="resource://pdf.js/web/viewer.mjs" type="module"></script>
+diff --git a/toolkit/components/pdfjs/jar.mn b/toolkit/components/pdfjs/jar.mn
+index e892e8387d..534dc75c28 100644
+--- a/toolkit/components/pdfjs/jar.mn
++++ b/toolkit/components/pdfjs/jar.mn
+@@ -28,20 +28,39 @@ pdfjs.jar:
+  content/PdfjsChild.sys.mjs (content/PdfjsChild.sys.mjs)
+  content/PdfjsContextMenu.sys.mjs (content/PdfjsContextMenu.sys.mjs)
+  content/web/viewer.html (content/web/viewer.html)
+- content/web/viewer.css (content/web/viewer.css)
++ content/web/pdf-document.css (content/web/pdf-document.css)
++ content/web/pdf-viewer.css (content/web/pdf-viewer.css)
+  content/web/viewer.mjs (content/web/viewer.mjs)
+  content/web/debugger.css (content/web/debugger.css)
+  content/web/debugger.mjs (content/web/debugger.mjs)
+- content/web/images/checkmark.svg	(content/web/images/checkmark.svg)
+- content/web/images/	(content/web/images/secondaryToolbarButton*.svg)
+- content/web/images/	(content/web/images/toolbarButton*.svg)
+- content/web/images/	(content/web/images/treeitem*.svg)
+  content/web/images/	(content/web/images/cursor*.svg)
+- content/web/images/	(content/web/images/findbar*.svg)
+- content/web/images/	(content/web/images/loading*.svg)
+- content/web/images/	(content/web/images/altText*.svg)
+- content/web/images/	(content/web/images/editor-toolbar-*.svg)
+- content/web/images/	(content/web/images/messageBar_*.svg)
+- content/web/images/	(content/web/images/comment-*.svg)
+- content/web/images/	(content/web/images/pages_*.svg)
++ content/web/sval/sval-roles.css (/browser/components/sval/sval-roles.css)
++ content/web/sval/sval-tokens.css (/browser/components/sval/sval-tokens.css)
++ content/web/sval/home/Outfit.ttf (/browser/components/sval/home/Outfit.ttf)
++ content/web/sval/home/JetBrainsMono.ttf (/browser/components/sval/home/JetBrainsMono.ttf)
++ content/web/sval/icons/check.svg (/browser/components/sval/icons/check.svg)
++ content/web/sval/icons/chevron-down.svg (/browser/components/sval/icons/chevron-down.svg)
++ content/web/sval/icons/chevron-up.svg (/browser/components/sval/icons/chevron-up.svg)
++ content/web/sval/icons/download.svg (/browser/components/sval/icons/download.svg)
++ content/web/sval/icons/ellipsis.svg (/browser/components/sval/icons/ellipsis.svg)
++ content/web/sval/icons/highlighter.svg (/browser/components/sval/icons/highlighter.svg)
++ content/web/sval/icons/image.svg (/browser/components/sval/icons/image.svg)
++ content/web/sval/icons/layers.svg (/browser/components/sval/icons/layers.svg)
++ content/web/sval/icons/layout-grid.svg (/browser/components/sval/icons/layout-grid.svg)
++ content/web/sval/icons/list-tree.svg (/browser/components/sval/icons/list-tree.svg)
++ content/web/sval/icons/loader-circle.svg (/browser/components/sval/icons/loader-circle.svg)
++ content/web/sval/icons/locate-fixed.svg (/browser/components/sval/icons/locate-fixed.svg)
++ content/web/sval/icons/message-square-text.svg (/browser/components/sval/icons/message-square-text.svg)
++ content/web/sval/icons/minus.svg (/browser/components/sval/icons/minus.svg)
++ content/web/sval/icons/panel-left.svg (/browser/components/sval/icons/panel-left.svg)
++ content/web/sval/icons/paperclip.svg (/browser/components/sval/icons/paperclip.svg)
++ content/web/sval/icons/pencil.svg (/browser/components/sval/dialog-icons/pencil.svg)
++ content/web/sval/icons/plus.svg (/browser/components/sval/icons/plus.svg)
++ content/web/sval/icons/printer.svg (/browser/components/sval/icons/printer.svg)
++ content/web/sval/icons/search.svg (/browser/components/sval/icons/search.svg)
++ content/web/sval/icons/signature.svg (/browser/components/sval/icons/signature.svg)
++ content/web/sval/icons/trash-2.svg (/browser/components/sval/dialog-icons/trash-2.svg)
++ content/web/sval/icons/triangle-alert.svg (/browser/components/sval/icons/triangle-alert.svg)
++ content/web/sval/icons/type.svg (/browser/components/sval/icons/type.svg)
++ content/web/sval/icons/x.svg (/browser/components/sval/icons/x.svg)
+ #endif
+diff --git a/toolkit/components/pdfjs/test/head.js b/toolkit/components/pdfjs/test/head.js
+index 6727411c9d..d7e0d5b881 100644
+--- a/toolkit/components/pdfjs/test/head.js
++++ b/toolkit/components/pdfjs/test/head.js
+@@ -153,7 +153,12 @@ async function waitForSelector(
+ 
+       if (checkVis) {
+         await ContentTaskUtils.waitForCondition(
+-          () => ContentTaskUtils.isVisible(document.querySelector(sel)),
++          // Sval: the sidebar shows inside a toolbar that is out of sight,
++          // which `isVisible` takes for hidden too.
++          () =>
++            document.querySelector(sel).checkVisibility({
++              visibilityProperty: true,
++            }),
+           msg
+         );
+       }
+@@ -163,7 +168,9 @@ async function waitForSelector(
+ 
+ async function click(browser, selector) {
+   info(`Click on: ${selector}`);
+-  await waitForSelector(browser, selector);
++  // Sval: a tab's toolbar is in the window, and the page keeps its own out of
++  // sight.
++  await waitForSelector(browser, selector, undefined, false);
+   await SpecialPowers.spawn(browser, [selector], async function (sel) {
+     const el = content.document.querySelector(sel);
+     await new Promise(r => {
+@@ -332,6 +339,40 @@ async function clickAt(browser, x, y, n = 1) {
+  * @param {string} selector
+  */
+ async function clickOn(browser, selector) {
++  // Sval: a tab's toolbar is in the window, and the page keeps its own out of
++  // sight, where no mouse reaches it.
++  const outOfSight = await SpecialPowers.spawn(
++    browser,
++    [selector],
++    async sel => {
++      const { document } = content;
++      await ContentTaskUtils.waitForCondition(
++        () => document.querySelector(sel),
++        `${sel} must be present`
++      );
++      const el = document.querySelector(sel);
++      if (
++        !el.closest("#toolbarViewer") ||
++        content.getComputedStyle(el).visibility === "visible"
++      ) {
++        return false;
++      }
++      // A tool is named by the box around its button too.
++      const button = el.querySelector(":scope > button") ?? el;
++      // The viewer takes a click with no `detail` for a key's.
++      button.dispatchEvent(
++        new content.MouseEvent("click", {
++          bubbles: true,
++          cancelable: true,
++          detail: 1,
++        })
++      );
++      return true;
++    }
++  );
++  if (outOfSight) {
++    return;
++  }
+   await waitForSelector(browser, selector);
+   const [x, y] = await SpecialPowers.spawn(
+     browser,

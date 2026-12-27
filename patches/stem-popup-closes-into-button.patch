@@ -1,0 +1,163 @@
+Sval: Keep a stemmed popup on screen until it has closed
+
+A popover joined to its button by a stem (SvalStem) draws itself back into
+the button as it closes, and is marked sval-stem-moves while it can. Gecko
+waits for a closing popup's transition only when the popup is dismissed,
+and hides a menu before it runs the item chosen in it, so the same popover
+went at once or in motion depending on what closed it. A marked popup is
+always waited for, and a marked menu starts closing before its command
+runs. As it closes it takes no input: a menu took the first keys typed in a
+dialog its command had opened. Shown again as it closes, it is hidden at
+once and opens afresh, where Gecko refused to show it. PanelMultiView
+emptied a panel it was closing, so a panel seen closing keeps its view
+until it is hidden, and fills it again only then.
+
+diff --git a/browser/components/customizableui/PanelMultiView.sys.mjs b/browser/components/customizableui/PanelMultiView.sys.mjs
+index a556628c69..7278d9f56f 100644
+--- a/browser/components/customizableui/PanelMultiView.sys.mjs
++++ b/browser/components/customizableui/PanelMultiView.sys.mjs
+@@ -689,6 +689,17 @@ export var PanelMultiView = class extends AssociatedToNode {
+         }
+         return true;
+       }
++      // Its views close with "popuphidden", so a panel seen closing is ready
++      // for them again only after it.
++      const panel = this.#panel;
++      if (panel.state == "hiding") {
++        await new Promise(resolve =>
++          panel.addEventListener("popuphidden", resolve, { once: true })
++        );
++        if (!this.node) {
++          return false;
++        }
++      }
+       try {
+         if (!this.connected) {
+           this.connect();
+@@ -782,7 +793,12 @@ export var PanelMultiView = class extends AssociatedToNode {
+     // request to open the panel, which will have no effect if the request has
+     // been canceled already.
+     if (["open", "showing"].includes(this.#panel.state)) {
+-      this.#panel.hidePopup(animate);
++      const panel = this.#panel;
++      panel.hidePopup(animate);
++      // A panel seen closing keeps its view until "popuphidden" closes it.
++      if (panel.state == "hiding") {
++        return;
++      }
+     } else {
+       this._openPopupCancelCallback?.();
+     }
+diff --git a/layout/xul/nsXULPopupManager.cpp b/layout/xul/nsXULPopupManager.cpp
+index 6d88f25ccc..8f6486e090 100644
+--- a/layout/xul/nsXULPopupManager.cpp
++++ b/layout/xul/nsXULPopupManager.cpp
+@@ -648,7 +648,14 @@ nsMenuPopupFrame* nsXULPopupManager::GetPopupFrameForContent(
+ 
+ nsMenuChainItem* nsXULPopupManager::GetRollupItem(RollupKind aKind) {
+   for (nsMenuChainItem* item = mPopups.get(); item; item = item->GetParent()) {
+-    if (item->Frame()->PopupState() == ePopupInvisible) {
++    const nsPopupState state = item->Frame()->PopupState();
++    if (state == ePopupInvisible) {
++      continue;
++    }
++    // One drawing itself back into its button is only seen: keys and clicks
++    // go to what is under it, as to a dialog the item chosen in it opened.
++    if (state == ePopupHiding &&
++        item->Element()->HasAttribute(u"sval-stem-moves"_ns)) {
+       continue;
+     }
+     MOZ_ASSERT_IF(item->Frame()->GetPopupType() == PopupType::Tooltip,
+@@ -725,7 +732,24 @@ static bool ShouldUseNativeContextMenus() {
+ #endif
+ }
+ 
++// A popup still drawing itself back into its button (sval-stem-moves) is
++// hidden at once, so that it can be shown again.
++MOZ_CAN_RUN_SCRIPT_BOUNDARY static void FinishClosing(
++    nsXULPopupManager* aManager, Element* aPopup) {
++  nsMenuPopupFrame* frame = do_QueryFrame(aPopup->GetPrimaryFrame());
++  if (frame && frame->PopupState() == ePopupHiding &&
++      aPopup->HasAttribute(u"sval-stem-moves"_ns)) {
++    RefPtr<Element> popup = aPopup;
++    aManager->HidePopup(popup, {HidePopupOption::DisableAnimations});
++  }
++}
++
+ void nsXULPopupManager::ShowMenu(nsIContent* aMenu, bool aSelectFirstItem) {
++  if (auto* button = XULButtonElement::FromNode(aMenu)) {
++    if (auto* popup = button->GetMenuPopupContent()) {
++      FinishClosing(this, popup);
++    }
++  }
+   auto mayShowResult = MayShowMenu(aMenu);
+   if (NS_WARN_IF(!mayShowResult)) {
+     return;
+@@ -853,6 +877,7 @@ void nsXULPopupManager::ShowPopup(Element* aPopup, nsIContent* aAnchorContent,
+                                   int32_t aYPos, bool aIsContextMenu,
+                                   bool aAttributesOverride,
+                                   bool aSelectFirstItem, Event* aTriggerEvent) {
++  FinishClosing(this, aPopup);
+   nsMenuPopupFrame* popupFrame = GetPopupFrameForContent(aPopup, true);
+   if (!popupFrame || !MayShowPopup(popupFrame)) {
+     return;
+@@ -914,6 +939,7 @@ bool nsXULPopupManager::ShowPopupAtAnchorAsNativeMenu(
+ void nsXULPopupManager::ShowPopupAtScreen(Element* aPopup, int32_t aXPos,
+                                           int32_t aYPos, bool aIsContextMenu,
+                                           Event* aTriggerEvent) {
++  FinishClosing(this, aPopup);
+   if (ShowPopupAtScreenAsNativeMenu(aPopup, CSSIntPoint(aXPos, aYPos),
+                                     aIsContextMenu, aTriggerEvent)) {
+     return;
+@@ -1064,6 +1090,7 @@ void nsXULPopupManager::OnNativeMenuWillActivateItem(
+ void nsXULPopupManager::ShowPopupAtScreenRect(
+     Element* aPopup, const nsAString& aPosition, const nsIntRect& aRect,
+     bool aIsContextMenu, bool aAttributesOverride, Event* aTriggerEvent) {
++  FinishClosing(this, aPopup);
+   if (ShowPopupAtScreenRectAsNativeMenu(
+           aPopup, aPosition,
+           CSSIntRect(aRect.x, aRect.y, aRect.width, aRect.height),
+@@ -1687,6 +1714,21 @@ void nsXULPopupManager::HideOpenMenusBeforeExecutingMenu(CloseMenuMode aMode) {
+     item = next;
+   }
+ 
++  // A menu that draws itself back into the button it is joined to starts
++  // closing here, so it is seen going and the command runs meanwhile.
++  // nsXULMenuCommandEvent::Run then finds it hiding and leaves it be.
++  if (!popupsToHide.IsEmpty()) {
++    RefPtr<Element> root = &popupsToHide.LastElement()->PopupElement();
++    if (root->HasAttribute(u"sval-stem-moves"_ns)) {
++      HidePopupOptions options{HidePopupOption::DeselectMenu};
++      if (aMode == CloseMenuMode_Auto) {
++        options += HidePopupOption::HideChain;
++      }
++      HidePopup(root, options);
++      return;
++    }
++  }
++
+   // Now hide the popups. If the closemenu mode is auto, deselect the menu,
+   // otherwise only one popup is closing, so keep the parent menu selected.
+   HidePopupsInList(popupsToHide);
+@@ -1886,6 +1928,11 @@ void nsXULPopupManager::FirePopupHidingEvent(Element* aPopup,
+       // likely be undesirable.
+       return false;
+     }
++    // A popup that draws itself back into the button it is joined to does so
++    // whatever closes it.
++    if (aPopup->HasAttribute(u"sval-stem-moves"_ns)) {
++      return true;
++    }
+     nsAutoString animate;
+     if (!aPopup->GetAttr(nsGkAtoms::animate, animate)) {
+       return false;
+@@ -1910,6 +1957,9 @@ void nsXULPopupManager::FirePopupHidingEvent(Element* aPopup,
+     auto ender = MakeRefPtr<TransitionEnder>(aPopup, aOptions);
+     aPopup->AddSystemEventListener(u"transitionend"_ns, ender, false, false);
+     aPopup->AddSystemEventListener(u"transitioncancel"_ns, ender, false, false);
++    if (aPopup->HasAttribute(u"sval-stem-moves"_ns)) {
++      SetCaptureState(nullptr);
++    }
+     return;
+   }
+ 

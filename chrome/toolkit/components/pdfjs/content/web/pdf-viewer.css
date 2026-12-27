@@ -1,0 +1,1956 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+/*
+ * The PDF viewer in Sval's look: its toolbar, sidebar, menus, popups and
+ * dialogs. How the document itself is laid out is in `pdf-document.css`.
+ *
+ * In a tab the toolbar is Sval's bar above the page (`SvalPdfBar`), and
+ * `SvalPdfChild` says so with `data-sval-toolbar="window"`: the viewer's own
+ * toolbar then takes no room and shows nothing but the page sidebar, and the
+ * window draws what its tools are set to (`SvalPdfTool`). A PDF inside a web
+ * page has the toolbar here.
+ *
+ * The page may load only `resource:` files, so the palette, the typeface and
+ * the icons are packaged beside this sheet (`jar.mn`). An icon is drawn as an
+ * image in the text's colour, which forced colours then set too.
+ */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+
+@import url("sval/sval-roles.css");
+
+:root {
+  --dir-factor: 1;
+  --toolbar-height: 44px;
+  --outline-color: var(--sval-accent);
+  --focus-ring-color: var(--sval-focus);
+  --pdf-canvas: color-mix(in srgb, var(--sval-palette-ink-200) 55%, var(--sval-palette-ink-50));
+  --pdf-surface: var(--sval-raised);
+  --pdf-popup-shadow: 0 0 0 1px var(--sval-border), 0 12px 32px rgb(var(--sval-palette-wash-light) / 0.18);
+  --pdf-gap: 8px;
+  --pdf-ease: 200ms var(--sval-ease);
+
+  color: var(--sval-ink-body);
+  font: 500 13px/1.4 var(--sval-font);
+  scrollbar-color: var(--sval-scrollbar-thumb) transparent;
+
+  &:dir(rtl) {
+    --dir-factor: -1;
+  }
+
+  &[data-sval-toolbar="window"] {
+    --toolbar-height: 0px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pdf-canvas: var(--sval-palette-ink-950);
+    --pdf-popup-shadow: 0 0 0 1px var(--sval-border), 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --pdf-ease: 0s;
+  }
+}
+
+body {
+  background: var(--pdf-canvas);
+}
+
+:is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+/* ---------------------------------------------------------------- frame */
+
+#outerContainer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+#mainContainer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#viewerContainer {
+  position: absolute;
+  inset: var(--toolbar-height) 0 0;
+  z-index: 0;
+  overflow: auto;
+  outline: none;
+
+  &:not(.pdfPresentationMode) {
+    transition: inset-inline-start var(--pdf-ease);
+  }
+}
+
+#outerContainer.viewsManagerOpen #viewerContainer:not(.pdfPresentationMode) {
+  inset-inline-start: calc(var(--viewsManager-width, 0px) + var(--pdf-gap));
+
+  /* The sidebar lies over the page where both don't fit. */
+  @media (max-width: 840px) {
+    inset-inline-start: 0;
+  }
+}
+
+#outerContainer.viewsManagerResizing #viewerContainer {
+  transition-duration: 0s;
+}
+
+/* ---------------------------------------------------------------- icons */
+
+/* Every icon, by the element that shows it. */
+#viewsManagerToggleButton {
+  --icon: url("sval/icons/panel-left.svg");
+}
+#viewFindButton {
+  --icon: url("sval/icons/search.svg");
+}
+:is(#previous, #findPreviousButton) {
+  --icon: url("sval/icons/chevron-up.svg");
+}
+:is(#next, #findNextButton) {
+  --icon: url("sval/icons/chevron-down.svg");
+}
+#zoomOutButton {
+  --icon: url("sval/icons/minus.svg");
+}
+:is(#zoomInButton, #viewsManagerAddFileButton, #editorStampAddImage, #editorSignatureAddSignature) {
+  --icon: url("sval/icons/plus.svg");
+}
+:is(#editorCommentButton, .annotationCommentButton, .commentButton, .buttons > .comment) {
+  --icon: url("sval/icons/message-square-text.svg");
+}
+#editorSignatureButton {
+  --icon: url("sval/icons/signature.svg");
+}
+:is(#editorHighlightButton, .highlightButton) {
+  --icon: url("sval/icons/highlighter.svg");
+}
+#editorFreeTextButton {
+  --icon: url("sval/icons/type.svg");
+}
+:is(#editorInkButton, .commentPopupEdit, .editDescription) {
+  --icon: url("sval/icons/pencil.svg");
+}
+#editorStampButton {
+  --icon: url("sval/icons/image.svg");
+}
+:is(#printButton, #secondaryPrint) {
+  --icon: url("sval/icons/printer.svg");
+}
+:is(#downloadButton, #secondaryDownload) {
+  --icon: url("sval/icons/download.svg");
+}
+#secondaryToolbarToggleButton {
+  --icon: url("sval/icons/ellipsis.svg");
+}
+:is(.deleteButton, .commentPopupDelete, #clearSignatureButton) {
+  --icon: url("sval/icons/trash-2.svg");
+}
+:is(.closeButton, .viewsCloseButton, .clearInputButton, #editorCommentsSidebarCloseButton, #viewsManagerStatusActionDeselectButton) {
+  --icon: url("sval/icons/x.svg");
+}
+:is(#thumbnailsViewMenu, #viewsManagerSelectorButton) {
+  --icon: url("sval/icons/layout-grid.svg");
+}
+#outlinesViewMenu {
+  --icon: url("sval/icons/list-tree.svg");
+}
+#attachmentsViewMenu {
+  --icon: url("sval/icons/paperclip.svg");
+}
+#layersViewMenu {
+  --icon: url("sval/icons/layers.svg");
+}
+#viewsManagerCurrentOutlineButton {
+  --icon: url("sval/icons/locate-fixed.svg");
+}
+#viewsManagerStatusUndoLabel {
+  --icon: url("sval/icons/check.svg");
+}
+#viewsManagerStatusWarningLabel {
+  --icon: url("sval/icons/triangle-alert.svg");
+}
+#viewsManagerStatusWaitingLabel {
+  --icon: url("sval/icons/loader-circle.svg");
+}
+
+.toolbarButton:not(.labeled)::before,
+:is(#editorStampAddImage, #editorSignatureAddSignature)::before,
+#viewsManagerSelectorOptions > button::before,
+.viewsManagerStatusLabel[id$="Label"]:not(#viewsManagerStatusActionLabel)::before,
+#viewsManagerStatusActionDeselectButton::before,
+:is(.closeButton, .clearInputButton, #editorCommentsSidebarCloseButton)::before,
+.commentPopupButtons > button::before,
+.annotationCommentButton::before,
+.editToolbar .buttons > :is(.basic, .comment, .deleteButton)::before,
+#clearSignatureButton::before {
+  content: "";
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: var(--icon) center / contain no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+/* A button with an icon alone is a circle: the toolbar's, the sidebar's, the
+   popups' and the dialogs'. */
+.toolbarButton:not(.labeled, .toolbarAddSignatureButton),
+.closeButton,
+.clearInputButton,
+.commentPopupButtons > button,
+#editorCommentsSidebarCloseButton,
+#viewsManagerStatusActionDeselectButton,
+.editToolbar .buttons > :is(.basic, .comment, .deleteButton) {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+  transition: background-color 160ms var(--sval-ease);
+
+  > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  &:hover {
+    background-color: var(--sval-hover-tint);
+  }
+
+  &.toggled {
+    background-color: var(--sval-action);
+    color: var(--sval-action-text);
+
+    &:hover {
+      background-color: var(--sval-action-hover);
+    }
+  }
+}
+
+:is(button, a, select, input, .thumbnailImageContainer, .sidebarComment):focus-visible {
+  outline: 2px solid var(--sval-focus);
+  outline-offset: 1px;
+}
+
+/* Faded by its colours: a snapshot of the page, such as an agent's
+   screenshot, leaves out what `opacity` fades. */
+button:disabled {
+  color: color-mix(in srgb, var(--sval-ink-body) 45%, var(--pdf-surface)) !important;
+  pointer-events: none;
+
+  &:is(.dialogButton, .secondaryButton, .primaryButton, #clearSignatureButton) {
+    border-color: var(--sval-border);
+    background: transparent;
+  }
+}
+
+/* A button with words is a pill. */
+.dialogButton,
+.secondaryButton,
+.primaryButton,
+#viewsManagerStatusActionButton,
+#viewsManagerStatusUndoButton,
+#editorUndoBarUndoButton,
+#clearSignatureButton,
+.thumbnailPasteButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--sval-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sval-ink);
+  font: 600 13px var(--sval-font);
+  cursor: default;
+
+  &:hover {
+    border-color: var(--sval-control-hover-edge);
+    background: var(--sval-hover-tint);
+  }
+}
+
+:is(.primaryButton, #passwordSubmit, #documentPropertiesClose):enabled {
+  border-color: transparent;
+  background: var(--sval-action);
+  color: var(--sval-action-text);
+
+  &:hover {
+    border-color: transparent;
+    background: var(--sval-action-hover);
+  }
+}
+
+/* ---------------------------------------------------------------- fields */
+
+.toolbarField,
+.dialog input[type="text"],
+#scaleSelect {
+  appearance: none;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--sval-control-edge);
+  border-radius: 999px;
+  background-color: var(--sval-sunken);
+  color: var(--sval-ink);
+}
+
+.dialog textarea {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sval-control-edge);
+  border-radius: 12px;
+  background: var(--sval-sunken);
+  color: var(--sval-ink);
+  resize: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--sval-focus);
+    outline-offset: 0;
+  }
+}
+
+input:is([type="range"], [type="checkbox"], [type="radio"]) {
+  accent-color: var(--sval-action);
+}
+
+input[type="range"]::-moz-range-thumb {
+  border-color: #ffffff;
+  background: var(--sval-action);
+}
+
+/* A field that is waiting shows a turning ring at its end. */
+.loadingInput {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 10px;
+    display: none;
+    width: 14px;
+    height: 14px;
+    background: url("sval/icons/loader-circle.svg") center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: var(--sval-ink-muted);
+    animation: pdf-turn 1s linear infinite;
+  }
+
+  &:has(> :is(.loading, [data-status="pending"]))::after {
+    display: block;
+  }
+}
+
+@keyframes pdf-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* A switch. */
+.toggle-button {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sval-control-edge);
+
+  &::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--sval-switch-knob-off);
+    transition: translate var(--pdf-ease);
+  }
+
+  &[aria-pressed="true"] {
+    background: var(--sval-action);
+
+    &::before {
+      translate: calc(16px * var(--dir-factor));
+      background: #ffffff;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- toolbar */
+
+.toolbar {
+  z-index: 2;
+
+  /* Until the window says whose the toolbar is. */
+  :root:not([data-sval-toolbar]) & {
+    visibility: hidden;
+  }
+}
+
+#toolbarContainer {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--toolbar-height);
+  background: var(--pdf-surface);
+  box-shadow: 0 1px 0 var(--sval-border);
+}
+
+.toolbarHorizontalGroup {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+#toolbarViewer {
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 100%;
+  padding-inline: 6px;
+}
+
+.toolbarButtonWithContainer {
+  position: relative;
+  flex: none;
+}
+
+:is(.splitToolbarButtonSeparator, .verticalToolbarSeparator, .toolbarButtonSpacer) {
+  width: 6px;
+}
+
+.toolbarLabel {
+  color: var(--sval-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#pageNumber {
+  appearance: textfield;
+  width: 52px;
+  margin-inline: 6px;
+  text-align: center;
+}
+
+.dropdownToolbarButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  > select {
+    min-width: 140px;
+    padding-inline-end: 32px;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 12px;
+    width: 14px;
+    height: 14px;
+    background: url("sval/icons/chevron-down.svg") center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+    pointer-events: none;
+  }
+}
+
+/* The name of a feature is enough. */
+.newBadge {
+  display: none;
+}
+
+.visibleMediumView {
+  display: none;
+}
+
+@media (max-width: 750px) {
+  .hiddenMediumView {
+    display: none;
+  }
+
+  .visibleMediumView {
+    display: block;
+  }
+}
+
+@media (max-width: 690px) {
+  .hiddenSmallView {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  #scaleSelectContainer {
+    display: none;
+  }
+}
+
+@media (max-width: 460px) {
+  #editorModeButtons {
+    display: none;
+  }
+}
+
+/* The window has the toolbar. What stays here for its script takes no room
+   and no part in the page, and the popups inside show themselves. */
+[data-sval-toolbar="window"] {
+  #toolbarContainer {
+    background: none;
+    box-shadow: none;
+  }
+
+  #toolbarViewer {
+    visibility: hidden;
+  }
+
+  #viewsManager {
+    visibility: visible;
+  }
+}
+
+#loadingBar {
+  position: absolute;
+  top: var(--toolbar-height);
+  inset-inline: 0 var(--progressBar-end-offset, 0);
+  z-index: 1;
+  height: 3px;
+  overflow: hidden;
+
+  .progress {
+    width: 100%;
+    height: 100%;
+    background: var(--sval-accent);
+    transform: scaleX(var(--progressBar-percent, 0%));
+    transform-origin: calc(50% - 50% * var(--dir-factor)) 0;
+    transition: transform var(--pdf-ease);
+  }
+
+  &.indeterminate .progress {
+    width: 30%;
+    transform: none;
+    animation: pdf-slide 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes pdf-slide {
+  to {
+    translate: calc(233% * var(--dir-factor));
+  }
+}
+
+/* ---------------------------------------------------------------- popups */
+
+.editorParamsToolbar,
+#secondaryToolbar,
+#findbar,
+.popupMenu {
+  position: absolute;
+  z-index: 30000;
+  box-sizing: border-box;
+  max-width: calc(100vw - 2 * var(--pdf-gap));
+  border-radius: 16px;
+  background: var(--pdf-surface);
+  box-shadow: var(--pdf-popup-shadow);
+  color: var(--sval-ink-body);
+  cursor: default;
+}
+
+:is(.editorParamsToolbar, #secondaryToolbar) {
+  top: calc(100% + var(--pdf-gap));
+  inset-inline-end: 0;
+  width: max-content;
+  min-width: 240px;
+}
+
+.menuContainer {
+  box-sizing: border-box;
+  max-height: calc(var(--viewer-container-height) - 2 * var(--pdf-gap));
+  overflow-y: auto;
+}
+
+:is(#secondaryToolbar, #editorStampParamsToolbar, #editorSignatureParamsToolbar) {
+  padding: 6px;
+}
+
+/* A row of a menu keeps its rounded box. */
+.toolbarButton.labeled,
+.popupMenu > button,
+.toolbarAddSignatureButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: default;
+
+  &:is(:hover, :focus-visible) {
+    background: var(--sval-hover-tint);
+    color: var(--sval-ink);
+  }
+
+  &:is(.toggled, .selected)::after {
+    content: "";
+    width: 16px;
+    height: 16px;
+    margin-inline-start: auto;
+    background: url("sval/icons/check.svg") center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: var(--sval-accent);
+  }
+
+  &[href="#"] {
+    color: color-mix(in srgb, var(--sval-ink-body) 45%, var(--pdf-surface));
+    pointer-events: none;
+  }
+}
+
+.horizontalToolbarSeparator,
+.dialogSeparator,
+dialog .separator,
+.editorParamsToolbar .divider,
+.commentPopup hr {
+  width: auto;
+  height: 0;
+  margin: 6px 10px;
+  border: 0;
+  border-top: 1px solid var(--sval-border);
+}
+
+.editorParamsToolbarContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.editorParamsSetter,
+.toggler {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.editorParamsColor {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+
+  &::-moz-color-swatch {
+    border: 1px solid var(--sval-border-strong);
+    border-radius: 999px;
+  }
+}
+
+.editorParamsSlider {
+  flex: 0 1 120px;
+  min-width: 0;
+}
+
+/* Highlight colors, in the popup and in a highlight's own toolbar. */
+.colorPicker {
+  .swatch {
+    display: block;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--sval-border-strong);
+    border-radius: 999px;
+    forced-color-adjust: none;
+  }
+
+  .dropdown {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+
+    > button {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: none;
+
+      &[aria-selected="true"] > .swatch {
+        outline: 2px solid var(--sval-accent);
+        outline-offset: 2px;
+      }
+
+      &:hover > .swatch {
+        border-color: var(--sval-accent);
+      }
+    }
+  }
+}
+
+#editorHighlightColorPicker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.thicknessPicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+
+  &::before,
+  &::after {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--sval-ink-muted);
+  }
+
+  &::after {
+    width: 20px;
+    height: 20px;
+  }
+
+  > .editorParamsSlider {
+    flex: 1;
+  }
+}
+
+.basicColorPicker {
+  width: 28px;
+  padding: 4px;
+  border: 0;
+  background: none;
+
+  &::-moz-color-swatch {
+    margin: 0;
+    border-radius: 999px;
+  }
+}
+
+/* Saved signatures. */
+#addSignatureDoorHanger {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toolbarAddSignatureButtonContainer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbarAddSignatureButton {
+  width: 200px;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+:is(.toolbarAddSignatureButton > svg, #editSignatureView) {
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--sval-sunken);
+
+  > path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+
+    &.contours {
+      fill: currentColor;
+      stroke-width: 0.5px;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- find */
+
+#findbar {
+  top: calc(100% + var(--pdf-gap));
+  inset-inline-start: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: max-content;
+  padding: 8px;
+}
+
+#findInput {
+  width: 220px;
+
+  &[data-status="notFound"] {
+    border-color: var(--sval-result-error);
+  }
+}
+
+#findMsg[data-status="notFound"] {
+  color: var(--sval-result-error);
+}
+
+.toggleButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--sval-border);
+  border-radius: 999px;
+  color: inherit;
+
+  > input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+  }
+
+  &:hover {
+    background: var(--sval-hover-tint);
+  }
+
+  &:has(> input:checked) {
+    border-color: transparent;
+    background: var(--sval-action);
+    color: var(--sval-action-text);
+  }
+
+  &:has(> input:focus-visible) {
+    outline: 2px solid var(--sval-focus);
+    outline-offset: 1px;
+  }
+}
+
+/* ---------------------------------------------------------------- sidebars */
+
+.sidebar {
+  /* `Sidebar` in viewer.mjs reads these three. */
+  --sidebar-width: 239px;
+  --sidebar-min-width: 180px;
+  --sidebar-max-width: 632px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-min-width);
+  max-width: min(var(--sidebar-max-width), 100vw - 2 * var(--pdf-gap));
+  border-radius: 16px;
+  background: var(--pdf-surface);
+  box-shadow: var(--pdf-popup-shadow);
+
+  .sidebarResizer {
+    position: absolute;
+    inset-block: 16px;
+    inset-inline-start: -6px;
+    width: 4px;
+    border-radius: 999px;
+    cursor: ew-resize;
+
+    &:is(:hover, :focus-visible) {
+      background: var(--sval-accent);
+      outline: none;
+    }
+  }
+
+  &.resizing {
+    cursor: ew-resize;
+    user-select: none;
+
+    :not(.sidebarResizer) {
+      pointer-events: none;
+    }
+
+    .sidebarResizer {
+      background: var(--sval-accent);
+    }
+  }
+}
+
+#viewsManager {
+  --sidebar-width: 230px;
+
+  position: absolute;
+  top: calc(100% + var(--pdf-gap));
+  inset-inline-start: calc(-1 * var(--viewsManager-width, 230px) - 2 * var(--pdf-gap));
+  height: calc(var(--viewer-container-height) - 2 * var(--pdf-gap));
+  max-height: none;
+  overflow: visible;
+  transition: inset-inline-start var(--pdf-ease);
+
+  .viewsManagerOpen & {
+    inset-inline-start: var(--pdf-gap);
+  }
+
+  .sidebarResizer {
+    inset-inline: auto -6px;
+  }
+}
+
+#viewsManagerTitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+}
+
+.viewsManagerLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sval-ink);
+  font-weight: 600;
+}
+
+:is(#viewsManagerSelector, #actionSelector) {
+  position: relative;
+  flex: none;
+}
+
+.popupMenu {
+  top: calc(100% + 4px);
+  inset-inline-start: 0;
+  width: max-content;
+  min-width: 180px;
+  margin: 0;
+  padding: 6px;
+}
+
+button.hasPopupMenu {
+  &[aria-expanded="true"] + menu {
+    visibility: inherit;
+  }
+
+  &[aria-expanded="false"] + menu {
+    visibility: hidden;
+  }
+}
+
+#actionSelector > .popupMenu {
+  inset-inline: auto 0;
+}
+
+#viewsManagerAddFilePicker {
+  display: none;
+}
+
+#viewsManagerStatus > div:not(.hidden) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 6px 8px 6px 12px;
+  border-block: 1px solid var(--sval-border-subtle);
+  background: var(--sval-sunken);
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+.viewsManagerStatusLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#viewsManagerStatusWarning {
+  color: var(--sval-problem);
+}
+
+#viewsManagerStatusWaitingLabel::before {
+  animation: pdf-turn 1s linear infinite;
+}
+
+#viewsManagerContent {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-radius: 0 0 16px 16px;
+
+  &:has(#thumbnailsView.isDragging) {
+    overflow-x: hidden;
+  }
+}
+
+/* The small pages. pdf.js moves them and measures from their boxes as they
+   are dragged. */
+#thumbnailsView {
+  --thumbnail-width: 126px;
+
+  position: relative;
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: space-evenly;
+  gap: 28px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px 12px 28px;
+
+  &.isDragging {
+    cursor: grabbing;
+
+    input {
+      pointer-events: none;
+    }
+  }
+
+  &:is(.isDragging, .isDraggingFile) > .dragMarker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 2px solid var(--sval-accent);
+    border-radius: 999px;
+    contain: strict;
+  }
+
+  &:not(.pasteMode) .thumbnailPasteButton {
+    display: none;
+  }
+
+  &.pasteMode > .thumbnail {
+    flex-direction: column;
+
+    > input {
+      display: none;
+    }
+  }
+}
+
+.thumbnail {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  scroll-margin-top: 16px;
+
+  > input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+  }
+
+  &.isDragging > input {
+    visibility: hidden;
+  }
+
+  > .thumbnailImageContainer::after {
+    content: attr(page-number);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    translate: -50%;
+    min-width: 24px;
+    padding: 0 6px;
+    border-radius: 999px;
+    color: var(--sval-ink-muted);
+    font: 500 12px/18px var(--sval-font);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  > .thumbnailImageContainer[aria-current="page"]::after {
+    background: var(--sval-action);
+    color: var(--sval-action-text);
+  }
+}
+
+.thumbnailImageContainer {
+  --thumbnail-dragging-scale: 1.4;
+
+  position: relative;
+  box-sizing: content-box;
+  width: var(--thumbnail-width);
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--sval-border-strong);
+  user-select: none;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  &.missingThumbnailImage {
+    content-visibility: hidden;
+  }
+
+  &:hover {
+    box-shadow: 0 0 0 2px var(--sval-control-edge);
+  }
+
+  &[aria-current="page"] {
+    box-shadow: 0 0 0 3px var(--sval-accent);
+  }
+
+  &.placeholder {
+    background: var(--sval-hover-tint);
+    box-shadow: none;
+  }
+
+  &.draggingThumbnail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    box-shadow:
+      0 0 0 3px var(--sval-accent),
+      var(--sval-modal-shadow);
+    transform-origin: 0 0 0;
+    scale: calc(1 / var(--thumbnail-dragging-scale));
+    pointer-events: none;
+
+    > .thumbnailImageContainer {
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+
+    &.multiple::after {
+      content: attr(data-multiple-count);
+      top: auto;
+      bottom: 8px;
+      background: var(--sval-action);
+      color: var(--sval-action-text);
+    }
+  }
+}
+
+/* Outline, layers and attachments. */
+:is(.treeView, #attachmentsView) {
+  box-sizing: border-box;
+  padding: 4px 8px 12px;
+
+  > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    display: block;
+    padding: 5px 8px;
+    border-radius: 8px;
+    color: var(--sval-ink-body);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    user-select: none;
+    cursor: default;
+
+    &:hover {
+      background: var(--sval-hover-tint);
+      color: var(--sval-ink);
+    }
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.treeItem.selected > a {
+  background: var(--sval-hover-tint);
+  color: var(--sval-ink);
+  font-weight: 600;
+}
+
+.treeView.withNesting {
+  :is(& > .treeItem, .treeItem > .treeItems) {
+    margin-inline-start: 18px;
+  }
+}
+
+.treeItemToggler {
+  position: relative;
+  float: inline-start;
+  width: 0;
+  height: 0;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    inset-inline-end: 2px;
+    width: 14px;
+    height: 14px;
+    background: url("sval/icons/chevron-down.svg") center / contain no-repeat;
+    -moz-context-properties: fill;
+    fill: var(--sval-ink-muted);
+  }
+
+  &.treeItemsHidden {
+    &::before {
+      rotate: calc(-90deg * var(--dir-factor));
+    }
+
+    ~ .treeItems {
+      display: none;
+    }
+  }
+}
+
+/* The dot on the sidebar's button when the PDF has an outline, layers or
+   attachments. */
+.pdfSidebarNotification::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sval-accent);
+}
+
+/* ---------------------------------------------------------------- comments */
+
+#editorCommentParamsToolbar {
+  /* The panel keeps its place at its end. `Sidebar` in viewer.mjs moves its
+     start by hand as it is widened. */
+  inset-inline-start: auto !important;
+  background: none;
+  box-shadow: none;
+}
+
+#editorCommentsSidebar {
+  max-height: calc(var(--viewer-container-height) - 2 * var(--pdf-gap));
+  overflow: visible;
+}
+
+#editorCommentsSidebarHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  color: var(--sval-ink);
+  font-weight: 600;
+
+  .commentCount {
+    display: flex;
+    gap: 6px;
+  }
+}
+
+#editorCommentsSidebarCount {
+  color: var(--sval-ink-muted);
+}
+
+#editorCommentsSidebarListContainer {
+  min-height: 0;
+  overflow: auto;
+  border-radius: 0 0 16px 16px;
+}
+
+#editorCommentsSidebarList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 12px 12px;
+  list-style: none;
+}
+
+.sidebarComment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--sval-border);
+  border-radius: 12px;
+  background: var(--sval-sunken);
+
+  &:not(.noComments):hover {
+    border-color: var(--sval-control-hover-edge);
+  }
+
+  &.selected {
+    border-color: var(--sval-accent);
+  }
+
+  &:not(.selected, .noComments) .sidebarCommentText {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-height: 80px;
+    overflow: hidden;
+  }
+
+  a {
+    color: var(--sval-accent);
+  }
+}
+
+:is(.sidebarComment time, .commentPopupTime) {
+  color: var(--sval-ink-muted);
+  font-size: 12px;
+}
+
+:is(.commentPopupText, .sidebarCommentText .richText) {
+  margin-block: 0;
+
+  p:first-of-type {
+    margin-block: 0;
+  }
+
+  > * {
+    font-size: max(14px, calc(10px * var(--total-scale-factor, 1.4)));
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+  }
+
+  span {
+    color: var(--sval-ink) !important;
+  }
+}
+
+:is(.commentPopup, #commentManagerDialog) {
+  position: absolute;
+  box-sizing: border-box;
+  width: 340px;
+  min-width: 200px;
+  max-width: 100%;
+  margin: 0;
+}
+
+.commentPopup {
+  z-index: 100001;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 10px 14px 14px;
+  border-radius: 16px;
+  background: var(--pdf-surface);
+  box-shadow: var(--pdf-popup-shadow);
+  color: var(--sval-ink);
+  font: 500 13px/1.4 var(--sval-font);
+  pointer-events: auto;
+
+  &.dragging {
+    &,
+    * {
+      cursor: move !important;
+    }
+
+    button {
+      pointer-events: none;
+    }
+  }
+
+  &:not(.selected) .commentPopupButtons {
+    visibility: hidden;
+  }
+
+  hr {
+    align-self: stretch;
+    margin: 0;
+  }
+}
+
+.commentPopupTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: move;
+  user-select: none;
+}
+
+.commentPopupButtons {
+  display: flex;
+  cursor: default;
+}
+
+/* The marker on a page where a comment is. */
+.annotationCommentButton {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sval-raised);
+  box-shadow:
+    0 0 0 1px var(--sval-border-strong),
+    0 2px 6px rgb(var(--sval-palette-wash-light) / 0.2);
+  color: var(--sval-ink-body);
+  cursor: default;
+  pointer-events: auto;
+
+  &::before {
+    width: 14px;
+    height: 14px;
+  }
+
+  &:is(:hover, .selected) {
+    background: var(--sval-action) !important;
+    color: var(--sval-action-text);
+  }
+
+  .annotationLayer.disabled & {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- editors */
+
+/* The buttons under a selected highlight, drawing, image or text. */
+.editToolbar {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: content-box;
+  width: fit-content;
+  height: 28px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--pdf-surface);
+  box-shadow: var(--pdf-popup-shadow);
+  color: var(--sval-ink-body);
+  font: 500 13px var(--sval-font);
+  cursor: default;
+  pointer-events: auto;
+  user-select: none;
+
+  &:dir(ltr) {
+    transform-origin: 100% 0;
+  }
+
+  &:dir(rtl) {
+    transform-origin: 0 0;
+  }
+
+  .buttons {
+    display: flex;
+    align-items: center;
+    height: 100%;
+
+    > :is(.basic, .comment, .deleteButton) {
+      width: 28px;
+      height: 28px;
+    }
+
+    > .divider {
+      width: 0;
+      height: 16px;
+      margin-inline: 3px;
+      border-inline-start: 1px solid var(--sval-border);
+    }
+  }
+
+  .colorPicker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+
+    &:hover {
+      background: var(--sval-hover-tint);
+    }
+
+    .swatch {
+      width: 16px;
+      height: 16px;
+    }
+
+    .dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 50%;
+      translate: -50%;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 999px;
+      background: var(--pdf-surface);
+      box-shadow: var(--pdf-popup-shadow);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- messages */
+
+.messageBar {
+  box-sizing: border-box;
+  padding: 8px 8px 8px 16px;
+  border-radius: 16px;
+  background: var(--sval-problem-tint);
+  color: var(--sval-ink);
+
+  > div,
+  > div > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  > div > div {
+    flex: 1;
+    flex-wrap: wrap;
+  }
+
+  .title {
+    font-weight: 600;
+  }
+}
+
+#editorUndoBar {
+  position: fixed;
+  top: calc(var(--toolbar-height) + 12px);
+  left: 50%;
+  z-index: 10;
+  translate: -50%;
+  border-radius: 999px;
+  background: var(--pdf-surface);
+  box-shadow: var(--pdf-popup-shadow);
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------- dialogs */
+
+dialog {
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  border: 0;
+  border-radius: 20px;
+  background: var(--pdf-surface);
+  box-shadow: var(--sval-modal-shadow);
+  color: var(--sval-ink-body);
+  font: 500 13px/1.4 var(--sval-font);
+
+  &::backdrop {
+    background: var(--sval-modal-dim);
+  }
+
+  .mainContainer {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .title:not(.messageBar *) {
+    color: var(--sval-ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  a {
+    color: var(--sval-accent);
+  }
+
+  .buttonRow,
+  .dialogButtonsGroup {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+
+#passwordDialog {
+  width: 360px;
+
+  .row + .row,
+  .buttonRow {
+    margin-top: 14px;
+  }
+
+  #password {
+    width: 100%;
+  }
+}
+
+#documentPropertiesDialog {
+  width: 460px;
+
+  .row {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 3px;
+
+    > span {
+      color: var(--sval-ink-muted);
+    }
+
+    > p {
+      margin: 0;
+      color: var(--sval-ink);
+      overflow-wrap: anywhere;
+      user-select: text;
+    }
+  }
+
+  .separator {
+    margin: 8px 0;
+  }
+
+  .buttonRow {
+    margin-top: 16px;
+  }
+}
+
+#commentManagerDialog {
+  padding: 16px;
+
+  #commentManagerToolbar {
+    cursor: move;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 120px;
+  }
+}
+
+.signatureDialog {
+  width: 560px;
+}
+
+#addSignatureDialogLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#addSignatureDialog.waiting::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  cursor: wait;
+}
+
+#addSignatureOptions {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--sval-sunken);
+
+  > [role="tab"] {
+    flex: 1;
+    height: 30px;
+    margin: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    font-weight: 600;
+
+    &:hover {
+      background: var(--sval-hover-tint);
+    }
+
+    &[aria-selected="true"] {
+      background: var(--sval-action);
+      color: var(--sval-action-text);
+    }
+  }
+}
+
+#addSignatureActionContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  > [role="tabpanel"] {
+    position: relative;
+    display: none;
+    height: 220px;
+    overflow: hidden;
+    border: 1px solid var(--sval-border);
+    border-radius: 12px;
+    background: var(--sval-sunken);
+    color: var(--sval-ink);
+
+    > svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  &[data-selected="type"] > #addSignatureTypeContainer,
+  &[data-selected="draw"] > #addSignatureDrawContainer,
+  &[data-selected="image"] > #addSignatureImageContainer {
+    display: block;
+  }
+}
+
+/* The typed signature's face is what the saved signature is drawn from
+   (`SignatureManager` in viewer.mjs). */
+.dialog #addSignatureTypeInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font:
+    italic 400 44px "Brush script",
+    "Apple Chancery",
+    "Segoe script",
+    "Freestyle Script",
+    "Palace Script MT",
+    "Brush Script MT",
+    cursive,
+    serif;
+  text-align: center;
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+
+  &::placeholder {
+    color: var(--sval-ink-muted);
+    font: 300 32px var(--sval-font);
+  }
+}
+
+:is(#addSignatureDrawPlaceholder, #addSignatureImagePlaceholder) {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--sval-ink-muted);
+  user-select: none;
+
+  a {
+    text-decoration: underline;
+  }
+}
+
+#addSignatureDraw {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  cursor:
+    url("images/cursor-editorInk.svg") 0 16,
+    pointer;
+}
+
+#addSignatureImage {
+  fill: currentColor;
+  stroke: none;
+}
+
+#addSignatureFilePicker {
+  position: absolute;
+  visibility: hidden;
+}
+
+#thickness {
+  position: absolute;
+  inset: auto 0 10px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: var(--pdf-surface);
+    box-shadow: 0 0 0 1px var(--sval-border);
+    pointer-events: auto;
+  }
+}
+
+#addSignatureControls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#horizontalContainer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+:is(#addSignatureDescriptionContainer, #editSignatureDescriptionContainer) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inputWithClearButton {
+  position: relative;
+  display: flex;
+
+  > input {
+    flex: 1;
+    min-width: 0;
+    padding-inline-end: 34px;
+  }
+
+  > .clearInputButton {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+#addSignatureSaveContainer {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: 4px 8px;
+
+  > input {
+    margin: 0;
+  }
+
+  &:not(.fullStorage) > #addSignatureSaveWarning {
+    display: none;
+  }
+}
+
+#addSignatureSaveWarning {
+  color: var(--sval-ink-muted);
+  font-size: 12px;
+}
+
+#editSignatureDescriptionAndView {
+  display: flex;
+  gap: 16px;
+
+  > #editSignatureView {
+    width: 200px;
+    height: 160px;
+    border-radius: 12px;
+  }
+}
+
+/* ---------------------------------------------------------------- contrast */
+
+/* Forced colours leave no fill behind a button, so its state is an edge. */
+@media (forced-colors: active) {
+  :root {
+    --pdf-canvas: Canvas;
+  }
+
+  :is(.editorParamsToolbar, #secondaryToolbar, #findbar, .popupMenu, .sidebar, .commentPopup, .editToolbar, dialog, #editorUndoBar) {
+    border: 1px solid CanvasText;
+  }
+
+  :is(.toolbarButton.toggled, .toggleButton:has(> input:checked), [role="tab"][aria-selected="true"], .toggle-button[aria-pressed="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  :is(.toolbarButton, .popupMenu > button, .closeButton, .toggleButton):hover {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  .thumbnailImageContainer {
+    outline: 1px solid ButtonText;
+
+    &:is(:hover, [aria-current="page"]) {
+      outline: 3px solid Highlight;
+    }
+  }
+}

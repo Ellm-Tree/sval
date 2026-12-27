@@ -348,10 +348,10 @@ the panel, with concave fillets where the stem meets it and no arrow.
 On macOS the panel grows out of its button. The stem runs out of the button first, at
 its own width and round at its tip, and the panel swells from that tip to its
 size, over 260ms, slow to start and slow to land. Its contents stand where
-they stay and are uncovered as it grows. Dismissed by Escape, a click outside
-it or a click on its button, it goes back into the button over 150ms. A
-choice made in it closes it at once, so what was chosen never waits. Where
-motion is reduced, it opens and closes in place. So does a permission prompt,
+they stay and are uncovered as it grows. It goes back into the button over
+150ms, whatever closes it: Escape, a click outside it, a click on its button,
+a choice made in it or Sval itself. What was chosen runs as it closes and
+never waits for it. Where motion is reduced, it opens and closes in place. So does a permission prompt,
 whose buttons ignore a press for a moment after it shows and must be in sight
 for all of it.
 
@@ -364,7 +364,7 @@ While it is open, the button's slice of its cluster gives way to the pill,
 so the joined shape is the only shape there.
 One 1px edge traces the joined outline, in the address pill's border colour
 (`--sval-pill-border`, the text colour under increased contrast), and one
-drop shadow falls from it (`--sval-stem-shadow`). The popover's own window
+drop shadow falls from it (`--sval-stem-box-shadow`). The popover's own window
 draws the whole joined shape, around the button's face, down the stem and
 around the panel, as one filled path stroked once, so the edge keeps one
 width and one line at any display scale. The fill covers the button too, and

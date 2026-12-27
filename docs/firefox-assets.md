@@ -66,8 +66,8 @@ committed.
 | `browser/themes/shared/panic-panel/header@2x.png` | Forget button panel | Kept: a generic reset arrow |
 | `browser/themes/shared/tabbrowser/connecting*.png`, `toolkit/themes/shared/media/*.png`, `toolkit/themes/shared/icons/pendingpaint.png` | Tab and media loading | Kept: spinners |
 | `toolkit/components/pdfjs/content/web/images/cursor-editorTextHighlight.svg` | PDF viewer highlight cursor | Kept: a glyph |
+| `toolkit/components/pdfjs/content/web/images/altText_disclaimer.svg` | PDF viewer alt text | Removed (`pdf-viewer-look.delete`) |
 | `toolkit/themes/shared/icons/EU-trust-mark*.svg` | Site information panel, for a site with an EU qualified certificate | Kept: the EU's mark, nominative |
-| `toolkit/components/pdfjs/content/web/images/altText_disclaimer.svg` | PDF viewer alt text | Kept: generic sparkles |
 | `browser/components/preferences/etp-advanced-banner.svg`, `browser/components/preferences/etp-toggle-promo.svg` | Settings, privacy | Kept: generic UI sketches |
 | `browser/themes/addons/alpenglow/preview.svg` | about:addons themes | Removed (`remove-firefox-themes.delete`) |
 | `browser/themes/*/monitor-base.png`, `browser/themes/*/monitor-border.png`, `browser/themes/*/pageInfo.png` | Set as desktop background, Page Info | Kept: generic |

@@ -534,12 +534,21 @@ export const SvalMenu = {
       },
       /**
        * Opens it from `anchor`, at the one distance from it every menu
-       * keeps.
+       * keeps. One with Fluent strings opens once it has them: a menu that
+       * gets its words while open widens from the place its narrower self was
+       * given, past the window's edge.
        *
        * @param {Element} anchor
        * @param {string} [position] An `openPopup` position.
        */
-      openFrom(anchor, position = "after_start") {
+      async openFrom(anchor, position = "after_start") {
+        if (popup.querySelector("[data-l10n-id]")) {
+          await doc.l10n.translateFragment(popup);
+          // Another menu of its name took its place, or its button went.
+          if (!popup.isConnected || !anchor.isConnected) {
+            return;
+          }
+        }
         popup.openPopup(anchor, position);
       },
       /**

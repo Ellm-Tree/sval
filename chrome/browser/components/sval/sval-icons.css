@@ -162,6 +162,13 @@
   --sval-icon-overflow: url("chrome://browser/content/sval/icons/chevrons-right.svg");
   --sval-icon-open-external: url("chrome://browser/content/sval/icons/external-link.svg");
   --sval-icon-link: url("chrome://browser/content/sval/icons/link.svg");
+  --sval-icon-pdf-sidebar: url("chrome://browser/content/sval/icons/panel-left.svg");
+  --sval-icon-pdf-zoom-out: url("chrome://browser/content/sval/icons/minus.svg");
+  --sval-icon-pdf-comment: url("chrome://browser/content/sval/icons/message-square-text.svg");
+  --sval-icon-pdf-signature: url("chrome://browser/content/sval/icons/signature.svg");
+  --sval-icon-pdf-highlight: url("chrome://browser/content/sval/icons/highlighter.svg");
+  --sval-icon-pdf-text: url("chrome://browser/content/sval/icons/type.svg");
+  --sval-icon-print: url("chrome://browser/content/sval/icons/printer.svg");
   --sval-icon-group-by: url("chrome://browser/content/sval/icons/list-tree.svg");
   --sval-icon-archived: url("chrome://browser/content/sval/icons/archive.svg");
   --sval-icon-satellite-feed: url("chrome://browser/content/sval/icons/satellite.svg");

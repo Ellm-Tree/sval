@@ -839,7 +839,10 @@ add_task(async function an_agent_apps_list_acts_on_its_workspaces() {
     "Delete Workspace… in the Workspace menu"
   );
   doc = await dialogDocument('sval-button[data-button="ok"]');
-  Assert.ok(!SvalPanel.strip.appMenu, "the list closes for the question");
+  await TestUtils.waitForCondition(
+    () => !SvalPanel.strip.appMenu,
+    "the list closes for the question"
+  );
   doc.querySelector('sval-button[data-button="ok"]').click();
   await TestUtils.waitForCondition(
     () => !app() && itemOf(two) && !itemOf(one),
