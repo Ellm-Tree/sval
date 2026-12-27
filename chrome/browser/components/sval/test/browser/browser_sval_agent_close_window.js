@@ -50,6 +50,92 @@ add_task(async function an_agent_closes_its_window_and_keeps_its_tabs() {
 });
 
 /**
+ * Pairs an agent and adds a workspace of the user's that no window shows,
+ * which a window left without one would take.
+ *
+ * @returns {Promise<{agent: object, workspaceId: string, free: string}>}
+ */
+async function agentBesideAFreeWorkspace() {
+  const agent = await connectAgent();
+  const paired = await pairAgent(agent);
+  const [{ workspaceId }] = paired.record.workspaces;
+  const free = await SvalPanel.engine.mutate({
+    kind: "addWorkspace",
+    name: "The user's own",
+    id: crypto.randomUUID(),
+    now: Date.now(),
+  });
+  atTaskEnd(() => removeWorkspace(free));
+  await SvalPanel.refresh();
+  return { agent, workspaceId, free };
+}
+
+/**
+ * Closes `win` as the task ends, if it is still open.
+ *
+ * @param {Window} win
+ */
+function closeAtTaskEnd(win) {
+  atTaskEnd(async () => {
+    if (!win.closed) {
+      await within(BrowserTestUtils.closeWindow(win), 10_000, "it closing");
+    }
+  });
+}
+
+add_task(async function an_agents_window_closes_with_its_workspace() {
+  const { windowForWorkspace } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalAgentTabs.sys.mjs"
+  );
+  const { agent, workspaceId, free } = await agentBesideAFreeWorkspace();
+  const win = expectOpened(
+    await within(
+      windowForWorkspace(workspaceId, { open: true }),
+      20_000,
+      "a window opening on the agent's workspace"
+    )
+  );
+  closeAtTaskEnd(win);
+  const closed = BrowserTestUtils.windowClosed(win);
+  const reply = await agent.call("delete_workspace");
+  Assert.ok(!reply.isError, "the agent deletes its workspace");
+  await within(closed, 10_000, "the agent's window closing");
+  Assert.ok(!window.closed, "the user's window stays open");
+  Assert.equal(
+    await windowForWorkspace(free),
+    null,
+    "and no window came up on the user's other workspace"
+  );
+});
+
+add_task(async function a_users_window_outlives_the_agents_workspace() {
+  const { agent, workspaceId, free } = await agentBesideAFreeWorkspace();
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    20_000,
+    "a window of the user's opening"
+  );
+  closeAtTaskEnd(win);
+  await within(win.SvalPanel.started, 20_000, "its panel's startup");
+  const shown = SvalWindowWorkspace.of(win);
+  const own = shown.id;
+  await within(shown.switchTo(workspaceId), 10_000, "it switching");
+  Assert.equal(shown.id, workspaceId, "the user watches the agent in it");
+
+  const reply = await agent.call("delete_workspace");
+  Assert.ok(!reply.isError, "the agent deletes its workspace");
+  await within(
+    TestUtils.waitForCondition(
+      () => [own, free].includes(shown.id),
+      "the window shows one of the user's workspaces"
+    ),
+    10_000,
+    "the window moving on"
+  );
+  Assert.ok(!win.closed, "the user's window stays open");
+});
+
+/**
  * The daily sweep deletes an agent workspace no session has held for longer
  * than the setting. One a window shows is in front of the user, who may be
  * reading its tabs, so it stays until that window has closed.

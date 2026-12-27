@@ -129,6 +129,9 @@ export function workspaceKey(outerWindowID) {
  */
 const handedWorkspaces = new Map();
 
+/** The agent's workspace each window was opened for, by window. */
+const agentWindows = new WeakMap();
+
 /**
  * Tells a window Sval has just opened which workspace it was opened for.
  *
@@ -140,6 +143,19 @@ const handedWorkspaces = new Map();
  */
 export function handWorkspaceTo(win, id, { agent = false } = {}) {
   handedWorkspaces.set(win, { id, agent });
+  if (agent) {
+    agentWindows.set(win, id);
+  }
+}
+
+/**
+ * @param {object} win A chrome window.
+ * @returns {string|null} The agent's workspace Sval opened `win` for, or null
+ *   for every other window, one the user switched to an agent's workspace
+ *   included.
+ */
+export function agentWorkspaceOpenedFor(win) {
+  return agentWindows.get(win) ?? null;
 }
 
 /**

@@ -9,6 +9,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalAlwaysPrivate:
     "moz-src:///browser/components/sval/SvalAlwaysPrivate.sys.mjs",
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   CURRENT_WORKSPACE_KEY:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   MADE_WORKSPACE_KEY:
@@ -22,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalRestore: "moz-src:///browser/components/sval/SvalRestore.sys.mjs",
   SvalSerialQueue: "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs",
   WORKSPACE: "moz-src:///browser/components/sval/SvalTree.sys.mjs",
+  agentWorkspaceOpenedFor:
+    "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   closedWindowsDecided:
     "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
   currentWorkspace: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
@@ -137,8 +140,8 @@ export class SvalWindowWorkspace {
   inMemory = false;
 
   /**
-   * Whether the window is closing because every workspace has a window of
-   * its own. Set before the close, so that no other window resolving at the
+   * Whether the window is closing because it has no workspace left to show
+   * ({@link resolve}). Set before the close, so that no other window resolving at the
    * same moment counts this one as still showing anything.
    */
   closing = false;
@@ -160,7 +163,7 @@ export class SvalWindowWorkspace {
    * Where each window showing one of `leaving` goes once the document loses
    * it, as {@link resolve} picks: for each such workspace, the workspace in
    * `nodes` that window lands on. A workspace no window shows, or whose
-   * window would have nowhere to go, is left out.
+   * window closes or would have nowhere to go, is left out.
    *
    * @param {object} nodes The document the windows will draw.
    * @param {string[]} leaving Ids the document is about to lose.
@@ -174,7 +177,7 @@ export class SvalWindowWorkspace {
       if (!shown || shown.inMemory || shown.closing || win.closed) {
         continue;
       }
-      if (!gone.has(shown.id)) {
+      if (!gone.has(shown.id) || shown.#closesWithAgent()) {
         continue;
       }
       const to = lazy.currentWorkspace(nodes, null, shown.takenElsewhere());
@@ -615,21 +618,42 @@ export class SvalWindowWorkspace {
    * deletes nothing, because what it showed is gone already, and another
    * window is open, the one showing each remaining workspace.
    *
+   * A window Sval opened for an agent closes with the agent's workspace too
+   * ({@link #closesWithAgent}), so an agent that finishes brings none of the
+   * user's workspaces up.
+   *
    * @returns {Promise<boolean>} whether the window changed workspace.
    */
   async resolve() {
     const { nodes } = this.#host;
-    const id = this.#landing(this.#id ?? this.remembered());
-    if (id === null && this.#id && lazy.workspaceIds(nodes).length) {
-      lazy.SvalLog.info(
-        "every workspace has a window of its own, so this window closes"
-      );
+    const ids = lazy.workspaceIds(nodes);
+    const id =
+      this.#id && !ids.includes(this.#id) && this.#closesWithAgent()
+        ? null
+        : this.#landing(this.#id ?? this.remembered());
+    if (id === null && this.#id && ids.length) {
+      lazy.SvalLog.info("this window has no workspace to show, so it closes");
       // Marked first; see {@link closing}.
       this.closing = true;
       this.#win.close();
       return false;
     }
     return this.show(id);
+  }
+
+  /**
+   * Whether the window closes when the workspace it shows is deleted: it
+   * shows the agent's workspace Sval opened it for. Sval's only window stays,
+   * since closing the last one quits Sval on Windows and Linux.
+   *
+   * @returns {boolean}
+   */
+  #closesWithAgent() {
+    return (
+      !!this.#id &&
+      lazy.agentWorkspaceOpenedFor(this.#win) === this.#id &&
+      lazy.BrowserWindowTracker.windowCount > 1
+    );
   }
 
   /**
