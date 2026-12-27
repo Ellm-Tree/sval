@@ -3,7 +3,6 @@
 
 import CryptoKit
 import Foundation
-import UIKit
 
 /// The document every screen shows: the `workspaces` document
 /// (`SvalPanelModel.SYNC_DOCUMENT` on the desktop).
@@ -653,16 +652,15 @@ actor Syncer {
             do {
                 files.append(PeerFile(path: path, bytes: try folder.read(path)))
             } catch {
+                // A folder out of reach says nothing of the file.
+                switch error as? ConnectorError {
+                case .Unreachable?, .DropboxUnreachable?: throw error
+                default: break
+                }
                 // This device's own file that exists and cannot be read stops
                 // the pass: merging without it would publish a state that has
                 // lost what only it holds (`docs/host-contract.md` §1).
-                if owns.contains(path) {
-                    // A folder out of reach says nothing of the file.
-                    switch error as? ConnectorError {
-                    case .Unreachable?, .DropboxUnreachable?: throw error
-                    default: throw SyncError.ownFileUnreadable
-                    }
-                }
+                if owns.contains(path) { throw SyncError.ownFileUnreadable }
                 unreadable.append(path)
             }
         }
@@ -1241,15 +1239,6 @@ struct SyncReport: Decodable {
         refusedWrite && !schemaTooNew.contains(where: \.own)
     }
 
-    /// Every file this pass could not use.
-    var problems: Set<String> {
-        // This device's own file is set aside without a word (decision
-        // 1144), so it is never one the user is told about.
-        // Another device's file from a newer Sval is not damaged. It has its
-        // own message (`NewerVersion`).
-        Set(errors.filter { !$0.own }.map(\.path) + unreadable)
-    }
-
     struct Problem: Decodable {
         var path: String
         /// Whether it is this device's own file.
@@ -1279,9 +1268,8 @@ enum SyncError: LocalizedError {
         case .notASvalFolder:
             return "This folder has no Sval data. Choose the folder your other devices sync through."
         case .ownFileUnreadable:
-            // Read by AppModel alone, on the main actor.
-            let device = MainActor.assumeIsolated { UIDevice.current.model }
-            return "This \(device)'s own file in the folder can't be read yet. Sval will try again."
+            // Sval mends it without telling the user (`setAsideIfDue`).
+            return nil
         case .restoring:
             return "Sval is restoring the sync data from before the update. Try again once the restore is done."
         }

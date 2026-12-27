@@ -115,6 +115,40 @@ final class PassFailureTests: AppModelTestCase {
         XCTAssertNil(model.message)
     }
 
+    /// The next pass tries the file again, and the user can't mend it.
+    func testAnotherDevicesUnreadableFileIsNeverSaid() async throws {
+        let model = try await launched()
+        harness.folder.failReads(of: harness.peer.deviceHex, CocoaError(.fileReadNoPermission))
+        for _ in 0..<3 {
+            await harness.pass()
+            XCTAssertNil(model.message)
+        }
+        XCTAssertNil(model.unreachableSince, "the folder is in reach")
+    }
+
+    /// Sval sets the file aside and writes it again by itself.
+    func testThisDevicesUnreadableFileIsNeverSaid() async throws {
+        let model = try await launched()
+        let synced = model.lastSynced
+        let device = try XCTUnwrap(model.syncer?.deviceHex)
+        harness.folder.failReads(of: device, CocoaError(.fileReadNoPermission))
+        model.unreachableSince = longAgo
+        await harness.pass()
+        XCTAssertEqual(model.lastSynced, synced, "the pass stopped at the file")
+        XCTAssertNil(model.message)
+        XCTAssertNil(model.unreachableSince, "the folder is in reach")
+    }
+
+    /// A connection that drops partway through a pass is an outage, and
+    /// says nothing of the file being read.
+    func testAConnectionLostWhileReadingAnotherDevicesFileIsAnOutage() async throws {
+        let model = try await launched()
+        harness.folder.failReads(of: harness.peer.deviceHex, ConnectorError.Unreachable(message: ""))
+        await harness.pass()
+        XCTAssertNotNil(model.unreachableSince)
+        XCTAssertNil(model.message, "a blip is not said")
+    }
+
     func testARefusedSignInIsSaidAtOnce() async throws {
         let model = try await launched()
         harness.folder.fail(ConnectorError.DropboxSignIn)

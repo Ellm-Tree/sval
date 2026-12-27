@@ -96,16 +96,11 @@ extension AppModel {
             lastSynced = .now
             unreachableSince = nil
             passFailure = nil
-            // A file caught mid-write fails once and is read on the next
-            // pass, so only a file that fails twice running is reported.
-            let lasting = report.problems.intersection(lastProblems)
-            lastProblems = report.problems
-            let unreadable = lasting.isEmpty ? nil : "\(lasting.count) file(s) in the folder couldn't be read."
-            // The toast carries one message. A newer Sval's file is not
-            // damaged and updating this app fixes it, so that message wins
-            // while it applies. A file that couldn't be read is reported
-            // again on the next pass if it still can't be. Settings keeps
-            // the full sentence, which the toast is too short for.
+            // Another device's file that couldn't be read goes to the log
+            // alone: every pass tries it again, and the user can't mend it.
+            // A newer Sval's file is said, since updating this app fixes
+            // it. Settings keeps the full sentence, which the toast is too
+            // short for.
             let names = settings.reduce(into: [String: String]()) { names, setting in
                 if setting.key.hasPrefix("sval.device.name."), let name = setting.value as? String {
                     names[String(setting.key.dropFirst("sval.device.name.".count))] = name
@@ -116,12 +111,18 @@ extension AppModel {
             if detail != newerVersion { newerVersion = detail }
             let announcement = NewerVersion.announcement(devices: newer, names: names, announced: announcedNewer)
             announcedNewer = announcement.announced
-            let problem = announcement.toast ?? unreadable
-            if problem != message { message = problem }
+            if announcement.toast != message { message = announcement.toast }
         } catch SyncError.restoring {
             // The syncer that refused is being replaced, and the next pass
             // runs on the one that follows it.
             return
+        } catch SyncError.ownFileUnreadable {
+            guard source == from else { return }
+            // The folder answered, and the syncer sets the file aside once
+            // it has stayed unreadable (`ownFileSetAside`). Only Sval can
+            // mend it, so it goes to the log alone.
+            Diagnostics.log("sync: this device's own file in the folder is unreadable")
+            forgetOutage()
         } catch {
             guard source == from else { return }
             Diagnostics.log("sync: failed \(Diagnostics.name(error))")

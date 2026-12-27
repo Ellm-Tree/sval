@@ -186,8 +186,6 @@ final class AppModel {
     /// The connection to an SMB or Dropbox folder, made on first use and
     /// again after one fails.
     var connected: SharedFolder?
-    /// The files the last pass could not use.
-    var lastProblems: Set<String> = []
     /// When the folder stopped answering, while it hasn't since. Only time
     /// in the foreground counts, so each return starts afresh.
     var unreachableSince: Date?

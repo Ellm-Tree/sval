@@ -11,10 +11,8 @@ final class NewerVersionTests: XCTestCase {
         SyncReport.Problem(path: path, own: own, device: device)
     }
 
-    private func report(errors: [SyncReport.Problem] = [], newer: [SyncReport.Problem] = [],
-                        unreadable: [String] = []) -> SyncReport {
-        SyncReport(merged: 0, errors: errors, schemaTooNew: newer, ownWatermark: 0, refusedWrite: false,
-                   unreadable: unreadable)
+    private func report(newer: [SyncReport.Problem] = []) -> SyncReport {
+        SyncReport(merged: 0, errors: [], schemaTooNew: newer, ownWatermark: 0, refusedWrite: false)
     }
 
     private let unnamed = "Another device is running a newer version of Sval, so this iPhone can't sync with the newer version. Update Sval on this iPhone."
@@ -93,13 +91,5 @@ final class NewerVersionTests: XCTestCase {
     func testOwnFileFromANewerBuildIsNotAnotherDevice() {
         let newer = [problem("sval/workspaces/me.sval", own: true, device: "me")]
         XCTAssertEqual(NewerVersion.devices(in: report(newer: newer)), [])
-    }
-
-    func testNewerFilesAreNotCountedAsUnreadable() {
-        let newer = [problem("sval/workspaces/aa.sval", device: "aa")]
-        let broken = [problem("sval/workspaces/bb.sval", device: "bb")]
-        XCTAssertEqual(report(newer: newer).problems, [])
-        XCTAssertEqual(report(errors: broken, newer: newer, unreadable: ["sval/history/cc.sval"]).problems,
-                       ["sval/workspaces/bb.sval", "sval/history/cc.sval"])
     }
 }

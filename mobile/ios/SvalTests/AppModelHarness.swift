@@ -68,6 +68,14 @@ final class LockedFolder: SharedFolder, @unchecked Sendable {
         }
     }
 
+    /// Every file `device` wrote is listed, and reading one throws `error`.
+    func failReads(of device: String, _ error: Error) {
+        lock.withLock {
+            folder.unreadable = Set(folder.data.keys.filter { $0.contains(device) })
+            folder.readFailure = error
+        }
+    }
+
     func list(_ directory: String) throws -> [String] { try lock.withLock { try folder.list(directory) } }
     func files(_ directory: String) throws -> [FileEntry] { try lock.withLock { try folder.files(directory) } }
     func exists(_ path: String) throws -> Bool {

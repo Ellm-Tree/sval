@@ -16,6 +16,8 @@ final class MemoryFolder: SharedFolder, @unchecked Sendable {
     /// The files that are listed and do not read, as one a cloud provider
     /// has yet to download.
     var unreadable: Set<String> = []
+    /// What reading one of `unreadable` throws.
+    var readFailure: Error = CocoaError(.fileReadNoPermission)
     /// Set, every write throws it, as a folder that reads and takes no
     /// write does.
     var writeFailure: Error?
@@ -37,7 +39,7 @@ final class MemoryFolder: SharedFolder, @unchecked Sendable {
     func read(_ path: String) throws -> Data {
         if let failure { throw failure }
         reads.append(path)
-        if unreadable.contains(path) { throw CocoaError(.fileReadNoPermission) }
+        if unreadable.contains(path) { throw readFailure }
         guard let bytes = data[path] else { throw CocoaError(.fileReadNoSuchFile) }
         return bytes
     }
