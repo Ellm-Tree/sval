@@ -4,8 +4,6 @@ description: Sval's own keyboard shortcuts on macOS, Windows, and Linux, the bro
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Sval has shortcuts of its own for the Launcher, the Workspace panel, pins, Splits,
 Favorites, and Peeks. Sval also changes some everyday shortcuts.
@@ -17,19 +15,6 @@ of them there.
 
 ## The Launcher
 
-<Until v="0.1.0-rc.16">
-
-| Command | macOS | Windows and Linux |
-|---|---|---|
-| Open the Launcher | <kbd>⌘L</kbd> | <kbd>Ctrl+L</kbd> or <kbd>Alt+D</kbd> |
-| Open in a new tab | <kbd>⇧Enter</kbd> | <kbd>Shift+Enter</kbd> |
-| Open in a new window | <kbd>⇧⌘Enter</kbd> | <kbd>Ctrl+Shift+Enter</kbd> |
-| Open next to this tab in a Split | <kbd>⌥Enter</kbd> | <kbd>Alt+Enter</kbd> |
-| Remove a History or Search suggestions row | <kbd>⇧⌫</kbd> | <kbd>Shift+Delete</kbd> or <kbd>Shift+Backspace</kbd> |
-
-</Until>
-<Since v="0.1.0-rc.16">
-
 | Command | macOS | Windows and Linux |
 |---|---|---|
 | Open the Launcher | <kbd>⌘L</kbd> | <kbd>Ctrl+L</kbd> or <kbd>Alt+D</kbd> |
@@ -37,8 +22,6 @@ of them there.
 | Open in a Peek | <kbd>⇧⌘Enter</kbd> | <kbd>Ctrl+Shift+Enter</kbd> |
 | Open next to this tab in a Split | <kbd>⌥Enter</kbd> | <kbd>Alt+Enter</kbd> |
 | Remove a History or Search suggestions row | <kbd>⇧⌫</kbd> | <kbd>Shift+Delete</kbd> or <kbd>Shift+Backspace</kbd> |
-
-</Since>
 
 The last four shortcuts work on the selected row. They work in the
 Launcher and in the search field on the home page.
@@ -52,8 +35,6 @@ Launcher and in the search field on the home page.
 | Move between the address bar, the Workspace panel and the page | <kbd>F6</kbd>, or <kbd>⇧F6</kbd> to go back | <kbd>F6</kbd>, or <kbd>Shift+F6</kbd> to go back |
 | Undo closing tabs or deleting a group, while the Undo message shows | <kbd>⌘Z</kbd> | <kbd>Ctrl+Z</kbd> |
 
-<Since v="0.1.0-rc.16">
-
 These keys switch the window to another Workspace:
 
 | Command | macOS | Windows | Linux |
@@ -63,8 +44,6 @@ These keys switch the window to another Workspace:
 
 The keys follow the order of your Workspaces list and skip device
 Workspaces, Agent Workspaces, and Workspaces open in another window.
-
-</Since>
 
 These keys work while a row in the Workspace has focus. On a Mac, Alt is
 the <kbd>⌥</kbd> key and Ctrl is the <kbd>⌃</kbd> key.
@@ -90,12 +69,8 @@ the <kbd>⌥</kbd> key and Ctrl is the <kbd>⌃</kbd> key.
 | Open the row's menu | <kbd>Shift+F10</kbd> or the Menu key |
 | Widen or narrow the Workspace panel, on its edge | <kbd>←</kbd>, <kbd>→</kbd> |
 
-<Since v="0.1.0-rc.16">
-
 When you've selected several rows, <kbd>Alt</kbd> with an arrow key moves all
 of the selected rows.
-
-</Since>
 
 In the Workspaces list, <kbd>Shift+Enter</kbd> opens the selected Workspace
 in a new window.
@@ -183,14 +158,8 @@ shortcut until you give the command one.
   chosen tab, or every page of a chosen Split. When recently used order is
   turned off, <kbd>⌃Tab</kbd> (Ctrl+Tab) goes to the next tab in the
   Workspace.
-
-<Since v="0.1.0-rc.16">
-
 - **Previous and next tab.** On a Mac, <kbd>⌥⌘↑</kbd> goes to the previous
   tab and <kbd>⌥⌘↓</kbd> goes to the next tab.
-
-</Since>
-
 - **New window.** The new window shows the next Workspace in your list.
 - **Reopen Last Closed Tab.** You get back the tab you closed last in this
   Workspace, even when you closed the tab in another window. A window you
@@ -259,16 +228,11 @@ tab** does, and everywhere else the key opens a file.
 | Developer tools | <kbd>⌥⌘I</kbd> | <kbd>Ctrl+Shift+I</kbd> or <kbd>F12</kbd> | <kbd>Ctrl+Shift+I</kbd> or <kbd>F12</kbd> |
 | Quit | <kbd>⌘Q</kbd> | <kbd>Ctrl+Shift+Q</kbd> | <kbd>Ctrl+Q</kbd> |
 
-<Since v="0.1.0-rc.16">
-
 - **Several tabs at once.** When you've selected several tabs in the
   Workspace, the shortcuts to close, reload, and mute a tab act on every
   selected tab. The shortcut to copy a page's address without tracking
   parameters copies every selected tab's address. See
   [Act on several tabs at once](/docs/how-to/tabs/act-on-several-tabs-at-once/).
-
-</Since>
-
 - **Full screen.** <kbd>Esc</kbd> leaves full screen too, unless something
   else needs the key first: a page that uses <kbd>Esc</kbd>, an open menu,
   or the address bar's list. While a page loads, <kbd>Esc</kbd> stops the
@@ -292,13 +256,7 @@ A website can't use these keys for itself, even after you change them:
 - Remove from this site, Snip, and Colorshift this site.
 
 - Zero-G.
-
-<Since v="0.1.0-rc.16">
-
 - Previous Workspace and Next Workspace.
-
-</Since>
-
 - <kbd>F6</kbd> and <kbd>Shift+F6</kbd>.
 - Show or hide the Workspace panel, on Windows and Linux. On a Mac, websites get
   <kbd>⌃Z</kbd>, so a terminal in a web page can use that key.

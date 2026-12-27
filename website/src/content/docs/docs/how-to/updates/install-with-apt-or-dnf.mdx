@@ -9,20 +9,9 @@ import Until from "../../../../../components/docs/Until.astro";
 Add Sval's repository on Debian, Ubuntu, or Fedora, and apt or dnf installs
 Sval and updates Sval along with the rest of your system.
 
-<Until v="0.1.0-rc.16">
-
-The .deb and .rpm files on the [Download page](/download/) don't add the
-repository, so Sval installed from a .deb or .rpm never updates by itself.
-
-</Until>
-
-<Since v="0.1.0-rc.16">
-
 The .deb and .rpm files on the [Download page](/download/) add the
 repository when you install Sval. If you install Sval from a .deb or .rpm,
 skip the steps on this page.
-
-</Since>
 
 You use Ubuntu at work, and you want Sval's updates to arrive with your
 system's other updates.
@@ -84,16 +73,6 @@ each candidate and each regular release.
 
 - Sval updates when your system does, through `sudo apt upgrade`,
   `sudo dnf upgrade`, or your desktop's software updater.
-
-<Until v="0.1.0-rc.16">
-
-- If you installed Sval from the .deb or .rpm on the Download page, follow
-  the same steps, and apt or dnf updates the copy of Sval you have.
-
-</Until>
-
-<Since v="0.1.0-rc.16">
-
 - If you installed Sval from a .deb or .rpm before 0.1.0-rc.16, install the
   newest .deb or .rpm from the Download page to add the repository.
 - The .deb or .rpm of a release candidate adds the release candidate
@@ -109,9 +88,6 @@ each candidate and each regular release.
   and in `/etc/zypp/repos.d` on openSUSE.
 - Updating Sval doesn't add back a repository file you deleted.
 - Uninstalling Sval also removes the repository that the .deb or .rpm added.
-
-</Since>
-
 - apt and dnf check every Sval package against Sval's release key before
   installing the package.
 
