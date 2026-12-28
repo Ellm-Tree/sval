@@ -147,7 +147,7 @@ change, not a redesign.
 | Split view | In v1. Two to four tabs side by side in one window (`2026-10-18-split-view-design.md`). |
 | Tiling beyond a split | Post-v1. |
 | Command palette | In v1 as the Launcher: the address bar, grown into one place to find tabs, pins, Favorites, commands, history and the web (`2026-10-22-launcher-design.md`). |
-| Cloud provider APIs (Drive, OneDrive) | Post-v1. See §6.4. Dropbox and SMB are reached directly (decision 2650). |
+| Google Drive's API | Post-v1. See §6.4 and `2026-12-26-cloud-connectors-design.md` §7. Dropbox, SMB and OneDrive are reached directly. |
 | Mobile (iOS, Android) | v2 fast-follow. Designed for now. See §11. |
 | Linux | **In v1.** It ships as a tarball, a .deb and an .rpm (decision 0094). See §12. |
 | Inline Hide My Email | Post-v1. See §7.5. |
@@ -2436,6 +2436,12 @@ lists block.
 `api.dropboxapi.com`, `content.dropboxapi.com`) are contacted only when the
 user signs in to Dropbox to keep the shared folder there (desktop connectors
 spec §3, decision 2650).
+
+**OneDrive's hosts**, `login.microsoftonline.com` and `graph.microsoft.com`,
+are contacted only when the user keeps the shared folder in OneDrive (cloud
+connectors spec §6). Graph sends each file's download to an address on another
+of Microsoft's hosts: `my.microsoftpersonalcontent.com` or `*.files.1drv.com`
+for a personal account, and `*.sharepoint.com` for a work or school one.
 
 
 ## 11. Mobile (v2 fast-follow, designed for now)

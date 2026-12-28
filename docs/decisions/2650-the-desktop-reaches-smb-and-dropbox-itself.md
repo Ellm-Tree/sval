@@ -36,10 +36,6 @@ already a request to `sval-folder`, a native Rust program (decision 1437).
   whatever its features, and `ring` compiles C, which the Windows build of
   the helper has no compiler for. On Windows the calls go over SChannel; on
   macOS and Linux over rustls with `ring`.
-- **The helper and the iPhone connectors share no code.** The phone's are
-  UniFFI objects with the phone's own semantics, and the helper's operations
-  refuse links, cap sizes and never replace on a move. A shared crate would
-  change the phone's bindings for code the two use differently.
 
 ## Consequences
 

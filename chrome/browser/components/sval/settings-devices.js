@@ -123,7 +123,7 @@
           ?.querySelectorAll(controls) ?? []),
         ...[
           storage.locationDialog,
-          storage.dropboxDialog,
+          storage.cloudDialog,
           storage.serverDialog,
         ].flatMap(dialog => [...dialog.querySelectorAll(controls)]),
       ]) {

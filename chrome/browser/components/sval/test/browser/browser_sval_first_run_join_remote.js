@@ -28,8 +28,8 @@ Services.scriptloader.loadSubScript(
 const { SvalRemoteFolder } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs"
 );
-const { SignInCancelled, SvalDropbox } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalDropbox.sys.mjs"
+const { SignInCancelled, SvalCloudSignIn } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
 );
 
 /** The folders the stubbed Dropbox holds, by `/`-separated folder. */
@@ -42,10 +42,11 @@ const DROPBOX_FOLDERS = {
 /**
  * Stubs what reaches a server, for the rest of the file.
  *
- * @returns {{used: string[], signIn: object, reach: object}} the folders
+ * @returns {{used: string[], signIn: object, reach: object, made: string[][]}} the folders
  *   the step used, what the next Dropbox sign-in does (`{ token }` or
  *   `{ cancel: true }`), and whether a server or Dropbox folder answers
- *   (`{ fails: true }` for one that does not).
+ *   (`{ fails: true }` for one that does not, `{ empty: true }` for one that
+ *   holds no Workspaces), and the folders `made`.
  */
 function stubServers() {
   const used = [];
@@ -53,24 +54,36 @@ function stubServers() {
   const reach = { fails: false };
   const real = {
     chooseSharedFolder: SvalPanel.chooseSharedFolder,
-    signIn: SvalDropbox.signIn,
+    signIn: SvalCloudSignIn.signIn,
     listFolders: SvalSharedFolder.listFolders,
+    makeDir: SvalSharedFolder.makeDir,
   };
   SvalPanel.chooseSharedFolder = async path => {
     used.push(path);
-    return { reached: true };
+    return { reached: true, empty: !!reach.empty };
   };
-  SvalDropbox.signIn = async () => {
+  SvalCloudSignIn.signIn = async () => {
     if (signIn.cancel) {
       throw new SignInCancelled();
     }
     return signIn.token;
   };
+  const made = [];
+  SvalSharedFolder.makeDir = async ({ root, path }) => {
+    if (path.endsWith("?")) {
+      return { reachable: false, reason: "io-error", error: "UnknownError" };
+    }
+    made.push([root, path]);
+    return { reachable: true };
+  };
   SvalSharedFolder.listFolders = async ({ root, auth }) => {
+    if (reach.answer) {
+      return reach.answer;
+    }
     if (reach.fails) {
       return { reachable: false, reason: "io-error", error: "NetworkError" };
     }
-    const dropbox = SvalRemoteFolder.parseDropboxRoot(root);
+    const dropbox = SvalRemoteFolder.parseCloudRoot(root);
     if (!dropbox) {
       Assert.equal(auth.password, "secret", "the server is asked as signed in");
       return { reachable: true, folders: [] };
@@ -80,11 +93,12 @@ function stubServers() {
   };
   registerCleanupFunction(async () => {
     SvalPanel.chooseSharedFolder = real.chooseSharedFolder;
-    SvalDropbox.signIn = real.signIn;
+    SvalCloudSignIn.signIn = real.signIn;
     SvalSharedFolder.listFolders = real.listFolders;
+    SvalSharedFolder.makeDir = real.makeDir;
     await SvalRemoteFolder.keepOnly(null);
   });
-  return { used, signIn, reach };
+  return { used, signIn, reach, made };
 }
 
 /**
@@ -151,14 +165,14 @@ function showsChosenThenChange(doc, name, place) {
  * @returns {string[]} the folders the Dropbox panel lists.
  */
 function listed(section) {
-  return [...section.querySelectorAll(".sval-fr-dropbox-folder")].map(
+  return [...section.querySelectorAll(".sval-fr-cloud-folder")].map(
     row => row.dataset.name
   );
 }
 
 add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   keepFirstRunPrefs();
-  const { used, signIn, reach } = stubServers();
+  const { used, signIn, reach, made } = stubServers();
 
   const doc = await firstRunShown();
   await choosePath(doc, "join", STEPS.joinFolder);
@@ -166,11 +180,12 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   const smbButton = section.querySelector(".sval-fr-connect-smb");
   const dropboxButton = section.querySelector(".sval-fr-connect-dropbox");
   const smb = section.querySelector(".sval-fr-smb");
-  const dropbox = section.querySelector(".sval-fr-dropbox");
+  const dropbox = section.querySelector(".sval-fr-cloud");
   for (const way of [
     section.querySelector(".sval-fr-choose-folder"),
     smbButton,
     dropboxButton,
+    section.querySelector(".sval-fr-connect-onedrive"),
   ]) {
     Assert.ok(!way.hidden && !way.disabled, `${way.className} is offered`);
   }
@@ -184,7 +199,6 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   Assert.equal(doc.activeElement, field("host"), "focus is on the server");
   await typeInto(field("host"), "nas.local");
   await typeInto(field("share"), "Shared");
-  await typeInto(field("folder"), "Sval");
   await typeInto(field("user"), "me");
   await typeInto(field("password"), "secret");
   Assert.equal(
@@ -205,7 +219,6 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   for (const [name, value] of [
     ["host", "nas.local"],
     ["share", "Shared"],
-    ["folder", "Sval"],
     ["user", "me"],
     ["password", "secret"],
   ]) {
@@ -213,11 +226,44 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     Assert.ok(!field(name).disabled, `and can be changed`);
   }
   Assert.ok(button(doc, "continue").disabled, "nothing is chosen yet");
+  // Once the server answers, the folder is chosen as a cloud provider's is.
+  const inShare = dropbox.querySelector(".sval-fr-cloud-place");
+  const useInShare = dropbox.querySelector(".sval-fr-cloud-use");
+  const browsing = folder => () =>
+    !dropbox.hidden &&
+    inShare.dataset.folder === folder &&
+    !useInShare.disabled;
   connect.click();
+  await TestUtils.waitForCondition(browsing(""), "the share's folders show");
+  Assert.ok(smb.hidden, "in place of the SMB panel");
+  dropbox.querySelector(".sval-fr-cloud-up").click();
+  Assert.ok(!smb.hidden && dropbox.hidden, "Back at the top goes back to it");
+  Assert.equal(field("password").value, "secret", "as it was typed");
+  connect.click();
+  await TestUtils.waitForCondition(browsing(""), "the folders show again");
+  dropbox.querySelector(".sval-fr-cloud-new").click();
+  dropbox.querySelector(".sval-fr-cloud-new-name").value = "Sval";
+  dropbox.querySelector(".sval-fr-cloud-new-create").click();
+  await TestUtils.waitForCondition(browsing("Sval"), "a folder is made there");
+  Assert.deepEqual(
+    made.pop(),
+    [
+      SvalRemoteFolder.smbRoot({
+        server: "nas.local",
+        share: "Shared",
+        username: "me",
+      }),
+      "Sval",
+    ],
+    "in the share"
+  );
+  useInShare.click();
   await TestUtils.waitForCondition(
     () => used.includes(smbRoot) && !button(doc, "continue").disabled,
     "the SMB folder is used"
   );
+  Assert.ok(dropbox.hidden, "the folder panel closes");
+  Assert.equal(field("password").value, "", "and the password is let go");
   Assert.ok(smb.hidden, "the SMB panel closes");
   Assert.ok(!section.dataset.connecting, "and the folder zone is back");
   showsChosenThenChange(
@@ -267,18 +313,18 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     () => listed(section).length,
     "the Dropbox's root is listed"
   );
-  Assert.equal(section.dataset.connecting, "dropbox", "the panel opens");
+  Assert.equal(section.dataset.connecting, "cloud", "the panel opens");
   Assert.deepEqual(listed(section), DROPBOX_FOLDERS[""], "with its folders");
-  const up = dropbox.querySelector(".sval-fr-dropbox-up");
-  const use = dropbox.querySelector(".sval-fr-dropbox-use");
+  const up = dropbox.querySelector(".sval-fr-cloud-up");
+  const use = dropbox.querySelector(".sval-fr-cloud-use");
   Assert.ok(up.disabled, "Back waits at the root");
   Assert.ok(!use.disabled, "the root can be used");
-  dropbox.querySelector('.sval-fr-dropbox-folder[data-name="Work"]').click();
+  dropbox.querySelector('.sval-fr-cloud-folder[data-name="Work"]').click();
   await TestUtils.waitForCondition(
     () => !up.disabled && listed(section).includes("Sval"),
     "a folder opens"
   );
-  dropbox.querySelector('.sval-fr-dropbox-folder[data-name="Sval"]').click();
+  dropbox.querySelector('.sval-fr-cloud-folder[data-name="Sval"]').click();
   await TestUtils.waitForCondition(
     () => !use.disabled && !listed(section).length,
     "an empty folder opens"
@@ -288,12 +334,108 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     () => !use.disabled && listed(section).includes("Sval"),
     "Back goes up one level"
   );
-  const dropboxRoot = SvalRemoteFolder.dropboxRoot("Work");
+  // A listing that fails says why and can be tried again, signed in as
+  // before, and storage still being made is waited for.
+  const retry = dropbox.querySelector(".sval-fr-cloud-retry");
+  const saying = dropbox.querySelector(".sval-fr-cloud-status");
+  Assert.ok(retry.hidden, "there is nothing to try again");
+  reach.answer = {
+    reachable: false,
+    reason: "io-error",
+    error: "NetworkError",
+    failures: "timeout, 503 serviceNotAvailable",
+  };
+  up.click();
+  await TestUtils.waitForCondition(() => !retry.hidden, "a listing fails");
+  Assert.equal(saying.dataset.said, "refused");
+  const askAgainMs = SvalRemoteFolder._askAgainMs;
+  SvalRemoteFolder._askAgainMs = 0;
+  reach.answer = {
+    reachable: false,
+    reason: "io-error",
+    error: "SettingUpError",
+  };
+  retry.click();
+  Assert.ok(retry.hidden, "trying again puts the button away");
+  await TestUtils.waitForCondition(
+    () => saying.dataset.said === "setting-up",
+    "storage being made is said"
+  );
+  reach.answer = null;
+  await TestUtils.waitForCondition(
+    () => !use.disabled && listed(section).includes("Work"),
+    "and its folders show once it's made"
+  );
+  SvalRemoteFolder._askAgainMs = askAgainMs;
+  dropbox.querySelector('.sval-fr-cloud-folder[data-name="Work"]').click();
+  await TestUtils.waitForCondition(
+    () => !use.disabled && listed(section).includes("Sval"),
+    "back in the folder"
+  );
+
+  // New folder stands above the folders, and Back in the row at the panel's
+  // foot, which fits on one line.
+  const picker = dropbox.querySelector(".sval-fr-cloud-picker");
+  Assert.lessOrEqual(
+    dropbox.querySelector(".sval-fr-cloud-new").getBoundingClientRect().bottom,
+    picker.getBoundingClientRect().top,
+    "New folder is above the folders"
+  );
+  const place = dropbox.querySelector(".sval-fr-cloud-place");
+  const inPanel = dropbox.getBoundingClientRect();
+  for (const control of dropbox.querySelectorAll(
+    ".sval-fr-connect-actions > sval-button"
+  )) {
+    const box = control.getBoundingClientRect();
+    Assert.equal(
+      Math.round(box.top),
+      Math.round(up.getBoundingClientRect().top),
+      `${control.className} is beside Back`
+    );
+    Assert.ok(
+      box.left >= inPanel.left && box.right <= inPanel.right,
+      "inside the panel"
+    );
+  }
+
+  // A folder is made in the one shown, and opened.
+  const newFolder = dropbox.querySelector(".sval-fr-cloud-new");
+  const naming = dropbox.querySelector(".sval-fr-cloud-new-form");
+  const newName = dropbox.querySelector(".sval-fr-cloud-new-name");
+  newFolder.click();
+  Assert.ok(!naming.hidden, "New folder asks for a name");
+  Assert.equal(doc.activeElement, newName, "ready to type");
+  await keyOn(newName, "KEY_Escape", "the folder's name");
+  Assert.ok(naming.hidden, "Escape gives up the name");
+  Assert.ok(!dropbox.hidden, "and keeps the panel");
+  newFolder.click();
+  newName.value = "What?";
+  await keyOn(newName, "KEY_Enter", "the folder's name");
+  await TestUtils.waitForCondition(
+    () => naming.dataset.problem === "not-made" && !naming.hidden,
+    "a name Dropbox refuses is said"
+  );
+  Assert.ok(!naming.hidden, "with the name still there to change");
+  newName.value = "Tabs";
+  await keyOn(newName, "KEY_Enter", "the folder's name");
+  await TestUtils.waitForCondition(
+    () => place.dataset.folder === "Work/Tabs" && !use.disabled,
+    "the new folder opens"
+  );
+  Assert.deepEqual(made.pop(), ["dropbox:/", "Work/Tabs"], "once it's made");
+  Assert.ok(naming.hidden, "and the name is put away");
+  up.click();
+  await TestUtils.waitForCondition(
+    () => !use.disabled && listed(section).includes("Sval"),
+    "Back leaves it"
+  );
+  const dropboxRoot = SvalRemoteFolder.cloudRoot("dropbox", "Work");
   await failToReach(reach, section, use, used);
   Assert.ok(listed(section).includes("Sval"), "at the folder browsed to");
   use.click();
   const working = section.querySelector(".sval-fr-working");
   Assert.ok(!working.hidden, "the step shows it's setting up the folder");
+  Assert.ok(picker.contains(working), "where the folders were");
   Assert.ok(dropboxButton.disabled, "and holds the ways to choose another");
   await TestUtils.waitForCondition(
     () => used.includes(dropboxRoot) && !button(doc, "continue").disabled,
@@ -312,6 +454,29 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     { refreshToken: "token-1" },
     "the sign-in is kept for the folder"
   );
+
+  // A folder with no Workspaces has no code to ask for.
+  reach.empty = true;
+  dropboxButton.click();
+  await TestUtils.waitForCondition(
+    () => !dropbox.hidden && !use.disabled,
+    "the folders show again"
+  );
+  use.click();
+  const nothing = section.querySelector(".sval-fr-empty");
+  await TestUtils.waitForCondition(
+    () => dropbox.hidden && nothing.textContent,
+    "the step says the folder holds no Workspaces"
+  );
+  Assert.ok(button(doc, "continue").disabled, "no code step follows");
+  Assert.ok(!button(doc, "start-here").hidden, "Start syncing here is offered");
+  button(doc, "change-empty").click();
+  Assert.ok(
+    !section.querySelector(".sval-fr-folder-ways").hidden,
+    "Choose another folder brings back the ways to choose one"
+  );
+  Assert.equal(nothing.textContent, "", "with nothing said of the last");
+  Assert.ok(button(doc, "continue").disabled, "and nothing to continue with");
 
   await endWith(doc, "later");
 });

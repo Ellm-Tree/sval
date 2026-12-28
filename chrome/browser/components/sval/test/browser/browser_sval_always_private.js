@@ -395,7 +395,7 @@ add_task(async function settings_says_nothing_is_saved() {
         .querySelectorAll(
           "button, input, sval-button, sval-field, sval-switch, sval-select, sval-choice"
         ),
-      ...["sval-server-dialog", "sval-dropbox-dialog", "sval-location-dialog"]
+      ...["sval-server-dialog", "sval-cloud-dialog", "sval-location-dialog"]
         .map(id => page.document.getElementById(id))
         .flatMap(dialog => [
           ...dialog.querySelectorAll("sval-field, sval-button, button"),

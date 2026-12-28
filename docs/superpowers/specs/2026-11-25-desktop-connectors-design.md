@@ -94,7 +94,7 @@ invalid request.
 
 - **Sign-in is OAuth 2 with PKCE** against Sval's Dropbox app, the iPhone
   app's (`DropboxApp` in `mobile/ios/Sval/Shared.swift`), so Sval holds no
-  secret (`SvalDropbox.sys.mjs`). The browser opens Dropbox's authorize page
+  secret (`SvalCloudSignIn.sys.mjs`). The browser opens Dropbox's authorize page
   in a Peek. Once the user allows Sval, Dropbox answers with a 302 to
   `db-<app key>://2/token`, which it accepts without the app listing it.
   Gecko drops a redirect to a scheme no app handles

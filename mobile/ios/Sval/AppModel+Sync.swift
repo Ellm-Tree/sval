@@ -92,6 +92,7 @@ extension AppModel {
             let report = try await syncer.sync(shared: sharedFolder(), syncKey: key, starting: starting)
             guard source == from else { return }
             if starting { starting = false }
+            keepRenewedSignIn()
             Diagnostics.log("sync: merged \(report.merged), errors \(report.errors.count), unreadable \(report.unreadable.count), wrote \(report.wrote)")
             lastSynced = .now
             unreachableSince = nil

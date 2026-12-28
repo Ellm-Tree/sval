@@ -141,6 +141,8 @@ export const SvalFirstRunModel = Object.freeze({
       path: "new",
       joinWith: "code",
       folder: null,
+      // Whether a new device syncs through the folder the join step chose.
+      syncHere: false,
       search: "ddg",
       adblock: "balanced",
       passwordManager: null,

@@ -3,11 +3,11 @@
 
 /**
  * A shared folder Sval reaches over the network itself, with no help from
- * the operating system: a folder on an SMB share or in the user's Dropbox
- * (desktop connectors spec §2). The chosen folder is kept as a root string
- * the helper reads (`Location` in `tools/sval-folder/src/remote/mod.rs`):
- * `smb://[user@]host[:port]/share/folder...` or `dropbox:/folder...`, each
- * segment percent-encoded.
+ * the operating system: a folder on an SMB share or with a cloud provider
+ * (desktop connectors spec §2, cloud connectors spec §4). The chosen folder is
+ * kept as a root string the helper reads (`Location` in `tools/sval-folder/src/remote/mod.rs`):
+ * `smb://[user@]host[:port]/share/folder...`, `dropbox:/folder...` or
+ * `onedrive:/folder...`, each segment percent-encoded.
  *
  * **The password or token is kept with the sync key** (`SvalSecretStore`), never in
  * the root or the settings file, and goes to the helper in each request's
@@ -20,6 +20,7 @@ const lazy = {};
 // Lazy, so the panel model can name a remote folder without loading the
 // secret store.
 ChromeUtils.defineESModuleGetters(lazy, {
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
   folderProblem: "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
   SvalSecretStore: "moz-src:///browser/components/sval/SvalSecretStore.sys.mjs",
   SvalSharedFolder:
@@ -30,7 +31,45 @@ ChromeUtils.defineESModuleGetters(lazy, {
 export const SIGN_INS_SECRET = "shared-folder-sign-ins";
 
 const SMB = "smb://";
-const DROPBOX = "dropbox:/";
+
+/**
+ * The cloud providers Sval reaches, by the scheme of their roots, and the
+ * name each goes by.
+ */
+export const CLOUDS = Object.freeze({
+  dropbox: "Dropbox",
+  onedrive: "OneDrive",
+});
+
+/**
+ * The image of a cloud provider's mark, which its name always stands beside.
+ *
+ * @param {string} service A key of `CLOUDS`.
+ * @returns {string}
+ */
+export function cloudMark(service) {
+  return `chrome://browser/content/sval/sync-services/${service}.svg`;
+}
+
+/**
+ * Where a remote folder is, as the folder browser's heading for its list.
+ *
+ * @param {string} root An SMB or cloud folder.
+ * @returns {string}
+ */
+export function folderTrail(root) {
+  const smb = parseSmbRoot(root);
+  const top = smb ? [smb.host, smb.share] : [parseCloudRoot(root).name];
+  const { folder } = smb ?? parseCloudRoot(root);
+  return [...top, ...folder.split("/").filter(Boolean)].join(" › ");
+}
+
+/**
+ * How old a kept sign-in is before a renewed one replaces it. Microsoft's
+ * last 90 days and stay good once renewed, and each write may cost a
+ * Keychain prompt.
+ */
+const RENEW_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * The sign-ins read from the secret store, by root, kept for the run: each
@@ -48,45 +87,55 @@ let signIns = null;
  */
 export function isRemoteRoot(root) {
   return (
-    typeof root === "string" &&
-    (root.startsWith(SMB) || root.startsWith(DROPBOX))
+    typeof root === "string" && (root.startsWith(SMB) || cloudOf(root) !== null)
   );
 }
 
 /**
- * The folder of a Dropbox root, `/`-separated and empty for the root of the
- * user's Dropbox, or null when `root` is not one.
+ * @param {string} root
+ * @returns {?string} the key of `CLOUDS` whose folder `root` names.
+ */
+function cloudOf(root) {
+  const service = /^([a-z]+):\//.exec(root)?.[1];
+  return service && Object.hasOwn(CLOUDS, service) ? service : null;
+}
+
+/**
+ * The parts of a cloud provider's root, or null when `root` is not one.
  *
  * @param {string} root
- * @returns {?{folder: string}}
+ * @returns {?{service: string, name: string, folder: string}} `service` is a
+ *   key of `CLOUDS` and `name` what it goes by. `folder` is `/`-separated,
+ *   empty for the top of the user's files there.
  */
-export function parseDropboxRoot(root) {
-  if (typeof root !== "string" || !root.startsWith(DROPBOX)) {
+export function parseCloudRoot(root) {
+  const service = typeof root === "string" ? cloudOf(root) : null;
+  if (!service) {
     return null;
   }
   try {
     const folder = root
-      .slice(DROPBOX.length)
+      .slice(service.length + 2)
       .split("/")
       .filter(Boolean)
       .map(decodeURIComponent)
       .join("/");
-    return { folder };
+    return { service, name: CLOUDS[service], folder };
   } catch {
     return null;
   }
 }
 
 /**
- * The root for a folder in the user's Dropbox.
+ * The root for a folder with a cloud provider.
  *
- * @param {string} folder `/`-separated, empty for the root of the Dropbox.
+ * @param {string} service A key of `CLOUDS`.
+ * @param {string} folder `/`-separated, empty for the top of the user's files.
  * @returns {string}
  */
-export function dropboxRoot(folder) {
-  return (
-    DROPBOX + folder.split("/").filter(Boolean).map(encodeSegment).join("/")
-  );
+export function cloudRoot(service, folder) {
+  const segments = folder.split("/").filter(Boolean).map(encodeSegment);
+  return `${service}:/${segments.join("/")}`;
 }
 
 function encodeSegment(segment) {
@@ -184,9 +233,9 @@ export function smbRoot({ server, share, folder = "", username = "" }) {
  * @returns {string}
  */
 export function remoteFolderName(root) {
-  const dropbox = parseDropboxRoot(root);
-  if (dropbox) {
-    return dropbox.folder.split("/").at(-1) || "Dropbox";
+  const cloud = parseCloudRoot(root);
+  if (cloud) {
+    return cloud.folder.split("/").at(-1) || cloud.name;
   }
   const smb = parseSmbRoot(root);
   if (!smb) {
@@ -203,9 +252,9 @@ export function remoteFolderName(root) {
  * @returns {string}
  */
 export function remoteFolderPlace(root) {
-  const dropbox = parseDropboxRoot(root);
-  if (dropbox) {
-    return ["Dropbox", dropbox.folder].filter(Boolean).join("/");
+  const cloud = parseCloudRoot(root);
+  if (cloud) {
+    return [cloud.name, cloud.folder].filter(Boolean).join("/");
   }
   const smb = parseSmbRoot(root);
   if (!smb) {
@@ -223,9 +272,9 @@ export function remoteFolderPlace(root) {
  * @returns {string|null}
  */
 export function remoteFilename(root) {
-  const dropbox = parseDropboxRoot(root);
-  if (dropbox) {
-    return dropbox.folder.split("/").at(-1) || null;
+  const cloud = parseCloudRoot(root);
+  if (cloud) {
+    return cloud.folder.split("/").at(-1) || null;
   }
   const smb = parseSmbRoot(root);
   return smb?.folder ? smb.folder.split("/").at(-1) : null;
@@ -239,10 +288,10 @@ export function remoteFilename(root) {
  * @returns {string|null}
  */
 export function remoteParent(root) {
-  const dropbox = parseDropboxRoot(root);
-  if (dropbox) {
-    return dropbox.folder
-      ? dropboxRoot(dropbox.folder.split("/").slice(0, -1).join("/"))
+  const cloud = parseCloudRoot(root);
+  if (cloud) {
+    return cloud.folder
+      ? cloudRoot(cloud.service, cloud.folder.split("/").slice(0, -1).join("/"))
       : null;
   }
   const smb = parseSmbRoot(root);
@@ -267,9 +316,9 @@ export function remoteParent(root) {
  * @returns {string|null} null when `root` is not a remote root.
  */
 export function remoteJoin(root, ...segments) {
-  const dropbox = parseDropboxRoot(root);
-  if (dropbox) {
-    return dropboxRoot([dropbox.folder, ...segments].join("/"));
+  const cloud = parseCloudRoot(root);
+  if (cloud) {
+    return cloudRoot(cloud.service, [cloud.folder, ...segments].join("/"));
   }
   const smb = parseSmbRoot(root);
   if (!smb) {
@@ -322,8 +371,9 @@ export const SvalRemoteFolder = {
   isRemoteRoot,
   parseSmbRoot,
   smbRoot,
-  parseDropboxRoot,
-  dropboxRoot,
+  parseCloudRoot,
+  cloudRoot,
+  folderTrail,
   remoteFolderName,
   remoteFolderPlace,
   remoteFilename,
@@ -346,7 +396,7 @@ export const SvalRemoteFolder = {
 
   /**
    * Keeps `auth` as the sign-in for the folder at `root`: `{ password }` for
-   * an SMB folder, `{ refreshToken }` for a Dropbox one.
+   * an SMB folder, `{ refreshToken }` for a cloud provider's.
    *
    * @param {string} root
    * @param {{password: string}|{refreshToken: string}} auth
@@ -354,6 +404,29 @@ export const SvalRemoteFolder = {
   async keepSignIn(root, auth) {
     const map = new Map(await readSignIns());
     map.set(root, auth);
+    await writeSignIns(map);
+  },
+
+  /**
+   * Keeps the refresh token a provider gave in place of `used`, once the one
+   * kept is old enough to be worth replacing. A folder signed in to again,
+   * or no longer chosen, keeps what it has.
+   *
+   * @param {string} root
+   * @param {string} used The refresh token the provider answered.
+   * @param {string} renewed
+   */
+  async renewSignIn(root, used, renewed) {
+    const map = new Map(await readSignIns());
+    const auth = map.get(root);
+    if (auth?.refreshToken !== used) {
+      return;
+    }
+    const age = Date.now() - (auth.savedAt ?? 0);
+    if (age >= 0 && age < RENEW_AFTER_MS) {
+      return;
+    }
+    map.set(root, { refreshToken: renewed, savedAt: Date.now() });
     await writeSignIns(map);
   },
 
@@ -391,15 +464,14 @@ export const SvalRemoteFolder = {
 
   /**
    * Lists `root` with `auth`, before the folder is chosen, so a server or a
-   * Dropbox folder Sval can't reach is said in the panel or dialog that
+   * cloud folder Sval can't reach is said in the panel or dialog that
    * names it, and is never made the sync folder.
    *
-   * @param {string} root An SMB or Dropbox folder.
+   * @param {string} root An SMB or cloud folder.
    * @param {{password: string}|{refreshToken: string}} auth Its sign-in.
    * @param {number} deadline When the helper must have answered.
    * @returns {Promise<?{problem: string, text: string}>} null once the
-   *   folder answers; otherwise `problem`, `sign-in`, `denied`, `gone` or
-   *   `unreachable`, and the sentence that says it.
+   *   folder answers; otherwise what `problemOf` says.
    */
   async reachProblem(root, auth, deadline) {
     const answer = await lazy.SvalSharedFolder.listFolders({
@@ -407,12 +479,30 @@ export const SvalRemoteFolder = {
       auth,
       deadline,
     });
-    if (answer.reachable) {
-      return null;
-    }
-    let problem = "unreachable";
+    return answer.reachable ? null : this.problemOf(root, answer);
+  },
+
+  /**
+   * What an answer that did not reach `root` means, for the panel or dialog
+   * that names the folder.
+   *
+   * @param {string} root An SMB or cloud folder.
+   * @param {object} answer The helper's unreachable answer.
+   * @returns {{problem: string, text: string}} `problem`, `sign-in`,
+   *   `denied`, `gone`, `setting-up`, `refused`, `unreadable` or
+   *   `unreachable`, and the sentence that says it. `refused` is a provider
+   *   that answered with a fault of its own.
+   */
+  problemOf(root, answer) {
+    // The last call's status and error code, when the provider answered it.
+    const code = /(?:^|, )(\d{3}[\w ]*)$/.exec(answer.failures ?? "")?.[1];
+    let problem = code ? "refused" : "unreachable";
     if (answer.error === "SignInError") {
       problem = "sign-in";
+    } else if (answer.error === "SettingUpError") {
+      problem = "setting-up";
+    } else if (cloudOf(root) && answer.error === "UnknownError" && !code) {
+      problem = "unreadable";
     } else {
       const kind = lazy.folderProblem(answer.reason, answer.error);
       if (kind === "gone" || kind === "denied") {
@@ -421,36 +511,127 @@ export const SvalRemoteFolder = {
     }
     const smb = parseSmbRoot(root);
     const host = smb?.host;
+    const smbPlace = smb?.folder ? "folder you chose" : "share you entered";
+    const cloud = parseCloudRoot(root);
+    const name = cloud?.name;
+    const cloudGone = cloud?.folder
+      ? `Sval can't find the folder you chose in your ${name}.`
+      : `Sval can't find any storage in your ${name}. Open ${name} in a ` +
+        `browser tab to set up your storage, then try again.`;
     const text = {
       "sign-in": smb
         ? `${host} didn't accept the username and password you entered.`
-        : "Dropbox didn't accept Sval's sign-in.",
+        : `${name} didn't accept Sval's sign-in.`,
       denied: smb
         ? `${host} accepted the username and password, but the account ` +
-          `doesn't have access to the share or folder you entered.`
-        : "Your Dropbox doesn't let Sval open the folder you chose.",
-      gone: smb
-        ? `Sval can't find the share or folder you entered on ${host}.`
-        : "Sval can't find the folder you chose in your Dropbox.",
+          `doesn't have access to the ${smbPlace}.`
+        : `Your ${name} doesn't let Sval open the folder you chose.`,
+      gone: smb ? `Sval can't find the ${smbPlace} on ${host}.` : cloudGone,
+      refused: `Sval couldn't open your ${name} because ${name} sent back an error: ${code}.`,
+      unreadable: `Sval couldn't open your ${name} because Sval couldn't read what ${name} sent back.`,
+      "setting-up": `${name} is still setting up your storage. Try again in a few minutes.`,
       unreachable: smb
         ? `Sval can't reach ${host}. Check the server address and make ` +
-          `sure this computer is on the same network as the server.`
-        : "Sval can't reach Dropbox. Check your internet connection.",
+          `sure this device is on the same network as the server.`
+        : `Sval can't reach ${name}. Check your internet connection.`,
     }[problem];
     return { problem, text };
   },
 
   /**
-   * The note an SMB or Dropbox panel shows on a Mac whose secrets the
+   * The folders in a remote folder that is not yet chosen. An account that
+   * has never used the provider has its storage made by the first request,
+   * so the folder is asked for again until that is done.
+   *
+   * @param {string} root An SMB or cloud folder.
+   * @param {{password: string}|{refreshToken: string}} auth Its sign-in.
+   * @param {number} within How long one request may take, in ms.
+   * @param {Function} [settingUp] Told each time the storage is still being
+   *   made. False stops the asking.
+   * @returns {Promise<object>} as `SvalSharedFolder.listFolders`.
+   */
+  async listFolders(root, auth, within, settingUp = () => true) {
+    const giveUp = Date.now() + this._settingUpMs;
+    for (;;) {
+      const answer = await lazy.SvalSharedFolder.listFolders({
+        root,
+        auth,
+        deadline: Date.now() + within,
+      });
+      if (
+        answer.error !== "SettingUpError" ||
+        Date.now() > giveUp ||
+        settingUp() === false
+      ) {
+        return answer;
+      }
+      await new Promise(resolve => lazy.setTimeout(resolve, this._askAgainMs));
+    }
+  },
+
+  /** How long a new account's storage is waited for, and how often asked. */
+  _settingUpMs: 120_000,
+  _askAgainMs: 3_000,
+
+  /**
+   * Makes a folder, and any missing on the way to it, before it is chosen.
+   *
+   * @param {object} where
+   * @param {string} where.top The share, or the top of the user's files.
+   * @param {string} where.folder `/`-separated, below `top`.
+   * @param {{password: string}|{refreshToken: string}} where.auth The
+   *   sign-in for it.
+   * @param {number} where.deadline When the helper must have answered.
+   * @returns {Promise<?{problem: string, text: string}>} null once the folder
+   *   is there; otherwise as `problemOf`, or `not-made` for one the server
+   *   would not make.
+   */
+  async makeFolder({ top, folder, auth, deadline }) {
+    const answer = await lazy.SvalSharedFolder.makeDir({
+      root: top,
+      path: folder,
+      auth,
+      deadline,
+    });
+    if (answer.reachable) {
+      return null;
+    }
+    const name = parseCloudRoot(top)?.name ?? parseSmbRoot(top).host;
+    // A provider answers 400 or 409 to a name it won't take. Another code
+    // is a fault that a different name wouldn't mend.
+    const code = /(?:^|, )(\d{3}[\w ]*)$/.exec(answer.failures ?? "")?.[1];
+    if (answer.error === "UnknownError" && code && !/^4(00|09)/.test(code)) {
+      return {
+        problem: "refused",
+        text: `Sval couldn't make the folder because ${name} sent back an error: ${code}.`,
+      };
+    }
+    if (["UnknownError", "Exists", "InvalidRequest"].includes(answer.error)) {
+      return {
+        problem: "not-made",
+        text:
+          `${name} couldn't make a folder with that name. Try a different ` +
+          `name.`,
+      };
+    }
+    const { problem, text } = this.problemOf(top, answer);
+    const said = {
+      denied: `${name} doesn't let Sval make the folder.`,
+      refused: `Sval couldn't make the folder because ${name} sent back an error: ${code}.`,
+    };
+    return { problem, text: said[problem] ?? text };
+  },
+
+  /**
+   * The note an SMB or cloud panel shows on a Mac whose secrets the
    * Keychain keeps: saving the sign-in is what makes macOS ask.
    *
-   * @param {string} button The label of the button that saves it.
    * @returns {string}
    */
-  keychainNote(button) {
+  keychainNote() {
     return (
-      `Choose Always Allow if your Mac asks whether Sval can access ` +
-      `“${lazy.SvalSecretStore.userLabel()}” after you select ${button}.`
+      `If macOS asks whether Sval can use ` +
+      `“${lazy.SvalSecretStore.userLabel()}”, choose Always Allow.`
     );
   },
 

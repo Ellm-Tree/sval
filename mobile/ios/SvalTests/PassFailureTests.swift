@@ -13,7 +13,8 @@ final class UserMessageTests: XCTestCase {
     func testAConnectorErrorIsWordedWithoutItsPayload() {
         let errors: [ConnectorError] = [
             .NotFound, .SignIn, .AccessDenied, .Unreachable(message: socket), .DropboxSignIn,
-            .DropboxUnreachable(message: socket), .Other(message: socket),
+            .DropboxUnreachable(message: socket), .CloudSignIn(service: .oneDrive),
+            .CloudUnreachable(service: .oneDrive), .Other(message: socket),
         ]
         for error in errors {
             let text = error.userMessage(or: "Try again.")
@@ -22,6 +23,14 @@ final class UserMessageTests: XCTestCase {
         }
         XCTAssertEqual(ConnectorError.DropboxUnreachable(message: socket).userMessage(or: ""),
                        "Can't reach Dropbox. Check that this device is online.")
+    }
+
+    func testARenewedSignInIsKeptOnceAWeek() {
+        let now = Date.now
+        XCTAssertTrue(CloudSettings.isDue(saved: nil, now: now))
+        XCTAssertFalse(CloudSettings.isDue(saved: now.addingTimeInterval(-6 * 86400), now: now))
+        XCTAssertTrue(CloudSettings.isDue(saved: now.addingTimeInterval(-8 * 86400), now: now))
+        XCTAssertTrue(CloudSettings.isDue(saved: now.addingTimeInterval(86400), now: now), "a clock set back")
     }
 
     func testAnErrorWithNoSentenceGivesTheFallback() {

@@ -95,11 +95,15 @@ const { harvestBrowser } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalImportSources.sys.mjs"
 );
 const {
-  dropboxRoot,
+  cloudMark,
+  CLOUDS,
+  cloudRoot,
+  folderTrail,
   isRemoteRoot,
-  parseDropboxRoot,
+  parseCloudRoot,
   parseSmbRoot,
   remoteFolderPlace,
+  remoteJoin,
   smbRoot,
   SvalRemoteFolder,
 } = ChromeUtils.importESModule(
@@ -133,9 +137,6 @@ const FIRST_RUN_MARK_URL = "chrome://browser/content/sval/home/app-icon.svg";
 const FIRST_RUN_WORDMARK_URL =
   "chrome://browser/content/sval/home/wordmark-light-on-dark.svg";
 
-const FIRST_RUN_DROPBOX_URL =
-  "chrome://browser/content/sval/sync-services/dropbox.svg";
-
 /**
  * Every word the page shows, kept as one set. A sentence never names Sval's
  * own terms a new user has not met.
@@ -155,34 +156,37 @@ const STRINGS = Object.freeze({
   progress: "Setup progress",
   chooseFolder: "Choose folder…",
   connectSmb: "Connect to SMB server…",
-  connectDropbox: "Connect to Dropbox…",
+  connectCloud: name => `Connect to ${name}…`,
   settingUp: where => `Setting up sync through ${where}…`,
-  // As Settings' SMB and Dropbox dialogs say it (`settings-storage.js`).
+  // As Settings' SMB and cloud dialogs say it (`settings-storage.js`).
   connecting: where => `Connecting to ${where}…`,
-  // The SMB server's and the Dropbox folder's panels, worded as Settings'
+  // The SMB server's and the cloud folder's panels, worded as Settings'
   // dialogs are (`settings-panes.html`).
   smb: {
     heading: "Connect to an SMB server",
     host: "Server address",
     share: "Share",
-    folder: "Folder in the share (optional)",
     user: "Username",
     password: "Password",
     connect: "Connect",
-    notKept:
-      "Sval couldn't save the password, so it didn't connect to the server.",
+    choose: host => `Choose a folder on ${host}`,
+    notKept: "Sval couldn't save the password, so Sval didn't use the folder.",
   },
-  dropbox: {
-    heading: "Choose a Dropbox folder",
+  cloud: {
+    heading: name => `Choose a ${name} folder`,
     up: "Back",
+    newFolder: "New folder…",
+    folderName: "Folder name",
+    newFolderValue: "Sval",
+    create: "Create",
     use: "Use this folder",
-    loading: "Loading folders…",
-    empty: "This folder has no folders in it.",
-    signInFailed: "Sval couldn't sign in to Dropbox.",
-    signInRefused: "Dropbox didn't accept Sval's sign-in.",
-    unreachable: "Sval can't reach Dropbox. Check your internet connection.",
-    notKept:
-      "Sval couldn't save the Dropbox sign-in, so it didn't use the folder.",
+    loading: "Loading…",
+    creating: name => `Creating “${name}”…`,
+    settingUp: name => `Setting up your ${name}…`,
+    empty: "No folders",
+    signInFailed: name => `Sval couldn't sign in to ${name}.`,
+    notKept: name =>
+      `Sval couldn't save the ${name} sign-in, so Sval didn't use the folder.`,
   },
   // The folder chosen, above its place, with the button that brings back
   // the ways to choose another.
@@ -192,6 +196,13 @@ const STRINGS = Object.freeze({
   chooseAnother: "Choose another folder",
   sendReport: "Send report…",
   startNewInstead: "Start new instead",
+  startSyncingHere: "Start syncing here",
+  // A folder with no Workspaces in it. iCloud Drive on a device just set up
+  // may still be bringing a folder's files.
+  empty: "No other devices are syncing to this folder.",
+  emptyICloud:
+    "No other devices are syncing to this folder. If you just set up iCloud " +
+    "Drive on this device, your files may still be downloading.",
   codeLabel: "Code",
   codePlaceholder: "XXXX-XXXX-XXXX",
   codeWrong:
@@ -504,6 +515,7 @@ const STRINGS = Object.freeze({
       sync: {
         new: "Your tabs are only stored on this computer for now.",
         join: "Your Workspaces sync with your other device through the folder you chose.",
+        here: "Your Workspaces sync through the folder you chose.",
       },
       setUpSync: "Set up sync",
       importing: browser =>
@@ -664,11 +676,12 @@ const SvalFirstRunPage = {
   _working: null,
 
   /**
-   * The Dropbox panel's state while it is open: the refresh token it lists
-   * with, and the folder it shows, `/`-separated and empty for the root of
-   * the Dropbox.
+   * What the folder panel browses while it is open: `service`, a key of
+   * `CLOUDS`, or null for an SMB share; `top`, the root of the share or of
+   * the user's files; `auth`, the sign-in for it; and `folder`, the one it
+   * shows, `/`-separated below `top`.
    */
-  _dropbox: null,
+  _cloud: null,
 
   /** The normalized pairing code, once the code step has accepted one. */
   _code: null,
@@ -1040,21 +1053,23 @@ const SvalFirstRunPage = {
         });
         const choose = this._button("choose-folder");
         choose.append(this._glyph("choose-folder"), STRINGS.chooseFolder);
-        const dropbox = this._button("connect-dropbox");
-        dropbox.append(
-          htmlElement(document, "img", {
-            attrs: {
-              class: "sval-fr-brand",
-              src: FIRST_RUN_DROPBOX_URL,
-              alt: "",
-            },
-          }),
-          STRINGS.connectDropbox
-        );
         ways.append(
           choose,
           this._button("connect-smb", STRINGS.connectSmb),
-          dropbox
+          ...Object.entries(CLOUDS).map(([service, name]) => {
+            const button = this._button(`connect-${service}`);
+            button.append(
+              htmlElement(document, "img", {
+                attrs: {
+                  class: "sval-fr-brand",
+                  src: cloudMark(service),
+                  alt: "",
+                },
+              }),
+              STRINGS.connectCloud(name)
+            );
+            return button;
+          })
         );
         // The folder is said as it is shown: the native picker hands focus
         // back with nothing else announced.
@@ -1087,7 +1102,7 @@ const SvalFirstRunPage = {
         });
         working.hidden = true;
         zone.append(chosen, ways, working);
-        content.append(zone, this._buildSmb(), this._buildDropbox(), status);
+        content.append(zone, this._buildSmb(), this._buildCloud(), status);
         break;
       }
       case STEPS.joinCode: {
@@ -1288,11 +1303,26 @@ const SvalFirstRunPage = {
         attrs: { class: "sval-fr-problem" },
       });
       problem.hidden = true;
+      if (step === STEPS.joinFolder) {
+        content.append(
+          htmlElement(document, "p", {
+            attrs: {
+              class: "sval-fr-empty sval-fr-notice",
+              role: "status",
+              "data-tone": "info",
+            },
+          })
+        );
+        problem.append(this._button("change-empty", STRINGS.chooseAnother));
+      }
       problem.append(
         this._button("choose-another", STRINGS.chooseAnother),
         this._button("report", STRINGS.sendReport),
         this._button("start-new", STRINGS.startNewInstead)
       );
+      if (step === STEPS.joinFolder) {
+        problem.append(this._button("start-here", STRINGS.startSyncingHere));
+      }
       content.append(problem);
     }
 
@@ -1941,10 +1971,9 @@ const SvalFirstRunPage = {
    * saves the sign-in. `_openConnect` shows it on a Mac whose secrets the
    * system store keeps or will.
    *
-   * @param {string} button The label of the panel's button that saves it.
    * @returns {Element} the bar, hidden.
    */
-  _keychainBar(button) {
+  _keychainBar() {
     const bar = htmlElement(
       document,
       "p",
@@ -1954,7 +1983,7 @@ const SvalFirstRunPage = {
           "data-tone": "warn",
         },
       },
-      SvalRemoteFolder.keychainNote(button)
+      SvalRemoteFolder.keychainNote()
     );
     bar.hidden = true;
     return bar;
@@ -1965,13 +1994,15 @@ const SvalFirstRunPage = {
    *
    * @param {string} kind The panel's name, which prefixes its buttons'.
    * @param {Element} go Its action.
+   * @param {Element[]} [more] Buttons set apart at the row's start.
    * @returns {Element} the row.
    */
-  _connectActions(kind, go) {
+  _connectActions(kind, go, more = []) {
     const row = htmlElement(document, "div", {
       attrs: { class: "sval-fr-connect-actions" },
     });
     row.append(
+      ...more,
       htmlElement(document, "span", { attrs: { class: "sval-fr-spacer" } }),
       this._button(`${kind}-cancel`, STRINGS.cancel),
       go
@@ -1981,9 +2012,9 @@ const SvalFirstRunPage = {
 
   /**
    * The SMB server's panel, which takes the folder zone's place while it is
-   * open: where the folder is and the sign-in for it, as Settings' dialog
+   * open: where the share is and the sign-in for it, as Settings' dialog
    * asks (`settings-panes.html`). Connect submits the form, so Enter in a
-   * field connects.
+   * field connects, and opens the folder panel on the share.
    *
    * @returns {Element} the panel, hidden.
    */
@@ -2002,7 +2033,6 @@ const SvalFirstRunPage = {
     for (const [name, attrs] of [
       ["host", { required: "required", placeholder: "nas.local" }],
       ["share", { required: "required", placeholder: "Shared" }],
-      ["folder", { placeholder: "Sval" }],
       ["user", {}],
       ["password", { type: "password" }],
     ]) {
@@ -2043,74 +2073,101 @@ const SvalFirstRunPage = {
         words.heading
       ),
       fields,
-      this._keychainBar(words.connect),
       this._connectActions("smb", connect)
     );
     return panel;
   },
 
   /**
-   * The Dropbox panel, which takes the folder zone's place while it is open:
-   * where it is in the Dropbox, Back up one level, and the folders there,
+   * The folder panel of an SMB share or a cloud provider, which takes the
+   * folder zone's place while it is open: where it is, New folder, and the folders there,
    * each opened by a click, as Settings' dialog shows them
-   * (`settings-panes.html`).
+   * (`settings-panes.html`). Loading, an empty folder, a failure and the row
+   * that names a new folder all show where the folders are listed.
    *
    * @returns {Element} the panel, hidden.
    */
-  _buildDropbox() {
-    const words = STRINGS.dropbox;
+  _buildCloud() {
+    const words = STRINGS.cloud;
     const panel = htmlElement(document, "div", {
       attrs: {
-        class: "sval-fr-connect sval-fr-dropbox",
+        class: "sval-fr-connect sval-fr-cloud",
         role: "group",
-        "aria-labelledby": "sval-fr-dropbox-heading",
+        "aria-labelledby": "sval-fr-cloud-heading",
       },
     });
     panel.hidden = true;
-    const where = htmlElement(document, "div", {
-      attrs: { class: "sval-fr-dropbox-where" },
+    const naming = htmlElement(document, "form", {
+      attrs: { class: "sval-fr-cloud-new-form" },
     });
-    where.append(
-      this._button("dropbox-up", words.up),
-      htmlElement(document, "span", {
+    naming.hidden = true;
+    naming.append(
+      this._glyph("folder"),
+      htmlElement(document, "sval-field", {
         attrs: {
-          id: "sval-fr-dropbox-place",
-          class: "sval-fr-dropbox-place",
+          class: "sval-fr-input sval-fr-cloud-new-name",
+          required: "required",
+          spellcheck: "false",
+          autocomplete: "off",
+          "aria-label": words.folderName,
         },
+      }),
+      this._button("cloud-new-create", words.create, { submit: true }),
+      htmlElement(document, "p", {
+        attrs: { class: "sval-fr-cloud-new-problem", role: "alert" },
       })
     );
-    panel.append(
-      htmlElement(
-        document,
-        "h2",
-        {
-          attrs: {
-            id: "sval-fr-dropbox-heading",
-            class: "sval-fr-connect-heading",
-          },
+    const where = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-cloud-where" },
+    });
+    where.append(
+      htmlElement(document, "span", {
+        attrs: {
+          id: "sval-fr-cloud-place",
+          class: "sval-fr-cloud-place",
         },
-        words.heading
-      ),
-      where,
+      }),
+      this._button("cloud-new", words.newFolder)
+    );
+    const message = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-cloud-message" },
+    });
+    message.append(
+      htmlElement(document, "p", {
+        attrs: { class: "sval-fr-cloud-status", role: "status" },
+      }),
+      this._button("cloud-retry", STRINGS.tryAgain)
+    );
+    const picker = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-cloud-picker" },
+    });
+    picker.append(
+      naming,
       // Its folders are buttons, so the list takes no Tab stop of its own
       // when it scrolls, as the step's content takes none.
       htmlElement(document, "ul", {
         attrs: {
-          class: "sval-fr-dropbox-folders",
-          "aria-labelledby": "sval-fr-dropbox-place",
+          class: "sval-fr-cloud-folders",
+          "aria-labelledby": "sval-fr-cloud-place",
           tabindex: "-1",
         },
       }),
-      htmlElement(document, "p", {
+      message
+    );
+    panel.append(
+      htmlElement(document, "h2", {
         attrs: {
-          class: "sval-fr-dropbox-status",
-          role: "status",
+          id: "sval-fr-cloud-heading",
+          class: "sval-fr-connect-heading",
         },
       }),
-      this._keychainBar(words.use),
+      where,
+      picker,
+      this._keychainBar(),
       this._connectActions(
-        "dropbox",
-        this._button("dropbox-use", words.use, { type: "primary" })
+        "cloud",
+        this._button("cloud-use", words.use, { type: "primary" }),
+        [this._button("cloud-up", words.up)]
       )
     );
     return panel;
@@ -2376,15 +2433,18 @@ const SvalFirstRunPage = {
         )) {
           way.disabled = !!this._working;
         }
-        // The Dropbox panel's buttons follow the folder shown, so the panel
+        // The cloud panel's buttons follow the folder shown, so the panel
         // as a whole is held while its folder is set up.
-        section.querySelector(".sval-fr-dropbox").inert = !!this._working;
+        section.querySelector(".sval-fr-cloud").inert = !!this._working;
         // A key found in the folder opens the workspaces here, and the flow
         // goes on once they are open.
         if (this._facts.keyRecovered && this._join !== "landed") {
           canContinue = false;
         }
         this._syncProblem(section, next);
+        if (this._syncEmpty(section)) {
+          canContinue = false;
+        }
         break;
       }
       case STEPS.joinCode: {
@@ -2467,16 +2527,19 @@ const SvalFirstRunPage = {
     section.querySelector(".sval-fr-folder-ways").hidden = !choosing;
     section.querySelector(".sval-fr-change-folder").hidden = choosing;
     const smb = parseSmbRoot(folder);
-    const dropbox = !!parseDropboxRoot(folder);
+    const cloud = parseCloudRoot(folder);
     let name = "";
-    if (dropbox || smb) {
-      name = STRINGS.connectedTo(dropbox ? "Dropbox" : smb.host);
+    if (cloud || smb) {
+      name = STRINGS.connectedTo(cloud ? cloud.name : smb.host);
     } else if (folder) {
       name = STRINGS.folderChosen;
     }
     section
       .querySelector(".sval-fr-folder-mark")
-      .setAttribute("src", dropbox ? FIRST_RUN_DROPBOX_URL : iconURL("folder"));
+      .setAttribute(
+        "src",
+        cloud ? cloudMark(cloud.service) : iconURL("folder")
+      );
     // Written only when the folder changes: the lines are live, and a
     // rewrite would say the same folder again.
     for (const [selector, line] of [
@@ -2488,6 +2551,42 @@ const SvalFirstRunPage = {
         el.textContent = line;
       }
     }
+  },
+
+  /** Whether the folder chosen holds no Workspaces. */
+  _emptyFolder: false,
+
+  /**
+   * Says that the folder chosen holds no Workspaces, and offers what the user
+   * can do about it, unless the user is choosing another.
+   *
+   * @param {Element} section The folder step's section.
+   * @returns {boolean} whether the folder chosen holds none.
+   */
+  _syncEmpty(section) {
+    const { folder } = this._answers;
+    const empty = !!folder && this._emptyFolder && !this._facts.keyRecovered;
+    const says = empty && !this._changingFolder && !this._working;
+    const inICloud = this._folderService() === "iCloud Drive";
+    const words = inICloud ? STRINGS.emptyICloud : STRINGS.empty;
+    const said = inICloud ? "icloud" : "empty";
+    const line = section.querySelector(".sval-fr-empty");
+    // The line is live, and a rewrite would say it again.
+    if (line.textContent !== (says ? words : "")) {
+      line.textContent = says ? words : "";
+      line.dataset.said = says ? said : "";
+    }
+    for (const button of section.querySelectorAll(
+      ".sval-fr-change-empty, .sval-fr-start-here"
+    )) {
+      button.hidden = !says;
+    }
+    if (says) {
+      section.querySelector(".sval-fr-problem").hidden = false;
+      // Choose another folder does what Change does.
+      section.querySelector(".sval-fr-change-folder").hidden = true;
+    }
+    return empty;
   },
 
   /** Whether the ways to choose a folder show beside the one chosen. */
@@ -2511,6 +2610,10 @@ const SvalFirstRunPage = {
   _folderFocus(section) {
     if (!section.querySelector(".sval-fr-folder-ways").hidden) {
       return section.querySelector(".sval-fr-choose-folder");
+    }
+    const another = section.querySelector(".sval-fr-change-empty");
+    if (!another.hidden) {
+      return another;
     }
     const next = section.querySelector(".sval-fr-continue");
     return next.disabled || next.hidden
@@ -2544,7 +2647,7 @@ const SvalFirstRunPage = {
   },
 
   /**
-   * @param {string} folder An absolute path, or an SMB or Dropbox root.
+   * @param {string} folder An absolute path, or an SMB or cloud root.
    * @returns {string} how the page names it: the service and folder for a
    *   cloud folder, the whole place for any other, since a share's or a
    *   drive's own name is not enough to tell it apart.
@@ -2685,6 +2788,8 @@ const SvalFirstRunPage = {
         event.preventDefault();
         if (event.target.classList.contains("sval-fr-smb")) {
           this._connectSmb();
+        } else if (event.target.classList.contains("sval-fr-cloud-new-form")) {
+          this._makeCloudFolder();
         }
         break;
       case "focusin":
@@ -2745,31 +2850,45 @@ const SvalFirstRunPage = {
         this._chooseAnother();
         break;
       case "sval-fr-change-folder":
+      case "sval-fr-change-empty":
         this._changeFolder();
         break;
       case "sval-fr-connect-smb":
         this._openSmb();
         break;
       case "sval-fr-connect-dropbox":
-        this._chooseDropbox();
+        this._chooseCloud("dropbox");
+        break;
+      case "sval-fr-connect-onedrive":
+        this._chooseCloud("onedrive");
         break;
       case "sval-fr-smb-cancel":
-      case "sval-fr-dropbox-cancel":
+      case "sval-fr-cloud-cancel":
         this._closeConnect();
         break;
-      case "sval-fr-dropbox-up": {
-        const folder = this._dropbox?.folder ?? "";
-        this._browseDropbox(folder.split("/").slice(0, -1).join("/"));
+      case "sval-fr-cloud-up": {
+        const folder = this._cloud?.folder ?? "";
+        if (!folder) {
+          this._backToSmb();
+          break;
+        }
+        this._browseCloud(folder.split("/").slice(0, -1).join("/"));
         break;
       }
-      case "sval-fr-dropbox-folder": {
-        const folder = this._dropbox?.folder ?? "";
+      case "sval-fr-cloud-folder": {
+        const folder = this._cloud?.folder ?? "";
         const name = button.dataset.name;
-        this._browseDropbox(folder ? `${folder}/${name}` : name);
+        this._browseCloud(folder ? `${folder}/${name}` : name);
         break;
       }
-      case "sval-fr-dropbox-use":
-        this._useDropboxFolder();
+      case "sval-fr-cloud-retry":
+        this._browseCloud(this._cloud?.folder ?? "");
+        break;
+      case "sval-fr-cloud-new":
+        this._nameCloudFolder();
+        break;
+      case "sval-fr-cloud-use":
+        this._useCloudFolder();
         break;
       case "sval-fr-report":
         this._skipSetup({
@@ -2778,6 +2897,9 @@ const SvalFirstRunPage = {
         break;
       case "sval-fr-start-new":
         this._startNewInstead();
+        break;
+      case "sval-fr-start-here":
+        this._startNewHere();
         break;
       case "sval-fr-use-backup":
         this._useBackup();
@@ -2852,7 +2974,7 @@ const SvalFirstRunPage = {
    * Enter is Continue, or Try again where it stands in Continue's place. A
    * focused button keeps Enter for itself. The introduction's frames move by
    * the arrow keys and Enter, and on the welcome Enter starts browsing, once
-   * nothing is running. Escape closes an open SMB or Dropbox panel and does
+   * nothing is running. Escape closes an open SMB or cloud panel and does
    * nothing else (spec §7): setup skipped by a stray press can't be got back.
    * It is kept from the dialog box, which would close the dialog unanswered.
    *
@@ -2873,12 +2995,19 @@ const SvalFirstRunPage = {
       return;
     }
     const onButton = ["sval-button", "button"].includes(event.target.localName);
-    // An open SMB or Dropbox panel keeps Enter for its own fields and
+    // An open SMB or cloud panel keeps Enter for its own fields and
     // buttons, and Escape is its Cancel.
     if (this._section(this._step)?.dataset.connecting) {
       if (escape) {
         event.preventDefault();
-        this._closeConnect();
+        // Escape gives up the name first, and the panel when none is asked.
+        const naming = event.target.closest(".sval-fr-cloud-new-form");
+        if (naming) {
+          naming.hidden = true;
+          this._in(".sval-fr-cloud-new", STEPS.joinFolder).focus();
+        } else {
+          this._closeConnect();
+        }
       }
       return;
     }
@@ -2936,6 +3065,8 @@ const SvalFirstRunPage = {
       return;
     }
     this._answers.path = path;
+    this._answers.syncHere = false;
+    this._emptyFolder = false;
     const defaults = SvalFirstRunModel.defaults();
     this._answers.joinWith = defaults.joinWith;
     // A folder is chosen for joining alone.
@@ -3205,14 +3336,15 @@ const SvalFirstRunPage = {
 
   /**
    * @param {string} root A folder being set up.
-   * @returns {string} the working line: the server or Dropbox being
+   * @returns {string} the working line: the server or provider being
    *   connected to, then sync being set up through it.
    */
   _workingLine(root) {
     const smb = parseSmbRoot(root);
     let where = "this folder";
-    if (parseDropboxRoot(root)) {
-      where = "Dropbox";
+    const cloud = parseCloudRoot(root);
+    if (cloud) {
+      where = cloud.name;
     } else if (smb) {
       where = smb.host;
     }
@@ -3225,17 +3357,21 @@ const SvalFirstRunPage = {
   _reaching: null,
 
   /**
-   * Shows the SMB or Dropbox panel in the folder zone's place, with the
+   * Shows the SMB or cloud panel in the folder zone's place, with the
    * Keychain's warning on a Mac whose secrets the system store keeps or
    * will, and focus on `focus`.
    *
-   * @param {string} which `smb` or `dropbox`.
+   * @param {string} which `smb` or `cloud`.
    * @param {Element} [focus] What takes focus; the panel's first control
    *   otherwise.
    */
   async _openConnect(which, focus = null) {
     const section = this._section(STEPS.joinFolder);
     const panel = section.querySelector(`.sval-fr-${which}`);
+    const open = section.dataset.connecting;
+    if (open && open !== which) {
+      section.querySelector(`.sval-fr-${open}`).hidden = true;
+    }
     section.dataset.connecting = which;
     this._status("", STEPS.joinFolder);
     this._holdLines(panel);
@@ -3247,18 +3383,20 @@ const SvalFirstRunPage = {
         control => !control.disabled
       )
     ).focus();
-    const asks = await this._actions.keychainAsks().catch(() => false);
-    if (section.dataset.connecting === which) {
-      panel.querySelector(".sval-fr-keychain").hidden = !asks;
+    // The folder panel's Use this folder is what saves a sign-in.
+    const bar = panel.querySelector(".sval-fr-keychain");
+    if (bar) {
+      bar.hidden = !(await this._actions.keychainAsks().catch(() => false));
     }
   },
 
   /**
    * Puts the step's working line and its one-line status inside `panel`,
-   * above its buttons, where the folder it names is being set up; or, with
-   * no panel, back under the folder zone.
+   * where the folder it names is being set up: above its buttons, with a
+   * cloud folder's working line in place of the folders. With no panel, they
+   * go back under the folder zone.
    *
-   * @param {?Element} panel The SMB or Dropbox panel open, or null.
+   * @param {?Element} panel The SMB or cloud panel open, or null.
    */
   _holdLines(panel) {
     const section = this._section(STEPS.joinFolder);
@@ -3266,10 +3404,16 @@ const SvalFirstRunPage = {
     const status = section.querySelector(".sval-fr-status");
     if (panel) {
       const actions = panel.querySelector(".sval-fr-connect-actions");
-      actions.before(working, status);
+      const picker = panel.querySelector(".sval-fr-cloud-picker");
+      actions.before(status);
+      if (picker) {
+        picker.append(working);
+      } else {
+        status.before(working);
+      }
     } else {
       section.querySelector(".sval-fr-folder-zone").append(working);
-      section.querySelector(".sval-fr-dropbox").after(status);
+      section.querySelector(".sval-fr-cloud").after(status);
     }
   },
 
@@ -3298,11 +3442,14 @@ const SvalFirstRunPage = {
     delete section.dataset.connecting;
     section.querySelector(`.sval-fr-${which}`).hidden = true;
     this._holdLines(null);
-    this._dropbox = null;
+    const opener = this._cloud?.service ?? "smb";
+    this._cloud = null;
+    section.querySelector('.sval-fr-smb sval-field[name="password"]').value =
+      "";
     if (section.querySelector(".sval-fr-folder-ways").hidden) {
       this._focusStep();
     } else {
-      section.querySelector(`.sval-fr-connect-${which}`).focus();
+      section.querySelector(`.sval-fr-connect-${opener}`).focus();
     }
   },
 
@@ -3324,44 +3471,73 @@ const SvalFirstRunPage = {
     }
     field("host").value = server;
     field("share").value = current?.share ?? "";
-    field("folder").value = current?.folder ?? "";
     field("user").value = current?.username ?? "";
     field("password").value = "";
     this._openConnect("smb", current ? field("password") : field("host"));
   },
 
   /**
-   * Keeps the password the SMB panel was given, and uses the folder it
-   * names. The panel stays open, with what was typed, until the folder is
-   * in use, so a server that can't be reached or a mistyped address is
-   * fixed in place.
+   * Opens the folder panel on the share the SMB panel names, once the server
+   * answers with the password given. Until then the SMB panel stays open
+   * with what was typed, so a mistyped address is fixed in place.
    */
   async _connectSmb() {
-    const panel = this._in(".sval-fr-smb", STEPS.joinFolder);
+    if (this._busy) {
+      return;
+    }
+    const section = this._section(STEPS.joinFolder);
+    const panel = section.querySelector(".sval-fr-smb");
     const field = name => panel.querySelector(`sval-field[name="${name}"]`);
-    const root = smbRoot({
+    const top = smbRoot({
       server: field("host").value,
       share: field("share").value,
-      folder: field("folder").value,
       username: field("user").value,
     });
-    if (!root) {
+    if (!top) {
       field("host").focus();
       return;
     }
-    const password = field("password").value;
-    const taking = this._takeFolder(
-      () => this._reachThenKeep(root, { password }),
-      root
-    );
+    const auth = { password: field("password").value };
+    this._status("", STEPS.joinFolder);
+    this._busy = true;
+    this._working = this._reaching = top;
+    this._sync();
     this._showLine(".sval-fr-working");
-    await taking;
-    if (this._answers.folder === root) {
-      field("password").value = "";
-      this._closeConnect();
-    } else {
-      this._showLine(".sval-fr-status");
+    let unreached = null;
+    try {
+      unreached = await this._actions.reachProblem(top, auth);
+    } finally {
+      this._busy = false;
+      this._working = this._reaching = null;
+      if (!this._gone) {
+        this._sync();
+      }
     }
+    if (this._gone || this._step !== STEPS.joinFolder) {
+      return;
+    }
+    if (unreached) {
+      this._status(unreached.text, STEPS.joinFolder, "warn", unreached.problem);
+      this._showLine(".sval-fr-status");
+      panel.querySelector(".sval-fr-smb-connect").focus();
+      return;
+    }
+    // The folder chosen, when it is in this share.
+    const { host, port, share } = parseSmbRoot(top);
+    const chosen = parseSmbRoot(this._answers.folder);
+    const same =
+      chosen?.host === host && chosen.port === port && chosen.share === share;
+    await this._openPicker(
+      { service: null, top, auth, folder: same ? chosen.folder : "" },
+      STRINGS.smb.choose(host)
+    );
+  },
+
+  /** From the top of a share back to the panel that named it. */
+  _backToSmb() {
+    this._cloud = null;
+    const panel = this._in(".sval-fr-smb", STEPS.joinFolder);
+    this._openConnect("smb", panel.querySelector('sval-field[name="host"]'));
   },
 
   /**
@@ -3369,7 +3545,7 @@ const SvalFirstRunPage = {
    * folder that does not answer is said in the step's line, which the open
    * panel holds, and is never chosen.
    *
-   * @param {string} root The SMB or Dropbox folder.
+   * @param {string} root The SMB or cloud folder.
    * @param {object} auth Its sign-in (`SvalRemoteFolder.keepSignIn`).
    * @returns {Promise<?string>} `root` once its sign-in is kept, or null.
    */
@@ -3392,7 +3568,7 @@ const SvalFirstRunPage = {
   /**
    * Keeps a folder's sign-in, saying in the step's line when it cannot.
    *
-   * @param {string} root The SMB or Dropbox folder.
+   * @param {string} root The SMB or cloud folder.
    * @param {object} auth Its sign-in (`SvalRemoteFolder.keepSignIn`).
    * @returns {Promise<?string>} `root` once its sign-in is kept, or null.
    */
@@ -3404,63 +3580,89 @@ const SvalFirstRunPage = {
       SvalLog.warn(
         `first run: keeping a sign-in failed (${SvalLog.errorName(err)})`
       );
-      const words = parseDropboxRoot(root) ? STRINGS.dropbox : STRINGS.smb;
-      this._status(words.notKept, STEPS.joinFolder, "warn", "sign-in-not-kept");
+      const cloud = parseCloudRoot(root);
+      const notKept = cloud
+        ? STRINGS.cloud.notKept(cloud.name)
+        : STRINGS.smb.notKept;
+      this._status(notKept, STEPS.joinFolder, "warn", "sign-in-not-kept");
       return null;
     }
   },
 
   /**
-   * Opens the Dropbox panel at the Dropbox folder chosen, signed in as it
-   * is, or signs in to Dropbox first and opens it at the Dropbox's root.
+   * Opens the cloud panel at the provider's folder chosen, signed in as it
+   * is, or signs in first and opens it at the top of the user's files.
+   *
+   * @param {string} service A key of `CLOUDS`.
    */
-  async _chooseDropbox() {
+  async _chooseCloud(service) {
     if (this._busy) {
       return;
     }
     this._clearFailedJoin();
     const chosen = this._answers.folder;
-    const current = parseDropboxRoot(chosen);
+    const inUse = parseCloudRoot(chosen);
+    const current = inUse?.service === service ? inUse : null;
     const kept = current
       ? await this._actions.signInFor(chosen).catch(() => null)
       : null;
     let token = kept?.refreshToken;
     if (!token) {
-      token = await this._signInToDropbox();
+      token = await this._signInToCloud(service);
       if (!token || this._gone || this._step !== STEPS.joinFolder) {
         return;
       }
     }
-    this._dropbox = { token, folder: current?.folder ?? "" };
-    // Back is disabled at the Dropbox's root before its first wait, so
-    // focus goes to the first control that can take it.
-    const browsing = this._browseDropbox(this._dropbox.folder);
-    this._openConnect("dropbox");
+    await this._openPicker(
+      {
+        service,
+        top: cloudRoot(service, ""),
+        auth: { refreshToken: token },
+        folder: current?.folder ?? "",
+      },
+      STRINGS.cloud.heading(CLOUDS[service])
+    );
+  },
+
+  /**
+   * Opens the folder panel.
+   *
+   * @param {object} at What it browses, as `_cloud` holds it.
+   * @param {string} heading
+   */
+  async _openPicker(at, heading) {
+    this._cloud = at;
+    this._in("#sval-fr-cloud-heading", STEPS.joinFolder).textContent = heading;
+    // Back may be disabled before its first wait, so focus goes to the first
+    // control that can take it.
+    const browsing = this._browseCloud(at.folder);
+    this._openConnect("cloud");
     await browsing;
   },
 
   /**
-   * Signs in to Dropbox in a page of its own (`SvalDropbox`). A sign-in the
-   * user gave up says nothing.
+   * Signs in to a cloud provider in a page of its own (`SvalCloudSignIn`).
+   * A sign-in the user gave up says nothing.
    *
+   * @param {string} service A key of `CLOUDS`.
    * @returns {Promise<?string>} the refresh token, or null when the user
-   *   gave up or Dropbox refused.
+   *   gave up or the provider refused.
    */
-  async _signInToDropbox() {
-    const button = this._in(".sval-fr-connect-dropbox", STEPS.joinFolder);
+  async _signInToCloud(service) {
+    const button = this._in(`.sval-fr-connect-${service}`, STEPS.joinFolder);
     button.disabled = true;
     try {
-      return await this._actions.signInToDropbox();
+      return await this._actions.signInToCloud(service);
     } catch (err) {
       if (err?.name !== "SignInCancelled") {
         SvalLog.warn(
-          `first run: signing in to Dropbox failed (${SvalLog.errorName(err)})`
+          `first run: signing in to ${service} failed (${SvalLog.errorName(err)})`
         );
         this._status(
-          STRINGS.dropbox.signInFailed,
+          STRINGS.cloud.signInFailed(CLOUDS[service]),
           STEPS.joinFolder,
           "warn",
-          "dropbox-sign-in"
+          "cloud-sign-in"
         );
       }
       return null;
@@ -3470,58 +3672,72 @@ const SvalFirstRunPage = {
   },
 
   /**
-   * Shows the folders in `folder` of the user's Dropbox. A token Dropbox no
-   * longer accepts is replaced by signing in again.
+   * Shows the folders in `folder` of the user's files with the provider. A
+   * token no longer accepted is replaced by signing in again.
    *
-   * @param {string} folder `/`-separated, empty for the Dropbox's root.
+   * @param {string} folder `/`-separated, empty for the top of their files.
    */
-  async _browseDropbox(folder) {
-    const state = this._dropbox;
+  async _browseCloud(folder) {
+    const state = this._cloud;
     if (!state) {
       return;
     }
-    const words = STRINGS.dropbox;
-    const panel = this._in(".sval-fr-dropbox", STEPS.joinFolder);
-    const list = panel.querySelector(".sval-fr-dropbox-folders");
-    const status = panel.querySelector(".sval-fr-dropbox-status");
-    const use = panel.querySelector(".sval-fr-dropbox-use");
+    const words = STRINGS.cloud;
+    const panel = this._in(".sval-fr-cloud", STEPS.joinFolder);
+    const list = panel.querySelector(".sval-fr-cloud-folders");
+    const use = panel.querySelector(".sval-fr-cloud-use");
+    const create = panel.querySelector(".sval-fr-cloud-new");
     state.folder = folder;
-    const root = dropboxRoot(folder);
-    panel.querySelector(".sval-fr-dropbox-place").textContent =
-      remoteFolderPlace(root);
-    panel.querySelector(".sval-fr-dropbox-up").disabled = !folder;
+    const root = remoteJoin(state.top, folder);
+    const place = panel.querySelector(".sval-fr-cloud-place");
+    place.textContent = folderTrail(root);
+    place.dataset.folder = folder;
+    panel.querySelector(".sval-fr-cloud-up").disabled =
+      !folder && !!state.service;
     use.disabled = true;
+    create.disabled = true;
+    panel.querySelector(".sval-fr-cloud-new-form").hidden = true;
+    this._status("", STEPS.joinFolder);
     list.replaceChildren();
-    status.textContent = words.loading;
-    status.dataset.said = "loading";
-    let answer = await this._actions.listDropboxFolders(root, state.token);
-    if (answer.error === "SignInError" && this._dropbox === state) {
-      const token = await this._signInToDropbox();
+    this._cloudSays("loading", words.loading);
+    const settingUp = () => {
+      if (this._gone || this._cloud !== state || state.folder !== folder) {
+        return false;
+      }
+      this._cloudSays("setting-up", words.settingUp(CLOUDS[state.service]));
+      return true;
+    };
+    const ask = () => this._actions.listFolders(root, state.auth, settingUp);
+    let answer = await ask();
+    if (
+      answer.error === "SignInError" &&
+      state.service &&
+      this._cloud === state
+    ) {
+      const token = await this._signInToCloud(state.service);
       if (!token) {
-        if (this._dropbox === state) {
+        if (this._cloud === state) {
           this._closeConnect();
         }
         return;
       }
-      state.token = token;
-      answer = await this._actions.listDropboxFolders(root, state.token);
+      state.auth = { refreshToken: token };
+      answer = await ask();
     }
     // A later click, or a closed panel, has moved on from this listing.
-    if (this._gone || this._dropbox !== state || state.folder !== folder) {
+    if (this._gone || this._cloud !== state || state.folder !== folder) {
       return;
     }
     if (!answer.reachable) {
-      const refused = answer.error === "SignInError";
-      status.textContent = refused ? words.signInRefused : words.unreachable;
-      status.dataset.said = refused ? "sign-in" : "unreachable";
+      const { problem, text } = SvalRemoteFolder.problemOf(root, answer);
+      this._cloudSays(problem, text);
       return;
     }
-    status.textContent = answer.folders.length ? "" : words.empty;
-    status.dataset.said = answer.folders.length ? "" : "empty";
+    this._cloudSays(...(answer.folders.length ? [""] : ["empty", words.empty]));
     for (const name of answer.folders) {
       const open = htmlElement(document, "button", {
         attrs: {
-          class: "sval-fr-dropbox-folder",
+          class: "sval-fr-cloud-folder",
           type: "button",
         },
       });
@@ -3529,7 +3745,7 @@ const SvalFirstRunPage = {
       const label = htmlElement(
         document,
         "span",
-        { attrs: { class: "sval-fr-dropbox-folder-name" } },
+        { attrs: { class: "sval-fr-cloud-folder-name" } },
         name
       );
       open.append(this._glyph("folder"), label);
@@ -3538,25 +3754,98 @@ const SvalFirstRunPage = {
       list.append(row);
     }
     use.disabled = false;
+    create.disabled = false;
   },
 
   /**
-   * Keeps the Dropbox sign-in for the folder shown, and uses the folder. The
+   * Shows a message in place of the cloud panel's folders, or the folders.
+   *
+   * @param {string} said What it says: empty for none, `loading`,
+   *   `setting-up` or `creating` for work under way, `empty`, or the problem
+   *   a listing failed with, which can be tried again.
+   * @param {string} [text] The message.
+   */
+  _cloudSays(said, text = "") {
+    const picker = this._in(".sval-fr-cloud-picker", STEPS.joinFolder);
+    const status = picker.querySelector(".sval-fr-cloud-status");
+    const working = ["loading", "setting-up", "creating"].includes(said);
+    status.textContent = text;
+    status.dataset.said = said;
+    picker.querySelector(".sval-fr-cloud-message").hidden = !said;
+    picker.querySelector(".sval-fr-cloud-message").dataset.working = working;
+    picker.querySelector(".sval-fr-cloud-folders").hidden = !!said;
+    picker.querySelector(".sval-fr-cloud-retry").hidden =
+      !said || working || said === "empty";
+  },
+
+  /** Asks for the name of a folder to make in the one the panel shows. */
+  _nameCloudFolder() {
+    const form = this._in(".sval-fr-cloud-new-form", STEPS.joinFolder);
+    const name = form.querySelector(".sval-fr-cloud-new-name");
+    form.hidden = false;
+    form.querySelector(".sval-fr-cloud-new-problem").textContent = "";
+    name.value = STRINGS.cloud.newFolderValue;
+    name.focus();
+    form.scrollIntoView({ block: "nearest" });
+  },
+
+  /**
+   * Makes the folder named in the one the panel shows, and opens it. One by
+   * that name already there is opened as it is.
+   */
+  async _makeCloudFolder() {
+    const state = this._cloud;
+    const panel = this._in(".sval-fr-cloud", STEPS.joinFolder);
+    const field = panel.querySelector(".sval-fr-cloud-new-name");
+    const name = field.value.trim();
+    if (!state || !name || panel.inert) {
+      return;
+    }
+    const { folder } = state;
+    const made = folder ? `${folder}/${name}` : name;
+    this._status("", STEPS.joinFolder);
+    panel.inert = true;
+    const form = panel.querySelector(".sval-fr-cloud-new-form");
+    form.hidden = true;
+    this._cloudSays("creating", STRINGS.cloud.creating(name));
+    const problem = await this._actions.makeFolder(state.top, made, state.auth);
+    panel.inert = false;
+    if (this._gone || this._cloud !== state || state.folder !== folder) {
+      return;
+    }
+    if (problem) {
+      const some = panel.querySelector(".sval-fr-cloud-folder");
+      this._cloudSays(...(some ? [""] : ["empty", STRINGS.cloud.empty]));
+      form.hidden = false;
+      form.dataset.problem = problem.problem;
+      form.querySelector(".sval-fr-cloud-new-problem").textContent =
+        problem.text;
+      field.focus();
+      return;
+    }
+    await this._browseCloud(made);
+    if (this._cloud === state) {
+      panel.querySelector(".sval-fr-cloud-use").focus();
+    }
+  },
+
+  /**
+   * Keeps the provider's sign-in for the folder shown, and uses the folder. The
    * panel stays open at the folder until it is in use.
    */
-  async _useDropboxFolder() {
-    const state = this._dropbox;
+  async _useCloudFolder() {
+    const state = this._cloud;
     if (!state) {
       return;
     }
-    const root = dropboxRoot(state.folder);
+    const root = remoteJoin(state.top, state.folder);
     const taking = this._takeFolder(
-      () => this._reachThenKeep(root, { refreshToken: state.token }),
+      () => this._reachThenKeep(root, state.auth),
       root
     );
     this._showLine(".sval-fr-working");
     await taking;
-    if (this._dropbox !== state) {
+    if (this._cloud !== state) {
       return;
     }
     if (this._answers.folder === root) {
@@ -3573,6 +3862,18 @@ const SvalFirstRunPage = {
     this._show(
       SvalFirstRunModel.next(STEPS.question, this._answers, this._facts)
     );
+  },
+
+  /**
+   * Sets this device up as the first to sync through the folder chosen, which
+   * holds no Workspaces: I'm new to Sval, with sync set up at its end.
+   */
+  _startNewHere() {
+    if (this._busy) {
+      return;
+    }
+    this._startNewInstead();
+    this._answers.syncHere = true;
   },
 
   /**
@@ -3611,6 +3912,7 @@ const SvalFirstRunPage = {
       return;
     }
     this._answers.folder = path;
+    this._emptyFolder = !!used.empty;
     this._changingFolder = false;
     this._status("", step);
     await this._recover();
@@ -3896,7 +4198,7 @@ const SvalFirstRunPage = {
 
   /**
    * The service that carries the chosen folder, or null. Sval reads and
-   * writes an SMB or Dropbox folder itself, so no service on this computer
+   * writes an SMB or cloud folder itself, so no service on this computer
    * has a copy to catch up.
    *
    * @returns {string|null}
@@ -4060,6 +4362,9 @@ const SvalFirstRunPage = {
       delete answers.search;
       delete answers.adblock;
     }
+    // Start syncing here is a button's answer, which no step's Continue
+    // confirms.
+    answers.syncHere = this._answers.syncHere;
     return { answers, completed };
   },
 
@@ -4087,8 +4392,9 @@ const SvalFirstRunPage = {
       );
     }
     let importing = false;
+    let syncing = false;
     try {
-      ({ importing } = await this._actions.end({
+      ({ importing, syncing } = await this._actions.end({
         outcome,
         ...this._report(outcome),
       }));
@@ -4098,7 +4404,7 @@ const SvalFirstRunPage = {
     if (this._gone || !welcome) {
       return;
     }
-    await this._showWelcome(importing);
+    await this._showWelcome(importing, syncing);
   },
 
   /**
@@ -4106,8 +4412,9 @@ const SvalFirstRunPage = {
    * been taken, and the import running under it.
    *
    * @param {boolean} importing Whether an import is to run.
+   * @param {boolean} syncing Whether a new device syncs through a folder.
    */
-  async _showWelcome(importing) {
+  async _showWelcome(importing, syncing) {
     const section = this._section(STEPS.welcome);
     const words = STRINGS.steps.welcome;
     const card = readCard();
@@ -4124,9 +4431,9 @@ const SvalFirstRunPage = {
       : STRINGS.title;
     section.querySelector(".sval-fr-body").textContent = words.cards[variant];
     section.querySelector(".sval-fr-sync-text").textContent =
-      words.sync[this._answers.path];
+      words.sync[syncing ? "here" : this._answers.path];
     section.querySelector(".sval-fr-set-up-sync").hidden =
-      this._answers.path !== "new";
+      syncing || this._answers.path !== "new";
     if (importing) {
       this._import = {
         items: this._plan().map(entry => ({

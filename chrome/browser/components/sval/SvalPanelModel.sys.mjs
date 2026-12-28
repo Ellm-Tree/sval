@@ -24,7 +24,7 @@ import {
 import { refusedAddress } from "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs";
 import {
   isRemoteRoot,
-  parseDropboxRoot,
+  parseCloudRoot,
   remoteFolderName,
   remoteFolderPlace,
 } from "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs";
@@ -3718,7 +3718,7 @@ export function pairingLine(result, platform, verb = "Join") {
     return {
       status: "success",
       reason: "joined",
-      text: `This ${computerNoun(platform)} has the sync key and is syncing again.`,
+      text: "This device is syncing with your other devices.",
       action: null,
     };
   }
@@ -4162,6 +4162,36 @@ export function showsFolderNotice(
 }
 
 /**
+ * How long a folder that has never synced may run past the time a step has
+ * before that counts as not reaching it. A first sync writes every file
+ * there is, and each step goes on from what the last one wrote.
+ */
+const FIRST_SYNC_PATIENCE_MS = 5 * 60 * 1000;
+
+/** The causes of a step that ran out of time (`SvalSharedFolder`). */
+const OUT_OF_TIME = new Set(["timeout", "busy"]);
+
+/**
+ * Whether the folder's first sync is still under way: nothing has synced
+ * yet, and its steps have run out of time without the folder failing.
+ *
+ * @param {object} state As `syncIndicator`'s.
+ * @param {object} state.folder
+ * @param {number|null} state.lastSynced
+ * @param {number} state.now Milliseconds since the epoch.
+ * @returns {boolean}
+ */
+export function isFirstSyncGoing({ folder, lastSynced, now }) {
+  return (
+    lastSynced === null &&
+    folder?.problem === "offline" &&
+    OUT_OF_TIME.has(folder.cause) &&
+    (folder.since ?? null) !== null &&
+    now - folder.since < FIRST_SYNC_PATIENCE_MS
+  );
+}
+
+/**
  * Whether a step someone is watching wait on the folder, as Add a device's
  * look for a code, says the folder is away. A folder that is not there shows
  * at once; any other answer shows at the second look in a row, since one
@@ -4585,6 +4615,9 @@ function decideIndicator(input) {
   if (keyState === "unreadable") {
     return shown("key-unreadable", "warning", "Sync needs access");
   }
+  if (isFirstSyncGoing(input)) {
+    return indicator("syncing", "syncing", "moon-syncing", "", "Syncing…");
+  }
   if (problem === "offline" && waited) {
     let state = lastSynced === null ? "offline-never-synced" : "offline";
     let title = `Can't reach ${named}`;
@@ -4745,8 +4778,9 @@ function pageFor(input) {
   }
 
   let via = "folder";
-  if (parseDropboxRoot(sharedRoot)) {
-    via = "dropbox";
+  const cloud = parseCloudRoot(sharedRoot);
+  if (cloud) {
+    via = cloud.service;
   } else if (isRemoteRoot(sharedRoot)) {
     via = "smb";
   }
@@ -4768,10 +4802,10 @@ function pageFor(input) {
       body:
         `Your Workspaces stay on ${computer}. ${capitalized(computer)} ` +
         "stops syncing until you choose a sync folder again." +
-        ({
-          smb: " Sval also forgets the sign-in for the SMB server.",
-          dropbox: " Sval also forgets the Dropbox sign-in.",
-        }[via] ?? ""),
+        (via === "smb"
+          ? " Sval also forgets the sign-in for the SMB server."
+          : "") +
+        (cloud ? ` Sval also forgets the ${cloud.name} sign-in.` : ""),
     },
     backupNote: keyPresent && !backupSaved,
     addDevice: keyPresent,
@@ -4864,13 +4898,14 @@ function pageFor(input) {
       Object.assign(
         page,
         { tone: "problem", change: false },
-        via === "dropbox"
+        cloud
           ? {
-              title: "Sign in to Dropbox again",
+              title: `Sign in to ${cloud.name} again`,
               detail:
-                `Dropbox stopped accepting Sval's sign-in. ${Computer} ` +
-                "can't sync until you sign in to Dropbox again.",
-              primary: act("Sign in to Dropbox…", "chooseDropbox"),
+                `${cloud.name} stopped accepting Sval's sign-in. ` +
+                `${Computer} can't sync until you sign in to ${cloud.name} ` +
+                "again.",
+              primary: act(`Sign in to ${cloud.name}…`, `choose:${via}`),
             }
           : {
               title: "The SMB server didn't accept the sign-in",

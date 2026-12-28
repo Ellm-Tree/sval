@@ -21,6 +21,7 @@ objdir-frontend/
 # sval-mcp, sval-folder and sval-direct build output.
 tools/sval-mcp/target/
 tools/sval-folder/target/
+tools/sval-cloud/target/
 tools/sval-direct/target/
 
 # Python bytecode from running scripts/network-contact/check.py.

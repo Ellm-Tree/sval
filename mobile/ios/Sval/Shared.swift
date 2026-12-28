@@ -5,9 +5,12 @@ import Foundation
 
 /// The shared folder a pass reads and writes, wherever it is: a folder the
 /// user picked in Files, a folder on an SMB share, or a folder in the user's
-/// Dropbox (mobile spec §8.1).
+/// Dropbox or OneDrive (mobile spec §8.1).
 /// Paths are relative to it, as the engine names them (`sval/ws/...`).
 protocol SharedFolder: Sendable {
+    /// Called as each pass begins, off the main actor, before any other
+    /// call. A folder that can ask its provider what changed does it here.
+    func beginPass()
     /// The entries directly in `directory`. A directory that does not exist
     /// holds none.
     func list(_ directory: String) throws -> [String]
@@ -26,6 +29,10 @@ protocol SharedFolder: Sendable {
     func move(_ from: String, to: String) throws
 }
 
+extension SharedFolder {
+    func beginPass() {}
+}
+
 extension Folder: SharedFolder {}
 
 /// Where the shared folder is.
@@ -34,6 +41,8 @@ enum Source: Equatable {
     case smb(SmbLocation)
     /// A folder in the user's Dropbox, by its Dropbox path (`/Sval`).
     case dropbox(String)
+    /// A folder with another cloud provider, by its path there (`Sval`).
+    case cloud(CloudService, String)
 }
 
 /// A folder on an SMB share, through the Rust connector. Each call blocks on
@@ -121,7 +130,7 @@ extension SmbWatcher: ChangeWait {
     }
 }
 
-/// Reports changes to an SMB or Dropbox folder while the app is open, from a
+/// Reports changes to an SMB or cloud folder while the app is open, from a
 /// thread of its own: the server holds a request until something below the
 /// folder changes.
 final class ChangeWatcher: @unchecked Sendable {
@@ -295,3 +304,190 @@ extension DropboxWatcher: ChangeWait {
 
 /// A row is identified by its node id, so a sheet can present one.
 extension OutlineRow: Identifiable {}
+
+/// How Sval signs in to OneDrive.
+enum OneDriveApp {
+    /// Microsoft's form of an iPhone app's redirect, from the app's bundle
+    /// identifier. The sign-in sheet catches it, so no other app is asked to
+    /// open it.
+    static let scheme = "msauth.app.sval.ios"
+    static let redirect = "\(scheme)://auth"
+}
+
+extension CloudService {
+    /// What the provider goes by.
+    var name: String {
+        switch self {
+        case .oneDrive: "OneDrive"
+        }
+    }
+
+    /// The provider in what the app keeps.
+    var key: String {
+        switch self {
+        case .oneDrive: "onedrive"
+        }
+    }
+
+    init?(key: String) {
+        guard key == Self.oneDrive.key else { return nil }
+        self = .oneDrive
+    }
+}
+
+/// A folder with a cloud provider, through the Rust connector the desktop
+/// shares. Each call blocks on the network, so none is made on the main
+/// actor.
+struct CloudShared: SharedFolder {
+    let folder: CloudFolder
+
+    func beginPass() {
+        folder.beginPass()
+    }
+
+    func list(_ directory: String) throws -> [String] {
+        try folder.list(directory: directory)
+    }
+
+    func files(_ directory: String) throws -> [FileEntry] {
+        try folder.files(directory: directory)
+    }
+
+    func exists(_ path: String) throws -> Bool {
+        try folder.exists(path: path)
+    }
+
+    func read(_ path: String) throws -> Data {
+        try folder.read(path: path)
+    }
+
+    func write(_ path: String, _ data: Data) throws {
+        try folder.write(path: path, bytes: data)
+    }
+
+    func delete(_ path: String) throws {
+        try folder.delete(path: path)
+    }
+
+    func move(_ from: String, to: String) throws {
+        try folder.moveFile(from: from, to: to)
+    }
+}
+
+/// Which folder with a cloud provider is the shared folder, kept between
+/// launches. The sign-in is kept in the Keychain, apart from it.
+enum CloudSettings {
+    private static let key = "cloudFolder"
+    private static let savedKey = "cloudSignInSaved"
+    /// How old a kept sign-in is before a renewed one replaces it.
+    /// Microsoft's last 90 days and stay good once renewed.
+    private static let renewAfter: TimeInterval = 7 * 24 * 60 * 60
+
+    static func save(_ service: CloudService, root: String, token: String) throws {
+        try Secrets.keychain.storeCloudToken(token, for: service)
+        UserDefaults.standard.set(["service": service.key, "root": root], forKey: key)
+        UserDefaults.standard.set(Date.now, forKey: savedKey)
+    }
+
+    static func load() -> (service: CloudService, root: String)? {
+        guard let fields = UserDefaults.standard.dictionary(forKey: key) as? [String: String],
+              let service = fields["service"].flatMap(CloudService.init(key:)), let root = fields["root"],
+              Secrets.keychain.cloudToken(for: service) != nil
+        else { return nil }
+        return (service, root)
+    }
+
+    /// Whether a renewed sign-in should replace the one kept at `saved`. A
+    /// clock set back since makes it due.
+    static func isDue(saved: Date?, now: Date = .now) -> Bool {
+        guard let saved else { return true }
+        return !(0..<renewAfter).contains(now.timeIntervalSince(saved))
+    }
+
+    /// Keeps the sign-in the provider gave in place of the last, once the
+    /// one kept is old enough. The one kept stays good, so a Keychain that
+    /// refuses costs nothing until the next.
+    static func renew(_ service: CloudService, token: String) {
+        guard isDue(saved: UserDefaults.standard.object(forKey: savedKey) as? Date) else { return }
+        do {
+            try Secrets.keychain.storeCloudToken(token, for: service)
+            UserDefaults.standard.set(Date.now, forKey: savedKey)
+        } catch {
+            Diagnostics.log("cloud: the renewed sign-in was not kept: \(Diagnostics.name(error))")
+        }
+    }
+
+    static func forget() {
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: savedKey)
+        Secrets.keychain.forgetCloudToken(for: .oneDrive)
+    }
+}
+
+extension CloudWatcher: ChangeWait {
+    func next() throws -> [String]? {
+        // The provider says that something changed, not what.
+        try wait() ? [] : nil
+    }
+}
+
+/// A provider Sval signs in to from first run, then lists the folders of.
+enum CloudAccount {
+    case dropbox, oneDrive
+
+    var name: String {
+        switch self {
+        case .dropbox: "Dropbox"
+        case .oneDrive: CloudService.oneDrive.name
+        }
+    }
+
+    var scheme: String {
+        switch self {
+        case .dropbox: DropboxApp.scheme
+        case .oneDrive: OneDriveApp.scheme
+        }
+    }
+
+    /// The page to open, the verifier that finishes the sign-in, and the
+    /// state the address the user comes back to must carry, if any.
+    func begin() throws -> (url: String, verifier: String, state: String?) {
+        switch self {
+        case .dropbox:
+            let begun = dropboxSignIn(appKey: DropboxApp.key, redirect: DropboxApp.redirect)
+            return (begun.url, begun.verifier, nil)
+        case .oneDrive:
+            let begun = try cloudSignIn(service: .oneDrive, redirect: OneDriveApp.redirect)
+            return (begun.url, begun.verifier, begun.state)
+        }
+    }
+
+    /// Trades `code` for a sign-in that lasts. It blocks on the network.
+    func finish(verifier: String, code: String) throws -> String {
+        switch self {
+        case .dropbox:
+            try dropboxFinishSignIn(appKey: DropboxApp.key, verifier: verifier, code: code, redirect: DropboxApp.redirect)
+        case .oneDrive:
+            try cloudFinishSignIn(service: .oneDrive, verifier: verifier, code: code, redirect: OneDriveApp.redirect)
+        }
+    }
+
+    /// Lists the folders of the user's files. It blocks on the network.
+    func browser(token: String) throws -> any FolderBrowser {
+        switch self {
+        case .dropbox: try DropboxFolder.connect(appKey: DropboxApp.key, refreshToken: token, root: "")
+        case .oneDrive: try CloudFolder.connect(service: .oneDrive, refreshToken: token, root: "")
+        }
+    }
+}
+
+/// The folders of a user's files with a provider or of a server's share, for
+/// choosing one.
+protocol FolderBrowser: AnyObject, Sendable {
+    func folders(directory: String) throws -> [String]
+    func makeFolder(path: String) throws
+}
+
+extension DropboxFolder: FolderBrowser {}
+extension CloudFolder: FolderBrowser {}
+extension SmbFolder: FolderBrowser {}

@@ -5,166 +5,35 @@
 //! API documentation says Dropbox does.
 
 use super::*;
-use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use crate::http::status_error;
+use crate::test_server::{ok, status, Answer, Seen, Server};
 use std::sync::{Arc, Condvar, Mutex};
-
-/// One request the server took.
-#[derive(Clone, Debug)]
-struct Seen {
-    path: String,
-    headers: HashMap<String, String>,
-    body: Vec<u8>,
-}
-
-impl Seen {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap()
-    }
-
-    fn arg(&self) -> Value {
-        serde_json::from_str(&self.headers["dropbox-api-arg"]).unwrap()
-    }
-
-    fn form(&self) -> HashMap<String, String> {
-        String::from_utf8_lossy(&self.body)
-            .split('&')
-            .filter_map(|pair| pair.split_once('='))
-            .map(|(k, v)| (k.to_owned(), v.to_owned()))
-            .collect()
-    }
-}
-
-/// An answer: the status, and a JSON body or raw bytes.
-struct Answer {
-    status: u16,
-    body: Vec<u8>,
-}
-
-fn ok(body: Value) -> Answer {
-    Answer {
-        status: 200,
-        body: body.to_string().into_bytes(),
-    }
-}
+use std::time::Duration;
 
 fn conflict(summary: &str) -> Answer {
-    Answer {
-        status: 409,
-        body: json!({ "error_summary": summary, "error": {} })
+    Answer::new(
+        409,
+        json!({ "error_summary": summary, "error": {} })
             .to_string()
             .into_bytes(),
-    }
+    )
 }
 
-fn status(code: u16) -> Answer {
-    Answer {
-        status: code,
-        body: Vec::new(),
-    }
+/// The `Dropbox-API-Arg` a request carried.
+fn arg(request: &Seen) -> Value {
+    serde_json::from_str(&request.headers["dropbox-api-arg"]).unwrap()
 }
 
-type Handler = dyn Fn(&Seen) -> Answer + Send + Sync;
-
-/// A server on loopback that hands each request to a handler and keeps
-/// what it was asked. The token endpoint answers with `access-1` unless the
-/// handler answers it first.
-struct Server {
-    base: String,
-    seen: Arc<Mutex<Vec<Seen>>>,
-}
-
-impl Server {
-    fn start(handler: impl Fn(&Seen) -> Option<Answer> + Send + Sync + 'static) -> Server {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let handler: Arc<Handler> = Arc::new(move |request: &Seen| {
-            handler(request).unwrap_or_else(|| {
-                if request.path == "/oauth2/token" {
-                    ok(json!({ "access_token": "access-1", "expires_in": 14400 }))
-                } else {
-                    status(500)
-                }
-            })
-        });
-        let kept = Arc::clone(&seen);
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let (handler, kept) = (Arc::clone(&handler), Arc::clone(&kept));
-                std::thread::spawn(move || serve(stream, &*handler, &kept));
-            }
-        });
-        Server { base, seen }
-    }
-
-    fn store(&self, root: &str) -> DropboxStore {
-        DropboxStore::at(
-            Endpoints {
-                token: format!("{}/oauth2/token", self.base),
-                rpc: format!("{}/2/files/", self.base),
-                content: format!("{}/content/2/files/", self.base),
-            },
-            "refresh-1",
-            root,
-        )
-    }
-
-    fn seen(&self) -> Vec<Seen> {
-        self.seen.lock().unwrap().clone()
-    }
-
-    /// The requests made to `path`.
-    fn to(&self, path: &str) -> Vec<Seen> {
-        self.seen().into_iter().filter(|s| s.path == path).collect()
-    }
-}
-
-/// Answers each request on one connection, as many as the client sends.
-fn serve(stream: TcpStream, handler: &Handler, seen: &Mutex<Vec<Seen>>) {
-    let mut writer = stream.try_clone().unwrap();
-    let mut reader = BufReader::new(stream);
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-            return;
-        }
-        let path = line.split(' ').nth(1).unwrap_or("").to_owned();
-        let mut headers = HashMap::new();
-        loop {
-            let mut header = String::new();
-            reader.read_line(&mut header).unwrap();
-            let header = header.trim_end();
-            if header.is_empty() {
-                break;
-            }
-            if let Some((name, value)) = header.split_once(':') {
-                headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_owned());
-            }
-        }
-        let length: usize = headers
-            .get("content-length")
-            .and_then(|n| n.parse().ok())
-            .unwrap_or(0);
-        let mut body = vec![0; length];
-        reader.read_exact(&mut body).unwrap();
-        let request = Seen {
-            path,
-            headers,
-            body,
-        };
-        seen.lock().unwrap().push(request.clone());
-        let answer = handler(&request);
-        let head = format!(
-            "HTTP/1.1 {} X\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
-            answer.status,
-            answer.body.len()
-        );
-        if writer.write_all(head.as_bytes()).is_err() || writer.write_all(&answer.body).is_err() {
-            return;
-        }
-    }
+fn store_at(base: &str, root: &str) -> DropboxStore {
+    DropboxStore::at(
+        Endpoints {
+            token: format!("{base}/oauth2/token"),
+            rpc: format!("{base}/2/files/"),
+            content: format!("{base}/content/2/files/"),
+        },
+        "refresh-1",
+        root,
+    )
 }
 
 const LIST: &str = "/2/files/list_folder";
@@ -211,7 +80,7 @@ fn a_listing_signs_in_once_and_reads_every_page() {
         }))),
         _ => None,
     });
-    let mut store = server.store("Sval");
+    let mut store = store_at(&server.base, "Sval");
     let listed = store.list("sval").unwrap();
     assert_eq!(
         listed,
@@ -221,12 +90,14 @@ fn a_listing_signs_in_once_and_reads_every_page() {
                 kind: Kind::File,
                 size: 12,
                 version: "015a".into(),
+                modified_ms: 0,
             },
             Child {
                 name: "ws".into(),
                 kind: Kind::Dir,
                 size: 0,
                 version: String::new(),
+                modified_ms: 0,
             },
         ],
         "a deleted entry is passed over"
@@ -257,7 +128,7 @@ fn a_listing_signs_in_once_and_reads_every_page() {
 fn a_missing_folder_lists_nothing() {
     let server =
         Server::start(|request| (request.path == LIST).then(|| conflict("path/not_found/..")));
-    assert_eq!(server.store("Sval").list("sval"), Ok(Vec::new()));
+    assert_eq!(store_at(&server.base, "Sval").list("sval"), Ok(Vec::new()));
 }
 
 #[test]
@@ -276,12 +147,12 @@ fn a_lapsed_access_token_is_renewed_once() {
             }
         })
     });
-    assert_eq!(server.store("").list(""), Ok(Vec::new()));
+    assert_eq!(store_at(&server.base, "").list(""), Ok(Vec::new()));
     assert_eq!(server.to("/oauth2/token").len(), 2);
 
     let refused = Server::start(|request| (request.path == LIST).then(|| status(401)));
     assert_eq!(
-        refused.store("").list(""),
+        store_at(&refused.base, "").list(""),
         Err(RemoteError::SignIn),
         "a token refused again is a sign-in Dropbox no longer takes"
     );
@@ -291,12 +162,13 @@ fn a_lapsed_access_token_is_renewed_once() {
 #[test]
 fn a_revoked_refresh_token_is_a_refused_sign_in() {
     let server = Server::start(|request| {
-        (request.path == "/oauth2/token").then(|| Answer {
-            status: 400,
-            body: br#"{"error":"invalid_grant"}"#.to_vec(),
-        })
+        (request.path == "/oauth2/token")
+            .then(|| Answer::new(400, br#"{"error":"invalid_grant"}"#.to_vec()))
     });
-    assert_eq!(server.store("Sval").kind("sval"), Err(RemoteError::SignIn));
+    assert_eq!(
+        store_at(&server.base, "Sval").kind("sval"),
+        Err(RemoteError::SignIn)
+    );
     assert!(
         server.to(LIST).is_empty(),
         "nothing is asked without a token"
@@ -316,12 +188,12 @@ fn a_kind_is_read_from_metadata() {
         )),
         _ => None,
     });
-    let mut store = server.store("Sval");
+    let mut store = store_at(&server.base, "Sval");
     assert_eq!(store.kind("dir"), Ok(Some(Kind::Dir)));
     assert_eq!(store.kind("f.json"), Ok(Some(Kind::File)));
     assert_eq!(store.kind("nothing"), Ok(None));
 
-    let mut whole = server.store("");
+    let mut whole = store_at(&server.base, "");
     assert_eq!(whole.kind(""), Ok(Some(Kind::Dir)), "the Dropbox's root");
     assert_eq!(
         server.to(LIST)[0].json(),
@@ -354,7 +226,7 @@ fn kinds_are_looked_up_at_once() {
             }
         })
     });
-    let mut store = server.store("Sval");
+    let mut store = store_at(&server.base, "Sval");
     assert_eq!(
         store.kinds(&["a/me.json", "b/me.json", "c/me.json"]),
         vec![Ok(Some(Kind::File)), Ok(None), Ok(Some(Kind::File))]
@@ -369,21 +241,13 @@ fn kinds_are_looked_up_at_once() {
 #[test]
 fn reads_are_bounded_and_name_a_missing_file() {
     let server = Server::start(|request| {
-        (request.path == "/content/2/files/download").then(|| {
-            match request.arg()["path"].as_str() {
-                Some("/Sval/big.json") => Answer {
-                    status: 200,
-                    body: vec![b'x'; 100],
-                },
-                Some("/Sval/Caf\u{e9}.json") => Answer {
-                    status: 200,
-                    body: b"cafe".to_vec(),
-                },
-                _ => conflict("path/not_found/.."),
-            }
+        (request.path == "/content/2/files/download").then(|| match arg(request)["path"].as_str() {
+            Some("/Sval/big.json") => Answer::new(200, vec![b'x'; 100]),
+            Some("/Sval/Caf\u{e9}.json") => Answer::new(200, b"cafe".to_vec()),
+            _ => conflict("path/not_found/.."),
         })
     });
-    let mut store = server.store("Sval");
+    let mut store = store_at(&server.base, "Sval");
     let read = store.read_all(&[("big.json", 10), ("Caf\u{e9}.json", 50), ("gone.json", 10)]);
     assert_eq!(
         read[0],
@@ -415,13 +279,12 @@ fn a_write_uploads_over_what_is_there() {
     let server = Server::start(|request| {
         (request.path == "/content/2/files/upload").then(|| ok(json!({ "name": "me.json" })))
     });
-    server
-        .store("Sval")
+    store_at(&server.base, "Sval")
         .write("sval/me.json", b"bytes")
         .unwrap();
     let upload = &server.to("/content/2/files/upload")[0];
     assert_eq!(
-        upload.arg(),
+        arg(upload),
         json!({ "path": "/Sval/sval/me.json", "mode": "overwrite", "mute": true })
     );
     assert_eq!(upload.body, b"bytes");
@@ -431,7 +294,7 @@ fn a_write_uploads_over_what_is_there() {
         (request.path == "/content/2/files/upload").then(|| conflict("path/insufficient_space/"))
     });
     assert_eq!(
-        full.store("Sval").write("sval/me.json", b"bytes"),
+        store_at(&full.base, "Sval").write("sval/me.json", b"bytes"),
         Err(RemoteError::Other)
     );
 }
@@ -447,7 +310,7 @@ fn a_move_never_replaces() {
             _ => ok(json!({ "metadata": {} })),
         })
     });
-    let mut store = server.store("Sval");
+    let mut store = store_at(&server.base, "Sval");
     assert_eq!(store.rename_new("a", "b"), Ok(()));
     assert_eq!(
         server.to("/2/files/move_v2")[0].json(),
@@ -472,7 +335,7 @@ fn removing_leaves_a_folder_that_holds_anything() {
         }))),
         _ => None,
     });
-    let mut store = server.store("Sval");
+    let mut store = store_at(&server.base, "Sval");
     assert_eq!(
         store.remove_file("gone.json"),
         Ok(()),
@@ -498,7 +361,7 @@ fn making_a_folder_that_exists_is_done() {
             }
         })
     });
-    let mut store = server.store("Sval");
+    let mut store = store_at(&server.base, "Sval");
     assert_eq!(store.make_dirs("new/deep"), Ok(()));
     assert_eq!(
         server.to("/2/files/create_folder_v2")[0].json(),
@@ -518,17 +381,52 @@ fn a_busy_or_refusing_dropbox_says_so() {
         (403, RemoteError::Denied),
     ] {
         let server = Server::start(move |request| (request.path == LIST).then(|| status(code)));
-        assert_eq!(server.store("").list(""), Err(err), "{code}");
+        assert_eq!(store_at(&server.base, "").list(""), Err(err), "{code}");
     }
     // Nothing listens on loopback's port 9.
-    let mut nowhere = DropboxStore::at(
-        Endpoints {
-            token: "http://127.0.0.1:9/oauth2/token".into(),
-            rpc: "http://127.0.0.1:9/2/files/".into(),
-            content: "http://127.0.0.1:9/content/2/files/".into(),
-        },
-        "refresh-1",
-        "",
-    );
+    let mut nowhere = store_at("http://127.0.0.1:9", "");
     assert_eq!(nowhere.list(""), Err(RemoteError::Unreachable));
+}
+
+#[test]
+fn many_files_are_uploaded_then_committed_in_one_call() {
+    let commit = |tag: &'static str| {
+        Server::start(move |request| match request.path.as_str() {
+            "/content/2/files/upload_session/start" => Some(ok(json!({
+                "session_id": String::from_utf8(request.body.clone()).unwrap()
+            }))),
+            "/2/files/upload_session/finish_batch_v2" => Some(ok(json!({ "entries": [
+                { ".tag": "success", "name": "a" },
+                match tag {
+                    "success" => json!({ ".tag": "success", "name": "b" }),
+                    tag => json!({ ".tag": "failure", "failure": { ".tag": tag } }),
+                },
+            ] }))),
+            _ => None,
+        })
+    };
+    let files: [(&str, &[u8]); 2] = [("sval/a", b"one"), ("sval/b", b"three")];
+    let server = commit("success");
+    store_at(&server.base, "Sval").write_all(&files).unwrap();
+    for upload in &server.to("/content/2/files/upload_session/start") {
+        assert_eq!(arg(upload), json!({ "close": true }));
+    }
+    let commits = server.to("/2/files/upload_session/finish_batch_v2");
+    assert_eq!(commits.len(), 1);
+    assert_eq!(
+        commits[0].json(),
+        json!({ "entries": [
+            { "cursor": { "session_id": "one", "offset": 3 },
+              "commit": { "path": "/Sval/sval/a", "mode": "overwrite", "mute": true } },
+            { "cursor": { "session_id": "three", "offset": 5 },
+              "commit": { "path": "/Sval/sval/b", "mode": "overwrite", "mute": true } },
+        ] })
+    );
+    for (tag, err) in [
+        ("too_many_write_operations", RemoteError::Unreachable),
+        ("path", RemoteError::Other),
+    ] {
+        let server = commit(tag);
+        assert_eq!(store_at(&server.base, "Sval").write_all(&files), Err(err));
+    }
 }

@@ -22,7 +22,7 @@
  */
 const DIALOGS = [
   ["sval-server-dialog", "sync", 480, "sval-server-host"],
-  ["sval-dropbox-dialog", "sync", 480, "sval-dropbox-up"],
+  ["sval-cloud-dialog", "sync", 480, "sval-cloud-up"],
 ];
 
 /**

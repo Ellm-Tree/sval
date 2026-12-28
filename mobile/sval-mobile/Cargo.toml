@@ -34,6 +34,8 @@ psl-types = "2.0.11"
 regex = "1"
 sha2 = "0.11.0"
 base64 = "0.23.0"
+# The cloud providers' connectors, which the desktop's helper links too.
+sval-cloud = { path = "../../tools/sval-cloud" }
 sval-core = { path = "../../engine", features = ["ffi"] }
 # `smol` brings its own reactor, so a blocking call works from any thread the
 # app calls in on, with no tokio runtime to keep alive.

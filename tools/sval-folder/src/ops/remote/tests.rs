@@ -92,18 +92,21 @@ impl Store for Fake {
                         kind: Kind::File,
                         size: bytes.len() as u64,
                         version: version.to_string(),
+                        modified_ms: 0,
                     },
                     Node::Dir => Child {
                         name: name.into(),
                         kind: Kind::Dir,
                         size: 0,
                         version: String::new(),
+                        modified_ms: 0,
                     },
                     Node::Link => Child {
                         name: name.into(),
                         kind: Kind::Link,
                         size: 0,
                         version: String::new(),
+                        modified_ms: 0,
                     },
                 })
             })

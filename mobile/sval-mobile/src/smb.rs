@@ -83,6 +83,27 @@ impl SmbFolder {
             .collect())
     }
 
+    /// The folders directly in `directory`, by path relative to the folder,
+    /// for choosing the Sval folder. Empty is this folder.
+    pub fn folders(&self, directory: String) -> Result<Vec<String>, ConnectorError> {
+        let full = self.full(&directory);
+        let mut names: Vec<String> = self
+            .with_session(|session| {
+                Box::pin(async move {
+                    session
+                        .client
+                        .list_directory(&mut session.tree, &full)
+                        .await
+                })
+            })?
+            .into_iter()
+            .filter(|entry| entry.is_directory && !entry.name.starts_with('.'))
+            .map(|entry| join(&directory, &entry.name))
+            .collect();
+        names.sort_by_key(|name| name.to_lowercase());
+        Ok(names)
+    }
+
     /// The files directly in `directory`, with their sizes and times. A
     /// directory that does not exist holds none.
     pub fn files(&self, directory: String) -> Result<Vec<FileEntry>, ConnectorError> {
@@ -185,6 +206,23 @@ impl SmbFolder {
                         RenameOptions::new().replace_if_exists(true),
                     )
                     .await
+            })
+        })
+    }
+
+    /// Makes the folder at `path`, and any missing on the way. One already
+    /// there is left as it is.
+    pub fn make_folder(&self, path: String) -> Result<(), ConnectorError> {
+        let folders = ancestors(&self.full(&path));
+        self.with_session(|session| {
+            Box::pin(async move {
+                for folder in &folders {
+                    match session.client.create_directory(&session.tree, folder).await {
+                        Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(e),
+                        _ => {}
+                    }
+                }
+                Ok(())
             })
         })
     }

@@ -1175,6 +1175,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
+name = "sval-cloud"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "serde_json",
+ "sha2",
+ "ureq",
+]
+
+[[package]]
 name = "sval-folder"
 version = "0.1.0"
 dependencies = [
@@ -1184,7 +1194,7 @@ dependencies = [
  "sha2",
  "smb2",
  "smol",
- "ureq",
+ "sval-cloud",
  "windows-sys 0.101.0",
 ]
 

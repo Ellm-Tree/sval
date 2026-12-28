@@ -1963,7 +1963,7 @@ dialog .sval-smb-fields {
   }
 }
 
-/* The Sync card's working line, and the SMB and Dropbox dialogs', which
+/* The Sync card's working line, and the SMB and cloud dialogs', which
    `_openModal` moves to the body. */
 :is(.sval-pane, dialog) .sval-storage-working {
   display: flex;
@@ -1997,37 +1997,115 @@ dialog .sval-smb-fields {
   border-radius: 4px;
 }
 
-/* The Dropbox folder browser: where it is, then the folders there, one per
+/* The cloud folder browser: where it is, then the folders there, one per
    row. */
-dialog .sval-dropbox-browser {
+dialog .sval-cloud-browser {
   display: flex;
   flex-direction: column;
   gap: var(--space-medium);
   min-width: min(420px, 80vw);
 }
 
-dialog .sval-dropbox-where {
+/* Where the browser is, and New folder at the row's end. */
+dialog .sval-cloud-where {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-medium);
-  min-width: 0;
+
+  > sval-button {
+    flex: none;
+  }
 }
 
-dialog .sval-dropbox-place {
+dialog .sval-cloud-place {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--sval-ink-muted);
+  color: var(--sval-ink);
+  font-weight: 500;
 }
 
-dialog .sval-dropbox-folders {
+dialog .sval-cloud-picker {
+  display: flex;
+  flex-direction: column;
   height: 240px;
+  padding: 4px;
   overflow-y: auto;
   border: 1px solid var(--sval-border);
   border-radius: var(--border-radius-medium);
 
+  /* The folder used is being set up. */
+  &:has(> #sval-cloud-working:not([hidden])) > :not(#sval-cloud-working, [hidden]) {
+    display: none;
+  }
+}
+
+dialog .sval-cloud-folders[hidden] {
+  display: none;
+}
+
+/* The new folder's row, its icon and name where the other folders' are. */
+dialog .sval-cloud-new {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-small);
+  padding: 2px;
+  padding-inline-start: 9px;
+
   &[hidden] {
+    display: none;
+  }
+
+  > sval-field {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+dialog .sval-cloud-new > .sval-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--sval-ink-muted);
+}
+
+/* Under the name it is about. */
+dialog .sval-cloud-new-problem {
+  flex-basis: 100%;
+  margin: 0;
+  padding-inline-start: 24px;
+  color: var(--settings-danger);
+  font-size: var(--settings-note-size);
+
+  &:empty {
+    display: none;
+  }
+}
+
+dialog .sval-cloud-message {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-medium);
+  padding-inline: var(--space-large);
+  color: var(--sval-ink-muted);
+  text-align: center;
+
+  &[hidden],
+  .sval-cloud-new:not([hidden]) ~ & {
+    display: none;
+  }
+
+  > p {
+    margin: 0;
+  }
+
+  > .sval-site-spinner[hidden] {
     display: none;
   }
 }

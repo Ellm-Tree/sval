@@ -96,6 +96,20 @@ struct Secrets: Sendable {
         store.delete(account: "dropbox-token")
     }
 
+    /// The refresh token for `service`, from signing in to the account the
+    /// shared folder is in.
+    func cloudToken(for service: CloudService) -> String? {
+        read(account: "\(service.key)-token").map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    func storeCloudToken(_ token: String, for service: CloudService) throws {
+        try store.store(Data(token.utf8), account: "\(service.key)-token")
+    }
+
+    func forgetCloudToken(for service: CloudService) {
+        store.delete(account: "\(service.key)-token")
+    }
+
     /// Kagi's Privacy Pass tokens and their state (`KagiPrivacyPass`).
     func kagiPrivacyPass() -> Data? {
         read(account: "kagi-privacy-pass")

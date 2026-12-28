@@ -88,6 +88,8 @@ head = "shared_folder_head.js"
 head = "shared_folder_head.js"
 requesttimeoutfactor = 2
 
+["test_sval_cloud_sign_in.js"]
+
 ["test_sval_cname_uncloaking.js"]
 
 ["test_sval_color.js"]
@@ -107,8 +109,6 @@ head = "shared_folder_head.js"
 requesttimeoutfactor = 2
 
 ["test_sval_download_history_note.js"]
-
-["test_sval_dropbox.js"]
 
 ["test_sval_element_candidates.js"]
 

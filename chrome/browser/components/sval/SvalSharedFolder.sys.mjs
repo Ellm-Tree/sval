@@ -71,7 +71,7 @@ export const MAX_BATCH = 64;
  * it only for a change an older helper cannot speak, on both sides at once
  * (`HELLO` in `tools/sval-folder/src/serve.rs`).
  */
-export const HELPER_HELLO = 2;
+export const HELPER_HELLO = 3;
 
 /**
  * Whether a helper whose handshake says `hello` speaks this browser's
@@ -150,6 +150,13 @@ export function folderProblem(reason, error) {
       return "offline";
   }
 }
+
+/**
+ * What the calls to a cloud provider in the last request came to when it
+ * failed (`Account::take_failures` in `tools/sval-cloud/src/http.rs`), or
+ * null since one succeeded.
+ */
+let lastFailures = null;
 
 /** What a request answers when its turn did not come before its deadline. */
 const BUSY = Object.freeze({ reachable: false, reason: "busy" });
@@ -656,12 +663,15 @@ export const SvalSharedFolder = {
    * @param {object} request
    * @param {string} request.root The folder.
    * @param {string} request.path Relative to `root`.
+   * @param {object} [request.auth] The sign-in for a remote `root` that is
+   *   not the folder in use (`SvalRemoteFolder`).
    * @param {number} request.deadline When the helper must have answered.
    * @returns {Promise<object>} `{ reachable: true }`, or the helper's
    *   unreachable answer.
    */
-  makeDir({ root, path, deadline }) {
-    return this._run({ op: "makeDir", root, path, requireTop: null }, deadline);
+  makeDir({ root, path, auth, deadline }) {
+    const request = { op: "makeDir", root, path, requireTop: null };
+    return this._run(auth ? { ...request, auth } : request, deadline);
   },
 
   /**
@@ -718,6 +728,7 @@ export const SvalSharedFolder = {
    */
   async _turn(request, deadline, extra, answer) {
     const asked = { files: [] };
+    let keptAuth = null;
     let result;
     try {
       // A remote folder's sign-in travels with each request, so a helper
@@ -727,8 +738,31 @@ export const SvalSharedFolder = {
       if (lazy.SvalRemoteFolder.isRemoteRoot(request.root) && !request.auth) {
         const auth = await lazy.SvalRemoteFolder.authFor(request.root);
         request = { ...request, auth: auth ?? {} };
+        keptAuth = auth;
       }
       result = await this._ask(asked, request, deadline, extra);
+      // Said once for each kind: a folder that stays unreachable is asked
+      // for again on every pass.
+      const failures = result.reachable ? null : result.failures;
+      if (failures && failures !== lastFailures) {
+        SvalLog.warn(
+          `the sync folder's provider failed ${request.op} with ` +
+            `${result.error ?? result.reason}: ${failures}`
+        );
+      }
+      lastFailures = failures ?? null;
+      if (keptAuth?.refreshToken && result.renewedAuth?.refreshToken) {
+        // The kept one stays good, so failing to replace it fails nothing.
+        lazy.SvalRemoteFolder.renewSignIn(
+          request.root,
+          keptAuth.refreshToken,
+          result.renewedAuth.refreshToken
+        ).catch(err =>
+          SvalLog.warn(
+            `keeping a renewed sign-in failed: ${SvalLog.errorName(err)}`
+          )
+        );
+      }
     } catch (err) {
       SvalLog.warn(
         `a shared-folder helper could not run: ${describeError(err)}`
@@ -1014,6 +1048,9 @@ export const SvalSharedFolder = {
     const failed = { reachable: false, reason: response.reason };
     if (typeof response.error === "string") {
       failed.error = response.error;
+    }
+    if (/^[\w ,]{1,1000}$/.test(response.failures ?? "")) {
+      failed.failures = response.failures;
     }
     if (Number.isInteger(response.dir) && response.dir >= 0) {
       failed.dir = response.dir;

@@ -263,7 +263,7 @@ private struct FirstRunHero<Headline: View, Foot: View>: View {
 
 private struct FolderSteps: View {
     @Environment(AppModel.self) private var model
-    enum Step { case welcome, choose, dropbox, server }
+    enum Step: Equatable { case welcome, choose, cloud(CloudAccount), server }
     @Binding var step: Step
     @State private var picking = false
 
@@ -272,7 +272,7 @@ private struct FolderSteps: View {
             switch step {
             case .welcome: welcome
             case .choose: choose
-            case .dropbox: DropboxStep { step = .choose }
+            case .cloud(let account): CloudStep(account: account) { step = .choose }
             case .server: ServerStep { step = .choose }
             }
         }
@@ -313,7 +313,8 @@ private struct FolderSteps: View {
                 // for `fileDialogDefaultDirectory` to start at.
                 Section {
                     option(.serviceSymbol("icloud.fill"), title: "iCloud Drive") { picking = true }
-                    option(.logo("service-dropbox"), title: "Dropbox") { step = .dropbox }
+                    option(.logo("service-dropbox"), title: "Dropbox") { step = .cloud(.dropbox) }
+                    option(.serviceGlyph("service-onedrive"), title: "OneDrive") { step = .cloud(.oneDrive) }
                     option(.symbol("server.rack"), title: "SMB share") { step = .server }
                     option(.symbol("folder"), title: "Other folder") { picking = true }
                 }
@@ -329,11 +330,13 @@ private struct FolderSteps: View {
 
     /// A folder choice's tile: a service's logo that is a tile of its own,
     /// as Dropbox's tab is, or for a service that publishes no logo for
-    /// apps, a symbol in the system blue on white. Any other choice is a
+    /// apps, a symbol in the system blue on white. A logo with no tile of
+    /// its own, as OneDrive's cloud, is on white too. Any other choice is a
     /// symbol on Sval's gradient.
     private enum OptionTile {
         case logo(String)
         case serviceSymbol(String)
+        case serviceGlyph(String)
         case symbol(String)
     }
 
@@ -349,6 +352,13 @@ private struct FolderSteps: View {
             Image(systemName: name)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(.blue)
+                .frame(width: 48, height: 48)
+                .background(.white, in: shape)
+        case .serviceGlyph(let name):
+            Image(name)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 32, height: 32)
                 .frame(width: 48, height: 48)
                 .background(.white, in: shape)
         case .symbol(let name):
@@ -386,12 +396,14 @@ private struct ServerStep: View {
 
     @State private var host = ""
     @State private var share = ""
-    @State private var path = ""
     @State private var username = ""
     @State private var password = ""
     @State private var working = false
     @State private var failure: Error?
     @State private var triedHost = ""
+    /// The share, once the server has let Sval in, and where it is.
+    @State private var browser: (any FolderBrowser)?
+    @State private var location: SmbLocation?
     /// The Server field, which takes the keyboard as the step opens.
     @FocusState private var serverFocused: Bool
 
@@ -404,7 +416,7 @@ private struct ServerStep: View {
             case .Unreachable: .host
             case .SignIn: .signIn
             case .NotFound, .AccessDenied: .folder
-            case .Other, .DropboxSignIn, .DropboxUnreachable: .none
+            case .Other, .DropboxSignIn, .DropboxUnreachable, .CloudSignIn, .CloudUnreachable, .CloudSettingUp: .none
             }
         case let error as SyncError where error == .notASvalFolder: .folder
         default: .none
@@ -412,6 +424,20 @@ private struct ServerStep: View {
     }
 
     var body: some View {
+        if let browser, let location {
+            FolderChooser(title: "Choose a folder on \(location.host)", top: [location.host, location.share], browser: browser, onBack: { self.browser = nil }) { path in
+                var chosen = location
+                chosen.path = path
+                let failure = await model.connectSmb(chosen)
+                model.message = nil
+                return failure
+            }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         FirstRunStep(step: 1, onBack: onBack) {
             Form {
                 Section {
@@ -427,7 +453,6 @@ private struct ServerStep: View {
                         .keyboardType(.URL)
                         .focused($serverFocused)
                     field("Share", "Home", text: $share, ringed: ring == .folder)
-                    field("Folder", "Optional", text: $path, ringed: ring == .folder)
                 }
                 .listRowBackground(FirstRunStyle.field)
                 Section {
@@ -471,109 +496,77 @@ private struct ServerStep: View {
         let (title, detail): (String, String) = switch ring {
         case .host: ("Can't reach \(triedHost)", "Check that the server is on and this device is on the same network.")
         case .signIn: ("\(triedHost) didn't accept that user name and password.", "")
-        default: (error.userMessage(or: AppModel.openFailedText), "")
+        default: (shareProblem(error), "")
         }
         return WarningBox(title: title, detail: detail)
     }
 
+    /// The form names a share and no folder.
+    private func shareProblem(_ error: Error) -> String {
+        switch error as? ConnectorError {
+        case .NotFound: "Sval can't find that share."
+        case .AccessDenied: "This account can't open that share."
+        default: error.userMessage(or: "Sval couldn't open that share. Try again.")
+        }
+    }
+
+    /// Signs in to the server and opens the share, for its folder to be
+    /// chosen.
     private func connect() {
         working = true
+        failure = nil
         triedHost = host.trimmingCharacters(in: .whitespaces)
+        let location = SmbLocation(
+            host: triedHost,
+            share: share.trimmingCharacters(in: .whitespaces),
+            path: "", username: username, password: password)
         Task {
-            failure = await model.connectSmb(SmbLocation(
-                host: triedHost,
-                share: share.trimmingCharacters(in: .whitespaces),
-                path: path.trimmingCharacters(in: .whitespaces),
-                username: username, password: password))
-            model.message = nil
-            working = false
+            defer { working = false }
+            do {
+                browser = try await Task.detached { try SmbFolder.connect(location: location) }.value
+                self.location = location
+            } catch {
+                Diagnostics.log("smb: connect failed \(Diagnostics.name(error))")
+                failure = error
+            }
         }
     }
 }
 
-/// Signs in to Dropbox, then lists the user's Dropbox folders to choose the
-/// one their computers sync through. Sval reaches Dropbox through Dropbox's
-/// API, so any folder the desktop picked can be chosen.
-private struct DropboxStep: View {
+/// Signs in to a cloud provider, then has the user choose the folder there
+/// their computers sync through. Sval reaches the provider through its API,
+/// so any folder the desktop picked can be chosen.
+private struct CloudStep: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    let account: CloudAccount
     let onBack: () -> Void
 
     @State private var token: String?
-    @State private var browser: DropboxFolder?
-    /// The folder shown, by Dropbox path. Empty is the root.
-    @State private var path = ""
-    @State private var folders: [String] = []
+    @State private var browser: (any FolderBrowser)?
     @State private var working = false
     @State private var failure: Error?
 
     var body: some View {
-        FirstRunStep(step: 1, onBack: back) {
-            if browser == nil { signIn } else { chooser }
+        if let browser, let token {
+            FolderChooser(title: "Choose a \(account.name) folder", top: [account.name], browser: browser, onBack: onBack) { path in
+                await model.connect(account, root: path, token: token)
+            }
+        } else {
+            FirstRunStep(step: 1, onBack: onBack) { signIn }
         }
     }
 
     private var signIn: some View {
         VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            FirstRunStyle.title("Sign in to Dropbox")
-            FirstRunStyle.stepLead("Dropbox asks for access to all your files, but Sval only uses the folder you pick next.")
-            if let failure { problem(failure) }
+            FirstRunStyle.title("Sign in to \(account.name)")
+            FirstRunStyle.stepLead("\(account.name) asks for access to all your files, but Sval only uses the folder you pick next.")
+            if let failure {
+                WarningBox(title: failure.userMessage(or: "Sval couldn't sign in to \(account.name). Try again."), detail: "")
+            }
             Spacer()
             FirstRunStyle.primary("Sign In", busy: working, action: startSignIn)
                 .disabled(working)
-        }
-    }
-
-    private var chooser: some View {
-        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
-            FirstRunStyle.title("Choose your Sval folder")
-            FirstRunStyle.stepLead((["Dropbox"] + path.split(separator: "/").map(String.init)).joined(separator: " › "),
-                                   font: .system(.subheadline, weight: .medium))
-            if let failure { problem(failure) }
-            List {
-                Section {
-                    if folders.isEmpty && !working {
-                        Text("No folders here")
-                            .font(.system(.subheadline))
-                            .foregroundStyle(FirstRunStyle.muted)
-                            .frame(maxWidth: .infinity, minHeight: RowMetrics.chooser)
-                    }
-                    ForEach(folders, id: \.self) { folder in
-                        Button { open(folder) } label: {
-                            HStack(spacing: Space.rowGap) {
-                                Image(systemName: "folder")
-                                    .font(.system(size: Glyph.row))
-                                    .foregroundStyle(FirstRunStyle.cyan)
-                                Text(folder.split(separator: "/").last.map(String.init) ?? folder)
-                                    .font(.system(.body))
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Chevron(color: FirstRunStyle.muted)
-                            }
-                            .frame(minHeight: RowMetrics.target)
-                            .contentShape(.rect)
-                        }
-                    }
-                }
-                .listRowBackground(FirstRunStyle.field)
-            }
-            .scrollContentBackground(.hidden)
-            .scrollEdgeFade()
-            FirstRunStyle.primary("Use This Folder", busy: working, action: choose)
-                .disabled(working)
-        }
-    }
-
-    private func problem(_ error: Error) -> some View {
-        WarningBox(title: error.userMessage(or: browser == nil ? "Sval couldn't sign in to Dropbox. Try again." : AppModel.openFailedText), detail: "")
-    }
-
-    /// Back goes up a folder while there is one to go up to.
-    private func back() {
-        if browser != nil, !path.isEmpty {
-            load(String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)]))
-        } else {
-            onBack()
         }
     }
 
@@ -582,61 +575,212 @@ private struct DropboxStep: View {
         failure = nil
         Task {
             defer { working = false }
-            let begun = dropboxSignIn(appKey: DropboxApp.key, redirect: DropboxApp.redirect)
+            let account = account
             do {
+                let begun = try account.begin()
                 guard let url = URL(string: begun.url) else { return }
                 let back = try await webAuthenticationSession.authenticate(
-                    using: url, callbackURLScheme: DropboxApp.scheme)
+                    using: url, callbackURLScheme: account.scheme)
                 let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
-                guard let code = items.first(where: { $0.name == "code" })?.value else {
-                    Diagnostics.log("dropbox: sign-in returned no code")
+                guard begun.state == nil || items.first(where: { $0.name == "state" })?.value == begun.state,
+                      let code = items.first(where: { $0.name == "code" })?.value else {
+                    Diagnostics.log("cloud: sign-in returned no code")
                     return
                 }
                 let token = try await Task.detached {
-                    try dropboxFinishSignIn(appKey: DropboxApp.key, verifier: begun.verifier, code: code, redirect: DropboxApp.redirect)
+                    try account.finish(verifier: begun.verifier, code: code)
                 }.value
                 let folder = try await Task.detached {
-                    try DropboxFolder.connect(appKey: DropboxApp.key, refreshToken: token, root: "")
+                    try account.browser(token: token)
                 }.value
                 self.token = token
                 browser = folder
-                Diagnostics.log("dropbox: signed in")
-                load("")
+                Diagnostics.log("cloud: signed in")
             } catch ASWebAuthenticationSessionError.canceledLogin {
-                Diagnostics.log("dropbox: sign-in cancelled")
+                Diagnostics.log("cloud: sign-in cancelled")
             } catch {
-                Diagnostics.log("dropbox: sign-in failed \(Diagnostics.name(error))")
+                Diagnostics.log("cloud: sign-in failed \(Diagnostics.name(error))")
                 failure = error
             }
         }
     }
+}
 
-    private func open(_ folder: String) {
-        load(folder)
+/// Lists the folders of a cloud provider or a server's share, to choose or
+/// make the one to sync through.
+private struct FolderChooser: View {
+    let title: String
+    /// Where the browser's root is, as the line over the list names it.
+    let top: [String]
+    let browser: any FolderBrowser
+    let onBack: () -> Void
+    /// Connects to the folder at a path, and says why it couldn't.
+    let choose: (String) async -> Error?
+
+    /// The folder shown, by its path there. Empty is the root.
+    @State private var path = ""
+    @State private var folders: [String] = []
+    /// What the list says is under way, in the folders' place.
+    @State private var working: String?
+    @State private var failure: Error?
+    /// New Folder's alert, and the name typed in it.
+    @State private var naming = false
+    @State private var newName = ""
+    /// Whether what failed was making a folder.
+    @State private var makeFailed = false
+    /// The folder whose listing failed, for Try Again.
+    @State private var unlisted: String?
+
+    var body: some View {
+        FirstRunStep(step: 1, onBack: back) {
+            VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
+                FirstRunStyle.title(title)
+                HStack(spacing: Space.rowGap) {
+                    FirstRunStyle.stepLead((top + path.split(separator: "/").map(String.init)).joined(separator: " › "),
+                                           font: .system(.subheadline, weight: .medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("New Folder…") {
+                        newName = "Sval"
+                        naming = true
+                    }
+                    .foregroundStyle(FirstRunStyle.cyan)
+                    .frame(minHeight: RowMetrics.target)
+                    .padding(.trailing, FirstRunStyle.textInset)
+                    .disabled(working != nil)
+                    .opacity(working == nil ? 1 : Dim.disabled)
+                }
+                if let failure {
+                    WarningBox(title: problem(failure), detail: "")
+                }
+                List {
+                    Section {
+                        if let working {
+                            VStack(spacing: Space.rowGap) {
+                                ProgressView().tint(FirstRunStyle.cyan)
+                                line(working)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: RowMetrics.chooser)
+                            .accessibilityElement(children: .combine)
+                        } else {
+                            rows
+                        }
+                    }
+                    .listRowBackground(FirstRunStyle.field)
+                }
+                .scrollContentBackground(.hidden)
+                .scrollEdgeFade()
+                FirstRunStyle.primary("Use This Folder", action: use)
+                    .disabled(working != nil)
+            }
+        }
+        .alert("New Folder", isPresented: $naming) {
+            TextField("Folder name", text: $newName)
+                .selectsAllWhenEditing(newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create", action: makeFolder)
+                .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .onAppear { load("") }
+    }
+
+    private func problem(_ error: Error) -> String {
+        if makeFailed, case .AccessDenied? = error as? ConnectorError {
+            return "\(top[0]) doesn't let Sval make the folder."
+        }
+        return error.userMessage(or: makeFailed ? AppModel.makeFailedText : AppModel.openFailedText)
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text)
+            .font(.system(.subheadline))
+            .foregroundStyle(FirstRunStyle.muted)
+    }
+
+    @ViewBuilder private var rows: some View {
+        if let unlisted {
+            Button { load(unlisted) } label: {
+                Label("Try Again", systemImage: "arrow.clockwise")
+                    .foregroundStyle(FirstRunStyle.cyan)
+                    .frame(maxWidth: .infinity, minHeight: RowMetrics.target, alignment: .leading)
+                    .contentShape(.rect)
+            }
+        } else if folders.isEmpty {
+            line("No folders")
+                .frame(maxWidth: .infinity, minHeight: RowMetrics.chooser)
+        }
+        ForEach(folders, id: \.self) { folder in
+            Button { load(folder) } label: {
+                HStack(spacing: Space.rowGap) {
+                    Image(systemName: "folder")
+                        .font(.system(size: Glyph.row))
+                        .foregroundStyle(FirstRunStyle.cyan)
+                    Text(folder.split(separator: "/").last.map(String.init) ?? folder)
+                        .font(.system(.body))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Chevron(color: FirstRunStyle.muted)
+                }
+                .frame(minHeight: RowMetrics.target)
+                .contentShape(.rect)
+            }
+        }
+    }
+
+    /// Back goes up a folder while there is one to go up to.
+    private func back() {
+        if path.isEmpty {
+            onBack()
+        } else {
+            load(String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)]))
+        }
     }
 
     private func load(_ directory: String) {
-        guard let browser else { return }
-        working = true
+        let browser = browser
+        working = "Loading…"
         failure = nil
+        makeFailed = false
+        unlisted = nil
         Task {
-            defer { working = false }
+            defer { working = nil }
             do {
                 folders = try await Task.detached { try browser.folders(directory: directory) }.value
                 path = directory
             } catch {
-                Diagnostics.log("dropbox: listing failed \(Diagnostics.name(error))")
+                Diagnostics.log("folders: listing failed \(Diagnostics.name(error))")
+                unlisted = directory
                 failure = error
             }
         }
     }
 
-    private func choose() {
-        guard let token else { return }
-        working = true
+    /// Makes the folder named in the one shown, and opens it.
+    private func makeFolder() {
+        let browser = browser
+        let name = newName.trimmingCharacters(in: .whitespaces)
+        let made = path.isEmpty ? name : "\(path)/\(name)"
+        working = "Creating “\(name)”…"
+        failure = nil
         Task {
-            failure = await model.connectDropbox(root: path, token: token)
-            working = false
+            do {
+                try await Task.detached { try browser.makeFolder(path: made) }.value
+                load(made)
+            } catch {
+                Diagnostics.log("folders: making one failed \(Diagnostics.name(error))")
+                makeFailed = true
+                failure = error
+                working = nil
+            }
+        }
+    }
+
+    private func use() {
+        working = "Connecting to \(top[0])…"
+        failure = nil
+        makeFailed = false
+        Task {
+            failure = await choose(path)
+            working = nil
         }
     }
 }
@@ -941,9 +1085,9 @@ private struct ArrivalStep: View {
 
     var body: some View {
         let workspaces = model.workspaces.filter { $0.agent == nil }
-        // Until the first pass ends, the list holds only what this device
-        // had before it joined.
-        let reading = model.lastSynced == nil
+        // Until the first pass after a join ends, the list holds only what
+        // this device had. A folder this device starts in holds no others.
+        let looking = model.lastSynced == nil && !model.starting
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 BackButton { model.leaveArrival() }
@@ -962,10 +1106,10 @@ private struct ArrivalStep: View {
                         ForEach(workspaces, id: \.id) { workspace in
                             row(workspace)
                         }
-                        if reading {
+                        if looking {
                             HStack(spacing: Space.rowGap) {
                                 ProgressView().tint(FirstRunStyle.cyan).frame(width: Tile.heading)
-                                FirstRunStyle.lead("Reading the folder…")
+                                FirstRunStyle.lead("Looking for your other Workspaces…")
                             }
                             .frame(minHeight: RowMetrics.chooser)
                         }

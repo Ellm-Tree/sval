@@ -8,6 +8,7 @@
 pub use sval_core;
 
 pub mod blocking;
+pub mod cloud;
 pub mod dropbox;
 pub mod filter_syntax;
 pub mod scriptlets;
@@ -97,6 +98,15 @@ pub enum ConnectorError {
     /// Dropbox could not be reached.
     #[error("Can't reach Dropbox. Check that this iPhone is online.")]
     DropboxUnreachable { message: String },
+    /// The provider no longer accepts this device's sign-in, or never did.
+    #[error("{service:?} didn't accept this device's sign-in. Sign in again.")]
+    CloudSignIn { service: cloud::CloudService },
+    /// The provider is still making a new account's storage.
+    #[error("{service:?} is still setting up your storage. Try again in a few minutes.")]
+    CloudSettingUp { service: cloud::CloudService },
+    /// The provider could not be reached, or asked Sval to wait.
+    #[error("Can't reach {service:?}. Check that this device is online.")]
+    CloudUnreachable { service: cloud::CloudService },
     /// Anything else.
     #[error("{message}")]
     Other { message: String },

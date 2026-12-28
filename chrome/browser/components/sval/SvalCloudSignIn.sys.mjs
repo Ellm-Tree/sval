@@ -2,19 +2,20 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /**
- * Signing in to Dropbox, for a shared folder in the user's Dropbox (desktop
- * connectors spec §3). Sval signs in to the iPhone app's Dropbox app with
- * OAuth 2 and PKCE, so it holds no secret, and asks for a refresh token,
- * which the helper turns into access tokens (`DropboxStore` in
- * `tools/sval-folder/src/remote/dropbox.rs`).
+ * Signing in to a cloud provider, for a shared folder kept with it (desktop
+ * connectors spec §3, cloud connectors spec §2.4). Sval signs in with OAuth 2
+ * and PKCE, so it holds no secret, and asks for a refresh token, which the
+ * helper turns into access tokens (`Account` in `tools/sval-cloud/src/http.rs`).
  *
- * Dropbox's page opens in a Peek. Once the user allows Sval, Dropbox answers
- * with a 302 to `REDIRECT`, a scheme no app on the computer handles. Gecko
- * would drop that redirect at `nsExtProtocolChannel::OpenURL`, which gives
- * up on a scheme with no handler before any dispatcher sees it. So while a
- * sign-in is under way Sval reads each HTTP response as it arrives
- * (`http-on-examine-response`), and takes a redirect to `REDIRECT` there:
- * it cancels the load and settles the sign-in from the address.
+ * The provider's page opens in a Peek. Once the user allows Sval, the
+ * provider sends the page to its `redirect`, an address nothing answers. A
+ * scheme no app on the computer handles would be dropped at
+ * `nsExtProtocolChannel::OpenURL` before any dispatcher sees it, and a
+ * loopback address would fail to connect. So while a sign-in is under way
+ * Sval reads each HTTP response as it arrives (`http-on-examine-response`)
+ * for a redirect there, and each request as it starts
+ * (`http-on-modify-request`) for a page that goes there by itself. It cancels
+ * the load and settles the sign-in from the address.
  */
 
 const lazy = {};
@@ -27,21 +28,45 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
-/** Sval's app on Dropbox (`APP_KEY` in the helper's `dropbox.rs`). */
-export const APP_KEY = "94ncbej3k9vjzo7";
+const DROPBOX_KEY = "94ncbej3k9vjzo7";
 
-/** The scheme Dropbox sends a sign-in back through, as it does a phone app's. */
-export const SCHEME = `db-${APP_KEY}`;
+/**
+ * Each provider: its name, the address of its sign-in page and of its token
+ * endpoint, Sval's app there, where it sends a sign-in back, the hosts its
+ * page's loads are told apart by in the log, and what its two requests carry
+ * besides OAuth's own fields. The ids are public, and each is the connector's
+ * in `tools/sval-cloud`.
+ */
+export const PROVIDERS = Object.freeze({
+  dropbox: {
+    name: "Dropbox",
+    authorize: "https://www.dropbox.com/oauth2/authorize",
+    token: "https://api.dropboxapi.com/oauth2/token",
+    clientId: DROPBOX_KEY,
+    // The scheme Dropbox sends a phone app's sign-in back through, which it
+    // accepts without the app listing it.
+    redirect: `db-${DROPBOX_KEY}://2/token`,
+    hosts: /(^|\.)dropbox(api)?\.com$/,
+    authorizeFields: { token_access_type: "offline" },
+    tokenFields: {},
+  },
+  onedrive: {
+    name: "OneDrive",
+    authorize: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    token: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    clientId: "b6eed83f-43d0-427b-a529-36f3320ae31b",
+    // Microsoft takes a loopback address from an app with no secret.
+    redirect: "http://localhost/sval/signed-in",
+    hosts: /(^|\.)(microsoftonline|live|microsoft)\.com$/,
+    authorizeFields: { scope: "Files.ReadWrite offline_access" },
+    tokenFields: { scope: "Files.ReadWrite offline_access" },
+  },
+});
 
-export const REDIRECT = `${SCHEME}://2/token`;
-
-const AUTHORIZE_URL = "https://www.dropbox.com/oauth2/authorize";
-const TOKEN_URL = "https://api.dropboxapi.com/oauth2/token";
-
-/** Thrown when the user closes Dropbox's page or declines to allow Sval. */
+/** Thrown when the user closes the provider's page or declines to allow Sval. */
 export class SignInCancelled extends Error {
   constructor() {
-    super("The Dropbox sign-in was cancelled");
+    super("The sign-in was cancelled");
     this.name = "SignInCancelled";
   }
 }
@@ -73,28 +98,40 @@ export async function challengeFor(verifier) {
 }
 
 /**
- * Dropbox's sign-in page, asking for a lasting sign-in (`offline`), as the
- * iPhone app's (`dropbox_sign_in` in `mobile/sval-mobile/src/dropbox.rs`).
+ * A provider's sign-in page, asking for a lasting sign-in.
  *
+ * @param {string} service A key of `PROVIDERS`.
  * @param {object} params
  * @param {string} params.challenge
  * @param {string} params.state
  * @returns {string}
  */
-export function authorizeURL({ challenge, state }) {
-  const url = new URL(AUTHORIZE_URL);
+export function authorizeURL(service, { challenge, state }) {
+  const provider = PROVIDERS[service];
+  const url = new URL(provider.authorize);
   for (const [name, value] of Object.entries({
-    client_id: APP_KEY,
+    client_id: provider.clientId,
     response_type: "code",
     code_challenge: challenge,
     code_challenge_method: "S256",
-    token_access_type: "offline",
-    redirect_uri: REDIRECT,
+    redirect_uri: provider.redirect,
     state,
+    ...provider.authorizeFields,
   })) {
     url.searchParams.set(name, value);
   }
   return url.href;
+}
+
+/**
+ * Whether `uri` is where `provider` sends a sign-in back.
+ *
+ * @param {object} provider One of `PROVIDERS`.
+ * @param {nsIURI} uri
+ * @returns {boolean}
+ */
+function isRedirect(provider, uri) {
+  return uri.spec.split(/[?#]/, 1)[0] === provider.redirect;
 }
 
 /**
@@ -112,12 +149,13 @@ const IDLE_MS = 15_000;
 /**
  * Follows what the sign-in page does, so a sign-in that never comes back
  * says where it stopped. Each load is kept as its kind, scheme, whether its
- * host is Dropbox's, and how it ended: never an address, a code or a token
+ * host is the provider's, and how it ended: never an address, a code or a token
  * (`CONTRIBUTING.md` rule 10).
  */
 class PageWatch {
-  constructor(win) {
+  constructor(win, provider) {
     this.win = win;
+    this.provider = provider;
     this.loads = [];
     this.idle = null;
     this.browser = null;
@@ -162,12 +200,12 @@ class PageWatch {
     if (this.loads.length > KEPT_LOADS) {
       this.loads.shift();
     }
-    lazy.SvalLog.info(`dropbox: page ${entry}`);
+    lazy.SvalLog.info(`sign-in: page ${entry}`);
     lazy.clearTimeout(this.idle);
     this.idle = lazy.setTimeout(() => this._idle(), IDLE_MS);
   }
 
-  static place(uri) {
+  place(uri) {
     if (!uri) {
       return "none";
     }
@@ -175,7 +213,7 @@ class PageWatch {
     try {
       host = uri.host;
     } catch {}
-    return `${uri.scheme}${/(^|\.)dropbox(api)?\.com$/.test(host) ? "(dropbox)" : ""}`;
+    return `${uri.scheme}${this.provider.hosts.test(host) ? "(provider)" : ""}`;
   }
 
   _ours(browsingContext) {
@@ -198,14 +236,14 @@ class PageWatch {
     ) {
       return;
     }
-    let entry = `response ${PageWatch.place(channel.URI)} ${channel.responseStatus}`;
+    let entry = `response ${this.place(channel.URI)} ${channel.responseStatus}`;
     try {
       const to = Services.io.newURI(
         channel.getResponseHeader("Location"),
         null,
         channel.URI
       );
-      entry += ` redirect-to ${PageWatch.place(to)}`;
+      entry += ` redirect-to ${this.place(to)}`;
     } catch {}
     this._note(entry);
   }
@@ -220,7 +258,7 @@ class PageWatch {
     }
     let scheme = "none";
     try {
-      scheme = PageWatch.place(request.QueryInterface(Ci.nsIChannel).URI);
+      scheme = this.place(request.QueryInterface(Ci.nsIChannel).URI);
     } catch {}
     const ended = status ? ChromeUtils.getXPCOMErrorName(status) : "ok";
     this._note(`stopped ${scheme} ${ended}`);
@@ -230,13 +268,13 @@ class PageWatch {
     if (browser !== this.browser || !progress.isTopLevel) {
       return;
     }
-    this._note(`at ${PageWatch.place(location)}`);
+    this._note(`at ${this.place(location)}`);
   }
 
   /** The page has done nothing for a while with no redirect back to Sval. */
   _idle() {
     lazy.SvalLog.warn(
-      `dropbox: the sign-in page has sat ${IDLE_MS / 1000} s without ` +
+      `sign-in: the page has sat ${IDLE_MS / 1000} s without ` +
         `sending Sval back; its last loads: ${this.summary()}`
     );
   }
@@ -265,7 +303,7 @@ class PageWatch {
   }
 }
 
-export const SvalDropbox = {
+export const SvalCloudSignIn = {
   // Replaced in tests.
   _fetch: (...args) => fetch(...args),
   _openPage: url => lazy.SvalPeek.open(Services.io.newURI(url)),
@@ -273,29 +311,40 @@ export const SvalDropbox = {
   _watchPage: true,
 
   /**
-   * Signs in: opens Dropbox's page, waits for the user to allow Sval, and
-   * trades the code for a refresh token. A sign-in already under way is
+   * Signs in: opens the provider's page, waits for the user to allow Sval,
+   * and trades the code for a refresh token. A sign-in already under way is
    * cancelled.
    *
+   * @param {string} service A key of `PROVIDERS`.
    * @returns {Promise<string>} the refresh token.
    * @throws {SignInCancelled} when the user closes the page or declines.
    */
-  async signIn() {
+  async signIn(service) {
+    const provider = PROVIDERS[service];
     pending?.reject(new SignInCancelled());
     const verifier = randomText(48);
     const state = randomText(16);
     const challenge = await challengeFor(verifier);
-    lazy.SvalLog.info("dropbox: sign-in started");
+    lazy.SvalLog.info(`sign-in: started with ${service}`);
     const code = await new Promise((resolve, reject) => {
-      const mine = { state, resolve, reject, win: null, watch: null };
+      const mine = {
+        provider,
+        state,
+        resolve,
+        reject,
+        win: null,
+        watch: null,
+      };
       pending = mine;
       const onResponse = subject => this._examine(subject);
+      const onRequest = subject => this._examineRequest(subject);
       const settle = () => {
         if (pending === mine) {
           pending = null;
         }
         Services.obs.removeObserver(onClosed, "domwindowclosed");
         Services.obs.removeObserver(onResponse, "http-on-examine-response");
+        Services.obs.removeObserver(onRequest, "http-on-modify-request");
         mine.watch?.stop();
         if (mine.win && !mine.win.closed) {
           mine.win.close();
@@ -305,7 +354,7 @@ export const SvalDropbox = {
         if (subject === mine.win) {
           mine.win = null;
           lazy.SvalLog.warn(
-            "dropbox: the sign-in page closed before Dropbox sent Sval " +
+            "sign-in: the page closed before the provider sent Sval " +
               `back; its last loads: ${mine.watch?.summary() ?? "none"}`
           );
           mine.reject(new SignInCancelled());
@@ -321,52 +370,57 @@ export const SvalDropbox = {
       };
       Services.obs.addObserver(onClosed, "domwindowclosed");
       Services.obs.addObserver(onResponse, "http-on-examine-response");
-      mine.win = this._openPage(authorizeURL({ challenge, state }));
+      Services.obs.addObserver(onRequest, "http-on-modify-request");
+      mine.win = this._openPage(authorizeURL(service, { challenge, state }));
       if (this._watchPage) {
-        mine.watch = new PageWatch(mine.win);
+        mine.watch = new PageWatch(mine.win, provider);
       }
-      lazy.SvalLog.info("dropbox: sign-in page opened");
+      lazy.SvalLog.info("sign-in: page opened");
     });
-    lazy.SvalLog.info("dropbox: Dropbox sent Sval back with a code");
-    return this._redeem(code, verifier);
+    lazy.SvalLog.info("sign-in: the provider sent Sval back with a code");
+    return this._redeem(provider, code, verifier);
   },
 
   /**
    * Trades a sign-in's code for a refresh token.
    *
+   * @param {object} provider One of `PROVIDERS`.
    * @param {string} code
    * @param {string} verifier
    * @returns {Promise<string>}
    */
-  async _redeem(code, verifier) {
-    const response = await this._fetch(TOKEN_URL, {
+  async _redeem(provider, code, verifier) {
+    const response = await this._fetch(provider.token, {
       method: "POST",
       credentials: "omit",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code,
         grant_type: "authorization_code",
-        client_id: APP_KEY,
+        client_id: provider.clientId,
         code_verifier: verifier,
-        redirect_uri: REDIRECT,
+        redirect_uri: provider.redirect,
+        ...provider.tokenFields,
       }).toString(),
     });
     lazy.SvalLog.info(
-      `dropbox: the code's exchange answered ${response.status}`
+      `sign-in: the code's exchange answered ${response.status}`
     );
     if (!response.ok) {
-      throw new Error(`Dropbox refused the sign-in: ${response.status}`);
+      throw new Error(
+        `${provider.name} refused the sign-in: ${response.status}`
+      );
     }
     const token = (await response.json())?.refresh_token;
     if (typeof token !== "string" || !token) {
-      throw new Error("Dropbox gave no refresh token");
+      throw new Error(`${provider.name} gave no refresh token`);
     }
     return token;
   },
 
   /**
-   * Takes a response that redirects to `REDIRECT`: the load stops there, and
-   * the address settles the sign-in.
+   * Takes a response that redirects to the provider's `redirect`: the load
+   * stops there, and the address settles the sign-in.
    *
    * @param {nsISupports} subject An `http-on-examine-response` channel.
    */
@@ -387,52 +441,55 @@ export const SvalDropbox = {
     } catch {
       return;
     }
-    if (to.scheme !== SCHEME) {
-      return;
+    if (pending && isRedirect(pending.provider, to)) {
+      channel.cancel(Cr.NS_BINDING_ABORTED);
+      this.claimRedirect(to);
     }
-    channel.cancel(Cr.NS_BINDING_ABORTED);
-    this.claimRedirect(to);
   },
 
   /**
-   * Whether `uri` is Dropbox's redirect, which Sval takes so no other app is
-   * asked to open it. Its code settles the sign-in under way when its state
-   * matches; any other is dropped.
+   * Takes a request to the provider's `redirect`, which its page may go to by
+   * itself, before it connects to anything.
+   *
+   * @param {nsISupports} subject An `http-on-modify-request` channel.
+   */
+  _examineRequest(subject) {
+    const channel = subject.QueryInterface(Ci.nsIHttpChannel);
+    if (pending && isRedirect(pending.provider, channel.URI)) {
+      channel.cancel(Cr.NS_BINDING_ABORTED);
+      this.claimRedirect(channel.URI);
+    }
+  },
+
+  /**
+   * Settles the sign-in under way from its provider's redirect. One whose
+   * state is another sign-in's is dropped.
    *
    * @param {nsIURI} uri
-   * @returns {boolean}
    */
   claimRedirect(uri) {
-    if (uri.scheme !== SCHEME) {
-      return false;
+    if (!pending || !isRedirect(pending.provider, uri)) {
+      return;
     }
-    lazy.SvalLog.info(
-      `dropbox: claimed the redirect, ${pending ? "with" : "with no"} sign-in under way`
-    );
     let params;
     try {
       params = new URL(uri.spec).searchParams;
     } catch {
-      return true;
+      return;
     }
-    if (!pending || params.get("state") !== pending.state) {
-      lazy.SvalLog.warn(
-        pending
-          ? "dropbox: a redirect whose state is another sign-in's"
-          : "dropbox: a redirect with no sign-in under way"
-      );
-      return true;
+    if (params.get("state") !== pending.state) {
+      lazy.SvalLog.warn("sign-in: a redirect whose state is another's");
+      return;
     }
     const code = params.get("code");
     if (code) {
       pending.resolve(code);
     } else {
-      // Dropbox answers `error=access_denied` when the user declines.
+      // Both answer `error=access_denied` when the user declines.
       lazy.SvalLog.warn(
-        `dropbox: Dropbox sent Sval back without a code: ${params.get("error") ?? "no error named"}`
+        `sign-in: the provider sent Sval back without a code: ${params.get("error") ?? "no error named"}`
       );
       pending.reject(new SignInCancelled());
     }
-    return true;
   },
 };

@@ -227,7 +227,7 @@
         </div>
 
         <!-- The ways to sync, as the card's whole job while none is chosen;
-             the same three fill the Change dialog once one is. -->
+             the same ones fill the Change dialog once one is. -->
         <div
           id="sval-location-choices"
           class="sval-choices"
@@ -257,7 +257,7 @@
           <button
             id="sval-storage-dropbox"
             class="sval-choice"
-            data-command="chooseDropbox"
+            data-command="choose:dropbox"
           >
             <span class="sval-choice-title">
               <img
@@ -266,6 +266,22 @@
                 alt=""
               />
               A folder in Dropbox…
+            </span>
+          </button>
+          <!-- A folder in the user's OneDrive, which Sval signs in to itself
+               (cloud connectors spec §5.1). -->
+          <button
+            id="sval-storage-onedrive"
+            class="sval-choice"
+            data-command="choose:onedrive"
+          >
+            <span class="sval-choice-title">
+              <img
+                class="sval-button-brand"
+                src="chrome://browser/content/sval/sync-services/onedrive.svg"
+                alt=""
+              />
+              A folder in OneDrive…
             </span>
           </button>
         </div>
@@ -332,7 +348,7 @@
           ></div>
         </div>
 
-        <!-- Change…: the three ways to sync. The way in use opens filled in
+        <!-- Change…: the ways to sync. The way in use opens filled in
              with the folder in use. -->
         <dialog
           id="sval-location-dialog"
@@ -357,7 +373,7 @@
                   >A folder on an SMB server…</span
                 >
               </button>
-              <button class="sval-choice" data-command="chooseDropbox">
+              <button class="sval-choice" data-command="choose:dropbox">
                 <span class="sval-choice-title">
                   <img
                     class="sval-button-brand"
@@ -365,6 +381,16 @@
                     alt=""
                   />
                   A folder in Dropbox…
+                </span>
+              </button>
+              <button class="sval-choice" data-command="choose:onedrive">
+                <span class="sval-choice-title">
+                  <img
+                    class="sval-button-brand"
+                    src="chrome://browser/content/sval/sync-services/onedrive.svg"
+                    alt=""
+                  />
+                  A folder in OneDrive…
                 </span>
               </button>
             </div>
@@ -379,41 +405,94 @@
           </sval-dialog>
         </dialog>
 
-        <!-- Sval's own folder browser: no system picker sees a Dropbox. The
+        <!-- Sval's own folder browser: no system picker sees a cloud
+             provider's files. The
              token is kept with the sync key as Choose folder chooses it, so
              a Mac asks for the Keychain then, and the note says so first. -->
         <dialog
-          id="sval-dropbox-dialog"
-          aria-labelledby="sval-dropbox-dialog-title"
+          id="sval-cloud-dialog"
+          aria-labelledby="sval-cloud-dialog-title"
         >
           <sval-dialog>
-            <h2 slot="title" id="sval-dropbox-dialog-title">
-              Choose a Dropbox folder
-            </h2>
-            <div class="sval-dropbox-browser">
-              <div class="sval-dropbox-where">
-                <sval-button id="sval-dropbox-up" autofocus="autofocus">
-                  Up a folder
+            <h2 slot="title" id="sval-cloud-dialog-title">Choose a folder</h2>
+            <div class="sval-cloud-browser">
+              <div class="sval-cloud-where">
+                <span id="sval-cloud-place" class="sval-cloud-place"></span>
+                <sval-button id="sval-cloud-new" size="small">
+                  New folder…
                 </sval-button>
-                <span id="sval-dropbox-place" class="sval-dropbox-place"></span>
               </div>
-              <!-- `tabindex`: the folders are buttons, so the list takes no
-                   Tab stop of its own when it scrolls. -->
-              <sval-list
-                id="sval-dropbox-folders"
-                class="sval-dropbox-folders"
-                aria-labelledby="sval-dropbox-place"
-                tabindex="-1"
-              ></sval-list>
-              <div id="sval-dropbox-empty"></div>
-              <p
-                id="sval-dropbox-status"
-                class="sval-status-line"
-                role="status"
-                aria-live="polite"
-              ></p>
+              <!-- The folders, or what stands in their place: loading, an empty
+                   folder, a failure, or the folder used being set up. -->
+              <div id="sval-cloud-picker" class="sval-cloud-picker">
+                <form
+                  id="sval-cloud-new-form"
+                  class="sval-cloud-new"
+                  hidden="hidden"
+                >
+                  <span
+                    class="sval-icon sval-icon-folder"
+                    aria-hidden="true"
+                  ></span>
+                  <sval-field
+                    id="sval-cloud-new-name"
+                    required="required"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Folder name"
+                  ></sval-field>
+                  <sval-button
+                    id="sval-cloud-new-create"
+                    size="small"
+                    submit="submit"
+                  >
+                    Create
+                  </sval-button>
+                  <p
+                    id="sval-cloud-new-problem"
+                    class="sval-cloud-new-problem"
+                    role="alert"
+                  ></p>
+                </form>
+                <!-- `tabindex`: the folders are buttons, so the list takes no
+                     Tab stop of its own when it scrolls. -->
+                <sval-list
+                  id="sval-cloud-folders"
+                  class="sval-cloud-folders"
+                  aria-labelledby="sval-cloud-place"
+                  tabindex="-1"
+                ></sval-list>
+                <div id="sval-cloud-message" class="sval-cloud-message">
+                  <span
+                    id="sval-cloud-spinner"
+                    class="sval-site-spinner"
+                    aria-hidden="true"
+                  ></span>
+                  <p
+                    id="sval-cloud-status"
+                    role="status"
+                    aria-live="polite"
+                  ></p>
+                  <sval-button
+                    id="sval-cloud-retry"
+                    size="small"
+                    hidden="hidden"
+                  >
+                    Try again
+                  </sval-button>
+                </div>
+                <div
+                  id="sval-cloud-working"
+                  class="sval-cloud-message"
+                  role="status"
+                  hidden="hidden"
+                >
+                  <span class="sval-site-spinner" aria-hidden="true"></span>
+                  <span id="sval-cloud-working-text"></span>
+                </div>
+              </div>
               <div
-                id="sval-dropbox-keychain"
+                id="sval-cloud-keychain"
                 class="sval-notice"
                 data-tone="warn"
                 role="alert"
@@ -421,34 +500,26 @@
               >
                 <p class="sval-keychain-note"></p>
               </div>
-              <!-- Where the folder this dialog names is being set up, and why
-                   it wasn't: the dialog stays open until Sval reaches it. -->
               <p
-                id="sval-dropbox-working"
-                class="sval-storage-working"
-                role="status"
-                hidden="hidden"
-              >
-                <span class="sval-site-spinner" aria-hidden="true"></span>
-                <span id="sval-dropbox-working-text"></span>
-              </p>
-              <p
-                id="sval-dropbox-problem"
+                id="sval-cloud-problem"
                 class="sval-status-line"
                 data-status="error"
                 role="alert"
               ></p>
             </div>
+            <sval-button slot="extra" id="sval-cloud-up" autofocus="autofocus">
+              Back
+            </sval-button>
             <sval-button
               slot="actions"
-              id="sval-dropbox-cancel"
+              id="sval-cloud-cancel"
               data-button="cancel"
             >
               Cancel
             </sval-button>
             <!-- No `data-button`: the dialog closes once Sval reaches the
-                 folder (`_useDropboxFolder`). -->
-            <sval-button slot="actions" id="sval-dropbox-use" type="primary">
+                 folder (`_useCloudFolder`). -->
+            <sval-button slot="actions" id="sval-cloud-use" type="primary">
               Use this folder
             </sval-button>
           </sval-dialog>
@@ -487,15 +558,6 @@
                   autocomplete="off"
                   placeholder="Shared"
                 ></sval-field>
-                <label class="sval-field-label" for="sval-server-folder"
-                  >Folder in the share (optional)</label
-                >
-                <sval-field
-                  id="sval-server-folder"
-                  spellcheck="false"
-                  autocomplete="off"
-                  placeholder="Sval"
-                ></sval-field>
                 <label class="sval-field-label" for="sval-server-user"
                   >Username</label
                 >
@@ -512,15 +574,6 @@
                   type="password"
                   autocomplete="off"
                 ></sval-field>
-                <div
-                  id="sval-smb-keychain"
-                  class="sval-notice"
-                  data-tone="warn"
-                  role="alert"
-                  hidden="hidden"
-                >
-                  <p class="sval-keychain-note"></p>
-                </div>
                 <!-- Where the folder this dialog names is being set up, and why
                      it wasn't: the dialog stays open until Sval reaches it. -->
                 <p

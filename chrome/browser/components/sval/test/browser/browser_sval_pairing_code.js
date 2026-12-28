@@ -133,6 +133,10 @@ add_task(async function a_malformed_code_is_refused_before_any_argon2_work() {
     () => asked.card.state === "waiting",
     "a well-formed code is put to the folder"
   );
+  Assert.ok(
+    asked.warning.hasAttribute("data-waiting"),
+    "and the wait is not told as a problem"
+  );
   asked.cancel.click();
   await svalDialogClosed(
     ui.page.browsingContext.topChromeWindow,

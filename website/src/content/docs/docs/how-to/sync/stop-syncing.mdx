@@ -3,6 +3,9 @@ title: Stop syncing on this device
 description: Keep your Workspaces on this device only, and stop using the sync folder.
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
+
 When you stop syncing, this device stops using the sync folder. Your Workspaces stay on
 the device as they are.
 
@@ -21,8 +24,19 @@ The Sync card says "Sync is off" and offers the ways to choose a folder.
 
 ## Details
 
+<Until v="0.1.0-rc.17">
+
 - Sval keeps every Workspace on this computer and forgets the sign-in for an
   SMB server or Dropbox.
+
+</Until>
+
+<Since v="0.1.0-rc.17">
+
+- Sval keeps every Workspace on this computer and forgets the sign-in for an
+  SMB server, Dropbox, or OneDrive.
+
+</Since>
 - Your other devices keep syncing with each other through the folder.
 - This computer keeps the sync key. To sync again, choose the same folder
   with **A folder on this computer…**.

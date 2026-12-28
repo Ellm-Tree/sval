@@ -153,3 +153,23 @@ add_task(async function a_planted_temp_directory_does_not_block_the_write() {
     "and no temporary file of its own is left"
   );
 });
+
+add_task(async function what_a_providers_calls_came_to_is_kept() {
+  const answer = failures =>
+    SvalSharedFolder._answerOf(
+      { id: "1", reachable: false, reason: "missing", failures },
+      "1",
+      { op: "listFolders" },
+      ""
+    );
+  Assert.deepEqual(await answer("404 itemNotFound, timeout"), {
+    reachable: false,
+    reason: "missing",
+    failures: "404 itemNotFound, timeout",
+  });
+  Assert.deepEqual(
+    await answer("404 /Taxes/2025"),
+    { reachable: false, reason: "missing" },
+    "and never anything but a status and its codes"
+  );
+});

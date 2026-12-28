@@ -73,6 +73,8 @@ add_task(
   async function a_join_abandoned_for_a_new_start_leaves_a_working_window() {
     keepFirstRunChoices();
     const shared = await makeTempDir("sval-fr-shared");
+    // A folder with no Workspaces in it has no code step.
+    await IOUtils.makeDirectory(PathUtils.join(shared, "sval", "ws", "theirs"));
     const doc = await firstRunShown();
 
     await choosePath(doc, "join", STEPS.joinFolder);

@@ -26,13 +26,15 @@
   );
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
+    CLOUDS: "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs",
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     ASKED_PREF: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
     FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
     SvalCritical: "moz-src:///browser/components/sval/SvalCritical.sys.mjs",
     SvalDirect: "moz-src:///browser/components/sval/SvalDirect.sys.mjs",
-    SvalDropbox: "moz-src:///browser/components/sval/SvalDropbox.sys.mjs",
+    SvalCloudSignIn:
+      "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs",
     SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
     SvalFeedbackForm:
       "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
@@ -41,14 +43,12 @@
       "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs",
     SvalSecretStore:
       "moz-src:///browser/components/sval/SvalSecretStore.sys.mjs",
-    SvalSharedFolder:
-      "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
     SvalSyncState: "moz-src:///browser/components/sval/SvalSyncState.sys.mjs",
     describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
     openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
   });
 
-  /** How long the Dropbox browser waits for a folder's listing. */
+  /** How long the cloud folder browser waits for a folder's listing. */
   const LISTING_MS = 20_000;
   // `SvalPanelModel.sys.mjs` exports functions rather than one object of that
   // name, so it is imported as a namespace.
@@ -97,11 +97,12 @@
     _workingFrom: null,
 
     /**
-     * The Dropbox browser's state while its dialog is open: the refresh
-     * token it lists with, and the folder it shows, `/`-separated and empty
-     * for the root of the Dropbox.
+     * The cloud folder browser's state while its dialog is open: the
+     * provider (a key of `CLOUDS`), the refresh token it lists with, and the
+     * folder it shows, `/`-separated and empty for the top of the user's
+     * files.
      */
-    _dropbox: null,
+    _cloud: null,
 
     /**
      * `"syncing"` while a Sync now pressed here runs, else null. The page's
@@ -125,7 +126,6 @@
       const byId = id => document.getElementById(id);
       this._els = {
         storageKeyring: byId("sval-storage-keyring"),
-        smbKeychain: byId("sval-smb-keychain"),
         syncKey: byId("sval-key"),
         // The category's Advanced, which holds the Sync key card alone.
         devicesAdvanced: byId("sval-devices-advanced"),
@@ -151,18 +151,24 @@
         serverForm: byId("sval-server-form"),
         serverHost: byId("sval-server-host"),
         serverShare: byId("sval-server-share"),
-        serverFolder: byId("sval-server-folder"),
         serverUser: byId("sval-server-user"),
         serverPassword: byId("sval-server-password"),
-        storageDropbox: byId("sval-storage-dropbox"),
-        dropboxDialog: byId("sval-dropbox-dialog"),
-        dropboxUp: byId("sval-dropbox-up"),
-        dropboxPlace: byId("sval-dropbox-place"),
-        dropboxFolders: byId("sval-dropbox-folders"),
-        dropboxEmpty: byId("sval-dropbox-empty"),
-        dropboxStatus: byId("sval-dropbox-status"),
-        dropboxKeychain: byId("sval-dropbox-keychain"),
-        dropboxUse: byId("sval-dropbox-use"),
+        cloudTitle: byId("sval-cloud-dialog-title"),
+        cloudDialog: byId("sval-cloud-dialog"),
+        cloudUp: byId("sval-cloud-up"),
+        cloudPlace: byId("sval-cloud-place"),
+        cloudFolders: byId("sval-cloud-folders"),
+        cloudMessage: byId("sval-cloud-message"),
+        cloudSpinner: byId("sval-cloud-spinner"),
+        cloudStatus: byId("sval-cloud-status"),
+        cloudKeychain: byId("sval-cloud-keychain"),
+        cloudUse: byId("sval-cloud-use"),
+        cloudNew: byId("sval-cloud-new"),
+        cloudRetry: byId("sval-cloud-retry"),
+        cloudNewForm: byId("sval-cloud-new-form"),
+        cloudNewName: byId("sval-cloud-new-name"),
+        cloudNewCreate: byId("sval-cloud-new-create"),
+        cloudNewProblem: byId("sval-cloud-new-problem"),
         storageWorking: byId("sval-storage-working"),
         storageWorkingText: byId("sval-storage-working-text"),
         beforeUpdate: byId("sval-before-update"),
@@ -172,21 +178,16 @@
         serverProblem: byId("sval-server-problem"),
         serverCancel: byId("sval-server-cancel"),
         serverConnect: byId("sval-server-connect"),
-        dropboxWorking: byId("sval-dropbox-working"),
-        dropboxWorkingText: byId("sval-dropbox-working-text"),
-        dropboxProblem: byId("sval-dropbox-problem"),
-        dropboxCancel: byId("sval-dropbox-cancel"),
+        cloudWorking: byId("sval-cloud-working"),
+        cloudWorkingText: byId("sval-cloud-working-text"),
+        cloudProblem: byId("sval-cloud-problem"),
+        cloudCancel: byId("sval-cloud-cancel"),
       };
       this._els.folderReveal.textContent = revealLabel();
       // The Keychain asks as the sign-in is saved, so the dialog says so
       // first.
-      for (const [notice, button] of [
-        [this._els.smbKeychain, "Connect"],
-        [this._els.dropboxKeychain, "Use this folder"],
-      ]) {
-        notice.querySelector(".sval-keychain-note").textContent =
-          lazy.SvalRemoteFolder.keychainNote(button);
-      }
+      this._els.cloudKeychain.querySelector(".sval-keychain-note").textContent =
+        lazy.SvalRemoteFolder.keychainNote();
       // Every control the page state offers runs through one place. A
       // dialog is the body's once it opens (`_openModal`), so the Change…
       // dialog listens for itself.
@@ -204,16 +205,48 @@
           }
         });
       }
-      this._els.dropboxUp.addEventListener("click", () => {
-        const folder = this._dropbox?.folder ?? "";
-        this._browseDropbox(folder.split("/").slice(0, -1).join("/"));
+      this._els.cloudUp.addEventListener("click", () => {
+        const folder = this._cloud?.folder ?? "";
+        if (!folder) {
+          this._backToServer();
+          return;
+        }
+        this._browseCloud(folder.split("/").slice(0, -1).join("/"));
       });
-      this._els.dropboxDialog.addEventListener("close", () => {
-        this._dropbox = null;
+      this._els.cloudDialog.addEventListener("close", () => {
+        // The event comes after close() returns, and the browser may be open
+        // on another folder by then.
+        if (this._els.cloudDialog.open) {
+          return;
+        }
+        this._cloud = null;
+        // Back to the server's form is on its way with it still typed.
+        if (!this._els.serverDialog.open) {
+          this._els.serverPassword.value = "";
+        }
       });
-      this._els.dropboxUse.addEventListener("click", () =>
-        this._useDropboxFolder()
+      this._els.cloudUse.addEventListener("click", () =>
+        this._useCloudFolder()
       );
+      this._els.cloudRetry.addEventListener("click", () =>
+        this._browseCloud(this._cloud?.folder ?? "")
+      );
+      this._els.cloudNew.addEventListener("click", () =>
+        this._nameCloudFolder()
+      );
+      this._els.cloudNewForm.addEventListener("submit", event => {
+        event.preventDefault();
+        this._makeCloudFolder();
+      });
+      // Escape gives up the name, and closes the dialog when none is asked.
+      this._els.cloudNewForm.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          this._els.cloudNewForm.hidden = true;
+          this._els.cloudNew.focus();
+        }
+      });
       this._els.serverForm.addEventListener("submit", event => {
         event.preventDefault();
         this._connectServerFolder();
@@ -386,12 +419,13 @@
         case "chooseSmb":
           this._els.locationDialog.close();
           return this.chooseServerFolder();
-        case "chooseDropbox":
+        case "choose:dropbox":
+        case "choose:onedrive":
           this._els.locationDialog.close();
-          return this.chooseDropboxFolder();
+          return this.chooseCloudFolder(command.slice("choose:".length));
         case "chooseInUse":
           return this.runSyncCommand(
-            { smb: "chooseSmb", dropbox: "chooseDropbox" }[via] ?? "chooseLocal"
+            { folder: "chooseLocal", smb: "chooseSmb" }[via] ?? `choose:${via}`
           );
         case "changeLocation":
           // A choice in it runs its command, which closes it.
@@ -437,11 +471,10 @@
     async _readKeyStore() {
       const backend = await lazy.SvalSecretStore.backend().catch(() => null);
       const inProfile = backend === lazy.SvalSecretStore.BACKENDS.profile;
-      // The Keychain asks as Connect saves the password, so the dialog says
-      // so first, on a Mac whose secrets the system store keeps or will.
-      this._els.smbKeychain.hidden =
+      // The Keychain asks as Use this folder saves the sign-in, so the dialog
+      // says so first, on a Mac whose secrets the system store keeps or will.
+      this._els.cloudKeychain.hidden =
         lazy.AppConstants.platform !== "macosx" || inProfile;
-      this._els.dropboxKeychain.hidden = this._els.smbKeychain.hidden;
       if (inProfile !== this._keyInProfile) {
         this._keyInProfile = inProfile;
         this._drawSyncPage();
@@ -603,7 +636,11 @@
         return;
       }
       dialog.setButton("ok", { disabled: true });
-      dialog.update({ warning: "Checking the backup key…", state: "checking" });
+      dialog.update({
+        state: "checking",
+        warning: "Checking the backup key…",
+        waiting: true,
+      });
       const result = await panel.restoreFromBackup(dialog.value());
       if (result.restored) {
         dialog.close();
@@ -742,7 +779,6 @@
       }
       els.serverHost.value = server;
       els.serverShare.value = current?.share ?? "";
-      els.serverFolder.value = current?.folder ?? "";
       els.serverUser.value = current?.username ?? "";
       els.serverPassword.value = "";
       ui._say(els.serverProblem, "");
@@ -753,67 +789,99 @@
     },
 
     /**
-     * Has the panel share through the folder the server dialog names, once
-     * the server answers with the password it was given. Until then the
-     * dialog stays open with everything typed, and says why it couldn't.
+     * Opens the folder browser on the share the server dialog names, once the
+     * server answers with the password it was given. Until then the dialog
+     * stays open with everything typed, and says why it couldn't.
      */
     async _connectServerFolder() {
       const els = this._els;
       const panel = profilePanel();
-      const root = lazy.SvalRemoteFolder.smbRoot({
+      const { parseSmbRoot, smbRoot } = lazy.SvalRemoteFolder;
+      const top = smbRoot({
         server: els.serverHost.value,
         share: els.serverShare.value,
-        folder: els.serverFolder.value,
         username: els.serverUser.value,
       });
-      if (!root || !panel) {
+      if (!top || !panel) {
         els.serverHost.focus();
         return;
       }
       const auth = { password: els.serverPassword.value };
-      const fields = [
-        els.serverHost,
-        els.serverShare,
-        els.serverFolder,
-        els.serverUser,
-        els.serverPassword,
-        els.serverCancel,
-        els.serverConnect,
-      ];
-      const kept = await this._reachInDialog("server", root, auth, fields);
-      if (!kept) {
+      const reached = await this._workInDialog(
+        "server",
+        top,
+        [
+          els.serverHost,
+          els.serverShare,
+          els.serverUser,
+          els.serverPassword,
+          els.serverCancel,
+          els.serverConnect,
+        ],
+        () => this._unreached(top, auth)
+      );
+      if (!reached) {
         return;
       }
-      els.serverPassword.value = "";
+      // The folder in use, when it is in this share.
+      const { host, port, share } = parseSmbRoot(top);
+      const inUse = parseSmbRoot(panel.sharedRootSetting());
+      const same =
+        inUse?.host === host && inUse.port === port && inUse.share === share;
       els.serverDialog.close();
-      await this._useFolder(panel, root);
+      await this._openBrowser({
+        service: null,
+        top,
+        auth,
+        folder: same ? inUse.folder : "",
+        title: `Choose a folder on ${host}`,
+      });
+    },
+
+    /** From the top of a share back to the form that named it. */
+    _backToServer() {
+      ui._openModal(this._els.serverDialog);
+      this._els.cloudDialog.close();
+      this._els.serverHost.focus();
     },
 
     /**
-     * Shows in an SMB or Dropbox dialog that its folder is being reached,
-     * holding `controls` meanwhile, then keeps the sign-in once the folder
-     * answers. A folder that does not answer, or a sign-in the store will
-     * not keep, is said in the dialog, which stays open.
+     * @param {string} root An SMB or cloud folder.
+     * @param {object} auth Its sign-in.
+     * @returns {Promise<?string>} why Sval can't reach it, or null.
+     */
+    async _unreached(root, auth) {
+      const unreached = await lazy.SvalRemoteFolder.reachProblem(
+        root,
+        auth,
+        Date.now() + LISTING_MS
+      );
+      return unreached?.text ?? null;
+    },
+
+    /**
+     * Shows in the server dialog or the folder browser that a folder is being
+     * reached, holding `controls` meanwhile. What went wrong is said in the
+     * dialog, which stays open.
      *
-     * @param {string} kind `server` or `dropbox`, which names the dialog's
+     * @param {string} kind `server` or `cloud`, which names the dialog's
      *   lines.
      * @param {string} root The folder.
-     * @param {object} auth Its sign-in (`SvalRemoteFolder.keepSignIn`).
      * @param {Element[]} controls What the dialog holds while it works.
-     * @returns {Promise<boolean>} whether the sign-in is kept, with the
-     *   dialog still open.
+     * @param {Function} work Resolves to what went wrong, or to null.
+     * @returns {Promise<boolean>} whether nothing did, with the dialog still
+     *   open.
      */
-    async _reachInDialog(kind, root, auth, controls) {
+    async _workInDialog(kind, root, controls, work) {
       const els = this._els;
       const dialog = els[`${kind}Dialog`];
       const working = els[`${kind}Working`];
       const problem = els[`${kind}Problem`];
       ui._say(problem, "");
-      const smb = lazy.SvalRemoteFolder.parseSmbRoot(root);
-      ui._setText(
-        els[`${kind}WorkingText`],
-        `Connecting to ${smb ? smb.host : "Dropbox"}…`
-      );
+      const where =
+        lazy.SvalRemoteFolder.parseCloudRoot(root)?.name ??
+        lazy.SvalRemoteFolder.parseSmbRoot(root)?.host;
+      ui._setText(els[`${kind}WorkingText`], `Connecting to ${where}…`);
       working.hidden = false;
       working.scrollIntoView({ block: "nearest" });
       const from = document.activeElement;
@@ -830,25 +898,7 @@
       hold(true);
       let said = null;
       try {
-        const unreached = await lazy.SvalRemoteFolder.reachProblem(
-          root,
-          auth,
-          Date.now() + LISTING_MS
-        );
-        if (unreached) {
-          said = unreached.text;
-        } else {
-          await lazy.SvalRemoteFolder.keepSignIn(root, auth);
-        }
-      } catch (err) {
-        lazy.SvalLog.warn(
-          `keeping a sign-in failed: ${lazy.SvalLog.errorName(err)}`
-        );
-        said =
-          kind === "server"
-            ? "Sval couldn't save the password, so the sync folder didn't change."
-            : "Sval couldn't save the Dropbox sign-in, so the sync folder " +
-              "didn't change.";
+        said = await work();
       } finally {
         working.hidden = true;
         hold(false);
@@ -869,162 +919,300 @@
     },
 
     /**
-     * Opens the Dropbox browser at the Dropbox folder in use, signed in as it
-     * is, or signs in to Dropbox first and opens it at the Dropbox's root.
+     * Opens the folder browser at the provider's folder in use, signed in as
+     * it is, or signs in first and opens it at the top of the user's files.
+     *
+     * @param {string} service A key of `CLOUDS`.
      */
-    async chooseDropboxFolder() {
+    async chooseCloudFolder(service) {
       if (isPrivateOnly() || !profilePanel()) {
         return;
       }
       const chosen = profilePanel().sharedRootSetting();
-      const current = lazy.SvalRemoteFolder.parseDropboxRoot(chosen);
+      const inUse = lazy.SvalRemoteFolder.parseCloudRoot(chosen);
+      const current = inUse?.service === service ? inUse : null;
       const kept = current
         ? await lazy.SvalRemoteFolder.authFor(chosen).catch(() => null)
         : null;
       let token = kept?.refreshToken;
       if (!token) {
-        token = await this._signInToDropbox();
+        token = await this._signInToCloud(service);
         if (!token) {
           return;
         }
       }
-      this._dropbox = { token, folder: current?.folder ?? "" };
-      ui._say(this._els.dropboxProblem, "");
-      ui._openModal(this._els.dropboxDialog);
-      await this._browseDropbox(this._dropbox.folder);
+      await this._openBrowser({
+        service,
+        top: lazy.SvalRemoteFolder.cloudRoot(service, ""),
+        auth: { refreshToken: token },
+        folder: current?.folder ?? "",
+        title: `Choose a ${lazy.CLOUDS[service]} folder`,
+      });
     },
 
     /**
-     * Signs in to Dropbox in a page of its own (`SvalDropbox`).
+     * Opens the folder browser.
      *
-     * @returns {Promise<?string>} the refresh token, or null when the user
-     *   gave up or Dropbox refused.
+     * @param {object} at What it browses.
+     * @param {?string} at.service A key of `CLOUDS`, or null for a share.
+     * @param {string} at.top The share, or the top of the user's files.
+     * @param {object} at.auth The sign-in for it.
+     * @param {string} at.folder Where it opens, `/`-separated below `top`.
+     * @param {string} at.title
      */
-    async _signInToDropbox() {
-      this._els.storageDropbox.disabled = true;
+    async _openBrowser({ title, ...at }) {
+      this._cloud = at;
+      ui._setText(this._els.cloudTitle, title);
+      ui._say(this._els.cloudProblem, "");
+      ui._openModal(this._els.cloudDialog);
+      await this._browseCloud(at.folder);
+    },
+
+    /**
+     * Signs in to a cloud provider in a page of its own (`SvalCloudSignIn`).
+     *
+     * @param {string} service A key of `CLOUDS`.
+     * @returns {Promise<?string>} the refresh token, or null when the user
+     *   gave up or the provider refused.
+     */
+    async _signInToCloud(service) {
+      const button = document.getElementById(`sval-storage-${service}`);
+      button.disabled = true;
       try {
-        return await lazy.SvalDropbox.signIn();
+        return await lazy.SvalCloudSignIn.signIn(service);
       } catch (err) {
         if (err?.name !== "SignInCancelled") {
           lazy.SvalLog.warn(
-            `signing in to Dropbox failed: ${lazy.SvalLog.errorName(err)}`
+            `signing in to ${service} failed: ${lazy.SvalLog.errorName(err)}`
           );
           this._showStorageReport({
-            message: "Sval couldn't sign in to Dropbox.",
+            message: `Sval couldn't sign in to ${lazy.CLOUDS[service]}.`,
           });
         }
         return null;
       } finally {
-        this._els.storageDropbox.disabled = false;
+        button.disabled = false;
       }
     },
 
     /**
-     * Shows the folders in `folder` of the user's Dropbox. A token Dropbox
-     * no longer accepts is replaced by signing in again.
+     * Shows the folders in `folder` of the share or the user's files. A
+     * provider's token no longer accepted is replaced by signing in again.
      *
-     * @param {string} folder `/`-separated, empty for the Dropbox's root.
+     * @param {string} folder `/`-separated, empty for the top.
      */
-    async _browseDropbox(folder) {
+    async _browseCloud(folder) {
       const els = this._els;
-      const state = this._dropbox;
+      const state = this._cloud;
       if (!state) {
         return;
       }
       state.folder = folder;
-      const root = lazy.SvalRemoteFolder.dropboxRoot(folder);
-      els.dropboxPlace.textContent =
-        lazy.SvalRemoteFolder.remoteFolderPlace(root);
-      els.dropboxUp.disabled = !folder;
-      els.dropboxUse.disabled = true;
-      els.dropboxFolders.replaceChildren();
-      els.dropboxFolders.hidden = false;
-      els.dropboxEmpty.replaceChildren();
-      ui._say(els.dropboxStatus, "Loading folders…");
+      const root = lazy.SvalRemoteFolder.remoteJoin(state.top, folder);
+      els.cloudPlace.textContent = lazy.SvalRemoteFolder.folderTrail(root);
+      els.cloudPlace.dataset.folder = folder;
+      els.cloudUp.disabled = !folder && !!state.service;
+      els.cloudUse.disabled = true;
+      els.cloudNew.disabled = true;
+      els.cloudNewForm.hidden = true;
+      ui._say(els.cloudProblem, "");
+      els.cloudFolders.replaceChildren();
+      this._cloudSays("working", "Loading…");
       const list = () =>
-        lazy.SvalSharedFolder.listFolders({
-          root,
-          auth: { refreshToken: state.token },
-          deadline: Date.now() + LISTING_MS,
+        lazy.SvalRemoteFolder.listFolders(root, state.auth, LISTING_MS, () => {
+          if (this._cloud !== state || state.folder !== folder) {
+            return false;
+          }
+          const name = lazy.CLOUDS[state.service];
+          this._cloudSays("working", `Setting up your ${name}…`);
+          return true;
         });
       let answer = await list();
-      if (answer.error === "SignInError" && this._dropbox === state) {
-        const token = await this._signInToDropbox();
+      if (
+        answer.error === "SignInError" &&
+        state.service &&
+        this._cloud === state
+      ) {
+        const token = await this._signInToCloud(state.service);
         if (!token) {
-          els.dropboxDialog.close();
+          els.cloudDialog.close();
           return;
         }
-        state.token = token;
+        state.auth = { refreshToken: token };
         answer = await list();
       }
       // A later click, or a closed dialog, has moved on from this listing.
-      if (this._dropbox !== state || state.folder !== folder) {
+      if (this._cloud !== state || state.folder !== folder) {
         return;
       }
       if (!answer.reachable) {
-        ui._say(
-          els.dropboxStatus,
-          answer.error === "SignInError"
-            ? "Dropbox didn't accept Sval's sign-in."
-            : "Sval can't reach Dropbox. Check your internet connection."
+        this._cloudSays(
+          "failed",
+          lazy.SvalRemoteFolder.problemOf(root, answer).text
         );
         return;
       }
-      ui._say(els.dropboxStatus, "");
-      els.dropboxFolders.hidden = !answer.folders.length;
-      if (!answer.folders.length) {
-        els.dropboxEmpty.replaceChildren(
-          ui._emptyState(
-            "This folder has no folders",
-            "Folders you make in Dropbox show in this list."
-          )
-        );
-      }
-      els.dropboxFolders.replaceChildren(
-        ...answer.folders.map(name => {
+      this._cloudListed(answer.folders.length);
+      els.cloudFolders.replaceChildren(
+        ...answer.folders.map(child => {
           const open = htmlElement(
             document,
             "sval-button",
             {
               type: "quiet",
-              className: "sval-dropbox-folder",
+              className: "sval-cloud-folder",
               icon: lazy.iconURL("folder"),
             },
-            name
+            child
           );
           open.addEventListener("click", () =>
-            this._browseDropbox(folder ? `${folder}/${name}` : name)
+            this._browseCloud(folder ? `${folder}/${child}` : child)
           );
           return htmlElement(document, "sval-row", {}, open);
         })
       );
-      els.dropboxUse.disabled = false;
+      els.cloudUse.disabled = false;
+      els.cloudNew.disabled = false;
     },
 
     /**
-     * Has the panel share through the Dropbox folder the browser shows, once
-     * Dropbox answers for it. Until then the dialog stays open at that
-     * folder, and says why it couldn't.
+     * Shows a message in place of the browser's folders, or the folders.
+     *
+     * @param {string} state `list` for the folders, `working`, `empty` or
+     *   `failed`, which can be tried again.
+     * @param {string} [text] The message.
      */
-    async _useDropboxFolder() {
+    _cloudSays(state, text = "") {
       const els = this._els;
-      const state = this._dropbox;
+      els.cloudFolders.hidden = state !== "list";
+      els.cloudMessage.hidden = state === "list";
+      els.cloudMessage.dataset.state = state;
+      els.cloudSpinner.hidden = state !== "working";
+      els.cloudRetry.hidden = state !== "failed";
+      els.cloudStatus.textContent = text;
+    },
+
+    /**
+     * Shows the folders listed, or that there are none.
+     *
+     * @param {number} count How many there are.
+     */
+    _cloudListed(count) {
+      this._cloudSays(...(count ? ["list"] : ["empty", "No folders"]));
+    },
+
+    /** Asks for the name of a folder to make in the one the browser shows. */
+    _nameCloudFolder() {
+      const els = this._els;
+      els.cloudNewForm.hidden = false;
+      els.cloudNewProblem.textContent = "";
+      els.cloudNewName.value = "Sval";
+      els.cloudNewName.focus();
+    },
+
+    /**
+     * Makes the folder named in the one the browser shows, and opens it. One
+     * by that name already there is opened as it is.
+     */
+    async _makeCloudFolder() {
+      const els = this._els;
+      const state = this._cloud;
+      const name = els.cloudNewName.value.trim();
+      if (!state || !name) {
+        return;
+      }
+      const { top, folder, auth } = state;
+      const made = folder ? `${folder}/${name}` : name;
+      const controls = [
+        els.cloudNewName,
+        els.cloudNewCreate,
+        els.cloudUp,
+        els.cloudUse,
+        els.cloudNew,
+      ];
+      controls.forEach(control => (control.disabled = true));
+      els.cloudNewForm.hidden = true;
+      ui._say(els.cloudProblem, "");
+      this._cloudSays("working", `Creating “${name}”…`);
+      const problem = await lazy.SvalRemoteFolder.makeFolder({
+        top,
+        folder: made,
+        auth,
+        deadline: Date.now() + LISTING_MS,
+      });
+      controls.forEach(control => (control.disabled = false));
+      els.cloudUp.disabled = !folder && !!state.service;
+      if (this._cloud !== state || state.folder !== folder) {
+        return;
+      }
+      if (problem) {
+        this._cloudListed(els.cloudFolders.children.length);
+        els.cloudNewForm.hidden = false;
+        els.cloudNewProblem.textContent = problem.text;
+        els.cloudNewName.focus();
+        return;
+      }
+      await this._browseCloud(made);
+      els.cloudUse.focus();
+    },
+
+    /**
+     * Has the panel share through the folder the browser shows, once the
+     * server or provider answers for it and its sign-in is kept. Until then
+     * the dialog stays open at that folder, and says why it couldn't.
+     */
+    async _useCloudFolder() {
+      const els = this._els;
+      const state = this._cloud;
       const panel = profilePanel();
       if (!state || !panel) {
         return;
       }
-      const root = lazy.SvalRemoteFolder.dropboxRoot(state.folder);
-      const kept = await this._reachInDialog(
-        "dropbox",
+      const { service, auth } = state;
+      const root = lazy.SvalRemoteFolder.remoteJoin(state.top, state.folder);
+      const kept = await this._workInDialog(
+        "cloud",
         root,
-        { refreshToken: state.token },
-        [els.dropboxUp, els.dropboxFolders, els.dropboxCancel, els.dropboxUse]
+        [
+          els.cloudUp,
+          els.cloudNew,
+          els.cloudFolders,
+          els.cloudCancel,
+          els.cloudUse,
+        ],
+        async () =>
+          (await this._unreached(root, auth)) ??
+          (await this._keepSignIn(root, auth, service))
       );
-      if (!kept || this._dropbox !== state) {
+      els.cloudUp.disabled = !state.folder && !!service;
+      if (!kept || this._cloud !== state) {
         return;
       }
-      els.dropboxDialog.close();
+      els.cloudDialog.close();
       await this._useFolder(panel, root);
+    },
+
+    /**
+     * Keeps a folder's sign-in.
+     *
+     * @param {string} root The folder.
+     * @param {object} auth Its sign-in (`SvalRemoteFolder.keepSignIn`).
+     * @param {?string} service A key of `CLOUDS`, or null for a share.
+     * @returns {Promise<?string>} why it couldn't be kept, or null.
+     */
+    async _keepSignIn(root, auth, service) {
+      try {
+        await lazy.SvalRemoteFolder.keepSignIn(root, auth);
+        return null;
+      } catch (err) {
+        lazy.SvalLog.warn(
+          `keeping a sign-in failed: ${lazy.SvalLog.errorName(err)}`
+        );
+        return service
+          ? `Sval couldn't save the ${lazy.CLOUDS[service]} sign-in, so the ` +
+              "sync folder didn't change."
+          : "Sval couldn't save the password, so the sync folder didn't change.";
+      }
     },
 
     /**

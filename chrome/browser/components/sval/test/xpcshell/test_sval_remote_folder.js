@@ -4,7 +4,7 @@
 "use strict";
 
 /**
- * A folder on an SMB server or in Dropbox (`SvalRemoteFolder`): the root
+ * A folder on an SMB server or with a cloud provider (`SvalRemoteFolder`): the root
  * Sval keeps for it, the names it is shown by, and the sign-in kept with the
  * sync key.
  */
@@ -92,9 +92,11 @@ add_task(function the_folder_above_is_its_parent() {
 });
 
 add_task(function a_dropbox_folder_is_named_from_its_root() {
-  const root = SvalRemoteFolder.dropboxRoot("Apps/Sval Sync");
+  const root = SvalRemoteFolder.cloudRoot("dropbox", "Apps/Sval Sync");
   Assert.equal(root, "dropbox:/Apps/Sval%20Sync");
-  Assert.deepEqual(SvalRemoteFolder.parseDropboxRoot(root), {
+  Assert.deepEqual(SvalRemoteFolder.parseCloudRoot(root), {
+    service: "dropbox",
+    name: "Dropbox",
     folder: "Apps/Sval Sync",
   });
   Assert.ok(SvalRemoteFolder.isRemoteRoot(root));
@@ -106,16 +108,30 @@ add_task(function a_dropbox_folder_is_named_from_its_root() {
   Assert.equal(SvalRemoteFolder.remoteParent(root), "dropbox:/Apps");
   Assert.equal(SvalRemoteFolder.remoteFilename(root), "Sval Sync");
 
-  const top = SvalRemoteFolder.dropboxRoot("");
+  const top = SvalRemoteFolder.cloudRoot("dropbox", "");
   Assert.equal(top, "dropbox:/");
   Assert.equal(SvalRemoteFolder.remoteFolderPlace(top), "Dropbox");
   Assert.equal(SvalRemoteFolder.remoteParent(top), null);
-  Assert.equal(SvalRemoteFolder.parseDropboxRoot("/Users/me/Dropbox"), null);
+  Assert.equal(SvalRemoteFolder.parseCloudRoot("/Users/me/Dropbox"), null);
+});
+
+add_task(function a_onedrive_folder_is_named_as_a_dropbox_one_is() {
+  const root = SvalRemoteFolder.cloudRoot("onedrive", "Apps/Sval #1");
+  Assert.equal(root, "onedrive:/Apps/Sval%20%231");
+  Assert.ok(SvalRemoteFolder.isRemoteRoot(root));
+  Assert.equal(
+    SvalRemoteFolder.remoteFolderPlace(root),
+    "OneDrive/Apps/Sval #1"
+  );
+  Assert.equal(SvalRemoteFolder.remoteParent(root), "onedrive:/Apps");
+  for (const other of ["box:/Sval", "constructor:/Sval", "file:///Sval"]) {
+    Assert.ok(!SvalRemoteFolder.isRemoteRoot(other), other);
+  }
 });
 
 add_task(function a_folder_below_is_joined_and_taken_apart_again() {
   const inDropbox = SvalRemoteFolder.remoteJoin(
-    SvalRemoteFolder.dropboxRoot("Apps/Sval Sync"),
+    SvalRemoteFolder.cloudRoot("dropbox", "Apps/Sval Sync"),
     "sval",
     "pair"
   );
@@ -184,4 +200,25 @@ add_task(async function a_password_is_kept_only_for_the_folder_in_use() {
     null,
     "and with no remote folder, the secret is too"
   );
+});
+
+add_task(async function a_renewed_sign_in_is_kept_once_a_week() {
+  const root = "onedrive:/Sval";
+  const kept = () => SvalRemoteFolder.authFor(root);
+  await SvalRemoteFolder.keepSignIn(root, { refreshToken: "t1" });
+  await SvalRemoteFolder.renewSignIn(root, "t1", "t2");
+  Assert.equal((await kept()).refreshToken, "t2", "the first is kept");
+  await SvalRemoteFolder.renewSignIn(root, "t2", "t3");
+  Assert.equal((await kept()).refreshToken, "t2", "the next too soon");
+
+  const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
+  await SvalRemoteFolder.keepSignIn(root, { refreshToken: "t2", savedAt: old });
+  await SvalRemoteFolder.renewSignIn(root, "t1", "t4");
+  Assert.equal((await kept()).refreshToken, "t2", "one for another sign-in");
+  await SvalRemoteFolder.renewSignIn(root, "t2", "t4");
+  Assert.equal((await kept()).refreshToken, "t4", "and one a week later");
+
+  await SvalRemoteFolder.renewSignIn("onedrive:/Other", "t4", "t5");
+  Assert.equal(await SvalRemoteFolder.authFor("onedrive:/Other"), null);
+  await SvalRemoteFolder.keepOnly(null);
 });

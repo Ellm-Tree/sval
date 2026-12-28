@@ -175,6 +175,11 @@
   overflow-wrap: anywhere;
 }
 
+/* What is under way, which is no problem. */
+::slotted([slot="warning"][data-waiting]) {
+  color: var(--sval-dialog-body, var(--sval-ink-body));
+}
+
 /* The ✕, which answers as Escape does. */
 .close {
   --_ink: var(--_muted);

@@ -44,14 +44,15 @@ function joinSaidOf(doc) {
 }
 
 /**
- * A shared folder holding `sval/`, as a device that shares writes it.
+ * A shared folder holding a Workspace's directory, as a device that shares
+ * writes it.
  *
  * @param {string} label
  * @returns {Promise<string>}
  */
 async function sharedFolder(label) {
   const folder = await makeTempDir(`sval-fr-${label}`);
-  await IOUtils.makeDirectory(PathUtils.join(folder, "sval"));
+  await IOUtils.makeDirectory(PathUtils.join(folder, "sval", "ws", "theirs"));
   return folder;
 }
 

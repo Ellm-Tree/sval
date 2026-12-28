@@ -23,6 +23,7 @@ path = [
   "chrome/.gitkeep",
   "chrome/browser/components/sval/test/browser/sval_agent_doc.pdf",
   "tools/sval-mcp/Cargo.lock",
+  "tools/sval-cloud/Cargo.lock",
   "tools/sval-folder/Cargo.lock",
   "tools/sval-direct/Cargo.lock",
   "tools/engine-fleet/Cargo.lock",
@@ -368,6 +369,14 @@ SPDX-License-Identifier = "LicenseRef-third-party-logos"
 [[annotations]]
 path = "chrome/browser/components/sval/sync-services/dropbox.svg"
 SPDX-FileCopyrightText = "Dropbox, Inc."
+SPDX-License-Identifier = "LicenseRef-third-party-logos"
+
+# OneDrive's cloud, beside its name on the button that syncs through a
+# OneDrive folder, which Microsoft's OneDrive branding guidelines allow an
+# app that connects to it. The mark is Microsoft's trademark.
+[[annotations]]
+path = "chrome/browser/components/sval/sync-services/onedrive.svg"
+SPDX-FileCopyrightText = "Microsoft Corporation"
 SPDX-License-Identifier = "LicenseRef-third-party-logos"
 
 # Reddit's and Bluesky's glyphs, on the links to Sval's community there, so

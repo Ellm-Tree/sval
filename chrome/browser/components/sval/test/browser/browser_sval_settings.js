@@ -42,7 +42,7 @@ const { SvalTestDeny } = ChromeUtils.importESModule(
  * folder chosen does.
  *
  * @param {object} ui `openSvalSettings`'s result.
- * @param {string} command `"chooseLocal"`, `"chooseSmb"` or `"chooseDropbox"`.
+ * @param {string} command `"chooseLocal"`, `"chooseSmb"` or `"choose:dropbox"`.
  */
 async function changeTheWay(ui, command) {
   const dialog = ui.page.document.getElementById("sval-location-dialog");
@@ -168,7 +168,6 @@ add_task(async function a_folder_on_a_server_is_chosen_with_its_password() {
   // Nothing listens on loopback's port 9, so the server never answers.
   byId("sval-server-host").value = "127.0.0.1:9";
   byId("sval-server-share").value = "Shared";
-  byId("sval-server-folder").value = "Sval";
   byId("sval-server-user").value = "me";
   byId("sval-server-password").value = "hunter2";
   const before = device.settings.sharedFolder;
@@ -192,7 +191,6 @@ add_task(async function a_folder_on_a_server_is_chosen_with_its_password() {
   for (const [id, value] of [
     ["sval-server-host", "127.0.0.1:9"],
     ["sval-server-share", "Shared"],
-    ["sval-server-folder", "Sval"],
     ["sval-server-user", "me"],
     ["sval-server-password", "hunter2"],
   ]) {
@@ -207,24 +205,43 @@ add_task(async function a_folder_on_a_server_is_chosen_with_its_password() {
 
   // The server answers this time, and the folder's first pass finds no
   // network.
+  const FOLDERS = { "smb://me@127.0.0.1:9/Shared": ["Sval"] };
   const { SvalSharedFolder } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
   );
   const run = SvalSharedFolder._run;
   SvalSharedFolder._run = async request =>
     request.op === "listFolders"
-      ? { reachable: true, folders: [] }
+      ? { reachable: true, folders: FOLDERS[request.root] ?? [] }
       : { reachable: false, reason: "io-error", error: "NetworkError" };
   atTaskEnd(() => {
     SvalSharedFolder._run = run;
   });
+  const browser = byId("sval-cloud-dialog");
+  const browsing = folder => () =>
+    browser.open &&
+    byId("sval-cloud-place").dataset.folder === folder &&
+    !byId("sval-cloud-use").disabled;
   byId("sval-server-form").requestSubmit();
+  await TestUtils.waitForCondition(browsing(""), "the share's folders show");
+  Assert.ok(!byId("sval-server-dialog").open, "in place of the form");
+
+  // Back at the top of the share is the form, as it was typed.
+  byId("sval-cloud-up").click();
+  Assert.ok(byId("sval-server-dialog").open, "Back brings the form back");
+  Assert.ok(!browser.open, "in place of the folders");
+  Assert.equal(byId("sval-server-password").value, "hunter2", "as it was");
+  byId("sval-server-form").requestSubmit();
+  await TestUtils.waitForCondition(browsing(""), "the folders show again");
+  byId("sval-cloud-folders").querySelector(".sval-cloud-folder").click();
+  await TestUtils.waitForCondition(browsing("Sval"), "a folder opens");
+  byId("sval-cloud-use").click();
   const root = "smb://me@127.0.0.1:9/Shared/Sval";
   await TestUtils.waitForCondition(
     () => ui.els.storageStatus.textContent,
     "the page said something about the folder"
   );
-  Assert.ok(!byId("sval-server-dialog").open, "the dialog closed");
+  Assert.ok(!browser.open, "the folder browser closed");
   Assert.equal(problem.textContent, "", "with nothing left to say");
   Assert.equal(device.settings.sharedFolder, root, "the choice is kept");
   Assert.deepEqual(
@@ -272,8 +289,8 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
   const { SvalRemoteFolder } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs"
   );
-  const { SvalDropbox } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalDropbox.sys.mjs"
+  const { SvalCloudSignIn } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
   );
   const { SvalSharedFolder } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
@@ -284,8 +301,8 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
 
   // Dropbox is never reached: the sign-in gives a token, the browser lists
   // made-up folders, and every other request finds no network.
-  const signIn = SvalDropbox.signIn;
-  SvalDropbox.signIn = async () => "token";
+  const signIn = SvalCloudSignIn.signIn;
+  SvalCloudSignIn.signIn = async () => "token";
   const run = SvalSharedFolder._run;
   const listed = [];
   const FOLDERS = { "dropbox:/": ["Apps", "Photos"], "dropbox:/Apps": [] };
@@ -297,49 +314,49 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
     return { reachable: false, reason: "io-error", error: "NetworkError" };
   };
   atTaskEnd(() => {
-    SvalDropbox.signIn = signIn;
+    SvalCloudSignIn.signIn = signIn;
     SvalSharedFolder._run = run;
   });
 
   const ui = await openSvalSettings();
   const byId = id => ui.page.document.getElementById(id);
   const rows = () =>
-    byId("sval-dropbox-folders").querySelectorAll(".sval-dropbox-folder");
+    byId("sval-cloud-folders").querySelectorAll(".sval-cloud-folder");
   byId("sval-storage-dropbox").click();
   await TestUtils.waitForCondition(
     () => rows().length === 2,
     "the Dropbox's folders are listed"
   );
-  Assert.ok(byId("sval-dropbox-dialog").open, "in the folder browser");
+  Assert.ok(byId("sval-cloud-dialog").open, "in the folder browser");
   Assert.deepEqual(
     listed[0].auth,
     { refreshToken: "token" },
     "signed in with the new token"
   );
-  Assert.ok(byId("sval-dropbox-up").disabled, "with nothing above the root");
+  Assert.ok(byId("sval-cloud-up").disabled, "with nothing above the root");
 
   rows()[0].click();
   await TestUtils.waitForCondition(
-    () => listed.length === 2 && !byId("sval-dropbox-use").disabled,
+    () => listed.length === 2 && !byId("sval-cloud-use").disabled,
     "Apps is listed"
   );
   Assert.equal(listed[1].root, "dropbox:/Apps");
   Assert.equal(rows().length, 0, "and holds no folders");
-  Assert.ok(!byId("sval-dropbox-up").disabled, "with a way back up");
+  Assert.ok(!byId("sval-cloud-up").disabled, "with a way back up");
 
-  byId("sval-dropbox-use").click();
+  byId("sval-cloud-use").click();
   Assert.ok(
-    !byId("sval-dropbox-working").hidden,
+    !byId("sval-cloud-working").hidden,
     "the dialog shows it's connecting"
   );
-  Assert.ok(byId("sval-dropbox-use").disabled, "and holds its buttons");
+  Assert.ok(byId("sval-cloud-use").disabled, "and holds its buttons");
   await TestUtils.waitForCondition(
     () => ui.els.storageStatus.textContent,
     "the page said something about the folder"
   );
   Assert.ok(byId("sval-storage-working").hidden, "until the panel answers");
   Assert.ok(!byId("sval-storage-dropbox").disabled);
-  Assert.ok(!byId("sval-dropbox-dialog").open, "the dialog closed");
+  Assert.ok(!byId("sval-cloud-dialog").open, "the dialog closed");
   Assert.equal(
     device.settings.sharedFolder,
     "dropbox:/Apps",
@@ -354,18 +371,74 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
   Assert.equal(ui.els.folderPath.textContent, "Dropbox/Apps");
   Assert.ok(byId("sval-folder-reveal").hidden, "nothing to show on disk");
 
-  SvalDropbox.signIn = async () => {
+  SvalCloudSignIn.signIn = async () => {
     throw new Error("a kept sign-in needs no new one");
   };
-  await changeTheWay(ui, "chooseDropbox");
+  await changeTheWay(ui, "choose:dropbox");
   Assert.equal(listed[2].root, "dropbox:/Apps", "Use asked Dropbox first");
   await TestUtils.waitForCondition(
     () => listed.length === 4,
     "the browser opens again"
   );
   Assert.equal(listed[3].root, "dropbox:/Apps", "on the folder in use");
-  byId("sval-dropbox-cancel").click();
-  Assert.ok(!byId("sval-dropbox-dialog").open, "Cancel closes it");
+  byId("sval-cloud-cancel").click();
+  Assert.ok(!byId("sval-cloud-dialog").open, "Cancel closes it");
+});
+
+add_task(async function a_onedrive_folder_is_browsed_as_a_dropbox_one_is() {
+  await panelOnAFolder("onedrive");
+  const asked = [];
+  const listed = stubDropbox({
+    signIn: async service => {
+      asked.push(service);
+      return "token";
+    },
+    list: () => ({ reachable: true, folders: ["Documents"] }),
+  });
+  const ui = await openSvalSettings();
+  const byId = id => ui.page.document.getElementById(id);
+  byId("sval-storage-onedrive").click();
+  await TestUtils.waitForCondition(
+    () => byId("sval-cloud-dialog").open && !byId("sval-cloud-use").disabled,
+    "OneDrive's folders are listed"
+  );
+  Assert.deepEqual(asked, ["onedrive"], "signed in to OneDrive");
+  Assert.equal(listed[0].root, "onedrive:/");
+  Assert.equal(byId("sval-cloud-place").textContent, "OneDrive");
+  Assert.ok(
+    byId("sval-cloud-dialog-title").textContent.includes("OneDrive"),
+    "the dialog names the provider"
+  );
+
+  // Back stands in the row of answers, and New folder above the folders.
+  const box = id => byId(id).getBoundingClientRect();
+  for (const id of ["sval-cloud-cancel", "sval-cloud-use"]) {
+    Assert.equal(
+      Math.round(box(id).top),
+      Math.round(box("sval-cloud-up").top),
+      `${id} is beside Back`
+    );
+  }
+  Assert.lessOrEqual(
+    box("sval-cloud-new").bottom,
+    box("sval-cloud-picker").top,
+    "New folder is above the folders"
+  );
+
+  byId("sval-cloud-new").click();
+  Assert.ok(!byId("sval-cloud-new-form").hidden, "New folder asks for a name");
+  byId("sval-cloud-new-name").value = "Tabs";
+  byId("sval-cloud-new-create").click();
+  await TestUtils.waitForCondition(
+    () => byId("sval-cloud-place").dataset.folder === "Tabs",
+    "the new folder opens"
+  );
+  Assert.deepEqual(
+    [listed.made[0].root, listed.made[0].path, listed.made[0].auth],
+    ["onedrive:/", "Tabs", { refreshToken: "token" }],
+    "once it's made, signed in"
+  );
+  byId("sval-cloud-cancel").click();
 });
 
 /**
@@ -374,32 +447,38 @@ add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
  * no network.
  *
  * @param {object} stubs
- * @param {Function} stubs.signIn Replaces `SvalDropbox.signIn`.
+ * @param {Function} stubs.signIn Replaces `SvalCloudSignIn.signIn`.
  * @param {Function} [stubs.list] Answers a `listFolders` request.
- * @returns {object[]} the `listFolders` requests made.
+ * @returns {object[]} the `listFolders` requests made, with the `makeDir`
+ *   ones as `made`.
  */
 function stubDropbox({
   signIn,
   list = () => ({ reachable: true, folders: [] }),
 }) {
-  const { SvalDropbox } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalDropbox.sys.mjs"
+  const { SvalCloudSignIn } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
   );
   const { SvalSharedFolder } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
   );
-  const real = { signIn: SvalDropbox.signIn, run: SvalSharedFolder._run };
+  const real = { signIn: SvalCloudSignIn.signIn, run: SvalSharedFolder._run };
   const listed = [];
-  SvalDropbox.signIn = signIn;
+  listed.made = [];
+  SvalCloudSignIn.signIn = signIn;
   SvalSharedFolder._run = async request => {
     if (request.op === "listFolders") {
       listed.push(request);
       return list(request);
     }
+    if (request.op === "makeDir") {
+      listed.made.push(request);
+      return { reachable: true };
+    }
     return { reachable: false, reason: "io-error", error: "NetworkError" };
   };
   atTaskEnd(() => {
-    SvalDropbox.signIn = real.signIn;
+    SvalCloudSignIn.signIn = real.signIn;
     SvalSharedFolder._run = real.run;
   });
   return listed;
@@ -429,7 +508,7 @@ add_task(
       () => !button.disabled,
       "the sign-in ends"
     );
-    Assert.ok(!byId("sval-dropbox-dialog").open, "nothing opens");
+    Assert.ok(!byId("sval-cloud-dialog").open, "nothing opens");
     Assert.equal(ui.els.storageStatus.textContent, "", "nor is anything said");
 
     failure = new Error("Dropbox refused the sign-in: 400");
@@ -438,7 +517,7 @@ add_task(
       () => ui.els.storageStatus.textContent,
       "the page says the sign-in failed"
     );
-    Assert.ok(!byId("sval-dropbox-dialog").open);
+    Assert.ok(!byId("sval-cloud-dialog").open);
     Assert.equal(listed.length, 0, "and nothing was listed");
   }
 );
@@ -458,7 +537,7 @@ add_task(async function a_token_dropbox_no_longer_takes_is_replaced() {
   byId("sval-storage-dropbox").click();
   await TestUtils.waitForCondition(
     () =>
-      byId("sval-dropbox-folders").querySelectorAll(".sval-dropbox-folder")
+      byId("sval-cloud-folders").querySelectorAll(".sval-cloud-folder")
         .length === 1,
     "the folders are listed after signing in again"
   );
@@ -467,8 +546,8 @@ add_task(async function a_token_dropbox_no_longer_takes_is_replaced() {
     ["first", "second"],
     "the listing is asked again with the new token"
   );
-  Assert.ok(!byId("sval-dropbox-use").disabled);
-  byId("sval-dropbox-cancel").click();
+  Assert.ok(!byId("sval-cloud-use").disabled);
+  byId("sval-cloud-cancel").click();
 });
 
 add_task(async function a_dropbox_folder_that_stops_answering_is_not_used() {
@@ -483,28 +562,28 @@ add_task(async function a_dropbox_folder_that_stops_answering_is_not_used() {
   });
   const ui = await openSvalSettings();
   const byId = id => ui.page.document.getElementById(id);
-  const use = byId("sval-dropbox-use");
+  const use = byId("sval-cloud-use");
   byId("sval-storage-dropbox").click();
   await TestUtils.waitForCondition(
-    () => byId("sval-dropbox-dialog").open && !use.disabled,
+    () => byId("sval-cloud-dialog").open && !use.disabled,
     "the Dropbox's root is listed"
   );
   const before = device.settings.sharedFolder;
   answers = false;
   use.click();
-  const problem = byId("sval-dropbox-problem");
+  const problem = byId("sval-cloud-problem");
   await TestUtils.waitForCondition(
     () => problem.textContent && !use.disabled,
     "the dialog says Dropbox didn't answer"
   );
-  Assert.ok(byId("sval-dropbox-dialog").open, "the dialog stays open");
+  Assert.ok(byId("sval-cloud-dialog").open, "the dialog stays open");
   Assert.equal(
     device.settings.sharedFolder,
     before,
     "the sync folder didn't change"
   );
-  byId("sval-dropbox-cancel").click();
-  Assert.ok(!byId("sval-dropbox-dialog").open, "Cancel closes it");
+  byId("sval-cloud-cancel").click();
+  Assert.ok(!byId("sval-cloud-dialog").open, "Cancel closes it");
 });
 
 add_task(async function an_unreachable_dropbox_holds_use_this_folder() {
@@ -520,27 +599,30 @@ add_task(async function an_unreachable_dropbox_holds_use_this_folder() {
   const ui = await openSvalSettings();
   const byId = id => ui.page.document.getElementById(id);
   byId("sval-storage-dropbox").click();
-  const status = byId("sval-dropbox-status");
+  const status = byId("sval-cloud-status");
   await TestUtils.waitForCondition(
-    () => byId("sval-dropbox-dialog").open && status.textContent,
+    () => byId("sval-cloud-dialog").open && status.textContent,
     "the browser says it can't list"
   );
-  Assert.ok(byId("sval-dropbox-use").disabled, "with no folder to use");
+  Assert.ok(byId("sval-cloud-use").disabled, "with no folder to use");
   Assert.equal(
-    byId("sval-dropbox-folders").children.length,
+    byId("sval-cloud-folders").children.length,
     0,
     "and none listed"
   );
-  byId("sval-dropbox-cancel").click();
+  byId("sval-cloud-cancel").click();
 });
 
 add_task(async function closing_dropboxs_page_gives_up_the_sign_in() {
-  const { SvalDropbox } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalDropbox.sys.mjs"
+  const { SvalCloudSignIn } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
   );
-  const real = { open: SvalDropbox._openPage, watch: SvalDropbox._watchPage };
+  const real = {
+    open: SvalCloudSignIn._openPage,
+    watch: SvalCloudSignIn._watchPage,
+  };
   let page = null;
-  SvalDropbox._openPage = () => {
+  SvalCloudSignIn._openPage = () => {
     page = Services.ww.openWindow(
       null,
       "about:blank",
@@ -550,12 +632,12 @@ add_task(async function closing_dropboxs_page_gives_up_the_sign_in() {
     );
     return page;
   };
-  SvalDropbox._watchPage = false;
+  SvalCloudSignIn._watchPage = false;
   atTaskEnd(() => {
-    SvalDropbox._openPage = real.open;
-    SvalDropbox._watchPage = real.watch;
+    SvalCloudSignIn._openPage = real.open;
+    SvalCloudSignIn._watchPage = real.watch;
   });
-  const signedIn = SvalDropbox.signIn();
+  const signedIn = SvalCloudSignIn.signIn("dropbox");
   await TestUtils.waitForCondition(() => page, "Dropbox's page opens");
   page.close();
   await Assert.rejects(

@@ -95,6 +95,8 @@ art starfield "$here/../../chrome/browser/components/sval/home/starfield-stars-o
 # Dropbox's tab as the desktop draws it, in Dropbox's own colours: its
 # brand rules forbid recolouring it. The size is the folder choice's tile.
 art service-dropbox "$here/../../chrome/browser/components/sval/sync-services/dropbox.svg" 48
+# OneDrive's cloud, in Microsoft's own blue, at the size it has on its tile.
+art service-onedrive "$here/../../chrome/browser/components/sval/sync-services/onedrive.svg" 32
 # The marks at the home page's size (DeviceHome.swift, WalkthroughMark),
 # the largest the app draws one.
 art mark-private "$here/../../branding/sval/content/app-icon-private-unplated.svg" 144

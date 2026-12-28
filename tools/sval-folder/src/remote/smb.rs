@@ -173,6 +173,11 @@ impl Store for SmbStore {
                 // The change time moves on every write, the size with most;
                 // together they say the bytes are the ones read before.
                 version: format!("{}:{}", entry.changed.0, entry.size),
+                modified_ms: entry
+                    .modified
+                    .to_system_time()
+                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_millis() as i64),
                 name: entry.name,
             })
             .collect())

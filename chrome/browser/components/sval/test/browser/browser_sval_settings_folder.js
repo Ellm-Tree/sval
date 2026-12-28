@@ -553,3 +553,37 @@ add_task(async function the_start_says_when_the_restore_failed() {
   await clickOn(told.ok, "OK");
   await svalDialogClosed(win, told, "the dialog closing");
 });
+
+add_task(async function a_first_sync_that_runs_out_of_time_goes_on() {
+  const causes = ["timeout", "timeout", null];
+  const since = Date.now();
+  let cause;
+  const panel = {
+    _modules: SvalPanel._modules,
+    sharedRootSetting: () => "onedrive:/Sval",
+    syncWithFolder: async () => {
+      cause = causes.shift();
+      return cause ? "unreachable" : "reached";
+    },
+    indicatorState: () => ({
+      folder: cause
+        ? { problem: "offline", cause, since, asked: true }
+        : { problem: null },
+      lastSynced: cause ? null : since,
+      now: since + 1,
+    }),
+  };
+  Assert.equal(
+    await SvalPanel._firstSyncWithFolder.call(panel),
+    "reached",
+    "choosing a folder waits for the step that finishes"
+  );
+  Assert.equal(causes.length, 0, "through each that ran out of time");
+
+  causes.push("io-error", null);
+  Assert.equal(
+    await SvalPanel._firstSyncWithFolder.call(panel),
+    "unreachable",
+    "a folder that fails is not waited for"
+  );
+});

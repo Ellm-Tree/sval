@@ -21,11 +21,11 @@ extension Error {
 }
 
 extension ConnectorError {
-    /// Whether the server or Dropbox answered and turned the sign-in down,
+    /// Whether the server or provider answered and turned the sign-in down,
     /// which no later try mends until the user signs in again.
     var refusesSignIn: Bool {
         switch self {
-        case .SignIn, .DropboxSignIn: true
+        case .SignIn, .DropboxSignIn, .CloudSignIn: true
         default: false
         }
     }
@@ -42,6 +42,11 @@ extension ConnectorError {
             "Can't reach the server. Check that this device is on the same network, or connected to it by VPN."
         case .DropboxSignIn: "Dropbox didn't accept this device's sign-in. Sign in to Dropbox again."
         case .DropboxUnreachable: "Can't reach Dropbox. Check that this device is online."
+        case .CloudSignIn(let service):
+            "\(service.name) didn't accept this device's sign-in. Sign in to \(service.name) again."
+        case .CloudUnreachable(let service): "Can't reach \(service.name). Check that this device is online."
+        case .CloudSettingUp(let service):
+            "\(service.name) is still setting up your storage. Try again in a few minutes."
         case .Other: nil
         }
     }

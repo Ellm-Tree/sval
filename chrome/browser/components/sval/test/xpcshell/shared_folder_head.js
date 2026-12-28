@@ -39,10 +39,16 @@ do_get_profile();
 const { SvalEngine, TOP_DIR } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalEngine.sys.mjs"
 );
-const { SvalSharedFolder, SHARED_STEP_TIMEOUT_MS, requestDir } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
-  );
+const {
+  // Under a name of its own: a file that tests the handshake imports
+  // `HELPER_HELLO` itself.
+  HELPER_HELLO: SPOKEN_HELLO,
+  SvalSharedFolder,
+  SHARED_STEP_TIMEOUT_MS,
+  requestDir,
+} = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
+);
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
@@ -207,7 +213,7 @@ function printfFrame(message) {
  *
  * @param {object} [hello] The frame it answers the handshake with.
  */
-function useStuckHelper(hello = { hello: 1, build: "stuck" }) {
+function useStuckHelper(hello = { hello: SPOKEN_HELLO, build: "stuck" }) {
   SvalSharedFolder._helperCommand = () => ({
     command: "/bin/sh",
     arguments: ["-c", `printf '${printfFrame(hello)}'; exec sleep 3600`],

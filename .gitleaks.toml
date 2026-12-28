@@ -38,8 +38,8 @@ regexes = ['''^\s*static let key = "[a-z0-9]{15}"$''']
 description = "the desktop's copies of the public Dropbox app key"
 condition = "AND"
 paths = [
-  '''^chrome/browser/components/sval/SvalDropbox\.sys\.mjs$''',
-  '''^tools/sval-folder/src/remote/dropbox\.rs$''',
+  '''^chrome/browser/components/sval/SvalCloudSignIn\.sys\.mjs$''',
+  '''^tools/sval-cloud/src/dropbox\.rs$''',
 ]
 regexTarget = "line"
-regexes = ['''^\s*(export const APP_KEY|pub const APP_KEY: &str) = "[a-z0-9]{15}";$''']
+regexes = ['''^\s*(const DROPBOX_KEY|pub const APP_KEY: &str) = "[a-z0-9]{15}";$''']

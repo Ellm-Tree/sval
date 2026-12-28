@@ -644,7 +644,11 @@
       lazy.SvalFirstRun.stopPairing();
       delete window.SvalStorageSettings._els.storageSection.dataset.joinOutcome;
       dialog.setButton("ok", { disabled: true });
-      dialog.update({ state: "looking", warning: "Looking for the code…" });
+      dialog.update({
+        state: "looking",
+        warning: "Looking for the code…",
+        waiting: true,
+      });
       this._claims.start(
         () => lazy.SvalPairing.claim(root, code),
         answer => this._answered(answer, dialog)
@@ -714,6 +718,7 @@
         warning:
           `Sval hasn't found the code in ${named} yet. The code can take a ` +
           `few minutes to reach ${named}.`,
+        waiting: true,
       });
     },
 
@@ -755,7 +760,11 @@
         return;
       }
 
-      dialog.update({ state: "joining", warning: "Joining…" });
+      dialog.update({
+        state: "joining",
+        warning: "Joining…",
+        waiting: true,
+      });
 
       let result;
       try {

@@ -53,6 +53,7 @@ add_task(function the_defaults_are_the_specs() {
     path: "new",
     joinWith: "code",
     folder: null,
+    syncHere: false,
     search: "ddg",
     adblock: "balanced",
     passwordManager: null,

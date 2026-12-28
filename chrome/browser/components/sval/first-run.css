@@ -704,7 +704,7 @@ body {
   gap: 10px;
 }
 
-/* The SMB and Dropbox panels take the folder zone's place, and the
+/* The SMB and cloud panels take the folder zone's place, and the
  * footer's, while one is open: each has its own Cancel and its own way on. */
 section[data-connecting] :is(.sval-fr-folder-zone, .sval-fr-actions) {
   display: none;
@@ -760,40 +760,134 @@ section[data-connecting] :is(.sval-fr-folder-zone, .sval-fr-actions) {
   gap: 10px;
 }
 
-.sval-fr-dropbox-where {
+/* Where the panel is, and New folder at the row's end. */
+.sval-fr-cloud-where {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  min-width: 0;
+  margin-block-end: -8px;
+
+  > sval-button {
+    flex: none;
+    --sval-button-block-size: 32px;
+  }
 }
 
-.sval-fr-dropbox-place {
+.sval-fr-cloud-place {
   min-width: 0;
   overflow: hidden;
-  color: var(--text-muted);
-  font: 13px/1.4 var(--sval-mono);
+  color: var(--text-body);
+  font-size: 14px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sval-fr-dropbox-folders {
+/* The folders, or what stands in their place. */
+.sval-fr-cloud-picker {
+  display: flex;
+  flex-direction: column;
   height: 200px;
-  margin: 0;
   padding: 4px;
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
-  list-style: none;
+
+  /* The folder in use is being set up. */
+  &:has(> .sval-fr-working:not([hidden])) > :not(.sval-fr-working) {
+    display: none;
+  }
+
+  > .sval-fr-working:not([hidden]) {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+  }
 }
 
-.sval-fr-dropbox-status {
+.sval-fr-cloud-folders {
   margin: 0;
-  color: var(--text-muted);
+  padding: 0;
+  list-style: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* The new folder's row, its glyph and name where the other folders' are. */
+.sval-fr-cloud-new-form {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 2px 2px 11px;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > .sval-fr-glyph {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: var(--text-body);
+  }
+
+  > sval-field {
+    flex: 1;
+    min-width: 0;
+    --sval-field-height: 32px;
+    --sval-field-padding-inline: 10px;
+    --sval-field-font-size: 14px;
+  }
+
+  > sval-button {
+    flex: none;
+    --sval-button-block-size: 32px;
+  }
+}
+
+/* Under the name it is about. */
+.sval-fr-cloud-new-problem {
+  flex-basis: 100%;
+  margin: 0;
+  padding-inline-start: 24px;
+  color: var(--sval-dialog-error);
   font-size: 13px;
 
   &:empty {
     display: none;
   }
+}
+
+.sval-fr-cloud-message {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-inline: 24px;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+
+  &[hidden],
+  .sval-fr-cloud-new-form:not([hidden]) ~ & {
+    display: none;
+  }
+
+  > sval-button {
+    --sval-button-block-size: 32px;
+  }
+}
+
+.sval-fr-cloud-status {
+  margin: 0;
 }
 
 .sval-fr-keychain {
@@ -1202,20 +1296,21 @@ section[data-join="landed"] .sval-fr-join::before {
   &[hidden] {
     display: none;
   }
+}
 
-  &::before {
-    content: "";
-    flex: none;
-    width: 18px;
-    height: 18px;
-    background: center / contain no-repeat var(--sval-icon-loading);
-    -moz-context-properties: fill;
-    fill: var(--sval-neon);
-    animation: sval-fr-spin 1s linear infinite;
+.sval-fr-working::before,
+.sval-fr-cloud-message[data-working="true"]::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: center / contain no-repeat var(--sval-icon-loading);
+  -moz-context-properties: fill;
+  fill: var(--sval-neon);
+  animation: sval-fr-spin 1s linear infinite;
 
-    @media (prefers-reduced-motion: reduce) {
-      animation: none;
-    }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 }
 
@@ -1259,14 +1354,13 @@ section[data-join="landed"] .sval-fr-join::before {
   border-radius: 4px;
 }
 
-.sval-fr-connect-actions > sval-button,
-.sval-fr-dropbox-where > sval-button {
+.sval-fr-connect-actions > sval-button {
   flex: none;
 }
 
-/* A folder in the Dropbox panel's list is a row, its whole width
+/* A folder in the cloud panel's list is a row, its whole width
  * clickable. */
-.sval-fr-dropbox-folder {
+.sval-fr-cloud-folder {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -1310,7 +1404,7 @@ section[data-join="landed"] .sval-fr-join::before {
 
   /* A folder's name has no length limit, and ends in an ellipsis inside
      its row. */
-  > .sval-fr-dropbox-folder-name {
+  > .sval-fr-cloud-folder-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

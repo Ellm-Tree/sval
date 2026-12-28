@@ -135,7 +135,7 @@ async function askAnsweredWith(then) {
     command: "/bin/sh",
     arguments: [
       "-c",
-      `printf '${printfFrame({ hello: 1, build: "stand-in" })}${then}'; exec sleep 3600`,
+      `printf '${printfFrame({ hello: SPOKEN_HELLO, build: "stand-in" })}${then}'; exec sleep 3600`,
     ],
   });
   registerCleanupFunction(endStuckHelper);

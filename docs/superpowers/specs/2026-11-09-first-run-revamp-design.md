@@ -63,6 +63,14 @@ code or the backup key, search engine (preset to the synced one), password
 manager, a few more things, then the welcome. The join steps work as the
 2026-10-07 spec §3.2 says; only their look changes.
 
+A folder that holds no Workspaces has no device to give a code. The folder
+step says so, holds Continue, and offers **Choose another folder** and **Start
+syncing here**, which goes on as a new user and sets up sync in that folder at
+the end. For a folder in iCloud Drive, the step adds that the files may still be
+downloading. Sval looks in the folder again before it makes a key there, and
+Workspaces that arrive later raise the second-key line (key-storage spec,
+"Becoming a syncing device").
+
 ### 2.3 Controls
 
 - **The introduction** has Back (on every frame after the welcome), Next,

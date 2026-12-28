@@ -213,6 +213,32 @@ add_task(function folder_offline() {
   );
 });
 
+/** A first sync that only runs out of time is still under way. */
+add_task(function a_slow_first_sync_is_syncing() {
+  const shown = (folder, lastSynced = null) =>
+    indicatorFor({
+      folder: { problem: "offline", asked: true, since: NOW - 1000, ...folder },
+      lastSynced,
+    }).state;
+  Assert.equal(shown({ cause: "timeout" }), "syncing");
+  Assert.equal(shown({ cause: "busy" }), "syncing");
+  Assert.equal(
+    shown({ cause: "io-error" }),
+    "offline-never-synced",
+    "a folder that failed says so"
+  );
+  Assert.equal(
+    shown({ cause: "timeout", since: NOW - 5 * 60 * 1000 }),
+    "offline-never-synced",
+    "and so does one still not done after five minutes"
+  );
+  Assert.equal(
+    shown({ cause: "timeout" }, LONG_AGO),
+    "offline",
+    "and one that synced before"
+  );
+});
+
 /**
  * A folder that is there and doesn't answer shows once it has gone unreached
  * for thirty minutes.
@@ -638,6 +664,7 @@ const LOCAL_ROOT =
   "/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/Sval";
 const SMB_ROOT = "smb://someone@nas.local/Shared/Server";
 const DROPBOX_ROOT = "dropbox:/Sval";
+const ONEDRIVE_ROOT = "onedrive:/Sval";
 
 /**
  * The Sync page for a healthy device syncing through a folder on this
@@ -955,9 +982,13 @@ add_task(function sync_page_sign_in_is_fixed_where_it_is_kept() {
     said: { title: true, detail: true },
     via: "dropbox",
     shows: ["stop", ...ADVANCED],
-    primary: "chooseDropbox",
+    primary: "choose:dropbox",
     secondary: [],
   });
+  const onedrive = pageFor(signIn, { sharedRoot: ONEDRIVE_ROOT });
+  Assert.equal(onedrive.location.via, "onedrive");
+  Assert.equal(onedrive.primary.command, "choose:onedrive");
+  Assert.ok(onedrive.title.includes("OneDrive"), "naming the provider");
 });
 
 add_task(function sync_page_remote_folders_have_no_finder() {

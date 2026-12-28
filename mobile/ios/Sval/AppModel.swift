@@ -195,7 +195,7 @@ final class AppModel {
         }
     }
     var watcher: FolderWatcher?
-    /// The SMB or Dropbox folder's watcher.
+    /// The SMB or cloud folder's watcher.
     var changeWatcher: ChangeWatcher?
     /// Direct sync, while it runs, with the syncer it runs over
     /// (`updateDirect`).
@@ -204,7 +204,7 @@ final class AppModel {
     var connectedDevices: Set<String> = []
     /// Where tabs were last read, for direct sync (`AppModel+Places`).
     @ObservationIgnored let places = HeldPlaces()
-    /// The connection to an SMB or Dropbox folder, made on first use and
+    /// The connection to an SMB or cloud folder, made on first use and
     /// again after one fails.
     var connected: SharedFolder?
     /// When the folder stopped answering, while it hasn't since. Only time
@@ -261,6 +261,7 @@ final class AppModel {
                     return demo ?? AppModel.resolveBookmark().map(Source.files)
                         ?? SmbSettings.load().map(Source.smb)
                         ?? DropboxSettings.load().map(Source.dropbox)
+                        ?? CloudSettings.load().map { Source.cloud($0.service, $0.root) }
                 },
                 files: { Folder(shared: $0) },
                 blocker: { ContentBlocker(formerStore: .default()) },

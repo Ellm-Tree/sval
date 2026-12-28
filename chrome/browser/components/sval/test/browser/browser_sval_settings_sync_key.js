@@ -103,7 +103,7 @@ add_task(async function the_keychain_line_names_the_item_sval_stores() {
   Assert.equal(labels.length, 1, "the system store holds one item");
 
   const ui = await openSvalSettings("storage");
-  const line = ui.page.document.getElementById("sval-smb-keychain");
+  const line = ui.page.document.getElementById("sval-cloud-keychain");
   Assert.ok(
     line.textContent.includes(`“${labels[0]}”`),
     "Settings names the item the system store holds"

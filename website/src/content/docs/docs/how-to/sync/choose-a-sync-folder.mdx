@@ -4,6 +4,8 @@ description: Turn on sync by choosing a folder your devices share, or move sync 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose. Your devices read and write the
 same folder. Sval encrypts everything it puts there.
@@ -26,6 +28,27 @@ Drive that both computers can reach.
 The Sync card says when Sval last synced and shows the folder's name and
 place, and Sval offers to
 [back up your sync key](/docs/how-to/sync/back-up-your-sync-key/).
+
+<Since v="0.1.0-rc.17">
+
+## Sync through OneDrive without the OneDrive app
+
+1. Open Settings › Sync and devices.
+2. If you already sync through another folder, select **Change…** under Sync.
+3. Select **A folder in OneDrive…**.
+4. On Microsoft's page, sign in to your Microsoft account and let Sval read
+   and change your files. Sval uses only the folder you choose next.
+5. In the list of folders, open the OneDrive folder you want to sync through.
+   To make a new folder, select **New folder…**, type a name, then select
+   **Create**.
+6. Select **Use this folder**.
+
+Microsoft ends the sign-in on a device that hasn't synced for about 90 days,
+and Sval then asks you to sign in to OneDrive again. A work or school
+account's sign-in can end sooner, and your organization may need to approve
+Sval before you can sign in.
+
+</Since>
 
 ## Move sync to another folder
 
@@ -63,10 +86,23 @@ syncing with the ones that use the same folder.
 - **Sval can't reach the folder.** When the folder you chose is on this
   computer, Sval keeps the folder and syncs once the folder is reachable.
   Reconnect the network drive or check that the cloud service is running.
+<Until v="0.1.0-rc.17">
+
 - **Sval can't reach the SMB server or Dropbox.** Sval chooses the folder
   only once the server or Dropbox answers, and keeps everything you typed on
   screen along with what went wrong. Fix what Sval names, then select
   **Connect** or **Use this folder** again.
+
+</Until>
+
+<Since v="0.1.0-rc.17">
+
+- **Sval can't reach the SMB server or cloud service.** Sval says what went
+  wrong and keeps what you typed on screen, so you can fix the problem and
+  select **Connect** or **Use this folder** again. Select **Try again** if the
+  list of folders didn't load.
+
+</Since>
 - **Sval can't find the folder**, or the Sync card says **Can't find**
   with the folder's name. The folder moved or the folder's drive isn't
   connected. Connect the drive, then in Settings › Sync and devices select

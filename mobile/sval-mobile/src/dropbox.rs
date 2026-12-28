@@ -332,6 +332,19 @@ impl DropboxFolder {
         names.sort_by_key(|name| name.to_lowercase());
         Ok(names)
     }
+
+    /// Makes the folder at `path`, and any missing on the way. One already
+    /// there is left as it is.
+    pub fn make_folder(&self, path: String) -> Result<(), ConnectorError> {
+        let arg = files::CreateFolderArg::new(self.full(&path));
+        match files::create_folder_v2(&self.client, &arg) {
+            Ok(_) => Ok(()),
+            Err(dropbox_sdk::Error::Api(files::CreateFolderError::Path(
+                files::WriteError::Conflict(files::WriteConflictError::Folder),
+            ))) => Ok(()),
+            Err(e) => Err(map_error(&e, |_| false)),
+        }
+    }
 }
 
 impl DropboxFolder {

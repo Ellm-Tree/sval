@@ -13,7 +13,7 @@
 /* import-globals-from sval-panel.js */
 
 Object.assign(SvalPanel, {
-  /** How long first run's Dropbox panel waits for a folder's listing. */
+  /** How long first run's cloud panel waits for a folder's listing. */
   _firstRunListingMs: 20_000,
 
   /** Whether this window's first run dialog is open (`_runFirstRun`). */
@@ -260,7 +260,8 @@ Object.assign(SvalPanel, {
    * @param {string} ended.outcome `done`, or `later` for Skip setup.
    * @param {object} ended.answers What the dialog reports.
    * @param {string[]} ended.completed The steps continued through.
-   * @returns {Promise<{importing: boolean}>} whether an import is to run.
+   * @returns {Promise<{importing: boolean, syncing: boolean}>} whether an
+   *   import is to run, and whether a new device syncs through a folder.
    */
   async _endFirstRun({ outcome, answers, completed }) {
     const { SvalLog, SvalPanelModel } = this._modules;
@@ -271,12 +272,13 @@ Object.assign(SvalPanel, {
     this._settings.markFirstRunDone();
     await this._flushSettings();
     if (answers?.path !== "new") {
-      return { importing: false };
+      return { importing: false, syncing: false };
     }
     // A join given up for I'm new to Sval leaves the folder its step chose,
     // which this device holds no key for. A new device saves on this device
-    // (2026-11-09 spec §1).
+    // (2026-11-09 spec §1), unless the user chose to start in that folder.
     if (
+      !answers.syncHere &&
       this.sharedRootSetting() &&
       this.syncState.keyState !==
         this._modules.SvalIdentity.SYNC_KEY_STATES.present
@@ -307,7 +309,42 @@ Object.assign(SvalPanel, {
       made ? own => this._chosenAppearanceOps(own, made) : undefined
     );
     this._firstRunReuse = made ? null : id;
-    return { importing: !!plan.length };
+    const syncing = !!answers.syncHere && (await this._firstRunSyncHere());
+    return { importing: !!plan.length, syncing };
+  },
+
+  /**
+   * Sets sync up in the folder the join step chose, for a device that starts
+   * there as its first. The first sync goes on by itself. Without a sync key,
+   * as when the system store refuses one, this device saves on itself.
+   *
+   * @returns {Promise<boolean>} whether this device syncs through the folder.
+   */
+  async _firstRunSyncHere() {
+    const { SvalIdentity, SvalLog } = this._modules;
+    try {
+      const folder = this.sharedRootSetting();
+      if (folder) {
+        await this.chooseSharedFolder(folder, { mint: true });
+      }
+    } catch (err) {
+      SvalLog.warn(
+        `first run: sync was not set up (${SvalLog.errorName(err)})`
+      );
+    }
+    if (
+      this.sharedRootSetting() &&
+      this.syncState.keyState === SvalIdentity.SYNC_KEY_STATES.present
+    ) {
+      this.useFolderAgain().catch(err =>
+        SvalLog.warn(
+          `first run: the first sync stopped (${SvalLog.errorName(err)})`
+        )
+      );
+      return true;
+    }
+    await this.chooseSharedFolder(null);
+    return false;
   },
 
   /**
@@ -461,7 +498,7 @@ Object.assign(SvalPanel, {
       // Only a joining device chooses a folder in first run, and it takes
       // its sync key from pairing, so none is made here.
       useFolder: path => this.chooseSharedFolder(path),
-      // An SMB or Dropbox folder, as Settings › Sync and devices connects
+      // An SMB or cloud folder, as Settings › Sync and devices connects
       // to one (`settings-storage.js`).
       keepSignIn: (root, auth) =>
         this._modules.SvalRemoteFolder.keepSignIn(root, auth),
@@ -472,13 +509,21 @@ Object.assign(SvalPanel, {
           auth,
           Date.now() + this._firstRunListingMs
         ),
-      signInToDropbox: () => this._modules.SvalDropbox.signIn(),
-      listDropboxFolders: (root, refreshToken) =>
-        this._modules.SvalSharedFolder.listFolders({
-          root,
-          auth: { refreshToken },
+      makeFolder: (top, folder, auth) =>
+        this._modules.SvalRemoteFolder.makeFolder({
+          top,
+          folder,
+          auth,
           deadline: Date.now() + this._firstRunListingMs,
         }),
+      signInToCloud: service => this._modules.SvalCloudSignIn.signIn(service),
+      listFolders: (root, auth, settingUp) =>
+        this._modules.SvalRemoteFolder.listFolders(
+          root,
+          auth,
+          this._firstRunListingMs,
+          settingUp
+        ),
       keychainAsks: () => this._firstRunKeychainAsks(),
       claim: code => this._firstRunClaim(code),
       stopClaim: async () => this._firstRunStopClaim(),

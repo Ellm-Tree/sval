@@ -43,6 +43,7 @@ extension AppModel {
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
         SmbSettings.forget()
         DropboxSettings.forget()
+        CloudSettings.forget()
         source = nil
         stage = .chooseFolder
         starting = false
@@ -241,12 +242,24 @@ extension AppModel {
             }
             watcher.start()
             changeWatcher = watcher
+        case .cloud(let service, let root):
+            let watcher = ChangeWatcher(
+                name: service.name,
+                open: { [secrets] in
+                    guard let token = secrets.cloudToken(for: service) else { return nil }
+                    return try CloudWatcher.watch(service: service, refreshToken: token, root: root)
+                }
+            ) { [weak self] in
+                self?.folderChanged($0)
+            }
+            watcher.start()
+            changeWatcher = watcher
         case nil:
             break
         }
     }
 
-    /// The shared folder, connecting to an SMB server or Dropbox first if
+    /// The shared folder, connecting to an SMB server or cloud provider first if
     /// need be.
     func sharedFolder() async throws -> SharedFolder {
         if case .files(let url) = source {
@@ -267,8 +280,29 @@ extension AppModel {
             }.value
             connected = folder
             return folder
+        case .cloud(let service, let root):
+            guard let token = secrets.cloudToken(for: service) else {
+                throw ConnectorError.CloudSignIn(service: service)
+            }
+            let folder = try await Task.detached {
+                try CloudShared(folder: CloudFolder.connect(service: service, refreshToken: token, root: root))
+            }.value
+            connected = folder
+            return folder
         case .files, nil:
             throw SyncError.notASvalFolder
+        }
+    }
+
+    /// Keeps the sign-in a cloud provider gave in place of the last while
+    /// the folder it is for is still the one in use.
+    func keepRenewedSignIn() {
+        guard case .cloud(let service, _) = source, let folder = (connected as? CloudShared)?.folder else { return }
+        Task {
+            // The connector answers once the call under way ends.
+            guard let token = await Task.detached(operation: { folder.renewedSignIn() }).value,
+                  (connected as? CloudShared)?.folder === folder else { return }
+            CloudSettings.renew(service, token: token)
         }
     }
 
@@ -330,6 +364,10 @@ extension AppModel {
         case .dropbox(let root):
             let folders = root.split(separator: "/").map(String.init)
             return ((["Dropbox"] + folders).joined(separator: " › "), "Dropbox" + (root.isEmpty ? "" : root), nil)
+        case .cloud(let service, let root):
+            let folders = root.split(separator: "/").map(String.init)
+            let parts = [service.name] + folders
+            return (parts.joined(separator: " › "), parts.joined(separator: "/"), nil)
         case nil:
             return nil
         }
@@ -398,6 +436,9 @@ extension AppModel {
     /// with no sentence of its own.
     static let openFailedText = "Sval couldn't open that folder. Try again."
 
+    /// As `openFailedText`, for a folder Sval was asked to make.
+    static let makeFailedText = "Sval couldn't make the folder. Try a different name."
+
     /// Connects to a folder on an SMB share, and keeps it as the shared
     /// folder once it holds Sval's data.
     @discardableResult
@@ -447,6 +488,37 @@ extension AppModel {
             return nil
         } catch {
             Diagnostics.log("dropbox: connect failed \(Diagnostics.name(error))")
+            return error
+        }
+    }
+
+    /// Keeps `root`, a folder with `account` that `token` signs in to, as the
+    /// shared folder once it holds Sval's data.
+    func connect(_ account: CloudAccount, root: String, token: String) async -> Error? {
+        switch account {
+        case .dropbox: await connectDropbox(root: root, token: token)
+        case .oneDrive: await connectCloud(.oneDrive, root: root, token: token)
+        }
+    }
+
+    private func connectCloud(_ service: CloudService, root picked: String, token: String) async -> Error? {
+        clearMessages()
+        let secrets = secrets
+        // As `connectSmb` keeps its path.
+        let root = sharedRootOf(path: picked)
+        do {
+            let (folder, look) = try await Task.detached {
+                let folder = try CloudShared(folder: CloudFolder.connect(service: service, refreshToken: token, root: root))
+                return (folder, try Self.look(in: folder, secrets: secrets))
+            }.value
+            try CloudSettings.save(service, root: root, token: token)
+            source = .cloud(service, root)
+            connected = folder
+            settle(look)
+            Diagnostics.log("cloud: connected")
+            return nil
+        } catch {
+            Diagnostics.log("cloud: connect failed \(Diagnostics.name(error))")
             return error
         }
     }

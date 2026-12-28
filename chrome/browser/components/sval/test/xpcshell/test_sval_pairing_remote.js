@@ -77,11 +77,11 @@ async function pairsIn(remote) {
 }
 
 add_task(async function a_device_pairs_through_a_dropbox_folder() {
-  await pairsThrough(SvalRemoteFolder.dropboxRoot("Apps/Sval Sync"));
+  await pairsThrough(SvalRemoteFolder.cloudRoot("dropbox", "Apps/Sval Sync"));
 });
 
 add_task(async function a_device_pairs_through_the_top_of_a_dropbox() {
-  await pairsThrough(SvalRemoteFolder.dropboxRoot(""));
+  await pairsThrough(SvalRemoteFolder.cloudRoot("dropbox", ""));
 });
 
 add_task(async function a_device_pairs_through_an_smb_share() {

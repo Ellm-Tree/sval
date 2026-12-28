@@ -295,6 +295,7 @@ actor Syncer {
         try await beginPass()
         await ageCopiesFromBeforeUpdate()
         do {
+            shared.beginPass()
             let report = try await syncOnce(shared: shared, syncKey: syncKey, starting: starting)
             await endPass()
             return report
@@ -516,7 +517,7 @@ actor Syncer {
             } catch {
                 // A folder out of reach reads nothing more either.
                 switch error as? ConnectorError {
-                case .Unreachable?, .DropboxUnreachable?: throw error
+                case .Unreachable?, .DropboxUnreachable?, .CloudUnreachable?, .CloudSettingUp?: throw error
                 default: refused = error
                 }
             }
@@ -660,7 +661,13 @@ actor Syncer {
                 // This device's own file that exists and cannot be read stops
                 // the pass: merging without it would publish a state that has
                 // lost what only it holds (`docs/host-contract.md` §1).
-                if owns.contains(path) { throw SyncError.ownFileUnreadable }
+                if owns.contains(path) {
+                    // A folder out of reach says nothing of the file.
+                    switch error as? ConnectorError {
+                    case .Unreachable?, .DropboxUnreachable?, .CloudUnreachable?, .CloudSettingUp?: throw error
+                    default: throw SyncError.ownFileUnreadable
+                    }
+                }
                 unreadable.append(path)
             }
         }

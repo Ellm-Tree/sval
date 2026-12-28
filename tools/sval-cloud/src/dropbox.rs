@@ -3,19 +3,18 @@
 
 //! A folder in the user's Dropbox, reached through Dropbox's HTTP API, so no
 //! Dropbox client needs to run on this computer. The browser signs in and
-//! holds the refresh token (desktop connectors spec §3); this helper turns it
-//! into access tokens and never writes it down.
+//! holds the refresh token (desktop connectors spec §3); this turns it into access
+//! tokens and never writes it down.
 //!
 //! The calls are Dropbox's v2 API as its documentation gives them: JSON
 //! arguments in the body for an RPC call, in the `Dropbox-API-Arg` header
 //! for a content call, and a 409 whose `error_summary` names the failure.
 
-use super::{join, Child, Kind, RemoteError, Result, Store};
+use crate::http::{self, in_parallel, read_json, str_of, Account, Response};
+use crate::{join, timestamp_ms, Child, Kind, RemoteError, Result, Store};
 use serde_json::{json, Value};
-use std::io::Read;
-use std::time::{Duration, Instant};
 
-/// Sval's app on Dropbox, the one the iPhone app signs in to
+/// Sval's app on Dropbox, the one the phone apps sign in to
 /// (`DropboxApp` in `mobile/ios/Sval/Shared.swift`). The key is public: the
 /// app signs in with PKCE and holds no secret.
 pub const APP_KEY: &str = "94ncbej3k9vjzo7";
@@ -39,28 +38,9 @@ impl Endpoints {
     }
 }
 
-/// How long one call may take. Under the request's own 20 s deadline, so a
-/// Dropbox that has stopped answering fails the request with an answer.
-const TIMEOUT: Duration = Duration::from_secs(15);
-
-/// How many downloads one `read_all` runs at once. Dropbox has no call that
-/// downloads several files, and a step's first read of a folder downloads
-/// every document in it, which one at a time could run past the request's
-/// deadline.
-const PARALLEL_DOWNLOADS: usize = 8;
-
-/// An access token is renewed this long before Dropbox says it expires.
-const TOKEN_MARGIN: Duration = Duration::from_secs(60);
-
-/// The largest JSON answer read, a listing page included.
-const MAX_JSON_BYTES: u64 = 16 * 1024 * 1024;
-
 pub struct DropboxStore {
-    agent: ureq::Agent,
+    account: Account,
     ends: Endpoints,
-    refresh_token: String,
-    /// The access token and when to renew it, once one is had.
-    access: Option<(String, Instant)>,
     /// The folder, as a Dropbox path without its leading `/`. Empty for the
     /// root of the user's Dropbox.
     root: String,
@@ -80,28 +60,15 @@ impl From<RemoteError> for CallError {
     }
 }
 
+/// The most files one commit may name.
+const MAX_COMMITS: usize = 1000;
+
 /// `err` with an API failure the caller did not expect as `Other`.
 fn plain(err: CallError) -> RemoteError {
     match err {
         CallError::Api(_) => RemoteError::Other,
         CallError::Remote(err) => err,
     }
-}
-
-fn agent() -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder();
-    // SChannel with the roots Windows trusts; elsewhere rustls with
-    // Mozilla's, ureq's defaults.
-    #[cfg(windows)]
-    let tls = tls
-        .provider(ureq::tls::TlsProvider::NativeTls)
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier);
-    ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
-        .http_status_as_error(false)
-        .tls_config(tls.build())
-        .build()
-        .new_agent()
 }
 
 /// `value` as JSON for an HTTP header, which carries ASCII alone: every other
@@ -122,35 +89,8 @@ fn header_json(value: &Value) -> String {
     out
 }
 
-/// The failure a status other than 200 or 409 means.
-fn status_error(status: u16) -> RemoteError {
-    match status {
-        401 => RemoteError::SignIn,
-        403 => RemoteError::Denied,
-        429 | 500..=599 => RemoteError::Unreachable,
-        _ => RemoteError::Other,
-    }
-}
-
-fn transport_error(_: ureq::Error) -> RemoteError {
-    RemoteError::Unreachable
-}
-
-fn read_json(response: &mut ureq::http::Response<ureq::Body>) -> Result<Value> {
-    let mut bytes = Vec::new();
-    response
-        .body_mut()
-        .with_config()
-        .limit(u64::MAX)
-        .reader()
-        .take(MAX_JSON_BYTES)
-        .read_to_end(&mut bytes)
-        .map_err(|_| RemoteError::Unreachable)?;
-    serde_json::from_slice(&bytes).map_err(|_| RemoteError::Other)
-}
-
 /// The `error_summary` of a 409's body.
-fn summary(response: &mut ureq::http::Response<ureq::Body>) -> CallError {
+fn summary(response: &mut Response) -> CallError {
     match read_json(response) {
         Ok(body) => CallError::Api(
             body.get("error_summary")
@@ -162,90 +102,46 @@ fn summary(response: &mut ureq::http::Response<ureq::Body>) -> CallError {
     }
 }
 
-/// The access token for `refresh_token`, and how long it holds.
-fn refresh(
-    agent: &ureq::Agent,
-    ends: &Endpoints,
-    refresh_token: &str,
-) -> Result<(String, Duration)> {
-    let mut response = agent
-        .post(&ends.token)
-        .send_form([
-            ("grant_type", "refresh_token"),
-            ("refresh_token", refresh_token),
-            ("client_id", APP_KEY),
-        ])
-        .map_err(transport_error)?;
-    match response.status().as_u16() {
-        200 => {}
-        // `invalid_grant`: the user took Sval's access away.
-        400 => return Err(RemoteError::SignIn),
-        status => return Err(status_error(status)),
-    }
-    let body = read_json(&mut response)?;
-    let token = body
-        .get("access_token")
-        .and_then(Value::as_str)
-        .ok_or(RemoteError::Other)?;
-    let lasts = body.get("expires_in").and_then(Value::as_u64).unwrap_or(0);
-    Ok((token.to_owned(), Duration::from_secs(lasts)))
-}
-
 fn download(
-    agent: &ureq::Agent,
+    account: &Account,
     ends: &Endpoints,
     token: &str,
     path: &str,
     limit: u64,
 ) -> Result<Vec<u8>> {
-    let mut response = agent
+    let mut response = account
+        .agent
         .post(format!("{}download", ends.content))
         .header("Authorization", format!("Bearer {token}"))
         .header("Dropbox-API-Arg", header_json(&json!({ "path": path })))
         .send_empty()
-        .map_err(transport_error)?;
+        .map_err(|err| account.unanswered(err))?;
     match response.status().as_u16() {
-        200 => {}
-        409 => {
-            return Err(match summary(&mut response) {
-                CallError::Api(s) if s.starts_with("path/not_found") => RemoteError::NotFound,
-                other => plain(other),
-            });
-        }
-        status => return Err(status_error(status)),
+        200 => http::read_bytes(&mut response, limit),
+        409 => Err(match summary(&mut response) {
+            CallError::Api(s) if s.starts_with("path/not_found") => RemoteError::NotFound,
+            other => plain(other),
+        }),
+        _ => Err(account.refused(&mut response)),
     }
-    let mut bytes = Vec::new();
-    response
-        .body_mut()
-        .with_config()
-        .limit(u64::MAX)
-        .reader()
-        .take(limit)
-        .read_to_end(&mut bytes)
-        .map_err(|_| RemoteError::Unreachable)?;
-    Ok(bytes)
 }
 
 /// What is at `path`, from its metadata.
-fn metadata(
-    agent: &ureq::Agent,
-    ends: &Endpoints,
-    token: &str,
-    path: &str,
-) -> Result<Option<Kind>> {
-    let mut response = agent
+fn metadata(account: &Account, ends: &Endpoints, token: &str, path: &str) -> Result<Option<Kind>> {
+    let mut response = account
+        .agent
         .post(format!("{}get_metadata", ends.rpc))
         .header("Authorization", format!("Bearer {token}"))
         .header("Content-Type", "application/json")
         .send(json!({ "path": path }).to_string())
-        .map_err(transport_error)?;
+        .map_err(|err| account.unanswered(err))?;
     match response.status().as_u16() {
-        200 => Ok(kind_of(&read_json(&mut response)?)),
+        200 => Ok(kind_of(&account.json(&mut response)?)),
         409 => match summary(&mut response) {
             CallError::Api(s) if s.starts_with("path/not_found") => Ok(None),
             other => Err(plain(other)),
         },
-        status => Err(status_error(status)),
+        _ => Err(account.refused(&mut response)),
     }
 }
 
@@ -265,10 +161,12 @@ impl DropboxStore {
 
     fn at(ends: Endpoints, refresh_token: &str, root: &str) -> Self {
         DropboxStore {
-            agent: agent(),
+            account: Account::new(
+                ends.token.clone(),
+                vec![("client_id", APP_KEY)],
+                refresh_token,
+            ),
             ends,
-            refresh_token: refresh_token.to_owned(),
-            access: None,
             root: root.to_owned(),
         }
     }
@@ -284,39 +182,72 @@ impl DropboxStore {
         }
     }
 
-    /// An access token, renewed when it is about to lapse or `stale` says
-    /// Dropbox refused it.
-    fn token(&mut self, stale: bool) -> Result<String> {
-        match &self.access {
-            Some((token, until)) if !stale && Instant::now() < *until => Ok(token.clone()),
-            _ => {
-                let (token, lasts) = refresh(&self.agent, &self.ends, &self.refresh_token)?;
-                let until = Instant::now() + lasts.saturating_sub(TOKEN_MARGIN);
-                self.access = Some((token.clone(), until));
-                Ok(token)
-            }
-        }
-    }
-
-    /// Calls the RPC endpoint `name` with `arg`, signing in again once if
-    /// Dropbox says the access token has lapsed.
+    /// Calls the RPC endpoint `name` with `arg`.
     fn rpc(&mut self, name: &str, arg: &Value) -> std::result::Result<Value, CallError> {
-        let mut stale = false;
-        loop {
-            let token = self.token(stale)?;
-            let mut response = self
-                .agent
-                .post(format!("{}{name}", self.ends.rpc))
+        let url = format!("{}{name}", self.ends.rpc);
+        let mut response = self.account.call(|agent, token| {
+            agent
+                .post(&url)
                 .header("Authorization", format!("Bearer {token}"))
                 .header("Content-Type", "application/json")
                 .send(arg.to_string())
-                .map_err(transport_error)?;
-            match response.status().as_u16() {
-                200 => return Ok(read_json(&mut response)?),
-                409 => return Err(summary(&mut response)),
-                401 if !stale => stale = true,
-                status => return Err(status_error(status).into()),
+        })?;
+        match response.status().as_u16() {
+            200 => Ok(self.account.json(&mut response)?),
+            409 => Err(summary(&mut response)),
+            _ => Err(self.account.refused(&mut response).into()),
+        }
+    }
+
+    /// Uploads the contents of one file to a session of its own, for a commit
+    /// to name.
+    fn upload(&self, token: &str, bytes: &[u8]) -> Result<String> {
+        let mut response = self
+            .account
+            .agent
+            .post(format!("{}upload_session/start", self.ends.content))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Dropbox-API-Arg", r#"{"close":true}"#)
+            .header("Content-Type", "application/octet-stream")
+            .send(bytes)
+            .map_err(|err| self.account.unanswered(err))?;
+        match response.status().as_u16() {
+            200 => Ok(str_of(&self.account.json(&mut response)?, "session_id").to_owned()),
+            _ => Err(self.account.refused(&mut response)),
+        }
+    }
+
+    fn write_batch(&mut self, files: &[(&str, &[u8])]) -> Result<()> {
+        let token = self.account.token(false)?;
+        let sessions = in_parallel(files, |(_, bytes)| self.upload(&token, bytes));
+        let mut entries = Vec::with_capacity(files.len());
+        for ((path, bytes), session) in files.iter().zip(sessions) {
+            entries.push(json!({
+                "cursor": { "session_id": session?, "offset": bytes.len() },
+                "commit": { "path": self.full(path), "mode": "overwrite", "mute": true },
+            }));
+        }
+        let answer = self
+            .rpc(
+                "upload_session/finish_batch_v2",
+                &json!({ "entries": entries }),
+            )
+            .map_err(plain)?;
+        let done = answer.get("entries").and_then(Value::as_array);
+        let failure = match done {
+            Some(done) if done.len() == files.len() => {
+                match done.iter().find(|entry| str_of(entry, ".tag") != "success") {
+                    Some(entry) => entry.get("failure").map_or("", |why| str_of(why, ".tag")),
+                    None => return Ok(()),
+                }
             }
+            _ => "",
+        };
+        match failure {
+            // Another commit to the account was under way: the next step
+            // writes the files again.
+            "too_many_write_operations" => Err(RemoteError::Unreachable),
+            _ => Err(self.account.unexpected("commit_failed")),
         }
     }
 
@@ -340,10 +271,6 @@ impl DropboxStore {
                 .map_err(plain)?;
         }
     }
-}
-
-fn str_of<'a>(entry: &'a Value, key: &str) -> &'a str {
-    entry.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
 impl Store for DropboxStore {
@@ -377,12 +304,14 @@ impl Store for DropboxStore {
                         size: entry.get("size").and_then(Value::as_u64).unwrap_or(0),
                         // Dropbox gives each revision of a file its own `rev`.
                         version: str_of(entry, "rev").to_owned(),
+                        modified_ms: timestamp_ms(str_of(entry, "server_modified")).unwrap_or(0),
                     }),
                     "folder" => Some(Child {
                         name,
                         kind: Kind::Dir,
                         size: 0,
                         version: String::new(),
+                        modified_ms: 0,
                     }),
                     _ => None,
                 }
@@ -391,79 +320,60 @@ impl Store for DropboxStore {
     }
 
     fn read_all(&mut self, paths: &[(&str, u64)]) -> Vec<Result<Vec<u8>>> {
-        let token = match self.token(false) {
+        let token = match self.account.token(false) {
             Ok(token) => token,
             Err(err) => return paths.iter().map(|_| Err(err.clone())).collect(),
         };
-        let full: Vec<(String, u64)> = paths
-            .iter()
-            .map(|&(path, limit)| (self.full(path), limit))
-            .collect();
-        let (agent, ends, token) = (&self.agent, &self.ends, token.as_str());
-        let mut out = Vec::with_capacity(full.len());
-        for chunk in full.chunks(PARALLEL_DOWNLOADS) {
-            std::thread::scope(|scope| {
-                let running: Vec<_> = chunk
-                    .iter()
-                    .map(|(path, limit)| {
-                        scope.spawn(move || download(agent, ends, token, path, *limit))
-                    })
-                    .collect();
-                for thread in running {
-                    out.push(thread.join().unwrap_or(Err(RemoteError::Other)));
-                }
-            });
-        }
-        out
+        let (account, ends) = (&self.account, &self.ends);
+        in_parallel(paths, |&(path, limit)| {
+            download(account, ends, &token, &self.full(path), limit)
+        })
     }
 
     /// Each lookup is its own request, so they run as many at a time as
     /// downloads do: one after another, a folder of many entries outlasts
     /// the request's deadline.
     fn kinds(&mut self, paths: &[&str]) -> Vec<Result<Option<Kind>>> {
-        let token = match self.token(false) {
+        let token = match self.account.token(false) {
             Ok(token) => token,
             Err(err) => return paths.iter().map(|_| Err(err.clone())).collect(),
         };
-        let full: Vec<String> = paths.iter().map(|path| self.full(path)).collect();
-        let (agent, ends, token) = (&self.agent, &self.ends, token.as_str());
-        let mut out = Vec::with_capacity(full.len());
-        for chunk in full.chunks(PARALLEL_DOWNLOADS) {
-            std::thread::scope(|scope| {
-                let running: Vec<_> = chunk
-                    .iter()
-                    .map(|path| scope.spawn(move || metadata(agent, ends, token, path)))
-                    .collect();
-                for thread in running {
-                    out.push(thread.join().unwrap_or(Err(RemoteError::Other)));
-                }
-            });
-        }
-        out
+        let (account, ends) = (&self.account, &self.ends);
+        in_parallel(paths, |path| {
+            metadata(account, ends, &token, &self.full(path))
+        })
     }
 
     /// Dropbox commits an upload whole, so no reader sees half of it, and
     /// makes the folders on the way.
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
         let arg = json!({ "path": self.full(path), "mode": "overwrite", "mute": true });
-        let mut stale = false;
-        loop {
-            let token = self.token(stale)?;
-            let response = self
-                .agent
-                .post(format!("{}upload", self.ends.content))
+        let url = format!("{}upload", self.ends.content);
+        let mut response = self.account.call(|agent, token| {
+            agent
+                .post(&url)
                 .header("Authorization", format!("Bearer {token}"))
                 .header("Dropbox-API-Arg", header_json(&arg))
                 .header("Content-Type", "application/octet-stream")
                 .send(bytes)
-                .map_err(transport_error)?;
-            match response.status().as_u16() {
-                200 => return Ok(()),
-                401 if !stale => stale = true,
-                409 => return Err(RemoteError::Other),
-                status => return Err(status_error(status)),
-            }
+        })?;
+        match response.status().as_u16() {
+            200 => Ok(()),
+            _ => Err(self.account.refused(&mut response)),
         }
+    }
+
+    /// Dropbox refuses commits made to one account at once, and takes the
+    /// contents of many files at once, so the contents go up first and one
+    /// call commits them all.
+    fn write_all(&mut self, files: &[(&str, &[u8])]) -> Result<()> {
+        if let [(path, bytes)] = files {
+            return self.write(path, bytes);
+        }
+        for files in files.chunks(MAX_COMMITS) {
+            self.write_batch(files)?;
+        }
+        Ok(())
     }
 
     /// Dropbox refuses a move onto anything already at `to` unless asked to
@@ -508,6 +418,10 @@ impl Store for DropboxStore {
             Err(CallError::Api(s)) if s.starts_with("path/conflict") => Err(RemoteError::Exists),
             Err(err) => Err(plain(err)),
         }
+    }
+
+    fn take_failures(&mut self) -> Option<String> {
+        self.account.take_failures()
     }
 }
 

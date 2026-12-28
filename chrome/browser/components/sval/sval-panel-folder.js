@@ -41,8 +41,9 @@ Object.assign(SvalPanel, {
    * @param {object} [options]
    * @param {boolean} [options.mint] Whether this is a device setting up to
    *   share on its own, rather than joining another's.
-   * @returns {Promise<object>} `{ reached, joining, message, unreachable,
-   *   problem, keyStoreRefused, line }`, where `joining` marks a folder that
+   * @returns {Promise<object>} `{ reached, joining, empty, message,
+   *   unreachable, problem, keyStoreRefused, line }`, where `empty` marks a
+   *   folder chosen with no key that holds no workspaces, `joining` one that
    *   holds another key's workspaces, chosen with no key to wait for one
    *   (key-storage spec, "Becoming a syncing device"), `message` is the settings page's sentence
    *   when there is something to say, `unreachable` marks one that says the
@@ -208,8 +209,9 @@ Object.assign(SvalPanel, {
       this.syncState.keyState ===
         this._modules.SvalIdentity.SYNC_KEY_STATES.none
     ) {
-      if ((await this._engine.otherWorkspaces(shared)) !== null) {
-        return { reached: true, joining, message: null };
+      const listed = await this._engine.otherWorkspaces(shared);
+      if (listed !== null) {
+        return { reached: true, joining, empty: !listed.length, message: null };
       }
       return {
         reached: false,
@@ -217,7 +219,7 @@ Object.assign(SvalPanel, {
         message: this._folderNotReached(),
       };
     }
-    const answer = await this.syncWithFolder();
+    const answer = await this._firstSyncWithFolder();
     if (shared === null || this.syncState.folderState === "reached") {
       return { reached: true, message: null };
     }
@@ -274,6 +276,25 @@ Object.assign(SvalPanel, {
       failure: joined.failure,
       problem: joined.problem,
     };
+  },
+
+  /**
+   * As `syncWithFolder`, for a folder just chosen: the first sync goes on for
+   * as many steps as it takes, while each only runs out of time.
+   *
+   * @returns {Promise<string|null>} as `syncWithFolder`, for the last step.
+   */
+  async _firstSyncWithFolder() {
+    const root = this.sharedRootSetting();
+    let answer;
+    do {
+      answer = await this.syncWithFolder();
+    } while (
+      !window.closed &&
+      this.sharedRootSetting() === root &&
+      this._modules.SvalPanelModel.isFirstSyncGoing(this.indicatorState())
+    );
+    return answer;
   },
 
   /**
@@ -383,7 +404,7 @@ Object.assign(SvalPanel, {
     }
     await this._engine.markSharedRoot();
     // An answer of "none" asked the folder nothing, as in `chooseSharedFolder`.
-    if ((await this.syncWithFolder()) === "none") {
+    if ((await this._firstSyncWithFolder()) === "none") {
       return { reached: false, message: null };
     }
     if (this.syncState.folderState === "too-large") {
@@ -693,9 +714,7 @@ Object.assign(SvalPanel, {
     if (result.adopted) {
       return {
         restored: true,
-        message: `Sval restored the sync key. This ${this._modules.SvalPanelModel.computerNoun(
-          this._modules.AppConstants.platform
-        )} is syncing again.`,
+        message: "Your Workspaces are restored and syncing.",
       };
     }
     const line = SvalPanelModel.pairingLine(

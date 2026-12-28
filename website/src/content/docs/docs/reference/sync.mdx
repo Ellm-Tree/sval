@@ -4,6 +4,8 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -16,31 +18,79 @@ the folder, this device's name, adding a device, and the sync key.
 The top row of the Sync card shows the sync indicator's icon and words,
 then the buttons for the current state, with **Stop syncing** last. The
 first button is the most likely fix. The sync folder comes under the row.
-While no folder is chosen, the Sync card offers three ways to sync.
+While no folder is chosen, the Sync card offers these ways to sync.
 
 - **A folder on this computer…** You choose a folder every device can
   reach, such as a folder in iCloud Drive.
+<Until v="0.1.0-rc.17">
+
 - **A folder on an SMB server…** You sign in to a file server, such as a
   NAS, and name a folder on the server. You don't need to connect to the
   server in your computer's file manager first.
+
+</Until>
+
+<Since v="0.1.0-rc.17">
+
+- **A folder on an SMB server…** You sign in to a file server, such as a
+  NAS, then choose or make a folder on the server. You don't need to connect
+  to the server in a file manager first.
+
+</Since>
+
 - **A folder in Dropbox…** You sign in to Dropbox and choose a Dropbox
   folder. Sval syncs with the folder without the Dropbox app running.
+
+<Since v="0.1.0-rc.17">
+
+- **A folder in OneDrive…** You sign in to your Microsoft account and choose
+  a OneDrive folder. Sval syncs with the folder without the OneDrive app
+  running.
+
+</Since>
+
 - **Sync folder.** The folder's name and place. For a cloud service Sval
   recognizes, like iCloud Drive or OneDrive, Sval shows the service's name
   and the folder's name.
 - **Show in Finder** (**Show in File Explorer** on Windows, **Show in Files**
   on Linux). The folder opens in the file manager, for a folder on this
   computer only.
+<Until v="0.1.0-rc.17">
+
 - **Change…** You choose another place to sync with. The place in use opens
   with the folder filled in.
+
+</Until>
+
+<Since v="0.1.0-rc.17">
+
+- **Change…** You choose another place to sync with. The list of folders in
+  the Dropbox or OneDrive account in use opens at the sync folder. The form
+  for the SMB server in use has everything but the password filled in and the
+  list opens at the sync folder after you connect.
+
+</Since>
+
 - **Save a backup…** The button shows with "You haven't saved a backup of
   your sync key" until you save a backup.
 - **Sync now.** Sval syncs straight away, and the Sync card says **Sval
   couldn't sync.** when the sync fails.
 
+<Until v="0.1.0-rc.17">
+
 - **Stop syncing.** After you confirm, this computer stops syncing and
   keeps every Workspace while Sval forgets the sign-in for an SMB server
   or Dropbox.
+
+</Until>
+
+<Since v="0.1.0-rc.17">
+
+- **Stop syncing.** After you confirm, this computer stops syncing and
+  keeps every Workspace while Sval forgets the sign-in for an SMB server,
+  Dropbox, or OneDrive.
+
+</Since>
 
 When something needs you, the Sync card names the problem and offers the
 fix. In the table, *folder* stands for the sync folder's name.
@@ -60,6 +110,13 @@ fix. In the table, *folder* stands for the sync folder's name.
 | Waiting for the sync key | **Enter code…**, **Restore from a backup…** |
 | Another device is using *folder* | **Enter code…**, **Dismiss** |
 | Can't sync with another device | **Check for updates…** |
+
+<Since v="0.1.0-rc.17">
+
+When Microsoft stops accepting Sval's sign-in, the Sync card says **Sign in to
+OneDrive again** and offers **Sign in to OneDrive…**.
+
+</Since>
 
 Sval keeps the sync key locked with an item in the Keychain on a Mac,
 Credential Manager on Windows, or the keyring on Linux. When the item is
@@ -230,6 +287,8 @@ you straight to the question "Is this your first time using Sval?"
   Settings › Sync and devices, where you choose a folder to sync with.
 - **I use Sval on another device.** Sval asks for the sync folder your other
   devices are syncing with, then for a code from a device that is syncing.
+  <Since v="0.1.0-rc.17">If the folder has no Workspaces in it, you can
+  choose another folder or make this device the first to sync with the folder.</Since>
 - **Restore from a backup.** On the code step, Sval takes the backup key in
   place of a code. Sval checks the backup key against the Workspaces in the
   sync folder.

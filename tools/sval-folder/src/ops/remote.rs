@@ -73,8 +73,31 @@ fn fails_request(err: &RemoteError) -> bool {
 }
 
 /// Performs `request` on the remote folder at `location`, signed in with
-/// `auth`.
+/// `auth`. The answer carries `renewedAuth` when the provider gave a sign-in
+/// in place of `auth`, for the browser to keep. One that isn't reachable
+/// carries `failures`, what each failed call to a cloud provider came to, for
+/// the log.
 pub(super) fn perform(
+    state: &mut RemoteState,
+    request: &Request,
+    location: &Location,
+    auth: &str,
+    payloads: &[Vec<u8>],
+    request_dir: &Path,
+) -> Value {
+    state.stores.get(location, auth).begin_step();
+    let mut answer = perform_step(state, request, location, auth, payloads, request_dir);
+    let failures = state.stores.get(location, auth).take_failures();
+    if let (Some(failures), Some(false)) = (failures, answer["reachable"].as_bool()) {
+        answer["failures"] = failures.into();
+    }
+    if let Some(renewed) = state.stores.take_renewed(location) {
+        answer["renewedAuth"] = json!({ "refreshToken": renewed });
+    }
+    answer
+}
+
+fn perform_step(
     state: &mut RemoteState,
     request: &Request,
     location: &Location,
@@ -113,6 +136,8 @@ pub(super) fn perform(
             .map_err(Failure::from)
             .and_then(|()| read_listing(state, location, auth, listing, &files, None)),
         Op::ReadDirs(listings) => {
+            let paths: Vec<&str> = listings.iter().map(|listing| listing.path).collect();
+            state.stores.get(location, auth).warm(&paths);
             let mut step = MAX_STEP_BYTES;
             let mut dirs = Vec::with_capacity(listings.len());
             let mut answer = None;
@@ -141,16 +166,14 @@ pub(super) fn perform(
             }
             Ok(answer.unwrap_or_else(|| json!({ "reachable": true, "dirs": dirs })))
         }
-        Op::Write(path) => Ok(write(state, location, auth, path, &payloads[0])),
+        Op::Write(path) => Ok(write(state, location, auth, &[(path, &payloads[0])])),
         Op::WriteFiles(paths, stale) => {
-            let mut answer = json!({ "reachable": true });
-            for (path, bytes) in paths.iter().zip(payloads) {
-                let wrote = write(state, location, auth, path, bytes);
-                if wrote["reachable"] != true {
-                    answer = wrote;
-                    break;
-                }
-            }
+            let files: Vec<(&str, &[u8])> = paths
+                .iter()
+                .copied()
+                .zip(payloads.iter().map(Vec::as_slice))
+                .collect();
+            let answer = write(state, location, auth, &files);
             // As a local folder's `writeFiles` in `ops.rs` removes them: once
             // every write has succeeded, and failing none of them.
             if answer["reachable"] == true {
@@ -330,21 +353,28 @@ fn write(
     state: &mut RemoteState,
     location: &Location,
     auth: &str,
-    path: &str,
-    bytes: &[u8],
+    files: &[(&str, &[u8])],
 ) -> Value {
-    if bytes.len() as u64 > MAX_FILE_BYTES {
+    if files
+        .iter()
+        .any(|(_, bytes)| bytes.len() as u64 > MAX_FILE_BYTES)
+    {
         return unreachable("io-error", Some("TooLarge"));
     }
-    state.forget(location, path);
-    let store = state.stores.get(location, auth);
-    match store.kind(path) {
-        Ok(Some(Kind::Link)) => return symlink(),
-        Ok(Some(Kind::Dir)) => return unreachable("io-error", Some("IsDirectory")),
-        Ok(_) => {}
-        Err(err) => return failed(err),
+    for (path, _) in files {
+        state.forget(location, path);
     }
-    match store.write(path, bytes) {
+    let store = state.stores.get(location, auth);
+    let paths: Vec<&str> = files.iter().map(|(path, _)| *path).collect();
+    for kind in store.kinds(&paths) {
+        match kind {
+            Ok(Some(Kind::Link)) => return symlink(),
+            Ok(Some(Kind::Dir)) => return unreachable("io-error", Some("IsDirectory")),
+            Ok(_) => {}
+            Err(err) => return failed(err),
+        }
+    }
+    match store.write_all(files) {
         Ok(()) => json!({ "reachable": true }),
         Err(err) => failed(err),
     }
@@ -362,13 +392,17 @@ fn move_file(
     state.forget(location, from);
     state.forget(location, to);
     let store = state.stores.get(location, auth);
-    match store.kind(to) {
+    // A file at `to` may be what a move cut short left, which the store
+    // knows from any other: `rename_new` replaces neither.
+    let taken = match store.kind(to) {
         Ok(Some(Kind::Link)) => return symlink(),
-        Ok(Some(_)) => return unreachable("io-error", Some("Exists")),
-        Ok(None) => {}
+        Ok(Some(Kind::Dir)) => return unreachable("io-error", Some("Exists")),
+        Ok(Some(Kind::File)) => true,
+        Ok(None) => false,
         Err(err) => return failed(err),
-    }
+    };
     match store.kind(from) {
+        Ok(None) if taken => return unreachable("io-error", Some("Exists")),
         Ok(None) => return json!({ "reachable": true }),
         Ok(Some(Kind::Link)) => return symlink(),
         Ok(Some(Kind::Dir)) => return unreachable("io-error", Some("IsDirectory")),

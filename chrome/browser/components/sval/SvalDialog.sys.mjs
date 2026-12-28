@@ -95,7 +95,9 @@ export function openSvalDialogPage(win, url, args = {}) {
  * @param {string} [options.alternative] The label of another thing to do in
  *   place of the primary, next to it.
  * @param {(page: object) => void} [options.onOpen] Called once the dialog
- *   shows, with the page's handle: `update({ title, body, warning, state })`,
+ *   shows, with the page's handle: `update({ title, body, warning, waiting,
+ *   state })`, whose `waiting` says that this `warning` only tells what is
+ *   under way, so it takes the body's ink,
  *   `setButton(id, { label, disabled })`, `value()` for the field's untrimmed
  *   value, and `close()`, so the opener can change a dialog that is still up
  *   and act on its field in place.

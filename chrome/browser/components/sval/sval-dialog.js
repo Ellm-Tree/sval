@@ -64,7 +64,7 @@ const SvalDialogPage = {
     // `SvalDialog.sys.mjs`).
     const page = {
       update: text => {
-        Object.assign(args, text);
+        Object.assign(args, { waiting: false }, text);
         if (args.state) {
           card.state = String(args.state);
         }
@@ -195,6 +195,7 @@ const SvalDialogPage = {
     const warning = document.getElementById("sval-dialog-warning");
     warning.textContent = String(args.warning ?? "");
     warning.hidden = !args.warning;
+    warning.toggleAttribute("data-waiting", !!args.waiting);
     const described = [body, warning].filter(el => !el.hidden);
     if (described.length) {
       card.setAttribute(
