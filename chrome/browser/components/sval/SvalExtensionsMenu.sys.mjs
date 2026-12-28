@@ -724,7 +724,8 @@ export const SvalExtensionsMenu = {
 
   /**
    * Draws the open menu's row for extension `id` in `win` again, as its
-   * toolbar button changes (`updateWindow` in ext-browserAction.js).
+   * toolbar button changes (`updateWindow` in ext-browserAction.js) or, for
+   * an extension with none, its sites do (`SvalExtensionSites`).
    *
    * @param {Window} win A browser window.
    * @param {string} id The extension's id.
@@ -732,16 +733,21 @@ export const SvalExtensionsMenu = {
   drawRow(win, id) {
     const panel = win.gUnifiedExtensions?._panel;
     const policy = WebExtensionPolicy.getByID(id);
-    const action = policy && win.gUnifiedExtensions.browserActionFor(policy);
-    const widgetId = action?.widget?.id;
-    if (panel?.state !== "open" || !widgetId) {
+    if (panel?.state !== "open" || !policy) {
       return;
     }
-    const row = panel.querySelector(
-      `.unified-extensions-list > [data-widget-id="${widgetId}"]`
+    const row = [...panel.querySelectorAll(ROWS)].find(
+      each => each.getAttribute("extension-id") === id
     );
-    if (row) {
-      drawRow(win, row, action);
+    if (!row) {
+      return;
+    }
+    row.toggleAttribute(
+      "attention",
+      lazy.OriginControls.getAttentionState(policy, win).attention
+    );
+    if (row.dataset.widgetId) {
+      drawRow(win, row, win.gUnifiedExtensions.browserActionFor(policy));
     }
   },
 

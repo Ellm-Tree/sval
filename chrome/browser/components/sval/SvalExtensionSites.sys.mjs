@@ -29,6 +29,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
   SvalExtensionWorkspaces:
     "moz-src:///browser/components/sval/SvalExtensionWorkspaces.sys.mjs",
+  SvalExtensionsMenu:
+    "moz-src:///browser/components/sval/SvalExtensionsMenu.sys.mjs",
   inheritedRule: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   mostSpecificRule: "moz-src:///browser/components/sval/SvalSite.sys.mjs",
   onTree: "moz-src:///browser/components/sval/SvalTreeSnapshot.sys.mjs",
@@ -102,13 +104,26 @@ function apply(policy) {
 /**
  * Redraws the extension's toolbar button in every browser window, which
  * shows it off where its policy now holds the selected tab's page
- * (`updateButton`, extension-workspaces-js.patch).
+ * (`updateButton`, extension-workspaces-js.patch), its row of an open
+ * extensions menu, and the extensions button's dot, which an extension that
+ * is off for the page never lights (`OriginControls.getAttentionState`).
  *
  * @param {WebExtensionPolicy} policy
  */
 function redrawButtons(policy) {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    win.gUnifiedExtensions?.browserActionFor(policy)?.updateWindow(win);
+    const extensions = win.gUnifiedExtensions;
+    // A window still starting has no button yet, and draws it as it starts.
+    if (!extensions?.button) {
+      continue;
+    }
+    const action = extensions.browserActionFor(policy);
+    if (action) {
+      action.updateWindow(win);
+    } else {
+      lazy.SvalExtensionsMenu.drawRow(win, policy.id);
+    }
+    extensions.updateAttention();
   }
 }
 

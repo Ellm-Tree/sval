@@ -1,0 +1,26 @@
+Sval: an extension off for a page doesn't ask for attention there
+
+Firefox puts a dot on the extensions button and the extension's row when an
+extension lacks access to the selected tab's site. An extension the user
+turned off for the page, or that the tab's Workspace leaves out, has
+nothing to ask for there.
+
+diff --git a/toolkit/components/extensions/ExtensionPermissions.sys.mjs b/toolkit/components/extensions/ExtensionPermissions.sys.mjs
+index 9aa0e9cbe2..79546d8549 100644
+--- a/toolkit/components/extensions/ExtensionPermissions.sys.mjs
++++ b/toolkit/components/extensions/ExtensionPermissions.sys.mjs
+@@ -742,6 +742,14 @@ export var OriginControls = {
+    * @returns {{attention: boolean, quarantined: boolean}}
+    */
+   getAttentionState(policy, window) {
++    // Sval: an extension that is off for the tab's page wants nothing there.
++    if (
++      policy?.extension?.tabManager?.getWrapper(window.gBrowser.selectedTab)
++        ?.svalBlocked
++    ) {
++      return { attention: false, quarantined: false };
++    }
++
+     if (policy?.manifestVersion >= 3) {
+       const { selectedTab } = window.gBrowser;
+       const state = this.getState(policy, selectedTab);

@@ -16,6 +16,10 @@ const { SvalExtensionSites } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs"
 );
 
+const { ExtensionPermissions } = ChromeUtils.importESModule(
+  "resource://gre/modules/ExtensionPermissions.sys.mjs"
+);
+
 const ID = "site-switch@sval.invalid";
 const COM = `https://example.com/document-builder.sjs?html=${encodeURIComponent(
   "<p>com</p>"
@@ -370,6 +374,43 @@ add_task(async function test_no_switch_in_private_window() {
   const panel = await openMenu(win);
   Assert.ok(rowOf(panel), "the extension is listed");
   Assert.ok(!switchOf(panel), "with no checkbox in a private window");
+});
+
+/**
+ * An MV3 extension without the site access it asks for puts a dot on the
+ * extensions button and its row (`OriginControls.getAttentionState`), and
+ * neither while it is off for the site.
+ */
+add_task(async function test_no_dot_while_off() {
+  await loadExtension({ manifestVersion: 3 });
+  // The running extension gives up the access only where it is passed too.
+  await ExtensionPermissions.remove(
+    ID,
+    { permissions: [], origins: ["<all_urls>"] },
+    WebExtensionPolicy.getByID(ID).extension
+  );
+  await openLoaded(COM);
+  const button = document.getElementById("unified-extensions-button");
+  await TestUtils.waitForCondition(
+    () => button.hasAttribute("attention"),
+    "the button's dot while the extension is on without access"
+  );
+  const panel = await openMenu();
+  Assert.ok(rowOf(panel).hasAttribute("attention"), "and its row's");
+
+  await clickOn(switchOf(panel), "the checkbox");
+  await TestUtils.waitForCondition(
+    () => !button.hasAttribute("attention"),
+    "the button's dot going once the extension is off"
+  );
+  Assert.ok(!rowOf(panel).hasAttribute("attention"), "and its row's");
+
+  await clickOn(switchOf(panel), "the checkbox again");
+  await TestUtils.waitForCondition(
+    () => button.hasAttribute("attention"),
+    "the button's dot back once the extension is on"
+  );
+  Assert.ok(rowOf(panel).hasAttribute("attention"), "and its row's");
 });
 
 add_task(async function test_no_origin_controls_items() {
