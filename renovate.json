@@ -143,19 +143,21 @@
       "enabled": false
     },
     {
-      "description": "A crate or Go module update changes the third-party notices Sval ships, and CI fails until they are regenerated, so each Rust or Go branch rewrites them once its upgrades land.",
+      "description": "A crate or Go module update changes the third-party notices Sval ships, and CI fails until they are regenerated, so each Rust or Go branch rewrites them once its upgrades land. tools/engine-fleet builds the engine with a lockfile of its own, which Renovate leaves alone when only the engine's dependencies move, and CI's --locked run fails on a stale one, so the branch refreshes it too.",
       "matchManagers": [
         "cargo",
         "gomod"
       ],
       "postUpgradeTasks": {
         "commands": [
+          "cargo update --workspace --manifest-path tools/engine-fleet/Cargo.toml",
           "python3 scripts/generate-app-license.py",
           "python3 scripts/generate-app-license.py --ios"
         ],
         "fileFilters": [
           "chrome/browser/base/content/overrides/app-license.html",
-          "mobile/ios/Licenses.json"
+          "mobile/ios/Licenses.json",
+          "tools/engine-fleet/Cargo.lock"
         ],
         "executionMode": "branch"
       }
