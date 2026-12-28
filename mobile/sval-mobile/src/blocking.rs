@@ -56,6 +56,7 @@ pub fn content_rules(
 }
 
 fn convert(lists: Vec<String>, rule_types: RuleTypes, allowed_domains: &[String]) -> ContentRules {
+    crate::site::resolve_for_adblock();
     let options = ParseOptions {
         rule_types,
         ..ParseOptions::default()
@@ -226,10 +227,7 @@ impl RequestBlocker {
     /// requests to `allowed_domains` and the names under them let through.
     #[uniffi::constructor]
     pub fn new(lists: Vec<String>, allowed_domains: Vec<String>) -> Self {
-        // adblock-rust panics on a request without a resolver to name its
-        // hosts' sites. Only the first one set counts, and every one is the
-        // same.
-        let _ = adblock::url_parser::set_domain_resolver(Box::new(crate::site::Resolver));
+        crate::site::resolve_for_adblock();
         let options = ParseOptions {
             rule_types: RuleTypes::NetworkOnly,
             ..ParseOptions::default()
@@ -547,6 +545,14 @@ mod tests {
 
     fn rules(list: &str) -> Vec<Value> {
         serde_json::from_str(list).unwrap()
+    }
+
+    /// Reading a `to=` option asks for the domain resolver, which another
+    /// test may have set. Run alone, this one is the process's first call.
+    #[test]
+    fn converts_a_to_option_with_no_call_before_it() {
+        let list = "||ads.example.com^\n*$script,to=com\n";
+        assert!(!content_rules(vec![list.into()], true, vec![]).lists.is_empty());
     }
 
     #[test]

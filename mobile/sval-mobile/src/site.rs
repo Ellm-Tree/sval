@@ -168,6 +168,13 @@ impl adblock::url_parser::ResolvesDomain for Resolver {
     }
 }
 
+/// Gives adblock-rust the [`Resolver`]. It panics without one on a request,
+/// and on a list whose rule has a `to=` option, so whatever hands it either
+/// calls this first. Only the first one set counts, and every one is the same.
+pub(crate) fn resolve_for_adblock() {
+    let _ = adblock::url_parser::set_domain_resolver(Box::new(Resolver));
+}
+
 /// [`RULES`] as `addr` reads a list.
 struct Rules;
 

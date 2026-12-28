@@ -370,10 +370,7 @@ impl Scriptlets {
     ) -> Result<Self, ScriptletError> {
         let resources: Vec<Resource> =
             serde_json::from_str(&resources).map_err(|_| ScriptletError::Refused)?;
-        // adblock-rust panics on a request without a resolver to name its
-        // hosts' sites. Only the first one set counts, and every one is the
-        // same.
-        let _ = adblock::url_parser::set_domain_resolver(Box::new(crate::site::Resolver));
+        crate::site::resolve_for_adblock();
         let mine = ScriptletList {
             text: my_filters,
             trusted: false,
