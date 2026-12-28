@@ -359,7 +359,9 @@ export const SvalFirefox = {
    * What was typed into a page's fields, as the session store keeps it in a
    * tab's `formdata` (`SessionStoreHelper.buildRestoreData` reads the same
    * shape): each text value of `id` and `xpath`, in its frames' too, a blank
-   * line between each. A checkbox's, a list's or a file field's value is no
+   * line between each. A field only the page's script filled, which
+   * `scriptSet` names, holds no typed text: a page can keep a timestamp in a
+   * hidden text field. A checkbox's, a list's or a file field's value is no
    * string, and an editable document's `innerHTML` is markup, so neither is
    * typed text. A colour field's value is a string that is always `#` and six
    * lowercase hex digits, and every colour field has one, chosen or not: the
@@ -375,13 +377,15 @@ export const SvalFirefox = {
       if (!data || typeof data !== "object") {
         return;
       }
+      const scriptSet = new Set(data.scriptSet);
       for (const fields of [data.id, data.xpath]) {
         if (!fields || typeof fields !== "object") {
           continue;
         }
-        for (const value of Object.values(fields)) {
+        for (const [key, value] of Object.entries(fields)) {
           if (
             typeof value === "string" &&
+            !scriptSet.has(key) &&
             value.trim() &&
             !/^#[0-9a-f]{6}$/.test(value)
           ) {

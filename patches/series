@@ -775,3 +775,4 @@ page-cut-without-mask.patch
 page-slides-keep-tiles.patch
 pdf-tool-by-key-after-zoom.patch
 fullscreen-keyboard-lock-test-waits-for-window.patch
+sessionstore-script-set-fields.patch

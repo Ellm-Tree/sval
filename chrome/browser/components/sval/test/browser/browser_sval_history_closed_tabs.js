@@ -81,8 +81,7 @@ async function openAndClose(win, url, text) {
     await SpecialPowers.spawn(tab.linkedBrowser, [text], typed => {
       const note = content.document.getElementById("note");
       note.focus();
-      note.value = typed;
-      note.dispatchEvent(new content.InputEvent("input", { bubbles: true }));
+      SpecialPowers.wrap(note).setUserInput(typed);
     });
     // The session store collects a page's fields on a timer, and a flush
     // collects them at once.

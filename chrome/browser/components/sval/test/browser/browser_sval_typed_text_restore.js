@@ -8,11 +8,16 @@
 /**
  * Text typed into a rich text editor, an element the page makes editable,
  * comes back when its closed tab is reopened, as a text area's does
- * (`SessionStoreUtils::CollectFormData`, `SetElementAsString`).
+ * (`SessionStoreUtils::CollectFormData`, `SetElementAsString`). Text only the
+ * page's script put in a field is no typed text (`SvalFirefox.typedTextOf`).
  */
 
 const { TabStateFlusher } = ChromeUtils.importESModule(
   "resource:///modules/sessionstore/TabStateFlusher.sys.mjs"
+);
+
+const { SvalFirefox } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalFirefox.sys.mjs"
 );
 
 const TYPED_PAGE = ROOT + "sval_typed_text.html";
@@ -162,4 +167,75 @@ add_task(async function an_emptied_editor_saves_nothing() {
   const saved = await savedFields(tab);
   Assert.ok(!("editor" in saved), "the emptied editor is left out");
   BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * Sets `tab`'s fields from the page's script: `stamp`, a hidden text field
+ * the script adds, and with `note` the text area.
+ *
+ * @param {object} tab
+ * @param {string} [note]
+ */
+function pageFills(tab, note) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [note], text => {
+    const doc = content.document;
+    let stamp = doc.getElementById("stamp");
+    if (!stamp) {
+      stamp = doc.createElement("input");
+      stamp.id = "stamp";
+      stamp.hidden = true;
+      doc.body.append(stamp);
+    }
+    stamp.value = "1798441307,1798441307";
+    const area = doc.getElementById("note");
+    if (text) {
+      area.value = text;
+    }
+    // The session store collects a page's fields on this event.
+    area.dispatchEvent(new content.InputEvent("input", { bubbles: true }));
+  });
+}
+
+add_task(async function text_only_the_page_set_is_not_typed() {
+  const tab = await openTypedPage();
+  await pageFills(tab);
+  const saved = await savedFields(tab);
+  Assert.equal(saved.stamp, "1798441307,1798441307", "the field is saved");
+  Assert.ok(!SvalFirefox.hasTypedText(tab), "the page holds no typed text");
+  BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function typed_text_stays_typed_when_the_page_rewrites_it() {
+  const tab = await openTypedPage();
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const note = content.document.getElementById("note");
+    SpecialPowers.wrap(note).setUserInput("5551234");
+  });
+  await pageFills(tab, "555-1234");
+  await savedFields(tab);
+  Assert.ok(SvalFirefox.hasTypedText(tab), "the rewritten text is typed text");
+
+  BrowserTestUtils.removeTab(tab);
+  const closed = SvalSessionStore.getClosedTabDataForWindow(window)[0];
+  Assert.equal(
+    SvalFirefox.typedTextOf(closed.state.formdata),
+    "555-1234",
+    "the closed tab's typed text leaves the page's field out"
+  );
+
+  const reopened = SvalSessionStore.undoCloseTab(window, 0);
+  await within(
+    BrowserTestUtils.browserLoaded(reopened.linkedBrowser),
+    10_000,
+    "the reopened page loading"
+  );
+  await TestUtils.waitForCondition(
+    async () => (await savedFields(reopened)).note === "555-1234",
+    "the text comes back"
+  );
+  Assert.ok(
+    SvalFirefox.hasTypedText(reopened),
+    "the text is typed text in the reopened tab too"
+  );
+  BrowserTestUtils.removeTab(reopened);
 });

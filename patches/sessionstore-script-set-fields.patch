@@ -1,0 +1,311 @@
+Sval: Tell text a person typed from text the page's script set
+
+The session store saves each text field whose value differs from its
+default, whoever wrote the value. A page can fill a hidden text field by
+script, as XenForo forums do with a timestamp, so its saved form data looks
+as if the user had typed something. Each text control remembers whether a
+person has edited it since its form was last reset, and keeps that when a
+script rewrites the text afterwards. The saved form data lists the fields
+nobody edited in `scriptSet`. They are still saved and put back, and a
+control that gets a person's text back counts as edited, so the text is
+still known as theirs when the tab closes again.
+
+diff --git a/dom/chrome-webidl/BrowserSessionStore.webidl b/dom/chrome-webidl/BrowserSessionStore.webidl
+index 7fa835b9cb..8debc8e8ad 100644
+--- a/dom/chrome-webidl/BrowserSessionStore.webidl
++++ b/dom/chrome-webidl/BrowserSessionStore.webidl
+@@ -16,6 +16,11 @@ interface SessionStoreFormData {
+   [Cached, Pure]
+   readonly attribute record<DOMString, FormDataValue>? xpath;
+ 
++  // The keys in id and xpath of the text fields whose value the page's
++  // script set and nobody edited.
++  [Cached, Pure]
++  readonly attribute sequence<DOMString>? scriptSet;
++
+   [Cached, Pure]
+   readonly attribute DOMString? innerHTML;
+ 
+diff --git a/dom/html/HTMLInputElement.cpp b/dom/html/HTMLInputElement.cpp
+index b09a31a88e..9891b804c8 100644
+--- a/dom/html/HTMLInputElement.cpp
++++ b/dom/html/HTMLInputElement.cpp
+@@ -3024,6 +3024,9 @@ void HTMLInputElement::SetValueChanged(bool aValueChanged) {
+ }
+ 
+ void HTMLInputElement::SetLastValueChangeWasInteractive(bool aWasInteractive) {
++  if (aWasInteractive) {
++    SetUserEdited(true);
++  }
+   if (aWasInteractive == mLastValueChangeWasInteractive) {
+     return;
+   }
+@@ -6098,6 +6101,7 @@ HTMLInputElement::Reset() {
+   SetValueChanged(false);
+   SetLastValueChangeWasInteractive(false);
+   SetUserInteracted(false);
++  SetUserEdited(false);
+ 
+   switch (GetValueMode()) {
+     case VALUE_MODE_VALUE: {
+@@ -7194,6 +7198,7 @@ void HTMLInputElement::OnValueChanged(ValueChangeKind aKind,
+     mLastValueChangeWasInteractive = aKind == ValueChangeKind::UserInteraction;
+ 
+     if (mLastValueChangeWasInteractive) {
++      SetUserEdited(true);
+       mUserChangedSinceFocus = true;
+     }
+     if (mLastValueChangeWasInteractive &&
+diff --git a/dom/html/HTMLTextAreaElement.cpp b/dom/html/HTMLTextAreaElement.cpp
+index f08cf0675c..93ace61931 100644
+--- a/dom/html/HTMLTextAreaElement.cpp
++++ b/dom/html/HTMLTextAreaElement.cpp
+@@ -260,6 +260,9 @@ void HTMLTextAreaElement::SetValueChanged(bool aValueChanged) {
+ 
+ void HTMLTextAreaElement::SetLastValueChangeWasInteractive(
+     bool aWasInteractive) {
++  if (aWasInteractive) {
++    SetUserEdited(true);
++  }
+   if (aWasInteractive == mLastValueChangeWasInteractive) {
+     return;
+   }
+@@ -592,6 +595,7 @@ nsresult HTMLTextAreaElement::Reset() {
+   GetDefaultValue(resetVal, IgnoreErrors());
+   SetValueChanged(false);
+   SetUserInteracted(false);
++  SetUserEdited(false);
+   return SetValueInternal(resetVal, ValueSetterOption::ByInternalAPI);
+ }
+ 
+@@ -1049,6 +1053,9 @@ void HTMLTextAreaElement::OnValueChanged(ValueChangeKind aKind,
+                                          const nsAString* aKnownNewValue) {
+   if (aKind != ValueChangeKind::Internal) {
+     mLastValueChangeWasInteractive = aKind == ValueChangeKind::UserInteraction;
++    if (mLastValueChangeWasInteractive) {
++      SetUserEdited(true);
++    }
+   }
+ 
+   if (aNewValueEmpty != IsValueEmpty()) {
+diff --git a/dom/html/TextControlElement.h b/dom/html/TextControlElement.h
+index 5377692d5b..bfef059fb5 100644
+--- a/dom/html/TextControlElement.h
++++ b/dom/html/TextControlElement.h
+@@ -118,6 +118,14 @@ class TextControlElement : public nsGenericHTMLFormControlElementWithState {
+    */
+   virtual bool ValueChanged() const = 0;
+ 
++  /**
++   * Whether a person has edited the value since the control was made or its
++   * form was reset. A script that rewrites the value afterwards, as one that
++   * formats a phone number does, leaves this true.
++   */
++  bool UserEdited() const { return mUserEdited; }
++  void SetUserEdited(bool aUserEdited) { mUserEdited = aUserEdited; }
++
+   /**
+    * Returns the used maxlength attribute value.
+    */
+@@ -259,6 +267,8 @@ class TextControlElement : public nsGenericHTMLFormControlElementWithState {
+ 
+   // Get our focus state.
+   FocusTristate FocusState();
++
++  bool mUserEdited = false;
+ };
+ 
+ }  // namespace mozilla
+diff --git a/toolkit/components/sessionstore/SessionStoreFormData.cpp b/toolkit/components/sessionstore/SessionStoreFormData.cpp
+index 2220082c35..8f604c211f 100644
+--- a/toolkit/components/sessionstore/SessionStoreFormData.cpp
++++ b/toolkit/components/sessionstore/SessionStoreFormData.cpp
+@@ -70,6 +70,15 @@ void SessionStoreFormData::GetXpath(
+   mXpath.Clear();
+ }
+ 
++void SessionStoreFormData::GetScriptSet(
++    Nullable<nsTArray<nsString>>& aScriptSet) const {
++  if (mScriptSet.IsEmpty()) {
++    aScriptSet.SetNull();
++  } else {
++    aScriptSet.SetValue() = mScriptSet.Clone();
++  }
++}
++
+ void SessionStoreFormData::GetInnerHTML(nsAString& aInnerHTML) {
+   if (mInnerHTML.IsEmpty()) {
+     SetDOMStringToNull(aInnerHTML);
+@@ -111,7 +120,8 @@ void SessionStoreFormData::ToJSON(JSContext* aCx,
+ 
+   if (!IsEmpty()) {
+     for (const auto& name :
+-         {u"url"_ns, u"id"_ns, u"xpath"_ns, u"innerHTML"_ns}) {
++         {u"url"_ns, u"id"_ns, u"xpath"_ns, u"scriptSet"_ns,
++          u"innerHTML"_ns}) {
+       if (!SessionStoreUtils::CopyProperty(aCx, result, self, name)) {
+         return;
+       }
+@@ -127,8 +137,11 @@ void SessionStoreFormData::Update(const CollectedType& aFormData) {
+   SessionStoreFormData_Binding::ClearCachedUrlValue(this);
+   SessionStoreFormData_Binding::ClearCachedIdValue(this);
+   SessionStoreFormData_Binding::ClearCachedXpathValue(this);
++  SessionStoreFormData_Binding::ClearCachedScriptSetValue(this);
+   SessionStoreFormData_Binding::ClearCachedInnerHTMLValue(this);
+ 
++  mScriptSet.Clear();
++
+   if (!aFormData.hasData()) {
+     mParseSessionData = false;
+     mHasData = false;
+@@ -153,6 +166,15 @@ void SessionStoreFormData::Update(const CollectedType& aFormData) {
+ 
+   mId.Assign(aFormData.id());
+   mXpath.Assign(aFormData.xpath());
++
++  for (const auto* fields : {&mId, &mXpath}) {
++    for (const auto& field : *fields) {
++      if (field.value().type() == sessionstore::FormEntryValue::TTextField &&
++          field.value().get_TextField().scriptSet()) {
++        mScriptSet.AppendElement(field.id());
++      }
++    }
++  }
+ }
+ 
+ void SessionStoreFormData::ClearCachedChildren() {
+diff --git a/toolkit/components/sessionstore/SessionStoreFormData.h b/toolkit/components/sessionstore/SessionStoreFormData.h
+index 4a9fe7f641..271f7c56b0 100644
+--- a/toolkit/components/sessionstore/SessionStoreFormData.h
++++ b/toolkit/components/sessionstore/SessionStoreFormData.h
+@@ -46,6 +46,8 @@ class SessionStoreFormData final : public nsISupports,
+       JSContext* aCx,
+       Nullable<Record<nsString, OwningStringOrBooleanOrObject>>& aXpath);
+ 
++  void GetScriptSet(Nullable<nsTArray<nsString>>& aScriptSet) const;
++
+   void GetInnerHTML(nsAString& aInnerHTML);
+ 
+   ChildrenArray& Children();
+@@ -70,6 +72,7 @@ class SessionStoreFormData final : public nsISupports,
+   nsCString mUrl;
+   nsTArray<sessionstore::FormEntry> mId;
+   nsTArray<sessionstore::FormEntry> mXpath;
++  nsTArray<nsString> mScriptSet;
+   nsString mInnerHTML;
+   ChildrenArray mChildren;
+ };
+diff --git a/toolkit/components/sessionstore/SessionStoreRestoreData.cpp b/toolkit/components/sessionstore/SessionStoreRestoreData.cpp
+index b3240d8c6d..fe3635bbc8 100644
+--- a/toolkit/components/sessionstore/SessionStoreRestoreData.cpp
++++ b/toolkit/components/sessionstore/SessionStoreRestoreData.cpp
+@@ -133,8 +133,10 @@ SessionStoreRestoreData::SetScroll(const nsACString& aScroll) {
+ NS_IMETHODIMP
+ SessionStoreRestoreData::AddTextField(bool aIsXPath,
+                                       const nsAString& aIdOrXPath,
+-                                      const nsAString& aValue) {
+-  AddFormEntry(aIsXPath, aIdOrXPath, sessionstore::TextField{nsString(aValue)});
++                                      const nsAString& aValue,
++                                      bool aScriptSet) {
++  AddFormEntry(aIsXPath, aIdOrXPath,
++               sessionstore::TextField{nsString(aValue), aScriptSet});
+   return NS_OK;
+ }
+ 
+diff --git a/toolkit/components/sessionstore/SessionStoreTypes.ipdlh b/toolkit/components/sessionstore/SessionStoreTypes.ipdlh
+index 47236f9e5b..da07cdceb7 100644
+--- a/toolkit/components/sessionstore/SessionStoreTypes.ipdlh
++++ b/toolkit/components/sessionstore/SessionStoreTypes.ipdlh
+@@ -18,6 +18,8 @@ struct Checkbox {
+ 
+ struct TextField {
+   nsString value;
++  // The page's script set the value, and nobody has edited it.
++  bool scriptSet;
+ };
+ 
+ struct FileList {
+diff --git a/toolkit/components/sessionstore/SessionStoreUtils.cpp b/toolkit/components/sessionstore/SessionStoreUtils.cpp
+index 3fa3afc0e4..c98e760baa 100644
+--- a/toolkit/components/sessionstore/SessionStoreUtils.cpp
++++ b/toolkit/components/sessionstore/SessionStoreUtils.cpp
+@@ -12,6 +12,7 @@
+ #include "mozilla/BasePrincipal.h"
+ #include "mozilla/ErrorResult.h"
+ #include "mozilla/PresShell.h"
++#include "mozilla/TextControlElement.h"
+ #include "mozilla/dom/AutocompleteInfoBinding.h"
+ #include "mozilla/dom/CanonicalBrowsingContext.h"
+ #include "mozilla/dom/CustomElementTypes.h"
+@@ -538,7 +539,8 @@ static uint32_t CollectTextAreaElement(Document* aDocument,
+       continue;
+     }
+ 
+-    size += AppendEntry(textArea, id, TextField{value}, aFormData);
++    size += AppendEntry(textArea, id,
++                        TextField{value, !textArea->UserEdited()}, aFormData);
+   }
+ 
+   return size;
+@@ -609,6 +611,7 @@ static uint32_t CollectInputElement(Document* aDocument,
+                              eCaseMatters)) {
+         continue;
+       }
++      field.scriptSet() = !input->UserEdited();
+       size += AppendEntry(input, id, field, aFormData);
+     }
+   }
+@@ -787,7 +790,7 @@ static uint32_t CollectEditingHosts(Document* aDocument,
+     if (words.IsEmpty() || IsValidCCNumber(value)) {
+       continue;
+     }
+-    size += AppendEntry(host, id, TextField{nsString(value)}, aFormData);
++    size += AppendEntry(host, id, TextField{nsString(value), false}, aFormData);
+   }
+   return size;
+ }
+@@ -1387,6 +1390,12 @@ void RestoreFormEntry(Element* aNode, const FormEntryValue& aValue) {
+       SetElementAsBool(aNode, aValue.get_Checkbox().value());
+       break;
+     case Type::TTextField:
++      // Restoring sets the value as a script does, so the control is told
++      // whether a person wrote it.
++      if (auto* control = TextControlElement::FromNode(aNode);
++          control && !aValue.get_TextField().scriptSet()) {
++        control->SetUserEdited(true);
++      }
+       SetElementAsString(aNode, aValue.get_TextField().value());
+       break;
+     case Type::TFileList: {
+diff --git a/toolkit/components/sessionstore/nsISessionStoreRestoreData.idl b/toolkit/components/sessionstore/nsISessionStoreRestoreData.idl
+index 438fff6b62..56b0fe58fe 100644
+--- a/toolkit/components/sessionstore/nsISessionStoreRestoreData.idl
++++ b/toolkit/components/sessionstore/nsISessionStoreRestoreData.idl
+@@ -15,8 +15,9 @@ interface nsISessionStoreRestoreData : nsISupports {
+ 
+   // Methods for adding individual form fields which are called as the JS code
+   // finds them.
++  // aScriptSet says the page's script wrote the value, and no person did.
+   void addTextField(in boolean aIsXPath, in AString aIdOrXPath,
+-                    in AString aValue);
++                    in AString aValue, [optional] in boolean aScriptSet);
+   void addCheckbox(in boolean aIsXPath, in AString aIdOrXPath,
+                    in boolean aValue);
+   void addFileList(in boolean aIsXPath, in AString aIdOrXPath, in AString aType,
+diff --git a/toolkit/modules/sessionstore/SessionStoreHelper.sys.mjs b/toolkit/modules/sessionstore/SessionStoreHelper.sys.mjs
+index e4c265fe6b..1dd1451f3c 100644
+--- a/toolkit/modules/sessionstore/SessionStoreHelper.sys.mjs
++++ b/toolkit/modules/sessionstore/SessionStoreHelper.sys.mjs
+@@ -21,10 +21,11 @@ var SessionStoreHelperInternal = {
+    */
+   buildRestoreData(formdata, scroll) {
+     function addFormEntries(root, fields, isXpath) {
++      const scriptSet = new Set(formdata.scriptSet);
+       for (let [key, value] of Object.entries(fields)) {
+         switch (typeof value) {
+           case "string":
+-            root.addTextField(isXpath, key, value);
++            root.addTextField(isXpath, key, value, scriptSet.has(key));
+             break;
+           case "boolean":
+             root.addCheckbox(isXpath, key, value);

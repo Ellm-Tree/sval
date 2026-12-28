@@ -1473,8 +1473,7 @@ async function aTabWithTypedText(text) {
   await SpecialPowers.spawn(tab.linkedBrowser, [text], typed => {
     const note = content.document.getElementById("note");
     note.focus();
-    note.value = typed;
-    note.dispatchEvent(new content.InputEvent("input", { bubbles: true }));
+    SpecialPowers.wrap(note).setUserInput(typed);
   });
   return { tab, id: SvalPanel.observer.nodeIdFor(tab) };
 }
