@@ -720,6 +720,7 @@ home-leaves-pins.patch
 cache-keeps-security-info-on-failed-channel.patch
 pip-minimum-size-fits-screen.patch
 pip-opens-before-page-hides.patch
+pip-toggle-clears-player-controls.patch
 fp-webgl-noise-pixels-only.patch
 quick-peek-find.patch
 quick-peek-back-forward.patch

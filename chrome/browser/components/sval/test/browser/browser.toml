@@ -1003,6 +1003,8 @@ support-files = ["!/toolkit/components/pdfjs/test/file_pdfjs_test.pdf"]
 ["browser_sval_pip_play_press.js"]
 support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp4"]
 
+["browser_sval_pip_toggle_place.js"]
+
 ["browser_sval_pip_toggle_size.js"]
 
 ["browser_sval_popover.js"]

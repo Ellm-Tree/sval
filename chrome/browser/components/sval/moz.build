@@ -252,6 +252,7 @@ MOZ_SRC_FILES += [
     "SvalPinsModel.sys.mjs",
     "SvalPinsRow.sys.mjs",
     "SvalPinTab.sys.mjs",
+    "SvalPlayerPictureInPicture.sys.mjs",
     "SvalPopover.sys.mjs",
     "SvalPreferences.sys.mjs",
     "SvalPrivateFile.sys.mjs",

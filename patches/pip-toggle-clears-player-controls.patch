@@ -1,0 +1,63 @@
+Sval: keep the Picture-in-Picture toggle off a player's own controls
+
+The toggle sat at 70% of the video's height, where YouTube's embedded
+player draws its full-screen button. Players draw their controls in rows
+along the top and the bottom, so the toggle sits halfway down the edge.
+
+A player with a Picture-in-Picture button of its own over the video needs
+no second one, so the toggle takes the hidden policy there
+(SvalPlayerPictureInPicture).
+
+diff --git a/toolkit/actors/PictureInPictureChild.sys.mjs b/toolkit/actors/PictureInPictureChild.sys.mjs
+index e4cbe68d2f..7d64472192 100644
+--- a/toolkit/actors/PictureInPictureChild.sys.mjs
++++ b/toolkit/actors/PictureInPictureChild.sys.mjs
+@@ -9,6 +9,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+   KEYBOARD_CONTROLS: "resource://gre/modules/PictureInPictureControls.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
++  playerOffersPictureInPicture:
++    "moz-src:///browser/components/sval/SvalPlayerPictureInPicture.sys.mjs",
+   Rect: "resource://gre/modules/Geometry.sys.mjs",
+   TOGGLE_POLICIES: "resource://gre/modules/PictureInPictureControls.sys.mjs",
+   TOGGLE_POLICY_STRINGS:
+@@ -1220,17 +1222,20 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+       state.checkedPolicyDocumentURI = this.document.documentURI;
+     }
+ 
++    // Sval: a player that offers Picture-in-Picture itself needs no toggle.
++    // Asked on each move, because a player can add its button late.
++    const togglePolicy = lazy.playerOffersPictureInPicture(video)
++      ? lazy.TOGGLE_POLICIES.HIDDEN
++      : state.togglePolicy;
++
+     // The built-in <video> controls are along the bottom, which would overlap the
+     // toggle if the override is set to BOTTOM, so we ignore overrides that set
+     // a policy of BOTTOM for <video> elements with controls.
+     if (
+-      state.togglePolicy != lazy.TOGGLE_POLICIES.DEFAULT &&
+-      !(state.togglePolicy == lazy.TOGGLE_POLICIES.BOTTOM && video.controls)
++      togglePolicy != lazy.TOGGLE_POLICIES.DEFAULT &&
++      !(togglePolicy == lazy.TOGGLE_POLICIES.BOTTOM && video.controls)
+     ) {
+-      toggle.setAttribute(
+-        "policy",
+-        lazy.TOGGLE_POLICY_STRINGS[state.togglePolicy]
+-      );
++      toggle.setAttribute("policy", lazy.TOGGLE_POLICY_STRINGS[togglePolicy]);
+     } else {
+       toggle.removeAttribute("policy");
+     }
+diff --git a/toolkit/themes/shared/media/pipToggle.css b/toolkit/themes/shared/media/pipToggle.css
+index 23af211ada..1e763627cf 100644
+--- a/toolkit/themes/shared/media/pipToggle.css
++++ b/toolkit/themes/shared/media/pipToggle.css
+@@ -27,7 +27,7 @@
+   color: inherit;
+   border: none;
+   text-align: unset;
+-  top: calc(70% - 40px);
++  top: calc(50% - 20px);
+   opacity: 0;
+   padding-inline: 0;
+   transition: opacity 200ms;
