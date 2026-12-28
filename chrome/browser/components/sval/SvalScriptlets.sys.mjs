@@ -58,8 +58,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  */
 export const UBO_PIN = Object.freeze({
   base: "https://raw.githubusercontent.com/gorhill/uBlock/",
-  // renovate: datasource=github-tags depName=gorhill/uBlock tag=1.77.4
-  commit: "107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa",
+  // renovate: datasource=github-tags depName=gorhill/uBlock tag=1.78.0
+  commit: "832faa22c8a42c1b580b396c7c6e4d822cc7edbd",
   files: Object.freeze({
     "src/js/arglist-parser.js":
       "57dbdf89705f59d79bb20189c8b1c784ea4105323d0bcd07eec74e818cc8c106",
@@ -94,7 +94,7 @@ export const UBO_PIN = Object.freeze({
     "src/js/resources/prevent-bab.js":
       "ef5762c46a193211b335e0cb2ea439865cb98cb9cd4df8a90b159ddd35a66094",
     "src/js/resources/prevent-clipboard-write.js":
-      "d9e753154dd92972c87c3e93bff6547178947df4cac1736818fa50e0bc0d4a62",
+      "b6e20d9983f55c1592c08c07d46434441a4c36094b0126cb5c2d1d8437090ec1",
     "src/js/resources/prevent-dialog.js":
       "904fcae08eb72ea2e1624650c7e24741fc80f717f8c2438367807fbca195821d",
     "src/js/resources/prevent-fetch.js":
@@ -110,13 +110,13 @@ export const UBO_PIN = Object.freeze({
     "src/js/resources/proxy-apply.js":
       "7fb12b6e29dcdae0dcaa5709e76271bf6152eb0dfc7e55894ffceb3eafd8a4ca",
     "src/js/resources/replace-argument.js":
-      "667a602eee73ced208f9f42a6eba85300a0fb81b6dedbd6abbbc1a974a6cde10",
+      "788b9ebc880231869ed3e594197dbe493d7e136ffb4d38df4195aab5882ca7bf",
     "src/js/resources/run-at.js":
       "12daa1b79691095b8ba782b77122ef68923ff2dd1020f3b1b008fc33adf95a6c",
     "src/js/resources/safe-self.js":
-      "75739a88e26b0c389d800e1c145cb7ea9def918136a99cf0c0fe1455729d27d8",
+      "83cb27e451df70be39223d45279829e6a0966ad47b6013fa8aea2ae3d265c91b",
     "src/js/resources/scriptlets.js":
-      "fadafd1f9b3b25ccfe29b98fb791014c169fd6337edd58d63fbe3633bfb50b91",
+      "64a78f0ba08d9aba641e77e67e8dfea6b7031b69097c14042ae51ca4b676c0ee",
     "src/js/resources/set-constant.js":
       "827d8ca244d2fbcdb967592c9247958e9e6eb7ebbe7186d0165015093ced0ab9",
     "src/js/resources/shared.js":
