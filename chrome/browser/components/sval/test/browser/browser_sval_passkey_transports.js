@@ -195,3 +195,38 @@ add_task(
     await SpecialPowers.popPrefEnv();
   }
 );
+
+// Windows' own service offers its passkeys. A test build has no entitlement
+// for macOS's, and Linux has none to offer.
+add_task(
+  { skip_if: () => AppConstants.platform == "win" },
+  async function test_sites_learn_only_security_keys_work() {
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        ["security.webauth.webauthn_enable_softtoken", false],
+        ["security.webauth.webauthn_enable_usbtoken", true],
+      ],
+    });
+    const tab = await openPage(PASSKEY_SITE);
+    const told = await within(
+      SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+        const capabilities =
+          await content.PublicKeyCredential.getClientCapabilities();
+        return [
+          capabilities.hybridTransport,
+          capabilities.passkeyPlatformAuthenticator,
+          capabilities.userVerifyingPlatformAuthenticator,
+        ];
+      }),
+      10_000,
+      "the page's question about passkeys"
+    );
+    Assert.deepEqual(
+      told,
+      [false, false, false],
+      "a site learns Sval can't use passkeys on this device or a phone"
+    );
+    BrowserTestUtils.removeTab(tab);
+    await SpecialPowers.popPrefEnv();
+  }
+);

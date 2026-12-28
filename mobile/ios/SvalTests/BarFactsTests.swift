@@ -309,7 +309,7 @@ final class BarFactsTests: AppModelTestCase {
     /// The guard's word that Ask first refused the page's media
     /// (`BlockedReport`).
     private func reportRefused(_ view: WKWebView) async throws {
-        _ = try await view.evaluateJavaScript("webkit.messageHandlers.svalMediaBlocked.postMessage('no tap'); 1",
+        _ = try await view.evaluateJavaScript("webkit.messageHandlers.svalMediaBlocked.postMessage(['no tap', 'token']); 1",
                                               contentWorld: .page)
     }
 

@@ -77,14 +77,18 @@ struct SiteMenuView: View {
                             }))
                             .disabled(inPrivate)
                         // The site's video and audio choice, as the desktop's
-                        // site menu sets it. The page is made again for it.
+                        // site menu sets it. Always allow starts the page's
+                        // media, and any other holds from its next play.
                         Picker(selection: Binding(get: { rules.media(for: host) }, set: { choice in
-                            if inPrivate {
-                                model.setPrivateMedia(scope, to: choice)
-                                return
-                            }
                             let change = rules.mediaChange(for: scope, to: choice)
-                            Task { await model.setSetting(change.key, to: change.value) }
+                            let save = {
+                                if inPrivate {
+                                    model.setPrivateMedia(scope, to: choice)
+                                } else {
+                                    await model.setSetting(change.key, to: change.value)
+                                }
+                            }
+                            Task { await model.browser.chooseFrontMedia(choice, on: host, saving: save) }
                         })) {
                             ForEach(SiteRules.Media.allCases) { Text($0.words).tag($0) }
                         } label: {

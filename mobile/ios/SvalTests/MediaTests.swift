@@ -63,6 +63,16 @@ final class MediaLoadTests: XCTestCase {
         XCTAssertEqual(load(.linkActivated, method: "POST"), .keep(.block))
     }
 
+    /// A page allowed to play where it stood keeps WebKit's press rule, so
+    /// its next load makes a page without it.
+    func testALoadOfAPageAllowedInPlaceMakesANewPage() {
+        XCTAssertEqual(load(.linkActivated, covered: true, madeFor: .ask), .remake)
+        XCTAssertEqual(load(.reload, covered: true, madeFor: .ask), .again)
+        XCTAssertEqual(load(.reload, choice: .allow, madeFor: .ask), .again)
+        XCTAssertEqual(load(.reload, method: "POST", covered: true, madeFor: .ask), .keep(.allow))
+        XCTAssertEqual(load(.other, covered: true, madeFor: .ask), .keep(.allow))
+    }
+
     func testALoadAVisitCoversIsAllowed() {
         XCTAssertEqual(load(.linkActivated, covered: true), .keep(.allow))
         XCTAssertEqual(load(.reload, covered: true), .keep(.allow))
@@ -70,6 +80,196 @@ final class MediaLoadTests: XCTestCase {
 
     func testAPageNothingCanRemakeIsKept() {
         XCTAssertEqual(load(.linkActivated, canRemake: false), .keep(.block))
+    }
+}
+
+/// Media a page's guard refused starts where it is once the user allows it
+/// (`Page.mediaGuard`), under the playback rule WebKit fixes for the page.
+@MainActor
+final class MediaAllowedInPlaceTests: XCTestCase {
+    private final class Loaded: NSObject, WKNavigationDelegate {
+        var finished: CheckedContinuation<Void, Never>?
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            finished?.resume()
+            finished = nil
+        }
+    }
+
+    /// Hands the guard's words to `heard`.
+    private final class Heard: NSObject, WKScriptMessageHandler {
+        var heard: (String) -> Void = { _ in }
+        var token = ""
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let words = message.body as? [String], words.count == 2 else { return }
+            token = words[1]
+            heard(words[0])
+        }
+    }
+
+    /// A page with a sound of its own making, for a player to play.
+    private static let html = """
+        <!doctype html><body><script>
+        const samples = 16000, bytes = new DataView(new ArrayBuffer(44 + samples));
+        const text = (at, value) => [...value].forEach((c, i) => bytes.setUint8(at + i, c.charCodeAt(0)));
+        text(0, "RIFF"); bytes.setUint32(4, 36 + samples, true); text(8, "WAVEfmt ");
+        bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true);
+        bytes.setUint32(24, 8000, true); bytes.setUint32(28, 8000, true);
+        bytes.setUint16(32, 1, true); bytes.setUint16(34, 8, true);
+        text(36, "data"); bytes.setUint32(40, samples, true);
+        for (let i = 0; i < samples; i++) bytes.setUint8(44 + i, 128);
+        const sound = URL.createObjectURL(new Blob([bytes.buffer], { type: "audio/wav" }));
+        function player() {
+          const made = document.createElement("video");
+          made.muted = true; made.loop = true; made.playsInline = true; made.src = sound;
+          document.body.append(made);
+          return made;
+        }
+        const tried = media => media.play().then(() => "played", error => error.name);
+        </script></body>
+        """
+
+    private let heard = Heard()
+    private let loaded = Loaded()
+
+    private func page() async -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.userContentController.add(heard, contentWorld: .page, name: Page.blockedMessage)
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: Page.mediaGuard(deny: false, ask: true, presses: true),
+            injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 640), configuration: configuration)
+        // WebKit plays nothing for a page out of a window.
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        scene?.windows.first?.addSubview(view)
+        addTeardownBlock { @MainActor in view.removeFromSuperview() }
+        view.navigationDelegate = loaded
+        await withCheckedContinuation { finished in
+            loaded.finished = finished
+            view.loadHTMLString(Self.html, baseURL: URL(string: "https://www.example.com/"))
+        }
+        return view
+    }
+
+    /// Runs `script` in the page with no press standing, which the app's
+    /// own scripts otherwise count as.
+    private func answer(_ script: String, in view: WKWebView) async throws -> String? {
+        let later = "return await new Promise(done => setTimeout(async () => done(await (async () => { \(script) })()), 1500))"
+        return try await view.callAsyncJavaScript(later, contentWorld: .page) as? String
+    }
+
+    private func playing(_ name: String, in view: WKWebView) async throws -> Bool {
+        for _ in 0..<50 {
+            let script = "!window.\(name).paused && window.\(name).currentTime > 0"
+            if try await view.evaluateJavaScript(script) as? Bool == true { return true }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
+    func testRefusedMediaStartsOnceAllowed() async throws {
+        let view = await page()
+        let refused = try await answer("""
+            window.first = player(); window.givenUp = player();
+            const all = [await tried(first), await tried(givenUp)];
+            givenUp.pause();
+            return all.join();
+            """, in: view)
+        XCTAssertEqual(refused, "NotAllowedError,NotAllowedError")
+        _ = try await view.evaluateJavaScript(Page.allowScript(heard.token), in: nil, contentWorld: .defaultClient)
+        let started = try await playing("first", in: view)
+        XCTAssertTrue(started, "what was refused plays, on the same page")
+        let paused = try await view.evaluateJavaScript("window.givenUp.paused") as? Bool
+        XCTAssertEqual(paused, true, "media the page paused stays paused")
+    }
+
+    /// The guard tells Sval its token with a function the page can't replace,
+    /// and only a token of its form goes into a script.
+    func testThePageCannotReadTheToken() async throws {
+        let view = await page()
+        let read = try await answer("""
+            window.read = "nothing";
+            const handler = webkit.messageHandlers.\(Page.blockedMessage);
+            try { handler.postMessage = words => { window.read = words.join(); }; } catch (e) {}
+            await tried(player());
+            return window.read;
+            """, in: view)
+        XCTAssertEqual(read, "nothing")
+        XCTAssertTrue(Page.isGuardToken(heard.token))
+        XCTAssertFalse(Page.isGuardToken("a\")); alert(1); (\""))
+        XCTAssertFalse(Page.isGuardToken(""))
+    }
+
+    /// The app's own page, allowed as the bar's button allows it, twice: a
+    /// second Allow reaches a document the first one reached.
+    func testThePageInTheAppStartsItsMediaInPlace() async throws {
+        let page = Page.stubbed(media: .ask)
+        page.view.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        scene?.windows.first?.addSubview(page.view)
+        addTeardownBlock { @MainActor in page.view.removeFromSuperview() }
+        let committed = expectation(description: "the document commits")
+        page.onLoad = { committed.fulfill() }
+        page.view.loadHTMLString(Self.html, baseURL: URL(string: "https://www.example.com/"))
+        await fulfillment(of: [committed], timeout: 20)
+        page.onLoad = nil
+        for name in ["first", "second"] {
+            let refused = try await answer("window.\(name) = player(); return tried(\(name));", in: page.view)
+            XCTAssertEqual(refused, "NotAllowedError")
+            page.allowMedia(for: Page.Visit(site: "example.com", since: .now))
+            let started = try await playing(name, in: page.view)
+            XCTAssertTrue(started, "the \(name) video plays")
+        }
+    }
+
+    /// A page allowed as it was made takes a stricter choice where it
+    /// stands: what plays plays on, and the next play is refused.
+    func testAStricterChoiceHoldsFromTheNextPlay() async throws {
+        let page = Page.stubbed(media: .allow)
+        page.view.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        scene?.windows.first?.addSubview(page.view)
+        addTeardownBlock { @MainActor in page.view.removeFromSuperview() }
+        let committed = expectation(description: "the document commits")
+        page.onLoad = { committed.fulfill() }
+        page.view.loadHTMLString(Self.html, baseURL: URL(string: "https://www.example.com/"))
+        await fulfillment(of: [committed], timeout: 20)
+        page.onLoad = nil
+        let allowed = try await answer("window.first = player(); return tried(first);", in: page.view)
+        XCTAssertEqual(allowed, "played")
+        for choice in [SiteRules.Media.ask, .block] {
+            page.follow(choice)
+            let next = try await answer("""
+                const context = new AudioContext();
+                const sound = await context.resume().then(() => "played", error => error.name);
+                return [await tried(player()), sound, first.paused].join();
+                """, in: page.view)
+            XCTAssertEqual(next, "NotAllowedError,NotAllowedError,false", choice.words)
+        }
+        XCTAssertFalse(page.suspensions.contains(.deny), "WebKit's hold would stop what plays")
+        _ = try await page.view.evaluateJavaScript("first.pause(); null")
+        for _ in 0..<50 where !page.suspensions.contains(.deny) { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(page.suspensions.contains(.deny), "and takes over once nothing plays")
+        page.follow(.allow)
+        let again = try await answer("return tried(player());", in: page.view)
+        XCTAssertEqual(again, "played")
+    }
+
+    /// WebKit still asks for a press for media the page adds once allowed,
+    /// which the guard reports, and Sval's next press starts.
+    func testMediaAddedAfterwardsStartsOnTheNextAllow() async throws {
+        let view = await page()
+        _ = try await view.evaluateJavaScript(Page.allowScript(heard.token), in: nil, contentWorld: .defaultClient)
+        let reported = expectation(description: "the refusal reported")
+        reported.assertForOverFulfill = false
+        heard.heard = { if $0 == "press" { reported.fulfill() } }
+        let later = try await answer("window.later = player(); return tried(later);", in: view)
+        XCTAssertEqual(later, "NotAllowedError")
+        await fulfillment(of: [reported], timeout: 5)
+        _ = try await view.evaluateJavaScript(Page.allowScript(heard.token), in: nil, contentWorld: .defaultClient)
+        let started = try await playing("later", in: view)
+        XCTAssertTrue(started)
     }
 }
 

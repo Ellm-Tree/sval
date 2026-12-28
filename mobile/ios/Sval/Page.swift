@@ -23,7 +23,7 @@ protocol PageOwner: AnyObject {
     /// The video and audio choice a page of `host` needs.
     func mediaChoice(for host: String?, on page: Page) -> SiteRules.Media
     /// Makes a page for `url` in this one's place, whose choice differs.
-    func remake(_ page: Page, loading url: URL, why: String)
+    func remake(_ page: Page, loading url: URL?, why: String)
     /// The page tried to play and Ask first or Always deny refused it.
     func mediaBlocked(_ page: Page)
     /// A tap on the page's player was taken as consent.
@@ -79,7 +79,8 @@ final class Page: NSObject, WKNavigationDelegate {
     let markup: PageMarkup
     /// The video and audio choice the page was made for. WebKit fixes a
     /// page's playback rule when it is made, so a load of a site with
-    /// another choice asks for a new page (`applyMediaChoices`).
+    /// another choice asks for a new page (`mediaLoad`). A page allowed to
+    /// play where it stands keeps the rule until its next load.
     let media: SiteRules.Media
     /// Whether this is a pin's page, which stays the pin's and is never
     /// made again for another choice (`pinRules`).
@@ -108,6 +109,20 @@ final class Page: NSObject, WKNavigationDelegate {
     /// a visit covers them, else the site's of its last top-level load.
     private(set) var guarding: SiteRules.Media
     private var guardScript: WKUserScript
+    /// The choice the document standing follows, which its guards were told
+    /// last. `guarding` is the next document's.
+    private(set) var standing: SiteRules.Media
+    /// The host of the document standing. The view's address is already the
+    /// next page's while a load is under way.
+    private(set) var standingHost: String?
+    /// The guards waiting to hear of another choice, each asked for by a
+    /// frame of the document standing (`ChoiceReply`).
+    private var choiceReplies: [@MainActor (Any?, String?) -> Void] = []
+    private static let choiceRepliesKept = 256
+
+    /// Whether a top-level load has started and not committed or failed. Its
+    /// document takes the guard its own site's choice gave it.
+    private var loadPending = false
 
     /// Why Sval holds the page's media suspended. WebKit then refuses every
     /// play in the page, in any frame or world, the user's own included,
@@ -170,11 +185,14 @@ final class Page: NSObject, WKNavigationDelegate {
 
     /// What the page's guard can say (`mediaGuard`).
     static let refusalReasons: Set<String> = ["granted", "deny", "tap off the player", "no tap", "autoplay",
-                                              "held", "hold ended"]
+                                              "held", "hold ended", "press", "ready"]
     /// What the page's guard said since its last load, logged once each.
     private var refusalsLogged: Set<String> = []
 
-    fileprivate func mediaRefusal(_ why: String, mainFrame: Bool) {
+    fileprivate func mediaRefusal(_ why: String, token: String, frame: WKFrameInfo) {
+        let mainFrame = frame.isMainFrame
+        if guards[token] != nil || guards.count < Self.guardsKept { guards[token] = frame }
+        if why == "ready" { return }
         // A refusal is logged once a load, as a page may retry in a loop; a
         // hold's work answers the user's own presses, so each is logged.
         if ["held", "hold ended"].contains(why) || refusalsLogged.insert(why).inserted {
@@ -317,7 +335,8 @@ final class Page: NSObject, WKNavigationDelegate {
         // (`mediaGuard`).
         if media != .allow { configuration.mediaTypesRequiringUserActionForPlayback = .all }
         guarding = media
-        guardScript = Self.guardScript(media)
+        standing = media
+        guardScript = Self.guardScript(media, madeFor: media)
         configuration.userContentController.addUserScript(guardScript)
         // Safari's own ending to the user agent WebKit builds, so sites see
         // Safari: without it they see an in-app web view, which some treat
@@ -391,6 +410,8 @@ final class Page: NSObject, WKNavigationDelegate {
             PressedReport(page: self), contentWorld: .defaultClient, name: Self.pressedMessage)
         configuration.userContentController.add(
             BlockedReport(page: self), contentWorld: .page, name: Self.blockedMessage)
+        configuration.userContentController.addScriptMessageHandler(
+            ChoiceReply(page: self), contentWorld: .page, name: Self.choiceMessage)
         if !isPrivate {
             configuration.userContentController.add(
                 IconReport(), contentWorld: .defaultClient, name: SiteIcons.message)
@@ -684,8 +705,13 @@ final class Page: NSObject, WKNavigationDelegate {
             decisionHandler(.cancel, preferences)
             owner?.remake(self, loading: url, why: "a load needs \(choice.words)")
             return
+        case .again:
+            decisionHandler(.cancel, preferences)
+            owner?.remake(self, loading: nil, why: "a reload of a page allowed to play")
+            return
         case .keep(let guarding):
             guardDocuments(guarding)
+            loadPending = true
         }
         decisionHandler(allowing, preferences)
     }
@@ -779,6 +805,9 @@ final class Page: NSObject, WKNavigationDelegate {
     enum MediaLoad: Equatable {
         /// A new page made for the site's choice, in this one's place.
         case remake
+        /// A new page made for the site's choice, put back at the same
+        /// history entry, which loads it again.
+        case again
         /// The page kept, its documents guarded by the choice given.
         case keep(SiteRules.Media)
     }
@@ -788,13 +817,17 @@ final class Page: NSObject, WKNavigationDelegate {
     /// load. A load the page's script starts would be sent as the user's
     /// own, with the user's cookies for the site, so it keeps the page, as
     /// a reload, Back and Forward do, which a new page would turn into a
-    /// new visit. A page kept is guarded by the site's choice, or by Always
-    /// allow while a visit covers the load.
+    /// new visit. A reload of a page allowed to play where it stood makes a
+    /// new page at its history entry, which adds no visit, so its media
+    /// plays with no press. A page kept is guarded by the site's choice, or
+    /// by Always allow while a visit covers the load.
     static func mediaLoad(_ type: WKNavigationType, appLoading: Bool, method: String?, covered: Bool,
                           choice: SiteRules.Media, madeFor media: SiteRules.Media, canRemake: Bool) -> MediaLoad {
         let asked = type == .linkActivated || (appLoading && type == .other)
-        if asked, method ?? "GET" == "GET", canRemake, !covered, choice != media { return .remake }
-        return .keep(covered ? .allow : choice)
+        let wanted = covered ? .allow : choice
+        guard method ?? "GET" == "GET", canRemake, wanted != media else { return .keep(wanted) }
+        if asked { return .remake }
+        return type == .reload && wanted == .allow ? .again : .keep(wanted)
     }
 
     /// What a load of an address no web page has, such as `tel:` or
@@ -887,14 +920,29 @@ final class Page: NSObject, WKNavigationDelegate {
     /// - On Always deny, nothing plays, a tap included.
     /// - Either way a refusal is reported, as is media marked to play by
     ///   itself that stays paused.
+    /// - Each guard makes a token, which it tells Sval with what it reports,
+    ///   and the top one as it starts ("ready"). Sval sends the event of that
+    ///   name as the user allows the page's media. What was refused starts
+    ///   then, unless the page paused it since. A frame that learns its own
+    ///   token can open no other frame's guard, and no later document's.
+    /// - `presses` is whether WebKit was told to ask for a press for every
+    ///   play, which it does for a page's life. Once the user allowed the
+    ///   page's media, a play WebKit still refuses is reported ("press"),
+    ///   so the bar asks again.
     /// - Media paused from Sval's controls stays paused until the user
     ///   next clicks or presses a key in the page, so a site can't start it
     ///   again as the user scrolls (`MediaInfo.hold`).
-    static func mediaGuard(deny: Bool, ask: Bool) -> String {
+    static func mediaGuard(deny: Bool, ask: Bool, presses: Bool) -> String {
         """
         (() => {
-          const deny = \(deny), ask = \(ask);
+          let deny = \(deny), ask = \(ask);
+          const presses = \(presses);
           let granted = false;
+          // Whether the user allowed the page's media, from Sval or by the
+          // site's choice.
+          let open = !deny && !ask;
+          const token = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+            byte => byte.toString(16).padStart(2, "0")).join("");
           let touch = null;
           // A press reaches the page as a pointer, or from VoiceOver and a
           // keyboard as a click or key with no pointer, which is taken at
@@ -934,8 +982,43 @@ final class Page: NSObject, WKNavigationDelegate {
           };
           // Says what was refused, or that a tap on the player was taken
           // as consent, with nothing about the page.
+          // Bound as the document starts, since the page could replace it to
+          // read the token.
+          const handler = window.webkit?.messageHandlers?.\(blockedMessage);
+          const send = handler && handler.postMessage.bind(handler);
+          // Sval answers once the choice is another than the one told. A
+          // reply runs no script of the app's, so it counts as no press.
+          const chooser = window.webkit?.messageHandlers?.\(choiceMessage);
+          const next = chooser && chooser.postMessage.bind(chooser);
+          // The page could replace what `await` and `then` look up, so all
+          // of it is taken as the document starts, and each answer hides its
+          // constructor, which `then` reads. With no answer the guard asks
+          // first.
+          const { apply, defineProperty } = Reflect, then = Promise.prototype.then;
+          const plain = { __proto__: null, value: undefined };
+          let round = 0;
+          const follow = () => {
+            const mine = ++round;
+            const answer = next(open ? "allow" : deny ? "block" : "ask");
+            defineProperty(answer, "constructor", plain);
+            apply(then, answer, [choice => {
+              if (mine !== round) return;
+              deny = choice === "block";
+              open = choice === "allow";
+              ask = !deny && !open;
+              granted = false;
+              follow();
+            }, () => {
+              if (mine === round && open) { open = false; ask = true; }
+            }]);
+          };
+          if (next) {
+            follow();
+            // A page kept for Back missed what changed while it was away.
+            window.addEventListener("pageshow", event => { if (event.isTrusted && event.persisted) follow(); }, true);
+          }
           const report = why => {
-            try { window.webkit.messageHandlers.\(blockedMessage).postMessage(why); } catch (e) {}
+            try { send([why, token]); } catch (e) {}
           };
           const held = () => {
             try { return window.top.document.documentElement.hasAttribute("\(MediaInfo.hold)"); }
@@ -943,7 +1026,7 @@ final class Page: NSObject, WKNavigationDelegate {
           };
           // Whether `media` may play now; a refusal is reported.
           const allowed = media => {
-            if (!deny && (!ask || granted)) return true;
+            if (open || (!deny && granted)) return true;
             const tap = tapped();
             if (!deny && tap && onPlayer(media)) { granted = true; report("granted"); return true; }
             report(deny ? "deny" : tap ? "tap off the player" : "no tap");
@@ -954,11 +1037,87 @@ final class Page: NSObject, WKNavigationDelegate {
           // must not take for the system player's press.
           const scripted = new WeakSet();
           const play = HTMLMediaElement.prototype.play;
-          HTMLMediaElement.prototype.play = function () {
-            if (!allowed(this)) return refused();
-            scripted.add(this);
-            return play.apply(this, arguments);
+          const pause = HTMLMediaElement.prototype.pause;
+          // Media refused and not paused by the page since, and whether it
+          // was in the document. `refs` lists it without keeping it alive,
+          // as a feed drops many players nobody allowed.
+          const waiting = new WeakMap();
+          const refs = new Set();
+          const wait = media => {
+            if (!waiting.has(media)) refs.add(new WeakRef(media));
+            waiting.set(media, media.isConnected);
           };
+          const paused = new WeakSet();
+          const contexts = new Set();
+          const startWaiting = () => {
+            const all = [...refs].map(ref => ref.deref()).filter(media => media && waiting.has(media));
+            refs.clear();
+            for (const media of new Set(all)) {
+              const shown = waiting.get(media);
+              waiting.delete(media);
+              // The page took it out, as a player it gave up on.
+              if (shown && !media.isConnected) continue;
+              scripted.add(media);
+              play.call(media).catch(() => {});
+            }
+          };
+          HTMLMediaElement.prototype.play = function () {
+            paused.delete(this);
+            if (!allowed(this)) {
+              wait(this);
+              return refused();
+            }
+            waiting.delete(this);
+            scripted.add(this);
+            const played = play.apply(this, arguments);
+            if (presses && open) {
+              played.catch(error => {
+                if (error.name !== "NotAllowedError" || paused.has(this)) return;
+                wait(this);
+                report("press");
+              });
+            }
+            return played;
+          };
+          HTMLMediaElement.prototype.pause = function () {
+            waiting.delete(this);
+            paused.add(this);
+            return pause.apply(this, arguments);
+          };
+          const autoplays = () => [...document.querySelectorAll("video[autoplay], audio[autoplay]")]
+            .filter(media => media.paused && !media.played.length && !paused.has(media));
+          window.addEventListener("\(allowEvent)" + token, () => {
+            open = true;
+            deny = ask = false;
+            for (const media of autoplays()) if (!waiting.has(media)) wait(media);
+            startWaiting();
+            for (const context of contexts) resume.call(context).catch(() => {});
+          });
+          if (window === window.top) report("ready");
+          // A context WebKit holds for a press fires no event, so each one
+          // the page makes is kept, until it runs or closes, to be started,
+          // and one the page suspends later stays suspended. A proxy
+          // keeps the constructor a native function to the page.
+          const resume = window.AudioContext && window.AudioContext.prototype.resume;
+          const suspend = window.AudioContext && window.AudioContext.prototype.suspend;
+          if (window.AudioContext) {
+            const Native = window.AudioContext;
+            const kept = new Proxy(Native, {
+              construct(target, args, made) {
+                const context = Reflect.construct(target, args, made === kept ? target : made);
+                contexts.add(context);
+                context.addEventListener("statechange", () => {
+                  if (context.state !== "suspended") contexts.delete(context);
+                });
+                // Where WebKit asks for no press, a context starts by itself.
+                if (!open && !presses) apply(suspend, context, []).catch(() => {});
+                return context;
+              },
+            });
+            Native.prototype.constructor = kept;
+            window.AudioContext = kept;
+            if (window.webkitAudioContext === Native) window.webkitAudioContext = kept;
+          }
           // A play in the system's own player, Picture in Picture or full
           // screen, that the page didn't ask for is the user's press on it,
           // which ends a hold.
@@ -973,34 +1132,37 @@ final class Page: NSObject, WKNavigationDelegate {
               try { window.top.document.documentElement.removeAttribute("\(MediaInfo.hold)"); } catch (e) {}
               return;
             }
-            if (held()) { report("held"); media.pause(); return; }
-            if (!allowed(media)) media.pause();
+            if (held()) { report("held"); pause.call(media); return; }
+            if (!allowed(media)) { wait(media); pause.call(media); }
           }, true);
           for (const type of ["click", "keydown"]) {
             window.addEventListener(type, () => {
               try { window.top.document.documentElement.removeAttribute("\(MediaInfo.hold)"); } catch (e) {}
             }, true);
           }
-          if (deny) {
-            for (const Context of [window.AudioContext, window.webkitAudioContext]) {
-              if (Context) Context.prototype.resume = refused;
-            }
+          for (const Context of [window.AudioContext, window.webkitAudioContext]) {
+            if (!Context) continue;
+            Context.prototype.resume = function () {
+              return open || (!deny && (presses || tapped())) ? resume.call(this) : refused();
+            };
           }
-          if (!ask && !deny) return;
+          if (!presses && open) return;
           // iOS loads no media before a tap, so no media event says that
           // one marked to play by itself didn't: it is looked for once the
           // page has had a moment to start it.
-          // Sval acts on the first report alone, so the watch ends with it.
-          let waiting = false;
+          // Sval acts on the first refusal alone, so the watch goes on after
+          // one only for what the page adds once it is allowed.
+          let told = false;
+          let looking = false;
           const watch = new MutationObserver(() => check());
           const check = () => {
-            if (waiting || granted) return;
-            waiting = true;
+            if (looking || (!open && (granted || told))) return;
+            looking = true;
             setTimeout(() => {
-              waiting = false;
-              for (const media of document.querySelectorAll("video[autoplay], audio[autoplay]")) {
-                if (media.paused) { report("autoplay"); watch.disconnect(); return; }
-              }
+              looking = false;
+              if (!autoplays().length || (open && !presses)) return;
+              told = true;
+              report(open ? "press" : "autoplay");
             }, 1000);
           };
           if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", check);
@@ -1042,6 +1204,7 @@ final class Page: NSObject, WKNavigationDelegate {
     private static let typingMessage = "svalTyped"
     private static let playbackMessage = "svalPlayback"
     static let blockedMessage = "svalMediaBlocked"
+    static let choiceMessage = "svalMediaChoice"
     /// The page's frames with media playing; cleared when the page goes to
     /// another document.
     private var playingFrames = PlayingFrames()
@@ -1061,6 +1224,7 @@ final class Page: NSObject, WKNavigationDelegate {
         if pip { pipFrames.insert(frame) } else { pipFrames.remove(frame) }
         if inPictureInPicture != wasPiP { owner?.pictureInPictureChanged(self) }
         let changed = playingFrames.report(frame, playing: playing, muted: muted, unseen: unseen)
+        denyOnceStill()
         if changed || gesture {
             owner?.mediaReported(self, playing: playingFrames.perceived,
                                  muted: playingFrames.perceived && playingFrames.allMuted, gesture: gesture)
@@ -1082,6 +1246,7 @@ final class Page: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loadPending = false
         appLoading = false
         Diagnostics.log("page: a load failed to start: \(Diagnostics.name(error))")
         let error = error as NSError
@@ -1118,6 +1283,8 @@ final class Page: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        // The failure of a load this one replaced comes first, and clears it.
+        loadPending = true
         failure = nil
     }
 
@@ -1137,6 +1304,7 @@ final class Page: NSObject, WKNavigationDelegate {
         }
         if !playingFrames.isEmpty {
             playingFrames = PlayingFrames()
+            denyOnceStill()
             owner?.mediaReported(self, playing: false, muted: false, gesture: false)
         }
         if crashes.ended(at: webView.url, now: .now), let url = webView.url {
@@ -1183,14 +1351,109 @@ final class Page: NSObject, WKNavigationDelegate {
         let others = controller.userScripts.filter { $0 !== guardScript }
         controller.removeAllUserScripts()
         guarding = choice
-        guardScript = Self.guardScript(choice)
+        guardScript = Self.guardScript(choice, madeFor: media)
         for script in [guardScript] + others { controller.addUserScript(script) }
     }
 
-    private static func guardScript(_ choice: SiteRules.Media) -> WKUserScript {
-        WKUserScript(source: mediaGuard(deny: choice == .block, ask: choice == .ask),
+    private static func guardScript(_ choice: SiteRules.Media, madeFor media: SiteRules.Media) -> WKUserScript {
+        WKUserScript(source: mediaGuard(deny: choice == .block, ask: choice == .ask, presses: media != .allow),
                      injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)
     }
+
+    /// Has the page follow `choice` from its next play on, where it stands:
+    /// what plays plays on, and what was refused stays so, as the desktop's
+    /// gate has it. A load under way may be to another site, so its document
+    /// keeps the guard it was given.
+    func follow(_ choice: SiteRules.Media) {
+        if !loadPending { guardDocuments(choice) }
+        guard choice != standing else { return }
+        log("follows \(choice.words) in place")
+        standing = choice
+        if choice != .block { lift([.deny]) }
+        denyOnceStill()
+        endChoiceReplies(with: choice)
+    }
+
+    /// Has WebKit hold Always deny once nothing plays. Its suspension stops
+    /// what plays, which a choice made on a page leaves playing, so until
+    /// then the page's guards alone refuse the next play.
+    private func denyOnceStill() {
+        if standing == .block, !playing { suspend(.deny) }
+    }
+
+    /// Answers a guard following `told` once the choice is another.
+    fileprivate func awaitChoice(after told: String, reply: @escaping @MainActor (Any?, String?) -> Void) {
+        if told != Self.guardWord(standing) {
+            reply(Self.guardWord(standing), nil)
+        } else if choiceReplies.count < Self.choiceRepliesKept {
+            choiceReplies.append(reply)
+        } else {
+            reply(nil, "too many")
+        }
+    }
+
+    private func endChoiceReplies(with choice: SiteRules.Media?) {
+        let replies = choiceReplies
+        choiceReplies = []
+        for reply in replies { reply(choice.map(Self.guardWord), choice == nil ? "gone" : nil) }
+    }
+
+    /// `choice` as the guard's script names it.
+    static func guardWord(_ choice: SiteRules.Media) -> String {
+        switch choice {
+        case .allow: "allow"
+        case .ask: "ask"
+        case .block: "block"
+        }
+    }
+
+    /// Allows the page's media from here on, for `visit` or else as its
+    /// site's choice, and starts what was refused. The page stays as it is:
+    /// a new one would lose what the user did on it, such as the steps of a
+    /// sign-in.
+    func allowMedia(for visit: Visit?) {
+        self.visit = visit
+        follow(.allow)
+        startMedia()
+    }
+
+    /// Has the guards start what waits in every frame, for the user's own
+    /// press on Sval's controls alone: a page's message must never lead
+    /// here, since it would forge the user's press. WebKit takes a
+    /// script the app runs for the user's press
+    /// (`WebPageProxy::runJavaScriptInFrameInScriptWorld`'s
+    /// `forceUserGesture`), which its playback rule asks for.
+    private func startMedia() {
+        for (token, frame) in guards {
+            view.evaluateJavaScript(Self.allowScript(token), in: frame.isMainFrame ? nil : frame, in: .defaultClient)
+        }
+    }
+
+    /// Tells the guard that made `token` the user allowed the page's media.
+    static func allowScript(_ token: String) -> String {
+        "window.dispatchEvent(new Event(\"\(allowEvent)\(token)\")); null"
+    }
+
+    private static let allowEvent = "sval-allow-"
+
+    /// Whether `token` is one a guard makes, since it goes into a script.
+    static func isGuardToken(_ token: String) -> Bool {
+        (1...36).contains(token.count) && token.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
+    /// Drops the visit, for a choice the user makes for the site, which
+    /// takes its place.
+    func dropVisit() {
+        visit = nil
+    }
+
+    /// The frames whose guards Sval can tell the user allowed the media, by
+    /// the token each guard made: the top one, and each that reported a
+    /// refusal.
+    private var guards: [String: WKFrameInfo] = [:]
+    /// More than a page's players need, so a page that posts tokens of its
+    /// own keeps nothing growing.
+    private static let guardsKept = 64
 
     /// A response WebKit can't show, or one the site sends as an attachment,
     /// is downloaded. A PDF, which WebKit shows, stays in the tab.
@@ -1267,12 +1530,17 @@ final class Page: NSObject, WKNavigationDelegate {
     /// A page typed into keeps that until it goes to another page.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         appLoading = false
+        loadPending = false
+        standing = guarding
+        standingHost = webView.url?.host()
+        endChoiceReplies(with: nil)
         failure = nil
         stoppedAt = nil
         webView.pageZoom = webView.url?.host().map { PageZoom.level(for: $0, isPrivate: isPrivate) } ?? 1
         if guarding == .block { suspend(.deny) } else { lift([.deny]) }
         typedInto = false
         refusalsLogged.removeAll()
+        guards.removeAll()
         markup.committed()
         barFill.pageChanged()
         owner?.loaded(self)
@@ -1284,6 +1552,7 @@ final class Page: NSObject, WKNavigationDelegate {
         }
         if !playingFrames.isEmpty {
             playingFrames = PlayingFrames()
+            denyOnceStill()
             owner?.mediaReported(self, playing: false, muted: false, gesture: false)
         }
     }
@@ -1583,8 +1852,24 @@ private final class IconReport: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// Hands a frame's media change to its page, as `TypingReport` does.
-/// A page's word that Ask first refused its media. It says nothing more.
+/// Holds a guard's question until its page follows another choice.
+private final class ChoiceReply: NSObject, WKScriptMessageHandlerWithReply {
+    weak var page: Page?
+
+    init(page: Page) {
+        self.page = page
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        MainActor.assumeIsolated {
+            guard let page, let told = message.body as? String else { return replyHandler(nil, "gone") }
+            page.awaitChoice(after: told, reply: replyHandler)
+        }
+    }
+}
+
+/// A page's word that its guard refused media, or what came of it.
 private final class BlockedReport: NSObject, WKScriptMessageHandler {
     weak var page: Page?
 
@@ -1595,12 +1880,14 @@ private final class BlockedReport: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         // The page's own world can post here too, so only the guard's words
         // reach the log (CONTRIBUTING.md rule 10).
-        guard let why = message.body as? String, Page.refusalReasons.contains(why) else { return }
-        let main = message.frameInfo.isMainFrame
-        MainActor.assumeIsolated { page?.mediaRefusal(why, mainFrame: main) }
+        guard let words = message.body as? [String], words.count == 2, Page.refusalReasons.contains(words[0]),
+              Page.isGuardToken(words[1]) else { return }
+        let frame = message.frameInfo
+        MainActor.assumeIsolated { page?.mediaRefusal(words[0], token: words[1], frame: frame) }
     }
 }
 
+/// Hands a frame's media change to its page, as `TypingReport` does.
 private final class PlaybackReport: NSObject, WKScriptMessageHandler {
     weak var page: Page?
 

@@ -489,7 +489,7 @@ site's `autoplay-media` permission.
 - The media button is a plain on and off for this visit. It shows whether
   media plays on the page now, and lights up when the page tried to play and
   the site is on Ask first. Off, a click allows media for this visit and
-  reloads. On, a click stops what plays and blocks media for the rest of the
+  starts what was blocked, without a reload. On, a click stops what plays and blocks media for the rest of the
   visit. It saves nothing.
 - The site menu holds the site's saved choice, in the same three words as
   the default in Settings.

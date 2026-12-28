@@ -56,6 +56,7 @@ service-worker-script-policy.patch
 media-autoplay-site-permission.patch
 media-autoplay-press.patch
 autoplay-actor-known-events.patch
+media-play-blocked-in-place.patch
 fp-webgpu-timestamp-query-hidden.patch
 history-opens-in-tabs.patch
 app-menu-notices-need-the-button.patch
@@ -548,6 +549,7 @@ extension-sidebar-menu-item.patch
 own-menu-bar.patch
 own-menu-bar.delete
 webauthn-unreachable-passkeys.patch
+webauthn-capabilities-without-entitlement.patch
 reader-leave-while-loading.patch
 split-view-link-pane.patch
 own-page-menu.patch

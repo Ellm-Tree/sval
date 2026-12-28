@@ -129,9 +129,7 @@ add_task(async function allow_for_this_visit_plays_the_page() {
   reset();
   await BrowserTestUtils.withNewTab(GATE_PAGE, async browser => {
     const prompt = await promptFor(browser);
-    const reloaded = BrowserTestUtils.browserLoaded(browser);
     await answer(prompt.button);
-    await within(reloaded, 10_000, "the reload allowing media");
     Assert.equal(await asPage(browser, videoProbe), "resolved", "it plays");
     Assert.equal(
       mediaButton().getAttribute("sval-media"),
@@ -151,14 +149,123 @@ add_task(async function always_allow_saves_the_sites_choice() {
   reset();
   await BrowserTestUtils.withNewTab(GATE_PAGE, async browser => {
     const prompt = await promptFor(browser);
-    const reloaded = BrowserTestUtils.browserLoaded(browser);
     await answer(prompt.querySelector(".sval-prompt-action-button"));
-    await within(reloaded, 10_000, "the reload allowing media");
     Assert.equal(await asPage(browser, videoProbe), "resolved", "it plays");
     Assert.equal(
       SvalSiteProtections.mediaFor("example.com"),
       "allow",
       "and the site is on Always allow"
+    );
+  });
+  reset();
+});
+
+/**
+ * In the page: tries to play three videos and an `AudioContext`, all
+ * blocked, and pauses the third video, as a page that gave up on it does.
+ */
+async function blockedMedia() {
+  const canvas = document.createElement("canvas");
+  canvas.getContext("2d").fillRect(0, 0, 1, 1);
+  const video = () => {
+    const made = document.createElement("video");
+    made.muted = true;
+    made.srcObject = canvas.captureStream();
+    return made;
+  };
+  window.asked = video();
+  window.detached = video();
+  window.givenUp = video();
+  document.body.append(window.asked, window.givenUp);
+  window.context = new AudioContext();
+  const plays = [window.asked, window.detached, window.givenUp].map(v =>
+    v.play().then(
+      () => "resolved",
+      e => e.name
+    )
+  );
+  const answers = await Promise.all(plays);
+  window.givenUp.pause();
+  return answers.join();
+}
+
+/** In the page: resolves once what the page left waiting plays. */
+async function blockedMediaPlays() {
+  const playing = v =>
+    v.paused && new Promise(resolve => (v.onplaying = () => resolve()));
+  await Promise.all([playing(window.asked), playing(window.detached)]);
+  while (window.context.state !== "running") {
+    await new Promise(resolve =>
+      window.context.addEventListener("statechange", resolve, { once: true })
+    );
+  }
+  return window.givenUp.paused;
+}
+
+/**
+ * Opens the prompt over `blockedMedia`, allows with the button `pick`
+ * returns, and checks what plays.
+ *
+ * @param {Function} pick Takes the prompt, returns the answer's button.
+ */
+async function allowInPlace(pick) {
+  reset();
+  await BrowserTestUtils.withNewTab(GATE_PAGE, async browser => {
+    const shown = BrowserTestUtils.waitForEvent(
+      PopupNotifications.panel,
+      "popupshown"
+    );
+    Assert.equal(
+      await asPage(browser, blockedMedia),
+      "NotAllowedError,NotAllowedError,NotAllowedError",
+      "the page's media is blocked"
+    );
+    await within(shown, 10_000, "the media prompt");
+    await answer(pick(PopupNotifications.panel.firstElementChild));
+    // The page's own variables answer, so it was never reloaded.
+    Assert.ok(
+      await asPage(browser, blockedMediaPlays),
+      "what was blocked plays in place, and a video the page paused stays so"
+    );
+  });
+  reset();
+}
+
+add_task(async function allow_for_this_visit_starts_blocked_media_in_place() {
+  await allowInPlace(prompt => prompt.button);
+});
+
+add_task(async function always_allow_starts_blocked_media_in_place() {
+  await allowInPlace(prompt =>
+    prompt.querySelector(".sval-prompt-action-button")
+  );
+});
+
+add_task(async function allowing_starts_a_video_in_another_sites_frame() {
+  reset();
+  await BrowserTestUtils.withNewTab(GATE_PAGE, async browser => {
+    const frame = await SpecialPowers.spawn(
+      browser,
+      [GATE_PAGE.replace("example.com", "example.org")],
+      async src => {
+        const made = content.document.createElement("iframe");
+        made.src = src;
+        const loaded = ContentTaskUtils.waitForEvent(made, "load");
+        content.document.body.append(made);
+        await loaded;
+        return made.browsingContext;
+      }
+    );
+    const shown = BrowserTestUtils.waitForEvent(
+      PopupNotifications.panel,
+      "popupshown"
+    );
+    await asPage(frame, blockedMedia);
+    await within(shown, 10_000, "the media prompt");
+    await answer(PopupNotifications.panel.firstElementChild.button);
+    Assert.ok(
+      await asPage(frame, blockedMediaPlays),
+      "the frame's media plays"
     );
   });
   reset();

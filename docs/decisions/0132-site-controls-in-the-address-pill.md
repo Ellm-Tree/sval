@@ -22,8 +22,8 @@ site permissions as small icons in the address bar, each with its own popup.
   nothing for the site.
 - **The media button is a plain on and off for this visit.** It shows whether
   media plays on the page now, as the site's choice or the global default
-  decides, and shows sound the page plays as playing whatever let it. Off, a click allows media for this visit and reloads. On, a click
-  stops what plays and blocks media for the rest of the visit. It saves
+  decides, and shows sound the page plays as playing whatever let it. Off, a click allows media for this visit and
+  starts what was blocked. On, a click stops what plays and blocks media for the rest of the visit. It saves
   nothing.
 - **The JavaScript button saves a choice for the site**: one click
   turns script on or off for the site, on every device, and reloads.
@@ -59,6 +59,15 @@ site permissions as small icons in the address bar, each with its own popup.
   output and `AnalyserNode` data also fingerprint the device.
   `OfflineAudioContext` renders, with noise, as the fingerprinting catalogue
   decides.
+- **A video and audio choice never reloads the page.** What the gate refused starts where
+  it is, from the prompt, the media button and the site menu alike, on every
+  platform. A reload gives a page a fresh start, but it loses what the person
+  did there: Microsoft's sign-in went back a step. A page that gave up on its
+  player after the refusal plays on the person's press or their own reload, and
+  no automatic reload stands in, so Allow does one thing. A press of play
+  starts the pressed video alone. Ask first and Always deny hold from the
+  page's next play: what already plays plays on until it pauses. A choice from
+  another device holds the same way and starts nothing.
 - **Ask first asks.** A page whose play is blocked on a site set to Ask first
   opens a prompt from the media button: allow for this visit, always allow, or
   don't allow for this visit. A choice named Ask first that only lights a

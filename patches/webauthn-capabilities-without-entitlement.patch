@@ -1,0 +1,108 @@
+Sval: say what passkeys a Mac without Apple's entitlement can use
+
+PublicKeyCredential.getClientCapabilities gives every Mac the values of
+macOS's passkey service. Without the
+com.apple.developer.web-browser.public-key-credential entitlement
+WebAuthnService falls back to authenticator-rs, which reaches only security
+keys, so a site was told it could ask for a passkey nothing could answer.
+The values come from the service in use: where it has no platform
+authenticator they are the ones Linux gives.
+
+diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCredential.cpp
+index a5c4ebb517..096255c20e 100644
+--- a/dom/webauthn/PublicKeyCredential.cpp
++++ b/dom/webauthn/PublicKeyCredential.cpp
+@@ -255,7 +255,19 @@ already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(
+   entry->mValue = false;
+ #endif
+ 
++#ifdef XP_MACOSX
++  nsCOMPtr<nsPIDOMWindowInner> window =
++      do_QueryInterface(aGlobal.GetAsSupports());
++  if (!window) {
++    aError.Throw(NS_ERROR_FAILURE);
++    return nullptr;
++  }
++  RefPtr<WebAuthnHandler> handler =
++      window->Navigator()->Credentials()->GetWebAuthnHandler();
++  handler->ResolveClientCapabilities(promise, std::move(capabilities));
++#else
+   promise->MaybeResolve(capabilities);
++#endif
+   return promise.forget();
+ }
+ 
+diff --git a/dom/webauthn/WebAuthnHandler.cpp b/dom/webauthn/WebAuthnHandler.cpp
+index 7bae79e0a8..f775860497 100644
+--- a/dom/webauthn/WebAuthnHandler.cpp
++++ b/dom/webauthn/WebAuthnHandler.cpp
+@@ -693,6 +693,42 @@ void WebAuthnHandler::IsUVPAA(const RefPtr<Promise>& aPromise) {
+       });
+ }
+ 
++#ifdef XP_MACOSX
++void WebAuthnHandler::ResolveClientCapabilities(
++    const RefPtr<Promise>& aPromise, Record<nsString, bool>&& aCapabilities) {
++  if (!MaybeCreateActor()) {
++    aPromise->MaybeReject(NS_ERROR_DOM_OPERATION_ERR);
++    return;
++  }
++
++  mActor->SendRequestIsUVPAA()->Then(
++      GetCurrentSerialEventTarget(), __func__,
++      [promise = RefPtr{aPromise}, capabilities = std::move(aCapabilities)](
++          const PWebAuthnTransactionChild::RequestIsUVPAAPromise::
++              ResolveOrRejectValue& aValue) mutable {
++        if (!aValue.IsResolve() || !aValue.ResolveValue()) {
++          // authenticator-rs answers, as on Linux, so these are the values
++          // Linux gives.
++          for (auto& entry : capabilities.Entries()) {
++            if (entry.mKey.EqualsLiteral("extension:largeBlob") ||
++                entry.mKey.EqualsLiteral("hybridTransport") ||
++                entry.mKey.EqualsLiteral("passkeyPlatformAuthenticator") ||
++                entry.mKey.EqualsLiteral(
++                    "userVerifyingPlatformAuthenticator")) {
++              entry.mValue = false;
++            } else if (entry.mKey.EqualsLiteral(
++                           "extension:credentialProtectionPolicy") ||
++                       entry.mKey.EqualsLiteral(
++                           "extension:enforceCredentialProtectionPolicy")) {
++              entry.mValue = true;
++            }
++          }
++        }
++        promise->MaybeResolve(capabilities);
++      });
++}
++#endif
++
+ void WebAuthnHandler::FinishMakeCredential(
+     const WebAuthnMakeCredentialResult& aResult) {
+   MOZ_ASSERT(NS_IsMainThread());
+diff --git a/dom/webauthn/WebAuthnHandler.h b/dom/webauthn/WebAuthnHandler.h
+index cda66f4bfc..1d2697a432 100644
+--- a/dom/webauthn/WebAuthnHandler.h
++++ b/dom/webauthn/WebAuthnHandler.h
+@@ -11,6 +11,7 @@
+ #include "mozilla/dom/PWebAuthnTransaction.h"
+ #include "mozilla/dom/PWebAuthnTransactionChild.h"
+ #include "mozilla/dom/Promise.h"
++#include "mozilla/dom/Record.h"
+ #include "mozilla/dom/WebAuthnTransactionChild.h"
+ 
+ /*
+@@ -96,6 +97,14 @@ class WebAuthnHandler final : public AbortFollower {
+ 
+   void IsUVPAA(const RefPtr<Promise>& aPromise);
+ 
++#ifdef XP_MACOSX
++  // Sval: resolves aPromise with aCapabilities, changed to what a security
++  // key alone can do where Sval lacks the entitlement macOS asks for before
++  // it offers passkeys.
++  void ResolveClientCapabilities(const RefPtr<Promise>& aPromise,
++                                 Record<nsString, bool>&& aCapabilities);
++#endif
++
+   void ActorDestroyed();
+ 
+   // AbortFollower

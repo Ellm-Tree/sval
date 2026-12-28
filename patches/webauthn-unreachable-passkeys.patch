@@ -104,13 +104,17 @@ diff --git a/toolkit/locales/en-US/toolkit/webauthnDialog.ftl b/toolkit/locales/
 index 9de37dd2b3..9021b79535 100644
 --- a/toolkit/locales/en-US/toolkit/webauthnDialog.ftl
 +++ b/toolkit/locales/en-US/toolkit/webauthnDialog.ftl
-@@ -34,7 +34,8 @@ webauthn-uv-invalid-short-prompt = User verification failed. Try again.
+@@ -34,7 +34,12 @@ webauthn-uv-invalid-short-prompt = User verification failed. Try again.
  
  # Variables:
  #  $hostname (String): the origin (website) asking for the security key.
 -webauthn-user-presence-prompt = Touch your security key to continue with { $hostname }.
-+webauthn-user-presence-prompt = Use a security key to continue on { $hostname }
-+webauthn-user-presence-prompt-hint = If you added a security key to this site, plug in and touch the key. { -brand-short-name } can’t use passkeys saved on this computer or your phone.
++webauthn-user-presence-prompt = { $hostname } asked for a passkey or security key
++webauthn-user-presence-prompt-hint =
++  { PLATFORM() ->
++      [macos] { -brand-short-name } can’t use Touch ID or saved passkeys yet. We’re waiting for Apple’s approval. If you have a USB security key, plug in and touch the key. Otherwise, cancel and choose another way on the site.
++     *[other] { -brand-short-name } can’t use saved passkeys. If you have a USB security key, plug in and touch the key. Otherwise, cancel and choose another way on the site.
++  }
  # The website is asking for extended information about your
  # hardware authenticator that shouldn't be generally necessary. Permitting
  # this is safe if you only use one account at this website. If you have

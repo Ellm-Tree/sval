@@ -355,15 +355,22 @@ extension Browser {
         mediaLog("tab \(Self.tag(id)) page made again: \(why)")
     }
 
-    /// Makes every page whose site's video and audio choice changed again,
-    /// as the desktop's choice reaches its pages.
+    /// Has every page whose site's video and audio choice changed follow it
+    /// from its next play on, where the page stands, as the desktop's pages
+    /// do. The choice can come from another device, so it starts nothing:
+    /// starting media counts as the user's press, which only their own
+    /// choice here is (`chooseFrontMedia`).
     func applyMediaChoices() {
-        for (id, page) in pages where !page.isPin {
-            let rules = model.siteRules(private: page.isPrivate)
-            guard let host = page.view.url?.host(), page.visit?.site != (SiteRules.site(of: host) ?? host),
-                  rules.media(for: host) != page.media else { continue }
-            remake(id, loading: nil, why: "the site's choice changed from \(page.media.words) to \(rules.media(for: host).words)")
-        }
+        for page in pages.values { applyMediaChoice(to: page) }
+    }
+
+    private func applyMediaChoice(to page: Page) {
+        guard !page.isPin, let host = page.standingHost else { return }
+        let visited = page.visit?.site == (SiteRules.site(of: host) ?? host)
+        let choice = visited ? .allow : model.siteRules(private: page.isPrivate).media(for: host)
+        guard choice != page.standing else { return }
+        page.follow(choice)
+        if mediaRefused[page.tabId] != nil { mediaRefused[page.tabId] = choice == .allow ? nil : choice }
     }
 
     /// Whether the bar asks to allow the page in front's media.
@@ -385,27 +392,58 @@ extension Browser {
     }
 
     /// Allows media on the page in front for this visit, as the desktop's
-    /// media button does: the page is made again to play
-    /// media, and saves nothing.
+    /// media button does. It saves nothing.
     func allowMediaForVisit() {
-        guard let id = currentTabId, let host = pages[id]?.view.url?.host() else { return }
-        visits[id] = Page.Visit(site: SiteRules.site(of: host) ?? host, since: .now)
-        remake(id, loading: nil, why: "Allow Video and Audio")
+        guard let page = currentTabId.flatMap({ pages[$0] }), let host = page.standingHost else { return }
+        allowMedia(page, for: Page.Visit(site: SiteRules.site(of: host) ?? host, since: .now))
     }
 
-    /// Saves Always allow as the page in front's site's choice, which makes
-    /// the page again to play media (`applyMediaChoices`).
+    /// Runs `save`, which saves the user's `choice` for the site of `host`,
+    /// the page in front. The choice takes the place of a visit's, as the desktop's
+    /// site menu has it.
+    func chooseFrontMedia(_ choice: SiteRules.Media, on host: String?, saving save: () async -> Void) async {
+        if choice == .allow { return await allowFrontMedia(on: host, saving: save) }
+        if let id = currentTabId {
+            visits[id] = nil
+            pages[id]?.dropVisit()
+        }
+        await save()
+        // Without its visit the page follows the choice even where the save
+        // changed nothing.
+        applyMediaChoices()
+    }
+
+    /// Runs `save`, which saves the user's Always allow for the site of
+    /// `host`, then starts the media of the page in front, if that site's
+    /// document stood there throughout.
+    private func allowFrontMedia(on host: String?, saving save: () async -> Void) async {
+        let page = currentTabId.flatMap { pages[$0] }
+        await save()
+        guard let page, page.tabId == currentTabId, pages[page.tabId] === page, page.standingHost != nil, page.standingHost == host else { return }
+        allowMedia(page, for: nil)
+    }
+
+    /// Starts `page`'s media where it stands, and ends its ask.
+    private func allowMedia(_ page: Page, for visit: Page.Visit?) {
+        mediaRefused[page.tabId] = nil
+        visits[page.tabId] = visit
+        page.allowMedia(for: visit)
+        mediaLog("tab \(Self.tag(page.tabId)) media allowed in place")
+    }
+
+    /// Saves Always allow as the page in front's site's choice, and starts
+    /// its media.
     func alwaysAllowMedia() async {
-        guard let id = currentTabId, let page = pages[id], let host = page.view.url?.host() else { return }
+        guard let id = currentTabId, let page = pages[id], let host = page.standingHost else { return }
         let name = SiteRules.scope(of: host) ?? host
         // A private tab's choice stays in the session, as the desktop's
         // private window keeps it.
         if page.isPrivate {
-            model.setPrivateMedia(name, to: .allow)
+            await allowFrontMedia(on: host) { model.setPrivateMedia(name, to: .allow) }
             return
         }
         let change = model.siteRules(private: false).mediaChange(for: name, to: .allow)
-        await model.setSetting(change.key, to: change.value)
+        await allowFrontMedia(on: host) { await model.setSetting(change.key, to: change.value) }
     }
 
     /// What `id`'s media is, for the media card.
@@ -554,15 +592,18 @@ extension Browser: PageOwner {
         model.siteRules(private: page.isPrivate).media(for: host)
     }
 
-    func remake(_ page: Page, loading url: URL, why: String) {
+    func remake(_ page: Page, loading url: URL?, why: String) {
         remake(page.tabId, loading: url, why: why)
     }
 
     func mediaBlocked(_ page: Page) {
         let id = page.tabId
         guard pages[id] === page, mediaRefused[id] == nil else { return }
-        mediaRefused[id] = page.guarding
-        if page.guarding == .ask, id == currentTabId {
+        // Allowed media WebKit still holds for a press waits on the bar's
+        // button too.
+        let choice = page.standing == .allow ? .ask : page.standing
+        mediaRefused[id] = choice
+        if choice == .ask, id == currentTabId {
             AccessibilityNotification.Announcement("Video and audio blocked").post()
         }
     }
@@ -593,6 +634,8 @@ extension Browser: PageOwner {
         downloads.forget(tab: id)
         mediaRefused[id] = nil
         askClosed.remove(id)
+        // The choice can have changed as the document loaded.
+        applyMediaChoice(to: page)
         // The new document has no media of its own yet. Media in Picture
         // in Picture keeps its entry, for its frames' reports to settle.
         if media[id] != nil, !page.inPictureInPicture {

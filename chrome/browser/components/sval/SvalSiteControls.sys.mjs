@@ -726,6 +726,23 @@ function endVisit(browser) {
 }
 
 /**
+ * Starts what the gate blocked on the tab's page, once the page is allowed
+ * to play. The page stays as it is, since a reload would lose what the
+ * person did on it, such as the steps of a sign-in.
+ *
+ * @param {Element} browser
+ */
+function playBlocked(browser) {
+  browser.browsingContext?.currentWindowGlobal
+    ?.getActor("Autoplay")
+    .playBlocked()
+    .catch(err => {
+      // The page can leave before its process answers.
+      SvalLog.debug(`could not start media: ${SvalLog.errorName(err)}`);
+    });
+}
+
+/**
  * One window's site controls.
  */
 class SiteControls {
@@ -797,7 +814,7 @@ class SiteControls {
     this.confirmingClear = false;
     this.picked = null;
     this.counted.clear();
-    this.reloadChanged();
+    this.applyChanged();
     const mode = this.pendingMode;
     this.pendingMode = null;
     if (mode) {
@@ -1161,7 +1178,6 @@ class SiteControls {
     }
     askedVisits.set(browser, media.site);
     const what = triedWords(media);
-    const reload = () => browser.reload();
     browser[`${MEDIA_ANCHOR}popupnotificationanchor`] =
       this.doc.getElementById(MEDIA_BUTTON_ID);
     win.PopupNotifications.show(
@@ -1174,7 +1190,7 @@ class SiteControls {
         accessKey: "A",
         callback: () => {
           startVisit(browser, media.site, "allow");
-          reload();
+          playBlocked(browser);
         },
       },
       [
@@ -1192,7 +1208,7 @@ class SiteControls {
               SvalSiteProtections.coverOrigin(browser.contentPrincipal);
             }
             endVisit(browser);
-            reload();
+            playBlocked(browser);
           },
         },
       ],
@@ -1203,8 +1219,7 @@ class SiteControls {
 
   /**
    * The media button's command: media that plays stops for the rest of the
-   * visit, at once, and media that is blocked plays for the visit after a
-   * reload, since a page asks to play as it loads.
+   * visit, at once, and media that is blocked plays for the visit.
    */
   toggleMedia() {
     const media = mediaOf(this.win);
@@ -1221,7 +1236,7 @@ class SiteControls {
       this.update();
       return;
     }
-    browser.reload();
+    playBlocked(browser);
   }
 
   /**
@@ -2852,34 +2867,30 @@ class SiteControls {
   }
 
   /**
-   * As the menu closes, reloads each tab whose host it moved to Always
-   * allow, so its page plays, since a page asks to play as it loads, and
-   * each tab whose permissions it changed, since a permission gates only a
-   * page's next request and leaves what the page already holds running.
+   * As the menu closes, starts the blocked media of each tab whose host it
+   * moved to Always allow, and reloads each tab whose permissions it
+   * changed, since a permission gates only a page's next request and leaves
+   * what the page already holds running.
    * What counts is the state the menu closes on, because arrow keys pass
    * through Always allow on the way to another choice, and a person may come
    * back to the one the menu opened with.
    */
-  reloadChanged() {
-    const reload = new Set();
+  applyChanged() {
     for (const [browser, { host, session, before }] of this.mediaChanged) {
       if (
         before !== "allow" &&
         SvalSiteProtections.mediaFor(host, session) === "allow"
       ) {
-        reload.add(browser);
+        playBlocked(browser);
       }
     }
     for (const [browser, before] of this.permissionsChanged) {
       if (permissionStates(browser) !== before) {
-        reload.add(browser);
+        browser.reload();
       }
     }
     this.mediaChanged.clear();
     this.permissionsChanged.clear();
-    for (const browser of reload) {
-      browser.reload();
-    }
   }
 
   /**

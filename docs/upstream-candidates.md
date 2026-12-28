@@ -21,6 +21,20 @@ Each entry gives:
 
 ## Sval's own fixes
 
+### A Mac build without the passkey entitlement tells sites it has passkeys
+
+- **Patch**: `webauthn-capabilities-without-entitlement.patch`.
+- **Mozilla bug**: none searched for or filed yet.
+- **Defect**: `PublicKeyCredential::GetClientCapabilities` picks its values by
+  platform, so every Mac reports a platform authenticator and hybrid
+  transport. Without the `com.apple.developer.web-browser.public-key-credential`
+  entitlement, or with `security.webauthn.enable_macos_passkeys` off,
+  `WebAuthnService` uses authenticator-rs, which has neither.
+- **Evidence**: `browser_sval_passkey_transports.js`,
+  `test_sites_learn_only_security_keys_work`, on macOS.
+- **Upstream**: the patch asks the service in use through `RequestIsUVPAA`.
+  Mozilla may prefer a capabilities message of its own.
+
 ### A PDF markup tool turned on by key during a zoom never finishes turning on
 
 - **Patch**: `patches/pdf-tool-by-key-after-zoom.patch`

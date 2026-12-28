@@ -21,7 +21,7 @@ final class PageOwnerStub: PageOwner {
     func pressed(_ page: Page) {}
     func scrolled(_ page: Page, _ report: ScrollReport) {}
     func mediaChoice(for host: String?, on page: Page) -> SiteRules.Media { page.media }
-    func remake(_ page: Page, loading url: URL, why: String) {}
+    func remake(_ page: Page, loading url: URL?, why: String) {}
     func mediaBlocked(_ page: Page) {}
     func mediaGranted(_ page: Page) {}
     func loadFailed(_ page: Page) { onFailure?() }

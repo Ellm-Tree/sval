@@ -73,10 +73,13 @@ async function playTitled(win, mark, source = "graph") {
   await within(shown, 10_000, "the media prompt");
   const prompt = panel.firstElementChild;
   Assert.equal(prompt.notification.id, "sval-media", "the media prompt opens");
-  const reloaded = BrowserTestUtils.browserLoaded(browser);
   await clickOn(prompt.button, "Allow for this visit");
-  await within(reloaded, 10_000, "the reload allowing media");
-  await pageReady(browser, PAGE_URL);
+  // The context asked with is not the sound under test.
+  await within(
+    SpecialPowers.spawn(browser, [], () => content.blockedContext.close()),
+    10_000,
+    "the page closing its first context"
+  );
   await within(
     SpecialPowers.spawn(browser, [mark, source], async (title, kind) => {
       content.document.title = title;

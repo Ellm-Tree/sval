@@ -1,0 +1,230 @@
+Sval: play what the media gate refused, once the user allows it
+
+Under media.autoplay.site-permission-only the front end allows a page's
+media after the page already tried to play it. A reload would let the page
+try again, and lose what the user did on the page, such as the steps of a
+sign-in.
+
+HTMLMediaElement remembers a refused play, from play() or the autoplay
+attribute, until the element plays, is paused or loads something else.
+Document.playBlockedMedia, chrome-only, plays each such element, those out
+of the tree included, and starts each refused AudioContext. The Autoplay
+actor's playBlocked runs it in every frame of the tab.
+
+The permission's change alone starts nothing: a press of play allows media
+for the visit too, and must start only the video pressed.
+
+diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
+index b190ac7436..a7cec81c62 100644
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -18882,6 +18882,18 @@ void Document::ClearUserGestureActivation() {
+   }
+ }
+ 
++void Document::PlayBlockedMedia() {
++  EnumerateActivityObservers([](nsISupports* aSupports) {
++    nsCOMPtr<nsIContent> content(do_QueryInterface(aSupports));
++    if (RefPtr element = HTMLMediaElement::FromNodeOrNull(content)) {
++      element->PlayIfBlocked();
++    }
++  });
++  if (nsCOMPtr<nsPIDOMWindowInner> window = GetInnerWindow()) {
++    window->StartBlockedAudioContexts();
++  }
++}
++
+ bool Document::HasValidTransientUserGestureActivation() const {
+   RefPtr<WindowContext> wc = GetWindowContext();
+   return wc && wc->HasValidTransientUserGestureActivation();
+diff --git a/dom/base/Document.h b/dom/base/Document.h
+index 8ba5f34df2..a5f00b8eb0 100644
+--- a/dom/base/Document.h
++++ b/dom/base/Document.h
+@@ -4032,6 +4032,10 @@ class Document : public nsINode,
+   // timed out or hasn't been consumed.
+   bool HasValidTransientUserGestureActivation() const;
+ 
++  // Sval: starts what the media gate refused in this document, elements out
++  // of the tree included, once the page is allowed to play.
++  void PlayBlockedMedia();
++
+   // Return true if HasValidTransientUserGestureActivation() would return true,
+   // and consume the activation.
+   bool ConsumeTransientUserGestureActivation();
+diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
+index ec7c841ad2..8d6efe879d 100644
+--- a/dom/base/nsGlobalWindowInner.cpp
++++ b/dom/base/nsGlobalWindowInner.cpp
+@@ -2643,6 +2643,12 @@ void nsPIDOMWindowInner::UnmuteAudioContexts() {
+   }
+ }
+ 
++void nsPIDOMWindowInner::StartBlockedAudioContexts() {
++  for (uint32_t i = 0; i < mAudioContexts.Length(); ++i) {
++    mAudioContexts[i]->StartBlockedAudioContextIfAllowed();
++  }
++}
++
+ WindowProxyHolder nsGlobalWindowInner::Window() {
+   return WindowProxyHolder(GetBrowsingContext());
+ }
+diff --git a/dom/base/nsPIDOMWindow.h b/dom/base/nsPIDOMWindow.h
+index 2a2ec2882e..1e1a12e251 100644
+--- a/dom/base/nsPIDOMWindow.h
++++ b/dom/base/nsPIDOMWindow.h
+@@ -152,6 +152,8 @@ class nsPIDOMWindowInner : public mozIDOMWindow {
+   void RemoveAudioContext(mozilla::dom::AudioContext* aAudioContext);
+   void MuteAudioContexts();
+   void UnmuteAudioContexts();
++  // Sval: starts the contexts the media gate refused, once the page may play.
++  void StartBlockedAudioContexts();
+ 
+   void SetAudioCapture(bool aCapture);
+ 
+diff --git a/dom/media/mediaelement/HTMLMediaElement.cpp b/dom/media/mediaelement/HTMLMediaElement.cpp
+index fd9aec26db..b090c4ccaf 100644
+--- a/dom/media/mediaelement/HTMLMediaElement.cpp
++++ b/dom/media/mediaelement/HTMLMediaElement.cpp
+@@ -2588,6 +2588,7 @@ void HTMLMediaElement::AbortExistingLoads() {
+   mPlayed = new TimeRanges(ToSupports(OwnerDoc()));
+   mLoadedDataFired = false;
+   mCanAutoplayFlag = true;
++  mWaitsForPermissionToPlay = false;
+   mIsLoadingFromSourceChildren = false;
+   mSuspendedAfterFirstFrame = false;
+   mAllowSuspendAfterFirstFrame = true;
+@@ -3719,6 +3720,7 @@ void HTMLMediaElement::PauseInternal() {
+   // Step 1,
+   // https://html.spec.whatwg.org/multipage/media.html#internal-pause-steps
+   mCanAutoplayFlag = false;
++  mWaitsForPermissionToPlay = false;
+   // We changed mPaused and mCanAutoplayFlag which can affect
+   // AddRemoveSelfReference
+   AddRemoveSelfReference();
+@@ -5054,6 +5056,7 @@ already_AddRefed<Promise> HTMLMediaElement::Play(ErrorResult& aRv) {
+     MaybeMarkSHEntryAsUserInteracted();
+   } else {
+     AUTOPLAY_LOG("reject MediaElement {} to play", fmt::ptr(this));
++    mWaitsForPermissionToPlay = true;
+     AsyncRejectPendingPlayPromises(NS_ERROR_DOM_MEDIA_NOT_ALLOWED_ERR);
+   }
+   return promise.forget();
+@@ -5119,7 +5122,14 @@ void HTMLMediaElement::MaybeRecordRuntimeMutedContentAttrImpact() {
+   mRecordedRuntimeContentAttrImpact = true;
+ }
+ 
++void HTMLMediaElement::PlayIfBlocked() {
++  if (mWaitsForPermissionToPlay && AllowedToPlay()) {
++    Play();
++  }
++}
++
+ void HTMLMediaElement::PlayInternal(bool aHandlingUserInput) {
++  mWaitsForPermissionToPlay = false;
+ #if defined(MOZ_WIDGET_ANDROID)
+   AUTOPLAY_LOG("Stop observing GV autoplay permission (PlayInternal starting)");
+   StopObservingGVAutoplayIfNeeded();
+@@ -6960,6 +6970,7 @@ void HTMLMediaElement::CheckAutoplayDataReady() {
+     return;
+   }
+   if (!AllowedToPlay()) {
++    mWaitsForPermissionToPlay = true;
+     DispatchEventsWhenPlayWasNotAllowed();
+     return;
+   }
+@@ -6970,6 +6981,7 @@ void HTMLMediaElement::CheckAutoplayDataReady() {
+ }
+ 
+ void HTMLMediaElement::RunAutoplay() {
++  mWaitsForPermissionToPlay = false;
+   mAllowedToPlayPromise.ResolveIfExists(true, __func__);
+   mPaused = false;
+   UpdatePlaybackPseudoClasses();
+diff --git a/dom/media/mediaelement/HTMLMediaElement.h b/dom/media/mediaelement/HTMLMediaElement.h
+index c77089bdd0..ed4f015aa6 100644
+--- a/dom/media/mediaelement/HTMLMediaElement.h
++++ b/dom/media/mediaelement/HTMLMediaElement.h
+@@ -360,6 +360,10 @@ class HTMLMediaElement : public nsGenericHTMLElement,
+ 
+   void RunAutoplay();
+ 
++  // Sval: plays the element if the media gate refused its last play and the
++  // page is allowed to play. For the front end, as the user allows it.
++  void PlayIfBlocked();
++
+   // Start listening for async GV autoplay permission request results.
+   void StartObservingGVAutoplayIfNeeded();
+ 
+@@ -1879,6 +1883,10 @@ class HTMLMediaElement : public nsGenericHTMLElement,
+   // bfcache.
+   bool mHasEverBeenBlockedForAutoplay = false;
+ 
++  // Sval: true from a refused play until the element plays, is paused or
++  // loads something else (`PlayIfBlocked`).
++  bool mWaitsForPermissionToPlay = false;
++
+   // True if we have dispatched a task for text track changed, will be unset
+   // when we starts processing text track changed.
+   // https://html.spec.whatwg.org/multipage/media.html#pending-text-track-change-notification-flag
+diff --git a/dom/webidl/Document.webidl b/dom/webidl/Document.webidl
+index 944864e0b2..8506a0b01b 100644
+--- a/dom/webidl/Document.webidl
++++ b/dom/webidl/Document.webidl
+@@ -585,6 +585,13 @@ partial interface Document {
+   boolean consumeTransientUserGestureActivation();
+ };
+ 
++// Sval: starts the media elements and AudioContexts the media gate refused in
++// this document, once its page is allowed to play.
++partial interface Document {
++  [ChromeOnly]
++  undefined playBlockedMedia();
++};
++
+ // Extension to give chrome JS the ability to set an event handler which is
+ // called with certain events that happened while events were suppressed in the
+ // document or one of its subdocuments.
+diff --git a/toolkit/actors/AutoplayChild.sys.mjs b/toolkit/actors/AutoplayChild.sys.mjs
+index 12ae8f6692..3d4b3020c4 100644
+--- a/toolkit/actors/AutoplayChild.sys.mjs
++++ b/toolkit/actors/AutoplayChild.sys.mjs
+@@ -3,6 +3,11 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ export class AutoplayChild extends JSWindowActorChild {
++  // Sval: SvalPlayBlocked, the one message the parent sends.
++  receiveMessage() {
++    this.document?.playBlockedMedia();
++  }
++
+   handleEvent(event) {
+     // Sval: a press played a video, on a site that asks first.
+     if (event.type == "SvalMediaPressPlayed") {
+diff --git a/toolkit/actors/AutoplayParent.sys.mjs b/toolkit/actors/AutoplayParent.sys.mjs
+index 563d68fbd8..4e9dd6dc67 100644
+--- a/toolkit/actors/AutoplayParent.sys.mjs
++++ b/toolkit/actors/AutoplayParent.sys.mjs
+@@ -20,4 +20,22 @@ export class AutoplayParent extends JSWindowActorParent {
+     });
+     browser.dispatchEvent(event);
+   }
++
++  /**
++   * Sval: starts what the media gate refused on the page, frames included,
++   * once the page is allowed to play. Called on the top document's actor.
++   * Frames read the permission from the top window's context, whose new
++   * value reaches their processes through the parent. The top document's
++   * answer arrives after that value has, so the frames are asked then.
++   */
++  async playBlocked() {
++    await this.sendQuery("SvalPlayBlocked");
++    for (const context of this.browsingContext.getAllBrowsingContextsInSubtree()) {
++      if (context !== this.browsingContext) {
++        context.currentWindowGlobal
++          ?.getActor("Autoplay")
++          .sendAsyncMessage("SvalPlayBlocked");
++      }
++    }
++  }
+ }

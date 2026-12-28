@@ -166,16 +166,9 @@ function mediaButton() {
   return document.getElementById("sval-media-button");
 }
 
-/**
- * Allows media for the visit from the media button, and waits for its
- * reload.
- *
- * @param {Element} browser
- */
-async function allowForVisit(browser) {
-  const reloaded = BrowserTestUtils.browserLoaded(browser);
+/** Allows media for the visit from the media button. */
+function allowForVisit() {
   mediaButton().click();
-  await within(reloaded, 10_000, "the reload allowing media for the visit");
 }
 
 add_setup(async function () {
@@ -222,7 +215,7 @@ add_task(async function a_press_of_play_waits_for_the_media_button() {
       "the media button stays lit"
     );
 
-    await allowForVisit(browser);
+    allowForVisit();
     Assert.equal(
       await asPage(browser, firstPlay),
       "resolved",
@@ -356,7 +349,7 @@ add_task(async function a_visits_allowance_ends_when_the_tab_leaves_the_site() {
   const other = pageOn("https://example.org");
   await BrowserTestUtils.withNewTab(other, async browser => {
     await load(browser, GATE_PAGE);
-    await allowForVisit(browser);
+    allowForVisit();
     Assert.equal(
       await asPage(browser, videoProbe),
       "resolved",
@@ -386,11 +379,11 @@ add_task(async function a_visits_allowance_ends_when_the_tab_leaves_the_site() {
 add_task(async function a_visits_allowance_outlives_the_pages_frames() {
   reset();
   await BrowserTestUtils.withNewTab(FRAME_PAGE, async browser => {
-    await allowForVisit(browser);
+    allowForVisit();
     Assert.equal(
       await asPage(browser, videoProbe),
       "resolved",
-      "the reload that replaced the page's frame plays it"
+      "the page with a frame plays"
     );
 
     const discarded = TestUtils.topicObserved(
@@ -422,7 +415,7 @@ add_task(async function a_visits_allowance_outlives_the_pages_frames() {
 add_task(async function the_media_button_shows_the_grant_the_tab_holds() {
   reset();
   await BrowserTestUtils.withNewTab(GATE_PAGE, async browser => {
-    await allowForVisit(browser);
+    allowForVisit();
     Assert.equal(
       mediaButton().getAttribute("sval-media"),
       "visit",

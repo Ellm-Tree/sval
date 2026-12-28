@@ -150,9 +150,7 @@ add_task(async function a_never_site_stays_quiet() {
 add_task(async function a_visit_allowance_plays_until_the_tab_leaves() {
   reset();
   await BrowserTestUtils.withNewTab(SC_PAGE, async browser => {
-    const reloaded = BrowserTestUtils.browserLoaded(browser);
     mediaButton().click();
-    await within(reloaded, 10_000, "the reload allowing media");
     Assert.equal(mediaButton().getAttribute("sval-media"), "visit");
     Assert.equal(
       await asPage(browser, videoProbe),
@@ -298,12 +296,47 @@ add_task(async function the_site_menu_saves_the_media_choice() {
       Assert.equal(SvalSiteProtections.mediaFor(SITE), "block", "Never saved");
       menuIn().querySelector('sval-choice-option[value="allow"]').click();
       Assert.equal(SvalSiteProtections.mediaFor(SITE), "allow", "Always saved");
-      const reloaded = BrowserTestUtils.browserLoaded(browser);
       await closeMenu();
-      await within(reloaded, 10_000, "Always reloading once the menu closes");
       Assert.equal(await asPage(browser, videoProbe), "resolved", "plays");
     } finally {
       await closeMenu();
+    }
+  });
+  reset();
+});
+
+add_task(async function a_stricter_choice_holds_from_the_next_play() {
+  reset();
+  SvalSiteProtections.setMedia(SITE, "allow");
+  await BrowserTestUtils.withNewTab(SC_PAGE, async browser => {
+    const started = await asPage(browser, async () => {
+      const canvas = document.createElement("canvas");
+      canvas.getContext("2d").fillRect(0, 0, 1, 1);
+      window.playsOn = document.createElement("video");
+      window.playsOn.muted = true;
+      window.playsOn.srcObject = canvas.captureStream();
+      document.body.append(window.playsOn);
+      await window.playsOn.play();
+      return !window.playsOn.paused;
+    });
+    Assert.ok(started, "a video plays on an allowed site");
+    for (const choice of ["ask", "block"]) {
+      await openMenu();
+      try {
+        menuIn().querySelector(`sval-choice-option[value="${choice}"]`).click();
+      } finally {
+        await closeMenu();
+      }
+      Assert.equal(
+        await asPage(browser, videoProbe),
+        "NotAllowedError",
+        `the next video is refused on ${choice}`
+      );
+      // The page's own variable answers, so it was never reloaded.
+      Assert.ok(
+        await asPage(browser, () => !window.playsOn.paused),
+        "and the one that plays plays on, on the same page"
+      );
     }
   });
   reset();
@@ -408,9 +441,7 @@ add_task(async function ask_holds_a_site_where_the_default_plays() {
         "NotAllowedError",
         "a click on the page does not let it play"
       );
-      const allowed = BrowserTestUtils.browserLoaded(browser);
       mediaButton().click();
-      await within(allowed, 10_000, "the reload allowing media for the visit");
       Assert.equal(
         await asPage(browser, videoProbe),
         "resolved",
@@ -476,9 +507,9 @@ add_task(async function choosing_the_media_choice_in_force_changes_nothing() {
       EventUtils.synthesizeKey("KEY_ArrowLeft");
       Assert.equal(checkedMedia(), "allow", "an arrow key moves the choice");
       Assert.equal(SvalSiteProtections.mediaFor(SITE), "allow", "and saves it");
-      const reloaded = BrowserTestUtils.browserLoaded(browser);
       await closeMenu();
-      await within(reloaded, 10_000, "Always reloading once the menu closes");
+      await SpecialPowers.spawn(browser, [], () => {});
+      Assert.equal(loads, 0, "and allowing media reloads nothing either");
     } finally {
       gBrowser.removeTabsProgressListener(progress);
       Services.prefs.removeObserver(SITE_BRANCH, counted);
