@@ -186,7 +186,7 @@ struct SettingsView: View {
 
     /// Direct sync (direct sync spec §9).
     @ViewBuilder private var directSection: some View {
-        SheetSection(footnote: "While Sval is open, your Workspaces sync directly with your computers, so changes arrive within a few seconds on the same network or a private network like Tailscale. Each computer needs Crosslink Sync turned on too, and Sval keeps syncing through the sync folder.") {
+        SheetSection(footnote: "While Sval is open, your Workspaces sync directly with Sval on Mac, Windows, and Linux wherever Crosslink Sync is turned on. Changes arrive within a few seconds on the same network or a private network like Tailscale, and Sval keeps syncing through the sync folder as well.") {
             Toggle(isOn: $syncsDirectly) {
                 Label {
                     Text("Crosslink Sync")
@@ -202,7 +202,7 @@ struct SettingsView: View {
                     .font(.system(.body))
             }
         }
-        SheetSection(footnote: "When you go to a tab you kept reading on a computer, the page scrolls to where you left off.") {
+        SheetSection(footnote: "When you go to a tab you kept reading in Sval on Mac, Windows, or Linux, the page scrolls to where you left off.") {
             Toggle(isOn: $picksUp) {
                 Text("Pick Up Where You Left Off")
                     .font(.system(.body))

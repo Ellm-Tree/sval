@@ -41,7 +41,7 @@ struct PairingSheet: View {
                         } header: {
                             SectionCaption("Type this code on the other device", color: theme.muted)
                         } footer: {
-                            Text("On a computer, select Enter code… in Settings › Sync and devices. On an iPhone or iPad, choose this folder when you first set up Sval. The code works until \(offer.expiresAt, style: .time).")
+                            Text("In Sval on Mac, Windows, or Linux, select Enter code… in Settings › Sync and devices. In Sval on iPhone or iPad, choose this folder when you first set up Sval. The code works until \(offer.expiresAt, style: .time).")
                         }
                     } else if let failure {
                         Section { Text(failure) }
