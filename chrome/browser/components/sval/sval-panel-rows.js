@@ -2338,42 +2338,33 @@
     },
 
     /**
-     * Fills a Satellite Feed item's empty icon slot with its site's icon, as
-     * this device already holds it: the feed's website's (feeds spec §4), or
-     * the icon of another of the feed's items. A post nobody has opened has
-     * none of its own, and the lookups are local.
+     * Fills a Satellite Feed item's empty icon slot with the icon of the
+     * feed's website (feeds spec §4): the one the feed keeps, else the one
+     * Firefox has cached. A post nobody has opened has none of its own.
      *
      * @param {Element} img
      * @param {string} id The item's node id.
      */
     async _fillFeedItemIcon(img, id) {
       const feed = this._nodes?.[id]?.placement?.parent;
-      if (!this._nodes?.[feed]?.source) {
+      const feeds = this._modules.SvalFeeds.current;
+      if (!feeds || !this._nodes?.[feed]?.source) {
         return;
       }
-      const { PlacesUtils } = this._modules;
-      const pages = [
-        this._modules.SvalFeeds.current?.siteOf(feed),
-        ...Object.values(this._nodes)
-          .filter(n => n.placement?.parent === feed && n.content?.url)
-          .map(n => n.content.url),
-      ].filter(url => url && /^https?:/i.test(url));
-      for (const page of pages) {
-        let favicon = null;
+      let icon = feeds.iconOf(feed);
+      if (!icon) {
         try {
-          favicon = await PlacesUtils.favicons.getFaviconForPage(
-            Services.io.newURI(page)
-          );
+          const favicon =
+            await this._modules.PlacesUtils.favicons.getFaviconForPage(
+              Services.io.newURI(feeds.siteOf(feed))
+            );
+          icon = favicon?.dataURI.spec;
         } catch (err) {
           // An address the service refuses has no icon to give.
         }
-        if (!img.isConnected || img.hasAttribute("src")) {
-          return;
-        }
-        if (favicon) {
-          img.setAttribute("src", favicon.dataURI.spec);
-          return;
-        }
+      }
+      if (icon && img.isConnected && !img.hasAttribute("src")) {
+        img.setAttribute("src", icon);
       }
     },
 
@@ -2385,13 +2376,6 @@
      */
     _onFaviconsChanged(events) {
       const urls = new Set(events.map(event => event.url));
-      // A feed whose item just got its icon lends it to its items with none.
-      const feeds = new Set(
-        Object.values(this._nodes ?? {})
-          .filter(node => urls.has(node.content?.url))
-          .map(node => node.placement?.parent)
-          .filter(parent => this._nodes[parent]?.source)
-      );
       this._withTabLookups(() => {
         for (const [id, { element }] of this._rowEls) {
           const node = this._nodes?.[id];
@@ -2402,11 +2386,6 @@
           }
           if (urls.has(url)) {
             this.fillTabIcon(img, id, url);
-          } else if (
-            feeds.has(node.placement?.parent) &&
-            !img.hasAttribute("src")
-          ) {
-            this._fillFeedItemIcon(img, id);
           }
         }
       });

@@ -41,8 +41,9 @@ and a feed says why it is empty.
 - **A failed fetch changes nothing.** Only a fetch that succeeds adds,
   removes or reorders items.
 - **The user's choice of host is theirs.** A feed contacts the host the user
-  named. CONTRIBUTING.md rule 11 governs what Sval contacts on its own, and a
-  feed is not that.
+  named, and the website that feed names as its own, for its icon (§4).
+  CONTRIBUTING.md rule 11 governs what Sval contacts on its own, and a feed
+  is not that.
 
 ## 1. The model
 
@@ -330,8 +331,13 @@ sign in with Basic auth; Data Center takes personal access tokens. It waits.
   tab is unloaded, since the dot alone says whether it was opened. The dot
   takes its group's colour, or the text's where no group around it has one.
 - **An item with no icon of its own,** as a post nobody has opened, shows
-  its site's icon as this device holds it: the feed's website's, or
-  another of the feed's items'. Sval fetches no icon for it.
+  the icon of the feed's website, and never another item's, since a feed's
+  items can each link to a different site. Each device fetches the icon
+  after the feed's own fetch succeeds, and again once it is a week old: the
+  website's page, then the icon it names or its `/favicon.ico`. These
+  requests carry no cookies and no token. The icon stays on this device,
+  with the feed's record, and goes with the feed. Until there is one, the
+  item shows the page outline.
 - **The row menu adds** Refresh, Show Hidden Items and Open Website. Edit…
   and Delete group… are the group's own. An item's menu adds Open in New
   Tab and Mark as Unread.

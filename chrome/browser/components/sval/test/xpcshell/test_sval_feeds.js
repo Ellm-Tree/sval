@@ -372,8 +372,13 @@ add_task(function a_service_that_asks_for_a_pause_gets_it() {
  * @param {boolean} [options.hideRead] Whether the feed hides read posts.
  * @param {?object} [options.source] The service, host and query, for a feed
  *   that is not RSS.
+ * @param {Function} [options.icon] `site => icon`, or a throw.
  */
-async function aFeed(name, respond, { hideRead = false, source = null } = {}) {
+async function aFeed(
+  name,
+  respond,
+  { hideRead = false, source = null, icon = () => null } = {}
+) {
   const dev = await device(name);
   const engine = dev.make();
   const ws = await engine.mutate({
@@ -400,7 +405,12 @@ async function aFeed(name, respond, { hideRead = false, source = null } = {}) {
     ],
   });
   const requests = [];
+  const iconRequests = [];
   const feeds = new Feeds(engine, {
+    fetchIcon: async site => {
+      iconRequests.push(site);
+      return icon(site);
+    },
     statePath: PathUtils.join(
       await makeTempDir(`sval-${name}-feeds`),
       "f.json"
@@ -414,7 +424,7 @@ async function aFeed(name, respond, { hideRead = false, source = null } = {}) {
     await within(feeds.settled(), 10_000, "the feed's work settling");
     feeds.stop();
   });
-  return { dev, engine, ws, feed, feeds, requests };
+  return { dev, engine, ws, feed, feeds, requests, iconRequests };
 }
 
 function served(text, headers = {}) {
@@ -908,9 +918,10 @@ add_task(async function an_item_tab_the_user_moved_on_is_left_alone() {
 const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
 );
-const { fetchSource, MAX_RESPONSE_BYTES } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalFeeds.sys.mjs"
-);
+const { fetchSiteIcon, fetchSource, iconsNamed, MAX_RESPONSE_BYTES } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalFeeds.sys.mjs"
+  );
 
 /** A local server for the network read, stopped when the file ends. */
 function aServer() {
@@ -1060,6 +1071,115 @@ add_task(async function a_token_is_never_carried_through_a_redirect() {
     userContextId: 0,
   });
   Assert.equal(plain.text, "ok", "a feed with no token follows a redirect");
+  Assert.equal(plain.status, 200, "and reads the answer it led to");
+  Assert.equal(plain.url, `${origin}/elsewhere`);
+});
+
+add_task(function a_websites_icons_are_ranked_for_a_row() {
+  Assert.deepEqual(
+    iconsNamed(
+      `<link rel="stylesheet" href="a.css">
+       <link rel="icon" sizes="16x16" href="16.png">
+       <link rel="icon" sizes="192x192" href="192.png">
+       <link rel="shortcut icon" sizes="32x32" href="32.png">
+       <link rel="icon" media="(prefers-color-scheme: dark)" href="dark.svg">
+       <link rel="icon" href="javascript:alert(1)">
+       <link rel="icon" href="/y.svg">`,
+      "https://news.example/front/"
+    ),
+    [
+      "https://news.example/y.svg",
+      "https://news.example/front/32.png",
+      "https://news.example/front/192.png",
+      "https://news.example/front/16.png",
+    ]
+  );
+});
+
+add_task(async function a_websites_icon_is_read_without_cookies() {
+  const { server, origin } = aServer();
+  const asked = [];
+  const serve = (path, type, body) =>
+    server.registerPathHandler(path, (request, response) => {
+      asked.push([path, request.hasHeader("Cookie")]);
+      response.setHeader("Content-Type", type, false);
+      response.setHeader("Set-Cookie", "left=1", false);
+      response.write(body);
+    });
+  serve("/named", "text/html", '<link rel="icon" href="/y.png">');
+  serve("/y.png", "image/png", "named");
+  serve("/gone", "text/html", '<link rel="icon" href="/missing.png">');
+  serve("/favicon.ico", "image/x-icon", "root");
+  Services.cookies.removeAll();
+  Services.cookies.add(
+    "localhost",
+    "/",
+    "jar",
+    "one",
+    false,
+    false,
+    false,
+    Date.now() + 3600 * 1000,
+    {},
+    Ci.nsICookie.SAMESITE_LAX,
+    Ci.nsICookie.SCHEME_HTTP
+  );
+  const options = { userContextId: 0, draw: async url => url };
+  Assert.equal(
+    await fetchSiteIcon(`${origin}/named`, options),
+    `data:image/png;base64,${btoa("named")}`
+  );
+  Assert.equal(
+    await fetchSiteIcon(`${origin}/gone`, options),
+    `data:image/x-icon;base64,${btoa("root")}`,
+    "the site's own favicon stands in for a named icon that is missing"
+  );
+  Assert.deepEqual(asked, [
+    ["/named", false],
+    ["/y.png", false],
+    ["/gone", false],
+    ["/favicon.ico", false],
+  ]);
+  Assert.equal(Services.cookies.cookies.length, 1, "no cookie was kept");
+  Services.cookies.removeAll();
+});
+
+add_task(async function a_feed_keeps_its_websites_icon() {
+  let reachable = false;
+  const { feed, feeds, iconRequests } = await aFeed(
+    "feed-icon",
+    () =>
+      served(
+        `<rss version="2.0"><channel><link>https://news.example/</link></channel></rss>`
+      ),
+    {
+      icon() {
+        if (!reachable) {
+          throw new Error("network error");
+        }
+        return "data:image/png;base64,AA==";
+      },
+    }
+  );
+  const fetched = async () => {
+    await feeds.refresh(feed);
+    await within(feeds.settled(), 10_000, "the icon's fetch");
+  };
+  await feeds.start();
+  await fetched();
+  Assert.equal(feeds.iconOf(feed), null);
+  Assert.equal(iconRequests[0], "https://news.example/");
+
+  reachable = true;
+  await fetched();
+  Assert.equal(feeds.iconOf(feed), "data:image/png;base64,AA==");
+  const asked = iconRequests.length;
+  await fetched();
+  Assert.equal(
+    iconRequests.length,
+    asked,
+    "a kept icon is not asked for again"
+  );
 });
 
 add_task(async function a_feeds_items_go_with_it() {

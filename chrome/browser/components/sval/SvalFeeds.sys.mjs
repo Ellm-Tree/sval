@@ -10,8 +10,8 @@
  *
  * What a feed needs on this device alone lives in the profile's
  * `sval-feeds.json`, keyed by feed id: which item each tab is, the items the
- * user closed, the items opened here, the feed's status and the validators
- * of its last response. A token or password lives in the system store, one
+ * user closed, the items opened here, the feed's status, its website's icon
+ * and the validators of its last response. A token or password lives in the system store, one
  * entry per feed, and never syncs.
  *
  * A failed fetch changes nothing in the tree (feeds spec, "Rules"). Only a
@@ -45,7 +45,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NETWORK_UP: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   SvalClock: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
   WAKE_TOPIC: "moz-src:///browser/components/sval/SvalClock.sys.mjs",
+  blobAsDataURL: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  getMozRemoteImageURL: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalSecretStore: "moz-src:///browser/components/sval/SvalSecretStore.sys.mjs",
@@ -88,6 +90,15 @@ const MINUTE_MS = 60 * 1000;
 /** The longest a feed waits for its next fetch. */
 const LONGEST_WAIT_MS = 24 * 60 * MINUTE_MS;
 
+/** How long a feed's website's icon is kept before it is fetched again. */
+const ICON_AGE_MS = 7 * 24 * 60 * MINUTE_MS;
+/** The side a website's icon is kept at, in pixels. */
+const ICON_SIZE = 64;
+/** The largest icon read. */
+const MAX_ICON_BYTES = 1024 * 1024;
+/** The most icons a page names that are tried before `/favicon.ico`. */
+const MAX_NAMED_ICONS = 2;
+
 /**
  * A response's text, in the encoding the response names: the charset of
  * its Content-Type, which RFC 7303 makes outrank an XML document's own, or
@@ -124,11 +135,22 @@ function textOf(bytes, charset) {
  * @param {number} options.userContextId The jar whose cookies go with it.
  * @param {AbortSignal} [options.signal] Cancels the request.
  * @param {number} [options.timeoutMs]
- * @returns {Promise<{status: number, headers: Headers, text: string}>}
+ * @param {boolean} [options.anonymous] Sends and keeps no cookies.
+ * @param {?string} [options.iconOf] The page `url` is the icon of, for a
+ *   request made as that page's own.
+ * @returns {Promise<{status: number, headers: Headers, text: string,
+ *   bytes: Uint8Array, url: string}>} `url` is where redirects led.
  */
 export function fetchSource(
   url,
-  { headers, userContextId, signal = null, timeoutMs = REQUEST_TIMEOUT_MS }
+  {
+    headers,
+    userContextId,
+    signal = null,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    anonymous = false,
+    iconOf = null,
+  }
 ) {
   return new Promise((resolve, reject) => {
     if (!/^https?:/i.test(url)) {
@@ -143,7 +165,7 @@ export function fetchSource(
       // service sends that jar's cookies for it.
       const uri = Services.io.newURI(url);
       const principal = Services.scriptSecurityManager.createContentPrincipal(
-        uri,
+        iconOf ? Services.io.newURI(iconOf) : uri,
         { userContextId }
       );
       channel = lazy.NetUtil.newChannel({
@@ -151,7 +173,9 @@ export function fetchSource(
         loadingPrincipal: principal,
         securityFlags:
           Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
-        contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
+        contentPolicyType: iconOf
+          ? Ci.nsIContentPolicy.TYPE_INTERNAL_IMAGE_FAVICON
+          : Ci.nsIContentPolicy.TYPE_OTHER,
       }).QueryInterface(Ci.nsIHttpChannel);
     } catch {
       reject(new Error("bad address"));
@@ -164,12 +188,15 @@ export function fetchSource(
     const cookieJarSettings = Cc[
       "@mozilla.org/cookieJarSettings;1"
     ].createInstance(Ci.nsICookieJarSettings);
-    cookieJarSettings.initWithURI(channel.URI, false);
+    cookieJarSettings.initWithURI(channel.loadInfo.loadingPrincipal.URI, false);
     channel.loadInfo.cookieJarSettings = cookieJarSettings;
     // The feed's own validators make the request conditional, so the HTTP
     // cache is kept out of it: an answer from the cache would hide a 304.
     channel.loadFlags |=
       Ci.nsIRequest.LOAD_BYPASS_CACHE | Ci.nsIRequest.INHIBIT_CACHING;
+    if (anonymous) {
+      channel.loadFlags |= Ci.nsIRequest.LOAD_ANONYMOUS;
+    }
     for (const [name, value] of Object.entries(headers)) {
       channel.setRequestHeader(name, value, false);
     }
@@ -195,6 +222,8 @@ export function fetchSource(
     };
     channel.asyncOpen({
       onStartRequest(request) {
+        // After a redirect the answer is on a channel of its own.
+        channel = request.QueryInterface(Ci.nsIHttpChannel);
         // A channel that failed before any response has no response head,
         // and `contentLength` throws; onStopRequest reports the failure.
         if (
@@ -251,12 +280,116 @@ export function fetchSource(
           status: responseStatus,
           headers: responseHeaders,
           text: textOf(body, channel.contentCharset),
+          bytes: body,
+          url: channel.URI.spec,
         });
       },
     });
     timer = lazy.setTimeout(() => giveUp("timed out"), timeoutMs);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+/**
+ * The icons `page`'s HTML names, the best for a tab's row first: one that
+ * scales, then the smallest at least as large as the row draws on a dense
+ * screen, then the rest.
+ *
+ * @param {string} html
+ * @param {string} page The page's address, which a relative one is read
+ *   against.
+ * @returns {string[]}
+ */
+export function iconsNamed(html, page) {
+  const rank = link => {
+    if (
+      link.type === "image/svg+xml" ||
+      /\.svg($|\?)/i.test(link.getAttribute("href"))
+    ) {
+      return 0;
+    }
+    const size = parseInt(link.getAttribute("sizes"), 10) || 0;
+    return size >= 32 ? size : 10_000 - size;
+  };
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return [...doc.querySelectorAll('link[rel~="icon" i][href]')]
+    .filter(link => !/dark/i.test(link.getAttribute("media") ?? ""))
+    .sort((a, b) => rank(a) - rank(b))
+    .map(link => URL.parse(link.getAttribute("href"), page)?.href)
+    .filter(url => /^(https?|data):/i.test(url ?? ""));
+}
+
+/**
+ * The image in `url` as a PNG `ICON_SIZE` pixels a side. A site's image is
+ * never decoded in this process: `moz-remote-image:` decodes it in a content
+ * process and answers with one Gecko encoded.
+ *
+ * @param {string} url A `data:` address.
+ * @returns {Promise<string>} A `data:` address. Rejects when `url` holds no
+ *   image.
+ */
+function drawnIcon(url) {
+  return new Promise((resolve, reject) => {
+    lazy.NetUtil.asyncFetch(
+      {
+        uri: lazy.getMozRemoteImageURL(url, { size: ICON_SIZE }),
+        loadUsingSystemPrincipal: true,
+        contentPolicyType: Ci.nsIContentPolicy.TYPE_INTERNAL_IMAGE,
+      },
+      (stream, status) => {
+        if (!Components.isSuccessCode(status)) {
+          reject(new Error("not an image"));
+          return;
+        }
+        try {
+          const png = lazy.NetUtil.readInputStream(stream, stream.available());
+          resolve(lazy.blobAsDataURL(new Blob([png], { type: "image/png" })));
+        } catch (err) {
+          reject(err);
+        }
+      }
+    );
+  });
+}
+
+/**
+ * The icon of the website at `page`: one the page names, else its
+ * `/favicon.ico`. The requests carry no cookies, and the feed's token or
+ * password never goes with them.
+ *
+ * @param {string} page
+ * @param {object} options
+ * @param {number} options.userContextId The jar of the feed's Workspace.
+ * @param {Function} [options.draw] `drawnIcon`, or a test's stand-in.
+ * @returns {Promise<?string>} A `data:` address, or null when the website
+ *   has none. Rejects when the website can't be reached.
+ */
+export async function fetchSiteIcon(page, { userContextId, draw = drawnIcon }) {
+  const options = { headers: {}, userContextId, anonymous: true };
+  const { text, url: landed } = await fetchSource(page, options);
+  const candidates = [
+    ...iconsNamed(text, landed).slice(0, MAX_NAMED_ICONS),
+    new URL("/favicon.ico", landed).href,
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (candidate.startsWith("data:")) {
+        return await draw(candidate);
+      }
+      const { status, headers, bytes } = await fetchSource(candidate, {
+        ...options,
+        iconOf: landed,
+      });
+      if (status !== 200 || !bytes.length || bytes.length > MAX_ICON_BYTES) {
+        continue;
+      }
+      const type = headers.get("content-type") ?? "";
+      return await draw(await lazy.blobAsDataURL(new Blob([bytes], { type })));
+    } catch {
+      // Refused, blocked or no image: the next one may do.
+    }
+  }
+  return null;
 }
 
 /**
@@ -417,6 +550,7 @@ export function feedsOf(nodes) {
 export class Feeds {
   #engine;
   #fetch;
+  #fetchIcon;
   #statePath;
   /** feed id to its record: see `reconcile` and the module comment. */
   #state = {};
@@ -442,6 +576,8 @@ export class Feeds {
    * before either wrote would each add the same item.
    */
   #filings = new SvalSerialQueue("filing feed items");
+  /** feed id to the fetch of its website's icon running for it. */
+  #iconFetches = new Map();
   /** Takes a removed feed's items out of the tree. */
   #removals = new SvalSerialQueue("removing feed items");
   #stopped = false;
@@ -455,11 +591,14 @@ export class Feeds {
    * @param {object} engine The profile's engine.
    * @param {object} [options]
    * @param {Function} [options.fetch] `fetchSource`, or a test's stand-in.
+   * @param {Function} [options.fetchIcon] `fetchSiteIcon`, or a test's
+   *   stand-in.
    * @param {string} [options.statePath] Where this device's records live.
    */
   constructor(engine, options = {}) {
     this.#engine = engine;
     this.#fetch = options.fetch ?? fetchSource;
+    this.#fetchIcon = options.fetchIcon ?? fetchSiteIcon;
     this.#statePath =
       options.statePath ?? PathUtils.join(PathUtils.profileDir, STATE_FILE);
   }
@@ -785,6 +924,62 @@ export class Feeds {
     return siteFor(source, this.#state[feedId]?.site ?? null);
   }
 
+  /**
+   * @param {string} feedId
+   * @returns {?string} The feed's website's icon as a `data:` address, which
+   *   an item with no icon of its own shows.
+   */
+  iconOf(feedId) {
+    return this.#state[feedId]?.icon?.image ?? null;
+  }
+
+  /**
+   * Fetches the icon of feed `feedId`'s website when this device has none
+   * for it or has had one for `ICON_AGE_MS`. A website that has no icon is
+   * asked again as late. One that can't be reached is asked again at the
+   * feed's next fetch.
+   *
+   * @param {string} feedId
+   */
+  #learnIcon(feedId) {
+    const site = this.siteOf(feedId);
+    const kept = this.#state[feedId]?.icon;
+    if (
+      this.#stopped ||
+      !site ||
+      this.#iconFetches.has(feedId) ||
+      (kept?.site === site && Date.now() - kept.at < ICON_AGE_MS)
+    ) {
+      return;
+    }
+    const done = (async () => {
+      try {
+        const nodes =
+          lazy.latestNodes(this.#engine) ?? (await this.#engine.tree()).nodes;
+        const image = await this.#fetchIcon(site, {
+          userContextId: lazy.SvalWorkspaceJar.userContextIdFor(
+            nodes,
+            workspaceOfNode(nodes, feedId)
+          ),
+        });
+        // The feed can go, or name another website, while its icon loads.
+        const record = this.#state[feedId];
+        if (!this.#stopped && record && this.siteOf(feedId) === site) {
+          record.icon = { site, image, at: Date.now() };
+          this.#save();
+          this.#changed(feedId);
+        }
+      } catch (err) {
+        lazy.SvalLog.info(
+          `feed ${feedId} icon not fetched: ${lazy.SvalLog.errorName(err)}`
+        );
+      } finally {
+        this.#iconFetches.delete(feedId);
+      }
+    })();
+    this.#iconFetches.set(feedId, done);
+  }
+
   #keyOf(record, tabId) {
     return (
       Object.entries(record?.items ?? {}).find(
@@ -918,6 +1113,7 @@ export class Feeds {
         delete record.lastModified;
         delete record.listed;
         delete record.site;
+        delete record.icon;
         this.#save();
       }
       if (!before || JSON.stringify(before) !== JSON.stringify(source)) {
@@ -1111,6 +1307,9 @@ export class Feeds {
     const record = (this.#state[feedId] ??= {});
     Object.assign(record, { pausedUntil: null }, fields);
     this.#save();
+    if (fields.status === FeedStatus.OK) {
+      this.#learnIcon(feedId);
+    }
   }
 
   #save() {
@@ -1137,6 +1336,7 @@ export class Feeds {
   async settled() {
     await Promise.all(this.#busy.values());
     await Promise.all(this.#again.values());
+    await Promise.all(this.#iconFetches.values());
     await this.#filings.idle();
     await this.#removals.idle();
     await this.#writes.idle();

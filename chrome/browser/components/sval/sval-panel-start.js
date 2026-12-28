@@ -460,7 +460,10 @@ Object.assign(SvalPanel, {
     // A Satellite Feed fetched, failed, or had an item opened: what this
     // device holds of it changed while the document did not.
     const { FEEDS_CHANGED_TOPIC } = this._modules;
-    const onFeeds = () => this.render();
+    const onFeeds = () => {
+      this.render();
+      this._fillEmptyTabIcons();
+    };
     Services.obs.addObserver(onFeeds, FEEDS_CHANGED_TOPIC);
     // The desktop switched its theme, or Settings' switch for it changed.
     const { DESKTOP_THEME_TOPIC } = this._modules;

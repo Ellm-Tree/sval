@@ -6,6 +6,7 @@ since: ios-0.1.0
 
 import Screenshot from "../../../../../components/Screenshot.astro";
 import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 When your iPhone or iPad leaves the sync folder, it stops syncing, and your
 other devices keep syncing through the folder as before. You choose whether
@@ -19,15 +20,27 @@ syncing and forget your Workspaces.
 1. At the bottom right, select the Workspace button.
 2. At the bottom of your Workspace, select **Settings**.
 3. Under Sync, select **Leave This Folder**.
-4. Select **Keep Workspaces on This iPhone**, or **Start Over**. On an
+4. Choose whether to keep your Workspaces on the device.
+
+   <Until v="ios-0.2.0">
+
+   Select **Keep Workspaces on This iPhone**, or **Start Over**. On an
    iPad, the first button reads **Keep Workspaces on This iPad**.
+
+   </Until>
+
+   <Since v="ios-0.2.0">
+
+   Select **Keep Workspaces on This Device**, or **Start Over**.
+
+   </Since>
 
 <Screenshot name="docs-iphone-settings-sync" frame="rounded" maxWidth={320} alt="The Sync section of Settings, with Synced, the iCloud Drive folder, Sync with Another Device, and Leave This Folder" />
 
 ## Details
 
-- **Keep Workspaces on This iPhone** keeps your Workspaces and tabs on the
-  device. Changes you make there no longer reach your other devices.
+- If you keep your Workspaces, changes you make to your Workspaces and tabs
+  on the device no longer reach your other devices.
 - **Start Over** also removes your Workspaces and Sval's copy of your sync key
   from the device, and setup opens as it did when you first installed Sval.
 

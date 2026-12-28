@@ -321,16 +321,29 @@ add_task(async function a_failing_service_marks_the_row_with_its_glyph() {
 });
 
 /**
- * A post nobody has opened has no icon of its own and shows its site's, as
- * this device holds it from another of the feed's posts.
+ * A post nobody has opened shows its feed's website's icon, which Sval
+ * fetches, and an opened post's icon stays that post's alone.
  */
-add_task(async function an_unopened_post_shows_its_sites_icon() {
-  const { feed } = await aFeedRow("posts");
+add_task(async function an_unopened_post_shows_the_websites_icon() {
+  const { feed, feeds } = await aFeedRow("with-site");
   const [newer, older] = itemRows(feed);
+  const iconOf = row =>
+    rowOf(row.dataset.nodeId)
+      .querySelector(".sval-row-icon")
+      .getAttribute("src");
+  await TestUtils.waitForCondition(
+    () => iconOf(older),
+    "the unopened post takes its website's icon"
+  );
+  const icon = feeds.iconOf(feed);
+  Assert.ok(icon.startsWith("data:image/png;base64,"), "kept as a PNG");
+  Assert.equal(iconOf(older), icon);
+
   const page = Services.io.newURI(
     SvalPanel.nodes[newer.dataset.nodeId].content.url
   );
   await PlacesTestUtils.addVisits(page);
+  registerCleanupFunction(() => PlacesUtils.history.clear());
   await PlacesUtils.favicons.setFaviconForPage(
     page,
     Services.io.newURI("https://example.com/icon.svg"),
@@ -338,13 +351,11 @@ add_task(async function an_unopened_post_shows_its_sites_icon() {
       "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'/>"
     )
   );
-  registerCleanupFunction(() => PlacesUtils.history.clear());
-  const icon = () =>
-    rowOf(older.dataset.nodeId).querySelector(".sval-row-icon");
   await TestUtils.waitForCondition(
-    () => icon().hasAttribute("src"),
-    "the unopened post takes its site's icon"
+    () => iconOf(newer) !== icon,
+    "the opened post takes its own icon"
   );
+  Assert.equal(iconOf(older), icon, "the unopened post keeps its website's");
 });
 
 add_task(async function an_empty_feed_says_so() {
