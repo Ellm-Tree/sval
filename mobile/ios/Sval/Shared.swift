@@ -275,6 +275,8 @@ enum DropboxSettings {
     static func forget() {
         UserDefaults.standard.removeObject(forKey: key)
         Secrets.keychain.forgetDropboxToken()
+        // What was kept of the folder's files goes with it.
+        dropboxForgetReads()
     }
 }
 

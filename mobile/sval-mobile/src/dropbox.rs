@@ -10,8 +10,12 @@
 //! refresh token, which it keeps with the sync key. Every call blocks until
 //! Dropbox answers, so an app calls in from a thread of its own.
 
+use std::collections::HashMap;
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex};
+
+use sha2::{Digest, Sha256};
 use std::time::Duration;
 
 use dropbox_sdk::default_client::{NoauthDefaultClient, UserAuthDefaultClient};
@@ -68,11 +72,98 @@ pub fn dropbox_finish_sign_in(
         })
 }
 
+/// The last bytes read or written at each Dropbox path, lowercased, with
+/// the file's revision then. A pass lists each directory before it reads
+/// its files, and a file whose listed revision is the one kept is read from
+/// here: downloads, each a round trip of most of a second, were nearly all
+/// of a pass's time. Kept for the process's life, in memory alone.
+static READ: LazyLock<Mutex<HashMap<String, (String, Vec<u8>)>>> = LazyLock::new(Default::default);
+
+/// Where [`READ`] keeps its files too, so the first pass after a launch
+/// reads from disk what hasn't changed: a directory of the app's own, set
+/// by [`dropbox_keep_reads_in`]. Each file is named for its path's hash and
+/// its revision, and holds the bytes as the folder holds them, which the
+/// sync key encrypts.
+static KEPT_IN: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Keeps what Dropbox folders read and write in `directory` as well as in
+/// memory.
+#[uniffi::export]
+pub fn dropbox_keep_reads_in(directory: String) {
+    *lock(&KEPT_IN) = Some(PathBuf::from(directory));
+}
+
+/// Forgets everything kept of the Dropbox folders' files, in memory and on
+/// disk, as the device leaves its folder.
+#[uniffi::export]
+pub fn dropbox_forget_reads() {
+    lock(&READ).clear();
+    if let Some(dir) = lock(&KEPT_IN).as_ref() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// The start of a kept file's name on disk, its path's hash: the name
+/// goes on with `-` and the file's revision, which Dropbox makes of
+/// letters and digits.
+fn kept_name(key: &str) -> String {
+    Sha256::digest(key.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn kept_read(key: &str, rev: &str) -> Option<Vec<u8>> {
+    let dir = lock(&KEPT_IN).clone()?;
+    std::fs::read(dir.join(format!("{}-{rev}", kept_name(key)))).ok()
+}
+
+/// Keeps `bytes` as `key`'s at `rev`, in memory and on disk, in place of
+/// any earlier revision. A file is written whole under a temporary name and
+/// renamed, so no launch reads half of one.
+fn keep(key: String, rev: String, bytes: &[u8]) {
+    if let Some(dir) = lock(&KEPT_IN).clone()
+        && rev.bytes().all(|b| b.is_ascii_alphanumeric())
+        && std::fs::create_dir_all(&dir).is_ok()
+    {
+        let name = kept_name(&key);
+        if let Ok(old) = std::fs::read_dir(&dir) {
+            for entry in old.flatten() {
+                if entry.file_name().to_string_lossy().starts_with(&name) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+        let temporary = dir.join(format!(".{name}.writing"));
+        if std::fs::write(&temporary, bytes).is_ok() {
+            let _ = std::fs::rename(&temporary, dir.join(format!("{name}-{rev}")));
+        }
+    }
+    lock(&READ).insert(key, (rev, bytes.to_vec()));
+}
+
+fn forget(key: &str) {
+    lock(&READ).remove(key);
+    if let Some(dir) = lock(&KEPT_IN).clone()
+        && let Ok(old) = std::fs::read_dir(&dir)
+    {
+        let name = kept_name(key);
+        for entry in old.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&name) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
 #[derive(uniffi::Object)]
 pub struct DropboxFolder {
     client: UserAuthDefaultClient,
     /// The folder, as Dropbox writes a path: `/Sval`, or empty for the root.
     root: String,
+    /// Each file's revision as this folder's latest listing of its
+    /// directory gave it, by lowercased Dropbox path.
+    listed: Mutex<HashMap<String, String>>,
 }
 
 #[uniffi::export]
@@ -88,6 +179,7 @@ impl DropboxFolder {
         let folder = Self {
             client: client(app_key, refresh_token),
             root: dropbox_path(&root, ""),
+            listed: Mutex::new(HashMap::new()),
         };
         if !folder.root.is_empty() {
             match files::get_metadata(
@@ -155,6 +247,19 @@ impl DropboxFolder {
     }
 
     pub fn read(&self, path: String) -> Result<Vec<u8>, ConnectorError> {
+        let key = self.full(&path).to_lowercase();
+        let listed = lock(&self.listed).get(&key).cloned();
+        if let Some(rev) = listed {
+            if let Some((kept, bytes)) = lock(&READ).get(&key)
+                && *kept == rev
+            {
+                return Ok(bytes.clone());
+            }
+            if let Some(bytes) = kept_read(&key, &rev) {
+                lock(&READ).insert(key, (rev, bytes.clone()));
+                return Ok(bytes);
+            }
+        }
         let response = files::download(
             &self.client,
             &files::DownloadArg::new(self.full(&path)),
@@ -173,6 +278,7 @@ impl DropboxFolder {
                     message: e.to_string(),
                 })?;
         }
+        keep(key, response.result.rev, &bytes);
         Ok(bytes)
     }
 
@@ -182,12 +288,14 @@ impl DropboxFolder {
         let arg = files::UploadArg::new(self.full(&path))
             .with_mode(WriteMode::Overwrite)
             .with_mute(true);
-        files::upload(&self.client, &arg, &bytes)
-            .map(|_| ())
-            .map_err(|e| map_error(&e, |_| false))
+        let written =
+            files::upload(&self.client, &arg, &bytes).map_err(|e| map_error(&e, |_| false))?;
+        keep(self.full(&path).to_lowercase(), written.rev, &bytes);
+        Ok(())
     }
 
     pub fn delete(&self, path: String) -> Result<(), ConnectorError> {
+        forget(&self.full(&path).to_lowercase());
         files::delete_v2(&self.client, &files::DeleteArg::new(self.full(&path)))
             .map(|_| ())
             .map_err(|e| {
@@ -201,14 +309,13 @@ impl DropboxFolder {
     /// anything already at `to` unless asked to rename around it, which
     /// this never asks, so nothing there is ever replaced.
     pub fn move_file(&self, from: String, to: String) -> Result<(), ConnectorError> {
+        forget(&self.full(&from).to_lowercase());
         let arg = files::RelocationArg::new(self.full(&from), self.full(&to));
-        files::move_v2(&self.client, &arg)
-            .map(|_| ())
-            .map_err(|e| {
-                map_error(&e, |e| {
-                    matches!(e, files::RelocationError::FromLookup(LookupError::NotFound))
-                })
+        files::move_v2(&self.client, &arg).map(|_| ()).map_err(|e| {
+            map_error(&e, |e| {
+                matches!(e, files::RelocationError::FromLookup(LookupError::NotFound))
             })
+        })
     }
 
     /// The folders directly in `directory`, by Dropbox path, for choosing
@@ -232,8 +339,18 @@ impl DropboxFolder {
         dropbox_path(&self.root, path)
     }
 
+    /// The entries directly in `directory`, noting each file's revision.
     fn entries(&self, directory: &str) -> Result<Vec<Metadata>, ConnectorError> {
-        self.entries_at(self.full(directory))
+        let entries = self.entries_at(self.full(directory))?;
+        let mut listed = lock(&self.listed);
+        for entry in &entries {
+            if let Metadata::File(file) = entry
+                && let Some(path) = &file.path_lower
+            {
+                listed.insert(path.clone(), file.rev.clone());
+            }
+        }
+        Ok(entries)
     }
 
     /// Every entry of the folder at Dropbox path `at`, following Dropbox's
@@ -423,6 +540,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keeps_a_file_by_revision_until_forgotten() {
+        let dir = std::env::temp_dir().join(format!("sval-dropbox-reads-{}", std::process::id()));
+        dropbox_keep_reads_in(dir.to_string_lossy().into_owned());
+        let key = "/sval/ws/device.loro".to_owned();
+        keep(key.clone(), "a1".into(), b"first");
+        assert_eq!(kept_read(&key, "a1").as_deref(), Some(&b"first"[..]));
+        // A newer revision replaces the older one on disk.
+        keep(key.clone(), "b2".into(), b"second");
+        assert_eq!(kept_read(&key, "a1"), None);
+        assert_eq!(kept_read(&key, "b2").as_deref(), Some(&b"second"[..]));
+        // A revision that isn't letters and digits stays in memory alone.
+        keep("/sval/other".into(), "../x".into(), b"odd");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        forget(&key);
+        assert_eq!(kept_read(&key, "b2"), None);
+        dropbox_forget_reads();
+        assert!(!dir.exists());
+        assert!(lock(&READ).is_empty());
+    }
+
+    #[test]
     fn reads_dropbox_timestamps() {
         assert_eq!(timestamp_ms("1970-01-01T00:00:00Z"), Some(0));
         assert_eq!(timestamp_ms("2000-03-01T00:00:01Z"), Some(951_868_801_000));
@@ -465,4 +603,8 @@ mod tests {
         watcher.cancel();
         assert_eq!(watcher.wait().ok(), Some(DropboxChange::Cancelled));
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }

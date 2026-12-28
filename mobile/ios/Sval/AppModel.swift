@@ -275,6 +275,10 @@ final class AppModel {
         #if DEBUG
         Demo.resetIfAsked()
         #endif
+        // A Dropbox folder's files as last read, so the first pass after a
+        // launch downloads only what changed while Sval was closed. Caches
+        // stay out of backups, and the folder holds them encrypted.
+        dropboxKeepReadsIn(directory: URL.cachesDirectory.appending(path: "dropbox-reads").path)
         self.init(edges: .app)
     }
 
