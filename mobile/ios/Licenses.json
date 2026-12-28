@@ -16,7 +16,7 @@
  "components": [
   {
    "name": "adblock",
-   "version": "0.13.6",
+   "version": "0.13.11",
    "license": "MPL-2.0",
    "texts": [
     0
@@ -1183,7 +1183,7 @@
   },
   {
    "name": "loro",
-   "version": "1.21.1",
+   "version": "1.21.2",
    "license": "MIT",
    "texts": [
     88
@@ -1191,7 +1191,7 @@
   },
   {
    "name": "loro-common",
-   "version": "1.21.0",
+   "version": "1.21.2",
    "license": "MIT",
    "texts": [
     88
@@ -1207,7 +1207,7 @@
   },
   {
    "name": "loro-internal",
-   "version": "1.21.1",
+   "version": "1.21.3",
    "license": "MIT",
    "texts": [
     65
@@ -1215,7 +1215,7 @@
   },
   {
    "name": "loro-kv-store",
-   "version": "1.21.1",
+   "version": "1.21.2",
    "license": "MIT",
    "texts": [
     90
@@ -1929,7 +1929,7 @@
   },
   {
    "name": "smb2",
-   "version": "0.43.4",
+   "version": "0.44.0",
    "license": "MIT OR Apache-2.0",
    "texts": [
     141,
