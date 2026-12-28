@@ -42,6 +42,10 @@ function allowMediaOn(url) {
  * live stream is. The page draws it and its sound is a silent tone, so it
  * plays for as long as the test needs, loads nothing and is never heard.
  *
+ * The page's own `heard` and `pausesHidden`, which {@link startVideo} sets,
+ * give the tone a sound, and pause the video while the page is hidden, as
+ * some players do.
+ *
  * @returns {Promise<string>} `"playing"`, or the name of play()'s error.
  */
 async function eligibleVideo() {
@@ -57,7 +61,7 @@ async function eligibleVideo() {
   const audio = new AudioContext();
   const tone = audio.createOscillator();
   const silence = audio.createGain();
-  silence.gain.value = 0;
+  silence.gain.value = window.heard ? 0.2 : 0;
   const sound = audio.createMediaStreamDestination();
   tone.connect(silence).connect(sound);
   tone.start();
@@ -69,6 +73,13 @@ async function eligibleVideo() {
   video.height = canvas.height;
   video.srcObject = stream;
   document.body.prepend(video);
+  if (window.pausesHidden) {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        video.pause();
+      }
+    });
+  }
   return new Promise(resolve => {
     video.addEventListener("playing", () => resolve("playing"), {
       once: true,
@@ -88,9 +99,15 @@ async function eligibleVideo() {
  * own as its page goes hidden, and its tab would close under the request.
  *
  * @param {object} browser
+ * @param {object} [page] What `eligibleVideo` reads from the page.
+ * @param {boolean} [page.heard]
+ * @param {boolean} [page.pausesHidden]
  * @returns {Promise<string>} `eligibleVideo`'s answer.
  */
-async function startVideo(browser) {
+async function startVideo(browser, page = {}) {
+  await SpecialPowers.spawn(browser, [page], given => {
+    Object.assign(content.wrappedJSObject, given);
+  });
   atTaskEnd(() =>
     within(
       SpecialPowers.spawn(browser, [], () =>

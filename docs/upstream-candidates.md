@@ -2809,6 +2809,22 @@ Each entry gives:
   the player through `triggerPictureInPicture`, which waits for its focus,
   and passed in the same run.
 
+### A page that pauses when hidden never moves to Picture-in-Picture
+
+- **Patch**: `patches/pip-opens-before-page-hides.patch`, with
+  `SvalMediaVideo.openAsTabIsLeft`.
+- **Mozilla bug**: none filed.
+- **Defect**: with
+  `media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled`
+  on, the player is asked for by the page's own `visibilitychange`. A page
+  that pauses its video on that event, as Steam's store pages do, has paused
+  it by the time `PictureInPicture:AutoToggle` arrives, and `autoToggle`
+  skips a paused video.
+- **Evidence**: `browser_sval_pip_on_tab_switch.js`'s
+  `a_page_that_pauses_when_hidden_plays_on`.
+- **Upstream**: file in Toolkit :: Picture-in-Picture. The ask has to come
+  from the tab switch, which upstream's tabbrowser would make.
+
 ### Closing a background tab's Picture-in-Picture player toggles it again
 
 - **Patch**: `patches/pip-back-to-tab-stays.patch`

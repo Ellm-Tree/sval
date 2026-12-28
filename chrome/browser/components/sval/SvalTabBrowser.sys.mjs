@@ -68,6 +68,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   isPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   KeyboardLockUtils: "resource://gre/modules/KeyboardLockUtils.sys.mjs",
   PictureInPicture: "resource://gre/modules/PictureInPicture.sys.mjs",
+  SvalMediaVideo: "moz-src:///browser/components/sval/SvalMediaVideo.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
   slideFindBar: "moz-src:///browser/components/sval/SvalFindBarSlide.sys.mjs",
@@ -1501,6 +1502,7 @@ export class SvalTabBrowser {
     );
     if (oldTab != newTab) {
       this._tabAttrModified(oldTab, ["selected"]);
+      lazy.SvalMediaVideo.openAsTabIsLeft(oldTab);
     }
     this._tabAttrModified(newTab, ["selected"]);
   }

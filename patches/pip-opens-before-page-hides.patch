@@ -1,0 +1,92 @@
+Sval: let a video move to Picture-in-Picture before its page is hidden
+
+A video playing in a tab the user leaves moves to Picture-in-Picture once
+its page reports that it is hidden. A page can pause its video on that same
+news, and a paused video stays behind. SvalMediaVideo asks the page as the
+tab is left, while it is still shown.
+
+AutoToggle answers once the player has opened, so the caller knows how long
+to keep the page shown. The request says that it is automatic, because the
+page being hidden no longer tells, and a player that opens after the user
+has come back to the tab closes.
+
+diff --git a/toolkit/actors/PictureInPictureChild.sys.mjs b/toolkit/actors/PictureInPictureChild.sys.mjs
+index e4cbe68d2f..cdf587d056 100644
+--- a/toolkit/actors/PictureInPictureChild.sys.mjs
++++ b/toolkit/actors/PictureInPictureChild.sys.mjs
+@@ -180,10 +180,10 @@ export class PictureInPictureLauncherChild extends JSWindowActorChild {
+         break;
+       }
+       case "PictureInPicture:AutoToggle": {
+-        this.autoToggle();
+-        break;
++        return this.autoToggle();
+       }
+     }
++    return undefined;
+   }
+ 
+   /**
+@@ -269,6 +269,7 @@ export class PictureInPictureLauncherChild extends JSWindowActorChild {
+       timestamp,
+       volume: PictureInPictureChild.videoWrapper.getVolume(video),
+       autoFocus,
++      isAutoPip: reason == "AutoPip",
+     });
+     await res;
+   }
+@@ -314,17 +315,21 @@ export class PictureInPictureLauncherChild extends JSWindowActorChild {
+   /**
+    * Automatically toggle Picture-in-Picture if a video tab has been
+    * backgrounded.
++   *
++   * @returns {Promise<void>}
++   *   Resolved once the window, if one was asked for, has opened.
+    */
+-  autoToggle() {
++  async autoToggle() {
+     let doc = this.document;
+     if (doc) {
+       let video = this.findVideoToPiP(doc);
+       if (
+         video &&
++        !video.isCloningElementVisually &&
+         PictureInPictureChild.videoIsPlaying(video) &&
+         PictureInPictureChild.videoIsPiPEligible(video)
+       ) {
+-        this.togglePictureInPicture({ video, reason: "AutoPip" }, false);
++        await this.togglePictureInPicture({ video, reason: "AutoPip" }, false);
+       }
+     }
+   }
+diff --git a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
+index 8673b72762..876ca50c45 100644
+--- a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
++++ b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
+@@ -610,8 +610,9 @@ export var PictureInPicture = {
+     this.weakWinToBrowser.set(win, browser);
+     this.addPiPBrowserToWeakMap(browser);
+     this.addOriginatingWinToWeakMap(browser);
+-    if (lazy.PIP_WHEN_SWITCHING_TABS && !browser.docShellIsActive) {
+-      // The docshell would only not be active when the video was pip'd via auto toggle
++    if (videoData.isAutoPip) {
++      // Sval: the page can still be shown to itself, as SvalMediaVideo opens
++      // the video before the page is hidden.
+       browser.docShellIsActive = true;
+       this.weakAutoPipBrowserToParent.set(browser, actorRef);
+     }
+@@ -627,6 +628,14 @@ export var PictureInPicture = {
+     Services.prefs.setBoolPref(TOGGLE_HAS_USED_PREF, true);
+ 
+     await setupPromise;
++
++    // Sval: the user can come back to the tab while its player opens.
++    if (
++      videoData.isAutoPip &&
++      parentWin.gBrowser?.selectedBrowsers.includes(browser)
++    ) {
++      await this.closeSinglePipWindow({ reason: "Foregrounded", actorRef });
++    }
+   },
+ 
+   /**

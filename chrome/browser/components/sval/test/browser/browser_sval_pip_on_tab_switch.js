@@ -57,6 +57,42 @@ add_task(async function leaving_a_tab_takes_its_video_into_a_window() {
   await returnClosesPlayer(player, () => selectTab(tab));
 });
 
+add_task(async function a_page_that_pauses_when_hidden_plays_on() {
+  allowMediaOn(VIDEO_PAGE);
+  const first = gBrowser.selectedTab;
+  const tab = await openPage(VIDEO_PAGE);
+  Assert.equal(
+    await startVideo(tab.linkedBrowser, { heard: true, pausesHidden: true }),
+    "playing"
+  );
+  await TestUtils.waitForCondition(() => tab.soundPlaying, "the tab is heard");
+
+  const player = await leaveOpensPlayer(tab.linkedBrowser, () =>
+    selectTab(first)
+  );
+  await returnClosesPlayer(player, () => selectTab(tab));
+});
+
+add_task(async function a_heard_page_with_no_video_to_open_is_hidden() {
+  allowMediaOn(VIDEO_PAGE);
+  const first = gBrowser.selectedTab;
+  const tab = await openPage(VIDEO_PAGE);
+  await asPage(tab.linkedBrowser, () => {
+    const audio = new AudioContext();
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    volume.gain.value = 0.2;
+    tone.connect(volume).connect(audio.destination);
+    tone.start();
+  });
+  await TestUtils.waitForCondition(() => tab.soundPlaying, "the tab is heard");
+  await leaveOpensNothing(
+    tab.linkedBrowser,
+    () => selectTab(first),
+    "no Picture-in-Picture window opens for sound alone"
+  );
+});
+
 add_task(async function minimize_leaves_the_tab_shown_as_it_is() {
   allowMediaOn(VIDEO_PAGE);
   const first = gBrowser.selectedTab;
