@@ -2202,6 +2202,21 @@ Each entry gives:
 - **Upstream**: file in Core :: Audio/Video: Playback with the patch and the
   test.
 
+### A tab's media controller keeps the media of a frame the page removed
+
+- **Patch**: `patches/media-goes-with-its-frame.patch`
+- **Mozilla bug**: none filed.
+- **Defect**: media in a frame reports that it stopped while the frame is
+  torn down, when the frame's browsing context is already discarded.
+  `ContentMediaAgent` and `ContentParent` drop messages about a discarded
+  context, so the `MediaController` stays active, and playing if the media
+  was playing. Play and pause then reach nothing.
+- **Evidence**: `browser_sval_media_button.js`'s
+  `media_goes_with_the_frame_that_played_it`. Without the patch the
+  controller stays active after the frame is removed.
+- **Upstream**: file in Core :: Audio/Video: Playback with the patch and the
+  test.
+
 ### A private window's HWND does not carry IS_PRIVATE when TSF is available
 
 - **Patch**: `patches/windows-private-window-input-scope.patch`

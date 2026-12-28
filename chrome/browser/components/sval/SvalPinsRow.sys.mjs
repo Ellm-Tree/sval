@@ -941,7 +941,12 @@ export class SvalPinsRow {
       tile.setAttribute("aria-label", `${n} more pins`);
       tile.setAttribute("aria-haspopup", "dialog");
       tile.title = `${n} more pins`;
-      for (const attr of ["data-off", "data-unloaded", "data-folder"]) {
+      for (const attr of [
+        "data-off",
+        "data-unloaded",
+        "data-folder",
+        "data-media",
+      ]) {
         el.removeAttribute(attr);
       }
       return el;
@@ -956,8 +961,6 @@ export class SvalPinsRow {
     const state = pin ? this.#pages.stateOf(pin.guid) : null;
     el.toggleAttribute("data-unloaded", !folder && !state?.loaded);
     el.toggleAttribute("data-off", !!state?.off);
-    el.toggleAttribute("data-playing", !!state?.playing);
-    el.toggleAttribute("data-muted", !!state?.muted);
     el.toggleAttribute("data-attention", !!state?.attention && !selected);
 
     if (folder) {
@@ -1033,18 +1036,52 @@ export class SvalPinsRow {
     // The slot itself: a pin folder is no pin and wears no mark, as on the
     // home page.
     markIsolated(el, tile, slot);
-    if (state?.playing && !folder) {
-      const audio = htmlElement(doc, "button", { className: "sval-pin-audio" });
+    this.#paintSlotSound(el, slot);
+    return el;
+  }
+
+  /**
+   * Shows or hides one slot's media button, for its pin or for every pin in
+   * its folder (`SvalFirefox.soundActionOf`). A button already there stays,
+   * since a click needs its press and its release on one element.
+   *
+   * @param {Element} el The slot.
+   * @param {object} slot A pin or a pin folder.
+   */
+  #paintSlotSound(el, slot) {
+    const tabs = this.#tabsOfSlot(slot);
+    const sound = SvalFirefox.soundActionOf(tabs);
+    let audio = el.querySelector(":scope > .sval-pin-audio");
+    if (!sound) {
+      el.removeAttribute("data-media");
+      audio?.remove();
+      return;
+    }
+    el.setAttribute("data-media", sound);
+    if (!audio) {
+      audio = htmlElement(this.#window.document, "button", {
+        className: "sval-pin-audio",
+      });
       audio.type = "button";
       audio.dataset.key = `audio:${slot.guid}`;
       audio.setAttribute("tabindex", "-1");
-      audio.setAttribute(
-        "aria-label",
-        state.muted ? `Unmute ${slot.name}` : `Mute ${slot.name}`
-      );
       el.append(audio);
     }
-    return el;
+    audio.title = this.#panel._mediaTooltip(tabs);
+    audio.setAttribute("aria-label", audio.title);
+  }
+
+  /**
+   * Paints every drawn slot's media button after media changed, and leaves
+   * the rest of the row as it stands.
+   */
+  paintSound() {
+    for (const [key, el] of this.#els) {
+      const slot = this.#slotByKey(key);
+      if (slot) {
+        this.#paintSlotSound(el, slot);
+      }
+    }
   }
 
   /**
@@ -1166,6 +1203,16 @@ export class SvalPinsRow {
     return true;
   }
 
+  /**
+   * @param {object} slot A pin or a pin folder.
+   * @returns {object[]} the open page of the pin, or of each pin in the
+   *   folder.
+   */
+  #tabsOfSlot(slot) {
+    const pins = slot.kind === "folder" ? pinsInFolder(slot) : [slot];
+    return pins.map(pin => this.#pages.tabOf(pin.guid)).filter(Boolean);
+  }
+
   /** @param {string} key */
   #slotByKey(key) {
     if (key === "more") {
@@ -1199,8 +1246,10 @@ export class SvalPinsRow {
       return;
     }
     if (key.startsWith("audio:")) {
-      const tab = this.#pages.tabOf(key.slice("audio:".length));
-      tab?.toggleMuteAudio();
+      const slot = this.#slotByKey(key);
+      if (slot) {
+        SvalFirefox.actOnMedia(this.#tabsOfSlot(slot));
+      }
       return;
     }
     const slot = this.#slotByKey(key);

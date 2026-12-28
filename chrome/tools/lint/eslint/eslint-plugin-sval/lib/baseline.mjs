@@ -486,9 +486,6 @@ export default {
   "browser/components/sval/test/browser/browser_sval_long_host.js": {
     "bare-click": 1,
   },
-  "browser/components/sval/test/browser/browser_sval_media_button.js": {
-    "bare-click": 2,
-  },
   "browser/components/sval/test/browser/browser_sval_media_gate_tab.js": {
     "bare-click": 2,
   },

@@ -545,7 +545,21 @@ export const SvalFirefox = {
    */
   mediaActionOf(tabs) {
     const states = new Set(tabs.map(mediaOfTab));
-    return ["pause", "play", "mute", "unmute"].find(s => states.has(s)) ?? null;
+    return ["pause", "mute", "unmute", "play"].find(s => states.has(s)) ?? null;
+  },
+
+  /**
+   * What a media button that stands for tabs out of sight offers, on a
+   * collapsed group, a Workspace or a pin: {@link mediaActionOf}, or null
+   * while none of `tabs` plays or is muted. Paused media is played again
+   * from its own tab, a menu or the now-playing card.
+   *
+   * @param {object[]} tabs Firefox tabs.
+   * @returns {"pause"|"mute"|"unmute"|null}
+   */
+  soundActionOf(tabs) {
+    const action = this.mediaActionOf(tabs);
+    return action === "play" ? null : action;
   },
 
   /**

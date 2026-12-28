@@ -398,7 +398,7 @@ var SvalPanel = {
         openWorkspaceMenu: (...args) =>
           panel.switcher.openWorkspaceMenu(...args),
         onSwitcherDrag: event => panel.switcher.onDrag(event),
-        workspaceMedia: id => panel.switcher.workspaceMedia(id),
+        workspaceSound: id => panel.switcher.workspaceSound(id),
         workspaceTabs: id => panel.switcher.workspaceTabs(id),
         mediaTooltip: tabs => panel._mediaTooltip(tabs),
         workspaceColor: (...args) => panel.workspaceColor(...args),

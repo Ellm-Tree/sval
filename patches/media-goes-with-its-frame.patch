@@ -1,0 +1,181 @@
+Sval: forget a frame's media when the frame goes
+
+A page that removes a frame leaves the tab's media controller holding what
+the frame played: still active, playing if it was playing, and in
+Picture-in-Picture or fullscreen if it was. The content process does report
+the media as stopped, but only once the browsing context is discarded, and
+both processes drop a message about a discarded one. So a Workspace, a tab
+and the now-playing card offered to play a video that was gone, and a press
+did nothing. The parent process clears what it holds of the frame as it
+discards the frame's browsing context.
+
+diff --git a/docshell/base/CanonicalBrowsingContext.cpp b/docshell/base/CanonicalBrowsingContext.cpp
+index 0169febb92..0d5a76b3cc 100644
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -1974,6 +1974,10 @@ void CanonicalBrowsingContext::CanonicalDiscard() {
+     mTabMediaController->Shutdown();
+     mTabMediaController = nullptr;
+   }
++  if (CanonicalBrowsingContext* top = Top();
++      top != this && top->HasCreatedMediaController()) {
++    top->mTabMediaController->NotifyContextDiscarded(Id());
++  }
+ 
+   if (mCurrentLoad) {
+     mCurrentLoad->Cancel(NS_BINDING_ABORTED,
+diff --git a/dom/media/mediacontrol/MediaController.cpp b/dom/media/mediacontrol/MediaController.cpp
+index b102164dc2..9c574d0322 100644
+--- a/dom/media/mediacontrol/MediaController.cpp
++++ b/dom/media/mediacontrol/MediaController.cpp
+@@ -463,6 +463,7 @@ void MediaController::SetIsInPictureInPictureMode(
+   LOG("Set IsInPictureInPictureMode to {}",
+       aIsInPictureInPictureMode ? "true" : "false");
+   mIsInPictureInPictureMode = aIsInPictureInPictureMode;
++  mPictureInPictureContextId = aBrowsingContextId;
+   ForceToBecomeMainControllerIfNeeded();
+   UpdateDeactivationTimerIfNeeded();
+   mPictureInPictureModeChangedEvent.Notify(mIsInPictureInPictureMode);
+@@ -476,6 +477,7 @@ void MediaController::NotifyMediaFullScreenState(uint64_t aBrowsingContextId,
+   }
+   LOG("{} fullscreen", aIsInFullScreen ? "Entered" : "Left");
+   mIsInFullScreenMode = aIsInFullScreen;
++  mFullScreenContextId = aBrowsingContextId;
+   ForceToBecomeMainControllerIfNeeded();
+   mFullScreenChangedEvent.Notify(mIsInFullScreenMode);
+   DispatchAsyncEvent(u"pictureinpictureorfullscreenchange"_ns);
+@@ -648,6 +650,30 @@ void MediaController::SetAudioSessionTypeOverride(uint64_t aBrowsingContextId,
+   mAudioSessionManager.SetTypeOverride(aBrowsingContextId, aType);
+ }
+ 
++void MediaController::NotifyContextDiscarded(uint64_t aBrowsingContextId) {
++  if (mShutdown) {
++    return;
++  }
++  const bool oldAudible = IsAudible();
++  RemoveDiscardedContext(aBrowsingContextId);
++  if (mPictureInPictureContextId == aBrowsingContextId) {
++    SetIsInPictureInPictureMode(aBrowsingContextId, false);
++  }
++  if (mFullScreenContextId == aBrowsingContextId) {
++    NotifyMediaFullScreenState(aBrowsingContextId, false);
++  }
++  UpdateDeactivationTimerIfNeeded();
++  UpdateActivatedStateIfNeeded();
++  if (IsAudible() != oldAudible) {
++    DispatchAsyncEvent(u"audiblechange"_ns);
++    if (RefPtr<MediaControlService> service =
++            MediaControlService::GetService()) {
++      service->GetAudioFocusManager().RevokeAudioFocus(this);
++    }
++  }
++  mAudioSessionManager.NotifyBcDiscarded(aBrowsingContextId);
++}
++
+ void MediaController::ClearAudioSessionFor(uint64_t aBrowsingContextId) {
+   if (mShutdown) {
+     return;
+diff --git a/dom/media/mediacontrol/MediaController.h b/dom/media/mediacontrol/MediaController.h
+index 99b1cb0ca7..8bb6768d85 100644
+--- a/dom/media/mediacontrol/MediaController.h
++++ b/dom/media/mediacontrol/MediaController.h
+@@ -173,6 +173,9 @@ class MediaController final : public DOMEventTargetHelper,
+   void SetAudioSessionTypeOverride(uint64_t aBrowsingContextId,
+                                    AudioSessionType aType);
+ 
++  // Called when a frame of the tab has been discarded, to forget its media.
++  void NotifyContextDiscarded(uint64_t aBrowsingContextId);
++
+   // Forget any per-AudioSession state stored for the given browsing context.
+   void ClearAudioSessionFor(uint64_t aBrowsingContextId);
+ 
+@@ -232,6 +235,9 @@ class MediaController final : public DOMEventTargetHelper,
+   bool mShutdown = false;
+   bool mIsInPictureInPictureMode = false;
+   bool mIsInFullScreenMode = false;
++  // The browsing contexts that last changed the two modes above.
++  uint64_t mPictureInPictureContextId = 0;
++  uint64_t mFullScreenContextId = 0;
+ 
+   // We would monitor the change of media session actions and convert them to
+   // the media keys, then determine the supported media keys.
+diff --git a/dom/media/mediacontrol/MediaPlaybackStatus.cpp b/dom/media/mediacontrol/MediaPlaybackStatus.cpp
+index 7be19bbbd6..1e7afe30e1 100644
+--- a/dom/media/mediacontrol/MediaPlaybackStatus.cpp
++++ b/dom/media/mediacontrol/MediaPlaybackStatus.cpp
+@@ -49,6 +49,14 @@ void MediaPlaybackStatus::DestroyContextInfo(uint64_t aContextId) {
+   }
+ }
+ 
++bool MediaPlaybackStatus::RemoveContext(uint64_t aContextId) {
++  MOZ_ASSERT(NS_IsMainThread());
++  const Maybe<uint64_t> oldActiveContextId =
++      mActiveAudibleControllableContextId;
++  DestroyContextInfo(aContextId);
++  return oldActiveContextId != mActiveAudibleControllableContextId;
++}
++
+ void MediaPlaybackStatus::MaybeDestroyContextInfo(
+     uint64_t aContextId, const ContextMediaInfo& aInfo) {
+   // A context entry is kept while it still has any of: controlled media,
+diff --git a/dom/media/mediacontrol/MediaPlaybackStatus.h b/dom/media/mediacontrol/MediaPlaybackStatus.h
+index 98d9df192c..6b8dfcd00c 100644
+--- a/dom/media/mediacontrol/MediaPlaybackStatus.h
++++ b/dom/media/mediacontrol/MediaPlaybackStatus.h
+@@ -89,6 +89,10 @@ class MediaPlaybackStatus final {
+   void UpdateGuessedPositionState(uint64_t aContextId, const nsID& aElementId,
+                                   const Maybe<PositionState>& aState);
+ 
++  // Forgets everything known of a browsing context that has been discarded.
++  // Returns true if the audio-focus owner shifted as a side-effect.
++  bool RemoveContext(uint64_t aContextId);
++
+   bool IsPlaying() const;
+   bool IsAudible() const;
+   bool IsAnyMediaBeingControlled() const;
+diff --git a/dom/media/mediacontrol/MediaStatusManager.cpp b/dom/media/mediacontrol/MediaStatusManager.cpp
+index 4a060d12c1..a8d1dbe58b 100644
+--- a/dom/media/mediacontrol/MediaStatusManager.cpp
++++ b/dom/media/mediacontrol/MediaStatusManager.cpp
+@@ -326,6 +326,25 @@ void MediaStatusManager::NotifyMediaPlaybackChanged(uint64_t aBrowsingContextId,
+   }
+ }
+ 
++void MediaStatusManager::RemoveDiscardedContext(uint64_t aBrowsingContextId) {
++  LOG("Remove discarded context {}", aBrowsingContextId);
++  const bool oldPlaying = mPlaybackStatusDelegate.IsPlaying();
++  const bool ownerChanged =
++      mPlaybackStatusDelegate.RemoveContext(aBrowsingContextId);
++  NotifySessionDestroyed(aBrowsingContextId);
++  if (ownerChanged) {
++    Maybe<uint64_t> newOwner =
++        mPlaybackStatusDelegate.GetActiveAudibleControllableContextId();
++    HandleActiveAudibleControllableContextChanged(newOwner);
++  }
++  if (oldPlaying && !mPlaybackStatusDelegate.IsPlaying()) {
++    SetGuessedPlayState(MediaSessionPlaybackState::Paused);
++  } else {
++    // The session that went may have declared itself playing.
++    UpdateActualPlaybackState();
++  }
++}
++
+ void MediaStatusManager::SetGuessedPlayState(MediaSessionPlaybackState aState) {
+   if (aState == mGuessedPlaybackState) {
+     return;
+diff --git a/dom/media/mediacontrol/MediaStatusManager.h b/dom/media/mediacontrol/MediaStatusManager.h
+index 24ff7a942b..abf099c970 100644
+--- a/dom/media/mediacontrol/MediaStatusManager.h
++++ b/dom/media/mediacontrol/MediaStatusManager.h
+@@ -180,6 +180,11 @@ class MediaStatusManager : public IMediaInfoUpdater {
+       uint64_t aBrowsingContextId, const nsID& aMediaId,
+       const Maybe<PositionState>& aGuessedState) override;
+ 
++  // Forget the media and the media session of a browsing context that has been
++  // discarded. The content process can't report either as ended: a message
++  // about a discarded browsing context is dropped.
++  void RemoveDiscardedContext(uint64_t aBrowsingContextId);
++
+   // Return active media session's metadata if active media session exists and
+   // it has already set its metadata. Otherwise, return default media metadata
+   // which is based on website's title and favicon.

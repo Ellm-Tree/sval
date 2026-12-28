@@ -1915,16 +1915,19 @@ dialog open are kept loaded, because releasing them would lose what they
 hold. A tab playing sound is kept too, as `TabUnloader` weighs one
 (`isPlayingMedia`): the user can hear it. Every place a hidden workspace's
 audio can be heard from carries a media button: the tab's row, a collapsed
-group's row and the workspace's entry in the switcher. It reads each tab's
+group's row, a pin or pin folder, and the workspace's entry in the switcher
+and on the strip. It reads each tab's
 media controller (`browsingContext.mediaController`, as the media keys do)
 and redraws on its `playbackstatechange`, so it changes the moment the
 page's own player does; `soundplaying` lags a stop by seconds and is read
 only for sound no controller holds. A tab whose page has media shows pause
 or play, a press pausing or playing it as its media keys would; muting alone
 would leave a video running silently. Sound with nothing to pause, such as
-Web Audio, shows mute and unmute instead. A group's or a workspace's button
-pauses everything in it and plays again only what it paused, so it never
-starts a video the user stopped in the page. Its tooltip names what a press
+Web Audio, shows mute and unmute instead. A group's, a workspace's or a pin's
+button stands for tabs out of sight, so it shows only while something in them
+plays or is muted, and pauses everything there. A menu's Play Media plays
+again only what the button paused, so it never starts a video the user
+stopped in the page. The button's tooltip names what a press
 acts on, from the controller's metadata (`getMetadata`, the page's Media
 Session title or Gecko's default from the page title) and redrawn on its
 `metadatachange`: one name for one tab, up to three for a group or

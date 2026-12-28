@@ -988,6 +988,8 @@ support-files = ["!/toolkit/components/pdfjs/test/file_pdfjs_test.pdf"]
 
 ["browser_sval_pins_links.js"]
 
+["browser_sval_pins_media.js"]
+
 ["browser_sval_pins_menus.js"]
 
 ["browser_sval_pins_numbers.js"]

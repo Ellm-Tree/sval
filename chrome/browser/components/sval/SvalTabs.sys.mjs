@@ -2634,6 +2634,17 @@ class SvalTabObserver {
     }
 
     const tab = event.target;
+    // Told of every tab: a pin's page has no node, and its Workspace's media
+    // button and the now-playing card stand for it too.
+    if (
+      event.type === MEDIA_CHANGED_EVENT ||
+      (event.type === "TabAttrModified" &&
+        event.detail?.changed?.some(
+          attr => attr === "soundplaying" || attr === "muted"
+        ))
+    ) {
+      this.onTabSoundChanged();
+    }
     // A Quick Peek's tab is filed only once it is kept, and a pin's page once it is
     // unpinned (`fileTab`).
     if (this.#adapter.standsForNoNode?.(tab)) {
@@ -2745,14 +2756,6 @@ class SvalTabObserver {
       case "TabAttrModified":
         this.#tabAttrModified(tab, event.detail?.changed ?? []);
         break;
-
-      case MEDIA_CHANGED_EVENT: {
-        const id = this.nodeIdFor(tab);
-        if (id) {
-          this.onTabSoundChanged(id);
-        }
-        break;
-      }
 
       case "TabHide":
       case "TabShow": {
@@ -4559,7 +4562,7 @@ class SvalTabObserver {
   /**
    * Tells the panel what of a tab it draws has changed, none of which is part
    * of the tab's node: a favicon is drawn from the live tab, and whether it
-   * is loaded or making sound is a fact about this device.
+   * is loaded is a fact about this device.
    *
    * @param {object} tab
    * @param {string[]} changed The attributes `TabAttrModified` names.
@@ -4569,13 +4572,10 @@ class SvalTabObserver {
     const load = changed.some(
       attr => attr === "pending" || attr === "discarded" || attr === "busy"
     );
-    const sound = changed.some(
-      attr => attr === "soundplaying" || attr === "muted"
-    );
     if (changed.includes("sharing")) {
       this.#markCall(tab);
     }
-    const id = (icon || load || sound) && this.nodeIdFor(tab);
+    const id = (icon || load) && this.nodeIdFor(tab);
     if (!id) {
       return;
     }
@@ -4584,9 +4584,6 @@ class SvalTabObserver {
     }
     if (load) {
       this.onTabLoadChanged(id);
-    }
-    if (sound) {
-      this.onTabSoundChanged(id);
     }
   }
 
@@ -7261,10 +7258,9 @@ export const SvalTabs = {
    * @param {Function} [options.onKeptTabShown] Called with the node id of a
    *   tab a switch kept loaded and hid (`hideForWorkspace`) as something shows
    *   it, from within its `TabShow`. Defaults to doing nothing.
-   * @param {Function} [options.onTabSoundChanged] Called with the node id of
-   *   a tab that started or stopped playing sound or media, or was muted or
-   *   unmuted.
-   *   Defaults to doing nothing.
+   * @param {Function} [options.onTabSoundChanged] Called as a tab starts or
+   *   stops playing sound or media, or is muted or unmuted, a pin's page,
+   *   which has no node, included. Defaults to doing nothing.
    * @param {Iterable<string>} [options.keep] The node ids the window goes on
    *   holding, for a caller that lets the rest go with `releaseTabsOutside`
    *   once this resolves. A tab open at attach carrying another node's id is

@@ -261,7 +261,8 @@
   }
 }
 
-/* Playing audio: a 14px disc at the top right; a click mutes. */
+/* Playing or muted: a 14px disc at the top right, with the glyphs the rows'
+ * media button has (`sval-panel.css`). */
 .sval-pin-audio {
   position: absolute;
   top: -3px;
@@ -280,12 +281,15 @@
     position: absolute;
     inset: 2.5px;
     background: currentColor;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.7 6 9H2v6h4l5 4.3z'/%3E%3Cpath d='M16 9a5 5 0 0 1 0 6M19.4 5.6a9 9 0 0 1 0 12.8'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+    mask: var(--sval-i-pause) center / contain no-repeat;
   }
 
-  .sval-pin-slot[data-muted] > &::before {
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.7 6 9H2v6h4l5 4.3z'/%3E%3Cpath d='m22 9-6 6M16 9l6 6'/%3E%3C/svg%3E");
+  [data-media="mute"] > &::before {
+    mask-image: var(--sval-i-speaker);
+  }
+
+  [data-media="unmute"] > &::before {
+    mask-image: var(--sval-i-speaker-muted);
   }
 
   &:focus-visible {
@@ -325,7 +329,7 @@
 
 /* Needs attention: a 7px dot at the top right, ringed in the panel, in the
    panel's text colour, which every tint and theme keeps legible on it. */
-.sval-pin-slot[data-attention]:not([data-playing]) > .sval-pin::before {
+.sval-pin-slot[data-attention]:not([data-media]) > .sval-pin::before {
   content: "";
   position: absolute;
   top: 4px;

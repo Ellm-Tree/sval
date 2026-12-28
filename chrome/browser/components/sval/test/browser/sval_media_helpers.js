@@ -13,7 +13,7 @@
  * scope, after `sval_switcher_helpers.js`.
  */
 
-/* exported playVideo, videoPaused, mediaPlaysWithoutAsking, showAnotherTab, card */
+/* exported playVideo, videoPaused, frameIn, mediaPlaysWithoutAsking, showAnotherTab, card */
 
 /**
  * Plays a looping media element with sound in `tab`'s page, and waits for
@@ -22,9 +22,11 @@
  * `media.mediacontrol.eligible.media.duration.s`.
  *
  * @param {Element} tab A loaded tab.
+ * @param {object} [context] The frame of the tab to play in, its own page
+ *   when left out.
  */
-async function playVideo(tab) {
-  await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+async function playVideo(tab, context = tab.linkedBrowser) {
+  await SpecialPowers.spawn(context, [], async () => {
     const rate = 8000;
     const samples = rate * 5;
     const bytes = new DataView(new ArrayBuffer(44 + samples * 2));
@@ -74,6 +76,27 @@ function videoPaused(tab) {
     tab.linkedBrowser,
     [],
     () => content.document.querySelector("video").paused
+  );
+}
+
+/**
+ * Adds a frame of another site to `context`'s page.
+ *
+ * @param {object} context A browser, or a frame's browsing context.
+ * @returns {Promise<BrowsingContext>} the frame's, once it has loaded.
+ */
+function frameIn(context) {
+  return within(
+    SpecialPowers.spawn(context, [ORG_PAGE], async url => {
+      const frame = content.document.createElement("iframe");
+      const loaded = ContentTaskUtils.waitForEvent(frame, "load");
+      frame.src = url;
+      content.document.body.append(frame);
+      await loaded;
+      return frame.browsingContext;
+    }),
+    10_000,
+    "the frame loading"
   );
 }
 

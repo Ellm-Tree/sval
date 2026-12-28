@@ -4,6 +4,8 @@ description: Pause or mute a tab, a group, or a Workspace, and use the media con
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
+import Until from "../../../../../components/docs/Until.astro";
 
 While a tab plays sound, a pause button shows on the tab's row.
 The
@@ -64,12 +66,27 @@ without switching tabs. The video keeps playing in the video's own tab.
 
 - A folded group shows the pause button when a tab inside the group plays.
   The group's button pauses every tab in the group that's playing.
+
+<Until v="0.1.0-rc.17">
+
 - In the list of Workspaces, a Workspace with sound shows the pause button
   too.
+- Play starts again whatever the pause stopped.
+
+</Until>
+<Since v="0.1.0-rc.17">
+
+- The pause button also shows on a Workspace, a pin, or a pin folder that's
+  playing media.
+- The button goes away once the media is paused. To play everything the button
+  paused, right-click the group, Workspace, or pin and choose **Play Media**.
+  You can also play the media on the tab's page or from the Now Playing card.
+
+</Since>
+
 - Point to the button to see what's playing.
 - When sound can't be paused, a mute button shows in place of the pause
   button. The menu then reads **Mute** or **Unmute**.
-- Play starts again whatever the pause stopped.
 - A video moves into Picture-in-Picture only when it has sound, is at least
   140 pixels wide and tall, and is at least 45 seconds long or a live stream.
 

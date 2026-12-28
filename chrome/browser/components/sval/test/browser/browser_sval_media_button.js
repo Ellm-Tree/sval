@@ -11,8 +11,10 @@
 /**
  * The media button shows wherever sound can be heard from (spec §10.7): a
  * tab's row, a collapsed group's row, and a workspace's entry in the
- * switcher. It pauses media the tab's media controller can pause and plays
- * it again, and mutes and unmutes sound with nothing to pause.
+ * switcher and on the strip. It pauses media the tab's media controller can
+ * pause, and mutes and unmutes sound with nothing to pause. A tab's own row
+ * plays its paused media again; a button that stands for tabs out of sight
+ * goes once nothing in them plays or is muted.
  */
 
 Services.scriptloader.loadSubScript(
@@ -73,11 +75,14 @@ function recordRowMedia(id) {
   };
 }
 
-/** @param {string} id A node id. */
+/**
+ * @param {string} id A node id.
+ * @returns {Promise<void>} once its row's media button has been clicked.
+ */
 function pressRowButton(id) {
-  EventUtils.synthesizeMouseAtCenter(
+  return clickOn(
     SvalPanel._rowElementFor(id).querySelector(".sval-row-audio"),
-    {}
+    "the row's media button"
   );
 }
 
@@ -99,7 +104,7 @@ add_task(async function a_video_pauses_and_plays_again() {
   );
 
   const stop = recordRowMedia(id);
-  pressRowButton(id);
+  await pressRowButton(id);
   await TestUtils.waitForCondition(() => videoPaused(tab), "the video pauses");
   Assert.ok(!tab.muted, "rather than playing on muted");
   await TestUtils.waitForCondition(
@@ -127,7 +132,7 @@ add_task(async function a_video_pauses_and_plays_again() {
   );
   Assert.ok(!seen.includes("mute"), "never passing through mute");
 
-  pressRowButton(id);
+  await pressRowButton(id);
   await TestUtils.waitForCondition(
     async () => !(await videoPaused(tab)),
     "the video plays again"
@@ -206,14 +211,14 @@ add_task(async function sound_with_nothing_to_pause_mutes() {
     "sound no controller holds offers to mute"
   );
 
-  pressRowButton(id);
+  await pressRowButton(id);
   await TestUtils.waitForCondition(() => tab.muted, "the tab is muted");
   await TestUtils.waitForCondition(
     () => rowMedia(id) === "unmute",
     "and the row offers to unmute"
   );
 
-  pressRowButton(id);
+  await pressRowButton(id);
   await TestUtils.waitForCondition(() => !tab.muted, "the tab is unmuted");
   await TestUtils.waitForCondition(
     () => rowMedia(id) === "mute",
@@ -253,66 +258,118 @@ add_task(async function a_collapsed_group_stands_for_its_tabs() {
     "collapsed, the group offers to pause"
   );
 
-  pressRowButton(group);
+  await pressRowButton(group);
   await TestUtils.waitForCondition(() => videoPaused(tab), "its video pauses");
+  await TestUtils.waitForCondition(
+    () => rowMedia(group) === null,
+    "and the group's button goes"
+  );
 });
 
-add_task(
-  async function a_hidden_workspace_pauses_and_plays_from_the_switcher() {
-    const { ids, observer } = await withSwitcherTabs();
-    const [first, second] = ids.workspaces;
-    const tab = observer.tabFor(ids.tabs[0]);
-    await untilRestored(tab);
-    await playVideo(tab);
-    Assert.ok(
-      await SvalWindowWorkspace.of(window).switchTo(second),
-      "the window switched"
+add_task(async function media_goes_with_the_frame_that_played_it() {
+  const { ids, observer } = await withSwitcherTabs();
+  const id = ids.tabs[0];
+  const tab = observer.tabFor(id);
+  await untilRestored(tab);
+  const removeFrame = () =>
+    SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+      content.document.querySelector("iframe").remove()
     );
 
-    const menu = await openSwitcher();
-    const [entry] = switcherEntries(menu, [first]);
+  await playVideo(tab, await frameIn(tab.linkedBrowser));
+  await TestUtils.waitForCondition(
+    () => rowMedia(id) === "pause",
+    "a video in a frame offers to pause"
+  );
+  await removeFrame();
+  await TestUtils.waitForCondition(
+    () => rowMedia(id) === null,
+    "the button goes with a frame removed while it plays"
+  );
+
+  const inner = await frameIn(await frameIn(tab.linkedBrowser));
+  await playVideo(tab, inner);
+  await SpecialPowers.spawn(inner, [], () =>
+    content.document.querySelector("video").pause()
+  );
+  await TestUtils.waitForCondition(
+    () => rowMedia(id) === "play",
+    "a paused video in a frame's frame offers to play"
+  );
+  await removeFrame();
+  await TestUtils.waitForCondition(
+    () => rowMedia(id) === null,
+    "the button goes with the frames"
+  );
+});
+
+add_task(async function the_strips_button_pauses_and_goes() {
+  await SpecialPowers.pushPrefEnv({
+    set: [[SvalPanelModel.SWITCHER_PREF, "strip"]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const { ids, observer } = await withSwitcherTabs();
+  const tab = observer.tabFor(ids.tabs[0]);
+  await untilRestored(tab);
+  await playVideo(tab);
+  const button = SvalPanel._els.strip.querySelector(
+    `[data-workspace-id="${CSS.escape(ids.workspaces[0])}"] .sval-strip-audio`
+  );
+  await TestUtils.waitForCondition(
+    () => button.checkVisibility(),
+    "the Workspace's button shows"
+  );
+  await clickOn(button, "the strip's media button");
+  await TestUtils.waitForCondition(() => videoPaused(tab), "its video pauses");
+  await TestUtils.waitForCondition(
+    () => !button.checkVisibility(),
+    "and the button goes"
+  );
+});
+
+add_task(async function a_hidden_workspace_pauses_from_the_switcher() {
+  const { ids, observer } = await withSwitcherTabs();
+  const [first, second] = ids.workspaces;
+  const tab = observer.tabFor(ids.tabs[0]);
+  await untilRestored(tab);
+  await playVideo(tab);
+  Assert.ok(
+    await SvalWindowWorkspace.of(window).switchTo(second),
+    "the window switched"
+  );
+
+  const menu = await openSwitcher();
+  const [entry] = switcherEntries(menu, [first]);
+  Assert.equal(
+    entry.getAttribute("data-media"),
+    "pause",
+    "the entry of the workspace left offers to pause"
+  );
+  await clickOn(
+    entry.querySelector(".sval-switcher-audio"),
+    "the entry's media button"
+  );
+  await TestUtils.waitForCondition(() => videoPaused(tab), "its video pauses");
+  Assert.equal(menu.state, "open", "the switcher stays open");
+  await TestUtils.waitForCondition(
+    () => !entry.hasAttribute("data-media"),
+    "and the entry's button goes"
+  );
+  Assert.equal(
+    SvalWindowWorkspace.of(window).id,
+    second,
+    "all without switching"
+  );
+  await closeSwitcher(menu);
+
+  for (let opened = 0; opened < 2; opened++) {
+    const again = await openSwitcher();
+    const [reopened] = switcherEntries(again, [first]);
     Assert.equal(
-      entry.getAttribute("data-media"),
-      "pause",
-      "the entry of the workspace left offers to pause"
+      reopened.querySelectorAll(".sval-switcher-audio").length,
+      1,
+      "each opening shows the entry's one media button"
     );
-    const press = () =>
-      EventUtils.synthesizeMouseAtCenter(
-        entry.querySelector(".sval-switcher-audio"),
-        {}
-      );
-    press();
-    await TestUtils.waitForCondition(
-      () => videoPaused(tab),
-      "its video pauses"
-    );
-    Assert.equal(menu.state, "open", "the switcher stays open");
-    await TestUtils.waitForCondition(
-      () => entry.getAttribute("data-media") === "play",
-      "and the entry offers to play"
-    );
-
-    press();
-    await TestUtils.waitForCondition(
-      async () => !(await videoPaused(tab)),
-      "the video plays again"
-    );
-    Assert.equal(
-      SvalWindowWorkspace.of(window).id,
-      second,
-      "all without switching"
-    );
-    await closeSwitcher(menu);
-
-    for (let opened = 0; opened < 2; opened++) {
-      const again = await openSwitcher();
-      const [reopened] = switcherEntries(again, [first]);
-      Assert.equal(
-        reopened.querySelectorAll(".sval-switcher-audio").length,
-        1,
-        "each opening shows the entry's one media button"
-      );
-      await closeSwitcher(again);
-    }
+    await closeSwitcher(again);
   }
-);
+});

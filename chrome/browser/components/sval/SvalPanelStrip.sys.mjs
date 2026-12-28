@@ -109,7 +109,7 @@ const SLIDE_BACK_MS = 3000;
  * @property {Function} openSwitcher Opens the switcher's menu.
  * @property {Function} openWorkspaceMenu Opens the workspace menu.
  * @property {Function} onSwitcherDrag Handles a drag of a Workspace.
- * @property {Function} workspaceMedia What a Workspace's media button does.
+ * @property {Function} workspaceSound What a Workspace's media button does.
  * @property {Function} workspaceTabs A Workspace's tabs in this window.
  * @property {Function} mediaTooltip A media button's tooltip.
  * @property {Function} workspaceColor A Workspace's colour.
@@ -735,7 +735,7 @@ export class SvalPanelStrip {
    */
   #paintSound(el) {
     const id = el.dataset.workspaceId;
-    const action = this.#view.workspaceMedia(id);
+    const action = this.#view.workspaceSound(id);
     const audio = el.querySelector(".sval-strip-audio");
     if (action) {
       el.setAttribute("data-media", action);

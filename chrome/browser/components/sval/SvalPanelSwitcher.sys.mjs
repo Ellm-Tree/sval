@@ -703,12 +703,12 @@ export class SvalPanelSwitcher {
 
   /**
    * Shows or hides one switcher entry's media button, for every tab of its
-   * workspace (`workspaceMedia`).
+   * workspace (`workspaceSound`).
    *
    * @param {Element} el A `menu[data-workspace-id]`.
    */
   #paintEntrySound(el) {
-    const action = this.workspaceMedia(el.dataset.workspaceId);
+    const action = this.workspaceSound(el.dataset.workspaceId);
     if (action) {
       el.setAttribute("data-media", action);
     } else {
@@ -1696,11 +1696,19 @@ export class SvalPanelSwitcher {
 
   /**
    * @param {string} id A workspace id.
-   * @returns {?string} what its media button offers
-   *   (`SvalFirefox.mediaActionOf`).
+   * @returns {?string} what its menu offers (`SvalFirefox.mediaActionOf`).
    */
   workspaceMedia(id) {
     return lazy.SvalFirefox.mediaActionOf(this.workspaceTabs(id));
+  }
+
+  /**
+   * @param {string} id A workspace id.
+   * @returns {?string} what its media button offers
+   *   (`SvalFirefox.soundActionOf`).
+   */
+  workspaceSound(id) {
+    return lazy.SvalFirefox.soundActionOf(this.workspaceTabs(id));
   }
 
   /**

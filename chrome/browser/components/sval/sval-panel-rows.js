@@ -782,9 +782,9 @@
     },
 
     /**
-     * What a row's media button offers (`SvalFirefox.mediaActionOf`): for its
-     * tab, or for a collapsed group, whose tabs are out of sight, for every
-     * tab in it.
+     * What a row's media button offers: for its tab
+     * (`SvalFirefox.mediaActionOf`), or for a collapsed group, whose tabs are
+     * out of sight, for every tab in it (`SvalFirefox.soundActionOf`).
      *
      * @param {object} row A row from `SvalPanelModel.rows`.
      * @returns {?string}
@@ -794,7 +794,11 @@
       if (row.kind !== TAB && !(row.kind === GROUP && !row.expanded)) {
         return null;
       }
-      return this._modules.SvalFirefox.mediaActionOf(this._tabsUnder(row));
+      const { SvalFirefox } = this._modules;
+      const tabs = this._tabsUnder(row);
+      return row.kind === TAB
+        ? SvalFirefox.mediaActionOf(tabs)
+        : SvalFirefox.soundActionOf(tabs);
     },
 
     /**
@@ -1172,6 +1176,7 @@
           }
         }
         this.switcher.paintSound();
+        this._pins?.paintSound();
         this._paintMediaBar();
       });
     },

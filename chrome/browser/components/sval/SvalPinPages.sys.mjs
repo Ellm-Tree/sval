@@ -123,6 +123,13 @@ const TAB_EVENTS = [
   "TabBrowserDiscarded",
 ];
 
+/** What `TabAttrModified` names when only a tab's sound changed. */
+const SOUND_ATTRIBUTES = new Set([
+  "muted",
+  "soundplaying",
+  "soundplaying-scheduledremoval",
+]);
+
 /**
  * @param {Window} window
  * @returns {boolean}
@@ -714,8 +721,7 @@ export class SvalPinPages {
    * What the row draws of the pin's page (§12.3), or null when it has none.
    *
    * @param {string} guid
-   * @returns {object|null} `{ loaded, off, title, playing, muted,
-   *   attention }`.
+   * @returns {object|null} `{ loaded, off, title, attention }`.
    */
   stateOf(guid) {
     const tab = this.tabOf(guid);
@@ -730,8 +736,6 @@ export class SvalPinPages {
       loaded,
       off: this.#isOff(tab),
       title: tab._labelIsContentTitle ? tab.label : "",
-      playing: tab.hasAttribute("soundplaying"),
-      muted: tab.hasAttribute("muted"),
       attention: tab.hasAttribute("attention"),
     };
   }
@@ -1330,7 +1334,12 @@ export class SvalPinPages {
         break;
       }
       case "TabAttrModified":
-        if (isPin(tab)) {
+        // The panel paints the media buttons itself
+        // (`SvalPinsRow.paintSound`).
+        if (
+          isPin(tab) &&
+          !event.detail?.changed.every(attr => SOUND_ATTRIBUTES.has(attr))
+        ) {
           changed();
         }
         break;
