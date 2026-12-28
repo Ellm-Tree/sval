@@ -4,137 +4,251 @@
 //! Ad blocking on the iPhone (mobile spec §4.1): the desktop's filter lists,
 //! converted into WebKit content rules by adblock-rust.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Mutex;
 
 use adblock::Engine;
-use adblock::content_blocking::{CbRule, CbType};
+use adblock::content_blocking::{CbRule, CbType, ignore_previous_fp_documents};
 use adblock::lists::{FilterSet, ParseOptions, ParsedLine, RuleTypes, parse_filter};
 use adblock::request::Request;
 use serde_json::{Value, json};
 
 use crate::filter_syntax::{HidingKind, hiding_off, hiding_rule, resolve_directives, site};
 
-/// The most rules WebKit compiles into one list. A larger list fails to
-/// compile, so the rules are split across lists under it.
-pub const MAX_RULES: usize = 150_000;
+/// The most rules in one list, unless exceptions alone fill half of it
+/// (`RuleLists::new`). WebKit refuses a list of more than 150,000, and its
+/// compile takes memory in the app's process that grows with the list, so
+/// the lists are kept well under that.
+pub const MAX_RULES: usize = 40_000;
 
-/// The content rules for a set of filter lists, as the JSON text of each
-/// rule list to compile.
+/// How many of a list's lines are converted at once. A converted rule takes
+/// many times the memory of its line, so each batch's are written as JSON
+/// and freed before the next batch is read.
+const BATCH_LINES: usize = 5_000;
+
+/// One rule list to compile, as its JSON text.
 #[derive(uniffi::Record)]
-pub struct ContentRules {
-    pub lists: Vec<String>,
-    /// How many rules the lists produced.
+pub struct RuleList {
+    pub json: String,
+    /// How many rules it holds, without its exceptions.
     pub rules: u32,
 }
 
-/// Converts `lists`, each a filter list's text, into WebKit rule lists of at
-/// most `MAX_RULES` rules. With `page_rules` off, only request blocking is
-/// kept, as the desktop's `browser.sval.adblock.pageRules` does. No request
-/// to a domain in `allowed_domains`, or a name under one, is blocked, on any
-/// site, as the desktop's `@@||domain^$important` exceptions
-/// (`SvalBlockingLists.getListBytes`) leave it; page rules still apply on
-/// that domain's own pages.
+/// Converts filter lists into WebKit rule lists of at most `MAX_RULES`
+/// rules, a rule list at a time (`next_list`). The rules run to several
+/// times the filter lists' size, so the app compiles each rule list and lets
+/// it go before it asks for the next.
 ///
 /// WebKit applies an exception only to the rules before it in the same
 /// list, so every list carries all the exceptions after its share of the
 /// blocking rules, and the allowed domains' rules last.
+#[derive(uniffi::Object)]
+pub struct RuleConverter(Mutex<Conversion>);
+
 #[uniffi::export]
-pub fn content_rules(
-    lists: Vec<String>,
-    page_rules: bool,
-    allowed_domains: Vec<String>,
-) -> ContentRules {
-    convert(
-        lists,
-        if page_rules {
+impl RuleConverter {
+    /// Converts `lists`, each a filter list's text. With `page_rules` off,
+    /// only request blocking is kept, as the desktop's
+    /// `browser.sval.adblock.pageRules` does. No request to a domain in
+    /// `allowed_domains`, or a name under one, is blocked, on any site, as
+    /// the desktop's `@@||domain^$important` exceptions
+    /// (`SvalBlockingLists.getListBytes`) leave it; page rules still apply
+    /// on that domain's own pages.
+    #[uniffi::constructor]
+    pub fn new(lists: Vec<String>, page_rules: bool, allowed_domains: Vec<String>) -> Self {
+        let rule_types = if page_rules {
             RuleTypes::All
         } else {
             RuleTypes::NetworkOnly
-        },
-        &allowed_domains,
-    )
+        };
+        Self(Mutex::new(Conversion::new(
+            lists,
+            rule_types,
+            &allowed_domains,
+        )))
+    }
+
+    /// Converts My filters' page rules alone, for the pages the lists' rules
+    /// skip: a site with protections off, and every page while the level
+    /// runs no list. My filters' request blocking follows the lists.
+    #[uniffi::constructor]
+    pub fn own_page_rules(my_filters: String) -> Self {
+        Self(Mutex::new(Conversion::new(
+            vec![my_filters],
+            RuleTypes::CosmeticOnly,
+            &[],
+        )))
+    }
+
+    /// The next rule list, or none after the last.
+    pub fn next_list(&self) -> Option<RuleList> {
+        self.0.lock().ok()?.next()
+    }
 }
 
-fn convert(lists: Vec<String>, rule_types: RuleTypes, allowed_domains: &[String]) -> ContentRules {
-    crate::site::resolve_for_adblock();
-    let options = ParseOptions {
-        rule_types,
-        ..ParseOptions::default()
-    };
+/// A conversion part way through its filter lists.
+struct Conversion {
+    options: ParseOptions,
+    exceptions: Exceptions,
+    /// The filter lists left to convert, and how much of the first is done.
+    texts: VecDeque<String>,
+    done: usize,
+    /// A `$badfilter` cancels a rule in any batch, so each batch has them all.
+    bad: String,
+    blocking: RuleLists,
+    generic_hiding: RuleLists,
+    site_hiding: RuleLists,
+}
+
+impl Conversion {
+    fn new(lists: Vec<String>, rule_types: RuleTypes, allowed_domains: &[String]) -> Self {
+        crate::site::resolve_for_adblock();
+        let options = ParseOptions {
+            rule_types,
+            ..ParseOptions::default()
+        };
+        let mut exceptions = Exceptions::default();
+        let texts: VecDeque<String> = lists
+            .into_iter()
+            .map(|list| exceptions.take_from(&list))
+            .collect();
+        let mut bad = String::new();
+        // Only an `@@` line converts into a lift. Every rule list ends with
+        // the lifts, so they are converted before the first list fills.
+        let mut lifting = String::new();
+        for line in texts.iter().flat_map(|text| text.lines()) {
+            let into = if is_badfilter(line) {
+                &mut bad
+            } else if line.starts_with("@@") {
+                &mut lifting
+            } else {
+                continue;
+            };
+            into.push_str(line);
+            into.push('\n');
+        }
+
+        // A lift reaches only the rules before it in its own list, so request
+        // blocking and hiding go in lists of their own, each ending with the
+        // lifts that concern it: the lists' exceptions and the allowed domains
+        // after the blocking rules, and the sites with hiding turned off after
+        // the hiding rules.
+        let first_party_documents = ignore_previous_fp_documents();
+        let mut lifts: Vec<Value> = converted(&bad, &lifting, options)
+            .iter()
+            .filter(|rule| {
+                rule.action.typ == CbType::IgnorePreviousRules && **rule != first_party_documents
+            })
+            .chain([&first_party_documents])
+            .filter_map(|rule| serde_json::to_value(rule).ok())
+            .collect();
+        lifts.extend(
+            allowed_domains
+                .iter()
+                .filter_map(|domain| site(domain))
+                .filter_map(|domain| requests_to(&domain))
+                .map(|filter| {
+                    json!({
+                        "trigger": { "url-filter": filter },
+                        "action": { "type": "ignore-previous-rules" },
+                    })
+                }),
+        );
+        let generic_off = lift(exceptions.generic_off.union(&exceptions.all_off));
+        let specific_off = lift(exceptions.specific_off.union(&exceptions.all_off));
+        Self {
+            options,
+            exceptions,
+            texts,
+            done: 0,
+            bad,
+            blocking: RuleLists::new(&lifts),
+            generic_hiding: RuleLists::new(generic_off.as_slice()),
+            site_hiding: RuleLists::new(specific_off.as_slice()),
+        }
+    }
+
+    /// The next lines to convert, or none once every list is done.
+    fn next_batch(&mut self) -> Option<String> {
+        loop {
+            let rest = &self.texts.front()?[self.done..];
+            let mut batch = String::new();
+            for line in rest.split_inclusive('\n').take(BATCH_LINES) {
+                self.done += line.len();
+                if !line.starts_with("@@") {
+                    batch.push_str(line);
+                }
+            }
+            if self.done == self.texts.front()?.len() {
+                self.texts.pop_front();
+                self.done = 0;
+            }
+            if !batch.is_empty() {
+                return Some(batch);
+            }
+        }
+    }
+
+    fn convert(&mut self, batch: &str) {
+        for rule in converted(&self.bad, batch, self.options) {
+            if rule.action.typ == CbType::IgnorePreviousRules {
+                continue;
+            }
+            let Some(rule) = serde_json::to_value(rule)
+                .ok()
+                .and_then(|rule| self.exceptions.apply(rule))
+            else {
+                continue;
+            };
+            if rule["action"]["type"] != "css-display-none" {
+                self.blocking.push(&rule);
+            } else if rule["trigger"].get("if-domain").is_some() {
+                self.site_hiding.push(&rule);
+            } else {
+                self.generic_hiding.push(&rule);
+            }
+        }
+    }
+}
+
+impl Iterator for Conversion {
+    type Item = RuleList;
+
+    fn next(&mut self) -> Option<RuleList> {
+        loop {
+            let full = [
+                &mut self.blocking,
+                &mut self.generic_hiding,
+                &mut self.site_hiding,
+            ]
+            .into_iter()
+            .find_map(|lists| lists.full.pop_front());
+            if full.is_some() {
+                return full;
+            }
+            match self.next_batch() {
+                Some(batch) => self.convert(&batch),
+                None => {
+                    return self
+                        .blocking
+                        .close()
+                        .or_else(|| self.generic_hiding.close())
+                        .or_else(|| self.site_hiding.close());
+                }
+            }
+        }
+    }
+}
+
+/// The rules adblock-rust makes of `lines`, with the `$badfilter` lines
+/// `bad` applied.
+fn converted(bad: &str, lines: &str, options: ParseOptions) -> Vec<CbRule> {
     // Conversion needs each rule's text, which only a debug set keeps.
     let mut set = FilterSet::new(true);
-    let mut exceptions = Exceptions::default();
-    for list in lists {
-        set.add_filter_list(exceptions.take_from(&list), options);
-    }
-    let rules = set
-        .into_content_blocking()
+    set.add_filter_list(format!("{bad}{lines}"), options);
+    set.into_content_blocking()
         .map(|(rules, _)| rules)
-        .unwrap_or_default();
-    let (lifts, rules): (Vec<CbRule>, Vec<CbRule>) = rules
-        .into_iter()
-        .partition(|rule| rule.action.typ == CbType::IgnorePreviousRules);
-    let lifts: Vec<Value> = lifts
-        .iter()
-        .filter_map(|rule| serde_json::to_value(rule).ok())
-        .collect();
-    let rules: Vec<Value> = rules
-        .iter()
-        .filter_map(|rule| serde_json::to_value(rule).ok())
-        .filter_map(|rule| exceptions.apply(rule))
-        .collect();
-    let (hiding, blocking): (Vec<Value>, Vec<Value>) = rules
-        .into_iter()
-        .partition(|rule| rule["action"]["type"] == "css-display-none");
-    let (site_hiding, generic_hiding): (Vec<Value>, Vec<Value>) = hiding
-        .into_iter()
-        .partition(|rule| rule["trigger"].get("if-domain").is_some());
-
-    // A lift reaches only the rules before it in its own list, so request
-    // blocking and hiding go in lists of their own, each ending with the
-    // lifts that concern it: the lists' exceptions and the allowed domains
-    // after the blocking rules, and the sites with hiding turned off after
-    // the hiding rules.
-    let generic_off: Vec<String> = exceptions
-        .generic_off
-        .iter()
-        .chain(&exceptions.all_off)
-        .cloned()
-        .collect();
-    let specific_off: Vec<String> = exceptions
-        .specific_off
-        .iter()
-        .chain(&exceptions.all_off)
-        .cloned()
-        .collect();
-    let mut blocking_lifts = lifts;
-    blocking_lifts.extend(
-        allowed_domains
-            .iter()
-            .filter_map(|domain| site(domain))
-            .filter_map(|domain| requests_to(&domain))
-            .map(|filter| {
-                json!({
-                    "trigger": { "url-filter": filter },
-                    "action": { "type": "ignore-previous-rules" },
-                })
-            }),
-    );
-
-    let total = (blocking.len() + generic_hiding.len() + site_hiding.len()) as u32;
-    let mut lists = chunked(&blocking, &blocking_lifts);
-    lists.extend(chunked(
-        &generic_hiding,
-        &lift(&generic_off).into_iter().collect::<Vec<_>>(),
-    ));
-    lists.extend(chunked(
-        &site_hiding,
-        &lift(&specific_off).into_iter().collect::<Vec<_>>(),
-    ));
-    ContentRules {
-        lists,
-        rules: total,
-    }
+        .unwrap_or_default()
 }
 
 /// What the conversion is, for the app's key to its compiled rules: this
@@ -150,19 +264,10 @@ pub fn converter_version() -> String {
     format!("{:016x}", hasher.finish())
 }
 
-/// My filters' page rules alone, as rule lists of at most `MAX_RULES`, for
-/// the pages the lists' rules skip: a site with protections off, and every
-/// page while the level runs no list. My filters' request
-/// blocking follows the lists, so `content_rules` carries it.
-#[uniffi::export]
-pub fn own_page_rules(my_filters: String) -> ContentRules {
-    convert(vec![my_filters], RuleTypes::CosmeticOnly, &[])
-}
-
 /// The exception lines of `list`, its `!#if` blocks resolved: the `@@`
 /// lines and the page-rule exceptions (`#@#` and its kin).
 ///
-/// An exception reaches only the rules converted with it (`content_rules`),
+/// An exception reaches only the rules converted with it (`RuleConverter`),
 /// so My filters compile apart from the downloaded lists with each side's
 /// exceptions added to the other. A line My filters gain then compiles the
 /// small list alone.
@@ -217,7 +322,7 @@ fn is_badfilter(line: &str) -> bool {
 pub struct RequestBlocker {
     engine: Engine,
     /// The allowed domains, which no request to is blocked, as in
-    /// `content_rules`.
+    /// `RuleConverter`.
     allowed: Vec<String>,
 }
 
@@ -343,17 +448,54 @@ fn requests_to(domain: &str) -> Option<String> {
         })
 }
 
-/// `rules` in lists of at most `MAX_RULES`, each ending with `lifts`.
-fn chunked(rules: &[Value], lifts: &[Value]) -> Vec<String> {
-    let room = MAX_RULES.saturating_sub(lifts.len()).max(1);
-    rules
-        .chunks(room)
-        .map(|chunk| {
-            let mut list = chunk.to_vec();
-            list.extend(lifts.iter().cloned());
-            Value::Array(list).to_string()
+/// Rule lists of at most `MAX_RULES` as JSON text, written a rule at a time,
+/// each ending with the same lifts.
+struct RuleLists {
+    full: VecDeque<RuleList>,
+    open: String,
+    in_open: u32,
+    /// The rules a list holds before its lifts.
+    room: u32,
+    /// The lifts' JSON, each after a comma, and the list's end.
+    end: String,
+}
+
+impl RuleLists {
+    fn new(lifts: &[Value]) -> Self {
+        let mut end: String = lifts.iter().map(|lift| format!(",{lift}")).collect();
+        end.push(']');
+        Self {
+            full: VecDeque::new(),
+            open: String::new(),
+            in_open: 0,
+            // Every list repeats the lifts, so a filter list with a great
+            // many exceptions gets longer rule lists instead of many short
+            // ones that each repeat them all.
+            room: MAX_RULES.saturating_sub(lifts.len()).max(MAX_RULES / 2) as u32,
+            end,
+        }
+    }
+
+    fn push(&mut self, rule: &Value) {
+        if self.in_open == self.room {
+            let full = self.close();
+            self.full.extend(full);
+        }
+        self.open.push(if self.in_open == 0 { '[' } else { ',' });
+        self.open.push_str(&rule.to_string());
+        self.in_open += 1;
+    }
+
+    /// The list being written, ended, or none when it holds no rule.
+    fn close(&mut self) -> Option<RuleList> {
+        (self.in_open > 0).then(|| {
+            self.open.push_str(&self.end);
+            RuleList {
+                json: std::mem::take(&mut self.open),
+                rules: std::mem::take(&mut self.in_open),
+            }
         })
-        .collect()
+    }
 }
 
 /// The page-rule exceptions of a set of lists, which WebKit's rules can only
@@ -366,7 +508,7 @@ fn chunked(rules: &[Value], lifts: &[Value]) -> Vec<String> {
 /// are taken out before conversion and applied to the hiding rules after it.
 /// The sites `$generichide`, `$specifichide` and `$elemhide` exceptions
 /// name, which adblock-rust can't convert at all, are lifted at the end of
-/// the hiding lists (`content_rules`).
+/// the hiding lists (`RuleConverter`).
 #[derive(Default)]
 struct Exceptions {
     /// Selector to the sites it isn't hidden on. An empty name: anywhere.
@@ -500,8 +642,8 @@ fn covers(off: &str, name: &str) -> bool {
 
 /// The rule that lifts every earlier rule in its list on `sites` and the
 /// names under them, or none for no sites.
-fn lift(sites: &[String]) -> Option<Value> {
-    let sites: BTreeSet<String> = sites.iter().map(|site| format!("*{site}")).collect();
+fn lift<'a>(sites: impl Iterator<Item = &'a String>) -> Option<Value> {
+    let sites: BTreeSet<String> = sites.map(|site| format!("*{site}")).collect();
     (!sites.is_empty()).then(|| {
         json!({
             "trigger": { "url-filter": ".*", "if-domain": sites },
@@ -513,6 +655,27 @@ fn lift(sites: &[String]) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Converted {
+        lists: Vec<String>,
+        rules: u32,
+    }
+
+    fn all_of(converter: RuleConverter) -> Converted {
+        let made: Vec<RuleList> = std::iter::from_fn(|| converter.next_list()).collect();
+        Converted {
+            rules: made.iter().map(|list| list.rules).sum(),
+            lists: made.into_iter().map(|list| list.json).collect(),
+        }
+    }
+
+    fn content_rules(lists: Vec<String>, page_rules: bool, allowed: Vec<String>) -> Converted {
+        all_of(RuleConverter::new(lists, page_rules, allowed))
+    }
+
+    fn own_page_rules(my_filters: String) -> Converted {
+        all_of(RuleConverter::own_page_rules(my_filters))
+    }
 
     #[test]
     fn blocks_an_image_the_lists_block_outside_the_allowed_domains() {
@@ -552,7 +715,59 @@ mod tests {
     #[test]
     fn converts_a_to_option_with_no_call_before_it() {
         let list = "||ads.example.com^\n*$script,to=com\n";
-        assert!(!content_rules(vec![list.into()], true, vec![]).lists.is_empty());
+        assert!(
+            !content_rules(vec![list.into()], true, vec![])
+                .lists
+                .is_empty()
+        );
+    }
+
+    /// Each rule list repeats every exception, so a list of exceptions can't
+    /// leave room for a rule or two in each.
+    #[test]
+    fn keeps_room_for_rules_beside_more_exceptions_than_a_list_holds() {
+        let mut list = String::new();
+        for n in 0..=MAX_RULES {
+            list.push_str(&format!("@@||ok{n}.example^\n"));
+        }
+        for n in 0..100 {
+            list.push_str(&format!("||ads{n}.example^\n"));
+        }
+        let out = content_rules(vec![list], true, vec![]);
+        assert_eq!(out.rules, 100);
+        assert_eq!(out.lists.len(), 1);
+    }
+
+    /// A `$badfilter` and an exception reach the rules of every batch.
+    #[test]
+    fn applies_a_lists_last_lines_to_its_first_batch() {
+        let mut list = String::from("||cancelled.example^\n||kept.example^\n##.banner\n");
+        for n in 0..BATCH_LINES {
+            list.push_str(&format!("||ads{n}.example^\n"));
+        }
+        list.push_str(
+            "||cancelled.example^$badfilter\n@@||kept.example/ok^\nshop.test#@#.banner\n",
+        );
+        let out = content_rules(vec![list], true, vec![]);
+        assert_eq!(out.rules as usize, BATCH_LINES + 2);
+        assert_eq!(out.lists.len(), 2);
+        assert!(!out.lists[0].contains("cancelled"));
+        let blocking = rules(&out.lists[0]);
+        let lifts = &blocking[BATCH_LINES + 1..];
+        assert_eq!(lifts.len(), 2);
+        assert!(
+            lifts[0]["trigger"]["url-filter"]
+                .as_str()
+                .unwrap()
+                .contains("kept")
+        );
+        for lift in lifts {
+            assert_eq!(lift["action"]["type"], "ignore-previous-rules");
+        }
+        assert_eq!(
+            rules(&out.lists[1])[0]["trigger"]["unless-domain"],
+            json!(["*shop.test"])
+        );
     }
 
     #[test]

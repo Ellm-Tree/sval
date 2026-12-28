@@ -10,9 +10,9 @@ fn main() {
         .skip(1)
         .map(|path| std::fs::read_to_string(path).unwrap())
         .collect();
-    let out = sval_mobile::blocking::content_rules(lists, true, vec![]);
-    for list in out.lists {
-        let rules: Vec<serde_json::Value> = serde_json::from_str(&list).unwrap();
+    let converter = sval_mobile::blocking::RuleConverter::new(lists, true, vec![]);
+    while let Some(list) = converter.next_list() {
+        let rules: Vec<serde_json::Value> = serde_json::from_str(&list.json).unwrap();
         for rule in rules {
             println!("{rule}");
         }

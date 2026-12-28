@@ -43,10 +43,11 @@ final class ContentRulesTests: XCTestCase {
         storeURL = FileManager.default.temporaryDirectory.appending(path: "rules-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: storeURL, withIntermediateDirectories: true)
         store = WKContentRuleListStore(url: storeURL)
-        let converted = contentRules(lists: [Self.list], pageRules: true, allowedDomains: [])
+        let converter = RuleConverter(lists: [Self.list], pageRules: true, allowedDomains: [])
         lists = []
-        for (index, json) in converted.lists.enumerated() {
-            let compiled = try await store.compileContentRuleList(forIdentifier: "test-\(index)", encodedContentRuleList: json)
+        while let list = converter.nextList() {
+            let compiled = try await store.compileContentRuleList(forIdentifier: "test-\(lists.count)",
+                                                                  encodedContentRuleList: list.json)
             lists.append(try XCTUnwrap(compiled))
         }
     }

@@ -106,8 +106,10 @@ translation models stay the desktop's.
   each rule it can't convert, and Settings shows how many of a list's rules
   apply on this iPhone.
 - **Limits:** WebKit caps a list at 150,000 rules, and fails a larger one
-  quietly. The app splits each filter list into compiled lists under the cap
-  and checks that every one compiled.
+  quietly. WebKit compiles in the app's process, where iOS ends an app that
+  takes too much memory. So the app makes lists of at most 40,000 rules,
+  converts and compiles them one at a time, and checks that every one
+  compiled.
 - **Levels, My filters and allowed domains sync** as they do on the
   desktop. An allowed domain becomes a rule that ignores the rules before
   it, for that domain.

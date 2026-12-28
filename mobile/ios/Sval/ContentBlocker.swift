@@ -7,7 +7,7 @@ import WebKit
 
 /// Ad blocking on the iPhone (mobile spec §4.1). The synced level picks the
 /// desktop's lists, which are downloaded from their publishers, converted
-/// into WebKit's content rules (`contentRules`) and compiled. My filters and
+/// into WebKit's content rules (`RuleConverter`) and compiled. My filters and
 /// the allowed domains sync and apply as on the desktop.
 @MainActor
 @Observable
@@ -74,14 +74,15 @@ final class ContentBlocker {
     struct PartInputs: Sendable {
         let part: Rules.Part
         let key: String
-        let convert: @Sendable () -> ContentRules
+        let convert: @Sendable () -> RuleConverter
     }
 
     @ObservationIgnored private(set) var rules = Rules()
     /// The lists' request blocking, for what the app fetches itself, or none
     /// while no list runs.
     @ObservationIgnored private(set) var requests: RequestBlocker?
-    @ObservationIgnored private var requestsGeneration = 0
+    /// Names what `requests` was made from.
+    @ObservationIgnored private var requestsKey: String?
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
     /// Whether new rules are being compiled, which takes a few seconds.
     private(set) var applying = false
@@ -137,10 +138,7 @@ final class ContentBlocker {
     /// the lists looked up at launch never replace.
     @ObservationIgnored private var scriptsSet = false
     /// Where the compiled rule lists are kept across launches, one store
-    /// to a list. WebKit compiles the lists of one store one at a time, on
-    /// a queue it keeps for the store's path
-    /// (`API::ContentRuleListStore`), so lists in stores of their own
-    /// compile at once.
+    /// to a list.
     private let stores: URL
     @ObservationIgnored private var opened: [String: WKContentRuleListStore] = [:]
     /// Where each part's key and count, and what was last applied, are kept.
@@ -397,7 +395,6 @@ final class ContentBlocker {
         if LaunchOption.given("-svalNoBlocking") {
             if inputsKey != "off" {
                 inputsKey = "off"
-                requestsGeneration += 1
                 requests = nil
                 rules.scriptlets = nil
                 scriptletsSet = true
@@ -489,8 +486,6 @@ final class ContentBlocker {
         // My filters' request blocking is ad blocking, and goes with the
         // lists; their page rules apply at every level.
         let own = pageRules ? myFilters : ""
-        requestsGeneration += 1
-        let generation = requestsGeneration
         if lists.isEmpty && own.isEmpty {
             requests = nil
             rules.scriptlets = nil
@@ -539,35 +534,38 @@ final class ContentBlocker {
         }.value
         let now = Date.now
         for id in failed { self.failedAt[id] = now }
-        // Made apart from the rules, so a page waits on neither for the
-        // other.
-        Task {
-            let made = await Task.detached(priority: .utility) {
-                texts.isEmpty ? nil : RequestBlocker(lists: texts.map(\.text) + [myFilters], allowedDomains: allowed)
-            }.value
-            if generation == requestsGeneration { requests = made }
-        }
-        // The lists' scriptlets, with page rules, as the desktop runs them
-        // (`SvalPageRules.sys.mjs`), from every list and My filters.
+        // iOS ends an app that takes too much memory, and each step from
+        // here takes a multiple of the lists' size, so one ends before the
+        // next starts. First the lists' scriptlets, with page rules, as the
+        // desktop runs them (`SvalPageRules.sys.mjs`), from every list and
+        // My filters.
         let library = await readLibrary()
-        Task {
-            let (applied, made) = await Task.detached(priority: .utility) { () -> (ScriptletLibrary.Applied?, Scriptlets?) in
-                guard pageRules else { return (nil, nil) }
-                let applied = ScriptletLibrary.Applied(
-                    lists: texts.map { .init(lines: scriptletLines(list: $0.text), trusted: Self.trustsScriptlets($0.id)) },
-                    myFilters: scriptletLines(list: myFilters))
-                return (applied, library.flatMap { applied.engine(library: $0) })
-            }.value
-            guard generation == requestsGeneration else { return }
-            // Kept once this pass is the latest, so an earlier pass's lines
-            // never land after a later one's.
-            ScriptletLibrary.Applied.write(made == nil ? nil : applied, in: directory)
-            rules.scriptlets = made
-            scriptletsSet = true
-            if made != nil {
-                Diagnostics.log("blocking: scriptlets from \(applied?.lists.count ?? 0) list(s)")
-            }
-            onChange?()
+        let (applied, scriptlets) = await Task.detached(priority: .utility) { () -> (ScriptletLibrary.Applied?, Scriptlets?) in
+            guard pageRules else { return (nil, nil) }
+            let applied = ScriptletLibrary.Applied(
+                lists: texts.map { .init(lines: scriptletLines(list: $0.text), trusted: Self.trustsScriptlets($0.id)) },
+                myFilters: scriptletLines(list: myFilters))
+            return (applied, library.flatMap { applied.engine(library: $0) })
+        }.value
+        ScriptletLibrary.Applied.write(scriptlets == nil ? nil : applied, in: directory)
+        rules.scriptlets = scriptlets
+        scriptletsSet = true
+        if scriptlets != nil {
+            Diagnostics.log("blocking: scriptlets from \(applied?.lists.count ?? 0) list(s)")
+        }
+        onChange?()
+        // A list due a download is often unchanged, and making the requests
+        // parses every list, so they are kept while their inputs are.
+        let current = requests == nil ? nil : requestsKey
+        let (key, made) = await Task.detached(priority: .utility) { () -> (String?, RequestBlocker?) in
+            guard !texts.isEmpty else { return (nil, nil) }
+            let key = Self.digest([allowed.joined(separator: ","), myFilters] + texts.map { Self.digest([$0.text]) })
+            guard key != current else { return (key, nil) }
+            return (key, RequestBlocker(lists: texts.map(\.text) + [myFilters], allowedDomains: allowed))
+        }.value
+        if key == nil || key != current {
+            requests = made
+            requestsKey = key
         }
         let parts = await Task.detached(priority: .utility) {
             Self.parts(texts: texts, pageRules: pageRules, myFilters: myFilters, allowed: allowed)
@@ -579,14 +577,8 @@ final class ContentBlocker {
         let stages = [(parts.filter { $0.part != .last }, absent), (parts.filter { $0.part == .last }, [])]
         var converted = 0
         for (stage, cleared) in stages where !stage.isEmpty || !cleared.isEmpty {
-            let made = await withTaskGroup(of: (Rules.Part, (lists: [WKContentRuleList], rules: Int)?).self) { group in
-                for part in stage {
-                    group.addTask { @MainActor in (part.part, await self.made(part)) }
-                }
-                var made: [(Rules.Part, (lists: [WKContentRuleList], rules: Int)?)] = []
-                for await result in group { made.append(result) }
-                return made
-            }
+            var made: [(Rules.Part, (lists: [WKContentRuleList], rules: Int)?)] = []
+            for part in stage { made.append((part.part, await self.made(part))) }
             var next = rules
             for part in cleared {
                 next[keyPath: part.field] = []
@@ -608,7 +600,7 @@ final class ContentBlocker {
     /// The parts the rules are made in, from each list's text by id.
     ///
     /// A lift reaches only the rules before it in its own list
-    /// (`content_rules`), and a `$badfilter` only the rules converted with
+    /// (`RuleConverter`), and a `$badfilter` only the rules converted with
     /// it. So each part made from the level's lists takes the shared lines
     /// (`sharedLines`) of the lists in the other part, and My filters'
     /// exceptions, and its rules come out as they would from all the lists
@@ -628,17 +620,17 @@ final class ContentBlocker {
             let others = texts.indices.filter { !inPart.contains($0) }.map { shared[$0] }.joined()
             let lists = inPart.map { texts[$0].text } + [others, theirs].filter { !$0.isEmpty }
             parts.append(PartInputs(part: part, key: digest(common + lists.map { digest([$0]) }),
-                                    convert: { contentRules(lists: lists, pageRules: pageRules, allowedDomains: allowed) }))
+                                    convert: { RuleConverter(lists: lists, pageRules: pageRules, allowedDomains: allowed) }))
         }
         if !texts.isEmpty, !myFilters.isEmpty {
             let lists = [shared.map { exceptionLines(list: $0) }.joined(), myFilters]
             parts.append(PartInputs(part: .mine, key: digest(common + lists),
-                                    convert: { contentRules(lists: lists, pageRules: pageRules, allowedDomains: allowed) }))
+                                    convert: { RuleConverter(lists: lists, pageRules: pageRules, allowedDomains: allowed) }))
         }
         let own = pageRules ? myFilters : ""
         if !own.isEmpty {
             parts.append(PartInputs(part: .own, key: digest(common + [own]),
-                                    convert: { ownPageRules(myFilters: own) }))
+                                    convert: { RuleConverter.ownPageRules(myFilters: own) }))
         }
         return parts
     }
@@ -660,42 +652,39 @@ final class ContentBlocker {
         recordApplied(inputs.part, count: nil)
         defaults.removeObject(forKey: keyName)
         applying = true
-        let converting = Signposts.blocker.beginInterval("convert", "\(prefix, privacy: .public)")
-        let converted = await Task.detached(priority: .utility) { inputs.convert() }.value
-        Signposts.blocker.endInterval("convert", converting)
-        let compiling = Signposts.blocker.beginInterval("compile", "\(prefix, privacy: .public)")
-        let compiled = await compile(converted.lists, prefix: prefix)
-        Signposts.blocker.endInterval("compile", compiling)
-        guard let compiled else { return nil }
+        // The rules' text runs to several times the lists', and WebKit
+        // compiles in this process, so one rule list is converted, compiled
+        // and let go before the next.
+        var compiled: [WKContentRuleList] = []
+        var rules = 0
+        let converter = await Task.detached(priority: .utility) { inputs.convert() }.value
+        while true {
+            let converting = Signposts.blocker.beginInterval("convert", "\(prefix, privacy: .public)")
+            let converted = await Task.detached(priority: .utility) { converter.nextList() }.value
+            Signposts.blocker.endInterval("convert", converting)
+            guard let converted else { break }
+            let compiling = Signposts.blocker.beginInterval("compile", "\(prefix, privacy: .public)")
+            let list = await compile(converted.json, as: prefix + String(compiled.count))
+            Signposts.blocker.endInterval("compile", compiling)
+            guard let list else { return nil }
+            compiled.append(list)
+            rules += Int(converted.rules)
+        }
         defaults.set(inputs.key, forKey: keyName)
         defaults.set(compiled.count, forKey: countName)
-        return (compiled, Int(converted.rules))
+        return (compiled, rules)
     }
 
-    /// `lists` compiled at once, each under `prefix` and its place in its
-    /// own store, or none when one fails to compile.
-    private func compile(_ lists: [String], prefix: String) async -> [WKContentRuleList]? {
-        let compiled = await withTaskGroup(of: (Int, WKContentRuleList?).self) { group in
-            for (index, json) in lists.enumerated() {
-                let id = prefix + String(index)
-                group.addTask { @MainActor in
-                    guard let store = self.store(for: id) else { return (index, nil) }
-                    do {
-                        return (index, try await store.compileContentRuleList(forIdentifier: id,
-                                                                              encodedContentRuleList: json))
-                    } catch {
-                        Diagnostics.log("blocking: a rule list failed to compile: \(Diagnostics.name(error))")
-                        return (index, nil)
-                    }
-                }
-            }
-            var compiled: [Int: WKContentRuleList] = [:]
-            for await (index, list) in group {
-                if let list { compiled[index] = list }
-            }
-            return compiled
+    /// `json` compiled as the list `id` in its own store, or nil when it
+    /// fails to compile.
+    private func compile(_ json: String, as id: String) async -> WKContentRuleList? {
+        guard let store = store(for: id) else { return nil }
+        do {
+            return try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json)
+        } catch {
+            Diagnostics.log("blocking: a rule list failed to compile: \(Diagnostics.name(error))")
+            return nil
         }
-        return compiled.count == lists.count ? lists.indices.compactMap { compiled[$0] } : nil
     }
 
     /// Records the count of `part`'s lists as applied, or that none are

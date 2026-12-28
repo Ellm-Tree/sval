@@ -5,6 +5,11 @@ import WebKit
 import XCTest
 @testable import Sval
 
+/// Every rule list `converter` makes.
+private func allLists(_ converter: RuleConverter) -> [String] {
+    Array(sequence(state: converter) { $0.nextList()?.json })
+}
+
 /// The blocker's rules made in parts (`ContentBlocker.parts`), against the
 /// rules the level's lists made converted all together, kept here as they
 /// were made.
@@ -16,11 +21,11 @@ final class BlockerPartsRulesTests: XCTestCase {
                           allowed: [String]) -> [String] {
         let texts = texts.map(\.text)
         let theirs = exceptionLines(list: myFilters)
-        var lists = contentRules(lists: texts + (theirs.isEmpty ? [] : [theirs]), pageRules: pageRules,
-                                 allowedDomains: allowed).lists
+        var lists = allLists(RuleConverter(lists: texts + (theirs.isEmpty ? [] : [theirs]), pageRules: pageRules,
+                                           allowedDomains: allowed))
         if !texts.isEmpty, !myFilters.isEmpty {
-            lists += contentRules(lists: [texts.map { exceptionLines(list: $0) }.joined(), myFilters],
-                                  pageRules: pageRules, allowedDomains: allowed).lists
+            lists += allLists(RuleConverter(lists: [texts.map { exceptionLines(list: $0) }.joined(), myFilters],
+                                            pageRules: pageRules, allowedDomains: allowed))
         }
         return lists
     }
@@ -29,7 +34,7 @@ final class BlockerPartsRulesTests: XCTestCase {
                          allowed: [String]) -> [String] {
         ContentBlocker.parts(texts: texts, pageRules: pageRules, myFilters: myFilters, allowed: allowed)
             .filter { $0.part != .own }
-            .flatMap { $0.convert().lists }
+            .flatMap { allLists($0.convert()) }
     }
 
     /// What `lists` do once installed: each rule with the lifts after it in
@@ -212,6 +217,8 @@ final class BlockerPartsTests: XCTestCase {
         XCTAssertEqual(ids(blocker.rules.last), last)
         for id in lists { XCTAssertEqual(second[id], first[id], "\(id) was compiled again") }
         for id in last { XCTAssertNotEqual(second[id], first[id], "\(id) was not compiled again") }
+        XCTAssertEqual(blocker.requests?.blocksImage(url: "https://evil.example/a.png", page: "https://news.example/"), true,
+                       "a changed list left the app's own requests on the old one")
 
         // A rule changed in another list, its exceptions as they were.
         try write("sval-easylist", "||other.example^\n@@||ads-sval-easylist.example/ok^\n")
@@ -267,6 +274,7 @@ final class BlockerPartsTests: XCTestCase {
         XCTAssertEqual(publisher.requests.count, 0, "a fresh list was fetched")
         let compiled = try written()
         XCTAssertFalse(compiled.isEmpty)
+        let requests = try XCTUnwrap(blocker.requests)
 
         // Past a day, and short of the 4 days a list without a lifetime of
         // its own is kept.
@@ -279,6 +287,7 @@ final class BlockerPartsTests: XCTestCase {
         XCTAssertEqual(publisher.requests.first?.validators,
                        ContentBlocker.Validators(etag: "\"a\"", lastModified: "Mon, 23 Nov 2026 00:11:17 GMT"))
         XCTAssertEqual(try written(), compiled, "an unchanged answer compiled a list")
+        XCTAssertIdentical(blocker.requests, requests, "an unchanged answer parsed the lists again")
         XCTAssertEqual(try String(contentsOf: directory.appending(path: "\(urlhaus).txt"), encoding: .utf8), text)
         XCTAssertFalse(BlockerLists(inputs, in: directory, failedAt: [:], now: .now).due,
                        "a list answered unchanged stayed due")
