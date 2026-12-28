@@ -109,8 +109,13 @@ export const CONFIRMED_LISTS_PREF = "browser.sval.adblock.userListsConfirmed";
  */
 export const TRUSTED_HERE_PREF = "browser.sval.adblock.userListsTrustedHere";
 
-/** The most a list and all its includes may weigh together. */
-const MAX_LIST_BYTES = 32 * 1024 * 1024;
+/**
+ * The most a list and all its includes may weigh together. It holds for the
+ * built-in lists too, since whoever takes over a list's host could serve
+ * anything. A list past it stops updating, so it stays well above the largest
+ * built-in list, URLhaus.
+ */
+const MAX_LIST_BYTES = 64 * 1024 * 1024;
 /** The most includes one list may pull in. */
 const MAX_INCLUDES = 32;
 

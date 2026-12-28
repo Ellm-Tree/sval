@@ -868,7 +868,7 @@ final class ContentBlocker {
     /// The most a list and its includes may weigh together, and the most
     /// includes it may pull in (`SvalBlockingLists.sys.mjs`'s
     /// `MAX_LIST_BYTES` and `MAX_INCLUDES`).
-    nonisolated static let maxListBytes = 32 * 1024 * 1024
+    nonisolated static let maxListBytes = 64 * 1024 * 1024
     nonisolated static let maxIncludes = 32
 
     private func storedLists(_ prefix: String, count: Int) async -> [WKContentRuleList]? {

@@ -591,7 +591,7 @@ add_task(async function an_unreachable_list_host_fails_without_an_error() {
 add_task(async function an_oversized_list_is_refused() {
   await reset();
   publish("sval-easylist", [
-    { body: "a".repeat(33 * 1024 * 1024) },
+    { body: "a".repeat(65 * 1024 * 1024) },
     { body: "! Title: Fits\n||fits.example^\n" },
   ]);
   Assert.ok(!(await SvalBlockingLists.update("sval-easylist")), "refused");
@@ -605,7 +605,7 @@ add_task(async function an_oversized_list_is_refused() {
 
 add_task(async function a_list_and_its_includes_share_one_budget() {
   await reset();
-  const half = "a".repeat(17 * 1024 * 1024);
+  const half = "a".repeat(33 * 1024 * 1024);
   publish("sval-fanboy-annoyance", [
     { body: `!#include part.txt\n${half}` },
     { body: half },
