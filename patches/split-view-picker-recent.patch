@@ -1,0 +1,34 @@
+Sval: the split view picker lists the tab used last first
+
+about:opentabs listed a window's tabs in the order they stand in, so in a
+long Workspace the tab just left could be far down the list. The picker sorts
+by lastAccessed, as Ctrl+Tab does: a restored tab takes it from when this
+device last looked at it, while lastSeenActive falls back to the launch time.
+
+diff --git a/browser/components/tabbrowser/content/opentabs-splitview.mjs b/browser/components/tabbrowser/content/opentabs-splitview.mjs
+index 66e9626cb5..a4abe6dcd9 100644
+--- a/browser/components/tabbrowser/content/opentabs-splitview.mjs
++++ b/browser/components/tabbrowser/content/opentabs-splitview.mjs
+@@ -116,13 +116,15 @@ class OpenTabsInSplitView extends MozLitElement {
+ 
+   get allAvailableTabs() {
+     const { gBrowser } = this.getWindow();
+-    return gBrowser.visibleTabs.filter(tab => {
+-      return (
+-        !tab.pinned &&
+-        !tab.splitview &&
+-        tab?.linkedBrowser?.currentURI?.spec !== BROWSER_OPEN_TABS_URL
+-      );
+-    });
++    return gBrowser.visibleTabs
++      .filter(tab => {
++        return (
++          !tab.pinned &&
++          !tab.splitview &&
++          tab?.linkedBrowser?.currentURI?.spec !== BROWSER_OPEN_TABS_URL
++        );
++      })
++      .sort((a, b) => b.lastAccessed - a.lastAccessed);
+   }
+ 
+   get nonSplitViewUnpinnedTabs() {

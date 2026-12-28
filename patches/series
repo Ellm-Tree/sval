@@ -778,3 +778,4 @@ pdf-tool-by-key-after-zoom.patch
 fullscreen-keyboard-lock-test-waits-for-window.patch
 sessionstore-script-set-fields.patch
 extension-off-asks-nothing.patch
+split-view-picker-recent.patch

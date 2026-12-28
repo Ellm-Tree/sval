@@ -774,6 +774,41 @@ add_task(async function a_picked_split_separates_where_it_stood() {
   );
 });
 
+add_task(async function the_picker_lists_the_tab_used_last_first() {
+  const { tabs } = await openTabs(4);
+  const [a, b, c, d] = tabs;
+  for (const tab of [c, a, d]) {
+    await selectTab(tab);
+  }
+  document.getElementById("Browser:AddTabSplitView").doCommand();
+  await TestUtils.waitForCondition(
+    () => d.splitview?.tabs.length === 2,
+    "the picker beside the tab"
+  );
+  const picker = d.splitview.tabs[1];
+  expectOpened(picker);
+  await committed(picker.linkedBrowser, "about:opentabs");
+
+  const listed = () =>
+    Array.from(
+      picker.linkedBrowser.contentDocument?.querySelector("splitview-opentabs")
+        ?.sidebarTabList?.rowEls ?? [],
+      row => row.tabElement
+    ).filter(tab => tabs.includes(tab));
+  await TestUtils.waitForCondition(
+    () => listed().length === 3,
+    "the picker lists the other tabs"
+  );
+  Assert.deepEqual(
+    listed().map(tab => tabs.indexOf(tab)),
+    [a, c, b].map(tab => tabs.indexOf(tab)),
+    "the tabs stand in the order they were last used"
+  );
+
+  BrowserTestUtils.removeTab(picker);
+  await untilSplits([], "closing the picker leaves no split");
+});
+
 add_task(async function closing_one_pane_of_two_leaves_one_page() {
   const { tabs, ids } = await openTabs(2);
   await splitInTree(ids);
