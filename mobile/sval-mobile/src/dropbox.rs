@@ -401,8 +401,9 @@ pub struct DropboxWatcher {
 /// What a wait ended with.
 #[derive(Debug, PartialEq, uniffi::Enum)]
 pub enum DropboxChange {
-    /// Something in the folder changed. Dropbox doesn't say what.
-    Changed,
+    /// Something in the folder changed: the name of each file or folder
+    /// that did, as the listing Dropbox gives after its notice says.
+    Changed { names: Vec<String> },
     /// The long poll ran its time with no change.
     Unchanged,
     /// The watcher was cancelled, and watches no more.
@@ -459,16 +460,23 @@ impl DropboxWatcher {
         if !answer.changes {
             return Ok(DropboxChange::Unchanged);
         }
-        // Moves the cursor past what changed, so the next wait waits.
+        // Moves the cursor past what changed, so the next wait waits, and
+        // names what did: Dropbox's notice names nothing.
+        let mut names = Vec::new();
         loop {
             let page = files::list_folder_continue(
                 &self.client,
                 &files::ListFolderContinueArg::new(cursor.clone()),
             )
             .map_err(|e| map_error(&e, |_| false))?;
+            names.extend(page.entries.into_iter().map(|entry| match entry {
+                files::Metadata::File(m) => m.name,
+                files::Metadata::Folder(m) => m.name,
+                files::Metadata::Deleted(m) => m.name,
+            }));
             *cursor = page.cursor;
             if !page.has_more {
-                return Ok(DropboxChange::Changed);
+                return Ok(DropboxChange::Changed { names });
             }
         }
     }

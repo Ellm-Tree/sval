@@ -293,8 +293,7 @@ extension DropboxWatcher: ChangeWait {
     func next() throws -> [String]? {
         while true {
             switch try wait() {
-            // Dropbox says that something changed, not what.
-            case .changed: return []
+            case .changed(let names): return names
             case .unchanged: continue
             case .cancelled: return nil
             }
