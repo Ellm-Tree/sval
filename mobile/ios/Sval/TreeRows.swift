@@ -381,8 +381,8 @@ struct TreeTabRow: View {
                     .frame(width: 8, height: 8)
                     .accessibilityHidden(true)
             }
-            // Every row closes from its ×, which a playing tab's speaker
-            // takes the place of (14b1).
+            // Every row closes from its ×, with a playing tab's speaker
+            // before it.
             RowAccessory(playing: playing, muted: muted, editing: editing, title: row.displayTitle,
                          ink: ink.muted, accent: theme.accent, backing: ink.backing,
                          onMute: { browser.toggleMute(row.id) }, onClose: onClose)

@@ -161,8 +161,8 @@ struct CloseCircle: View {
     }
 }
 
-/// A tab's trailing control in the list: the speaker, which mutes, while
-/// its media plays, else × to close it; nothing while rows are being
+/// A tab's trailing controls in the list: the speaker, which mutes, while
+/// its media plays, then × to close it, which goes while rows are being
 /// picked.
 struct RowAccessory: View {
     let playing: Bool
@@ -178,28 +178,34 @@ struct RowAccessory: View {
     let onClose: () -> Void
 
     var body: some View {
-        if playing {
-            Button(action: onMute) {
-                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(accent)
-                    .backed(backing)
-                    .frame(width: RowMetrics.target, height: RowMetrics.target)
-                    .contentShape(.rect)
+        // An empty stack would still take the row's gap.
+        if playing || !editing {
+            HStack(spacing: 0) {
+                if playing {
+                    Button(action: onMute) {
+                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 15))
+                            .foregroundStyle(accent)
+                            .backed(backing)
+                            .frame(width: RowMetrics.target, height: RowMetrics.target)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(muted ? "Unmute" : "Mute")
+                }
+                if !editing {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(Glyph.mark)
+                            .foregroundStyle(ink)
+                            .backed(backing)
+                            .frame(width: RowMetrics.target, height: RowMetrics.target)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Close \(title)")
+                }
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(muted ? "Unmute" : "Mute")
-        } else if !editing {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(Glyph.mark)
-                    .foregroundStyle(ink)
-                    .backed(backing)
-                    .frame(width: RowMetrics.target, height: RowMetrics.target)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Close \(title)")
         }
     }
 }
