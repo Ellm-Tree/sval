@@ -102,13 +102,33 @@ final class TreeEdges {
     var after = false
 }
 
-/// The tree, faded at an edge with more to scroll to (`ScrollEdgeFade`).
-struct FadedTree: View {
+/// The tree, under a shadow at an edge with more to scroll to, as the
+/// desktop's lists are (`.sval-edge-above` and `.sval-edge-below`). The
+/// sheet's ground is its Workspace's colour, so rows that faded out here
+/// would end in a band of that colour. A light ground takes a fainter
+/// shadow, since the dark one's strength reads there as a black line.
+struct ShadedTree: View {
     let tree: TreeView
     @State private var edges = TreeEdges()
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        tree.edges(edges).edgeFade(.vertical, before: edges.before, after: edges.after)
+        tree.edges(edges)
+            .overlay(alignment: .top) { shadow(shown: edges.before, from: .top, to: .bottom) }
+            .overlay(alignment: .bottom) { shadow(shown: edges.after, from: .bottom, to: .top) }
+    }
+
+    private func shadow(shown: Bool, from: UnitPoint, to: UnitPoint) -> some View {
+        let strength = scheme == .dark ? 0.6 : 0.22
+        return LinearGradient(stops: [.init(color: .black.opacity(strength), location: 0),
+                                      .init(color: .black.opacity(strength * 0.4), location: 0.35),
+                                      .init(color: .black.opacity(0), location: 1)],
+                              startPoint: from, endPoint: to)
+            .frame(height: 20)
+            .opacity(shown ? 1 : 0)
+            .motion(.easeInOut(duration: 0.15), value: shown)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

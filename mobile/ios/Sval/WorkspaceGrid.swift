@@ -79,7 +79,7 @@ extension WorkspaceSheet {
         if let workspace {
             // The two rows of a merge waiting on its new group's name.
             let merging: Set<String> = if case .mergeGroup(let plan) = look { [plan.id, plan.target] } else { [] }
-            FadedTree(tree: TreeView(
+            ShadedTree(tree: TreeView(
                 model: model, workspace: workspace.id, layout: layout, collapsed: collapsed, editing: editing,
                 selected: selected, marked: merging, scheme: scheme, tint: model.tint(of: workspace), sideways: panel,
                 reduceMotion: reduceMotion, dropState: treeDrop, actions: treeActions, place: treePlace))

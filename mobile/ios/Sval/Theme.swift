@@ -777,9 +777,7 @@ struct ScrollEdgeFade: ViewModifier {
     }
 }
 
-/// The fade at a scrolling view's edges, for a view that reports which
-/// edges have more to scroll to itself: the grid's collection view, which
-/// `onScrollGeometryChange` doesn't see.
+/// The fade at the edges of a scrolling view that have more to scroll to.
 struct EdgeFade: ViewModifier {
     let axis: Axis
     let before: Bool
