@@ -9,7 +9,7 @@
 
 /**
  * A phone's or tablet's own Workspace on the desktop: the
- * switcher lists it under Devices with its tab count, the strip draws it
+ * switcher lists it under a heading with its tab count, the strip draws it
  * after a divider, a new window never takes it while the user has a
  * Workspace of their own, and it opens as any Workspace does.
  */
@@ -61,7 +61,7 @@ async function addDeviceWorkspace(engine, tabs) {
 
 /**
  * A Workspace of the user's made last, after the device's in sibling order,
- * so the Devices part is a regrouping of the document's order.
+ * so the devices' part is a regrouping of the document's order.
  *
  * @param {object} engine
  * @returns {Promise<string>} its id.

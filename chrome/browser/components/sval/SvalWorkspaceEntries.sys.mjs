@@ -48,23 +48,16 @@ export const AGENT_TEXT = "Agent Workspace";
 export const ELSEWHERE_TEXT = "Another window is showing this Workspace";
 
 /**
- * The phone that marks a phone's own workspace, and the
- * devices' heading. A tablet's wears {@link DEVICE_TABLET_URL}.
+ * The phone that marks a phone's own workspace. A tablet's wears {@link DEVICE_TABLET_URL}.
  */
 const DEVICE_PHONE_URL = "chrome://browser/content/sval/device-phone.svg";
 const DEVICE_TABLET_URL = "chrome://browser/content/sval/device-tablet.svg";
 
-/**
- * The heading over the agents' part of a workspace list. It wears the
- * robot, the face each entry under it wears.
- */
+/** The heading over the agents' part of a workspace list. */
 const AGENTS_CAPTION = "Agent Workspaces";
 
-/**
- * The heading over the phones' and tablets' own workspaces. It wears the
- * phone, as each entry under it does.
- */
-const DEVICES_CAPTION = "Devices";
+/** The heading over the phones' and tablets' own workspaces. */
+const DEVICES_CAPTION = "Device Workspaces";
 
 /**
  * Whether a `switcherItems` entry is one of the user's own workspaces:
@@ -116,8 +109,6 @@ export function devicesCaption({ native = false } = {}) {
     ? {
         label: DEVICES_CAPTION,
         disabled: true,
-        icon: DEVICE_PHONE_URL,
-        className: "sval-workspace-menuitem",
       }
     : {
         type: "caption",
@@ -180,8 +171,6 @@ export function agentsMenuCaption() {
   const caption = {
     label: AGENTS_CAPTION,
     disabled: true,
-    icon: AGENT_ROBOT_URL,
-    className: "sval-workspace-menuitem",
   };
   setAttribute(caption, "data-agents-caption", "true");
   return ["separator", caption];

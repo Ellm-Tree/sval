@@ -4,6 +4,8 @@ description: What each Workspace control does, from the switcher above your tabs
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps its own tabs and groups. A window shows one Workspace
 at a time. You make, change, and remove Workspaces with the controls below.
@@ -110,10 +112,22 @@ Workspace you're in is in bold.
   Workspace has sound or media. Clicking the button does what the media
   entry in the Workspace menu says.
 
+<Until v="0.1.0-rc.17">
+
 - **Devices.** After your own Workspaces, the list shows the Workspace each
   of your phones and tablets keeps, with a phone icon and the number of tabs
   in it. You can open, rename, or delete a device Workspace like any other
   Workspace, but you can't drag a device Workspace.
+
+</Until>
+<Since v="0.1.0-rc.17">
+
+- **Device Workspaces.** After your own Workspaces, the list shows the
+  Workspace each of your phones and tablets keeps, with a phone icon and the
+  number of tabs in it. You can open, rename, or delete a device Workspace
+  like any other Workspace, but you can't drag a device Workspace.
+
+</Since>
 
 - **Agent Workspaces.** After your own Workspaces, the list shows the
   Workspaces that agents work in.

@@ -60,7 +60,7 @@ struct WorkspaceStrip: View {
                     group(label: people.isEmpty ? nil : "Workspaces", glyph: nil, people, reorders: true)
                     if !devices.isEmpty {
                         divider
-                        group(label: "Devices", glyph: "device-phone", devices, reorders: false)
+                        group(label: "Device Workspaces", glyph: "device-phone", devices, reorders: false)
                     }
                     if !agents.isEmpty {
                         divider
@@ -166,8 +166,8 @@ struct WorkspaceStrip: View {
             .accessibilityHidden(true)
     }
 
-    /// `glyph` is the heading's mark, the one its tiles wear, as the
-    /// desktop's menu headings wear it. The user's own tiles wear none.
+    /// `glyph` is the heading's mark, the one its tiles wear. The user's
+    /// own tiles wear none.
     private func group(label: String?, glyph: String?, _ workspaces: [OutlineRow], reorders: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Group {

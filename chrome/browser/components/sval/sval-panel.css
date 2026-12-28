@@ -3143,20 +3143,26 @@
   fill: currentColor;
 }
 
-/* A `menucaption` draws no image, so the agents' and the devices' headings
-   wear their mark here, as their entries wear it in `image`. */
-menucaption:is(.sval-agents-caption, .sval-devices-caption)::before {
-  content: "";
-  flex: none;
-  width: var(--size-item-small);
-  height: var(--size-item-small);
-  margin-inline-end: calc(1.5 * var(--space-xsmall));
-  background: currentColor;
-  mask: url("chrome://browser/content/sval/agent-robot.svg") center / contain no-repeat;
-}
+/* The headings over the devices' and the agents' Workspaces: small, muted
+   capitals close over their first row, so they can't be taken for a row. */
+menupopup[sval-menu="panel"] > menucaption:is(.sval-agents-caption, .sval-devices-caption) {
+  padding-block: var(--space-small) var(--space-xxsmall);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  color: color-mix(in srgb, currentColor 75%, transparent);
 
-menucaption.sval-devices-caption::before {
-  mask-image: url("chrome://browser/content/sval/device-phone.svg");
+  @media (prefers-contrast) or (forced-colors) {
+    color: inherit;
+  }
+
+  > .menu-text {
+    margin: 0;
+    padding: 0;
+  }
 }
 
 /*
