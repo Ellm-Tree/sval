@@ -21,6 +21,9 @@ const { SvalWorkspaceJar } = ChromeUtils.importESModule(
 const SvalTree = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTree.sys.mjs"
 );
+const { CURRENT_WORKSPACE_KEY } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
+);
 
 const CLOSED_URL =
   "https://example.com/browser/browser/components/sval/test/browser/sval_agent_page2.html";
@@ -55,7 +58,8 @@ async function loadExtension() {
                   ? { sessionId: tab.sessionId, url: tab.url }
                   : {
                       sessionId: window.sessionId,
-                      urls: window.tabs.map(each => each.url),
+                      // A window closed with no page in it has no `tabs`.
+                      urls: (window.tabs ?? []).map(each => each.url),
                     }
               )
             );
@@ -308,6 +312,55 @@ add_task(async function a_tab_restored_by_id_waits_for_its_workspace() {
     `every request for it went out in the isolated jar: ${requests}`
   );
   await show(home);
+});
+
+add_task(async function a_tab_closed_as_its_window_opens_comes_back_there() {
+  const extension = await loadExtension();
+  const url = `${CLOSED_URL}?early`;
+
+  const starting = TestUtils.topicObserved("browser-window-before-show");
+  const opening = BrowserTestUtils.openNewBrowserWindow();
+  const [win] = await within(starting, 15_000, "a window starting");
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(win), 10_000, "the window closing")
+  );
+  // Closed before the window's panel has chosen a Workspace, so the closed
+  // tab has none on record.
+  const tab = win.gBrowser.addTrustedTab(null, { skipLoad: true });
+  SvalSessionStore.setTabState(tab, {
+    entries: [
+      { url, triggeringPrincipal_base64: E10SUtils.SERIALIZED_SYSTEMPRINCIPAL },
+    ],
+    index: 1,
+  });
+  const shown = SvalSessionStore.getCustomWindowValue(
+    win,
+    CURRENT_WORKSPACE_KEY
+  );
+  win.gBrowser.removeTab(tab);
+  await within(opening, 15_000, "the window opening");
+  Assert.ok(!shown, "the tab closed before its window had a Workspace");
+  await within(win.SvalPanel.started, 10_000, "its panel's startup");
+  Assert.ok(
+    SvalSessionStore.getCustomWindowValue(win, CURRENT_WORKSPACE_KEY),
+    "the window has one since"
+  );
+
+  const listed = (await recentlyClosed(extension)).find(
+    each => each.url === url
+  );
+  Assert.ok(listed, "the extension lists the closed tab");
+  const answer = await restore(extension, listed.sessionId);
+  await settleAll();
+  Assert.ok(!("error" in answer), "the tab comes back");
+  const back = tabsAt(url).map(found => found.tab);
+  const windows = back.map(each => each.documentGlobal);
+  for (const each of back) {
+    BrowserTestUtils.removeTab(each);
+  }
+  await settleAll();
+  Assert.equal(windows.length, 1, "once");
+  Assert.equal(windows[0], win, "in the window it closed in");
 });
 
 add_task(async function the_latest_closed_tab_waits_for_its_workspace() {

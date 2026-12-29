@@ -560,6 +560,8 @@ class Store {
     }
     for (const tab of tabs) {
       tab.closedId = this.nextClosedId++;
+      // A window's id names it for one run of Sval alone.
+      delete tab.sourceWindowId;
     }
     const list = this.closedTabs;
     list.tabs = [...list.tabs, ...tabs].sort((a, b) => b.closedAt - a.closedAt);
@@ -1825,29 +1827,39 @@ export const SvalSessionStore = {
   },
 
   /**
+   * The window a closed tab comes back in. Windows share one list of closed
+   * tabs, and a tab can close before its window has chosen a Workspace. Such
+   * a tab has none filed and counts as any window's, so its own window is
+   * the one that gets it back.
+   *
    * @param {number} closedId
    * @param {boolean} includePrivate
-   * @returns {Window|undefined} a window that has the closed tab: the one
-   *   that shows the tab's Workspace, when there is one.
+   * @returns {Window|undefined} the window the tab closed in while it shows
+   *   the tab's Workspace, else another that shows it, else any window that
+   *   has the closed tab.
    */
   getWindowForTabClosedId(closedId, includePrivate) {
+    let shows;
     let found;
     for (const [win, record] of store.windows) {
       if ((!includePrivate && record.isPrivate) || !store.reachable(record)) {
         continue;
       }
       const tab = record.closed.tabs.find(each => each.closedId == closedId);
-      if (
-        tab &&
-        record.values[lazy.CURRENT_WORKSPACE_KEY] == formerWorkspaceOf(tab)
-      ) {
+      if (!tab) {
+        continue;
+      }
+      found ??= win;
+      const workspace = formerWorkspaceOf(tab);
+      if (workspace && record.values[lazy.CURRENT_WORKSPACE_KEY] != workspace) {
+        continue;
+      }
+      if (record.id == tab.sourceWindowId) {
         return win;
       }
-      if (tab) {
-        found ??= win;
-      }
+      shows ??= win;
     }
-    return found;
+    return shows ?? found;
   },
 
   /**
