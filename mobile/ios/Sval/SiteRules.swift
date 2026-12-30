@@ -81,11 +81,16 @@ struct SiteRules {
         protectionBranch,
         extensionSiteBranch,
         keepLinksBranch,
+        identifyAsChromeBranch,
     ]
 
     /// Whether an extension runs on a site, which the desktop alone sets
     /// (`SvalExtensionSites.sys.mjs`).
     static let extensionSiteBranch = "browser.sval.extensions.offOn."
+
+    /// Whether Sval tells a site it is Chrome, which the desktop alone does
+    /// (`SvalIdentifyAsChrome.sys.mjs`).
+    static let identifyAsChromeBranch = "browser.sval.identifyAsChrome.site."
 
     /// Whether the setting `key` is named for a site.
     static func namesSite(_ key: String) -> Bool {

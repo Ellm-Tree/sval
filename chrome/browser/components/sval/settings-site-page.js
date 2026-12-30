@@ -52,6 +52,8 @@
     notForgottenTitle:
       "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
     SvalJavascript: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
+    SvalIdentifyAsChrome:
+      "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs",
     SvalKeepLinks: "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs",
     APPLIED_TOPIC: "moz-src:///browser/components/sval/SvalJavascript.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -150,6 +152,7 @@
     "_siteCardProtections",
     "_siteCardJavascript",
     "_siteCardKeepLinks",
+    "_siteCardIdentifyAsChrome",
     "_siteCardHidden",
     "_siteCardStyle",
     "_siteCardMarkup",
@@ -384,6 +387,7 @@
         lazy.MEDIA_DEFAULT_PREF,
         ...lazy.SvalJavascript.PREFS,
         ...lazy.SvalKeepLinks.PREFS,
+        ...lazy.SvalIdentifyAsChrome.PREFS,
       ]) {
         lifetime.pref(name, redraw);
       }
@@ -1703,6 +1707,43 @@
           on: own === undefined ? store.inheritedFor(name) : own === "on",
           inherited: !!scope && own === undefined,
           onChange: on => store.setOn(name, on),
+        })
+      );
+    },
+
+    /**
+     * Identify as Chrome, the rule the site menu's switch writes, for the
+     * site or the host in view. A host without a rule shows what it
+     * inherits, marked as a default is.
+     *
+     * @param {string} site
+     * @returns {Element}
+     */
+    _siteCardIdentifyAsChrome(site) {
+      const store = lazy.SvalIdentifyAsChrome;
+      const scope = this._sitePage.scope;
+      const name = scope ?? site;
+      const own = store.ruleFor(name);
+      return htmlElement(
+        document,
+        "section",
+        {
+          className: "sval-card sval-site-card",
+          dataset: { siteCard: "identifyAsChrome" },
+          attrs: { "aria-labelledby": "sval-site-identify-as-chrome-label" },
+        },
+        this._siteSwitchRow({
+          key: "identify-as-chrome",
+          label: this._siteName("globe", "Identify as Chrome", {
+            heading: true,
+          }),
+          sub: `If ${name} only supports Chrome, Sval can tell the site you're using Chrome. A change reloads the open tabs on ${name}.`,
+          on: store.onFor(name),
+          inherited: !!scope && own === undefined,
+          onChange: on => {
+            store.setOn(name, on);
+            store.reloadSite(name);
+          },
         })
       );
     },

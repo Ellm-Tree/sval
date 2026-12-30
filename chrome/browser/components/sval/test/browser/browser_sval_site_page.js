@@ -31,6 +31,9 @@ const { SvalSiteData } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalSiteData.sys.mjs"
 );
 
+const { SvalIdentifyAsChrome } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs"
+);
 const { SvalKeepLinks } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs"
 );
@@ -43,7 +46,12 @@ const PICKER_PAGE =
   "https://example.net/browser/browser/components/sval/test/browser/sval_element_picker.html";
 
 function reset() {
-  clearPrefBranches(SITE_BRANCH, JS_BRANCH, "browser.sval.keepLinks.site.");
+  clearPrefBranches(
+    SITE_BRANCH,
+    JS_BRANCH,
+    "browser.sval.keepLinks.site.",
+    "browser.sval.identifyAsChrome.site."
+  );
   SvalBlocking.setMyFilters("");
 }
 
@@ -202,6 +210,18 @@ add_task(async function the_cards_write_the_stores() {
   await until(
     () => !SvalKeepLinks.hasRule(SITE),
     "turning it back off removing the rule"
+  );
+
+  ok(!ui.byKey("site-identify-as-chrome").checked, "Identify as Chrome is off");
+  ui.byKey("site-identify-as-chrome").click();
+  await until(
+    () => SvalIdentifyAsChrome.ruleFor(SITE) === "on",
+    "the Identify as Chrome choice reaching its rules"
+  );
+  ui.byKey("site-identify-as-chrome").click();
+  await until(
+    () => !SvalIdentifyAsChrome.hasRule(SITE),
+    "turning Identify as Chrome back off removing the rule"
   );
 
   await until(

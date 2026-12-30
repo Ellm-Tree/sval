@@ -33,6 +33,11 @@ import {
   SITE_BRANCH as KEEP_LINKS_BRANCH,
 } from "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs";
 import {
+  SvalIdentifyAsChrome,
+  PREFS as IDENTIFY_AS_CHROME_PREFS,
+  SITE_BRANCH as IDENTIFY_AS_CHROME_BRANCH,
+} from "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs";
+import {
   STYLES_PREF,
   removeStyles,
   setStyle,
@@ -159,6 +164,19 @@ const CHOICES = Object.freeze([
     count: () => 1,
     clear: name => SvalKeepLinks.removeRule(name),
     restore: (name, rule) => SvalKeepLinks.setOn(name, rule === "on"),
+  },
+  {
+    id: "identifyAsChrome",
+    scoped: true,
+    private: "stored",
+    siteBranch: IDENTIFY_AS_CHROME_BRANCH,
+    forget: "choices",
+    prefs: IDENTIFY_AS_CHROME_PREFS,
+    read: () => SvalIdentifyAsChrome.rules(),
+    count: () => 1,
+    clear: name => SvalIdentifyAsChrome.removeRule(name),
+    restore: (name, rule) => SvalIdentifyAsChrome.setOn(name, rule === "on"),
+    reload: name => SvalIdentifyAsChrome.reloadSite(name),
   },
   {
     id: "style",

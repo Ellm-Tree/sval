@@ -66,6 +66,10 @@ import {
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import { SvalJavascript } from "moz-src:///browser/components/sval/SvalJavascript.sys.mjs";
 import {
+  SvalIdentifyAsChrome,
+  SITE_BRANCH as IDENTIFY_AS_CHROME_BRANCH,
+} from "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs";
+import {
   SvalKeepLinks,
   SITE_BRANCH as KEEP_LINKS_BRANCH,
 } from "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs";
@@ -1034,6 +1038,7 @@ class SiteControls {
     lifetime.pref(PINS_PREF, update);
     lifetime.pref(STYLES_PREF, update);
     lifetime.pref(KEEP_LINKS_BRANCH, update);
+    lifetime.pref(IDENTIFY_AS_CHROME_BRANCH, update);
     this.update();
   }
 
@@ -1943,6 +1948,9 @@ class SiteControls {
       if (SvalKeepLinks.hasRule(media.host)) {
         kinds.push("links");
       }
+      if (SvalIdentifyAsChrome.hasRule(media.host)) {
+        kinds.push("Identify as Chrome");
+      }
       if (
         SvalSiteProtections.ruleFor(media.host, media.session).media !==
         undefined
@@ -1981,6 +1989,7 @@ class SiteControls {
       this.mediaSection(media),
       this.javascriptSection(media),
       this.keepLinksSection(media),
+      this.identifySection(media),
       this.permissionsSection(media),
       this.confirmingClear ? this.clearConfirm(media) : this.clearRow(),
       this.footer(media)
@@ -3017,6 +3026,68 @@ class SiteControls {
         media.isPrivate
           ? "A private window can't change this setting."
           : `Links between ${at} pages can't open a new tab or window.`
+      )
+    );
+  }
+
+  /**
+   * Identify as Chrome, saved at the scope in view.
+   *
+   * @param {object} media From `mediaOf`.
+   */
+  identifySection(media) {
+    const { doc, win } = this;
+    const at = this.scopeAt(media);
+    const on = SvalIdentifyAsChrome.onFor(at);
+    const toggle = htmlElement(doc, "sval-switch", {
+      className: "sval-prot-switch",
+      id: "sval-site-identify-as-chrome",
+      checked: on,
+      attrs: {
+        "aria-label": "Identify as Chrome",
+        ...(media.isPrivate ? { "aria-disabled": "true" } : {}),
+      },
+    });
+    toggle.addEventListener("change", () => {
+      SvalIdentifyAsChrome.setOn(at, !on);
+      // The cache can hold the page the site gave the other browser.
+      lazy.SvalTabBrowser.of(win).selectedBrowser.reloadWithFlags(
+        Ci.nsIWebNavigation.LOAD_FLAGS_BYPASS_CACHE
+      );
+      this.update();
+    });
+    return htmlElement(
+      doc,
+      "div",
+      { className: "sval-site-section", attrs: { role: "group" } },
+      this.heading("Compatibility", "Reloads the tab"),
+      htmlElement(
+        doc,
+        "div",
+        {
+          className: "sval-prot-switch-row",
+          dataset: { disabled: media.isPrivate ? "true" : "" },
+        },
+        htmlElement(
+          doc,
+          "div",
+          { className: "sval-prot-switch-words" },
+          htmlElement(
+            doc,
+            "span",
+            { className: "sval-prot-switch-label" },
+            "Identify as Chrome"
+          )
+        ),
+        toggle
+      ),
+      htmlElement(
+        doc,
+        "span",
+        { className: "sval-prot-sub sval-site-note" },
+        media.isPrivate
+          ? "A private window can't change this setting."
+          : `If ${at} only supports Chrome, Sval can tell the site you're using Chrome.`
       )
     );
   }

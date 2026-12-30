@@ -103,6 +103,7 @@ support-files = [
   "sval_download_held.sjs",
   "sval_history_helpers.js",
   "sval_fp_cores_worker.js",
+  "sval_identify_as_chrome.sjs",
   "sval_javascript_frame.html",
   "sval_javascript_page.html",
   "sval_javascript_sandbox.html",
@@ -716,6 +717,8 @@ support-files = ["sval_typed_text.html"]
 ["browser_sval_https_only_paths.js"]
 
 ["browser_sval_icon_audit.js"]
+
+["browser_sval_identify_as_chrome.js"]
 
 ["browser_sval_identity_moved.js"]
 

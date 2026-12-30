@@ -17,6 +17,9 @@ const { SvalSiteProtections, SITE_BRANCH } = ChromeUtils.importESModule(
 const { SvalJavascript } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalJavascript.sys.mjs"
 );
+const { SvalIdentifyAsChrome } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs"
+);
 const { SvalKeepLinks } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs"
 );
@@ -94,6 +97,7 @@ function reset() {
   SvalSiteProtections.setMediaDefault("ask");
   SvalJavascript.removeRule(SITE);
   SvalKeepLinks.removeRule(SITE);
+  SvalIdentifyAsChrome.removeRule(SITE);
   Services.perms.removeAll();
 }
 
@@ -534,6 +538,30 @@ add_task(async function the_site_menu_turns_javascript_off_for_the_site() {
         byId("sval-javascript-button").getAttribute("sval-js"),
         "off",
         "and the toolbar's button agrees"
+      );
+    } finally {
+      await closeMenu();
+    }
+  });
+  reset();
+});
+
+add_task(async function the_site_menu_identifies_the_site_as_chrome() {
+  reset();
+  await BrowserTestUtils.withNewTab(SC_PAGE, async browser => {
+    await openMenu();
+    try {
+      const toggle = byId("sval-site-identify-as-chrome");
+      Assert.ok(!toggle.checked, "the site meets Firefox");
+      const reloaded = BrowserTestUtils.browserLoaded(browser);
+      toggle.click();
+      Assert.ok(SvalIdentifyAsChrome.onFor(SITE), "saved for the site");
+      await within(reloaded, 10_000, "the tab reloading");
+      Assert.ok(
+        await SpecialPowers.spawn(browser, [], () =>
+          content.navigator.userAgent.includes("Chrome/")
+        ),
+        "the page meets Chrome"
       );
     } finally {
       await closeMenu();

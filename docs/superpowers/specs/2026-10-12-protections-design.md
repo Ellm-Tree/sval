@@ -411,7 +411,25 @@ device (§2.3). Firefox's own Enhanced Tracking Protection controls in
 - Extension UUID leaks (extension work) and agent-mode detectability (the
   agent design).
 
-### 3.5 Tests
+### 3.5 Identify as Chrome
+
+The one place Sval says it is another browser: a switch per site, off by
+default, for a site that turns every browser but Chrome away.
+
+- **Rules** are stored, scoped and synced as Keep links in this tab's are
+  (`siteSwitch`). A private window follows them and changes none.
+- **The tab's page decides** for its frames and every request the tab makes.
+- **Requests** carry Chrome's `User-Agent`, and over https the client hints
+  Chrome sends unasked.
+- **Pages** run Mozilla's webcompat scripts for `appVersion`, `vendor`,
+  `userAgentData` and `window.chrome` ahead of their own, through page rules'
+  injection (§5.2), whether or not page rules are on.
+- **Accepted gaps:** shared and service workers keep Firefox's user agent, and
+  the TLS and HTTP/2 fingerprints stay Firefox's, so a bot check can see the
+  mismatch.
+- **Chrome's version** is one constant, `CHROME_VERSION`, set at each release.
+
+### 3.6 Tests
 
 - xpcshell: the defaults produce the expected
   `Services.rfp.enabledFingerprintingProtections` set.

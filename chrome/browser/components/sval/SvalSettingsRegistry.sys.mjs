@@ -13,6 +13,7 @@ import {
   SYNCED_PREFS as FINGERPRINTING_PREFS,
   SYNC_RULES as FINGERPRINTING_RULES,
 } from "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs";
+import { SITE_BRANCH as IDENTIFY_AS_CHROME_BRANCH } from "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs";
 import { SITE_BRANCH as JAVASCRIPT_BRANCH } from "moz-src:///browser/components/sval/SvalJavascript.sys.mjs";
 import { SITE_BRANCH as PROTECTION_BRANCH } from "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs";
 import {
@@ -174,6 +175,7 @@ export const SvalSettingsRegistry = Object.freeze({
     EXTENSION_PIN_BRANCH,
     EXTENSIONS_INSTALLED_BRANCH,
     KEEP_LINKS_BRANCH,
+    IDENTIFY_AS_CHROME_BRANCH,
     MY_FILTER_BRANCH,
   ]),
 
@@ -189,6 +191,7 @@ export const SvalSettingsRegistry = Object.freeze({
     PROTECTION_BRANCH,
     EXTENSION_SITE_BRANCH,
     KEEP_LINKS_BRANCH,
+    IDENTIFY_AS_CHROME_BRANCH,
   ]),
 
   SYNCED_PREFS: Object.freeze([

@@ -41,6 +41,9 @@ const { INSTALLED_BRANCH: EXTENSIONS_INSTALLED_BRANCH } =
 const { SITE_BRANCH: JAVASCRIPT_BRANCH } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalJavascript.sys.mjs"
 );
+const { SITE_BRANCH: IDENTIFY_AS_CHROME_BRANCH } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs"
+);
 const { SITE_BRANCH: KEEP_LINKS_BRANCH } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs"
 );
@@ -1087,6 +1090,10 @@ const ENTRY_CHOICES = [
   [
     [JAVASCRIPT_BRANCH + "example.net", "block"],
     [JAVASCRIPT_BRANCH + "example.org", "allow"],
+  ],
+  [
+    [IDENTIFY_AS_CHROME_BRANCH + "example.net", "on"],
+    [IDENTIFY_AS_CHROME_BRANCH + "shop.example.org", "off"],
   ],
   [
     [KEEP_LINKS_BRANCH + "example.net", "on"],

@@ -25,6 +25,7 @@ import { SvalFavoritesProvider } from "moz-src:///browser/components/sval/SvalFa
 import { SvalBackups } from "moz-src:///browser/components/sval/SvalBackups.sys.mjs";
 import { SvalHistorySync } from "moz-src:///browser/components/sval/SvalHistorySync.sys.mjs";
 import { SvalHomePage } from "moz-src:///browser/components/sval/SvalHomePage.sys.mjs";
+import { SvalIdentifyAsChrome } from "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs";
 import { SvalJavascript } from "moz-src:///browser/components/sval/SvalJavascript.sys.mjs";
 import { SvalKeepLinks } from "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs";
 import { SvalLauncherCommands } from "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs";
@@ -87,6 +88,7 @@ export const SvalStartup = {
     SvalCalculatorProvider.register();
     SvalJavascript.start();
     SvalKeepLinks.start();
+    SvalIdentifyAsChrome.start();
     startFingerprinting();
     SvalSecureDns.start();
     SvalSiteProtections.start();

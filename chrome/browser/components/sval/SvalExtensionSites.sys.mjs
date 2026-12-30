@@ -315,8 +315,9 @@ export const SvalExtensionSites = {
    * now put there run.
    *
    * @param {string} name A site or a host.
+   * @param {number} [flags] `nsIWebNavigation` load flags.
    */
-  reloadSite(name) {
+  reloadSite(name, flags = Ci.nsIWebNavigation.LOAD_FLAGS_NONE) {
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       for (const tab of lazy.SvalTabBrowser.of(win).tabs) {
         // A tab not yet loaded loads afresh when it is selected.
@@ -328,7 +329,7 @@ export const SvalExtensionSites = {
           host = tab.linkedBrowser.currentURI.hostPort;
         } catch {}
         if (host && lazy.scopeChain(host).includes(name)) {
-          lazy.SvalTabBrowser.of(win).reloadTab(tab);
+          tab.linkedBrowser.reloadWithFlags(flags);
         }
       }
     }

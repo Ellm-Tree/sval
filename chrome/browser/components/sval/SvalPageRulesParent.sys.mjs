@@ -6,6 +6,7 @@ import {
   SvalPageRules,
   MAX_GENERIC_NAMES as MAX_NAMES,
 } from "moz-src:///browser/components/sval/SvalPageRules.sys.mjs";
+import { SvalIdentifyAsChrome } from "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs";
 import { SvalKeepLinks } from "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs";
 import {
   lookShownIn,
@@ -124,7 +125,34 @@ export class SvalPageRulesParent extends JSWindowActorParent {
     }
     const rules = this.#rules();
     const style = this.#style();
+    // The PDF viewer has a web address and a privileged principal, and its
+    // window runs no script but its own.
+    const identity =
+      webPrincipal(this.manager.documentPrincipal) &&
+      SvalIdentifyAsChrome.scriptFor(this.browsingContext);
+    if (identity) {
+      return this.#withScript(identity, rules, style);
+    }
     return rules || style ? { rules, style } : null;
+  }
+
+  /**
+   * The answer with a script that runs ahead of the page rules' own
+   * scriptlets, and in the frames the page makes as they do.
+   *
+   * @param {Promise<string>} identity
+   * @param {?object} rules
+   * @param {?object} style
+   */
+  async #withScript(identity, rules, style) {
+    const script = await identity;
+    return {
+      rules: {
+        ...(rules ?? { selectors: [], procedural: [], generichide: true }),
+        script: script + (rules?.script ?? ""),
+      },
+      style,
+    };
   }
 
   /**

@@ -4,6 +4,7 @@ description: What the Privacy and Security button, the site controls, and the si
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 For the site you're on, the address bar has two kinds of controls. The
 Privacy and Security button shows how Sval protects you on the site. The
@@ -200,6 +201,16 @@ effect without a reload. The switch is off in private windows too, because
 the switch saves a choice.
 [Keep a site's links in the same tab](/docs/how-to/tabs/keep-a-sites-links-in-the-same-tab/)
 has the details.
+
+<Since v="0.1.0-rc.17">
+
+Under **Compatibility**, the menu has **Identify as Chrome**, a switch that has
+Sval tell the site you're using Chrome. Sval reloads the tab whenever you
+change the switch, and you can't change the switch in a private window.
+[Use a site that only supports Chrome](/docs/how-to/privacy/use-a-site-that-only-supports-chrome/)
+has the details.
+
+</Since>
 
 ## Colorshift
 
