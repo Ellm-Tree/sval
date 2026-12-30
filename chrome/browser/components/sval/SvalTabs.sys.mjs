@@ -1442,7 +1442,7 @@ const chromeTabAdapter = {
    *
    * With `closeWindowWithLastTab: false`, removing the window's last tab makes
    * `_beginRemoveTab` open a blank tab where it would close the window, so no
-   * switch can cost the user their window.
+   * switch can cost the user their window. A popup closes with its page.
    *
    * A page holding unsaved work shows its leave prompt first, and Stay on
    * Page leaves the tab in the window (`_beginRemoveTab`), unless the caller
@@ -1458,9 +1458,21 @@ const chromeTabAdapter = {
     SvalTabBrowser.of(window).removeTab(tab, {
       animate: false,
       skipSessionStore: true,
-      closeWindowWithLastTab: false,
+      closeWindowWithLastTab: this.isPopup(window),
       skipPermitUnload: asked,
     });
+  },
+
+  /**
+   * Whether `window` is a popup, which shows the one page it was opened for
+   * and has no reason to stay without it. Only an agent's popup files its tab
+   * (`SvalPanel._startLoose`), so it is the only popup an observer sees.
+   *
+   * @param {DOMWindow} window A chrome window.
+   * @returns {boolean}
+   */
+  isPopup(window) {
+    return !window.toolbar.visible;
   },
 
   /**
@@ -2556,8 +2568,13 @@ class SvalTabObserver {
     this.#stopFlushing = null;
 
     const content = this.#takeChangedContent();
+    // A tab moved to another window has left this one by now
+    // (`SvalTabBrowser._endRemoveTab`), so it keeps its node.
+    const popupTabs = this.#adapter.isPopup?.(this.#window)
+      ? this.#adapter.tabsOf(this.#window)
+      : [];
     const flushed = this.#enqueue(async () => {
-      await this.#flushOnDetach(content, dropUntouched, dropUsed);
+      await this.#flushOnDetach(content, dropUntouched, dropUsed, popupTabs);
       await this.#flushSettings();
     });
     // Nothing awaits an `unload` handler, so during a quit the profile's
@@ -2575,10 +2592,19 @@ class SvalTabObserver {
    * @param {object[]} content What `#takeChangedContent` took at detach.
    * @param {boolean} dropUntouched See `detach`.
    * @param {boolean} dropUsed See `detach`.
+   * @param {object[]} popupTabs The tabs a closing popup held. Their nodes go:
+   *   the popup's page is done with, and a node left behind would be a tab
+   *   in the sidebar.
    */
-  async #flushOnDetach(content, dropUntouched, dropUsed) {
+  async #flushOnDetach(content, dropUntouched, dropUsed, popupTabs) {
     try {
       await this.#writeContent(content);
+      const filed = popupTabs.map(tab => filedIds.get(tab)).filter(Boolean);
+      if (filed.length) {
+        const nodes = (await this.#engine.tree()).nodes ?? {};
+        await removeNodes(this.#engine, this.#settings, nodes, filed);
+        this.#settings?.saveSoon();
+      }
       if (dropUntouched) {
         await this.#dropUntouchedWorkspace(dropUsed);
       }
@@ -2705,8 +2731,11 @@ class SvalTabObserver {
         // The last tab closing the window with it. Closing a window closes the
         // workspace's view (spec §5.4), so its node stays for the next window
         // to show, unless the detach finds the workspace untouched
-        // (`#dropUntouchedWorkspace`).
-        if (SvalFirefox.closesWindow(event)) {
+        // (`#dropUntouchedWorkspace`). A popup's node goes with its page.
+        if (
+          SvalFirefox.closesWindow(event) &&
+          !this.#adapter.isPopup?.(this.#window)
+        ) {
           break;
         }
         // The node this observer filed the tab under answers first. A copy
@@ -3960,12 +3989,17 @@ class SvalTabObserver {
    * without the new-tab command, which would raise the window
    * (`openKeeperTab`).
    *
+   * A popup gets none: it closes with its page.
+   *
    * @param {Iterable<string>} ids Node ids whose tabs are about to be closed.
    * @param {object} [options] As {@link openUnfiledTab}.
    * @returns {object|null} the tab opened, or null when the window has
    *   another to show.
    */
   keepOneTab(ids, options = {}) {
+    if (this.#adapter.isPopup?.(this.#window)) {
+      return null;
+    }
     const doomed = new Set();
     for (const id of ids) {
       const tab = this.tabFor(id);
@@ -6214,7 +6248,11 @@ class SvalTabObserver {
    * @returns {boolean}
    */
   #gone(tab) {
-    return tab.closing === true || !this.#adapter.holds(this.#window, tab);
+    return (
+      tab.closing === true ||
+      this.#window.closed === true ||
+      !this.#adapter.holds(this.#window, tab)
+    );
   }
 
   /**

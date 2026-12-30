@@ -270,6 +270,8 @@ support-files = ["!/toolkit/components/pictureinpicture/tests/test-video-long.mp
 
 ["browser_sval_agent_polite_actions.js"]
 
+["browser_sval_agent_popup_closes.js"]
+
 ["browser_sval_agent_protocol.js"]
 
 ["browser_sval_agent_quick_peek.js"]

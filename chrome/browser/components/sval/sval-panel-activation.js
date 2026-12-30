@@ -274,6 +274,18 @@ Object.assign(SvalPanel, {
     if (this._observer?.selectNode(row.id)) {
       return;
     }
+    // A tab in an agent's popup is already open there. Opened here too, it
+    // would be a second copy of the page.
+    for (const win of this._modules.BrowserWindowTracker.orderedWindows) {
+      if (
+        !win.closed &&
+        !win.toolbar.visible &&
+        win.SvalPanel?.observer?.selectNode(row.id)
+      ) {
+        win.focus();
+        return;
+      }
+    }
     const node = this._nodes[row.id];
     if (!node?.content?.url) {
       return;
