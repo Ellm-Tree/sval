@@ -4,6 +4,7 @@ description: With Link Docking, links to a site from other apps open in a Peek s
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 With Link Docking, a link from another app that matches a rule opens in a
 Peek that's signed in as the rule's Workspace. The Peek's button names the
@@ -70,6 +71,18 @@ do:
 - Rules sync to all your devices. While sync is off, they stay on this
   device.
 - Agent Workspaces aren't in the **Workspace** list.
+
+<Since v="ios-0.2.0">
+
+- Your rules also apply to links from other apps on your iPhone and iPad. A
+  matching link always opens as a new tab in the rule's Workspace, because
+  Sval has no Peeks on iPhone and iPad. You can add or change a rule only on
+  a computer.
+- On the iPhone or iPad where you want to stop using your rules, go to
+  Sval's Settings and turn off **Link Docking**. The switch changes nothing on
+  your other devices.
+
+</Since>
 
 ## If something goes wrong
 

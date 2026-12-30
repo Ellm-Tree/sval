@@ -4,6 +4,8 @@ description: Open a link from another app's share sheet in Sval.
 since: ios-0.1.0
 ---
 
+import Since from "../../../../../components/docs/Since.astro";
+
 Any app's share sheet can open a link in Sval, whether or not Sval is your
 default browser.
 
@@ -21,6 +23,14 @@ Sval opens the link in a new tab in your iPhone's or iPad's own Workspace.
 
 - To keep **Open in Sval** near the top of the share sheet, select
   **Edit Actions**, then select the plus button next to **Open in Sval**.
+
+<Since v="ios-0.2.0">
+
+- A link that matches one of your Link Docking rules opens in the rule's
+  Workspace. See
+  [Dock a site's links in a Workspace](/docs/how-to/links/send-a-sites-links-to-a-workspace/).
+
+</Since>
 
 ## Related pages
 

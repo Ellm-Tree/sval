@@ -48,6 +48,9 @@ smb2 = { version = "0.44.0", default-features = false, features = ["smol"] }
 dropbox-sdk = { version = "0.21.0", default-features = false, features = ["dbx_files", "default_client"] }
 smol = "2.0.2"
 serde_json = "1"
+# Reads the address a Link Docking rule is matched against (`link_docking`),
+# with its host as it is sent and as it is shown. adblock-rust links it too.
+url = "2"
 thiserror = "2"
 # Must match the engine's, or the generated bindings disagree with the library.
 uniffi = "=0.33.0"
@@ -69,4 +72,3 @@ codegen-units = 1
 # The list adblock-rust's embedded resolver read, which `site.rs`'s tests
 # compare Gecko's against.
 psl = "2.1.250"
-url = "2"

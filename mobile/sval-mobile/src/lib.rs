@@ -11,6 +11,7 @@ pub mod blocking;
 pub mod cloud;
 pub mod dropbox;
 pub mod filter_syntax;
+pub mod link_docking;
 pub mod scriptlets;
 pub mod site;
 pub mod smb;

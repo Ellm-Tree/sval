@@ -7,6 +7,8 @@ import SwiftUI
 /// Favorites per folder.
 enum SheetPage: Hashable {
     case settings
+    /// Settings, scrolled to Link Docking.
+    case dockingSettings
     case favorites(folder: String)
 }
 

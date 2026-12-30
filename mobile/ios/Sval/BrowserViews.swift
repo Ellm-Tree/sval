@@ -290,6 +290,11 @@ struct BrowserView: View {
             closeForLink()
             enter(.newTab)
         }
+        .onChange(of: model.dockingSettingsAsked) {
+            guard model.dockingSettingsAsked else { return }
+            closeForLink()
+            showingTabs = true
+        }
         .sheet(isPresented: $sheetShown, onDismiss: {
             if swappingSheet { swappingSheet = false } else { showingTabs = false }
             workspaceSheetGone()

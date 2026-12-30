@@ -81,6 +81,9 @@ final class AppModel {
     /// A flag the browser clears, so an ask made before the browser shows,
     /// at a cold launch, still opens it.
     var newTabAsked = false
+    /// Whether Settings, asked for from the message over a page Link Docking
+    /// opened, waits for the Workspace sheet to show it at Link Docking.
+    var dockingSettingsAsked = false
     /// Whether setup shows over the browser: while the user has it open, on
     /// a folder chosen and not yet synced, on the Workspaces arriving
     /// after a join, and on the default browser step that ends first run.

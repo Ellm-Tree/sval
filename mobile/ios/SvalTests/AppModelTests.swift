@@ -241,6 +241,68 @@ final class AppModelTests: AppModelTestCase {
         XCTAssertEqual(model.pinsByWorkspace[own]?.map(\.guid), [], "the pin is kept to the other Workspace")
     }
 
+    /// A link from another app opens in the Workspace of the first Link
+    /// Docking rule that matches it and whose Workspace is still there, and
+    /// says so. Any other link opens in the phone's own Workspace, and so
+    /// does a page handed over from another device.
+    func testALinkOpensWhereItsRuleDocksIt() async throws {
+        let desk = Desk()
+        let model = try await launched(with: desk)
+        let own = try XCTUnwrap(model.ownWorkspace?.id)
+        let list = [
+            ["kind": "site", "value": "docs.invalid", "workspace": AppHarness.id()],
+            ["kind": "contains", "value": "docs.invalid", "workspace": desk.workspace],
+        ]
+        let rules = String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+        await model.setSetting(AppModel.linkRulesKey, to: rules)
+
+        func opened(_ address: String, in workspace: String, handedOver: Bool = false,
+                    line: UInt = #line) async throws {
+            await model.openIncoming(try XCTUnwrap(URL(string: address)), docks: !handedOver)
+            let tab = try XCTUnwrap(model.browser.currentTabId, line: line)
+            XCTAssertEqual(model.row(tab)?.url, address, line: line)
+            XCTAssertEqual(model.workspace(of: tab), workspace, line: line)
+        }
+
+        try await opened("https://www.docs.invalid/a", in: desk.workspace)
+        let toast = try XCTUnwrap(model.toasts.current)
+        XCTAssertEqual(toast.text, "Link Docking opened this link in Desk Workspace")
+        XCTAssertEqual(toast.action, "Settings")
+        model.toasts.dismiss(toast.id)
+
+        try await opened("https://mail.invalid/", in: own)
+        try await opened("https://docs.invalid/handed", in: own, handedOver: true)
+        XCTAssertNil(model.toasts.current, "a link no rule docked says nothing")
+
+        // Turned off on this device, the rules stay as they synced.
+        UserDefaults.standard.set(false, forKey: AppModel.docksLinksKey)
+        try await opened("https://docs.invalid/off", in: own)
+        XCTAssertNil(model.toasts.current, "nothing docked the link")
+        XCTAssertEqual(model.settings[AppModel.linkRulesKey] as? String, rules)
+    }
+
+    /// Rules made on another device apply to the link that starts Sval,
+    /// which arrives before the settings are read.
+    func testALinkThatStartsSvalIsDocked() async throws {
+        let desk = Desk()
+        try await peerMakes(desk)
+        let rules = #"[{"kind":"site","value":"docs.invalid","workspace":"\#(desk.workspace)"}]"#
+        let value = String(decoding: try JSONSerialization.data(withJSONObject: rules, options: .fragmentsAllowed), as: UTF8.self)
+        try await harness.peerEdits([["kind": "setSetting", "key": AppModel.linkRulesKey, "valueJson": value]],
+                                    in: settingsDocument)
+        _ = try await harness.launch()
+        try await harness.quit()
+        let url = try XCTUnwrap(URL(string: "https://docs.invalid/"))
+        var arriving: Task<Void, Never>?
+        let model = try await harness.launch({ model in
+            arriving = Task { await model.openIncoming(url) }
+        }, ready: { $0.browser.workspaceId == desk.workspace })
+        await arriving?.value
+        let tab = try XCTUnwrap(model.browser.currentTabId)
+        XCTAssertEqual(model.workspace(of: tab), desk.workspace)
+        XCTAssertEqual(model.row(tab)?.url, url.absoluteString)
+    }
+
     /// A site's choice removed on the phone leaves no setting named for
     /// the site, here or on another device, and a setting named for no site
     /// keeps its reset.

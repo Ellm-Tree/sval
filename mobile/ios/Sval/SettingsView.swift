@@ -12,6 +12,8 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     /// Closes the sheet Settings was pushed onto.
     var onDone: (() -> Void)?
+    /// Whether it opens scrolled to Link Docking.
+    var atLinkDocking = false
     @State private var leaving = false
     @State private var pairing = false
     @State private var clearing = false
@@ -21,10 +23,11 @@ struct SettingsView: View {
     @AppStorage(TabLayout.key) private var layout = TabLayout.list
     @AppStorage(AppModel.directKey) private var syncsDirectly = false
     @AppStorage(AppModel.placesKey) private var picksUp = true
+    @AppStorage(AppModel.docksLinksKey) private var docksLinks = true
 
 
     var body: some View {
-        VStack(spacing: 0) {
+        ScrollViewReader { reader in
             Form {
                 // A sync problem is what the Settings button's badge
                 // pointed at, so it comes first.
@@ -86,6 +89,18 @@ struct SettingsView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
                 }
+                SheetSection(footnote: "Links from other apps open in the Workspaces your Link Docking rules choose. You can add and change rules in Sval on Mac, Windows, or Linux.") {
+                    Toggle(isOn: $docksLinks) {
+                        Label {
+                            Text("Link Docking")
+                                .font(.system(.body))
+                        } icon: {
+                            Image("link-docking").resizable().frame(width: Glyph.slot, height: Glyph.slot)
+                        }
+                    }
+                    .tint(theme.action)
+                    .id(Self.linkDocking)
+                }
                 if model.stage == .ready {
                     if !syncProblem { syncSection }
                     directSection
@@ -125,6 +140,9 @@ struct SettingsView: View {
                         .foregroundStyle(theme.text)
                 }
             }
+            .onAppear {
+                if atLinkDocking { reader.scrollTo(Self.linkDocking, anchor: .center) }
+            }
         }
         .foregroundStyle(theme.text)
         .sheetGround(glass: true)
@@ -132,6 +150,8 @@ struct SettingsView: View {
         .sheet(isPresented: $pairing) { PairingSheet().tintedSheet(sheetTint) }
         .task { beforeUpdate = await model.hasDataFromBeforeUpdate() }
     }
+
+    private static let linkDocking = "link-docking"
 
     private var syncProblem: Bool { model.stage == .ready && SyncIndicator(model, now: .now).icon == .warning }
 

@@ -928,8 +928,10 @@ extension AppModel {
 
     /// Opens a link another app hands Sval, as its default browser, in a new
     /// tab in front, over setup if it shows. Sval's own extensions hand it
-    /// a `SvalLink`: a shared address, or a new tab.
-    func openIncoming(_ link: URL) async {
+    /// a `SvalLink`: a shared address, or a new tab. It opens in the
+    /// Workspace a Link Docking rule names, unless `docks` is false: a tab
+    /// handed over from another device came from no app's link.
+    func openIncoming(_ link: URL, docks: Bool = true) async {
         var url = link
         switch SvalLink(link) {
         case .open(let page): url = page
@@ -947,11 +949,40 @@ extension AppModel {
         // A syncer that loads only here has shown no tree, and a refresh
         // makes this phone's own Workspace when the tree lacks one.
         if await loadedSyncer() != nil, ownWorkspace == nil { await refreshRows() }
-        // A link from another app opens in this phone's own Workspace,
+        if docks, let workspace = dockingWorkspace(for: url) {
+            Diagnostics.log("links: a link from another app, docked by a rule")
+            if await browser.openNewTab(url, in: workspace.id, side: .shared) {
+                toasts.show(.docked(in: workspace.name) { [weak self] in self?.dockingSettingsAsked = true })
+            }
+            return
+        }
+        // A link no rule docks opens in this phone's own Workspace,
         // whichever Workspace is in front.
         guard let workspace = newTabWorkspace(from: nil) else { return }
         Diagnostics.log("links: a link from another app")
         await browser.openNewTab(url, in: workspace, side: .shared)
+    }
+
+    /// The synced list of Link Docking's rules (`SvalLinkRules.sys.mjs`).
+    static let linkRulesKey = "browser.sval.links.rules"
+
+    /// Whether Link Docking's rules apply on this device. This device's own,
+    /// never synced, and on until the user turns it off.
+    static let docksLinksKey = "linkDocking"
+
+    var docksLinks: Bool {
+        UserDefaults.standard.object(forKey: Self.docksLinksKey) as? Bool ?? true
+    }
+
+    /// The Workspace Link Docking opens `url` in: the first matching rule's
+    /// that is still in the tree and isn't an agent's, as the desktop
+    /// chooses it (`destinationChoices`). Nil with no such rule, or with
+    /// Link Docking off on this device.
+    private func dockingWorkspace(for url: URL) -> OutlineRow? {
+        guard docksLinks, let rules = settings[Self.linkRulesKey] as? String else { return nil }
+        return linkDockingWorkspaces(rulesJson: rules, url: url.absoluteString).lazy
+            .compactMap { id in self.workspaces.first { $0.id == id && $0.agent == nil } }
+            .first
     }
 
     /// Goes to the tab another iPhone or iPad handed over, as the desktop
@@ -960,17 +991,17 @@ extension AppModel {
     /// is no tab of the tree opens as a link from another app.
     func openHandoff(_ activity: NSUserActivity) async {
         guard let handoff = TabHandoff(activity) else {
-            if let url = activity.webpageURL { await openIncoming(url) }
+            if let url = activity.webpageURL { await openIncoming(url, docks: false) }
             return
         }
         await opening?.value
         _ = await loadedSyncer()
-        guard let id = handoff.id else { return await openIncoming(handoff.url) }
+        guard let id = handoff.id else { return await openIncoming(handoff.url, docks: false) }
         if row(id) == nil {
             if handoffOps(handoff, as: id) == nil { await sync() }
             if row(id) == nil, let ops = handoffOps(handoff, as: id) { await edit(ops, side: .shared) }
         }
-        guard row(id)?.kind == .tab else { return await openIncoming(handoff.url) }
+        guard row(id)?.kind == .tab else { return await openIncoming(handoff.url, docks: false) }
         settingUp = false
         setUpRequested = false
         Diagnostics.log("handoff: a tab from another device")

@@ -905,18 +905,19 @@ final class Browser {
     /// (`SvalTabs`' `#newTabParent`).
     /// `side` is the side the address came from, and `workspace` must be on
     /// it.
-    func openNewTab(_ url: URL, in workspace: String, side: Side, transition: UInt32 = HistoryPage.link) async {
-        guard AppModel.opensHere(url.absoluteString) else { return }
+    @discardableResult
+    func openNewTab(_ url: URL, in workspace: String, side: Side, transition: UInt32 = HistoryPage.link) async -> Bool {
+        guard AppModel.opensHere(url.absoluteString) else { return false }
         let last = model.children(of: workspace).last?.id
         // A link's Markup Notes stay out of the tab's address in the tree,
         // which syncs, and go to its page when it is made.
         let split = MarkupLink.split(url)
-        if let id = await model.addTab(to: workspace, url: split?.address ?? url, side: side, after: last) {
-            if split != nil { carriedMarkup[id] = url }
-            visitTransition[id] = transition
-            Diagnostics.log("tabs: a new tab at the end of its Workspace, \(model.children(of: workspace).count) at the top level")
-            select(id)
-        }
+        guard let id = await model.addTab(to: workspace, url: split?.address ?? url, side: side, after: last) else { return false }
+        if split != nil { carriedMarkup[id] = url }
+        visitTransition[id] = transition
+        Diagnostics.log("tabs: a new tab at the end of its Workspace, \(model.children(of: workspace).count) at the top level")
+        select(id)
+        return true
     }
 
     /// Go to Original Page: tab `id` loads `url`, the address its feed lists

@@ -31,6 +31,17 @@ extension Toast {
             else if count == 1 { "Closed 1 tab" } else { "Closed \(count) tabs" }
         return Toast(text: text, undo: undo)
     }
+
+    /// What a page Link Docking opened says, in the desktop's words
+    /// (`SvalPeek`'s `sayDocked`): the Workspace called `name`, without a
+    /// second "Workspace" after a name that ends in one. Its button runs
+    /// `settings`.
+    static func docked(in name: String, settings: @escaping () -> Void) -> Toast {
+        let name = name.isEmpty ? "Untitled" : name
+        let titled = name.trimmingCharacters(in: .whitespaces).lowercased().hasSuffix("workspace")
+        return Toast(text: "Link Docking opened this link in \(titled ? name : "\(name) Workspace")",
+                     icon: "link-docking", undo: settings, action: "Settings")
+    }
 }
 
 /// What covers the main screen, which decides where a toast shows.

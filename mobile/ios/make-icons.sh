@@ -58,7 +58,7 @@ for pair in markup:icons/highlighter markup-comment:icons/message-square-text ma
     markup-element:icons/mouse-pointer-2 markup-person:icons/user-round markup-lost:icons/link-2-off \
     markup-hidden:icons/eye-off markup-closed:icons/message-square close:icons/x delete:dialog-icons/trash-2 \
     feed-rss:icons/rss feed-github:icons/github feed-forgejo:icons/forgejo feed-gitlab:icons/gitlab \
-    crosslink:icons/waypoints; do
+    crosslink:icons/waypoints link-docking:icons/route; do
   name=${pair%%:*}
   path="$chrome/${pair#*:}.svg"
   set="$out/$name.imageset"

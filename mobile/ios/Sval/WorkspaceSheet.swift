@@ -148,6 +148,8 @@ struct WorkspaceSheet: View {
                 switch page {
                 case .settings:
                     SettingsView(onDone: { close() })
+                case .dockingSettings:
+                    SettingsView(onDone: { close() }, atLinkDocking: true)
                 case .favorites(let folder):
                     FavoritesView(
                         folder: folder, onDone: { close() })
@@ -156,6 +158,11 @@ struct WorkspaceSheet: View {
         }
         // The grid draws from the same groups as the list.
         .onAppear { revealFront() }
+        .onChange(of: model.dockingSettingsAsked, initial: true) {
+            guard model.dockingSettingsAsked else { return }
+            model.dockingSettingsAsked = false
+            path = [.dockingSettings]
+        }
         .sheet(item: Binding(get: { model.feeds?.signingIn }, set: { model.feeds?.signingIn = $0 })) { target in
             FeedSignInSheet(feed: target.id, title: model.row(target.id)?.displayTitle ?? "") { page in
                 // As Settings' links do (`LicensesView`): the page opens as

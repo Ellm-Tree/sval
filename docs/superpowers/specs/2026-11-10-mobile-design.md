@@ -61,6 +61,7 @@ The main spec's §11 commitments stand.
 | Passwords | The system's AutoFill | Android's autofill service |
 | Agent Workspaces | Shown, not driven | Same |
 | Peeks and Quick Peek | A link preview sheet | Same |
+| Link Docking | A new tab in the rule's Workspace, with a message that names it. Rules are made on the desktop, and a switch in Settings, on by default and never synced, turns them off on this device | Same |
 | Launcher | The address bar's search | Same |
 
 ### 3.1 Settings
