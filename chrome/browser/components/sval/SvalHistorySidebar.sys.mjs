@@ -118,6 +118,7 @@ async function showWorkspace(win, workspace) {
   for (const other of Services.wm.getEnumerator("navigator:browser")) {
     if (
       !other.closed &&
+      other.toolbar.visible &&
       !lazy.PrivateBrowsingUtils.isWindowPrivate(other) &&
       lazy.SvalWindowWorkspace.of(other).id === workspace
     ) {

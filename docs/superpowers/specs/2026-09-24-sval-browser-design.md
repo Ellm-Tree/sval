@@ -1978,7 +1978,9 @@ closes it, the extension or the user, unless another window shows it by
 then. Sval quitting is not the window closing: the session brings the window
 back on its workspace, as any window from then on.
 A popup a page opened is outside the rule: it shows the page that opened it and
-closes with it. A tab moved into a window showing another workspace, by a drop of its
+closes with it. It files no tab, so nothing of it stays in the workspace once
+it closes. An agent's popup does file its tab, in the agent's workspace, because
+the agent acts on a tab by its node. A tab moved into a window showing another workspace, by a drop of its
 row on that window's panel, Firefox's own moves (`gBrowser.adoptTab`,
 `replaceTabsWithWindow`) or an extension's `tabs.move`, joins that window's
 workspace, as Move to Workspace moves it: a

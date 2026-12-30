@@ -199,10 +199,9 @@ add_task(async function the_jar_follows_the_window_between_workspaces() {
 });
 
 /**
- * A popup takes its opener's workspace, so a sign-in popup
- * from an isolated workspace keeps the jar it inherited and its opener. On
- * any other workspace its tab would be reopened in that one's jar, with no
- * opener to answer to.
+ * A sign-in popup from an isolated workspace keeps the jar it inherited and
+ * its opener, and shows its opener's workspace. It files no tab, so once its
+ * page closes it nothing of it is left in the workspace.
  */
 add_task(async function a_popup_from_an_isolated_workspace_stays_in_its_jar() {
   const apart = await workspaceWith("Signed in apart", {
@@ -219,6 +218,13 @@ add_task(async function a_popup_from_an_isolated_workspace_stays_in_its_jar() {
   await selectedShows(window, titledRed("Kept apart"), "the workspace's page");
   const jar = jarOf(apart.id);
   const target = titledRed("Signing in");
+  const inWorkspace = async () => {
+    await SvalPanel.refresh();
+    return Object.keys(SvalPanel.nodes)
+      .filter(id => SvalPanel.nodes[id].placement?.parent === apart.id)
+      .sort();
+  };
+  const before = await inWorkspace();
 
   const popupWin = await newWindowAfter(() =>
     SpecialPowers.spawn(window.gBrowser.selectedBrowser, [target], url => {
@@ -243,11 +249,7 @@ add_task(async function a_popup_from_an_isolated_workspace_stays_in_its_jar() {
   );
   const popup = popupWin.gBrowser.selectedBrowser;
   await shows(popup, target, "the popup's page");
-  await within(
-    popupWin.SvalPanel.observer.settled(),
-    10_000,
-    "the popup's observer settling"
-  );
+  await within(popupWin.SvalPanel.started, 10_000, "the popup's panel");
   Assert.equal(
     popupWin.gBrowser.selectedTab.userContextId,
     jar,
@@ -260,5 +262,17 @@ add_task(async function a_popup_from_an_isolated_workspace_stays_in_its_jar() {
       () => !!content.opener
     ),
     "the popup's page still has its opener"
+  );
+  Assert.deepEqual(await inWorkspace(), before, "the popup files no tab");
+
+  const closed = BrowserTestUtils.domWindowClosed(popupWin);
+  await SpecialPowers.spawn(popup, [], () => {
+    content.setTimeout(() => content.close(), 0);
+  });
+  await within(closed, 10_000, "the popup closing itself");
+  Assert.deepEqual(
+    await inWorkspace(),
+    before,
+    "and leaves none in the workspace once it closes"
   );
 });

@@ -376,9 +376,7 @@ Object.assign(SvalPanel, {
     // is a window that remembers a workspace, as one the session brought back
     // is.
     this._markHandedToAgent();
-    const handed =
-      this._modules.SvalPanelModel.takeHandedWorkspace(window) ??
-      this._openerWorkspace();
+    const handed = this._modules.SvalPanelModel.takeHandedWorkspace(window);
     if (!handed && !window.toolbar.visible) {
       this._startLoose();
       return;
@@ -486,24 +484,14 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * The workspace a popup shows: its opener's. Its tab
-   * inherits the opener's jar, which is that workspace's, so a popup filed
-   * under any other workspace would have its tab reopened in that one's jar
-   * (`SvalTabs` `#keepInJar`), cut off from the page that opened it. An
-   * agent's popup is handed its workspace before this runs
-   * (`SvalAgentTabRegistry` `onWindowBeforeShow`).
+   * The Workspace of the page that opened this popup. A popup in an isolated
+   * tab's jar is that tab's own (`SvalIsolatedTabs`), so it has none.
    *
-   * A popup in an isolated tab's jar is ephemeral, the island's own
-   * (`SvalIsolatedTabs`), and files nothing in the opener's Workspace.
-   *
-   * @returns {string|null} The workspace, or null for a full window, a
-   *   popup with no opener, one whose opener is in no workspace, and one on
-   *   an isolated tab's island.
+   * @returns {string|null} The Workspace, or null for a popup with no
+   *   opener, one whose opener is in no Workspace, and one on an isolated
+   *   tab's island.
    */
   _openerWorkspace() {
-    if (window.toolbar.visible) {
-      return null;
-    }
     const bc =
       this._modules.SvalTabBrowser.of(window).selectedBrowser?.browsingContext;
     if (
@@ -518,18 +506,31 @@ Object.assign(SvalPanel, {
   },
 
   /**
-   * Starts a popup no page of a Workspace opened, such as an extension's
-   * passkey or sign-in prompt (`windows.create` with `type: "popup"`). It
-   * belongs to no Workspace and files no tab: the extension closes it with
-   * `windows.remove`, and a closed window's tabs stay in its Workspace, so a
-   * filed tab would outlive the prompt. It wears the look of the window the
-   * user was in, the one `windows.create` places it from
+   * Starts a popup: a page's, such as a sign-in, or an extension's
+   * (`windows.create` with `type: "popup"`). It files no tab, because a
+   * closed window's tabs stay in their Workspace, so a filed tab would
+   * outlive the popup in the sidebar. Its page keeps the jar and the opener
+   * Gecko gave it.
+   *
+   * A page's popup shows its opener's Workspace, which its visits, its
+   * downloads and the extensions it offers go by (`SvalTabs.workspaceOfTab`).
+   * An extension's belongs to no Workspace and wears the look of the window
+   * the user was in, the one `windows.create` places it from
    * (`windowTracker.getTopNormalWindow`).
+   *
+   * An agent's popup is handed the agent's Workspace instead
+   * (`SvalAgentTabRegistry` `onWindowBeforeShow`) and files its tab there,
+   * because the agent acts on a tab by its node.
    */
   _startLoose() {
+    const opener = this._openerWorkspace();
+    if (opener) {
+      this._workspace.setShown(opener);
+    }
     const parent = this._modules.BrowserWindowTracker.getTopWindow();
-    const workspace = parent && this._modules.SvalWindowWorkspace.of(parent).id;
-    if (!workspace) {
+    const workspace =
+      opener ?? (parent && this._modules.SvalWindowWorkspace.of(parent).id);
+    if (!parent?.SvalPanel || !workspace) {
       return;
     }
     const { color, transparency } = parent.SvalPanel.shownLookOf(workspace);

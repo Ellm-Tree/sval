@@ -98,11 +98,15 @@ Object.assign(SvalPanel, {
 
   /**
    * Redraws from `nodes`, the tree the tab observer read after its change,
-   * or from a fresh read of the engine's tree.
+   * or from a fresh read of the engine's tree. A popup that files no tab
+   * (`_startLoose`) has no engine and draws no tree.
    *
    * @param {object} [nodes] The document's `nodes` map.
    */
   async refresh(nodes) {
+    if (!nodes && !this._engine) {
+      return;
+    }
     const next = nodes ?? (await this._engine.tree()).nodes ?? {};
     // The tree as last drawn, which holds each node this redraw finds gone.
     const before = this._treeNodes;
