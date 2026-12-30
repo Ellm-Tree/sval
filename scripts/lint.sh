@@ -93,6 +93,7 @@ python3 "$REPO_ROOT/scripts/check-agent-wire-test.py" || checker_status=$?
 python3 "$REPO_ROOT/scripts/check-ui-labels-test.py" || checker_status=$?
 python3 "$REPO_ROOT/scripts/check-push-in-queue-test.py" || checker_status=$?
 python3 "$REPO_ROOT/scripts/check-installer-network-test.py" || checker_status=$?
+python3 "$REPO_ROOT/scripts/sync-webcompat-test.py" || checker_status=$?
 
 # The self-tests of any scripts/ci-*.py present.
 for test in "$REPO_ROOT"/scripts/ci-*-test.py; do

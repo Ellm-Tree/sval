@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+#
+# The mozilla-central commit Sval's webcompat add-on comes from: Mozilla's
+# fixes for sites that break in Firefox, which an ESR stops getting.
+#
+# Renovate moves WEBCOMPAT_REF to the newest commit that touches the add-on,
+# then runs scripts/sync-webcompat.py, which merges the changes since
+# WEBCOMPAT_MERGED into patches/backport-webcompat.patch and sets the two
+# equal. The version is that commit's date.
+#
+# renovate: datasource=custom.webcompat depName=mozilla-webcompat version=1.20261223.195010
+WEBCOMPAT_REF=ea99c8e596d9ea298bab30943a18d7a01238ab69
+WEBCOMPAT_MERGED=ea99c8e596d9ea298bab30943a18d7a01238ab69

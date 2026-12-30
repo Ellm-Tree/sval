@@ -1,11 +1,13 @@
 Sval: Mozilla's current fixes for sites that break in Firefox
 
-Backport of the site interventions in mozilla-central's webcompat add-on as
-of Firefox 164, with the parts of the add-on they use. ESR 153 gets no new
-ones. Each fix is Mozilla's file unchanged. Mozilla's shims are untouched.
+Backport of mozilla-central's webcompat add-on at the commit
+webcompat-upstream.txt names: its fixes for single sites, and its shims, which
+keep a page working when a script it needs is blocked. ESR 153 gets no new
+ones. The placeholders for blocked embeds are left out, because Sval removes
+that feature. scripts/sync-webcompat.py writes this patch.
 
-The add-on's version is raised so that a profile that has the add-on reads
-the new set.
+The add-on's version is raised with each change, so that a profile that has
+the add-on reads the new set.
 
 diff --git a/browser/extensions/webcompat/codegen.py b/browser/extensions/webcompat/codegen.py
 index b0843b2818..e9d48cbc81 100644
@@ -3479,6 +3481,116 @@ index 0000000000..cee0c354cc
 +    }
 +  ]
 +}
+diff --git a/browser/extensions/webcompat/data/shims.js b/browser/extensions/webcompat/data/shims.js
+index 58179565a1..db28afa6d6 100644
+--- a/browser/extensions/webcompat/data/shims.js
++++ b/browser/extensions/webcompat/data/shims.js
+@@ -4,7 +4,7 @@
+ 
+ "use strict";
+ 
+-/* globals module, require */
++/* globals InterventionHelpers, module, require */
+ 
+ const AVAILABLE_SHIMS = [
+   {
+@@ -79,7 +79,7 @@ const AVAILABLE_SHIMS = [
+     bug: "1713726",
+     file: "google-ads.js",
+     matches: [
+-      "*://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
++      "*://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js*",
+       {
+         patterns: [
+           "*://pagead2.googlesyndication.com/pagead/*.js*fcd=true",
+@@ -156,7 +156,12 @@ const AVAILABLE_SHIMS = [
+     name: "Amazon Ad System",
+     bug: "1977375",
+     file: "empty-shim.txt",
+-    matches: ["*://aax.amazon-adsystem.com/e/dtb/bid/*/prebid*"],
++    matches: [
++      {
++        patterns: ["*://aax.amazon-adsystem.com/e/dtb/bid/*/prebid*"],
++        types: ["script", "xmlhttprequest"],
++      },
++    ],
+     onlyIfBlockedByETP: true,
+   },
+   {
+@@ -358,6 +363,15 @@ const AVAILABLE_SHIMS = [
+     matches: ["*://ssl.google-analytics.com/ga.js"],
+     onlyIfBlockedByETP: true,
+   },
++  {
++    id: "GoogleDCMAds",
++    platform: "all",
++    name: "Google DCM Ads",
++    bug: "2071825",
++    file: "empty-script.js",
++    matches: ["*://www.googletagservices.com/dcm/dcmads.js*"],
++    onlyIfBlockedByETP: true,
++  },
+   {
+     id: "GoogleIMA",
+     platform: "all",
+@@ -412,14 +426,36 @@ const AVAILABLE_SHIMS = [
+       "aucklandfc.co.nz",
+     ],
+     matches: [
+-      "*://www.googletagservices.com/tag/js/gpt.js*",
+-      "*://pagead2.googlesyndication.com/tag/js/gpt.js*",
+-      "*://pagead2.googlesyndication.com/gpt/pubads_impl_*.js*",
+-      "*://securepubads.g.doubleclick.net/tag/js/gpt.js*",
+-      "*://securepubads.g.doubleclick.net/gpt/pubads_impl_*.js*",
++      {
++        patterns: [
++          "*://www.googletagservices.com/tag/js/gpt.js*",
++          "*://pagead2.googlesyndication.com/tag/js/gpt.js*",
++          "*://pagead2.googlesyndication.com/gpt/pubads_impl_*.js*",
++          "*://securepubads.g.doubleclick.net/tag/js/gpt.js*",
++          "*://securepubads.g.doubleclick.net/gpt/pubads_impl_*.js*",
++        ],
++        types: ["script", "xmlhttprequest"],
++      },
+     ],
+     onlyIfBlockedByETP: true,
+   },
++  {
++    id: "GoogleMapsEdit",
++    platform: "all",
++    name: "Google Maps edit dialogs",
++    bug: "1930133",
++    contentScripts: [
++      {
++        js: "google-maps-edit.js",
++        matches: InterventionHelpers.matchPatternsForGoogle(
++          "*://www.google.",
++          "/maps*"
++        ),
++        excludeMatches: ["*://www.google.com/*"],
++      },
++    ],
++    onlyIfDFPIActive: true,
++  },
+   {
+     id: "GoogleTrends",
+     platform: "all",
+@@ -500,6 +536,15 @@ const AVAILABLE_SHIMS = [
+     ],
+     onlyIfBlockedByETP: true,
+   },
++  {
++    id: "PianoNptTech",
++    platform: "all",
++    name: "Piano NPT Tech",
++    bug: "2089999",
++    file: "empty-script.js",
++    matches: ["*://www.npttech.com/advertising.js*"],
++    onlyIfBlockedByETP: true,
++  },
+   {
+     id: "Rambler",
+     platform: "all",
 diff --git a/browser/extensions/webcompat/generate_files.mozbuild b/browser/extensions/webcompat/generate_files.mozbuild
 index 197274629c..302a89353b 100644
 --- a/browser/extensions/webcompat/generate_files.mozbuild
@@ -5357,6 +5469,82 @@ index 06d9cadbd4..593e7b5dc4 100644
          })
          .catch(err =>
            console.error(
+diff --git a/browser/extensions/webcompat/lib/shims.js b/browser/extensions/webcompat/lib/shims.js
+index 74dd124eb4..8abff82e01 100644
+--- a/browser/extensions/webcompat/lib/shims.js
++++ b/browser/extensions/webcompat/lib/shims.js
+@@ -12,7 +12,7 @@
+ // on tabs where a shim using a given logo happens to be active).
+ const LogosBaseURL = "https://smartblock.firefox.etp/";
+ 
+-const releaseBranch = browser.appConstants.getReleaseBranch();
++const releaseBranch = browser.appConstants.getEffectiveUpdateChannel();
+ 
+ const platform =
+   browser.appConstants.getPlatform() === "android" ? "android" : "desktop";
+@@ -765,6 +765,24 @@ class Shims {
+     url: dstUrl,
+     tabId,
+   }) {
++    try {
++      const tab = await browser.tabs.get(tabId);
++      const currentTabUrlOrigin = new URL(tab.url).origin;
++      const dstOrigin = new URL(dstUrl).origin;
++      if (
++        currentTabUrlOrigin &&
++        dstOrigin &&
++        currentTabUrlOrigin == dstOrigin
++      ) {
++        debugLog(
++          `Already at dst page ${dstUrl}. Not running storage access shim`
++        );
++        return;
++      }
++    } catch (err) {
++      console.error(`Error getting active tab: ${err}`);
++    }
++
+     debugLog("Detected redirect", { srcUrl, dstUrl, tabId });
+ 
+     // Check if a shim needs to request storage access for this redirect. This
+@@ -900,6 +918,7 @@ class Shims {
+       let cookie = await browser.cookies.get({
+         url: "https://www.facebook.com",
+         name: "c_user",
++        storeId: tab.cookieStoreId,
+       });
+ 
+       // If the cookie is found, the user is logged in to Facebook.
+@@ -1049,6 +1068,11 @@ class Shims {
+ 
+     const { frameId, originUrl, requestId, tabId, type, url } = details;
+ 
++    // For sub_frame requests frameId identifies the frame being navigated,
++    // not the one holding it, so shim scripts have to be injected into the
++    // parent frame instead.
++    let shimFrameId = type === "sub_frame" ? details.parentFrameId : frameId;
++
+     // Ignore requests unrelated to tabs
+     if (tabId < 0) {
+       return undefined;
+@@ -1149,7 +1173,7 @@ class Shims {
+         try {
+           await browser.tabs.executeScript(tabId, {
+             file: `/shims/${runFirst}`,
+-            frameId,
++            frameId: shimFrameId,
+             runAt: "document_start",
+           });
+           shimToApply.setActiveOnTab(tabId);
+@@ -1161,7 +1185,7 @@ class Shims {
+         try {
+           await browser.tabs.executeScript(tabId, {
+             file: "/lib/shim_messaging_helper.js",
+-            frameId,
++            frameId: shimFrameId,
+             runAt: "document_start",
+           });
+           const origin = new URL(originUrl).origin;
 diff --git a/browser/extensions/webcompat/lib/ua_helpers.js b/browser/extensions/webcompat/lib/ua_helpers.js
 index d26770b82f..875267f615 100644
 --- a/browser/extensions/webcompat/lib/ua_helpers.js
@@ -5422,7 +5610,7 @@ index d26770b82f..875267f615 100644
 +  },
  };
 diff --git a/browser/extensions/webcompat/manifest.json b/browser/extensions/webcompat/manifest.json
-index 3c187d135e..831f84dacc 100644
+index 3c187d135e..9b0b11e9d6 100644
 --- a/browser/extensions/webcompat/manifest.json
 +++ b/browser/extensions/webcompat/manifest.json
 @@ -2,7 +2,7 @@
@@ -5430,10 +5618,18 @@ index 3c187d135e..831f84dacc 100644
    "name": "Web Compatibility Interventions",
    "description": "Urgent post-release fixes for web compatibility.",
 -  "version": "153.10.0",
-+  "version": "153.10.1",
++  "version": "153.10.2",
    "browser_specific_settings": {
      "gecko": {
        "id": "webcompat@mozilla.org",
+@@ -137,6 +137,7 @@
+     "shims/google-analytics-ecommerce-plugin.js",
+     "shims/google-analytics-legacy.js",
+     "shims/google-ima.js",
++    "shims/google-maps-edit.js",
+     "shims/google-page-ad.js",
+     "shims/google-publisher-tags.js",
+     "shims/history.js",
 diff --git a/browser/extensions/webcompat/preprocessed_intervention_files.mozbuild b/browser/extensions/webcompat/preprocessed_intervention_files.mozbuild
 index c87d2a9a70..0fd82d0ae2 100644
 --- a/browser/extensions/webcompat/preprocessed_intervention_files.mozbuild
@@ -5634,6 +5830,462 @@ index c87d2a9a70..0fd82d0ae2 100644
 +    "bug2100966-ponta.kantangame.com.js",
 +    "bug2102415-kevinmurphy.com.au-fix_subcategory_links_height.css",
  ]
+diff --git a/browser/extensions/webcompat/shims/artstationLogin.js b/browser/extensions/webcompat/shims/artstationLogin.js
+index 7708793934..ea9cd6b119 100644
+--- a/browser/extensions/webcompat/shims/artstationLogin.js
++++ b/browser/extensions/webcompat/shims/artstationLogin.js
+@@ -2,6 +2,16 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1926551 - Artstation Google login
++ *
++ * Artstation signs users in through accounts.google.com, which needs access to
++ * its own first-party storage to complete the flow. Under dFPI that access is
++ * partitioned away and login silently fails. This shim intercepts clicks on the
++ * Google login button and calls the Storage Access API on the site's behalf
++ * before letting the click through.
++ */
++
+ "use strict";
+ 
+ console.warn(
+diff --git a/browser/extensions/webcompat/shims/bmauth.js b/browser/extensions/webcompat/shims/bmauth.js
+index 944f2100d6..037a4c8805 100644
+--- a/browser/extensions/webcompat/shims/bmauth.js
++++ b/browser/extensions/webcompat/shims/bmauth.js
+@@ -2,6 +2,15 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1486337 - Shim BmAuth by 9c9media
++ *
++ * Sites using Bell Media's authentication script expect it to define
++ * window.BmAuth, and can fail to render at all when the script is blocked.
++ * This shim provides a stub which reports the user as signed out, so that the
++ * rest of the page continues to load.
++ */
++
+ "use strict";
+ 
+ if (!window.BmAuth) {
+diff --git a/browser/extensions/webcompat/shims/cambridgeDictionaryLogin.js b/browser/extensions/webcompat/shims/cambridgeDictionaryLogin.js
+index 689d058caa..c01bd65ee5 100644
+--- a/browser/extensions/webcompat/shims/cambridgeDictionaryLogin.js
++++ b/browser/extensions/webcompat/shims/cambridgeDictionaryLogin.js
+@@ -2,6 +2,16 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1993727 - Cambridge Dictionary Google login
++ *
++ * Logging in or registering goes through Gigya at accounts.eu1.gigya.com,
++ * which needs its own first-party storage to complete the flow. Under dFPI
++ * that access is partitioned away. This shim intercepts clicks on the login
++ * and register buttons and calls the Storage Access API on the site's behalf
++ * first.
++ */
++
+ "use strict";
+ 
+ console.warn(
+diff --git a/browser/extensions/webcompat/shims/eluminate.js b/browser/extensions/webcompat/shims/eluminate.js
+index 7d72ed8442..000575e45b 100644
+--- a/browser/extensions/webcompat/shims/eluminate.js
++++ b/browser/extensions/webcompat/shims/eluminate.js
+@@ -57,29 +57,21 @@ if (!window.CM_DDX) {
+   w.cmSetSubCookie = noopfn;
+   w.cmSetupCookieMigration = noopfn;
+   w.cmSetupNormalization = noopfn;
+-  w.cmSetupOther = noopfn;
+   w.cmStartTagSet = noopfn;
+   w.cmCreateConversionEventTag = noopfn;
+   w.cmCreateDefaultPageviewTag = noopfn;
+   w.cmCreateElementTag = noopfn;
+-  w.cmCreateManualImpressionTag = noopfn;
+-  w.cmCreateManualLinkClickTag = noopfn;
+-  w.cmCreateManualPageviewTag = noopfn;
+   w.cmCreatePageElementTag = noopfn;
+-  w.cmCreatePageviewTag = noopfn;
+   w.cmCreateProductElementTag = noopfn;
+   w.cmCreateProductviewTag = noopfn;
+   w.cmCreateTechPropsTag = noopfn;
+   w.cmLoadIOConfig = noopfn;
+-  w.cmSetClientID = noopfn;
+-  w.cmSetCurrencyCode = noopfn;
+-  w.cmSetFirstPartyIDs = noopfn;
+-  w.cmSetupCookieMigration = noopfn;
+-  w.cmSetupNormalization = noopfn;
+ 
+   w.cmSetupOther = b => {
+     for (const a in b) {
+-      window[a] = b[a];
++      try {
++        window[a] = b[a];
++      } catch (_) {}
+     }
+   };
+ 
+diff --git a/browser/extensions/webcompat/shims/facebook-sdk.js b/browser/extensions/webcompat/shims/facebook-sdk.js
+index 7842bca8c0..47a4396d4a 100644
+--- a/browser/extensions/webcompat/shims/facebook-sdk.js
++++ b/browser/extensions/webcompat/shims/facebook-sdk.js
+@@ -381,25 +381,39 @@ if (!window.FB) {
+ 
+   // If a page stores the window.FB reference of the shim, then we
+   // want to have it proxy calls to the real SDK once we've unshimmed.
+-  function ensureProxiedToUnshimmed(obj) {
++  // Each level resolves along its own path, so a reference the page kept to
++  // a nested object like FB.Event also reaches the real SDK, and whatever
++  // the real SDK does not define falls back to the stub.
++  function ensureProxiedToUnshimmed(obj, path = []) {
++    const unshimmedTarget = () =>
++      haveUnshimmed
++        ? path.reduce((target, key) => target?.[key], window.FB)
++        : undefined;
+     const shim = {};
+     for (const key in obj) {
+       const value = obj[key];
+       if (typeof value === "function") {
+         shim[key] = function () {
+-          if (haveUnshimmed) {
+-            return window.FB[key].apply(window.FB, arguments);
++          const target = unshimmedTarget();
++          if (typeof target?.[key] === "function") {
++            return target[key].apply(target, arguments);
+           }
+           return value.apply(this, arguments);
+         };
+       } else if (typeof value !== "object" || value === null) {
+         shim[key] = value;
+       } else {
+-        shim[key] = ensureProxiedToUnshimmed(value);
++        shim[key] = ensureProxiedToUnshimmed(value, [...path, key]);
+       }
+     }
+     return new Proxy(shim, {
+-      get: (shimmed, key) => (haveUnshimmed ? window.FB : shimmed)[key],
++      get: (shimmed, key) => (unshimmedTarget() ?? shimmed)[key],
++      set: (shimmed, key, val) => {
++        // Reflect.set rather than assignment, so a write the real SDK
++        // rejects cannot throw into the page.
++        Reflect.set(unshimmedTarget() ?? shimmed, key, val);
++        return true;
++      },
+     });
+   }
+ 
+diff --git a/browser/extensions/webcompat/shims/google-analytics-ecommerce-plugin.js b/browser/extensions/webcompat/shims/google-analytics-ecommerce-plugin.js
+index 60b49df120..7c384151e7 100644
+--- a/browser/extensions/webcompat/shims/google-analytics-ecommerce-plugin.js
++++ b/browser/extensions/webcompat/shims/google-analytics-ecommerce-plugin.js
+@@ -4,6 +4,14 @@
+ 
+ "use strict";
+ 
++/**
++ * Bug 1620533 - Shim Google Analytics' e-commerce plugin
++ *
++ * Sites which load the e-commerce plugin (ec.js) expect it to register
++ * itself as window.gaplugins.EC, and may break when the script is blocked
++ * by ETP. This shim provides a stub so that such pages keep working.
++ */
++
+ if (!window.gaplugins) {
+   window.gaplugins = {};
+ }
+diff --git a/browser/extensions/webcompat/shims/google-analytics-legacy.js b/browser/extensions/webcompat/shims/google-analytics-legacy.js
+index da1a638e12..561b145d54 100644
+--- a/browser/extensions/webcompat/shims/google-analytics-legacy.js
++++ b/browser/extensions/webcompat/shims/google-analytics-legacy.js
+@@ -2,6 +2,15 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1487072 - Shim Google Analytics (legacy ga.js)
++ *
++ * Pages using the legacy Google Analytics API push commands onto the _gaq
++ * array and may also call tracker methods directly. When ga.js is blocked
++ * those calls throw and can break unrelated page logic. This shim defines a
++ * no-op _gaq and tracker surface so that the rest of the page keeps working.
++ */
++
+ // based on https://github.com/gorhill/uBlock/blob/6f49e079db0262e669b70f4169924f796ac8db7c/src/web_accessible_resources/google-analytics_ga.js
+ 
+ "use strict";
+diff --git a/browser/extensions/webcompat/shims/google-maps-edit.js b/browser/extensions/webcompat/shims/google-maps-edit.js
+new file mode 100644
+index 0000000000..1d288af138
+--- /dev/null
++++ b/browser/extensions/webcompat/shims/google-maps-edit.js
+@@ -0,0 +1,54 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++"use strict";
++
++/**
++ * Bug 1930133 - Google Maps edit dialogs broken on country domains with dFPI
++ *
++ * On country domains such as www.google.co.uk, the "Suggest an edit" dialogs
++ * are www.google.com iframes, which need unpartitioned cookies to see that the
++ * user is logged in.  This shim requests storage access for
++ * https://www.google.com when such a dialog is opened, and reloads the iframe
++ * once access is granted.
++ */
++
++// Third-party origin we need to request storage access for.
++const STORAGE_ACCESS_ORIGIN = "https://www.google.com";
++const EDIT_FRAME_URL_PREFIX = `${STORAGE_ACCESS_ORIGIN}/local/place/rap/`;
++
++const seenFrames = new WeakSet();
++
++async function requestAccessAndReload(iframe) {
++  console.warn(
++    `When editing places in Google Maps, Firefox calls the Storage Access API on behalf of the site. See https://bugzilla.mozilla.org/show_bug.cgi?id=1930133 for details.`
++  );
++
++  try {
++    await document.requestStorageAccessForOrigin(STORAGE_ACCESS_ORIGIN);
++  } catch {
++    return;
++  }
++
++  // Dialogs opened from now on will load with access.
++  observer.disconnect();
++
++  // eslint-disable-next-line no-self-assign
++  iframe.src = iframe.src;
++}
++
++// The dialog is added while handling the click that opens it, so the request
++// can use that click's user activation.
++const observer = new MutationObserver(() => {
++  for (const iframe of document.getElementsByTagName("iframe")) {
++    if (
++      !seenFrames.has(iframe) &&
++      iframe.src.startsWith(EDIT_FRAME_URL_PREFIX)
++    ) {
++      seenFrames.add(iframe);
++      requestAccessAndReload(iframe);
++    }
++  }
++});
++observer.observe(document, { childList: true, subtree: true });
+diff --git a/browser/extensions/webcompat/shims/microsoftAccountIcon.js b/browser/extensions/webcompat/shims/microsoftAccountIcon.js
+index de14dfcb59..3affe83bc7 100644
+--- a/browser/extensions/webcompat/shims/microsoftAccountIcon.js
++++ b/browser/extensions/webcompat/shims/microsoftAccountIcon.js
+@@ -2,6 +2,16 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1728111 - Microsoft account icon and sign-in
++ *
++ * Signing in on microsoft.com, Bing and Office.com needs first-party storage
++ * access for storage.live.com, which also serves the account photo. Under dFPI
++ * that access is partitioned away, so sign-in fails and the icon does not
++ * load. This shim calls the Storage Access API on the site's behalf when the
++ * user clicks any of the sign-in entry points.
++ */
++
+ // Third-party origin we need to request storage access for.
+ const STORAGE_ACCESS_ORIGIN = "https://storage.live.com";
+ 
+diff --git a/browser/extensions/webcompat/shims/microsoftLogin.js b/browser/extensions/webcompat/shims/microsoftLogin.js
+index 299cbc643a..7a83b0a92a 100644
+--- a/browser/extensions/webcompat/shims/microsoftLogin.js
++++ b/browser/extensions/webcompat/shims/microsoftLogin.js
+@@ -2,6 +2,15 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1638383 - Microsoft login iframes missing a sandbox attribute
++ *
++ * Microsoft's authentication iframes are sandboxed without
++ * allow-storage-access-by-user-activation, which means they cannot request
++ * first-party storage access and login fails under dFPI. This shim watches for
++ * those iframes being added and adds the missing attribute.
++ */
++
+ const SANDBOX_ATTR = "allow-storage-access-by-user-activation";
+ 
+ console.warn(
+diff --git a/browser/extensions/webcompat/shims/rambler-authenticator.js b/browser/extensions/webcompat/shims/rambler-authenticator.js
+index db0fb1267f..f2250005a9 100644
+--- a/browser/extensions/webcompat/shims/rambler-authenticator.js
++++ b/browser/extensions/webcompat/shims/rambler-authenticator.js
+@@ -2,6 +2,15 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1606428 - Shim Rambler Authenticator
++ *
++ * Sites using Rambler's ID helper expect it to define window.ramblerIdHelper,
++ * and their login UI does not appear when the script is blocked. This shim
++ * stubs out that interface and, if the user opts in to loading the real
++ * script, replays the queued calls against it.
++ */
++
+ "use strict";
+ 
+ if (!window.ramblerIdHelper) {
+@@ -12,7 +21,7 @@ if (!window.ramblerIdHelper) {
+       if (
+         (protocol === "http:" || protocol === "https:") &&
+         hostname === "id.rambler.ru" &&
+-        pathname === "rambler-id-helper/auth_events.js"
++        pathname === "/rambler-id-helper/auth_events.js"
+       ) {
+         return href;
+       }
+@@ -62,9 +71,8 @@ if (!window.ramblerIdHelper) {
+     getProfileInfo: (successCallback, _errorCallback) => {
+       successCallback({});
+     },
+-    openAuth: () => {
+-      sendMessageToAddon("optIn").then(function () {
+-        const openAuthArgs = arguments;
++    openAuth: (...openAuthArgs) => {
++      sendMessageToAddon("optIn").then(() => {
+         window.ramblerIdHelper = undefined;
+         const s = document.createElement("script");
+         s.src = originalScript;
+@@ -82,8 +90,8 @@ if (!window.ramblerIdHelper) {
+ 
+   const callLog = [];
+   function addLoggedCall(fn) {
+-    ramblerIdHelper[fn] = () => {
+-      callLog.push({ fn, args: arguments });
++    ramblerIdHelper[fn] = (...args) => {
++      callLog.push({ fn, args });
+     };
+   }
+ 
+diff --git a/browser/extensions/webcompat/shims/stackoverflow-login.js b/browser/extensions/webcompat/shims/stackoverflow-login.js
+index 2304c72007..a19d61e856 100644
+--- a/browser/extensions/webcompat/shims/stackoverflow-login.js
++++ b/browser/extensions/webcompat/shims/stackoverflow-login.js
+@@ -2,6 +2,16 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++/**
++ * Bug 1949491 - StackOverflow login
++ *
++ * Logging in or signing up goes through stackexchange.com, which needs its own
++ * first-party storage to carry the session across. Under dFPI that access is
++ * partitioned away and the flow fails. This shim intercepts clicks on the
++ * login and signup buttons and calls the Storage Access API on the site's
++ * behalf first.
++ */
++
+ "use strict";
+ 
+ console.warn(
+diff --git a/browser/extensions/webcompat/tests/browser/browser.toml b/browser/extensions/webcompat/tests/browser/browser.toml
+index 32ff9417a0..5a12f19403 100644
+--- a/browser/extensions/webcompat/tests/browser/browser.toml
++++ b/browser/extensions/webcompat/tests/browser/browser.toml
+@@ -27,9 +27,6 @@ skip-if = [
+ support-files = ["download_server.sjs", "echo_headers.sjs"]
+ 
+ ["browser_intervention_gating.js"]
+-skip-if = [
+-  "debug", # disabled until bug 1961939 is fixed.
+-]
+ 
+ ["browser_interventions.js"]
+ 
+diff --git a/browser/extensions/webcompat/tests/browser/browser_shims.js b/browser/extensions/webcompat/tests/browser/browser_shims.js
+index 41d68c37a8..42d0c0dd81 100644
+--- a/browser/extensions/webcompat/tests/browser/browser_shims.js
++++ b/browser/extensions/webcompat/tests/browser/browser_shims.js
+@@ -76,3 +76,76 @@ add_task(async function test_shim() {
+ 
+   Services.prefs.clearUserPref(TRACKING_PREF);
+ });
++
++add_task(async function test_facebook_login_status_uses_tab_cookie_store() {
++  const TEST_URL = "https://example.com/";
++  const CONTAINER_USER_CONTEXT_ID = 1;
++
++  const addFacebookLoginCookie = originAttributes =>
++    Services.cookies.add(
++      ".facebook.com",
++      "/",
++      "c_user",
++      "1",
++      true /* secure */,
++      false /* httpOnly */,
++      false /* session */,
++      Date.now() + 24 * 60 * 60 * 1000,
++      originAttributes,
++      Ci.nsICookie.SAMESITE_NONE,
++      Ci.nsICookie.SCHEME_HTTPS
++    );
++  const isLoggedIn = tab =>
++    WebCompatExtension.sendShimMessage(
++      tab,
++      "MochitestFacebookLoginShim",
++      "checkFacebookLoginStatus"
++    );
++
++  await WebCompatExtension.shimsReady();
++  addFacebookLoginCookie({});
++
++  const normalTab = await BrowserTestUtils.openNewForegroundTab(
++    gBrowser,
++    TEST_URL
++  );
++  const containerTab = BrowserTestUtils.addTab(gBrowser, TEST_URL, {
++    userContextId: CONTAINER_USER_CONTEXT_ID,
++  });
++  await BrowserTestUtils.browserLoaded(containerTab.linkedBrowser);
++  const privateWin = await BrowserTestUtils.openNewBrowserWindow({
++    private: true,
++  });
++  const privateTab = await BrowserTestUtils.openNewForegroundTab(
++    privateWin.gBrowser,
++    TEST_URL
++  );
++
++  is(
++    await isLoggedIn(normalTab),
++    true,
++    "Normal tab sees the default store login cookie"
++  );
++  is(
++    await isLoggedIn(privateTab),
++    false,
++    "Private tab does not see the default store login cookie"
++  );
++  is(
++    await isLoggedIn(containerTab),
++    false,
++    "Container tab does not see the default store login cookie"
++  );
++
++  addFacebookLoginCookie({ userContextId: CONTAINER_USER_CONTEXT_ID });
++  is(
++    await isLoggedIn(containerTab),
++    true,
++    "Container tab sees its own login cookie"
++  );
++
++  await BrowserTestUtils.closeWindow(privateWin);
++  BrowserTestUtils.removeTab(containerTab);
++  BrowserTestUtils.removeTab(normalTab);
++  Services.cookies.removeAll();
++});
 diff --git a/browser/extensions/webcompat/tests/browser/browser_special_content_scripts.js b/browser/extensions/webcompat/tests/browser/browser_special_content_scripts.js
 index a1792244c1..6e234cd720 100644
 --- a/browser/extensions/webcompat/tests/browser/browser_special_content_scripts.js
@@ -5908,3 +6560,77 @@ index 495e895103..9f461509e4 100644
  };
  
  add_task(async function test_ua_helpers() {
+diff --git a/browser/extensions/webcompat/tests/browser/head.js b/browser/extensions/webcompat/tests/browser/head.js
+index 7d8952c9f2..0ec43c8d68 100644
+--- a/browser/extensions/webcompat/tests/browser/head.js
++++ b/browser/extensions/webcompat/tests/browser/head.js
+@@ -32,6 +32,8 @@ const CONTENT_CLASSIFIER_PROTECTION_ENABLED_PREF =
+   "privacy.trackingprotection.content.protection.enabled";
+ const CONTENT_CLASSIFIER_PROTECTION_LIST_URLS_PREF =
+   "privacy.trackingprotection.content.protection.test_list_urls";
++const CONTENT_CLASSIFIER_MIRROR_MODE_PREF =
++  "privacy.trackingprotection.content.mirror.mode";
+ const CONTENT_CLASSIFIER_BLOCK_LIST_URL = `${TEST_ROOT}content_classifier_block_list.txt`;
+ // Must match NS_CONTENT_CLASSIFIER_FILTER_LISTS_LOADED_TOPIC in
+ // nsIContentClassifierService.idl.
+@@ -155,6 +157,28 @@ const WebCompatExtension = new (class WebCompatExtension {
+     }, _shims);
+   }
+ 
++  async sendShimMessage(nativeTab, _shimId, _message) {
++    const _tabId = this.extension.tabManager.getWrapper(nativeTab).id;
++    return this.#run(
++      async function (tabId, shimId, message) {
++        const background = content.wrappedJSObject;
++        const tab = await background.browser.tabs.get(tabId);
++        const sender = Cu.cloneInto(
++          { id: background.browser.runtime.id, frameId: 0 },
++          content
++        );
++        Cu.waiveXrays(sender).tab = tab;
++        return background.shims._onMessageFromShim(
++          Cu.cloneInto({ shimId, message }, content),
++          sender
++        );
++      },
++      _tabId,
++      _shimId,
++      _message
++    );
++  }
++
+   async shimsReady() {
+     return this.#run(async function () {
+       await content.wrappedJSObject.shims.ready();
+@@ -335,6 +359,9 @@ async function enableContentClassifierBlockList(blockListUrl) {
+     ? TestUtils.topicObserved(CONTENT_CLASSIFIER_LISTS_LOADED_TOPIC)
+     : null;
+ 
++  // Take the content prefs back from the ETP pref mirror, which would
++  // otherwise overwrite the engines pref the test list relies on.
++  Services.prefs.setIntPref(CONTENT_CLASSIFIER_MIRROR_MODE_PREF, 0);
+   Services.prefs.setBoolPref(CONTENT_CLASSIFIER_TESTING_PREF, true);
+   Services.prefs.setBoolPref(CONTENT_CLASSIFIER_PROTECTION_ENABLED_PREF, true);
+   Services.prefs.setStringPref(
+@@ -351,6 +378,7 @@ function disableContentClassifier() {
+   Services.prefs.clearUserPref(CONTENT_CLASSIFIER_TESTING_PREF);
+   Services.prefs.clearUserPref(CONTENT_CLASSIFIER_PROTECTION_ENABLED_PREF);
+   Services.prefs.clearUserPref(CONTENT_CLASSIFIER_PROTECTION_LIST_URLS_PREF);
++  Services.prefs.clearUserPref(CONTENT_CLASSIFIER_MIRROR_MODE_PREF);
+ }
+ 
+ // Wait for the webcompat extension to settle a shim's effective enabled
+@@ -466,6 +494,13 @@ async function generateTestShims() {
+       ],
+       onlyIfBlockedByETP: true,
+     },
++    {
++      id: "MochitestFacebookLoginShim",
++      platform: "all",
++      name: "Test shim for the Facebook login status check",
++      bug: "2091134",
++      needsShimHelpers: ["checkFacebookLoginStatus"],
++    },
+     {
+       // Shim used by browser_shims.js content-classifier tests. Registers
+       // a match for the fetch URL so the urlclassifier-before-block-channel

@@ -37,7 +37,9 @@
 # scripts/artifact-gecko.sh is the part of the build only an artifact build
 # sources, so it is left out. A patch or deletion list counts as front end
 # only when every file it touches is JS, CSS, markup, Fluent, a .properties
-# file or an image, which artifact builds package themselves. Anything else, a moz.build, a .configure file, a
+# file or an image, which artifact builds package themselves, or the data and
+# build scripts of Mozilla's webcompat add-on, which generate its JS and CSS
+# alone. The add-on's components.conf is native. Anything else, a moz.build, a .configure file, a
 # Makefile.in, the package manifest, counts as native, and so does any file
 # under js/src/: SpiderMonkey compiles its self-hosted JS into libxul
 # (selfhosted_inputs in js/src/builtin/moz.build).
@@ -92,7 +94,7 @@ blob() {
   fi
 }
 
-frontend='\.(js|mjs|css|ftl|xhtml|html|properties|svg|png)$'
+frontend='\.(js|mjs|css|ftl|xhtml|html|properties|svg|png)$|^browser/extensions/webcompat/.*\.(json|toml|py|mozbuild)$'
 
 native_source='\.(c|cc|cpp|cxx|h|hh|hpp|mm|m|rs|idl|webidl|ipdl|ipdlh|S|s|asm|der|inc|dll)$|\.exe\.manifest$|(^|/)(components\.conf|Cargo\.toml|Cargo\.lock|build\.rs)$'
 
