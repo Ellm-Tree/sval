@@ -21,6 +21,9 @@ import {
   agentLabelOf,
   switcherItemOf,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/downloads.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -530,24 +533,24 @@ export function labelOf(win, download) {
   if (id === UNKNOWN_WORKSPACE) {
     return {
       chip: {
-        name: "Unknown Workspace",
+        name: text("downloads-unknown-workspace"),
         color: null,
         emoji: null,
         agent: false,
       },
       kind: "unknown",
-      description: "From a tab Sval could not find",
+      description: text("downloads-from-unknown-tab"),
     };
   }
   const chip = lazy.workspaceChip(win, id);
   let kind = "workspace";
-  let description = `From ${chip.name}`;
+  let description = text("downloads-from-workspace", { name: chip.name });
   if (chip.agent) {
     kind = "agent";
-    description = `From ${chip.name} (agent Workspace)`;
+    description = text("downloads-from-agent-workspace", { name: chip.name });
   } else if (!switcherItemOf(win.SvalPanel?.nodes ?? {}, id, null)) {
     kind = "deleted";
-    description = "From a Workspace that was deleted";
+    description = text("downloads-from-deleted-workspace");
   }
   return { chip, kind, description };
 }

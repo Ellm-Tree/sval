@@ -124,4 +124,18 @@ export default [
       "sval/local-element-builder": "error",
     },
   },
+  {
+    // The UI's text lives in Fluent files. tracker-owners holds companies'
+    // names, which no language translates.
+    files: ["**/*.js", "**/*.mjs"],
+    ignores: [
+      `${HERE}/test/**`,
+      `${HERE}/sval_core.mjs`,
+      `${HERE}/tracker-owners/**`,
+    ],
+    plugins: { sval },
+    rules: {
+      "sval/code-text": "error",
+    },
+  },
 ];

@@ -15,6 +15,9 @@
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/downloads.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -107,15 +110,16 @@ export function canRemove(download) {
 }
 
 /**
- * The button beside each state's row, by the command it runs.
+ * The button beside each state's row, by the command it runs, with its
+ * label's message.
  *
  * @type {{[state: string]: {command: string, label: string}}}
  */
 const ACTIONS = {
-  show: { command: "show", label: "Show in Folder" },
-  cancel: { command: "cancel", label: "Cancel Download" },
-  retry: { command: "retry", label: "Try Again" },
-  review: { command: "review", label: "Review Download" },
+  show: { command: "show", label: "downloads-action-show" },
+  cancel: { command: "cancel", label: "downloads-action-cancel" },
+  retry: { command: "retry", label: "downloads-action-retry" },
+  review: { command: "review", label: "downloads-action-review" },
 };
 
 /** @type {{[state: string]: string}} Each state's button, from `ACTIONS`. */
@@ -182,27 +186,42 @@ export function nameOf(download) {
  */
 function sizeText(bytes) {
   const [size, unit] = lazy.DownloadUtils.convertByteUnits(bytes);
-  return `${size} ${unit}`;
+  return text("downloads-size", { size, unit });
 }
 
 /**
  * @param {number} seconds
- * @returns {string} Such as "2 min".
+ * @returns {?string} Such as "2 min", or null for less than five seconds,
+ *   which a status line says in words of its own.
  */
 function durationText(seconds) {
   if (seconds < 5) {
-    return "a few seconds";
+    return null;
   }
   if (seconds < 60) {
-    return `${Math.round(seconds)} sec`;
+    return text("downloads-duration-seconds", { seconds: Math.round(seconds) });
   }
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) {
-    return `${minutes} min`;
+    return text("downloads-duration-minutes", { minutes });
   }
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
+  return rest
+    ? text("downloads-duration-hours-minutes", { hours, minutes: rest })
+    : text("downloads-duration-hours", { hours });
+}
+
+/**
+ * @param {string} reason The start of a reason's three message ids.
+ * @returns {{status: string, title: string, body: string}}
+ */
+function blocked(reason) {
+  return {
+    status: text(`${reason}-status`),
+    title: text(`${reason}-title`),
+    body: text(`${reason}-body`),
+  };
 }
 
 /**
@@ -219,49 +238,35 @@ export function blockedText(download) {
   const { error } = download;
   if (error?.becauseBlockedByParentalControls) {
     return {
-      status: "Blocked by parental controls",
-      title: "Blocked by parental controls",
-      body: "Parental controls on this computer don't allow this file.",
+      ...blocked("downloads-blocked-parental"),
     };
   }
   if (error?.becauseBlockedByContentAnalysis) {
     if (error.reputationCheckVerdict === verdicts.BLOCK_VERDICT_MALWARE) {
       return {
-        status: "Blocked by your organization",
-        title: "Your organization blocked this file",
-        body: "Your organization's security software doesn't allow this file on this computer.",
+        ...blocked("downloads-blocked-organization"),
       };
     }
     return {
-      status: "Flagged by your organization",
-      title: "Your organization flagged this file",
-      body: "Your organization's security software warns about this file. Allow the download only if you trust the site the file came from.",
+      ...blocked("downloads-flagged-organization"),
     };
   }
   switch (error?.reputationCheckVerdict) {
     case verdicts.BLOCK_VERDICT_UNCOMMON:
       return {
-        status: "Not commonly downloaded",
-        title: "This file isn't commonly downloaded",
-        body: "Few people download this file, so Sval can't tell whether the file is safe. Allow the download only if you trust the site the file came from.",
+        ...blocked("downloads-uncommon"),
       };
     case verdicts.BLOCK_VERDICT_POTENTIALLY_UNWANTED:
       return {
-        status: "May be unwanted software",
-        title: "This file may be unwanted software",
-        body: "Unwanted software can change your computer or your settings in ways you didn't ask for.",
+        ...blocked("downloads-unwanted"),
       };
     case verdicts.BLOCK_VERDICT_INSECURE:
       return {
-        status: "Downloaded without encryption",
-        title: "This file came over a connection without encryption",
-        body: "Someone on your network could have changed the file on the way to you. If the site offers the file at an https address, download the file from that address.",
+        ...blocked("downloads-insecure"),
       };
     default:
       return {
-        status: "Known to be harmful",
-        title: "This file can harm your computer",
-        body: "This file is known to be harmful.",
+        ...blocked("downloads-harmful"),
         learnMore: true,
       };
   }
@@ -279,7 +284,7 @@ export function statusOf(download, estimate) {
   const state = stateOf(download);
   switch (state) {
     case "starting":
-      return "Starting";
+      return text("downloads-status-starting");
     case "downloading": {
       const total = download.hasProgress ? download.totalBytes : -1;
       const transfer = lazy.DownloadUtils.getTransferTotal(
@@ -289,32 +294,47 @@ export function statusOf(download, estimate) {
       const speed = download.speed;
       const seconds =
         speed > 0 && total > 0 ? (total - download.currentBytes) / speed : -1;
-      let left = "";
-      if (seconds >= 0) {
+      let time = null;
+      const timed = seconds >= 0;
+      if (timed) {
         // The text `getTimeLeft` gives is Firefox's wording; the seconds it
         // smooths to are what this row shows in its own.
         [, estimate.seconds] = lazy.DownloadUtils.getTimeLeft(
           seconds,
           estimate.seconds
         );
-        left = durationText(estimate.seconds);
+        time = durationText(estimate.seconds);
       }
       if (download.launchWhenSucceeded) {
-        return left ? `Opens in ${left}` : "Opens when done";
+        if (!timed) {
+          return text("downloads-status-opens-when-done");
+        }
+        return time
+          ? text("downloads-status-opens-in", { time })
+          : text("downloads-status-opens-soon");
       }
       const rate =
-        speed > 0 && Number.isFinite(speed) ? ` at ${sizeText(speed)}/s` : "";
-      if (!left) {
-        return `${transfer}${rate}`;
+        speed > 0 && Number.isFinite(speed)
+          ? text("downloads-rate", { size: sizeText(speed) })
+          : null;
+      if (!timed) {
+        return rate
+          ? text("downloads-status-transfer-rate", { transfer, rate })
+          : transfer;
       }
-      return `${left[0].toUpperCase()}${left.slice(1)} left${rate}`;
+      const soon = time ? "" : "-soon";
+      return rate
+        ? text(`downloads-status-left${soon}-rate`, { time, rate })
+        : text(`downloads-status-left${soon}`, { time });
     }
     case "paused": {
       const total = download.hasProgress ? download.totalBytes : -1;
-      return `Paused at ${lazy.DownloadUtils.getTransferTotal(
-        download.currentBytes,
-        total
-      )}`;
+      return text("downloads-status-paused", {
+        transfer: lazy.DownloadUtils.getTransferTotal(
+          download.currentBytes,
+          total
+        ),
+      });
     }
     case "done": {
       const size =
@@ -323,18 +343,23 @@ export function statusOf(download, estimate) {
           : sizeText(download.target.size);
       const site = siteOf(download);
       if (size && site) {
-        return `${size} from ${site}`;
+        return text("downloads-status-done-size-site", { size, site });
       }
-      return size || (site ? `From ${site}` : "Done");
+      if (size) {
+        return size;
+      }
+      return site
+        ? text("downloads-status-done-site", { site })
+        : text("downloads-status-done");
     }
     case "missing":
-      return "File moved or missing";
+      return text("downloads-status-missing");
     case "deleted":
-      return "File deleted";
+      return text("downloads-status-deleted");
     case "failed":
-      return "Download failed";
+      return text("downloads-status-failed");
     case "canceled":
-      return "Canceled";
+      return text("downloads-status-canceled");
     default:
       return blockedText(download).status;
   }
@@ -446,8 +471,8 @@ export class DownloadRow {
       type: "button",
       className: "sval-downloads-remove",
       tabIndex: -1,
-      title: "Remove from list",
-      attrs: { "aria-label": "Remove from list" },
+      title: text("downloads-remove-from-list"),
+      attrs: { "aria-label": text("downloads-remove-from-list") },
     });
     this.el = htmlElement(
       doc,
@@ -507,8 +532,9 @@ export class DownloadRow {
     this.action.hidden = !action;
     if (action) {
       this.action.dataset.command = action.command;
-      this.action.title = action.label;
-      this.action.setAttribute("aria-label", action.label);
+      const label = text(action.label);
+      this.action.title = label;
+      this.action.setAttribute("aria-label", label);
     }
     this.remove.hidden = !REMOVABLE.has(state);
   }

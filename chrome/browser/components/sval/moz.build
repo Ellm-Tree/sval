@@ -318,6 +318,7 @@ MOZ_SRC_FILES += [
     "SvalTabSwitcher.sys.mjs",
     "SvalTabVisits.sys.mjs",
     "SvalTailnet.sys.mjs",
+    "SvalText.sys.mjs",
     "SvalTimeout.sys.mjs",
     "SvalTitleHold.sys.mjs",
     "SvalToolbar.sys.mjs",

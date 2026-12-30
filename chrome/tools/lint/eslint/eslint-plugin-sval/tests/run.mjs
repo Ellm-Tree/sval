@@ -43,6 +43,7 @@ for (const file of [
   "./bare-terminate.mjs",
   "./baseline.mjs",
   "./cleanup-wait.mjs",
+  "./code-text.mjs",
   "./config.mjs",
   "./error-name.mjs",
   "./frame-wait.mjs",

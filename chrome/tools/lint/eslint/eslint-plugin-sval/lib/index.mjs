@@ -19,6 +19,7 @@ import bareKey from "./rules/bare-key.mjs";
 import bareGbrowser from "./rules/bare-gbrowser.mjs";
 import bareTerminate from "./rules/bare-terminate.mjs";
 import cleanupWait from "./rules/cleanup-wait.mjs";
+import codeText from "./rules/code-text.mjs";
 import errorName from "./rules/error-name.mjs";
 import frameWait from "./rules/frame-wait.mjs";
 import handRolledQueue from "./rules/hand-rolled-queue.mjs";
@@ -44,6 +45,7 @@ export const BASELINED_RULES = {
   "bare-key": bareKey,
   "bare-terminate": bareTerminate,
   "cleanup-wait": cleanupWait,
+  "code-text": codeText,
   "frame-wait": frameWait,
   "hand-rolled-tolerance": handRolledTolerance,
   "local-element-builder": localElementBuilder,
