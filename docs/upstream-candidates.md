@@ -3174,6 +3174,7 @@ dropped on time.
 | `backport-bug-2094048-page-info.patch` | 2094048 | Firefox 163 |
 | `backport-bug-2101045-http3-timer-microseconds.patch` | 2101045 | Firefox 164 |
 | `backport-webcompat-interventions.patch` (site fixes from many bugs) | 2108350 and others | the first ESR after Firefox 163 |
+| `backport-webcompat-shims.patch` (shims from many bugs) | 1930133, 2071825, 2089999 and others | the first ESR after Firefox 163 |
 | `backport-bug-2085911-console-leak-content.patch` | 2085911 | Firefox 161 |
 | `backport-bug-2030982-counter-text-unchanged.patch` | 2030982 | Firefox 163 |
 | `backport-bug-2078004-webrtc-stats-history-pending.patch` | 2078004 | Firefox 159 |

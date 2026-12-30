@@ -781,3 +781,5 @@ extension-off-asks-nothing.patch
 split-view-picker-recent.patch
 backport-webcompat-interventions.patch
 backport-webcompat-interventions.delete
+backport-webcompat-shims.patch
+webcompat-tests-on-svals-blocking.patch

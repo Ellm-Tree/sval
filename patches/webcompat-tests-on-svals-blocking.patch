@@ -1,0 +1,123 @@
+Sval: run the webcompat add-on's shim tests on Sval's blocking
+
+These tests need a tracker blocked. Two add theirs to the URL classifier,
+which Sval turns off for the content classifier, and one fills a content
+classifier list that Sval's default leaves out. Each turns on the one it
+uses.
+
+The Facebook login test opens a tab in a container, which is an isolated
+Workspace in Sval, with a window of its own.
+
+diff --git a/browser/extensions/webcompat/tests/browser/browser_bug2024904.js b/browser/extensions/webcompat/tests/browser/browser_bug2024904.js
+index ec9674fe64..0ba2751c72 100644
+--- a/browser/extensions/webcompat/tests/browser/browser_bug2024904.js
++++ b/browser/extensions/webcompat/tests/browser/browser_bug2024904.js
+@@ -13,6 +13,15 @@ registerCleanupFunction(() => {
+ });
+ 
+ add_setup(async function () {
++  // The trackers this test adds are the URL classifier's, which Sval turns off.
++  await SpecialPowers.pushPrefEnv({
++    set: [
++      [
++        "privacy.trackingprotection.urlclassifier.disable_for_channel_classifier",
++        false,
++      ],
++    ],
++  });
+   await UrlClassifierTestUtils.addTestTrackers();
+   await generateTestShims();
+ });
+diff --git a/browser/extensions/webcompat/tests/browser/browser_shims.js b/browser/extensions/webcompat/tests/browser/browser_shims.js
+index 42d0c0dd81..ff9e7b59be 100644
+--- a/browser/extensions/webcompat/tests/browser/browser_shims.js
++++ b/browser/extensions/webcompat/tests/browser/browser_shims.js
+@@ -10,6 +10,15 @@ registerCleanupFunction(() => {
+ });
+ 
+ add_setup(async function () {
++  // The trackers this test adds are the URL classifier's, which Sval turns off.
++  await SpecialPowers.pushPrefEnv({
++    set: [
++      [
++        "privacy.trackingprotection.urlclassifier.disable_for_channel_classifier",
++        false,
++      ],
++    ],
++  });
+   await UrlClassifierTestUtils.addTestTrackers();
+   await generateTestShims();
+ });
+@@ -79,7 +88,6 @@ add_task(async function test_shim() {
+ 
+ add_task(async function test_facebook_login_status_uses_tab_cookie_store() {
+   const TEST_URL = "https://example.com/";
+-  const CONTAINER_USER_CONTEXT_ID = 1;
+ 
+   const addFacebookLoginCookie = originAttributes =>
+     Services.cookies.add(
+@@ -109,10 +117,22 @@ add_task(async function test_facebook_login_status_uses_tab_cookie_store() {
+     gBrowser,
+     TEST_URL
+   );
+-  const containerTab = BrowserTestUtils.addTab(gBrowser, TEST_URL, {
+-    userContextId: CONTAINER_USER_CONTEXT_ID,
++  // A container is an isolated Workspace, whose tabs are in its own window.
++  const { SvalContainers } = ChromeUtils.importESModule(
++    "moz-src:///browser/components/sval/SvalContainers.sys.mjs"
++  );
++  const { cookieStoreId } = await SvalContainers.create({
++    name: "Facebook login",
++    color: "blue",
++    icon: "fingerprint",
++  });
++  const containerWin = await SvalContainers.windowFor(cookieStoreId, {
++    newWindow: true,
+   });
+-  await BrowserTestUtils.browserLoaded(containerTab.linkedBrowser);
++  const containerTab = await BrowserTestUtils.openNewForegroundTab(
++    containerWin.gBrowser,
++    TEST_URL
++  );
+   const privateWin = await BrowserTestUtils.openNewBrowserWindow({
+     private: true,
+   });
+@@ -137,7 +157,9 @@ add_task(async function test_facebook_login_status_uses_tab_cookie_store() {
+     "Container tab does not see the default store login cookie"
+   );
+ 
+-  addFacebookLoginCookie({ userContextId: CONTAINER_USER_CONTEXT_ID });
++  addFacebookLoginCookie({
++    userContextId: SvalContainers.userContextIdOfTab(containerTab),
++  });
+   is(
+     await isLoggedIn(containerTab),
+     true,
+@@ -145,7 +167,8 @@ add_task(async function test_facebook_login_status_uses_tab_cookie_store() {
+   );
+ 
+   await BrowserTestUtils.closeWindow(privateWin);
+-  BrowserTestUtils.removeTab(containerTab);
++  await BrowserTestUtils.closeWindow(containerWin);
++  await SvalContainers.remove(cookieStoreId);
+   BrowserTestUtils.removeTab(normalTab);
+   Services.cookies.removeAll();
+ });
+diff --git a/browser/extensions/webcompat/tests/browser/browser_shims_content_classifier.js b/browser/extensions/webcompat/tests/browser/browser_shims_content_classifier.js
+index 7eef3b0301..a244607eb5 100644
+--- a/browser/extensions/webcompat/tests/browser/browser_shims_content_classifier.js
++++ b/browser/extensions/webcompat/tests/browser/browser_shims_content_classifier.js
+@@ -7,6 +7,13 @@ const CONTENT_CLASSIFIER_NO_SHIM_FETCH_URL =
+   "https://example.org/browser/browser/extensions/webcompat/tests/browser/shims_test_fetch.txt";
+ 
+ add_setup(async function () {
++  // Sval's default names the lists the user's blocking level picks, and leaves
++  // out the one this test fills.
++  await SpecialPowers.pushPrefEnv({
++    set: [
++      ["privacy.trackingprotection.content.protection.engines", "test_block"],
++    ],
++  });
+   await UrlClassifierTestUtils.addTestTrackers();
+   await generateTestShims();
+ 
