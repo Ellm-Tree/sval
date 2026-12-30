@@ -4,8 +4,6 @@ description: What each Workspace control does, from the switcher above your tabs
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
-import Since from "../../../../components/docs/Since.astro";
-import Until from "../../../../components/docs/Until.astro";
 
 Each Workspace keeps its own tabs and groups. A window shows one Workspace
 at a time. You make, change, and remove Workspaces with the controls below.
@@ -58,22 +56,9 @@ as the selected tab is, with a bar at its start.
 - **The dots.** These show under the strip when your Workspaces don't fit
   in it. The long dot is the Workspace you're in. When the dots don't fit, a line takes their place, with a mark where the Workspace you're in is.
 - **A box on a Workspace's icon.** The Workspace is isolated.
-
-<Until v="0.1.0-rc.17">
-
-- **A media button on a Workspace's icon.** This shows while a tab in that
-  Workspace has sound or media. Clicking it does what the media entry in
-  the Workspace menu says.
-
-</Until>
-<Since v="0.1.0-rc.17">
-
 - **A media button on a Workspace's icon.** This shows while a tab in that
   Workspace is playing media or is muted. Clicking the button pauses or
   unmutes the tab.
-
-</Since>
-
 - **Device Workspaces.** After a line, the strip shows the Workspace each
   of your phones and tablets keeps for the tabs you open on it, each with a
   phone icon.
@@ -120,39 +105,13 @@ Workspace you're in is in bold.
   window. If another window already shows that Workspace, Sval brings that
   window to the front.
 - **A box on a Workspace's row.** The Workspace is isolated.
-
-<Until v="0.1.0-rc.17">
-
-- **A media button next to a name.** This shows while a tab in that
-  Workspace has sound or media. Clicking the button does what the media
-  entry in the Workspace menu says.
-
-</Until>
-<Since v="0.1.0-rc.17">
-
 - **A media button next to a name.** This shows while a tab in that
   Workspace is playing media or is muted. Clicking the button pauses or
   unmutes the tab.
-
-</Since>
-
-<Until v="0.1.0-rc.17">
-
-- **Devices.** After your own Workspaces, the list shows the Workspace each
-  of your phones and tablets keeps, with a phone icon and the number of tabs
-  in it. You can open, rename, or delete a device Workspace like any other
-  Workspace, but you can't drag a device Workspace.
-
-</Until>
-<Since v="0.1.0-rc.17">
-
 - **Device Workspaces.** After your own Workspaces, the list shows the
   Workspace each of your phones and tablets keeps, with a phone icon and the
   number of tabs in it. You can open, rename, or delete a device Workspace
   like any other Workspace, but you can't drag a device Workspace.
-
-</Since>
-
 - **Agent Workspaces.** After your own Workspaces, the list shows the
   Workspaces that agents work in.
 - **New Workspace…** The New Workspace dialog opens.

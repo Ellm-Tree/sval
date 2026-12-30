@@ -4,8 +4,6 @@ description: Bring your open tabs, bookmarks, and history from Chrome, Safari, A
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 Sval can bring over the open tabs, bookmarks, and history from the other
 browsers on this computer. Each profile, Space, or Tab Group becomes a
@@ -84,24 +82,10 @@ when you import from Firefox.
   while that browser is running. The same message shows for Arc when Sval
   can't read Arc's data. Quit the browser, then open the import dialog
   again.
-
-<Until v="0.1.0-rc.17">
-
-- **To import from Safari, allow Sval in System Settings › Privacy &
-  Security › Full Disk Access.** Select **Open System Settings**, turn on
-  Sval, then come back to the dialog.
-
-</Until>
-
-<Since v="0.1.0-rc.17">
-
 - **To import from Safari, allow Sval in System Settings › Privacy &
   Security › Full Disk Access.** Select **Open System Settings**, turn on
   Sval, then come back to the dialog. The message names another browser when
   macOS blocks Sval from reading that browser's files, and the same steps work.
-
-</Since>
-
 - **Couldn't open Chrome's data.** Select **Try Again**, or export your
   bookmarks from that browser as an HTML file and select **Import Bookmarks
   File…**.

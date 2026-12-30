@@ -1,7 +1,6 @@
 ---
 title: Use a site that only supports Chrome
 description: Have Sval tell a site you're using Chrome, so a site that turns other browsers away lets you in.
-since: 0.1.0-rc.17
 ---
 
 Identify as Chrome has Sval tell a site you're using Chrome, so you can use a

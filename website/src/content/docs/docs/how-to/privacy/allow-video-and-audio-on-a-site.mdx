@@ -4,8 +4,6 @@ description: Let a page play video and audio for one visit, or choose what a sit
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
-import Since from "../../../../../components/docs/Since.astro";
-import Until from "../../../../../components/docs/Until.astro";
 
 Out of the box, every site is on Ask first. Nothing plays, with sound or
 without, until you allow it. When a page tries to play, Sval asks whether
@@ -28,32 +26,13 @@ If you closed the question:
    the page has tried to play.
 2. Select the media button.
 
-<Since v="0.1.0-rc.17">
-
 Either way, the video and audio that Sval blocked start. To stop the page's
 video and audio for the rest of the visit, select the media button.
 
-</Since>
-<Until v="0.1.0-rc.17">
-
-Either way, the tab reloads, and the page can play video and audio. To stop
-them again for the rest of the visit, select the media button.
-
-</Until>
-
 ## Choose what a site always gets
-
-<Since v="0.1.0-rc.17">
 
 When Sval asks, select **Always allow**, and the video and audio that Sval
 blocked start.
-
-</Since>
-<Until v="0.1.0-rc.17">
-
-When Sval asks, select **Always allow**. The tab reloads, and the page plays.
-
-</Until>
 
 To choose any time:
 
@@ -62,18 +41,8 @@ To choose any time:
    **Always deny**.
 3. Close the menu.
 
-<Since v="0.1.0-rc.17">
-
 When you choose Always allow, the video and audio that Sval blocked start as
 the menu closes.
-
-</Since>
-<Until v="0.1.0-rc.17">
-
-When you choose Always allow, the tab reloads as the menu closes, so the
-page can play.
-
-</Until>
 
 ## Change the default for every site
 
@@ -100,14 +69,10 @@ page can play.
 - On an address like `nas.example.com`, use the menu's title to pick whether
   your choice covers that address alone or all of `example.com`.
 
-<Since v="0.1.0-rc.17">
-
 ## If something goes wrong
 
 **The video doesn't start after you allow the site.** Some sites give up on a
 blocked video, so select play on the page or reload the tab.
-
-</Since>
 
 ## Related pages
 
