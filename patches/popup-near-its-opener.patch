@@ -1,0 +1,67 @@
+Sval: open a page's popup by the window that opened it
+
+WindowScreenXY tells a page that its window is at (0,0), so that a site
+can't read where the window is. A page that centers a sign-in popup over
+its window works the place out from there, and the popup opened by the
+corner of the main screen, whichever screen the window was on.
+
+The place a page asks for is measured from its window's real corner when
+the page was told (0,0). The content process adds the corner to the
+features it sends, where the page can't read them, and the parent keeps
+the popup on the screen as it does any other.
+
+diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
+index 65602c433b..98cdfa3e4f 100644
+--- a/dom/ipc/ContentChild.cpp
++++ b/dom/ipc/ContentChild.cpp
+@@ -88,6 +88,7 @@
+ #include "mozilla/dom/SharedScriptCache.h"
+ #include "mozilla/dom/URLClassifierChild.h"
+ #include "mozilla/dom/UserActivation.h"
++#include "mozilla/dom/WindowFeatures.h"
+ #include "mozilla/dom/WindowGlobalChild.h"
+ #include "mozilla/dom/WorkerDebugger.h"
+ #include "mozilla/dom/WorkerDebuggerManager.h"
+@@ -133,6 +134,7 @@
+ #include "nsBaseDragService.h"
+ #include "nsDocShellLoadTypes.h"
+ #include "nsFocusManager.h"
++#include "nsGlobalWindowInner.h"
+ #include "nsHttpHandler.h"
+ #include "nsIConsoleService.h"
+ #include "nsIInputStreamChannel.h"
+@@ -990,6 +992,34 @@ nsresult ContentChild::ProvideWindowCommon(
+   RefPtr<BrowsingContext> parent = aOpenWindowInfo->GetParent();
+   MOZ_DIAGNOSTIC_ASSERT(parent, "We must have a parent BC");
+ 
++  // Sval: a page told that its window is at (0,0) places a popup from there,
++  // so the place it asks for is measured from its window's real corner.
++  if (nsPIDOMWindowOuter* outer = parent->GetDOMWindow()) {
++    nsGlobalWindowInner* opener =
++        nsGlobalWindowInner::Cast(outer->GetCurrentInnerWindow());
++    if (opener &&
++        opener->ShouldResistFingerprinting(RFPTarget::WindowScreenXY)) {
++      WindowFeatures requested;
++      if (requested.Tokenize(aFeatures)) {
++        // The last value given for a feature is the one the parent reads.
++        auto measureFrom = [&](const auto& aName, int32_t aCorner) {
++          if (requested.Exists(aName)) {
++            CheckedInt<int32_t> place(requested.GetInt(aName));
++            place += aCorner;
++            if (place.isValid()) {
++              features.AppendPrintf(",%s=%d", static_cast<const char*>(aName),
++                                    place.value());
++            }
++          }
++        };
++        measureFrom("left",
++                    opener->GetScreenX(CallerType::System, IgnoreErrors()));
++        measureFrom("top",
++                    opener->GetScreenY(CallerType::System, IgnoreErrors()));
++      }
++    }
++  }
++
+   // Block the attempt to open a new window if the opening BrowsingContext is
+   // not marked to use remote tabs. This ensures that the newly opened window is
+   // correctly remote.

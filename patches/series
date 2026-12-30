@@ -783,3 +783,4 @@ backport-webcompat-interventions.patch
 backport-webcompat-interventions.delete
 backport-webcompat-shims.patch
 webcompat-tests-on-svals-blocking.patch
+popup-near-its-opener.patch

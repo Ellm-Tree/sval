@@ -233,3 +233,45 @@ add_task(async function a_blank_popup_its_opener_controls_shows_its_address() {
     "the page the opener wrote shows the opener's address"
   );
 });
+
+/**
+ * A site is told its window is at (0,0), and works out where to put a popup
+ * from there. The popup opens that far from the window's real corner, on the
+ * screen the window is on, and neither page learns where that is.
+ */
+add_task(async function a_page_popup_opens_by_the_window_that_opened_it() {
+  if (Services.appinfo.isWayland) {
+    info("Wayland places every window itself");
+    return;
+  }
+  const { screenX, screenY } = window;
+  atTaskEnd(() => window.moveTo(screenX, screenY));
+  window.moveTo(screen.availLeft + 80, screen.availTop + 60);
+  await TestUtils.waitForCondition(
+    () => window.screenX === screen.availLeft + 80,
+    "the window moves"
+  );
+  const tab = await openPage(PAGE);
+  atTaskEnd(() => BrowserTestUtils.removeTab(tab));
+  // Read by the page's own script: the test's sandbox is told the real place.
+  const told = (browser, name) =>
+    SpecialPowers.spawn(browser, [name], key =>
+      content.wrappedJSObject.eval(key)
+    );
+  Assert.equal(await told(tab.linkedBrowser, "screenX"), 0, "the page's x");
+  Assert.equal(await told(tab.linkedBrowser, "screenY"), 0, "the page's y");
+
+  const opened = BrowserTestUtils.waitForNewWindow({ url: SIGN_IN });
+  await SpecialPowers.spawn(tab.linkedBrowser, [SIGN_IN], url => {
+    content.window.open(url, "", "popup,width=300,height=300,left=50,top=40");
+  });
+  const popup = await within(opened, 10_000, "the page's popup");
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(popup), 10_000, "the popup closing")
+  );
+  Assert.equal(popup.screenX, window.screenX + 50, "from the window's left");
+  Assert.equal(popup.screenY, window.screenY + 40, "and from its top");
+  const page = popup.gBrowser.selectedBrowser;
+  Assert.equal(await told(page, "screenX"), 0, "the popup isn't told its x");
+  Assert.equal(await told(page, "screenY"), 0, "or its y");
+});
