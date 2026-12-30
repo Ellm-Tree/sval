@@ -779,3 +779,5 @@ fullscreen-keyboard-lock-test-waits-for-window.patch
 sessionstore-script-set-fields.patch
 extension-off-asks-nothing.patch
 split-view-picker-recent.patch
+backport-webcompat-interventions.patch
+backport-webcompat-interventions.delete
