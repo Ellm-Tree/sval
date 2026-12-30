@@ -3087,7 +3087,7 @@ class SiteControls {
         { className: "sval-prot-sub sval-site-note" },
         media.isPrivate
           ? "A private window can't change this setting."
-          : `If ${at} only supports Chrome, Sval can tell the site you're using Chrome.`
+          : "Tells this site you're using Chrome. Some sites block other browsers or don't work properly in them."
       )
     );
   }

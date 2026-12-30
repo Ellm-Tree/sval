@@ -1737,7 +1737,7 @@
           label: this._siteName("globe", "Identify as Chrome", {
             heading: true,
           }),
-          sub: `If ${name} only supports Chrome, Sval can tell the site you're using Chrome. A change reloads the open tabs on ${name}.`,
+          sub: "Tells this site you're using Chrome. Some sites block other browsers or don't work properly in them. Changing this reloads the site's open tabs.",
           on: store.onFor(name),
           inherited: !!scope && own === undefined,
           onChange: on => {

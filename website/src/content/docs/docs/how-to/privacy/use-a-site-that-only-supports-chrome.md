@@ -1,13 +1,14 @@
 ---
-title: Use a site that only supports Chrome
-description: Have Sval tell a site you're using Chrome, so a site that turns other browsers away lets you in.
+title: Fix a site that doesn't work in Sval
+description: Have Sval tell a site you're using Chrome when the site blocks other browsers or doesn't work properly in Sval.
 ---
 
-Identify as Chrome has Sval tell a site you're using Chrome, so you can use a
-site that turns other browsers away.
+If a site blocks Sval or doesn't work properly, turn on Identify as Chrome. Sval
+then tells the site you're using Chrome, which can get the site working.
 
-You need to file a form on a government site, and the only thing on the page is
-a message that says to come back in Chrome.
+You're filling out a form on a government site, and a message says to come back
+in Chrome. Another site never mentions Chrome, but nothing happens when you
+select a button.
 
 ## Steps
 
