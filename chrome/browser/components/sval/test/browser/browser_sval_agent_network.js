@@ -794,3 +794,64 @@ add_task(async function a_password_in_a_shadow_root_is_blank() {
     Assert.ok(request.request_body.text.includes("••••"), "and masked");
   }
 });
+
+/**
+ * A request a page drops while its secure connection is still being made
+ * has no security details to report, and logs nothing about their absence.
+ */
+add_task(async function a_request_dropped_mid_handshake_logs_nothing() {
+  // Accepts connections and never answers, so no handshake ends.
+  const server = Cc["@mozilla.org/network/server-socket;1"].createInstance(
+    Ci.nsIServerSocket
+  );
+  server.init(-1, true, -1);
+  const transports = [];
+  const accepted = Promise.withResolvers();
+  server.asyncListen({
+    onSocketAccepted(_server, transport) {
+      transports.push(transport);
+      accepted.resolve();
+    },
+    onStopListening() {},
+  });
+  const messages = [];
+  const ConsoleAPIStorage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(
+    Ci.nsIConsoleAPIStorage
+  );
+  const onConsole = event => {
+    messages.push(event.wrappedJSObject?.arguments?.map(String).join(" "));
+  };
+  ConsoleAPIStorage.addLogEventListener(
+    onConsole,
+    Services.scriptSecurityManager.getSystemPrincipal()
+  );
+  try {
+    const { call, tab, tabs, agent } = await networkSetup();
+    await listedOnceEnded(call, tab, "echo=a");
+    const { browser } = await tabs.tabIn(agent, tab);
+    const url = `https://127.0.0.1:${server.port}/`;
+    await SpecialPowers.spawn(browser, [url], address => {
+      content.dropped = new content.AbortController();
+      content
+        .fetch(address, { mode: "no-cors", signal: content.dropped.signal })
+        .catch(() => {});
+    });
+    await accepted.promise;
+    await SpecialPowers.spawn(browser, [], () => content.dropped.abort());
+    await TestUtils.waitForCondition(async () => {
+      const read = await call("list_network_requests", { tab });
+      return "error" in (read.requests.find(r => r.url === url) ?? {});
+    }, "the dropped request ending");
+    Assert.deepEqual(
+      messages.filter(m => /STATE_IS_/.test(m)),
+      [],
+      "nothing was logged about the missing security details"
+    );
+  } finally {
+    ConsoleAPIStorage.removeLogEventListener(onConsole);
+    server.close();
+    for (const transport of transports) {
+      transport.close(Cr.NS_ERROR_ABORT);
+    }
+  }
+});

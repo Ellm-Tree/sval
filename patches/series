@@ -157,6 +157,7 @@ devtools-console-skip-devtools-requests.patch
 devtools-targets-for-a-gone-watcher.patch
 devtools-console-batch-after-closing.patch
 devtools-slow-process-quiet.patch
+devtools-dropped-handshake-quiet.patch
 mochitest-window-keeps-console.patch
 launcher-tab-rows.patch
 launcher-enter.patch

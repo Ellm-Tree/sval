@@ -169,10 +169,12 @@ const PRE_AUTH_MAX_BYTES = 4096;
  * (`nsSocketTransportService::CanAttachSocket`). A local peer that opens
  * connections and sends nothing holds each place for `HANDSHAKE_TIMEOUT_MS`,
  * so without a cap it could leave the user's page loads waiting for one.
- * Each sval-mcp opens one connection at a time and finishes its handshake in
- * two round trips, so a few places serve agents that start together.
+ * Every agent session runs an sval-mcp of its own, and all of them connect in
+ * the same moment when Sval starts, so the cap leaves room for the sessions a
+ * person keeps open. It stays far below the 1000 the service attaches
+ * (`SOCKET_LIMIT_TARGET`).
  */
-export const MAX_UNPROVEN_CONNECTIONS = 8;
+export const MAX_UNPROVEN_CONNECTIONS = 64;
 
 // The output pipe holds the largest frame and its 4-byte header with room to
 // spare, so writing one frame never blocks.
@@ -773,11 +775,12 @@ async function listen() {
   const token = freshNonce();
   const key = await proofKey(token);
   // Any free port, loopback only, and on Windows no other account's socket
-  // can bind it too (agent-control spec §3.6), with the default backlog.
+  // can bind it too (agent-control spec §3.6). The default backlog is 5, and
+  // connections past it are lost when many agents connect at once.
   const server = new ServerSocket(
     -1,
     Ci.nsIServerSocket.LoopbackOnly | Ci.nsIServerSocket.ExclusiveAddress,
-    -1
+    MAX_UNPROVEN_CONNECTIONS
   );
   const connections = new Set();
   let gate = null;

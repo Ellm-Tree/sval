@@ -1,0 +1,25 @@
+Sval: DevTools logs nothing about a request dropped mid-handshake
+
+NetworkHelper.parseSecurityInfo logs an error when a connection's security
+state has none of the STATE_IS_* flags. That is the state of every
+connection until its handshake ends, so a page that drops a request early,
+as pages do on each navigation, logs one with nothing having gone wrong.
+Such a request reads as insecure, as it did, without the error.
+
+diff --git a/devtools/shared/network-observer/NetworkHelper.sys.mjs b/devtools/shared/network-observer/NetworkHelper.sys.mjs
+index 9373a7cf29..54da666990 100644
+--- a/devtools/shared/network-observer/NetworkHelper.sys.mjs
++++ b/devtools/shared/network-observer/NetworkHelper.sys.mjs
+@@ -632,6 +632,12 @@ export var NetworkHelper = {
+     if (!NSSErrorsService.isNSSErrorCode(securityInfo.errorCode)) {
+       const state = securityInfo.securityState;
+ 
++      // The connection was dropped before its handshake ended, so it has no
++      // security details to read.
++      if (!state) {
++        return info;
++      }
++
+       let uri = null;
+       if (httpActivity.channel?.URI) {
+         uri = httpActivity.channel.URI;

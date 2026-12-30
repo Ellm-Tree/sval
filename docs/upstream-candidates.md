@@ -892,6 +892,19 @@ Each entry gives:
   the patch and passes with it.
 - **Upstream**: one bug, with the patch as it is.
 
+### DevTools logs an error for a request dropped mid-handshake
+
+- **Patch**: `patches/devtools-dropped-handshake-quiet.patch`
+- **Mozilla bug**: none filed that we know of.
+- **Defect**: `NetworkHelper.parseSecurityInfo` reports "Security state 0
+  has no known STATE_IS_* flags." for a connection whose TLS handshake never
+  ended. `CommonSocketControl` starts at state 0, so any request a page
+  aborts early enough logs it. The fix returns the insecure state it already
+  returned, without the report.
+- **Evidence**: `browser_sval_agent_network.js` aborts a fetch to a server
+  that never answers the handshake, and fails without the patch.
+- **Upstream**: one bug, with the patch as it is.
+
 ### Browser-chrome tests warn that a script disabled the console
 
 - **Patch**: `patches/mochitest-window-keeps-console.patch`

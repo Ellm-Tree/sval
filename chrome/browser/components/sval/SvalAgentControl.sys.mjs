@@ -257,27 +257,26 @@ export function holdWorkspace(workspaceId, held) {
     .catch(err =>
       SvalLog.warn(`a take was not written down: ${SvalLog.errorName(err)}`)
     );
-  SvalLog.info(
-    held
-      ? "the user took control of an agent's workspace"
-      : "the user gave an agent's workspace back"
-  );
   const tabs = tabsIn(workspaceId);
   if (held) {
-    for (const { id } of tabs) {
-      takeControl(id);
-    }
+    const count = tabs.filter(({ id }) => take(id)).length;
+    SvalLog.info(
+      `the user took control of an agent's workspace, tabs: ${count}`
+    );
   } else {
     const unrecorded = new Set([
       ...tabs.map(({ nodeId }) => nodeId),
       ...tabNodeIdsIn(workspaceId),
       ...closedTabNodeIds(),
     ]);
+    let count = 0;
     for (const { id, nodeId } of tabs) {
       if (id && giveBack(id, nodeId)) {
         unrecorded.delete(nodeId);
+        count++;
       }
     }
+    SvalLog.info(`the user gave an agent's workspace back, tabs: ${count}`);
     markUserHistory([...unrecorded]);
   }
   Services.obs.notifyObservers(null, CONTROL_TOPIC, "0");
@@ -846,12 +845,26 @@ export function isUserInControl(browserId) {
  * @returns {boolean} Whether this changed anything.
  */
 export function takeControl(browserId) {
+  if (!take(browserId)) {
+    return false;
+  }
+  SvalLog.info(`tab content ${browserId} is in the user's control`);
+  return true;
+}
+
+/**
+ * `takeControl` without its log line, for `holdWorkspace`, which logs one
+ * line for all of a workspace's tabs.
+ *
+ * @param {number} browserId
+ * @returns {boolean} Whether this changed anything.
+ */
+function take(browserId) {
   if (!browserId || taken.has(browserId)) {
     return false;
   }
   taken.add(browserId);
   entriesAtTake.set(browserId, entryIds(browserId));
-  SvalLog.info(`tab content ${browserId} is in the user's control`);
   changed(browserId);
   return true;
 }
@@ -890,7 +903,6 @@ export function giveBack(browserId, nodeId) {
         SvalLog.warn(`a tab's history was not noted: ${SvalLog.errorName(err)}`)
       );
   }
-  SvalLog.info(`tab content ${browserId} is back with its agent`);
   changed(browserId);
   return true;
 }

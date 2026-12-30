@@ -649,6 +649,24 @@ add_task(async function connections_without_a_handshake_are_capped() {
   }
 });
 
+/**
+ * When Sval starts, the sval-mcp of every open agent session connects at
+ * once, and each one gets in.
+ */
+add_task(async function many_agents_connecting_at_once_all_get_in() {
+  await freshListener();
+  const agents = await Promise.all(
+    Array.from({ length: 40 }, () => connect(SvalAgents.port))
+  );
+  for (const c of agents) {
+    c.send(encodeFrame({ hello: 3, pair: true, proof: c.proof }));
+  }
+  for (const c of agents) {
+    Assert.deepEqual(await c.next(), { ctl: { ready: "unpaired" } });
+    c.close();
+  }
+});
+
 add_task(async function a_wrong_secret_is_refused_and_closed() {
   await freshListener();
   const c = await connect(SvalAgents.port);
