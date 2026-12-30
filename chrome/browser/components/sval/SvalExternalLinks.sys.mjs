@@ -178,7 +178,9 @@ async function openAt(uri, destination) {
       const winner = destination.rules.find(rule => rule.workspace === first);
       if (
         winner?.tab &&
-        (await lazy.SvalPeek.openInFirstWorkspace(uri, [first]))
+        (await lazy.SvalPeek.openInFirstWorkspace(uri, [first], {
+          byRule: true,
+        }))
       ) {
         return;
       }
@@ -188,7 +190,9 @@ async function openAt(uri, destination) {
   }
   if (
     destination.kind === "rule" &&
-    (await lazy.SvalPeek.openInFirstWorkspace(uri, destination.workspaces))
+    (await lazy.SvalPeek.openInFirstWorkspace(uri, destination.workspaces, {
+      byRule: true,
+    }))
   ) {
     return;
   }

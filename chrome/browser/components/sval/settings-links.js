@@ -196,6 +196,7 @@
         },
         svalLinkRules: {
           headingLevel: 2,
+          subcategory: "linkDocking",
           icon: "links",
           controlAttrs: {
             label: "Link Docking",

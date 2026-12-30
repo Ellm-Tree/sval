@@ -4739,11 +4739,11 @@ browser[sval-agent-layer] {
 
 /* The Undo message (`SvalUndoMessage.sys.mjs`, `sval-undo-message.css`) on
  * the chrome's tokens, centred over the top of the page area: the panel's
- * for the whole window (`SvalPanelUndo`), and a page picked up from another
- * device for its own tab (`SvalDirectPlaces`). */
+ * for the whole window (`SvalPanelUndo`), and one tab's over its own page
+ * (`showOverPage`). */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 .sval-undo-region,
-:is(.sval-picked-up, .sval-picked-up-leaving) {
+:is(.sval-page-message, .sval-page-message-leaving) {
   /* Zero-G's pill floats over the page's top (`sval-toolbar.css`), and the
    * message stands below it. */
   --sval-undo-drop: 0px;
@@ -4776,7 +4776,7 @@ browser[sval-agent-layer] {
 }
 
 /* One message shows at a time: the panel's holds a delete back. */
-#tabbrowser-tabbox:has(> .sval-undo-region > .sval-undo) .sval-picked-up {
+#tabbrowser-tabbox:has(> .sval-undo-region > .sval-undo) .sval-page-message {
   visibility: hidden;
 }
 

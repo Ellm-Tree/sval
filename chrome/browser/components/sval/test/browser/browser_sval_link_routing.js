@@ -573,6 +573,55 @@ add_task(async function a_rule_that_skips_the_peek_opens_a_tab() {
   await openedAsTab(work);
 });
 
+/**
+ * @param {Element} tab
+ * @returns {?Element} the message over the tab's page.
+ */
+function messageOver(tab) {
+  return tab.linkedBrowser.parentNode.querySelector(".sval-page-message");
+}
+
+add_task(async function a_docked_tab_says_which_workspace_a_rule_chose() {
+  const work = await workspace("Work");
+  rulesAre([
+    { kind: "site", value: "example.com", workspace: work, tab: true },
+  ]);
+  const tab = await openedAsTab(work);
+  await TestUtils.waitForCondition(
+    () => messageOver(tab),
+    "the page says Link Docking opened it"
+  );
+  Assert.equal(
+    messageOver(tab).dataset.workspace,
+    work,
+    "the message is about the rule's workspace"
+  );
+  const settings = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    url => SvalSettingsTestUtils.isSettingsURL(url),
+    true
+  );
+  messageOver(tab).querySelector(".sval-undo-button").click();
+  const page = expectOpened(await within(settings, 15_000, "Settings opening"));
+  const doc = page.linkedBrowser.contentDocument;
+  await TestUtils.waitForCondition(
+    () => doc.getElementById("sval-link-rules-add")?.checkVisibility(),
+    "Settings shows the Link Docking rules"
+  );
+  Assert.ok(!messageOver(tab), "the message goes once Settings opens");
+});
+
+add_task(async function a_link_no_rule_chose_opens_with_no_message() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.sval.peek.enabled", false]],
+  });
+  atTaskEnd(() => SpecialPowers.popPrefEnv());
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, ROUTED, true);
+  runCommandLine(["-url", ROUTED]);
+  const tab = expectOpened(await within(opened, 20_000, "the link's tab"));
+  Assert.ok(!messageOver(tab), "nothing says a rule chose the workspace");
+});
+
 add_task(async function the_rule_that_applies_decides_on_the_peek() {
   const work = await workspace("Work");
   const gone = await deletedWorkspace();

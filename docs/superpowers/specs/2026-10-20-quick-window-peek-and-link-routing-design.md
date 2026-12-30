@@ -222,6 +222,10 @@ only where the page doesn't show it.
   workspace's jar: in the window
   showing the workspace, or in the frontmost Sval window switched to it.
   A download address goes to the rule's workspace either way.
+- A tab a rule opened says so over its page: "Link Docking opened this link
+  in Work Workspace", with a button that opens the rules in Settings. A quick
+  window says nothing, since its open button names the workspace and its page
+  is in none yet.
 - Rules apply only to links from other apps (§3). They apply whether the
   quick window is on or off.
 - Rules sync to the user's other devices, as one synced setting holding a

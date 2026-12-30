@@ -87,6 +87,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   displayDomain:
     "moz-src:///browser/components/sval/SvalAddressDisplay.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
+  showOverPage: "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(lazy, "model", () =>
   ChromeUtils.importESModule(
@@ -1050,7 +1051,8 @@ function isWebAddress(uri) {
  * @param {Window} target
  * @param {nsIURI} uri
  * @param {nsIPrincipal} [principal]
- * @returns {boolean} Whether it opened.
+ * @returns {{tab: ?Element}|null} The tab it opened in, or null when it did
+ *   not open.
  */
 function openAsNewTab(
   target,
@@ -1058,18 +1060,40 @@ function openAsNewTab(
   principal = Services.scriptSecurityManager.getSystemPrincipal()
 ) {
   if (!isWebAddress(uri)) {
-    return false;
+    return null;
   }
-  lazy.SvalLinkDownloads.opened(
-    target.browserDOMWindow.openURI(
-      uri,
-      null,
-      Ci.nsIBrowserDOMWindow.OPEN_NEWTAB,
-      Ci.nsIBrowserDOMWindow.OPEN_EXTERNAL,
-      principal
-    )
+  const context = target.browserDOMWindow.openURI(
+    uri,
+    null,
+    Ci.nsIBrowserDOMWindow.OPEN_NEWTAB,
+    Ci.nsIBrowserDOMWindow.OPEN_EXTERNAL,
+    principal
   );
-  return true;
+  lazy.SvalLinkDownloads.opened(context);
+  const browser = context?.embedderElement;
+  return {
+    tab: browser
+      ? lazy.SvalTabBrowser.of(target).getTabForBrowser(browser)
+      : null,
+  };
+}
+
+/**
+ * Says over `tab`'s page that a Link Docking rule opened it in `choice`,
+ * with a button that shows the rules in Settings.
+ *
+ * @param {Element} tab
+ * @param {object} choice The workspace, as {@link destinationChoices} gives
+ *   it.
+ */
+function sayDocked(tab, choice) {
+  const box = lazy.showOverPage(tab, {
+    text: `Link Docking opened this link in ${workspaceTitle(choice.name)}`,
+    icon: "links",
+    action: "Settings",
+    onAction: () => tab.documentGlobal.openPreferences("links-linkDocking"),
+  });
+  box.dataset.workspace = choice.id;
 }
 
 /**
@@ -1084,17 +1108,19 @@ function openAsNewTab(
  * @param {object} [options]
  * @param {nsIPrincipal} [options.triggeringPrincipal] As `openAsNewTab`
  *   takes it.
+ * @param {boolean} [options.byRule] Whether Link Docking chose the
+ *   workspace, which the page then says ({@link sayDocked}).
  * @returns {Promise<boolean>} whether it opened, false when none of them is
  *   a destination.
  */
 async function openInFirstWorkspace(
   uri,
   workspaceIds,
-  { triggeringPrincipal } = {}
+  { triggeringPrincipal, byRule = false } = {}
 ) {
   const found = await destinations();
-  const ids = new Set(found?.choices.map(choice => choice.id));
-  const workspaceId = workspaceIds.find(id => ids.has(id));
+  const choices = new Map(found?.choices.map(choice => [choice.id, choice]));
+  const workspaceId = workspaceIds.find(id => choices.has(id));
   if (!workspaceId) {
     return false;
   }
@@ -1102,7 +1128,11 @@ async function openInFirstWorkspace(
   if (!target) {
     return false;
   }
-  return openAsNewTab(target, uri, triggeringPrincipal);
+  const page = openAsNewTab(target, uri, triggeringPrincipal);
+  if (byRule && page?.tab) {
+    sayDocked(page.tab, choices.get(workspaceId));
+  }
+  return !!page;
 }
 
 /**

@@ -3,8 +3,9 @@
 
 /**
  * The Undo message every timed Undo in Sval shows: the Workspace panel's
- * (`SvalPanelUndo`) and the element picker's (`SvalElementPickerChild`). Each
- * caller decides what Undo does and where the message sits. This module gives
+ * (`SvalPanelUndo`), the element picker's (`SvalElementPickerChild`), and
+ * one tab's, over its page ({@link showOverPage}). Each caller decides what
+ * Undo does and where the message sits. This module gives
  * them the same parts, the same countdown and the same undo key, so the
  * message looks and behaves the same wherever it shows.
  *
@@ -12,7 +13,8 @@
  * and action colour a host's sheet sets.
  *
  * The message's parts are:
- * - `.sval-undo` holding, in order, the text, the Undo button with the undo
+ * - `.sval-undo` holding, in order, the icon of the feature that speaks,
+ *   when it has one, the text, the Undo button with the undo
  *   key beside its label, and the dismiss button with the countdown ring
  *   around it.
  */
@@ -22,6 +24,7 @@ import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+  htmlElement: "moz-src:///browser/components/sval/SvalDom.sys.mjs",
 });
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -90,6 +93,8 @@ export function undoShortcut(win) {
  *   document.
  * @param {object} options
  * @param {string} options.text What happened, in a few words.
+ * @param {string} [options.icon] The icon before the text, by its name in
+ *   `sval-undo-message.css`: `"links"` or `"crosslink"`.
  * @param {boolean} [options.undo] Whether the message offers Undo.
  * @param {string} [options.action] What the Undo button says, for an undo
  *   with a name of its own, such as Go Back.
@@ -100,7 +105,7 @@ export function undoShortcut(win) {
  */
 export function buildUndoMessage(
   make,
-  { text, undo = true, action = "Undo", shortcut = null }
+  { text, icon = null, undo = true, action = "Undo", shortcut = null }
 ) {
   const el = make("div", { class: "sval-undo" });
   const label = make("span", { class: "sval-undo-text" });
@@ -110,6 +115,15 @@ export function buildUndoMessage(
     title: "Dismiss",
     "aria-label": "Dismiss",
   });
+  if (icon) {
+    el.append(
+      make("span", {
+        class: "sval-undo-icon",
+        "data-icon": icon,
+        "aria-hidden": "true",
+      })
+    );
+  }
   el.append(label);
   let undoButton = null;
   if (undo) {
@@ -327,4 +341,68 @@ export class UndoCountdown {
       this.#onEnd();
     }, this.#left);
   }
+}
+
+/**
+ * Shows a message over one tab's page, in place of any it shows, until its
+ * time runs out, its button is pressed or it is dismissed. It goes with the
+ * tab, and shows only while the tab does.
+ *
+ * @param {Element} tab
+ * @param {object} options
+ * @param {string} options.text As {@link buildUndoMessage} takes it.
+ * @param {string} options.icon As {@link buildUndoMessage} takes it.
+ * @param {string} options.action What the button says.
+ * @param {Function} options.onAction Does it.
+ * @param {boolean} [options.undoes] Whether the button takes back what the
+ *   message says, which the message's way out shows.
+ * @returns {Element} the message's box.
+ */
+export function showOverPage(
+  tab,
+  { text, icon, action, onAction, undoes = false }
+) {
+  const stack = tab.linkedBrowser.parentNode;
+  const win = tab.documentGlobal;
+  stack.querySelector(".sval-page-message")?.remove();
+  const make = (tag, attrs = {}) =>
+    lazy.htmlElement(win.document, tag, { attrs });
+  const { el, undoButton, dismissButton, ring } = buildUndoMessage(make, {
+    text,
+    icon,
+    action,
+  });
+  const box = make("div", { class: "sval-page-message", role: "status" });
+  box.append(el);
+  let countdown = null;
+  const close = ({ undone = false } = {}) => {
+    countdown?.stop();
+    // A message that comes meanwhile finds no box of this one's.
+    box.classList.replace("sval-page-message", "sval-page-message-leaving");
+    leaveUndoMessage(el, { undone, box });
+  };
+  undoButton.addEventListener("click", () => {
+    onAction();
+    close({ undone: undoes });
+  });
+  dismissButton.addEventListener("click", () => close());
+  el.addEventListener("mouseover", () => countdown?.hold("hover", true));
+  el.addEventListener("mouseout", event => {
+    if (!el.contains(event.relatedTarget)) {
+      countdown?.hold("hover", false);
+    }
+  });
+  el.addEventListener("focusin", () => countdown?.hold("focus", true));
+  el.addEventListener("focusout", event =>
+    countdown?.hold("focus", el.contains(event.relatedTarget))
+  );
+  stack.append(box);
+  countdown = new UndoCountdown({
+    ring,
+    reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    onEnd: () => close(),
+  });
+  // Its time would run on, and its ring with it, with the tab gone.
+  tab.addEventListener("TabClose", () => countdown.stop(), { once: true });
+  return box;
 }

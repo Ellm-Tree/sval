@@ -124,7 +124,9 @@ async function reading(n, what) {
 
 /** @returns {?Element} The picked-up message over the page in front. */
 function message() {
-  return gBrowser.selectedBrowser.parentNode.querySelector(".sval-picked-up");
+  return gBrowser.selectedBrowser.parentNode.querySelector(
+    ".sval-page-message"
+  );
 }
 
 add_task(async function test_a_tab_comes_to_where_another_device_read_it() {

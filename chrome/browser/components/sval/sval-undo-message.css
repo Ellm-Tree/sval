@@ -2,7 +2,7 @@
  * Copyright 2026 Ellm Tree, Inc. */
 
 /* The Undo message (`SvalUndoMessage.sys.mjs`), wherever it shows: a pill as
- * wide as its words, holding the text, Undo and Dismiss on one line. The ring
+ * wide as its words, holding an icon for some, the text, Undo and Dismiss on one line. The ring
  * around Dismiss empties as the message's time runs out. */
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 
@@ -103,6 +103,26 @@
   }
 }
 
+.sval-undo-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline: -4px 2px;
+  /* The icons stroke in `context-fill`, which a mask image is not given:
+   * drawn as a mask, they draw nothing. */
+  background: center / contain no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+
+  &[data-icon="links"] {
+    background-image: var(--sval-icon-links);
+  }
+
+  &[data-icon="crosslink"] {
+    background-image: var(--sval-icon-crosslink);
+  }
+}
+
 .sval-undo-text {
   min-width: 0;
   margin-inline-end: 6px;
@@ -198,7 +218,7 @@
   justify-content: flex-end;
   overflow: hidden;
 
-  > :is(.sval-undo-text, .sval-undo-button) {
+  > :is(.sval-undo-icon, .sval-undo-text, .sval-undo-button) {
     flex: none;
     opacity: 0;
     transition: opacity 120ms linear;

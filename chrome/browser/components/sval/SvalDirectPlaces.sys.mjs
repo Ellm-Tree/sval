@@ -19,16 +19,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalDeviceNames: "moz-src:///browser/components/sval/SvalDeviceNames.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalTabs: "moz-src:///browser/components/sval/SvalTabs.sys.mjs",
-  UndoCountdown: "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
   agentLabelOf: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
-  buildUndoMessage:
-    "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
-  htmlElement: "moz-src:///browser/components/sval/SvalDom.sys.mjs",
-  leaveUndoMessage:
-    "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
   registerActor: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   scrollBack: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
   scrollTab: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
+  showOverPage: "moz-src:///browser/components/sval/SvalUndoMessage.sys.mjs",
   turnTab: "moz-src:///browser/components/sval/SvalHandoff.sys.mjs",
 });
 
@@ -324,67 +319,34 @@ export const SvalDirectPlaces = {
     ) {
       return;
     }
-    this.showPickedUp(win, tab, had.place.device, turns);
+    this.showPickedUp(tab, had.place.device, turns);
   },
 
   /**
    * Says over `tab`'s page that it moved to where `device` read it, with Go
    * Back (spec §6.3).
    *
-   * @param {Window} win
    * @param {object} tab
    * @param {string} device The hex id of the device that read it.
    * @param {boolean} turns Whether the tab went to another page.
    */
-  showPickedUp(win, tab, device, turns) {
-    const stack = tab.linkedBrowser.parentNode;
-    stack.querySelector(".sval-picked-up")?.remove();
-    const make = (tag, attrs = {}) =>
-      lazy.htmlElement(win.document, tag, { attrs });
-    const { el, undoButton, dismissButton, ring } = lazy.buildUndoMessage(
-      make,
-      {
-        text: pickedUpText(device, true),
-        action: "Go Back",
-      }
-    );
-    const box = make("div", { class: "sval-picked-up", "data-device": device });
-    box.setAttribute("role", "status");
-    box.append(el);
-    let countdown = null;
-    const close = ({ undone = false } = {}) => {
-      countdown?.stop();
-      // A message that comes meanwhile finds no box of this one's.
-      box.classList.replace("sval-picked-up", "sval-picked-up-leaving");
-      lazy.leaveUndoMessage(el, { undone, box });
-    };
-    undoButton.addEventListener("click", () => {
-      const browser = tab.linkedBrowser;
-      if (turns && browser.canGoBackIgnoringUserInteraction) {
-        // Gecko's Back passes over a page the user never clicked in.
-        browser.goBack(false);
-      } else {
-        lazy.scrollBack(tab);
-      }
-      close({ undone: true });
+  showPickedUp(tab, device, turns) {
+    const box = lazy.showOverPage(tab, {
+      text: pickedUpText(device, true),
+      icon: "crosslink",
+      action: "Go Back",
+      undoes: true,
+      onAction: () => {
+        const browser = tab.linkedBrowser;
+        if (turns && browser.canGoBackIgnoringUserInteraction) {
+          // Gecko's Back passes over a page the user never clicked in.
+          browser.goBack(false);
+        } else {
+          lazy.scrollBack(tab);
+        }
+      },
     });
-    dismissButton.addEventListener("click", () => close());
-    el.addEventListener("mouseover", () => countdown?.hold("hover", true));
-    el.addEventListener("mouseout", event => {
-      if (!el.contains(event.relatedTarget)) {
-        countdown?.hold("hover", false);
-      }
-    });
-    el.addEventListener("focusin", () => countdown?.hold("focus", true));
-    el.addEventListener("focusout", event =>
-      countdown?.hold("focus", el.contains(event.relatedTarget))
-    );
-    stack.append(box);
-    countdown = new lazy.UndoCountdown({
-      ring,
-      reducedMotion: win.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      onEnd: () => close(),
-    });
+    box.dataset.device = device;
   },
 
   /**
@@ -395,7 +357,9 @@ export const SvalDirectPlaces = {
    * @param {{exact: boolean}} ended From `SvalHandoffChild`.
    */
   scrolled(browser, { exact }) {
-    const box = browser.parentNode?.querySelector(".sval-picked-up");
+    const box = browser.parentNode?.querySelector(
+      ".sval-page-message[data-device]"
+    );
     if (box) {
       box.dataset.exact = exact;
       box.querySelector(".sval-undo-text").textContent = pickedUpText(

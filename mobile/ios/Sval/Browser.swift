@@ -1355,6 +1355,7 @@ final class Browser {
             let name = model.deviceName(place.device) ?? "another device"
             model.toasts.show(Toast(
                 text: "Scrolled \(gone.exact ? "to" : "near") where you left off on \(name)",
+                icon: "crosslink",
                 undo: { [weak view] in
                     guard let view else { return }
                     if turns, view.canGoBack {
@@ -1363,7 +1364,7 @@ final class Browser {
                         Task { await MarkupScript.back(in: view) }
                     }
                 },
-                action: "Go Back", symbol: "laptopcomputer"))
+                action: "Go Back"))
         }
     }
 
