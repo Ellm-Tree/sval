@@ -46,6 +46,19 @@ export function heldOpen(err) {
 }
 
 /**
+ * Whether a reader's error is macOS refusing Sval the other browser's files,
+ * which Full Disk Access allows.
+ *
+ * @param {Error} err What a reader threw, its underlying error as `cause`.
+ * @returns {boolean}
+ */
+export function accessRefused(err) {
+  return (
+    AppConstants.platform === "macosx" && err?.cause?.name === "NotAllowedError"
+  );
+}
+
+/**
  * @param {string} path
  * @returns {Promise<boolean>}
  */

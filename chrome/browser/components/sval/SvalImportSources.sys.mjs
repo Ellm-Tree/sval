@@ -12,7 +12,10 @@
  * browsers, each `{ source, profiles }`, and never in readers.
  */
 
-import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import {
+  SvalLog,
+  describeError,
+} from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalVisitWorkspaces } from "moz-src:///browser/components/sval/SvalVisitWorkspaces.sys.mjs";
 import { heldOpen } from "moz-src:///browser/components/sval/SvalImportFiles.sys.mjs";
 import {
@@ -119,7 +122,7 @@ export async function findAll(roots) {
           : reader.findProfiles());
       } catch (err) {
         SvalLog.warn(
-          `import: looking for a browser failed: ${SvalLog.errorName(err)}`
+          `import: looking for a browser failed: ${describeError(err)}`
         );
         return [];
       }
@@ -175,7 +178,7 @@ export async function harvestBrowser(browser) {
       }
     } catch (err) {
       SvalLog.warn(
-        `import: a ${browser.source} profile failed: ${SvalLog.errorName(err)}`
+        `import: a ${browser.source} profile failed: ${describeError(err)}`
       );
       failure = err;
       held += heldOpen(err) ? 1 : 0;
@@ -254,7 +257,7 @@ export async function importHistory(
       landed.push(part.profile.id);
     } catch (err) {
       SvalLog.warn(
-        `import: a ${source} profile's history failed: ${SvalLog.errorName(err)}`
+        `import: a ${source} profile's history failed: ${describeError(err)}`
       );
       failure ??= err;
     }

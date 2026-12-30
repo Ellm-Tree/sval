@@ -782,7 +782,8 @@ const SvalImportPicker = (() => {
       try {
         row.harvest = await Sources.harvestBrowser(browser);
       } catch (err) {
-        row.error = true;
+        row.needsAccess = Files.accessRefused(err);
+        row.error = !row.needsAccess;
         row.held = Files.heldOpen(err);
         return row;
       }
@@ -887,7 +888,8 @@ const SvalImportPicker = (() => {
      */
     _summary(row) {
       if (row.needsAccess) {
-        return "To import from Safari, allow Sval in System Settings \u203a Privacy & Security \u203a Full Disk Access.";
+        const name = Sources.SOURCE_NAMES[row.browser.source];
+        return `To import from ${name}, allow Sval in System Settings \u203a Privacy & Security \u203a Full Disk Access.`;
       }
       if (row.error) {
         if (row.browser.source === "html") {

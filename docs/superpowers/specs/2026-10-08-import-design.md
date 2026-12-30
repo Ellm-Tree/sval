@@ -228,7 +228,8 @@ alone.
   `SafariProfileMigrator.hasPermissions` does. Without access, the row says
   so, and a button opens
   `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`.
-  The row re-checks when Sval regains focus.
+  The row re-checks when Sval regains focus. Any other browser whose files
+  macOS refuses (`accessRefused`) gets the same row.
 - **Open windows and Tab Groups:**
   `~/Library/Containers/com.apple.Safari/Data/Library/Safari/SafariTabs.db`,
   SQLite. The schema is undocumented. On Safari 26 it is:

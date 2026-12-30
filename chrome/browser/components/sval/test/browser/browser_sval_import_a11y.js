@@ -272,3 +272,43 @@ add_task(
     await closed;
   }
 );
+
+/** A browser whose files macOS refuses is offered with access, as Safari is. */
+add_task(
+  { skip_if: () => AppConstants.platform !== "macosx" },
+  async function a_browser_macos_refuses_asks_for_access() {
+    const dir = await makeTempDir("sval-import-refused");
+    const profile = PathUtils.join(dir, "Default");
+    await IOUtils.makeDirectory(profile);
+    const bookmarks = PathUtils.join(profile, "Bookmarks");
+    await IOUtils.writeJSON(bookmarks, {
+      roots: {
+        bookmark_bar: {
+          children: [
+            { type: "url", name: "Example", url: "https://example.com/" },
+          ],
+        },
+      },
+    });
+    await IOUtils.setPermissions(bookmarks, 0o000, false);
+    const { closed, doc } = await openImport({
+      chromium: [{ source: "edge", dir }],
+    });
+    await TestUtils.waitForCondition(
+      () => doc.querySelector("[data-source=edge] .sval-im-access-open"),
+      "Edge's row offers System Settings"
+    );
+    await IOUtils.setPermissions(bookmarks, 0o600, false);
+    doc.defaultView.dispatchEvent(new doc.defaultView.FocusEvent("focus"));
+    await TestUtils.waitForCondition(
+      () => doc.querySelector(".sval-im-tick:not(:disabled)"),
+      "Edge can be read once access is given"
+    );
+    Assert.ok(
+      !doc.querySelector(".sval-im-access-open"),
+      "and nothing is asked for"
+    );
+    doc.querySelector(".sval-im-cancel").click();
+    await closed;
+  }
+);
