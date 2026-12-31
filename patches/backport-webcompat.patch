@@ -3482,7 +3482,7 @@ index 0000000000..cee0c354cc
 +  ]
 +}
 diff --git a/browser/extensions/webcompat/data/shims.js b/browser/extensions/webcompat/data/shims.js
-index 58179565a1..db28afa6d6 100644
+index 58179565a1..b94f31c758 100644
 --- a/browser/extensions/webcompat/data/shims.js
 +++ b/browser/extensions/webcompat/data/shims.js
 @@ -4,7 +4,7 @@
@@ -3494,7 +3494,29 @@ index 58179565a1..db28afa6d6 100644
  
  const AVAILABLE_SHIMS = [
    {
-@@ -79,7 +79,7 @@ const AVAILABLE_SHIMS = [
+@@ -62,6 +62,21 @@ const AVAILABLE_SHIMS = [
+     matches: ["*://www.everestjs.net/static/st.v3.js*"],
+     onlyIfBlockedByETP: true,
+   },
++  {
++    id: "Adskeeper",
++    platform: "all",
++    name: "Adskeeper",
++    bug: "2108273",
++    hosts: ["klyker.com"],
++    matches: [
++      {
++        patterns: ["*://jsc.adskeeper.com/?_=*"],
++        target: "empty-shim.txt",
++        types: ["xmlhttprequest"],
++      },
++    ],
++    onlyIfBlockedByETP: true,
++  },
+   {
+     // keep this above AdSafeProtectedTrackingPixels
+     id: "AdSafeProtectedGoogleIMAAdapter",
+@@ -79,7 +94,7 @@ const AVAILABLE_SHIMS = [
      bug: "1713726",
      file: "google-ads.js",
      matches: [
@@ -3503,7 +3525,7 @@ index 58179565a1..db28afa6d6 100644
        {
          patterns: [
            "*://pagead2.googlesyndication.com/pagead/*.js*fcd=true",
-@@ -156,7 +156,12 @@ const AVAILABLE_SHIMS = [
+@@ -156,7 +171,12 @@ const AVAILABLE_SHIMS = [
      name: "Amazon Ad System",
      bug: "1977375",
      file: "empty-shim.txt",
@@ -3517,7 +3539,7 @@ index 58179565a1..db28afa6d6 100644
      onlyIfBlockedByETP: true,
    },
    {
-@@ -358,6 +363,15 @@ const AVAILABLE_SHIMS = [
+@@ -358,6 +378,15 @@ const AVAILABLE_SHIMS = [
      matches: ["*://ssl.google-analytics.com/ga.js"],
      onlyIfBlockedByETP: true,
    },
@@ -3533,7 +3555,7 @@ index 58179565a1..db28afa6d6 100644
    {
      id: "GoogleIMA",
      platform: "all",
-@@ -412,14 +426,36 @@ const AVAILABLE_SHIMS = [
+@@ -412,14 +441,36 @@ const AVAILABLE_SHIMS = [
        "aucklandfc.co.nz",
      ],
      matches: [
@@ -3575,7 +3597,7 @@ index 58179565a1..db28afa6d6 100644
    {
      id: "GoogleTrends",
      platform: "all",
-@@ -500,6 +536,15 @@ const AVAILABLE_SHIMS = [
+@@ -500,6 +551,15 @@ const AVAILABLE_SHIMS = [
      ],
      onlyIfBlockedByETP: true,
    },
@@ -5610,7 +5632,7 @@ index d26770b82f..875267f615 100644
 +  },
  };
 diff --git a/browser/extensions/webcompat/manifest.json b/browser/extensions/webcompat/manifest.json
-index 3c187d135e..9b0b11e9d6 100644
+index 3c187d135e..b9607b4d57 100644
 --- a/browser/extensions/webcompat/manifest.json
 +++ b/browser/extensions/webcompat/manifest.json
 @@ -2,7 +2,7 @@
@@ -5618,7 +5640,7 @@ index 3c187d135e..9b0b11e9d6 100644
    "name": "Web Compatibility Interventions",
    "description": "Urgent post-release fixes for web compatibility.",
 -  "version": "153.10.0",
-+  "version": "153.10.2",
++  "version": "153.10.3",
    "browser_specific_settings": {
      "gecko": {
        "id": "webcompat@mozilla.org",
