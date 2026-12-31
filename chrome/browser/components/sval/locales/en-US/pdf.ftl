@@ -178,6 +178,10 @@ sval-pdf-option-text-size = Size
 sval-pdf-option-draw-color = Color
 sval-pdf-option-draw-thickness = Thickness
 sval-pdf-option-draw-opacity = Opacity
+# The Opacity slider's value.
+# Variables:
+#   $percent (Number) - The opacity, from 1 to 100.
+sval-pdf-option-draw-opacity-value = { $percent }%
 sval-pdf-option-signature-new = New signature…
 # Variables:
 #   $description (String) - What the user called the signature.

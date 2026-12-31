@@ -497,6 +497,8 @@ panel-color-shade = Shade
 panel-color-shade-dark = Dark { $percent }%
 panel-color-shade-light = Light { $percent }%
 panel-color-transparency = Transparency
+# The Transparency slider's value.
+panel-color-transparency-value = { $percent }%
 # Omarchy is the name of a Linux system.
 panel-color-desktop-theme = Start from your Omarchy theme
 # A link after the line that says why Transparency is off.

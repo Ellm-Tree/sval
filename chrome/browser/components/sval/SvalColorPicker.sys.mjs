@@ -1810,7 +1810,7 @@ export class SvalColorPicker {
       row,
       t / max,
       `linear-gradient(90deg, ${tint}, ${clear}), var(--sval-cp-checker)`,
-      `${Math.round(t * 100)}%`
+      text("panel-color-transparency-value", { percent: Math.round(t * 100) })
     );
   }
 
@@ -1825,9 +1825,6 @@ export class SvalColorPicker {
     slider.thumb.style.left = `calc(${THUMB_INSET}px + (100% - ${2 * THUMB_INSET}px) * ${clamp(at).toFixed(4)})`;
     slider.value.textContent = value;
     slider.slider.setAttribute("aria-valuenow", String(Math.round(at * 100)));
-    slider.slider.setAttribute(
-      "aria-valuetext",
-      value || `${Math.round(at * 100)}%`
-    );
+    slider.slider.setAttribute("aria-valuetext", value);
   }
 }

@@ -139,6 +139,16 @@ function greenWorkspace() {
   });
 }
 
+/**
+ * @param {number} share A transparency, 0..1.
+ * @returns {string} What the Transparency slider says for it.
+ */
+function transparencyText(share) {
+  return fluentText("sval/panel.ftl", "panel-color-transparency-value", {
+    args: { percent: Math.round(share * 100) },
+  });
+}
+
 add_setup(async function the_window_is_ready() {
   await within(SvalPanel.started, 10_000, "the panel starting");
 });
@@ -311,7 +321,7 @@ add_task(async function transparency_is_kept_and_shown_where_it_can_be() {
   const transparency = sliderNamed(doc, "Transparency");
   Assert.equal(
     transparency.getAttribute("aria-valuetext"),
-    `${Math.round(SvalColor.DEFAULT_TRANSPARENCY * 100)}%`,
+    transparencyText(SvalColor.DEFAULT_TRANSPARENCY),
     "a Workspace that holds no transparency opens at Sval's default"
   );
   Assert.less(rootAlpha(), 1, "and its window shows through");
@@ -436,13 +446,13 @@ add_task(async function sval_default_is_sval_own_window() {
   );
   Assert.equal(
     sliderNamed(again.doc, "Transparency").getAttribute("aria-valuetext"),
-    `${Math.round(SvalColor.maxTransparency() * 100)}%`,
+    transparencyText(SvalColor.maxTransparency()),
     "at the transparency it was given"
   );
   clickSwatch(again.doc, "blue");
   Assert.equal(
     sliderNamed(again.doc, "Transparency").getAttribute("aria-valuetext"),
-    `${Math.round(SvalColor.maxTransparency() * 100)}%`,
+    transparencyText(SvalColor.maxTransparency()),
     "a preset keeps the transparency"
   );
   again.doc.querySelector(".sval-nw-cancel").click();

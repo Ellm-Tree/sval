@@ -44,6 +44,14 @@ message.
   so the string can't arrive a frame later, as `document.l10n`'s does.
 - **Reading a message in markup.** A chrome document's own markup names its
   message with `data-l10n-id`, as Gecko's does.
+- **A page's language and direction come from Fluent.** Gecko writes the
+  app's language and direction on the root of a document that links a
+  Fluent file (`DocumentL10n::InitialTranslationCompleted`). Every page of
+  Sval's links one, a page whose text is all set by script included, and
+  none writes `lang`, `xml:lang` or `dir` on its root. `xml:lang` would
+  hide the language Gecko writes (`nsIContent::GetLang`).
+  `about:agentblocked` alone says `lang="en"`: its text is English in
+  every language, because an AI app's model reads it.
 - **Changing the language restarts Sval.** A string read in script stays
   in the language it was read in. The restart brings back the windows and
   tabs, as an update's does.

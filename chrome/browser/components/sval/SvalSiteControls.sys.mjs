@@ -3181,7 +3181,9 @@ class SiteControls {
               doc,
               "span",
               { className: "sval-site-zoom-tick-label" },
-              `${Math.round(value * 100)}%`
+              text("site-menu-zoom-percent", {
+                percent: Math.round(value * 100),
+              })
             )
           : null
       );

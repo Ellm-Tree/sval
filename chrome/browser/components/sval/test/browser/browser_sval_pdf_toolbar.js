@@ -341,7 +341,9 @@ add_task(async function the_keyboard_and_a_screen_reader_follow_the_toolbar() {
   Assert.equal(draw.getAttribute("aria-expanded"), "true", "which is open");
   Assert.equal(
     popover.querySelector('[data-field="draw-opacity"]').ariaValueText,
-    "100%",
+    fluentText("sval/pdf.ftl", "sval-pdf-option-draw-opacity-value", {
+      args: { percent: 100 },
+    }),
     "opacity is said as a percentage"
   );
   await keyOn(popover, "KEY_Escape", "the popover");

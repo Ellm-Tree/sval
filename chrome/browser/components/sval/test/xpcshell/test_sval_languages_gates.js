@@ -117,10 +117,13 @@ add_task(async function a_pack_runs_only_in_its_release() {
   // Another build of the same release keeps the pack.
   await startAnotherBuild();
   Assert.equal(packInUse(), RELEASE);
+  Assert.ok(appText(), "what the pack lacks is still said");
 
   // The next release starts with no network and no pack of its own.
   await startAnotherBuild(NEXT);
-  Assert.equal(packInUse(), null, "Sval runs in English");
+  Assert.equal(packInUse(), null, "the pack's text is gone");
+  Assert.equal(Services.locale.appLocaleAsBCP47, "en-US");
+  Assert.ok(appText(), "Sval runs in English");
   Assert.ok(!Services.locale.availableLocales.includes("de"));
   Assert.ok((await germanPack()).appDisabled, "the old pack is off");
 
@@ -145,7 +148,7 @@ add_task(async function a_pack_whose_file_changed_is_turned_off() {
     .QueryInterface(Ci.nsIJARURI)
     .JARFile.QueryInterface(Ci.nsIFileURL).file;
 
-  await AddonTestUtils.promiseShutdownManager();
+  await quit();
   const { lastModifiedTime } = installed;
   await IOUtils.write(installed.path, other.bytes);
   installed.lastModifiedTime = lastModifiedTime;

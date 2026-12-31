@@ -9,7 +9,7 @@
   it from what the opener passes in.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" data-l10n-sync="true">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -22,6 +22,11 @@
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
     />
+    <!-- The page's text is set by script. Linking Fluent is what has Gecko
+       - write the app's language and direction on the root
+       - (`DocumentL10n::InitialTranslationCompleted`). -->
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/common.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"

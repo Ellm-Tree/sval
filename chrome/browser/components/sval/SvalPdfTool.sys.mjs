@@ -11,6 +11,9 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const pdfText = textFrom("sval/pdf.ftl");
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -192,7 +195,9 @@ export class SvalPdfTool {
         input.value = field.value;
       }
       if (name === "draw-opacity") {
-        input.ariaValueText = `${Math.round(field.value * 100)}%`;
+        input.ariaValueText = pdfText("sval-pdf-option-draw-opacity-value", {
+          percent: Math.round(field.value * 100),
+        });
       }
     }
   }

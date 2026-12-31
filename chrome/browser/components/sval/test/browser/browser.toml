@@ -908,6 +908,8 @@ skip-if = [
 
 ["browser_sval_page_font.js"]
 
+["browser_sval_page_language.js"]
+
 ["browser_sval_page_menu.js"]
 support-files = ["../../../../../toolkit/components/pdfjs/test/file_pdfjs_test.pdf"]
 

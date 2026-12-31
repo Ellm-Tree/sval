@@ -1802,6 +1802,16 @@ async function openedSvalDialog(win = window) {
     "the card fits the box"
   );
   Assert.ok(BrowserTestUtils.isVisible(box._frame), "and the dialog shows");
+  await within(doc.l10n.ready, 10_000, "the dialog's translation");
+  Assert.equal(
+    doc.documentElement.getAttribute("lang"),
+    Services.locale.appLocaleAsBCP47,
+    "in the app's language"
+  );
+  Assert.ok(
+    doc.documentElement.matches(`:lang(${Services.locale.appLocaleAsBCP47})`),
+    "with no other language over it"
+  );
   return { doc, dialog };
 }
 

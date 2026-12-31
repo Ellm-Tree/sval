@@ -194,6 +194,15 @@ async function reasonOf(promise) {
 const germanPack = () => AddonManager.getAddonByID(ID);
 
 /**
+ * @returns {string} A message of Sval's own, which the app's English holds
+ *   and every pack falls back to.
+ */
+const appText = () =>
+  new Localization(["sval/common.ftl"], true).formatValueSync(
+    "keys-name-space"
+  );
+
+/**
  * @returns {?string} The release that the pack Sval runs in says it was
  *   built for, or null while Sval runs in English.
  */
@@ -204,9 +213,29 @@ function packInUse() {
     );
   } catch {
     // English has no such message, and in automation a missing one throws
-    // (`MaybeReportErrorsToGecko`).
+    // (`MaybeReportErrorsToGecko`). A registry with no sources throws the
+    // same way, so English has to format for this to be English.
+    appText();
     return null;
   }
+}
+
+/**
+ * Ends this run of Sval as a quit does. `promiseShutdownManager` clears
+ * every source of the registry, the app's own with the packs'. A process
+ * starts with one source per `l10n-registry` category entry, for the
+ * packaged locales (`L10N_REGISTRY` in l10nregistry-ffi's `registry.rs`), so
+ * the next start here gets the same.
+ */
+async function quit() {
+  await AddonTestUtils.promiseShutdownManager();
+  L10nRegistry.getInstance().registerSources(
+    Array.from(
+      Services.catMan.enumerateCategory("l10n-registry"),
+      ({ entry, value }) =>
+        new L10nFileSource(entry, "app", Services.locale.packagedLocales, value)
+    )
+  );
 }
 
 /**
@@ -215,7 +244,7 @@ function packInUse() {
  * @param {string} [release] The release the new build is.
  */
 async function startAnotherBuild(release) {
-  await AddonTestUtils.promiseShutdownManager();
+  await quit();
   if (release) {
     await useTestSource(release);
   }
