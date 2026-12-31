@@ -28,6 +28,7 @@ import { SvalHomePage } from "moz-src:///browser/components/sval/SvalHomePage.sy
 import { SvalIdentifyAsChrome } from "moz-src:///browser/components/sval/SvalIdentifyAsChrome.sys.mjs";
 import { SvalJavascript } from "moz-src:///browser/components/sval/SvalJavascript.sys.mjs";
 import { SvalKeepLinks } from "moz-src:///browser/components/sval/SvalKeepLinks.sys.mjs";
+import { SvalLanguages } from "moz-src:///browser/components/sval/SvalLanguages.sys.mjs";
 import { SvalLauncherCommands } from "moz-src:///browser/components/sval/SvalLauncherCommands.sys.mjs";
 import { SvalLauncherTabs } from "moz-src:///browser/components/sval/SvalLauncherTabs.sys.mjs";
 import { SvalPageStyle } from "moz-src:///browser/components/sval/SvalPageStyle.sys.mjs";
@@ -93,6 +94,7 @@ export const SvalStartup = {
     SvalSecureDns.start();
     SvalSiteProtections.start();
     SvalReleaseCandidates.start();
+    SvalLanguages.start();
     // Last, since it starts settings sync, which the fingerprinting overrides
     // must precede. The engine starts and reads this device's copy while the
     // first window opens, so the window draws the workspaces as it opens.

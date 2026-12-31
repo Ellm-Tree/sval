@@ -908,6 +908,9 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", false); // upstream: 
 // from services.addons.mozilla.org as soon as the category opens. The
 // languages Sval ships stay listed.
 pref("intl.multilingual.downloadEnabled", false); // upstream: true
+// Text that Sval reads in script keeps the language it was read in, so
+// Settings asks for a restart when Sval's language changes.
+pref("intl.multilingual.liveReload", false); // upstream: true
 
 // Secure DNS: the network's own DNS until the user picks
 // encrypted DNS in Protections, so no automatic rollout and none of its probe

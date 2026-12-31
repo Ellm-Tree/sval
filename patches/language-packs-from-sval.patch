@@ -1,0 +1,413 @@
+Sval: accept Sval's own language packs, each in its release alone
+
+Sval's language packs are Gecko's language pack add-ons, which Mozilla has
+not signed, and Gecko refuses an unsigned one. Turning that check off would
+let a page, a file or a policy install any pack. So the check stays, no
+pref turns it off outside automation (AddonSettings), and one kind of pack
+passes it: a pack that SvalLanguages asked the add-on manager to install
+from a list the key for Sval's updates signed. The add-on manager has a download's
+SHA-256 when it reads the manifest (AddonInstall.loadManifest), and
+SvalLanguages answers with a mark, the hash and the list's release, for a
+locale add-on with an @sval.app id whose hash it asked for. The mark is kept
+with the add-on (PROP_JSON_FIELDS), so it lasts across restarts and goes
+with a staged pack's metadata.
+
+The mark stands in for the signature at each place Gecko asks for one:
+
+- AddonInstall.loadManifest lets a marked download through.
+- XPIInstall.installStagedAddon gives a staged pack its mark back when the
+  file still has the mark's hash.
+- AddonInternal.isCorrectlySigned takes a marked pack as signed in the
+  release the mark names. Another release's pack lacks the .properties
+  keys this release added, and a missing key throws.
+- XPIDatabase.verifySignatures, Gecko's daily check, drops the mark of a
+  pack whose file changed.
+
+Gecko weighs every add-on again when the application version changes
+(XPIProvider.checkForChanges). A Sval release keeps its ESR's version, so
+another build of the same version does the same, before any add-on starts.
+That turns the last release's pack off at the first start after an update.
+
+A marked pack names no update address, so Gecko would ask Mozilla's add-on
+site about it. It can't be upgraded by an update check
+(AddonInternal.permissions), and where an application update stages each
+language pack's next version (AppUpdate.stageLangpackUpdates), Sval's comes
+from the next release's signed list. UpdateService passes that release, the
+update's displayVersion, through AddonManager.stageLangpacksForAppUpdate.
+
+Mozilla's tests follow: test_signed_langpack.js expects the pref to turn
+nothing off, and languagePackUpdates.js checks the release it is handed and
+drops the telemetry Sval records none of.
+
+diff --git a/toolkit/mozapps/extensions/AddonManager.sys.mjs b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+index 7074e42fda..1956f306e8 100644
+--- a/toolkit/mozapps/extensions/AddonManager.sys.mjs
++++ b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+@@ -4358,10 +4358,10 @@ export var AddonManager = {
+     return AddonManagerInternal.uninstallSystemProfileAddon(aID);
+   },
+ 
+-  stageLangpacksForAppUpdate(appVersion, platformVersion) {
++  stageLangpacksForAppUpdate(appVersion, platformVersion, release) {
+     return AddonManagerInternal._getProviderByName(
+       "XPIProvider"
+-    ).stageLangpacksForAppUpdate(appVersion, platformVersion);
++    ).stageLangpacksForAppUpdate(appVersion, platformVersion, release);
+   },
+ 
+   /**
+diff --git a/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs b/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs
+index a0b32e4ec1..4a23fbb2f6 100644
+--- a/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/AddonSettings.sys.mjs
+@@ -39,12 +39,18 @@ if (AppConstants.MOZ_REQUIRE_SIGNING && !Cu.isInAutomation) {
+     PREF_SIGNATURES_REQUIRED,
+     false
+   );
+-  XPCOMUtils.defineLazyPreferenceGetter(
+-    AddonSettings,
+-    "LANGPACKS_REQUIRE_SIGNING",
+-    PREF_LANGPACK_SIGNATURES,
+-    false
+-  );
++  // Sval: outside automation no pref turns the check off, so no policy or
++  // profile can make an unsigned language pack usable.
++  if (Cu.isInAutomation) {
++    XPCOMUtils.defineLazyPreferenceGetter(
++      AddonSettings,
++      "LANGPACKS_REQUIRE_SIGNING",
++      PREF_LANGPACK_SIGNATURES,
++      false
++    );
++  } else {
++    makeConstant("LANGPACKS_REQUIRE_SIGNING", true);
++  }
+ }
+ 
+ /**
+diff --git a/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs b/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
+index 347a4f3171..d14d81ee2b 100644
+--- a/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
+@@ -28,6 +28,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+   PermissionsUtils: "resource://gre/modules/PermissionsUtils.sys.mjs",
+   QuarantinedDomains: "resource://gre/modules/ExtensionPermissions.sys.mjs",
++  SvalLanguages: "moz-src:///browser/components/sval/SvalLanguages.sys.mjs",
+   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+ });
+ 
+@@ -152,6 +153,8 @@ const PROP_JSON_FIELDS = [
+   "installTelemetryInfo",
+   "recommendationState",
+   "rootURI",
++  // Sval: the mark of one of Sval's language packs.
++  "svalPack",
+ ];
+ 
+ // Keep in sync with ALL_XPI_TYPES in XPIProvider.sys.mjs.
+@@ -445,6 +448,11 @@ export class AddonInternal {
+   }
+ 
+   get isCorrectlySigned() {
++    // Sval: Sval's mark stands in for a signature on one of its language
++    // packs, and holds in the release the pack was built for.
++    if (this.svalPack) {
++      return lazy.SvalLanguages.runsMark(this.svalPack);
++    }
+     switch (this.location.name) {
+       case KEY_APP_SYSTEM_PROFILE:
+         // Add-ons installed via Normandy must be signed by the system
+@@ -832,7 +840,13 @@ export class AddonInternal {
+       // Builtin addons are only upgraded with Firefox (or app) updates.
+       let isSystem = this.location.isSystem || this.location.isBuiltin;
+       // Add-ons that are installed by a file link cannot be upgraded.
+-      if (!isSystem && !this.location.isLinkedAddon(this.id)) {
++      // Sval: a release brings its own language packs, so no update check
++      // asks a server about one.
++      if (
++        !isSystem &&
++        !this.location.isLinkedAddon(this.id) &&
++        !this.svalPack
++      ) {
+         permissions |= lazy.AddonManager.PERM_CAN_UPGRADE;
+       }
+     }
+@@ -2206,6 +2220,14 @@ export const XPIDatabase = {
+ 
+         const changedProperties = [];
+ 
++        // Sval: the mark goes when the file is no longer the one marked.
++        if (addon.svalPack) {
++          addon.svalPack = lazy.SvalLanguages.checkedMark(
++            addon.svalPack,
++            addon._sourceBundle
++          );
++        }
++
+         if (signedState != addon.signedState) {
+           addon.signedState = signedState;
+           changedProperties.push("signedState");
+diff --git a/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs b/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
+index 82788f651d..1fc55d5e3c 100644
+--- a/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
+@@ -38,6 +38,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ProductAddonChecker:
+     "resource://gre/modules/addons/ProductAddonChecker.sys.mjs",
+   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
++  SvalLanguages: "moz-src:///browser/components/sval/SvalLanguages.sys.mjs",
+   UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+ });
+ 
+@@ -1680,7 +1681,18 @@ class AddonInstall {
+       }
+ 
+       if (XPIExports.XPIDatabase.mustSign(this.addon.type)) {
+-        if (this.addon.signedState <= AddonManager.SIGNEDSTATE_MISSING) {
++        // Sval: a language pack that Sval's signed list names takes Sval's
++        // mark in place of a signature.
++        if (this.addon.type == "locale") {
++          this.addon.svalPack = lazy.SvalLanguages.packMark(
++            this.addon,
++            this.fileHash
++          );
++        }
++        if (
++          this.addon.signedState <= AddonManager.SIGNEDSTATE_MISSING &&
++          !this.addon.svalPack
++        ) {
+           // This add-on isn't properly signed by a signature that chains to the
+           // trusted root.
+           let state = this.addon.signedState;
+@@ -4250,16 +4262,22 @@ var AppUpdate = {
+     });
+   },
+ 
+-  async stageLangpackUpdates(nextVersion, nextPlatformVersion) {
++  async stageLangpackUpdates(nextVersion, nextPlatformVersion, nextRelease) {
+     let updates = [];
+     let addons = await AddonManager.getAddonsByTypes(["locale"]);
+     for (let addon of addons) {
+       updates.push(
+-        this.findAddonUpdates(
+-          addon,
+-          AddonManager.UPDATE_WHEN_NEW_APP_DETECTED,
+-          nextVersion,
+-          nextPlatformVersion
++        // Sval: one of Sval's language packs has no update address. Its next
++        // version comes from the signed list of the release the update
++        // leads to.
++        (
++          lazy.SvalLanguages.updateFor(addon, nextRelease) ??
++          this.findAddonUpdates(
++            addon,
++            AddonManager.UPDATE_WHEN_NEW_APP_DETECTED,
++            nextVersion,
++            nextPlatformVersion
++          )
+         )
+           .then(update => update && this.stageLangpackInstall(update))
+           .catch(e => {
+@@ -4283,8 +4301,12 @@ export var XPIInstall = {
+   loadManifestFromFile,
+   uninstallAddonFromLocation,
+ 
+-  stageLangpacksForAppUpdate(nextVersion, nextPlatformVersion) {
+-    return AppUpdate.stageLangpackUpdates(nextVersion, nextPlatformVersion);
++  stageLangpacksForAppUpdate(nextVersion, nextPlatformVersion, nextRelease) {
++    return AppUpdate.stageLangpackUpdates(
++      nextVersion,
++      nextPlatformVersion,
++      nextRelease
++    );
+   },
+ 
+   // Keep track of in-progress operations that support cancel()
+@@ -4402,9 +4424,19 @@ export var XPIInstall = {
+ 
+     let addon = await loadManifestFromFile(source, location);
+ 
++    // Sval: a staged language pack keeps the mark it was staged with while
++    // the file is still the one marked.
++    if (metadata.svalPack) {
++      addon.svalPack = lazy.SvalLanguages.checkedMark(
++        metadata.svalPack,
++        source
++      );
++    }
++
+     if (
+       XPIExports.XPIDatabase.mustSign(addon.type) &&
+-      addon.signedState <= AddonManager.SIGNEDSTATE_MISSING
++      addon.signedState <= AddonManager.SIGNEDSTATE_MISSING &&
++      !addon.svalPack
+     ) {
+       throw new Error(
+         `Refusing to install staged add-on ${id} with signed state ${addon.signedState}`
+diff --git a/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs b/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
+index 98e27f7e7d..24d0f90374 100644
+--- a/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIProvider.sys.mjs
+@@ -3291,6 +3291,17 @@ export var XPIProvider = {
+   checkForChanges(aAppChanged, aOldAppVersion, aOldPlatformVersion) {
+     logger.debug("checkForChanges");
+ 
++    // Sval: a Sval release keeps its ESR's application version, and a
++    // language pack runs in one release alone, so another build of the same
++    // version checks every add-on again, as another version does.
++    if (
++      aAppChanged === false &&
++      Services.appinfo.appBuildID !=
++        Services.prefs.getCharPref(PREF_EM_LAST_APP_BUILD_ID, "")
++    ) {
++      aAppChanged = true;
++    }
++
+     // Keep track of whether and why we need to open and update the database at
+     // startup time.
+     let updateReasons = [];
+diff --git a/toolkit/mozapps/extensions/test/xpcshell/test_signed_langpack.js b/toolkit/mozapps/extensions/test/xpcshell/test_signed_langpack.js
+index 421d40f4a0..7c31ff6251 100644
+--- a/toolkit/mozapps/extensions/test/xpcshell/test_signed_langpack.js
++++ b/toolkit/mozapps/extensions/test/xpcshell/test_signed_langpack.js
+@@ -54,14 +54,9 @@ add_task(useAMOStageCert(), async function () {
+   Services.prefs.setBoolPref(PREF_SIGNATURES_GENERAL, false);
+   await installShouldFail(unsignedXPI);
+ 
+-  // But with the langpack signing pref off, unsigned langpack should
+-  // install only on non-release builds.
++  // Outside automation the langpack signing pref turns nothing off.
+   Services.prefs.setBoolPref(PREF_SIGNATURES_LANGPACKS, false);
+-  if (AppConstants.MOZ_REQUIRE_SIGNING) {
+-    await installShouldFail(unsignedXPI);
+-  } else {
+-    await installShouldSucceed(unsignedXPI);
+-  }
++  await installShouldFail(unsignedXPI);
+ 
+   await promiseShutdownManager();
+ });
+diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
+index 30655cf681..ba861d62b1 100644
+--- a/toolkit/mozapps/update/UpdateService.sys.mjs
++++ b/toolkit/mozapps/update/UpdateService.sys.mjs
+@@ -5965,9 +5965,12 @@ class Downloader {
+ 
+     // Note that we don't care about success or failure here, either way we will
+     // continue with the update process.
++    // Sval: displayVersion is the Sval release, which names the signed list
++    // of that release's language packs.
+     let langPackPromise = lazy.AddonManager.stageLangpacksForAppUpdate(
+       update.appVersion,
+-      update.appVersion
++      update.appVersion,
++      update.displayVersion
+     )
+       .catch(error => {
+         LOG(
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/languagePackUpdates.js b/toolkit/mozapps/update/tests/unit_aus_update/languagePackUpdates.js
+index c2031a8cd4..518d0df25e 100644
+--- a/toolkit/mozapps/update/tests/unit_aus_update/languagePackUpdates.js
++++ b/toolkit/mozapps/update/tests/unit_aus_update/languagePackUpdates.js
+@@ -10,9 +10,6 @@ const { XPIExports } = ChromeUtils.importESModule(
+ const { setTimeout } = ChromeUtils.importESModule(
+   "resource://gre/modules/Timer.sys.mjs"
+ );
+-const { TelemetryTestUtils } = ChromeUtils.importESModule(
+-  "resource://testing-common/TelemetryTestUtils.sys.mjs"
+-);
+ 
+ AddonTestUtils.init(this);
+ setupTestCommon();
+@@ -32,12 +29,14 @@ function mockLangpackUpdate() {
+   let stagingCall = Promise.withResolvers();
+   XPIExports.XPIInstall.stageLangpacksForAppUpdate = (
+     appVersion,
+-    platformVersion
++    platformVersion,
++    release
+   ) => {
+     let result = Promise.withResolvers();
+     stagingCall.resolve({
+       appVersion,
+       platformVersion,
++      release,
+       resolve: result.resolve,
+       reject: result.reject,
+     });
+@@ -60,10 +59,6 @@ add_setup(async function () {
+ });
+ 
+ add_task(async function testLangpackUpdateSuccess() {
+-  let histogram = TelemetryTestUtils.getAndClearHistogram(
+-    "UPDATE_LANGPACK_OVERTIME"
+-  );
+-
+   let updateDownloadNotified = false;
+   let notified = waitForEvent("update-downloaded").then(
+     () => (updateDownloadNotified = true)
+@@ -71,7 +66,7 @@ add_task(async function testLangpackUpdateSuccess() {
+ 
+   let stagingCall = mockLangpackUpdate();
+ 
+-  await downloadUpdate();
++  await downloadUpdate({ updateProps: { displayVersion: "1.2.3-rc.4" } });
+ 
+   // We have to wait for UpdateService's onStopRequest to run far enough that
+   // the notification will have been sent if the language pack update completed.
+@@ -82,7 +77,7 @@ add_task(async function testLangpackUpdateSuccess() {
+     "Should not have seen the notification yet."
+   );
+ 
+-  let { appVersion, platformVersion, resolve } = await stagingCall;
++  let { appVersion, platformVersion, release, resolve } = await stagingCall;
+   Assert.equal(
+     appVersion,
+     DEFAULT_UPDATE_VERSION,
+@@ -93,19 +88,12 @@ add_task(async function testLangpackUpdateSuccess() {
+     DEFAULT_UPDATE_VERSION,
+     "Should see the right platform version"
+   );
++  Assert.equal(release, "1.2.3-rc.4", "Should see the update's Sval release");
+ 
+   resolve();
+ 
+   await notified;
+ 
+-  // Because we resolved the lang pack call after the download completed a value
+-  // should have been recorded in telemetry.
+-  let snapshot = histogram.snapshot();
+-  Assert.ok(
+-    !Object.values(snapshot.values).every(val => val == 0),
+-    "Should have recorded a time"
+-  );
+-
+   // Reload the update manager so that we can download the same update again
+   await reloadUpdateManagerData(true);
+ });
+@@ -204,9 +192,6 @@ add_task(async function testRedownload() {
+   // download the complete mar. We should only call the add-ons manager to stage
+   // language packs once in this case.
+   Services.prefs.setBoolPref(PREF_APP_UPDATE_STAGING_ENABLED, false);
+-  let histogram = TelemetryTestUtils.getAndClearHistogram(
+-    "UPDATE_LANGPACK_OVERTIME"
+-  );
+ 
+   let partialPatch = getRemotePatchString({
+     type: "partial",
+@@ -261,14 +246,6 @@ add_task(async function testRedownload() {
+   Assert.equal(downloadCount, 2, "Should have seen two downloads");
+   Assert.equal(stageCount, 1, "Should have only tried to stage langpacks once");
+ 
+-  // Because we resolved the lang pack call before the download completed a value
+-  // should not have been recorded in telemetry.
+-  let snapshot = histogram.snapshot();
+-  Assert.ok(
+-    Object.values(snapshot.values).every(val => val == 0),
+-    "Should have recorded a time"
+-  );
+-
+   // Reload the update manager so that we can download the same update again
+   await reloadUpdateManagerData(true);
+ });

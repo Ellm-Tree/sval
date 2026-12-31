@@ -674,6 +674,8 @@ browser.jar:
     content/browser/sval/home/Outfit.ttf      (home/Outfit.ttf)
     content/browser/sval/home/JetBrainsMono.ttf (home/JetBrainsMono.ttf)
     content/browser/sval/home/starfield-stars-only-1920x1080.svg (home/starfield-stars-only-1920x1080.svg)
+    content/browser/sval/update-primary.der   (/toolkit/mozapps/update/updater/release_primary.der)
+    content/browser/sval/update-secondary.der (/toolkit/mozapps/update/updater/release_secondary.der)
     content/browser/sval/home/app-icon.svg    (/browser/branding/sval/src/masters/01-app-icon.svg)
     content/browser/sval/home/mark.svg        (/browser/branding/sval/content/app-icon-unplated.svg)
     content/browser/sval/home/mark-light.svg  (/browser/branding/sval/content/app-icon-unplated-light.svg)

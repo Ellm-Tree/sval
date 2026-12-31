@@ -106,12 +106,14 @@ same inputs give the same bytes.
   Sval has not translated is an empty file, and Fluent falls back message
   by message.
 - **Its branding is Sval's.** Mozilla's `brand.ftl` never reaches a pack.
-- **It carries the Sval version it was built for.** Gecko checks a pack
-  against the ESR's version, which every Sval release on that ESR shares,
-  so Gecko alone would run a pack built for another release, and that pack
-  would lack the `.properties` keys the release added. Sval reads the
-  pack's version at startup. With a pack for another release it runs in
-  English and fetches the one for its own (§6).
+- **It runs in the release it was built for, and no other.** Gecko checks
+  a pack against the ESR's version, which every Sval release on that ESR
+  shares, so Gecko alone would run a pack built for another release, and
+  that pack would lack the `.properties` keys the release added. The
+  add-on manager keeps the release with the pack (below) and turns off a
+  pack of another release, at the first start of another build and before
+  any window opens. Sval then runs in English and fetches its own release's
+  pack (§6).
 
 The release publishes the packs with a list of them:
 
@@ -121,18 +123,52 @@ The release publishes the packs with a list of them:
 
 `packs.json` names the release and, for each pack, its language, file,
 size and SHA-256. A language's name in that language comes from Gecko
-(`mozIntl.getLocaleDisplayNames`). `packs.json.sig` is an Ed25519
-signature over the list's bytes. Sval checks it with WebCrypto against a
-public key in the build before it reads the list, and installs a pack with
-`AddonManager.getInstallForURL` and the list's hash. A signed list, in
-place of hashes inside the build, lets a running Sval fetch the next
-version's pack before an update (§6). Like every release file, a pack is
-never replaced: a corrected translation ships in the next release.
+(`mozIntl.getLocaleDisplayNames`).
+
+`packs.json.sig` is a signature over the list's bytes by the key that signs
+Sval's updates: RSA with PKCS #1 v1.5 padding and SHA-384, the raw bytes
+that `openssl dgst -sha384 -sign` writes. Whoever holds that key can
+already replace the whole app, so a key of the list's own would add a
+secret to protect and nothing to trust. The build packages the two
+certificates its updater is compiled with (`release_primary.der`,
+`release_secondary.der`), and `SvalLanguages.sys.mjs` takes each one's
+public key (`nsIX509Cert.subjectPublicKeyInfo`) and checks the signature
+with WebCrypto before it reads the list. Either key may have signed, as
+with an update. A signature over a list can't pass as an update's, or an
+update's as a list's: the bytes an update's signature covers begin with
+`MAR1`, which the updater requires and no JSON begins with. A list that
+fails the check, names another release or is malformed is refused whole.
+Sval installs a pack with
+`AddonManager.getInstallForURL` and the list's hash, with no prompt. A
+signed list, in place of hashes inside the build, lets a running Sval fetch
+the next version's pack before an update (§6). Like every release file, a
+pack is never replaced: a corrected translation ships in the next release.
 
 Gecko refuses a language pack Mozilla has not signed
-(`extensions.langpacks.signatures.required`). Turning that off would let
-any page offer one. A patch to the add-on manager's check lets through a
-pack whose hash Sval's signed list holds, and nothing else.
+(`extensions.langpacks.signatures.required`), and in Sval no pref, policy
+or profile turns that off. Sval's packs pass in one way
+(`language-packs-from-sval.patch`):
+
+- **The mark.** When a download ends, the add-on manager has the file's
+  SHA-256 (`AddonInstall.loadManifest`). A language pack with an
+  `@sval.app` id whose hash `SvalLanguages` took from a verified list, and
+  asked the add-on manager to install, gets a mark: that hash and the
+  list's release. The mark stands in for the signature. Any other unsigned
+  pack is refused as before, whoever offers it: a page, a file, a policy, or
+  a file left in the profile.
+- **Where it is kept.** In the add-on database, with the pack's other
+  metadata, and with a staged pack's until the restart installs it. A pack
+  the database has no mark for is unsigned.
+- **When it is checked again.** A staged pack keeps its mark only if the
+  file still has the mark's hash when the restart installs it
+  (`installStagedAddon`), and so does an installed pack each time Gecko
+  checks every add-on's signature, once a day (`verifySignatures`).
+- **The release.** A marked pack counts as signed only in the release its
+  mark names (`isCorrectlySigned`). Gecko weighs each add-on again when the
+  application's version changes, and a Sval release keeps its ESR's
+  version, so in Sval a new build does the same (`checkForChanges`).
+- **No update check.** A marked pack can't be upgraded by an update check,
+  so Gecko never asks Mozilla's add-on site about one.
 
 ## 5. What a download tells the host, and what sites see
 
@@ -151,11 +187,19 @@ shows a site nothing.
 
 An update that is ready waits while Gecko stages the new version's packs
 (`UpdateService`'s `_startLangPackUpdates`, `app.update.langpack.enabled`).
-Gecko's step asks each pack's update address, and Sval's packs have none,
-so a patch to `AppUpdate.stageLangpackUpdates` takes the pack from the new
-version's signed list. If the pack can't be fetched within Gecko's wait
-(`app.update.langpack.timeout`) the update goes ahead, Sval starts in
-English, and it fetches the pack once it is running and offers the restart.
+Gecko's step asks each pack's update address, and Sval's packs have none.
+The update's `displayVersion` in `update.xml` is the new Sval version, and
+for each of Sval's packs `AppUpdate.stageLangpackUpdates` takes that
+version's pack from its signed list and stages it as Gecko stages its own.
+The restart into the update installs it, so the update starts in the user's
+language.
+
+If the pack can't be fetched within Gecko's wait
+(`app.update.langpack.timeout`) the update goes ahead and Sval starts in
+English, because the pack it has is the last release's. Once running, Sval
+stages its own release's pack for the next start (`ensureCurrent`) and
+offers the restart. A staged pack changes nothing until then, so the UI is
+never half in one language.
 
 ## 7. First run
 

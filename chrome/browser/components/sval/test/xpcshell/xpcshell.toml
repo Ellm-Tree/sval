@@ -233,6 +233,15 @@ support-files = ["data/import/zen/**"]
 
 ["test_sval_kagi_privacy_pass.js"]
 
+["test_sval_languages_gates.js"]
+head = "languages_head.js"
+
+["test_sval_languages_list.js"]
+head = "languages_head.js"
+
+["test_sval_languages_update.js"]
+head = "languages_head.js"
+
 ["test_sval_launcher_tabs_match.js"]
 head = "panel_model_head.js"
 

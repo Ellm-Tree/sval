@@ -615,11 +615,14 @@ toolkit/content/tests/chrome/test_menulist_position.xhtml  # covers own-menu-sty
 toolkit/content/tests/chrome/test_notificationbox.xhtml  # covers notification-bar-sval-sheet
 toolkit/modules/subprocess/test/xpcshell/test_subprocess.js  # covers subprocess-kill-after-exit
 toolkit/modules/tests/xpcshell/test_UpdateUtils_url.js  # covers update-release-candidates
+toolkit/mozapps/extensions/test/xpcshell/test_signed_langpack.js  # covers language-packs-from-sval
 toolkit/mozapps/extensions/test/xpcshell/test_update.js browser.sval.extensions.updateWaitDays=0  # covers extension-update-wait; Settings, Extensions: "Days to wait before installing extension updates" set to 0
 toolkit/mozapps/extensions/test/xpcshell/test_update_strictcompat.js browser.sval.extensions.updateWaitDays=0  # covers extension-update-wait; Settings, Extensions: "Days to wait before installing extension updates" set to 0
+toolkit/mozapps/extensions/test/xpcshell/test_webextension_langpack.js  # covers language-packs-from-sval
 toolkit/mozapps/extensions/test/xpinstall/browser_block_fullscreen_prompt.js  # covers addon-refusal-notification-id
 toolkit/mozapps/update/tests/browser/browser_aboutDialog_fc_check_noUpdate.js  # covers about-dialog-strip-mozilla-links
 toolkit/mozapps/update/tests/unit_aus_update/downloadResumeForSameAppVersion.js  # covers update-same-version-needs-newer-build
+toolkit/mozapps/update/tests/unit_aus_update/languagePackUpdates.js  # covers language-packs-from-sval
 toolkit/mozapps/update/tests/unit_aus_update/multiUpdate.js  # covers update-same-version-needs-newer-build
 toolkit/mozapps/update/tests/unit_aus_update/remoteUpdateXML.js  # covers update-same-version-needs-newer-build
 toolkit/mozapps/update/tests/unit_update_binary/marSuccessComplete.js  # covers helper-names, update-mar-version-names-build

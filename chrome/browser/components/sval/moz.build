@@ -182,6 +182,7 @@ MOZ_SRC_FILES += [
     "SvalKeepLinks.sys.mjs",
     "SvalKeyJoin.sys.mjs",
     "SvalKeys.sys.mjs",
+    "SvalLanguages.sys.mjs",
     "SvalLauncher.sys.mjs",
     "SvalLauncherCommands.sys.mjs",
     "SvalLauncherEnter.sys.mjs",
