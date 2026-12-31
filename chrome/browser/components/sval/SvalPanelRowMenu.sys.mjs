@@ -649,7 +649,12 @@ export class SvalPanelRowMenu {
         return {
           id: `joinSplit:${split}`,
           data: split,
-          label: this.#view.nodes[split].content?.name || titles.join(", "),
+          label:
+            this.#view.nodes[split].content?.name ||
+            new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+              type: "unit",
+              style: "short",
+            }).format(titles),
         };
       })
     );

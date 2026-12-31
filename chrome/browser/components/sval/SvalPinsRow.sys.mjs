@@ -73,7 +73,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalFavoriteIcons:
     "moz-src:///browser/components/sval/SvalFavoriteIcons.sys.mjs",
   SvalFavorites: "moz-src:///browser/components/sval/SvalFavorites.sys.mjs",
-  LOCAL_TOOLTIP: "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs",
+  localTooltip: "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs",
   SvalFavoritesMenu:
     "moz-src:///browser/components/sval/SvalFavoritesMenu.sys.mjs",
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
@@ -1049,7 +1049,7 @@ export class SvalPinsRow {
       el.append(badge);
     }
     if (pin?.local) {
-      tile.title += `\n${lazy.LOCAL_TOOLTIP}`;
+      tile.title += `\n${lazy.localTooltip()}`;
     }
     // The slot itself: a pin folder is no pin and wears no mark, as on the
     // home page.

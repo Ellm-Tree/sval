@@ -709,7 +709,12 @@ export class SvalPanelStrip {
       elsewhere ? elsewhereText() : null,
     ].filter(Boolean);
     if (described.length) {
-      el.setAttribute("aria-description", described.join(". "));
+      el.setAttribute(
+        "aria-description",
+        described.reduce((first, second) =>
+          text("panel-workspace-described-both", { first, second })
+        )
+      );
     } else {
       el.removeAttribute("aria-description");
     }

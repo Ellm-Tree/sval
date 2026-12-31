@@ -10,7 +10,12 @@
   `favorites-editor.js` draws the outline and answers every key.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -18,7 +23,7 @@
       content="default-src chrome:; img-src chrome: page-icon: data: moz-anno:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>Manage Favorites</title>
+    <title data-l10n-id="favorites-menu-editor-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
@@ -36,6 +41,8 @@
       rel="stylesheet"
       href="chrome://browser/content/sval/favorites-editor.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/window.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -50,23 +57,39 @@
         role="dialog"
         aria-labelledby="sval-fe-title"
       >
-        <h2 slot="title" class="sval-im-title" id="sval-fe-title">
-          Manage Favorites
-        </h2>
+        <h2
+          slot="title"
+          class="sval-im-title"
+          id="sval-fe-title"
+          data-l10n-id="favorites-menu-editor-title"
+        ></h2>
         <div class="sval-fe-body">
           <div class="sval-fe-bar">
             <sval-field
               class="sval-fe-search"
               type="search"
-              placeholder="Search Favorites"
-              aria-label="Search Favorites"
+              data-l10n-id="favorites-menu-editor-search"
+              data-l10n-attrs="placeholder"
             ></sval-field>
-            <sval-button class="sval-fe-new-folder">New Folder</sval-button>
+            <sval-button
+              class="sval-fe-new-folder"
+              data-l10n-id="favorites-menu-editor-new-folder"
+            ></sval-button>
           </div>
           <div class="sval-fe-head" aria-hidden="true">
-            <span class="sval-fe-col-name">Name</span>
-            <span class="sval-fe-col-address">Address</span>
-            <span class="sval-fe-col-folder" hidden="hidden">Folder</span>
+            <span
+              class="sval-fe-col-name"
+              data-l10n-id="favorites-menu-editor-column-name"
+            ></span>
+            <span
+              class="sval-fe-col-address"
+              data-l10n-id="favorites-menu-editor-column-address"
+            ></span>
+            <span
+              class="sval-fe-col-folder"
+              hidden="hidden"
+              data-l10n-id="favorites-menu-editor-column-folder"
+            ></span>
           </div>
           <div class="sval-fe-undo-host" role="status"></div>
           <div
@@ -75,7 +98,7 @@
             tabindex="0"
             autofocus="autofocus"
             aria-multiselectable="true"
-            aria-label="Favorites"
+            data-l10n-id="favorites-menu-editor-tree"
           >
             <div class="sval-fe-sizer"></div>
           </div>
@@ -88,9 +111,8 @@
           data-button="ok"
           type="primary"
           submit="submit"
-        >
-          Done
-        </sval-button>
+          data-l10n-id="favorites-menu-editor-done"
+        ></sval-button>
       </sval-dialog>
     </form>
   </body>

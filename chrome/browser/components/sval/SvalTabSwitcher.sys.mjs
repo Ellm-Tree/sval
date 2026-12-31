@@ -118,6 +118,12 @@ const WHEEL_PX_PER_CARD = 90;
 const WHEEL_LINE_PX = 30;
 /** How long a still wheel waits before the carousel settles on a card. */
 const SETTLE_MS = 140;
+/**
+ * Stands where `panel-tab-switcher-release-to-switch`'s `$key` goes while
+ * the footer is built.
+ */
+const KEY_MARK = "\uFFFC";
+
 /** The footer's pictures of the two ways to pan the carousel (`#onWheel`). */
 const PAN_ICONS = ["scroll-wheel", "two-finger-swipe"];
 /**
@@ -735,6 +741,15 @@ export class SvalTabSwitcher {
         panes
       ] ?? "panel-tab-switcher-close-all"
     );
+    // One message, cut where its `$key` stands. Fluent may wrap a value in
+    // the marks that isolate its direction (U+2068, U+2069), which go with
+    // the mark because the key is an element. The pair's own gap stands
+    // between the words and the key.
+    const [release, switches] = text("panel-tab-switcher-release-to-switch", {
+      key: KEY_MARK,
+    })
+      .split(new RegExp(`\u2068?${KEY_MARK}\u2069?`))
+      .map(words => words.trim());
     const pairs = [
       [
         null,
@@ -753,11 +768,7 @@ export class SvalTabSwitcher {
             lazy.shortcutText({ keycode: "VK_RETURN" }),
             text("panel-tab-switcher-switch"),
           ]
-        : [
-            text("panel-tab-switcher-release"),
-            control,
-            text("panel-tab-switcher-switch"),
-          ],
+        : [release, control, switches],
       [
         null,
         lazy.shortcutText({ keycode: "VK_ESCAPE" }),
@@ -769,7 +780,7 @@ export class SvalTabSwitcher {
       const pair = doc.createElementNS(HTML_NS, "span");
       pair.className = "sval-switcher-pair";
       if (before) {
-        pair.append(before, " ");
+        pair.append(before);
       }
       if (Array.isArray(key)) {
         for (const name of key) {
@@ -782,10 +793,12 @@ export class SvalTabSwitcher {
       } else {
         pair.append(lazy.keyCapElement(doc, key));
       }
-      const label = doc.createElementNS(HTML_NS, "span");
-      label.className = "sval-switcher-does";
-      label.textContent = does;
-      pair.append(label);
+      if (does) {
+        const label = doc.createElementNS(HTML_NS, "span");
+        label.className = "sval-switcher-does";
+        label.textContent = does;
+        pair.append(label);
+      }
       return pair;
     });
     this.#footer.replaceChildren(...nodes);
@@ -952,7 +965,10 @@ export class SvalTabSwitcher {
     return (
       this.#splitName(panes[0]) ||
       text("panel-split-label", {
-        titles: panes.map(pane => this.#titleOf(pane)).join(", "),
+        titles: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+          type: "unit",
+          style: "short",
+        }).format(panes.map(pane => this.#titleOf(pane))),
       })
     );
   }

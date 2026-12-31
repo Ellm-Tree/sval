@@ -121,11 +121,15 @@ const SvalEmojiPicker = {
     this._els.search.addEventListener("input", this);
     this._els.picker.addEventListener("click", this);
     this._els.picker.addEventListener("keydown", this);
-    // In a frame, the frame takes focus first, so keys reach the picker.
-    if (this._inline) {
-      window.focus();
-    }
-    this._els.search.focus();
+    // The page is laid out once its text is in (`nsContentSink::StartLayout`
+    // waits on the initial translation), and a field takes no focus before.
+    document.l10n.ready.then(() => {
+      // In a frame, the frame takes focus first, so keys reach the picker.
+      if (this._inline) {
+        window.focus();
+      }
+      this._els.search.focus();
+    });
   },
 
   _buildTones() {

@@ -37,7 +37,7 @@ const { SvalCritical } = ChromeUtils.importESModule(
 const { LOCAL_CAUSE_TEXT } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
 );
-const { REPORT_SENT_LABEL, SEND_REPORT_LABEL } = ChromeUtils.importESModule(
+const { reportSentLabel, sendReportLabel } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs"
 );
 
@@ -292,7 +292,7 @@ add_task(async function send_report_opens_the_form_in_its_place() {
   const { extra } = buttonsOf(doc);
   Assert.equal(
     extra.textContent,
-    SEND_REPORT_LABEL,
+    sendReportLabel(),
     "the button opens the form"
   );
 
@@ -319,7 +319,7 @@ add_task(async function send_report_opens_the_form_in_its_place() {
   indicator.click();
   const again = await criticalDialog();
   const reopened = buttonsOf(again).extra;
-  Assert.equal(reopened.textContent, SEND_REPORT_LABEL, "a form closed unsent");
+  Assert.equal(reopened.textContent, sendReportLabel(), "a form closed unsent");
   Assert.ok(!reopened.disabled, "leaves the button as it was");
 });
 
@@ -353,7 +353,7 @@ add_task(async function a_sent_report_says_so_on_the_dialog() {
   const { extra } = buttonsOf(again);
   Assert.equal(
     extra.textContent,
-    REPORT_SENT_LABEL,
+    reportSentLabel(),
     "the button says it's sent"
   );
   Assert.ok(extra.disabled, "and is done");
@@ -519,7 +519,7 @@ add_task(async function startup_failure_offers_restart() {
   const { ok, extra } = buttonsOf(doc);
   const restart = ok.textContent;
   Assert.ok(BrowserTestUtils.isVisible(ok) && restart, "Restart is offered");
-  Assert.equal(extra.textContent, SEND_REPORT_LABEL, "beside the report");
+  Assert.equal(extra.textContent, sendReportLabel(), "beside the report");
   Assert.equal(
     win.SvalPanel._els.indicator.dataset.severity,
     "critical",

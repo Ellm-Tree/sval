@@ -315,6 +315,25 @@ first-run-pick-folder-title = Choose the folder your devices share
 first-run-card-file-name = { -brand-short-name } card
 first-run-card-saved = Saved to your downloads folder as { $file }.
 first-run-card-save-failed = Couldn't save the image.
+# The dialog's title.
+first-run-card-dialog-title = Your { -brand-short-name } Card
+# What the dialog lists beside the card, each before a date. Arc is another
+# browser. The next star is the one the card gains on its next anniversary.
+first-run-card-fact-arc = On Arc since
+first-run-card-fact-sval = On { -brand-short-name } since
+first-run-card-fact-next = Next star
+# What the dialog counts, each before a number. My filters is
+# settings-blocking-my-filters in settings.ftl.
+first-run-card-stat-workspaces = Workspaces
+first-run-card-stat-tabs = Open tabs
+first-run-card-stat-favorites = Favorites
+first-run-card-stat-pins = Pins
+first-run-card-stat-devices = Devices that have synced
+first-run-card-stat-rules = Rules in My filters
+first-run-card-stat-blocked = Trackers and ads blocked on this computer
+# The button that saves the card's picture.
+first-run-card-save = Save image
+first-run-card-done = Done
 
 ## What went wrong with a folder on an SMB server or in a cloud service.
 ## Settings shows these too, where it connects to such a folder.

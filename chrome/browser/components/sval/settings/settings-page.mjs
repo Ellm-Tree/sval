@@ -107,6 +107,17 @@ const FIREFOX_PANE_OF = new Map([
 /** Sval's sections that are drawn from `settings-panes.html`. */
 const MARKUP_URL = "chrome://browser/content/sval/settings-panes.html";
 
+/** The Fluent files `settings-panes.html` names its messages from. */
+const MARKUP_TEXT = [
+  "branding/brand.ftl",
+  "sval/settings.ftl",
+  "sval/settings-sites.ftl",
+  "sval/settings-sync.ftl",
+  "sval/extensions.ftl",
+  "sval/agents.ftl",
+  "sval/launcher.ftl",
+];
+
 /**
  * Sval's scripts for its sections, in the order they build on, each with
  * the global it gives the page. Each such global has the one shape every
@@ -977,6 +988,20 @@ function cardButtons() {
 async function loadMarkup() {
   const source = await (await fetch(MARKUP_URL)).text();
   const parsed = new DOMParser().parseFromString(source, "text/html");
+  // The page draws, measures and searches these sections as soon as it has
+  // them, so their words are written here, at once: a `DOMLocalization` made
+  // synchronous applies its messages before `translateFragment` returns
+  // (`DOMLocalization::TranslateElements`). Its promise rejects, unhandled,
+  // when the markup names a message the files lack. The page's own
+  // `document.l10n` would write the words a frame or more after the sections
+  // are in the page, and lacks these files, so the nodes go on without
+  // their `data-l10n-id`.
+  const named = parsed.querySelectorAll("[data-l10n-id]");
+  new DOMLocalization(MARKUP_TEXT, true).translateFragment(parsed.body);
+  for (const el of named) {
+    el.removeAttribute("data-l10n-id");
+    el.removeAttribute("data-l10n-attrs");
+  }
   for (const part of parsed.querySelectorAll("[data-sval-part]")) {
     part.remove();
     SvalSettingsPage.markupParts.set(
@@ -1001,6 +1026,12 @@ async function loadMarkup() {
 
 /** Draws the page and binds every section. */
 async function mount() {
+  document
+    .getElementById("sval-settings-nav")
+    .setAttribute("aria-label", text("settings-page-nav"));
+  const field = document.getElementById("sval-settings-search-field");
+  field.setAttribute("placeholder", text("settings-page-search"));
+  field.setAttribute("aria-label", text("settings-page-search"));
   Preferences.forceEnableInstantApply();
   defineHostGlobals();
   registerHostSettings();
@@ -1062,7 +1093,6 @@ async function mount() {
     script.init?.(scope);
   }
 
-  const field = document.getElementById("sval-settings-search-field");
   field.addEventListener("input", () => SvalSettingsPage.search(field.value));
   document.addEventListener("keydown", event => {
     if (

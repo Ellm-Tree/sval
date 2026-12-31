@@ -28,7 +28,7 @@ agents-ask-downloads-always-deny-site = Always deny downloads from { $site }
 agents-ask-uploads = Agent “{ $agent }” wants to upload files from your computer to { $site }.
 # The list of files follows. "Allow" and "Always allow" are the answers'
 # labels, and "as chosen below" is the choice agents-ask-uploads-covers names.
-#   $folders (String) - The files' folders, as paths with commas between.
+#   $folders (String) - The files' folders, as a list of paths.
 agents-ask-uploads-detail = Allow sends these files only. Always allow also lets { $agent } send { $site } files from { $folders } without asking again, as chosen below. Hidden files still ask. Now it asks to send:
 agents-ask-uploads-always-allow = Always allow uploads
 agents-ask-uploads-always-deny = Always deny uploads
@@ -67,8 +67,7 @@ agents-ask-app-always-deny-site = Always deny { $scheme } links from { $site }
 ##   $agent (String) - The agent's name.
 ##   $site (String) - The site that offers the tools.
 ##   $count (Number) - How many tools the site offers.
-##   $tools (String) - The tools' names, as the site wrote them, with commas
-##     between.
+##   $tools (String) - The tools' names, as the site wrote them, as a list.
 ##   $more (Number) - How many more tools the site offers than $tools names.
 ##   $tool (String) - One tool's name, as the site wrote it.
 ##   $description (String) - What the site says the tool does.
@@ -94,7 +93,7 @@ agents-ask-tools-always-deny-site = Always deny { $site }'s tools
 ## in it. The requests follow the detail, each as its method and address.
 ## Variables:
 ##   $agent (String) - The agent's name.
-##   $sites (String) - The pages' sites, with commas between.
+##   $sites (String) - The pages' sites, as a list.
 ##   $count (Number) - How many requests the list leaves out.
 
 agents-ask-writes = Agent “{ $agent }” is about to send:
@@ -152,6 +151,9 @@ agents-overlay-stopped-said = You stopped { $agent }. It can't act until you pre
 # The agent handed its Workspace to the user.
 #   $asked (String) - What the agent says it needs, in the agent's words.
 agents-overlay-waiting = { $agent } is waiting for you: { $asked }
+# Added to the card while the page asks for proof that a person is there.
+# "Take control" is the label of agents-overlay-take.
+agents-overlay-challenge = This page wants you to confirm you're human. Take control to do it.
 agents-overlay-take = Take control
 agents-overlay-take-tooltip = Pause the agent and use this Workspace yourself. Give it back to the agent when you're done.
 agents-overlay-stop = Stop agent
@@ -225,6 +227,10 @@ agents-doing-open-tab = Opening a tab
 agents-did-open-tab = Opened a tab
 agents-doing-navigate = Going to a page
 agents-did-navigate = Went to a page
+# One of the lines above with the site the agent acts on after it.
+#   $doing (String) - The line.
+#   $site (String) - The site's address, such as "example.com".
+agents-doing-on-site = { $doing } · { $site }
 
 ## Two sentences, one after the other.
 ## Variables:
@@ -818,3 +824,30 @@ agents-tailnet-delete-body =
        *[other] { -brand-short-name } deletes every tab in the Workspaces too.
     }
 agents-tailnet-delete-ok = Delete
+
+## Settings' cards for connecting an AI app and for the paired agents, where
+## Settings' own markup holds the words.
+
+agents-clients-heading = Connect an AI app
+# The name of the fold that holds the instructions.
+agents-clients-setup =
+    .label = Setup instructions for AI apps
+# Connect is the button beside each app in the list.
+agents-clients-note = Connect adds { -brand-short-name } to an app's settings, so the app can use { -brand-short-name } while agent access is on.
+agents-clients-other-heading = Other apps
+# "sval" is the server's name as typed and stays as it is.
+agents-clients-other-note = In another app that runs local MCP servers, add a server named sval that runs this file, or paste this JSON into the app's configuration.
+# The name of the field that shows where the sval-mcp file is.
+agents-clients-path =
+    .aria-label = sval-mcp's path
+agents-clients-copy-path = Copy
+# The name of the field that shows the JSON.
+agents-clients-json =
+    .aria-label = MCP configuration for { -brand-short-name }
+agents-clients-copy-json = Copy JSON
+agents-paired-heading = Paired agents
+agents-paired-off = Agent access is off. Turn it on to see and change your paired agents. { -brand-short-name } keeps their pairings and permissions.
+agents-paired-loading = Loading agents…
+# The name of the fold that holds the Tailscale connection's details.
+agents-tailnet-details =
+    .label = Tailscale details

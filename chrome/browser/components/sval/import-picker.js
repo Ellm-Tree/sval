@@ -120,8 +120,6 @@ const SvalImportPicker = (() => {
         )
       : names[0];
 
-  const capitalized = words => words.charAt(0).toUpperCase() + words.slice(1);
-
   /**
    * One of Sval's Lucide glyphs, drawn in its element's `fill`.
    *
@@ -660,7 +658,7 @@ const SvalImportPicker = (() => {
               doc,
               "span",
               { className: "sval-im-step-detail" },
-              `${capitalized(manager.importSteps)}.`
+              manager.importSteps
             ),
           ]
         : [text("import-logins-step-import")];

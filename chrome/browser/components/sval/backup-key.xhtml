@@ -9,7 +9,12 @@
   dialog box, on Sval's dialog card. The code is filled in by `backup-key.js`.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -17,7 +22,7 @@
       content="default-src chrome:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>Back up your sync key</title>
+    <title data-l10n-id="backup-key-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
@@ -26,6 +31,8 @@
       rel="stylesheet"
       href="chrome://browser/content/sval/backup-key.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/export.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -41,59 +48,62 @@
       aria-labelledby="sval-backup-title"
       aria-describedby="sval-backup-body"
     >
-      <h1 slot="title" class="sval-dialog-title" id="sval-backup-title">
-        Back up your sync key
-      </h1>
-      <p slot="body" class="sval-dialog-body" id="sval-backup-body">
-        The sync key unlocks your synced Workspaces. Only your devices have the
-        sync key. Keep a copy somewhere safe.
-      </p>
+      <h1
+        slot="title"
+        class="sval-dialog-title"
+        id="sval-backup-title"
+        data-l10n-id="backup-key-title"
+      ></h1>
+      <p
+        slot="body"
+        class="sval-dialog-body"
+        id="sval-backup-body"
+        data-l10n-id="backup-key-body"
+      ></p>
 
       <div class="sval-dialog-well sval-backup-key">
         <p class="sval-backup-code"></p>
         <div class="sval-backup-key-foot">
           <p class="sval-backup-fingerprint"></p>
-          <sval-button class="sval-backup-copy">Copy</sval-button>
+          <sval-button
+            class="sval-backup-copy"
+            data-l10n-id="backup-key-copy"
+          ></sval-button>
         </div>
       </div>
 
       <section class="sval-backup-steps" aria-labelledby="sval-backup-how">
-        <h2 id="sval-backup-how">Keep the sync key in a password manager</h2>
+        <h2 id="sval-backup-how" data-l10n-id="backup-key-steps-heading"></h2>
         <ol>
-          <li>Press Copy.</li>
-          <li>
-            In 1Password, Bitwarden, Apple Passwords, or another password
-            manager, make a secure note called “Sval sync key”. Paste the code
-            into the note.
-          </li>
-          <li>
-            If you lose every device, set up Sval on a new device. Choose the
-            sync folder, then “Restore from a backup”.
-          </li>
+          <li data-l10n-id="backup-key-step-copy"></li>
+          <li data-l10n-id="backup-key-step-note"></li>
+          <li data-l10n-id="backup-key-step-restore"></li>
         </ol>
-        <p class="sval-backup-note">
-          You can also save the sync key to a file or print the sync key. Never
-          keep the sync key in the sync folder.
-        </p>
+        <p class="sval-backup-note" data-l10n-id="backup-key-other-ways"></p>
       </section>
 
       <p class="sval-backup-status" role="status" aria-live="polite"></p>
 
-      <sval-button slot="actions" class="sval-backup-print" data-button="print">
-        Print…
-      </sval-button>
-      <sval-button slot="actions" class="sval-backup-save" data-button="save">
-        Save to a file…
-      </sval-button>
+      <sval-button
+        slot="actions"
+        class="sval-backup-print"
+        data-button="print"
+        data-l10n-id="backup-key-print"
+      ></sval-button>
+      <sval-button
+        slot="actions"
+        class="sval-backup-save"
+        data-button="save"
+        data-l10n-id="backup-key-save"
+      ></sval-button>
       <sval-button
         slot="actions"
         class="sval-backup-done"
         data-button="ok"
         type="primary"
         autofocus="autofocus"
-      >
-        Done
-      </sval-button>
+        data-l10n-id="backup-key-done"
+      ></sval-button>
     </sval-dialog>
   </body>
 </html>

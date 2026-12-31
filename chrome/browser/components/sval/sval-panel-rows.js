@@ -1276,7 +1276,12 @@
         }
       }
       if (parts.length) {
-        el.setAttribute("aria-description", parts.join(", "));
+        el.setAttribute(
+          "aria-description",
+          parts.reduce((described, part) =>
+            this._text("panel-row-described-join", { described, part })
+          )
+        );
       } else {
         el.removeAttribute("aria-description");
       }
@@ -1897,7 +1902,12 @@
       el.setAttribute(
         "aria-label",
         row.name ||
-          this._text("panel-split-label", { titles: titles.join(", ") })
+          this._text("panel-split-label", {
+            titles: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+              type: "unit",
+              style: "short",
+            }).format(titles),
+          })
       );
     },
 

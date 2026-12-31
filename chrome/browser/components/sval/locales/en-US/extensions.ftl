@@ -225,15 +225,26 @@ extensions-password-manager-install-failed-download = { $name } couldn't be inst
 extensions-password-manager-try-again = Try Again
 
 ## Where each password manager takes a browser's exported logins, shown in
-## import's steps under import-logins-step-import-into (import.ftl). Each is
-## shown with its first letter capitalised and a full stop after it. The
-## words joined with "›" name the manager's own menus.
+## import's steps under import-logins-step-import-into (import.ftl), as a
+## sentence of its own. The words joined with "›" name the manager's own
+## menus.
 
-extensions-password-manager-import-1password = in the app, File › Import (on Windows and Linux, ⋯ › Import), then choose the browser the file came from
-extensions-password-manager-import-bitwarden = in the web vault, Tools › Import, then choose the browser the file came from as the format
-extensions-password-manager-import-dashlane = in the Dashlane web app, Import data
-extensions-password-manager-import-icloud = in the Passwords app, File › Import Passwords from File…
-extensions-password-manager-import-keepassxc = Database › Import… › CSV, then check the columns
-extensions-password-manager-import-lastpass = in the web vault, Advanced options › Import, then choose the browser the file came from
-extensions-password-manager-import-nordpass = Settings › Import items, then choose the browser the file came from
-extensions-password-manager-import-protonpass = in the extension, Settings › Import, then choose the browser the file came from
+extensions-password-manager-import-1password = In the app, File › Import (on Windows and Linux, ⋯ › Import), then choose the browser the file came from.
+extensions-password-manager-import-bitwarden = In the web vault, Tools › Import, then choose the browser the file came from as the format.
+extensions-password-manager-import-dashlane = In the Dashlane web app, Import data.
+extensions-password-manager-import-icloud = In the Passwords app, File › Import Passwords from File….
+extensions-password-manager-import-keepassxc = Database › Import… › CSV, then check the columns.
+extensions-password-manager-import-lastpass = In the web vault, Advanced options › Import, then choose the browser the file came from.
+extensions-password-manager-import-nordpass = Settings › Import items, then choose the browser the file came from.
+extensions-password-manager-import-protonpass = In the extension, Settings › Import, then choose the browser the file came from.
+
+## The lists of extensions and themes in Settings: their headings and the
+## buttons under them.
+
+extensions-list-heading = Installed extensions
+extensions-install-file = Install from file…
+extensions-find-more = Find more extensions
+extensions-other-heading = On your other devices
+extensions-other-note = { -brand-short-name } installs an extension or theme from your other devices only when you add the extension or theme on this device.
+extensions-themes-heading = Themes
+extensions-themes-find-more = Find more themes

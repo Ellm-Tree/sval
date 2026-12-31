@@ -11,7 +11,12 @@
   title, since first run's Workspace step draws the same fields.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -19,7 +24,7 @@
       content="default-src chrome:; img-src chrome: data:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>New Workspace</title>
+    <title data-l10n-id="panel-new-workspace-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
@@ -32,6 +37,8 @@
       rel="stylesheet"
       href="chrome://browser/content/sval/new-workspace.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/panel.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -44,9 +51,12 @@
   <body>
     <form class="sval-nw">
       <sval-dialog role="dialog" aria-labelledby="sval-nw-title">
-        <h1 slot="title" class="sval-dialog-title" id="sval-nw-title">
-          New Workspace
-        </h1>
+        <h1
+          slot="title"
+          class="sval-dialog-title"
+          id="sval-nw-title"
+          data-l10n-id="panel-new-workspace-title"
+        ></h1>
         <p class="sval-nw-look-error" id="sval-nw-look-error" role="alert"></p>
         <label
           class="sval-dialog-check sval-dialog-well-check sval-nw-isolated"
@@ -58,38 +68,41 @@
           ></sval-checkbox>
           <span class="sval-dialog-check-words">
             <span class="sval-dialog-check-title" id="sval-nw-isolated-title"
-              >Isolate this Workspace<span
-                class="sval-dialog-iso-glyph"
-                aria-hidden="true"
-              ></span
+              ><span data-l10n-id="panel-form-isolate"></span
+              ><span class="sval-dialog-iso-glyph" aria-hidden="true"></span
             ></span>
-            <span class="sval-dialog-check-note" id="sval-nw-isolated-note"
-              >Sites in this Workspace get their own sign-ins and can’t see
-              yours from other Workspaces.</span
-            >
+            <span
+              class="sval-dialog-check-note"
+              id="sval-nw-isolated-note"
+              data-l10n-id="panel-form-isolate-note"
+            ></span>
           </span>
         </label>
         <div class="sval-dialog-field sval-nw-archive" hidden="hidden">
-          <label class="sval-dialog-label" for="sval-nw-archive-choice"
-            >Archive idle tabs</label
-          >
+          <label
+            class="sval-dialog-label"
+            for="sval-nw-archive-choice"
+            data-l10n-id="panel-form-archive-label"
+          ></label>
           <sval-select
             class="sval-nw-archive-choice"
             id="sval-nw-archive-choice"
           ></sval-select>
         </div>
-        <sval-button slot="actions" class="sval-nw-cancel" data-button="cancel">
-          Cancel
-        </sval-button>
+        <sval-button
+          slot="actions"
+          class="sval-nw-cancel"
+          data-button="cancel"
+          data-l10n-id="panel-container-cancel"
+        ></sval-button>
         <sval-button
           slot="actions"
           class="sval-nw-create"
           data-button="ok"
           type="primary"
           submit="submit"
-        >
-          Create
-        </sval-button>
+          data-l10n-id="panel-container-create"
+        ></sval-button>
       </sval-dialog>
     </form>
   </body>

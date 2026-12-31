@@ -10,7 +10,12 @@
   draws the targets and choices, and the notice once the file is saved.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -18,13 +23,15 @@
       content="default-src chrome:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>Export to another browser</title>
+    <title data-l10n-id="export-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
     />
     <link rel="stylesheet" href="chrome://browser/content/sval/import.css" />
     <link rel="stylesheet" href="chrome://browser/content/sval/export.css" />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/export.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -40,18 +47,20 @@
         role="dialog"
         aria-labelledby="sval-ex-title"
       >
-        <h2 slot="title" class="sval-im-title" id="sval-ex-title">
-          Export to another browser
-        </h2>
+        <h2
+          slot="title"
+          class="sval-im-title"
+          id="sval-ex-title"
+          data-l10n-id="export-title"
+        ></h2>
         <div class="sval-ex-body">
-          <p class="sval-ex-lede">
-            Each Workspace becomes a folder of bookmarks, and Favorites go to
-            the new browser's favorites bar.
-          </p>
+          <p class="sval-ex-lede" data-l10n-id="export-lede"></p>
           <div class="sval-im-section">
-            <span class="sval-im-label" id="sval-ex-targets-label"
-              >The browser you're moving to</span
-            >
+            <span
+              class="sval-im-label"
+              id="sval-ex-targets-label"
+              data-l10n-id="export-targets-label"
+            ></span>
             <sval-choice
               class="sval-ex-targets"
               name="target"
@@ -60,47 +69,51 @@
             ></sval-choice>
           </div>
           <div class="sval-im-section sval-ex-choices">
-            <span class="sval-im-label" id="sval-ex-choices-label"
-              >What to export</span
-            >
+            <span
+              class="sval-im-label"
+              id="sval-ex-choices-label"
+              data-l10n-id="export-choices-label"
+            ></span>
             <ul
               class="sval-im-windows sval-ex-workspaces"
-              aria-label="Workspaces"
+              data-l10n-id="export-workspaces"
             ></ul>
             <label class="sval-im-check">
               <sval-checkbox
                 class="sval-ex-favorites"
                 checked="checked"
               ></sval-checkbox>
-              Favorites
+              <span data-l10n-id="export-favorites"></span>
             </label>
             <label class="sval-im-check sval-ex-history-row">
               <sval-checkbox
                 class="sval-ex-history"
                 checked="checked"
               ></sval-checkbox>
-              History
+              <span data-l10n-id="export-history"></span>
             </label>
           </div>
-          <p class="sval-ex-complete" hidden="hidden">
-            The file holds everything Sval keeps on this device, decrypted to
-            plain JSON: Workspaces, Favorites, history, and settings. It doesn't
-            include any key.
-          </p>
+          <p
+            class="sval-ex-complete"
+            hidden="hidden"
+            data-l10n-id="export-complete-note"
+          ></p>
         </div>
         <div class="sval-ex-notice" role="status" hidden="hidden"></div>
-        <sval-button slot="actions" class="sval-ex-cancel" data-button="cancel">
-          Cancel
-        </sval-button>
+        <sval-button
+          slot="actions"
+          class="sval-ex-cancel"
+          data-button="cancel"
+          data-l10n-id="export-cancel"
+        ></sval-button>
         <sval-button
           slot="actions"
           class="sval-ex-export"
           data-button="ok"
           type="primary"
           submit="submit"
-        >
-          Export…
-        </sval-button>
+          data-l10n-id="export-confirm"
+        ></sval-button>
       </sval-dialog>
     </form>
   </body>

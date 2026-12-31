@@ -11,7 +11,12 @@
   what the readers find.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -19,13 +24,15 @@
       content="default-src chrome:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>Import from another browser</title>
+    <title data-l10n-id="import-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
     />
     <link rel="stylesheet" href="chrome://browser/content/sval/import.css" />
     <link rel="stylesheet" href="chrome://browser/content/sval/card/card.css" />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/import.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -41,34 +48,39 @@
         role="dialog"
         aria-labelledby="sval-im-title"
       >
-        <h2 slot="title" class="sval-im-title" id="sval-im-title">
-          Import from another browser
-        </h2>
+        <h2
+          slot="title"
+          class="sval-im-title"
+          id="sval-im-title"
+          data-l10n-id="import-title"
+        ></h2>
         <div class="sval-im-picker"></div>
         <!-- The import running and its result (messages spec §7), drawn by
            - `import.js` in place of the picker. -->
         <div class="sval-im-run" hidden="hidden">
-          <ul class="sval-im-progress" aria-label="Browsers"></ul>
+          <ul class="sval-im-progress" data-l10n-id="import-progress-list"></ul>
           <progress
             class="sval-im-bar"
-            aria-label="Import progress"
             value="0"
             max="1"
+            data-l10n-id="import-progress-bar"
           ></progress>
           <div class="sval-im-result"></div>
           <!-- The card Arc gave its user, once it has come across. -->
           <div class="sval-im-card" hidden="hidden">
-            <p class="sval-im-card-note">
-              Welcome to Sval! As an ode to Arc, your Arc card came with you,
-              with every year you spent there. We hope Sval makes the web as
-              pleasant as Arc did.
-            </p>
+            <p
+              class="sval-im-card-note"
+              data-l10n-id="import-arc-card-note"
+            ></p>
           </div>
         </div>
         <p class="sval-im-said sval-visually-hidden" role="status"></p>
-        <sval-button slot="actions" class="sval-im-cancel" data-button="cancel">
-          Cancel
-        </sval-button>
+        <sval-button
+          slot="actions"
+          class="sval-im-cancel"
+          data-button="cancel"
+          data-l10n-id="import-cancel"
+        ></sval-button>
         <sval-button
           slot="actions"
           class="sval-im-import"
@@ -76,18 +88,16 @@
           type="primary"
           submit="submit"
           disabled="disabled"
-        >
-          Import
-        </sval-button>
+          data-l10n-id="import-confirm"
+        ></sval-button>
         <sval-button
           slot="actions"
           class="sval-im-done"
           data-button="done"
           type="primary"
           hidden="hidden"
-        >
-          Done
-        </sval-button>
+          data-l10n-id="import-done"
+        ></sval-button>
       </sval-dialog>
     </form>
   </body>

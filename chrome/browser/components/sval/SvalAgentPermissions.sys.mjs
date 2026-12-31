@@ -289,7 +289,10 @@ export const UPLOADS = {
     detail: text("agents-ask-uploads-detail", {
       agent: agent.label,
       site,
-      folders: folders.join(", "),
+      folders: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+        type: "unit",
+        style: "short",
+      }).format(folders),
     }),
     items: filePaths,
     choices: scope
@@ -512,7 +515,10 @@ export const SITE_TOOLS = {
       site,
       agent: agent.label,
       count: names.length,
-      tools: names.slice(0, MAX_TOOLS_SHOWN).join(", "),
+      tools: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+        type: "unit",
+        style: "short",
+      }).format(names.slice(0, MAX_TOOLS_SHOWN)),
     };
     return {
       kind: "page-tools",

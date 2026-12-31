@@ -7,7 +7,7 @@
   Places holds and the tabs the Archive keeps, drawn by `history-panel.mjs`.
 -->
 
-<html lang="en">
+<html lang="en" data-l10n-sync="true">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -15,11 +15,13 @@
       content="default-src chrome:; img-src chrome: data: page-icon: moz-remote-image:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>History</title>
+    <title data-l10n-id="history-panel-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/history-panel.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/window.ftl" />
     <script src="chrome://global/content/globalOverlay.js"></script>
     <script src="chrome://browser/content/utilityOverlay.js"></script>
     <script

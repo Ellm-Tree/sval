@@ -38,9 +38,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** The footer's feedback button (`sval-panel.js`). */
 export const FEEDBACK_BUTTON_CLASS = "sval-feedback-button";
 
-/** What a report button says (spec §2), and says once the form has sent. */
-export const SEND_REPORT_LABEL = "Send Report…";
-export const REPORT_SENT_LABEL = "Report Sent";
+/** @returns {string} What a report button says (spec §2). */
+export function sendReportLabel() {
+  return text("feedback-send-report");
+}
+
+/** @returns {string} What a report button says once the form has sent. */
+export function reportSentLabel() {
+  return text("feedback-report-sent");
+}
 
 const POPOVER_CLASS = "sval-feedback";
 /** The popover's id, which tests and `sval-feedback.css` find it by. */
@@ -1072,7 +1078,7 @@ export const SvalFeedbackForm = {
    */
   async report(reportButton, win, context) {
     if (await this.open(win, { context })) {
-      reportButton.textContent = REPORT_SENT_LABEL;
+      reportButton.textContent = reportSentLabel();
       reportButton.disabled = true;
     }
   },

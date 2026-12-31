@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
    - Copyright 2026 Ellm Tree, Inc. -->
 <!-- about:privatebrowsing: the home page in the private palette, always dark. -->
-<html lang="en" class="private">
+<html lang="en" class="private" data-l10n-sync="true">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -10,18 +10,20 @@
       content="default-src chrome:; img-src chrome: moz-extension: blob: page-icon:; object-src 'none'"
     />
     <meta name="color-scheme" content="dark" />
-    <title>New private tab</title>
+    <title data-l10n-id="home-private-title"></title>
     <link
       rel="icon"
       type="image/svg+xml"
       href="chrome://browser/skin/privatebrowsing/favicon.svg"
     />
     <link rel="stylesheet" href="chrome://browser/content/sval/home/home.css" />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/common.ftl" />
     <script defer src="chrome://browser/content/sval/home/home.js"></script>
   </head>
   <body>
     <main>
-      <h1 class="brand" aria-label="Sval, private window">
+      <h1 class="brand" data-l10n-id="home-private-brand">
         <span class="mark">
           <img
             class="on-dark"
@@ -51,16 +53,16 @@
           autocomplete="off"
           spellcheck="false"
           maxlength="256"
-          aria-label="Search"
           role="combobox"
           aria-autocomplete="list"
           aria-controls="suggestions"
           aria-expanded="false"
+          data-l10n-id="home-search"
         />
         <!-- The key that opens the Launcher from any page, from the
              SvalHomeSearch actor. -->
         <span class="sval-keycap launcher-key" aria-hidden="true" hidden></span>
-        <button type="submit" aria-label="Go">
+        <button type="submit" data-l10n-id="home-search-go">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -85,11 +87,7 @@
           </div>
         </div>
       </form>
-      <p class="private-note">
-        Private window. Sval keeps no history, and doesn't remember or sync any
-        of its tabs. Cookies and site data last until you close the private
-        window.
-      </p>
+      <p class="private-note" data-l10n-id="home-private-note"></p>
     </main>
   </body>
 </html>

@@ -3,7 +3,7 @@
    - Copyright 2026 Ellm Tree, Inc. -->
 <!-- Where a private window's Kagi search goes when this month's Privacy Pass
    - tokens are used (Kagi Privacy Pass spec). It contacts nothing. -->
-<html lang="en" class="private">
+<html lang="en" class="private" data-l10n-sync="true">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -11,18 +11,20 @@
       content="default-src chrome:; object-src 'none'"
     />
     <meta name="color-scheme" content="dark" />
-    <title>Kagi searches used</title>
+    <title data-l10n-id="settings-kagi-tokens-title"></title>
     <link rel="stylesheet" href="chrome://browser/content/sval/home/home.css" />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/settings.ftl" />
     <script defer src="chrome://browser/content/sval/kagi-tokens.js"></script>
   </head>
   <body>
     <main>
-      <h1>This month's private Kagi searches are used</h1>
-      <p id="sval-kagi-tokens-reset">
-        Private windows sign in to Kagi with Privacy Pass, and Kagi allows a set
-        number each month.
-      </p>
-      <p>Normal windows still search Kagi as usual.</p>
+      <h1 data-l10n-id="settings-kagi-tokens-heading"></h1>
+      <p
+        id="sval-kagi-tokens-reset"
+        data-l10n-id="settings-kagi-tokens-allowance"
+      ></p>
+      <p data-l10n-id="settings-kagi-tokens-normal"></p>
     </main>
   </body>
 </html>

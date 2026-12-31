@@ -14,7 +14,7 @@ const {
   REPORT_URL_PREF,
   MAX_BYTES,
   CHANGED,
-  CRASH_WARNING,
+  crashWarning,
   roundedGB,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalFeedback.sys.mjs"
@@ -384,7 +384,7 @@ add_task(async function a_crash_files_annotations() {
   const report = await SvalFeedback.collect();
   const part = report.parts.find(p => p.id === `crash:${CRASH_ID}`);
   Assert.ok(!part.checked && !part.tooLarge, "off by default, and sendable");
-  Assert.equal(part.warning, CRASH_WARNING, "with its warning");
+  Assert.equal(part.warning, crashWarning(), "with its warning");
   const annotations = JSON.parse((await part.view()).annotations);
   for (const key of ["URL", "Email", "Comments", "ServerURL"]) {
     Assert.ok(!(key in annotations), `${key} is left out`);

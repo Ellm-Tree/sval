@@ -348,7 +348,14 @@ export function labelAgentEntry(entry, item) {
     session?.model ?? "",
     session?.lastUsed ? usedAgo(session.lastUsed) : "",
   ].filter(Boolean);
-  labelMenuEntry(entry, [task, ...detail].join(" · "), task);
+  labelMenuEntry(
+    entry,
+    detail.reduce(
+      (label, part) => text("panel-agent-entry-join", { label, part }),
+      task
+    ),
+    task
+  );
 }
 
 /**

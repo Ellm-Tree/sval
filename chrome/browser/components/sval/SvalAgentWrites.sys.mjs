@@ -1067,7 +1067,12 @@ export function createWriteGate({
         { id: "deny_always", label: text("agents-ask-writes-always-deny") }
       );
     } else if (sites.length) {
-      const on = { sites: sites.join(", ") };
+      const on = {
+        sites: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+          type: "unit",
+          style: "short",
+        }).format(sites),
+      };
       choices.push(
         {
           id: "allow_always",

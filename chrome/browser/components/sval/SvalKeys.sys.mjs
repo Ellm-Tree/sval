@@ -328,8 +328,9 @@ export function shortcutCaps({ modifiers, keycode, key }) {
  * @returns {string}
  */
 export function clickText(modifiers) {
-  const held = ShortcutUtils.getModifierString(modifiers);
-  return AppConstants.platform === "macosx" ? `${held}-click` : `${held}click`;
+  return text("keys-click", {
+    held: ShortcutUtils.getModifierString(modifiers),
+  });
 }
 
 /**
@@ -382,12 +383,13 @@ export function markedCaps(caps) {
  * @returns {string}
  */
 export function clickCaps(modifiers) {
-  const click = clickText(modifiers);
-  const at = click.length - "click".length;
-  const mac = AppConstants.platform === "macosx";
-  // The modifiers end in the "-" or "+" that joins them to the click.
-  const held = click.slice(0, at - 1);
-  return `${markedCaps(capsOf(held))}${mac ? "-" : "+"}click`;
+  const held = ShortcutUtils.getModifierString(modifiers);
+  const caps =
+    AppConstants.platform === "macosx"
+      ? [...held]
+      : held.split("+").filter(Boolean);
+  // Off macOS the modifiers end in the "+" that joins them to the click.
+  return text("keys-click", { held: markedCaps(caps) + CAPS_JOINER });
 }
 
 /** The key glyphs the design draws on macOS, which spells the rest. */

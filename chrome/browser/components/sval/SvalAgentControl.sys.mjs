@@ -72,6 +72,7 @@
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import { onTabGone } from "moz-src:///browser/components/sval/SvalAgentTabLife.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   descendantIds,
   TAB,
@@ -84,6 +85,8 @@ import {
  * with "0" when a workspace does, for what has no content.
  */
 export const CONTROL_TOPIC = "sval-agent-control-changed";
+
+const text = textFrom("sval/agents.ftl");
 
 const lazy = {};
 
@@ -475,7 +478,7 @@ export const AGENT_ACTED_TOPIC = "sval-agent-acted";
  * @returns {string}
  */
 export function activityText(doing, site) {
-  return doing && site ? `${doing} · ${site}` : doing;
+  return doing && site ? text("agents-doing-on-site", { doing, site }) : doing;
 }
 
 /**

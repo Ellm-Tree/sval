@@ -23,7 +23,7 @@ const { ORIGINS_PREF, resetForTests, WIDGET_GRACE_MS } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalAgentChallenge.sys.mjs"
   );
-const { CHALLENGE_TEXT } = ChromeUtils.importESModule(
+const { challengeText } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentMarking.sys.mjs"
 );
 
@@ -192,7 +192,7 @@ add_task(async function the_user_completes_the_check_and_gives_the_tab_back() {
   const card = win.document.querySelector(".sval-agent-card");
   const line = card.querySelector(".sval-agent-challenge");
   await TestUtils.waitForCondition(() => !line.hidden, "the card says so");
-  Assert.equal(line.textContent, CHALLENGE_TEXT);
+  Assert.equal(line.textContent, challengeText());
   Assert.ok(card.getAttribute("aria-describedby").includes(line.id));
 
   // The user takes control, and their tab is theirs.

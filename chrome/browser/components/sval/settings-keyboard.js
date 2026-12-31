@@ -36,12 +36,10 @@
     "moz-src:///browser/components/sval/SvalText.sys.mjs"
   );
   const text = textFrom("sval/settings.ftl");
-  const windowText = textFrom("sval/window.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
-    SVAL_SHORTCUTS: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     arrange: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     clickModifiers: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
@@ -50,43 +48,19 @@
     QUICK_PEEK_CLICKS:
       "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     QUICK_PEEK_PREF: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
+    quickPeekClickCaps:
+      "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     quickPeekClickText:
       "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     CAPS_JOINER: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    KEY_CAP_MARK: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     capsOf: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     markedCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     shortcutCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
-    shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     SWIPE_WORKSPACES_PREF:
       "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   });
-
-  /** What a row shows in a key's place while it has none. */
-  const NOT_KEYS = new Set([
-    "",
-    text("settings-keyboard-none"),
-    text("settings-keyboard-off"),
-  ]);
-
-  /**
-   * The commands of `SVAL_SHORTCUTS` that either of two keys does, each as
-   * `arrange` spells its keys: in one line, with the words of
-   * `shortcuts-either-key` between them.
-   */
-  let pairs = null;
-  const keyPairs = () =>
-    (pairs ??= new Set(
-      lazy.SVAL_SHORTCUTS.flatMap(group => group.entries)
-        .filter(entry => entry.keys?.length > 1)
-        .map(entry =>
-          entry.keys
-            .map(lazy.shortcutText)
-            .reduce((first, second) =>
-              windowText("shortcuts-either-key", { first, second })
-            )
-        )
-    ));
 
   const SvalKeyboardSettings = {
     _actor: null,
@@ -365,15 +339,17 @@
      *
      * @param {string} id The row's id, which its cells' ids start with.
      * @param {string} title
-     * @param {string} [shortcut] Its shortcut as the row shows it.
+     * @param {string} [shortcut] Its shortcut as `shortcutText` spells it,
+     *   "" for a command with none.
+     * @param {string} [absent] What the row says for a command with none.
      * @returns {Element} the `<tr>`.
      */
-    row(id, title, shortcut = "") {
+    row(id, title, shortcut = "", absent = "") {
       const cell = htmlElement(document, "td", {
         className: "sval-keys-shortcut",
         id: `${id}-key`,
       });
-      this._showShortcut(cell, shortcut);
+      this._showShortcut(cell, shortcut, { absent });
       return htmlElement(
         document,
         "tr",
@@ -444,7 +420,8 @@
       if (!entry.remappable) {
         this._showShortcut(
           row.querySelector(".sval-keys-shortcut"),
-          entry.shortcut
+          entry.shortcut,
+          { words: entry.words }
         );
         return row;
       }
@@ -498,10 +475,31 @@
      */
     _updateClick(row) {
       const shortcut = lazy.quickPeekClickText();
-      this._showShortcut(
-        row.querySelector(".sval-keys-shortcut"),
-        shortcut || text("settings-keyboard-off")
-      );
+      const cell = row.querySelector(".sval-keys-shortcut");
+      if (shortcut) {
+        // Each key held is between two marks, and the click's own word
+        // follows the last.
+        const parts = lazy.quickPeekClickCaps().split(lazy.KEY_CAP_MARK);
+        cell.replaceChildren(
+          ...parts
+            .flatMap((part, i) =>
+              i % 2
+                ? [
+                    i > 1 ? htmlElement(document, "wbr") : null,
+                    htmlElement(
+                      document,
+                      "kbd",
+                      { className: "sval-keycap" },
+                      part
+                    ),
+                  ]
+                : [part]
+            )
+            .filter(Boolean)
+        );
+      } else {
+        this._showShortcut(cell, "", { absent: text("settings-keyboard-off") });
+      }
       row.classList.toggle("sval-keys-unassigned", !shortcut);
       row.querySelector('[data-action="reset"]').hidden =
         shortcut === lazy.clickText(lazy.QUICK_PEEK_CLICKS[0]);
@@ -697,27 +695,26 @@
      * window is narrow or the text is large.
      *
      * @param {Element} cell
-     * @param {string} shortcut
+     * @param {string} shortcut "" for a command with no key.
+     * @param {object} [how]
+     * @param {string} [how.absent] What the cell says in place of no key.
+     * @param {boolean} [how.words] Whether `shortcut` is two shortcuts
+     *   spelled in one line, which are words as `absent` is.
      */
-    _showShortcut(cell, shortcut) {
-      // A click's own word, and the word for no key, are no key's name.
-      const click = shortcut.match(/[-+]click$/)?.[0] ?? "";
-      const keys = click ? shortcut.slice(0, -click.length) : shortcut;
-      // Two shortcuts spelled in one line are words, as no key is.
-      if (NOT_KEYS.has(shortcut) || keyPairs().has(keys)) {
-        cell.replaceChildren(shortcut);
+    _showShortcut(cell, shortcut, { absent = "", words = false } = {}) {
+      if (!shortcut || words) {
+        cell.replaceChildren(shortcut || absent);
         return;
       }
       cell.replaceChildren(
         ...lazy
-          .capsOf(keys)
+          .capsOf(shortcut)
           .flatMap((cap, i) => [
             i ? lazy.CAPS_JOINER : null,
             i ? htmlElement(document, "wbr") : null,
             htmlElement(document, "kbd", { className: "sval-keycap" }, cap),
           ])
-          .filter(Boolean),
-        click
+          .filter(Boolean)
       );
     },
 
@@ -730,7 +727,10 @@
     _update(row, data) {
       this._showShortcut(
         row.querySelector(".sval-keys-shortcut"),
-        data.shortcut || text("settings-keyboard-none")
+        data.shortcut,
+        {
+          absent: text("settings-keyboard-none"),
+        }
       );
       row.classList.toggle("sval-keys-unassigned", !data.shortcut);
       row.querySelector('[data-action="reset"]').hidden = !data.isCustomized;

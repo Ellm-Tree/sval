@@ -922,7 +922,13 @@
             })
           );
         }
-        return { saving, error: "", words: parts.join(" ") };
+        return {
+          saving,
+          error: "",
+          words: parts.reduce((words, sentence) =>
+            text("settings-links-form-next-sentence", { words, sentence })
+          ),
+        };
       };
 
       const keep = entered => {

@@ -145,12 +145,15 @@ export function permissionPhrase(perm, host = null) {
         : text("site-permission-install-allowed");
   } else {
     const label = permissionLabel(perm.type);
-    const state = SP.getCurrentStateLabel(perm.capability, perm.type);
+    // The states `SitePermissions.getCurrentStateLabel` has a label for.
+    const state = {
+      [SP.PROMPT]: "ask",
+      [SP.ALLOW]: "allowed",
+      [SP.ALLOW_COOKIES_FOR_SESSION]: "session",
+      [SP.BLOCK]: "blocked",
+    }[perm.capability];
     phrase = state
-      ? text("site-permission-phrase-state", {
-          label,
-          state: state.toLowerCase(),
-        })
+      ? text("site-permission-phrase-state", { label, state })
       : label;
   }
   if (host) {

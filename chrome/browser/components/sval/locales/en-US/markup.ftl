@@ -113,3 +113,55 @@ markup-clear-body = { $count ->
 }
 markup-clear-confirm = Clear
 markup-clear-cancel = Cancel
+
+## The Markup sidebar's own parts. Text, Element and Page are the three
+## tools that add a note: to words dragged across, to a part of the page, or
+## to the page as a whole.
+
+# The sidebar's title.
+markup-sidebar-title = Markup Notes
+markup-sidebar-share =
+    .aria-label = Share Markup Notes
+    .title = Share Markup Notes
+markup-sidebar-save =
+    .aria-label = Save Markup Notes as a File…
+    .title = Save Markup Notes as a File…
+# The button that leaves Markup mode.
+markup-sidebar-done = Done
+# The name of the row of tools.
+markup-sidebar-tools =
+    .aria-label = Tool
+# Each tool's tooltip, then its name on its button.
+markup-sidebar-tool-text =
+    .title = Text
+markup-sidebar-tool-text-name = Text
+markup-sidebar-tool-element =
+    .title = Element
+markup-sidebar-tool-element-name = Element
+markup-sidebar-tool-page =
+    .title = Page
+markup-sidebar-tool-page-name = Page
+# The switch that shows or hides the page's notes.
+markup-sidebar-show =
+    .label = Show Markup
+# The switch that opens every note's card on the page.
+markup-sidebar-open-all =
+    .label = Open All Markup Notes
+# The heading over notes that came with a shared link, and the button that
+# keeps them.
+markup-sidebar-shared = Shared notes
+markup-sidebar-keep = Keep
+# Shown while the page has no note. Text and Element are
+# markup-sidebar-tool-text-name and markup-sidebar-tool-element-name.
+markup-sidebar-empty = Drag across text with Text, or click part of the page with Element.
+# The headings over the kinds of notes.
+markup-sidebar-todos = To-dos
+markup-sidebar-comments = Comments
+markup-sidebar-highlights = Highlights
+markup-sidebar-done-todos = Completed To-dos
+# The switch beside markup-sidebar-done-todos.
+markup-sidebar-show-done =
+    .aria-label = Show completed to-dos on the page
+    .title = Show on the page
+# The button that deletes every note on the page.
+markup-sidebar-clear = Clear Markup Notes

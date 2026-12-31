@@ -4205,17 +4205,6 @@ export const LOCAL_CAUSE_TEXT = {
 };
 
 /**
- * What the words call this computer on each platform, so a sentence names
- * the computer the user holds.
- *
- * @param {string} platform `AppConstants.platform`.
- * @returns {string} `"Mac"`, `"PC"` or `"computer"`.
- */
-export function computerNoun(platform) {
-  return { macosx: "Mac", win: "PC" }[platform] ?? "computer";
-}
-
-/**
  * The label of the button that reads the sync key from the key store again,
  * on a result line. Windows offers no access to allow, so there it tries
  * again.
@@ -4278,9 +4267,9 @@ function newerSchemaDetail(names, platform) {
   }
   if (names.length > 1 && names.every(Boolean)) {
     return text("panel-sync-newer-devices-detail", {
-      devices: new Intl.ListFormat("en-US", { type: "conjunction" }).format(
-        names
-      ),
+      devices: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+        type: "conjunction",
+      }).format(names),
       platform,
     });
   }

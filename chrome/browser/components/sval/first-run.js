@@ -4671,7 +4671,9 @@ const SvalFirstRunPage = {
       result.replaceChildren();
     } else if (state === "done") {
       text.textContent = words.imported(
-        new Intl.ListFormat("en", { type: "conjunction" }).format(names)
+        new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+          type: "conjunction",
+        }).format(names)
       );
       result.replaceChildren();
     } else {

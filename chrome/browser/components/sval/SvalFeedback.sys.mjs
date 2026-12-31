@@ -91,8 +91,10 @@ export const MIN_DESCRIPTION = 10;
 /** The largest request the collector takes (spec §5). */
 export const MAX_BYTES = 25 * 1024 * 1024;
 
-/** The line under a crash file's row (spec §3.2). */
-export const CRASH_WARNING = "May include parts of pages you had open.";
+/** @returns {string} The line under a crash file's row (spec §3.2). */
+export function crashWarning() {
+  return text("feedback-crash-warning");
+}
 
 /**
  * How long a sent request may wait for its answer before the server is
@@ -780,7 +782,7 @@ async function crashPart(report, multipart) {
     checked: false,
     tooLarge: false,
     sent: false,
-    warning: CRASH_WARNING,
+    warning: crashWarning(),
     async view() {
       const read = await readDump();
       return {
@@ -1002,7 +1004,10 @@ export const SvalFeedback = {
         description: text(
           `feedback-part-extensions-description${extensionsNamed}`,
           {
-            names: list.slice(0, 3).map(shown).join(", "),
+            names: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+              type: "unit",
+              style: "short",
+            }).format(list.slice(0, 3).map(shown)),
             more: list.length - 3,
           }
         ),

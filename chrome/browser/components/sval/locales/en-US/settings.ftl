@@ -13,6 +13,10 @@
 
 # The page's name, over the list of categories.
 settings-page-title = Settings
+# The name of the list of categories, said by a screen reader.
+settings-page-nav = Settings
+# The search field's name and the words in it while it is empty.
+settings-page-search = Find in Settings
 # The name of the button that opens the user's Sval Card.
 settings-page-card = Your { -brand-short-name } Card
 # Shown when a search of Settings finds nothing.
@@ -476,6 +480,10 @@ settings-keyboard-conflict-ok = Move shortcut
 settings-keyboard-reset-all-title = Reset every shortcut?
 settings-keyboard-reset-all-body = Every shortcut you changed goes back to { -brand-short-name }'s default.
 settings-keyboard-reset-all-ok = Reset all
+# The button that asks the question.
+settings-keyboard-reset-all = Reset all shortcuts
+# Over the shortcuts that extensions add.
+settings-keyboard-extensions-lead = Your extensions add these shortcuts.
 
 ## Links: Links from other apps
 
@@ -514,6 +522,7 @@ settings-links-rules-empty-title = No rules yet
 settings-links-rules-empty-body = Add a rule to dock a site's links from other apps in a Workspace.
 # The name of the list of rules.
 settings-links-rules-list = Rules, in order
+settings-links-rules-add = Add rule
 
 ## One rule's row
 ## Variables:
@@ -598,6 +607,11 @@ settings-links-form-covers =
 #   $numbers (String) - The numbers so far, such as "2" or "2 and 3".
 #   $number (Number) - The next number.
 settings-links-form-numbers = { $numbers } and { $number }
+# Puts the sentences above that apply one after another.
+# Variables:
+#   $words (String) - The sentences so far.
+#   $sentence (String) - The next sentence.
+settings-links-form-next-sentence = { $words } { $sentence }
 settings-links-form-added = Added rule { $number }.
 settings-links-form-saved = Rule { $number } saved.
 
@@ -610,6 +624,13 @@ settings-kagi-link-not-set = Not set.
 settings-kagi-link-refused = That's not a Kagi Session Link. Copy it again from Kagi.
 settings-kagi-signed-in = Signed in to Kagi.
 settings-kagi-sign-in-opened = Sign in to Kagi in the window that opened.
+settings-kagi-sign-in = Sign in to Kagi
+# The button that asks Kagi again whether the plan has Privacy Pass.
+settings-kagi-check-again = Check again
+settings-kagi-link-lead = If your Kagi plan has no Privacy Pass, paste your Session Link to search in private windows.
+settings-kagi-link-label = Kagi Session Link
+settings-kagi-link-save = Save
+settings-kagi-link-clear = Clear
 
 ## How private windows sign in to Kagi
 
@@ -634,6 +655,12 @@ settings-kagi-private-waiting = Private windows sign in once Kagi sends Privacy 
 # Variables:
 #   $date (String) - The day the searches reset, such as "January 5".
 settings-kagi-tokens-reset = Private windows sign in to Kagi with Privacy Pass, and Kagi allows a set number each month. They reset on { $date }.
+# The page's title, its heading, and its lines. settings-kagi-tokens-reset
+# stands in for settings-kagi-tokens-allowance once the day is known.
+settings-kagi-tokens-title = Kagi searches used
+settings-kagi-tokens-heading = This month's private Kagi searches are used
+settings-kagi-tokens-allowance = Private windows sign in to Kagi with Privacy Pass, and Kagi allows a set number each month.
+settings-kagi-tokens-normal = Normal windows still search Kagi as usual.
 
 ## Privacy and protection: Ad and tracker blocking
 
@@ -651,6 +678,12 @@ settings-blocking-level-strict = Strict Blocking
 settings-blocking-level-strict-description = Blocks more, such as social media buttons and scam sites. Some sites may break.
 settings-blocking-level-custom = Custom
 settings-blocking-level-custom-description = You choose which lists of ads and trackers { -brand-short-name } blocks, and can add your own.
+# The name of the choice of level, and its four choices.
+settings-blocking-level-label = Blocking level
+settings-blocking-level-option-off = Off
+settings-blocking-level-option-balanced = Balanced
+settings-blocking-level-option-strict = Strict
+settings-blocking-level-option-custom = Custom
 
 ## What the section says after a change of level
 ## Variables:
@@ -780,6 +813,12 @@ settings-blocking-my-filters-note-off-changed = Blocking is off, so My filters h
 settings-blocking-my-filters-too-long = These filters are too long to save.
 settings-blocking-my-filters-not-text = Filters can only hold plain text.
 settings-blocking-my-filters-saved = Saved.
+# The field that holds the rules: its name, and the words in it while it is
+# empty.
+settings-blocking-my-filters-field =
+    .aria-label = My filters
+    .placeholder = One rule per line, like ||ads.example.com^ or example.com##.banner
+settings-blocking-my-filters-save = Save
 
 ## The section's Advanced switches
 
@@ -909,6 +948,14 @@ settings-passwords-adding = Adding the password manager's extension…
 settings-passwords-install-failed = Couldn't install it. { -brand-short-name } tries again the next time it starts.
 settings-passwords-saved = Saved.
 settings-passwords-failed = Couldn't change the password manager.
+settings-passwords-heading = Password manager
+settings-passwords-lead = { -brand-short-name } doesn't keep passwords. Choose yours, and { -brand-short-name } adds its extension.
+
+## Passwords: Security keys
+
+settings-security-keys-heading = Security keys
+settings-security-keys-lead = Set a hardware security key's PIN, see and remove the passkeys it holds, and add fingerprints.
+settings-security-keys-open = Manage security keys
 
 ## About: Release candidates
 

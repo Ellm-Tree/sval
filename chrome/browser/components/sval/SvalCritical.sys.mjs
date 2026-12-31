@@ -21,9 +21,9 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
   LOCAL_CAUSE_TEXT: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
-  REPORT_SENT_LABEL:
+  reportSentLabel:
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
-  SEND_REPORT_LABEL:
+  sendReportLabel:
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
   RESTORE_FAILED_PREF: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
   SvalEngine: "moz-src:///browser/components/sval/SvalEngine.sys.mjs",
@@ -140,8 +140,8 @@ export const SvalCritical = {
           state.kind === "open" ? text("critical-open-restore") : undefined,
         extra:
           state.report === "sent"
-            ? lazy.REPORT_SENT_LABEL
-            : lazy.SEND_REPORT_LABEL,
+            ? lazy.reportSentLabel()
+            : lazy.sendReportLabel(),
         onOpen: page => {
           // A state cleared while its dialog waited in the window's queue.
           if (states.get(win) !== state) {

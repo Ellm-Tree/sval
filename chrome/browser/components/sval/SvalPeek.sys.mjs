@@ -381,13 +381,16 @@ export function idleText(minutes) {
 
 /**
  * How a workspace is named on the open button and in its menu: "Home
- * Workspace", or a name that already ends in "Workspace" as it is.
+ * Workspace", or a name that already ends in the word the language adds
+ * (`peek-workspace-word`) as it is.
  *
  * @param {string} name
  * @returns {string}
  */
 export function workspaceTitle(name) {
-  return /workspace$/i.test(name.trim())
+  const locale = Services.locale.appLocaleAsBCP47;
+  const word = text("peek-workspace-word").toLocaleLowerCase(locale);
+  return name.trim().toLocaleLowerCase(locale).endsWith(word)
     ? name
     : text("peek-workspace-title", { name });
 }
@@ -1399,7 +1402,10 @@ function renderPrivateOpenButton(win) {
   main.dataset.private = "true";
   main.setAttribute("aria-label", text("peek-open-private"));
   main.textContent = "";
-  main.append(tile(doc, {}), openLabel(doc, text("peek-open-private-name")));
+  main.append(
+    tile(doc, {}),
+    openLabel(doc, "peek-open-private-label", text("peek-open-private-name"))
+  );
   lazy.describeOpenKey(main, text("peek-open-private"));
 }
 
@@ -1423,26 +1429,45 @@ function onOpenKey(win, event) {
 }
 
 /**
- * The open button's words, one element that ellipsises as a whole. "Open
- * in" is its own span so a narrow window can drop it (`sval-peek.css`), and
- * carries its own space so dropping it leaves none behind. The words leave
- * out "Workspace", which the tile and the button's name say.
+ * Stands where a message's `$name` goes while the message is cut around it
+ * (`openLabel`).
+ */
+const NAME_MARK = "\uFFFC";
+
+/**
+ * The open button's words, one element that ellipsises as a whole: one
+ * message, cut where its `$name` stands. The words around the name ("Open
+ * in") are spans of their own so a narrow window can drop them
+ * (`sval-peek.css`), and carry their own spaces so dropping them leaves none
+ * behind. The words leave out "Workspace", which the tile and the button's
+ * name say.
  *
  * @param {Document} doc
+ * @param {string} id The message: `peek-open-label` or
+ *   `peek-open-private-label`.
  * @param {string} name The destination's name.
  * @returns {Element}
  */
-function openLabel(doc, name) {
+function openLabel(doc, id, name) {
   const label = htmlElement(doc, "span", {
     className: "sval-peek-open-label",
   });
-  const lead = htmlElement(doc, "span", { className: "sval-peek-open-lead" });
-  lead.textContent = text("peek-open-lead");
-  const nameEl = htmlElement(doc, "span", {
-    className: "sval-peek-open-name",
-  });
-  nameEl.textContent = name;
-  label.append(lead, nameEl);
+  // Fluent may wrap a value in the marks that isolate its direction
+  // (U+2068, U+2069), which go with the mark because the name is an element.
+  const [before, after] = text(id, { name: NAME_MARK }).split(
+    new RegExp(`\u2068?${NAME_MARK}\u2069?`)
+  );
+  const lead = words =>
+    words
+      ? htmlElement(doc, "span", { className: "sval-peek-open-lead" }, words)
+      : null;
+  label.append(
+    ...[
+      lead(before),
+      htmlElement(doc, "span", { className: "sval-peek-open-name" }, name),
+      lead(after),
+    ].filter(Boolean)
+  );
   return label;
 }
 
@@ -1509,7 +1534,10 @@ async function renderOpenButton(win) {
   // whole sentence (`openLabel`).
   main.setAttribute("aria-label", text("peek-open-in", { workspace: title }));
   main.textContent = "";
-  main.append(tile(doc, choice), openLabel(doc, choice.name));
+  main.append(
+    tile(doc, choice),
+    openLabel(doc, "peek-open-label", choice.name)
+  );
   if (choice.isolated) {
     main.append(htmlElement(doc, "span", { className: "sval-peek-isolated" }));
   }

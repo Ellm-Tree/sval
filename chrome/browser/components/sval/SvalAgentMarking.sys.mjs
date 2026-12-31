@@ -174,9 +174,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** On a `<browser>` under the overlay; `sval-panel.css` keys on it. */
 export const LAYER_ATTRIBUTE = "sval-agent-layer";
 
-/** What the card adds while the selected tab asks for human verification. */
-export const CHALLENGE_TEXT =
-  "This page wants you to confirm you're human. Take control to do it.";
+/**
+ * @returns {string} What the card adds while the selected tab asks for human
+ *   verification.
+ */
+export function challengeText() {
+  return text("agents-overlay-challenge");
+}
 
 /**
  * The `<browser>` methods the window's chrome loads, steps through history
@@ -1248,7 +1252,7 @@ export class AgentWindowMarking {
       shown ? `${line.id} ${take.id}` : take.id
     );
     if (shown) {
-      this.#announce(CHALLENGE_TEXT, "challenge");
+      this.#announce(challengeText(), "challenge");
     }
   }
 
@@ -1503,7 +1507,7 @@ export class AgentWindowMarking {
       className: "sval-agent-challenge",
     });
     challenge.id = `sval-agent-challenge-${nextId}`;
-    challenge.textContent = CHALLENGE_TEXT;
+    challenge.textContent = challengeText();
     challenge.hidden = true;
     // What the agent is doing now (`AGENT_ACTIVITY_TOPIC`), read out as it
     // changes.

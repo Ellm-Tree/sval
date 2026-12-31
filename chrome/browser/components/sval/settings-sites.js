@@ -652,7 +652,10 @@
         words.push([
           `exceptions:${chosen.map(e => e.id).join(",")}`,
           text("settings-sites-differs-exceptions", {
-            list: chosen.map(e => e.label).join(", "),
+            list: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+              type: "unit",
+              style: "short",
+            }).format(chosen.map(e => e.label)),
           }),
         ]);
       }

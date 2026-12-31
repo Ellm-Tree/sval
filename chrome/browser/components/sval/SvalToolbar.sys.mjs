@@ -73,7 +73,6 @@ import {
   MARKUP_BUTTON_ID,
   cleanAddressName,
   JAVASCRIPT_BUTTON_ID,
-  KIND_NAMES,
   LIVE_ID,
   LOCATION_BUTTON_ID,
   MEDIA_BUTTON_ID,
@@ -3084,11 +3083,12 @@ class Toolbar {
       }
     }
     chip.replaceChildren(...glyphs);
-    const names = kinds.map((kind, i) => {
-      const name = KIND_NAMES[kind] ?? kind;
-      return i ? name.toLowerCase() : name;
+    const names = kinds.map((kind, i) =>
+      text(i ? "toolbar-device-later" : "toolbar-device-first", { kind })
+    );
+    const list = new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+      type: "conjunction",
     });
-    const list = new Intl.ListFormat("en-US", { type: "conjunction" });
     const label = text("toolbar-devices-in-use", {
       devices: list.format(names),
     });

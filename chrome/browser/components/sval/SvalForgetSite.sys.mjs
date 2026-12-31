@@ -620,7 +620,10 @@ function drawConfirm(view) {
         {
           className: "sval-forget-row",
           dataset: { part: "hosts" },
-          title: view.hosts.join(", "),
+          title: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+            type: "unit",
+            style: "short",
+          }).format(view.hosts),
         },
         htmlElement(
           doc,

@@ -2207,9 +2207,8 @@
           const row = keys.row(
             id,
             command.title,
-            command.shortcut
-              ? shortcutText(command.shortcut)
-              : text("extensions-shortcut-none")
+            command.shortcut ? shortcutText(command.shortcut) : "",
+            text("extensions-shortcut-none")
           );
           row.classList.toggle("sval-keys-unassigned", !command.shortcut);
           if (addon && !inPrivateWindow()) {

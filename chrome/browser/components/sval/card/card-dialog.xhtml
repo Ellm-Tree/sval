@@ -10,7 +10,12 @@
   card and fills in its dates.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -18,7 +23,7 @@
       content="default-src chrome:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>Your Sval Card</title>
+    <title data-l10n-id="first-run-card-dialog-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
@@ -28,6 +33,8 @@
       rel="stylesheet"
       href="chrome://browser/content/sval/card/card-dialog.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/first-run.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -46,15 +53,15 @@
         <h1 class="sval-card-dialog-title" id="sval-card-dialog-title"></h1>
         <dl class="sval-card-dialog-facts">
           <div data-fact="arc" hidden="hidden">
-            <dt>On Arc since</dt>
+            <dt data-l10n-id="first-run-card-fact-arc"></dt>
             <dd></dd>
           </div>
           <div data-fact="sval">
-            <dt>On Sval since</dt>
+            <dt data-l10n-id="first-run-card-fact-sval"></dt>
             <dd></dd>
           </div>
           <div data-fact="next">
-            <dt>Next star</dt>
+            <dt data-l10n-id="first-run-card-fact-next"></dt>
             <dd></dd>
           </div>
         </dl>
@@ -62,47 +69,48 @@
              when it cannot be. -->
         <dl class="sval-card-dialog-stats">
           <div data-stat="workspaces" hidden="hidden">
-            <dt>Workspaces</dt>
+            <dt data-l10n-id="first-run-card-stat-workspaces"></dt>
             <dd></dd>
           </div>
           <div data-stat="tabs" hidden="hidden">
-            <dt>Open tabs</dt>
+            <dt data-l10n-id="first-run-card-stat-tabs"></dt>
             <dd></dd>
           </div>
           <div data-stat="favorites" hidden="hidden">
-            <dt>Favorites</dt>
+            <dt data-l10n-id="first-run-card-stat-favorites"></dt>
             <dd></dd>
           </div>
           <div data-stat="pins" hidden="hidden">
-            <dt>Pins</dt>
+            <dt data-l10n-id="first-run-card-stat-pins"></dt>
             <dd></dd>
           </div>
           <div data-stat="devices" hidden="hidden">
-            <dt>Devices that have synced</dt>
+            <dt data-l10n-id="first-run-card-stat-devices"></dt>
             <dd></dd>
           </div>
           <div data-stat="rules" hidden="hidden">
-            <dt>Rules in My filters</dt>
+            <dt data-l10n-id="first-run-card-stat-rules"></dt>
             <dd></dd>
           </div>
           <div data-stat="blocked" hidden="hidden">
-            <dt>Trackers and ads blocked on this computer</dt>
+            <dt data-l10n-id="first-run-card-stat-blocked"></dt>
             <dd></dd>
           </div>
         </dl>
         <p class="sval-card-dialog-status" role="status" aria-live="polite"></p>
         <div class="sval-card-dialog-actions">
-          <sval-button class="sval-card-dialog-save" data-button="save">
-            Save image
-          </sval-button>
+          <sval-button
+            class="sval-card-dialog-save"
+            data-button="save"
+            data-l10n-id="first-run-card-save"
+          ></sval-button>
           <sval-button
             class="sval-card-dialog-done"
             data-button="ok"
             type="primary"
             autofocus="autofocus"
-          >
-            Done
-          </sval-button>
+            data-l10n-id="first-run-card-done"
+          ></sval-button>
         </div>
       </div>
     </sval-dialog>

@@ -1024,11 +1024,7 @@ add_task(function sync_page_with_the_key_gone() {
     );
   }
   const gone = pageFor({ keyState: "missing" });
-  Assert.ok(
-    gone.title.includes(SvalPanelModel.computerNoun("macosx")) &&
-      gone.detail.includes(gone.location.name),
-    "naming the Mac and the folder"
-  );
+  Assert.ok(gone.detail.includes(gone.location.name), "naming the folder");
 });
 
 /**
@@ -1052,13 +1048,6 @@ add_task(function sync_page_with_the_key_store_refusing_keys() {
       keyState
     );
   }
-  for (const platform of ["macosx", "win", "linux"]) {
-    const got = pageFor({ keyState: "missing", keySealed: true, platform });
-    Assert.ok(
-      got.title.includes(SvalPanelModel.computerNoun(platform)),
-      `${platform}: the title names the computer`
-    );
-  }
   Assert.equal(
     pageFor({ keyState: "present", keySealed: true }).state,
     "synced",
@@ -1077,7 +1066,6 @@ add_task(function sync_page_names_the_folder_and_the_computer() {
     ["win", "PC"],
     ["linux", "computer"],
   ]) {
-    Assert.equal(SvalPanelModel.computerNoun(platform), noun, platform);
     Assert.ok(
       pageFor({ platform }).stop.body.includes(`this ${noun}`),
       `the stop dialog names this ${noun}`

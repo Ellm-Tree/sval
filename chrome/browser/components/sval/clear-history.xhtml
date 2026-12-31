@@ -11,7 +11,12 @@
   for its Clear Data button.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -19,7 +24,7 @@
       content="default-src chrome:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>Clear Recent History</title>
+    <title data-l10n-id="history-clear-recent-title"></title>
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/sval-dialog.css"
@@ -28,6 +33,8 @@
       rel="stylesheet"
       href="chrome://browser/content/sval/clear-history.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/window.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -39,13 +46,20 @@
       <h1 slot="title" class="sval-dialog-title" id="sval-ch-title"></h1>
       <p slot="warning" id="sval-ch-warning" hidden="hidden"></p>
       <div class="sval-dialog-field" id="sval-ch-range">
-        <label class="sval-dialog-label" for="sval-ch-span">Time range</label>
+        <label
+          class="sval-dialog-label"
+          for="sval-ch-span"
+          data-l10n-id="history-clear-range-label"
+        ></label>
         <sval-select id="sval-ch-span"></sval-select>
       </div>
       <div class="sval-ch-items" id="sval-ch-items"></div>
-      <sval-button slot="actions" id="sval-ch-cancel" data-button="cancel">
-        Cancel
-      </sval-button>
+      <sval-button
+        slot="actions"
+        id="sval-ch-cancel"
+        data-button="cancel"
+        data-l10n-id="history-clear-cancel"
+      ></sval-button>
       <sval-button
         slot="actions"
         id="sval-ch-ok"

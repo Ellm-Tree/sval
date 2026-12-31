@@ -191,3 +191,78 @@ settings-sync-moved-new-device = New device
 # The name Settings shows for the pairing that agents on the user's tailnet
 # connect through.
 settings-sync-tailnet-pairing-label = Agent access through Tailscale
+
+## The Sync card's own words: its heading, the places to sync through, the
+## sync folder's row and the reminder to back up the sync key.
+
+settings-sync-heading = Sync
+# The four places, each a button. They also fill the dialog that
+# settings-sync-folder-change opens.
+settings-sync-choose-local = A folder on this computer…
+settings-sync-choose-smb = A folder on an SMB server…
+settings-sync-choose-dropbox = A folder in Dropbox…
+settings-sync-choose-onedrive = A folder in OneDrive…
+settings-sync-folder-label = Sync folder
+settings-sync-folder-change = Change…
+settings-sync-backup-missing = You haven't saved a backup of your sync key.
+settings-sync-backup-save = Save a backup…
+# The title of the dialog that lists the four places.
+settings-sync-location-title = Where should { -brand-short-name } sync?
+settings-sync-location-cancel = Cancel
+
+## The dialog that browses a file server or a cloud provider for the sync
+## folder.
+
+settings-sync-browser-title = Choose a folder
+settings-sync-browser-new-folder = New folder…
+# The name of the field that takes the new folder's name.
+settings-sync-browser-new-name =
+    .aria-label = Folder name
+settings-sync-browser-create = Create
+settings-sync-browser-retry = Try again
+# The button that goes to the folder around the one shown.
+settings-sync-browser-back = Back
+settings-sync-browser-cancel = Cancel
+settings-sync-browser-use = Use this folder
+
+## The dialog that connects to an SMB server. A share is a folder the
+## server offers.
+
+settings-sync-server-title = Connect to an SMB server
+settings-sync-server-host = Server address
+settings-sync-server-share = Share
+settings-sync-server-user = Username
+settings-sync-server-password = Password
+settings-sync-server-cancel = Cancel
+settings-sync-server-connect = Connect
+
+## The card shown after the update that moved the sync data. Help › Send
+## Feedback… is the path through the menu bar.
+
+settings-sync-before-update-heading = Your sync data moved to a new system
+settings-sync-before-update-note = { -brand-short-name } 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your sync data to the new system when you updated. If anything looks wrong, tell us through Help › Send Feedback…. If sync stopped working, you can restore the sync data this device had before you updated.
+settings-sync-before-update-restore = Restore data from before the upgrade…
+
+## The list of devices and Add a device, where Settings' own markup holds
+## the words.
+
+# The list's name.
+settings-sync-devices-list =
+    .aria-label = Your devices
+settings-sync-offer-open = Add a device…
+settings-sync-offer-heading = Add a device
+# The name of the field that shows the code.
+settings-sync-offer-code =
+    .aria-label = One-time code
+settings-sync-offer-copy = Copy
+settings-sync-offer-wait = The code can take a few minutes to reach the new device. Keep Settings open until the new device is syncing.
+settings-sync-offer-warning = Anyone with the code and the sync folder can read and change your Workspaces.
+# The button that makes the code stop working.
+settings-sync-offer-withdraw = Cancel code
+
+## The Sync key card
+
+settings-sync-key-heading = Sync key
+settings-sync-key-start-over = Start over with a new sync key…
+# Shown on a system with no keyring to keep the sync key in.
+settings-sync-key-no-keyring = This computer has no keyring. { -brand-short-name } keeps the sync key in the { -brand-short-name } profile.

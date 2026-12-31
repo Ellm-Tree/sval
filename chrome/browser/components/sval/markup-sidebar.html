@@ -4,7 +4,7 @@
 <!-- The Markup sidebar (markup spec §3.1): the selected tab's page's
    - markup in page order, opened in Firefox's sidebar while the tab is in
    - Markup mode (`SvalMarkupUI`). -->
-<html lang="en">
+<html lang="en" data-l10n-sync="true">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -12,12 +12,14 @@
       content="default-src chrome:; object-src 'none'"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>Markup Notes</title>
+    <title data-l10n-id="markup-sidebar-title"></title>
     <link rel="stylesheet" href="chrome://global/skin/global.css" />
     <link
       rel="stylesheet"
       href="chrome://browser/content/sval/markup-sidebar.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/markup.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -30,96 +32,127 @@
   <body>
     <header class="head">
       <span class="glyph markup" aria-hidden="true"></span>
-      <h1 class="title">Markup Notes</h1>
+      <h1 class="title" data-l10n-id="markup-sidebar-title"></h1>
       <div class="head-buttons">
         <sval-button
           type="icon"
           class="share"
           data-action="share"
-          aria-label="Share Markup Notes"
-          title="Share Markup Notes"
+          data-l10n-id="markup-sidebar-share"
         ></sval-button>
         <sval-button
           type="icon"
           class="save"
           data-action="save"
-          aria-label="Save Markup Notes as a File…"
-          title="Save Markup Notes as a File…"
+          data-l10n-id="markup-sidebar-save"
         ></sval-button>
-        <sval-button type="primary" data-action="done">Done</sval-button>
+        <sval-button
+          type="primary"
+          data-action="done"
+          data-l10n-id="markup-sidebar-done"
+        ></sval-button>
       </div>
     </header>
     <div class="actions">
-      <sval-choice class="tools" look="segments" aria-label="Tool">
-        <sval-choice-option value="text" title="Text">
-          <span slot="icon" class="glyph text"></span>Text
+      <sval-choice
+        class="tools"
+        look="segments"
+        data-l10n-id="markup-sidebar-tools"
+      >
+        <sval-choice-option
+          value="text"
+          data-l10n-id="markup-sidebar-tool-text"
+        >
+          <span slot="icon" class="glyph text"></span
+          ><span data-l10n-id="markup-sidebar-tool-text-name"></span>
         </sval-choice-option>
-        <sval-choice-option value="element" title="Element">
-          <span slot="icon" class="glyph element"></span>Element
+        <sval-choice-option
+          value="element"
+          data-l10n-id="markup-sidebar-tool-element"
+        >
+          <span slot="icon" class="glyph element"></span
+          ><span data-l10n-id="markup-sidebar-tool-element-name"></span>
         </sval-choice-option>
-        <sval-choice-option value="page" title="Page">
-          <span slot="icon" class="glyph page"></span>Page
+        <sval-choice-option
+          value="page"
+          data-l10n-id="markup-sidebar-tool-page"
+        >
+          <span slot="icon" class="glyph page"></span
+          ><span data-l10n-id="markup-sidebar-tool-page-name"></span>
         </sval-choice-option>
       </sval-choice>
     </div>
     <div class="visibility">
       <div class="visibility-row">
         <span class="glyph shown" aria-hidden="true"></span>
-        <sval-switch class="shown" label="Show Markup"></sval-switch>
+        <sval-switch
+          class="shown"
+          data-l10n-id="markup-sidebar-show"
+          data-l10n-attrs="label"
+        ></sval-switch>
       </div>
       <div class="visibility-row">
         <span class="glyph open-all" aria-hidden="true"></span>
         <sval-switch
           class="open-all"
-          label="Open All Markup Notes"
+          data-l10n-id="markup-sidebar-open-all"
+          data-l10n-attrs="label"
         ></sval-switch>
       </div>
     </div>
     <section class="shared" hidden>
       <header class="shared-head">
-        <span class="name">Shared notes</span><span class="count"></span>
-        <sval-button type="primary" size="small" data-action="keep">
-          Keep
-        </sval-button>
+        <span class="name" data-l10n-id="markup-sidebar-shared"></span
+        ><span class="count"></span>
+        <sval-button
+          type="primary"
+          size="small"
+          data-action="keep"
+          data-l10n-id="markup-sidebar-keep"
+        ></sval-button>
       </header>
       <ol class="list"></ol>
     </section>
-    <p class="empty" hidden>
-      Drag across text with Text, or click part of the page with Element.
-    </p>
+    <p class="empty" hidden data-l10n-id="markup-sidebar-empty"></p>
     <details class="section" data-section="todo" open hidden>
       <summary>
-        <span class="name">To-dos</span><span class="count"></span>
+        <span class="name" data-l10n-id="markup-sidebar-todos"></span
+        ><span class="count"></span>
       </summary>
       <ol class="list"></ol>
     </details>
     <details class="section" data-section="comment" open hidden>
       <summary>
-        <span class="name">Comments</span><span class="count"></span>
+        <span class="name" data-l10n-id="markup-sidebar-comments"></span
+        ><span class="count"></span>
       </summary>
       <ol class="list"></ol>
     </details>
     <details class="section" data-section="highlight" open hidden>
       <summary>
-        <span class="name">Highlights</span><span class="count"></span>
+        <span class="name" data-l10n-id="markup-sidebar-highlights"></span
+        ><span class="count"></span>
       </summary>
       <ol class="list"></ol>
     </details>
     <details class="section done-section" data-section="done" hidden>
       <summary>
-        <span class="name">Completed To-dos</span><span class="count"></span
+        <span class="name" data-l10n-id="markup-sidebar-done-todos"></span
+        ><span class="count"></span
         ><sval-switch
           class="show-done"
-          aria-label="Show completed to-dos on the page"
-          title="Show on the page"
+          data-l10n-id="markup-sidebar-show-done"
         ></sval-switch>
       </summary>
       <ol class="list"></ol>
     </details>
     <footer class="foot" hidden>
-      <sval-button type="quiet" size="small" data-action="remove-all">
-        Clear Markup Notes
-      </sval-button>
+      <sval-button
+        type="quiet"
+        size="small"
+        data-action="remove-all"
+        data-l10n-id="markup-sidebar-clear"
+      ></sval-button>
     </footer>
   </body>
 </html>

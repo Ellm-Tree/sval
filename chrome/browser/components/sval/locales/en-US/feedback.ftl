@@ -25,6 +25,10 @@ feedback-thanks = Thanks, your feedback was sent.
 # Variables:
 #   $reference (String) - Letters and digits that name the report.
 feedback-reference = Reference: { $reference }
+# A button, beside a message that something went wrong, that opens this form
+# with a report of it, and what the button says once the report is sent.
+feedback-send-report = Send Report…
+feedback-report-sent = Report Sent
 
 ## The list of what is sent with the message
 ## Variables:
@@ -147,6 +151,8 @@ feedback-crash-title-other = { $process } process crash snapshot · { $time }
 feedback-crash-description-main = A copy of { -brand-short-name }'s main process memory, and the libraries it had loaded.
 feedback-crash-description-content = A copy of the crashed tab's memory, and the libraries it had loaded.
 feedback-crash-description-other = A copy of the crashed { $process } process's memory, and the libraries it had loaded.
+# A warning under a crash snapshot's description.
+feedback-crash-warning = May include parts of pages you had open.
 # A crash whose snapshot was sent when it happened.
 feedback-crash-sent-title = Crash · { $time }
 feedback-crash-sent-description = Already sent from the crash dialog that appeared after this crash.

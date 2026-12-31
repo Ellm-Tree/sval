@@ -43,9 +43,6 @@ export default {
   "browser/components/sval/SvalAgentGate.sys.mjs": {
     "code-text": 1,
   },
-  "browser/components/sval/SvalAgentMarking.sys.mjs": {
-    "code-text": 1,
-  },
   "browser/components/sval/SvalAgentPageChild.sys.mjs": {
     "code-text": 1,
     "local-element-builder": 1,
@@ -137,15 +134,6 @@ export default {
   },
   "browser/components/sval/SvalExtensionsMenu.sys.mjs": {
     "local-element-builder": 4,
-  },
-  "browser/components/sval/SvalFavoritesView.sys.mjs": {
-    "code-text": 1,
-  },
-  "browser/components/sval/SvalFeedback.sys.mjs": {
-    "code-text": 1,
-  },
-  "browser/components/sval/SvalFeedbackForm.sys.mjs": {
-    "code-text": 2,
   },
   "browser/components/sval/SvalHistorySync.sys.mjs": {
     "local-element-builder": 1,

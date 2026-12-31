@@ -606,7 +606,7 @@
      * `_storedSites` last worked it out.
      *
      * @param {string} site
-     * @returns {Array<[string, string]>} Each part's key and its words.
+     * @returns {Array<[string, string, string]>} As `_readStoredParts`.
      */
     _siteStoredParts(site) {
       return this._storedParts?.get(site) ?? [];
@@ -618,42 +618,53 @@
      * alone.
      *
      * @param {string} site
-     * @returns {Array<[string, string]>} Each part's key and its words.
+     * @returns {Array<[string, string, string]>} Each part's key, its words
+     *   where they open the row's line, and its words later in the line.
      */
     _readStoredParts(site) {
       const parts = [];
+      const add = (key, first, later, args) =>
+        parts.push([key, text(first, args), text(later, args)]);
       const prefs = this._sitePrefs?.get(site) ?? {};
       if (prefs.zoom) {
-        parts.push([
+        add(
           "zoom",
-          text("settings-sites-page-stored-zoom", {
-            percent: Math.round(prefs.zoom * 100),
-          }),
-        ]);
+          "settings-sites-page-stored-zoom-first",
+          "settings-sites-page-stored-zoom-later",
+          { percent: Math.round(prefs.zoom * 100) }
+        );
       }
       if (prefs.spellcheck) {
         const [language] = Services.intl.getLocaleDisplayNames(undefined, [
           prefs.spellcheck,
         ]);
-        parts.push([
+        add(
           "spellcheck",
-          text("settings-sites-page-stored-spellcheck", { language }),
-        ]);
+          "settings-sites-page-stored-spellcheck-first",
+          "settings-sites-page-stored-spellcheck-later",
+          { language }
+        );
       }
       if (prefs.upload) {
-        parts.push(["upload", text("settings-sites-page-stored-upload")]);
+        add(
+          "upload",
+          "settings-sites-page-stored-upload-first",
+          "settings-sites-page-stored-upload-later"
+        );
       }
       const stored = this._siteStored(site);
-      if (stored) {
-        parts.push(
-          stored.total
-            ? [
-                "data",
-                text("settings-sites-page-stored-data", {
-                  size: sizeOf(stored.total),
-                }),
-              ]
-            : ["cookies", text("settings-sites-page-stored-cookies")]
+      if (stored?.total) {
+        add(
+          "data",
+          "settings-sites-page-stored-data-first",
+          "settings-sites-page-stored-data-later",
+          { size: sizeOf(stored.total) }
+        );
+      } else if (stored) {
+        add(
+          "cookies",
+          "settings-sites-page-stored-cookies-first",
+          "settings-sites-page-stored-cookies-later"
         );
       }
       return parts;
@@ -665,7 +676,8 @@
      * 120%, with 312 MB stored".
      *
      * @param {Array<[string, string]>} differences From `_siteDifferences`.
-     * @param {Array<[string, string]>} stored From `_siteStoredParts`.
+     * @param {Array<[string, string, string]>} stored From
+     *   `_siteStoredParts`.
      * @returns {string} "" for a row with nothing to say.
      */
     _siteRowWords(differences, stored) {
@@ -682,16 +694,14 @@
             : first
         );
       }
-      for (const [key, words] of stored) {
-        const keeps = key === "data" || key === "cookies";
-        parts.push(
-          keeps && parts.length
-            ? text("settings-sites-page-row-with-stored", { stored: words })
-            : words
-        );
+      for (const [, first, later] of stored) {
+        parts.push(parts.length ? later : first);
       }
-      const line = parts.join(", ");
-      return line && line[0].toUpperCase() + line.slice(1);
+      return parts.length
+        ? parts.reduce((line, part) =>
+            text("settings-sites-page-row-join", { line, part })
+          )
+        : "";
     },
 
     /**

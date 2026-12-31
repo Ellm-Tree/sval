@@ -26,6 +26,9 @@
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -90,8 +93,13 @@ export function showDropLine(previous, el, side = null) {
 /** How long a folder is dragged over before it opens, as `places-popup`'s. */
 const HOVER_OPEN_MS = 350;
 
-/** How a favorite's tooltip ends when its address stays on this device. */
-export const LOCAL_TOOLTIP = "Only on this device";
+/**
+ * @returns {string} How a favorite's tooltip ends when its address stays on
+ *   this device.
+ */
+export function localTooltip() {
+  return text("favorites-local-tooltip");
+}
 
 /**
  * The label Firefox's bookmarks menus give an item
@@ -466,7 +474,7 @@ export class SvalFavoritesView {
     attributes["data-url"] = row.url ?? "";
     attributes.scheme = lazy.PlacesUIUtils.guessUrlSchemeForUI(row.url ?? "");
     if (row.local) {
-      attributes.tooltiptext = `${labelOf(row)}\n${LOCAL_TOOLTIP}`;
+      attributes.tooltiptext = `${labelOf(row)}\n${localTooltip()}`;
     }
     return {
       id: row.guid,

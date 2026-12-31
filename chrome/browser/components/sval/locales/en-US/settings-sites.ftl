@@ -23,6 +23,8 @@ settings-sites-defaults-permissions = Permissions
 settings-sites-private-note = { -brand-short-name } keeps this private window's choices for each site until you close the window.
 # The accessible name of the list.
 settings-sites-list-label = Your sites
+# The heading over the list of sites.
+settings-sites-heading = Your sites
 settings-sites-search = Find a site
 settings-sites-add = Add site
 settings-sites-empty-title = No sites yet
@@ -79,8 +81,7 @@ settings-sites-add-covers = Settings for { $site } cover every address on { $sit
 ## Variables:
 ##   $site (String) - The site, such as "example.com".
 ##   $host (String) - An address on the site with choices of its own.
-##   $list (String) - The names of the fingerprinting exceptions, with
-##     commas between them.
+##   $list (String) - The names of the fingerprinting exceptions, as a list.
 ##   $choice (String) - A choice for video and audio that starts on its own:
 ##     "allow", "ask" or "block".
 ##   $count (Number) - How many elements.
@@ -165,10 +166,11 @@ settings-sites-hidden-show-label = Show { $rule } again
 # My filters is a field in Settings' Privacy and protection category.
 settings-sites-hidden-open = Open in My filters
 
-## What a site's row in the list says the site stores on this device, after
-## what differs from the defaults. The parts are shown with commas between
-## them and the line's first letter capitalised, as in "JavaScript blocked
-## and 2 more choices, zoomed to 120%, with 312 MB of site data".
+## What a site's row in the list says: the first thing that differs from the
+## defaults, then what the site stores on this device, as in "JavaScript
+## blocked and 2 more choices, zoomed to 120%, with 312 MB of site data".
+## Each thing the site stores has two messages: "-first" where it opens the
+## line, and "-later" where it comes after another part.
 ## Variables:
 ##   $first (String) - The first of the settings-sites-differs phrases that
 ##     apply to the site.
@@ -176,21 +178,26 @@ settings-sites-hidden-open = Open in My filters
 ##   $percent (Number) - The zoom level, such as 120.
 ##   $language (String) - A language's name, such as "French".
 ##   $size (String) - A size with its unit, such as "312 MB".
-##   $stored (String) - settings-sites-page-stored-data or
-##     settings-sites-page-stored-cookies.
+##   $line (String) - The line so far.
+##   $part (String) - The next part of the line.
 
 settings-sites-page-row-more-choices =
     { $count ->
         [one] { $first } and { $count } more choice
        *[other] { $first } and { $count } more choices
     }
-settings-sites-page-stored-zoom = zoomed to { $percent }%
-settings-sites-page-stored-spellcheck = spellchecked in { $language }
-settings-sites-page-stored-upload = upload folder remembered
-settings-sites-page-stored-data = { $size } of site data
-settings-sites-page-stored-cookies = cookies
-# What the site stores, when the line says something else before it.
-settings-sites-page-row-with-stored = with { $stored }
+settings-sites-page-stored-zoom-first = Zoomed to { $percent }%
+settings-sites-page-stored-zoom-later = zoomed to { $percent }%
+settings-sites-page-stored-spellcheck-first = Spellchecked in { $language }
+settings-sites-page-stored-spellcheck-later = spellchecked in { $language }
+settings-sites-page-stored-upload-first = Upload folder remembered
+settings-sites-page-stored-upload-later = upload folder remembered
+settings-sites-page-stored-data-first = { $size } of site data
+settings-sites-page-stored-data-later = with { $size } of site data
+settings-sites-page-stored-cookies-first = Cookies
+settings-sites-page-stored-cookies-later = with cookies
+# Adds a part to the line.
+settings-sites-page-row-join = { $line }, { $part }
 
 ## A site's page: its head and the choice of which address it applies to.
 ## Variables:

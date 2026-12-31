@@ -18,6 +18,16 @@ keys-panel-toggle = Show or hide Workspaces
 #   $label (String) - The button's name.
 #   $shortcut (String) - The shortcut, such as "Ctrl+Shift+C".
 keys-tooltip-with-shortcut = { $label } ({ $shortcut })
+# A click made with keys held down, as Settings' Keyboard shortcuts pane and
+# a link's menu name one: "⌥-click" on macOS, "Alt+click" elsewhere.
+# Variables:
+#   $held (String) - The keys held. On macOS they are glyphs, such as "⌥".
+#     Elsewhere they are words that end in "+", such as "Ctrl+Alt+".
+keys-click =
+    { PLATFORM() ->
+        [macos] { $held }-click
+       *[other] { $held }click
+    }
 # Items of the Tab menu. Each is the name of a command in the site menu,
 # site-controls-remove-name and site-controls-snip-name, with an ellipsis
 # because the command waits for a choice in the page.
@@ -81,6 +91,33 @@ emoji-group-activities = Activities
 emoji-group-objects = Objects
 emoji-group-symbols = Symbols
 emoji-group-flags = Flags
+
+## The emoji picker's own parts
+
+# The picker's title.
+emoji-picker-title = Emoji
+# The picker's name, said by a screen reader.
+emoji-picker =
+    .aria-label = Emoji
+# The search field's name and the words in it while it is empty.
+emoji-search =
+    .placeholder = Search emoji
+    .aria-label = Search emoji
+# The name of the row of skin tones.
+emoji-tones =
+    .aria-label = Skin tone
+# The name of the grid of emoji.
+emoji-grid =
+    .aria-label = Emoji
+# Shown when a search finds no emoji.
+emoji-no-match = No emoji match.
+# The button that removes the chosen emoji.
+emoji-remove = No emoji
+emoji-cancel = Cancel
+
+## The dialog that picks one item of a long list
+
+list-picker-cancel = Cancel
 
 ## The message that interrupts when the browser can't save or open this
 ## device's own copy of the Workspaces. Each title also shows in the
@@ -151,8 +188,8 @@ card-label-years-some-on-arc = { $years ->
 # device has not shared yet.
 history-forget-note = Some of this site's history can stay on your other devices.
 
-## A list whose rows can be dragged into another order, and a group of
-## choices.
+## A list whose rows can be dragged into another order, a group of choices,
+## and a search field.
 ## Variables:
 ##   $label (String) - The name of the row that moved.
 ##   $position (Number) - The row's place in the list, counted from 1.
@@ -166,6 +203,8 @@ elements-list-item-moved = Item moved to position { $position } of { $count }
 elements-list-grip = Drag to move, or Tab to this grip and press the Up or Down arrow key
 # Shown when a form needs one of a group of choices and none is chosen.
 elements-choice-missing = Choose one of these options.
+# The button in a search field that empties it: its name and its tooltip.
+elements-field-clear-search = Clear search
 
 ## Favorites on the Home page.
 ## Variables:
@@ -177,3 +216,32 @@ elements-choice-missing = Choose one of these options.
 home-favorites-back-to = Back to { $name }
 # Said to a screen reader after a favorite moves.
 home-favorites-moved = Moved to position { $position } of { $count }
+
+## The Home page, which a new tab shows, and the page a new tab shows in a
+## private window.
+
+# The tab's title.
+home-title = New tab
+home-private-title = New private tab
+# The page's name, said by a screen reader where the page draws its mark.
+home-brand =
+    .aria-label = { -brand-short-name }
+home-private-brand =
+    .aria-label = { -brand-short-name }, private window
+# The search field's name until the address bar's own words arrive.
+home-search =
+    .aria-label = Search
+# The name of the button that searches for what the field holds.
+home-search-go =
+    .aria-label = Go
+# The name of the row of Favorites.
+home-favorites-row =
+    .aria-label = Favorites
+# Shown in place of the row while the Workspace has no pinned tab.
+home-favorites-empty = Pinned tabs in this Workspace show up here.
+# The button in an open folder that opens every favorite the folder holds.
+home-favorites-open-all = Open all
+home-favorites-folder-empty = This folder is empty.
+# The switch at the page's foot that shows or hides the row.
+home-favorites-switch = Show Pins
+home-private-note = Private window. { -brand-short-name } keeps no history, and doesn't remember or sync any of its tabs. Cookies and site data last until you close the private window.

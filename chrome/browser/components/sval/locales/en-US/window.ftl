@@ -159,12 +159,32 @@ toolbar-javascript-private-rule-host =
 ## hidden, and the mark beside it.
 ## Variables:
 ##   $name (String) - The name of the Workspace the window shows.
-##   $devices (String) - What the site uses, as a list, such as "Camera and
-##     microphone".
+##   $devices (String) - What the site uses, as a list in the language's own
+##     form, such as "Camera and microphone": toolbar-device-first, then a
+##     toolbar-device-later for each one after it.
+##   $kind (String) - Which thing the site uses.
 
 toolbar-show-panel = Show Workspace Panel
 toolbar-show-panel-named = Show Workspace Panel, { $name }
 toolbar-devices-in-use = { $devices } in use. Click to show the Workspace panel.
+# The first thing in $devices, which opens the sentence.
+toolbar-device-first =
+    { $kind ->
+        [camera] Camera
+        [microphone] Microphone
+        [screen] Screen
+        [xr] VR headset
+       *[serial] Serial device
+    }
+# Each later thing in $devices, inside the sentence.
+toolbar-device-later =
+    { $kind ->
+        [camera] camera
+        [microphone] microphone
+        [screen] screen
+        [xr] VR headset
+       *[serial] serial device
+    }
 
 ## Settings' Keyboard shortcuts pane: the groups of shortcuts, and what each
 ## shortcut does.
@@ -173,9 +193,6 @@ shortcuts-group-panel = Workspace panel
 shortcuts-group-favorites = Favorites
 shortcuts-group-pins = Pins
 shortcuts-group-links = Links
-# Joins the app's own History menu's shortcuts, so the two need the same
-# word.
-shortcuts-group-history = History
 
 ## The Workspace panel's shortcuts. A row is a tab or a group in the panel.
 
@@ -290,6 +307,9 @@ favorites-menu-new-folder-dialog = New Folder…
 ## Variables:
 ##   $folder (String) - The name of the folder that holds the listed folder.
 
+# The last line of the tooltip of a favorite or a pin whose address stays
+# on this device and syncs to no other.
+favorites-local-tooltip = Only on this device
 # The folder that holds every favorite.
 favorites-menu-root-folder = Favorites
 favorites-menu-untitled-folder = Untitled folder
@@ -352,6 +372,23 @@ favorites-menu-editor-key-delete = Delete
 favorites-menu-editor-key-move = Move
 favorites-menu-editor-key-undo = Undo
 favorites-menu-editor-key-close = Close
+# The dialog's title.
+favorites-menu-editor-title = Manage Favorites
+# The search field's name and the words in it while it is empty.
+favorites-menu-editor-search =
+    .placeholder = Search Favorites
+    .aria-label = Search Favorites
+# The button that makes a folder.
+favorites-menu-editor-new-folder = New Folder
+# The headings over the list's columns. The Folder column shows in a
+# search, and names the folder each match is in.
+favorites-menu-editor-column-name = Name
+favorites-menu-editor-column-address = Address
+favorites-menu-editor-column-folder = Folder
+# The list's name.
+favorites-menu-editor-tree =
+    .aria-label = Favorites
+favorites-menu-editor-done = Done
 
 ## What Manage Favorites says after a delete, beside an Undo button. One
 ## message for each mix of what was deleted.
@@ -542,17 +579,23 @@ peek-switcher-close-all = Close all Peeks
 ##     it, such as "Home Workspace".
 ##   $click (String) - A click with its key, such as "Shift+click".
 
-# How a Workspace is named here. A name that already ends in "Workspace"
-# stands as it is.
+# How a Workspace is named here. A name that already ends in
+# peek-workspace-word stands as it is.
 peek-workspace-title = { $name } Workspace
+# The word peek-workspace-title adds, which { -brand-short-name } looks for
+# at the end of a Workspace's name, in capitals or not, so that "Default
+# Workspace" is not named "Default Workspace Workspace".
+peek-workspace-word = Workspace
 peek-untitled-workspace = Untitled Workspace
-# The button's first words, which the Workspace's name follows. A narrow
-# window leaves these words out.
-peek-open-lead = Open in{ " " }
+# The words on the button. A narrow window shows $name alone and leaves the
+# other words out, so put $name where it reads best.
+peek-open-label = Open in { $name }
+# The button's name, said to a screen reader and shown in its tooltip.
 peek-open-in = Open in { $workspace }
-# A private Peek's button: its name, and the words that follow
-# peek-open-lead on it.
+# A private Peek's button: its name, the words on it, and the $name of
+# those words.
 peek-open-private = Open in Private Window
+peek-open-private-label = Open in { $name }
 peek-open-private-name = Private Window
 # The name of the button that opens the menu, and of the menu.
 peek-open-elsewhere = Open in another Workspace
@@ -607,8 +650,9 @@ quick-peek-open-as-tab = Open as tab
 # The close button: its name for a screen reader, and its tooltip.
 quick-peek-close = Close Quick Peek
 quick-peek-close-tooltip = Close ({ $key })
-# Stands before the name of the pin whose link the Quick Peek shows.
-quick-peek-from = From
+# Names the pin whose link the Quick Peek shows.
+#   $name (String) - The pin's name, such as "Gmail", drawn in bold.
+quick-peek-from = From { $name }
 # The tooltips of quick-peek-open-in-split. "It" is the Quick Peek's page.
 quick-peek-split-new = Show it next to this tab in a Split
 quick-peek-split-join = Add it to this Split
@@ -634,6 +678,8 @@ history-scope-this-workspace = This Workspace
 history-scope-all-workspaces = All Workspaces
 # The list's name.
 history-list-label = History
+# The panel's page's title.
+history-panel-title = History
 history-clear-recent = Clear Recent History…
 # The same button's tooltip, which names its key after these words.
 history-clear-recent-tooltip = Clear Recent History
@@ -706,6 +752,9 @@ history-clear-confirm = Clear
 history-clear-on-close-confirm = Save Changes
 # On the button while the clear runs.
 history-clearing = Clearing…
+# The name of the menu of time ranges.
+history-clear-range-label = Time range
+history-clear-cancel = Cancel
 
 ## The time ranges the dialog offers.
 ## Variables:

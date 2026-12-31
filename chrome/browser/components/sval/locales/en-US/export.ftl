@@ -25,6 +25,22 @@ export-file-name-complete = { -brand-short-name } data { $day }
 export-failed = Couldn't save the file. Try another place.
 export-saved = Saved.
 export-done = Done
+# The export's dialog: its title, the line under it and the names of its
+# parts.
+export-title = Export to another browser
+export-lede = Each Workspace becomes a folder of bookmarks, and Favorites go to the new browser's favorites bar.
+export-targets-label = The browser you're moving to
+export-choices-label = What to export
+# The name of the list of Workspaces to export.
+export-workspaces =
+    .aria-label = Workspaces
+export-favorites = Favorites
+export-history = History
+# Shown when export-target-complete is chosen.
+export-complete-note = The file holds everything { -brand-short-name } keeps on this device, decrypted to plain JSON: Workspaces, Favorites, history, and settings. It doesn't include any key.
+export-cancel = Cancel
+# The button that picks where to save the file.
+export-confirm = Export…
 
 ## What to do with the saved file, shown once the file is saved: where the
 ## other browser imports it, then how a Workspace comes back there. The
@@ -115,3 +131,20 @@ backup-key-copied = Copied
 backup-key-copied-status = { -brand-short-name } copied the sync key. Paste the sync key into a secure note in a password manager.
 backup-key-refused = { -brand-short-name } can't save the sync key in the sync folder. Anyone who can open the sync folder could read your Workspaces with the key. Choose another place.
 backup-key-warned = { -brand-short-name } saved the sync key. The file is in the same cloud account as the sync folder. Anyone who gets into the cloud account could read your Workspaces. A password manager is a safer place for the sync key.
+
+## The dialog that shows the sync key. “Restore from a backup” is the label
+## of first-run-use-backup in first-run.ftl.
+
+backup-key-title = Back up your sync key
+backup-key-body = The sync key unlocks your synced Workspaces. Only your devices have the sync key. Keep a copy somewhere safe.
+# The button that copies the sync key.
+backup-key-copy = Copy
+# The heading over the three steps that follow. Copy is backup-key-copy.
+backup-key-steps-heading = Keep the sync key in a password manager
+backup-key-step-copy = Press Copy.
+backup-key-step-note = In 1Password, Bitwarden, Apple Passwords, or another password manager, make a secure note called “{ -brand-short-name } sync key”. Paste the code into the note.
+backup-key-step-restore = If you lose every device, set up { -brand-short-name } on a new device. Choose the sync folder, then “Restore from a backup”.
+backup-key-other-ways = You can also save the sync key to a file or print the sync key. Never keep the sync key in the sync folder.
+backup-key-print = Print…
+backup-key-save = Save to a file…
+backup-key-done = Done

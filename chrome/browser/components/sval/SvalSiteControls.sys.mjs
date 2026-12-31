@@ -1712,7 +1712,11 @@ class SiteControls {
         }[state]
       );
     }
-    const name = sentences.join(" ");
+    const name = sentences.length
+      ? sentences.reduce((said, sentence) =>
+          text("site-controls-ask-next", { said, sentence })
+        )
+      : "";
     asksBox.dataset.says = says.join(" ");
     if (name) {
       asksBox.setAttribute("aria-label", name);

@@ -384,6 +384,11 @@ site-controls-location-blocked = Location: blocked. This page tried to use it. C
 site-controls-ask-asking = { $name }: this site is asking. The prompt is open.
 site-controls-ask-waiting = { $name }: this site is asking. Click to answer.
 site-controls-ask-blocked = { $name }: blocked on this site. This page tried to use it. Click for site settings.
+# Puts the sentences above one after another, where a page asks for several
+# things.
+#   $said (String) - The sentences so far.
+#   $sentence (String) - The next sentence.
+site-controls-ask-next = { $said } { $sentence }
 
 ## The site menu, which the Site settings button opens
 
@@ -601,14 +606,20 @@ site-permission-install = Install extensions
 ## A permission a site holds, as a phrase in Settings' list of sites.
 ## Variables:
 ##   $label (String) - The permission's name, such as "Use the camera".
-##   $state (String) - Its answer in lowercase, such as "allowed".
+##   $state (String) - Which answer the site holds for it.
 ##   $phrase (String) - One of the phrases of this group.
 ##   $host (String) - The address the permission is held for, such as
 ##     "mail.example.com".
 
 site-permission-install-allowed = Can install extensions
 site-permission-install-blocked = Can't install extensions
-site-permission-phrase-state = { $label }: { $state }
+site-permission-phrase-state =
+    { $state ->
+        [allowed] { $label }: allowed
+        [session] { $label }: allowed for session
+        [ask] { $label }: always ask
+       *[blocked] { $label }: blocked
+    }
 # Names the address, where the permission is held for one address of the site.
 site-permission-phrase-on-host = { $phrase } on { $host }
 # The permission came with { -brand-short-name }: the user never chose it.
@@ -816,6 +827,7 @@ site-forget-title = Forget { $site }?
 site-forget-body = In every Workspace, this clears:
 # The button that forgets the site.
 site-forget-ok = Forget { $site }
+site-forget-cancel = Cancel
 # The heading over the parts that sync removes from every device.
 site-forget-on-every-device = On every device
 # The heading over the parts kept on this device alone.

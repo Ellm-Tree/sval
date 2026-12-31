@@ -10,7 +10,12 @@
   the card, and `SvalForgetSite` fills its well.
 -->
 
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  lang="en"
+  xml:lang="en"
+  data-l10n-sync="true"
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -27,6 +32,8 @@
       rel="stylesheet"
       href="chrome://browser/content/sval/forget-site.css"
     />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="sval/site.ftl" />
     <script
       type="module"
       src="chrome://browser/content/sval/elements/sval-elements.mjs"
@@ -44,7 +51,11 @@
       <h1 slot="title" class="sval-dialog-title" id="sval-forget-title"></h1>
       <p slot="body" class="sval-dialog-body" id="sval-forget-body"></p>
       <div class="sval-forget-details" id="sval-forget-details"></div>
-      <sval-button slot="actions" data-button="cancel">Cancel</sval-button>
+      <sval-button
+        slot="actions"
+        data-button="cancel"
+        data-l10n-id="site-forget-cancel"
+      ></sval-button>
       <sval-button slot="actions" type="danger" data-button="ok"></sval-button>
     </sval-dialog>
   </body>

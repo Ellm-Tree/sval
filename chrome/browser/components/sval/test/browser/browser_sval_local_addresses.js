@@ -31,7 +31,7 @@ Services.scriptloader.loadSubScript(
 const { SvalRestore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalRestore.sys.mjs"
 );
-const { LOCAL_TOOLTIP } = ChromeUtils.importESModule(
+const { localTooltip } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs"
 );
 
@@ -132,7 +132,7 @@ add_task(async function this_devices_file_pin_opens_and_says_it_stays() {
   Assert.ok(store.get(guid).local, "marked local");
   const tile = await untilPinShows(guid);
   Assert.ok(
-    tile.title.endsWith(`\n${LOCAL_TOOLTIP}`),
+    tile.title.endsWith(`\n${localTooltip()}`),
     "its tooltip says it stays here"
   );
   await clickOn(tile, "the tile");
@@ -179,7 +179,7 @@ add_task(async function another_devices_favorite_can_only_be_deleted() {
     Assert.ok(!good.disabled, "this device's file favorite is enabled");
     Assert.equal(
       good.getAttribute("tooltiptext"),
-      `Notes\n${LOCAL_TOOLTIP}`,
+      `Notes\n${localTooltip()}`,
       "its tooltip names it and says it stays here"
     );
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, isFilePage, true);

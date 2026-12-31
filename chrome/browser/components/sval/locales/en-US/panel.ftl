@@ -63,6 +63,12 @@ panel-workspaces-devices-caption = Device Workspaces
 # When an agent last used its Workspace, in place of a time such as
 # "5 minutes ago".
 panel-agent-used-just-now = just now
+# An agent's Workspace in its app's menu: its task, then the folder its
+# session ran in, the model, and when a session last used it, as in "Fix the
+# build · notes · 5 minutes ago". This adds one of those at a time.
+#   $label (String) - The entry's words so far.
+#   $part (String) - The next of them.
+panel-agent-entry-join = { $label } · { $part }
 
 ## The menu of one Workspace, and the entries of the list of Workspaces.
 ## Variables:
@@ -221,6 +227,11 @@ panel-row-described-tabs =
     }
 # A collapsed group that still shows the tab the window shows.
 panel-row-described-shows-selection = showing only the selected tab
+# Joins the phrases above that apply to a row, one at a time, as in "group,
+# red, 3 tabs".
+#   $described (String) - The phrases so far.
+#   $part (String) - The next phrase.
+panel-row-described-join = { $described }, { $part }
 
 ## A split's row.
 ## Variables:
@@ -372,9 +383,10 @@ panel-tab-switcher-heading-no-workspace = Recent tabs
 panel-tab-switcher-next = Next
 panel-tab-switcher-previous = Previous
 panel-tab-switcher-browse = Browse
-# Stands before the Control key, which panel-tab-switcher-switch follows:
-# "Release ⌃ Switch".
-panel-tab-switcher-release = Release
+# Letting go of the Control key switches to the tab, as in "Release ⌃
+# Switch".
+#   $key - The Control key, drawn as a key cap.
+panel-tab-switcher-release-to-switch = Release { $key } Switch
 panel-tab-switcher-switch = Switch
 panel-tab-switcher-cancel = Cancel
 panel-tab-switcher-close-tab = Close tab
@@ -431,6 +443,14 @@ panel-edit-title-tab = Edit tab
 panel-edit-feed-title = Edit Satellite Feed
 panel-container-create = Create
 panel-container-save = Save
+panel-container-cancel = Cancel
+# The checkbox that gives a new Workspace its own sign-ins, and the line
+# under it.
+panel-form-isolate = Isolate this Workspace
+panel-form-isolate-note = Sites in this Workspace get their own sign-ins and can’t see yours from other Workspaces.
+# The name of the menu that chooses when the Workspace's idle tabs are
+# archived.
+panel-form-archive-label = Archive idle tabs
 panel-form-emoji = Emoji
 # On the Emoji button while no emoji is chosen.
 panel-form-emoji-add = Add…

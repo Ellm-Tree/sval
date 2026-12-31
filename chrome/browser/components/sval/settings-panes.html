@@ -18,9 +18,11 @@
          `settings-blocking.js` declares holds as rows: the level, the lists,
          the allowed domains and, in its Advanced, My filters. -->
     <div data-sval-part="svalBlockingLevel" class="sval-blocking-level">
-      <span id="sval-blocking-level-label" class="sval-lead"
-        >Blocking level</span
-      >
+      <span
+        id="sval-blocking-level-label"
+        class="sval-lead"
+        data-l10n-id="settings-blocking-level-label"
+      ></span>
       <sval-choice
         id="sval-blocking-level"
         name="sval-blocking-level"
@@ -28,18 +30,26 @@
         aria-labelledby="sval-blocking-level-label"
         aria-describedby="sval-blocking-level-desc"
       >
-        <sval-choice-option value="off" data-sval-key="level:off"
-          >Off</sval-choice-option
-        >
-        <sval-choice-option value="balanced" data-sval-key="level:balanced"
-          >Balanced</sval-choice-option
-        >
-        <sval-choice-option value="strict" data-sval-key="level:strict"
-          >Strict</sval-choice-option
-        >
-        <sval-choice-option value="custom" data-sval-key="level:custom"
-          >Custom</sval-choice-option
-        >
+        <sval-choice-option
+          value="off"
+          data-sval-key="level:off"
+          data-l10n-id="settings-blocking-level-option-off"
+        ></sval-choice-option>
+        <sval-choice-option
+          value="balanced"
+          data-sval-key="level:balanced"
+          data-l10n-id="settings-blocking-level-option-balanced"
+        ></sval-choice-option>
+        <sval-choice-option
+          value="strict"
+          data-sval-key="level:strict"
+          data-l10n-id="settings-blocking-level-option-strict"
+        ></sval-choice-option>
+        <sval-choice-option
+          value="custom"
+          data-sval-key="level:custom"
+          data-l10n-id="settings-blocking-level-option-custom"
+        ></sval-choice-option>
       </sval-choice>
       <p id="sval-blocking-level-desc" class="sval-note"></p>
     </div>
@@ -69,7 +79,7 @@
       class="sval-blocking-section"
     >
       <div class="sval-blocking-head">
-        <h3>My filters</h3>
+        <h3 data-l10n-id="settings-blocking-my-filters"></h3>
       </div>
       <p id="sval-my-filters-note" class="sval-note"></p>
       <sval-field
@@ -80,13 +90,16 @@
         mono=""
         rows="6"
         spellcheck="false"
-        aria-label="My filters"
-        placeholder="One rule per line, like ||ads.example.com^ or example.com##.banner"
+        data-l10n-id="settings-blocking-my-filters-field"
+        data-l10n-attrs="placeholder"
       ></sval-field>
       <div class="sval-code-row">
-        <sval-button id="sval-my-filters-save" size="small" type="primary">
-          Save
-        </sval-button>
+        <sval-button
+          id="sval-my-filters-save"
+          size="small"
+          type="primary"
+          data-l10n-id="settings-blocking-my-filters-save"
+        ></sval-button>
       </div>
       <p
         id="sval-my-filters-status"
@@ -156,7 +169,11 @@
         class="sval-card"
         aria-labelledby="sval-sites-heading"
       >
-        <h2 id="sval-sites-heading" data-sval-icon="sites">Your sites</h2>
+        <h2
+          id="sval-sites-heading"
+          data-sval-icon="sites"
+          data-l10n-id="settings-sites-heading"
+        ></h2>
         <div id="sval-sites-private"></div>
         <div id="sval-sites-tools"></div>
         <p
@@ -188,7 +205,11 @@
         id="sval-storage"
         aria-labelledby="sval-storage-heading"
       >
-        <h2 id="sval-storage-heading" data-sval-icon="folder-sync">Sync</h2>
+        <h2
+          id="sval-storage-heading"
+          data-sval-icon="folder-sync"
+          data-l10n-id="settings-sync-heading"
+        ></h2>
 
         <!-- The state as one row: the footer's icon for it, its words, and
              its actions, the one primary first and Stop Syncing last. The
@@ -241,7 +262,10 @@
             data-command="chooseLocal"
             data-tone="primary"
           >
-            <span class="sval-choice-title">A folder on this computer…</span>
+            <span
+              class="sval-choice-title"
+              data-l10n-id="settings-sync-choose-local"
+            ></span>
           </button>
           <!-- A folder on an SMB server, which Sval signs in to itself
                (desktop connectors spec §4). -->
@@ -250,7 +274,10 @@
             class="sval-choice"
             data-command="chooseSmb"
           >
-            <span class="sval-choice-title">A folder on an SMB server…</span>
+            <span
+              class="sval-choice-title"
+              data-l10n-id="settings-sync-choose-smb"
+            ></span>
           </button>
           <!-- A folder in the user's Dropbox, which Sval signs in to itself
                (desktop connectors spec §3). -->
@@ -265,7 +292,7 @@
                 src="chrome://browser/content/sval/sync-services/dropbox.svg"
                 alt=""
               />
-              A folder in Dropbox…
+              <span data-l10n-id="settings-sync-choose-dropbox"></span>
             </span>
           </button>
           <!-- A folder in the user's OneDrive, which Sval signs in to itself
@@ -281,7 +308,7 @@
                 src="chrome://browser/content/sval/sync-services/onedrive.svg"
                 alt=""
               />
-              A folder in OneDrive…
+              <span data-l10n-id="settings-sync-choose-onedrive"></span>
             </span>
           </button>
         </div>
@@ -289,9 +316,11 @@
         <div id="sval-folder-field" class="sval-folder-field" hidden="hidden">
           <span class="sval-icon sval-icon-folder" aria-hidden="true"></span>
           <span class="sval-folder-names">
-            <span id="sval-folder-label" class="sval-folder-label">
-              Sync folder
-            </span>
+            <span
+              id="sval-folder-label"
+              class="sval-folder-label"
+              data-l10n-id="settings-sync-folder-label"
+            ></span>
             <span id="sval-folder-name" class="sval-folder-name"></span>
             <span id="sval-folder-path" class="sval-folder-path"></span>
           </span>
@@ -305,9 +334,8 @@
               id="sval-storage-change"
               data-command="changeLocation"
               hidden="hidden"
-            >
-              Change…
-            </sval-button>
+              data-l10n-id="settings-sync-folder-change"
+            ></sval-button>
           </span>
         </div>
 
@@ -330,8 +358,11 @@
           class="sval-backup-missing"
           hidden="hidden"
         >
-          <p class="sval-note">You haven't saved a backup of your sync key.</p>
-          <sval-button data-command="saveBackup">Save a backup…</sval-button>
+          <p class="sval-note" data-l10n-id="settings-sync-backup-missing"></p>
+          <sval-button
+            data-command="saveBackup"
+            data-l10n-id="settings-sync-backup-save"
+          ></sval-button>
         </div>
 
         <!-- The result of the last act on this card or its Advanced. -->
@@ -355,23 +386,27 @@
           aria-labelledby="sval-location-dialog-title"
         >
           <sval-dialog>
-            <h2 slot="title" id="sval-location-dialog-title">
-              Where should Sval sync?
-            </h2>
+            <h2
+              slot="title"
+              id="sval-location-dialog-title"
+              data-l10n-id="settings-sync-location-title"
+            ></h2>
             <div
               class="sval-choices"
               role="group"
               aria-labelledby="sval-location-dialog-title"
             >
               <button class="sval-choice" data-command="chooseLocal">
-                <span class="sval-choice-title"
-                  >A folder on this computer…</span
-                >
+                <span
+                  class="sval-choice-title"
+                  data-l10n-id="settings-sync-choose-local"
+                ></span>
               </button>
               <button class="sval-choice" data-command="chooseSmb">
-                <span class="sval-choice-title"
-                  >A folder on an SMB server…</span
-                >
+                <span
+                  class="sval-choice-title"
+                  data-l10n-id="settings-sync-choose-smb"
+                ></span>
               </button>
               <button class="sval-choice" data-command="choose:dropbox">
                 <span class="sval-choice-title">
@@ -380,7 +415,7 @@
                     src="chrome://browser/content/sval/sync-services/dropbox.svg"
                     alt=""
                   />
-                  A folder in Dropbox…
+                  <span data-l10n-id="settings-sync-choose-dropbox"></span>
                 </span>
               </button>
               <button class="sval-choice" data-command="choose:onedrive">
@@ -390,7 +425,7 @@
                     src="chrome://browser/content/sval/sync-services/onedrive.svg"
                     alt=""
                   />
-                  A folder in OneDrive…
+                  <span data-l10n-id="settings-sync-choose-onedrive"></span>
                 </span>
               </button>
             </div>
@@ -399,9 +434,8 @@
               id="sval-location-dialog-cancel"
               data-button="cancel"
               autofocus="autofocus"
-            >
-              Cancel
-            </sval-button>
+              data-l10n-id="settings-sync-location-cancel"
+            ></sval-button>
           </sval-dialog>
         </dialog>
 
@@ -414,13 +448,19 @@
           aria-labelledby="sval-cloud-dialog-title"
         >
           <sval-dialog>
-            <h2 slot="title" id="sval-cloud-dialog-title">Choose a folder</h2>
+            <h2
+              slot="title"
+              id="sval-cloud-dialog-title"
+              data-l10n-id="settings-sync-browser-title"
+            ></h2>
             <div class="sval-cloud-browser">
               <div class="sval-cloud-where">
                 <span id="sval-cloud-place" class="sval-cloud-place"></span>
-                <sval-button id="sval-cloud-new" size="small">
-                  New folder…
-                </sval-button>
+                <sval-button
+                  id="sval-cloud-new"
+                  size="small"
+                  data-l10n-id="settings-sync-browser-new-folder"
+                ></sval-button>
               </div>
               <!-- The folders, or what stands in their place: loading, an empty
                    folder, a failure, or the folder used being set up. -->
@@ -439,15 +479,14 @@
                     required="required"
                     autocomplete="off"
                     spellcheck="false"
-                    aria-label="Folder name"
+                    data-l10n-id="settings-sync-browser-new-name"
                   ></sval-field>
                   <sval-button
                     id="sval-cloud-new-create"
                     size="small"
                     submit="submit"
-                  >
-                    Create
-                  </sval-button>
+                    data-l10n-id="settings-sync-browser-create"
+                  ></sval-button>
                   <p
                     id="sval-cloud-new-problem"
                     class="sval-cloud-new-problem"
@@ -477,9 +516,8 @@
                     id="sval-cloud-retry"
                     size="small"
                     hidden="hidden"
-                  >
-                    Try again
-                  </sval-button>
+                    data-l10n-id="settings-sync-browser-retry"
+                  ></sval-button>
                 </div>
                 <div
                   id="sval-cloud-working"
@@ -507,21 +545,26 @@
                 role="alert"
               ></p>
             </div>
-            <sval-button slot="extra" id="sval-cloud-up" autofocus="autofocus">
-              Back
-            </sval-button>
+            <sval-button
+              slot="extra"
+              id="sval-cloud-up"
+              autofocus="autofocus"
+              data-l10n-id="settings-sync-browser-back"
+            ></sval-button>
             <sval-button
               slot="actions"
               id="sval-cloud-cancel"
               data-button="cancel"
-            >
-              Cancel
-            </sval-button>
+              data-l10n-id="settings-sync-browser-cancel"
+            ></sval-button>
             <!-- No `data-button`: the dialog closes once Sval reaches the
                  folder (`_useCloudFolder`). -->
-            <sval-button slot="actions" id="sval-cloud-use" type="primary">
-              Use this folder
-            </sval-button>
+            <sval-button
+              slot="actions"
+              id="sval-cloud-use"
+              type="primary"
+              data-l10n-id="settings-sync-browser-use"
+            ></sval-button>
           </sval-dialog>
         </dialog>
 
@@ -534,13 +577,17 @@
         >
           <form id="sval-server-form" method="dialog">
             <sval-dialog>
-              <h2 slot="title" id="sval-server-dialog-title">
-                Connect to an SMB server
-              </h2>
+              <h2
+                slot="title"
+                id="sval-server-dialog-title"
+                data-l10n-id="settings-sync-server-title"
+              ></h2>
               <div class="sval-smb-fields">
-                <label class="sval-field-label" for="sval-server-host"
-                  >Server address</label
-                >
+                <label
+                  class="sval-field-label"
+                  for="sval-server-host"
+                  data-l10n-id="settings-sync-server-host"
+                ></label>
                 <sval-field
                   id="sval-server-host"
                   required=""
@@ -548,9 +595,11 @@
                   autocomplete="off"
                   placeholder="nas.local"
                 ></sval-field>
-                <label class="sval-field-label" for="sval-server-share"
-                  >Share</label
-                >
+                <label
+                  class="sval-field-label"
+                  for="sval-server-share"
+                  data-l10n-id="settings-sync-server-share"
+                ></label>
                 <sval-field
                   id="sval-server-share"
                   required=""
@@ -558,17 +607,21 @@
                   autocomplete="off"
                   placeholder="Shared"
                 ></sval-field>
-                <label class="sval-field-label" for="sval-server-user"
-                  >Username</label
-                >
+                <label
+                  class="sval-field-label"
+                  for="sval-server-user"
+                  data-l10n-id="settings-sync-server-user"
+                ></label>
                 <sval-field
                   id="sval-server-user"
                   spellcheck="false"
                   autocomplete="off"
                 ></sval-field>
-                <label class="sval-field-label" for="sval-server-password"
-                  >Password</label
-                >
+                <label
+                  class="sval-field-label"
+                  for="sval-server-password"
+                  data-l10n-id="settings-sync-server-password"
+                ></label>
                 <sval-field
                   id="sval-server-password"
                   type="password"
@@ -596,9 +649,8 @@
                 slot="actions"
                 id="sval-server-cancel"
                 data-button="cancel"
-              >
-                Cancel
-              </sval-button>
+                data-l10n-id="settings-sync-server-cancel"
+              ></sval-button>
               <!-- No `data-button`: the dialog closes once Sval reaches the
                    server (`_connectServerFolder`). -->
               <sval-button
@@ -606,9 +658,8 @@
                 id="sval-server-connect"
                 type="primary"
                 submit="submit"
-              >
-                Connect
-              </sval-button>
+                data-l10n-id="settings-sync-server-connect"
+              ></sval-button>
             </sval-dialog>
           </form>
         </dialog>
@@ -624,22 +675,21 @@
         aria-labelledby="sval-before-update-heading"
         hidden="hidden"
       >
-        <h2 id="sval-before-update-heading" data-sval-icon="folder-sync">
-          Your sync data moved to a new system
-        </h2>
-        <p class="sval-note">
-          Sval 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your
-          sync data to the new system when you updated. If anything looks wrong,
-          tell us through Help › Send Feedback…. If sync stopped working, you
-          can restore the sync data this device had before you updated.
-        </p>
+        <h2
+          id="sval-before-update-heading"
+          data-sval-icon="folder-sync"
+          data-l10n-id="settings-sync-before-update-heading"
+        ></h2>
+        <p
+          class="sval-note"
+          data-l10n-id="settings-sync-before-update-note"
+        ></p>
         <div class="sval-actions">
           <sval-button
             id="sval-before-update-restore"
             data-command="restoreBeforeUpdate"
-          >
-            Restore data from before the upgrade…
-          </sval-button>
+            data-l10n-id="settings-sync-before-update-restore"
+          ></sval-button>
         </div>
       </section>
     </section>
@@ -651,7 +701,7 @@
       <sval-list
         id="sval-device-list"
         class="sval-device-list"
-        aria-label="Your devices"
+        data-l10n-id="settings-sync-devices-list"
       ></sval-list>
       <p id="sval-device-empty" class="sval-note"></p>
     </div>
@@ -674,9 +724,8 @@
             id="sval-pairing-open"
             aria-expanded="false"
             aria-controls="sval-path-offer-steps"
-          >
-            Add a device…
-          </sval-button>
+            data-l10n-id="settings-sync-offer-open"
+          ></sval-button>
         </div>
         <p id="sval-offer-folder" class="sval-note"></p>
       </div>
@@ -689,7 +738,10 @@
         hidden="hidden"
         aria-labelledby="sval-offer-heading"
       >
-        <h3 id="sval-offer-heading">Add a device</h3>
+        <h3
+          id="sval-offer-heading"
+          data-l10n-id="settings-sync-offer-heading"
+        ></h3>
 
         <div id="sval-offer-live" class="sval-flow-steps" hidden="hidden">
           <p id="sval-offer-where" class="sval-lead"></p>
@@ -702,9 +754,12 @@
               readonly=""
               autoselect=""
               spellcheck="false"
-              aria-label="One-time code"
+              data-l10n-id="settings-sync-offer-code"
             ></sval-field>
-            <sval-button id="sval-offer-copy">Copy</sval-button>
+            <sval-button
+              id="sval-offer-copy"
+              data-l10n-id="settings-sync-offer-copy"
+            ></sval-button>
             <!-- `role="timer"` is a live region whose implicit `aria-live` is
                      `off`: readable on demand, never announced each second. -->
             <span
@@ -714,18 +769,15 @@
               aria-live="off"
             ></span>
           </div>
-          <p class="sval-note">
-            The code can take a few minutes to reach the new device. Keep
-            Settings open until the new device is syncing.
-          </p>
+          <p class="sval-note" data-l10n-id="settings-sync-offer-wait"></p>
           <div class="sval-notice" data-tone="warn" role="alert">
-            <p>
-              Anyone with the code and the sync folder can read and change your
-              Workspaces.
-            </p>
+            <p data-l10n-id="settings-sync-offer-warning"></p>
           </div>
           <div class="sval-actions">
-            <sval-button id="sval-offer-withdraw"> Cancel code </sval-button>
+            <sval-button
+              id="sval-offer-withdraw"
+              data-l10n-id="settings-sync-offer-withdraw"
+            ></sval-button>
           </div>
         </div>
       </div>
@@ -748,22 +800,32 @@
         class="sval-card"
         aria-labelledby="sval-key-heading"
       >
-        <h2 id="sval-key-heading" data-sval-icon="password">Sync key</h2>
+        <h2
+          id="sval-key-heading"
+          data-sval-icon="password"
+          data-l10n-id="settings-sync-key-heading"
+        ></h2>
         <div class="sval-actions">
-          <sval-button id="sval-backup-save" data-command="saveBackup">
-            Save a backup…
-          </sval-button>
-          <sval-button id="sval-set-up-again" data-command="startOver">
-            Start over with a new sync key…
-          </sval-button>
+          <sval-button
+            id="sval-backup-save"
+            data-command="saveBackup"
+            data-l10n-id="settings-sync-backup-save"
+          ></sval-button>
+          <sval-button
+            id="sval-set-up-again"
+            data-command="startOver"
+            data-l10n-id="settings-sync-key-start-over"
+          ></sval-button>
         </div>
         <!-- Shown on a machine with no keyring, where the sync key is kept
              in the profile (key-storage spec, "What each system store does
              to sval"). -->
-        <p id="sval-storage-keyring" class="sval-note" hidden="hidden">
-          This computer has no keyring. Sval keeps the sync key in the Sval
-          profile.
-        </p>
+        <p
+          id="sval-storage-keyring"
+          class="sval-note"
+          hidden="hidden"
+          data-l10n-id="settings-sync-key-no-keyring"
+        ></p>
       </section>
     </section>
 
@@ -790,13 +852,12 @@
         class="sval-card"
         aria-labelledby="sval-password-manager-heading"
       >
-        <h2 id="sval-password-manager-heading" data-sval-icon="password">
-          Password manager
-        </h2>
-        <p class="sval-lead">
-          Sval doesn't keep passwords. Choose yours, and Sval adds its
-          extension.
-        </p>
+        <h2
+          id="sval-password-manager-heading"
+          data-sval-icon="password"
+          data-l10n-id="settings-passwords-heading"
+        ></h2>
+        <p class="sval-lead" data-l10n-id="settings-passwords-lead"></p>
         <!-- Filled from SvalPasswordManager.choices(), which knows what each
              platform offers. A choice applies from the button under it,
              which says what it does: the arrow keys check each option they
@@ -813,9 +874,8 @@
             id="sval-password-manager-save"
             class="sval-agent-small"
             type="primary"
-          >
-            Save
-          </sval-button>
+            data-l10n-id="settings-passwords-save"
+          ></sval-button>
         </div>
         <p
           id="sval-password-manager-status"
@@ -832,16 +892,16 @@
         aria-labelledby="sval-security-keys-heading"
         hidden=""
       >
-        <h2 id="sval-security-keys-heading" data-sval-icon="site-key">
-          Security keys
-        </h2>
-        <p class="sval-lead">
-          Set a hardware security key's PIN, see and remove the passkeys it
-          holds, and add fingerprints.
-        </p>
-        <sval-button id="sval-security-keys-open">
-          Manage security keys
-        </sval-button>
+        <h2
+          id="sval-security-keys-heading"
+          data-sval-icon="site-key"
+          data-l10n-id="settings-security-keys-heading"
+        ></h2>
+        <p class="sval-lead" data-l10n-id="settings-security-keys-lead"></p>
+        <sval-button
+          id="sval-security-keys-open"
+          data-l10n-id="settings-security-keys-open"
+        ></sval-button>
       </section>
     </section>
 
@@ -888,9 +948,12 @@
           role="status"
           aria-live="polite"
         ></p>
-        <sval-button id="sval-kagi-sign-in" type="primary" hidden="hidden">
-          Sign in to Kagi
-        </sval-button>
+        <sval-button
+          id="sval-kagi-sign-in"
+          type="primary"
+          hidden="hidden"
+          data-l10n-id="settings-kagi-sign-in"
+        ></sval-button>
         <!-- Says how private windows sign in, never with what. -->
         <p
           id="sval-kagi-privacy-pass"
@@ -898,18 +961,20 @@
           role="status"
           aria-live="polite"
         ></p>
-        <sval-button id="sval-kagi-check-again" type="quiet" hidden="hidden">
-          Check again
-        </sval-button>
+        <sval-button
+          id="sval-kagi-check-again"
+          type="quiet"
+          hidden="hidden"
+          data-l10n-id="settings-kagi-check-again"
+        ></sval-button>
         <div id="sval-kagi-session-link" class="sval-card-group">
-          <p class="sval-lead">
-            If your Kagi plan has no Privacy Pass, paste your Session Link to
-            search in private windows.
-          </p>
+          <p class="sval-lead" data-l10n-id="settings-kagi-link-lead"></p>
           <form id="sval-kagi-form">
-            <label class="sval-field-label" for="sval-kagi-link">
-              Kagi Session Link
-            </label>
+            <label
+              class="sval-field-label"
+              for="sval-kagi-link"
+              data-l10n-id="settings-kagi-link-label"
+            ></label>
             <div class="sval-code-row">
               <sval-field
                 id="sval-kagi-link"
@@ -919,12 +984,17 @@
                 placeholder="https://kagi.com/search?token=…"
                 aria-describedby="sval-kagi-status"
               ></sval-field>
-              <sval-button id="sval-kagi-save" type="primary" submit="">
-                Save
-              </sval-button>
-              <sval-button id="sval-kagi-clear" type="quiet">
-                Clear
-              </sval-button>
+              <sval-button
+                id="sval-kagi-save"
+                type="primary"
+                submit=""
+                data-l10n-id="settings-kagi-link-save"
+              ></sval-button>
+              <sval-button
+                id="sval-kagi-clear"
+                type="quiet"
+                data-l10n-id="settings-kagi-link-clear"
+              ></sval-button>
             </div>
           </form>
           <!-- Says whether a token is stored, never what it is. -->
@@ -947,9 +1017,8 @@
           id="sval-link-rules-add"
           class="sval-links-add"
           data-sval-key="add-rule"
-        >
-          Add rule
-        </sval-button>
+          data-l10n-id="settings-links-rules-add"
+        ></sval-button>
       </div>
       <div id="sval-link-rules-body"></div>
       <p
@@ -966,9 +1035,10 @@
     <section data-sval-pane="svalKeyboard" class="sval-settings">
       <div id="sval-keys-list" class="sval-keys-list"></div>
       <div class="sval-keys-foot">
-        <sval-button id="sval-keys-reset-all">
-          Reset all shortcuts
-        </sval-button>
+        <sval-button
+          id="sval-keys-reset-all"
+          data-l10n-id="settings-keyboard-reset-all"
+        ></sval-button>
       </div>
       <!-- Extensions' commands, drawn by `settings-extensions.js`. They
            change in each extension's page, which checks a key against
@@ -978,9 +1048,10 @@
         class="sval-keys-extensions"
         hidden="hidden"
       >
-        <p class="sval-lead sval-keys-lead">
-          Your extensions add these shortcuts.
-        </p>
+        <p
+          class="sval-lead sval-keys-lead"
+          data-l10n-id="settings-keyboard-extensions-lead"
+        ></p>
         <div id="sval-keys-extensions-list" class="sval-keys-list"></div>
       </div>
     </section>
@@ -1015,18 +1086,24 @@
         class="sval-card sval-agents-card"
         aria-labelledby="sval-extensions-heading"
       >
-        <h2 id="sval-extensions-heading" data-sval-icon="extensions">
-          Installed extensions
-        </h2>
+        <h2
+          id="sval-extensions-heading"
+          data-sval-icon="extensions"
+          data-l10n-id="extensions-list-heading"
+        ></h2>
         <sval-list
           id="sval-extensions-list"
           aria-labelledby="sval-extensions-heading"
         ></sval-list>
         <div class="sval-extensions-foot">
-          <sval-button id="sval-extensions-install">
-            Install from file…
-          </sval-button>
-          <sval-link id="sval-extensions-find">Find more extensions</sval-link>
+          <sval-button
+            id="sval-extensions-install"
+            data-l10n-id="extensions-install-file"
+          ></sval-button>
+          <sval-link
+            id="sval-extensions-find"
+            data-l10n-id="extensions-find-more"
+          ></sval-link>
         </div>
       </section>
     </section>
@@ -1043,11 +1120,11 @@
         data-subcategory="otherDevices"
         hidden="hidden"
       >
-        <h2 id="sval-extensions-other-heading">On your other devices</h2>
-        <p class="sval-note">
-          Sval installs an extension or theme from your other devices only when
-          you add the extension or theme on this device.
-        </p>
+        <h2
+          id="sval-extensions-other-heading"
+          data-l10n-id="extensions-other-heading"
+        ></h2>
+        <p class="sval-note" data-l10n-id="extensions-other-note"></p>
         <sval-list
           id="sval-extensions-other-list"
           aria-labelledby="sval-extensions-other-heading"
@@ -1067,14 +1144,17 @@
       >
         <h2 id="sval-themes-heading" class="sval-heading-brand" tabindex="-1">
           <img alt="" />
-          Themes
+          <span data-l10n-id="extensions-themes-heading"></span>
         </h2>
         <sval-list
           id="sval-themes-list"
           aria-labelledby="sval-themes-heading"
         ></sval-list>
         <div class="sval-extensions-foot">
-          <sval-link id="sval-themes-find">Find more themes</sval-link>
+          <sval-link
+            id="sval-themes-find"
+            data-l10n-id="extensions-themes-find-more"
+          ></sval-link>
         </div>
       </section>
     </section>
@@ -1106,29 +1186,25 @@
         class="sval-card"
         aria-labelledby="sval-agent-clients-heading"
       >
-        <h2 id="sval-agent-clients-heading" data-sval-icon="plugins">
-          Connect an AI app
-        </h2>
+        <h2
+          id="sval-agent-clients-heading"
+          data-sval-icon="plugins"
+          data-l10n-id="agents-clients-heading"
+        ></h2>
         <!-- `settings-agents.js` gives its summary the apps' marks, and
              opens it with the page while no agent is listed. -->
         <sval-advanced
           id="sval-agent-clients-setup"
-          label="Setup instructions for AI apps"
+          data-l10n-id="agents-clients-setup"
+          data-l10n-attrs="label"
         >
-          <p class="sval-note">
-            Connect adds Sval to an app's settings, so the app can use Sval
-            while agent access is on.
-          </p>
+          <p class="sval-note" data-l10n-id="agents-clients-note"></p>
           <sval-list
             id="sval-agent-clients-list"
             aria-labelledby="sval-agent-clients-heading"
           ></sval-list>
-          <h3>Other apps</h3>
-          <p class="sval-note">
-            In another app that runs local MCP servers, add a server named sval
-            that runs this file, or paste this JSON into the app's
-            configuration.
-          </p>
+          <h3 data-l10n-id="agents-clients-other-heading"></h3>
+          <p class="sval-note" data-l10n-id="agents-clients-other-note"></p>
           <div class="sval-code-row">
             <sval-field
               id="sval-agent-clients-path"
@@ -1137,14 +1213,13 @@
               mono=""
               readonly=""
               spellcheck="false"
-              aria-label="sval-mcp's path"
+              data-l10n-id="agents-clients-path"
             ></sval-field>
             <sval-button
               id="sval-agent-clients-copy-path"
               class="sval-agent-small"
-            >
-              Copy
-            </sval-button>
+              data-l10n-id="agents-clients-copy-path"
+            ></sval-button>
           </div>
           <sval-field
             id="sval-agent-clients-json"
@@ -1155,15 +1230,14 @@
             rows="7"
             readonly=""
             spellcheck="false"
-            aria-label="MCP configuration for Sval"
+            data-l10n-id="agents-clients-json"
           ></sval-field>
           <div class="sval-code-row">
             <sval-button
               id="sval-agent-clients-copy-json"
               class="sval-agent-small"
-            >
-              Copy JSON
-            </sval-button>
+              data-l10n-id="agents-clients-copy-json"
+            ></sval-button>
           </div>
         </sval-advanced>
       </section>
@@ -1178,16 +1252,23 @@
         class="sval-card sval-agents-card"
         aria-labelledby="sval-agents-paired-heading"
       >
-        <h2 id="sval-agents-paired-heading" data-sval-icon="agents-on">
-          Paired agents
-        </h2>
-        <p id="sval-agents-off" class="sval-note" hidden="hidden">
-          Agent access is off. Turn it on to see and change your paired agents.
-          Sval keeps their pairings and permissions.
-        </p>
-        <p id="sval-agents-loading" class="sval-agents-loading" hidden="hidden">
-          Loading agents…
-        </p>
+        <h2
+          id="sval-agents-paired-heading"
+          data-sval-icon="agents-on"
+          data-l10n-id="agents-paired-heading"
+        ></h2>
+        <p
+          id="sval-agents-off"
+          class="sval-note"
+          hidden="hidden"
+          data-l10n-id="agents-paired-off"
+        ></p>
+        <p
+          id="sval-agents-loading"
+          class="sval-agents-loading"
+          hidden="hidden"
+          data-l10n-id="agents-paired-loading"
+        ></p>
         <sval-list
           id="sval-agents-list"
           aria-labelledby="sval-agents-paired-heading"
@@ -1201,7 +1282,11 @@
          rest in Tailscale details. -->
     <div data-sval-part="svalAgentsTailnet">
       <div id="sval-tailnet-top"></div>
-      <sval-advanced id="sval-tailnet-details" label="Tailscale details">
+      <sval-advanced
+        id="sval-tailnet-details"
+        data-l10n-id="agents-tailnet-details"
+        data-l10n-attrs="label"
+      >
         <div id="sval-tailnet-body"></div>
       </sval-advanced>
     </div>

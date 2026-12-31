@@ -335,6 +335,20 @@ import-progress-failed = , Failed
 import-start-browsing = Start browsing
 import-close = Close
 import-cancel = Cancel
+# The button that starts the import.
+import-confirm = Import
+import-done = Done
+# The dialog's title.
+import-title = Import from another browser
+# The name of the list of browsers being imported.
+import-progress-list =
+    .aria-label = Browsers
+# The name of the bar that fills as the import goes.
+import-progress-bar =
+    .aria-label = Import progress
+# Shown with the card that Arc, another browser, gave its user, once the
+# card has come across.
+import-arc-card-note = Welcome to { -brand-short-name }! As an ode to Arc, your Arc card came with you, with every year you spent there. We hope { -brand-short-name } makes the web as pleasant as Arc did.
 import-report-nothing = Nothing new to import.
 import-report-workspaces =
     { $workspaces ->

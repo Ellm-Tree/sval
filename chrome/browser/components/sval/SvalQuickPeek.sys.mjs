@@ -59,6 +59,9 @@ import {
 
 const text = textFrom("sval/window.ftl");
 
+/** Stands where `quick-peek-from`'s `$name` goes while the chip is built. */
+const FROM_NAME_MARK = "\uFFFC";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -412,15 +415,28 @@ class QuickPeek {
       if (this.from.icon) {
         icon.setAttribute("src", this.from.icon);
       }
-      const word = htmlElement(doc, "span", {
-        className: "sval-quick-peek-from-word",
-      });
-      word.textContent = text("quick-peek-from");
-      const name = htmlElement(doc, "span", {
-        className: "sval-quick-peek-from-name",
-      });
-      name.textContent = this.from.name;
-      chip.append(icon, word, " ", name);
+      // One message, cut where its `$name` stands. Fluent may wrap a value
+      // in the marks that isolate its direction (U+2068, U+2069), which go
+      // with the mark because the name is an element.
+      const [before, after] = text("quick-peek-from", {
+        name: FROM_NAME_MARK,
+      }).split(new RegExp(`\u2068?${FROM_NAME_MARK}\u2069?`));
+      const word = words =>
+        words
+          ? htmlElement(
+              doc,
+              "span",
+              { className: "sval-quick-peek-from-word" },
+              words
+            )
+          : null;
+      const name = htmlElement(
+        doc,
+        "span",
+        { className: "sval-quick-peek-from-name" },
+        this.from.name
+      );
+      chip.append(...[icon, word(before), name, word(after)].filter(Boolean));
       bar.prepend(chip);
     }
     return bar;

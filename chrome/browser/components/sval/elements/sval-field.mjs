@@ -9,6 +9,11 @@ import {
 } from "chrome://global/content/vendor/lit.all.mjs";
 import { SvalFormControl } from "chrome://browser/content/sval/elements/sval-form-control.mjs";
 
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/common.ftl");
+
 /**
  * Sval's text field: a native `<input>`, or a `<textarea>` under
  * `multiline`, in the shadow root, drawn by `sval-field.css` from the
@@ -280,8 +285,8 @@ export class SvalField extends SvalFormControl {
             part="clear"
             type="button"
             tabindex="-1"
-            aria-label="Clear search"
-            title="Clear search"
+            aria-label=${text("elements-field-clear-search")}
+            title=${text("elements-field-clear-search")}
             ?hidden=${!this.value || this.isDisabled || this.readOnly}
             @mousedown=${this.#onClearDown}
             @click=${this.#onClear}

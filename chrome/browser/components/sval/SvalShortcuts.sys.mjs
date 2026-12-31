@@ -56,6 +56,7 @@ import {
   styleName,
   STEP_WORKSPACE_KEYS,
   ZERO_G_KEY,
+  clickCaps,
   clickText,
   shortcutText,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
@@ -105,6 +106,18 @@ const F6_KEYS = [
 export function quickPeekClickText() {
   return Services.prefs.getBoolPref(lazy.QUICK_PEEK_PREF, true)
     ? clickText(lazy.quickPeekClick())
+    : "";
+}
+
+/**
+ * {@link quickPeekClickText} with its modifiers as key caps
+ * (`SvalKeys.clickCaps`).
+ *
+ * @returns {string}
+ */
+export function quickPeekClickCaps() {
+  return Services.prefs.getBoolPref(lazy.QUICK_PEEK_PREF, true)
+    ? clickCaps(lazy.quickPeekClick())
     : "";
 }
 
@@ -380,7 +393,9 @@ export const SVAL_MENU_TITLES = new Set([
  * commands go (`SvalFavorites._replaceLibrary`). The add-split key adds a
  * pane to a split the tab is in (`SvalWindow`). The element picker's modes
  * are titled without their Tab menu items' "…". A title or group that
- * starts with `shortcuts-` is a message id, as in {@link SVAL_SHORTCUTS}.
+ * starts with `shortcuts-` is a message id, as in {@link SVAL_SHORTCUTS}. A
+ * `menu` is the id of the menu whose group the key joins: `CustomKeysParent`
+ * names each menu's group by the menu's label.
  */
 export const RENAMED_KEYS = {
   addBookmarkAsKb: {
@@ -393,7 +408,7 @@ export const RENAMED_KEYS = {
   },
   key_gotoHistory: {
     title: "shortcuts-toggle-history",
-    group: "shortcuts-group-history",
+    menu: "history-menu",
   },
   showAllHistoryKb: { title: "shortcuts-show-history" },
   key_enterFullScreen: { title: "shortcuts-full-screen" },
@@ -436,7 +451,8 @@ export const RENAMED_KEYS = {
  * @param {Document} chromeDoc The browser window's document, whose `<key>`s
  *   Sval's remappable entries are.
  * @returns {object[]} `[{ title, entries: [{ id, title, shortcut,
- *   isCustomized, remappable, quickPeekClick }] }]`.
+ *   isCustomized, remappable, quickPeekClick, words }] }]`. `words` marks a
+ *   shortcut that is two keys in one line of words.
  */
 export function arrange(firefox, chromeDoc) {
   const groups = new Map();
@@ -491,6 +507,7 @@ export function arrange(firefox, chromeDoc) {
               .reduce((first, second) =>
                 text("shortcuts-either-key", { first, second })
               ),
+        words: entry.keys?.length > 1,
         remappable: false,
       });
     }
@@ -505,7 +522,13 @@ export function arrange(firefox, chromeDoc) {
       }
       placed.add(id);
       const renamed = RENAMED_KEYS[id];
-      const into = groupFor(renamed?.group ? word(renamed.group) : category);
+      let group = category;
+      if (renamed?.menu) {
+        group = chromeDoc.getElementById(renamed.menu).label;
+      } else if (renamed?.group) {
+        group = word(renamed.group);
+      }
+      const into = groupFor(group);
       into.entries.push({
         id,
         title: renamed ? word(renamed.title) : data.title,
