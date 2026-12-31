@@ -1349,11 +1349,16 @@
       const page = this._sitePage;
       const els = this._siteEls;
       ui._setText(els.title, page.site);
+      // The line is written only while it shows: a draw can come before the
+      // page has its site, and a message can't be formatted without one.
+      const nothing = page.held === false;
       ui._setText(
         els.nothing,
-        text("settings-sites-page-nothing-saved", { site: page.site })
+        nothing
+          ? text("settings-sites-page-nothing-saved", { site: page.site })
+          : ""
       );
-      els.nothing.hidden = page.held !== false;
+      els.nothing.hidden = !nothing;
       els.note.hidden = !inPrivateWindow();
       els.alert.hidden = !page.failed;
       if (page.iconFor !== page.site) {
