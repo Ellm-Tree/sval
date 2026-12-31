@@ -22,6 +22,7 @@ import {
   DEFAULT_TRANSPARENCY,
 } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
 import { refusedAddress } from "moz-src:///browser/components/sval/SvalSyncableAddress.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   isRemoteRoot,
   parseCloudRoot,
@@ -41,6 +42,8 @@ import {
   unreserved,
   workspaceIds,
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+
+const text = textFrom("sval/panel.ftl");
 
 /**
  * The session-store key under which a window remembers the workspace it is
@@ -977,12 +980,14 @@ export function agentLabelOf(nodes, id, devices = null) {
   const label =
     typeof mark.label === "string" && mark.label.trim()
       ? mark.label
-      : "An agent";
+      : text("panel-agent-unnamed");
   const device =
     devices && mark.device && mark.device !== devices.self
       ? devices.nameOf(mark.device)
       : null;
-  return device ? `${label} · ${device}` : label;
+  return device
+    ? text("panel-agent-on-device", { agent: label, device })
+    : label;
 }
 
 /**
@@ -3377,45 +3382,33 @@ export function descendantGroupCount(nodes, id) {
 }
 
 /**
- * "3 tabs", "1 group": what a container holds, as a question can name it.
- *
- * **Tabs when there are any, groups when there are not.** The tabs are the
- * pages the user would lose. A container holding only containers still holds
- * something its owner made and named, and the only true phrase about it names
- * groups. Counting the groups in beside the tabs would inflate the number the
- * user reads as pages.
- *
- * @param {number} tabs {@link descendantTabCount}'s result.
- * @param {number} groups {@link descendantGroupCount}'s result.
- * @returns {string} empty when both are zero.
- */
-function contentsPhrase(tabs, groups) {
-  const [count, noun] = tabs ? [tabs, "tab"] : [groups, "group"];
-  if (!count) {
-    return "";
-  }
-  return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
-}
-
-/**
  * The confirmation for "Delete workspace".
  *
  * It says plainly that the tabs go too. Deleting a workspace offers no way to
  * keep them, because there is nowhere one level up for them to go: a
  * workspace is a root (spec §5.2, §5.4).
  *
+ * **The body names the tabs when there are any, the groups when there are
+ * not.** The tabs are the pages the user would lose. A workspace holding
+ * only groups still holds something its owner made and named, and the only
+ * true phrase about it names groups. Counting the groups in beside the tabs
+ * would inflate the number the user reads as pages.
+ *
  * @param {string} name The workspace's name, already resolved to its
  *   placeholder if it has none (`SvalPanel._untitled`).
  * @param {number} tabs {@link descendantTabCount}'s result for it.
  * @param {number} groups {@link descendantGroupCount}'s result for it.
- * @returns {{title: string, body: string}}
+ * @returns {{title: string, body: string}} `body` is empty when both counts
+ *   are zero.
  */
 export function deleteWorkspaceText(name, tabs, groups) {
-  const what = contentsPhrase(tabs, groups);
-  return {
-    title: `Delete the “${name}” Workspace?`,
-    body: what ? `The ${what} inside it will close too.` : "",
-  };
+  let body = "";
+  if (tabs) {
+    body = text("panel-delete-workspace-body-tabs", { count: tabs });
+  } else if (groups) {
+    body = text("panel-delete-workspace-body-groups", { count: groups });
+  }
+  return { title: text("panel-delete-workspace-title", { name }), body };
 }
 
 /**
@@ -3433,15 +3426,15 @@ export function deleteWorkspaceText(name, tabs, groups) {
 export function isolationText(name, isolated) {
   return isolated
     ? {
-        title: `Isolate the “${name}” Workspace?`,
-        body: "Sites in it won’t see your sign-ins from other Workspaces. Every tab in it reloads, and you’ll need to sign in again on sites you use here.",
-        primary: "Isolate Workspace",
+        title: text("panel-isolate-workspace-title", { name }),
+        body: text("panel-isolate-workspace-body"),
+        primary: text("panel-isolate-workspace-confirm"),
         tone: "default",
       }
     : {
-        title: `Stop isolating the “${name}” Workspace?`,
-        body: "Its tabs will share sign-ins with your other Workspaces. Every tab in it reloads, and sign-ins and site data kept only here are deleted.",
-        primary: "Stop isolating",
+        title: text("panel-share-workspace-title", { name }),
+        body: text("panel-share-workspace-body"),
+        primary: text("panel-share-workspace-confirm"),
         tone: "danger",
       };
 }
@@ -3464,30 +3457,30 @@ export const ISOLATE_SIGN_INS = Object.freeze({
  *   object}}
  */
 export function isolateTabText(site) {
-  const text = {
-    title: "Isolate this tab?",
-    body: "An isolated tab keeps sign-ins apart from the Workspace.",
-    primary: "Isolate",
+  const said = {
+    title: text("panel-isolate-tab-title"),
+    body: text("panel-isolate-tab-body"),
+    primary: text("panel-isolate-tab-confirm"),
   };
   if (!site) {
-    return text;
+    return said;
   }
   return {
-    ...text,
+    ...said,
     choices: {
-      label: `Sign-ins on ${site}`,
+      label: text("panel-isolate-tab-sign-ins", { site }),
       options: [
         {
           id: ISOLATE_SIGN_INS.move,
-          label: `Move ${site} sign-ins to the tab`,
+          label: text("panel-isolate-tab-sign-ins-move", { site }),
         },
         {
           id: ISOLATE_SIGN_INS.copy,
-          label: `Copy ${site} sign-ins to the tab`,
+          label: text("panel-isolate-tab-sign-ins-copy", { site }),
         },
         {
           id: ISOLATE_SIGN_INS.signedOut,
-          label: `Start signed out of ${site}`,
+          label: text("panel-isolate-tab-sign-ins-signed-out", { site }),
         },
       ],
       value: ISOLATE_SIGN_INS.move,
@@ -3504,9 +3497,9 @@ export function isolateTabText(site) {
  */
 export function shareTabText() {
   return {
-    title: "Stop isolating this tab?",
-    body: "The tab reloads with your Workspace’s sign-ins, and Sval deletes the tab’s own sign-ins and site data.",
-    primary: "Stop isolating",
+    title: text("panel-share-tab-title"),
+    body: text("panel-share-tab-body"),
+    primary: text("panel-share-tab-confirm"),
     tone: "danger",
   };
 }
@@ -3530,21 +3523,16 @@ export function moveAcrossJarsText(
   tabs,
   { into = false, from = false } = {}
 ) {
-  const one = tabs === 1;
-  let body;
+  let body = "panel-move-across-body-separate";
   if (into) {
-    body = `“${name}” is an Isolated Workspace, where sites can’t see sign-ins from your other Workspaces. ${one ? "The tab reloads" : "The tabs reload"} in “${name}”, and you may need to sign in again.`;
+    body = "panel-move-across-body-into-isolated";
   } else if (from) {
-    body = `${one ? "This tab is" : `The ${tabs} tabs are`} leaving an Isolated Workspace and ${one ? "reloads" : "reload"} in “${name}” with your sign-ins, and you may need to sign in again.`;
-  } else {
-    body = `${one ? "It reloads" : "They reload"} in “${name}”, which has separate sign-ins. You may need to sign in again.`;
+    body = "panel-move-across-body-from-isolated";
   }
   return {
-    title: one
-      ? `Move this tab to “${name}”?`
-      : `Move ${tabs} tabs to “${name}”?`,
-    body,
-    primary: one ? "Move" : "Move tabs",
+    title: text("panel-move-across-title", { name, count: tabs }),
+    body: text(body, { name, count: tabs }),
+    primary: text("panel-move-across-confirm", { count: tabs }),
   };
 }
 
@@ -3577,52 +3565,35 @@ export function handToAgentText(
   history = false,
   notes = 0
 ) {
-  const one = tabs === 1;
-  const warnings = {
-    kept: `${one ? "The tab keeps" : "The tabs keep"} your sign-ins, so ${agent} can use them.`,
-    separate: `${one ? "The tab reloads" : "The tabs reload"} in a Workspace with separate sign-ins, so ${agent} can’t use yours.`,
-    shared: `${one ? "The tab reloads" : "The tabs reload"} with your sign-ins, so ${agent} can use them.`,
-  };
+  const args = { agent, count: tabs };
   return {
     icon: "agent",
     state: signIns,
-    title: one
-      ? `Hand this tab to ${agent}?`
-      : `Hand ${tabs} tabs to ${agent}?`,
-    body: one
-      ? `${agent} can read the tab and act in it.`
-      : `${agent} can read the tabs and act in them.`,
-    warning: warnings[signIns],
-    primary: "Hand Over",
+    title: text("panel-hand-over-title", args),
+    body: text("panel-hand-over-body", args),
+    warning: text(`panel-hand-over-warning-${signIns}`, args),
+    primary: text("panel-hand-over-confirm"),
     checkboxes: [
       ...(history
         ? [
             {
               id: "history",
-              label: one
-                ? "Include the pages you visited earlier in this tab"
-                : "Include the pages you visited earlier in these tabs",
+              label: text("panel-hand-over-include-history", { count: tabs }),
               checked: false,
             },
           ]
         : []),
       ...(notes
-        ? [{ id: "notes", label: notesLabel(agent, one), checked: true }]
+        ? [
+            {
+              id: "notes",
+              label: text("panel-hand-over-allow-notes", args),
+              checked: true,
+            },
+          ]
         : []),
     ],
   };
-}
-
-/**
- * @param {string} agent
- * @param {boolean} one Whether one tab moves.
- * @returns {string} The hand-over's checkbox that lets the agent read and
- *   add the Markup Notes on the pages' sites.
- */
-function notesLabel(agent, one) {
-  return one
-    ? `Let ${agent} read and add Markup Notes on this page’s site`
-    : `Let ${agent} read and add Markup Notes on these pages’ sites`;
 }
 
 /**
@@ -3637,62 +3608,30 @@ function notesLabel(agent, one) {
  * @returns {{title: string, body: string, keep: string, remove: string}}
  */
 export function deleteGroupText(name, tabs, groups) {
-  const title = `Delete “${name}”?`;
-  const the = (count, noun) =>
-    count === 1 ? `the ${noun}` : `the ${count} ${noun}s`;
+  const title = text("panel-delete-group-title", { name });
   if (!groups) {
-    const noun = tabs === 1 ? "tab" : "tabs";
     return {
       title,
-      body: `Keep or close ${the(tabs, "tab")} inside.`,
-      keep: `Keep ${noun}`,
-      remove: `Close ${noun}`,
+      body: text("panel-delete-group-body-tabs", { count: tabs }),
+      keep: text("panel-delete-group-keep-tabs", { count: tabs }),
+      remove: text("panel-delete-group-close-tabs", { count: tabs }),
     };
   }
   if (!tabs) {
-    const noun = groups === 1 ? "group" : "groups";
     return {
       title,
-      body: `Keep or delete ${the(groups, "group")} inside.`,
-      keep: `Keep ${noun}`,
-      remove: `Delete ${noun}`,
+      body: text("panel-delete-group-body-groups", { count: groups }),
+      keep: text("panel-delete-group-keep-groups", { count: groups }),
+      remove: text("panel-delete-group-delete-groups", { count: groups }),
     };
   }
-  const count = (n, noun) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
   return {
     title,
-    body: `Keep or delete the ${count(tabs, "tab")} and ${count(groups, "group")} inside.`,
-    keep: "Keep all",
-    remove: "Delete all",
+    body: text("panel-delete-group-body-both", { tabs, groups }),
+    keep: text("panel-delete-group-keep-all"),
+    remove: text("panel-delete-group-delete-all"),
   };
 }
-
-/** What the key store is called in a pairing line, on each platform. */
-const KEY_STORE_NEED = {
-  macosx: "Sval needs Keychain access.",
-  win: "Sval needs Windows Credential Manager access.",
-  linux: "Sval needs your keyring.",
-};
-
-/**
- * What says the key store refused a sync key because the system secret
- * that opens the profile's other secrets is gone or is another build's
- * (`SvalSecretStore.LostError`). The store gave access, so nothing here asks
- * for it.
- *
- * @param {string} platform `AppConstants.platform`.
- * @returns {string}
- */
-function keySealedSentence(platform) {
-  return `Sval can't unlock the saved sync key on this ${computerNoun(platform)}.`;
-}
-
-/** The name of the store each platform keeps the system secret in. */
-const KEY_STORE_ITEM = {
-  macosx: "Keychain",
-  win: "Windows Credential Manager",
-  linux: "keyring",
-};
 
 /**
  * The line Settings shows after joining another device, Set Up Sync Again or
@@ -3718,49 +3657,49 @@ export function pairingLine(result, platform, verb = "Join") {
     return {
       status: "success",
       reason: "joined",
-      text: "This device is syncing with your other devices.",
+      text: text("panel-pairing-joined"),
       action: null,
     };
   }
-  const failed = (reason, sentence) => ({
+  const failed = reason => ({
     status: "error",
     reason,
-    text: `${verb} failed: ${sentence}`,
+    text: text("panel-pairing-failed", {
+      verb,
+      reason: text(`panel-pairing-reason-${reason}`, { platform }),
+    }),
   });
   switch (result?.failure) {
     case "folder":
       return {
-        ...failed("folder", "Sval can't reach your sync folder."),
-        action: { label: "Try Again", command: "tryAgain" },
+        ...failed("folder"),
+        action: { label: text("panel-pairing-try-again"), command: "tryAgain" },
       };
     case "key-store":
       return {
-        ...failed(
-          "key-store",
-          KEY_STORE_NEED[platform] ?? KEY_STORE_NEED.linux
-        ),
+        ...failed("key-store"),
         action: {
           label: keyStoreRetryLabel(platform),
           command: "tryAgain",
         },
       };
     case "key-sealed":
-      return {
-        ...failed("key-sealed", keySealedSentence(platform)),
-        action: null,
-      };
+      return { ...failed("key-sealed"), action: null };
     case "no-folder":
       return {
-        ...failed("no-folder", "choose a sync folder first."),
-        action: { label: "Choose folder…", command: "chooseSharedFolder" },
+        ...failed("no-folder"),
+        action: {
+          label: text("panel-sync-choose-folder"),
+          command: "chooseSharedFolder",
+        },
       };
     default:
       return {
-        ...failed(
-          "own-unreadable",
-          `Sval can't read the Workspaces on this ${computerNoun(platform)}.`
-        ),
-        action: { label: "Send Report…", command: "sendReport" },
+        ...failed("own-unreadable"),
+        action: {
+          label: text("panel-pairing-send-report"),
+          command: "sendReport",
+        },
       };
   }
 }
@@ -3795,11 +3734,11 @@ export const CODE_LENGTH = 12;
  * Here because both Sval's settings page and first run take a code, and a
  * page script cannot import from another page's script.
  *
- * @param {string} text Whatever is in the field.
+ * @param {string} typed Whatever is in the field.
  * @returns {string|null} the grouped canonical form, or null.
  */
-export function normalizeCode(text) {
-  const bare = String(text ?? "")
+export function normalizeCode(typed) {
+  const bare = String(typed ?? "")
     .replace(/[\s-]+/g, "")
     .toUpperCase()
     .replace(/[IL]/g, "1")
@@ -3824,14 +3763,14 @@ export function normalizeCode(text) {
  * character. The characters themselves are left for `normalizeCode` to
  * judge.
  *
- * @param {string} text The field's value.
- * @param {number} caret Where the caret is in `text`.
+ * @param {string} typed The field's value.
+ * @param {number} caret Where the caret is in `typed`.
  * @returns {{text: string, caret: number}}
  */
-export function groupCodeEntry(text, caret) {
+export function groupCodeEntry(typed, caret) {
   const isGap = character => /[\s-]/.test(character);
-  const kept = [...text].filter(character => !isGap(character));
-  const before = [...text.slice(0, caret)].filter(
+  const kept = [...typed].filter(character => !isGap(character));
+  const before = [...typed.slice(0, caret)].filter(
     character => !isGap(character)
   ).length;
   const grouped = kept
@@ -3924,11 +3863,11 @@ export function backupCode(bytes) {
  * The sync key a typed backup holds, or null if it cannot be one. Forgiving
  * of case, spaces and dashes, as `normalizeCode` is.
  *
- * @param {string} text
+ * @param {string} typed
  * @returns {Uint8Array|null} 32 bytes.
  */
-export function fromBackupCode(text) {
-  const bare = String(text ?? "")
+export function fromBackupCode(typed) {
+  const bare = String(typed ?? "")
     .replace(/[\s-]+/g, "")
     .toUpperCase();
   if (bare.length !== BACKUP_LENGTH) {
@@ -3961,9 +3900,12 @@ export function fromBackupCode(text) {
 /**
  * What Sval says when the sync folder holds more than one step reads. The
  * settings page and the folder picker say it in the same words.
+ *
+ * @returns {string}
  */
-export const SYNC_FILES_TOO_LARGE =
-  "The files in your sync folder are too large to sync.";
+export function syncFilesTooLarge() {
+  return text("panel-sync-files-too-large");
+}
 
 /**
  * What Sval says about syncing with no shared folder chosen: it keeps the
@@ -3985,35 +3927,36 @@ export const ON_THIS_DEVICE_ONLY = "On this device only";
  */
 export function lastSyncedText(lastSynced, now) {
   if (lastSynced === null) {
-    return "Not synced yet";
+    return text("panel-synced-never");
   }
-  return `Synced ${syncedAgo(lastSynced, now)}`;
+  const { unit, count } = syncedAgo(lastSynced, now);
+  return text(`panel-synced-${unit}`, { count });
 }
 
 /**
- * How long ago a sync was, as a phrase that follows "Synced" or "Last
- * synced". Relative, because the time is kept across a restart, and a time of
- * day from another day reads as today's.
+ * How long ago a sync was, in the unit its message counts. Relative, because
+ * the time is kept across a restart, and a time of day from another day reads
+ * as today's.
  *
  * @param {number} lastSynced Milliseconds since the epoch.
  * @param {number} now Milliseconds since the epoch.
- * @returns {string} `"just now"`, `"5 minutes ago"` and so on.
+ * @returns {{ unit: "now"|"minutes"|"hours"|"days", count: number }} `count`
+ *   is 0 for `now`.
  */
 function syncedAgo(lastSynced, now) {
   const seconds = Math.max(0, Math.round((now - lastSynced) / 1000));
   if (seconds < 60) {
-    return "just now";
+    return { unit: "now", count: 0 };
   }
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) {
-    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+    return { unit: "minutes", count: minutes };
   }
   const hours = Math.round(minutes / 60);
   if (hours < 24) {
-    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+    return { unit: "hours", count: hours };
   }
-  const days = Math.round(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+  return { unit: "days", count: Math.round(hours / 24) };
 }
 
 /**
@@ -4025,9 +3968,11 @@ function syncedAgo(lastSynced, now) {
  * @returns {string|null}
  */
 export function lastSyncedLabel(lastSynced, now) {
-  return lastSynced === null
-    ? null
-    : `Last synced ${syncedAgo(lastSynced, now)}`;
+  if (lastSynced === null) {
+    return null;
+  }
+  const { unit, count } = syncedAgo(lastSynced, now);
+  return text(`panel-last-synced-${unit}`, { count });
 }
 
 /**
@@ -4268,9 +4213,15 @@ export function localCause(code, freeBytes) {
 
 /** The panel's sentence for each {@link localCause}. */
 export const LOCAL_CAUSE_TEXT = {
-  "disk-full": "Your disk is full.",
-  denied: "Sval doesn't have permission to save to its profile.",
-  disk: "There's a problem with your disk.",
+  get "disk-full"() {
+    return text("panel-local-cause-disk-full");
+  },
+  get denied() {
+    return text("panel-local-cause-denied");
+  },
+  get disk() {
+    return text("panel-local-cause-disk");
+  },
 };
 
 /**
@@ -4285,15 +4236,6 @@ export function computerNoun(platform) {
 }
 
 /**
- * @param {string} text
- * @returns {string} `text` with its first letter upper case, for a phrase
- *   that starts a sentence.
- */
-function capitalized(text) {
-  return text[0].toUpperCase() + text.slice(1);
-}
-
-/**
  * The label of the button that reads the sync key from the key store again,
  * on a result line. Windows offers no access to allow, so there it tries
  * again.
@@ -4302,13 +4244,20 @@ function capitalized(text) {
  * @returns {string}
  */
 function keyStoreRetryLabel(platform) {
-  return platform === "win" ? "Try Again" : "Allow Access";
+  return text(
+    platform === "win"
+      ? "panel-pairing-try-again"
+      : "panel-pairing-allow-access"
+  );
 }
 
-/** Spec §3: the window kinds whose tabs are never saved or synced. */
+/**
+ * Spec §3: the window kinds whose tabs are never saved or synced, and the
+ * message that says so.
+ */
 const UNSAVED_WINDOW_DETAIL = {
-  private: "Tabs in private windows aren't saved or synced.",
-  automated: "Tabs in automated windows aren't saved or synced.",
+  private: "panel-sync-private-window",
+  automated: "panel-sync-automated-window",
 };
 
 /**
@@ -4320,15 +4269,15 @@ const UNSAVED_WINDOW_DETAIL = {
  */
 function clockHarmText(names) {
   if (names.length === 1 && names[0]) {
+    const device = names[0];
     return {
-      title: `${names[0]}'s clock is ahead`,
-      detail: `On ${names[0]}, set the correct time.`,
+      title: text("panel-sync-clock-ahead-title", { device }),
+      detail: text("panel-sync-clock-ahead-detail", { device }),
     };
   }
   return {
-    title: "Check your devices' clocks",
-    detail:
-      "On each of your devices, check that the clock shows the correct time.",
+    title: text("panel-sync-clocks-title"),
+    detail: text("panel-sync-clocks-detail"),
   };
 }
 
@@ -4341,16 +4290,21 @@ function clockHarmText(names) {
  * @returns {string}
  */
 function newerSchemaDetail(names, platform) {
-  const mine = `this ${computerNoun(platform)}`;
-  const fix = `Update Sval on ${mine}.`;
   if (names.length === 1 && names[0]) {
-    return `${names[0]} is running a newer version of Sval, so ${mine} can't sync with ${names[0]}. ${fix}`;
+    return text("panel-sync-newer-device-detail", {
+      device: names[0],
+      platform,
+    });
   }
-  const many = names.length > 1 && names.every(Boolean);
-  const who = many
-    ? new Intl.ListFormat("en-US", { type: "conjunction" }).format(names)
-    : "Another device";
-  return `${who} ${many ? "are" : "is"} running a newer version of Sval, so ${mine} can't sync with the newer version. ${fix}`;
+  if (names.length > 1 && names.every(Boolean)) {
+    return text("panel-sync-newer-devices-detail", {
+      devices: new Intl.ListFormat("en-US", { type: "conjunction" }).format(
+        names
+      ),
+      platform,
+    });
+  }
+  return text("panel-sync-newer-unnamed-detail", { platform });
 }
 
 /**
@@ -4368,51 +4322,27 @@ function indicator(state, severity, icon, title, tooltip, detail = "") {
 }
 
 /**
- * The one name of the act that takes a sync key from another device's code,
- * on the footer and in Settings alike.
- */
-const ENTER_CODE = "Enter code…";
-
-/** A device with a sync folder and no sync key yet. */
-const JOINING_TITLE = "Waiting for the sync key";
-
-/**
- * What a device whose title is "Another device is using" the folder does
- * about it.
- *
- * @param {string} computer `this Mac`, as {@link computerNoun} names it.
- * @returns {string}
- */
-function unpairedDetail(computer) {
-  return (
-    "The other device has a different sync key. On the other device, go " +
-    "to Settings › Sync and devices › Add a device. Then enter the code on " +
-    `${computer}.`
-  );
-}
-
-/**
- * The footer's label for each state that needs the user, by the state's
- * name. The footer has room for a few words: the label names the kind of
- * problem, and Settings › Sync, which the indicator's click opens, says the
- * rest and holds the fix.
+ * The message for the footer's label in each state that needs the user, by
+ * the state's name. The footer has room for a few words: the label names the
+ * kind of problem, and Settings › Sync, which the indicator's click opens,
+ * says the rest and holds the fix.
  */
 const FOOTER_LABELS = {
-  "key-sealed": "Sync stopped",
-  "key-gone": "Sync stopped",
-  joining: "Sync stopped",
-  "key-unreadable": "Sync stopped",
-  "newer-schema": "Sync stopped",
-  "too-large": "Sync stopped",
-  "folder-missing": "Can't reach sync folder",
-  "folder-gone": "Can't reach sync folder",
-  "folder-denied": "Can't reach sync folder",
-  "folder-sign-in": "Can't reach sync folder",
-  offline: "Can't reach sync folder",
-  "offline-never-synced": "Can't reach sync folder",
-  "helper-failed": "Can't reach sync folder",
-  "unpaired-device": "Check your devices",
-  "clock-harm": "Check your devices",
+  "key-sealed": "panel-sync-footer-stopped",
+  "key-gone": "panel-sync-footer-stopped",
+  joining: "panel-sync-footer-stopped",
+  "key-unreadable": "panel-sync-footer-stopped",
+  "newer-schema": "panel-sync-footer-stopped",
+  "too-large": "panel-sync-footer-stopped",
+  "folder-missing": "panel-sync-footer-unreachable",
+  "folder-gone": "panel-sync-footer-unreachable",
+  "folder-denied": "panel-sync-footer-unreachable",
+  "folder-sign-in": "panel-sync-footer-unreachable",
+  offline: "panel-sync-footer-unreachable",
+  "offline-never-synced": "panel-sync-footer-unreachable",
+  "helper-failed": "panel-sync-footer-unreachable",
+  "unpaired-device": "panel-sync-footer-check-devices",
+  "clock-harm": "panel-sync-footer-check-devices",
 };
 
 /** The footer's button that puts away another key's Workspaces. */
@@ -4481,8 +4411,8 @@ export function syncIndicator(state) {
   if (!shown) {
     return null;
   }
-  const label = FOOTER_LABELS[shown.state];
-  if (!label) {
+  const footer = FOOTER_LABELS[shown.state];
+  if (!footer) {
     return {
       ...shown,
       label: shown.state === "critical" ? shown.title : "",
@@ -4490,6 +4420,7 @@ export function syncIndicator(state) {
       dismissible: false,
     };
   }
+  const label = text(footer);
   const dismissible = shown.state === "unpaired-device";
   return {
     ...shown,
@@ -4540,7 +4471,7 @@ function decideIndicator(input) {
       "off",
       "moon-off",
       "",
-      UNSAVED_WINDOW_DETAIL[windowKind]
+      text(UNSAVED_WINDOW_DETAIL[windowKind])
     );
   }
   if (!sharing) {
@@ -4549,26 +4480,29 @@ function decideIndicator(input) {
 
   const problem = folder?.problem ?? null;
   const waited = showsFolderNotice({ ...folder, problem }, now);
-  // The folder's own name, as Settings › Sync names it.
-  const named = folderName ?? "the sync folder";
-  const computer = `this ${computerNoun(platform)}`;
+  // A title that names the folder, by the name Settings › Sync gives it, or
+  // says "the sync folder" where no name was passed.
+  const naming = id =>
+    folderName === null
+      ? text(`${id}-unnamed`)
+      : text(id, { name: folderName });
   const shown = (state, severity, title, detail) =>
     indicator(state, severity, `moon-${severity}`, title, title, detail);
 
   if ((keyState === "missing" || keyState === "different") && keySealed) {
-    return shown("key-sealed", "error", "Sync is off");
+    return shown("key-sealed", "error", text("panel-sync-off-title"));
   }
   if (keyState === "missing" || keyState === "different") {
-    return shown("key-gone", "error", "Sync is off");
+    return shown("key-gone", "error", text("panel-sync-off-title"));
   }
   // A folder chosen to join other devices with, by first run's join step or
   // as an occupied folder in Settings, and no key yet. No shared step runs,
   // so no pass can say anything about the folder.
   if (keyState === "none") {
-    return shown("joining", "warning", JOINING_TITLE);
+    return shown("joining", "warning", text("panel-sync-joining-title"));
   }
   if (problem === "too-large") {
-    return shown("too-large", "error", "Sync stopped");
+    return shown("too-large", "error", text("panel-sync-stopped-title"));
   }
   if (problem === "gone" && waited) {
     // A path that is not there, as a drive unplugged or a folder moved
@@ -4578,21 +4512,33 @@ function decideIndicator(input) {
     return shown(
       missing ? "folder-missing" : "folder-gone",
       "warning",
-      missing ? `Can't find ${named}` : `Sval's files are missing from ${named}`
+      naming(
+        missing
+          ? "panel-sync-folder-missing-title"
+          : "panel-sync-folder-gone-title"
+      )
     );
   }
   if (problem === "denied") {
-    return shown("folder-denied", "warning", "Can't access sync folder");
+    return shown(
+      "folder-denied",
+      "warning",
+      text("panel-sync-folder-denied-title")
+    );
   }
   if (problem === "sign-in") {
-    return shown("folder-sign-in", "warning", "Can't sign in to sync folder");
+    return shown(
+      "folder-sign-in",
+      "warning",
+      text("panel-sync-folder-sign-in-title")
+    );
   }
   if (unpairedDevice) {
     return shown(
       "unpaired-device",
       "warning",
-      "Another device is using the sync folder",
-      unpairedDetail(computer)
+      text("panel-sync-unpaired-title-unnamed"),
+      text("panel-sync-unpaired-detail", { platform })
     );
   }
   if (newerSchema.length || newerSchemaOwn) {
@@ -4600,12 +4546,11 @@ function decideIndicator(input) {
       "newer-schema",
       "warning",
       newerSchema.length
-        ? "Can't sync with another device"
-        : `Can't sync ${computer}`,
+        ? text("panel-sync-newer-title")
+        : text("panel-sync-newer-own-title", { platform }),
       newerSchema.length
         ? newerSchemaDetail(newerSchema, platform)
-        : `A newer Sval saved the Workspaces on ${computer}. Update Sval on ` +
-            `${computer} to keep syncing.`
+        : text("panel-sync-newer-own-detail", { platform })
     );
   }
   if (hasReading && harmedByClock.length) {
@@ -4613,40 +4558,45 @@ function decideIndicator(input) {
     return shown("clock-harm", "warning", title, detail);
   }
   if (keyState === "unreadable") {
-    return shown("key-unreadable", "warning", "Sync needs access");
+    return shown(
+      "key-unreadable",
+      "warning",
+      text("panel-sync-key-unreadable-title")
+    );
   }
+  const syncing = () =>
+    indicator(
+      "syncing",
+      "syncing",
+      "moon-syncing",
+      "",
+      text("panel-sync-syncing")
+    );
   if (isFirstSyncGoing(input)) {
-    return indicator("syncing", "syncing", "moon-syncing", "", "Syncing…");
+    return syncing();
   }
   if (problem === "offline" && waited) {
     let state = lastSynced === null ? "offline-never-synced" : "offline";
-    let title = `Can't reach ${named}`;
+    let title;
     if (HELPER_CAUSES.has(folder?.cause)) {
       state = "helper-failed";
-      title = "Sval's sync helper isn't responding";
+      title = text("panel-sync-helper-title");
+    } else {
+      title = naming("panel-sync-offline-title");
     }
     return indicator(state, "offline", "moon-offline", title, title);
   }
   if (!firstPassDone) {
-    return indicator("syncing", "syncing", "moon-syncing", "", "Syncing…");
+    return syncing();
   }
-  const text = lastSyncedText(lastSynced, now);
-  return indicator("synced", "synced", "moon", "", text);
+  return indicator(
+    "synced",
+    "synced",
+    "moon",
+    "",
+    lastSyncedText(lastSynced, now)
+  );
 }
-
-/** Settings' title for the key store's state, on each platform. */
-const KEY_ACCESS_TITLE = {
-  macosx: "Sync needs Keychain access",
-  win: "Sync needs Credential Manager access",
-  linux: "Sync needs the keyring",
-};
-
-/** Settings' detail under {@link KEY_ACCESS_TITLE}, which says the rest. */
-const KEY_ACCESS_STEP = {
-  macosx: "Choose Always Allow when macOS asks.",
-  win: "Try again, or restart this PC.",
-  linux: "Unlock the keyring when asked.",
-};
 
 /**
  * Settings › Sync and devices as one state: what its Sync card says, which
@@ -4734,8 +4684,7 @@ function pageFor(input) {
     return {
       ...page,
       state: "private-only",
-      title:
-        "You can't change sync settings while every open window is private",
+      title: text("panel-sync-private-only-title"),
       locked: true,
     };
   }
@@ -4743,13 +4692,15 @@ function pageFor(input) {
     return {
       ...page,
       state: "not-ready",
-      title: "Sync settings appear once Sval has opened a window",
+      title: text("panel-sync-not-ready-title"),
     };
   }
   if (working !== null) {
-    page.working = `Setting up sync with ${friendlyFolderName(working)}…`;
+    page.working = text("panel-sync-working", {
+      name: friendlyFolderName(working),
+    });
   }
-  const computer = `this ${computerNoun(state.platform)}`;
+  const { platform } = state;
   const shown = syncIndicator({
     ...state,
     window: "normal",
@@ -4762,17 +4713,18 @@ function pageFor(input) {
       tone: "problem",
       icon: shown.icon,
       title: shown.title,
-      primary: { label: "Show details", command: "showCritical" },
+      primary: {
+        label: text("panel-sync-show-details"),
+        command: "showCritical",
+      },
     };
   }
   if (!sharedRoot || !shown) {
     return {
       ...page,
       state: "no-folder",
-      title: "Sync is off",
-      detail:
-        `Your Workspaces are on ${computer} only. To sync, choose a folder ` +
-        "every device can reach.",
+      title: text("panel-sync-off-title"),
+      detail: text("panel-sync-no-folder-detail", { platform }),
       choices: true,
     };
   }
@@ -4785,6 +4737,15 @@ function pageFor(input) {
     via = "smb";
   }
   const name = friendlyFolderName(sharedRoot);
+  let stopBody = text("panel-sync-stop-body", { platform });
+  if (cloud) {
+    stopBody = text("panel-sync-stop-body-cloud", {
+      platform,
+      service: cloud.name,
+    });
+  } else if (via === "smb") {
+    stopBody = text("panel-sync-stop-body-smb", { platform });
+  }
   const keyPresent = state.keyState === "present";
   Object.assign(page, {
     state: shown.state,
@@ -4797,34 +4758,33 @@ function pageFor(input) {
     reveal: via === "folder",
     change: true,
     stop: {
-      label: "Stop syncing",
-      title: `Stop syncing with ${name}?`,
-      body:
-        `Your Workspaces stay on ${computer}. ${capitalized(computer)} ` +
-        "stops syncing until you choose a sync folder again." +
-        (via === "smb"
-          ? " Sval also forgets the sign-in for the SMB server."
-          : "") +
-        (cloud ? ` Sval also forgets the ${cloud.name} sign-in.` : ""),
+      label: text("panel-sync-stop-label"),
+      title: text("panel-sync-stop-title", { name }),
+      body: stopBody,
     },
     backupNote: keyPresent && !backupSaved,
     addDevice: keyPresent,
     advanced: keyPresent,
     keyringNote: keyPresent && keyInProfile,
   });
-  const act = (label, command) => ({ label, command });
-  const syncNow = act("Sync now", "syncNow");
-  const enterCode = act(ENTER_CODE, "enterCode");
-  const restore = act("Restore from a backup…", "restore");
-  const chooseAnother = act("Choose another folder…", "changeLocation");
-  const Computer = capitalized(computer);
-  // The sentence that opens a problem's detail, or "" before a first sync.
-  const synced = lastSyncedLabel(state.lastSynced, state.now);
-  const lastSyncedSentence = synced ? `${synced}. ` : "";
+  const act = (id, command) => ({ label: text(id), command });
+  const syncNow = act("panel-sync-now", "syncNow");
+  const enterCode = act("panel-sync-enter-code", "enterCode");
+  const restore = act("panel-sync-restore", "restore");
+  const chooseAnother = act("panel-sync-choose-another", "changeLocation");
+  // A problem's detail opens with when this device last synced, once it has.
+  const lastSynced = lastSyncedLabel(state.lastSynced, state.now);
+  const sinceSync = detail =>
+    lastSynced
+      ? text("panel-sync-detail-after-last-synced", { lastSynced, detail })
+      : detail;
 
   switch (shown.state) {
     case "syncing":
-      Object.assign(page, { tone: "syncing", title: "Syncing…" });
+      Object.assign(page, {
+        tone: "syncing",
+        title: text("panel-sync-syncing"),
+      });
       break;
     case "synced":
       Object.assign(page, {
@@ -4834,40 +4794,32 @@ function pageFor(input) {
       });
       break;
     case "offline":
-    case "offline-never-synced": {
-      const stay = `Your Workspaces stay on ${computer}.`;
+    case "offline-never-synced":
       Object.assign(page, {
         tone: "waiting",
         title: shown.title,
         detail:
           shown.state === "offline"
-            ? `${lastSyncedSentence}${stay} ` +
-              `Sval syncs again once ${name} is reachable.`
-            : `${stay} Sval syncs once ${name} is reachable.`,
+            ? sinceSync(text("panel-sync-offline-detail", { platform, name }))
+            : text("panel-sync-offline-never-detail", { platform, name }),
         reveal: false,
-        primary: act("Try again", "syncNow"),
+        primary: act("panel-sync-try-again", "syncNow"),
       });
       break;
-    }
     case "helper-failed":
       Object.assign(page, {
         tone: "waiting",
         title: shown.title,
-        detail:
-          `${lastSyncedSentence}Your Workspaces stay on ${computer} while ` +
-          "Sval keeps trying.",
+        detail: sinceSync(text("panel-sync-helper-detail", { platform })),
         reveal: false,
-        primary: act("Try again", "syncNow"),
+        primary: act("panel-sync-try-again", "syncNow"),
       });
       break;
     case "folder-missing":
       Object.assign(page, {
         tone: "problem",
         title: shown.title,
-        detail:
-          lastSyncedSentence +
-          `Connect the drive that holds ${name}, or select Change… to ` +
-          `choose ${name} in the new place.`,
+        detail: sinceSync(text("panel-sync-folder-missing-detail", { name })),
         reveal: false,
         primary: syncNow,
       });
@@ -4876,20 +4828,18 @@ function pageFor(input) {
       Object.assign(page, {
         tone: "problem",
         title: shown.title,
-        detail:
-          `${lastSyncedSentence}If you moved ${name}, choose the folder in ` +
-          `the new place. Otherwise, set up ${name} again.`,
+        detail: sinceSync(text("panel-sync-folder-gone-detail", { name })),
         reveal: false,
         change: false,
-        primary: act("Choose folder…", "chooseInUse"),
-        secondary: [act("Set up folder again", "useFolderAgain"), syncNow],
+        primary: act("panel-sync-choose-folder", "chooseInUse"),
+        secondary: [act("panel-sync-set-up-again", "useFolderAgain"), syncNow],
       });
       break;
     case "folder-denied":
       Object.assign(page, {
         tone: "problem",
-        title: `Sval can't open ${name}`,
-        detail: `Sval needs permission to read and write ${name}.`,
+        title: text("panel-sync-folder-denied-page-title", { name }),
+        detail: text("panel-sync-folder-denied-detail", { name }),
         change: false,
         primary: chooseAnother,
       });
@@ -4900,27 +4850,32 @@ function pageFor(input) {
         { tone: "problem", change: false },
         cloud
           ? {
-              title: `Sign in to ${cloud.name} again`,
-              detail:
-                `${cloud.name} stopped accepting Sval's sign-in. ` +
-                `${Computer} can't sync until you sign in to ${cloud.name} ` +
-                "again.",
-              primary: act(`Sign in to ${cloud.name}…`, `choose:${via}`),
+              title: text("panel-sync-sign-in-cloud-title", {
+                service: cloud.name,
+              }),
+              detail: text("panel-sync-sign-in-cloud-detail", {
+                platform,
+                service: cloud.name,
+              }),
+              primary: {
+                label: text("panel-sync-sign-in-cloud-action", {
+                  service: cloud.name,
+                }),
+                command: `choose:${via}`,
+              },
             }
           : {
-              title: "The SMB server didn't accept the sign-in",
-              detail: "Check the username and password for the SMB server.",
-              primary: act("Edit connection…", "chooseSmb"),
+              title: text("panel-sync-sign-in-smb-title"),
+              detail: text("panel-sync-sign-in-smb-detail"),
+              primary: act("panel-sync-edit-connection", "chooseSmb"),
             }
       );
       break;
     case "too-large":
       Object.assign(page, {
         tone: "problem",
-        title: "Sync stopped",
-        detail:
-          `The files in ${name} are too large to sync. Choose a different ` +
-          "folder.",
+        title: text("panel-sync-stopped-title"),
+        detail: text("panel-sync-too-large-detail", { name }),
         change: false,
         primary: chooseAnother,
       });
@@ -4928,46 +4883,35 @@ function pageFor(input) {
     case "key-gone":
       Object.assign(page, {
         tone: "problem",
-        title: `Sync is off on ${computer}`,
-        detail:
-          `${Computer} has no sync key for the Workspaces in ${name}. ` +
-          `Your Workspaces are safe on ${computer}.`,
+        title: text("panel-sync-key-gone-title", { platform }),
+        detail: text("panel-sync-key-gone-detail", { platform, name }),
         change: false,
         primary: enterCode,
-        secondary: [
-          restore,
-          act("Start over with a new sync key…", "startOver"),
-        ],
+        secondary: [restore, act("panel-sync-start-over", "startOver")],
       });
       break;
     case "key-sealed":
       Object.assign(page, {
         tone: "problem",
-        title: `Sval can't unlock the saved sync key on ${computer}`,
-        detail:
-          `The ${KEY_STORE_ITEM[state.platform] ?? KEY_STORE_ITEM.linux} ` +
-          `item that opens what Sval saved on ${computer} is missing or ` +
-          `belongs to another copy of Sval, so sync is off on ${computer}.`,
+        title: text("panel-sync-key-sealed-title", { platform }),
+        detail: text("panel-sync-key-sealed-detail", { platform }),
         change: false,
       });
       break;
-    case "key-unreadable": {
-      const platform =
-        state.platform in KEY_ACCESS_TITLE ? state.platform : "linux";
+    case "key-unreadable":
       Object.assign(page, {
         tone: "problem",
-        title: KEY_ACCESS_TITLE[platform],
-        detail: KEY_ACCESS_STEP[platform],
+        title: text("panel-sync-key-access-title", { platform }),
+        detail: text("panel-sync-key-access-step", { platform }),
         change: false,
-        primary: act("Try again", "retryKey"),
+        primary: act("panel-sync-try-again", "retryKey"),
       });
       break;
-    }
     case "joining":
       Object.assign(page, {
         tone: "waiting",
-        title: JOINING_TITLE,
-        detail: `${Computer} needs the sync key for ${name}.`,
+        title: text("panel-sync-joining-title"),
+        detail: text("panel-sync-joining-detail", { platform, name }),
         primary: enterCode,
         secondary: [restore],
       });
@@ -4975,10 +4919,10 @@ function pageFor(input) {
     case "unpaired-device":
       Object.assign(page, {
         tone: "problem",
-        title: `Another device is using ${name}`,
-        detail: unpairedDetail(computer),
+        title: text("panel-sync-unpaired-title", { name }),
+        detail: text("panel-sync-unpaired-detail", { platform }),
         primary: enterCode,
-        secondary: [act("Dismiss", "dismissOthers")],
+        secondary: [act("panel-sync-dismiss", "dismissOthers")],
       });
       break;
     case "newer-schema":
@@ -4986,7 +4930,7 @@ function pageFor(input) {
         tone: "problem",
         title: shown.title,
         detail: shown.detail,
-        primary: act("Check for updates…", "checkForUpdate"),
+        primary: act("panel-sync-check-updates", "checkForUpdate"),
         secondary: [syncNow],
       });
       break;
@@ -5005,7 +4949,7 @@ function pageFor(input) {
       Object.assign(page, {
         tone: "syncing",
         icon: "moon-syncing",
-        title: "Syncing…",
+        title: text("panel-sync-syncing"),
         detail: "",
       });
     }

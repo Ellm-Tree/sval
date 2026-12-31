@@ -21,7 +21,10 @@ import {
   descendantTabCount,
   isDeviceWorkspace,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import { appearanceOf } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+
+const text = textFrom("sval/panel.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -37,15 +40,29 @@ const AGENT_ROBOT_URL = "chrome://browser/content/sval/agent-robot.svg";
 /** The box that marks an isolated workspace (isolated workspaces spec §10). */
 const ISOLATED_BOX_URL = "chrome://browser/content/sval/workspace-isolated.svg";
 
-/** What an isolated workspace's mark means, for its tooltip and description. */
-export const ISOLATED_TEXT =
-  "Isolated: sites here can’t see sign-ins from other Workspaces";
+/**
+ * @returns {string} What an isolated workspace's mark means, for its tooltip
+ *   and description.
+ */
+export function isolatedText() {
+  return text("panel-workspace-isolated");
+}
 
-/** What an agent's mark means, for its tooltip and description. */
-export const AGENT_TEXT = "Agent Workspace";
+/**
+ * @returns {string} What an agent's mark means, for its tooltip and
+ *   description.
+ */
+export function agentText() {
+  return text("panel-workspace-agent");
+}
 
-/** What the window badge means, for its tooltip and description. */
-export const ELSEWHERE_TEXT = "Another window is showing this Workspace";
+/**
+ * @returns {string} What the window badge means, for its tooltip and
+ *   description.
+ */
+export function elsewhereText() {
+  return text("panel-workspace-elsewhere");
+}
 
 /**
  * The phone that marks a phone's own workspace. A tablet's wears {@link DEVICE_TABLET_URL}.
@@ -53,11 +70,11 @@ export const ELSEWHERE_TEXT = "Another window is showing this Workspace";
 const DEVICE_PHONE_URL = "chrome://browser/content/sval/device-phone.svg";
 const DEVICE_TABLET_URL = "chrome://browser/content/sval/device-tablet.svg";
 
-/** The heading over the agents' part of a workspace list. */
-const AGENTS_CAPTION = "Agent Workspaces";
+/** The message for the heading over the agents' part of a workspace list. */
+const AGENTS_CAPTION = "panel-workspaces-agents-caption";
 
-/** The heading over the phones' and tablets' own workspaces. */
-const DEVICES_CAPTION = "Device Workspaces";
+/** The message for the heading over the phones' and tablets' own workspaces. */
+const DEVICES_CAPTION = "panel-workspaces-devices-caption";
 
 /**
  * Whether a `switcherItems` entry is one of the user's own workspaces:
@@ -107,12 +124,12 @@ function addClass(entry, name) {
 export function devicesCaption({ native = false } = {}) {
   const caption = native
     ? {
-        label: DEVICES_CAPTION,
+        label: text(DEVICES_CAPTION),
         disabled: true,
       }
     : {
         type: "caption",
-        label: DEVICES_CAPTION,
+        label: text(DEVICES_CAPTION),
         className: "sval-devices-caption",
       };
   setAttribute(caption, "data-devices-caption", "true");
@@ -130,13 +147,18 @@ export function devicesCaption({ native = false } = {}) {
  */
 export function countDeviceTabs(entry, item, nodes) {
   const count = descendantTabCount(nodes, item.id);
-  const text = count === 1 ? "1 tab" : `${count} tabs`;
-  entry.acceltext = text;
+  const tabs = text("panel-workspace-tab-count", { count });
+  entry.acceltext = tabs;
   const described = entry.attributes?.description;
   setAttribute(
     entry,
     "description",
-    described ? `${text}. ${described}` : text
+    described
+      ? text("panel-workspace-described-both", {
+          first: tabs,
+          second: described,
+        })
+      : tabs
   );
 }
 
@@ -154,7 +176,7 @@ export function agentsCaption() {
     "separator",
     {
       type: "caption",
-      label: AGENTS_CAPTION,
+      label: text(AGENTS_CAPTION),
       className: "sval-agents-caption",
     },
   ];
@@ -169,7 +191,7 @@ export function agentsCaption() {
  */
 export function agentsMenuCaption() {
   const caption = {
-    label: AGENTS_CAPTION,
+    label: text(AGENTS_CAPTION),
     disabled: true,
   };
   setAttribute(caption, "data-agents-caption", "true");
@@ -352,7 +374,7 @@ function usedAgo(when) {
   const minutes = Math.round((Date.now() - when) / 60_000);
   const say = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
   if (minutes < 1) {
-    return "just now";
+    return text("panel-agent-used-just-now");
   }
   if (minutes < 60) {
     return say.format(-minutes, "minute");
@@ -384,7 +406,7 @@ export function switcherItemLabel(item) {
  * @returns {string}
  */
 export function workspaceName(item) {
-  return item.name || "Untitled Workspace";
+  return item.name || text("panel-untitled-workspace");
 }
 
 /**
@@ -447,7 +469,7 @@ export function markWorkspaceItem(entry, item, nodes) {
   addClass(entry, "sval-workspace-menuitem");
   entry.icon = mark;
   if (item.agent) {
-    describeMenuEntry(entry, AGENT_TEXT);
+    describeMenuEntry(entry, agentText());
   }
 }
 
@@ -461,7 +483,7 @@ export function markWorkspaceItem(entry, item, nodes) {
 function markAgentApp(entry, brand) {
   addClass(entry, "sval-workspace-menuitem");
   entry.icon = agentMarkURL(brand);
-  describeMenuEntry(entry, AGENT_TEXT);
+  describeMenuEntry(entry, agentText());
 }
 
 /**
@@ -471,11 +493,11 @@ function markAgentApp(entry, brand) {
  * item's tooltip reaches no screen reader.
  *
  * @param {object} entry
- * @param {string} text
+ * @param {string} meaning
  */
-function describeMenuEntry(entry, text) {
-  setAttribute(entry, "tooltiptext", text);
-  setAttribute(entry, "description", text);
+function describeMenuEntry(entry, meaning) {
+  setAttribute(entry, "tooltiptext", meaning);
+  setAttribute(entry, "description", meaning);
 }
 
 /**
@@ -496,7 +518,12 @@ export function markIsolatedItem(entry, item, nodes, { asImage = false } = {}) {
   }
   describeMenuEntry(
     entry,
-    item.agent ? `${AGENT_TEXT}. ${ISOLATED_TEXT}` : ISOLATED_TEXT
+    item.agent
+      ? text("panel-workspace-described-both", {
+          first: agentText(),
+          second: isolatedText(),
+        })
+      : isolatedText()
   );
   if (asImage) {
     addClass(entry, "sval-workspace-menuitem");
@@ -522,7 +549,12 @@ export function markElsewhereItem(entry, item) {
   const said = entry.attributes?.description;
   describeMenuEntry(
     entry,
-    said ? `${said}. ${ELSEWHERE_TEXT}` : ELSEWHERE_TEXT
+    said
+      ? text("panel-workspace-described-both", {
+          first: said,
+          second: elsewhereText(),
+        })
+      : elsewhereText()
   );
   setAttribute(entry, "data-elsewhere", "true");
 }

@@ -44,6 +44,11 @@ const { turnedOnly } = ChromeUtils.importESModule(
 );
 
 const SvalNewWorkspace = {
+  /** Formats a message of `sval/panel.ftl`. */
+  _text: ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  ).textFrom("sval/panel.ftl"),
+
   /**
    * What the opener passed in: `{ title, purpose, submitLabel, tintsWindow,
    * blockSurface, name, color, transparency, emoji, isolated, focus,
@@ -220,7 +225,16 @@ const SvalNewWorkspace = {
   _syncFeed() {
     const feed = this._feed.isFeed;
     const editing = this._args.purpose?.startsWith("edit-");
-    const title = `${editing ? "Edit" : "New"} ${feed ? "Satellite Feed" : "group"}`;
+    let title;
+    if (feed) {
+      title = this._text(
+        editing ? "panel-edit-feed-title" : "panel-new-feed-title"
+      );
+    } else {
+      title = this._text(
+        editing ? "panel-edit-title-group" : "panel-new-group-title"
+      );
+    }
     document.title = title;
     document.getElementById("sval-nw-title").textContent = title;
     this._form.els.emoji.closest(".sval-dialog-field").hidden = feed;
@@ -243,9 +257,12 @@ const SvalNewWorkspace = {
     const note = document.createElementNS("http://www.w3.org/1999/xhtml", "p");
     note.className = "sval-nw-override";
     note.dataset.extension = name;
-    note.textContent = this._args.tintsWindow
-      ? `${name} is overriding these colors. Transparency still applies.`
-      : `${name} is overriding this color.`;
+    note.textContent = this._text(
+      this._args.tintsWindow
+        ? "panel-form-colors-overridden"
+        : "panel-form-color-overridden",
+      { extension: name }
+    );
     document.querySelector(".sval-nw-color").before(note);
   },
 
@@ -301,11 +318,11 @@ const SvalNewWorkspace = {
   _showSaveError(failure) {
     this._lookFailed = failure === "look";
     this._els.lookError.dataset.failure = failure ?? "";
-    this._els.lookError.textContent =
-      {
-        look: "Couldn't save the color or emoji.",
-        other: "Couldn't save your changes.",
-      }[failure] ?? "";
+    const message = {
+      look: "panel-form-look-not-saved",
+      other: "panel-form-not-saved",
+    }[failure];
+    this._els.lookError.textContent = message ? this._text(message) : "";
   },
 
   /**

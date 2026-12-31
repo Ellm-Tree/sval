@@ -47,6 +47,7 @@ import {
 import { isPin } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { PageAddress } from "moz-src:///browser/components/sval/SvalPageAddress.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   COPY_CLEAN_ADDRESS_KEY,
   ariaShortcut,
@@ -55,6 +56,8 @@ import {
   isOpenFileKeyCommand,
   keycap,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -106,11 +109,11 @@ export const QUICK_PEEK_CLICKS = Object.freeze([
 
 const QUICK_PEEK_CSS = "chrome://browser/content/sval/sval-quick-peek.css";
 
-const SPLIT_FULL_TIP = `Split View holds ${SPLIT_MAX_PANES} pages, and this Split is full`;
-const SPLIT_JOIN_TIP = "Add it to this Split";
-const SPLIT_NEW_TIP = "Show it next to this tab in a Split";
-const SPLIT_PIN_TIP =
-  "You cannot create a Split because the page you opened this from is a Pin";
+/** The Split button's tooltips, by message id. */
+const SPLIT_FULL_TIP = "quick-peek-split-full";
+const SPLIT_JOIN_TIP = "quick-peek-split-join";
+const SPLIT_NEW_TIP = "quick-peek-split-new";
+const SPLIT_PIN_TIP = "quick-peek-split-pin";
 
 /** window -> the Quick Peek open in it. */
 const quickPeeks = new WeakMap();
@@ -335,15 +338,15 @@ class QuickPeek {
     const doc = this.win.document;
     const bar = htmlElement(doc, "div", { className: "sval-quick-peek-bar" });
     bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", "Quick Peek");
+    bar.setAttribute("aria-label", text("quick-peek-bar"));
 
     this.address = new PageAddress(this.win, () => this.tab.linkedBrowser);
 
     const copy = htmlElement(doc, "button", {
       className: "sval-quick-peek-copy",
     });
-    copy.setAttribute("aria-label", "Copy Address");
-    copy.title = "Copy Address";
+    copy.setAttribute("aria-label", text("quick-peek-copy-address"));
+    copy.title = text("quick-peek-copy-address");
     copy.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-copy-icon" })
     );
@@ -366,22 +369,24 @@ class QuickPeek {
     });
     split.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-split-icon" }),
-      "Open in Split"
+      text("quick-peek-open-in-split")
     );
     split.addEventListener("click", () => this.keep({ split: true }));
 
     const asTab = htmlElement(doc, "button", {
       className: "sval-quick-peek-tab",
     });
-    asTab.textContent = "Open as tab";
-    describeOpenKey(asTab, "Open as tab");
+    asTab.textContent = text("quick-peek-open-as-tab");
+    describeOpenKey(asTab, text("quick-peek-open-as-tab"));
     asTab.addEventListener("click", () => this.keep({ split: false }));
 
     const close = htmlElement(doc, "button", {
       className: "sval-quick-peek-close",
     });
-    close.setAttribute("aria-label", "Close Quick Peek");
-    close.title = `Close (${keycap("VK_ESCAPE")})`;
+    close.setAttribute("aria-label", text("quick-peek-close"));
+    close.title = text("quick-peek-close-tooltip", {
+      key: keycap("VK_ESCAPE"),
+    });
     close.setAttribute(
       "aria-keyshortcuts",
       ariaShortcut({ keycode: "VK_ESCAPE" })
@@ -410,7 +415,7 @@ class QuickPeek {
       const word = htmlElement(doc, "span", {
         className: "sval-quick-peek-from-word",
       });
-      word.textContent = "From";
+      word.textContent = text("quick-peek-from");
       const name = htmlElement(doc, "span", {
         className: "sval-quick-peek-from-name",
       });
@@ -450,7 +455,7 @@ class QuickPeek {
       tip = SPLIT_PIN_TIP;
       button.dataset.split = "pin";
     }
-    button.title = tip;
+    button.title = text(tip, { count: SPLIT_MAX_PANES });
   }
 
   /**

@@ -25,6 +25,9 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { SvalReport } from "moz-src:///browser/components/sval/SvalReport.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/feedback.ftl");
 
 /** Where Send posts the report (spec §5). */
 export const REPORT_URL_PREF = "browser.sval.support.reportURL";
@@ -112,21 +115,22 @@ const PLAIN_VALUE = /^[A-Za-z0-9_-]{1,32}$/;
 /** What a string setting the value rule holds back is sent as (spec §3.5). */
 export const CHANGED = "(changed)";
 
+/** Each row's title in the form, a message of `sval/feedback.ftl`. */
 const ROW = {
-  about: "Sval version and your system",
-  log: "Sval's error log",
-  state: "Sval's state",
-  prefs: "Browser settings you've changed",
-  system: "Memory, disk, and desktop",
-  extensions: "Installed extensions",
-  graphics: "Graphics card and driver",
-  crashes: "Crash list",
+  about: "feedback-part-about",
+  log: "feedback-part-log",
+  state: "feedback-part-state",
+  prefs: "feedback-part-prefs",
+  system: "feedback-part-system",
+  extensions: "feedback-part-extensions",
+  graphics: "feedback-part-graphics",
+  crashes: "feedback-part-crashes",
 };
 
 const encoder = new TextEncoder();
 
-function byteLength(text) {
-  return encoder.encode(text).length;
+function byteLength(string) {
+  return encoder.encode(string).length;
 }
 
 function pretty(value) {
@@ -424,12 +428,16 @@ function aboutSval(application) {
 
 function aboutLine(about) {
   const { build, os } = about;
-  return (
-    `Sval ${build.version}, build ${build.buildID}, ${build.channel} channel` +
-    ` · ${os.version} on ${os.arch}${os.rosetta ? ", under Rosetta" : ""}` +
-    ` · ${about.troubleshootMode ? "in Troubleshoot Mode" : "not in Troubleshoot Mode"}` +
-    ` · ${about.locale}`
-  );
+  return text("feedback-part-about-description", {
+    version: String(build.version),
+    build: String(build.buildID),
+    channel: String(build.channel),
+    os: String(os.version),
+    arch: String(os.arch),
+    rosetta: String(!!os.rosetta),
+    troubleshoot: String(!!about.troubleshootMode),
+    locale: String(about.locale),
+  });
 }
 
 /**
@@ -641,8 +649,8 @@ function reportJsonOpening(aboutText) {
   return aboutText.slice(0, -2);
 }
 
-function reportJsonMember(id, text) {
-  return `,\n  "${id}": ${text}`;
+function reportJsonMember(id, value) {
+  return `,\n  "${id}": ${value}`;
 }
 
 const REPORT_JSON_CLOSING = "\n}\n";
@@ -671,21 +679,26 @@ export function crashTime(time) {
   }).format(time);
 }
 
+/**
+ * @param {string} processType
+ * @returns {string} `main`, `content` or `other`: which of a crash's
+ *   messages names its process.
+ */
+function crashKind(processType) {
+  return ["main", "content"].includes(processType) ? processType : "other";
+}
+
 function crashTitle(processType, time) {
-  const kind =
-    { main: "Browser", content: "Tab" }[processType] ??
-    `${processType} process`;
-  return `${kind} crash snapshot · ${crashTime(time)}`;
+  return text(`feedback-crash-title-${crashKind(processType)}`, {
+    process: String(processType),
+    time: crashTime(time),
+  });
 }
 
 function crashDescription(processType) {
-  if (processType === "main") {
-    return "A copy of Sval's main process memory, and the libraries it had loaded.";
-  }
-  if (processType === "content") {
-    return "A copy of the crashed tab's memory, and the libraries it had loaded.";
-  }
-  return `A copy of the crashed ${processType} process's memory, and the libraries it had loaded.`;
+  return text(`feedback-crash-description-${crashKind(processType)}`, {
+    process: String(processType),
+  });
 }
 
 /**
@@ -714,9 +727,8 @@ async function crashPart(report, multipart) {
   if (!report.pending) {
     return {
       id: `crash:${report.id}`,
-      title: `Crash · ${crashTime(time)}`,
-      description:
-        "Already sent from the crash dialog that appeared after this crash.",
+      title: text("feedback-crash-sent-title", { time: crashTime(time) }),
+      description: text("feedback-crash-sent-description"),
       size: 0,
       locked: false,
       checked: false,
@@ -932,10 +944,27 @@ export const SvalFeedback = {
 
     const shown = extension => `${extension.name} ${extension.version}`;
     const list = values.extensions;
+    // Which message describes the extensions: with none to name, with up to
+    // three named, or with three named and the rest counted.
+    let extensionsNamed = "";
+    if (list.length) {
+      extensionsNamed = list.length > 3 ? "-more" : "-named";
+    }
+    // The graphics line names the card and its compositor where known.
+    const gpu = values.graphics?.gpu;
+    const compositor = values.graphics?.compositor;
+    let graphicsKnown = "";
+    if (gpu == null && compositor == null) {
+      graphicsKnown = "-unknown";
+    } else if (gpu == null) {
+      graphicsKnown = "-no-gpu";
+    } else if (compositor == null) {
+      graphicsKnown = "-no-compositor";
+    }
     const parts = [
       {
         ...textPart("about", {
-          title: ROW.about,
+          title: text(ROW.about),
           description: aboutLine(about),
           size: aboutSize,
           text: aboutText,
@@ -943,51 +972,49 @@ export const SvalFeedback = {
         locked: true,
       },
       textPart("log", {
-        title: ROW.log,
-        description:
-          "Recent warnings and errors written by Sval and by the browser's own code. No addresses, file paths or names.",
+        title: text(ROW.log),
+        description: text("feedback-part-log-description"),
         size: chunksLength(
           multipart.file("log", "log.txt", "text/plain;charset=utf-8", log)
         ),
         text: log,
       }),
       textPart("state", {
-        title: ROW.state,
-        description:
-          "Whether sync and Crosslink Sync are working, your protection settings, your last update, and how long Sval has been running. Counts of your devices, windows, Workspaces, groups, Splits, tabs, pins, Favorites, and paired agents. No names, titles, or addresses.",
+        title: text(ROW.state),
+        description: text("feedback-part-state-description"),
         size: memberSize("state"),
         text: texts.state,
       }),
       textPart("system", {
-        title: ROW.system,
-        description:
-          "Your computer's rounded memory and free disk space, and the number and memory use of Sval's processes. On Linux, your desktop environment, Wayland or X11, and Sval's package.",
+        title: text(ROW.system),
+        description: text("feedback-part-system-description"),
         size: memberSize("system"),
         text: texts.system,
       }),
       textPart("prefs", {
-        title: ROW.prefs,
-        description:
-          'The name and value of each setting that\'s no longer at its default, like browser.startup.page = 3. A setting that holds text, such as your home page, shows only as "(changed)".',
+        title: text(ROW.prefs),
+        description: text("feedback-part-prefs-description"),
         size: memberSize("prefs"),
         text: texts.prefs,
       }),
       textPart("extensions", {
-        title: `${ROW.extensions} · ${list.length}`,
-        description:
-          (list.length
-            ? list.slice(0, 3).map(shown).join(", ") +
-              (list.length > 3 ? `, and ${list.length - 3} more. ` : ". ")
-            : "") +
-          "Name, ID, version, whether each is on, and whether it works with Sval. Not the extensions' files or their settings.",
+        title: text(ROW.extensions, { count: list.length }),
+        description: text(
+          `feedback-part-extensions-description${extensionsNamed}`,
+          {
+            names: list.slice(0, 3).map(shown).join(", "),
+            more: list.length - 3,
+          }
+        ),
         size: memberSize("extensions"),
         text: texts.extensions,
       }),
       textPart("graphics", {
-        title: ROW.graphics,
-        description: `${values.graphics?.gpu ?? "Your graphics card"} with ${
-          values.graphics?.compositor ?? "its compositor"
-        }, and its driver version. Which hardware acceleration features are off or failing, and the size, refresh rate, scaling, and HDR status of each display.`,
+        title: text(ROW.graphics),
+        description: text(
+          `feedback-part-graphics-description${graphicsKnown}`,
+          { gpu, compositor }
+        ),
         size: memberSize("graphics"),
         text: texts.graphics,
       }),
@@ -995,9 +1022,8 @@ export const SvalFeedback = {
     if (crashes.length) {
       parts.push(
         textPart("crashes", {
-          title: `${ROW.crashes} · ${crashes.length}`,
-          description:
-            "The id and time of each recent crash. Not the snapshots themselves.",
+          title: text(ROW.crashes, { count: crashes.length }),
+          description: text("feedback-part-crashes-description"),
           size: memberSize("crashes"),
           text: texts.crashes,
         })

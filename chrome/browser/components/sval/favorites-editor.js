@@ -25,6 +25,10 @@ const SvalFavoritesEditorPage = {
     const { SvalLog } = ChromeUtils.importESModule(
       "moz-src:///browser/components/sval/SvalLog.sys.mjs"
     );
+    const { textFrom } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalText.sys.mjs"
+    );
+    const text = textFrom("sval/window.ftl");
     const { SvalFavoritesStore, FAVORITES_CHANGED_TOPIC, FAVORITES_ROOT } =
       ChromeUtils.importESModule(
         "moz-src:///browser/components/sval/SvalFavoritesStore.sys.mjs"
@@ -284,7 +288,11 @@ const SvalFavoritesEditorPage = {
           attrs: {
             class: "sval-fe-rename",
             type: "text",
-            "aria-label": state.renaming.field === "url" ? "Address" : "Name",
+            "aria-label": text(
+              state.renaming.field === "url"
+                ? "favorites-menu-address-field"
+                : "favorites-menu-name-field"
+            ),
           },
         });
         field.value = state.renaming.value;
@@ -392,9 +400,11 @@ const SvalFavoritesEditorPage = {
       $(".sval-fe-col-address").hidden = false;
       tree.classList.toggle("sval-fe-searching", !!state.query);
       empty.hidden = !!state.rows.length;
-      empty.textContent = state.query
-        ? "No Favorites match your search."
-        : "You haven't added any Favorites.";
+      empty.textContent = text(
+        state.query
+          ? "favorites-menu-editor-no-matches"
+          : "favorites-menu-editor-empty"
+      );
       drawDropMark();
       const renaming = tree.querySelector(".sval-fe-rename");
       if (renaming && !typing) {
@@ -573,13 +583,13 @@ const SvalFavoritesEditorPage = {
     };
 
     let undoMessage = null;
-    const showUndo = text => {
+    const showUndo = message => {
       undoMessage?.countdown.stop();
       const host = $(".sval-fe-undo-host");
       const { el, undoButton, dismissButton, ring } = buildUndoMessage(
         (tag, attrs) => htmlElement(doc, tag, { attrs }),
         {
-          text,
+          text: message,
         }
       );
       const countdown = new UndoCountdown({
@@ -611,8 +621,6 @@ const SvalFavoritesEditorPage = {
       }
     };
 
-    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
     const deleteChosen = async () => {
       const guids = chosen();
       if (!guids.length) {
@@ -628,13 +636,16 @@ const SvalFavoritesEditorPage = {
       const next = state.rows[Math.min(at, state.rows.length - 1)];
       selectOnly(next?.guid ?? null);
       draw();
-      const parts = [
-        counts.favorite && plural(counts.favorite, "Favorite", "Favorites"),
-        counts.folder && plural(counts.folder, "folder", "folders"),
-        counts.separator && plural(counts.separator, "separator", "separators"),
-      ].filter(Boolean);
+      // One message for each mix of kinds, since the sentence lists them.
+      const kinds = ["favorite", "folder", "separator"].filter(
+        kind => counts[kind]
+      );
       showUndo(
-        `Deleted ${new Intl.ListFormat("en", { type: "conjunction" }).format(parts)}`
+        text(`favorites-menu-editor-deleted-${kinds.join("-")}`, {
+          favorites: counts.favorite,
+          folders: counts.folder,
+          separators: counts.separator,
+        })
       );
     };
 
@@ -658,7 +669,7 @@ const SvalFavoritesEditorPage = {
       const guid = await run("new folder", () =>
         SvalFavorites.newFolderWith(
           place.parentGuid,
-          "New Folder",
+          text("favorites-menu-editor-new-folder-name"),
           place.index,
           moving
         )
@@ -767,9 +778,9 @@ const SvalFavoritesEditorPage = {
           );
           const data = {};
           trans.getTransferData(flavor, data);
-          const text = data.value?.QueryInterface(Ci.nsISupportsString).data;
-          if (text) {
-            return Model.linksFromText(text, mozUrl);
+          const string = data.value?.QueryInterface(Ci.nsISupportsString).data;
+          if (string) {
+            return Model.linksFromText(string, mozUrl);
           }
         } catch {
           // The clipboard holds no text of this flavor.
@@ -880,7 +891,7 @@ const SvalFavoritesEditorPage = {
         // Another device's address that no device opens can only be
         // deleted, as in the Favorites menu.
         if (rows.length && rows.every(r => r.refused)) {
-          return [{ id: "delete", label: "Delete" }];
+          return [{ id: "delete", label: text("favorites-menu-delete") }];
         }
         const show = {
           undo: SvalFavorites.canUndo(),
@@ -1366,20 +1377,35 @@ const SvalFavoritesEditorPage = {
     // the menu.
     $(".sval-fe-keys").replaceChildren(
       ...[
-        [shortcutText({ keycode: "VK_RETURN" }), "Open"],
-        [shortcutText({ keycode: "VK_F2" }), "Rename"],
+        [
+          shortcutText({ keycode: "VK_RETURN" }),
+          "favorites-menu-editor-key-open",
+        ],
+        [
+          shortcutText({ keycode: "VK_F2" }),
+          "favorites-menu-editor-key-rename",
+        ],
         // The key each platform's keyboard labels for deleting.
-        [keycap(isMac ? "VK_BACK" : "VK_DELETE"), "Delete"],
+        [
+          keycap(isMac ? "VK_BACK" : "VK_DELETE"),
+          "favorites-menu-editor-key-delete",
+        ],
         // The arrows as arrows, which every platform's keys show.
         [
           [
             shortcutText({ modifiers: MENU_KEYS.moveUp.modifiers, key: "↑" }),
             shortcutText({ modifiers: MENU_KEYS.moveDown.modifiers, key: "↓" }),
           ],
-          "Move",
+          "favorites-menu-editor-key-move",
         ],
-        [shortcutText({ modifiers: "accel", key: "Z" }), "Undo"],
-        [shortcutText({ keycode: "VK_ESCAPE" }), "Close"],
+        [
+          shortcutText({ modifiers: "accel", key: "Z" }),
+          "favorites-menu-editor-key-undo",
+        ],
+        [
+          shortcutText({ keycode: "VK_ESCAPE" }),
+          "favorites-menu-editor-key-close",
+        ],
       ].map(([keys, does]) => {
         const pair = htmlElement(doc, "span", {
           attrs: { class: "sval-fe-key" },
@@ -1388,7 +1414,7 @@ const SvalFavoritesEditorPage = {
           pair.append(keyCapElement(doc, key));
         }
         const label = htmlElement(doc, "span");
-        label.textContent = does;
+        label.textContent = text(does);
         pair.append(label);
         return pair;
       })

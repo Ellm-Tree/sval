@@ -25,6 +25,7 @@ import {
   SvalMenu,
   tidySeparators,
 } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   SELECTION_COMMANDS,
   addToSplitChoices,
@@ -60,46 +61,51 @@ ChromeUtils.defineESModuleGetters(lazy, {
   isKeptLoaded: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
 });
 
-/** Archive's label, by what it takes (`SvalPanelModel.archiveTakes`). */
+const text = textFrom("sval/panel.ftl");
+
+/**
+ * The message for Archive's label, by what it takes
+ * (`SvalPanelModel.archiveTakes`).
+ */
 const ARCHIVE_LABELS = Object.freeze({
-  tab: "Archive Tab",
-  split: "Archive Split",
-  tabs: "Archive Tabs",
+  tab: "panel-row-archive-tab",
+  split: "panel-row-archive-split",
+  tabs: "panel-row-archive-tabs",
 });
 
 /**
  * The menu bar's Tab menu's entries, in its order, by the row menu's command,
- * each with its menu bar label.
+ * each with the message for its menu bar label. A separator has none.
  */
 const TAB_MENU_LABELS = {
-  duplicate: "Duplicate Tab",
-  rename: "Rename Tab…",
-  clearLabel: "Remove Tab Name",
-  pin: "Pin Tab",
-  unpin: "Unpin",
-  pinHere: "Pin Tab to This Workspace",
-  moveBefore: "Move Tab Up",
-  moveAfter: "Move Tab Down",
-  moveToGroup: "Move to Group",
-  moveToWorkspace: "Move to Workspace",
-  moveToPeek: "Move to Peek",
-  copyMarkdownLink: "Copy Markdown Link",
+  duplicate: "panel-tab-menu-duplicate",
+  rename: "panel-tab-menu-rename",
+  clearLabel: "panel-tab-menu-clear-label",
+  pin: "panel-tab-menu-pin",
+  unpin: "panel-tab-menu-unpin",
+  pinHere: "panel-tab-menu-pin-here",
+  moveBefore: "panel-tab-menu-move-before",
+  moveAfter: "panel-tab-menu-move-after",
+  moveToGroup: "panel-row-move-to-group",
+  moveToWorkspace: "panel-row-move-to-workspace",
+  moveToPeek: "panel-row-move-to-peek",
+  copyMarkdownLink: "panel-row-copy-markdown-link",
   isolateSeparator: "",
-  isolateTab: "Isolate Tab…",
-  shareTab: "Stop Isolating Tab…",
-  unload: "Put Tab to Sleep",
-  keepLoaded: "Keep Tab Awake",
+  isolateTab: "panel-row-isolate-tab",
+  shareTab: "panel-row-share-tab",
+  unload: "panel-tab-menu-unload",
+  keepLoaded: "panel-tab-menu-keep-loaded",
   splitSeparator: "",
-  createSplit: "Create Split…",
-  addToSplit: "Add to Split",
-  addTabToSplit: "Add Tab to Split…",
-  separate: "Separate",
-  movePaneLeft: "Move Pane Left",
-  movePaneRight: "Move Pane Right",
-  renameSplit: "Rename Split…",
+  createSplit: "panel-row-create-split",
+  addToSplit: "panel-row-add-to-split",
+  addTabToSplit: "panel-row-add-tab-to-split",
+  separate: "panel-row-separate",
+  movePaneLeft: "panel-row-move-pane-left",
+  movePaneRight: "panel-row-move-pane-right",
+  renameSplit: "panel-row-rename-split",
   archiveSeparator: "",
   archive: ARCHIVE_LABELS.tab,
-  neverArchive: "Never Archive",
+  neverArchive: "panel-row-never-archive",
 };
 
 /** The Tab menu's own separators, which no row's menu has. */
@@ -113,7 +119,8 @@ const BAR_SEPARATORS = [
  * One item per command a row's menu can offer, in the row menu's order,
  * for the row menu and the menu bar's Tab menu.
  *
- * @param {object} [labels] Labels by command, over the row menu's own.
+ * @param {object} [labels] The messages for labels by command, over the row
+ *   menu's own.
  * @returns {Array<object>}
  */
 function rowItems(labels = {}) {
@@ -124,7 +131,7 @@ function rowItems(labels = {}) {
   // is.
   const item = (command, label, key) => ({
     id: command,
-    label: labels[command] ?? label,
+    label: text(labels[command] ?? label),
     key,
   });
   const checkItem = (command, label) => ({
@@ -143,75 +150,75 @@ function rowItems(labels = {}) {
   const separator = command => ({ id: command, type: "separator" });
 
   return [
-    item("refresh", "Refresh"),
-    checkItem("showHidden", "Show Hidden Items"),
-    item("openFeedSite", "Open Website"),
-    item("backToItem", "Go to Original Page"),
-    item("openInNewTab", "Open in New Tab"),
-    item("markUnread", "Mark as Unread"),
+    item("refresh", "panel-row-refresh"),
+    checkItem("showHidden", "panel-row-show-hidden"),
+    item("openFeedSite", "panel-row-open-feed-site"),
+    item("backToItem", "panel-row-back-to-item"),
+    item("openInNewTab", "panel-row-open-in-new-tab"),
+    item("markUnread", "panel-row-mark-unread"),
     // Names no key: Accel+T opens its tab at the top of the Workspace, and
     // this one opens inside the row.
-    item("addTab", "New Tab"),
-    item("addGroup", "New Group"),
+    item("addTab", "panel-row-add-tab"),
+    item("addGroup", "panel-row-add-group"),
     separator("nameSeparator"),
-    item("rename", "Rename", keys.rename),
+    item("rename", "panel-row-rename", keys.rename),
     // Shown on a tab that has a label (`sync`).
-    item("clearLabel", "Remove Name"),
-    item("edit", "Edit…"),
-    item("duplicate", "Duplicate"),
-    item("copyMarkdownLink", "Copy Markdown Link"),
-    item("copyCleanAddress", "Copy Clean Address", {
+    item("clearLabel", "panel-row-clear-label"),
+    item("edit", "panel-row-edit"),
+    item("duplicate", "panel-row-duplicate"),
+    item("copyMarkdownLink", "panel-row-copy-markdown-link"),
+    item("copyCleanAddress", "panel-row-copy-clean-address", {
       id: COPY_CLEAN_ADDRESS_KEY,
     }),
     separator("keepSeparator"),
     // Firefox's "Pin Tab", which is a pin of Sval's (pins spec §8.1).
-    item("pin", "Pin"),
-    item("pinHere", "Pin to This Workspace"),
+    item("pin", "panel-row-pin"),
+    item("pinHere", "panel-row-pin-here"),
     // Labelled for the row's page on every `popupshowing`, as the favorite
     // button is (`#syncFavorite`).
-    item("favorite", "Add to Favorites"),
-    item("moveGroupToFavorites", "Move Group to Favorites"),
+    item("favorite", "panel-row-favorite-add"),
+    item("moveGroupToFavorites", "panel-row-move-group-to-favorites"),
     separator("moveSeparator"),
-    item("moveBefore", "Move Up", keys.moveUp),
-    item("moveAfter", "Move Down", keys.moveDown),
+    item("moveBefore", "panel-row-move-before", keys.moveUp),
+    item("moveAfter", "panel-row-move-after", keys.moveDown),
     // "Move to Group" is filled on every `popupshowing`, because which
     // groups it lists depends on the row and on a document another
     // device may have changed since the last time it opened.
-    submenu("moveToGroup", "Move to Group"),
-    item("groupSelection", "New Group with Selection"),
+    submenu("moveToGroup", "panel-row-move-to-group"),
+    item("groupSelection", "panel-row-group-selection"),
     // "Move to Workspace" is filled the same way, because the workspaces it
     // lists change whenever a peer adds or removes one.
-    submenu("moveToWorkspace", "Move to Workspace"),
-    item("moveToPeek", "Move to Peek"),
-    item("createSplit", "Create Split…", splitKey),
+    submenu("moveToWorkspace", "panel-row-move-to-workspace"),
+    item("moveToPeek", "panel-row-move-to-peek"),
+    item("createSplit", "panel-row-create-split", splitKey),
     // Filled each time the menu opens, with the splits that have room.
-    submenu("addToSplit", "Add to Split"),
-    item("addTabToSplit", "Add Tab to Split…", splitKey),
-    item("separate", "Separate", { id: "key_separateTabSplitView" }),
-    item("movePaneLeft", "Move Pane Left", keys.movePaneLeft),
-    item("movePaneRight", "Move Pane Right", keys.movePaneRight),
-    item("renameSplit", "Rename Split…"),
+    submenu("addToSplit", "panel-row-add-to-split"),
+    item("addTabToSplit", "panel-row-add-tab-to-split", splitKey),
+    item("separate", "panel-row-separate", { id: "key_separateTabSplitView" }),
+    item("movePaneLeft", "panel-row-move-pane-left", keys.movePaneLeft),
+    item("movePaneRight", "panel-row-move-pane-right", keys.movePaneRight),
+    item("renameSplit", "panel-row-rename-split"),
     separator("loadSeparator"),
     // Labelled, and hidden while nothing plays, on every `popupshowing`
     // (`#syncMedia`).
-    item("media", "Pause Media"),
-    item("unload", "Put to Sleep"),
-    checkItem("keepLoaded", "Keep Awake"),
-    checkItem("neverArchive", "Never Archive"),
+    item("media", "panel-media-pause"),
+    item("unload", "panel-row-unload"),
+    checkItem("keepLoaded", "panel-row-keep-loaded"),
+    checkItem("neverArchive", "panel-row-never-archive"),
     // One of the two shows, for whether the tab has a jar of its own
     // (`#syncIsolation`).
-    item("isolateTab", "Isolate Tab…"),
-    item("shareTab", "Stop Isolating Tab…"),
+    item("isolateTab", "panel-row-isolate-tab"),
+    item("shareTab", "panel-row-share-tab"),
     separator("closeSeparator"),
     // Labelled for what it takes on every `popupshowing` (`#syncArchive`).
     item("archive", ARCHIVE_LABELS.tab),
-    item("close", "Close", keys.delete),
-    item("closeSplit", "Close All"),
-    item("reopenTab", "Reopen Last Closed Tab", {
+    item("close", "panel-row-close", keys.delete),
+    item("closeSplit", "panel-row-close-all"),
+    item("reopenTab", "panel-row-reopen-tab", {
       id: REOPEN_TAB_KEY,
     }),
-    item("deleteGroup", "Delete Group…", keys.delete),
-    item("deleteWorkspace", "Delete Workspace…"),
+    item("deleteGroup", "panel-row-delete-group", keys.delete),
+    item("deleteWorkspace", "panel-row-delete-workspace"),
   ];
 }
 
@@ -231,7 +238,7 @@ export function tabMenuItems() {
       items.get(command) ??
       (BAR_SEPARATORS.includes(command)
         ? { id: command, type: "separator" }
-        : { id: command, label: TAB_MENU_LABELS[command] })
+        : { id: command, label: text(TAB_MENU_LABELS[command]) })
   );
 }
 
@@ -526,7 +533,7 @@ export class SvalPanelRowMenu {
       return;
     }
     const takes = archiveTakes(this.#view.nodes, ids);
-    archive.setAttribute("label", ARCHIVE_LABELS[takes]);
+    archive.setAttribute("label", text(ARCHIVE_LABELS[takes]));
     archive.dataset.takes = takes;
     archive.toggleAttribute("disabled", !lazy.SvalArchive.instance?.ready);
     never.toggleAttribute("checked", neverArchived(this.#view.nodes, ids));
@@ -604,7 +611,7 @@ export class SvalPanelRowMenu {
     item.toggleAttribute("disabled", !tab);
     item.setAttribute(
       "label",
-      starred ? "Remove from Favorites" : "Add to Favorites"
+      text(starred ? "panel-row-favorite-remove" : "panel-row-favorite-add")
     );
     item.dataset.favorite = String(starred);
     // Accel+D adds the shown tab's page and never removes one
@@ -678,7 +685,7 @@ export class SvalPanelRowMenu {
     const closeAll = itemOf(menu, "closeSplit");
     closeAll?.setAttribute(
       "label",
-      tabs.length === 2 ? "Close Both" : "Close All"
+      text(tabs.length === 2 ? "panel-row-close-both" : "panel-row-close-all")
     );
     closeAll?.toggleAttribute("data-both", tabs.length === 2);
   }
@@ -759,7 +766,7 @@ export class SvalPanelRowMenu {
     for (const choice of choices) {
       const entry = { id: `moveParent:${choice.id}`, data: choice.id };
       if (choice.kind === WORKSPACE) {
-        entry.label = "No Group";
+        entry.label = text("panel-row-no-group");
       } else {
         const node = this.#view.nodes[choice.id];
         const name = node?.content?.name || this.#view.untitled(choice.kind);
@@ -770,7 +777,9 @@ export class SvalPanelRowMenu {
         const outer = this.#view.nodes[node?.placement?.parent];
         if (choice.depth > 0 && outer) {
           entry.attributes = {
-            "aria-description": `in ${outer.content?.name || this.#view.untitled(outer.kind)}`,
+            "aria-description": text("panel-row-in-group", {
+              name: outer.content?.name || this.#view.untitled(outer.kind),
+            }),
           };
         }
       }
@@ -779,7 +788,10 @@ export class SvalPanelRowMenu {
         items.push("separator");
       }
     }
-    items.push("separator", { id: "newGroup", label: "New Group…" });
+    items.push("separator", {
+      id: "newGroup",
+      label: text("panel-row-new-group-named"),
+    });
     SvalMenu.fill(itemOf(menu, "moveToGroup").menupopup, items);
   }
 
@@ -870,7 +882,7 @@ export class SvalPanelRowMenu {
     const pinItem = itemOf(menu, "pin");
     pinItem.setAttribute(
       "label",
-      pin ? "Move Pin to Favorites" : TAB_MENU_LABELS.pin
+      text(pin ? "panel-tab-menu-move-pin-to-favorites" : TAB_MENU_LABELS.pin)
     );
     pinItem.dataset.pinned = String(!!pin);
     itemOf(menu, "unpin").hidden = !pin;

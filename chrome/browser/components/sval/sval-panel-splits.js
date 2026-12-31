@@ -97,7 +97,11 @@ Object.assign(SvalPanel, {
    * @param {object} [options] As `_deferRemoval` takes them.
    */
   async closeSplit(split, options) {
-    await this._deferRemoval("Closed a Split", [split], options);
+    await this._deferRemoval(
+      this._text("panel-undo-closed-split"),
+      [split],
+      options
+    );
   },
 
   /**
@@ -137,11 +141,15 @@ Object.assign(SvalPanel, {
     const current = this._nodes[split]?.content?.name ?? "";
     const answer = await openSvalDialog(window, {
       icon: "pencil",
-      title: "Rename Split",
-      body: "If it has no name, the Split shows its pages’ titles.",
+      title: this._text("panel-rename-split-title"),
+      body: this._text("panel-rename-split-body"),
       // An empty name gives the split back its pages' titles.
-      field: { label: "Name", value: current, optional: true },
-      primary: "Rename",
+      field: {
+        label: this._text("panel-name-field"),
+        value: current,
+        optional: true,
+      },
+      primary: this._text("panel-rename-confirm"),
     });
     const name = SvalPanelModel.chosenOverName(answer.ok, answer.value);
     if (name === null || name === current) {

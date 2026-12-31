@@ -37,6 +37,9 @@ import {
   HTML_NS,
   htmlElement,
 } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/panel.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -727,19 +730,39 @@ export class SvalTabSwitcher {
       .GetStringFromName("VK_CONTROL");
     // Named as the panel's Split row menu names closing every pane.
     const panes = this.#panes[this.#index]?.length ?? 1;
-    const close = { 1: "Close tab", 2: "Close Both" }[panes] ?? "Close All";
+    const close = text(
+      { 1: "panel-tab-switcher-close-tab", 2: "panel-tab-switcher-close-both" }[
+        panes
+      ] ?? "panel-tab-switcher-close-all"
+    );
     const pairs = [
       [
         null,
         lazy.shortcutText({ modifiers: "control", keycode: "VK_TAB" }),
-        "Next",
+        text("panel-tab-switcher-next"),
       ],
-      [null, lazy.shortcutText({ modifiers: "control", key: "`" }), "Previous"],
-      [null, PAN_ICONS, "Browse"],
+      [
+        null,
+        lazy.shortcutText({ modifiers: "control", key: "`" }),
+        text("panel-tab-switcher-previous"),
+      ],
+      [null, PAN_ICONS, text("panel-tab-switcher-browse")],
       this.#latched
-        ? [null, lazy.shortcutText({ keycode: "VK_RETURN" }), "Switch"]
-        : ["Release", control, "Switch"],
-      [null, lazy.shortcutText({ keycode: "VK_ESCAPE" }), "Cancel"],
+        ? [
+            null,
+            lazy.shortcutText({ keycode: "VK_RETURN" }),
+            text("panel-tab-switcher-switch"),
+          ]
+        : [
+            text("panel-tab-switcher-release"),
+            control,
+            text("panel-tab-switcher-switch"),
+          ],
+      [
+        null,
+        lazy.shortcutText({ keycode: "VK_ESCAPE" }),
+        text("panel-tab-switcher-cancel"),
+      ],
       [null, lazy.shortcutText({ modifiers: "control", key: "W" }), close],
     ];
     const nodes = pairs.map(([before, key, does]) => {
@@ -817,8 +840,10 @@ export class SvalTabSwitcher {
     const id = lazy.SvalWindowWorkspace.of(this.#win).id;
     const item = id ? lazy.switcherItemOf(panel.nodes, id, id) : null;
     return item
-      ? `Recent tabs in ${lazy.switcherItemLabel(item)}`
-      : "Recent tabs";
+      ? text("panel-tab-switcher-heading", {
+          workspace: lazy.switcherItemLabel(item),
+        })
+      : text("panel-tab-switcher-heading-no-workspace");
   }
 
   /**
@@ -881,7 +906,7 @@ export class SvalTabSwitcher {
     // draw for them, in the caption; the option's description says the same
     // to a screen reader.
     if (lazy.isPin(tab)) {
-      item.setAttribute("aria-description", "Pin");
+      item.setAttribute("aria-description", text("panel-tab-switcher-pin"));
       item.dataset.pin = "";
     } else {
       const group = this.#groupOf(tab);
@@ -926,7 +951,9 @@ export class SvalTabSwitcher {
     }
     return (
       this.#splitName(panes[0]) ||
-      `Split View: ${panes.map(pane => this.#titleOf(pane)).join(", ")}`
+      text("panel-split-label", {
+        titles: panes.map(pane => this.#titleOf(pane)).join(", "),
+      })
     );
   }
 

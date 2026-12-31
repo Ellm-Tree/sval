@@ -31,6 +31,9 @@ import {
   SvalSiteStyles,
   wrapAngle,
 } from "moz-src:///browser/components/sval/SvalSiteStyles.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -50,17 +53,11 @@ export const STYLE_PANEL_ID = "sval-style-panel";
 /** The site controls' Colorshift button, shown while the person pins it. */
 export const COLORSHIFT_BUTTON_ID = "sval-colorshift-button";
 
-/**
- * The command's name in the menu bar's Tab menu and the page context menu,
- * in the title case the other items there are written in.
- */
-export const STYLE_MENU_LABEL = "Colorshift This Site…";
-
-/** Each adjustment's slider label, in the order shown. */
+/** The message for each adjustment's slider label. */
 const ADJUSTMENT_LABELS = {
-  contrast: "Contrast",
-  brightness: "Brightness",
-  saturation: "Saturation",
+  contrast: "site-style-contrast",
+  brightness: "site-style-brightness",
+  saturation: "site-style-saturation",
 };
 
 /** Where the accent dot points before a person first moves it: blue. */
@@ -72,24 +69,24 @@ const KEY_STEP = 5;
 const KEY_STEP_LARGE = 15;
 
 /**
- * Names for the hues around the wheel, each from its angle up to the next,
- * for a screen reader to say where a dot points.
+ * The hues around the wheel, each from its angle up to the next, as the
+ * messages that name a hue select one.
  */
 const HUE_NAMES = [
-  [0, "Red"],
-  [20, "Orange"],
-  [45, "Yellow"],
-  [75, "Green"],
-  [160, "Teal"],
-  [190, "Blue"],
-  [255, "Purple"],
-  [290, "Pink"],
-  [340, "Red"],
+  [0, "red"],
+  [20, "orange"],
+  [45, "yellow"],
+  [75, "green"],
+  [160, "teal"],
+  [190, "blue"],
+  [255, "purple"],
+  [290, "pink"],
+  [340, "red"],
 ];
 
 /**
  * @param {number} hue Degrees, 0 to 359.
- * @returns {string} The hue's name.
+ * @returns {string} The hue's entry in `HUE_NAMES`.
  */
 function hueName(hue) {
   return HUE_NAMES.findLast(([from]) => hue >= from)[1];
@@ -101,9 +98,11 @@ function hueName(hue) {
  */
 function spoken(value) {
   if (!value) {
-    return "No change";
+    return text("site-style-adjustment-none");
   }
-  return value > 0 ? `${value} percent more` : `${-value} percent less`;
+  return value > 0
+    ? text("site-style-adjustment-more", { percent: value })
+    : text("site-style-adjustment-less", { percent: -value });
 }
 
 /**
@@ -114,32 +113,17 @@ function signed(value) {
   return value > 0 ? `+${value}` : String(value).replace("-", "\u2212");
 }
 
-/** The font choices, in the order listed, "" leaving the page's own. */
+/**
+ * The font choices, in the order listed, "" leaving the page's own, each
+ * with the message that names it.
+ */
 const FONT_CHOICES = [
-  { value: "", text: "Original" },
-  { value: "system", text: "System" },
-  { value: "serif", text: "Serif" },
-  { value: "mono", text: "Monospace" },
-  { value: "readable", text: "Readable" },
+  { value: "", label: "site-style-font-original" },
+  { value: "system", label: "site-style-font-system" },
+  { value: "serif", label: "site-style-font-serif" },
+  { value: "mono", label: "site-style-font-mono" },
+  { value: "readable", label: "site-style-font-readable" },
 ];
-
-/** The words that name a saved Colorshift in the site menu, part by part. */
-const SUMMARY = {
-  tint: hue => `${hueName(hue)} tint`,
-  contrast: value => `contrast ${signed(value)}`,
-  brightness: value => `brightness ${signed(value)}`,
-  saturation: value => `saturation ${signed(value)}`,
-  theme: theme => `${theme} theme`,
-  font: {
-    system: "system font",
-    serif: "serif font",
-    mono: "monospace font",
-    readable: "readable font",
-  },
-};
-
-/** What the site menu says of a site with a saved Colorshift. */
-export const HAS_COLORSHIFT = "This site has a Colorshift.";
 
 /**
  * @param {object} values A saved style's values.
@@ -148,22 +132,28 @@ export const HAS_COLORSHIFT = "This site has a Colorshift.";
  */
 export function describeStyle(values) {
   const parts = [];
+  // The part that opens the line has a message of its own, since a language
+  // may write the line's first word differently.
+  const add = (id, args) =>
+    parts.push(text(parts.length ? id : `${id}-first`, args));
   if (values.strength) {
-    parts.push(SUMMARY.tint(values.hue));
+    add("site-style-summary-tint", { hue: hueName(values.hue) });
   }
   for (const key of ADJUSTMENTS) {
     if (values[key]) {
-      parts.push(SUMMARY[key](values[key]));
+      add(`site-style-summary-${key}`, { value: signed(values[key]) });
     }
   }
   if (values.theme) {
-    parts.push(SUMMARY.theme(values.theme));
+    add("site-style-summary-theme", { theme: values.theme });
   }
   if (values.font) {
-    parts.push(SUMMARY.font[values.font]);
+    add("site-style-summary-font", { font: values.font });
   }
-  const line = parts.join(", ");
-  return line.charAt(0).toUpperCase() + line.slice(1);
+  return new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+    type: "unit",
+    style: "short",
+  }).format(parts);
 }
 
 /**
@@ -223,7 +213,7 @@ class StylePanel {
     this.popover = lazy.SvalPopover.create(doc, {
       name: STYLE_PANEL_ID,
       arrow: false,
-      label: "Colorshift",
+      label: text("site-style-panel-label"),
       attributes: {
         orient: "vertical",
         // A panel that hides itself closes on a press anywhere outside it,
@@ -510,7 +500,7 @@ class StylePanel {
       doc,
       "span",
       { className: "sval-prot-status" },
-      "Allows you to change the site's look and feel. Changes sync to all your devices."
+      text("site-style-status")
     );
     const close = htmlElement(
       doc,
@@ -518,7 +508,11 @@ class StylePanel {
       {
         className: "sval-prot-dismiss sval-style-close",
         id: "sval-style-close",
-        attrs: { type: "icon", title: "Close", "aria-label": "Close" },
+        attrs: {
+          type: "icon",
+          title: text("site-style-close"),
+          "aria-label": text("site-style-close"),
+        },
       },
       lazy.glyph(doc, "sc-x")
     );
@@ -541,7 +535,7 @@ class StylePanel {
       }).listen().root;
       keeps =
         at === scope.site && SvalSiteStyles.styleAt(scope.host)
-          ? keepsLine(scope.host, ["style"])
+          ? keepsLine(scope.host, [text("site-scope-kind-style")])
           : null;
     } else {
       title = htmlElement(
@@ -594,9 +588,9 @@ class StylePanel {
       {
         className: "sval-site-section",
         id: "sval-style-color",
-        attrs: { role: "group", "aria-label": "Color" },
+        attrs: { role: "group", "aria-label": text("site-style-color") },
       },
-      this.heading("Color"),
+      this.heading(text("site-style-color")),
       this.wheel(scope, values),
       htmlElement(doc, "div", { className: "sval-style-sliders" }, ...sliders)
     );
@@ -623,7 +617,7 @@ class StylePanel {
       doc,
       "span",
       { className: "sval-prot-sub sval-style-wheel-line" },
-      "Drag the big dot to tint the page. The farther it is from the middle, the stronger the tint."
+      text("site-style-wheel-line")
     );
     const dot = (id, label) => {
       const el = htmlElement(doc, "div", {
@@ -639,9 +633,9 @@ class StylePanel {
       });
       return el;
     };
-    const accent = dot("sval-style-accent", "Light colors");
+    const accent = dot("sval-style-accent", text("site-style-light-colors"));
     accent.ariaDescribedByElements = [line];
-    const second = dot("sval-style-second", "Dark colors");
+    const second = dot("sval-style-second", text("site-style-dark-colors"));
     second.classList.add("sval-style-dot-second");
     const ring = htmlElement(doc, "div", { className: "sval-style-ring" });
     const wheel = htmlElement(
@@ -670,13 +664,17 @@ class StylePanel {
       accent.dataset.strength = String(strength);
       accent.setAttribute(
         "aria-valuetext",
-        strength ? `${hueName(hue)}, strength ${strength} percent` : "No tint"
+        strength
+          ? text("site-style-tint-value", { hue: hueName(hue), strength })
+          : text("site-style-tint-none")
       );
       const secondHue = wrapAngle(hue + complement);
       second.setAttribute("aria-valuenow", String(secondHue));
       second.setAttribute(
         "aria-valuetext",
-        strength ? hueName(secondHue) : "No tint"
+        strength
+          ? text("site-style-hue", { hue: hueName(secondHue) })
+          : text("site-style-tint-none")
       );
     };
     draw();
@@ -804,7 +802,7 @@ class StylePanel {
         doc,
         "label",
         { className: "sval-style-slider-label", htmlFor: id },
-        ADJUSTMENT_LABELS[key]
+        text(ADJUSTMENT_LABELS[key])
       ),
       htmlElement(
         doc,
@@ -861,12 +859,12 @@ class StylePanel {
         id: "sval-style-theme",
         name: "sval-style-theme",
         look: "cards",
-        label: "Theme",
+        label: text("site-style-theme"),
       },
       ...[
-        ["auto", "Automatic", "web-appearance-light.svg"],
-        ["light", "Light", "web-appearance-light.svg"],
-        ["dark", "Dark", "web-appearance-dark.svg"],
+        ["auto", text("site-style-theme-auto"), "web-appearance-light.svg"],
+        ["light", text("site-style-theme-light"), "web-appearance-light.svg"],
+        ["dark", text("site-style-theme-dark"), "web-appearance-dark.svg"],
       ].map(([value, label, image]) =>
         htmlElement(
           doc,
@@ -906,12 +904,12 @@ class StylePanel {
   fontSection(scope, values) {
     const { doc } = this;
     const current = values.font ?? "";
-    const { text } = FONT_CHOICES.find(c => c.value === current);
+    const font = text(FONT_CHOICES.find(c => c.value === current).label);
     const name = htmlElement(
       doc,
       "span",
       { className: "sval-style-color-label", id: "sval-style-font-label" },
-      "Font"
+      text("site-style-font")
     );
     const value = htmlElement(
       doc,
@@ -922,10 +920,10 @@ class StylePanel {
         dataset: { font: current },
         attrs: {
           "aria-haspopup": "menu",
-          "aria-label": `${name.textContent}: ${text}`,
+          "aria-label": text("site-style-font-value", { font }),
         },
       },
-      text
+      font
     );
     value.addEventListener("click", () =>
       this.pickFont(scope, values, current, value)
@@ -949,10 +947,10 @@ class StylePanel {
   async pickFont(scope, values, current, anchor) {
     const font = await lazy.SvalMenu.choose(
       anchor,
-      FONT_CHOICES.map(({ value, text }) => ({
+      FONT_CHOICES.map(({ value, label }) => ({
         value,
         id: value || "default",
-        label: text,
+        label: text(label),
       })),
       current,
       { name: "sval-style-font-menu" }
@@ -988,7 +986,7 @@ class StylePanel {
         "sval-style-reset",
         "sval-style-reset",
         "secondary",
-        "Reset",
+        text("site-style-reset"),
         () => {
           this.draft = {};
           SvalSiteStyles.previewIn(this.browser, this.draft);
@@ -1000,11 +998,15 @@ class StylePanel {
         "sval-style-cancel",
         "sval-style-action",
         "secondary",
-        "Cancel",
+        text("site-style-cancel"),
         () => this.cancel()
       ),
-      button("sval-style-save", "sval-style-action", "primary", "Save", () =>
-        this.saveAndClose()
+      button(
+        "sval-style-save",
+        "sval-style-action",
+        "primary",
+        text("site-style-save"),
+        () => this.saveAndClose()
       )
     );
   }
@@ -1015,8 +1017,15 @@ const panels = new WeakMap();
 
 export const SvalSiteStylePanel = {
   STYLE_KEY,
-  STYLE_MENU_LABEL,
   STYLE_NAME,
+
+  /**
+   * The command's name in the menu bar's Tab menu and the page context menu,
+   * in the title case the other items there are written in.
+   */
+  get STYLE_MENU_LABEL() {
+    return text("site-style-menu-label");
+  },
 
   /**
    * Keeps each tab's color scheme following its page's style.

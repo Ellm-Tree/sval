@@ -24,6 +24,7 @@ import {
   SvalPinPages,
 } from "moz-src:///browser/components/sval/SvalPinPages.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   isPin,
   pinGuidOf,
@@ -96,8 +97,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** A pin dragged along the row, or out of a pin folder's popover. */
 const PIN_DRAG_TYPE = "application/x-sval-pin";
 
-/** The name a pin folder made in the row takes (pins-root spec §5). */
-const NEW_PIN_FOLDER_NAME = "Untitled pin folder";
+const text = textFrom("sval/panel.ftl");
+
+/**
+ * The message for the name a pin folder made in the row takes (pins-root
+ * spec §5).
+ */
+const NEW_PIN_FOLDER_NAME = "panel-pins-untitled-folder";
 
 /** How long ⌘ is held before the slots show their shortcuts (§12.3). */
 const SHORTCUTS_AFTER_MS = 400;
@@ -125,7 +131,7 @@ export function showInWorkspaces(nodes) {
     .filter(id => SvalPanelModel.agentLabelOf(nodes, id) === null)
     .map(id => ({
       id,
-      name: nodes[id]?.content?.name || "Untitled Workspace",
+      name: nodes[id]?.content?.name || text("panel-untitled-workspace"),
     }));
 }
 
@@ -152,7 +158,7 @@ const SHOW_IN_BOXES = `[${MENU_ID_ATTR}^="${SHOW_IN_BOX}"]`;
 export function showInItem(guidOf, workspacesOf, onError) {
   return {
     id: "showIn",
-    label: "Show the Pin in",
+    label: text("panel-pins-show-pin-in"),
     fill: popup => fillShowIn(popup, guidOf(), workspacesOf()),
     onHidden: popup => applyShowIn(popup).catch(onError),
   };
@@ -173,8 +179,16 @@ function fillShowIn(popup, guid, workspaces) {
     workspaces: workspaces.map(w => w.id),
   };
   return [
-    { id: SHOW_IN_ALL, label: "Select all", closemenu: "none" },
-    { id: SHOW_IN_NONE, label: "Deselect all", closemenu: "none" },
+    {
+      id: SHOW_IN_ALL,
+      label: text("panel-pins-show-in-all"),
+      closemenu: "none",
+    },
+    {
+      id: SHOW_IN_NONE,
+      label: text("panel-pins-show-in-none"),
+      closemenu: "none",
+    },
     "separator",
     ...workspaces.map(({ id, name }) => ({
       id: `${SHOW_IN_BOX}${id}`,
@@ -286,7 +300,9 @@ function markIsolated(slot, tile, pin) {
   const said = tile.getAttribute("aria-description");
   tile.setAttribute(
     "aria-description",
-    said ? `${said}, isolated` : "isolated"
+    said
+      ? text("panel-pins-described-isolated", { description: said })
+      : text("panel-pins-isolated")
   );
   tile.title += `\n${ISOLATED_PIN_TEXT}`;
 }
@@ -303,7 +319,7 @@ function pinFolderCaption(doc, folder) {
   const caption = htmlElement(doc, "span", {
     className: "sval-pin-folder-name",
   });
-  caption.textContent = folder.name || NEW_PIN_FOLDER_NAME;
+  caption.textContent = folder.name || text(NEW_PIN_FOLDER_NAME);
   return caption;
 }
 
@@ -414,10 +430,10 @@ export class SvalPinsRow {
     }
     block.classList.add("sval-pins");
     block.setAttribute("role", "toolbar");
-    block.setAttribute("aria-label", "Pins");
+    block.setAttribute("aria-label", text("panel-pins-label"));
     this.#linesEl = htmlElement(doc, "div", { className: "sval-pins-lines" });
     this.#dropZone = htmlElement(doc, "div", { className: "sval-pins-drop" });
-    this.#dropZone.textContent = "Drop to pin";
+    this.#dropZone.textContent = text("panel-pins-drop");
     this.#dropZone.setAttribute("aria-hidden", "true");
     this.#dropLine = htmlElement(doc, "div", {
       className: "sval-pins-drop-line",
@@ -938,9 +954,10 @@ export class SvalPinsRow {
       const n = more.hidden.length;
       tile.classList.add("sval-pin-more");
       tile.textContent = `+${n}`;
-      tile.setAttribute("aria-label", `${n} more pins`);
+      const morePins = text("panel-pins-more", { count: n });
+      tile.setAttribute("aria-label", morePins);
       tile.setAttribute("aria-haspopup", "dialog");
-      tile.title = `${n} more pins`;
+      tile.title = morePins;
       for (const attr of [
         "data-off",
         "data-unloaded",
@@ -972,14 +989,15 @@ export class SvalPinsRow {
     tile.draggable = true;
     const name = folder && wide && pin ? pin.name : slot.name;
     tile.title = folder && pin ? `${slot.name}: ${pin.name}` : name;
-    tile.setAttribute("aria-label", name || "Untitled pin");
+    tile.setAttribute("aria-label", name || text("panel-pins-untitled"));
     if (!folder) {
       tile.setAttribute("aria-pressed", selected ? "true" : "false");
     }
     if (wide) {
       const label = htmlElement(doc, "span", { className: "sval-pin-label" });
       const nameEl = htmlElement(doc, "span", { className: "sval-pin-name" });
-      const pinName = (folder ? pin?.name : slot.name) || "Untitled pin";
+      const pinName =
+        (folder ? pin?.name : slot.name) || text("panel-pins-untitled");
       // Off its saved page the tile has room for one name, and the favicon
       // already says whose page it is, so it names the page; the tooltip
       // keeps both.
@@ -1002,11 +1020,11 @@ export class SvalPinsRow {
         refresh.type = "button";
         refresh.dataset.key = `refresh:${pin.guid}`;
         refresh.setAttribute("tabindex", "-1");
-        refresh.setAttribute(
-          "aria-label",
-          `Back to ${pin.name || "saved page"}`
-        );
-        refresh.title = `Back to ${pin.name || "saved page"}`;
+        const back = pin.name
+          ? text("panel-pins-back-to", { name: pin.name })
+          : text("panel-pins-back-to-saved-page");
+        refresh.setAttribute("aria-label", back);
+        refresh.title = back;
         el.append(refresh);
       }
     }
@@ -1624,7 +1642,10 @@ export class SvalPinsRow {
       });
       back.type = "button";
       const parent = state.stack.at(-2).caption;
-      back.setAttribute("aria-label", `Back to ${parent}`);
+      back.setAttribute(
+        "aria-label",
+        text("panel-pins-back-to", { name: parent })
+      );
       back.addEventListener("click", () => {
         state.stack.pop();
         this.#drawPopover(panel);
@@ -1635,9 +1656,9 @@ export class SvalPinsRow {
     const title = htmlElement(doc, "span", {
       className: "sval-pins-popover-title",
     });
-    title.textContent = level.caption || NEW_PIN_FOLDER_NAME;
+    title.textContent = level.caption || text(NEW_PIN_FOLDER_NAME);
     head.append(title);
-    panel.setAttribute("aria-label", level.caption || "Pins");
+    panel.setAttribute("aria-label", level.caption || text("panel-pins-label"));
     const grid = htmlElement(doc, "div", {
       className: "sval-pins-popover-grid",
     });
@@ -1650,7 +1671,7 @@ export class SvalPinsRow {
       tile.type = "button";
       tile.dataset.guid = item.guid;
       tile.title = item.name;
-      tile.setAttribute("aria-label", item.name || "Untitled pin");
+      tile.setAttribute("aria-label", item.name || text("panel-pins-untitled"));
       // Dragged onto the row, a pin leaves its pin folder (pins-root spec §5).
       tile.draggable = true;
       tile.addEventListener("dragstart", event => {
@@ -1823,7 +1844,7 @@ export class SvalPinsRow {
     }
     this.#rowMenu = SvalMenu.create(this.#window.document, {
       name: ROW_MENU_ID,
-      items: [{ id: "newPinFolder", label: "New Pin Folder…" }],
+      items: [{ id: "newPinFolder", label: text("panel-pins-new-folder") }],
       onCommand: () =>
         lazy.SvalFavoritesMenu._newFolder(this.#window, {
           guid: lazy.PINS_ROOT,
@@ -1906,7 +1927,7 @@ export class SvalPinsRow {
     const current = store?.get(pin.guid)?.parentGuid;
     return this.#pinFolders().map(folder => ({
       id: `folder:${folder.guid}`,
-      label: folder.name || NEW_PIN_FOLDER_NAME,
+      label: folder.name || text(NEW_PIN_FOLDER_NAME),
       disabled: folder.guid === current,
       data: folder.guid,
     }));
@@ -1943,36 +1964,46 @@ export class SvalPinsRow {
     return [
       {
         id: "reset",
-        label: "Back to Saved Page",
+        label: text("panel-pins-menu-reset"),
         hidden: folder,
         disabled: offSaved,
       },
       {
         id: "saveCurrent",
-        label: "Save Current Page as This Pin",
+        label: text("panel-pins-menu-save-current"),
         hidden: folder,
         disabled: offSaved,
       },
       "separator",
-      { id: "rename", label: "Rename…" },
-      { id: "editAddress", label: "Edit Address…", hidden: folder },
+      { id: "rename", label: text("panel-pins-menu-rename") },
+      {
+        id: "editAddress",
+        label: text("panel-pins-menu-edit-address"),
+        hidden: folder,
+      },
       {
         id: "duplicate",
-        label: "Duplicate",
+        label: text("panel-pins-menu-duplicate"),
         hidden: folder,
         disabled: !tab,
       },
-      { id: "copyMarkdownLink", label: "Copy Markdown Link", hidden: folder },
+      {
+        id: "copyMarkdownLink",
+        label: text("panel-pins-menu-copy-markdown-link"),
+        hidden: folder,
+      },
       "separator",
       // A pin inside a pin folder goes where its folder goes (§7).
       {
         ...showIn,
-        label: folder ? "Show the Folder in" : "Show the Pin in",
+        label: text(
+          folder ? "panel-pins-show-folder-in" : "panel-pins-show-pin-in"
+        ),
         hidden: !top,
       },
       {
         id: "moveToPinFolder",
-        label: "Move to Pin Folder",
+        label: text("panel-pins-menu-move-to-folder"),
         hidden: folder || !this.#pinFolders().length,
         fill: () => this.#moveToItems(this.#menuPin.pin),
       },
@@ -1984,13 +2015,13 @@ export class SvalPinsRow {
       },
       {
         id: "unload",
-        label: "Put to Sleep",
+        label: text("panel-pins-menu-unload"),
         hidden: folder,
         disabled: !tab || !lazy.canUnload(tab),
       },
       {
         id: "keepLoaded",
-        label: "Keep Awake",
+        label: text("panel-pins-menu-keep-loaded"),
         type: "checkbox",
         hidden: folder,
         disabled: !tab,
@@ -2000,7 +2031,7 @@ export class SvalPinsRow {
       // removing the pin.
       {
         id: "closePage",
-        label: "Close Page (Keep Pin)",
+        label: text("panel-pins-menu-close-page"),
         hidden: folder,
         disabled: !tab,
         key: { id: "key_close" },
@@ -2009,12 +2040,16 @@ export class SvalPinsRow {
       // A folder in a folder's popover has the row only beyond its parent.
       {
         id: "moveContents",
-        label: "Move Contents to Row",
+        label: text("panel-pins-menu-move-contents"),
         hidden: !(folder && top),
       },
-      { id: "unpin", label: "Unpin", hidden: folder },
-      { id: "moveToFavorites", label: "Move to Favorites", hidden: !top },
-      { id: "delete", label: "Delete" },
+      { id: "unpin", label: text("panel-pins-menu-unpin"), hidden: folder },
+      {
+        id: "moveToFavorites",
+        label: text("panel-pins-menu-move-to-favorites"),
+        hidden: !top,
+      },
+      { id: "delete", label: text("panel-pins-menu-delete") },
     ];
   }
 
@@ -2110,7 +2145,7 @@ export class SvalPinsRow {
   async #deleteHeld(pin) {
     const { guid } = pin;
     await this.#panel.undo.defer(
-      `Deleted the “${pin.name}” pin`,
+      text("panel-pins-deleted", { name: pin.name }),
       {
         pins: [guid],
         undo: () => this.#panel.renderPinsEverywhere(),
@@ -2153,7 +2188,7 @@ export class SvalPinsRow {
     return this.#takeOut(
       pin,
       store => store.moveToFavorites(pin.guid),
-      `Moved “${name}” to Favorites`
+      text("panel-pins-moved-to-favorites", { name })
     );
   }
 
@@ -2190,7 +2225,7 @@ export class SvalPinsRow {
     await this.#takeOut(
       pin,
       store => store.unpin(pin.guid),
-      `Unpinned “${pin.name || pin.url}”`,
+      text("panel-pins-unpinned", { name: pin.name || pin.url }),
       { place, opened: !had }
     );
   }
@@ -2208,13 +2243,13 @@ export class SvalPinsRow {
    * @param {object} pin
    * @param {(store: object) => Promise<object|null>} write Makes the change
    *   and answers its Undo entry, or null when it made none.
-   * @param {string} text The Undo message's.
+   * @param {string} message The Undo message's text.
    * @param {object} [options]
    * @param {object|null} [options.place]
    * @param {boolean} [options.opened] Whether the caller opened the pin's
    *   page for the change.
    */
-  async #takeOut(pin, write, text, { place = null, opened = false } = {}) {
+  async #takeOut(pin, write, message, { place = null, opened = false } = {}) {
     const released = [];
     for (const guid of guidsOf(pin)) {
       const was = SvalPinPages.pageOfTab(this.#pages.tabOf(guid));
@@ -2253,7 +2288,7 @@ export class SvalPinsRow {
       return;
     }
     await this.#panel.undo.defer(
-      text,
+      message,
       {
         undo: () => this.#undoTakeOut(pin.guid, entry, released),
         commit: () => [],
@@ -2534,15 +2569,18 @@ export class SvalPinsRow {
     if (place.onto) {
       const answer = await lazy.openSvalDialog(this.#window, {
         icon: "pencil",
-        title: "Create Pin Folder",
-        field: { label: "Name", value: NEW_PIN_FOLDER_NAME },
-        primary: "Create",
+        title: text("panel-pins-create-folder-title"),
+        field: {
+          label: text("panel-pins-create-folder-name"),
+          value: text(NEW_PIN_FOLDER_NAME),
+        },
+        primary: text("panel-pins-create-folder-confirm"),
       });
       if (answer.ok) {
         await store.folderOf(
           place.onto.guid,
           guid,
-          answer.value.trim() || NEW_PIN_FOLDER_NAME
+          answer.value.trim() || text(NEW_PIN_FOLDER_NAME)
         );
       }
       return;

@@ -37,6 +37,9 @@ import {
   MARKUP_KEY,
   STYLE_KEY,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -516,7 +519,7 @@ function linkItems(win, menu, ctx) {
     }),
     entry(QUICK_PEEK_LINK_ITEM_ID, {
       hidden: !quickPeek,
-      label: "Open Link in Quick Peek",
+      label: text("page-menu-open-link-quick-peek"),
       run: m => {
         const link = lazy.SvalQuickPeek.linkFromMenu(m);
         if (link) {
@@ -528,7 +531,7 @@ function linkItems(win, menu, ctx) {
     // in the agent's Workspace, has none (`SvalAgentRouting`).
     entry(PEEK_LINK_ITEM_ID, {
       hidden: !opens || lazy.SvalAgentRouting.routesLinks(menu.browser),
-      label: "Open Link in Peek",
+      label: text("page-menu-open-link-peek"),
       run: m =>
         win.openLinkIn(
           m.linkURL,
@@ -545,7 +548,7 @@ function linkItems(win, menu, ctx) {
     // a jar of its own (isolated tabs spec §5).
     entry(LINK_WORKSPACE_MENU_ID, {
       hidden: !elsewhere,
-      label: "Open Link in Workspace",
+      label: text("page-menu-open-link-workspace"),
       items: elsewhere
         ? win.SvalPanel.switcher.openLinkItems().map(item => ({
             ...item,
@@ -555,7 +558,7 @@ function linkItems(win, menu, ctx) {
     }),
     entry(LINK_ISOLATED_ITEM_ID, {
       hidden: !elsewhere,
-      label: "Open Link in Isolated Tab",
+      label: text("page-menu-open-link-isolated"),
       run: m => lazy.SvalIsolatedTabs.openLinkIsolated(win, m),
     }),
     entry("context-openlinkprivate", {
@@ -566,7 +569,7 @@ function linkItems(win, menu, ctx) {
     line("context-sep-open"),
     entry(FAVORITE_LINK_ITEM_ID, {
       hidden: !plainLink || !ctx.browserWindow,
-      label: "Add Link to Favorites",
+      label: text("page-menu-add-link-favorite"),
       run: m => lazy.SvalFavorites.addLinkFromMenu(win, m),
     }),
     entry("context-savelink", {
@@ -1100,20 +1103,20 @@ function searchOf(menu, ctx) {
 }
 
 /**
- * @param {string} text
+ * @param {string} string
  * @returns {string} `text` cut to the label's length, never between the two
  *   halves of a surrogate pair.
  */
-function shortened(text) {
-  if (text.length <= SEARCH_LABEL_CHARS) {
-    return text;
+function shortened(string) {
+  if (string.length <= SEARCH_LABEL_CHARS) {
+    return string;
   }
   let end = SEARCH_LABEL_CHARS;
-  const next = text.charCodeAt(end);
+  const next = string.charCodeAt(end);
   if (next >= 0xdc00 && next <= 0xdfff) {
     end++;
   }
-  return text.slice(0, end) + Services.locale.ellipsis;
+  return string.slice(0, end) + Services.locale.ellipsis;
 }
 
 /**
@@ -1188,10 +1191,11 @@ function pageToolItems(win, menu, ctx) {
     }),
     entry(MARKUP_CONTEXT_ITEM_ID, {
       hidden: !markup,
-      label:
+      label: text(
         markup && lazy.SvalMarkupUI.isOn(menu.browser)
-          ? "Exit Markup"
-          : "Create Markup",
+          ? "page-menu-exit-markup"
+          : "page-menu-create-markup"
+      ),
       key: keyIn(doc, MARKUP_KEY),
       run: m =>
         lazy.SvalMarkupUI.isOn(m.browser)

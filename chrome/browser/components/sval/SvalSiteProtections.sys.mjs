@@ -108,6 +108,9 @@ import {
 import { MEDIA_PERMISSION } from "moz-src:///browser/components/sval/SvalSitePermissionList.sys.mjs";
 
 import { SITE_EXCEPTIONS } from "moz-src:///browser/components/sval/SvalFingerprinting.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -128,13 +131,21 @@ export const MEDIA_DEFAULT_PREF = "media.autoplay.site-permission-only.default";
 /** Each media choice as `MEDIA_DEFAULT_PREF` holds it. */
 const MEDIA_DEFAULT_VALUES = Object.freeze({ ask: 0, allow: 1, block: 2 });
 /**
+ * @param {string} value A media choice.
+ * @param {string} id The message that holds its words.
+ * @returns {Array} The choice and its words as a pair, the words read from
+ *   the Fluent file each time the pair is read.
+ */
+const mediaChoice = (value, id) =>
+  Object.defineProperty([value], 1, { enumerable: true, get: () => text(id) });
+/**
  * The media choices in the order every control lists them, with the words
  * each shows: one vocabulary for a site's own choice and for the default.
  */
 export const MEDIA_CHOICES = Object.freeze([
-  ["allow", "Always allow"],
-  ["ask", "Ask first"],
-  ["block", "Always deny"],
+  mediaChoice("allow", "site-media-allow"),
+  mediaChoice("ask", "site-media-ask"),
+  mediaChoice("block", "site-media-block"),
 ]);
 /**
  * Notified when a private window's choice changes, which no pref carries,
@@ -1154,9 +1165,9 @@ export const SvalSiteProtections = {
           entries.push({ firstPartyDomain: name, overrides });
         }
       }
-      const text = entries.length ? JSON.stringify(entries) : "";
-      if (defaults.getStringPref(pref, "") !== text) {
-        defaults.setStringPref(pref, text);
+      const json = entries.length ? JSON.stringify(entries) : "";
+      if (defaults.getStringPref(pref, "") !== json) {
+        defaults.setStringPref(pref, json);
       }
     }
   },
@@ -1190,8 +1201,9 @@ export const SvalSiteProtections = {
   },
 
   /** Why a site `canWriteFor` turns down has no fingerprinting choices. */
-  UNWRITABLE_NOTE:
-    "Fingerprinting exceptions work only for named sites, not for an address like this one.",
+  get UNWRITABLE_NOTE() {
+    return text("site-fp-exceptions-unwritable");
+  },
 
   /**
    * Whether Gecko would read a granular entry for the site.

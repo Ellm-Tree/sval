@@ -52,6 +52,9 @@
 
 import { SPLIT_MAX_PANES } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
 import { sharesOf } from "moz-src:///browser/components/sval/SvalSplits.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/import.ftl");
 
 /**
  * Chromium's `tab_groups::TabGroupColorId`, by value
@@ -706,8 +709,16 @@ export function planFavorites(roots, known, knownPins = []) {
   const favorites = convert(
     [
       ...roots.toolbar,
-      { type: "folder", title: "Bookmarks Menu", children: roots.menu },
-      { type: "folder", title: "Other Bookmarks", children: roots.other },
+      {
+        type: "folder",
+        title: text("import-folder-bookmarks-menu"),
+        children: roots.menu,
+      },
+      {
+        type: "folder",
+        title: text("import-folder-other-bookmarks"),
+        children: roots.other,
+      },
     ],
     seenFavorites,
     false
@@ -785,32 +796,22 @@ function namesAnotherMachine(url) {
  * @returns {string}
  */
 export function importReportText(report) {
-  const n = report.workspaces.length;
-  const parts = [];
-  if (n) {
-    parts.push(`${n} ${n === 1 ? "Workspace" : "Workspaces"}`);
+  // One message for each set of things that arrived. History is named
+  // without a count (messages spec §7).
+  const arrived = [
+    report.workspaces.length && "workspaces",
+    report.favorites && "favorites",
+    report.history > 0 && "history",
+  ].filter(Boolean);
+  if (!arrived.length) {
+    return text("import-report-nothing");
   }
-  if (report.favorites) {
-    parts.push(
-      `${report.favorites.toLocaleString()} ` +
-        (report.favorites === 1 ? "favorite" : "favorites")
-    );
-  }
-  // History is named without a count (messages spec §7).
-  if (report.history > 0) {
-    parts.push("your browsing history");
-  }
-  if (!parts.length) {
-    return "Nothing new to import.";
-  }
-  const last = parts.pop();
-  let list = last;
-  if (parts.length === 1) {
-    list = `${parts[0]} and ${last}`;
-  } else if (parts.length) {
-    list = `${parts.join(", ")}, and ${last}`;
-  }
-  return `Imported ${list} into Sval.`;
+  return text(
+    arrived.length === 3
+      ? "import-report-all"
+      : `import-report-${arrived.join("-")}`,
+    { workspaces: report.workspaces.length, favorites: report.favorites }
+  );
 }
 
 /**
@@ -827,21 +828,24 @@ export function importReportText(report) {
  *   `command` is `retrySource`, `importBookmarksFile` or `sendReport`.
  */
 export function importFailureLine(name, kind) {
-  const retry = { label: "Try Again", command: "retrySource" };
+  const retry = { label: text("import-try-again"), command: "retrySource" };
   if (kind === "history") {
-    return { text: `Couldn't import ${name}'s history.`, actions: [retry] };
+    return {
+      text: text("import-failed-history", { browser: name }),
+      actions: [retry],
+    };
   }
-  const verb = kind === "open" ? "open" : "read";
-  const text =
-    `Couldn't ${verb} ${name}'s data. Export your bookmarks from ${name} ` +
-    "as an HTML file and import that instead.";
   const file = {
-    label: "Import Bookmarks File…",
+    label: text("import-bookmarks-file"),
     command: "importBookmarksFile",
   };
-  const actions =
-    kind === "open"
-      ? [retry, file]
-      : [file, { label: "Send Report…", command: "sendReport" }];
-  return { text, actions };
+  return {
+    text: text(kind === "open" ? "import-failed-open" : "import-failed-read", {
+      browser: name,
+    }),
+    actions:
+      kind === "open"
+        ? [retry, file]
+        : [file, { label: text("import-send-report"), command: "sendReport" }],
+  };
 }

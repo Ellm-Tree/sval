@@ -102,9 +102,9 @@ Object.assign(SvalPanel, {
     const { EMOJI_GROUPS, drawableEmojiGroups } = this._modules;
     const { randomWorkspaceEmoji } = this._modules.SvalPanelModel;
     const answer = await this._promptForContainer({
-      title: "New Workspace",
+      title: this._text("panel-new-workspace-title"),
       purpose: "new-workspace",
-      submitLabel: "Create",
+      submitLabel: this._text("panel-container-create"),
       tintsWindow: true,
       name,
       color: null,
@@ -152,9 +152,11 @@ Object.assign(SvalPanel, {
   async _promptForNewGroup() {
     const offered = await this._feedOfPage();
     const answer = await this._promptForContainer({
-      title: offered ? "New Satellite Feed" : "New group",
+      title: this._text(
+        offered ? "panel-new-feed-title" : "panel-new-group-title"
+      ),
       purpose: "new-group",
-      submitLabel: "Create",
+      submitLabel: this._text("panel-container-create"),
       tintsWindow: false,
       name: "",
       color: null,
@@ -399,7 +401,7 @@ Object.assign(SvalPanel, {
     }
     const current = this._nodes[row.id]?.content?.name ?? "";
     const name = await this._promptForName(
-      `Rename ${this._kindNoun(this._nodes[row.id]?.kind)}`,
+      this._kindTitle("rename", this._nodes[row.id]?.kind),
       null,
       current
     );
@@ -431,10 +433,14 @@ Object.assign(SvalPanel, {
     const shown = SvalTree.displayName(this._nodes[id]);
     const answer = await openSvalDialog(window, {
       icon: "pencil",
-      title: "Rename Tab",
-      body: "A tab with no name shows its page’s title.",
-      field: { label: "Name", value: shown, optional: true },
-      primary: "Rename",
+      title: this._text("panel-rename-tab-title"),
+      body: this._text("panel-rename-tab-body"),
+      field: {
+        label: this._text("panel-name-field"),
+        value: shown,
+        optional: true,
+      },
+      primary: this._text("panel-rename-confirm"),
     });
     const name = SvalPanelModel.chosenOverName(answer.ok, answer.value);
     // The field starts from what the row shows, so accepting it unchanged
@@ -663,17 +669,17 @@ Object.assign(SvalPanel, {
     try {
       answer = await this._promptForContainer({
         title: source
-          ? "Edit Satellite Feed"
-          : `Edit ${this._kindNoun(node.kind)}`,
+          ? this._text("panel-edit-feed-title")
+          : this._kindTitle("edit", node.kind),
         purpose: `edit-${node.kind}`,
-        submitLabel: "Save",
+        submitLabel: this._text("panel-container-save"),
         tintsWindow: node.kind === WORKSPACE,
         name: held.name,
         color: held.color,
         transparency: SvalColor.transparencyOf(held.transparency),
         emoji: held.emoji ?? "",
         ...(agents && {
-          colorLocked: "Agent Workspaces keep their own color.",
+          colorLocked: this._text("panel-edit-agent-color-locked"),
         }),
         ...(node.kind === WORKSPACE &&
           !agents && {
@@ -763,7 +769,12 @@ Object.assign(SvalPanel, {
     const global = Services.prefs.getStringPref(AUTO_ARCHIVE_PREF, NEVER);
     return {
       choices: [
-        { value: "", label: `Use Default (${choiceLabel(global)})` },
+        {
+          value: "",
+          label: this._text("panel-archive-use-default", {
+            choice: choiceLabel(global),
+          }),
+        },
         ...ARCHIVE_TIMES,
         { value: NEVER, label: choiceLabel(NEVER) },
       ],
@@ -860,7 +871,10 @@ Object.assign(SvalPanel, {
    */
   _closeSelection(several) {
     return this._closesSelection(several)
-      ? this._deferRemoval(`Closed ${several.length} tabs`, several)
+      ? this._deferRemoval(
+          this._text("panel-undo-closed-tabs", { count: several.length }),
+          several
+        )
       : undefined;
   },
 
@@ -889,7 +903,9 @@ Object.assign(SvalPanel, {
       return close();
     }
     if (SvalWorkspaceJar.isIsolated(this._nodes, id)) {
-      return this._deferRemoval("Closed an isolated tab", [id]);
+      return this._deferRemoval(this._text("panel-undo-closed-isolated-tab"), [
+        id,
+      ]);
     }
     const tab = this._observer?.tabFor(id);
     const hidden =
@@ -898,9 +914,11 @@ Object.assign(SvalPanel, {
         : null;
     try {
       if (await this._holdsClose(id)) {
-        await this._deferRemoval("Closed a page you typed on", [id], {
-          hidden,
-        });
+        await this._deferRemoval(
+          this._text("panel-undo-closed-typed-page"),
+          [id],
+          { hidden }
+        );
       } else {
         await close();
       }
@@ -1299,7 +1317,7 @@ Object.assign(SvalPanel, {
       return;
     }
     const name = this._nodes[id]?.content?.name || this._untitled(GROUP);
-    const text = `Deleted the “${name}” group`;
+    const text = this._text("panel-undo-deleted-group", { name });
     if (!descendantIds(this._nodes, id).length) {
       await this._deferRemoval(text, [id]);
       return;
@@ -1357,10 +1375,12 @@ Object.assign(SvalPanel, {
       );
       return entry && (() => store.undoChange(entry));
     };
-    const text =
+    const text = this._text(
       where === "favorites"
-        ? `Moved the “${folder.title}” group to Favorites`
-        : `Pinned the “${folder.title}” group`;
+        ? "panel-undo-moved-group-to-favorites"
+        : "panel-undo-pinned-group",
+      { name: folder.title }
+    );
     await this._deferRemoval(text, [id], { save });
   },
 
@@ -1396,7 +1416,10 @@ Object.assign(SvalPanel, {
       )
     );
     if (confirmed) {
-      await this._deferRemoval(`Deleted the “${name}” Workspace`, [id]);
+      await this._deferRemoval(
+        this._text("panel-undo-deleted-workspace", { name }),
+        [id]
+      );
     }
   },
 
@@ -1911,8 +1934,8 @@ Object.assign(SvalPanel, {
       icon: "pencil",
       title,
       body,
-      field: { label: "Name", value: initial },
-      primary: "Rename",
+      field: { label: this._text("panel-name-field"), value: initial },
+      primary: this._text("panel-rename-confirm"),
     });
     return SvalPanelModel.chosenName(answer.ok, answer.value);
   },
@@ -2254,7 +2277,7 @@ Object.assign(SvalPanel, {
       tone: "danger",
       title,
       body,
-      primary: "Delete Workspace",
+      primary: this._text("panel-delete-workspace-confirm"),
     });
     return answer.ok;
   },

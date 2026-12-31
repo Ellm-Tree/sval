@@ -27,6 +27,10 @@
  * one is shown and would fold an update notice into its banner.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -77,14 +81,15 @@ const UPDATE_STRINGS = {
 };
 
 /**
- * The update notices Sval words itself, by notification id. Firefox's
- * "another copy running" notice runs to three sentences (messages spec §5).
+ * The update notices Sval words itself, by notification id, each part a
+ * message id. Firefox's "another copy running" notice runs to three
+ * sentences (messages spec §5).
  */
 const SVAL_UPDATE_WORDS = {
   "update-other-instance": {
-    text: "Close the other copy of Sval to finish updating.",
-    main: "Update and Restart Anyway",
-    secondary: "Not Now",
+    text: "notices-update-other-copy",
+    main: "notices-update-other-copy-restart",
+    secondary: "notices-update-other-copy-dismiss",
   },
 };
 
@@ -131,14 +136,16 @@ function updateLine(win, notification) {
   const strings = UPDATE_STRINGS[notification.id];
   const own = SVAL_UPDATE_WORDS[notification.id];
   if ((own || strings) && !notification.dismissed) {
-    const [labels, text] = own ? [] : lazy.l10n.formatMessagesSync(strings);
+    const [labels, sentence] = own ? [] : lazy.l10n.formatMessagesSync(strings);
     const actions = [
       {
-        label: own?.main ?? attribute(labels, "buttonlabel"),
+        label: own ? text(own.main) : attribute(labels, "buttonlabel"),
         run: () => AppMenuNotifications.callMainAction(win, notification, true),
       },
       {
-        label: own?.secondary ?? attribute(labels, "secondarybuttonlabel"),
+        label: own
+          ? text(own.secondary)
+          : attribute(labels, "secondarybuttonlabel"),
         run: () => AppMenuNotifications.callSecondaryAction(win, notification),
       },
     ];
@@ -157,7 +164,7 @@ function updateLine(win, notification) {
     }
     return {
       key: notification.id,
-      text: own?.text ?? text.value,
+      text: own ? text(own.text) : sentence.value,
       actions,
     };
   }
@@ -196,7 +203,7 @@ function pinAction(win, addonId, answer) {
     return null;
   }
   return {
-    label: "Pin to toolbar",
+    label: text("notices-extension-pin"),
     run: () => {
       gUnifiedExtensions._maybeMoveWidgetNodeBack(widgetId);
       gUnifiedExtensions.pinToToolbar(widgetId, true);
@@ -226,7 +233,7 @@ function installedLine(win, notification) {
   const answer = () =>
     lazy.AppMenuNotifications.callMainAction(win, notification, true);
   const addonId = customElementOptions?.addonId ?? null;
-  const actions = [{ label: "OK", run: answer }];
+  const actions = [{ label: text("notices-extension-confirm"), run: answer }];
   const pin = addonId && pinAction(win, addonId, answer);
   if (pin) {
     actions.push(pin);
@@ -397,7 +404,7 @@ export function watchNotices(onChange) {
  * A notice shown again under the same key replaces the one before.
  *
  * @param {string} key Names the notice.
- * @param {string} text
+ * @param {string} words
  * @param {object[]} actions `{ label, run, key }` each, `run` optional;
  *   `key` names the action on its button, as `data-action`.
  * @param {object} [options]
@@ -411,7 +418,7 @@ export function watchNotices(onChange) {
  */
 export function showNotice(
   key,
-  text,
+  words,
   actions,
   {
     addonId = null,
@@ -428,7 +435,7 @@ export function showNotice(
   svalNotices.unshift({
     key,
     title,
-    text,
+    text: words,
     actions,
     addonId,
     tone,

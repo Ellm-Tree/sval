@@ -56,9 +56,7 @@ import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs"
 import {
   COPY_CLEAN_ADDRESS_KEY,
   MODE_KEYS,
-  MODE_NAMES,
   STYLE_KEY,
-  STYLE_NAME,
   describeKey,
   keyCapElement,
   keyOf,
@@ -115,8 +113,6 @@ import {
 } from "moz-src:///browser/components/sval/SvalSiteStyles.sys.mjs";
 import {
   COLORSHIFT_BUTTON_ID,
-  HAS_COLORSHIFT,
-  STYLE_MENU_LABEL,
   SvalSiteStylePanel,
   describeStyle,
   styleScopeOf,
@@ -125,6 +121,9 @@ import {
   cleanAddressOf,
   copyCleanAddress,
 } from "moz-src:///browser/components/sval/SvalTabActions.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -155,8 +154,6 @@ export const SNIP_BUTTON_ID = "sval-snip-button";
 export const JAVASCRIPT_BUTTON_ID = "sval-javascript-button";
 export const CLEAN_ADDRESS_BUTTON_ID = "sval-clean-address-button";
 export const MARKUP_BUTTON_ID = "sval-markup-button";
-/** Markup's name, as its button and the site menu say it. */
-const MARKUP_NAME = "Markup";
 /** The clean address button's name, as its tooltip and the menu's row say it. */
 export const CLEAN_ADDRESS_NAME = "Copy Clean Address";
 
@@ -195,40 +192,24 @@ function pinsOf() {
   );
 }
 
-/** The element picker's two modes, as the buttons and the menu name them. */
+/**
+ * The element picker's two modes. The buttons and the menu name each from
+ * the messages that carry its mode: `site-controls-<mode>-…` on its button
+ * and `site-menu-<mode>-…` on its row.
+ */
 const MODE_ROWS = [
-  {
-    mode: "remove",
-    buttonId: REMOVE_BUTTON_ID,
-    name: MODE_NAMES.remove,
-    label: `${MODE_NAMES.remove}…`,
-    sub: "Every time you visit",
-    icon: "ep-eraser",
-  },
-  {
-    mode: "snip",
-    buttonId: SNIP_BUTTON_ID,
-    name: MODE_NAMES.snip,
-    label: `${MODE_NAMES.snip}…`,
-    sub: "Until you reload",
-    icon: "ep-scissors",
-  },
+  { mode: "remove", buttonId: REMOVE_BUTTON_ID, icon: "ep-eraser" },
+  { mode: "snip", buttonId: SNIP_BUTTON_ID, icon: "ep-scissors" },
 ];
 
-/** A mode button's count, as its tooltip words it. */
-const COUNT_WORDS = {
-  remove: n => `${n} ${n == 1 ? "rule" : "rules"} removing elements here`,
-  snip: n => `${n} snipped until you reload`,
-};
-
 /**
- * @param {string} text My filters.
+ * @param {string} filters My filters.
  * @param {string[]} chain A host's scope chain (`scopeChain`).
  * @returns {Set<string>} The selectors a `#@#` line shows again on the
  *   host, one naming the host or a name above it.
  */
-function shownOn(text, chain) {
-  const byScope = exceptionsInFilters(text);
+function shownOn(filters, chain) {
+  const byScope = exceptionsInFilters(filters);
   return new Set(chain.flatMap(name => byScope.get(name) ?? []));
 }
 
@@ -245,12 +226,12 @@ function shownOn(text, chain) {
  *   scope: string, inherited: boolean, excepted: boolean}>}
  */
 function listedOn(host, scope) {
-  const text = SvalBlocking.myFilters;
+  const filters = SvalBlocking.myFilters;
   const chain = scopeChain(host);
   const names = scope === host ? chain : [scope];
-  const shown = shownOn(text, chain);
+  const shown = shownOn(filters, chain);
   return names.flatMap(name =>
-    linesForScope(text, name).map(entry => ({
+    linesForScope(filters, name).map(entry => ({
       ...entry,
       inherited: entry.scope !== scope.toLowerCase(),
       excepted: entry.kind == "hide" && shown.has(entry.shown),
@@ -300,13 +281,12 @@ function setCount(button, count) {
   button.toggleAttribute("sval-count-wide", count > 9);
 }
 
-/** Why a mode is off, by `SvalElementPicker.offers`' answer. */
-const OFF_IN_TOOLTIP = {
-  private: "off in private windows",
-  "no-site": "only on websites",
-};
+/**
+ * The message for why a mode's row is off, by `SvalElementPicker.offers`'
+ * answer.
+ */
 const OFF_IN_MENU = {
-  private: "Off in private windows, because it saves a rule.",
+  private: "site-menu-remove-off-private",
 };
 
 /**
@@ -317,10 +297,7 @@ function matchesWords(n) {
   if (n == null) {
     return "";
   }
-  if (!n) {
-    return "Not currently removing anything on this page";
-  }
-  return `Removes ${n} ${n == 1 ? "element" : "elements"} on this page`;
+  return text("site-rule-matches", { count: n });
 }
 
 /**
@@ -481,18 +458,32 @@ function headerGlyph(doc, name) {
   return image;
 }
 
-/** The live cell's name for each kind it shows. */
-export const KIND_NAMES = {
-  camera: "Camera",
-  microphone: "Microphone",
-  screen: "Screen",
-  geo: "Location",
-  xr: "VR headset",
-  serial: "Serial device",
-  "desktop-notification": "Notifications",
-  "persistent-storage": "Storage",
-  "storage-access": "Cookies",
+/** The message that names each kind. */
+const KIND_NAME_IDS = {
+  camera: "site-kind-camera",
+  microphone: "site-kind-microphone",
+  screen: "site-kind-screen",
+  geo: "site-kind-geo",
+  xr: "site-kind-xr",
+  serial: "site-kind-serial",
+  "desktop-notification": "site-kind-desktop-notification",
+  "persistent-storage": "site-kind-persistent-storage",
+  "storage-access": "site-kind-storage-access",
 };
+
+/**
+ * The live cell's name for each kind it shows, read from the Fluent file
+ * each time a kind's name is read.
+ */
+export const KIND_NAMES = Object.defineProperties(
+  {},
+  Object.fromEntries(
+    Object.entries(KIND_NAME_IDS).map(([kind, id]) => [
+      kind,
+      { enumerable: true, get: () => text(id) },
+    ])
+  )
+);
 
 /**
  * What a tab is using, from the sharing state its browser keeps
@@ -532,31 +523,33 @@ function mutedOf(browser, kind) {
   );
 }
 
-/** The location button's name in each of its states. */
+/** The message for the location button's name in each of its states. */
 const LOCATION_NAMES = {
-  asking: "Location: this site is asking. The prompt is open.",
-  waiting: "Location: this site is asking. Click to answer.",
-  live: "Location: in use. Click to block it on this site and reload the page.",
-  blocked:
-    "Location: blocked. This page tried to use it. Click to allow it on this site and reload the page.",
+  asking: "site-controls-location-asking",
+  waiting: "site-controls-location-waiting",
+  live: "site-controls-location-live",
+  blocked: "site-controls-location-blocked",
 };
 
-/** A shared screen's live cell, which opens the site menu. */
-const SCREEN_CELL_NAME = "Sharing your screen. Click to stop or change.";
-
-/** The live cell's name for each kind that opens the site menu. */
+/**
+ * The message for the live cell's name, for each kind that opens the site
+ * menu.
+ */
 const MENU_CELL_NAMES = {
-  screen: SCREEN_CELL_NAME,
-  xr: "VR headset: in use. Click for site settings.",
-  serial: "Serial device: in use. Click for site settings.",
+  screen: "site-controls-live-screen",
+  xr: "site-controls-live-xr",
+  serial: "site-controls-live-serial",
 };
 
-/** The live cell's name for each device it mutes, by whether it is muted. */
+/**
+ * The message for the live cell's name, for each device it mutes, by
+ * whether it is muted.
+ */
 const CELL_NAMES = {
-  camera: ["Camera: in use. Click to mute.", "Camera: muted. Click to unmute."],
+  camera: ["site-controls-live-camera", "site-controls-live-camera-muted"],
   microphone: [
-    "Microphone: in use. Click to mute.",
-    "Microphone: muted. Click to unmute.",
+    "site-controls-live-microphone",
+    "site-controls-live-microphone-muted",
   ],
 };
 
@@ -623,13 +616,14 @@ export function mediaOf(
 }
 
 /**
- * What the page tried to play, in words: "a video", "audio" or "media".
+ * What the page tried to play, as the messages that say so select their
+ * words.
  *
  * @param {object} media From `mediaOf`.
- * @returns {string}
+ * @returns {"video"|"audio"|"media"}
  */
 function triedWords(media) {
-  return { video: "a video", audio: "audio" }[media.tried] ?? "media";
+  return { video: "video", audio: "audio" }[media.tried] ?? "media";
 }
 
 /**
@@ -647,27 +641,27 @@ export function mediaNameOf(media) {
     media.session
   );
   if (media.capture === "screen") {
-    return "Video and audio: playing. You can't stop video and audio while this page shares your screen.";
+    return text("site-controls-media-sharing-screen");
   }
   if (media.capture) {
-    return "Video and audio: playing. You can't stop video and audio while this page uses your camera or microphone.";
+    return text("site-controls-media-using-device");
   }
   switch (media.look) {
     case "visit":
-      return "Video and audio: allowed for this visit. Click to stop.";
+      return text("site-controls-media-allowed-visit");
     case "allowed":
       return saved === "allow"
-        ? "Video and audio: always allowed on this site. Click to stop."
-        : "Video and audio: allowed. Click to stop.";
+        ? text("site-controls-media-allowed-always")
+        : text("site-controls-media-allowed");
     case "asked":
-      return `Video and audio: this page tried to play ${what}. Click to allow for this visit.`;
+      return text("site-controls-media-asked", { what });
   }
   if (media.visit === "block") {
-    return "Video and audio: stopped for this visit. Click to allow for this visit.";
+    return text("site-controls-media-stopped-visit");
   }
   return saved === "block"
-    ? "Video and audio: never allowed on this site. Click to allow for this visit."
-    : "Video and audio: blocked. Click to allow for this visit.";
+    ? text("site-controls-media-blocked-always")
+    : text("site-controls-media-blocked");
 }
 
 /**
@@ -842,7 +836,7 @@ class SiteControls {
     const { doc, win } = this;
     this.popover = lazy.SvalPopover.create(doc, {
       name: SITE_MENU_ID,
-      label: "Site settings",
+      label: text("site-menu-label"),
       // An arrow panel's default flip narrows a popover that reaches past
       // the screen (`nsMenuPopupFrame::FlipOrResize`), cutting off its side;
       // a slide moves it whole (`nsMenuPopupFrame::SlideOrResize`).
@@ -1188,11 +1182,11 @@ class SiteControls {
     win.PopupNotifications.show(
       browser,
       MEDIA_NOTIFICATION,
-      `${media.host} wants to play ${what}.`,
+      text("site-media-ask-message", { host: media.host, what }),
       MEDIA_ANCHOR,
       {
-        label: "Allow for this visit",
-        accessKey: "A",
+        label: text("site-media-ask-allow-visit"),
+        accessKey: text("site-media-ask-allow-visit-accesskey"),
         callback: () => {
           startVisit(browser, media.site, "allow");
           playBlocked(browser);
@@ -1200,13 +1194,13 @@ class SiteControls {
       },
       [
         {
-          label: "Don't allow for this visit",
-          accessKey: "D",
+          label: text("site-media-ask-block-visit"),
+          accessKey: text("site-media-ask-block-visit-accesskey"),
           callback: () => startVisit(browser, media.site, "block"),
         },
         {
-          label: "Always allow",
-          accessKey: "L",
+          label: text("site-media-ask-allow-always"),
+          accessKey: text("site-media-ask-allow-always-accesskey"),
           callback: () => {
             SvalSiteProtections.setMedia(media.host, "allow", media.session);
             if (browser.contentPrincipal?.isContentPrincipal) {
@@ -1266,7 +1260,9 @@ class SiteControls {
       } else {
         button.removeAttribute("aria-disabled");
       }
-      const name = media ? mediaNameOf(media) : "Video and audio";
+      const name = media
+        ? mediaNameOf(media)
+        : text("site-controls-media-name");
       button.setAttribute("tooltiptext", name);
       button.setAttribute("aria-label", name);
     }
@@ -1302,7 +1298,9 @@ class SiteControls {
       !this.pins().includes("colorshift") &&
       !!lookFor(lazy.SvalTabBrowser.of(this.win).selectedBrowser.currentURI);
     menu.toggleAttribute("sval-styled", styled);
-    const name = styled ? `Site settings. ${HAS_COLORSHIFT}` : "Site settings";
+    const name = text(
+      styled ? "site-controls-menu-button-styled" : "site-controls-menu-button"
+    );
     menu.setAttribute("tooltiptext", name);
     menu.setAttribute("aria-label", name);
   }
@@ -1358,7 +1356,7 @@ class SiteControls {
       clean.hidden = !pins.includes("clean-address");
     }
     this.drawMarkup(pins, browser);
-    for (const { mode, buttonId, name } of MODE_ROWS) {
+    for (const { mode, buttonId } of MODE_ROWS) {
       const button = doc.getElementById(buttonId);
       if (!button) {
         continue;
@@ -1367,11 +1365,14 @@ class SiteControls {
       button.hidden = !pinned;
       const offer = offers[mode];
       const count = counts[mode];
-      let label = count ? `${name} (${COUNT_WORDS[mode](count)})` : name;
+      let label = count
+        ? text(`site-controls-${mode}-count`, { count })
+        : text(`site-controls-${mode}-name`);
       if (active == mode) {
-        label = `${name}: on. Click to leave.`;
+        label = text(`site-controls-${mode}-on`);
       }
-      const tip = offer == "ok" ? label : `${name} (${OFF_IN_TOOLTIP[offer]})`;
+      const tip =
+        offer == "ok" ? label : text(`site-controls-${mode}-off-${offer}`);
       button.dataset.offer = offer;
       button.setAttribute("aria-label", tip);
       if (offer == "ok") {
@@ -1413,11 +1414,11 @@ class SiteControls {
     button.hidden = !pins.includes("markup");
     const offered = lazy.SvalMarkupUI.offered(browser);
     const on = lazy.SvalMarkupUI.isOn(browser);
-    let tip = MARKUP_NAME;
+    let tip = text("site-controls-markup-name");
     if (!offered) {
-      tip = `${MARKUP_NAME} (not on this page)`;
+      tip = text("site-controls-markup-off");
     } else if (on) {
-      tip = `${MARKUP_NAME}: on. Click to leave.`;
+      tip = text("site-controls-markup-on");
     }
     button.setAttribute("aria-label", tip);
     button.setAttribute("tooltiptext", tip);
@@ -1454,9 +1455,9 @@ class SiteControls {
     button.dataset.offer = offer;
     if (offer == "ok") {
       button.removeAttribute("aria-disabled");
-      describeKey(button, STYLE_KEY, STYLE_NAME);
+      describeKey(button, STYLE_KEY, text("site-controls-colorshift-name"));
     } else {
-      const tip = `${STYLE_NAME} (${OFF_IN_TOOLTIP[offer]})`;
+      const tip = text(`site-controls-colorshift-off-${offer}`);
       button.setAttribute("aria-disabled", "true");
       button.setAttribute("tooltiptext", tip);
       button.setAttribute("aria-label", tip);
@@ -1645,8 +1646,9 @@ class SiteControls {
       cells.replaceChildren(
         ...live.map(kind => {
           const muted = mutedOf(browser, kind);
-          const name =
-            CELL_NAMES[kind]?.[muted ? 1 : 0] ?? MENU_CELL_NAMES[kind];
+          const name = text(
+            CELL_NAMES[kind]?.[muted ? 1 : 0] ?? MENU_CELL_NAMES[kind]
+          );
           const cell = htmlElement(
             this.doc,
             "span",
@@ -1695,13 +1697,13 @@ class SiteControls {
     const sentences = [];
     const says = [];
     for (const { kind, state } of asks) {
-      const name = KIND_NAMES[kind] ?? "Permission";
+      const name = KIND_NAMES[kind] ?? text("site-kind-other");
       says.push(`${kind}:${state}`);
       sentences.push(
         {
-          asking: `${name}: this site is asking. The prompt is open.`,
-          waiting: `${name}: this site is asking. Click to answer.`,
-          blocked: `${name}: blocked on this site. This page tried to use it. Click for site settings.`,
+          asking: text("site-controls-ask-asking", { name }),
+          waiting: text("site-controls-ask-waiting", { name }),
+          blocked: text("site-controls-ask-blocked", { name }),
         }[state]
       );
     }
@@ -1818,8 +1820,8 @@ class SiteControls {
     chip.querySelector(".sval-header-glyph").dataset.icon =
       state === "blocked" ? HEADER_OFF_GLYPHS.geo : HEADER_GLYPHS.geo;
     button.dataset.state = state;
-    button.setAttribute("aria-label", LOCATION_NAMES[state]);
-    button.setAttribute("tooltiptext", LOCATION_NAMES[state]);
+    button.setAttribute("aria-label", text(LOCATION_NAMES[state]));
+    button.setAttribute("tooltiptext", text(LOCATION_NAMES[state]));
   }
 
   /**
@@ -1925,7 +1927,7 @@ class SiteControls {
             doc,
             "span",
             { className: "sval-prot-status" },
-            "Site settings"
+            text("site-menu-status")
           )
         ),
       ];
@@ -1943,19 +1945,19 @@ class SiteControls {
     const kinds = [];
     if (at === media.site) {
       if (SvalJavascript.hasRule(media.host)) {
-        kinds.push("JavaScript");
+        kinds.push(text("site-scope-kind-javascript"));
       }
       if (SvalKeepLinks.hasRule(media.host)) {
-        kinds.push("links");
+        kinds.push(text("site-scope-kind-links"));
       }
       if (SvalIdentifyAsChrome.hasRule(media.host)) {
-        kinds.push("Identify as Chrome");
+        kinds.push(text("site-scope-kind-identify-as-chrome"));
       }
       if (
         SvalSiteProtections.ruleFor(media.host, media.session).media !==
         undefined
       ) {
-        kinds.push("video and audio");
+        kinds.push(text("site-scope-kind-media"));
       }
     }
     const keeps = keepsLine(media.host, kinds);
@@ -2052,11 +2054,11 @@ class SiteControls {
     if (!live.length) {
       return null;
     }
-    const heading = this.heading("In use now");
+    const heading = this.heading(text("site-menu-in-use-heading"));
     const screen = {
-      Screen: "Sharing a screen",
-      Window: "Sharing a window",
-      Browser: "Sharing a tab",
+      Screen: "site-menu-sharing-screen",
+      Window: "site-menu-sharing-window",
+      Browser: "site-menu-sharing-tab",
     }[
       lazy.SvalTabBrowser.of(this.win).selectedBrowser._sharingState?.webRTC
         ?.screen
@@ -2064,7 +2066,9 @@ class SiteControls {
     const browser = lazy.SvalTabBrowser.of(this.win).selectedBrowser;
     const rows = live.map(kind => {
       const name =
-        kind == "screen" ? (screen ?? "Sharing a screen") : KIND_NAMES[kind];
+        kind == "screen"
+          ? text(screen ?? "site-menu-sharing-screen")
+          : KIND_NAMES[kind];
       const muted = mutedOf(browser, kind);
       let stop = null;
       let mute = null;
@@ -2075,13 +2079,16 @@ class SiteControls {
           {
             className: "sval-site-stop",
             id: "sval-site-stop-screen",
-            attrs: { size: "small", "aria-label": "Stop sharing" },
+            attrs: {
+              size: "small",
+              "aria-label": text("site-menu-stop-sharing"),
+            },
           },
-          "Stop"
+          text("site-menu-stop")
         );
         stop.addEventListener("click", () => this.stopScreen());
       } else if (kind === "camera" || kind === "microphone") {
-        const verb = muted ? "Unmute" : "Mute";
+        const verb = muted ? "unmute" : "mute";
         mute = htmlElement(
           doc,
           "sval-button",
@@ -2091,10 +2098,10 @@ class SiteControls {
             dataset: { muted: String(muted) },
             attrs: {
               size: "small",
-              "aria-label": `${verb} ${KIND_NAMES[kind].toLowerCase()}`,
+              "aria-label": text(`site-menu-${verb}-${kind}`),
             },
           },
-          verb
+          text(`site-menu-${verb}`)
         );
         mute.addEventListener("click", () => this.toggleMute(kind));
       }
@@ -2155,9 +2162,9 @@ class SiteControls {
     const off = !scope;
     const saved = scope ? styleFor(scope.host) : null;
     const styled = !!saved;
-    let sub = "Change this site's colors, theme, and font";
+    let sub = text("site-menu-colorshift-sub");
     if (off) {
-      sub = "Off in private windows, because it saves your changes.";
+      sub = text("site-menu-colorshift-off-private");
     } else if (saved) {
       sub = describeStyle(saved.values);
     }
@@ -2167,7 +2174,7 @@ class SiteControls {
       { className: "sval-prot-sub", id: "sval-site-style-sub" },
       sub
     );
-    const label = STYLE_MENU_LABEL;
+    const label = text("site-style-menu-label");
     const main = htmlElement(
       doc,
       "button",
@@ -2185,7 +2192,10 @@ class SiteControls {
       ? htmlElement(doc, "span", {
           className: "sval-site-style-dot",
           id: "sval-site-style-dot",
-          attrs: { role: "img", "aria-label": HAS_COLORSHIFT },
+          attrs: {
+            role: "img",
+            "aria-label": text("site-style-has-colorshift"),
+          },
         })
       : null;
     main.ariaDescribedByElements = dot ? [dot] : [words];
@@ -2207,7 +2217,7 @@ class SiteControls {
         id: "sval-site-style-section",
         attrs: { role: "group" },
       },
-      this.heading("Colorshift"),
+      this.heading(text("site-menu-colorshift-heading")),
       htmlElement(
         doc,
         "div",
@@ -2255,8 +2265,8 @@ class SiteControls {
         dataset: { tracked: String(tracked) },
       },
       tracked
-        ? "Without its tracking parameters"
-        : "No tracking parameters Sval knows of"
+        ? text("site-menu-clean-address-tracked")
+        : text("site-menu-clean-address-untracked")
     );
     const main = htmlElement(
       doc,
@@ -2266,10 +2276,14 @@ class SiteControls {
         className: "sval-site-element-main",
         id: "sval-site-clean-address",
       },
-      CLEAN_ADDRESS_NAME
+      text("site-controls-clean-address-name")
     );
     main.ariaDescribedByElements = [words];
-    describeKey(main, COPY_CLEAN_ADDRESS_KEY, CLEAN_ADDRESS_NAME);
+    describeKey(
+      main,
+      COPY_CLEAN_ADDRESS_KEY,
+      text("site-controls-clean-address-name")
+    );
     // The key Settings › Keyboard gives it as the row is drawn, which is
     // each time the panel opens.
     const key = doc.getElementById(COPY_CLEAN_ADDRESS_KEY);
@@ -2291,7 +2305,7 @@ class SiteControls {
         id: "sval-site-address-section",
         attrs: { role: "group" },
       },
-      this.heading("Address"),
+      this.heading(text("site-menu-address-heading")),
       htmlElement(
         doc,
         "div",
@@ -2324,9 +2338,7 @@ class SiteControls {
       doc,
       "span",
       { className: "sval-prot-sub", id: "sval-site-markup-sub" },
-      offered
-        ? "Highlights, to-dos, and comments on this page"
-        : "You can't mark up this page"
+      offered ? text("site-menu-markup-sub") : text("site-menu-markup-off")
     );
     const main = htmlElement(
       doc,
@@ -2337,7 +2349,7 @@ class SiteControls {
         id: "sval-site-markup",
         attrs: offered ? {} : { "aria-disabled": "true" },
       },
-      on ? "Exit Markup" : "Create Markup"
+      on ? text("site-menu-markup-exit") : text("site-menu-markup-create")
     );
     main.ariaDescribedByElements = [words];
     main.addEventListener("click", () => {
@@ -2354,7 +2366,7 @@ class SiteControls {
         id: "sval-site-markup-section",
         attrs: { role: "group" },
       },
-      this.heading(MARKUP_NAME),
+      this.heading(text("site-menu-markup-heading")),
       htmlElement(
         doc,
         "div",
@@ -2388,16 +2400,19 @@ class SiteControls {
         id: "sval-site-elements",
         attrs: { role: "group" },
       },
-      this.heading("Elements")
+      this.heading(text("site-menu-elements-heading"))
     );
     const pins = this.pins();
-    for (const row of MODE_ROWS) {
+    for (const { mode, icon } of MODE_ROWS) {
       // The picker's card picks its own scope on a host with a choice.
-      const shown =
-        row.mode === "remove" && media.rules.choice
-          ? { ...row, label: "Remove an element…" }
-          : row;
-      section.append(this.elementRow(media, shown, pins.includes(row.mode)));
+      const label =
+        mode === "remove" && media.rules.choice
+          ? text("site-menu-remove-label-choice")
+          : text(`site-menu-${mode}-label`);
+      const sub = text(`site-menu-${mode}-sub`);
+      section.append(
+        this.elementRow(media, { mode, label, sub, icon }, pins.includes(mode))
+      );
     }
     const hidden = this.hiddenSection(media);
     if (hidden) {
@@ -2410,11 +2425,13 @@ class SiteControls {
     const { doc } = this;
     const offer = offerOf(media.browser, mode);
     const off = offer != "ok";
+    // A mode off for a reason with no message says nothing.
+    const offWords = OFF_IN_MENU[offer] ? text(OFF_IN_MENU[offer]) : "";
     const words = htmlElement(
       doc,
       "span",
       { className: "sval-prot-sub", id: `sval-site-element-${mode}-sub` },
-      off ? (OFF_IN_MENU[offer] ?? "") : sub
+      off ? offWords : sub
     );
     const main = htmlElement(
       doc,
@@ -2470,7 +2487,7 @@ class SiteControls {
       return null;
     }
     return pinButton(this.doc, {
-      title: pinned ? "Unpin from the address bar" : "Pin to the address bar",
+      title: pinned ? text("site-menu-unpin") : text("site-menu-pin"),
       pinned,
       id: `sval-site-pin-${id}`,
       onClick: () => SvalSiteControls.setPinned(id, !pinned),
@@ -2510,8 +2527,8 @@ class SiteControls {
         "span",
         { className: "sval-site-hidden-label" },
         media.scope.choice
-          ? `Removal rules for ${scopeName}`
-          : "Removal rules for this site"
+          ? text("site-rules-label-scope", { scope: scopeName })
+          : text("site-rules-label")
       ),
       htmlElement(
         doc,
@@ -2537,8 +2554,8 @@ class SiteControls {
         id: "sval-site-hidden-manage",
       },
       lines.length > MAX_HIDDEN_ROWS
-        ? `See all ${lines.length} in Settings`
-        : "Manage in Settings",
+        ? text("site-rules-see-all", { count: lines.length })
+        : text("site-rules-manage"),
       glyph(doc, "sc-external", "sval-site-hidden-external")
     );
     link.addEventListener("click", event => {
@@ -2599,8 +2616,8 @@ class SiteControls {
           "span",
           { className: "sval-prot-sub sval-site-hidden-from" },
           entry.scope === media.site
-            ? "Set for the whole site"
-            : `Set for ${entry.scope}`
+            ? text("site-rule-set-for-site")
+            : text("site-rule-set-for-scope", { scope: entry.scope })
         )
       );
     }
@@ -2621,11 +2638,11 @@ class SiteControls {
       words
     );
     if (!media.isPrivate) {
-      let title = "Delete this rule";
+      let title = "site-rule-delete";
       if (entry.excepted) {
-        title = "Delete this rule or turn it back on";
+        title = "site-rule-delete-or-turn-on";
       } else if (entry.kind == "hide" && entry.scope !== media.rules.host) {
-        title = "Delete or turn off this rule";
+        title = "site-rule-delete-or-turn-off";
       }
       const show = htmlElement(
         doc,
@@ -2634,9 +2651,9 @@ class SiteControls {
           type: "button",
           className: "sval-site-hidden-show",
           id: `sval-site-hidden-show-${at}`,
-          title,
+          title: text(title),
           attrs: {
-            "aria-label": `${title}: ${entry.shown}`,
+            "aria-label": text(`${title}-named`, { rule: entry.shown }),
           },
         },
         glyph(doc, "sc-x")
@@ -2659,10 +2676,10 @@ class SiteControls {
    */
   hiddenWords(media, entry) {
     if (entry.kind == "network") {
-      return "Stops a download on this site";
+      return text("site-rule-stops-download");
     }
     if (entry.excepted) {
-      return `Turned off on ${media.rules.host}`;
+      return text("site-rule-turned-off-on", { host: media.rules.host });
     }
     return matchesWords(this.counted.get(entry.shown));
   }
@@ -2752,19 +2769,23 @@ class SiteControls {
         ? null
         : (hideAgain(next, chain, entry.shown) ?? next);
     };
-    const ruleScope =
-      entry.scope === media.site ? "the whole site" : entry.scope;
     const choices = [
-      ["everywhere", `Delete the rule for ${ruleScope}`, everywhere],
+      [
+        "everywhere",
+        entry.scope === media.site
+          ? text("site-rule-delete-for-site")
+          : text("site-rule-delete-for-scope", { scope: entry.scope }),
+        everywhere,
+      ],
       entry.excepted
         ? [
             "hide-here",
-            `Turn the rule back on for ${host}`,
+            text("site-rule-turn-on-for", { host }),
             () => hideAgain(SvalBlocking.myFilters, chain, entry.shown),
           ]
         : [
             "here",
-            `Turn off the rule on ${host}`,
+            text("site-rule-turn-off-on", { host }),
             () =>
               appendLines(SvalBlocking.myFilters, [
                 exceptionLine(host, entry.shown),
@@ -2837,9 +2858,9 @@ class SiteControls {
       doc,
       "site-media",
       media.scope.choice
-        ? `Video and audio on ${at}`
-        : "Video and audio on this site",
-      MEDIA_CHOICES.map(([value, text]) => ({ value, text })),
+        ? text("site-menu-media-label-scope", { scope: at })
+        : text("site-menu-media-label"),
+      MEDIA_CHOICES.map(([value, words]) => ({ value, text: words })),
       SvalSiteProtections.mediaFor(at, media.session),
       value => this.chooseMedia(media, value)
     );
@@ -2847,7 +2868,7 @@ class SiteControls {
       doc,
       "div",
       { className: "sval-site-section", attrs: { role: "group" } },
-      this.heading("Video and audio"),
+      this.heading(text("site-menu-media-heading")),
       htmlElement(doc, "div", { className: "sval-site-segments" }, group)
     );
   }
@@ -2923,8 +2944,8 @@ class SiteControls {
       checked: on,
       attrs: {
         "aria-label": media.scope.choice
-          ? `JavaScript on ${at}`
-          : "JavaScript on this site",
+          ? text("site-menu-javascript-label-scope", { scope: at })
+          : text("site-menu-javascript-label"),
         ...(media.isPrivate ? { "aria-disabled": "true" } : {}),
       },
     });
@@ -2937,7 +2958,10 @@ class SiteControls {
       doc,
       "div",
       { className: "sval-site-section", attrs: { role: "group" } },
-      this.heading("JavaScript", "Reloads the tab"),
+      this.heading(
+        text("site-menu-javascript-heading"),
+        text("site-menu-reloads-tab")
+      ),
       htmlElement(
         doc,
         "div",
@@ -2953,7 +2977,9 @@ class SiteControls {
             doc,
             "span",
             { className: "sval-prot-switch-label" },
-            on ? "JavaScript is on" : "JavaScript is off"
+            on
+              ? text("site-menu-javascript-on")
+              : text("site-menu-javascript-off")
           )
         ),
         toggle,
@@ -2964,8 +2990,8 @@ class SiteControls {
         "span",
         { className: "sval-prot-sub sval-site-note" },
         media.isPrivate
-          ? "A private window can't change it."
-          : "Turning it off breaks some sites."
+          ? text("site-menu-javascript-private")
+          : text("site-menu-javascript-note")
       )
     );
   }
@@ -2986,7 +3012,7 @@ class SiteControls {
       id: "sval-site-keep-links",
       checked: on,
       attrs: {
-        "aria-label": "Keep links in this tab",
+        "aria-label": text("site-menu-keep-links"),
         ...(media.isPrivate ? { "aria-disabled": "true" } : {}),
       },
     });
@@ -2998,7 +3024,7 @@ class SiteControls {
       doc,
       "div",
       { className: "sval-site-section", attrs: { role: "group" } },
-      this.heading("Links"),
+      this.heading(text("site-menu-links-heading")),
       htmlElement(
         doc,
         "div",
@@ -3014,7 +3040,7 @@ class SiteControls {
             doc,
             "span",
             { className: "sval-prot-switch-label" },
-            "Keep links in this tab"
+            text("site-menu-keep-links")
           )
         ),
         toggle
@@ -3024,8 +3050,8 @@ class SiteControls {
         "span",
         { className: "sval-prot-sub sval-site-note" },
         media.isPrivate
-          ? "A private window can't change this setting."
-          : `Links between ${at} pages can't open a new tab or window.`
+          ? text("site-menu-private-setting")
+          : text("site-menu-keep-links-note", { scope: at })
       )
     );
   }
@@ -3044,7 +3070,7 @@ class SiteControls {
       id: "sval-site-identify-as-chrome",
       checked: on,
       attrs: {
-        "aria-label": "Identify as Chrome",
+        "aria-label": text("site-menu-identify-as-chrome"),
         ...(media.isPrivate ? { "aria-disabled": "true" } : {}),
       },
     });
@@ -3060,7 +3086,10 @@ class SiteControls {
       doc,
       "div",
       { className: "sval-site-section", attrs: { role: "group" } },
-      this.heading("Compatibility", "Reloads the tab"),
+      this.heading(
+        text("site-menu-compatibility-heading"),
+        text("site-menu-reloads-tab")
+      ),
       htmlElement(
         doc,
         "div",
@@ -3076,7 +3105,7 @@ class SiteControls {
             doc,
             "span",
             { className: "sval-prot-switch-label" },
-            "Identify as Chrome"
+            text("site-menu-identify-as-chrome")
           )
         ),
         toggle
@@ -3086,8 +3115,8 @@ class SiteControls {
         "span",
         { className: "sval-prot-sub sval-site-note" },
         media.isPrivate
-          ? "A private window can't change this setting."
-          : "Tells this site you're using Chrome. Some sites block other browsers or don't work properly in them."
+          ? text("site-menu-private-setting")
+          : text("site-menu-identify-as-chrome-note")
       )
     );
   }
@@ -3103,7 +3132,7 @@ class SiteControls {
     const { doc, win } = this;
     const values = win.ZoomManager.zoomValues;
     const last = values.length - 1;
-    const heading = this.heading("Zoom");
+    const heading = this.heading(text("site-menu-zoom"));
     const reset = htmlElement(
       doc,
       "sval-button",
@@ -3112,7 +3141,7 @@ class SiteControls {
         id: ZOOM_RESET_ID,
         attrs: { size: "small" },
       },
-      "Reset"
+      text("site-menu-zoom-reset")
     );
     reset.addEventListener("click", () => win.FullZoom.resetFromURLBar());
     const slider = htmlElement(doc, "input", {
@@ -3122,7 +3151,7 @@ class SiteControls {
       min: 0,
       max: last,
       step: 1,
-      attrs: { "aria-label": "Zoom" },
+      attrs: { "aria-label": text("site-menu-zoom") },
     });
     slider.addEventListener("input", () =>
       win.FullZoom.setZoom(values[slider.valueAsNumber], media.browser)
@@ -3156,7 +3185,7 @@ class SiteControls {
       {
         className: "sval-site-section",
         id: "sval-site-zoom-section",
-        attrs: { role: "group", "aria-label": "Zoom" },
+        attrs: { role: "group", "aria-label": text("site-menu-zoom") },
       },
       heading,
       htmlElement(
@@ -3205,12 +3234,12 @@ class SiteControls {
     const zoom = win.ZoomManager.getZoomForBrowser(browser);
     const percent = Math.round(zoom * 100);
     const atDefault = percent == Math.round(fallback * 100);
-    const text = `${percent}%`;
+    const shown = text("site-menu-zoom-percent", { percent });
     slider.value = win.ZoomManager.zoomValues.indexOf(
       win.ZoomManager.snap(zoom)
     );
-    slider.setAttribute("aria-valuetext", text);
-    slider.closest(".sval-site-zoom-row").querySelector("output").value = text;
+    slider.setAttribute("aria-valuetext", shown);
+    slider.closest(".sval-site-zoom-row").querySelector("output").value = shown;
     doc.getElementById(ZOOM_RESET_ID).disabled = atDefault;
   }
 
@@ -3241,7 +3270,10 @@ class SiteControls {
       doc,
       "div",
       { className: "sval-site-section", attrs: { role: "group" } },
-      this.heading("Permissions", "Reloads the tab"),
+      this.heading(
+        text("site-menu-permissions-heading"),
+        text("site-menu-reloads-tab")
+      ),
       // Firefox keeps permissions per origin, whatever scope the title picks.
       media.scope.choice
         ? htmlElement(
@@ -3251,7 +3283,7 @@ class SiteControls {
               className: "sval-prot-sub sval-site-note",
               id: "sval-site-perm-scope",
             },
-            `These permissions are for ${media.host} only.`
+            text("site-menu-permissions-scope", { host: media.host })
           )
         : null
     );
@@ -3271,7 +3303,7 @@ class SiteControls {
         id: "sval-site-storage-grants",
         attrs: { role: "group" },
       },
-      this.heading("Embedded sites that can keep you signed in on this site")
+      this.heading(text("site-menu-storage-grants-heading"))
     );
     for (const id of shown) {
       storage.append(this.permissionRow(media, id, held, live));
@@ -3292,9 +3324,11 @@ class SiteControls {
     // Firefox gives every such permission one name, whatever link type the
     // site may open, so two of a site's rows would read alike.
     const linkType = linkTypeOf(id);
-    const label = linkType ? `Open ${linkType} links` : permissionLabel(id);
+    const label = linkType
+      ? text("site-permission-open-links", { type: linkType })
+      : permissionLabel(id);
     const words = permissionWords();
-    const value = words.get(state) ?? "Ask";
+    const value = words.get(state) ?? text("site-permission-ask");
     const choices = SP.getAvailableStates(id).filter(s => words.has(s));
     const menu = htmlElement(
       doc,
@@ -3305,7 +3339,7 @@ class SiteControls {
         dataset: { state: String(state) },
         attrs: {
           "aria-haspopup": "menu",
-          "aria-label": `${label}: ${value}`,
+          "aria-label": text("site-permission-value", { label, value }),
         },
       },
       value
@@ -3319,7 +3353,10 @@ class SiteControls {
       {
         className: "sval-prot-dismiss sval-site-clear",
         id: `sval-site-clear-${id}`,
-        attrs: { type: "icon", "aria-label": `Clear ${label}` },
+        attrs: {
+          type: "icon",
+          "aria-label": text("site-permission-clear", { label }),
+        },
       },
       glyph(doc, "sc-x")
     );
@@ -3350,10 +3387,10 @@ class SiteControls {
     let sub = "";
     let why = "";
     if (scope === SP.SCOPE_TEMPORARY && state === SP.ALLOW) {
-      sub = "Allowed for this visit";
+      sub = text("site-permission-allowed-visit");
       why = "visit";
     } else if (blocked) {
-      sub = `${blocked} blocked on this page`;
+      sub = text("site-permission-popups-blocked", { count: blocked });
       why = "popups-blocked";
     }
     return htmlElement(
@@ -3378,7 +3415,7 @@ class SiteControls {
                 doc,
                 "span",
                 { className: "sval-site-in-use" },
-                "In use"
+                text("site-permission-in-use")
               )
             : null
         ),
@@ -3442,7 +3479,7 @@ class SiteControls {
         id: "sval-site-data-clear",
       },
       glyph(doc, "sc-cookie", "sval-prot-row-icon"),
-      htmlElement(doc, "span", {}, "Clear cookies and site data")
+      htmlElement(doc, "span", {}, text("site-menu-clear-data"))
     );
     row.addEventListener("click", () => {
       this.confirmingClear = true;
@@ -3468,7 +3505,7 @@ class SiteControls {
       doc,
       "sval-button",
       { id: "sval-site-data-clear-cancel", attrs: { size: "small" } },
-      "Cancel"
+      text("site-menu-clear-data-cancel")
     );
     cancel.addEventListener("click", () => this.cancelClear());
     const go = htmlElement(
@@ -3478,7 +3515,7 @@ class SiteControls {
         id: "sval-site-data-clear-go",
         attrs: { type: "danger", size: "small" },
       },
-      "Clear and reload"
+      text("site-menu-clear-data-go")
     );
     go.addEventListener("click", () =>
       this.clearSiteData(media).catch(err =>
@@ -3502,13 +3539,13 @@ class SiteControls {
             doc,
             "span",
             { className: "sval-prot-media-title" },
-            `Clear cookies and site data for ${media.site}?`
+            text("site-menu-clear-data-title", { site: media.site })
           ),
           htmlElement(
             doc,
             "span",
             { className: "sval-prot-media-body" },
-            "You'll be signed out of this site and the tab will reload."
+            text("site-menu-clear-data-body")
           )
         )
       ),

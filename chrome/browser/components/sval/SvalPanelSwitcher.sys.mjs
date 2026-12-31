@@ -15,6 +15,7 @@
  */
 
 import * as SvalPanelModel from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import * as SvalTree from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 import * as SvalWorkspaceEntries from "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs";
 import {
@@ -22,6 +23,8 @@ import {
   SvalMenu,
   tidySeparators,
 } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
+
+const text = textFrom("sval/panel.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -578,7 +581,7 @@ export class SvalPanelSwitcher {
       SvalWorkspaceEntries.labelMenuEntry(
         // Draws nothing until the user gives the key one in Settings.
         { id: "newWorkspace", key: { id: lazy.NEW_WORKSPACE_KEY } },
-        "New Workspace…"
+        text("panel-workspace-new")
       )
     );
     SvalMenu.fill(menu, entries, { look: "panel" });
@@ -786,10 +789,13 @@ export class SvalPanelSwitcher {
             id: "openWorkspace",
             data: item.id,
             key: shiftEnter,
-            acceltext: `${lazy.shortcutText(shiftEnter)} or ${shiftClick}`,
+            acceltext: text("panel-workspace-open-keys", {
+              shortcut: lazy.shortcutText(shiftEnter),
+              click: shiftClick,
+            }),
             attributes: { "data-open-workspace-id": item.id },
           },
-          "Open in New Window"
+          text("panel-workspace-open-in-new-window")
         ),
         "separator"
       );
@@ -1536,12 +1542,15 @@ export class SvalPanelSwitcher {
       items: [
         // First, so a new Workspace is one right-click and one choice away
         // wherever a Workspace is shown.
-        { id: "newWorkspace", label: "New Workspace…" },
+        { id: "newWorkspace", label: text("panel-workspace-new") },
         "separator",
         // A Workspace no window shows can have one of its own, as the
         // switcher menu's entries offer; `#onWorkspaceMenuShowing` shows it
         // on the strip.
-        { id: "openWorkspace", label: "Open in New Window" },
+        {
+          id: "openWorkspace",
+          label: text("panel-workspace-open-in-new-window"),
+        },
         "separator",
         ...this.#workspaceCommandItems(),
         ...this.#stripNamesItems(),
@@ -1570,18 +1579,26 @@ export class SvalPanelSwitcher {
       "separator",
       {
         id: "stripNamesAll",
-        label: "Show Every Workspace's Name",
+        label: text("panel-strip-names-all"),
         data: "all",
       },
-      { id: "stripNamesNone", label: "Hide Workspace Names", data: "none" },
+      {
+        id: "stripNamesNone",
+        label: text("panel-strip-names-none"),
+        data: "none",
+      },
       {
         id: "stripNamesMenu",
-        label: "Show Workspace Names",
+        label: text("panel-strip-names-show"),
         items: [
-          { id: "stripNamesShowAll", label: "On Every Workspace", data: "all" },
+          {
+            id: "stripNamesShowAll",
+            label: text("panel-strip-names-show-all"),
+            data: "all",
+          },
           {
             id: "stripNamesShowCurrent",
-            label: "On the Current Workspace",
+            label: text("panel-strip-names-show-current"),
             data: "current",
           },
         ],
@@ -1616,20 +1633,23 @@ export class SvalPanelSwitcher {
     return [
       // Labelled, and shown only for this device's agents, by
       // `#syncWorkspaceCommands`.
-      { id: "stopAgent", label: "Stop Agent" },
+      { id: "stopAgent", label: text("panel-workspace-stop-agent") },
       // Labelled with the agent's name, and shown with Stop, by
       // `#syncWorkspaceCommands`.
-      { id: "agentPermissions", label: "Permissions…" },
+      {
+        id: "agentPermissions",
+        label: text("panel-workspace-permissions"),
+      },
       "separator",
       // Labelled, and hidden while nothing plays, by
       // `#syncWorkspaceCommands`.
-      { id: "media", label: "Pause Media" },
+      { id: "media", label: text("panel-media-pause") },
       "separator",
-      { id: "edit", label: "Edit…" },
-      { id: "isolateWorkspace", label: "Isolate Workspace…" },
-      { id: "shareWorkspace", label: "Stop isolating Workspace…" },
+      { id: "edit", label: text("panel-workspace-edit") },
+      { id: "isolateWorkspace", label: text("panel-workspace-isolate") },
+      { id: "shareWorkspace", label: text("panel-workspace-share") },
       "separator",
-      { id: "deleteWorkspace", label: "Delete Workspace…" },
+      { id: "deleteWorkspace", label: text("panel-workspace-delete") },
     ];
   }
 
@@ -1666,11 +1686,18 @@ export class SvalPanelSwitcher {
     const permissions = command("agentPermissions");
     permissions.hidden = !agent;
     if (agent) {
-      permissions.setAttribute("label", `${agent.label} Permissions…`);
+      permissions.setAttribute(
+        "label",
+        text("panel-workspace-agent-permissions", { agent: agent.label })
+      );
     }
     stop.setAttribute(
       "label",
-      this.#view.settings.isAgentStopped(id) ? "Resume Agent" : "Stop Agent"
+      text(
+        this.#view.settings.isAgentStopped(id)
+          ? "panel-workspace-resume-agent"
+          : "panel-workspace-stop-agent"
+      )
     );
     const media = command("media");
     const action = this.workspaceMedia(id);
@@ -1883,7 +1910,7 @@ export class SvalPanelSwitcher {
       "separator",
       SvalWorkspaceEntries.labelMenuEntry(
         { id: "moveWorkspace:", data: "" },
-        "New Workspace…"
+        text("panel-workspace-new")
       )
     );
     const devices = others.filter(item => item.device);

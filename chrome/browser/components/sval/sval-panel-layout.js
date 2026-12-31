@@ -62,7 +62,7 @@
     _buildResizer(container) {
       return buildEdge(container, {
         className: "sval-panel-resizer",
-        label: "Resize panel",
+        label: this._text("panel-resize-label"),
         keep: width => this._setPanelWidth(width),
         snap: (width, growing) => this._snapWidth(width, growing),
       });

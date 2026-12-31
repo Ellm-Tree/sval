@@ -15,6 +15,10 @@
  * failed change of folder leaves the folder in use signed in.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/first-run.ftl");
+
 const lazy = {};
 
 // Lazy, so the panel model can name a remote folder without loading the
@@ -511,31 +515,25 @@ export const SvalRemoteFolder = {
     }
     const smb = parseSmbRoot(root);
     const host = smb?.host;
-    const smbPlace = smb?.folder ? "folder you chose" : "share you entered";
+    // An SMB root names a folder in a share, or the share alone.
+    const smbPlace = smb?.folder ? "folder" : "share";
     const cloud = parseCloudRoot(root);
     const name = cloud?.name;
-    const cloudGone = cloud?.folder
-      ? `Sval can't find the folder you chose in your ${name}.`
-      : `Sval can't find any storage in your ${name}. Open ${name} in a ` +
-        `browser tab to set up your storage, then try again.`;
-    const text = {
-      "sign-in": smb
-        ? `${host} didn't accept the username and password you entered.`
-        : `${name} didn't accept Sval's sign-in.`,
-      denied: smb
-        ? `${host} accepted the username and password, but the account ` +
-          `doesn't have access to the ${smbPlace}.`
-        : `Your ${name} doesn't let Sval open the folder you chose.`,
-      gone: smb ? `Sval can't find the ${smbPlace} on ${host}.` : cloudGone,
-      refused: `Sval couldn't open your ${name} because ${name} sent back an error: ${code}.`,
-      unreadable: `Sval couldn't open your ${name} because Sval couldn't read what ${name} sent back.`,
-      "setting-up": `${name} is still setting up your storage. Try again in a few minutes.`,
-      unreachable: smb
-        ? `Sval can't reach ${host}. Check the server address and make ` +
-          `sure this device is on the same network as the server.`
-        : `Sval can't reach ${name}. Check your internet connection.`,
+    const id = {
+      "sign-in": smb ? "smb-sign-in" : "cloud-sign-in",
+      denied: smb ? `smb-denied-${smbPlace}` : "cloud-denied",
+      gone: smb
+        ? `smb-gone-${smbPlace}`
+        : `cloud-gone-${cloud?.folder ? "folder" : "storage"}`,
+      refused: "cloud-refused",
+      unreadable: "cloud-unreadable",
+      "setting-up": "cloud-setting-up",
+      unreachable: smb ? "smb-unreachable" : "cloud-unreachable",
     }[problem];
-    return { problem, text };
+    return {
+      problem,
+      text: text(`first-run-remote-${id}`, { host, name, code }),
+    };
   },
 
   /**
@@ -603,23 +601,23 @@ export const SvalRemoteFolder = {
     if (answer.error === "UnknownError" && code && !/^4(00|09)/.test(code)) {
       return {
         problem: "refused",
-        text: `Sval couldn't make the folder because ${name} sent back an error: ${code}.`,
+        text: text("first-run-remote-make-refused", { name, code }),
       };
     }
     if (["UnknownError", "Exists", "InvalidRequest"].includes(answer.error)) {
       return {
         problem: "not-made",
-        text:
-          `${name} couldn't make a folder with that name. Try a different ` +
-          `name.`,
+        text: text("first-run-remote-make-not-made", { name }),
       };
     }
-    const { problem, text } = this.problemOf(top, answer);
+    const found = this.problemOf(top, answer);
     const said = {
-      denied: `${name} doesn't let Sval make the folder.`,
-      refused: `Sval couldn't make the folder because ${name} sent back an error: ${code}.`,
-    };
-    return { problem, text: said[problem] ?? text };
+      denied: "first-run-remote-make-denied",
+      refused: "first-run-remote-make-refused",
+    }[found.problem];
+    return said
+      ? { problem: found.problem, text: text(said, { name, code }) }
+      : found;
   },
 
   /**
@@ -629,10 +627,9 @@ export const SvalRemoteFolder = {
    * @returns {string}
    */
   keychainNote() {
-    return (
-      `If macOS asks whether Sval can use ` +
-      `“${lazy.SvalSecretStore.userLabel()}”, choose Always Allow.`
-    );
+    return text("first-run-remote-keychain-note", {
+      label: lazy.SvalSecretStore.userLabel(),
+    });
   },
 
   /** Forgets what was read, so a test starts from the store. */

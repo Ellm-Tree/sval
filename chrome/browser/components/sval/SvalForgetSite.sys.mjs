@@ -17,6 +17,9 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -393,12 +396,12 @@ const SVAL_PARTS = {
   },
 
   hiddenLines(site) {
-    const { text, removed } = lazy.forgetSite(
+    const { text: filters, removed } = lazy.forgetSite(
       lazy.SvalBlocking.myFilters,
       site
     );
     if (removed) {
-      lazy.SvalBlocking.setMyFilters(text);
+      lazy.SvalBlocking.setMyFilters(filters);
     }
   },
 
@@ -438,20 +441,36 @@ const SVAL_PARTS = {
   },
 };
 
-/** What the confirm and a failed Forget call each part. */
-export const LABELS = Object.freeze({
-  choices: "Settings for this site",
-  exceptions: "Fingerprinting exceptions",
-  hiddenLines: "Removed-element rules",
-  favorites: "Favorites and pins",
-  archive: "Archived tabs",
-  history: "History",
-  downloads: "Downloads",
-  data: "Cookies and site data",
-  caches: "Caches",
-  permissions: "Permissions",
-  certExceptions: "Certificate exceptions",
-});
+/** The message that names each part. */
+const LABEL_IDS = {
+  choices: "site-forget-part-choices",
+  exceptions: "site-forget-part-exceptions",
+  hiddenLines: "site-forget-part-hidden-lines",
+  favorites: "site-forget-part-favorites",
+  archive: "site-forget-part-archive",
+  history: "site-forget-part-history",
+  downloads: "site-forget-part-downloads",
+  data: "site-forget-part-data",
+  caches: "site-forget-part-caches",
+  permissions: "site-forget-part-permissions",
+  certExceptions: "site-forget-part-cert-exceptions",
+};
+
+/**
+ * What the confirm and a failed Forget call each part, read from the Fluent
+ * file each time a part's label is read.
+ */
+export const LABELS = Object.freeze(
+  Object.defineProperties(
+    {},
+    Object.fromEntries(
+      Object.entries(LABEL_IDS).map(([part, id]) => [
+        part,
+        { enumerable: true, get: () => text(id) },
+      ])
+    )
+  )
+);
 
 /**
  * The parts Forget removes from every device, through sync. History goes
@@ -469,27 +488,8 @@ export const SYNCED_PARTS = new Set([
 /** Why a part was not forgotten: {@link SvalForgetSite.retry} puts every failure down to the disk. */
 export const FAILED_REASON = "Sval couldn't write to the disk.";
 
-/** The confirm's figure for a part still being counted. */
-export const COUNTING = "Counting…";
-
-/** How a failed Forget's title counts its parts. */
-const NUMBER_WORDS = [
-  "One",
-  "Two",
-  "Three",
-  "Four",
-  "Five",
-  "Six",
-  "Seven",
-  "Eight",
-  "Nine",
-  "Ten",
-];
-
 /** The page the confirm shows in outside Settings. */
 const CONFIRM_URL = "chrome://browser/content/sval/forget-site.xhtml";
-
-const counted = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * A part's figure in the confirm.
@@ -498,27 +498,33 @@ const counted = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * @param {object} counts From `countsFor`.
  * @param {boolean} [waiting] Whether stored data is still being read.
  * @returns {?string} Null for a part holding nothing, "" for Caches, which
- *   have no size of their own and are listed when the site stores data.
+ *   have no size of their own and are listed when the site stores data, and
+ *   the message `site-forget-counting` for a part still being counted.
  */
 export function figureOf(part, counts, waiting = false) {
   const n = counts[part];
   switch (part) {
     case "history":
-      return n ? counted(n, "visit") : null;
-    case "data":
+      return n ? text("site-forget-visits", { count: n }) : null;
+    case "data": {
       if (waiting || counts.dataJars === null) {
-        return COUNTING;
+        return text("site-forget-counting");
       }
       if (!counts.dataJars) {
         return null;
       }
       // A jar with cookies and no stored data has no size to show.
-      return counts.dataBytes
-        ? lazy.DownloadUtils.convertByteUnits(counts.dataBytes).join(" ")
-        : "Cookies only";
+      if (!counts.dataBytes) {
+        return text("site-forget-cookies-only");
+      }
+      const [size, unit] = lazy.DownloadUtils.convertByteUnits(
+        counts.dataBytes
+      );
+      return text("site-forget-size", { size, unit });
+    }
     case "caches":
       if (waiting || counts.dataBytes === null) {
-        return COUNTING;
+        return text("site-forget-counting");
       }
       return counts.dataBytes ? "" : null;
     default:
@@ -534,9 +540,7 @@ export function figureOf(part, counts, waiting = false) {
  * @returns {string}
  */
 export function notForgottenTitle(site, n) {
-  return n === 1
-    ? `One part of ${site} wasn't forgotten`
-    : `${NUMBER_WORDS[n - 1] ?? n} parts of ${site} weren't forgotten`;
+  return text("site-forget-failed-title", { site, count: n });
 }
 
 /**
@@ -568,9 +572,10 @@ function drawConfirm(view) {
   }
   const doc = details.ownerDocument;
   const waiting = view.waiting(view);
+  const counting = text("site-forget-counting");
   const groups = [
-    ["every", "On every device", []],
-    ["this", "On this device", []],
+    ["every", text("site-forget-on-every-device"), []],
+    ["this", text("site-forget-on-this-device"), []],
   ];
   for (const part of PARTS) {
     const figure = figureOf(part, counts, waiting);
@@ -593,7 +598,7 @@ function drawConfirm(view) {
           "span",
           {
             className: "sval-forget-count",
-            dataset: { counting: String(figure === COUNTING) },
+            dataset: { counting: String(figure === counting) },
           },
           figure
         )
@@ -616,13 +621,13 @@ function drawConfirm(view) {
           doc,
           "span",
           { className: "sval-forget-part" },
-          `Settings for addresses on ${site}`
+          text("site-forget-part-hosts", { site })
         ),
         htmlElement(
           doc,
           "span",
           { className: "sval-forget-count" },
-          counted(view.hosts.length, "host")
+          text("site-forget-hosts", { count: view.hosts.length })
         )
       )
     );
@@ -656,16 +661,16 @@ function drawConfirm(view) {
     );
   // A visit another device has not published yet is out of the forgetting
   // device's reach, as it is out of a clear's.
-  const unsynced = counts.history
-    ? ` Some of ${site}'s history can stay on your other devices.`
-    : "";
+  const unsynced = !!counts.history;
   details.replaceChildren(
     ...lists,
     htmlElement(
       doc,
       "p",
-      { className: "sval-forget-foot", dataset: { unsynced: !!unsynced } },
-      `Sval removes the synced parts from your other devices too. You can't undo forgetting ${site}.${unsynced}`
+      { className: "sval-forget-foot", dataset: { unsynced } },
+      text(unsynced ? "site-forget-foot-unsynced" : "site-forget-foot", {
+        site,
+      })
     )
   );
   if (waiting) {
@@ -724,12 +729,12 @@ async function forgetFromWindow(win, site, parts, counts) {
     tone: "danger",
     state: "forget-failed",
     title: notForgottenTitle(site, failed.length),
-    body: FAILED_REASON,
+    body: text("site-forget-failed-reason"),
     details: failed.map(({ part }) => [
       LABELS[part],
       figureOf(part, counts) || "",
     ]),
-    primary: "Try again",
+    primary: text("site-forget-try-again"),
   });
   if (answer.ok) {
     await forgetFromWindow(
@@ -814,9 +819,9 @@ export const SvalForgetSite = {
       redraw: () => drawConfirm(view),
     };
     const asked = await ask({
-      title: `Forget ${site}?`,
-      body: "In every Workspace, this clears:",
-      ok: `Forget ${site}`,
+      title: text("site-forget-title", { site }),
+      body: text("site-forget-body"),
+      ok: text("site-forget-ok", { site }),
       tone: "danger",
       icon: "trash",
       state: "forget",

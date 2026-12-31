@@ -13,6 +13,10 @@
  * this menu opens on a pinned button alone.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
@@ -106,15 +110,15 @@ export const SvalExtensionButtonMenu = {
       return [];
     }
     return [
-      { id: "manage", label: "Manage Extension" },
-      { id: "disable", label: "Disable Extension…" },
-      { id: "remove", label: "Remove Extension" },
+      { id: "manage", label: text("extensions-menu-manage") },
+      { id: "disable", label: text("extensions-menu-disable") },
+      { id: "remove", label: text("extensions-menu-remove") },
       "separator",
       // A button in the toolbar is pinned, so the item is ticked and
       // unpins it.
       {
         id: "pin",
-        label: "Pin to Toolbar",
+        label: text("extensions-menu-pin-to-toolbar"),
         type: "checkbox",
         autocheck: false,
         checked: true,

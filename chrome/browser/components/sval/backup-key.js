@@ -21,6 +21,11 @@ const { SvalLog, describeError } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLog.sys.mjs"
 );
 
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/export.ftl");
+
 const SvalBackupSheet = {
   _args: null,
 
@@ -48,9 +53,9 @@ const SvalBackupSheet = {
             : [group]
         )
     );
-    this._els.fingerprint.textContent = `Fingerprint ${String(
-      this._args.fingerprint ?? ""
-    ).slice(0, 16)}`;
+    this._els.fingerprint.textContent = text("backup-key-fingerprint", {
+      fingerprint: String(this._args.fingerprint ?? "").slice(0, 16),
+    });
     this._els.save.addEventListener("click", () =>
       this.save().catch(err =>
         SvalLog.error(`the backup sheet's save failed: ${describeError(err)}`)
@@ -64,15 +69,10 @@ const SvalBackupSheet = {
   /** The text a saved backup holds: the code and the words around it. */
   _text() {
     return (
-      "Sval sync key\n\n" +
+      `${text("backup-key-file-title")}\n\n` +
       `${this._code}\n\n` +
       `${this._els.fingerprint.textContent}\n\n` +
-      "The sync key unlocks your synced Sval Workspaces. Only your devices " +
-      "have the sync key. Keep the sync key in a secure note in a password " +
-      "manager. Never keep the sync key in the sync folder. If you lose " +
-      "every device, set up Sval on a new device. Choose \u201cI use Sval " +
-      "on another device\u201d, then the sync folder, then \u201cRestore " +
-      "from a backup\u201d. Paste the code above.\n"
+      `${text("backup-key-file-body")}\n`
     );
   },
 
@@ -82,10 +82,10 @@ const SvalBackupSheet = {
     );
     picker.init(
       window.browsingContext,
-      "Save your sync key",
+      text("backup-key-save-title"),
       Ci.nsIFilePicker.modeSave
     );
-    picker.defaultString = "Sval sync key.txt";
+    picker.defaultString = `${text("backup-key-file-name")}.txt`;
     picker.displayDirectory = Services.dirsvc.get("Docs", Ci.nsIFile);
     const result = await new Promise(resolve => picker.open(resolve));
     if (
@@ -103,10 +103,10 @@ const SvalBackupSheet = {
    * @param {string} path
    */
   async saveTo(path) {
-    const { verdict, text } = this._args.checkDestination(path);
+    const { verdict, text: said } = this._args.checkDestination(path);
     if (verdict === "refuse") {
       this._els.status.dataset.state = "refused";
-      this._els.status.textContent = text;
+      this._els.status.textContent = said;
       return;
     }
     // The file holds the key that opens every synced workspace, and the user
@@ -118,16 +118,14 @@ const SvalBackupSheet = {
     } catch (err) {
       SvalLog.warn(`the key's backup was not saved: ${describeError(err)}`);
       this._els.status.dataset.state = "failed";
-      this._els.status.textContent =
-        "Sval couldn't save the sync key in the chosen place. Choose " +
-        "another place, or copy the sync key.";
+      this._els.status.textContent = text("backup-key-save-failed");
       return;
     }
     this._args.saved = true;
     // A risky place stays open to say so; Done closes it.
     if (verdict === "warn") {
       this._els.status.dataset.state = "saved-warned";
-      this._els.status.textContent = text;
+      this._els.status.textContent = said;
       return;
     }
     window.close();
@@ -143,11 +141,9 @@ const SvalBackupSheet = {
       .getService(Ci.nsIClipboardHelper)
       .copyString(this._code, null, Ci.nsIClipboardHelper.Sensitive);
     this._args.saved = true;
-    this._els.copy.showDone("Copied");
+    this._els.copy.showDone(text("backup-key-copied"));
     this._els.status.dataset.state = "copied";
-    this._els.status.textContent =
-      "Sval copied the sync key. Paste the sync key into a secure note in " +
-      "a password manager.";
+    this._els.status.textContent = text("backup-key-copied-status");
   },
 
   print() {

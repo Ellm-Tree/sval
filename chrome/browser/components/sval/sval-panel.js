@@ -33,6 +33,11 @@
 var SvalPanel = {
   _initialized: false,
 
+  /** Formats a message of `sval/panel.ftl`. */
+  _text: ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  ).textFrom("sval/panel.ftl"),
+
   /**
    * Resolves when `init` has finished, whether it succeeded or not. A test
    * that needs the window's own panel out of its way has to know when startup
@@ -1080,7 +1085,7 @@ var SvalPanel = {
     const favoritesLabel = htmlElement(document, "span", {
       attrs: { class: "sval-label" },
     });
-    favoritesLabel.textContent = "Favorites";
+    favoritesLabel.textContent = this._text("panel-favorites-button");
     favorites.append(favoritesLabel);
     const favoritesBar = htmlElement(document, "div", {
       attrs: { class: "sval-favorites-bar" },
@@ -1100,9 +1105,10 @@ var SvalPanel = {
     const addTabLabel = htmlElement(document, "span", {
       attrs: { class: "sval-label" },
     });
-    addTabLabel.textContent = "New tab";
+    const newTab = this._text("panel-new-tab-button");
+    addTabLabel.textContent = newTab;
     addTab.append(addTabLabel);
-    this._modules.keepKeyDescribed(addTab, "key_newNavigatorTab", "New tab");
+    this._modules.keepKeyDescribed(addTab, "key_newNavigatorTab", newTab);
     // "New workspace" is not here: a workspace is made where workspaces are
     // chosen, the switcher (`SvalPanelSwitcher.fill`).
     // Named in its tooltip as New tab is, which is all the 48px panel shows
@@ -1111,13 +1117,13 @@ var SvalPanel = {
       attrs: {
         class: "sval-newtab is-folder",
         "data-command": "addGroup",
-        title: "New group",
+        title: this._text("panel-new-group-button"),
       },
     });
     const addGroupLabel = htmlElement(document, "span", {
       attrs: { class: "sval-label" },
     });
-    addGroupLabel.textContent = "New group";
+    addGroupLabel.textContent = this._text("panel-new-group-button");
     addGroup.append(addGroupLabel);
     // New tab first: with Firefox's strip gone the panel is the only tab
     // surface, so the commonest act a tab surface has needs the first place in
@@ -1189,8 +1195,8 @@ var SvalPanel = {
       attrs: {
         class: "sval-feedback-button",
         "data-command": "toggleFeedback",
-        title: "Send Feedback",
-        "aria-label": "Send Feedback",
+        title: this._text("panel-feedback-button"),
+        "aria-label": this._text("panel-feedback-button"),
       },
     });
     // The window's now-playing card (spec §10.7), across the top of the
@@ -1203,7 +1209,7 @@ var SvalPanel = {
       attrs: {
         class: "sval-media-bar",
         role: "group",
-        "aria-label": "Now Playing",
+        "aria-label": this._text("panel-media-card-label"),
       },
     });
     mediaBar.hidden = true;
@@ -1249,7 +1255,7 @@ var SvalPanel = {
         type: "range",
         min: "0",
         step: "any",
-        "aria-label": "Position",
+        "aria-label": this._text("panel-media-position-label"),
       },
     });
     mediaScrubber.addEventListener("input", () => this._scrubMedia(false));
@@ -1267,8 +1273,8 @@ var SvalPanel = {
         attrs: {
           class: "sval-media-control",
           "data-command": "mediaPictureInPicture",
-          title: "Watch in Picture-in-Picture",
-          "aria-label": "Watch in Picture-in-Picture",
+          title: this._text("panel-media-picture-in-picture"),
+          "aria-label": this._text("panel-media-picture-in-picture"),
           disabled: "",
         },
       })
@@ -1285,8 +1291,8 @@ var SvalPanel = {
         attrs: {
           class: "sval-media-control",
           "data-command": "mediaStop",
-          title: "Stop",
-          "aria-label": "Stop",
+          title: this._text("panel-media-stop"),
+          "aria-label": this._text("panel-media-stop"),
         },
       })
     );

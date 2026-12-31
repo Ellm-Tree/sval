@@ -10,6 +10,10 @@
  * there with nothing chosen installs nothing.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/first-run.ftl");
+
 const STEPS = Object.freeze({
   intro: "intro",
   question: "question",
@@ -106,7 +110,9 @@ export const SvalFirstRunModel = Object.freeze({
    * The name the Workspace step offers, and the one the first Workspace
    * takes when the user leaves first run without that step's answer.
    */
-  FIRST_WORKSPACE_NAME: "Default Workspace",
+  get FIRST_WORKSPACE_NAME() {
+    return text("first-run-workspace-name");
+  },
 
   /**
    * The new path's steps whose Continue records the answer and whose write

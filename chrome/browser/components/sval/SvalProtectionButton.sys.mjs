@@ -35,6 +35,9 @@ import {
 } from "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -427,12 +430,15 @@ export function connectionOf(browser, security = securityOf(browser)) {
   };
 }
 
-/** The word a wrong connection adds beside the button's shield. */
+/**
+ * The message for the word a wrong connection adds beside the button's
+ * shield.
+ */
 const CONNECTION_LABELS = {
-  http: "Not secure",
-  "https-only-error": "Not secure",
-  "cert-error": "Not secure",
-  dangerous: "Dangerous site",
+  http: "site-protection-label-not-secure",
+  "https-only-error": "site-protection-label-not-secure",
+  "cert-error": "site-protection-label-not-secure",
+  dangerous: "site-protection-label-dangerous",
 };
 
 /**
@@ -441,8 +447,8 @@ const CONNECTION_LABELS = {
  * @param {object} security From `securityOf`.
  * @returns {{kind: string, title: string, status: string, name?: string,
  *   line?: string, vouched: boolean}} For a page Gecko vouches for, `name`
- *   begins the button's accessible name and `line` is the panel's
- *   connection line.
+ *   is the button's accessible name and `line` is the panel's connection
+ *   line.
  */
 function internalOf(security) {
   const { uri, internal, extension } = security;
@@ -452,7 +458,7 @@ function internalOf(security) {
     return {
       kind: "other",
       title: uri.schemeIs("about") ? uri.spec : `${uri.scheme}:`,
-      status: "Not a website",
+      status: text("site-protection-internal-other-status"),
       vouched: false,
     };
   }
@@ -460,28 +466,30 @@ function internalOf(security) {
     return {
       kind: "extension",
       title: extension.name,
-      status: "An extension's page",
-      name: `${extension.name}, an extension's page`,
-      line: "From an extension",
+      status: text("site-protection-internal-extension-status"),
+      name: text("site-protection-internal-extension-name", {
+        extension: extension.name,
+      }),
+      line: text("site-protection-internal-extension-line"),
       vouched: true,
     };
   }
   if (internal === "file") {
     return {
       kind: "file",
-      title: "Local file",
-      status: "On this device",
-      name: "Local file",
-      line: "A file on this device",
+      title: text("site-protection-internal-file-title"),
+      status: text("site-protection-internal-file-status"),
+      name: text("site-protection-internal-file-name"),
+      line: text("site-protection-internal-file-line"),
       vouched: true,
     };
   }
   return {
     kind: "sval",
-    title: "Sval",
-    status: "Sval's own page",
-    name: "Sval page",
-    line: "Built into Sval",
+    title: text("site-protection-internal-sval-title"),
+    status: text("site-protection-internal-sval-status"),
+    name: text("site-protection-internal-sval-name"),
+    line: text("site-protection-internal-sval-line"),
     vouched: true,
   };
 }
@@ -720,53 +728,60 @@ export function stateOf(
 export function nameOf(state) {
   const name = protectionName(state);
   return state.breach
-    ? `${name} · Data breach in ${breachMonth(state.breach)}`
+    ? text("site-protection-name-breach", {
+        name,
+        month: breachMonth(state.breach),
+      })
     : name;
 }
 
+/** The message for the button's name on a page Sval did not load. */
 const CONNECTION_NAMES = {
-  dangerous: "Dangerous site. Sval blocked it.",
-  "cert-error": "Certificate error. Sval didn't load the page.",
-  "https-only-error": "Connection not secure. Sval didn't load the page.",
-  "net-error": "Page not loaded.",
+  dangerous: "site-protection-name-dangerous",
+  "cert-error": "site-protection-name-cert-error",
+  "https-only-error": "site-protection-name-https-only-error",
+  "net-error": "site-protection-name-net-error",
 };
 
 function protectionName(state) {
   const { kind } = state.connection;
   if (state.internal) {
     return state.internal.vouched
-      ? `${state.internal.name}. Protections apply only to websites.`
-      : "Protections apply only to websites.";
+      ? state.internal.name
+      : text("site-protection-name-internal");
   }
   if (CONNECTION_NAMES[kind]) {
-    return CONNECTION_NAMES[kind];
+    return text(CONNECTION_NAMES[kind]);
   }
-  const prefix =
-    {
-      http: "Connection not secure. ",
-      mixed: "Parts of this page aren't secure. ",
-      exception: "You trust this site's certificate. Sval couldn't verify it. ",
-    }[kind] ?? "";
-  return prefix + pageName(state);
+  // The message that says what is wrong with the connection before what
+  // the protections did.
+  const warned = {
+    http: "site-protection-name-http",
+    mixed: "site-protection-name-mixed",
+    exception: "site-protection-name-exception",
+  }[kind];
+  const protections = pageName(state);
+  return warned ? text(warned, { protections }) : protections;
 }
 
 function pageName(state) {
   if (state.look === "off") {
-    return "Protections off for this site";
+    return text("site-protection-name-off");
   }
   const { blocked, ads, fingerprinting } = state.log;
-  const counts = [
-    blocked && `${blocked} ${blocked === 1 ? "tracker" : "trackers"}`,
-    ads && `${ads} ${ads === 1 ? "ad" : "ads"}`,
+  // One message for each mix of counts the page has, named for the mix.
+  const counted = [
+    blocked && "trackers",
+    ads && "ads",
+    fingerprinting && "fingerprinters",
   ].filter(Boolean);
-  const parts = [
-    counts.length && `${counts.join(" and ")} blocked`,
-    fingerprinting &&
-      `${fingerprinting} ${
-        fingerprinting === 1 ? "fingerprinter" : "fingerprinters"
-      } foiled`,
-  ].filter(Boolean);
-  return parts.length ? `Protections: ${parts.join(", ")}` : "Protections on";
+  return counted.length
+    ? text(`site-protection-name-${counted.join("-")}`, {
+        trackers: blocked,
+        ads,
+        fingerprinters: fingerprinting,
+      })
+    : text("site-protection-name-on");
 }
 
 /**
@@ -785,19 +800,14 @@ export function protectionFooter(doc, isPrivate, linkProps, onManage) {
       doc,
       "div",
       { className: "sval-prot-footer" },
-      htmlElement(
-        doc,
-        "span",
-        {},
-        "Choices made in private windows last until you close them, and never sync."
-      )
+      htmlElement(doc, "span", {}, text("site-protection-footer-private"))
     );
   }
   const link = htmlElement(
     doc,
     "a",
     { ...linkProps, href: "#" },
-    "Manage sites"
+    text("site-protection-manage-sites")
   );
   link.addEventListener("click", event => {
     event.preventDefault();
@@ -807,7 +817,7 @@ export function protectionFooter(doc, isPrivate, linkProps, onManage) {
     doc,
     "div",
     { className: "sval-prot-footer" },
-    htmlElement(doc, "span", {}, "Your choices sync to all your devices."),
+    htmlElement(doc, "span", {}, text("site-protection-footer-sync")),
     link
   );
 }
@@ -990,7 +1000,7 @@ export function segments(doc, name, label, choices, current, pick) {
       look: "segments",
       attrs: { "aria-label": label },
     },
-    ...choices.map(({ value, text, title }) =>
+    ...choices.map(({ value, text: words, title }) =>
       htmlElement(
         doc,
         "sval-choice-option",
@@ -999,7 +1009,7 @@ export function segments(doc, name, label, choices, current, pick) {
           value,
           ...(title ? { title } : {}),
         },
-        text
+        words
       )
     )
   );
@@ -1009,13 +1019,17 @@ export function segments(doc, name, label, choices, current, pick) {
 }
 
 /**
- * The groups a count row lists: its title, and the row's glyph.
+ * The groups a count row lists: the message for its title, and the row's
+ * glyph. The title's message with `-on` names the group's list for a site.
  */
 const LIST_GROUPS = {
-  trackers: { title: "Trackers blocked", icon: "pr-tracker" },
-  ads: { title: "Ads blocked", icon: "pr-ads" },
-  fingerprinting: { title: "Fingerprinting foiled", icon: "pr-fingerprint" },
-  allowed: { title: "Trackers loaded", icon: "pr-tracker" },
+  trackers: { title: "site-protection-list-trackers", icon: "pr-tracker" },
+  ads: { title: "site-protection-list-ads", icon: "pr-ads" },
+  fingerprinting: {
+    title: "site-protection-list-fingerprinting",
+    icon: "pr-fingerprint",
+  },
+  allowed: { title: "site-protection-list-allowed", icon: "pr-tracker" },
 };
 
 /**
@@ -1335,7 +1349,7 @@ export class ProtectionButton {
     // or another tab is showing.
     this.popover = SvalPopover.create(doc, {
       name: PANEL_ID,
-      label: "Protections",
+      label: text("site-protection-panel-label"),
       // The panel hangs past the button's outer edge, and the button stands
       // near the window's; a slide keeps it whole at the screen's edge
       // (`nsMenuPopupFrame::SlideOrResize`) where a flip would narrow it.
@@ -1601,7 +1615,8 @@ export class ProtectionButton {
     button
       .querySelector(".sval-prot-shield")
       .setAttribute("data-icon", shieldOf(state));
-    const word = CONNECTION_LABELS[state.connection.kind] ?? "";
+    const label = CONNECTION_LABELS[state.connection.kind];
+    const word = label ? text(label) : "";
     button.querySelector(".sval-prot-label-word").textContent = word;
     button.toggleAttribute("sval-label", !!word);
     button.toggleAttribute("sval-breach", !!state.breach);
@@ -1737,12 +1752,12 @@ export class ProtectionButton {
     let title = state.site;
     let status =
       state.protections === "off"
-        ? "Protections off for this site"
-        : "Protections on";
+        ? text("site-protection-status-off")
+        : text("site-protection-status-on");
     if (state.internal) {
       ({ title, status } = state.internal);
     } else if (!state.connection.loaded) {
-      status = "Page not loaded";
+      status = text("site-protection-status-not-loaded");
     } else if (state.scope.choice) {
       title = this.scopeDropdown(state).root;
     }
@@ -1822,7 +1837,9 @@ export class ProtectionButton {
       return null;
     }
     return keepsLine(state.host, [
-      own === "fingerprinting" ? "fingerprinting" : "protections",
+      own === "fingerprinting"
+        ? text("site-scope-kind-fingerprinting")
+        : text("site-scope-kind-protections"),
     ]);
   }
 
@@ -1835,28 +1852,32 @@ export class ProtectionButton {
   connectionLine(state) {
     const { doc } = this;
     const { kind, customRoot, blockedParts } = state.connection;
-    let secure = "Connection secure";
+    let secure = "site-connection-line-secure";
     let note = "";
     if (customRoot) {
-      secure = "Your security software or IT team can see this site";
+      secure = "site-connection-line-custom-root";
       note = "custom-root";
     } else if (blockedParts) {
-      secure = "Sval blocked unsafe parts of this page";
+      secure = "site-connection-line-blocked-parts";
       note = "blocked-parts";
     }
-    const text = {
-      secure,
-      associated: "Opened from another page",
-      http: "Connection not secure",
-      mixed: "Parts of this page aren't secure",
-      exception: "Certificate exception",
-      "cert-error": "Certificate error",
-      "https-only-error": "Connection not secure",
-      dangerous: "Dangerous site",
-      "net-error": "Not connected",
-      internal: state.internal?.line,
-      local: "No connection to show",
-    }[kind];
+    const words =
+      kind === "internal"
+        ? state.internal?.line
+        : text(
+            {
+              secure,
+              associated: "site-connection-line-associated",
+              http: "site-connection-line-http",
+              mixed: "site-connection-line-mixed",
+              exception: "site-connection-line-exception",
+              "cert-error": "site-connection-line-cert-error",
+              "https-only-error": "site-connection-line-https-only-error",
+              dangerous: "site-connection-line-dangerous",
+              "net-error": "site-connection-line-net-error",
+              local: "site-connection-line-local",
+            }[kind]
+          );
     const icon = state.connection.tone ? "sc-shield-alert" : "sc-cert";
     const opens =
       !state.internal && kind !== "net-error" && kind !== "associated";
@@ -1870,7 +1891,7 @@ export class ProtectionButton {
         ...(opens ? { type: "button" } : {}),
       },
       glyph(doc, icon, "sval-prot-conn-icon"),
-      htmlElement(doc, "span", { className: "sval-prot-conn-text" }, text),
+      htmlElement(doc, "span", { className: "sval-prot-conn-text" }, words),
       opens ? glyph(doc, "sc-next", "sval-prot-next") : null
     );
     if (opens) {
@@ -1891,7 +1912,7 @@ export class ProtectionButton {
     const { doc } = this;
     const { customRoot, blockedParts } = state.connection;
     const notes = [];
-    const note = (name, text) =>
+    const note = (name, words) =>
       htmlElement(
         doc,
         "div",
@@ -1900,22 +1921,14 @@ export class ProtectionButton {
           dataset: { note: name },
         },
         glyph(doc, "pr-info", "sval-prot-info"),
-        htmlElement(doc, "span", {}, text)
+        htmlElement(doc, "span", {}, words)
       );
     if (customRoot) {
-      notes.push(
-        note(
-          "custom-root",
-          "Antivirus and work computers often check websites this way."
-        )
-      );
+      notes.push(note("custom-root", text("site-connection-note-custom-root")));
     }
     if (blockedParts) {
       notes.push(
-        note(
-          "blocked-parts",
-          "This page tried to load some parts in a way others could tamper with, so Sval blocked those parts. If something on the page doesn't work, that's probably why."
-        )
+        note("blocked-parts", text("site-connection-note-blocked-parts"))
       );
     }
     return notes;
@@ -1928,35 +1941,22 @@ export class ProtectionButton {
    * @returns {Element|null}
    */
   connectionCard(state) {
-    const words = {
-      http: [
-        "This connection isn't private",
-        "Anything you type here, like passwords or card numbers, can be read or changed by others on the network.",
-      ],
-      mixed: [
-        "Parts of this page aren't private",
-        "Some images or media on this page load without encryption, so others on the network can see or change them.",
-      ],
-      exception: [
-        "You chose to trust this certificate",
-        "Sval couldn't verify who runs this site.",
-      ],
-      "cert-error": [
-        "Sval didn't load this page",
-        "Sval couldn't verify this site's certificate. Someone may be pretending to be the site.",
-      ],
-      "https-only-error": [
-        "Sval didn't load this page",
-        "This site doesn't offer a secure connection, and HTTPS-Only Mode is on.",
-      ],
-      dangerous: [
-        "Sval blocked this site",
-        "It's reported to steal information or install harmful software.",
-      ],
-    }[state.connection.kind];
-    if (!words) {
+    const { kind } = state.connection;
+    const warns = [
+      "http",
+      "mixed",
+      "exception",
+      "cert-error",
+      "https-only-error",
+      "dangerous",
+    ].includes(kind);
+    if (!warns) {
       return null;
     }
+    const words = [
+      text(`site-connection-card-${kind}-title`),
+      text(`site-connection-card-${kind}-body`),
+    ];
     const { doc } = this;
     return htmlElement(
       doc,
@@ -1987,22 +1987,32 @@ export class ProtectionButton {
   breachCard(state) {
     const { doc } = this;
     const { breach } = state;
-    const meta = [breachMonth(breach)];
-    if (breach.PwnCount) {
-      meta.push(
-        `${new Intl.NumberFormat(undefined, {
-          notation: "compact",
-          compactDisplay: "long",
-          maximumFractionDigits: 1,
-        }).format(breach.PwnCount)} accounts`
-      );
-    }
+    const month = breachMonth(breach);
+    const meta = breach.PwnCount
+      ? text("site-breach-meta-accounts", {
+          month,
+          accounts: new Intl.NumberFormat(undefined, {
+            notation: "compact",
+            compactDisplay: "long",
+            maximumFractionDigits: 1,
+          }).format(breach.PwnCount),
+        })
+      : month;
+    // Have I Been Pwned names what was exposed in English.
     const classes = (breach.DataClasses ?? []).map((name, i) =>
       i ? name.toLowerCase() : name
     );
-    const exposed = classes.length
-      ? `${new Intl.ListFormat(undefined, { type: "conjunction" }).format(classes)} were exposed. `
-      : "";
+    const advice = classes.length
+      ? text("site-breach-body-exposed", {
+          classes: new Intl.ListFormat(undefined, {
+            type: "conjunction",
+          }).format(classes),
+        })
+      : text("site-breach-body");
+    // The link stands where the message names its source.
+    const [beforeSource, afterSource] = text("site-breach-source", {
+      source: "\u{1}",
+    }).split("\u{1}");
     const source = htmlElement(
       doc,
       "a",
@@ -2020,7 +2030,10 @@ export class ProtectionButton {
       {
         className: "sval-prot-dismiss",
         id: "sval-prot-breach-dismiss",
-        attrs: { type: "icon", "aria-label": "Dismiss" },
+        attrs: {
+          type: "icon",
+          "aria-label": text("site-breach-dismiss"),
+        },
       },
       glyph(doc, "sc-x")
     );
@@ -2038,26 +2051,17 @@ export class ProtectionButton {
           doc,
           "span",
           { className: "sval-prot-breach-title" },
-          "This site had a data breach"
+          text("site-breach-title")
         ),
-        htmlElement(
-          doc,
-          "span",
-          { className: "sval-prot-breach-meta" },
-          meta.join(" · ")
-        ),
-        htmlElement(
-          doc,
-          "span",
-          { className: "sval-prot-card-body" },
-          `${exposed}If you have an account here, change its password.`
-        ),
+        htmlElement(doc, "span", { className: "sval-prot-breach-meta" }, meta),
+        htmlElement(doc, "span", { className: "sval-prot-card-body" }, advice),
         htmlElement(
           doc,
           "span",
           { className: "sval-prot-breach-source" },
-          "Data from ",
-          source
+          beforeSource,
+          source,
+          afterSource || null
         )
       ),
       dismiss
@@ -2092,8 +2096,8 @@ export class ProtectionButton {
         "span",
         {},
         state.internal.vouched
-          ? "Blocking and site controls don't apply to Sval's own pages, local files or extensions. Nothing on this page reaches the network unless you ask it to."
-          : "This page has no web address, so blocking and site controls don't apply to it."
+          ? text("site-protection-internal-well")
+          : text("site-protection-internal-well-other")
       )
     );
   }
@@ -2128,36 +2132,8 @@ export class ProtectionButton {
 
     const secInfo = state.browser.securityUI?.secInfo ?? null;
     const cert = secInfo?.serverCert ?? null;
-    const [title, sub] = {
-      secure: [
-        "Connection secure",
-        `This is ${state.site}, and what you send is encrypted.`,
-      ],
-      mixed: [
-        "Parts of this page aren't secure",
-        "The page is encrypted, but some of its images or media are not.",
-      ],
-      exception: [
-        "You trust this certificate",
-        "Sval couldn't verify it. You added an exception for this site.",
-      ],
-      http: [
-        "Connection not secure",
-        `${state.site} doesn't use HTTPS. Anything you send can be read on the network.`,
-      ],
-      "cert-error": [
-        "Certificate error",
-        "Sval couldn't verify this site's certificate, so it didn't load the page.",
-      ],
-      "https-only-error": [
-        "Connection not secure",
-        `${state.site} has no secure version, so Sval didn't open the site.`,
-      ],
-      dangerous: [
-        "Dangerous site",
-        "This site is reported as harmful, so Sval didn't load it.",
-      ],
-    }[kind];
+    const title = text(`site-connection-view-${kind}-title`);
+    const sub = text(`site-connection-view-${kind}-sub`, { site: state.site });
     body.append(
       htmlElement(
         doc,
@@ -2200,29 +2176,43 @@ export class ProtectionButton {
       const qwac = verified ? qwacOf(state.browser, () => this.update()) : null;
       let owner = cert.organization || state.site;
       if (qwac) {
-        owner = `${qwac.organization || owner} (verified in the EU)`;
+        owner = text("site-cert-owner-eu", {
+          owner: qwac.organization || owner,
+        });
       }
       detail(
         "verified",
-        "Verified as",
-        verified ? owner : "Not verified",
+        text("site-cert-verified-as"),
+        verified ? owner : text("site-cert-not-verified"),
         !verified
       );
       const selfSigned = cert.issuerName === cert.subjectName;
       let issuer = selfSigned
-        ? `${cert.commonName || state.site} (self-signed)`
+        ? text("site-cert-issuer-self-signed", {
+            name: cert.commonName || state.site,
+          })
         : [cert.issuerOrganization, cert.issuerCommonName]
             .filter(Boolean)
             .join(" · ");
       if (state.connection.customRoot) {
-        issuer = `${issuer} (installed on this computer)`;
+        issuer = text("site-cert-issuer-installed", { issuer });
       }
-      detail("issuer", "Issued by", issuer);
-      detail("validity", "Valid", validityOf(cert));
-      detail("encryption", "Encryption", encryptionOf(secInfo));
+      detail("issuer", text("site-cert-issued-by"), issuer);
+      detail("validity", text("site-cert-valid"), validityOf(cert));
+      detail("encryption", text("site-cert-encryption"), encryptionOf(secInfo));
     } else {
-      detail("verified", "Verified as", "Not verified", true);
-      detail("encryption", "Encryption", "None", true);
+      detail(
+        "verified",
+        text("site-cert-verified-as"),
+        text("site-cert-not-verified"),
+        true
+      );
+      detail(
+        "encryption",
+        text("site-cert-encryption"),
+        text("site-cert-encryption-none"),
+        true
+      );
     }
     body.append(details);
 
@@ -2247,7 +2237,7 @@ export class ProtectionButton {
         doc,
         "sval-button",
         { className: "sval-prot-remove", id: "sval-prot-remove-exception" },
-        "Remove certificate exception"
+        text("site-cert-remove-exception")
       );
       remove.addEventListener("click", () => {
         this.close();
@@ -2263,7 +2253,7 @@ export class ProtectionButton {
             doc,
             "span",
             { className: "sval-prot-hint" },
-            "Sval will warn you again and stop loading this site."
+            text("site-cert-remove-exception-hint")
           )
         )
       );
@@ -2276,13 +2266,13 @@ export class ProtectionButton {
         doc,
         "span",
         { className: "sval-prot-action-label" },
-        "More information"
+        text("site-connection-more")
       ),
       htmlElement(
         doc,
         "span",
         { className: "sval-prot-muted sval-prot-sub" },
-        "Page Info"
+        text("site-connection-more-sub")
       ),
       glyph(doc, "sc-external", "sval-prot-external")
     );
@@ -2372,7 +2362,7 @@ export class ProtectionButton {
         doc,
         "sval-button",
         { id: "sval-prot-https-only-now" },
-        "Open the site"
+        text("site-https-only-open")
       );
       now.addEventListener("click", () => {
         this.close();
@@ -2387,8 +2377,8 @@ export class ProtectionButton {
         "sval-button",
         { id: "sval-prot-https-only-always" },
         forNow
-          ? "Always open on all your devices"
-          : "Always open this site without a warning"
+          ? text("site-https-only-always-devices")
+          : text("site-https-only-always")
       );
       button.addEventListener("click", () => {
         this.close();
@@ -2423,14 +2413,11 @@ export class ProtectionButton {
     const saved = SvalSiteProtections.insecureFor(httpNameOf(browser));
     const locked =
       isPrivate && (saved || this.httpsOnlyPermission(browser) === 1);
-    let words =
-      "Off because you made an exception. Turn on to try HTTPS first. Reloads the tab.";
+    let words = text("site-https-only-note");
     if (locked) {
-      words =
-        "Off because you made an exception for this site. A private window can't remove the exception.";
+      words = text("site-https-only-note-private");
     } else if (saved) {
-      words =
-        "Off for this site on every device. Turn on to see the warning again. Reloads the tab.";
+      words = text("site-https-only-note-saved");
     }
     const line = htmlElement(
       doc,
@@ -2443,7 +2430,7 @@ export class ProtectionButton {
       id: "sval-prot-https-only",
       dataset: { reason: locked ? "private" : "" },
       attrs: {
-        "aria-label": "HTTPS-Only on this site",
+        "aria-label": text("site-https-only-label"),
         "aria-describedby": line.id,
         ...(locked ? { "aria-disabled": "true" } : {}),
       },
@@ -2475,7 +2462,7 @@ export class ProtectionButton {
           doc,
           "span",
           { className: "sval-prot-switch-label" },
-          "HTTPS-Only on this site"
+          text("site-https-only-label")
         ),
         line
       ),
@@ -2487,19 +2474,19 @@ export class ProtectionButton {
    * A section's title, as a heading named in the case it is written in,
    * which its uppercase look would otherwise give the name.
    *
-   * @param {string} text
+   * @param {string} title
    * @param {string} [className]
    * @returns {Element}
    */
-  heading(text, className = "") {
+  heading(title, className = "") {
     return htmlElement(
       this.doc,
       "h2",
       {
         className: `sval-prot-heading ${className}`.trim(),
-        attrs: { "aria-label": text },
+        attrs: { "aria-label": title },
       },
-      text
+      title
     );
   }
 
@@ -2519,7 +2506,7 @@ export class ProtectionButton {
       {
         className: "sval-prot-back",
         id: "sval-prot-back",
-        attrs: { type: "icon", "aria-label": "Back" },
+        attrs: { type: "icon", "aria-label": text("site-protection-back") },
       },
       glyph(doc, "sc-back")
     );
@@ -2579,7 +2566,7 @@ export class ProtectionButton {
     });
     body.append(
       this.subhead(
-        `${group.title} on ${state.site}`,
+        text(`${group.title}-on`, { site: state.site }),
         () => this.back(),
         state.site
       )
@@ -2592,7 +2579,7 @@ export class ProtectionButton {
     });
     const list = htmlElement(doc, "div", {
       className: "sval-prot-list",
-      attrs: { role: "group", "aria-label": group.title },
+      attrs: { role: "group", "aria-label": text(group.title) },
     });
     body.append(list);
     // The rows wait for the owners, so no site moves under its company
@@ -2606,7 +2593,7 @@ export class ProtectionButton {
           doc,
           "span",
           { className: "sval-prot-sub sval-prot-list-empty" },
-          "Nothing on this page now."
+          text("site-protection-list-empty")
         )
       );
     }
@@ -2633,7 +2620,7 @@ export class ProtectionButton {
     }
     let index = 0;
     companies.forEach(({ owner, items, total }, at) => {
-      const name = owner ?? "Other";
+      const name = owner ?? text("site-protection-list-other");
       const key = owner ?? "";
       const open = this.openOwners.has(key);
       const bodyId = `sval-prot-owner-${at}-sites`;
@@ -2709,7 +2696,7 @@ export class ProtectionButton {
     const addresses = item.requests.length
       ? [...new Set(item.requests.map(request => request.url))]
       : item.origins;
-    const text = addresses.join("\n");
+    const copied = addresses.join("\n");
     const name = htmlElement(
       doc,
       "span",
@@ -2724,13 +2711,13 @@ export class ProtectionButton {
         id: `sval-prot-site-${index}-copy`,
         attrs: {
           type: "icon",
-          "aria-label": "Copy",
+          "aria-label": text("site-protection-list-copy"),
           "aria-describedby": name.id,
         },
       },
       glyph(doc, "copy")
     );
-    copy.addEventListener("click", () => lazy.copyText(this.win, text));
+    copy.addEventListener("click", () => lazy.copyText(this.win, copied));
     return htmlElement(
       doc,
       "div",
@@ -2739,7 +2726,7 @@ export class ProtectionButton {
         dataset: { site: item.site },
         // The window's tooltip shows an element's title in a chrome page
         // (`TooltipTextProvider`), as it shows a toolbar button's.
-        attrs: { title: text },
+        attrs: { title: copied },
       },
       name,
       htmlElement(
@@ -2758,10 +2745,8 @@ export class ProtectionButton {
     const { log } = state;
     const fpKinds = [log.canvas && "canvas", log.fonts && "fonts"]
       .filter(Boolean)
-      .join(" and ");
-    const fpSub = fpKinds
-      ? `${fpKinds[0].toUpperCase()}${fpKinds.slice(1)} gave false answers`
-      : "";
+      .join("-");
+    const fpSub = fpKinds ? text(`site-protection-false-${fpKinds}`) : "";
     const items = off
       ? [["allowed", log.allowed, ""]]
       : [
@@ -2770,7 +2755,7 @@ export class ProtectionButton {
           ["fingerprinting", log.fingerprinting, fpSub],
         ];
     const title = this.heading(
-      off ? "Allowed on this page" : "On this page",
+      off ? text("site-protection-rows-allowed") : text("site-protection-rows"),
       "sval-prot-label"
     );
     const section = htmlElement(
@@ -2785,7 +2770,8 @@ export class ProtectionButton {
     section.ariaLabelledByElements = [title];
     // A row with anything to list opens the list; a row of none stays text.
     for (const [group, count, sub] of items) {
-      const { title: label, icon } = LIST_GROUPS[group];
+      const { title: labelId, icon } = LIST_GROUPS[group];
+      const label = text(labelId);
       const opens = count > 0;
       const row = htmlElement(
         doc,
@@ -2833,12 +2819,7 @@ export class ProtectionButton {
       "div",
       { className: "sval-prot-well sval-prot-compat" },
       glyph(doc, "pr-info", "sval-prot-info"),
-      htmlElement(
-        doc,
-        "span",
-        {},
-        "Mozilla's fix weakens protection on this site, so the site can recognize your device more easily."
-      )
+      htmlElement(doc, "span", {}, text("site-protection-compat"))
     );
   }
 
@@ -2874,20 +2855,18 @@ export class ProtectionButton {
       // Mozilla's webcompat entries apply in every window, and a site's own
       // entries in normal windows alone
       // (`FingerprintingOverride.appliesInPrivateBrowsing`).
-      fpReason =
-        "Private windows always use Mozilla's fix on this site, so you can't turn full protection on here.";
+      fpReason = text("site-protection-fp-private-fix");
       fpWhy = "private-fix";
     } else if (state.isPrivate) {
       // Gecko applies a site's fingerprinting entries to normal windows
       // alone (`FingerprintingOverride.appliesInPrivateBrowsing`).
-      fpReason =
-        "A private window can't turn fingerprinting protection off on its own. Turn off all protections for this site instead.";
+      fpReason = text("site-protection-fp-private");
       fpWhy = "private";
     } else if (unwritable) {
       fpReason = SvalSiteProtections.UNWRITABLE_NOTE;
       fpWhy = "unwritable";
     } else if (state.compat) {
-      fpReason = "Turn on to keep full protection on this site.";
+      fpReason = text("site-protection-fp-fix");
       fpWhy = "fix";
     }
     // A switch that can't be used stays focusable, so the line under it,
@@ -2935,21 +2914,25 @@ export class ProtectionButton {
       );
     };
     return this.section(
-      choice ? "Choices" : "This site",
-      "Changes reload the tab",
+      choice
+        ? text("site-protection-switches-choices")
+        : text("site-protection-switches-site"),
+      text("site-protection-switches-note"),
       "sval-prot-section sval-prot-site",
       row(
         "sval-prot-main",
-        choice ? "Protections" : "Protections for this site",
-        "Blocks trackers and ads and resists fingerprinting.",
+        choice
+          ? text("site-protection-main")
+          : text("site-protection-main-site"),
+        text("site-protection-main-sub"),
         mainOn,
         false,
         () => this.setProtections(state, mainOn ? "off" : "on")
       ),
       row(
         "sval-prot-fp",
-        "Fingerprinting protection",
-        fpReason || "Turn off to let the site read your real device values.",
+        text("site-protection-fp"),
+        fpReason || text("site-protection-fp-sub"),
         mainOn && fpOn,
         !mainOn || state.isPrivate || unwritable,
         () => this.setProtections(state, fpOn ? "fingerprinting" : turnOn),

@@ -39,6 +39,9 @@ import {
   MODE_PREF as SECURE_DNS_MODE_PREF,
   SvalSecureDns,
 } from "moz-src:///browser/components/sval/SvalSecureDns.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 const OVERRIDES_PREF = "privacy.fingerprintingProtection.overrides";
 
@@ -61,21 +64,24 @@ const DEVICE_PREFS = [
 ];
 
 /**
- * A setting backed by RFP targets.
+ * A setting backed by RFP targets. Its `label`, and its `note` of what it
+ * does and what can break, are the messages named for its id.
  *
  * @param {string} id
- * @param {string} label
- * @param {string} note What it does. What can break.
  * @param {object} tokens
  * @param {string[]} [tokens.on] The tokens it writes when on.
  * @param {string[]} [tokens.off] The tokens it writes when off.
  * @param {object} [extra] `strict`, `warn`.
  * @returns {object}
  */
-const targets = (id, label, note, tokens, extra = {}) => ({
+const targets = (id, tokens, extra = {}) => ({
   id,
-  label,
-  note,
+  get label() {
+    return text(`site-fp-${id}-label`);
+  },
+  get note() {
+    return text(`site-fp-${id}-note`);
+  },
   on: tokens.on ?? [],
   off: tokens.off ?? [],
   strict: false,
@@ -83,11 +89,9 @@ const targets = (id, label, note, tokens, extra = {}) => ({
 });
 
 /**
- * A setting backed by prefs.
+ * A setting backed by prefs, worded as one backed by RFP targets is.
  *
  * @param {string} id
- * @param {string} label
- * @param {string} note
  * @param {object} prefMap `{[name]: [onValue, offValue]}`. With no
  *   `offValue`, off is the pref's default.
  * @param {object} [extra] `strict`, `warn`, and `onWhen(value)`, for a
@@ -95,10 +99,14 @@ const targets = (id, label, note, tokens, extra = {}) => ({
  *   on then leaves a value that already reads on.
  * @returns {object}
  */
-const prefs = (id, label, note, prefMap, extra = {}) => ({
+const prefs = (id, prefMap, extra = {}) => ({
   id,
-  label,
-  note,
+  get label() {
+    return text(`site-fp-${id}-label`);
+  },
+  get note() {
+    return text(`site-fp-${id}-note`);
+  },
   prefs: prefMap,
   strict: false,
   ...extra,
@@ -116,13 +124,13 @@ const STRICT = { strict: true };
 export const GROUPS = Object.freeze([
   {
     id: "graphics",
-    name: "Graphics",
+    get name() {
+      return text("site-fp-group-graphics");
+    },
     shown: [],
     items: [
       targets(
         "canvas-noise",
-        "Canvas noise",
-        "Adds faint noise to images sites read back from a canvas. Image editors may show tiny color shifts.",
         // CanvasRandomization is in RFPTargetsDefault.inc, so off says so:
         // WebGL readback noise may have taken EfficientCanvasRandomization
         // away, which would otherwise let 2D noise through.
@@ -131,49 +139,22 @@ export const GROUPS = Object.freeze([
           off: ["-CanvasRandomization"],
         }
       ),
-      targets(
-        "webgl-bucket",
-        "WebGL vendor bucketing",
-        "Reports your graphics card as a common family. Some games may pick lower quality.",
-        { on: ["+WebGLVendorSanitize"] }
-      ),
-      targets(
-        "webgpu-flag",
-        "WebGPU fallback flag hidden",
-        "Hides whether WebGPU runs in software. Sites may try graphics your device can't run fast.",
-        { on: ["+WebGPUIsFallbackAdapter"] }
-      ),
-      targets(
-        "webgpu-timestamps",
-        "WebGPU timestamp queries hidden",
-        "Hides precise GPU timing. GPU profiling tools lose exact timings.",
-        { on: ["+WebGPUTimestampQueryHidden"] }
-      ),
+      targets("webgl-bucket", { on: ["+WebGLVendorSanitize"] }),
+      targets("webgpu-flag", { on: ["+WebGPUIsFallbackAdapter"] }),
+      targets("webgpu-timestamps", { on: ["+WebGPUTimestampQueryHidden"] }),
       targets(
         "canvas-3p",
-        "Third-party canvas reads blocked",
-        "Embedded frames can't read canvas images. Embedded maps, captchas, or editors may fail.",
         { on: ["+CanvasExtractionFromThirdPartiesIsBlocked"] },
         STRICT
       ),
-      targets(
-        "webgl-fixed",
-        "Fixed WebGL strings",
-        "Every Sval reports the same graphics strings. 3D sites may pick wrong shaders or refuse to run.",
-        { on: ["+WebGLRenderInfo"] },
-        STRICT
-      ),
+      targets("webgl-fixed", { on: ["+WebGLRenderInfo"] }, STRICT),
       targets(
         "gl-limits",
-        "Clamped WebGL and WebGPU limits",
-        "Reports common graphics limits. Demanding 3D sites may lower detail or fail.",
         { on: ["+WebGLRenderCapability", "+WebGPULimits"] },
         STRICT
       ),
       targets(
         "gl-noise",
-        "WebGL readback noise",
-        "Adds noise to pixels read back from WebGL. Screenshots from 3D tools may look grainy.",
         // CanvasUtils::ImageExtractionResult picks EfficientCanvasRandomization
         // before WebGLRandomization, so this owns its removal too, jointly
         // with Canvas noise.
@@ -184,73 +165,40 @@ export const GROUPS = Object.freeze([
   },
   {
     id: "fonts",
-    name: "Fonts and text",
+    get name() {
+      return text("site-fp-group-fonts");
+    },
     shown: [],
     items: [
-      targets(
-        "lang-fonts",
-        "Language-pack fonts only",
-        "Sites see only fonts that come with your system languages. Fonts you installed don't show.",
-        { off: ["-FontVisibilityLangPack"] }
-      ),
-      targets(
-        "math",
-        "Standard Math results",
-        "Math functions give the same results on every device. Scientific tools may differ in the last digit.",
-        { off: ["-JSMathFdlibm"] }
-      ),
-      targets(
-        "emoji",
-        "Bundled emoji font",
-        "Emoji use Sval's own font, the same on every device. Emoji look different from your system's, and the newest ones may show in your system's style.",
-        { on: ["+EmojiFontBundled"] },
-        STRICT
-      ),
-      targets(
-        "generics",
-        "Restricted font generics",
-        "Serif, sans-serif, and monospace map to fixed fonts. Pages may look plainer than intended.",
-        { on: ["+FontVisibilityRestrictGenerics"] },
-        STRICT
-      ),
+      targets("lang-fonts", { off: ["-FontVisibilityLangPack"] }),
+      targets("math", { off: ["-JSMathFdlibm"] }),
+      targets("emoji", { on: ["+EmojiFontBundled"] }, STRICT),
+      targets("generics", { on: ["+FontVisibilityRestrictGenerics"] }, STRICT),
     ],
   },
   {
     id: "appearance",
-    name: "Appearance",
+    get name() {
+      return text("site-fp-group-appearance");
+    },
     // The Theme setting, the same pref, has its one home in Firefox's
     // Appearance category.
     shown: [],
     items: [
-      prefs(
-        "accent",
-        "OS accent color hidden",
-        "Sites get a standard accent color. Form controls won't match your system color.",
-        { "widget.non-native-theme.use-theme-accent": [false, true] }
-      ),
-      targets(
-        "a11y-hidden",
-        "Reduced transparency and inverted colors hidden",
-        "Sites can't tell these system settings are on, so they won't adapt to them.",
-        { on: ["+CSSPrefersReducedTransparency", "+CSSInvertedColors"] }
-      ),
-      targets(
-        "srgb",
-        "sRGB and standard range",
-        "Reports a standard display. HDR and wide-color images show in standard color.",
-        { on: ["+CSSColorInfo", "+CSSVideoDynamicRange"] }
-      ),
+      prefs("accent", {
+        "widget.non-native-theme.use-theme-accent": [false, true],
+      }),
+      targets("a11y-hidden", {
+        on: ["+CSSPrefersReducedTransparency", "+CSSInvertedColors"],
+      }),
+      targets("srgb", { on: ["+CSSColorInfo", "+CSSVideoDynamicRange"] }),
       prefs(
         "sys-colours",
-        "Stand-in system colors",
-        "Sites get standard system colors. Some controls may look off-theme.",
         { "ui.use_standins_for_native_colors": [true] },
         STRICT
       ),
       targets(
         "motion",
-        "Reduced motion and contrast hidden",
-        "Sites can't see that you asked for reduced motion or more contrast. If you rely on these, leave this off, because sites won't honor them.",
         { on: ["+CSSPrefersReducedMotion", "+CSSPrefersContrast"] },
         { strict: true, warn: true }
       ),
@@ -258,155 +206,76 @@ export const GROUPS = Object.freeze([
   },
   {
     id: "screen",
-    name: "Screen and window",
+    get name() {
+      return text("site-fp-group-screen");
+    },
     shown: [],
     items: [
-      targets(
-        "size",
-        "Screen size bucketed",
-        "Reports your screen as a common size at or above the real one. Pop-ups may open slightly out of place.",
-        { on: ["+ScreenSizeCommon"] }
-      ),
-      targets(
-        "avail",
-        "Available screen",
-        "Reports the available screen as the whole screen. Pop-ups may open slightly out of place.",
-        { off: ["-ScreenAvailToResolution"] }
-      ),
-      targets(
-        "outer",
-        "Outer window size",
-        "Reports the window as the page plus a standard toolbar. Pop-ups sized to the window may be slightly off.",
-        { on: ["+WindowOuterSizeTypical"] }
-      ),
-      targets(
-        "pos",
-        "Window position 0,0",
-        "Sites see the window at the top left. Pop-ups placed next to the window may land elsewhere.",
-        {
-          on: [
-            "+WindowScreenXY",
-            "+WindowInnerScreenXY",
-            "+MouseEventScreenPoint",
-          ],
-        }
-      ),
-      targets(
-        "depth",
-        "Color depth",
-        "Reports the color depth most screens on your system report. No known breakage.",
-        { on: ["+ScreenPixelDepth"] }
-      ),
-      targets(
-        "size-tight",
-        "Tighter screen buckets",
-        "Reports your screen as one of a few very common sizes at or above the real one. Pop-ups may open further out of place.",
-        { on: ["+ScreenSizeTight"] },
-        STRICT
-      ),
+      targets("size", { on: ["+ScreenSizeCommon"] }),
+      targets("avail", { off: ["-ScreenAvailToResolution"] }),
+      targets("outer", { on: ["+WindowOuterSizeTypical"] }),
+      targets("pos", {
+        on: [
+          "+WindowScreenXY",
+          "+WindowInnerScreenXY",
+          "+MouseEventScreenPoint",
+        ],
+      }),
+      targets("depth", { on: ["+ScreenPixelDepth"] }),
+      targets("size-tight", { on: ["+ScreenSizeTight"] }, STRICT),
       prefs(
         "letterbox",
-        "Letterboxing",
-        "Adds margins so the page is a common size. You'll see bars around pages.",
         { "privacy.resistFingerprinting.letterboxing": [true, false] },
         STRICT
       ),
-      targets(
-        "dpr",
-        "Device pixel ratio fixed",
-        "Reports a display scale of 2 at normal zoom. Text and images may look slightly soft.",
-        { on: ["+WindowDevicePixelRatio"] },
-        STRICT
-      ),
+      targets("dpr", { on: ["+WindowDevicePixelRatio"] }, STRICT),
     ],
   },
   {
     id: "media",
-    name: "Audio, video, and media",
+    get name() {
+      return text("site-fp-group-media");
+    },
     shown: [],
     items: [
-      targets(
-        "audio-noise",
-        "Audio noise",
-        "Adds an inaudible change to the audio sites analyze or render offline. Audio tools may measure levels a hair low.",
-        { on: ["+AudioOutputRandomization"] }
-      ),
-      targets(
-        "voices",
-        "OS default voices only",
-        "Read-aloud uses your system's own voices for your language. Voices you added, or for other languages, aren't offered.",
-        { on: ["+SpeechVoicesDefault"] }
-      ),
-      targets(
-        "vstats",
-        "Video frame stats",
-        "Hides dropped-frame counts. Streaming sites may pick quality less well.",
-        {
-          on: [
-            "+VideoElementMozFrames",
-            "+VideoElementMozFrameDelay",
-            "+VideoElementPlaybackQuality",
-          ],
-        }
-      ),
-      targets(
-        "merr",
-        "Media error text",
-        "Media errors give generic messages. Players may show less helpful errors.",
-        { on: ["+MediaError"] }
-      ),
-      targets(
-        "captions",
-        "Caption loading",
-        "Caption files load like other page content. Some players' captions may not appear.",
-        { on: ["+WebVTT"] }
-      ),
-      targets(
-        "devices",
-        "Constant device list before permission",
-        "Sites see one camera and one microphone until you allow that kind of device. Device pickers show a kind's full list only after you allow it.",
-        { on: ["+MediaDevicesBeforePermission"] }
-      ),
-      targets(
-        "hwdec",
-        "Normalized hardware decoding and DRM",
-        "Reports standard video decoding and hides hardware DRM. Streaming services may pick lower quality or resolution.",
-        { on: ["+MediaCapabilities"] },
-        STRICT
-      ),
+      targets("audio-noise", { on: ["+AudioOutputRandomization"] }),
+      targets("voices", { on: ["+SpeechVoicesDefault"] }),
+      targets("vstats", {
+        on: [
+          "+VideoElementMozFrames",
+          "+VideoElementMozFrameDelay",
+          "+VideoElementPlaybackQuality",
+        ],
+      }),
+      targets("merr", { on: ["+MediaError"] }),
+      targets("captions", { on: ["+WebVTT"] }),
+      targets("devices", { on: ["+MediaDevicesBeforePermission"] }),
+      targets("hwdec", { on: ["+MediaCapabilities"] }, STRICT),
     ],
   },
   {
     id: "language",
-    name: "Language and region",
+    get name() {
+      return text("site-fp-group-language");
+    },
     shown: [
       targets(
         "all-languages",
-        "Tell sites all your languages",
-        "Lets sites offer your other languages, and makes you easier to track. While off, sites see only your first language.",
         // The target is in Sval's string and absent from RFPTargetsDefault.inc,
         // so off writes it back.
         { on: ["-LanguagesPrimaryOnly"], off: ["+LanguagesPrimaryOnly"] }
       ),
     ],
-    items: [
-      targets(
-        "tz",
-        "Spoofed timezone",
-        "Reports your timezone as UTC. Calendars and booking sites may show wrong times.",
-        { on: ["+JSDateTimeUTC"] },
-        STRICT
-      ),
-    ],
+    items: [targets("tz", { on: ["+JSDateTimeUTC"] }, STRICT)],
   },
   {
     id: "hardware",
-    name: "Hardware and devices",
+    get name() {
+      return text("site-fp-group-hardware");
+    },
     shown: [
       targets(
         "real-cores",
-        "Report the real CPU core count",
-        "Heavy web apps may run faster, and you're easier to track. While off, each site sees a different count, between half your cores and all your cores.",
         // NavigatorHWConcurrencyRandomized is in Sval's string and absent from
         // RFPTargetsDefault.inc, and takes precedence over the tiers. On
         // leaves it out and takes the tiers away; off writes it back.
@@ -417,92 +286,47 @@ export const GROUPS = Object.freeze([
       ),
     ],
     items: [
-      targets(
-        "touch",
-        "Touch points collapsed",
-        "Reports touch support as yes or no. No known breakage.",
-        { off: ["-MaxTouchPointsCollapse"] }
-      ),
-      targets(
-        "radius",
-        "Touch radius and force zeroed",
-        "Hides finger size and pressure. Drawing apps lose touch pressure.",
-        { on: ["+TouchEvents"] }
-      ),
-      targets(
-        "pdf",
-        "PDF viewer flag",
-        "Sites always see a built-in PDF viewer. No known breakage.",
-        { on: ["+PdfjsSpoof"] }
-      ),
-      targets(
-        "gp-id",
-        "Generic gamepad ids",
-        "Standard gamepads report a generic name. A game may not show your controller's name.",
-        { on: ["+GamepadIdGeneric"] }
-      ),
-      targets(
-        "perm-states",
-        "Permission states",
-        "Permissions you block for every site read as not yet asked. A site may ask for a permission you block everywhere.",
-        { on: ["+PermissionsDefaultDenyPrompt"] }
-      ),
-      targets(
-        "gp-block",
-        "Gamepads blocked",
-        "Sites can't use gamepads. Browser games won't see your controller.",
-        { on: ["+Gamepad"] },
-        STRICT
-      ),
-      targets(
-        "pen",
-        "Pen pressure and tilt normalized",
-        "Pens report fixed pressure and tilt. Drawing apps lose pen pressure.",
-        { on: ["+PointerEvents"] },
-        STRICT
-      ),
-      targets(
-        "kb",
-        "Spoofed keyboard layout",
-        "Reports a standard keyboard layout. Games and shortcuts may show the wrong keys.",
-        { on: ["+KeyboardEvents"] },
-        STRICT
-      ),
+      targets("touch", { off: ["-MaxTouchPointsCollapse"] }),
+      targets("radius", { on: ["+TouchEvents"] }),
+      targets("pdf", { on: ["+PdfjsSpoof"] }),
+      targets("gp-id", { on: ["+GamepadIdGeneric"] }),
+      targets("perm-states", { on: ["+PermissionsDefaultDenyPrompt"] }),
+      targets("gp-block", { on: ["+Gamepad"] }, STRICT),
+      targets("pen", { on: ["+PointerEvents"] }, STRICT),
+      targets("kb", { on: ["+KeyboardEvents"] }, STRICT),
     ],
   },
   {
     id: "timing",
-    name: "Timing",
+    get name() {
+      return text("site-fp-group-timing");
+    },
     shown: [],
     items: [
-      targets(
-        "timers",
-        "Coarser timers",
-        "Rounds timers more coarsely. Animations, games, and benchmarks may stutter.",
-        { on: ["+ReduceTimerPrecision"] },
-        STRICT
-      ),
-      prefs(
-        "fps",
-        "60 Hz frame cap",
-        "Caps animation at 60 frames a second. High-refresh screens look less smooth.",
-        { "layout.frame_rate": [60] },
-        STRICT
-      ),
+      targets("timers", { on: ["+ReduceTimerPrecision"] }, STRICT),
+      prefs("fps", { "layout.frame_rate": [60] }, STRICT),
     ],
   },
   {
     id: "network",
-    name: "Network",
+    get name() {
+      return text("site-fp-group-network");
+    },
     shown: [
       {
         id: "webrtc",
-        label: "WebRTC (calls in the browser)",
+        get label() {
+          return text("site-fp-webrtc-label");
+        },
         choices: [
           {
             value: "on",
-            label: "Allow calls",
-            note: "Calls and video chat work. Sites don't see your local network address.",
+            get label() {
+              return text("site-fp-webrtc-on-label");
+            },
+            get note() {
+              return text("site-fp-webrtc-on-note");
+            },
             prefs: {
               "media.peerconnection.enabled": true,
               "media.peerconnection.ice.proxy_only": false,
@@ -511,8 +335,12 @@ export const GROUPS = Object.freeze([
           },
           {
             value: "proxy",
-            label: "Only through your proxy",
-            note: "Calls connect only through your proxy, and only when the service offers a relay reachable through it. With no proxy, calls won't connect.",
+            get label() {
+              return text("site-fp-webrtc-proxy-label");
+            },
+            get note() {
+              return text("site-fp-webrtc-proxy-note");
+            },
             prefs: {
               "media.peerconnection.enabled": true,
               "media.peerconnection.ice.proxy_only": true,
@@ -520,8 +348,12 @@ export const GROUPS = Object.freeze([
           },
           {
             value: "off",
-            label: "Block",
-            note: "Sites can't use WebRTC. Calls and video chat in the browser won't work.",
+            get label() {
+              return text("site-fp-webrtc-off-label");
+            },
+            get note() {
+              return text("site-fp-webrtc-off-note");
+            },
             // Blocked whatever the proxy pref holds.
             match: { "media.peerconnection.enabled": false },
             prefs: {
@@ -533,27 +365,14 @@ export const GROUPS = Object.freeze([
       },
     ],
     items: [
-      prefs(
-        "rtc-proxy",
-        "WebRTC never bypasses a proxy",
-        "Calls go through your proxy too. Calls may connect more slowly behind a proxy.",
-        { "media.peerconnection.ice.proxy_only_if_behind_proxy": [true, false] }
-      ),
-      prefs(
-        "partition",
-        "Proxied connections partitioned",
-        "Each site gets its own proxied connections. Pages may load slightly slower.",
-        {
-          "privacy.partition.network_state.connection_with_proxy": [
-            true,
-            false,
-          ],
-        }
-      ),
+      prefs("rtc-proxy", {
+        "media.peerconnection.ice.proxy_only_if_behind_proxy": [true, false],
+      }),
+      prefs("partition", {
+        "privacy.partition.network_state.connection_with_proxy": [true, false],
+      }),
       prefs(
         "prefetch",
-        "Prefetch off",
-        "Sval doesn't load links before you click them. Pages may open a moment later.",
         {
           "network.prefetch-next": [false],
           "network.dns.disablePrefetch": [true],
@@ -565,8 +384,6 @@ export const GROUPS = Object.freeze([
       ),
       prefs(
         "encrypted-dns",
-        "Encrypted DNS",
-        "Sval looks sites up through an encrypted resolver. Router filters stop working, and so does a name on your home or work network until you add the name to Secure DNS › Internal names.",
         {
           [SECURE_DNS_MODE_PREF]: [
             SvalSecureDns.modeOf("fallback"),
@@ -584,21 +401,16 @@ export const GROUPS = Object.freeze([
   },
   {
     id: "signals",
-    name: "Privacy signals",
+    get name() {
+      return text("site-fp-group-signals");
+    },
     // A card of its own in Privacy and protection, because these set what
     // Sval tells sites.
     card: "signals",
     shown: [
-      prefs(
-        "gpc",
-        "Global Privacy Control",
-        "Tells sites not to sell or share your data. In some places the law requires them to honor it.",
-        { "privacy.globalprivacycontrol.enabled": [true, false] }
-      ),
+      prefs("gpc", { "privacy.globalprivacycontrol.enabled": [true, false] }),
       prefs(
         "dnt",
-        "Do Not Track",
-        "Asks sites not to track you. Nothing requires them to honor it, and few do.",
         { "privacy.donottrackheader.enabled": [true] },
         { advanced: true }
       ),
@@ -607,20 +419,17 @@ export const GROUPS = Object.freeze([
   },
   {
     id: "compat",
-    name: "Compatibility",
+    get name() {
+      return text("site-fp-group-compat");
+    },
     shown: [],
     items: [
-      prefs(
-        "moz-compat",
-        "Mozilla's compatibility fixes",
-        "Weakens protection on Google's and Bing's sites, following a list Mozilla publishes. This may improve functionality on those sites, but they can also recognize your device more easily.",
-        {
-          "privacy.fingerprintingProtection.remoteOverrides.enabled": [
-            true,
-            false,
-          ],
-        }
-      ),
+      prefs("moz-compat", {
+        "privacy.fingerprintingProtection.remoteOverrides.enabled": [
+          true,
+          false,
+        ],
+      }),
     ],
   },
 ]);
@@ -666,38 +475,26 @@ export const SITE_EXCEPTIONS = Object.freeze(
   [
     {
       id: "canvas",
-      label: "Canvas",
-      note: "The site reads canvas and WebGL images without noise.",
       settings: ["canvas-noise", "gl-noise"],
     },
     {
       id: "fonts",
-      label: "Installed fonts",
-      note: "The site sees fonts you installed.",
       settings: ["lang-fonts"],
     },
     {
       id: "voices",
-      label: "All speech voices",
-      note: "The site can read aloud with every voice on your system.",
       settings: ["voices"],
     },
     {
       id: "languages",
-      label: "All your languages",
-      note: "The site sees every language you set.",
       settings: ["all-languages"],
     },
     {
       id: "gpu-timing",
-      label: "WebGPU timestamp queries",
-      note: "The site can time GPU work precisely.",
       settings: ["webgpu-timestamps"],
     },
     {
       id: "audio",
-      label: "Standard audio hardware",
-      note: "The site sees a standard sample rate, output latency, and channel count.",
       // AudioSampleRate sets AudioContext.sampleRate; AudioContext sets the
       // output latency, maxChannelCount and the destination's own rate.
       adds: ["AudioSampleRate", "AudioContext"],
@@ -705,6 +502,12 @@ export const SITE_EXCEPTIONS = Object.freeze(
   ].map(exception =>
     Object.freeze({
       ...exception,
+      get label() {
+        return text(`site-fp-exception-${exception.id}-label`);
+      },
+      get note() {
+        return text(`site-fp-exception-${exception.id}-note`);
+      },
       tokens: Object.freeze(
         exception.adds
           ? exception.adds.map(name => `+${name}`)
@@ -828,11 +631,11 @@ function write(name, value) {
 }
 
 /**
- * @param {string} text An overrides string.
+ * @param {string} overrides An overrides string.
  * @returns {string[]} Its tokens, each a sign and a target name.
  */
-function tokensOf(text) {
-  return text.split(",").filter(Boolean);
+function tokensOf(overrides) {
+  return overrides.split(",").filter(Boolean);
 }
 
 /** Sval's overrides string: the baseline every composition starts from. */
@@ -845,14 +648,14 @@ export function defaultOverrides() {
  * `nsRFPService::CreateOverridesFromText` applies it: in order, so the last
  * token for a target wins, with `AllTargets` setting every target.
  *
- * @param {string} text An overrides string.
+ * @param {string} overrides An overrides string.
  * @returns {Function} Given a target name, its sign: "+", "-", or undefined
  *   where the string leaves Gecko's default set alone.
  */
-function signsOf(text) {
+function signsOf(overrides) {
   const signs = new Map();
   let all;
-  for (const token of tokensOf(text)) {
+  for (const token of tokensOf(overrides)) {
     const sign = token[0];
     const name = token.slice(1);
     if (sign !== "+" && sign !== "-") {

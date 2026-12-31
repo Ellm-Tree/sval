@@ -36,6 +36,9 @@ import {
 } from "moz-src:///browser/components/sval/SvalSlide.sys.mjs";
 import { buildEdge } from "moz-src:///browser/components/sval/SvalEdge.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -77,7 +80,7 @@ function builtIn() {
     [
       HISTORY_SIDEBAR,
       {
-        title: "History",
+        title: text("sidebar-history"),
         url: lazy.PANEL_URL,
         iconUrl: lazy.iconURL("history"),
         keyId: "key_gotoHistory",
@@ -86,7 +89,7 @@ function builtIn() {
     [
       MARKUP_SIDEBAR,
       {
-        title: "Markup Notes",
+        title: text("sidebar-markup-notes"),
         url: "chrome://browser/content/sval/markup-sidebar.html",
         iconUrl: lazy.iconURL("markup"),
       },
@@ -191,8 +194,8 @@ class WindowSidebar {
     close.setAttribute("type", "icon");
     close.setAttribute("size", "small");
     close.setAttribute("icon", lazy.iconURL("close"));
-    close.setAttribute("aria-label", "Close Sidebar");
-    close.setAttribute("title", "Close Sidebar");
+    close.setAttribute("aria-label", text("sidebar-close"));
+    close.setAttribute("title", text("sidebar-close"));
     close.addEventListener("click", () => this.hide());
     header.append(name, close);
 
@@ -225,7 +228,7 @@ class WindowSidebar {
       stack,
       buildEdge(box, {
         className: "sval-sidebar-resizer",
-        label: "Resize sidebar",
+        label: text("sidebar-resize"),
         keep: width => WindowSidebar.keepWidth(width),
       })
     );

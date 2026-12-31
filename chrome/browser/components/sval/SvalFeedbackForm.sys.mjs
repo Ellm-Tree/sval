@@ -20,6 +20,9 @@
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { iconURL } from "moz-src:///browser/components/sval/SvalIcons.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/feedback.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -43,54 +46,35 @@ const POPOVER_CLASS = "sval-feedback";
 /** The popover's id, which tests and `sval-feedback.css` find it by. */
 export const FEEDBACK_PANEL_ID = "sval-feedback-panel";
 
-const PRIVACY_NOTE =
-  "Sval sends only what's listed here. Nothing in the report identifies you " +
-  "unless you add your email, and Sval's server doesn't keep your IP address.";
-const REPLY_TITLE = "Add your email if you want help";
-const REPLY_BODY =
-  "Without your email address, we can't reply or help you troubleshoot. We " +
-  "reply to everyone who adds an email address.";
-const MESSAGE_PLACEHOLDER =
-  "A problem, an idea, anything. If something went wrong, what were you doing?";
-const CRASH_EXPLANATION =
-  "A crash snapshot is binary, so this shows what's in it. If it's sent, " +
-  "it's sent exactly as it is on disk.";
-
 /**
- * What the form says for each way a send can fail (spec §5). `{status}` is
- * the server's answer.
+ * What the form says for each way a send can fail (spec §5), as messages of
+ * `sval/feedback.ftl`. A body takes the server's answer as `$status`.
  */
 const FAILURES = {
   unreachable: {
-    title: "Couldn't reach Sval's feedback server",
-    body:
-      "Sval couldn't connect to feedback.sval.app. Check your internet " +
-      "connection and any proxy or firewall settings, then send again.",
+    title: "feedback-unreachable-title",
+    body: "feedback-unreachable-body",
   },
   offline: {
-    title: "You're offline",
-    body: "Connect to the internet, then send again. Your message and choices are kept.",
+    title: "feedback-offline-title",
+    body: "feedback-offline-body",
   },
   server: {
-    title: "Sval's feedback server had a problem",
-    body:
-      "feedback.sval.app answered with error {status}. This is on Sval's " +
-      "side. Try again in a few minutes.",
+    title: "feedback-server-title",
+    body: "feedback-server-body",
     // No answer within a minute of connecting has no status to give.
-    bodyWithoutStatus:
-      "feedback.sval.app didn't answer. This is on Sval's side. Try again " +
-      "in a few minutes.",
+    bodyWithoutStatus: "feedback-server-body-no-status",
   },
   rejected: {
-    title: "Sval's feedback server didn't accept the report",
-    body: "It answered with error {status}.",
-    bodyWithoutStatus: "It didn't accept the report.",
+    title: "feedback-rejected-title",
+    body: "feedback-rejected-body",
+    bodyWithoutStatus: "feedback-rejected-body-no-status",
   },
 };
 
 const COLLECT_FAILURE = {
-  title: "Couldn't gather the report",
-  body: "Sval couldn't put together what's sent with your feedback.",
+  title: "feedback-collect-title",
+  body: "feedback-collect-body",
 };
 
 /**
@@ -221,7 +205,7 @@ class FeedbackForm {
       doc,
       "h2",
       { className: "sval-feedback-title", attrs: { slot: "title" } },
-      "Send Feedback"
+      text("feedback-title")
     );
     title.id = "sval-feedback-title";
     const context = htmlElement(doc, "p", {
@@ -233,8 +217,8 @@ class FeedbackForm {
       className: "sval-feedback-message",
       multiline: true,
     });
-    message.placeholder = MESSAGE_PLACEHOLDER;
-    message.setAttribute("aria-label", "Message");
+    message.placeholder = text("feedback-message-placeholder");
+    message.setAttribute("aria-label", text("feedback-message-label"));
     message.addEventListener("input", () => {
       this.keep();
       this.drawSend();
@@ -243,8 +227,8 @@ class FeedbackForm {
       className: "sval-feedback-email",
     });
     email.type = "email";
-    email.placeholder = "Email (optional)";
-    email.setAttribute("aria-label", "Email (optional)");
+    email.placeholder = text("feedback-email");
+    email.setAttribute("aria-label", text("feedback-email"));
     email.addEventListener("input", () => this.keep());
     const reply = htmlElement(
       doc,
@@ -259,13 +243,13 @@ class FeedbackForm {
           doc,
           "p",
           { className: "sval-feedback-reply-title" },
-          REPLY_TITLE
+          text("feedback-reply-title")
         ),
         htmlElement(
           doc,
           "p",
           { className: "sval-feedback-reply-body" },
-          REPLY_BODY
+          text("feedback-reply-body")
         )
       )
     );
@@ -273,7 +257,7 @@ class FeedbackForm {
       doc,
       "p",
       { className: "sval-feedback-note" },
-      PRIVACY_NOTE
+      text("feedback-privacy-note")
     );
     const left = htmlElement(
       doc,
@@ -289,14 +273,14 @@ class FeedbackForm {
       doc,
       "span",
       { className: "sval-feedback-list-title" },
-      "Sent with your feedback"
+      text("feedback-list-title")
     );
     const listMeta = htmlElement(doc, "span", {
       className: "sval-feedback-list-meta",
     });
     const list = htmlElement(doc, "div", { className: "sval-feedback-list" });
     list.setAttribute("role", "list");
-    list.setAttribute("aria-label", "Sent with your feedback");
+    list.setAttribute("aria-label", text("feedback-list-title"));
     const listing = htmlElement(
       doc,
       "div",
@@ -339,7 +323,7 @@ class FeedbackForm {
       doc,
       "p",
       { className: "sval-feedback-thanks" },
-      "Thanks, your feedback was sent."
+      text("feedback-thanks")
     );
     const reference = htmlElement(doc, "p", {
       className: "sval-feedback-reference",
@@ -357,7 +341,7 @@ class FeedbackForm {
     const cancel = button(
       doc,
       "sval-feedback-action",
-      "Cancel",
+      text("feedback-cancel"),
       () => this.cancel(),
       { ...answer, "data-button": "cancel" }
     );
@@ -371,7 +355,7 @@ class FeedbackForm {
     const close = button(
       doc,
       "sval-feedback-action",
-      "Close",
+      text("feedback-close"),
       () => this.close(),
       { ...answer, type: "primary" }
     );
@@ -568,10 +552,15 @@ class FeedbackForm {
     els.cancel.hidden = sent;
     els.send.hidden = sent;
     els.close.hidden = !sent;
-    const sendLabels = { sending: "Sending…", failed: "Send Again" };
-    els.send.textContent = sendLabels[state] ?? "Send";
+    const sendLabels = {
+      sending: "feedback-sending",
+      failed: "feedback-send-again",
+    };
+    els.send.textContent = text(sendLabels[state] ?? "feedback-send");
     els.send.busy = sending;
-    els.reference.textContent = sent ? `Reference: ${this.reference}` : "";
+    els.reference.textContent = sent
+      ? text("feedback-reference", { reference: String(this.reference) })
+      : "";
     this.drawFailure();
     this.drawList();
     this.drawSend();
@@ -600,8 +589,8 @@ class FeedbackForm {
     const status = this.collectFailed ? null : this.failure.status;
     const body =
       status || !shown.bodyWithoutStatus
-        ? shown.body.replace("{status}", status)
-        : shown.bodyWithoutStatus;
+        ? text(shown.body, { status: String(status) })
+        : text(shown.bodyWithoutStatus);
     const { doc } = this;
     failure.replaceChildren(
       htmlElement(doc, "span", { className: "sval-feedback-failure-icon" }),
@@ -613,7 +602,7 @@ class FeedbackForm {
           doc,
           "p",
           { className: "sval-feedback-failure-title" },
-          shown.title
+          text(shown.title)
         ),
         htmlElement(doc, "p", { className: "sval-feedback-failure-body" }, body)
       )
@@ -623,7 +612,7 @@ class FeedbackForm {
         button(
           doc,
           "sval-feedback-action sval-feedback-retry",
-          "Try Again",
+          text("feedback-try-again"),
           () => {
             this.collect();
             this.draw();
@@ -644,9 +633,10 @@ class FeedbackForm {
     }
     const checked = this.checked();
     const count = checked.size;
-    listMeta.textContent = `${count} ${count === 1 ? "item" : "items"} · ${bytes(
-      lazy.SvalFeedback.totalSize(report, checked)
-    )}`;
+    listMeta.textContent = text("feedback-list-meta", {
+      count,
+      size: bytes(lazy.SvalFeedback.totalSize(report, checked)),
+    });
     const focused = doc.activeElement?.closest?.(".sval-feedback-row");
     const focusedId = focused?.dataset.part;
     const focusedView =
@@ -709,7 +699,7 @@ class FeedbackForm {
           doc,
           "span",
           { className: "sval-feedback-tag" },
-          "Always sent"
+          text("feedback-tag-always")
         )
       );
     } else if (part.sent) {
@@ -718,11 +708,11 @@ class FeedbackForm {
           doc,
           "span",
           { className: "sval-feedback-tag sval-feedback-tag-sent" },
-          "Sent"
+          text("feedback-tag-sent")
         )
       );
     }
-    const text = htmlElement(
+    const words = htmlElement(
       doc,
       "div",
       { className: "sval-feedback-part-text" },
@@ -735,16 +725,16 @@ class FeedbackForm {
       )
     );
     if (part.tooLarge) {
-      text.append(
+      words.append(
         htmlElement(
           doc,
           "p",
           { className: "sval-feedback-part-note" },
-          "Too large to send"
+          text("feedback-too-large")
         )
       );
     } else if (ticked && part.warning) {
-      text.append(
+      words.append(
         htmlElement(
           doc,
           "p",
@@ -756,14 +746,14 @@ class FeedbackForm {
     const view = button(
       doc,
       "sval-feedback-view",
-      "View",
+      text("feedback-view"),
       () => this.view(part),
       { size: "small" }
     );
     view.setAttribute("aria-describedby", titleId);
     row.append(
       tick,
-      text,
+      words,
       htmlElement(
         doc,
         "span",
@@ -795,13 +785,17 @@ class FeedbackForm {
     }
     const { doc } = this;
     const { viewer, listing } = this.els;
-    const back = button(doc, "sval-feedback-back", "Back", () => this.back(), {
-      size: "small",
-      icon: iconURL("previous"),
-    });
-    const meta = part.tooLarge
-      ? `${bytes(part.size)} · too large to send`
-      : `${bytes(part.size)} · exactly as sent`;
+    const back = button(
+      doc,
+      "sval-feedback-back",
+      text("feedback-back"),
+      () => this.back(),
+      { size: "small", icon: iconURL("previous") }
+    );
+    const meta = text(
+      part.tooLarge ? "feedback-view-meta-too-large" : "feedback-view-meta",
+      { size: bytes(part.size) }
+    );
     const head = htmlElement(
       doc,
       "div",
@@ -848,13 +842,13 @@ class FeedbackForm {
     });
     const time = lazy.crashTime(new Date(crash.time));
     for (const [key, value] of [
-      ["Size", bytes(crash.size)],
-      ["Time", time],
-      ["Process", crash.processType],
-      ["Crash id", crash.crashID],
+      ["feedback-crash-size", bytes(crash.size)],
+      ["feedback-crash-time", time],
+      ["feedback-crash-process", crash.processType],
+      ["feedback-crash-id", crash.crashID],
     ]) {
       details.append(
-        htmlElement(doc, "dt", {}, key),
+        htmlElement(doc, "dt", {}, text(key)),
         htmlElement(doc, "dd", {}, value)
       );
     }
@@ -862,7 +856,10 @@ class FeedbackForm {
       className: "sval-feedback-libraries",
     });
     libraries.tabIndex = 0;
-    libraries.setAttribute("aria-label", "Libraries it had loaded");
+    libraries.setAttribute(
+      "aria-label",
+      text("feedback-crash-libraries-label")
+    );
     libraries.append(
       ...crash.libraries.map(name => htmlElement(doc, "li", {}, name))
     );
@@ -874,21 +871,21 @@ class FeedbackForm {
         doc,
         "p",
         { className: "sval-feedback-crash-explanation" },
-        CRASH_EXPLANATION
+        text("feedback-crash-explanation")
       ),
       details,
       htmlElement(
         doc,
         "p",
         { className: "sval-feedback-list-title" },
-        `Libraries it had loaded · ${crash.libraries.length}`
+        text("feedback-crash-libraries", { count: crash.libraries.length })
       ),
       libraries,
       htmlElement(
         doc,
         "p",
         { className: "sval-feedback-list-title" },
-        "Its annotations, sent with it as extra.json"
+        text("feedback-crash-annotations")
       ),
       htmlElement(
         doc,

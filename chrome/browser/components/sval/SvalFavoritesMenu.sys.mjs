@@ -12,6 +12,7 @@
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   MENU_ID_ATTR,
   SvalMenu,
@@ -38,6 +39,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   onShowInCommand: "moz-src:///browser/components/sval/SvalPinsRow.sys.mjs",
   showInWorkspaces: "moz-src:///browser/components/sval/SvalPinsRow.sys.mjs",
 });
+
+const text = textFrom("sval/window.ftl");
 
 export const FAVORITES_CONTEXT_MENU_ID = "sval-favorites-context-menu";
 
@@ -127,49 +130,46 @@ function isUndoKey(event) {
   );
 }
 
-function plural(n, one, many) {
-  return n === 1 ? `1 ${one}` : `${n} ${many}`;
-}
-
 /**
  * The Favorites commands, in the order both the Favorites menu's context
  * menu and Manage Favorites list them, like commands together between
  * separators that SvalMenu hides wherever a run shows nothing. Each surface
- * leaves out what it has no use for and dresses the rest.
+ * leaves out what it has no use for and dresses the rest. Each command's
+ * label is a message id.
  */
 const FAVORITE_COMMANDS = [
-  ["undo", "Undo"],
-  ["redo", "Redo"],
+  ["undo", "favorites-menu-undo"],
+  ["redo", "favorites-menu-redo"],
   "separator",
-  ["open", "Open"],
-  ["openIn", "Open in"],
-  ["openWindow", "Open in New Window"],
-  ["openPrivate", "Open in Private Window"],
-  ["openAll", "Open All"],
+  ["open", "favorites-menu-open"],
+  ["openIn", "favorites-menu-open-in"],
+  ["openWindow", "favorites-menu-open-window"],
+  ["openPrivate", "favorites-menu-open-private"],
+  ["openAll", "favorites-menu-open-all"],
   "separator",
-  ["pinHome", "Pin"],
-  ["pinHere", "Pin to This Workspace"],
-  ["showIn", "Show in"],
+  ["pinHome", "favorites-menu-pin-home"],
+  ["pinHere", "favorites-menu-pin-here"],
+  ["showIn", "favorites-menu-show-in"],
   "separator",
-  ["rename", "Rename"],
-  ["editAddress", "Edit Address"],
-  ["delete", "Delete"],
-  ["cut", "Cut"],
-  ["copy", "Copy"],
-  ["paste", "Paste"],
+  ["rename", "favorites-menu-rename"],
+  ["editAddress", "favorites-menu-edit-address"],
+  ["delete", "favorites-menu-delete"],
+  ["cut", "favorites-menu-cut"],
+  ["copy", "favorites-menu-copy"],
+  ["paste", "favorites-menu-paste"],
   "separator",
-  ["moveTo", "Move to"],
-  ["moveUp", "Move Up"],
-  ["moveDown", "Move Down"],
-  ["moveLeft", "Move Left"],
-  ["moveRight", "Move Right"],
-  ["sortByName", "Sort by Name"],
+  ["moveTo", "favorites-menu-move-to"],
+  ["moveUp", "favorites-menu-move-up"],
+  ["moveDown", "favorites-menu-move-down"],
+  ["moveLeft", "favorites-menu-move-left"],
+  ["moveRight", "favorites-menu-move-right"],
+  ["sortByName", "favorites-menu-sort-by-name"],
   "separator",
-  ["newFolder", "New Folder"],
-  ["newSeparator", "New Separator"],
+  ["newFolder", "favorites-menu-new-folder"],
+  ["newSeparator", "favorites-menu-new-separator"],
   "separator",
-  ["export", "Export…"],
-  ["manage", "Manage Favorites…"],
+  ["export", "favorites-menu-export"],
+  ["manage", "favorites-menu-manage"],
 ];
 
 /**
@@ -181,7 +181,7 @@ const FAVORITE_COMMANDS = [
  */
 export function favoriteMenuItems(dress) {
   return FAVORITE_COMMANDS.map(entry =>
-    entry === "separator" ? entry : dress(...entry)
+    entry === "separator" ? entry : dress(entry[0], text(entry[1]))
   ).filter(Boolean);
 }
 
@@ -205,7 +205,11 @@ export const SvalFavoritesMenu = {
     // row's own key for the same move (`home/favorites.js`).
     const rowMove = direction => ({
       id: direction === "left" ? "moveLeft" : "moveRight",
-      label: direction === "left" ? "Move Left" : "Move Right",
+      label: text(
+        direction === "left"
+          ? "favorites-menu-move-left"
+          : "favorites-menu-move-right"
+      ),
       key: lazy.MENU_KEYS[direction === "left" ? "moveLeft" : "moveRight"],
     });
     // The commands Manage Favorites offers too, in the same order
@@ -243,11 +247,13 @@ export const SvalFavoritesMenu = {
                 `favorites: a pin's scope was not saved: ${SvalLog.errorName(err)}`
               )
           );
+        // Each asks in a dialog here, where Manage Favorites edits in place.
         case "rename":
+          return { id, label: text("favorites-menu-rename-dialog") };
         case "editAddress":
+          return { id, label: text("favorites-menu-edit-address-dialog") };
         case "newFolder":
-          // Each asks in a dialog here, where Manage Favorites edits in place.
-          return { id, label: `${label}…` };
+          return { id, label: text("favorites-menu-new-folder-dialog") };
         case "moveTo":
           return { id, label, fill: () => this._moveToItems(menu) };
         case "moveUp":
@@ -511,7 +517,12 @@ export const SvalFavoritesMenu = {
     }
     if (show.pinHome) {
       const pinHome = item("pinHome");
-      pinHome.setAttribute("label", pin ? "Move to Favorites" : "Pin");
+      pinHome.setAttribute(
+        "label",
+        text(
+          pin ? "favorites-menu-move-to-favorites" : "favorites-menu-pin-home"
+        )
+      );
       pinHome.dataset.pinned = String(pin);
     }
     // No pins in a private window (pins spec §7), so nowhere to show one.
@@ -569,7 +580,8 @@ export const SvalFavoritesMenu = {
     // label's indent shows nesting only to the eye.
     const above = [];
     for (const folder of folders) {
-      above[folder.depth] = folder.title || "Untitled folder";
+      const title = folder.title || text("favorites-menu-untitled-folder");
+      above[folder.depth] = title;
       if (skipBelow !== null) {
         if (folder.depth > skipBelow) {
           continue;
@@ -582,11 +594,15 @@ export const SvalFavoritesMenu = {
       }
       items.push({
         id: `folder:${folder.guid}`,
-        label: `${" ".repeat(folder.depth)}${folder.title || "Untitled folder"}`,
+        label: `${" ".repeat(folder.depth)}${title}`,
         attributes: {
-          "aria-label": folder.title || "Untitled folder",
+          "aria-label": title,
           "aria-description":
-            folder.depth > 0 ? `in ${above[folder.depth - 1]}` : null,
+            folder.depth > 0
+              ? text("favorites-menu-folder-in", {
+                  folder: above[folder.depth - 1],
+                })
+              : null,
         },
         disabled: folder.guid === current,
         data: folder.guid,
@@ -719,16 +735,16 @@ export const SvalFavoritesMenu = {
       urls.length >= Services.prefs.getIntPref(MAX_OPEN_PREF)
     ) {
       const answer = await lazy.openSvalDialog(win, {
-        title: `Open ${plural(urls.length, "tab", "tabs")}?`,
-        body: "Opening this many at once may slow Sval down.",
+        title: text("favorites-menu-open-tabs-title", { count: urls.length }),
+        body: text("favorites-menu-open-tabs-body"),
         checkboxes: [
           {
             id: "warn",
-            label: "Warn me when opening multiple tabs might slow down Sval",
+            label: text("favorites-menu-open-tabs-warn"),
             checked: true,
           },
         ],
-        primary: "Open tabs",
+        primary: text("favorites-menu-open-tabs-confirm"),
       });
       if (!answer.ok) {
         return;
@@ -756,15 +772,19 @@ export const SvalFavoritesMenu = {
    */
   async _rename(win, target) {
     const folder = target.kind === "folder";
-    let heading = folder ? "Rename folder" : "Rename favorite";
+    let heading = folder
+      ? "favorites-menu-rename-folder-title"
+      : "favorites-menu-rename-favorite-title";
     if (lazy.SvalFavoritesStore.readyInstance?.isPinned(target.guid)) {
-      heading = folder ? "Rename Pin Folder" : "Rename Pin";
+      heading = folder
+        ? "favorites-menu-rename-pin-folder-title"
+        : "favorites-menu-rename-pin-title";
     }
     const answer = await lazy.openSvalDialog(win, {
       icon: "pencil",
-      title: heading,
-      field: { label: "Name", value: target.title },
-      primary: "Rename",
+      title: text(heading),
+      field: { label: text("favorites-menu-name-field"), value: target.title },
+      primary: text("favorites-menu-rename-confirm"),
     });
     const title = answer.ok ? answer.value.trim() : "";
     if (title) {
@@ -781,16 +801,16 @@ export const SvalFavoritesMenu = {
     const { SvalFavorites } = lazy;
     const answer = await lazy.openSvalDialog(win, {
       icon: "pencil",
-      title: "Edit address",
+      title: text("favorites-menu-edit-address-title"),
       field: {
-        label: "Address",
+        label: text("favorites-menu-address-field"),
         value: target.url,
         validate: value =>
           SvalFavorites.addressOf(value)
             ? ""
-            : "That isn't an address Sval can open.",
+            : text("favorites-menu-address-invalid"),
       },
-      primary: "Save",
+      primary: text("favorites-menu-edit-address-confirm"),
     });
     if (answer.ok) {
       await SvalFavorites.setAddress(target.guid, answer.value);
@@ -810,9 +830,11 @@ export const SvalFavoritesMenu = {
         const answer = await lazy.openSvalDialog(win, {
           icon: "trash",
           tone: "danger",
-          title: `Delete the “${target.title}” folder?`,
-          body: `It holds ${plural(n, "favorite", "favorites")}. Undo in this menu brings them back.`,
-          primary: "Delete folder",
+          title: text("favorites-menu-delete-folder-title", {
+            name: target.title,
+          }),
+          body: text("favorites-menu-delete-folder-body", { count: n }),
+          primary: text("favorites-menu-delete-folder-confirm"),
         });
         if (!answer.ok) {
           return;
@@ -843,9 +865,13 @@ export const SvalFavoritesMenu = {
       !!lazy.SvalFavoritesStore.readyInstance?.isPinned(parent);
     const answer = await lazy.openSvalDialog(win, {
       icon: "pencil",
-      title: pins ? "Create Pin Folder" : "New folder",
-      field: { label: "Name" },
-      primary: "Create",
+      title: text(
+        pins
+          ? "favorites-menu-new-pin-folder-title"
+          : "favorites-menu-new-folder-title"
+      ),
+      field: { label: text("favorites-menu-name-field") },
+      primary: text("favorites-menu-new-folder-confirm"),
     });
     const title = answer.ok ? answer.value.trim() : "";
     if (title) {

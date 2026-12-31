@@ -19,6 +19,9 @@ import {
   compareAddresses,
   siteForURI,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -89,11 +92,11 @@ export function permissionWords() {
   if (!words) {
     const SP = lazy.SitePermissions;
     words = new Map([
-      [SP.ALLOW, "Allow"],
-      [SP.ALLOW_COOKIES_FOR_SESSION, "Allow for the session"],
-      [SP.BLOCK, "Block"],
-      [SP.UNKNOWN, "Ask"],
-      [SP.PROMPT, "Ask"],
+      [SP.ALLOW, text("site-permission-allow")],
+      [SP.ALLOW_COOKIES_FOR_SESSION, text("site-permission-allow-session")],
+      [SP.BLOCK, text("site-permission-block")],
+      [SP.UNKNOWN, text("site-permission-ask")],
+      [SP.PROMPT, text("site-permission-ask")],
     ]);
   }
   return words;
@@ -107,7 +110,7 @@ export function permissionWords() {
  */
 export function permissionLabel(type) {
   if (type === INSTALL_PERMISSION) {
-    return "Install extensions";
+    return text("site-permission-install");
   }
   return lazy.SitePermissions.getPermissionLabel(type);
 }
@@ -138,17 +141,24 @@ export function permissionPhrase(perm, host = null) {
   if (perm.type === INSTALL_PERMISSION) {
     phrase =
       perm.capability === SP.BLOCK
-        ? "Can't install extensions"
-        : "Can install extensions";
+        ? text("site-permission-install-blocked")
+        : text("site-permission-install-allowed");
   } else {
     const label = permissionLabel(perm.type);
     const state = SP.getCurrentStateLabel(perm.capability, perm.type);
-    phrase = state ? `${label}: ${state.toLowerCase()}` : label;
+    phrase = state
+      ? text("site-permission-phrase-state", {
+          label,
+          state: state.toLowerCase(),
+        })
+      : label;
   }
   if (host) {
-    phrase = `${phrase} on ${host}`;
+    phrase = text("site-permission-phrase-on-host", { phrase, host });
   }
-  return perm.isDefault ? `${phrase} (default)` : phrase;
+  return perm.isDefault
+    ? text("site-permission-phrase-default", { phrase })
+    : phrase;
 }
 
 /**

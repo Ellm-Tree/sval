@@ -11,6 +11,10 @@
  * menu to the item, and a press finds the nearest `context` from its target.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -31,21 +35,24 @@ const SITE_CACHES =
   Ci.nsIClearDataService.CLEAR_CSS_CACHE |
   Ci.nsIClearDataService.CLEAR_PREFLIGHT_CACHE;
 
-/** Reload and Hard reload run `browser-sets.inc.xhtml`'s commands and show their keys. */
+/**
+ * Reload and Hard reload run `browser-sets.inc.xhtml`'s commands and show
+ * their keys. Each label is a message id.
+ */
 const ITEMS = [
   {
     id: "reload",
-    label: "Reload",
+    label: "page-menu-reload",
     key: { id: "key_reload" },
     attributes: { command: "Browser:Reload" },
   },
   {
     id: "skipCache",
-    label: "Hard reload",
+    label: "page-menu-hard-reload",
     key: { id: "key_reload_skip_cache" },
     attributes: { command: "Browser:ReloadSkipCache" },
   },
-  { id: "clearCache", label: "Clear site cache and reload" },
+  { id: "clearCache", label: "page-menu-clear-cache-reload" },
 ];
 
 /** @type {WeakMap<Window, object>} Each window's menu, as SvalMenu gave it. */
@@ -106,7 +113,7 @@ export const SvalReloadMenu = {
     }
     const handle = lazy.SvalMenu.create(doc, {
       name: RELOAD_MENU_ID,
-      items: ITEMS,
+      items: ITEMS.map(item => ({ ...item, label: text(item.label) })),
       onShowing,
       onCommand: id => {
         if (id === "clearCache") {

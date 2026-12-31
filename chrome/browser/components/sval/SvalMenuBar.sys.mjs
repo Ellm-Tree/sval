@@ -71,6 +71,9 @@ import {
   HISTORY_SIDEBAR,
   SIDEBAR_CHANGED,
 } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -316,14 +319,14 @@ function fileMenu(win) {
         },
       }),
       withId(NEW_PEEK_MENU_ITEM_ID, {
-        label: "New Peek Window",
+        label: text("menubar-new-peek-window"),
         key: { id: NEW_PEEK_KEY },
         needs: "browser",
         run: () => lazy.SvalPeek.openEmpty(win),
       }),
       line("menu_newSeparator"),
       withId(LAUNCHER_MENU_ITEM_ID, {
-        label: "Launcher…",
+        label: text("menubar-launcher"),
         key: { id: LAUNCHER_KEY },
         attributes: { command: "Browser:OpenLocation" },
       }),
@@ -355,7 +358,7 @@ function fileMenu(win) {
         { attributes: { command: "cmd_file_importFromAnotherBrowser" } }
       ),
       withId(RESTORE_BACKUP_MENU_ITEM_ID, {
-        label: "Restore Workspaces from Backup…",
+        label: text("menubar-restore-backup"),
         needs: "browser",
         run: () => lazy.SvalBackups.open(win),
       }),
@@ -539,7 +542,7 @@ function viewMenu(win) {
             }),
           ]),
       withId(ZERO_G_MENU_ITEM_ID, {
-        label: "Enter Zero-G",
+        label: text("menubar-enter-zero-g"),
         key: { id: ZERO_G_KEY },
         run: () => lazy.setZeroG(!lazy.zeroG()),
       }),
@@ -562,7 +565,7 @@ function viewMenu(win) {
       }),
       line("menu_cardSeparator"),
       withId(CARD_MENU_ITEM_ID, {
-        label: "Your Sval Card",
+        label: text("menubar-card"),
         needs: "browser",
         run: () => lazy.openCardDialog(win),
       }),
@@ -581,7 +584,10 @@ function viewMenu(win) {
         !win.SvalSidebar?.extensionSidebars.length;
       doc
         .getElementById(ZERO_G_MENU_ITEM_ID)
-        .setAttribute("label", lazy.zeroG() ? "Exit Zero-G" : "Enter Zero-G");
+        .setAttribute(
+          "label",
+          text(lazy.zeroG() ? "menubar-exit-zero-g" : "menubar-enter-zero-g")
+        );
       // Hidden, the line under a hidden item would open the menu, and the
       // tabs sharing devices `webrtcUI` lists last come under a line of
       // their own.
@@ -644,14 +650,14 @@ function workspacesMenu(win) {
     return [
       {
         id: "newWorkspace",
-        label: "New Workspace…",
+        label: text("menubar-new-workspace"),
         key: { id: NEW_WORKSPACE_KEY },
         disabled: !win.SvalPanel || !lazy.userPanel(win),
         attributes: { id: NEW_WORKSPACE_MENU_ITEM_ID },
       },
       {
         id: "panelToggle",
-        label: shown ? "Hide Workspace Panel" : "Show Workspace Panel",
+        label: text(shown ? "menubar-hide-panel" : "menubar-show-panel"),
         key: { id: PANEL_TOGGLE_KEY },
         disabled: !usable,
         attributes: {
@@ -662,13 +668,13 @@ function workspacesMenu(win) {
       "separator",
       {
         id: "previousWorkspace",
-        label: "Previous Workspace",
+        label: text("menubar-previous-workspace"),
         key: { id: previous.id },
         disabled: !canStep,
       },
       {
         id: "nextWorkspace",
-        label: "Next Workspace",
+        label: text("menubar-next-workspace"),
         key: { id: next.id },
         disabled: !canStep,
       },
@@ -676,8 +682,8 @@ function workspacesMenu(win) {
   };
   return {
     menu: WORKSPACES_MENU_ID,
-    label: "Workspaces",
-    accesskey: "W",
+    label: text("menubar-workspaces"),
+    accesskey: text("menubar-workspaces-accesskey"),
     items: fixed,
     showing(popup) {
       if (win.SvalPanel) {
@@ -713,13 +719,13 @@ function workspacesMenu(win) {
 function favoritesMenu(win) {
   return {
     menu: FAVORITES_MENU_ID,
-    label: "Favorites",
-    accesskey: "a",
+    label: text("menubar-favorites"),
+    accesskey: text("menubar-favorites-accesskey"),
     // Kept ahead of the favorites `SvalFavoritesView` draws (`data-fixed`).
     items: () => [
       {
         id: "favoritePage",
-        label: "Add to Favorites",
+        label: text("menubar-add-to-favorites"),
         attributes: { id: FAVORITE_PAGE_MENU_ITEM_ID, "data-fixed": "" },
       },
       { type: "separator", attributes: { "data-fixed": "" } },
@@ -744,7 +750,9 @@ function favoritesMenu(win) {
       const starred = offered && lazy.SvalFavorites.isCurrentFavorite(win);
       page.setAttribute(
         "label",
-        starred ? "Remove from Favorites" : "Add to Favorites"
+        text(
+          starred ? "menubar-remove-from-favorites" : "menubar-add-to-favorites"
+        )
       );
       if (starred) {
         page.removeAttribute("key");
@@ -825,7 +833,7 @@ function historyMenu(win) {
       popupAttributes: { id: "historyUndoPopup" },
     }),
     withId(ARCHIVE_MENU_ITEM_ID, {
-      label: "Archive",
+      label: text("menubar-archive"),
       // A private window has no Archive (`SvalHistorySidebar.showArchived`).
       hidden: lazy.PrivateBrowsingUtils.isWindowPrivate(win),
       needs: "browser",
@@ -926,7 +934,7 @@ function tabMenu(win) {
     },
     {
       id: "markup",
-      label: "Create Markup",
+      label: text("menubar-create-markup"),
       key: { id: MARKUP_KEY },
       attributes: { id: MARKUP_MENU_ITEM_ID },
     },
@@ -934,7 +942,7 @@ function tabMenu(win) {
       id: "screenshot",
       // Worded by Sval: a window other than a browser window has none of
       // the page menu's strings.
-      label: "Take Screenshot",
+      label: text("menubar-take-screenshot"),
       key: { id: "key_screenshot" },
       attributes: {
         id: SCREENSHOT_MENU_ITEM_ID,
@@ -945,7 +953,7 @@ function tabMenu(win) {
   const reopen = [
     {
       id: "reopenTab",
-      label: "Reopen Last Closed Tab",
+      label: text("menubar-reopen-last-closed-tab"),
       key: { id: REOPEN_TAB_KEY },
       // No `command` attribute: macOS's menu bar takes an item's enabled
       // state from its command element (`nsMenuItemX::SetEnabled`), which
@@ -957,12 +965,12 @@ function tabMenu(win) {
   const copies = [
     {
       id: "copyAddress",
-      label: "Copy Address",
+      label: text("menubar-copy-address"),
       attributes: { id: COPY_ADDRESS_MENU_ITEM_ID },
     },
     {
       id: "copyCleanAddress",
-      label: "Copy Clean Address",
+      label: text("menubar-copy-clean-address"),
       key: { id: COPY_CLEAN_ADDRESS_KEY },
       attributes: { id: COPY_CLEAN_ADDRESS_MENU_ITEM_ID },
     },
@@ -970,8 +978,8 @@ function tabMenu(win) {
   let rows = false;
   return {
     menu: TAB_MENU_ID,
-    label: "Tab",
-    accesskey: "b",
+    label: text("menubar-tab"),
+    accesskey: text("menubar-tab-accesskey"),
     items: () => [...reopen, ...copies, ...tools],
     showing(popup) {
       const panel = win.SvalPanel;
@@ -1020,9 +1028,11 @@ function tabMenu(win) {
       markup.hidden = false;
       markup.setAttribute(
         "label",
-        browser && lazy.SvalMarkupUI.isOn(browser)
-          ? "Exit Markup"
-          : "Create Markup"
+        text(
+          browser && lazy.SvalMarkupUI.isOn(browser)
+            ? "menubar-exit-markup"
+            : "menubar-create-markup"
+        )
       );
       markup.toggleAttribute(
         "disabled",
@@ -1078,15 +1088,15 @@ function toolsMenu(win) {
         attributes: { command: "Tools:Downloads", key: "key_openDownloads" },
       }),
       withId("menu_openAddons", {
-        label: "Extensions",
+        label: text("menubar-extensions"),
         attributes: {
           command: "Tools:Addons",
           key: "key_openAddons",
-          accesskey: "E",
+          accesskey: text("menubar-extensions-accesskey"),
         },
       }),
       withId(BATTERY_SAVER_MENU_ITEM_ID, {
-        label: "Battery Saver",
+        label: text("menubar-battery-saver"),
         type: "checkbox",
         // The item's state is Battery Saver's: the menu's own toggle of
         // `checked` is put back from it as the menu opens.
@@ -1198,21 +1208,21 @@ function helpMenu(win) {
     l10n: "menu-help",
     items: [
       withId("menu_openHelp", {
-        label: "Sval Documentation",
-        attributes: { accesskey: "D" },
+        label: text("menubar-documentation"),
+        attributes: { accesskey: text("menubar-documentation-accesskey") },
         run: () => win.openHelpLink("firefox-help"),
       }),
       withId(FEEDBACK_MENU_ITEM_ID, {
-        label: "Send Feedback…",
+        label: text("menubar-send-feedback"),
         run: () => lazy.SvalFeedbackForm.open(win),
       }),
       withId("sval-help-reddit", {
-        label: "Sval on Reddit",
+        label: text("menubar-reddit"),
         run: () =>
           win.openTrustedLinkIn("https://www.reddit.com/r/Sval/", "tab"),
       }),
       withId("sval-help-bluesky", {
-        label: "Sval on Bluesky",
+        label: text("menubar-bluesky"),
         run: () =>
           win.openTrustedLinkIn(
             "https://bsky.app/profile/sval-browser.bsky.social",

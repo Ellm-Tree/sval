@@ -440,8 +440,11 @@ Object.assign(SvalPanel, {
       // `syncIndicator` puts the action that dismisses a state last.
       if (state.dismissible && index === state.actions.length - 1) {
         button.className = "sval-sync-dismiss";
-        button.setAttribute("aria-label", "Dismiss");
-        button.title = "Dismiss";
+        button.setAttribute(
+          "aria-label",
+          this._text("panel-sync-footer-dismiss")
+        );
+        button.title = this._text("panel-sync-footer-dismiss");
       } else {
         button.className = "sval-sync-action";
         button.textContent = action.label;

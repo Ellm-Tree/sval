@@ -13,6 +13,11 @@
 /* import-globals-from sval-panel.js */
 
 Object.assign(SvalPanel, {
+  /** Formats a message of `sval/first-run.ftl`. */
+  _firstRunText: ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  ).textFrom("sval/first-run.ftl"),
+
   /** How long first run's cloud panel waits for a folder's listing. */
   _firstRunListingMs: 20_000,
 
@@ -772,7 +777,7 @@ Object.assign(SvalPanel, {
     picker.init(
       window.gDialogBox?.dialog?._frame?.browsingContext ??
         window.browsingContext,
-      "Choose the folder your devices share",
+      this._firstRunText("first-run-pick-folder-title"),
       Ci.nsIFilePicker.modeGetFolder
     );
     const result = await new Promise(resolve => picker.open(resolve));
@@ -990,9 +995,7 @@ Object.assign(SvalPanel, {
     const box = popup.gNotificationBox;
     Promise.resolve(
       box?.appendNotification("sval-kagi-sign-in", {
-        label:
-          "Sign in or sign up to Kagi. This window closes by itself when " +
-          "you're done.",
+        label: this._firstRunText("first-run-search-kagi-window"),
         priority: box.PRIORITY_INFO_MEDIUM,
       })
     ).catch(err =>

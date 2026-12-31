@@ -4,7 +4,8 @@
 /**
  * What an export writes for each browser (export spec §2–§3).
  *
- * Pure: no I/O, no clock, no randomness. Export reads Sval's data once into
+ * Pure but for reading Sval's text (`SvalText`): no other I/O, no clock, no
+ * randomness. Export reads Sval's data once into
  * the shape import's readers return, a `Harvest` (SvalImportModel), and each
  * writer here turns that shape into the bytes of one file, so each target's
  * layout is tested on its own.
@@ -33,14 +34,20 @@ import {
 } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
 import { importableUrl } from "moz-src:///browser/components/sval/SvalImportModel.sys.mjs";
 import { workspaceIcon } from "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/export.ftl");
 
 /** The folder every workspace folder sits in (export spec §3). */
 export const WORKSPACES_FOLDER = "Sval Workspaces";
 
-/** What a nameless workspace or group is called, as the panel draws it. */
+/**
+ * What a nameless workspace or group is called, as the panel draws it: a
+ * message each.
+ */
 const UNTITLED = Object.freeze({
-  workspace: "Untitled Workspace",
-  group: "Untitled group",
+  workspace: "export-untitled-workspace",
+  group: "export-untitled-group",
 });
 
 /**
@@ -72,10 +79,19 @@ export const TARGETS = Object.freeze([
   { key: "firefox", name: "Firefox", format: "firefox", flat: false },
   { key: "zen", name: "Zen", format: "firefox", flat: false },
   { key: "safari", name: "Safari", format: "safari", flat: true },
-  { key: "other", name: "Another browser", format: "html", flat: false },
+  {
+    key: "other",
+    get name() {
+      return text("export-target-other");
+    },
+    format: "html",
+    flat: false,
+  },
   {
     key: "sval",
-    name: "Sval (complete data)",
+    get name() {
+      return text("export-target-complete");
+    },
     format: "complete",
     flat: false,
   },
@@ -95,79 +111,23 @@ export function targetOf(key) {
 
 /**
  * Where to import the file in each browser, and how to turn a folder back
- * into a tab group or workspace there (export spec §3). Each path is the
- * browser's own help page's, as of 2026-10.
+ * into a tab group or workspace there (export spec §3), as messages of
+ * `sval/export.ftl`. Each path is the browser's own help page's, as of
+ * 2026-10.
  */
 const NOTICES = Object.freeze({
-  chrome: [
-    "In Chrome, choose Bookmarks and lists › Import bookmarks and settings, " +
-      "then Bookmarks HTML file, and pick this file.",
-    "To open a Workspace as a tab group, right-click its folder and choose " +
-      "Open all in new tab group.",
-  ],
-  edge: [
-    "In Edge, open Settings › Profiles › Import browser data, choose " +
-      "Favorites or bookmarks HTML file, and pick this file.",
-    "To open a Workspace as a tab group, right-click its folder and choose " +
-      "Open all in new tab group. To make it an Edge workspace, open the " +
-      "folder in a new window and choose Create workspace.",
-  ],
-  brave: [
-    "In Brave, choose Bookmarks › Import bookmarks and settings, then " +
-      "Bookmarks HTML file, and pick this file.",
-    "To open a Workspace as a tab group, right-click its folder and choose " +
-      "Open all in new tab group.",
-  ],
-  vivaldi: [
-    "In Vivaldi, choose File › Import from applications or files, then " +
-      "Bookmarks HTML file, and pick this file.",
-    "Each Workspace is a folder of its tabs. Open a folder to get them back.",
-  ],
-  opera: [
-    "In Opera, open Settings › Import bookmarks and settings, choose " +
-      "Bookmarks HTML file, and pick this file.",
-    "Each Workspace is a folder of its tabs. Open a folder to get them back.",
-  ],
-  arc: [
-    "Arc imports only from another browser, so import this file into Chrome " +
-      "first: Bookmarks and lists › Import bookmarks and settings › " +
-      "Bookmarks HTML file. Then import from Chrome in Arc.",
-    "Each Workspace arrives as a folder of its tabs.",
-  ],
-  dia: [
-    "Dia imports only from another browser, so import this file into Chrome " +
-      "first: Bookmarks and lists › Import bookmarks and settings › " +
-      "Bookmarks HTML file. Then import from Chrome in Dia.",
-    "Each Workspace arrives as a folder of its tabs.",
-  ],
-  firefox: [
-    "In Firefox, open Settings › General › Import Data, choose Import from " +
-      "a file, then Bookmarks (HTML or JSON), and pick this file.",
-    "Favorites land on the bookmarks toolbar, and each Workspace is a " +
-      "folder under Other Bookmarks.",
-  ],
-  zen: [
-    "In Zen, open Settings › General › Import Data, choose Import from a " +
-      "file, then Bookmarks (HTML or JSON), and pick this file.",
-    "Favorites land on the bookmarks toolbar, and each Workspace is a " +
-      "folder under Other Bookmarks.",
-  ],
-  safari: [
-    "In Safari, choose File › Import Browsing Data from File or Folder, " +
-      "and pick this file.",
-    "To open a Workspace as a Tab Group, Control-click its folder and " +
-      "choose Open in New Tab Group.",
-  ],
-  other: [
-    "Import this file from your browser's bookmarks settings, where it " +
-      "offers a bookmarks HTML file.",
-    "Each Workspace is a folder, with its groups as folders inside it.",
-  ],
-  sval: [
-    "This file holds everything Sval keeps, as plain JSON, with a README " +
-      "describing it.",
-    "It is not encrypted, so keep it somewhere only you can reach.",
-  ],
+  chrome: ["export-notice-chrome", "export-notice-open-tab-group"],
+  edge: ["export-notice-edge", "export-notice-edge-open"],
+  brave: ["export-notice-brave", "export-notice-open-tab-group"],
+  vivaldi: ["export-notice-vivaldi", "export-notice-folder-of-tabs"],
+  opera: ["export-notice-opera", "export-notice-folder-of-tabs"],
+  arc: ["export-notice-arc", "export-notice-arrives-as-folder"],
+  dia: ["export-notice-dia", "export-notice-arrives-as-folder"],
+  firefox: ["export-notice-firefox", "export-notice-firefox-places"],
+  zen: ["export-notice-zen", "export-notice-firefox-places"],
+  safari: ["export-notice-safari", "export-notice-safari-open"],
+  other: ["export-notice-other", "export-notice-other-open"],
+  sval: ["export-notice-complete", "export-notice-complete-keep"],
 });
 
 /**
@@ -175,7 +135,7 @@ const NOTICES = Object.freeze({
  * @returns {string[]} The notice Sval shows once that target's file is saved.
  */
 export function noticeOf(key) {
-  return NOTICES[targetOf(key).key];
+  return NOTICES[targetOf(key).key].map(id => text(id));
 }
 
 /**
@@ -193,10 +153,11 @@ export function exportFileName(key, date) {
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
   if (format === "complete") {
-    return `Sval data ${day}.zip`;
+    return `${text("export-file-name-complete", { day })}.zip`;
   }
   const extension = { html: "html", firefox: "json", safari: "zip" }[format];
-  return `Sval for ${targetOf(key).name} ${day}.${extension}`;
+  const name = text("export-file-name", { browser: targetOf(key).name, day });
+  return `${name}.${extension}`;
 }
 
 /**
@@ -213,7 +174,7 @@ export function exportableWorkspaces(nodes) {
     .filter(id => agentLabelOf(nodes, id) === null)
     .map(id => ({
       id,
-      name: nodes[id].content?.name || UNTITLED.workspace,
+      name: nodes[id].content?.name || text(UNTITLED.workspace),
       ...workspaceIcon(nodes, id),
     }));
 }
@@ -248,7 +209,7 @@ export function windowsOf(nodes, ids) {
       if (children.length) {
         out.push({
           type: "group",
-          name: node.content?.name || UNTITLED.group,
+          name: node.content?.name || text(UNTITLED.group),
           color: null,
           children,
         });
@@ -311,8 +272,8 @@ function workspaceMarks(windows, flat) {
   }));
 }
 
-function escapeHtml(text) {
-  return String(text)
+function escapeHtml(value) {
+  return String(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

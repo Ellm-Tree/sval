@@ -110,14 +110,8 @@ export default {
   "browser/components/sval/SvalAgentWrites.sys.mjs": {
     "code-text": 5,
   },
-  "browser/components/sval/SvalAppNotices.sys.mjs": {
-    "code-text": 4,
-  },
   "browser/components/sval/SvalBackupKey.sys.mjs": {
-    "code-text": 4,
-  },
-  "browser/components/sval/SvalBackups.sys.mjs": {
-    "code-text": 9,
+    "code-text": 1,
   },
   "browser/components/sval/SvalBatterySaver.sys.mjs": {
     "code-text": 4,
@@ -139,7 +133,7 @@ export default {
     "code-text": 1,
   },
   "browser/components/sval/SvalColorPicker.sys.mjs": {
-    "code-text": 21,
+    "code-text": 2,
     "local-element-builder": 2,
   },
   "browser/components/sval/SvalCritical.sys.mjs": {
@@ -157,9 +151,6 @@ export default {
   "browser/components/sval/SvalEdge.sys.mjs": {
     "local-element-builder": 1,
   },
-  "browser/components/sval/SvalElementPickerChild.sys.mjs": {
-    "code-text": 18,
-  },
   "browser/components/sval/SvalElementPointing.sys.mjs": {
     "local-element-builder": 1,
   },
@@ -176,9 +167,6 @@ export default {
     "code-text": 1,
   },
   "browser/components/sval/SvalExportModel.sys.mjs": {
-    "code-text": 43,
-  },
-  "browser/components/sval/SvalExtensionButtonMenu.sys.mjs": {
     "code-text": 4,
   },
   "browser/components/sval/SvalExtensionCompat.sys.mjs": {
@@ -191,37 +179,18 @@ export default {
     "code-text": 12,
   },
   "browser/components/sval/SvalExtensionsMenu.sys.mjs": {
-    "code-text": 18,
     "local-element-builder": 4,
-  },
-  "browser/components/sval/SvalFavorites.sys.mjs": {
-    "code-text": 2,
-  },
-  "browser/components/sval/SvalFavoritesMenu.sys.mjs": {
-    "code-text": 39,
-  },
-  "browser/components/sval/SvalFavoritesStore.sys.mjs": {
-    "code-text": 1,
   },
   "browser/components/sval/SvalFavoritesView.sys.mjs": {
     "code-text": 1,
   },
   "browser/components/sval/SvalFeedback.sys.mjs": {
-    "code-text": 19,
-  },
-  "browser/components/sval/SvalFeedbackForm.sys.mjs": {
-    "code-text": 34,
-  },
-  "browser/components/sval/SvalFingerprinting.sys.mjs": {
-    "code-text": 110,
-  },
-  "browser/components/sval/SvalFirstRunModel.sys.mjs": {
     "code-text": 1,
   },
-  "browser/components/sval/SvalForgetSite.sys.mjs": {
-    "code-text": 16,
+  "browser/components/sval/SvalFeedbackForm.sys.mjs": {
+    "code-text": 2,
   },
-  "browser/components/sval/SvalHistorySidebar.sys.mjs": {
+  "browser/components/sval/SvalForgetSite.sys.mjs": {
     "code-text": 1,
   },
   "browser/components/sval/SvalHistorySync.sys.mjs": {
@@ -246,14 +215,8 @@ export default {
   "browser/components/sval/SvalImportFirefox.sys.mjs": {
     "code-text": 1,
   },
-  "browser/components/sval/SvalImportModel.sys.mjs": {
-    "code-text": 8,
-  },
   "browser/components/sval/SvalImportOrion.sys.mjs": {
     "code-text": 3,
-  },
-  "browser/components/sval/SvalImportSources.sys.mjs": {
-    "code-text": 2,
   },
   "browser/components/sval/SvalImportZen.sys.mjs": {
     "code-text": 1,
@@ -287,79 +250,41 @@ export default {
   "browser/components/sval/SvalMediaLog.sys.mjs": {
     "code-text": 1,
   },
-  "browser/components/sval/SvalMenuBar.sys.mjs": {
-    "code-text": 32,
-  },
-  "browser/components/sval/SvalMenuBarOverflow.sys.mjs": {
-    "code-text": 1,
-  },
   "browser/components/sval/SvalMenuBarReveal.sys.mjs": {
     "local-element-builder": 1,
-  },
-  "browser/components/sval/SvalNoticesButton.sys.mjs": {
-    "code-text": 1,
-  },
-  "browser/components/sval/SvalOwnNotices.sys.mjs": {
-    "code-text": 9,
   },
   "browser/components/sval/SvalPageAddress.sys.mjs": {
     "code-text": 2,
   },
-  "browser/components/sval/SvalPageMenu.sys.mjs": {
-    "code-text": 7,
-  },
   "browser/components/sval/SvalPanelDrag.sys.mjs": {
-    "code-text": 4,
     "local-element-builder": 1,
   },
   "browser/components/sval/SvalPanelModel.sys.mjs": {
-    "code-text": 167,
+    "code-text": 2,
   },
   "browser/components/sval/SvalPanelReveal.sys.mjs": {
     "local-element-builder": 1,
   },
-  "browser/components/sval/SvalPanelRowMenu.sys.mjs": {
-    "code-text": 67,
-  },
   "browser/components/sval/SvalPanelSlide.sys.mjs": {
     "local-element-builder": 1,
   },
-  "browser/components/sval/SvalPanelStrip.sys.mjs": {
-    "code-text": 6,
-  },
   "browser/components/sval/SvalPanelSwitcher.sys.mjs": {
-    "code-text": 19,
     "local-element-builder": 4,
   },
   "browser/components/sval/SvalPasswordManager.sys.mjs": {
     "code-text": 2,
   },
-  "browser/components/sval/SvalPeek.sys.mjs": {
-    "code-text": 29,
-  },
   "browser/components/sval/SvalPinPages.sys.mjs": {
     "local-element-builder": 1,
-  },
-  "browser/components/sval/SvalPinsRow.sys.mjs": {
-    "code-text": 35,
   },
   "browser/components/sval/SvalProfiler.sys.mjs": {
     "code-text": 2,
   },
   "browser/components/sval/SvalProtectionButton.sys.mjs": {
-    "code-text": 116,
-  },
-  "browser/components/sval/SvalQuickPeek.sys.mjs": {
-    "code-text": 13,
-  },
-  "browser/components/sval/SvalReloadMenu.sys.mjs": {
-    "code-text": 3,
-  },
-  "browser/components/sval/SvalRemoteFolder.sys.mjs": {
-    "code-text": 17,
+    "code-text": 1,
   },
   "browser/components/sval/SvalScopeMenu.sys.mjs": {
-    "code-text": 7,
+    "code-text": 2,
   },
   "browser/components/sval/SvalSearchConfig.sys.mjs": {
     "code-text": 68,
@@ -373,24 +298,11 @@ export default {
   "browser/components/sval/SvalSecureDns.sys.mjs": {
     "code-text": 6,
   },
-  "browser/components/sval/SvalShortcuts.sys.mjs": {
-    "code-text": 54,
-  },
   "browser/components/sval/SvalSidebar.sys.mjs": {
-    "code-text": 5,
     "local-element-builder": 1,
   },
   "browser/components/sval/SvalSiteControls.sys.mjs": {
-    "code-text": 94,
-  },
-  "browser/components/sval/SvalSitePermissionList.sys.mjs": {
-    "code-text": 4,
-  },
-  "browser/components/sval/SvalSiteProtections.sys.mjs": {
-    "code-text": 4,
-  },
-  "browser/components/sval/SvalSiteStylePanel.sys.mjs": {
-    "code-text": 20,
+    "code-text": 1,
   },
   "browser/components/sval/SvalSiteStyles.sys.mjs": {
     "code-text": 1,
@@ -407,30 +319,20 @@ export default {
   "browser/components/sval/SvalTabHoverPreview.sys.mjs": {
     "local-element-builder": 1,
   },
-  "browser/components/sval/SvalTabSwitcher.sys.mjs": {
-    "code-text": 6,
-  },
   "browser/components/sval/SvalTailnet.sys.mjs": {
     "code-text": 1,
   },
   "browser/components/sval/SvalToolbar.sys.mjs": {
-    "code-text": 34,
     "local-element-builder": 1,
   },
   "browser/components/sval/SvalTransparency.sys.mjs": {
     "code-text": 6,
-  },
-  "browser/components/sval/SvalUndoMessage.sys.mjs": {
-    "code-text": 2,
   },
   "browser/components/sval/SvalWindow.sys.mjs": {
     "local-element-builder": 1,
   },
   "browser/components/sval/SvalWindowEdges.sys.mjs": {
     "local-element-builder": 1,
-  },
-  "browser/components/sval/SvalWorkspaceEntries.sys.mjs": {
-    "code-text": 5,
   },
   "browser/components/sval/SvalZeroGRoom.sys.mjs": {
     "local-element-builder": 1,
@@ -440,15 +342,6 @@ export default {
   },
   "browser/components/sval/agent-blocked.mjs": {
     "code-text": 4,
-  },
-  "browser/components/sval/backup-key.js": {
-    "code-text": 6,
-  },
-  "browser/components/sval/card/card-dialog.js": {
-    "code-text": 4,
-  },
-  "browser/components/sval/clear-history.js": {
-    "code-text": 24,
   },
   "browser/components/sval/console-origin-filters.js": {
     "code-text": 5,
@@ -465,14 +358,8 @@ export default {
   "browser/components/sval/elements/sval-list.mjs": {
     "code-text": 2,
   },
-  "browser/components/sval/export.js": {
-    "code-text": 2,
-  },
   "browser/components/sval/ext-bookmarks.js": {
     "code-text": 2,
-  },
-  "browser/components/sval/favorites-editor.js": {
-    "code-text": 4,
   },
   "browser/components/sval/feed-form.js": {
     "code-text": 37,
@@ -481,10 +368,7 @@ export default {
     "local-element-builder": 2,
   },
   "browser/components/sval/first-run.js": {
-    "code-text": 142,
-  },
-  "browser/components/sval/history-panel.mjs": {
-    "code-text": 35,
+    "code-text": 1,
   },
   "browser/components/sval/home/favorites.js": {
     "code-text": 3,
@@ -493,9 +377,6 @@ export default {
     "local-element-builder": 1,
   },
   "browser/components/sval/import-picker.js": {
-    "code-text": 48,
-  },
-  "browser/components/sval/import.js": {
     "code-text": 1,
   },
   "browser/components/sval/kagi-tokens.js": {
@@ -506,7 +387,6 @@ export default {
     "local-element-builder": 1,
   },
   "browser/components/sval/new-workspace.js": {
-    "code-text": 5,
     "local-element-builder": 2,
   },
   "browser/components/sval/settings-advanced.js": {
@@ -596,32 +476,7 @@ export default {
   "browser/components/sval/settings/sval-advanced.mjs": {
     "code-text": 1,
   },
-  "browser/components/sval/sval-panel-edits.js": {
-    "code-text": 17,
-  },
-  "browser/components/sval/sval-panel-first-run.js": {
-    "code-text": 2,
-  },
-  "browser/components/sval/sval-panel-folder.js": {
-    "code-text": 16,
-  },
-  "browser/components/sval/sval-panel-layout.js": {
-    "code-text": 1,
-  },
-  "browser/components/sval/sval-panel-rows.js": {
-    "code-text": 30,
-  },
-  "browser/components/sval/sval-panel-splits.js": {
-    "code-text": 4,
-  },
-  "browser/components/sval/sval-panel-switcher.js": {
-    "code-text": 6,
-  },
-  "browser/components/sval/sval-panel-sync.js": {
-    "code-text": 2,
-  },
   "browser/components/sval/sval-panel.js": {
-    "code-text": 13,
     "local-element-builder": 2,
   },
   "browser/components/sval/test/browser/browser_sval_addons_page.js": {
@@ -1249,8 +1104,5 @@ export default {
   "browser/components/sval/test/browser/sval_take_control_helpers.js": {
     "bare-click": 2,
     "bare-key": 1,
-  },
-  "browser/components/sval/workspace-form.js": {
-    "code-text": 3,
   },
 };

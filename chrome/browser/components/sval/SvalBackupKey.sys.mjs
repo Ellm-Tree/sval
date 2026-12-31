@@ -20,8 +20,11 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
 import { openSvalDialogPage } from "moz-src:///browser/components/sval/SvalDialog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const DIALOG_URL = "chrome://browser/content/sval/backup-key.xhtml";
+
+const text = textFrom("sval/export.ftl");
 
 /**
  * `path` as a file, with every link and alias on its way resolved by
@@ -139,10 +142,7 @@ export const SvalBackupKey = {
     if (sharedRoot && within(path, sharedRoot)) {
       return {
         verdict: "refuse",
-        text:
-          "Sval can't save the sync key in the sync folder. Anyone who can " +
-          "open the sync folder could read your Workspaces with the key. " +
-          "Choose another place.",
+        text: text("backup-key-refused"),
       };
     }
     const roots = this.providerRoots();
@@ -151,11 +151,7 @@ export const SvalBackupKey = {
     if (destination && account.equals(destination)) {
       return {
         verdict: "warn",
-        text:
-          "Sval saved the sync key. The file is in the same cloud account " +
-          "as the sync folder. Anyone who gets into the cloud account could " +
-          "read your Workspaces. A password manager is a safer place for " +
-          "the sync key.",
+        text: text("backup-key-warned"),
       };
     }
     return { verdict: "ok", text: null };

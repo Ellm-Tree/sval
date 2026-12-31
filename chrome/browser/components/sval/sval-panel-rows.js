@@ -61,25 +61,33 @@
   };
 
   /**
-   * What a row says of a tab Sval will not open on this device
-   * (`SvalRestore.opensHere`), in its tooltip and its description.
+   * The message for what a row says of a tab Sval will not open on this
+   * device (`SvalRestore.opensHere`), in its tooltip and its description.
    */
-  const UNOPENABLE_TEXT = "Can't open on this device";
+  const UNOPENABLE_TEXT = "panel-row-unopenable";
 
   /**
-   * What keeps a Satellite Feed from filling, by its status: the status
-   * line's label, its one fix, and the command the fix runs (feeds spec §4).
+   * What keeps a Satellite Feed from filling, by its status: the messages
+   * for the status line's label, for the label within a row's description
+   * and for its one fix, and the command the fix runs (feeds spec §4).
    */
   const FEED_STATUS_TEXT = {
     "signed-out": {
-      label: "Signed out",
-      fix: "Sign In",
+      label: "panel-feed-signed-out",
+      described: "panel-feed-signed-out-described",
+      fix: "panel-feed-sign-in",
       command: "feedSignIn",
     },
-    offline: { label: "Can't connect", fix: "Try Again", command: "refresh" },
+    offline: {
+      label: "panel-feed-offline",
+      described: "panel-feed-offline-described",
+      fix: "panel-feed-try-again",
+      command: "refresh",
+    },
     "service-error": {
-      label: "Service error",
-      fix: "Try Again",
+      label: "panel-feed-service-error",
+      described: "panel-feed-service-error-described",
+      fix: "panel-feed-try-again",
       command: "refresh",
     },
   };
@@ -100,20 +108,21 @@
   function updatedText(at) {
     const ago = Math.max(0, Date.now() - at);
     if (ago < 60 * 1000) {
-      return "Updated less than a minute ago.";
+      return SvalPanel._text("panel-feed-updated-just-now");
     }
     const say = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
     for (const [unit, ms] of UPDATED_UNITS) {
       if (ago >= ms || unit === "minute") {
-        return `Updated ${say.format(-Math.floor(ago / ms), unit)}.`;
+        return SvalPanel._text("panel-feed-updated", {
+          ago: say.format(-Math.floor(ago / ms), unit),
+        });
       }
     }
     return "";
   }
 
-  /** What an isolated tab's mark means, in its tooltip. */
-  const ISOLATED_TAB_TEXT =
-    "Isolated: sites in this tab can’t see your other sign-ins";
+  /** The message for what an isolated tab's mark means, in its tooltip. */
+  const ISOLATED_TAB_TEXT = "panel-row-isolated-tooltip";
 
   /**
    * What a card's box sets: where it starts, how deep it is, and how it
@@ -626,7 +635,7 @@
           row.kind === this._modules.SvalTree.TAB &&
           !this._observer?.isLoaded(row.id) &&
           !this._opensHere(row.id)
-            ? `\n${UNOPENABLE_TEXT}`
+            ? `\n${this._text(UNOPENABLE_TEXT)}`
             : "";
         name.setAttribute("title", `${row.name}\n${row.url}${why}`);
       } else if (row.name) {
@@ -747,7 +756,7 @@
       const mark = el.querySelector(":scope > .sval-row-feed-mark");
       mark.hidden = !problem;
       if (problem) {
-        mark.title = FEED_STATUS_TEXT[problem].label;
+        mark.title = this._text(FEED_STATUS_TEXT[problem].label);
       }
       const line = el.querySelector(":scope > .sval-row-feed-line");
       const empty = !problem && status === "ok" && !row.hasChildren;
@@ -759,25 +768,27 @@
       const fix = line.querySelector(".sval-row-feed-fix");
       if (signIn) {
         label.textContent = "";
-        text.textContent = "Sign in to this website to open its items.";
+        text.textContent = this._text("panel-feed-site-sign-in");
         fix.hidden = false;
-        fix.textContent = "Sign In";
+        fix.textContent = this._text("panel-feed-sign-in");
         fix.setAttribute("data-command", "feedSiteSignIn");
         return;
       }
       if (empty) {
         label.textContent = "";
-        text.textContent = row.feed === "rss" ? "No posts" : "All clear";
+        text.textContent = this._text(
+          row.feed === "rss" ? "panel-feed-empty-rss" : "panel-feed-empty"
+        );
         fix.hidden = true;
         return;
       }
       if (!problem) {
         return;
       }
-      label.textContent = FEED_STATUS_TEXT[problem].label;
+      label.textContent = this._text(FEED_STATUS_TEXT[problem].label);
       text.textContent = updatedAt ? updatedText(updatedAt) : "";
       fix.hidden = false;
-      fix.textContent = FEED_STATUS_TEXT[problem].fix;
+      fix.textContent = this._text(FEED_STATUS_TEXT[problem].fix);
       fix.setAttribute("data-command", FEED_STATUS_TEXT[problem].command);
     },
 
@@ -808,13 +819,13 @@
      * @returns {string}
      */
     _mediaLabel(action) {
-      return (
+      return this._text(
         {
-          pause: "Pause Media",
-          mute: "Mute",
-          play: "Play Media",
-          unmute: "Unmute",
-        }[action] ?? "Pause Media"
+          pause: "panel-media-pause",
+          mute: "panel-media-mute",
+          play: "panel-media-play",
+          unmute: "panel-media-unmute",
+        }[action] ?? "panel-media-pause"
       );
     },
 
@@ -830,18 +841,22 @@
       const { SvalFirefox } = this._modules;
       const { action, targets } = SvalFirefox.mediaTargetsOf(tabs);
       const names = targets.map(({ tab }) => SvalFirefox.mediaNameOf(tab));
-      if (names.length === 1) {
-        const verb = {
-          pause: "Pause",
-          play: "Play",
-          mute: "Mute",
-          unmute: "Unmute",
-        }[action];
-        return `${verb} ${names[0]}`;
+      const named = {
+        pause: "panel-media-pause-named",
+        play: "panel-media-play-named",
+        mute: "panel-media-mute-named",
+        unmute: "panel-media-unmute-named",
+      }[action];
+      if (names.length === 1 && named) {
+        return this._text(named, { name: names[0] });
       }
       const shown = names.slice(0, 3);
       if (names.length > shown.length) {
-        shown.push(`and ${names.length - shown.length} more`);
+        shown.push(
+          this._text("panel-media-more", {
+            count: names.length - shown.length,
+          })
+        );
       }
       return [this._mediaLabel(action), ...shown].join("\n");
     },
@@ -927,20 +942,30 @@
       // A tab's icon is drawn at icon size, where a page's artwork fills
       // the frame.
       icon.toggleAttribute("data-art", !!art?.artwork);
-      tabButton.title = "Go to Tab";
+      tabButton.title = this._text("panel-media-go-to-tab");
       tabButton.setAttribute(
         "aria-label",
-        `Go to Tab: ${name}, ${place.textContent}`
+        this._text("panel-media-go-to-tab-named", {
+          name,
+          place: place.textContent,
+        })
       );
 
       const [pictureInPicture, previous, toggle, next] = controls.children;
       const action = SvalFirefox.mediaActionOf([tab]);
       bar.setAttribute("data-media", action);
       toggle.title = this._mediaTooltip([tab]);
-      toggle.setAttribute("aria-label", action === "pause" ? "Pause" : "Play");
+      toggle.setAttribute(
+        "aria-label",
+        this._text(
+          action === "pause"
+            ? "panel-media-toggle-pause"
+            : "panel-media-toggle-play"
+        )
+      );
       for (const [button, label, key] of [
-        [previous, "Previous Track", "previoustrack"],
-        [next, "Next Track", "nexttrack"],
+        [previous, this._text("panel-media-previous"), "previoustrack"],
+        [next, this._text("panel-media-next"), "nexttrack"],
       ]) {
         button.title = label;
         button.setAttribute("aria-label", label);
@@ -1015,7 +1040,9 @@
           this._workspace?.id ?? null
         );
         if (item) {
-          return `In ${SvalWorkspaceEntries.switcherItemLabel(item)}`;
+          return this._text("panel-media-in-workspace", {
+            workspace: SvalWorkspaceEntries.switcherItemLabel(item),
+          });
         }
       }
       const uri = tab.linkedBrowser?.currentURI;
@@ -1061,7 +1088,10 @@
       length.textContent = mediaClock(state.duration);
       scrubber.setAttribute(
         "aria-valuetext",
-        `${mediaClock(Number(scrubber.value))} of ${mediaClock(state.duration)}`
+        this._text("panel-media-position-value", {
+          position: mediaClock(Number(scrubber.value)),
+          length: mediaClock(state.duration),
+        })
       );
       if (SvalFirefox.mediaActionOf([tab]) === "pause") {
         this._mediaClock = window.setTimeout(() => {
@@ -1197,28 +1227,34 @@
       const parts = [];
       if (row.kind === TAB) {
         if (el.hasAttribute("data-unopenable")) {
-          parts.push(UNOPENABLE_TEXT);
+          parts.push(this._text(UNOPENABLE_TEXT));
         } else if (el.getAttribute("data-loaded") === "false") {
-          parts.push("not loaded");
+          parts.push(this._text("panel-row-described-not-loaded"));
         }
         if (row.isolated) {
-          parts.push("isolated");
+          parts.push(this._text("panel-row-described-isolated"));
         }
         if (el.hasAttribute("data-unread")) {
-          parts.push("unread");
+          parts.push(this._text("panel-row-described-unread"));
         }
         if (this._agentLabel) {
           parts.push(
             this._modules.SvalAgentControl.isWorkspaceHeld(this._drawnId)
-              ? "you control this Workspace"
-              : `controlled by ${this._agentLabel}`
+              ? this._text("panel-row-described-you-control")
+              : this._text("panel-row-described-agent-controls", {
+                  agent: this._agentLabel,
+                })
           );
         }
       } else if (row.kind === GROUP) {
-        parts.push(row.feed ? "Satellite Feed" : "group");
+        parts.push(
+          this._text(
+            row.feed ? "panel-row-described-feed" : "panel-row-described-group"
+          )
+        );
         const problem = el.getAttribute("data-feed-status");
         if (problem) {
-          parts.push(FEED_STATUS_TEXT[problem].label.toLowerCase());
+          parts.push(this._text(FEED_STATUS_TEXT[problem].described));
         }
         if (row.color) {
           parts.push(
@@ -1228,13 +1264,17 @@
         if (row.feed) {
           const unread = Number(el.getAttribute("data-unread-count") || 0);
           if (unread) {
-            parts.push(`${unread} unread`);
+            parts.push(
+              this._text("panel-row-described-unread-count", { count: unread })
+            );
           }
         } else if (row.hasChildren && !row.expanded) {
-          parts.push(row.count === 1 ? "1 tab" : `${row.count} tabs`);
+          parts.push(
+            this._text("panel-row-described-tabs", { count: row.count })
+          );
         }
         if (row.showsSelection) {
-          parts.push("showing only the selected tab");
+          parts.push(this._text("panel-row-described-shows-selection"));
         }
       }
       if (parts.length) {
@@ -1552,7 +1592,7 @@
         glyph.setAttribute("tabindex", "-1");
         glyph.setAttribute("aria-hidden", "true");
         glyph.setAttribute("data-command", "refresh");
-        glyph.title = "Refresh";
+        glyph.title = this._text("panel-row-refresh-tooltip");
         el.append(glyph);
       } else if (row.emoji) {
         el.append(this._emojiElement(row.emoji, "sval-row-emoji"));
@@ -1603,7 +1643,7 @@
         back.setAttribute("tabindex", "-1");
         back.setAttribute("aria-hidden", "true");
         back.setAttribute("data-command", "backToItem");
-        back.title = "Go to Original Page";
+        back.title = this._text("panel-row-back-to-item-tooltip");
         el.append(back);
       }
 
@@ -1614,7 +1654,7 @@
         const mark = this._html("span");
         mark.className = "sval-row-isolated";
         mark.setAttribute("aria-hidden", "true");
-        mark.title = ISOLATED_TAB_TEXT;
+        mark.title = this._text(ISOLATED_TAB_TEXT);
         el.append(mark);
       }
 
@@ -1629,7 +1669,7 @@
         add.className = "sval-row-new-tab";
         add.setAttribute("tabindex", "-1");
         add.setAttribute("data-command", "addTabInRow");
-        add.title = "New tab";
+        add.title = this._text("panel-row-new-tab-tooltip");
         el.append(add);
       }
 
@@ -1691,9 +1731,9 @@
         close.setAttribute("aria-hidden", "true");
         close.setAttribute("data-command", "close");
         // The row's own key, which the tree answers and never remaps.
-        close.title = `Close tab (${this._modules.shortcutText(
-          this._modules.MENU_KEYS.delete
-        )})`;
+        close.title = this._text("panel-row-close-tab-tooltip", {
+          shortcut: this._modules.shortcutText(this._modules.MENU_KEYS.delete),
+        });
         el.append(close);
       }
 
@@ -1828,7 +1868,7 @@
         );
         const picker = pane.url === PICKER_URL;
         const text = picker
-          ? "Choose a page"
+          ? this._text("panel-split-pane-choose")
           : pane.name || this._untitled(pane.kind, pane.url);
         titles.push(text);
         if (
@@ -1842,7 +1882,10 @@
         // Its name whether or not the stylesheet shows the title.
         cell.setAttribute("aria-label", text);
         if (picker) {
-          cell.setAttribute("title", "New pane: choose a page");
+          cell.setAttribute(
+            "title",
+            this._text("panel-split-pane-choose-tooltip")
+          );
         } else if (pane.url) {
           cell.setAttribute("title", `${text}\n${pane.url}`);
         } else {
@@ -1855,7 +1898,8 @@
       }
       el.setAttribute(
         "aria-label",
-        row.name || `Split View: ${titles.join(", ")}`
+        row.name ||
+          this._text("panel-split-label", { titles: titles.join(", ") })
       );
     },
 
@@ -2553,9 +2597,11 @@
     _untitled(kind, url = null) {
       const { WORKSPACE, GROUP } = this._modules.SvalTree;
       if (kind === WORKSPACE) {
-        return "Untitled Workspace";
+        return this._text("panel-untitled-workspace");
       }
-      return kind === GROUP ? "Untitled group" : this.tabPlaceholder(url);
+      return kind === GROUP
+        ? this._text("panel-untitled-group")
+        : this.tabPlaceholder(url);
     },
 
     /**
@@ -2574,7 +2620,7 @@
      */
     tabPlaceholder(url) {
       if (!url || window.isBlankPageURL(url)) {
-        return "New tab";
+        return this._text("panel-new-tab-name");
       }
       let host = "";
       try {
@@ -2588,19 +2634,18 @@
     },
 
     /**
-     * What a row's kind is called when a sentence has to name it: the rename
-     * prompt asks about this workspace, this group or this tab rather than
-     * about "this".
+     * The title of the dialog that renames or edits a row, which names the
+     * row's kind: the prompt asks about this workspace, this group or this
+     * tab.
      *
+     * @param {"rename"|"edit"} act
      * @param {string} kind A `NodeKind`.
      * @returns {string}
      */
-    _kindNoun(kind) {
+    _kindTitle(act, kind) {
       const { WORKSPACE, GROUP } = this._modules.SvalTree;
-      if (kind === WORKSPACE) {
-        return "Workspace";
-      }
-      return kind === GROUP ? "group" : "tab";
+      const named = kind === WORKSPACE || kind === GROUP ? kind : "tab";
+      return this._text(`panel-${act}-title-${named}`);
     },
 
     /**

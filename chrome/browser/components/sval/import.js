@@ -45,11 +45,19 @@ const { renderCard } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalCardArt.sys.mjs"
 );
 
-/** What a row's state is called, for a screen reader reading the list. */
+/** Formats a message of `sval/import.ftl`. */
+const importText = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+).textFrom("sval/import.ftl");
+
+/**
+ * What a row's state is called after its browser's name, for a screen reader
+ * reading the list: a message each.
+ */
 const ROW_STATES = {
-  running: "Importing",
-  done: "Imported",
-  failed: "Failed",
+  running: "import-progress-running",
+  done: "import-progress-done",
+  failed: "import-progress-failed",
 };
 
 const SvalImportPage = {
@@ -93,7 +101,7 @@ const SvalImportPage = {
     // Only first run hands the page a plan, and its Done is where first run
     // ends.
     if (this._args.plan?.length) {
-      this._els.done.textContent = "Start browsing";
+      this._els.done.textContent = importText("import-start-browsing");
       this._els.done.dataset.ends = "first-run";
       this._showRun();
       this._els.picker.hidden = true;
@@ -116,7 +124,9 @@ const SvalImportPage = {
         importButton.disabled = !picker.hasChoices();
         const nothing = picker.loaded && !picker.found();
         importButton.hidden = nothing;
-        cancel.textContent = nothing ? "Close" : "Cancel";
+        cancel.textContent = importText(
+          nothing ? "import-close" : "import-cancel"
+        );
       },
     });
     this._els.form.addEventListener("submit", event => {
@@ -193,8 +203,9 @@ const SvalImportPage = {
   _setState(item, state) {
     item.state = state;
     item.row.dataset.state = state;
-    item.row.querySelector(".sval-im-progress-state").textContent =
-      `, ${ROW_STATES[state]}`;
+    item.row.querySelector(".sval-im-progress-state").textContent = importText(
+      ROW_STATES[state]
+    );
   },
 
   /**

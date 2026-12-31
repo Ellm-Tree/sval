@@ -40,6 +40,7 @@ import {
   viewportOf,
 } from "moz-src:///browser/components/sval/SvalElementPointing.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   ScopeDropdown,
   scopeChoices,
@@ -103,31 +104,20 @@ const MAX_MATCH_MARKS = 200;
 const BACKDROP_SHARE = 0.9;
 const SCROLL_LOCK_SHARE = 0.5;
 
-const REMOVE_COPY = {
-  title: "Click what you want to remove",
-  choose: "Choose",
-  verb: "Remove",
-  icon: "eraser",
-};
+const text = textFrom("sval/site.ftl");
 
-const SNIP_COPY = {
-  title: "Click what you want to snip",
-  choose: "Snip",
-  verb: "Snip",
-  icon: "scissors",
-};
-
-const SNIPPED = "Snipped. Reload brings it back.";
+/** The message for each reason a save is refused. */
 const SAVE_REFUSED = {
-  other: "Remove from this site is off here.",
+  other: "site-picker-refused-other",
 };
 
+/** The message under "Stop the download too" for each element that loads. */
 const DOWNLOAD_SUBS = {
-  img: "The image won't load at all on this site.",
-  picture: "The image won't load at all on this site.",
-  iframe: "The frame won't load at all on this site.",
-  video: "The video won't load at all on this site.",
-  audio: "The audio won't load at all on this site.",
+  img: "site-picker-download-sub-image",
+  picture: "site-picker-download-sub-image",
+  iframe: "site-picker-download-sub-frame",
+  video: "site-picker-download-sub-video",
+  audio: "site-picker-download-sub-audio",
 };
 
 /**
@@ -135,9 +125,7 @@ const DOWNLOAD_SUBS = {
  * @returns {string} the card's count line.
  */
 function countText(n) {
-  return n == 1
-    ? "Removes 1 element on this page"
-    : `Removes ${n} elements on this page`;
+  return text("site-picker-count", { count: n });
 }
 
 /**
@@ -329,7 +317,19 @@ class PickerOverlay {
     this.#pointing = new SvalElementPointing({
       window: this.#window,
       overlay: this.#overlay,
-      copy: this.#snip ? SNIP_COPY : REMOVE_COPY,
+      copy: this.#snip
+        ? {
+            title: text("site-picker-snip-title"),
+            choose: text("site-picker-snip-choose"),
+            verb: text("site-picker-snip-verb"),
+            icon: "scissors",
+          }
+        : {
+            title: text("site-picker-remove-title"),
+            choose: text("site-picker-remove-choose"),
+            verb: text("site-picker-remove-verb"),
+            icon: "eraser",
+          },
       snip: this.#snip,
     });
     if (!this.#snip) {
@@ -350,7 +350,7 @@ class PickerOverlay {
   #buildCard() {
     const doc = this.#document;
     const p = this.#parts;
-    p.depth = new SvalDepthSlider(doc, "How much to remove", {
+    p.depth = new SvalDepthSlider(doc, text("site-picker-depth-label"), {
       name: "depth-name",
       selector: "selector",
       slider: "slider",
@@ -389,7 +389,7 @@ class PickerOverlay {
           doc,
           "div",
           { id: "download-label", class: "download-label" },
-          "Stop the download too"
+          text("site-picker-download-label")
         ),
         p.downloadSub
       )
@@ -398,19 +398,19 @@ class PickerOverlay {
       doc,
       "button",
       { id: "card-cancel", class: "button secondary", tabindex: "0" },
-      "Cancel"
+      text("site-picker-cancel")
     );
     p.hide = h(
       doc,
       "button",
       { id: "hide", class: "button primary", tabindex: "0" },
-      "Remove"
+      text("site-picker-remove")
     );
     p.title = h(
       doc,
       "div",
       { id: "card-title", class: "card-title" },
-      `Remove from ${this.#site}`
+      text("site-picker-remove-from", { site: this.#site })
     );
     this.#card = h(
       doc,
@@ -419,7 +419,7 @@ class PickerOverlay {
         id: "card",
         class: "surface card",
         role: "dialog",
-        "aria-label": "Remove from this site",
+        "aria-label": text("site-picker-card-label"),
         hidden: true,
       },
       h(
@@ -428,7 +428,12 @@ class PickerOverlay {
         { class: "card-header" },
         h(doc, "div", { class: "tile" }, icon(doc, "eraser")),
         p.title,
-        h(doc, "kbd", { class: "kbd", "aria-hidden": "true" }, "Esc")
+        h(
+          doc,
+          "kbd",
+          { class: "kbd", "aria-hidden": "true" },
+          text("site-picker-key-escape")
+        )
       ),
       p.depth.element,
       h(
@@ -447,7 +452,7 @@ class PickerOverlay {
           doc,
           "span",
           { class: "footer-note" },
-          "Saved to My filters. Syncs to your devices."
+          text("site-picker-footer-note")
         ),
         h(doc, "div", { class: "footer-actions" }, p.cancel, p.hide)
       )
@@ -748,10 +753,15 @@ class PickerOverlay {
     });
     p.title.dataset.scope = at;
     p.title.replaceChildren(
-      h(doc, "span", { class: "card-title-words" }, "Remove from"),
+      h(
+        doc,
+        "span",
+        { class: "card-title-words" },
+        text("site-picker-remove-from-words")
+      ),
       this.#scopeMenu.root
     );
-    p.hide.textContent = `Remove from ${at}`;
+    p.hide.textContent = text("site-picker-remove-from", { site: at });
   }
 
   /**
@@ -817,7 +827,7 @@ class PickerOverlay {
         : null;
     p.download.hidden = !this.#network;
     if (this.#network) {
-      p.downloadSub.textContent = DOWNLOAD_SUBS[el.localName];
+      p.downloadSub.textContent = text(DOWNLOAD_SUBS[el.localName]);
     }
     this.#showDownload();
 
@@ -1271,12 +1281,14 @@ class PickerOverlay {
    */
   #showToast(refusal) {
     const doc = this.#document;
-    let text = this.#snip ? SNIPPED : `Removed from ${this.#at}`;
+    let message = this.#snip
+      ? text("site-picker-snipped")
+      : text("site-picker-removed-from", { site: this.#at });
     if (refusal) {
-      text = SAVE_REFUSED[refusal];
+      message = text(SAVE_REFUSED[refusal]);
     }
     const parts = buildUndoMessage((tag, attrs) => h(doc, tag, attrs), {
-      text,
+      text: message,
       undo: !refusal,
       shortcut: this.#undoKey,
     });

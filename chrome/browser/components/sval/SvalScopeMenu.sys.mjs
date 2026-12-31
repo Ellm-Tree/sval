@@ -17,6 +17,9 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { hostOfName } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/site.ftl");
 
 /** What the narrow scope covers, under its name in a list of scopes. */
 export const NARROW_SUB = "This address only";
@@ -32,8 +35,12 @@ export const WIDE_SUB = "Whole site";
  */
 export function scopeChoices(scope) {
   return [
-    { name: scope.host, label: scope.host, sub: NARROW_SUB },
-    { name: scope.site, label: scope.site, sub: WIDE_SUB },
+    {
+      name: scope.host,
+      label: scope.host,
+      sub: text("site-scope-narrow-sub"),
+    },
+    { name: scope.site, label: scope.site, sub: text("site-scope-wide-sub") },
   ];
 }
 
@@ -45,10 +52,10 @@ export function scopeChoices(scope) {
 export function followsWords(name) {
   const host = hostOfName(name);
   if (host === name) {
-    return `Anything not set for ${name} follows the whole site.`;
+    return text("site-scope-follows-site", { name });
   }
   const port = name.slice(name.lastIndexOf(":") + 1);
-  return `Anything not set for port ${port} follows ${host}.`;
+  return text("site-scope-follows-host", { port, host });
 }
 
 /**
@@ -58,11 +65,11 @@ export function followsWords(name) {
  */
 export function coversWords(name) {
   const host = hostOfName(name);
-  const covers =
-    host === name
-      ? `Settings for ${name} cover every address under ${name}.`
-      : `Settings for ${name} cover port ${name.slice(name.lastIndexOf(":") + 1)} alone.`;
-  return `${covers} ${followsWords(name)}`;
+  if (host === name) {
+    return text("site-scope-covers-host", { name });
+  }
+  const port = name.slice(name.lastIndexOf(":") + 1);
+  return text("site-scope-covers-port", { name, port, host });
 }
 
 /**
@@ -70,15 +77,18 @@ export function coversWords(name) {
  * choices of its own, which the site's choice does not reach.
  *
  * @param {string} host
- * @param {string[]} kinds What the host holds, each as a sentence names it.
+ * @param {string[]} kinds What the host holds, each as a sentence names it
+ *   in the language the UI is in.
  * @returns {?string} Null where it holds none.
  */
 export function keepsLine(host, kinds) {
   if (!kinds.length) {
     return null;
   }
-  const list = new Intl.ListFormat("en", { type: "conjunction" }).format(kinds);
-  return `${host} keeps its own ${list} ${kinds.length > 1 ? "choices" : "choice"}.`;
+  const list = new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+    type: "conjunction",
+  }).format(kinds);
+  return text("site-scope-keeps", { host, list, count: kinds.length });
 }
 
 /**

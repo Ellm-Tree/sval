@@ -27,6 +27,9 @@ const SvalWorkspaceForm = (() => {
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const text = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  ).textFrom("sval/panel.ftl");
 
   return class {
     /**
@@ -50,7 +53,7 @@ const SvalWorkspaceForm = (() => {
               doc,
               "label",
               { attrs: { class: "sval-dialog-label", for: "sval-nw-name" } },
-              "Name"
+              text("panel-name-field")
             ),
             htmlElement(doc, "sval-field", {
               attrs: {
@@ -73,7 +76,7 @@ const SvalWorkspaceForm = (() => {
                   id: "sval-nw-emoji-label",
                 },
               },
-              "Emoji"
+              text("panel-form-emoji")
             ),
             htmlElement(
               doc,
@@ -270,7 +273,8 @@ const SvalWorkspaceForm = (() => {
     }
 
     _syncEmoji() {
-      this.els.emojiValue.textContent = this._emoji || "Add…";
+      this.els.emojiValue.textContent =
+        this._emoji || text("panel-form-emoji-add");
       this.els.emojiValue.toggleAttribute("data-empty", !this._emoji);
     }
 
@@ -293,7 +297,7 @@ const SvalWorkspaceForm = (() => {
       if (this.els.name.value.trim()) {
         return true;
       }
-      this.showNameError("Name can’t be empty.");
+      this.showNameError(text("panel-form-name-empty"));
       this.els.name.focus();
       return false;
     }

@@ -138,116 +138,125 @@ const FIRST_RUN_WORDMARK_URL =
   "chrome://browser/content/sval/home/wordmark-light-on-dark.svg";
 
 /**
+ * Formats a message of `sval/first-run.ftl`. Named for this page because its
+ * scripts share one scope.
+ */
+const firstRunText = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+).textFrom("sval/first-run.ftl");
+
+/**
+ * Stands for the Launcher's key caps in a heading's message, so that a
+ * translation places the caps in its own sentence. A translation's text
+ * cannot hold it by chance.
+ */
+const FIRST_RUN_KEYS_MARK = "\uFFFC";
+
+/**
  * Every word the page shows, kept as one set. A sentence never names Sval's
  * own terms a new user has not met.
  */
 const STRINGS = Object.freeze({
-  title: "Welcome to Sval",
-  back: "Back",
-  later: "Skip setup",
+  title: firstRunText("first-run-title"),
+  back: firstRunText("first-run-back"),
+  later: firstRunText("first-run-later"),
   // Every footer's first button. The dialog is modal, so the window's own
   // buttons and menus take no clicks until first run ends.
-  quit: "Quit Sval",
-  continue: "Continue",
-  startBrowsing: "Start browsing",
-  tryAgain: "Try again",
-  cancel: "Cancel",
+  quit: firstRunText("first-run-quit"),
+  continue: firstRunText("first-run-continue"),
+  startBrowsing: firstRunText("first-run-start-browsing"),
+  tryAgain: firstRunText("first-run-try-again"),
+  cancel: firstRunText("first-run-cancel"),
   // The progress bar's name, which a screen reader says with its value.
-  progress: "Setup progress",
-  chooseFolder: "Choose folder…",
-  connectSmb: "Connect to SMB server…",
-  connectCloud: name => `Connect to ${name}…`,
-  settingUp: where => `Setting up sync through ${where}…`,
+  progress: firstRunText("first-run-progress"),
+  chooseFolder: firstRunText("first-run-choose-folder"),
+  connectSmb: firstRunText("first-run-connect-smb"),
+  connectCloud: name => firstRunText("first-run-connect-cloud", { name }),
+  settingUp: where => firstRunText("first-run-setting-up", { where }),
   // As Settings' SMB and cloud dialogs say it (`settings-storage.js`).
-  connecting: where => `Connecting to ${where}…`,
+  connecting: where => firstRunText("first-run-connecting", { where }),
   // The SMB server's and the cloud folder's panels, worded as Settings'
   // dialogs are (`settings-panes.html`).
   smb: {
-    heading: "Connect to an SMB server",
-    host: "Server address",
-    share: "Share",
-    user: "Username",
-    password: "Password",
-    connect: "Connect",
-    choose: host => `Choose a folder on ${host}`,
-    notKept: "Sval couldn't save the password, so Sval didn't use the folder.",
+    heading: firstRunText("first-run-smb-heading"),
+    host: firstRunText("first-run-smb-host"),
+    share: firstRunText("first-run-smb-share"),
+    sharePlaceholder: firstRunText("first-run-smb-share-placeholder"),
+    user: firstRunText("first-run-smb-user"),
+    password: firstRunText("first-run-smb-password"),
+    connect: firstRunText("first-run-smb-connect"),
+    choose: host => firstRunText("first-run-smb-choose", { host }),
+    notKept: firstRunText("first-run-smb-not-kept"),
   },
   cloud: {
-    heading: name => `Choose a ${name} folder`,
-    up: "Back",
-    newFolder: "New folder…",
-    folderName: "Folder name",
+    heading: name => firstRunText("first-run-cloud-heading", { name }),
+    up: firstRunText("first-run-cloud-up"),
+    newFolder: firstRunText("first-run-cloud-new-folder"),
+    folderName: firstRunText("first-run-cloud-folder-name"),
     newFolderValue: "Sval",
-    create: "Create",
-    use: "Use this folder",
-    loading: "Loading…",
-    creating: name => `Creating “${name}”…`,
-    settingUp: name => `Setting up your ${name}…`,
-    empty: "No folders",
-    signInFailed: name => `Sval couldn't sign in to ${name}.`,
-    notKept: name =>
-      `Sval couldn't save the ${name} sign-in, so Sval didn't use the folder.`,
+    create: firstRunText("first-run-cloud-create"),
+    use: firstRunText("first-run-cloud-use"),
+    loading: firstRunText("first-run-cloud-loading"),
+    creating: name => firstRunText("first-run-cloud-creating", { name }),
+    settingUp: name => firstRunText("first-run-cloud-setting-up", { name }),
+    empty: firstRunText("first-run-cloud-empty"),
+    signInFailed: name =>
+      firstRunText("first-run-cloud-sign-in-failed", { name }),
+    notKept: name => firstRunText("first-run-cloud-not-kept", { name }),
   },
   // The folder chosen, above its place, with the button that brings back
   // the ways to choose another.
-  connectedTo: where => `Connected to ${where}`,
-  folderChosen: "Folder chosen",
-  changeFolder: "Change",
-  chooseAnother: "Choose another folder",
-  sendReport: "Send report…",
-  startNewInstead: "Start new instead",
-  startSyncingHere: "Start syncing here",
+  connectedTo: where => firstRunText("first-run-connected-to", { where }),
+  folderChosen: firstRunText("first-run-folder-chosen"),
+  changeFolder: firstRunText("first-run-change-folder"),
+  chooseAnother: firstRunText("first-run-choose-another"),
+  sendReport: firstRunText("first-run-send-report"),
+  startNewInstead: firstRunText("first-run-start-new-instead"),
+  startSyncingHere: firstRunText("first-run-start-syncing-here"),
   // A folder with no Workspaces in it. iCloud Drive on a device just set up
   // may still be bringing a folder's files.
-  empty: "No other devices are syncing to this folder.",
-  emptyICloud:
-    "No other devices are syncing to this folder. If you just set up iCloud " +
-    "Drive on this device, your files may still be downloading.",
-  codeLabel: "Code",
+  empty: firstRunText("first-run-folder-empty"),
+  emptyICloud: firstRunText("first-run-folder-empty-icloud"),
+  codeLabel: firstRunText("first-run-code-label"),
   codePlaceholder: "XXXX-XXXX-XXXX",
-  codeWrong:
-    "That code didn't work. Check the code on your other device and type it again.",
+  codeWrong: firstRunText("first-run-code-wrong"),
   waitingFor: service =>
     service
-      ? `Waiting for ${service} to sync from your other device…`
-      : "Waiting for your other device…",
+      ? firstRunText("first-run-waiting-for-service", { service })
+      : firstRunText("first-run-waiting"),
   waitingNote: (service, folder) =>
     service
-      ? `This can take a few minutes. Your other device must also save to ${folder}.`
-      : `Your other device must also save to ${folder}.`,
-  useBackup: "Restore from a backup",
-  backupLabel: "Backup key",
-  adopting: "Opening your tabs and settings…",
-  joined: "Your tabs and settings are here.",
+      ? firstRunText("first-run-waiting-note-service", { folder })
+      : firstRunText("first-run-waiting-note", { folder }),
+  useBackup: firstRunText("first-run-use-backup"),
+  backupLabel: firstRunText("first-run-backup-label"),
+  adopting: firstRunText("first-run-adopting"),
+  joined: firstRunText("first-run-joined"),
   // What the folder's problem (`SvalSharedFolder.folderProblem`) leaves the
   // user to do, and the buttons that do it.
   problems: {
     gone: {
-      text:
-        "The folder isn't there anymore. If the folder is on a network " +
-        "drive or USB drive, reconnect the drive.",
+      text: firstRunText("first-run-problem-gone"),
       actions: ["retry"],
     },
     denied: {
-      text: "Sval doesn't have permission to change files in the folder.",
+      text: firstRunText("first-run-problem-denied"),
       actions: ["chooseAnother"],
     },
     offline: {
-      text:
-        "Sval can't read the folder. If the folder is on a network drive, " +
-        "check that you're connected to the network.",
+      text: firstRunText("first-run-problem-offline"),
       actions: ["retry"],
     },
     "too-large": {
-      text: "Sval can't open a file in the folder because the file is too large.",
+      text: firstRunText("first-run-problem-too-large"),
       actions: ["report"],
     },
     bug: {
-      text: "Sval can't open your tabs and settings. This is a problem in Sval. Send a report so it can be fixed.",
+      text: firstRunText("first-run-problem-bug"),
       actions: ["report", "startNew"],
     },
   },
-  stepFailed: "Something went wrong. Click Continue to try again.",
+  stepFailed: firstRunText("first-run-step-failed"),
   intro: {
     // Each frame's heading is a list of parts; `keys` stands for the
     // Launcher's key caps.
@@ -255,97 +264,121 @@ const STRINGS = Object.freeze({
     // (`first-run-intro.js`), in order.
     frames: [
       {
-        heading: ["Welcome to Sval"],
-        body: "Here's a quick look at how Sval works.",
+        heading: [firstRunText("first-run-intro-welcome-heading")],
+        body: firstRunText("first-run-intro-welcome-body"),
       },
       {
-        heading: ["Your tabs live in Workspaces"],
-        body:
-          "A Workspace holds the tabs and groups for whatever you're " +
-          "working on. Use the switcher above your tabs to move between " +
-          "Workspaces. Show tabs side-by-side with Splits.",
+        heading: [firstRunText("first-run-intro-workspaces-heading")],
+        body: firstRunText("first-run-intro-workspaces-body"),
       },
       {
-        heading: ["Press ", { keys: true }, " to open the Launcher"],
-        body:
-          "Type to search the web, jump to any open tab on any Workspace, " +
-          "or to run a command. Use the @ shortcuts to search specific sites.",
+        // One message, cut where its `$keys` stands. Fluent may wrap a
+        // value in the marks that isolate its direction (U+2068, U+2069),
+        // which go with the mark because the caps are an element.
+        heading: firstRunText("first-run-intro-launcher-heading", {
+          keys: FIRST_RUN_KEYS_MARK,
+        })
+          .split(new RegExp(`\u2068?${FIRST_RUN_KEYS_MARK}\u2069?`))
+          .flatMap((part, at) => (at ? [{ keys: true }, part] : [part])),
+        body: firstRunText("first-run-intro-launcher-body"),
       },
       {
-        heading: ["Your data stays yours"],
-        body:
-          "Sval blocks the ways companies track you. Your tabs sync through " +
-          "storage you control, and Sval collects no personal data. An AI " +
-          "assistant on your computer can use Sval only if you want it to, " +
-          "otherwise AI can be off entirely.",
+        heading: [firstRunText("first-run-intro-data-heading")],
+        body: firstRunText("first-run-intro-data-body"),
       },
     ],
-    next: "Next",
-    back: "Back",
-    getStarted: "Get started",
-    skip: "Skip",
+    next: firstRunText("first-run-intro-next"),
+    back: firstRunText("first-run-back"),
+    getStarted: firstRunText("first-run-intro-get-started"),
+    skip: firstRunText("first-run-intro-skip"),
     // The scenes' canned content (`first-run-intro.js`). `keyword` and
     // `siteEngine` name a real alias of Sval's and its engine.
     scenes: {
-      newTab: "New tab",
+      newTab: firstRunText("first-run-scene-new-tab"),
       workspaces: [
         {
-          name: "Work",
+          name: firstRunText("first-run-scene-work-name"),
           emoji: "💼",
           color: "blue",
-          tabs: ["Q3 roadmap", "Inbox"],
-          split: ["Design review", "Spec draft"],
+          tabs: [
+            firstRunText("first-run-scene-work-tab-roadmap"),
+            firstRunText("first-run-scene-work-tab-inbox"),
+          ],
+          split: [
+            firstRunText("first-run-scene-work-split-review"),
+            firstRunText("first-run-scene-work-split-spec"),
+          ],
           group: {
-            name: "Launch",
+            name: firstRunText("first-run-scene-work-group-name"),
             color: "cyan",
-            tabs: ["Press kit", "Status page"],
+            tabs: [
+              firstRunText("first-run-scene-work-group-tab-press"),
+              firstRunText("first-run-scene-work-group-tab-status"),
+            ],
           },
         },
         {
-          name: "Home",
+          name: firstRunText("first-run-scene-home-name"),
           emoji: "🏠",
           color: "green",
-          tabs: ["Groceries", "Electric bill", "Weeknight recipes"],
+          tabs: [
+            firstRunText("first-run-scene-home-tab-groceries"),
+            firstRunText("first-run-scene-home-tab-bill"),
+            firstRunText("first-run-scene-home-tab-recipes"),
+          ],
           group: {
-            name: "Garden",
+            name: firstRunText("first-run-scene-home-group-name"),
             color: "yellow",
-            tabs: ["Seed order", "Tomato care"],
+            tabs: [
+              firstRunText("first-run-scene-home-group-tab-seeds"),
+              firstRunText("first-run-scene-home-group-tab-tomato"),
+            ],
           },
         },
         {
-          name: "Trip to Lisbon",
+          name: firstRunText("first-run-scene-trip-name"),
           emoji: "✈️",
           color: "orange",
-          tabs: ["Flights", "Alfama apartment", "Tram 28 times"],
+          tabs: [
+            firstRunText("first-run-scene-trip-tab-flights"),
+            firstRunText("first-run-scene-trip-tab-apartment"),
+            firstRunText("first-run-scene-trip-tab-tram"),
+          ],
           group: {
-            name: "Food",
+            name: firstRunText("first-run-scene-trip-group-name"),
             color: "pink",
-            tabs: ["Pastéis de Belém", "Time Out Market"],
+            tabs: [
+              firstRunText("first-run-scene-trip-group-tab-pasteis"),
+              firstRunText("first-run-scene-trip-group-tab-market"),
+            ],
           },
         },
       ],
       launcher: {
         color: "green",
-        query: "lisbon",
-        stillQuery: "lisb",
+        query: firstRunText("first-run-scene-launcher-query"),
+        stillQuery: firstRunText("first-run-scene-launcher-query-start"),
         engine: "DuckDuckGo",
         tab: {
-          title: "Lisbon apartment in Alfama",
+          title: firstRunText("first-run-scene-launcher-tab-title"),
           url: "stays.example.com/lisbon/alfama",
-          workspace: "Trip to Lisbon",
+          workspace: firstRunText("first-run-scene-trip-name"),
           emoji: "✈️",
           color: "orange",
         },
         history: [
           {
-            title: "Tram 28 · Lisbon trams",
+            title: firstRunText("first-run-scene-launcher-history-title"),
             url: "trams.example.com/lisbon/28",
           },
         ],
-        suggestions: ["lisbon weather in may", "lisbon to porto train"],
+        suggestions: [
+          firstRunText("first-run-scene-launcher-suggestion-weather"),
+          firstRunText("first-run-scene-launcher-suggestion-train"),
+        ],
         keyword: "@maps",
         siteEngine: "OpenStreetMap",
-        siteQuery: "alfama",
+        siteQuery: firstRunText("first-run-scene-launcher-site-query"),
       },
       protection: {
         host: "news.example.com",
@@ -357,91 +390,78 @@ const STRINGS = Object.freeze({
   },
   steps: {
     question: {
-      heading: "Is this your first time using Sval?",
+      heading: firstRunText("first-run-question-heading"),
       options: {
-        new: "I'm new to Sval",
-        join: "I use Sval on another device",
+        new: firstRunText("first-run-question-new"),
+        join: firstRunText("first-run-question-join"),
       },
       details: {
-        new: "Set up Sval on this computer.",
-        join: "Bring your Workspaces from that device to this computer.",
+        new: firstRunText("first-run-question-new-detail"),
+        join: firstRunText("first-run-question-join-detail"),
       },
     },
     joinFolder: {
-      heading: "Choose the folder your other device syncs to",
-      body: "Sval looks for your Workspaces in that folder.",
+      heading: firstRunText("first-run-join-folder-heading"),
+      body: firstRunText("first-run-join-folder-body"),
     },
     joinCode: {
-      heading: "Type the code from your other device",
-      body:
-        "On your other device, open Settings › Sync and devices › " +
-        "Devices › Add a device… This will show a code.",
+      heading: firstRunText("first-run-join-code-heading"),
+      body: firstRunText("first-run-join-code-body"),
     },
     joinBackup: {
-      heading: "Type your backup key",
-      body:
-        "Sval showed you this key when you set up sync. Look for it in " +
-        "your password manager or in the file or printout you saved.",
+      heading: firstRunText("first-run-join-backup-heading"),
+      body: firstRunText("first-run-join-backup-body"),
     },
     import: {
-      heading: "Bring your info from another browser",
-      body:
-        "Your open tabs arrive in Workspaces. Each profile or Space becomes " +
-        "a Sval Workspace. Your bookmarks go into the Sval Favorites menu.",
-      arcCard:
-        "Your Arc card comes too, along with your years in Arc. You can " +
-        "see it when setup finishes.",
+      heading: firstRunText("first-run-import-heading"),
+      body: firstRunText("first-run-import-body"),
+      arcCard: firstRunText("first-run-import-arc-card"),
     },
     workspace: {
-      heading: "Name your first Workspace",
-      body: "A Workspace holds the tabs and groups for whatever you're working on.",
+      heading: firstRunText("first-run-workspace-heading"),
+      body: firstRunText("first-run-workspace-body"),
       name: SvalFirstRunModel.FIRST_WORKSPACE_NAME,
+      emoji: firstRunText("first-run-workspace-emoji"),
     },
     search: {
-      heading: "Choose a search engine",
+      heading: firstRunText("first-run-search-heading"),
       joinBody: engine =>
-        `Your other device uses ${engine}, so Sval defaulted to it here.`,
+        firstRunText("first-run-search-join-body", { engine }),
       details: {
-        ddg: "Doesn't track you. Ads match only what you search for.",
-        startpage: "Google's results, without Google tracking you.",
-        brave: "Its own results. Doesn't build a profile of you.",
-        kagi: "Paid, with no ads. You can rank sites higher or lower.",
-        google: "The most results. Tracks you to show ads.",
-        bing: "Microsoft's search. Tracks you to show ads.",
-        ecosia: "Uses its profits to plant trees.",
-        qwant: "Based in Europe. Doesn't keep your search history.",
-        perplexity: "AI answers, with links to sources.",
-        wikipedia: "Searches Wikipedia only.",
+        ddg: firstRunText("first-run-search-detail-ddg"),
+        startpage: firstRunText("first-run-search-detail-startpage"),
+        brave: firstRunText("first-run-search-detail-brave"),
+        kagi: firstRunText("first-run-search-detail-kagi"),
+        google: firstRunText("first-run-search-detail-google"),
+        bing: firstRunText("first-run-search-detail-bing"),
+        ecosia: firstRunText("first-run-search-detail-ecosia"),
+        qwant: firstRunText("first-run-search-detail-qwant"),
+        perplexity: firstRunText("first-run-search-detail-perplexity"),
+        wikipedia: firstRunText("first-run-search-detail-wikipedia"),
       },
-      kagi: "Kagi needs an account.",
-      kagiSignIn: "Sign in to Kagi",
-      kagiOpen: "A new window opened. Sign in to Kagi there.",
-      kagiOpenAgain: "Open Again",
-      kagiSignedIn: "Signed in to Kagi.",
+      kagi: firstRunText("first-run-search-kagi"),
+      kagiSignIn: firstRunText("first-run-search-kagi-sign-in"),
+      kagiOpen: firstRunText("first-run-search-kagi-open"),
+      kagiOpenAgain: firstRunText("first-run-search-kagi-open-again"),
+      kagiSignedIn: firstRunText("first-run-search-kagi-signed-in"),
     },
     privacy: {
-      heading: "How much should Sval block?",
+      heading: firstRunText("first-run-privacy-heading"),
       options: {
-        off: "No Blocking",
-        balanced: "Balanced Blocking",
-        strict: "Strict Blocking",
+        off: firstRunText("first-run-privacy-off"),
+        balanced: firstRunText("first-run-privacy-balanced"),
+        strict: firstRunText("first-run-privacy-strict"),
       },
       details: {
-        off: "Sites load every ad and tracker they ask for.",
-        balanced: "Blocks ads and trackers. Most sites work as usual.",
-        strict:
-          "Also blocks cookie pop-ups, social media buttons, and trackers " +
-          "in links. Some sites may break.",
+        off: firstRunText("first-run-privacy-off-detail"),
+        balanced: firstRunText("first-run-privacy-balanced-detail"),
+        strict: firstRunText("first-run-privacy-strict-detail"),
       },
-      alwaysOn:
-        "Whichever you choose, Sval will still warn you about scam and " +
-        "malware sites.",
+      alwaysOn: firstRunText("first-run-privacy-always-on"),
     },
     passwordManager: {
-      heading: "Which password manager do you use?",
-      body:
-        "Sval doesn't keep your passwords. Choose your password manager, " +
-        "and Sval will install the extension for it.",
+      heading: firstRunText("first-run-password-manager-heading"),
+      body: firstRunText("first-run-password-manager-body"),
       options: {
         ...Object.fromEntries(
           SvalPasswordManager.MANAGERS.map(manager => [
@@ -449,79 +469,83 @@ const STRINGS = Object.freeze({
             manager.name,
           ])
         ),
-        none: "None of these",
+        none: firstRunText("first-run-password-manager-none"),
       },
       details: {
-        none:
-          "No password extensions installed. You can choose one later in " +
-          "Settings › Privacy and protection › Password manager.",
+        none: firstRunText("first-run-password-manager-none-detail"),
       },
     },
     more: {
-      heading: "A few more things",
-      body: "You can change these choices later in Settings.",
+      heading: firstRunText("first-run-more-heading"),
+      body: firstRunText("first-run-more-body"),
       panelSide: {
-        title: "Workspace panel",
-        text: "Choose the side of the window the Workspace panel goes on.",
-        options: { left: "Left", right: "Right" },
+        title: firstRunText("first-run-more-panel-side-title"),
+        text: firstRunText("first-run-more-panel-side-text"),
+        options: {
+          left: firstRunText("first-run-more-panel-side-left"),
+          right: firstRunText("first-run-more-panel-side-right"),
+        },
       },
       toolbar: {
-        title: "Address bar",
-        text: "Choose where the address bar goes. Zero-G floats the address bar over the page and hides the Workspace panel.",
-        options: { above: "Top", panel: "Panel", "zero-g": "Zero-G" },
+        title: firstRunText("first-run-more-toolbar-title"),
+        text: firstRunText("first-run-more-toolbar-text"),
+        options: {
+          above: firstRunText("first-run-more-toolbar-above"),
+          panel: firstRunText("first-run-more-toolbar-panel"),
+          "zero-g": firstRunText("first-run-more-toolbar-zero-g"),
+        },
       },
       agents: {
-        title: "AI assistants",
-        text: "Let AI assistants on this computer use Sval. You still approve each assistant first.",
-        options: { off: "Off", on: "On" },
+        title: firstRunText("first-run-more-agents-title"),
+        text: firstRunText("first-run-more-agents-text"),
+        options: {
+          off: firstRunText("first-run-more-off"),
+          on: firstRunText("first-run-more-on"),
+        },
       },
       defaultBrowser: {
-        title: "Default browser",
-        text: "Make Sval your default web browser.",
-        options: { true: "Yes", false: "No" },
+        title: firstRunText("first-run-more-default-browser-title"),
+        text: firstRunText("first-run-more-default-browser-text"),
+        options: {
+          true: firstRunText("first-run-more-default-browser-yes"),
+          false: firstRunText("first-run-more-default-browser-no"),
+        },
       },
       directSync: {
-        title: "Crosslink Sync",
-        text: "Sync your Workspaces directly with your other devices, so changes arrive within a few seconds on the same network or a private network like Tailscale.",
-        options: { true: "On", false: "Off" },
+        title: firstRunText("first-run-more-direct-sync-title"),
+        text: firstRunText("first-run-more-direct-sync-text"),
+        options: {
+          true: firstRunText("first-run-more-on"),
+          false: firstRunText("first-run-more-off"),
+        },
       },
-      tools: "Let websites offer tools to AI assistants",
-      toolsDetail:
-        "A website can offer agents tools, like searching a store or " +
-        "comparing products. You approve each website first.",
+      tools: firstRunText("first-run-more-tools"),
+      toolsDetail: firstRunText("first-run-more-tools-detail"),
     },
     welcome: {
       // The card stores its title in capitals, as its art draws it; a
       // sentence names it in title case.
       heading: title =>
-        `Welcome, ${title
-          .toLowerCase()
-          .replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase())}.`,
+        firstRunText("first-run-welcome-heading", {
+          title: title
+            .toLowerCase()
+            .replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()),
+        }),
       cards: {
-        new:
-          "Welcome to Sval! This is your Sval Card, a fun memento for " +
-          "joining Sval. We hope you enjoy it. Please give us feedback if " +
-          "you have any.",
-        arc:
-          "Welcome to Sval! This is your Sval Card, a fun memento for " +
-          "joining Sval. As a previous user of Arc, we carried your Arc " +
-          "Card details over. We hope you enjoy it. Please give us feedback " +
-          "if you have any.",
-        synced:
-          "Welcome to Sval! This is your Sval Card, a fun memento for " +
-          "joining Sval. We hope you enjoy it. Please give us feedback if " +
-          "you have any.",
+        new: firstRunText("first-run-welcome-card"),
+        arc: firstRunText("first-run-welcome-card-arc"),
+        synced: firstRunText("first-run-welcome-card"),
       },
       sync: {
-        new: "Your tabs are only stored on this computer for now.",
-        join: "Your Workspaces sync with your other device through the folder you chose.",
-        here: "Your Workspaces sync through the folder you chose.",
+        new: firstRunText("first-run-welcome-sync-new"),
+        join: firstRunText("first-run-welcome-sync-join"),
+        here: firstRunText("first-run-welcome-sync-here"),
       },
-      setUpSync: "Set up sync",
+      setUpSync: firstRunText("first-run-welcome-set-up-sync"),
       importing: browser =>
-        `Sval is bringing your information from ${browser}.`,
+        firstRunText("first-run-welcome-importing", { browser }),
       imported: browsers =>
-        `Sval brought in your information from ${browsers}.`,
+        firstRunText("first-run-welcome-imported", { browsers }),
     },
   },
   // The tour's one mention of the Launcher's key (launcher spec §8), in
@@ -1692,7 +1716,7 @@ const SvalFirstRunPage = {
     const frame = htmlElement(document, "iframe", {
       attrs: {
         class: "sval-fr-emoji",
-        title: "Emoji",
+        title: STRINGS.steps.workspace.emoji,
       },
     });
     section.dataset.picking = "true";
@@ -1922,9 +1946,9 @@ const SvalFirstRunPage = {
   },
 
   /**
-   * A line naming the Launcher's key as the browser window has it. The
-   * page's other words are its own (`STRINGS`); the Launcher's are Fluent's,
-   * and the dialog has no localization of its own.
+   * A line naming the Launcher's key as the browser window has it. Its
+   * message holds markup, so a `DOMLocalization` of the Launcher's file
+   * fills the line, where the page's other words are plain text (`STRINGS`).
    *
    * @param {string} id The line's message in `sval/launcher.ftl`.
    * @returns {Element} the line.
@@ -2032,7 +2056,10 @@ const SvalFirstRunPage = {
     });
     for (const [name, attrs] of [
       ["host", { required: "required", placeholder: "nas.local" }],
-      ["share", { required: "required", placeholder: "Shared" }],
+      [
+        "share",
+        { required: "required", placeholder: STRINGS.smb.sharePlaceholder },
+      ],
       ["user", {}],
       ["password", { type: "password" }],
     ]) {

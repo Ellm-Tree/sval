@@ -25,6 +25,11 @@ const { Sanitizer } = ChromeUtils.importESModule(
   "resource:///modules/Sanitizer.sys.mjs"
 );
 
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/window.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
@@ -37,20 +42,20 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** Each mode's title, its answer, its pref branch, and whether it clears. */
 const MODES = {
   browser: {
-    title: "Clear Recent History",
-    ok: "Clear",
+    title: text("history-clear-recent-title"),
+    ok: text("history-clear-confirm"),
     branch: "privacy.clearHistory.",
     clears: true,
   },
   clearSiteData: {
-    title: "Clear Browsing Data",
-    ok: "Clear",
+    title: text("history-clear-data-title"),
+    ok: text("history-clear-confirm"),
     branch: "privacy.clearSiteData.",
     clears: true,
   },
   clearOnShutdown: {
-    title: "Clear When Sval Closes",
-    ok: "Save Changes",
+    title: text("history-clear-on-close-title"),
+    ok: text("history-clear-on-close-confirm"),
     branch: "privacy.clearOnShutdown_v2.",
     clears: false,
   },
@@ -65,34 +70,33 @@ const MODES = {
 const ITEMS = [
   {
     id: "browsingHistoryAndDownloads",
-    title: "Browsing and download history",
-    note: "Sval forgets the sites you visited and the files you downloaded.",
+    title: text("history-clear-history"),
+    note: text("history-clear-history-note"),
   },
   {
     id: "cookiesAndStorage",
-    title: "Cookies and site data",
-    note: "You're signed out of sites, and your shopping carts empty.",
+    title: text("history-clear-cookies"),
+    note: text("history-clear-cookies-note"),
     size: "site",
   },
   {
     id: "cache",
-    title: "Temporary cached files and pages",
-    note: "Sval deletes the saved copies of pages and files that help sites load faster.",
+    title: text("history-clear-cache"),
+    note: text("history-clear-cache-note"),
     size: "cache",
   },
   {
     id: "formdata",
-    title: "Saved form info",
-    note: "Sval forgets the names, email addresses, and anything else you typed into forms.",
+    title: text("history-clear-forms"),
+    note: text("history-clear-forms-note"),
   },
   {
     id: "siteSettings",
-    title: "Site settings",
-    note: "Sval puts the permissions and settings you changed for sites back to the defaults.",
+    title: text("history-clear-site-settings"),
+    note: text("history-clear-site-settings-note"),
     // A site's choices sync and carry no time, so only a clear of
     // Everything resets them (`Sanitizer.items.siteSettings`).
-    rangeNote:
-      "Sval puts the permissions and zoom you changed for sites in this time range back to the defaults. Your other site settings stay unless you choose Everything.",
+    rangeNote: text("history-clear-site-settings-range-note"),
   },
 ];
 
@@ -103,11 +107,14 @@ function timeRanges() {
     minute: "numeric",
   }).format(new Date().setHours(0, 0, 0, 0));
   return [
-    [Sanitizer.TIMESPAN_HOUR, "Last hour"],
-    [Sanitizer.TIMESPAN_2HOURS, "Last two hours"],
-    [Sanitizer.TIMESPAN_4HOURS, "Last four hours"],
-    [Sanitizer.TIMESPAN_TODAY, `Since ${midnight}`],
-    [Sanitizer.TIMESPAN_EVERYTHING, "Everything"],
+    [Sanitizer.TIMESPAN_HOUR, text("history-clear-range-hour")],
+    [Sanitizer.TIMESPAN_2HOURS, text("history-clear-range-two-hours")],
+    [Sanitizer.TIMESPAN_4HOURS, text("history-clear-range-four-hours")],
+    [
+      Sanitizer.TIMESPAN_TODAY,
+      text("history-clear-range-today", { time: midnight }),
+    ],
+    [Sanitizer.TIMESPAN_EVERYTHING, text("history-clear-range-everything")],
   ];
 }
 
@@ -241,11 +248,11 @@ const SvalClearHistory = {
     scope.className = "sval-ch-scope";
     this.scope = document.createElement("sval-choice");
     this.scope.id = "sval-ch-scope";
-    this.scope.setAttribute("aria-label", "Whose history");
+    this.scope.setAttribute("aria-label", text("history-clear-scope-label"));
     this.scope.setAttribute("aria-describedby", "sval-ch-scope-note");
     for (const [value, label] of [
-      ["device", "This device's history"],
-      ["all", "All devices' history"],
+      ["device", text("history-clear-scope-device")],
+      ["all", text("history-clear-scope-all")],
     ]) {
       const option = document.createElement("sval-choice-option");
       option.setAttribute("value", value);
@@ -256,7 +263,7 @@ const SvalClearHistory = {
     const note = document.createElement("p");
     note.className = "sval-dialog-check-note";
     note.id = "sval-ch-scope-note";
-    note.textContent = "Some history can stay on your other devices.";
+    note.textContent = text("history-clear-scope-note");
     scope.append(this.scope, note);
     return scope;
   },
@@ -287,8 +294,7 @@ const SvalClearHistory = {
     const everything =
       this.mode.clears && this.timespan === Sanitizer.TIMESPAN_EVERYTHING;
     warning.hidden = !everything;
-    warning.textContent =
-      "Sval clears everything you checked, and you can't undo the clear.";
+    warning.textContent = text("history-clear-everything-warning");
     for (const { note, row, item } of this.boxes.values()) {
       if (item.rangeNote) {
         const ranged = this.mode.clears && !everything;
@@ -323,10 +329,16 @@ const SvalClearHistory = {
         item.size === "site"
           ? this.sizes?.site[SPAN_NAMES.get(this.timespan)]
           : this.sizes?.cache;
-      title.textContent =
-        bytes === undefined || !this.mode.clears
-          ? item.title
-          : `${item.title} (${lazy.DownloadUtils.convertByteUnits(bytes).join(" ")})`;
+      if (bytes === undefined || !this.mode.clears) {
+        title.textContent = item.title;
+        continue;
+      }
+      const [size, unit] = lazy.DownloadUtils.convertByteUnits(bytes);
+      title.textContent = text("history-clear-item-size", {
+        title: item.title,
+        size,
+        unit,
+      });
     }
   },
 
@@ -358,7 +370,7 @@ const SvalClearHistory = {
         ? "all"
         : "device";
     this.ok.disabled = true;
-    this.ok.textContent = "Clearing…";
+    this.ok.textContent = text("history-clearing");
     document.getElementById("sval-ch-cancel").disabled = true;
     const range = Sanitizer.getClearRange(this.timespan);
     try {

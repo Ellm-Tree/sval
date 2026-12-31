@@ -20,6 +20,9 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
 import { SvalProcessInstance } from "moz-src:///browser/components/sval/SvalEngine.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -64,8 +67,8 @@ const UNDO_DEPTH = 100;
  * @returns {string}
  */
 export function normalUrl(url) {
-  const text = String(url);
-  return URL.parse(text)?.href ?? text;
+  const spec = String(url);
+  return URL.parse(spec)?.href ?? spec;
 }
 
 /**
@@ -343,7 +346,13 @@ export class SvalFavoritesStore {
    * @returns {Array<{guid: string, title: string, depth: number}>}
    */
   folders() {
-    const out = [{ guid: FAVORITES_ROOT, title: "Favorites", depth: 0 }];
+    const out = [
+      {
+        guid: FAVORITES_ROOT,
+        title: text("favorites-menu-root-folder"),
+        depth: 0,
+      },
+    ];
     const walk = (guid, depth) => {
       for (const child of this.children(guid)) {
         if (child.kind === "folder" && depth < 64) {

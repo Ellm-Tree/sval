@@ -30,6 +30,9 @@
 
 import { SvalColor } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
 import { windowColor } from "moz-src:///browser/components/sval/SvalDesktopTheme.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/panel.ftl");
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -259,11 +262,11 @@ export const pickerTiming = {
       ),
       `  frame interval ms: ${stat(drag.frames.slice(1))}`,
     ];
-    const text = lines.join("\n");
-    Services.console.logStringMessage(`Sval picker timing\n${text}`);
+    const report = lines.join("\n");
+    Services.console.logStringMessage(`Sval picker timing\n${report}`);
     IOUtils.writeUTF8(
       PathUtils.join(PathUtils.profileDir, "sval-picker-timing.txt"),
-      text + "\n",
+      report + "\n",
       { mode: "append" }
     ).catch(() => {});
   },
@@ -385,28 +388,35 @@ export class SvalColorPicker {
     const { PRESETS, PRESET_LABELS } = SvalColor;
     if (this._kind === "group") {
       return [
-        { slot: "", label: "Sval Default" },
+        { slot: "", label: text("panel-color-default") },
         ...PRESETS.map(name => ({ slot: name, label: PRESET_LABELS[name] })),
-        { slot: "custom", label: "Custom color" },
+        { slot: "custom", label: text("panel-color-custom") },
       ].map((each, col) => ({ ...each, row: 1, col }));
     }
     return [
-      { slot: "", label: "Sval Default", row: 1, col: 0 },
+      { slot: "", label: text("panel-color-default"), row: 1, col: 0 },
       ...PRESETS.map((name, i) => ({
         slot: `dark:${name}`,
-        label: `${PRESET_LABELS[name]}, dark`,
+        label: text("panel-color-preset-dark", { color: PRESET_LABELS[name] }),
         row: 1,
         col: i + 1,
       })),
       // Under Sval Default, so the two that start from no preset stand
       // together.
-      { slot: "custom", label: "Custom color", row: 2, col: 0 },
+      { slot: "custom", label: text("panel-color-custom"), row: 2, col: 0 },
       ...PRESETS.map((name, i) =>
         name === "black"
-          ? { slot: "light:white", label: "White", row: 2, col: i + 1 }
+          ? {
+              slot: "light:white",
+              label: text("panel-color-white"),
+              row: 2,
+              col: i + 1,
+            }
           : {
               slot: `light:${name}`,
-              label: `${PRESET_LABELS[name]}, light`,
+              label: text("panel-color-preset-light", {
+                color: PRESET_LABELS[name],
+              }),
               row: 2,
               col: i + 1,
             }
@@ -423,11 +433,11 @@ export class SvalColorPicker {
     // well is a group named Color, and each swatch keeps its own name, so a
     // screen reader still hears both (feeds spec §4).
     this._root.setAttribute("role", "group");
-    this._root.setAttribute("aria-label", "Color");
+    this._root.setAttribute("aria-label", text("panel-color-label"));
     this._swatches = el("div", {
       class: "sval-nw-colors",
       role: "radiogroup",
-      "aria-label": "Color",
+      "aria-label": text("panel-color-label"),
       id: labelId,
     });
     for (const { slot, label, row, col } of this._slots()) {
@@ -471,7 +481,7 @@ export class SvalColorPicker {
         class: "sval-cp-wheel",
         role: "slider",
         tabindex: "0",
-        "aria-label": "Hue and intensity",
+        "aria-label": text("panel-color-wheel-label"),
         "aria-valuemin": "0",
         "aria-valuemax": "100",
       },
@@ -502,7 +512,7 @@ export class SvalColorPicker {
         class: "sval-cp-ring",
         role: "slider",
         tabindex: "0",
-        "aria-label": "Gradient angle",
+        "aria-label": text("panel-color-angle-label"),
         "aria-valuemin": "0",
         "aria-valuemax": "359",
       },
@@ -514,7 +524,7 @@ export class SvalColorPicker {
     this._dial = el("div", { class: "sval-cp-dial" }, this._ring, this._wheel);
     // Shade, and a Workspace's Transparency, stand to the wheel's right.
     this._side = el("div", { class: "sval-cp-side" });
-    this._shadeRow = this._slider("Shade", {
+    this._shadeRow = this._slider(text("panel-color-shade"), {
       set: (x, done) => this._setShade(x, done),
       get: () => this._shadeAt().index / Math.max(1, this._shadeAt().count - 1),
       step: () => 1 / Math.max(1, this._shadeAt().count - 1),
@@ -536,7 +546,7 @@ export class SvalColorPicker {
     this._transparencyRow = null;
     this._solidNote = null;
     if (this._kind === "workspace") {
-      this._transparencyRow = this._slider("Transparency", {
+      this._transparencyRow = this._slider(text("panel-color-transparency"), {
         set: (x, done) => this._setTransparency(x, done),
         get: () => {
           const max = this._max();
@@ -556,7 +566,7 @@ export class SvalColorPicker {
     if (this._desktop) {
       this._desktopSwitch = el("sval-switch", {
         class: "sval-cp-desktop",
-        label: "Start from your Omarchy theme",
+        label: text("panel-color-desktop-theme"),
       });
       this._desktopSwitch.addEventListener("change", () =>
         this._setFromDesktop(this._desktopSwitch.checked)
@@ -580,14 +590,18 @@ export class SvalColorPicker {
    * @returns {{note: Element, text: Element, link: Element}}
    */
   _buildSolidNote() {
-    const text = this._el("span", {});
-    const link = this._el("sval-link", { href: "#" }, "Change in Settings");
+    const said = this._el("span", {});
+    const link = this._el(
+      "sval-link",
+      { href: "#" },
+      text("panel-color-change-in-settings")
+    );
     link.addEventListener("click", event => {
       event.preventDefault();
       this._onOpenSettings();
     });
-    const note = this._el("p", { class: "sval-cp-solid" }, text, " ", link);
-    return { note, text, link };
+    const note = this._el("p", { class: "sval-cp-solid" }, said, " ", link);
+    return { note, text: said, link };
   }
 
   /**
@@ -708,7 +722,7 @@ export class SvalColorPicker {
    */
   _buildWells() {
     const el = (...args) => this._el(...args);
-    const well = (which, label) => {
+    const well = (which, label, name) => {
       const button = el(
         "button",
         {
@@ -716,7 +730,7 @@ export class SvalColorPicker {
           type: "button",
           role: "radio",
           "aria-checked": "false",
-          "aria-label": `${label} color`,
+          "aria-label": name,
           "data-well": which,
         },
         el("span", { class: "sval-cp-well-fill", "aria-hidden": "true" }),
@@ -730,14 +744,18 @@ export class SvalColorPicker {
       return button;
     };
     this._wells = {
-      start: well("start", "Start"),
-      end: well("end", "End"),
+      start: well(
+        "start",
+        text("panel-color-start"),
+        text("panel-color-start-label")
+      ),
+      end: well("end", text("panel-color-end"), text("panel-color-end-label")),
     };
     const labelId = `${this._labelId}-gradient`;
     const label = el(
       "span",
       { class: "sval-cp-label", id: labelId },
-      "Gradient"
+      text("panel-color-gradient")
     );
     this._wellGroup = el(
       "div",
@@ -766,18 +784,22 @@ export class SvalColorPicker {
       {
         class: "sval-cp-segment sval-cp-add-end",
         type: "button",
-        "aria-label": "Add end color",
-        title: "Add end color",
+        "aria-label": text("panel-color-add-end"),
+        title: text("panel-color-add-end"),
       },
       el("span", { class: "sval-cp-add-glyph", "aria-hidden": "true" }),
-      el("span", { class: "sval-cp-well-label", "aria-hidden": "true" }, "End")
+      el(
+        "span",
+        { class: "sval-cp-well-label", "aria-hidden": "true" },
+        text("panel-color-end")
+      )
     );
     this._addEnd.addEventListener("click", () => this._setEnd(true));
     this._removeEnd = el("button", {
       class: "sval-cp-remove-end",
       type: "button",
-      "aria-label": "Remove end color",
-      title: "Remove end color",
+      "aria-label": text("panel-color-remove-end"),
+      title: text("panel-color-remove-end"),
     });
     this._removeEnd.addEventListener("click", () => this._setEnd(false));
     return el(
@@ -1613,14 +1635,14 @@ export class SvalColorPicker {
         "--sval-cp-glyph",
         SvalColor.isDarkSurface(fill, more) ? "#ffffff" : "#060a2e"
       );
-      swatch.setAttribute("aria-label", "Custom color");
-      swatch.setAttribute("title", "Custom color");
+      swatch.setAttribute("aria-label", text("panel-color-custom"));
+      swatch.setAttribute("title", text("panel-color-custom"));
       glyph.dataset.glyph = "pencil";
     } else {
       swatch.removeAttribute("data-color");
       swatch.style.removeProperty("--sval-nw-fill");
-      swatch.setAttribute("aria-label", "Custom color");
-      swatch.setAttribute("title", "Custom color");
+      swatch.setAttribute("aria-label", text("panel-color-custom"));
+      swatch.setAttribute("title", text("panel-color-custom"));
       glyph.dataset.glyph = "plus";
     }
     swatch.append(glyph);
@@ -1664,12 +1686,18 @@ export class SvalColorPicker {
     this._wheel.setAttribute("aria-valuenow", String(intensity));
     this._wheel.setAttribute(
       "aria-valuetext",
-      `hue ${Math.round(edit.h)}°, intensity ${intensity}%`
+      text("panel-color-wheel-value", {
+        hue: Math.round(edit.h),
+        intensity,
+      })
     );
     const { index, shades } = this._shadeAt();
     const [L] = SvalColor.toOklch(fill);
     const deep = SvalColor.isDarkSurface(fill, more);
-    const value = `${deep ? "Dark" : "Light"} ${Math.round(L * 100)}%`;
+    const value = text(
+      deep ? "panel-color-shade-dark" : "panel-color-shade-light",
+      { percent: Math.round(L * 100) }
+    );
     // Stops spaced along the track so each sits under the thumb's centre
     // at its own shade.
     const n = Math.min(24, shades.length);
@@ -1766,9 +1794,9 @@ export class SvalColorPicker {
     row.row.inert = off;
     row.row.toggleAttribute("data-off", off);
     const why = off ? this._whySolid() : null;
-    const { note, text, link } = this._solidNote;
+    const { note, text: words, link } = this._solidNote;
     note.hidden = !why;
-    text.textContent = why?.text ?? "";
+    words.textContent = why?.text ?? "";
     link.hidden = !why?.inSettings || !this._onOpenSettings;
     const { scheme, more } = this._ctx();
     const max = this._max();

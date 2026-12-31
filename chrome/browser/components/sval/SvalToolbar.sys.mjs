@@ -62,6 +62,7 @@ import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs"
 import { FLIP_ID } from "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   MODE_NAMES,
   describeKey,
@@ -104,6 +105,8 @@ import {
   mostSpecificRule,
   scopeForURI,
 } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -407,20 +410,20 @@ const TOP_SETS = [
 /** In the row, the sets the one pill holds. */
 const PILL_SETS = [SETS.NAV, SETS.SHIELD, SETS.ADDRESS, SETS.SITE, SETS.PAGE];
 
-/** Each set's name for assistive technology. */
+/** Each set's name for assistive technology, by message id. */
 const SET_LABELS = {
-  [SETS.WINDOW]: "Window",
-  [SETS.NAV]: "Navigation",
-  [SETS.BADGE]: "Private window",
-  [SETS.SHIELD]: "Privacy and Security",
-  [SETS.ADDRESS]: "Address",
-  [SETS.SITE]: "Site controls",
-  [SETS.PAGE]: "Page",
-  [SETS.OVERFLOW]: "More tools",
-  [SETS.BATTERY]: "Battery Saver",
-  [SETS.TOOLS]: "Extensions",
-  [ROW_SPLIT_SET]: "Split view",
-  records: "Downloads and history",
+  [SETS.WINDOW]: "toolbar-set-window",
+  [SETS.NAV]: "toolbar-set-navigation",
+  [SETS.BADGE]: "toolbar-set-private-window",
+  [SETS.SHIELD]: "toolbar-set-privacy",
+  [SETS.ADDRESS]: "toolbar-set-address",
+  [SETS.SITE]: "toolbar-set-site-controls",
+  [SETS.PAGE]: "toolbar-set-page",
+  [SETS.OVERFLOW]: "toolbar-set-more-tools",
+  [SETS.BATTERY]: "toolbar-set-battery-saver",
+  [SETS.TOOLS]: "toolbar-set-extensions",
+  [ROW_SPLIT_SET]: "toolbar-set-split-view",
+  records: "toolbar-set-records",
 };
 
 /**
@@ -529,7 +532,7 @@ function buildLive(doc) {
   item.id = LIVE_ID;
   item.className = "sval-control";
   item.setAttribute("role", "group");
-  item.setAttribute("aria-label", "Devices");
+  item.setAttribute("aria-label", text("toolbar-devices"));
   item.setAttribute("align", "center");
   item.hidden = true;
   const cells = doc.createXULElement("hbox");
@@ -579,7 +582,7 @@ function buildTranslate(doc) {
   const node = box(doc, TRANSLATE_BUTTON_ID);
   doc.l10n.setAttributes(node, "urlbar-translations-button2");
   // Its words in », where Fluent's message gives it none (`sval-toolbar.css`).
-  node.setAttribute("sval-name", "Translate");
+  node.setAttribute("sval-name", text("toolbar-translate"));
   node.hidden = true;
   const icon = doc.createXULElement("image");
   icon.id = "translations-button-icon";
@@ -615,21 +618,23 @@ function buildTranslate(doc) {
 function buildReader(doc) {
   const node = button(doc, {
     id: READER_BUTTON_ID,
-    label: "Reader View",
+    label: text("toolbar-reader-view"),
     hidden: true,
   });
   // `AboutReaderParent.updateReaderButton` names it by Fluent, which takes
   // its label away, so » shows this (`sval-toolbar.css`).
-  node.setAttribute("sval-name", "Reader View");
+  node.setAttribute("sval-name", text("toolbar-reader-view"));
   // The user may remap the key in settings while the window is open.
   for (const type of ["mouseover", "focus"]) {
     node.addEventListener(type, () =>
       describeKey(
         node,
         "key_toggleReaderMode",
-        node.hasAttribute("readeractive")
-          ? "Close Reader View"
-          : "Enter Reader View"
+        text(
+          node.hasAttribute("readeractive")
+            ? "toolbar-reader-view-close"
+            : "toolbar-reader-view-enter"
+        )
       )
     );
   }
@@ -647,13 +652,13 @@ function buildReader(doc) {
 function buildHistory(doc) {
   const node = button(doc, {
     id: HISTORY_BUTTON_ID,
-    label: "History",
+    label: text("toolbar-history"),
     command: () =>
       doc.defaultView.SvalSidebar.toggle(HISTORY_SIDEBAR).catch(err =>
         SvalLog.error(`could not show history: ${SvalLog.errorName(err)}`)
       ),
   });
-  keepKeyDescribed(node, "key_gotoHistory", "History");
+  keepKeyDescribed(node, "key_gotoHistory", text("toolbar-history"));
   return node;
 }
 
@@ -667,14 +672,14 @@ function buildHistory(doc) {
 function buildDownloads(doc) {
   const node = button(doc, {
     id: DOWNLOADS_BUTTON_ID,
-    label: "Downloads",
+    label: text("toolbar-downloads"),
     command: event =>
       lazy.SvalDownloadsPanel.open(doc.defaultView, {
         manual: true,
         key: fromKeyboard(event),
       }),
   });
-  keepKeyDescribed(node, "key_openDownloads", "Downloads");
+  keepKeyDescribed(node, "key_openDownloads", text("toolbar-downloads"));
   return node;
 }
 
@@ -692,7 +697,7 @@ function buildPrivateBadge(doc) {
   const icon = doc.createXULElement("image");
   icon.className = "sval-private-badge-icon";
   const label = doc.createXULElement("label");
-  label.setAttribute("value", "Private");
+  label.setAttribute("value", text("toolbar-private-badge"));
   item.append(icon, label);
   return item;
 }
@@ -707,8 +712,8 @@ const BUILDERS = {
   [PANEL_BUTTON_ID]: doc =>
     button(doc, {
       id: PANEL_BUTTON_ID,
-      label: "Workspaces",
-      tooltip: "Show or hide Workspaces",
+      label: text("toolbar-workspaces"),
+      tooltip: text("toolbar-workspaces-tooltip"),
       command: () => doc.defaultView.SvalPanel?.toggleVisible(),
     }),
   [PRIVATE_BADGE_ID]: buildPrivateBadge,
@@ -723,7 +728,7 @@ const BUILDERS = {
   [MEDIA_BUTTON_ID]: doc =>
     button(doc, {
       id: MEDIA_BUTTON_ID,
-      label: "Video and audio",
+      label: text("toolbar-media"),
       command: () => SvalSiteControls.toggleMedia(doc.defaultView),
     }),
   [JAVASCRIPT_BUTTON_ID]: doc =>
@@ -757,13 +762,13 @@ const BUILDERS = {
   [MARKUP_BUTTON_ID]: doc =>
     button(doc, {
       id: MARKUP_BUTTON_ID,
-      label: "Markup",
+      label: text("toolbar-markup"),
       command: () => lazy.SvalMarkupUI.toggle(doc.defaultView),
     }),
   [COLORSHIFT_BUTTON_ID]: doc =>
     button(doc, {
       id: COLORSHIFT_BUTTON_ID,
-      label: "Colorshift",
+      label: text("toolbar-colorshift"),
       command: event =>
         SvalSiteControls.openColorshift(doc.defaultView, fromKeyboard(event)),
     }),
@@ -776,7 +781,7 @@ const BUILDERS = {
   [SITE_MENU_BUTTON_ID]: doc =>
     button(doc, {
       id: SITE_MENU_BUTTON_ID,
-      label: "Site settings",
+      label: text("toolbar-site-settings"),
       command: event =>
         SvalSiteControls.openMenu(doc.defaultView, {
           focus: fromKeyboard(event),
@@ -787,8 +792,8 @@ const BUILDERS = {
   [FAVORITE_BUTTON_ID]: doc =>
     button(doc, {
       id: FAVORITE_BUTTON_ID,
-      label: "Favorite",
-      tooltip: "Add to Favorites",
+      label: text("toolbar-favorite"),
+      tooltip: text("toolbar-favorite-add"),
       command: () =>
         SvalFavorites.toggle(doc.defaultView).catch(err =>
           SvalLog.error(
@@ -800,12 +805,16 @@ const BUILDERS = {
   // `#showSplits`); the toolbox's handlers open the split-view menu from it
   // (`navigator-toolbox.js`).
   [SPLIT_BUTTON_ID]: doc =>
-    button(doc, { id: SPLIT_BUTTON_ID, label: "Split View", hidden: true }),
+    button(doc, {
+      id: SPLIT_BUTTON_ID,
+      label: text("toolbar-split-view"),
+      hidden: true,
+    }),
   // Shown while `SvalBatterySaver` finds Battery Saver on.
   [BATTERY_SAVER_BUTTON_ID]: doc =>
     button(doc, {
       id: BATTERY_SAVER_BUTTON_ID,
-      label: "Battery Saver",
+      label: text("toolbar-battery-saver"),
       hidden: !SvalBatterySaver.active,
       command: event =>
         SvalBatterySaver.open(doc.defaultView, {
@@ -818,7 +827,7 @@ const BUILDERS = {
   [NOTICES_BUTTON_ID]: doc =>
     button(doc, {
       id: NOTICES_BUTTON_ID,
-      label: "Notices",
+      label: text("toolbar-notices"),
       hidden: true,
       command: event =>
         SvalNoticesButton.open(doc.defaultView, {
@@ -874,7 +883,7 @@ function describeJavascript(win) {
     node.removeAttribute("aria-pressed");
     node.removeAttribute("sval-js");
     node.removeAttribute("sval-js-rule");
-    node.setAttribute("tooltiptext", "JavaScript (only on websites)");
+    node.setAttribute("tooltiptext", text("toolbar-javascript-unavailable"));
     return;
   }
   const enabled = SvalJavascript.enabledFor(scope.host);
@@ -882,7 +891,6 @@ function describeJavascript(win) {
   const exception = !!mostSpecificRule(scope.host, name =>
     SvalJavascript.ruleFor(name)
   );
-  const place = scope.choice ? scope.host : "this site";
   node.removeAttribute("disabled");
   if (isPrivate) {
     node.setAttribute("aria-disabled", "true");
@@ -892,17 +900,23 @@ function describeJavascript(win) {
   node.setAttribute("aria-pressed", String(enabled));
   node.setAttribute("sval-js", enabled ? "on" : "off");
   node.toggleAttribute("sval-js-rule", exception);
-  const by = exception ? ` for ${place} by your rule` : "";
-  const state = `JavaScript: ${enabled ? "on" : "off"}${by}`;
+  // A message for each tooltip: the rule's place is a host or "this site",
+  // and a private window cannot change the rule.
+  const place = scope.choice ? "host" : "site";
   let tip;
   if (isPrivate) {
-    tip = `${state} (can't change in a private window)`;
-  } else if (exception) {
-    tip = `${state}. Click to turn it ${enabled ? "off" : "on"} and reload.`;
+    tip = exception
+      ? `toolbar-javascript-private-rule-${place}`
+      : "toolbar-javascript-private";
   } else {
-    tip = `${state}. Click to turn it ${enabled ? "off" : "on"} for ${place} and reload.`;
+    tip = exception
+      ? `toolbar-javascript-rule-${place}`
+      : `toolbar-javascript-${place}`;
   }
-  node.setAttribute("tooltiptext", tip);
+  node.setAttribute(
+    "tooltiptext",
+    text(tip, { state: enabled ? "on" : "off", host: scope.host })
+  );
 }
 
 /**
@@ -1231,7 +1245,7 @@ class Toolbar {
     const toolbar = doc.createXULElement("vbox");
     toolbar.id = TOOLBAR_ID;
     toolbar.setAttribute("role", "group");
-    toolbar.setAttribute("aria-label", "Toolbar");
+    toolbar.setAttribute("aria-label", text("toolbar-label"));
     /** @type {{[set: string]: Element}} */
     this.sets = {};
     /** @type {{[set: string]: Element}} The break after each top set. */
@@ -1300,7 +1314,7 @@ class Toolbar {
     // arrow keys: the ARIA toolbar pattern (`drawTabStops`). The address
     // set holds the field, which keeps its own keys.
     el.setAttribute("role", set === SETS.ADDRESS ? "group" : "toolbar");
-    el.setAttribute("aria-label", SET_LABELS[set]);
+    el.setAttribute("aria-label", text(SET_LABELS[set]));
     el.setAttribute("align", "center");
     const target = this.doc.createXULElement("hbox");
     target.className = "sval-set-target";
@@ -1326,7 +1340,7 @@ class Toolbar {
     const doc = this.doc;
     const overflow = button(doc, {
       id: OVERFLOW_BUTTON_ID,
-      label: "More tools",
+      label: text("toolbar-more-tools"),
       command: event => this.openOverflow(event),
     });
     this.targetOf(SETS.OVERFLOW).append(overflow);
@@ -2530,11 +2544,11 @@ class Toolbar {
     const whole = el => {
       const label = el.querySelector(":scope > .sval-label");
       range.selectNodeContents(label);
-      const text = range.getBoundingClientRect().width;
-      if (text <= label.clientWidth + 1) {
+      const words = range.getBoundingClientRect().width;
+      if (words <= label.clientWidth + 1) {
         this.labelWidths.set(
           el.className,
-          el.getBoundingClientRect().width - label.clientWidth + text
+          el.getBoundingClientRect().width - label.clientWidth + words
         );
       }
       return this.labelWidths.get(el.className) ?? 0;
@@ -2809,7 +2823,7 @@ class Toolbar {
     const corner = doc.createXULElement("hbox");
     corner.id = CORNER_ID;
     corner.setAttribute("role", "group");
-    corner.setAttribute("aria-label", "Window");
+    corner.setAttribute("aria-label", text("toolbar-set-window"));
     corner.setAttribute("align", "center");
     const pill = doc.createXULElement("hbox");
     pill.className = "sval-corner-pill";
@@ -2829,7 +2843,7 @@ class Toolbar {
         own.id = WINDOW_CORNER_ID;
         own.className = "sval-corner-pill";
         own.setAttribute("role", "group");
-        own.setAttribute("aria-label", "Window");
+        own.setAttribute("aria-label", text("toolbar-set-window"));
         own.append(buttons.cloneNode(true));
         browser.append(own);
       }
@@ -2951,8 +2965,9 @@ class Toolbar {
       shown.replaceWith(copy);
     }
     toggle.querySelector(".sval-corner-name").textContent = label;
-    const action = "Show Workspace Panel";
-    const named = label ? `${action}, ${label}` : action;
+    const named = label
+      ? text("toolbar-show-panel-named", { name: label })
+      : text("toolbar-show-panel");
     toggle.setAttribute("aria-label", named);
     toggle.setAttribute("title", named);
   }
@@ -3074,7 +3089,9 @@ class Toolbar {
       return i ? name.toLowerCase() : name;
     });
     const list = new Intl.ListFormat("en-US", { type: "conjunction" });
-    const label = `${list.format(names)} in use. Click to show the Workspace panel.`;
+    const label = text("toolbar-devices-in-use", {
+      devices: list.format(names),
+    });
     chip.setAttribute("aria-label", label);
     chip.title = label;
     // A chip before the toggle, as in a right-to-left window, moves it.

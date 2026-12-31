@@ -26,16 +26,19 @@ import {
   stripTranslate,
   wheelTurn,
 } from "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
-  AGENT_TEXT,
-  ELSEWHERE_TEXT,
-  ISOLATED_TEXT,
+  agentText,
   agentWorkspaceEntry,
+  elsewhereText,
+  isolatedText,
   switcherItemLabel,
   usersOwn,
   workspaceIcon,
   workspaceName,
 } from "moz-src:///browser/components/sval/SvalWorkspaceEntries.sys.mjs";
+
+const text = textFrom("sval/panel.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -202,13 +205,13 @@ export class SvalPanelStrip {
     const tabs = htmlElement(this.#window.document, "div");
     tabs.className = "sval-strip-tabs";
     tabs.setAttribute("role", "tablist");
-    tabs.setAttribute("aria-label", "Workspaces");
+    tabs.setAttribute("aria-label", text("panel-strip-label"));
     const add = htmlElement(this.#window.document, "button");
     add.className = "sval-strip-add";
     add.dataset.command = "addWorkspace";
     add.setAttribute("tabindex", "-1");
-    add.title = "New Workspace…";
-    add.setAttribute("aria-label", "New Workspace…");
+    add.title = text("panel-strip-new-workspace");
+    add.setAttribute("aria-label", text("panel-strip-new-workspace"));
     // The current Workspace's fill, one for the row, which glides from the
     // Workspace left to the one switched to (`#place`). Before the items,
     // which draw over it.
@@ -293,7 +296,7 @@ export class SvalPanelStrip {
     label.className = "sval-strip-label";
     const heading = htmlElement(this.#window.document, "span");
     heading.className = "sval-strip-heading";
-    heading.textContent = "Workspaces";
+    heading.textContent = text("panel-strip-heading");
     const peek = htmlElement(this.#window.document, "span");
     peek.className = "sval-strip-peek";
     const tile = htmlElement(this.#window.document, "span");
@@ -500,7 +503,7 @@ export class SvalPanelStrip {
       Services.prefs.getBoolPref(STRIP_FOLDED_PREF, false);
     strip.toggleAttribute("data-folded", folded);
     const fold = strip.querySelector(".sval-strip-fold");
-    const action = folded ? "Show the strip" : "Hide the strip";
+    const action = text(folded ? "panel-strip-show" : "panel-strip-hide");
     fold.setAttribute("aria-expanded", String(!folded));
     fold.setAttribute("aria-label", action);
     fold.title = action;
@@ -660,7 +663,10 @@ export class SvalPanelStrip {
     el.dataset.workspaceId = item.id;
     const name = app ? app.label : workspaceName(item);
     const label = app
-      ? `${app.label}, ${app.ids.length} Workspaces`
+      ? text("panel-strip-agent-app-label", {
+          app: app.label,
+          count: app.ids.length,
+        })
       : switcherItemLabel(item);
     const isolated =
       !app && lazy.SvalWorkspaceJar.isIsolated(this.#view.nodes, item.id);
@@ -698,9 +704,9 @@ export class SvalPanelStrip {
     );
     el.setAttribute("aria-label", label);
     const described = [
-      item.agent ? AGENT_TEXT : null,
-      isolated ? ISOLATED_TEXT : null,
-      elsewhere ? ELSEWHERE_TEXT : null,
+      item.agent ? agentText() : null,
+      isolated ? isolatedText() : null,
+      elsewhere ? elsewhereText() : null,
     ].filter(Boolean);
     if (described.length) {
       el.setAttribute("aria-description", described.join(". "));
@@ -711,8 +717,8 @@ export class SvalPanelStrip {
     // meanings there.
     const tooltip = [
       showsName ? null : name,
-      isolated ? ISOLATED_TEXT : null,
-      elsewhere ? ELSEWHERE_TEXT : null,
+      isolated ? isolatedText() : null,
+      elsewhere ? elsewhereText() : null,
     ]
       .filter(Boolean)
       .join("\n");
@@ -901,11 +907,11 @@ export class SvalPanelStrip {
     // fraction wider than its box is cut by the ellipsis.
     const range = this.#window.document.createRange();
     range.selectNodeContents(el.querySelector(".sval-strip-name"));
-    const text = range.getBoundingClientRect().width;
+    const textWidth = range.getBoundingClientRect().width;
     return Math.min(
       BESIDE_MAX,
       track - 2 * sizes.icon,
-      Math.ceil(sizes.padding + sizes.tile + sizes.after + text)
+      Math.ceil(sizes.padding + sizes.tile + sizes.after + textWidth)
     );
   }
 

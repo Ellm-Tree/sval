@@ -44,6 +44,9 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -139,11 +142,6 @@ export const PLACE_STORE = Object.freeze({
   id: "sval-peek",
 });
 export const PLACE_KEYS = Object.freeze(["left", "top", "width", "height"]);
-
-const PRIVATE_OPEN_TEXT = "Open in Private Window";
-
-const ISOLATED_TEXT =
-  "Isolated: sites here can’t see sign-ins from other Workspaces";
 
 /**
  * The Peeks this session opened, oldest first. A closed one leaves as
@@ -369,18 +367,16 @@ export function dropPlace(area, size, point) {
  */
 export function idleText(minutes) {
   const units = [
-    [10080, "week"],
-    [1440, "day"],
-    [60, "hour"],
-    [1, "minute"],
+    [10080, "peek-idle-weeks"],
+    [1440, "peek-idle-days"],
+    [60, "peek-idle-hours"],
   ];
   for (const [size, unit] of units) {
     if (minutes % size === 0) {
-      const count = minutes / size;
-      return `${count} ${unit}${count === 1 ? "" : "s"}`;
+      return text(unit, { count: minutes / size });
     }
   }
-  return `${minutes} minutes`;
+  return text("peek-idle-minutes", { count: minutes });
 }
 
 /**
@@ -391,7 +387,9 @@ export function idleText(minutes) {
  * @returns {string}
  */
 export function workspaceTitle(name) {
-  return /workspace$/i.test(name.trim()) ? name : `${name} Workspace`;
+  return /workspace$/i.test(name.trim())
+    ? name
+    : text("peek-workspace-title", { name });
 }
 
 /**
@@ -918,7 +916,7 @@ export function destinationChoices(nodes) {
     .filter(item => item.agent === null)
     .map(({ id, name, color }) => ({
       id,
-      name: name || "Untitled Workspace",
+      name: name || text("peek-untitled-workspace"),
       color,
       ...lazy.workspaceIcon(nodes, id),
       isolated: lazy.SvalWorkspaceJar.isIsolated(nodes, id),
@@ -1088,9 +1086,9 @@ function openAsNewTab(
  */
 function sayDocked(tab, choice) {
   const box = lazy.showOverPage(tab, {
-    text: `Link Docking opened this link in ${workspaceTitle(choice.name)}`,
+    text: text("peek-docked", { workspace: workspaceTitle(choice.name) }),
     icon: "links",
-    action: "Settings",
+    action: text("peek-docked-settings"),
     onAction: () => tab.documentGlobal.openPreferences("links-linkDocking"),
   });
   box.dataset.workspace = choice.id;
@@ -1277,33 +1275,33 @@ async function openInWorkspace(win, workspaceId, { newWindow = false } = {}) {
     lazy.SvalWorkspaceJar.userContextIdFor(found.nodes, workspaceId);
   if (reload) {
     const title = workspaceTitle(choice.name);
-    let why = "This Peek is signed in as another Workspace";
+    // Why the page reloads, which each dialog's body opens on.
+    let why = "signed-in";
     if (choice.isolated) {
-      why = `${title} is isolated`;
+      why = "isolated";
     } else if (lazy.SvalIsolatedTabs.onIsland(tab.userContextId)) {
-      why = "This Peek's page has sign-ins of its own";
+      why = "own-sign-ins";
     }
     if (!unshown && !mayReopen(tab)) {
       await lazy.openSvalDialog(win, {
-        title: `This page can't open in ${title}`,
-        body: `${why}, so the page would have to load again in ${title}, and this page can't be loaded that way.`,
-        primary: "OK",
+        title: text("peek-cant-open-title", { workspace: title }),
+        body: text(`peek-cant-open-body-${why}`, { workspace: title }),
+        primary: text("peek-cant-open-confirm"),
         secondary: null,
       });
       return;
     }
     if (Services.prefs.getBoolPref(WARN_RELOAD_PREF, true)) {
       const answer = await lazy.openSvalDialog(win, {
-        title: `Open in ${title}?`,
-        body: `${why}, so this page reloads with ${title}'s sign-ins, and you may need to sign in again. The page loses its back history and anything typed into it.`,
+        title: text("peek-reload-title", { workspace: title }),
+        body: text(`peek-reload-body-${why}`, { workspace: title }),
         checkboxes: [
           {
             id: "quiet",
-            label:
-              "Do not remind me about links reloading in Isolated Workspaces",
+            label: text("peek-reload-quiet"),
           },
         ],
-        primary: "Open",
+        primary: text("peek-reload-confirm"),
       });
       if (!answer.ok || win.closed) {
         return;
@@ -1399,10 +1397,10 @@ function renderPrivateOpenButton(win) {
   doc.querySelector(".sval-peek-open-divider").hidden = true;
   main.dataset.workspace = "";
   main.dataset.private = "true";
-  main.setAttribute("aria-label", PRIVATE_OPEN_TEXT);
+  main.setAttribute("aria-label", text("peek-open-private"));
   main.textContent = "";
-  main.append(tile(doc, {}), openLabel(doc, "Private Window"));
-  lazy.describeOpenKey(main, PRIVATE_OPEN_TEXT);
+  main.append(tile(doc, {}), openLabel(doc, text("peek-open-private-name")));
+  lazy.describeOpenKey(main, text("peek-open-private"));
 }
 
 /**
@@ -1439,7 +1437,7 @@ function openLabel(doc, name) {
     className: "sval-peek-open-label",
   });
   const lead = htmlElement(doc, "span", { className: "sval-peek-open-lead" });
-  lead.textContent = "Open in ";
+  lead.textContent = text("peek-open-lead");
   const nameEl = htmlElement(doc, "span", {
     className: "sval-peek-open-name",
   });
@@ -1509,13 +1507,13 @@ async function renderOpenButton(win) {
   main.dataset.workspace = choice.id;
   // The words shown are shorter than the button's name, which keeps the
   // whole sentence (`openLabel`).
-  main.setAttribute("aria-label", `Open in ${title}`);
+  main.setAttribute("aria-label", text("peek-open-in", { workspace: title }));
   main.textContent = "";
   main.append(tile(doc, choice), openLabel(doc, choice.name));
   if (choice.isolated) {
     main.append(htmlElement(doc, "span", { className: "sval-peek-isolated" }));
   }
-  lazy.describeOpenKey(main, `Open in ${title}`);
+  lazy.describeOpenKey(main, text("peek-open-in", { workspace: title }));
   doc.getElementById("sval-peek-open-more").hidden = found.choices.length < 2;
 }
 
@@ -1553,24 +1551,26 @@ async function openWorkspaceMenu(win) {
     });
     row.type = "button";
     if (choice.isolated) {
-      row.title = ISOLATED_TEXT;
+      row.title = text("peek-isolated-tooltip");
     }
-    const text = htmlElement(doc, "span", {
+    const words = htmlElement(doc, "span", {
       className: "sval-peek-menu-text",
     });
     const label = htmlElement(doc, "span", {
       className: "sval-peek-menu-label",
     });
-    label.textContent = `Open in ${workspaceTitle(choice.name)}`;
-    text.append(label);
+    label.textContent = text("peek-open-in", {
+      workspace: workspaceTitle(choice.name),
+    });
+    words.append(label);
     if (choice.isolated) {
       const hint = htmlElement(doc, "span", {
         className: "sval-peek-menu-hint",
       });
-      hint.textContent = "Isolated. You may need to sign in again.";
-      text.append(hint);
+      hint.textContent = text("peek-isolated-hint");
+      words.append(hint);
     }
-    row.append(tile(doc, choice), text);
+    row.append(tile(doc, choice), words);
     if (choice.isolated) {
       row.append(htmlElement(doc, "span", { className: "sval-peek-isolated" }));
     }
@@ -1580,10 +1580,14 @@ async function openWorkspaceMenu(win) {
     });
     inWindow.type = "button";
     // The row's Shift-click does the same.
-    inWindow.title = `Open in New Window (${lazy.clickText("shift")})`;
+    inWindow.title = text("peek-open-new-window", {
+      click: lazy.clickText("shift"),
+    });
     inWindow.setAttribute(
       "aria-label",
-      `Open in ${workspaceTitle(choice.name)} in a new window`
+      text("peek-open-in-new-window", {
+        workspace: workspaceTitle(choice.name),
+      })
     );
     inWindow.addEventListener("click", () => open(choice, true));
     item.append(row, inWindow);
@@ -1605,7 +1609,7 @@ async function openWorkspaceMenu(win) {
 export function lastUsedText(ms, now) {
   const minutes = Math.floor((now - ms) / 60000);
   if (minutes < 1) {
-    return "now";
+    return text("peek-last-used-now");
   }
   const format = new Services.intl.RelativeTimeFormat(undefined, {
     style: "short",
@@ -1662,7 +1666,7 @@ function openSwitcher(win, { byKey = false } = {}) {
     icon.src =
       lazy.SvalTabBrowser.of(other).getIcon(tab) ||
       "chrome://global/skin/icons/defaultFavicon.svg";
-    const text = htmlElement(doc, "span", {
+    const words = htmlElement(doc, "span", {
       className: "sval-peek-menu-text",
     });
     const title = htmlElement(doc, "span", {
@@ -1673,12 +1677,15 @@ function openSwitcher(win, { byKey = false } = {}) {
     const domain =
       lazy.displayDomain(tab.linkedBrowser.currentURI) ||
       tab.linkedBrowser.currentURI.spec;
-    sub.textContent = `${domain} · ${lastUsedText(
-      other === win ? now : (lastFocused.get(other) ?? now),
-      now
-    )}`;
-    text.append(title, sub);
-    go.append(icon, text);
+    sub.textContent = text("peek-switcher-detail", {
+      site: domain,
+      when: lastUsedText(
+        other === win ? now : (lastFocused.get(other) ?? now),
+        now
+      ),
+    });
+    words.append(title, sub);
+    go.append(icon, words);
     go.addEventListener("click", () => {
       panel.hidePopup();
       other.focus();
@@ -1687,8 +1694,11 @@ function openSwitcher(win, { byKey = false } = {}) {
       className: "sval-peek-switcher-close",
     });
     close.type = "button";
-    close.title = "Close";
-    close.setAttribute("aria-label", `Close ${tab.label}`);
+    close.title = text("peek-switcher-close");
+    close.setAttribute(
+      "aria-label",
+      text("peek-switcher-close-named", { title: tab.label })
+    );
     close.addEventListener("click", () => {
       other.close();
       row.remove();
@@ -1716,12 +1726,8 @@ function openSwitcher(win, { byKey = false } = {}) {
  */
 function renderTags() {
   const minutes = Services.prefs.getIntPref(IDLE_PREF, 360);
-  const idle = minutes
-    ? `, and Sval moves the Peek to History › Archived Tabs if you don't use the Peek for ${idleText(minutes)}`
-    : "";
-  const privateIdle = minutes
-    ? `, or if you don't use the Peek for ${idleText(minutes)}`
-    : "";
+  const idle = minutes ? "-idle" : "";
+  const time = minutes ? idleText(minutes) : "";
   for (const win of openPeeks()) {
     const tag = win.document.getElementById("sval-peek-tag");
     if (!tag) {
@@ -1730,17 +1736,18 @@ function renderTags() {
     const isPrivate = sessionOf(win) !== null;
     const count = peersOf(win).length;
     tag.toggleAttribute("private", isPrivate);
-    tag.querySelector(".sval-peek-word").textContent = isPrivate
-      ? "Private Peek"
-      : "Peek";
+    tag.querySelector(".sval-peek-word").textContent = text(
+      isPrivate ? "peek-tag-private" : "peek-tag"
+    );
     tag.querySelector(".sval-peek-count").textContent = String(count);
     const several = count > 1;
     tag.toggleAttribute("several", several);
     tag.setAttribute("aria-disabled", String(!several));
     tag.tabIndex = several ? 0 : -1;
-    tag.title = isPrivate
-      ? `This Private Peek closes when you close the private window you opened it from${privateIdle}.`
-      : `This Peek isn't in a Workspace${idle}.`;
+    tag.title = text(
+      isPrivate ? `peek-tag-private-tooltip${idle}` : `peek-tag-tooltip${idle}`,
+      { time }
+    );
   }
 }
 
@@ -1879,7 +1886,7 @@ function buildHeader(win) {
   icon.alt = "";
   icon.src = APP_ICON;
   const word = htmlElement(doc, "span", { className: "sval-peek-word" });
-  word.textContent = "Peek";
+  word.textContent = text("peek-tag");
   const count = htmlElement(doc, "span", { className: "sval-peek-count" });
   const chevron = htmlElement(doc, "span", { className: "sval-peek-chevron" });
   tag.append(icon, word, count, chevron);
@@ -1910,7 +1917,7 @@ function buildHeader(win) {
   });
   const more = htmlElement(doc, "button", { id: "sval-peek-open-more" });
   more.type = "button";
-  more.setAttribute("aria-label", "Open in another Workspace");
+  more.setAttribute("aria-label", text("peek-open-elsewhere"));
   more.setAttribute("aria-haspopup", "menu");
   more.addEventListener("click", () =>
     openWorkspaceMenu(win).catch(err =>
@@ -1925,7 +1932,7 @@ function buildHeader(win) {
   const menu = lazy.SvalPopover.create(doc, {
     name: "sval-peek-menu",
     className: "sval-peek-popup",
-    label: "Open in another Workspace",
+    label: text("peek-open-elsewhere"),
   });
   menu.popup.append(
     htmlElement(doc, "div", { className: "sval-peek-menu-list" })
@@ -1936,7 +1943,7 @@ function buildHeader(win) {
   const switcherHandle = lazy.SvalPopover.create(doc, {
     name: "sval-peek-switcher",
     className: "sval-peek-popup",
-    label: "Peeks",
+    label: text("peek-switcher-label"),
     attributes: { orient: "vertical" },
   });
   peekPopovers.get(win).switcher = switcherHandle;
@@ -1947,7 +1954,7 @@ function buildHeader(win) {
   const heading = htmlElement(doc, "span", {
     className: "sval-peek-switcher-heading",
   });
-  heading.textContent = "Peeks";
+  heading.textContent = text("peek-switcher-label");
   header.append(
     heading,
     htmlElement(doc, "span", { className: "sval-peek-switcher-count" })
@@ -1960,7 +1967,7 @@ function buildHeader(win) {
     className: "sval-peek-switcher-close-all",
   });
   closeAll.type = "button";
-  closeAll.textContent = "Close all Peeks";
+  closeAll.textContent = text("peek-switcher-close-all");
   closeAll.addEventListener("click", () => {
     switcher.hidePopup();
     for (const peer of peersOf(win)) {

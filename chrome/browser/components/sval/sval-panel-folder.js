@@ -58,7 +58,7 @@ Object.assign(SvalPanel, {
     if (!this._engine) {
       return {
         reached: false,
-        message: "Sval isn't ready yet. The folder didn't change.",
+        message: this._text("panel-folder-not-ready"),
       };
     }
     // A user who picks the folder Sval keeps its files in means the folder
@@ -134,9 +134,9 @@ Object.assign(SvalPanel, {
           reached: false,
           keyStoreRefused:
             err instanceof this._modules.SvalSecretStore.UnreadableError,
-          message:
-            `Sval couldn't save a sync key on ${this._thisComputer()}. ` +
-            "The sync folder didn't change.",
+          message: this._text("panel-folder-key-not-saved", {
+            platform: this._modules.AppConstants.platform,
+          }),
         };
       }
       this.syncState.setKeyState(
@@ -181,9 +181,7 @@ Object.assign(SvalPanel, {
         return {
           reached: true,
           joined: true,
-          message:
-            "Sval found your sync key from an earlier install. Your " +
-            "Workspaces are syncing again.",
+          message: this._text("panel-folder-key-found"),
         };
       }
       // Choosing a folder sets sync up on this device, so a join that fails
@@ -234,7 +232,7 @@ Object.assign(SvalPanel, {
         reached: false,
         unreachable: true,
         problem: this.syncState.folderProblem,
-        message: this._modules.SvalPanelModel.SYNC_FILES_TOO_LARGE,
+        message: this._modules.SvalPanelModel.syncFilesTooLarge(),
       };
     }
     return {
@@ -305,11 +303,9 @@ Object.assign(SvalPanel, {
    * @returns {string}
    */
   _folderNotReached(problem = null) {
-    return problem === "gone"
-      ? "Sval can't find the folder. If the folder is on a drive, connect " +
-          "the drive."
-      : "Sval can't reach the folder. Sval syncs once the folder is " +
-          "reachable.";
+    return this._text(
+      problem === "gone" ? "panel-folder-not-found" : "panel-folder-not-reached"
+    );
   },
 
   /**
@@ -412,7 +408,7 @@ Object.assign(SvalPanel, {
         reached: false,
         unreachable: true,
         problem: this.syncState.folderProblem,
-        message: this._modules.SvalPanelModel.SYNC_FILES_TOO_LARGE,
+        message: this._modules.SvalPanelModel.syncFilesTooLarge(),
       };
     }
     return this.syncState.folderState === "reached"
@@ -583,26 +579,13 @@ Object.assign(SvalPanel, {
     const answer = await this._modules.openSvalDialog(window, {
       icon: "key",
       tone: "danger",
-      title: "Start over with a new sync key?",
-      body:
-        `Sval makes a new sync key for ${this._thisComputer()}. Other ` +
-        "devices stop syncing until you add each device again. If " +
-        `${this._thisComputer()} still has the old sync key, Sval deletes ` +
-        "the old sync key's files from the sync folder.",
-      primary: "Start over",
+      title: this._text("panel-start-over-title"),
+      body: this._text("panel-start-over-body", {
+        platform: this._modules.AppConstants.platform,
+      }),
+      primary: this._text("panel-start-over-confirm"),
     });
     return answer.ok;
-  },
-
-  /**
-   * What the words call this computer: `this Mac`, `this PC` or `this
-   * computer`.
-   *
-   * @returns {string}
-   */
-  _thisComputer() {
-    const { AppConstants, SvalPanelModel } = this._modules;
-    return `this ${SvalPanelModel.computerNoun(AppConstants.platform)}`;
   },
 
   /**
@@ -680,14 +663,14 @@ Object.assign(SvalPanel, {
       return {
         restored: false,
         refused: "not-a-key",
-        message: "The text isn't a backup key. Check the backup key.",
+        message: this._text("panel-restore-not-a-key"),
       };
     }
     if (!this._engine || !this.sharedRootSetting()) {
       return {
         restored: false,
         refused: "no-folder",
-        message: "Choose the sync folder first.",
+        message: this._text("panel-restore-no-folder"),
       };
     }
     const opens = await this._engine
@@ -697,24 +680,21 @@ Object.assign(SvalPanel, {
       return {
         restored: false,
         refused: "unreachable",
-        message:
-          "Sval can't reach the sync folder. Try again once the sync folder " +
-          "is reachable.",
+        message: this._text("panel-restore-unreachable"),
       };
     }
     if (!opens) {
       return {
         restored: false,
         refused: "mismatch",
-        message:
-          "The backup key doesn't match the Workspaces in the sync folder.",
+        message: this._text("panel-restore-mismatch"),
       };
     }
     const result = await this.adoptKey(keyBytes);
     if (result.adopted) {
       return {
         restored: true,
-        message: "Your Workspaces are restored and syncing.",
+        message: this._text("panel-restore-done"),
       };
     }
     const line = SvalPanelModel.pairingLine(

@@ -20,12 +20,15 @@
  */
 
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
   htmlElement: "moz-src:///browser/components/sval/SvalDom.sys.mjs",
 });
+
+const text = textFrom("sval/window.ftl");
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -105,15 +108,21 @@ export function undoShortcut(win) {
  */
 export function buildUndoMessage(
   make,
-  { text, icon = null, undo = true, action = "Undo", shortcut = null }
+  {
+    text: message,
+    icon = null,
+    undo = true,
+    action = text("undo-action"),
+    shortcut = null,
+  }
 ) {
   const el = make("div", { class: "sval-undo" });
   const label = make("span", { class: "sval-undo-text" });
-  label.textContent = text;
+  label.textContent = message;
   const dismissButton = make("button", {
     class: "sval-undo-dismiss",
-    title: "Dismiss",
-    "aria-label": "Dismiss",
+    title: text("undo-dismiss"),
+    "aria-label": text("undo-dismiss"),
   });
   if (icon) {
     el.append(
@@ -360,7 +369,7 @@ export class UndoCountdown {
  */
 export function showOverPage(
   tab,
-  { text, icon, action, onAction, undoes = false }
+  { text: words, icon, action, onAction, undoes = false }
 ) {
   const stack = tab.linkedBrowser.parentNode;
   const win = tab.documentGlobal;
@@ -368,7 +377,7 @@ export function showOverPage(
   const make = (tag, attrs = {}) =>
     lazy.htmlElement(win.document, tag, { attrs });
   const { el, undoButton, dismissButton, ring } = buildUndoMessage(make, {
-    text,
+    text: words,
     icon,
     action,
   });

@@ -30,6 +30,9 @@ import {
 } from "moz-src:///browser/components/sval/SvalExportModel.sys.mjs";
 import { importableUrl } from "moz-src:///browser/components/sval/SvalImportModel.sys.mjs";
 import { SYNC_DOCUMENT } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/export.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -83,7 +86,11 @@ async function pickPath(win, key) {
   const picker = Cc["@mozilla.org/filepicker;1"].createInstance(
     Ci.nsIFilePicker
   );
-  picker.init(win.browsingContext, "Export", Ci.nsIFilePicker.modeSave);
+  picker.init(
+    win.browsingContext,
+    text("export-pick-title"),
+    Ci.nsIFilePicker.modeSave
+  );
   const name = exportFileName(key, new Date());
   if (name.endsWith(".html")) {
     picker.appendFilters(Ci.nsIFilePicker.filterHTML);

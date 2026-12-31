@@ -22,6 +22,11 @@ const { SvalLog } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLog.sys.mjs"
 );
 
+/** Formats a message of `sval/export.ftl`. */
+const exportText = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+).textFrom("sval/export.ftl");
+
 const SvalExportPage = {
   start() {
     const args = window.arguments[0];
@@ -159,16 +164,14 @@ const SvalExportPage = {
       const box = $(".sval-ex-notice");
       box.replaceChildren(
         ...(failed
-          ? [
+          ? [htmlElement(doc, "p", {}, exportText("export-failed"))]
+          : [
               htmlElement(
                 doc,
                 "p",
-                {},
-                "Couldn't save the file. Try another place."
+                { className: "sval-ex-saved" },
+                exportText("export-saved")
               ),
-            ]
-          : [
-              htmlElement(doc, "p", { className: "sval-ex-saved" }, "Saved."),
               ...notice.map(line => htmlElement(doc, "p", {}, line)),
             ])
       );
@@ -176,7 +179,7 @@ const SvalExportPage = {
       if (!failed) {
         $(".sval-ex-body").hidden = true;
         cancelButton.hidden = true;
-        exportButton.textContent = "Done";
+        exportButton.textContent = exportText("export-done");
         exportButton.dataset.done = "true";
       }
     });

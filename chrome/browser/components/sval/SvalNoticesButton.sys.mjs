@@ -29,6 +29,9 @@ import {
 import { drawRequest } from "moz-src:///browser/components/sval/SvalAgentRequestLine.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -143,7 +146,7 @@ function drawLine(panel, line) {
     return row;
   }
   const [main, secondary, ...links] = line.actions;
-  const text = htmlElement(
+  const words = htmlElement(
     doc,
     "p",
     { className: "sval-notice-text" },
@@ -151,7 +154,7 @@ function drawLine(panel, line) {
     line.text
   );
   for (const link of links) {
-    text.append(" ", actionButton(panel, link, "sval-notice-link text-link"));
+    words.append(" ", actionButton(panel, link, "sval-notice-link text-link"));
   }
   const buttons = htmlElement(
     doc,
@@ -165,7 +168,7 @@ function drawLine(panel, line) {
     "div",
     { className: "sval-notice" },
     tile,
-    htmlElement(doc, "div", { className: "sval-notice-body" }, text, buttons)
+    htmlElement(doc, "div", { className: "sval-notice-body" }, words, buttons)
   );
 }
 
@@ -227,7 +230,7 @@ function panelFor(win) {
   }
   handle = SvalPopover.create(win.document, {
     name: NOTICES_PANEL_ID,
-    label: "Notices",
+    label: text("notices-panel-label"),
     // An arrow panel's default flip shrinks a popover that reaches past the
     // screen (`nsMenuPopupFrame::FlipOrResize`), cutting off its content; a
     // slide moves it whole (`nsMenuPopupFrame::SlideOrResize`).

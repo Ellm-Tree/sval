@@ -41,6 +41,7 @@
  */
 
 import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   COPY_CLEAN_ADDRESS_KEY,
   LAUNCHER_KEY,
@@ -78,6 +79,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   zeroG: "moz-src:///browser/components/sval/SvalToolbar.sys.mjs",
 });
 
+const text = textFrom("sval/window.ftl");
+
 const KEYSET_ID = "sval-shortcut-keys";
 
 /**
@@ -114,14 +117,16 @@ export function quickPeekClickText() {
  * a Quick Peek, which the pane changes among `SvalQuickPeek.QUICK_PEEK_CLICKS` and turns off
  * (`settings-keyboard.js`). A title that starts with `launcher-` is the id
  * of its words in `sval/launcher.ftl`, which the pane translates
- * (`settings-keyboard.js`).
+ * (`settings-keyboard.js`). A title that starts with `shortcuts-`, and an
+ * entry's `text`, is the id of its words in `sval/window.ftl`, which
+ * {@link arrange} reads with the entry's `args`.
  */
 /**
- * The group of the Workspace panel's keys, which the pane also gives the
- * switches for Ctrl+Tab's order and for swiping between workspaces
- * (`settings-keyboard.js`).
+ * The group of the Workspace panel's keys, by the id of its title, which the
+ * pane also gives the switches for Ctrl+Tab's order and for swiping between
+ * workspaces (`settings-keyboard.js`).
  */
-export const PANEL_GROUP = "Workspace panel";
+export const PANEL_GROUP = "shortcuts-group-panel";
 
 export const SVAL_SHORTCUTS = [
   {
@@ -147,125 +152,128 @@ export const SVAL_SHORTCUTS = [
   {
     title: PANEL_GROUP,
     entries: [
-      { keyId: PANEL_TOGGLE_KEY, title: "Show or hide the Workspace panel" },
-      { keyId: STEP_WORKSPACE_KEYS[0].id, title: "Previous Workspace" },
-      { keyId: STEP_WORKSPACE_KEYS[1].id, title: "Next Workspace" },
-      { keyId: NEW_WORKSPACE_KEY, title: "New Workspace" },
+      { keyId: PANEL_TOGGLE_KEY, title: "shortcuts-panel-toggle" },
       {
-        title: "Move between the address bar, the Workspace panel and the page",
+        keyId: STEP_WORKSPACE_KEYS[0].id,
+        title: "shortcuts-previous-workspace",
+      },
+      { keyId: STEP_WORKSPACE_KEYS[1].id, title: "shortcuts-next-workspace" },
+      { keyId: NEW_WORKSPACE_KEY, title: "shortcuts-new-workspace" },
+      {
+        title: "shortcuts-move-between-areas",
         keys: [{ keycode: "VK_F6" }, { keycode: "VK_F6", modifiers: "shift" }],
       },
       {
-        title: "Next row",
+        title: "shortcuts-next-row",
         keys: [{ keycode: "VK_DOWN" }],
         command: "focusNext",
       },
       {
-        title: "Previous row",
+        title: "shortcuts-previous-row",
         keys: [{ keycode: "VK_UP" }],
         command: "focusPrevious",
       },
       {
-        title: "First row",
+        title: "shortcuts-first-row",
         keys: [{ keycode: "VK_HOME" }],
         command: "focusFirst",
       },
       {
-        title: "Last row",
+        title: "shortcuts-last-row",
         keys: [{ keycode: "VK_END" }],
         command: "focusLast",
       },
       {
-        title: "Extend the selection down",
+        title: "shortcuts-extend-down",
         keys: [{ keycode: "VK_DOWN", modifiers: "shift" }],
         command: "extendNext",
       },
       {
-        title: "Extend the selection up",
+        title: "shortcuts-extend-up",
         keys: [{ keycode: "VK_UP", modifiers: "shift" }],
         command: "extendPrevious",
       },
       {
-        title: "Select or deselect the row",
+        title: "shortcuts-toggle-selected",
         keys: [{ keycode: "VK_SPACE", modifiers: "control" }],
         command: "toggleSelected",
       },
       {
-        title: "Clear the selection",
+        title: "shortcuts-clear-selection",
         keys: [{ keycode: "VK_ESCAPE" }],
         command: "clearSelection",
       },
       {
-        title: "Go to a row by its name",
-        text: "Type its first letters",
+        title: "shortcuts-go-to-row-by-name",
+        text: "shortcuts-type-first-letters",
       },
       {
-        title: "Open a group",
+        title: "shortcuts-open-group",
         keys: [{ keycode: "VK_RIGHT" }],
         command: "expand",
       },
       {
-        title: "Close a group, or go to the row's group",
+        title: "shortcuts-close-group",
         keys: [{ keycode: "VK_LEFT" }],
         command: "collapse",
       },
       {
-        title: "Show the tab, or open or close the group",
+        title: "shortcuts-activate-row",
         keys: [{ keycode: "VK_RETURN" }, { keycode: "VK_SPACE" }],
         command: "activate",
       },
       {
-        title: "Rename",
+        title: "shortcuts-rename",
         keys: [MENU_KEYS.rename],
         command: "rename",
       },
       {
-        title: "Close the tab, or delete the group",
+        title: "shortcuts-close-row",
         keys: [MENU_KEYS.delete, { keycode: "VK_BACK" }],
         command: "close",
       },
       {
-        title: "Move up",
+        title: "shortcuts-move-up",
         keys: [MENU_KEYS.moveUp],
         command: "moveBefore",
       },
       {
-        title: "Move down",
+        title: "shortcuts-move-down",
         keys: [MENU_KEYS.moveDown],
         command: "moveAfter",
       },
       {
-        title: "Move into the group above",
+        title: "shortcuts-move-into-group",
         keys: [{ keycode: "VK_RIGHT", modifiers: "alt" }],
         command: "moveIn",
       },
       {
-        title: "Move out of its group",
+        title: "shortcuts-move-out-of-group",
         keys: [{ keycode: "VK_LEFT", modifiers: "alt" }],
         command: "moveOut",
       },
       {
-        title: "Next pane in a Split",
+        title: "shortcuts-next-pane",
         keys: [{ keycode: "VK_RIGHT" }],
         command: "focusNextPane",
       },
       {
-        title: "Previous pane in a Split",
+        title: "shortcuts-previous-pane",
         keys: [{ keycode: "VK_LEFT" }],
         command: "focusPreviousPane",
       },
       {
-        title: "Move the pane left in its Split",
+        title: "shortcuts-move-pane-left",
         keys: [{ keycode: "VK_LEFT", modifiers: "alt" }],
         command: "movePaneLeft",
       },
       {
-        title: "Move the pane right in its Split",
+        title: "shortcuts-move-pane-right",
         keys: [{ keycode: "VK_RIGHT", modifiers: "alt" }],
         command: "movePaneRight",
       },
       {
-        title: "Open the row's menu",
+        title: "shortcuts-row-menu",
         keys: [
           { keycode: "VK_F10", modifiers: "shift" },
           { keycode: "VK_CONTEXT_MENU" },
@@ -273,31 +281,31 @@ export const SVAL_SHORTCUTS = [
         command: "contextMenu",
       },
       {
-        title: "Widen or narrow the Workspace panel, on its edge",
+        title: "shortcuts-resize-panel",
         keys: [{ keycode: "VK_LEFT" }, { keycode: "VK_RIGHT" }],
       },
     ],
   },
   {
-    title: "Favorites",
+    title: "shortcuts-group-favorites",
     entries: [
       {
-        title: "Open a favorite's menu, in the Favorites menu",
+        title: "shortcuts-favorite-menu",
         keys: [
           { keycode: "VK_F10", modifiers: "shift" },
           { keycode: "VK_CONTEXT_MENU" },
         ],
       },
       {
-        title: "Move between favorites on the home page",
-        text: "Arrow keys",
+        title: "shortcuts-move-between-favorites",
+        text: "shortcuts-arrow-keys",
       },
       {
-        title: "Move a favorite left on the home page",
+        title: "shortcuts-move-favorite-left",
         keys: [MENU_KEYS.moveLeft],
       },
       {
-        title: "Move a favorite right on the home page",
+        title: "shortcuts-move-favorite-right",
         keys: [MENU_KEYS.moveRight],
       },
     ],
@@ -305,18 +313,23 @@ export const SVAL_SHORTCUTS = [
   {
     // Firefox's tab-number keys select pins, the ninth's included
     // (`SvalPinsRow`), outside a private window and an agent's workspace.
-    title: "Pins",
+    title: "shortcuts-group-pins",
     entries: [
       ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => ({
         keyId: `key_selectTab${n}`,
-        title: `Go to pin ${n}`,
+        title: "shortcuts-go-to-pin",
+        args: { number: n },
       })),
-      { keyId: "key_selectLastTab", title: "Go to pin 9" },
+      {
+        keyId: "key_selectLastTab",
+        title: "shortcuts-go-to-pin",
+        args: { number: 9 },
+      },
     ],
   },
   {
-    title: "Links",
-    entries: [{ quickPeekClick: true, title: "Open a link in a Quick Peek" }],
+    title: "shortcuts-group-links",
+    entries: [{ quickPeekClick: true, title: "shortcuts-quick-peek-link" }],
   },
 ];
 
@@ -349,12 +362,16 @@ export const DROPPED_KEYS = new Set([
 ]);
 
 /**
- * The labels `sval-menu-bar.patch` gives the menu bar's own menus. Their keys
- * are each named where another group already lists it, or by a pin's name in
- * the Favorites menu, so the pane takes from these menus only what no other
- * group has.
+ * The labels of the menu bar's own menus (`SvalMenuBar`), by message id.
+ * Their keys are each named where another group already lists it, or by a
+ * pin's name in the Favorites menu, so the pane takes from these menus only
+ * what no other group has.
  */
-export const SVAL_MENU_TITLES = new Set(["Workspaces", "Favorites", "Tab"]);
+export const SVAL_MENU_TITLES = new Set([
+  "menubar-workspaces",
+  "menubar-favorites",
+  "menubar-tab",
+]);
 
 /**
  * Firefox's shortcuts that Sval names otherwise, by `<key>` id, and the group
@@ -362,31 +379,38 @@ export const SVAL_MENU_TITLES = new Set(["Workspaces", "Favorites", "Tab"]);
  * name for bookmarks, and Sval's History sidebar is where Firefox's history
  * commands go (`SvalFavorites._replaceLibrary`). The add-split key adds a
  * pane to a split the tab is in (`SvalWindow`). The element picker's modes
- * are titled without their Tab menu items' "…".
+ * are titled without their Tab menu items' "…". A title or group that
+ * starts with `shortcuts-` is a message id, as in {@link SVAL_SHORTCUTS}.
  */
 export const RENAMED_KEYS = {
   addBookmarkAsKb: {
-    title: "Add the page to Favorites",
-    group: "Favorites",
+    title: "shortcuts-add-favorite",
+    group: "shortcuts-group-favorites",
   },
-  manBookmarkKb: { title: "Manage Favorites", group: "Favorites" },
-  key_gotoHistory: { title: "Show or hide history", group: "History" },
-  showAllHistoryKb: { title: "Show history" },
-  key_enterFullScreen: { title: "Full screen" },
-  key_toggleReaderMode: { title: "Reader View" },
-  key_search: { title: "Search the web" },
-  key_search2: { title: "Search the web" },
-  key_addTabSplitView: { title: "Split the tab, or add a pane to its Split" },
-  key_separateTabSplitView: { title: "Separate the Split" },
+  manBookmarkKb: {
+    title: "shortcuts-manage-favorites",
+    group: "shortcuts-group-favorites",
+  },
+  key_gotoHistory: {
+    title: "shortcuts-toggle-history",
+    group: "shortcuts-group-history",
+  },
+  showAllHistoryKb: { title: "shortcuts-show-history" },
+  key_enterFullScreen: { title: "shortcuts-full-screen" },
+  key_toggleReaderMode: { title: "shortcuts-reader-view" },
+  key_search: { title: "shortcuts-search-web" },
+  key_search2: { title: "shortcuts-search-web" },
+  key_addTabSplitView: { title: "shortcuts-split-tab" },
+  key_separateTabSplitView: { title: "shortcuts-separate-split" },
   [MODE_KEYS.remove]: { title: MODE_NAMES.remove },
   [MODE_KEYS.snip]: { title: MODE_NAMES.snip },
   [STYLE_KEY]: { title: STYLE_NAME },
-  [MARKUP_KEY]: { title: "Create or exit Markup" },
+  [MARKUP_KEY]: { title: "shortcuts-toggle-markup" },
   [COPY_CLEAN_ADDRESS_KEY]: {
-    title: "Copy the page’s address without tracking parameters",
+    title: "shortcuts-copy-clean-address",
   },
   // The View menu's item reads Enter or Exit by the state it finds.
-  [ZERO_G_KEY]: { title: "Zero-G" },
+  [ZERO_G_KEY]: { title: "shortcuts-zero-g" },
 };
 
 /**
@@ -410,6 +434,9 @@ export function arrange(firefox, chromeDoc) {
     }
     return groups.get(title);
   };
+  const word = (title, args) =>
+    title.startsWith("shortcuts-") ? text(title, args) : title;
+  const menuTitles = new Set([...SVAL_MENU_TITLES].map(id => text(id)));
   const remappable = new Map();
   const placed = new Set();
   for (const keys of Object.values(firefox)) {
@@ -418,12 +445,12 @@ export function arrange(firefox, chromeDoc) {
     }
   }
   for (const group of SVAL_SHORTCUTS) {
-    const into = groupFor(group.title);
+    const into = groupFor(word(group.title));
     for (const entry of group.entries) {
       if (entry.quickPeekClick) {
         const shortcut = quickPeekClickText();
         into.entries.push({
-          title: entry.title,
+          title: word(entry.title, entry.args),
           shortcut,
           isCustomized: shortcut !== clickText(lazy.QUICK_PEEK_CLICKS[0]),
           remappable: false,
@@ -436,7 +463,7 @@ export function arrange(firefox, chromeDoc) {
         placed.add(entry.keyId);
         into.entries.push({
           id: entry.keyId,
-          title: entry.title,
+          title: word(entry.title, entry.args),
           shortcut: el ? ShortcutUtils.prettifyShortcut(el) : "",
           isCustomized: !!remappable.get(entry.keyId)?.isCustomized,
           remappable: true,
@@ -444,14 +471,20 @@ export function arrange(firefox, chromeDoc) {
         continue;
       }
       into.entries.push({
-        title: entry.title,
-        shortcut: entry.text ?? entry.keys.map(shortcutText).join(" or "),
+        title: word(entry.title, entry.args),
+        shortcut: entry.text
+          ? text(entry.text)
+          : entry.keys
+              .map(shortcutText)
+              .reduce((first, second) =>
+                text("shortcuts-either-key", { first, second })
+              ),
         remappable: false,
       });
     }
   }
   const categories = Object.entries(firefox).sort(
-    ([a], [b]) => SVAL_MENU_TITLES.has(a) - SVAL_MENU_TITLES.has(b)
+    ([a], [b]) => menuTitles.has(a) - menuTitles.has(b)
   );
   for (const [category, keys] of categories) {
     for (const [id, data] of Object.entries(keys)) {
@@ -460,10 +493,10 @@ export function arrange(firefox, chromeDoc) {
       }
       placed.add(id);
       const renamed = RENAMED_KEYS[id];
-      const into = groupFor(renamed?.group ?? category);
+      const into = groupFor(renamed?.group ? word(renamed.group) : category);
       into.entries.push({
         id,
-        title: renamed?.title ?? data.title,
+        title: renamed ? word(renamed.title) : data.title,
         shortcut: data.shortcut,
         isCustomized: data.isCustomized,
         remappable: true,

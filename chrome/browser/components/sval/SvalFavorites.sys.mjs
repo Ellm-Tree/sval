@@ -18,6 +18,9 @@
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -263,11 +266,11 @@ export const SvalFavorites = {
       Ci.nsITransferable
     );
     trans.init(null);
-    const put = (flavor, text) => {
+    const put = (flavor, data) => {
       const str = Cc["@mozilla.org/supports-string;1"].createInstance(
         Ci.nsISupportsString
       );
-      str.data = text;
+      str.data = data;
       trans.addDataFlavor(flavor);
       trans.setTransferData(flavor, str);
     };
@@ -357,14 +360,14 @@ export const SvalFavorites = {
    * as the address bar fixes it up (`nsIURIFixup`), or null when that is not
    * an address import would carry either (`SvalImportModel.importableUrl`).
    *
-   * @param {string} text
+   * @param {string} typed
    * @returns {string|null}
    */
-  addressOf(text) {
+  addressOf(typed) {
     let uri;
     try {
       uri = Services.uriFixup.getFixupURIInfo(
-        text.trim(),
+        typed.trim(),
         Ci.nsIURIFixup.FIXUP_FLAG_NONE
       ).preferredURI;
     } catch {
@@ -667,10 +670,14 @@ export const SvalFavorites = {
       button.setAttribute("aria-pressed", String(starred));
       // The bookmark shortcut only adds (`addPage`), so only adding names it.
       if (starred) {
-        button.setAttribute("tooltiptext", "Remove from Favorites");
+        button.setAttribute("tooltiptext", text("toolbar-favorite-remove"));
         button.removeAttribute("aria-keyshortcuts");
       } else {
-        lazy.describeKey(button, "addBookmarkAsKb", "Add to Favorites");
+        lazy.describeKey(
+          button,
+          "addBookmarkAsKb",
+          text("toolbar-favorite-add")
+        );
       }
     };
     const observer = { observe: update };

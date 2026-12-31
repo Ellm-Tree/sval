@@ -13,6 +13,10 @@
 
 import { CustomizableUI } from "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs";
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -123,7 +127,7 @@ function enabledLine(win, view, { id, name, scope, at, off, onChange }) {
   const words = doc.createElementNS(html, "div");
   words.className = "sval-site-enabled-words";
   if (scope.choice) {
-    lead.textContent = "Enabled on";
+    lead.textContent = text("extensions-menu-enabled-on");
     const dropdown = new lazy.ScopeDropdown(doc, {
       id: `${key}-scope`,
       choices: lazy.scopeChoices(scope),
@@ -146,7 +150,7 @@ function enabledLine(win, view, { id, name, scope, at, off, onChange }) {
     words.append(lead, dropdown.root);
     box.setAttribute("aria-labelledby", `${lead.id} ${key}-scope-value`);
   } else {
-    lead.textContent = `Enabled on ${at}`;
+    lead.textContent = text("extensions-menu-enabled-on-site", { site: at });
     words.append(lead);
   }
   line.append(box, words);
@@ -176,28 +180,24 @@ function idOf(row) {
   );
 }
 
-/** What an extension can do on a site, in the order a row's message names them. */
+/**
+ * What an extension can do on a site, in the order a row's message names
+ * them. Each has a phrase of its own, `extensions-menu-can-` and its key.
+ */
 const CAPABILITIES = ["pages", "requests", "block", "cookies", "navigation"];
 
 /**
- * @param {string} key A key of `CAPABILITIES`.
- * @param {string} site
- * @returns {string} The phrase a row's message names it by.
+ * The sentence that lists as many phrases as its place here, and the
+ * variable each phrase goes in as.
  */
-function phraseOf(key, site) {
-  switch (key) {
-    case "pages":
-      return `read and change pages on ${site}`;
-    case "requests":
-      return `see every connection that pages on ${site} make`;
-    case "block":
-      return `see and block every connection that pages on ${site} make`;
-    case "cookies":
-      return `read and change cookies from ${site}`;
-    default:
-      return `see which pages on ${site} you open`;
-  }
-}
+const CAN_SENTENCES = [
+  "extensions-menu-can-nothing",
+  "extensions-menu-can-one",
+  "extensions-menu-can-two",
+  "extensions-menu-can-three",
+  "extensions-menu-can-four",
+];
+const CAN_PLACES = ["first", "second", "third", "fourth"];
 
 /**
  * What `policy`'s extension can do on the site of `uri`, from what it
@@ -234,15 +234,14 @@ function capabilitiesOn(policy, uri) {
  * @returns {string} The sentence a row's message shows for them.
  */
 function sentenceOf(keys, site) {
-  if (!keys.length) {
-    return `Can't see or change anything on ${site}`;
-  }
-  const phrases = keys.map(key => phraseOf(key, site));
-  const last = phrases.pop();
-  const list = phrases.length
-    ? `${phrases.join(", ")}${phrases.length > 1 ? "," : ""} and ${last}`
-    : last;
-  return `Can ${list}`;
+  const phrases = keys.map((key, i) => [
+    CAN_PLACES[i],
+    text(`extensions-menu-can-${key}`, { site }),
+  ]);
+  return text(CAN_SENTENCES[keys.length], {
+    site,
+    ...Object.fromEntries(phrases),
+  });
 }
 
 /**
@@ -296,7 +295,7 @@ function addPin(win, list, row) {
   // this window, and pinning it here adds this Workspace (spec §2.4).
   const pinned = onToolbar && scopes.pinShowsIn(id, ws);
   const pin = lazy.pinButton(win.document, {
-    title: pinned ? "Unpin from the toolbar" : "Pin to the toolbar",
+    title: text(pinned ? "extensions-menu-unpin" : "extensions-menu-pin"),
     pinned,
     onClick: () => {
       const { gUnifiedExtensions } = win;
@@ -356,8 +355,16 @@ function showInItems(id) {
   const offered = offeredFor(id);
   const scope = lazy.SvalExtensionWorkspaces.pinScope(id);
   return [
-    { id: "showInAll", label: "Select all", closemenu: "none" },
-    { id: "showInNone", label: "Deselect all", closemenu: "none" },
+    {
+      id: "showInAll",
+      label: text("extensions-menu-select-all"),
+      closemenu: "none",
+    },
+    {
+      id: "showInNone",
+      label: text("extensions-menu-deselect-all"),
+      closemenu: "none",
+    },
     "separator",
     ...offered.map(({ id: ws, name, emoji }) => ({
       id: `showIn:${ws}`,
@@ -529,7 +536,7 @@ export const SvalExtensionsMenu = {
   showInItem(id, widgetId) {
     return {
       id: "showIn",
-      label: "Pin to Toolbar in",
+      label: text("extensions-menu-pin-in"),
       hidden: !offersShowIn(id, widgetId),
       fill: () => showInItems(id),
     };
@@ -551,7 +558,7 @@ export const SvalExtensionsMenu = {
     const sidebar = sidebarOf(win, id);
     return {
       id: "sidebar",
-      label: "View in Sidebar",
+      label: text("extensions-menu-view-in-sidebar"),
       type: "checkbox",
       autocheck: false,
       hidden: !sidebar,
@@ -589,7 +596,7 @@ export const SvalExtensionsMenu = {
     if (!item) {
       item = doc.createXULElement("menuitem");
       item.className = "sval-extension-sidebar";
-      item.setAttribute("label", "View in Sidebar");
+      item.setAttribute("label", text("extensions-menu-view-in-sidebar"));
       item.setAttribute("type", "checkbox");
       item.setAttribute("autocheck", "false");
       item.addEventListener("command", () =>
@@ -620,9 +627,9 @@ export const SvalExtensionsMenu = {
     }
     const { ok } = await lazy.openSvalDialog(win, {
       state: "disable-extension",
-      title: `Disable ${addon.name}?`,
-      body: `${addon.name} will leave the extensions menu and won't work on any site. You can turn ${addon.name} back on in Settings › Extensions.`,
-      primary: "Disable",
+      title: text("extensions-menu-disable-title", { name: addon.name }),
+      body: text("extensions-menu-disable-body", { name: addon.name }),
+      primary: text("extensions-menu-disable-confirm"),
     });
     if (ok) {
       await addon.disable();
@@ -657,7 +664,7 @@ export const SvalExtensionsMenu = {
     if (!item) {
       item = doc.createXULElement("menuitem");
       item.className = "sval-extension-disable";
-      item.setAttribute("label", "Disable Extension…");
+      item.setAttribute("label", text("extensions-menu-disable"));
       item.addEventListener("command", () =>
         this.confirmDisable(win, item.dataset.extensionId)
       );
@@ -692,7 +699,7 @@ export const SvalExtensionsMenu = {
     if (!showIn && after) {
       showIn = doc.createXULElement("menu");
       showIn.className = "sval-extension-show-in";
-      showIn.setAttribute("label", "Pin to Toolbar in");
+      showIn.setAttribute("label", text("extensions-menu-pin-in"));
       const popup = doc.createXULElement("menupopup");
       popup.addEventListener("popupshowing", event => {
         if (event.target === popup) {

@@ -43,7 +43,7 @@ Object.assign(SvalPanel, {
       ? null
       : (this._switcherPreview ??
         (this._firstDraw ? NAMELESS_WORKSPACE : null));
-    let label = "No Workspace yet";
+    let label = this._text("panel-switcher-no-workspace");
     if (current) {
       label = this._nodes[current]?.content?.name || this._untitled(WORKSPACE);
     } else if (preview) {
@@ -111,15 +111,15 @@ Object.assign(SvalPanel, {
       const pill = this._html("span");
       pill.className = "sval-iso-pill";
       pill.setAttribute("aria-hidden", "true");
-      pill.textContent = "Isolated";
+      pill.textContent = this._text("panel-switcher-isolated");
       switcher.append(pill);
       switcher.setAttribute(
         "title",
-        this._modules.SvalWorkspaceEntries.ISOLATED_TEXT
+        this._modules.SvalWorkspaceEntries.isolatedText()
       );
       switcher.setAttribute(
         "aria-description",
-        this._modules.SvalWorkspaceEntries.ISOLATED_TEXT
+        this._modules.SvalWorkspaceEntries.isolatedText()
       );
     } else {
       switcher.removeAttribute("title");
@@ -154,12 +154,14 @@ Object.assign(SvalPanel, {
     switcher.setAttribute(
       "aria-label",
       agent
-        ? `Current Workspace: ${label}, controlled by ${agent}`
-        : `Current Workspace: ${label}`
+        ? this._text("panel-switcher-label-agent", { name: label, agent })
+        : this._text("panel-switcher-label", { name: label })
     );
     // The tree holds this workspace's groups and tabs, so it is named for
     // the workspace rather than for workspaces in general.
-    const treeLabel = current ? `Tabs in ${label}` : "Tabs";
+    const treeLabel = current
+      ? this._text("panel-tree-label", { name: label })
+      : this._text("panel-tree-label-no-workspace");
     this._els.tree.setAttribute("aria-label", treeLabel);
     // Nothing to switch between, and a menu that opens empty is a dead end.
     switcher.disabled = !current;
@@ -249,7 +251,7 @@ Object.assign(SvalPanel, {
       {
         onPick: (row, event) => this._onFavoritesCommand(row, event),
         footer: {
-          label: "Manage Favorites…",
+          label: this._text("panel-favorites-manage"),
           run: () => this._modules.SvalFavoritesEditor.open(window),
         },
       }

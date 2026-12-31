@@ -23,6 +23,10 @@
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   });
 
+  const text = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  ).textFrom("sval/first-run.ftl");
+
   const day = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
   const start = async () => {
@@ -45,17 +49,19 @@
           // Drawn in the browser window, whose CSP lets it load the card
           // as a `data:` image, which this page's does not.
           await lazy.cardImage(window.browsingContext.topChromeWindow, card),
-          "Sval card.png",
+          `${text("first-run-card-file-name")}.png`,
           false
         );
         status.textContent = download.succeeded
-          ? `Saved to your downloads folder as ${PathUtils.filename(download.target.path)}.`
-          : "Couldn't save the image.";
+          ? text("first-run-card-saved", {
+              file: PathUtils.filename(download.target.path),
+            })
+          : text("first-run-card-save-failed");
       } catch (err) {
         lazy.SvalLog.warn(
           `card dialog: the image could not be saved: ${lazy.SvalLog.errorName(err)}`
         );
-        status.textContent = "Couldn't save the image.";
+        status.textContent = text("first-run-card-save-failed");
       } finally {
         save.disabled = false;
       }

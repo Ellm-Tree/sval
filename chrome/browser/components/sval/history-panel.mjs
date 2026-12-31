@@ -79,15 +79,20 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
 });
 
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/window.ftl");
+
 /** The browser window the panel is in. */
 const win = window.browsingContext.topChromeWindow;
 
 /** The lists, as the filter at the top names them. */
 export const LISTS = Object.freeze([
-  { value: "history", label: "All" },
-  { value: "closed", label: "Closed" },
-  { value: "archived", label: "Archived" },
-  { value: "typed", label: "Drafts" },
+  { value: "history", label: text("history-list-all") },
+  { value: "closed", label: text("history-list-closed") },
+  { value: "archived", label: text("history-list-archived") },
+  { value: "typed", label: text("history-list-drafts") },
 ]);
 
 /**
@@ -95,39 +100,39 @@ export const LISTS = Object.freeze([
  * tab that held typed text is a draft.
  */
 export const MARKS = Object.freeze({
-  draft: "Draft",
-  closed: "Closed",
-  archived: "Archived",
+  draft: text("history-mark-draft"),
+  closed: text("history-mark-closed"),
+  archived: text("history-mark-archived"),
 });
 
 /** The scopes, as the Downloads panel names its own. */
 export const SCOPES = Object.freeze([
-  { value: "here", label: "This Workspace" },
-  { value: "all", label: "All Workspaces" },
+  { value: "here", label: text("history-scope-this-workspace") },
+  { value: "all", label: text("history-scope-all-workspaces") },
 ]);
 
 /** History's groupings, in Group By's order. */
 export const GROUPINGS = Object.freeze([
-  { value: "date", label: "Date" },
-  { value: "site", label: "Site" },
-  { value: "dateSite", label: "Date and Site" },
-  { value: "none", label: "None" },
+  { value: "date", label: text("history-group-date") },
+  { value: "site", label: text("history-group-site") },
+  { value: "dateSite", label: text("history-group-date-site") },
+  { value: "none", label: text("history-group-none") },
 ]);
 
 /** History's orders, below the groupings in Group By. */
 export const SORTS = Object.freeze([
-  { value: "recent", label: "Most Recent" },
-  { value: "visited", label: "Most Visited" },
+  { value: "recent", label: text("history-sort-recent") },
+  { value: "visited", label: text("history-sort-visited") },
 ]);
 
 /** The empty states, by `data-empty`. */
 export const EMPTY = Object.freeze({
-  here: "No history in this Workspace",
-  all: "No history",
-  matches: "No matches",
-  archived: "No archived tabs",
-  closed: "No closed tabs",
-  typed: "No drafts",
+  here: text("history-empty-this-workspace"),
+  all: text("history-empty-all"),
+  matches: text("history-empty-matches"),
+  archived: text("history-empty-archived"),
+  closed: text("history-empty-closed"),
+  typed: text("history-empty-drafts"),
 });
 
 /** What Firefox's session store tells of a change to its closed tabs. */
@@ -1260,7 +1265,12 @@ export class SvalHistoryPanel extends MozLitElement {
     }
     if (row.type === "archived") {
       return row.entry.peek
-        ? chip({ name: "Peek", color: null, emoji: null, agent: false })
+        ? chip({
+            name: text("history-peek-chip"),
+            color: null,
+            emoji: null,
+            agent: false,
+          })
         : chip(lazy.workspaceChip(win, row.entry.workspace));
     }
     const id = this.#latestOf(row);
@@ -1778,7 +1788,7 @@ export class SvalHistoryPanel extends MozLitElement {
         : nothing}
       ${this.#chipFor(row) ?? nothing}
       <span class="sval-history-time"
-        >${restored ? `${time}, restored` : time}</span
+        >${restored ? text("history-time-restored", { time }) : time}</span
       >
     </div>`;
   }
@@ -1800,8 +1810,8 @@ export class SvalHistoryPanel extends MozLitElement {
           <sval-field
             id="sval-history-search"
             type="search"
-            placeholder="Search History"
-            aria-label="Search History"
+            placeholder=${text("history-search")}
+            aria-label=${text("history-search")}
             aria-controls="sval-history-list"
             @input=${this.#onSearch}
             @keydown=${this.#onSearchKey}
@@ -1810,8 +1820,8 @@ export class SvalHistoryPanel extends MozLitElement {
             id="sval-history-group-by"
             type="icon"
             icon=${lazy.iconURL("group-by")}
-            aria-label="Group By"
-            title="Group By"
+            aria-label=${text("history-group-by")}
+            title=${text("history-group-by")}
             aria-haspopup="menu"
             aria-expanded="false"
             ?hidden=${showsClosed}
@@ -1823,7 +1833,7 @@ export class SvalHistoryPanel extends MozLitElement {
           : html`<sval-choice
               id="sval-history-lists"
               look="segments"
-              aria-label="Show"
+              aria-label=${text("history-lists-label")}
               .value=${this.list}
               @change=${this.#onListChange}
             >
@@ -1841,7 +1851,7 @@ export class SvalHistoryPanel extends MozLitElement {
           : html`<sval-choice
               id="sval-history-scope"
               look="segments"
-              aria-label="Show from"
+              aria-label=${text("history-scope-label")}
               .value=${this.scope}
               @change=${this.#onScopeChange}
             >
@@ -1858,7 +1868,7 @@ export class SvalHistoryPanel extends MozLitElement {
       <div
         id="sval-history-list"
         role="tree"
-        aria-label="History"
+        aria-label=${text("history-list-label")}
         ?hidden=${!!empty}
         @keydown=${this.#onListKey}
       >
@@ -1872,7 +1882,9 @@ export class SvalHistoryPanel extends MozLitElement {
         ${empty ? EMPTY[empty] : ""}
       </div>
       <div class="sval-history-foot">
-        <sval-button id="sval-history-clear">Clear Recent History…</sval-button>
+        <sval-button id="sval-history-clear"
+          >${text("history-clear-recent")}</sval-button
+        >
       </div>
     `;
   }
@@ -1882,7 +1894,7 @@ export class SvalHistoryPanel extends MozLitElement {
     lazy.keepKeyDescribed(
       clear,
       "key_sanitize",
-      "Clear Recent History",
+      text("history-clear-recent-tooltip"),
       win.document
     );
     clear.addEventListener("click", () =>
@@ -1914,12 +1926,20 @@ export class SvalHistoryPanel extends MozLitElement {
  */
 function closedRowMenu(row) {
   return [
-    { id: lazy.MENU_IDS.reopen, label: "Reopen Tab" },
-    { id: lazy.MENU_IDS.copyText, label: "Copy Typed Text", hidden: !row.text },
+    { id: lazy.MENU_IDS.reopen, label: text("history-menu-reopen-tab") },
+    {
+      id: lazy.MENU_IDS.copyText,
+      label: text("history-menu-copy-typed-text"),
+      hidden: !row.text,
+    },
     "separator",
-    { id: lazy.MENU_IDS.copy, label: "Copy Address", disabled: !row.url },
+    {
+      id: lazy.MENU_IDS.copy,
+      label: text("history-menu-copy-address"),
+      disabled: !row.url,
+    },
     "separator",
-    { id: lazy.MENU_IDS.delete, label: "Delete Closed Tab" },
+    { id: lazy.MENU_IDS.delete, label: text("history-menu-delete-closed-tab") },
   ];
 }
 
@@ -1956,57 +1976,66 @@ export function buildRowMenu(
   return [
     {
       id: lazy.MENU_IDS.reopen,
-      label: "Reopen Tab",
+      label: text("history-menu-reopen-tab"),
       hidden: !reopens,
       disabled: refused,
     },
     {
       id: lazy.MENU_IDS.openHere,
-      label: "Open in This Workspace",
+      label: text("history-menu-open-here"),
       disabled: refused,
     },
     {
       id: lazy.MENU_IDS.openThere,
       label: elsewhere
-        ? `Open in ${lazy.workspaceChip(browserWin, there).name}`
+        ? text("history-menu-open-there", {
+            name: lazy.workspaceChip(browserWin, there).name,
+          })
         : "",
       hidden: !elsewhere,
       disabled: refused,
     },
     {
       id: lazy.MENU_IDS.peek,
-      label: "Open in Peek",
+      label: text("history-menu-open-peek"),
       hidden: priv,
       disabled: refused,
     },
     {
       id: lazy.MENU_IDS.quickPeek,
-      label: "Open in Quick Peek",
+      label: text("history-menu-open-quick-peek"),
       disabled: refused || !lazy.SvalHistorySidebar.canQuickPeek(browserWin),
     },
     {
       id: lazy.MENU_IDS.split,
-      label: "Split with This Tab",
+      label: text("history-menu-split"),
       disabled: refused,
     },
     // Opens the page in this Workspace in the mode (markup spec §2). Notes
     // sync, so a private window takes none.
     {
       id: lazy.MENU_IDS.markup,
-      label: "Create Markup",
+      label: text("history-menu-create-markup"),
       hidden: priv || row.type === "archived" || !lazy.takesMarkup(row.url),
     },
     "separator",
-    { id: lazy.MENU_IDS.copy, label: "Copy Address" },
-    { id: lazy.MENU_IDS.copyClean, label: "Copy Clean Address" },
+    { id: lazy.MENU_IDS.copy, label: text("history-menu-copy-address") },
+    {
+      id: lazy.MENU_IDS.copyClean,
+      label: text("history-menu-copy-clean-address"),
+    },
     "separator",
     {
       id: lazy.MENU_IDS.delete,
-      label: row.type === "archived" ? "Delete Archived Tab" : "Delete Page",
+      label: text(
+        row.type === "archived"
+          ? "history-menu-delete-archived-tab"
+          : "history-menu-delete-page"
+      ),
     },
     {
       id: lazy.MENU_IDS.forget,
-      label: "Forget About This Site…",
+      label: text("history-menu-forget-site"),
       hidden: priv,
       disabled: !site,
     },

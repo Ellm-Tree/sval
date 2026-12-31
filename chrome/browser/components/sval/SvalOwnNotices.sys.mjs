@@ -8,6 +8,10 @@
  * whole app, which every window shows until the user answers it.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
@@ -18,10 +22,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const PAIRING_NOTICE = "pairing-ended";
 const SEARCH_NOTICE = "search-engine-changed";
 
-/** Why a pairing ended, by the reason {@link sayPairingEnded} is given. */
+/**
+ * Why a pairing ended, by the reason {@link sayPairingEnded} is given, as a
+ * message id.
+ */
 const PAIRING_ENDED = {
-  refused: "The code from your other device didn't work.",
-  stopped: "Sval stopped looking for the code from your other device.",
+  refused: "notices-pairing-refused",
+  stopped: "notices-pairing-stopped",
 };
 
 /**
@@ -35,21 +42,21 @@ const PAIRING_ENDED = {
 export function sayPairingEnded(why) {
   lazy.showNotice(
     PAIRING_NOTICE,
-    PAIRING_ENDED[why],
+    text(PAIRING_ENDED[why]),
     [
       {
         key: "enter-code",
-        label: "Enter code again",
+        label: text("notices-pairing-enter-code"),
         run: async () => {
           const win = await lazy.SvalPeek.ordinaryWindow();
           win.SvalPanel.openSettingsPage("claim");
         },
       },
-      { key: "dismiss", label: "Not now" },
+      { key: "dismiss", label: text("notices-pairing-dismiss") },
     ],
     {
       place: "toolbar",
-      title: "This device isn't syncing with your other device",
+      title: text("notices-pairing-title"),
       icon: "sync",
     }
   );
@@ -60,24 +67,24 @@ export function forgetPairingEnded() {
   lazy.removeNotice(PAIRING_NOTICE);
 }
 
-function saySearchEngineChanged(text) {
+function saySearchEngineChanged(message) {
   lazy.showNotice(
     SEARCH_NOTICE,
-    text,
+    message,
     [
       {
         key: "search-settings",
-        label: "Search settings",
+        label: text("notices-search-settings"),
         run: async () => {
           const win = await lazy.SvalPeek.ordinaryWindow();
           win.openPreferences("paneSearch");
         },
       },
-      { key: "dismiss", label: "OK" },
+      { key: "dismiss", label: text("notices-search-dismiss") },
     ],
     {
       place: "toolbar",
-      title: "Your search engine changed",
+      title: text("notices-search-title"),
       icon: "search",
     }
   );
@@ -91,7 +98,7 @@ function saySearchEngineChanged(text) {
  */
 export function saySearchEngineRemoved(oldEngine, newEngine) {
   saySearchEngineChanged(
-    `${oldEngine} is no longer available in Sval. You now search with ${newEngine}.`
+    text("notices-search-engine-removed", { oldEngine, newEngine })
   );
 }
 
@@ -102,7 +109,5 @@ export function saySearchEngineRemoved(oldEngine, newEngine) {
  * @param {string} newEngine
  */
 export function saySearchSettingsReset(newEngine) {
-  saySearchEngineChanged(
-    `Sval couldn't read your search settings. You now search with ${newEngine}.`
-  );
+  saySearchEngineChanged(text("notices-search-settings-reset", { newEngine }));
 }

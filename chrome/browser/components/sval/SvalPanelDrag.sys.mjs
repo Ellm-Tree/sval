@@ -27,6 +27,7 @@
  */
 
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   NODE_DRAG_TYPE,
   SPLIT_MAX_PANES,
@@ -54,6 +55,8 @@ import {
   tabSubject,
 } from "moz-src:///browser/components/sval/SvalTabDragOut.sys.mjs";
 
+const text = textFrom("sval/panel.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -75,15 +78,15 @@ const PAGE_PROBE = "sval-dragged-page";
 const SPLIT_ZONE_MIN_ROW_PX = 120;
 
 /**
- * What a drop zone's mark says, drawn on the row and spoken through the
- * panel's live region while the pointer is in it.
+ * The message for what a drop zone's mark says, drawn on the row and spoken
+ * through the panel's live region while the pointer is in it.
  */
 const DROP_LABELS = {
-  newGroup: "New group",
-  split: "Create Split",
-  join: "Join Split",
-  merge: "Merge Splits",
-  full: `${SPLIT_MAX_PANES} pages max`,
+  newGroup: "panel-drop-new-group",
+  split: "panel-drop-create-split",
+  join: "panel-drop-join-split",
+  merge: "panel-drop-merge-splits",
+  full: "panel-drop-split-full",
 };
 
 /**
@@ -334,7 +337,7 @@ export class SvalPanelDrag {
       const count = descendantTabCount(this.#view.nodes, row.id);
       const note = this.#window.document.createElement("span");
       note.className = "sval-drag-count";
-      note.textContent = count === 1 ? "1 tab" : `${count} tabs`;
+      note.textContent = text("panel-drag-tab-count", { count });
       image.append(note);
     }
     this.#view.els.tree.append(image);
@@ -1038,9 +1041,11 @@ export class SvalPanelDrag {
     }
     const mark = this.#view.els.dropMark;
     const [groupHalf, splitHalf] = mark.children;
-    const splitLabel = halves.split ? DROP_LABELS[halves.split] : "";
-    groupHalf.querySelector(".sval-drop-label").textContent =
-      DROP_LABELS.newGroup;
+    const groupLabel = text(DROP_LABELS.newGroup);
+    const splitLabel = halves.split
+      ? text(DROP_LABELS[halves.split], { count: SPLIT_MAX_PANES })
+      : "";
+    groupHalf.querySelector(".sval-drop-label").textContent = groupLabel;
     splitHalf.querySelector(".sval-drop-label").textContent = splitLabel;
     splitHalf.hidden = !halves.split;
     groupHalf.dataset.kind = "newGroup";
@@ -1062,7 +1067,7 @@ export class SvalPanelDrag {
     mark.hidden = false;
     const writes = onGroup ? halves.group : halves.splits;
     if (writes || (!onGroup && halves.split === "full")) {
-      return onGroup ? DROP_LABELS.newGroup : splitLabel;
+      return onGroup ? groupLabel : splitLabel;
     }
     return "";
   }
@@ -1208,12 +1213,12 @@ export class SvalPanelDrag {
   /**
    * Says what a drop would do through the live region, once per change.
    *
-   * @param {string} text
+   * @param {string} said
    */
-  #say(text) {
+  #say(said) {
     const region = this.#view.els.dropAnnounce;
-    if (region.textContent !== text) {
-      region.textContent = text;
+    if (region.textContent !== said) {
+      region.textContent = said;
     }
   }
 

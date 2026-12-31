@@ -18,11 +18,14 @@ import {
 } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalVisitWorkspaces } from "moz-src:///browser/components/sval/SvalVisitWorkspaces.sys.mjs";
 import { heldOpen } from "moz-src:///browser/components/sval/SvalImportFiles.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   combineProfiles,
   holdsNothing,
   mergeRoots,
 } from "moz-src:///browser/components/sval/SvalImportModel.sys.mjs";
+
+const text = textFrom("sval/import.ftl");
 
 const READERS = Object.freeze({
   chromium: "moz-src:///browser/components/sval/SvalImportChromium.sys.mjs",
@@ -61,28 +64,30 @@ export const SOURCE_NAMES = Object.freeze({
   orion: "Orion",
   firefox: "Firefox",
   zen: "Zen",
-  html: "Bookmarks file",
+  // Read when the name is asked for: the one name here that is words.
+  get html() {
+    return text("import-source-bookmarks-file");
+  },
 });
 
 /**
  * Where each browser exports its saved passwords to a CSV, for import's
- * logins hand-off (import spec §5.1). Sval reads no password; the user moves
- * the file. From each vendor's help pages as of 2026-10, except Arc's,
- * Brave's and Dia's, which have none and are Chromium's own page, and Zen's,
- * which is Firefox's. Orion has none: it offers no export.
+ * logins hand-off (import spec §5.1), as a message of `sval/import.ftl`.
+ * Sval reads no password; the user moves the file. From each vendor's help
+ * pages as of 2026-10, except Arc's, Brave's and Dia's, which have none and
+ * are Chromium's own page, and Zen's, which is Firefox's. Orion has none: it
+ * offers no export.
  */
 export const EXPORT_STEPS = Object.freeze({
-  chrome:
-    "⋮ › Passwords and autofill › Google Password Manager › Settings › " +
-    "Export passwords",
-  edge: "⋯ › Passwords › ⋯ › Export passwords",
-  brave: "open brave://password-manager/settings, then Export passwords",
-  vivaldi: "open vivaldi://password-manager/settings, then Export passwords",
-  arc: "open arc://password-manager/settings, then Export passwords",
-  dia: "open chrome://password-manager/settings, then Export passwords",
-  safari: "in the Passwords app, File › Export All Passwords to File…",
-  firefox: "☰ › Passwords, then ⋯ › Export Passwords…",
-  zen: "open about:logins, then ⋯ › Export Passwords…",
+  chrome: "import-export-steps-chrome",
+  edge: "import-export-steps-edge",
+  brave: "import-export-steps-brave",
+  vivaldi: "import-export-steps-vivaldi",
+  arc: "import-export-steps-arc",
+  dia: "import-export-steps-dia",
+  safari: "import-export-steps-safari",
+  firefox: "import-export-steps-firefox",
+  zen: "import-export-steps-zen",
 });
 
 const ORDER = Object.keys(SOURCE_NAMES);

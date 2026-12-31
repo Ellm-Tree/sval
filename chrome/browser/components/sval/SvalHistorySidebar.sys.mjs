@@ -25,6 +25,9 @@
 
 import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -79,8 +82,11 @@ export const MENU_IDS = Object.freeze({
   forget: "sval-history-forget",
 });
 
-/** What a Workspace no longer in the tree is called (`SvalDownloadRow`). */
-export const DELETED_WORKSPACE = "Deleted Workspace";
+/**
+ * What a Workspace no longer in the tree is called (`SvalDownloadRow`), by
+ * message id.
+ */
+export const DELETED_WORKSPACE = "history-deleted-workspace";
 
 /** Windows that asked for the History panel on Archived Tabs. */
 const wantsArchived = new WeakSet();
@@ -153,7 +159,7 @@ export async function showRestored(win, { tabs, workspace }) {
 
 /**
  * What a Workspace is called: its name as the switcher shows it, or
- * {@link DELETED_WORKSPACE} for one no longer in the tree.
+ * {@link DELETED_WORKSPACE}'s words for one no longer in the tree.
  *
  * @param {Window} win The browser window.
  * @param {string} id
@@ -166,7 +172,7 @@ export function workspaceLabel(win, id) {
     id,
     lazy.SvalWindowWorkspace.of(win).id
   );
-  return item ? lazy.workspaceName(item) : DELETED_WORKSPACE;
+  return item ? lazy.workspaceName(item) : text(DELETED_WORKSPACE);
 }
 
 /**
@@ -583,11 +589,11 @@ export const SvalHistorySidebar = {
    * Copies what was typed in a closed tab.
    *
    * @param {Window} win A browser window.
-   * @param {string} text
+   * @param {string} typed
    * @param {Element} [anchor] What the hint that confirms it points at.
    */
-  copyTypedText(win, text, anchor) {
-    lazy.copyAndConfirm(win, text, "launcher-answer-copied", anchor);
+  copyTypedText(win, typed, anchor) {
+    lazy.copyAndConfirm(win, typed, "launcher-answer-copied", anchor);
   },
 
   /**

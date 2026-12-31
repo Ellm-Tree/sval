@@ -50,6 +50,10 @@ const SvalImportPicker = (() => {
   const { ARCHIVE_TIMES, DEFAULT_CHOICE, NEVER } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalArchive.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/import.ftl");
 
   const { AppConstants } = ChromeUtils.importESModule(
     "resource://gre/modules/AppConstants.sys.mjs"
@@ -84,9 +88,6 @@ const SvalImportPicker = (() => {
   /** What a logo that is not shipped on this platform falls back to. */
   const NO_LOGO = iconURL("unknown-browser");
 
-  const SPACE_UNITS = ["Space", "Spaces"];
-  const WORKSPACE_UNITS = ["Workspace", "Workspaces"];
-
   /** The sources whose profiles each keep cookies of their own. */
   const PROFILE_JARS = new Set([
     "chrome",
@@ -101,21 +102,25 @@ const SvalImportPicker = (() => {
    * so Sval cannot say whether they hold any (import spec §8).
    */
   const UNCOUNTED_LOGINS = new Set(["safari", "firefox", "zen"]);
-  /** What an isolated workspace is, in the panel's words for its mark. */
-  const ISOLATED_TEXT =
-    "Isolated: sites here can’t see sign-ins from other Workspaces";
   /** A preview lists this many tabs, then says how many more there are. */
   const PREVIEW_TABS = 5;
 
-  const plural = (n, one, many = `${one}s`) =>
-    `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  /**
+   * @param {string[]} names
+   * @returns {string} the names as a list inside a sentence, built a name at
+   *   a time so that a translation words each join.
+   */
+  const andList = names =>
+    names.length > 1
+      ? names.reduce((list, name, at) =>
+          text(
+            at === names.length - 1 ? "import-list-last" : "import-list-more",
+            { list, name }
+          )
+        )
+      : names[0];
 
-  const andList = words =>
-    words.length > 1
-      ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
-      : words[0];
-
-  const capitalized = text => text.charAt(0).toUpperCase() + text.slice(1);
+  const capitalized = words => words.charAt(0).toUpperCase() + words.slice(1);
 
   /**
    * One of Sval's Lucide glyphs, drawn in its element's `fill`.
@@ -201,13 +206,13 @@ const SvalImportPicker = (() => {
       this._stepsOpen = false;
 
       const doc = this._doc;
-      const status = (className, icon, text) =>
+      const status = (className, icon, words) =>
         htmlElement(
           doc,
           "p",
           { className: `sval-im-status ${className}` },
           glyph(doc, icon, "sval-im-status-glyph"),
-          text
+          words
         );
       this._els = {
         // The one live region: what the scan found, a browser Sval can read
@@ -218,25 +223,17 @@ const SvalImportPicker = (() => {
           className: "sval-visually-hidden",
           attrs: { role: "status" },
         }),
-        looking: status(
-          "sval-im-looking",
-          "loading",
-          "Looking for other browsers…"
-        ),
-        none: status(
-          "sval-im-none",
-          "info",
-          "No other browsers found on this device."
-        ),
+        looking: status("sval-im-looking", "loading", text("import-looking")),
+        none: status("sval-im-none", "info", text("import-none-found")),
         sources: htmlElement(doc, "ul", {
           className: "sval-im-sources",
-          attrs: { "aria-label": "Browsers" },
+          attrs: { "aria-label": text("import-sources-label") },
         }),
         addFile: htmlElement(
           doc,
           "sval-button",
           { className: "sval-im-add-file" },
-          "Import a bookmarks file…"
+          text("import-add-file")
         ),
         logins: htmlElement(doc, "div", {
           className: "sval-im-logins",
@@ -253,10 +250,13 @@ const SvalImportPicker = (() => {
         "dl",
         { className: "sval-im-defs" },
         ...term(
-          "Workspaces",
-          "Groups of tabs, like one for work and one for home."
+          text("import-term-workspaces"),
+          text("import-term-workspaces-meaning")
         ),
-        ...term("Favorites", "Links you can open from any Workspace.")
+        ...term(
+          text("import-term-favorites"),
+          text("import-term-favorites-meaning")
+        )
       );
       this._els.file = htmlElement(
         doc,
@@ -267,8 +267,7 @@ const SvalImportPicker = (() => {
           doc,
           "p",
           { className: "sval-im-file-hint" },
-          "To get a bookmarks file, open your other browser's bookmarks " +
-            "manager and choose Export."
+          text("import-add-file-hint")
         )
       );
       const marker = () =>
@@ -344,7 +343,7 @@ const SvalImportPicker = (() => {
       this._els.file.hidden = false;
       this._announce(
         this._rows.length
-          ? `Found ${plural(this._rows.length, "browser")} to import from.`
+          ? text("import-found", { count: this._rows.length })
           : this._els.none.textContent,
         this._rows.length ? "found" : "none"
       );
@@ -352,16 +351,16 @@ const SvalImportPicker = (() => {
     }
 
     /**
-     * Says `text` through the picker's live region.
+     * Says `words` through the picker's live region.
      *
-     * @param {string} text
+     * @param {string} words
      * @param {string} said What it says, as the region's `data-said`: `found`
      *   or `none` for the scan, `unreadable` for a file added, `readable`
      *   for a row access let Sval read.
      */
-    _announce(text, said) {
+    _announce(words, said) {
       this._els.announce.dataset.said = said;
-      this._els.announce.textContent = text;
+      this._els.announce.textContent = words;
     }
 
     /**
@@ -399,7 +398,7 @@ const SvalImportPicker = (() => {
       if (row.harvest) {
         row.el.querySelector(".sval-im-tick").focus();
       } else {
-        this._announce(`Couldn't read ${name}.`, "unreadable");
+        this._announce(text("import-could-not-read", { name }), "unreadable");
       }
     }
 
@@ -541,14 +540,16 @@ const SvalImportPicker = (() => {
                 doc,
                 "span",
                 { className: "sval-im-handoff-title" },
-                "No saved passwords to move"
+                text("import-logins-none-title")
               ),
               htmlElement(
                 doc,
                 "span",
                 { className: "sval-im-handoff-sub" },
-                `${andList(noneNames)} ` +
-                  `${noneNames.length > 1 ? "have" : "has"} no saved passwords.`
+                text("import-logins-none-sub", {
+                  noneNames: andList(noneNames),
+                  noneCount: noneNames.length,
+                })
               )
             )
           )
@@ -573,21 +574,22 @@ const SvalImportPicker = (() => {
           doc,
           "span",
           { className: "sval-im-handoff-title" },
-          "Move your passwords to your password manager"
+          text("import-logins-title")
         ),
         htmlElement(
           doc,
           "span",
           { className: "sval-im-handoff-sub" },
-          "Sval doesn't import passwords." +
-            (counted
-              ? ` ${andList(names)} ${names.length > 1 ? "have" : "has"} ` +
-                "saved passwords."
-              : "") +
-            (noneNames.length
-              ? ` ${andList(noneNames)} ` +
-                `${noneNames.length > 1 ? "have" : "has"} no saved passwords.`
-              : "")
+          // One message for each of the sentences the line can hold.
+          text(
+            `import-logins-sub${counted ? "-have" : ""}${noneNames.length ? "-none" : ""}`,
+            {
+              names: andList(names),
+              count: names.length,
+              noneNames: andList(noneNames),
+              noneCount: noneNames.length,
+            }
+          )
         )
       );
       const head = htmlElement(
@@ -606,7 +608,7 @@ const SvalImportPicker = (() => {
             className: "sval-im-handoff-toggle",
             attrs: { "aria-expanded": String(open) },
           },
-          open ? "Hide steps" : "Show steps"
+          text(open ? "import-logins-hide-steps" : "import-logins-show-steps")
         );
         toggle.addEventListener("click", onToggle);
         head.append(toggle);
@@ -647,13 +649,13 @@ const SvalImportPicker = (() => {
             "span",
             {},
             htmlElement(doc, "strong", {}, Sources.SOURCE_NAMES[source]),
-            ` ${capitalized(Sources.EXPORT_STEPS[source])}`
+            ` ${text(Sources.EXPORT_STEPS[source])}`
           )
         )
       );
       const into = manager
         ? [
-            `Import the file into ${manager.name}`,
+            text("import-logins-step-import-into", { manager: manager.name }),
             htmlElement(
               doc,
               "span",
@@ -661,11 +663,8 @@ const SvalImportPicker = (() => {
               `${capitalized(manager.importSteps)}.`
             ),
           ]
-        : ["Import the file into the password manager you use."];
-      const last = step(
-        3,
-        "Delete the exported file. Anyone who opens the file can read your passwords."
-      );
+        : [text("import-logins-step-import")];
+      const last = step(3, text("import-logins-step-delete"));
       last.dataset.tone = "warn";
       const second = step(2, ...into);
       second.dataset.manager = manager?.key ?? "";
@@ -676,9 +675,7 @@ const SvalImportPicker = (() => {
           { className: "sval-im-steps" },
           step(
             1,
-            names.length > 1
-              ? `Export your passwords from ${andList(names)}`
-              : `Export your passwords from ${names[0]}`,
+            text("import-logins-step-export", { names: andList(names) }),
             ...exports
           ),
           second,
@@ -765,7 +762,9 @@ const SvalImportPicker = (() => {
         windows: [],
         views: [],
         bookmarks: Model.BOOKMARKS_TO.favorites,
-        bookmarksName: `${Sources.SOURCE_NAMES[browser.source]} Bookmarks`,
+        bookmarksName: text("import-bookmarks-default-name", {
+          browser: Sources.SOURCE_NAMES[browser.source],
+        }),
         history: true,
         lastUsed: 0,
         el: null,
@@ -824,8 +823,10 @@ const SvalImportPicker = (() => {
     _words(browser) {
       const name = Sources.SOURCE_NAMES[browser.source];
       return {
-        window: n => `${name} Window ${n}`,
-        workspace: n => `${name} Workspace ${n}`,
+        window: number =>
+          text("import-window-default-name", { browser: name, number }),
+        workspace: number =>
+          text("import-workspace-default-name", { browser: name, number }),
       };
     }
 
@@ -852,22 +853,25 @@ const SvalImportPicker = (() => {
     _rowTitle(row) {
       const browser = Sources.SOURCE_NAMES[row.browser.source];
       return row.browser.source === "html"
-        ? `${browser} · ${row.browser.profiles[0].name}`
+        ? text("import-file-row-title", {
+            kind: browser,
+            file: row.browser.profiles[0].name,
+          })
         : browser;
     }
 
     /**
-     * What a row's workspaces are called on it: Spaces when every one is a
-     * Space, as Arc's are, and workspaces otherwise.
+     * Whether a row's workspaces are called Spaces on it: every one is a
+     * Space, as Arc's are.
      *
      * @param {object} row
-     * @returns {string[]} singular and plural.
+     * @returns {boolean}
      */
-    _units(row) {
-      return row.harvest?.windows.length &&
+    _spaces(row) {
+      return (
+        !!row.harvest?.windows.length &&
         row.harvest.windows.every(win => win.kind === "space")
-        ? SPACE_UNITS
-        : WORKSPACE_UNITS;
+      );
     }
 
     /**
@@ -887,63 +891,85 @@ const SvalImportPicker = (() => {
      * @returns {string}
      */
     _summary(row) {
+      const browser = Sources.SOURCE_NAMES[row.browser.source];
       if (row.needsAccess) {
-        const name = Sources.SOURCE_NAMES[row.browser.source];
-        return `To import from ${name}, allow Sval in System Settings \u203a Privacy & Security \u203a Full Disk Access.`;
+        return text("import-row-needs-access", { browser });
       }
       if (row.error) {
         if (row.browser.source === "html") {
-          return "Couldn't read this file.";
+          return text("import-row-unreadable-file");
         }
         return row.browser.source === "arc" || row.held
           ? this._quitFirst(row)
-          : "Couldn't read this browser.";
+          : text("import-row-unreadable-browser");
       }
       const c = Model.countHarvest(row.harvest);
-      const [unit, units] = this._units(row);
+      const unit = this._spaces(row) ? "space" : "workspace";
       if (row.ticked && row.folded) {
+        // The line lists up to three things. Each has a message for the
+        // place it takes, since the line's first word is capitalized.
         const parts = [];
+        const later = () => (parts.length ? "-later" : "");
         if (c.windows === 1) {
           parts.push(
-            row.windows[0].import ? `“${row.windows[0].name}”` : `no ${unit}`
+            row.windows[0].import
+              ? text("import-folded-one", { name: row.windows[0].name })
+              : text(`import-folded-no-${unit}`)
           );
         } else if (c.windows) {
-          const kept = row.windows.filter(w => w.import).length;
-          parts.push(`${kept} of ${c.windows} ${units}`);
-        }
-        if (c.bookmarks) {
           parts.push(
-            {
-              [Model.BOOKMARKS_TO.favorites]: "bookmarks into Favorites",
-              [Model.BOOKMARKS_TO.workspace]:
-                `bookmarks into “${row.bookmarksName}”`,
-              [Model.BOOKMARKS_TO.none]: "no bookmarks",
-            }[row.bookmarks]
+            text(`import-folded-${unit}s`, {
+              kept: row.windows.filter(w => w.import).length,
+              total: c.windows,
+            })
           );
         }
-        parts.push(row.history ? "history" : "no history");
-        return capitalized(parts.join(" · "));
+        if (c.bookmarks) {
+          const where = {
+            [Model.BOOKMARKS_TO.favorites]: "import-folded-bookmarks-favorites",
+            [Model.BOOKMARKS_TO.workspace]: "import-folded-bookmarks-workspace",
+            [Model.BOOKMARKS_TO.none]: "import-folded-no-bookmarks",
+          }[row.bookmarks];
+          parts.push(text(where + later(), { name: row.bookmarksName }));
+        }
+        parts.push(
+          text(
+            (row.history
+              ? "import-folded-history"
+              : "import-folded-no-history") + later()
+          )
+        );
+        const [first, second, third] = parts;
+        if (third) {
+          return text("import-folded-three", { first, second, third });
+        }
+        return second ? text("import-folded-two", { first, second }) : first;
       }
       if (row.harvest.encryptedSession && !c.windows) {
-        return `${plural(c.bookmarks, "bookmark")}. Open tabs are encrypted.`;
+        return text("import-summary-encrypted", { bookmarks: c.bookmarks });
       }
-      const parts = [];
+      let id = "import-summary-nothing";
       if (c.windows) {
-        parts.push(
-          `${plural(c.windows, unit, units)}, ${plural(c.tabs, "tab")}`
-        );
+        id = `import-summary-${unit}s${c.bookmarks ? "-bookmarks" : ""}`;
+      } else if (c.bookmarks) {
+        id = "import-summary-bookmarks";
       }
-      if (c.bookmarks) {
-        parts.push(plural(c.bookmarks, "bookmark"));
-      }
-      let text = parts.length ? parts.join(", ") : "Nothing to import";
+      let summary = text(id, {
+        windows: c.windows,
+        tabs: c.tabs,
+        bookmarks: c.bookmarks,
+      });
+      // Each wraps the line so far, so that a translation places it.
       if (row.harvest.unread) {
-        text += `. Couldn't read ${plural(row.harvest.unread, "profile")}.`;
+        summary = text("import-summary-unread", {
+          summary,
+          count: row.harvest.unread,
+        });
       }
       if (row.harvest.held) {
-        text += ` Quit ${Sources.SOURCE_NAMES[row.browser.source]}, then try again.`;
+        summary = text("import-summary-held", { summary, browser });
       }
-      return text;
+      return summary;
     }
 
     /**
@@ -953,8 +979,9 @@ const SvalImportPicker = (() => {
      * @returns {string}
      */
     _quitFirst(row) {
-      const name = Sources.SOURCE_NAMES[row.browser.source];
-      return `Can't read ${name} while ${name} is open. Quit ${name}, then try again.`;
+      return text("import-row-quit-first", {
+        browser: Sources.SOURCE_NAMES[row.browser.source],
+      });
     }
 
     /**
@@ -1037,7 +1064,10 @@ const SvalImportPicker = (() => {
             className: "sval-im-fold",
             attrs: {
               "aria-expanded": String(open),
-              "aria-label": `${open ? "Hide" : "Show"} ${this._rowTitle(row)} details`,
+              "aria-label": text(
+                open ? "import-row-hide-details" : "import-row-show-details",
+                { title: this._rowTitle(row) }
+              ),
             },
           },
           glyph(doc, "expand", "sval-im-chevron")
@@ -1055,7 +1085,7 @@ const SvalImportPicker = (() => {
           this._doc,
           "sval-button",
           { className: "sval-im-access-open" },
-          "Open System Settings"
+          text("import-row-open-system-settings")
         );
         button.addEventListener("click", () => this._openFullDiskAccess());
         li.append(
@@ -1097,20 +1127,17 @@ const SvalImportPicker = (() => {
               this._doc,
               "span",
               {},
-              `${browser} keeps open tabs encrypted, so those tabs don't ` +
-                "import. To bring them: in " +
-                `${browser}, choose Bookmark All Tabs…, then import that ` +
-                "folder into a Workspace."
+              text("import-encrypted-note", { browser })
             )
           )
         );
       }
       if (harvest.windows.length) {
-        const [unit] = this._units(row);
-        const title =
-          unit === WORKSPACE_UNITS[0]
-            ? "Workspaces"
-            : `Each ${unit} becomes a Workspace`;
+        const title = text(
+          this._spaces(row)
+            ? "import-windows-title-spaces"
+            : "import-windows-title"
+        );
         const list = htmlElement(this._doc, "ul", {
           className: "sval-im-windows",
           attrs: { "aria-label": title },
@@ -1134,8 +1161,7 @@ const SvalImportPicker = (() => {
               this._doc,
               "p",
               { className: "sval-im-hint" },
-              "Isolated Workspaces have their own sign-ins. A site in one " +
-                "doesn’t know you’re signed in to the same site in another."
+              text("import-isolated-hint")
             )
           )
         );
@@ -1159,7 +1185,9 @@ const SvalImportPicker = (() => {
           "label",
           { className: "sval-im-check" },
           historyBox,
-          `Also import history from ${Sources.SOURCE_NAMES[row.browser.source]}`
+          text("import-history", {
+            browser: Sources.SOURCE_NAMES[row.browser.source],
+          })
         )
       );
       if (row.autoArchive) {
@@ -1182,7 +1210,7 @@ const SvalImportPicker = (() => {
       const browser = Sources.SOURCE_NAMES[row.browser.source];
       const after = htmlElement(this._doc, "sval-select", {
         className: "sval-im-archive-after",
-        attrs: { "aria-label": "Archive tabs unused for" },
+        attrs: { "aria-label": text("import-archive-after") },
       });
       for (const time of ARCHIVE_TIMES) {
         const option = htmlElement(
@@ -1213,7 +1241,7 @@ const SvalImportPicker = (() => {
           "label",
           { className: "sval-im-check" },
           box,
-          `Archive tabs you haven't used, like ${browser} did`
+          text("import-archive", { browser })
         ),
         after
       );
@@ -1235,10 +1263,18 @@ const SvalImportPicker = (() => {
         spellcheck: false,
         disabled: !choice.import,
         attrs: {
-          "aria-label": `Workspace name for ${this._rowTitle(row)} ${this._units(row)[0]} ${i + 1}`,
+          "aria-label": text(
+            this._spaces(row)
+              ? "import-window-name-label-space"
+              : "import-window-name-label",
+            { source: this._rowTitle(row), number: i + 1 }
+          ),
         },
       });
-      box.setAttribute("aria-label", `Import ${choice.name}`);
+      box.setAttribute(
+        "aria-label",
+        text("import-window-tick", { name: choice.name })
+      );
       box.addEventListener("change", () => {
         choice.import = box.checked;
         name.disabled = !box.checked;
@@ -1247,7 +1283,10 @@ const SvalImportPicker = (() => {
       });
       name.addEventListener("input", () => {
         choice.name = name.value;
-        box.setAttribute("aria-label", `Import ${choice.name}`);
+        box.setAttribute(
+          "aria-label",
+          text("import-window-tick", { name: choice.name })
+        );
       });
       // The word the panel marks an isolated workspace with, so the user
       // meets it here first (isolated workspaces spec §8, §10).
@@ -1260,11 +1299,11 @@ const SvalImportPicker = (() => {
           // The inner button takes the title, which describes it.
           attrs: {
             "aria-pressed": String(this._windowIsolated(row, i)),
-            title: ISOLATED_TEXT,
+            title: text("import-isolated-title"),
           },
         },
         htmlElement(this._doc, "span", { className: "sval-im-isolate-mark" }),
-        "Isolated"
+        text("import-isolated")
       );
       isolate.addEventListener("click", () => {
         choice.isolated = !this._windowIsolated(row, i);
@@ -1285,10 +1324,14 @@ const SvalImportPicker = (() => {
           className: "sval-im-disclose",
           attrs: { "aria-expanded": String(view.open) },
         },
-        plural(c.tabs, "tab") +
-          (c.groups
-            ? `, ${plural(c.groups, folders ? "folder" : "group")}`
-            : ""),
+        c.groups
+          ? text(
+              folders
+                ? "import-window-tabs-folders"
+                : "import-window-tabs-groups",
+              { count: c.tabs, groups: c.groups }
+            )
+          : text("import-window-tabs", { count: c.tabs }),
         glyph(doc, "expand", "sval-im-chevron")
       );
       const head = htmlElement(
@@ -1387,7 +1430,9 @@ const SvalImportPicker = (() => {
               className: "sval-im-nodes",
               attrs: {
                 role: "group",
-                "aria-label": folders ? "Folders" : "Groups",
+                "aria-label": text(
+                  folders ? "import-preview-folders" : "import-preview-groups"
+                ),
               },
             },
             ...chips
@@ -1408,20 +1453,29 @@ const SvalImportPicker = (() => {
      * @returns {Element}
      */
     _renderTabs(groups, loose, view, folders) {
-      const kind = folders ? "folder" : "group";
       const picked = view.group === null ? null : groups[view.group];
       let title;
       let tabs;
       if (picked) {
-        title = `${picked.path.join(" › ")} · ${plural(picked.tabs.length, "tab")}`;
+        title = text("import-preview-picked", {
+          path: picked.path.join(" › "),
+          count: picked.tabs.length,
+        });
         tabs = picked.tabs;
       } else if (loose.length) {
         title = groups.length
-          ? `Not in a ${kind} · ${loose.length.toLocaleString()}`
-          : plural(loose.length, "tab");
+          ? text(
+              folders
+                ? "import-preview-loose-folder"
+                : "import-preview-loose-group",
+              { count: loose.length }
+            )
+          : text("import-window-tabs", { count: loose.length });
         tabs = loose;
       } else {
-        title = `Pick a ${kind} to see its tabs.`;
+        title = text(
+          folders ? "import-preview-pick-folder" : "import-preview-pick-group"
+        );
         tabs = [];
       }
       const list = htmlElement(
@@ -1446,7 +1500,7 @@ const SvalImportPicker = (() => {
             this._doc,
             "span",
             { className: "sval-im-more" },
-            `and ${(tabs.length - PREVIEW_TABS).toLocaleString()} more`
+            text("import-preview-more", { count: tabs.length - PREVIEW_TABS })
           )
         );
       }
@@ -1458,22 +1512,17 @@ const SvalImportPicker = (() => {
       const fieldset = htmlElement(this._doc, "fieldset", {
         className: "sval-im-bookmarks",
       });
-      const count = plural(
-        Model.countHarvest(row.harvest).bookmarks,
-        "bookmark"
-      );
-      // A file is named by what it holds; a browser by its own name.
-      const whose =
-        row.browser.source === "html"
-          ? `the file's ${count}`
-          : `${browser}'s ${count}`;
+      const count = Model.countHarvest(row.harvest).bookmarks;
       const group = `sval-im-bm-${this._rows.indexOf(row)}`;
       fieldset.append(
         htmlElement(
           this._doc,
           "legend",
           { id: `${group}-legend` },
-          `Choose how to import ${whose}:`
+          // A file is named by what it holds; a browser by its own name.
+          row.browser.source === "html"
+            ? text("import-bookmarks-legend-file", { count })
+            : text("import-bookmarks-legend", { browser, count })
         )
       );
       const name = htmlElement(this._doc, "sval-field", {
@@ -1483,7 +1532,9 @@ const SvalImportPicker = (() => {
         autocomplete: "off",
         spellcheck: false,
         hidden: row.bookmarks !== Model.BOOKMARKS_TO.workspace,
-        attrs: { "aria-label": `Workspace name for ${browser} bookmarks` },
+        attrs: {
+          "aria-label": text("import-bookmarks-name-label", { browser }),
+        },
       });
       name.addEventListener("input", () => {
         row.bookmarksName = name.value;
@@ -1498,11 +1549,11 @@ const SvalImportPicker = (() => {
           attrs: { "aria-labelledby": `${group}-legend` },
         },
         ...[
-          [Model.BOOKMARKS_TO.favorites, "Into Favorites"],
-          [Model.BOOKMARKS_TO.workspace, "Into a Workspace"],
-          [Model.BOOKMARKS_TO.none, "Don't import"],
-        ].map(([value, text]) =>
-          htmlElement(this._doc, "sval-choice-option", { value }, text)
+          [Model.BOOKMARKS_TO.favorites, "import-bookmarks-favorites"],
+          [Model.BOOKMARKS_TO.workspace, "import-bookmarks-workspace"],
+          [Model.BOOKMARKS_TO.none, "import-bookmarks-none"],
+        ].map(([value, id]) =>
+          htmlElement(this._doc, "sval-choice-option", { value }, text(id))
         )
       );
       choices.value = row.bookmarks;
@@ -1582,7 +1633,10 @@ const SvalImportPicker = (() => {
         const focused = row.el.contains(this._doc.activeElement);
         this._redraw(fresh, focused ? ".sval-im-tick" : undefined);
         this._announce(
-          `${this._rowTitle(fresh)}: ${this._summary(fresh)}`,
+          text("import-row-readable", {
+            title: this._rowTitle(fresh),
+            summary: this._summary(fresh),
+          }),
           "readable"
         );
       }
@@ -1605,11 +1659,11 @@ const SvalImportPicker = (() => {
     );
     picker.init(
       win.browsingContext,
-      "Import a bookmarks file",
+      text("import-pick-file-title"),
       Ci.nsIFilePicker.modeOpen
     );
     picker.appendFilters(Ci.nsIFilePicker.filterHTML);
-    picker.appendFilter("Arc export", "*.md");
+    picker.appendFilter(text("import-pick-file-arc"), "*.md");
     const result = await new Promise(resolve => picker.open(resolve));
     return result === Ci.nsIFilePicker.returnOK ? picker.file.path : null;
   };
@@ -1709,10 +1763,23 @@ const SvalImportPicker = (() => {
     // A bookmarks file is what every other line suggests, so its own
     // failure says no more than the picker says of a file it cannot read.
     if (item.entry.browser.source === "html") {
-      return resultLine(doc, "error", `Couldn't read ${name}.`, [], act);
+      return resultLine(
+        doc,
+        "error",
+        text("import-could-not-read", { name }),
+        [],
+        act
+      );
     }
-    const { text, actions } = Model.importFailureLine(name, item.kind);
-    const line = resultLine(doc, "error", text, actions, act, item);
+    const failure = Model.importFailureLine(name, item.kind);
+    const line = resultLine(
+      doc,
+      "error",
+      failure.text,
+      failure.actions,
+      act,
+      item
+    );
     line.dataset.kind = item.kind;
     line.dataset.source = item.entry.browser.source;
     return line;
@@ -1723,17 +1790,17 @@ const SvalImportPicker = (() => {
    *
    * @param {Document} doc
    * @param {"success"|"error"} status
-   * @param {string} text
+   * @param {string} sentence
    * @param {object[]} actions `{ label, command }`.
    * @param {Function} act As {@link Picker.resultLines} takes it.
    * @param {object} [item] The item the line is about.
    * @returns {Element}
    */
-  function resultLine(doc, status, text, actions, act, item = null) {
+  function resultLine(doc, status, sentence, actions, act, item = null) {
     const line = htmlElement(doc, "div", { className: "sval-im-result-line" });
     line.dataset.status = status;
     line.append(
-      htmlElement(doc, "p", { className: "sval-im-result-text" }, text)
+      htmlElement(doc, "p", { className: "sval-im-result-text" }, sentence)
     );
     if (actions.length) {
       const row = htmlElement(doc, "div", {

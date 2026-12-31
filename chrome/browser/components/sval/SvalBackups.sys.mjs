@@ -18,6 +18,9 @@ import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs"
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { openSvalDialog } from "moz-src:///browser/components/sval/SvalDialog.sys.mjs";
 import { SYNC_DOCUMENT } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/export.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -47,15 +50,6 @@ export const STATES = Object.freeze({
   failed: "failed",
 });
 
-/**
- * @param {number} n
- * @param {string} one The noun for one.
- * @returns {string} `n` of them, as a person counts.
- */
-function counted(n, one) {
-  return `${n} ${n === 1 ? one : `${one}s`}`;
-}
-
 /** A day, in milliseconds. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -74,23 +68,23 @@ function saidWhen(at, now) {
   const time = new Intl.DateTimeFormat(undefined, {
     timeStyle: "short",
   }).format(then);
-  let day;
   if (days === 0) {
-    day = "Today";
-  } else if (days === 1) {
-    day = "Yesterday";
-  } else if (days > 1 && days < 7) {
-    day = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(then);
-  } else {
-    day = new Intl.DateTimeFormat(undefined, {
-      month: "long",
-      day: "numeric",
-      ...(then.getFullYear() === new Date(now).getFullYear()
-        ? {}
-        : { year: "numeric" }),
-    }).format(then);
+    return text("backup-when-today", { time });
   }
-  return `${day} at ${time}`;
+  if (days === 1) {
+    return text("backup-when-yesterday", { time });
+  }
+  const day =
+    days > 1 && days < 7
+      ? new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(then)
+      : new Intl.DateTimeFormat(undefined, {
+          month: "long",
+          day: "numeric",
+          ...(then.getFullYear() === new Date(now).getFullYear()
+            ? {}
+            : { year: "numeric" }),
+        }).format(then);
+  return text("backup-when-day", { day, time });
 }
 
 /**
@@ -110,13 +104,13 @@ export function backupLabel(
   const when = saidWhen(at, now);
   let label = when;
   if (session) {
-    label = `${when}, when Sval opened`;
+    label = text("backup-label-session", { when });
   } else if (beforeDelete) {
-    label = `${when}, before you deleted a group or Workspace`;
+    label = text("backup-label-before-delete", { when });
   }
   return {
     label,
-    description: `${counted(workspaces, "Workspace")}, ${counted(tabs, "tab")}`,
+    description: text("backup-description", { workspaces, tabs }),
   };
 }
 
@@ -222,9 +216,9 @@ export const SvalBackups = {
       await openSvalDialog(win, {
         icon: "sval",
         state: STATES.none,
-        title: "Sval has no backups to restore",
-        body: "Sval backs up your Workspaces once a day.",
-        primary: "OK",
+        title: text("backup-none-title"),
+        body: text("backup-none-body"),
+        primary: text("backup-ok"),
         secondary: null,
       });
       return false;
@@ -233,20 +227,20 @@ export const SvalBackups = {
       icon: "sval",
       state: STATES.choose,
       focus: "cancel",
-      title: "Restore your Workspaces?",
+      title: text("backup-restore-title"),
       // A copy that does not open holds nothing to back up or to close.
       body: thenRestart
-        ? "Sval restarts with the Workspaces from the backup you choose."
-        : "Replaces your Workspaces with the selected backup on all devices. Sval will create a backup of your current Workspaces first so you can undo this.",
+        ? text("backup-restore-body-restart")
+        : text("backup-restore-body"),
       choices: {
-        label: "Backup from",
+        label: text("backup-choices-label"),
         options: backups.map(backup => ({
           id: String(backup.at),
           ...backupLabel(backup),
         })),
         value: String(backups[0].at),
       },
-      primary: "Restore",
+      primary: text("backup-restore"),
     });
     if (!answer.ok) {
       return false;
@@ -259,9 +253,9 @@ export const SvalBackups = {
         icon: "critical",
         tone: "critical",
         state: STATES.failed,
-        title: "Sval couldn't restore the backup",
-        body: thenRestart ? "" : "Your Workspaces haven't changed.",
-        primary: "OK",
+        title: text("backup-failed-title"),
+        body: thenRestart ? "" : text("backup-failed-body"),
+        primary: text("backup-ok"),
         secondary: null,
       });
       return false;

@@ -11,6 +11,10 @@
  * Nothing moves while a menu is open.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/window.ftl");
+
 /** The menu » is, hidden while every menu fits. */
 export const MENU_BAR_OVERFLOW_ID = "sval-menu-bar-overflow";
 
@@ -48,7 +52,7 @@ class MenuBarOverflow {
 
     this.more = doc.createXULElement("menu");
     this.more.id = MENU_BAR_OVERFLOW_ID;
-    this.more.setAttribute("label", "More menus");
+    this.more.setAttribute("label", text("menubar-more-menus"));
     this.popup = doc.createXULElement("menupopup");
     this.popup.setAttribute("sval-menu", "");
     this.more.append(this.popup);
