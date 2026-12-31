@@ -207,6 +207,9 @@ fi
 # Sval's own eslint rules (tools/lint/eslint/eslint-plugin-sval) ran with the
 # rest above; this is their self-test, which needs the tree's eslint.
 ./mach node tools/lint/eslint/eslint-plugin-sval/tests/run.mjs || checker_status=$?
+# scripts/build-langpack.py runs on the tree's own Python, so its self-test
+# needs the tree as well.
+python3 "$REPO_ROOT/scripts/build-langpack-test.py" || checker_status=$?
 # A custom property Sval's CSS sets for Firefox is one the tree's Firefox
 # reads (scripts/check-css-tokens.py says why).
 tokens_status=0

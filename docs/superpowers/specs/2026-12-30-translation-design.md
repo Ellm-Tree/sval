@@ -14,14 +14,15 @@ Every other language is a language pack that Sval downloads from
 The work has five parts, built in this order:
 
 1. Sval's own text moves out of code into Fluent files (§2).
-2. The Firefox messages Sval reworded get ids of their own (§3).
+2. A pack leaves out Mozilla's translation of any Firefox message whose
+   English Sval changed (§3).
 3. The release builds a language pack per language, and Sval installs and
    updates them (§4 to §6).
 4. First run opens on the choice of language (§7).
 5. The first languages are translated (§8).
 
-Statements marked **(check)** come from reading Gecko's code and are tested
-before code depends on them.
+What this spec says of Gecko comes from reading its code. A statement is
+tested before code depends on it.
 
 ## 2. Sval's text lives in Fluent files
 
@@ -67,62 +68,94 @@ as plain, and `bidi` mirrors the UI for right-to-left work (§9).
 
 ## 3. Firefox's messages
 
-Mozilla's translations cover the Firefox messages Sval left alone: about
-14,600 in the patched tree, against 56 Sval reworded and 80 it added. The
-release takes them from Mozilla's `firefox-l10n` repository at the revisions
+Mozilla's translations cover the Firefox messages Sval left alone. The
+release takes them from Mozilla's `firefox-l10n` repository at the revision
 `browser/locales/l10n-changesets.json` pins for the ESR Sval is built on.
 They are MPL 2.0.
 
-A message Sval rewords gets a new id in the patch that rewords it. Under
-its old id a language pack would show Mozilla's translation of the old
-meaning. Under a new id the message shows in English until Sval's own
-translation exists. Sval's translations of these and of the messages it
-added live with Sval's other translations (§8).
+A message whose English Sval changed takes no translation from Mozilla,
+which would say what the message used to mean. Sval's patches reword such a
+message under its own id, so `scripts/build-langpack.py` finds them itself:
+it compares each en-US file of the patched tree with Mozilla's, entry by
+entry. What it does with a changed or added entry depends on what falls back:
+
+- **A Fluent message** is left out of the pack. Fluent then shows the
+  app's English for that one message.
+- **A Fluent term** is written in English. A term has no fallback, and a
+  translated message that names a missing term shows the bare reference.
+- **A `.properties` key** is written in English. A string bundle has no
+  fallback per key, and a missing key throws.
+
+A translation of Mozilla's that names Firefox or Mozilla where the English
+names neither is withheld the same way. Sval's own translation of any of
+these, where it has one, takes the English's place (§8).
 
 ## 4. A language pack
 
-One language pack per language per release. It is Gecko's language pack
-add-on: Mozilla's translations of the messages Sval keeps, with Sval's
-translations of its own. The release builds each from source, and a pack
-works with the one Sval version it was built for.
+One language pack per language per release, built by
+`scripts/build-langpack.py` from the patched tree, Mozilla's translations
+and Sval's own. It is Gecko's language pack add-on, laid out as Mozilla's
+own build lays one out (`mozbuild.jar`, `langpack_manifest.py`), and the
+same inputs give the same bytes.
+
+- **Its id is Sval's**, `langpack-<locale>@sval.app`, and it names no
+  update address. Under Mozilla's id, Firefox's add-on site would offer
+  Mozilla's pack as an update.
+- **It holds every file the app has in English.** A `Localization` whose
+  file is missing for a language shows nothing of that language, so an area
+  Sval has not translated is an empty file, and Fluent falls back message
+  by message.
+- **Its branding is Sval's.** Mozilla's `brand.ftl` never reaches a pack.
+- **It carries the Sval version it was built for.** Gecko checks a pack
+  against the ESR's version, which every Sval release on that ESR shares,
+  so Gecko alone would run a pack built for another release, and that pack
+  would lack the `.properties` keys the release added. Sval reads the
+  pack's version at startup. With a pack for another release it runs in
+  English and fetches the one for its own (§6).
+
+The release publishes the packs with a list of them:
 
     download.sval.app/langpacks/<version>/<locale>.xpi
     download.sval.app/langpacks/<version>/packs.json
     download.sval.app/langpacks/<version>/packs.json.sig
 
-`packs.json` lists the release's languages, each with its name in that
-language and its pack's SHA-256. The release signs it, and Sval checks the
-signature against a public key in the build before it trusts a line of it.
-A signed list, rather than hashes inside the build, lets a running Sval
-fetch the next version's pack before an update (§6). Like every release
-file, a pack is never replaced: a corrected translation ships in the next
-release.
+`packs.json` names the release and, for each pack, its language, file,
+size and SHA-256. A language's name in that language comes from Gecko
+(`mozIntl.getLocaleDisplayNames`). `packs.json.sig` is an Ed25519
+signature over the list's bytes. Sval checks it with WebCrypto against a
+public key in the build before it reads the list, and installs a pack with
+`AddonManager.getInstallForURL` and the list's hash. A signed list, in
+place of hashes inside the build, lets a running Sval fetch the next
+version's pack before an update (§6). Like every release file, a pack is
+never replaced: a corrected translation ships in the next release.
 
-Sval installs a pack with `AddonManager.getInstallForURL` and the list's
-hash, and installs a language pack from nowhere else. **(check)** that the
-add-on manager accepts a pack without Mozilla's signature when
-`extensions.langpacks.signatures.required` is false, and that no page or
-file can then install one.
+Gecko refuses a language pack Mozilla has not signed
+(`extensions.langpacks.signatures.required`). Turning that off would let
+any page offer one. A patch to the add-on manager's check lets through a
+pack whose hash Sval's signed list holds, and nothing else.
 
-## 5. What a download tells the host
+## 5. What a download tells the host, and what sites see
 
 Fetching a pack tells `download.sval.app` which language the user chose and
 which version of Sval they run. Sval fetches one only after the user has
 picked a language. `scripts/network-contact/allowed-hosts.txt` and the
 browser spec §10.9 say so.
 
-Sval's language changes nothing a site can see. `Accept-Language`,
-`navigator.languages` and the JS locale follow Website language and the
-fingerprinting settings alone. **(check)** that a language pack's
-`intl.accept_languages` doesn't reach them.
+Gecko derives `Accept-Language` and `navigator.languages` from the app's
+language while Website language has no value of its own
+(`LocaleService::GetAcceptLanguages`). Sval gives Website language its
+value before the app's language changes, so that the change by itself
+shows a site nothing.
 
 ## 6. Updates
 
-An update that is ready waits while Gecko fetches the new version's pack
-(`AddonManager.stageLangpacksForAppUpdate`, `app.update.langpack.enabled`),
-pointed at Sval's list in place of Mozilla's add-on site. If the pack
-can't be fetched in time the update goes ahead, the messages the old pack
-lacks show in English, and Sval fetches the pack once it is running.
+An update that is ready waits while Gecko stages the new version's packs
+(`UpdateService`'s `_startLangPackUpdates`, `app.update.langpack.enabled`).
+Gecko's step asks each pack's update address, and Sval's packs have none,
+so a patch to `AppUpdate.stageLangpackUpdates` takes the pack from the new
+version's signed list. If the pack can't be fetched within Gecko's wait
+(`app.update.langpack.timeout`) the update goes ahead, Sval starts in
+English, and it fetches the pack once it is running and offers the restart.
 
 ## 7. First run
 
@@ -132,15 +165,20 @@ behind first run, so nothing has been read in English and the choice needs
 no restart. Continuing downloads the pack, and every later step shows in
 that language. With no connection first run goes on in
 English, and Sval fetches the pack when it can and offers the restart.
-Settings › General › Sval's language holds the same list.
+Settings › General › Sval's language holds the same list, and a change
+there restarts Sval (`intl.multilingual.liveReload` is off, since text read
+in script keeps its language).
 
 ## 8. Translations
 
-An agent translates Sval's own messages, and the Firefox messages Sval
-reworded or added. They live in `l10n/<locale>/`, in files that mirror
-`en-US`. A check fails a release in which a language lacks a message or
-holds one whose English has changed since it was translated. A correction
-is a merge request like any other change.
+An agent translates Sval's own messages, and the Firefox messages §3
+withholds. Sval's are in `l10n/<locale>/<area>.ftl`, mirroring `en-US`, and
+Firefox's in `l10n/<locale>/firefox/`, at the path Mozilla's repository
+gives the file. Beside each file, `<file>.source.json` holds a hash of the
+English each message was translated from (`build-langpack.py --stamp`). A
+build leaves out a translation whose English has changed since, and
+`--check --strict` fails a release in which a language lacks a message or
+holds a stale one. A correction is a merge request like any other change.
 
 The first languages, all ones Mozilla ships: German, French, Spanish
 (Spain), Spanish (Mexico), Portuguese (Brazil), Italian, Dutch, Polish,
