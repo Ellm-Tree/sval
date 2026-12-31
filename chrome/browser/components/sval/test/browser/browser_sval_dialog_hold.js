@@ -4,7 +4,7 @@
 "use strict";
 
 /**
- * A grant held through the dialog delay (`SvalAgentRequestLine.holdGrants`)
+ * A grant held through the prompt delay (`SvalAgentRequestLine.holdGrants`)
  * is a held `sval-button`: while its fill sweeps across it, and while it is
  * disabled, no press of any kind answers the request, and the accessibility
  * API reports it unavailable. Once the hold ends, one press grants once.
@@ -55,7 +55,10 @@ function pressEveryWay(el) {
 
 add_task(async function a_held_grant_answers_nothing_until_the_hold_ends() {
   await SpecialPowers.pushPrefEnv({
-    set: [["security.dialog_enable_delay", 1500]],
+    set: [
+      ["security.notification_enable_delay", 1500],
+      ["ui.prefersReducedMotion", 0],
+    ],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");
@@ -80,10 +83,12 @@ add_task(async function a_held_grant_answers_nothing_until_the_hold_ends() {
     state.value & Ci.nsIAccessibleStates.STATE_UNAVAILABLE,
     "the accessibility API reports the held grant unavailable"
   );
+  Assert.ok(inner.getAnimations().length, "its fill sweeps across it");
+  const { backgroundColor, backgroundImage } = window.getComputedStyle(inner);
   Assert.ok(
-    inner.getAnimations().length ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    "its fill sweeps across it"
+    backgroundImage.startsWith("linear-gradient(") &&
+      !backgroundImage.includes(backgroundColor),
+    `the sweep is another colour than what it crosses: ${backgroundImage} over ${backgroundColor}`
   );
 
   pressEveryWay(allow);
@@ -113,7 +118,7 @@ add_task(async function a_held_grant_answers_nothing_until_the_hold_ends() {
 /** No press pairs an agent while Pair is held, and Deny is never held. */
 add_task(async function nothing_pairs_while_pair_is_held() {
   await SpecialPowers.pushPrefEnv({
-    set: [["security.dialog_enable_delay", 1500]],
+    set: [["security.notification_enable_delay", 1500]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");

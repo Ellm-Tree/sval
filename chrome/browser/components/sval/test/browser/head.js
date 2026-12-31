@@ -2073,7 +2073,7 @@ async function clickInDialog(el, what) {
 
 /**
  * Clicks the choice `id` in a request's line, once it can be clicked:
- * every choice but the default waits out the dialog delay.
+ * every choice but the default waits out the prompt delay.
  *
  * @param {Element} doc The line (`alertIn`).
  * @param {string} id
@@ -2081,14 +2081,14 @@ async function clickInDialog(el, what) {
 async function choose(doc, id) {
   const button = doc.querySelector(`[data-choice="${id}"]`);
   await TestUtils.waitForCondition(() => !button.disabled, `${id} is enabled`);
+  Assert.ok(button.isConnected, `the request still shows ${id}`);
   button.click();
 }
 
 /**
  * Clicks Pair in the pairing request's line, once it can be clicked. Pair
- * waits out the dialog delay, which `EnableDelayHelper` runs from a timer
- * it starts only while the window is in front, so Pair can still be
- * disabled when the line has drawn, and a click on it then does nothing.
+ * waits out the prompt delay, so Pair can still be disabled when the line
+ * has drawn, and a click on it then does nothing.
  *
  * @param {Element} line The line (`agentPairingLine`).
  */

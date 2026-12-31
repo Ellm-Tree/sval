@@ -47,8 +47,11 @@ const panels = new WeakMap();
  */
 const opened = new WeakSet();
 
-/** Per popover, what stops the holds of the request lines it shows. */
-const holds = new WeakMap();
+/**
+ * Per open popover, the line of each request it shows: `{line, start, stop}`,
+ * `start` until the line's hold has begun and `stop` from then on.
+ */
+const requestLines = new WeakMap();
 
 /**
  * @param {Window} win
@@ -62,15 +65,29 @@ function requestsFor(win) {
 }
 
 /**
- * Stops the holds of the request lines `panel` shows.
+ * Stops the holds of the request lines `panel` shows, and has the next
+ * {@link fill} draw them all.
  *
  * @param {Element} panel
  */
-function stopHolds(panel) {
-  for (const stop of holds.get(panel) ?? []) {
-    stop();
+function forgetLines(panel) {
+  for (const { stop } of requestLines.get(panel)?.values() ?? []) {
+    stop?.();
   }
-  holds.delete(panel);
+  requestLines.delete(panel);
+}
+
+/**
+ * Starts the hold of each request line not yet held, once `panel` shows: a
+ * hold that ran while the popover was opening would end before the user has
+ * seen the line for that long.
+ *
+ * @param {Element} panel
+ */
+function startHolds(panel) {
+  for (const entry of requestLines.get(panel)?.values() ?? []) {
+    entry.stop ??= entry.start();
+  }
 }
 
 /**
@@ -154,35 +171,47 @@ function drawLine(panel, line) {
 
 /**
  * Draws the popover's lines: agents' requests first, oldest first, then the
- * notices. A request's line is drawn afresh each time, and its hold starts
- * over, so a line that moves under the pointer never takes a click meant for
- * the one that stood there.
+ * notices. A request's line is drawn once while the popover is open, and
+ * stays in place as others come and go: one drawn or inserted again would
+ * be held again, and its sweep would start over.
  *
  * @param {Element} panel
  * @param {object[]} lines From `toolbarLines`.
  * @param {object[]} requests From `requestsFor`.
  */
 function fill(panel, lines, requests) {
-  stopHolds(panel);
-  const win = panel.documentGlobal;
-  const drawn = requests.map(request => drawRequest(win, request));
-  const list = htmlElement(
-    panel.ownerDocument,
-    "div",
-    {},
-    ...drawn.map(({ line }) => line),
-    ...lines.map(line => drawLine(panel, line))
-  );
-  // Drawn again as a notice comes or goes while open, the list keeps its
-  // place; it opens at its top.
-  const scrolled =
-    panel.state === "open" ? (panel.firstElementChild?.scrollTop ?? 0) : 0;
-  panel.replaceChildren(list);
+  let shown = requestLines.get(panel);
+  if (!shown) {
+    shown = new Map();
+    requestLines.set(panel, shown);
+    panel.replaceChildren(htmlElement(panel.ownerDocument, "div"));
+  }
+  const list = panel.firstElementChild;
+  const scrolled = list.scrollTop;
+  for (const [request, { line, stop }] of shown) {
+    if (!requests.includes(request)) {
+      stop?.();
+      line.remove();
+      shown.delete(request);
+    }
+  }
+  for (const line of [...list.children]) {
+    if (!line.classList.contains("sval-request")) {
+      line.remove();
+    }
+  }
+  for (const request of requests) {
+    if (!shown.has(request)) {
+      const entry = drawRequest(panel.documentGlobal, request);
+      shown.set(request, { ...entry, stop: null });
+      list.append(entry.line);
+    }
+  }
+  list.append(...lines.map(line => drawLine(panel, line)));
   list.scrollTop = scrolled;
-  holds.set(
-    panel,
-    drawn.map(({ start }) => start())
-  );
+  if (panel.state === "open") {
+    startHolds(panel);
+  }
 }
 
 /**
@@ -205,9 +234,13 @@ function panelFor(win) {
     attributes: { flip: "slide", orient: "vertical" },
     // Grows from its button, reaching past it as the header's popovers do.
     stem: { hang: true },
-    onShowing: () => fill(handle.popup, toolbarLines(win), requestsFor(win)),
+    onShowing: () => {
+      forgetLines(handle.popup);
+      fill(handle.popup, toolbarLines(win), requestsFor(win));
+    },
+    onShown: () => startHolds(handle.popup),
     onHidden: () => {
-      stopHolds(handle.popup);
+      forgetLines(handle.popup);
       handle.popup.removeAttribute("noautohide");
       handle.popup.removeAttribute("noautofocus");
     },

@@ -10,99 +10,44 @@
  * Every string is set as text, never parsed as markup: a request names an
  * agent and a site, and both come from outside Sval.
  *
- * Every answer that grants something is held through the dialog delay
+ * Every answer that grants something is held through the prompt delay
  * ({@link holdGrants}). The answer that grants nothing never is.
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
-
-const lazy = {};
-ChromeUtils.defineESModuleGetters(lazy, {
-  EnableDelayHelper: "resource://gre/modules/PromptUtils.sys.mjs",
-});
+import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
 /** Numbers each line's radio groups, whose names are unique in a window. */
 let drawn = 0;
 
 /**
- * Holds `buttons` disabled until the window has been in front for
- * `security.dialog_enable_delay`, as Firefox's own prompts are
- * (`EnableDelayHelper`). A request's line can open under a click the user
- * meant for the page, and that click must not land on a grant.
+ * Holds `buttons` disabled for `security.notification_enable_delay` from
+ * when they show, the delay of the permission prompts that open in the same
+ * place (`PopupNotifications`). A request's line can open under a click the
+ * user meant for the page, and that click must not land on a grant. Each is
+ * a `held` `sval-button` meanwhile, whose fill sweeps across it over the
+ * delay, so the wait shows without words.
  *
- * While the timer runs, each grant is a `held` `sval-button`, whose fill
- * sweeps across it over the delay, so the wait shows without words. The
- * timer restarts when the window comes back from behind another. Keys are
- * left alone: the popover opens without taking the focus, so a key the user
- * holds goes to the page, and `EnableDelayHelper`'s key listeners on the
- * browser window would swallow the user's typing there.
+ * Which window is in front plays no part: the popover shows in every
+ * window, and a press on it leaves its window behind on macOS, so a grant
+ * that waited for the front would never enable there.
  *
- * @param {Window} win The browser window the popover is in.
  * @param {Element[]} buttons The grants, `sval-button`s.
  * @returns {() => void} Stops the hold, as the line goes.
  */
-export function holdGrants(win, buttons) {
-  const sweep = delay => {
+export function holdGrants(buttons) {
+  const delay = Services.prefs.getIntPref("security.notification_enable_delay");
+  for (const button of buttons) {
+    button.disabled = true;
+    button.hold(delay);
+  }
+  const timer = setTimeout(() => {
     for (const button of buttons) {
-      button.hold(delay);
-    }
-  };
-  const set = held => {
-    for (const button of buttons) {
-      button.disabled = held;
+      button.disabled = false;
       button.held = false;
     }
-  };
-  /** `EnableDelayHelper`, held by the window's activation. */
-  class Hold extends lazy.EnableDelayHelper {
-    // The window's activation stands for the dialog's focus: the page in
-    // the window holds the focus, and its focus and blur events go to the
-    // page's own window.
-    handleEvent(event) {
-      if (event.type === "activate") {
-        this.onFocus();
-      } else if (event.type === "deactivate") {
-        this.onBlur();
-      } else {
-        super.handleEvent(event);
-      }
-    }
-
-    onFocus() {
-      if (buttons.some(button => button.disabled)) {
-        super.onFocus();
-      }
-    }
-
-    // `startOnFocusDelay` returns early while a timer runs, so a sweep
-    // starts only where the call made a new timer.
-    startOnFocusDelay() {
-      const running = this._focusTimer;
-      super.startOnFocusDelay();
-      if (this._focusTimer && this._focusTimer !== running) {
-        sweep(this.delayTime);
-      }
-    }
-  }
-  const hold = new Hold({
-    disableDialog: () => set(true),
-    enableDialog: () => set(false),
-    focusTarget: win,
-  });
-  for (const type of ["focus", "blur"]) {
-    win.removeEventListener(type, hold);
-  }
-  win.removeEventListener("keyup", hold, true);
-  win.removeEventListener("keydown", hold, true);
-  win.addEventListener("activate", hold);
-  win.addEventListener("deactivate", hold);
-  return () => {
-    win.removeEventListener("activate", hold);
-    win.removeEventListener("deactivate", hold);
-    if (hold.focusTarget) {
-      hold.onUnload();
-    }
-  };
+  }, delay);
+  return () => clearTimeout(timer);
 }
 
 /**
@@ -192,13 +137,19 @@ function radios(doc, className, label, choices, value, pick) {
  * @param {object} [options]
  * @param {boolean} [options.primary] Whether it is the line's main answer.
  * @param {object} [options.data] Its `data-` attributes.
+ * @param {boolean} [options.grant] Whether it grants something, and so waits
+ *   for its hold ({@link holdGrants}).
  * @returns {Element} A pill.
  */
-function pill(doc, label, { primary = false, data = {} } = {}) {
+function pill(doc, label, { primary = false, data = {}, grant = false } = {}) {
   return htmlElement(
     doc,
     "sval-button",
-    { dataset: data, attrs: primary ? { type: "primary" } : {} },
+    {
+      dataset: data,
+      disabled: grant,
+      attrs: primary ? { type: "primary" } : {},
+    },
     String(label)
   );
 }
@@ -264,12 +215,20 @@ function pairing(win, request) {
         : "Isolate it instead, so it starts signed out"
     )
   );
+  override.checked = !!request.picks.override;
   const isolates = () => asked !== override.checked;
   const showKind = () => (pillMark.hidden = !isolates());
-  override.addEventListener("change", showKind);
+  override.addEventListener("change", () => {
+    request.picks.override = override.checked;
+    showKind();
+  });
   showKind();
   const deny = pill(doc, "Deny", { data: { choice: "deny" } });
-  const allow = pill(doc, "Pair", { primary: true, data: { choice: "allow" } });
+  const allow = pill(doc, "Pair", {
+    primary: true,
+    data: { choice: "allow" },
+    grant: true,
+  });
   deny.addEventListener("click", () => request.answer({ action: "deny" }));
   allow.addEventListener("click", () =>
     request.answer({ action: "allow", isolated: isolates() })
@@ -293,7 +252,7 @@ function pairing(win, request) {
         allow
       ),
     ].filter(Boolean),
-    start: () => holdGrants(win, [allow]),
+    start: () => holdGrants([allow]),
   };
 }
 
@@ -319,7 +278,16 @@ function question(win, request) {
     options,
   } = request.args;
   const scope = request.args.scope;
-  const picks = { option: options?.value ?? null, scope: scope?.value ?? null };
+  // The line's own, since another window's line can show another pick: an
+  // answer covers what the line it was given in shows.
+  const picks = {
+    option: request.picks.option ?? options?.value ?? null,
+    scope: request.picks.scope ?? scope?.value ?? null,
+  };
+  const pick = (name, id) => {
+    picks[name] = id;
+    request.picks[name] = id;
+  };
   const parts = [para(doc, "sval-request-question", text ?? "")];
   if (detail) {
     parts.push(para(doc, "sval-request-detail", detail));
@@ -337,8 +305,8 @@ function question(win, request) {
         "sval-request-options",
         options.label ?? "",
         options.choices,
-        options.value,
-        id => (picks.option = id)
+        picks.option,
+        id => pick("option", id)
       )
     );
   }
@@ -349,8 +317,8 @@ function question(win, request) {
         "sval-request-scope",
         "Remember for",
         scope.choices,
-        scope.value,
-        id => (picks.scope = id)
+        picks.scope,
+        id => pick("scope", id)
       )
     );
   }
@@ -361,6 +329,7 @@ function question(win, request) {
     const button = pill(doc, label, {
       primary: isGrant && !grants.length,
       data: { choice: String(id) },
+      grant: isGrant,
     });
     button.addEventListener("click", () =>
       request.answer({ choice: id, ...picks })
@@ -382,7 +351,7 @@ function question(win, request) {
     ...(stacked ? [...grants, safe] : [safe, ...grants]).filter(Boolean)
   );
   parts.push(row);
-  return { parts, start: () => holdGrants(win, grants) };
+  return { parts, start: () => holdGrants(grants) };
 }
 
 /**

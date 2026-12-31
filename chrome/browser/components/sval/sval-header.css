@@ -1643,7 +1643,7 @@ button.sval-notice-row {
 
 /* An agent's request (`SvalAgentRequestLine`): a notice whose tile holds
    the agent's robot, its question in bold, what it names in a well, and its
-   pills, held through the dialog delay, on a row beneath. More than two
+   pills, held through the prompt delay, on a row beneath. More than two
    answers stack, each the line's full width. */
 .sval-request {
   --sval-button-height: 32px;
@@ -1658,6 +1658,14 @@ button.sval-notice-row {
   --sval-button-primary-fill: var(--sval-action);
   --sval-button-primary-border: var(--sval-action);
   --sval-button-primary-ink: #ffffff;
+  /* A held pill's own fill sweeps across this one, so it is neutral:
+     over its own colour the sweep cannot be seen. */
+  --sval-button-disabled-fill: var(--sval-wash-strong);
+  --sval-button-disabled-ink: var(--sval-muted);
+  --sval-button-disabled-opacity: 1;
+  /* The sweep ends on the pill's fill. A fade from the neutral fill would
+     blink there. */
+  --sval-button-transition: none;
 }
 
 .sval-request-tile::before {
@@ -3711,6 +3719,10 @@ screenshots-buttons {
     --toolbox-text-color: CanvasText;
     --toolbox-text-color-inactive: CanvasText;
     --toolbar-text-color: CanvasText;
+  }
+
+  .sval-request {
+    --sval-button-disabled-ink: GrayText;
   }
 
   /* Hovering the address pill, as Firefox marks a hovered field. */

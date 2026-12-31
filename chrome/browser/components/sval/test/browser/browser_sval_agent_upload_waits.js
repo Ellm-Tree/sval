@@ -71,6 +71,30 @@ add_task(async function a_late_allow_is_kept_for_the_retry() {
 });
 
 /**
+ * "Always allow" given once the call has stopped waiting lasts only as long
+ * as the site's rule: once the user removes that, the same files ask again.
+ */
+add_task(async function a_late_always_allow_ends_with_the_rule() {
+  const { call, callWithProgress, store, agent, tab, browser, many } =
+    await uploadSetup();
+  const { paths } = await filesNamed("a.txt");
+  const first = callWithProgress("upload_file", { tab, ref: many, paths });
+  const doc = await alertIn();
+  await first.cancel();
+  await choose(doc, "allow_always");
+  await TestUtils.waitForCondition(
+    () => store.policyOf(agent.agentId).uploads["example.com"],
+    "the rule is saved"
+  );
+  await TestUtils.waitForCondition(() => !pendingAlerts(), "the alert closes");
+  await store.removeFilePermission(agent.agentId, "uploads", "example.com");
+  const retry = call("upload_file", { tab, ref: many, paths });
+  await choose(await alertIn(), "deny");
+  await Assert.rejects(retry, e => e.code === "policy_denied");
+  Assert.deepEqual(await filesIn(browser, "many"), [], "nothing was sent");
+});
+
+/**
  * The user is shown each file's full path, links followed, and the path is
  * checked again once the bytes are read: a link pointed elsewhere while the
  * user decides uploads nothing.
@@ -236,16 +260,19 @@ add_task(
 );
 
 /**
- * The page's site can be blocked while the user decides: the upload is
- * checked again after Allow, and stops.
+ * Blocking the page's site while its upload waits answers the request: the
+ * upload stops.
  */
 add_task(async function a_site_blocked_while_the_user_decides_gets_nothing() {
   const { call, store, agent, tab, browser, many } = await uploadSetup();
   const { paths } = await filesNamed("a.txt");
   const uploading = call("upload_file", { tab, ref: many, paths });
-  const doc = await alertIn();
+  await alertIn();
   await store.setSiteOpen(agent.agentId, "example.com", "deny");
-  await choose(doc, "allow");
+  await TestUtils.waitForCondition(
+    () => !pendingAlerts(),
+    "blocking the site closes the request"
+  );
   await Assert.rejects(
     uploading,
     e => e.code === "policy_denied",

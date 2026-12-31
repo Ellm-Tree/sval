@@ -10,6 +10,7 @@
  * window-modal dialog would block the window the user browses in.
  */
 
+import { STATE_TOPIC } from "moz-src:///browser/components/sval/SvalAgentConst.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import {
   clearInterval,
@@ -325,8 +326,10 @@ function changed() {
 
 /**
  * @returns {object[]} The requests waiting for an answer, oldest first. Each
- *   is `{kind, args, answer(result)}`: `kind` is `"pair"` or `"ask"`, `args`
- *   what the line shows, and `answer` settles the request.
+ *   is `{kind, args, picks, answer(result)}`: `kind` is `"pair"` or `"ask"`,
+ *   `args` what the line shows, `picks` what the user has picked in it so
+ *   far, which its line shows again when a popover opens, and `answer` settles the
+ *   request.
  */
 export function pendingRequests() {
   return requests.slice();
@@ -348,21 +351,30 @@ export function watchRequests(fn) {
  * @param {"pair"|"ask"} kind
  * @param {object} args What the line shows.
  * @param {Window|null} tiedTo A window whose closing withdraws the request.
+ * @param {() => string|null} [decided] As `ask`'s.
  * @returns {Promise<object|null>} What the user answered, or null once
  *   `tiedTo` closed first.
  */
-function raise(kind, args, tiedTo) {
+function raise(kind, args, tiedTo, decided = () => null) {
   return new Promise(resolve => {
     let onUnload = null;
+    const onPolicy = () => {
+      const choice = decided();
+      if (choice) {
+        request.answer({ choice });
+      }
+    };
     const request = {
       kind,
       args,
+      picks: {},
       answer(result) {
         const at = requests.indexOf(request);
         if (at === -1) {
           return;
         }
         requests.splice(at, 1);
+        Services.obs.removeObserver(onPolicy, STATE_TOPIC);
         if (onUnload) {
           tiedTo.removeEventListener("unload", onUnload);
         }
@@ -374,6 +386,7 @@ function raise(kind, args, tiedTo) {
       onUnload = () => request.answer(null);
       tiedTo.addEventListener("unload", onUnload, { once: true });
     }
+    Services.obs.addObserver(onPolicy, STATE_TOPIC);
     requests.push(request);
     changed();
     const top = topWindow();
@@ -451,6 +464,10 @@ export async function askToPair(
  * @param {{value: string, choices: Array<{id: string, label: string, sub: string}>}} [options.scope]
  *   The "Remember for" menu above the buttons (host-scoped rules spec §4),
  *   `value` picked to begin with. Like `options`, it grants nothing itself.
+ * @param {() => string|null} [options.decided] The choice the agent's policy
+ *   makes by itself, or null while it leaves the question to the user. An
+ *   answer the user saves, in another request or in Settings, answers every
+ *   request it decides.
  * @returns {Promise<string|{choice: string, option: string, scope: string}>}
  *   The id chosen, or `"no_window"` when there was no window, or the
  *   agent's window closed before the user answered. With `options` or
@@ -459,7 +476,17 @@ export async function askToPair(
  */
 export async function ask(
   win,
-  { kind, question, detail, items, choices, defaultChoice, options, scope }
+  {
+    kind,
+    question,
+    detail,
+    items,
+    choices,
+    defaultChoice,
+    options,
+    scope,
+    decided = () => null,
+  }
 ) {
   const picked = (given, from) =>
     from?.choices.some(o => o.id === given) ? given : (from?.value ?? null);
@@ -471,13 +498,18 @@ export async function ask(
           scope: picked(result?.scope, scope),
         }
       : choice;
+  const already = decided();
+  if (already) {
+    return answer(already);
+  }
   if (!win || win.closed || !topWindow()) {
     return answer("no_window");
   }
   const result = await raise(
     "ask",
     { kind, question, detail, items, choices, defaultChoice, options, scope },
-    win
+    win,
+    decided
   );
   if (!result) {
     return answer("no_window");

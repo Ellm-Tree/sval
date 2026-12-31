@@ -247,14 +247,17 @@ add_task(async function the_users_own_downloads_are_never_listed() {
   await within(hidden, 10_000, "the user closing their panel");
 });
 
-/** A site blocked while the user decides downloads nothing, whatever the answer. */
+/** Blocking a site while its download waits answers the request. */
 add_task(
   async function a_site_blocked_while_the_user_decides_downloads_nothing() {
     const { call, store, agent, dir, browser } = await downloadsSetup();
     await pageRuns(browser, download("late.txt"));
-    const doc = await alertIn();
+    await alertIn();
     await store.setSiteOpen(agent.agentId, "example.com", "deny");
-    await choose(doc, "allow");
+    await TestUtils.waitForCondition(
+      () => !pendingAlerts(),
+      "blocking the site closes the request"
+    );
     await TestUtils.waitForCondition(async () => {
       const all = await agentDownloads(call);
       return (

@@ -1171,15 +1171,29 @@ never to the window the page's content is in. That window can be a popup the pag
 can move, resize or close, or a window of the user's the content is about to
 leave. The pairing alert is tied to no window.
 
-**Allow has Firefox's dialog enable delay.** Every choice but the default is
-disabled until the window has been in front for `security.dialog_enable_delay`,
-as Firefox's own prompts are (`EnableDelayHelper`). An alert can open under a
-click the user meant for the page, and that click must not land on a grant. The
-window's activation stands for the dialog's focus, since the page holds the
-focus, and the delay starts over each time the window comes to the front or
-the lines are drawn again. Each held grant shows its fill sweeping across it
-over the delay. Deny is never delayed. The pairing alert has the same delay: a
+**Allow has the permission prompts' delay.** Every choice but the default is
+disabled for `security.notification_enable_delay`, half a second, from when it
+shows, as a camera or location prompt's buttons are (`PopupNotifications`). An
+alert can open under a click the user meant for the page, and that click must
+not land on a grant. Each grant waits once while the popover is open: a
+request that comes or goes leaves the other lines as they are. What the user
+picked in a line stays picked when the popover closes and opens again.
+Each held grant shows its fill sweeping across a neutral one over the delay.
+Which window is in front plays no part: every window shows the request, and a
+press on the popover leaves its window behind on macOS, so a grant that waited
+for the front would never enable there. A page that covers a grant with its own
+popup and moves the popup away under a click is accepted: the agent would also
+have to be asking for what the page wants at that moment. Deny is never
+delayed. The pairing alert has the same delay: a
 page cannot raise it, but it is a grant.
+
+**A saved answer settles every alert it decides.** When the user saves an
+answer, in one alert or in Settings, each waiting alert the agent's policy now
+decides closes with that answer: "Always allow writes" sends the writes every
+other alert holds for the same site. A waiting upload is allowed only when all
+its files are in folders the user allowed, and a waiting download whose
+starting page Sval cannot tell is never allowed by the site's rule. A one-time Allow or Deny answers its
+own alert alone.
 
 **Closing the agent's window under an alert records nothing, and is not a
 Deny.** What the alert asks about goes with the window, so its line is

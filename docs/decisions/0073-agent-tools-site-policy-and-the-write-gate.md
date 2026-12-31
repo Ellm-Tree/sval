@@ -76,7 +76,7 @@ its actions send. Spec: `docs/superpowers/specs/2026-10-06-agent-control-design.
   released for good.
 - Every alert is tied to the agent's own full window, because a page can
   move, resize or close a popup. Decision 3116 says where the alert shows.
-- Allow waits out `security.dialog_enable_delay`; Deny never does.
+- Allow waits out `security.notification_enable_delay`; Deny never does.
 - Closing the agent's window under an alert records nothing and is not a
   Deny.
 

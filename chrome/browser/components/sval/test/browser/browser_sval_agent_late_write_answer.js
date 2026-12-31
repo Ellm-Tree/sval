@@ -238,6 +238,50 @@ add_task(async function always_allow_sends_the_sites_later_writes_unasked() {
   Assert.equal(alerts.opened, 1, "without another alert");
 });
 
+/**
+ * "Always allow" answers every request about the site's writes that waits
+ * with it, so the user is not asked twice for what they just allowed.
+ */
+add_task(async function always_allow_answers_the_sites_other_requests() {
+  const setup = await writesSetup();
+  const { browser } = setup;
+  const late = requestsTo("/sval-late");
+  const beat = requestsTo("/sval-beat");
+  await askedAboutALateWrite(setup);
+  await pageWrites(browser, "/sval-beat");
+  await TestUtils.waitForCondition(
+    () => pendingAlerts() === 2,
+    "the page's next write asks beside the first"
+  );
+  Assert.deepEqual(beat.stopped, [], "and waits");
+  await choose(await alertIn(), "allow_always");
+  await stopped(late);
+  await stopped(beat);
+  Assert.ok(Components.isSuccessCode(late.stopped[0]), "the first is sent");
+  Assert.ok(Components.isSuccessCode(beat.stopped[0]), "so is the second");
+  Assert.equal(pendingAlerts(), 0, "and nothing is left to answer");
+});
+
+/** "Always deny" refuses what the site's other waiting requests hold too. */
+add_task(async function always_deny_answers_the_sites_other_requests() {
+  const setup = await writesSetup();
+  const { browser } = setup;
+  const late = requestsTo("/sval-late");
+  const beat = requestsTo("/sval-beat");
+  await askedAboutALateWrite(setup);
+  await pageWrites(browser, "/sval-beat");
+  await TestUtils.waitForCondition(
+    () => pendingAlerts() === 2,
+    "the page's next write asks beside the first"
+  );
+  await choose(await alertIn(), "deny_always");
+  await stopped(late);
+  await stopped(beat);
+  Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT], "the first is refused");
+  Assert.deepEqual(beat.stopped, [Cr.NS_ERROR_ABORT], "so is the second");
+  Assert.equal(pendingAlerts(), 0, "and nothing is left to answer");
+});
+
 add_task(async function always_deny_refuses_the_sites_later_writes_unasked() {
   const setup = await writesSetup();
   const { alerts, browser, store, agent } = setup;

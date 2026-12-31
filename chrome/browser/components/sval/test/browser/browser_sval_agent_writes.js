@@ -308,17 +308,17 @@ add_task(async function a_blank_popup_writes_under_its_makers_answer() {
   Assert.equal(alerts.opened, 0, "no alert");
 });
 
-/**
- * "Always" never overwrites a site blocked while the user decided, and a
- * site blocked meanwhile has its writes denied whatever the answer.
- */
-add_task(async function always_never_overwrites_a_blocked_site() {
+/** Blocking a site while its writes wait answers the request: none is sent. */
+add_task(async function blocking_a_site_denies_its_waiting_writes() {
   const { call, store, agent, tab, ref } = await writesSetup();
   const seen = requestsTo("/sval-fetch");
   const clicked = call("click_element", { tab, ref: ref(FETCH) });
-  const doc = await alertIn();
+  await alertIn();
   await store.setSiteOpen(agent.agentId, "example.com", "deny");
-  await choose(doc, "allow_always");
+  await TestUtils.waitForCondition(
+    () => !pendingAlerts(),
+    "blocking the site closes the request"
+  );
   Assert.equal((await clicked).writes, "denied");
   Assert.equal(
     store.policyOf(agent.agentId).sites["example.com"],

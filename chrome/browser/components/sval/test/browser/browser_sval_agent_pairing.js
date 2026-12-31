@@ -138,13 +138,13 @@ add_task(async function pair_is_the_primary_button() {
 });
 
 /**
- * Pair is held through the dialog delay, so a click meant for the page as
+ * Pair is held through the prompt delay, so a click meant for the page as
  * the line opens never lands on it. A screen reader hears the line: what
  * pairing gives, who asks, and the workspace it asked for.
  */
 add_task(async function a_click_during_the_delay_does_not_pair() {
   await SpecialPowers.pushPrefEnv({
-    set: [["security.dialog_enable_delay", 1000]],
+    set: [["security.notification_enable_delay", 1000]],
   });
   atTaskEnd(() => SpecialPowers.popPrefEnv());
   await within(SimpleTest.promiseFocus(window), 10_000, "the window's focus");

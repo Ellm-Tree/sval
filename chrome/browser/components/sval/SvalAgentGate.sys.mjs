@@ -1366,9 +1366,12 @@ export function createAgentGate({
         downloadDecided(top.browserId, { decision, byHostRules });
         return decision;
       },
-      ask: () =>
-        asker.alert(DOWNLOADS, agent, { site, action: ++downloadsAsked })
-          .answer,
+      ask: (unsure = false) =>
+        asker.alert(DOWNLOADS, agent, {
+          site,
+          action: ++downloadsAsked,
+          unsure,
+        }).answer,
       track(entry) {
         entry.site = site;
         tracked = entry;
@@ -2034,20 +2037,15 @@ export function createAgentGate({
         site,
         filePaths,
       ]);
-      const decision = asker.decision(UPLOADS, agent, { site });
-      if (decision === "deny") {
+      const covered = () =>
+        UPLOADS.settles(store.policyOf(agent.agentId), { site, filePaths }) ===
+        "allow";
+      if (asker.decision(UPLOADS, agent, { site }) === "deny") {
         throw asker.byHostRules(UPLOADS, agent, { site })
           ? refusedByHostRules()
           : refused();
       }
-      if (
-        (decision === "allow" &&
-          inUploadFolders(
-            filePaths,
-            uploadFoldersFor(store.policyOf(agent.agentId), site)
-          )) ||
-        lateAllows.delete(lateKey)
-      ) {
+      if (covered() || lateAllows.delete(lateKey)) {
         return site;
       }
       // Files outside every folder the user allowed would be asked about,
@@ -2072,7 +2070,9 @@ export function createAgentGate({
           asker
             .alert(UPLOADS, agent, { site, filePaths, folders })
             .answer.then(given => {
-              if (given === "allow" && gaveUp) {
+              // A retry reads an Allow the policy holds from the policy. Kept
+              // here too, it would outlast the user taking it back.
+              if (given === "allow" && gaveUp && !covered()) {
                 lateAllows.add(lateKey);
               }
               return given;

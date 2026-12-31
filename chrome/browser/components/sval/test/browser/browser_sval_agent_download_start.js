@@ -248,6 +248,37 @@ add_task(async function a_fetch_redirect_does_not_move_a_downloads_start() {
   );
 });
 
+/** Allowing a site's downloads leaves one with no known start asking. */
+add_task(
+  async function a_rule_saved_meanwhile_leaves_an_unknown_start_asking() {
+    const { call, store, agent, tab } = await downloadsSetup();
+    const navigating = call("navigate_tab", {
+      tab,
+      to: `${DOWNLOAD_SJS}?name=unknown.pdf&pdf`,
+    });
+    await alertIn();
+    await store.setFilePermission(
+      agent.agentId,
+      "downloads",
+      "example.com",
+      "allow"
+    );
+    Assert.equal(pendingAlerts(), 1, "the site's rule does not answer it");
+    await store.setFilePermission(
+      agent.agentId,
+      "downloads",
+      "example.com",
+      "deny"
+    );
+    await TestUtils.waitForCondition(
+      () => !pendingAlerts(),
+      "a rule that denies downloads does"
+    );
+    await navigating.catch(() => {});
+    await listedAs(call, "unknown.pdf", "denied");
+  }
+);
+
 /**
  * A download whose starting page Sval cannot establish is asked about even on
  * a site whose downloads were allowed: an agent's own load of a file Firefox

@@ -123,36 +123,36 @@ add_task(async function allow_refuses_a_target_blocked_meanwhile() {
 });
 
 /**
- * "Always deny" never touches a block: a site blocked while the alert was up
- * stays blocked, and gets no Make changes answer.
+ * Blocking a site while its writes wait refuses them, and records no Make
+ * changes answer for the site.
  */
-add_task(async function always_deny_keeps_a_block_set_meanwhile() {
+add_task(async function blocking_the_page_refuses_its_waiting_writes() {
   const setup = await writesSetup();
   const { store, agent } = setup;
   const late = requestsTo("/sval-late");
-  const doc = await askedAboutALateWrite(setup);
+  await askedAboutALateWrite(setup);
   await store.setSiteOpen(agent.agentId, "example.com", "deny");
-  await choose(doc, "deny_always");
   await stopped(late);
+  Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT]);
+  Assert.equal(pendingAlerts(), 0, "nothing is left to answer");
   const policy = store.policyOf(agent.agentId);
   Assert.equal(policy.sites["example.com"], "deny");
   Assert.ok(!Object.hasOwn(policy.changes, "example.com"));
 });
 
-add_task(
-  async function allow_refuses_a_page_whose_changes_were_denied_meanwhile() {
-    const setup = await writesSetup();
-    const { store, agent } = setup;
-    const late = requestsTo("/sval-late");
-    const doc = await askedAboutALateWrite(setup);
-    await store.setFilePermission(
-      agent.agentId,
-      "changes",
-      "example.com",
-      "deny"
-    );
-    await choose(doc, "allow");
-    await stopped(late);
-    Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT]);
-  }
-);
+/** So does setting the site's Make changes to Deny in Settings. */
+add_task(async function denying_a_sites_changes_refuses_its_waiting_writes() {
+  const setup = await writesSetup();
+  const { store, agent } = setup;
+  const late = requestsTo("/sval-late");
+  await askedAboutALateWrite(setup);
+  await store.setFilePermission(
+    agent.agentId,
+    "changes",
+    "example.com",
+    "deny"
+  );
+  await stopped(late);
+  Assert.deepEqual(late.stopped, [Cr.NS_ERROR_ABORT]);
+  Assert.equal(pendingAlerts(), 0, "nothing is left to answer");
+});

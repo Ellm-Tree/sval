@@ -29,8 +29,13 @@ other.
 - **A question about an agent's page is tied to the agent's window.** That
   window closing withdraws the question unanswered, since what it asks about
   goes with it. Nobody answered, so nothing is recorded.
-- **Allow waits out the dialog delay**, counted while the window is in
-  front, as Firefox's own prompts do. Deny never waits.
+- **Allow waits out the delay of the permission prompts**, since both open in
+  the same place. Deny never waits. Which window is in front plays no part,
+  because a press on a popover leaves its window behind on macOS, and an Allow
+  that waited for the front would never enable there.
+- **A saved answer settles every waiting request it decides.** Asking again
+  about what the user just allowed for the site would teach them to click
+  without reading.
 
 ## Consequences
 

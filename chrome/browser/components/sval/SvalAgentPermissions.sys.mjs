@@ -23,6 +23,10 @@
  * @property {(policy: object|null, subject: object) =>
  *   "allow"|"deny"|"ask"} decide What the agent's policy says now. A null
  *   policy is an agent Sval does not know.
+ * @property {(policy: object|null, subject: object) =>
+ *   "allow"|"deny"|"ask"} [settles] What the policy answers an open alert
+ *   about `subject` with, where a `decide` of `allow` does not cover every
+ *   subject on the site.
  * @property {(subject: object) => unknown[]} [shares] What, with the agent,
  *   names the question: askers of the same one wait on one alert. A
  *   permission with none asks each time.
@@ -65,8 +69,10 @@ import {
   openRuleFor,
   pageToolSiteOf,
   pageToolsSettingOf,
+  uploadFoldersFor,
 } from "moz-src:///browser/components/sval/SvalAgentPolicy.sys.mjs";
 import { decideCall } from "moz-src:///browser/components/sval/SvalAgentPageTools.sys.mjs";
+import { inUploadFolders } from "moz-src:///browser/components/sval/SvalAgentUploads.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 
 /**
@@ -212,16 +218,22 @@ const onSite =
   };
 
 /**
- * Downloading files from a site. The subject is `{site, action}`: askers
- * about the same `action` share one alert, and a one-time answer covers
- * that download alone. Allow and Deny answer for what is asked about now;
- * "Always allow" and "Always deny" are recorded for the site.
+ * Downloading files from a site. The subject is `{site, action, unsure}`:
+ * askers about the same `action` share one alert, and a one-time answer
+ * covers that download alone. `unsure` is a download whose starting page
+ * Sval cannot tell, which asks even on a site whose downloads are allowed.
+ * Allow and Deny answer for what is asked about now; "Always allow" and
+ * "Always deny" are recorded for the site.
  *
  * @type {Permission}
  */
 export const DOWNLOADS = {
   name: "downloads",
   decide: onSite("downloads"),
+  settles(policy, { site, unsure }) {
+    const said = this.decide(policy, { site });
+    return said === "allow" && unsure ? "ask" : said;
+  },
   shares: ({ site, action }) => [site, action],
   alert: (agent, { site }, scope) => ({
     kind: "downloads",
@@ -255,6 +267,15 @@ export const DOWNLOADS = {
 export const UPLOADS = {
   name: "uploads",
   decide: onSite("uploads"),
+  // The site's Allow is for the folders it names, so it settles only a
+  // request whose every file is in one.
+  settles(policy, { site, filePaths }) {
+    const said = this.decide(policy, { site });
+    return said === "allow" &&
+      !inUploadFolders(filePaths, uploadFoldersFor(policy, site))
+      ? "ask"
+      : said;
+  },
   shares: ({ site, filePaths }) => [site, filePaths],
   alert: (agent, { site, filePaths, folders }, scope) => ({
     kind: "uploads",
@@ -655,11 +676,24 @@ export function createAsker({ store, ask, whereToAsk, isClosed, closing }) {
     // A permission for the agent as a whole names no site, and its alert
     // has no "Remember for" menu.
     const scope = site === undefined ? undefined : scopeMenuOf(site);
+    let settled = null;
     const answered = await ask(await win, {
       ...permission.alert(agent, subject, scope),
       defaultChoice: "deny",
       scope,
+      decided: () => {
+        const policy = store.policyOf(agent.agentId);
+        const now = permission.settles
+          ? permission.settles(policy, subject)
+          : permission.decide(policy, subject);
+        settled = now === "ask" ? null : now;
+        return settled;
+      },
     });
+    // The policy holds this answer already, for the site or a wider one.
+    if (settled) {
+      return isClosed() ? "deny" : settled;
+    }
     const { choice, name } = answerOf(answered, site);
     if (choice === "no_window") {
       return "no_window";

@@ -496,13 +496,14 @@ async function removeHandlersFile(path) {
 /**
  * Holds an agent's download for the user's answer.
  *
- * @param {{handler: object, gate: object}} found The gate's handler for
- *   the tab, and the gate.
+ * @param {{handler: object, gate: object, unsure: boolean}} found The
+ *   gate's handler for the tab, the gate, and whether the page that started
+ *   the download is unknown.
  * @param {Function} refuse Refuses the download, with the state to list.
  * @param {Function} answered Told the user's answer, unless the download was
  *   refused first.
  */
-function hold({ handler, gate }, refuse, answered) {
+function hold({ handler, gate, unsure }, refuse, answered) {
   let settled = false;
   const refuseHeld = () => {
     if (!settled) {
@@ -513,7 +514,7 @@ function hold({ handler, gate }, refuse, answered) {
   };
   heldDownloads.set(refuseHeld, gate);
   handler
-    .ask()
+    .ask(unsure)
     .catch(err => {
       SvalLog.warn(`the download alert failed: ${SvalLog.errorName(err)}`);
       return "deny";
@@ -729,7 +730,7 @@ class GuardedTransfer {
       return;
     }
     this.#holding = true;
-    hold(found, refuse, answer => {
+    hold({ ...found, unsure }, refuse, answer => {
       if (answer !== "allow") {
         refuse(answer === "no_window" ? "cancelled" : "denied");
         return;

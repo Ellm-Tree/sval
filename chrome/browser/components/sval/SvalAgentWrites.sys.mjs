@@ -114,6 +114,23 @@ function mayStillSend(policy, { site, target }) {
 }
 
 /**
+ * What `policy` makes of held writes by itself: null while it asks about any
+ * of their pages' sites.
+ *
+ * @param {object|null} policy The agent's policy now.
+ * @param {Array<{site: string|null}>} batch
+ * @returns {"allow"|"deny"|null} Allow where it allows any of them: each is
+ *   judged by itself at release (`mayStillSend`).
+ */
+function decidedWrites(policy, batch) {
+  const answers = new Set(batch.map(({ site }) => decideChanges(policy, site)));
+  if (answers.has("ask")) {
+    return null;
+  }
+  return answers.has("allow") ? "allow" : "deny";
+}
+
+/**
  * @param {object} policy
  * @param {string} target A host, as `targetOf` names it.
  * @returns {boolean} Whether a rule along the target's scope chain sets it
@@ -1059,6 +1076,7 @@ export function createWriteGate({
           choices,
           defaultChoice: "deny",
           scope,
+          decided: () => decidedWrites(store.policyOf(agent.agentId), batch),
         }),
         sites[0]
       );

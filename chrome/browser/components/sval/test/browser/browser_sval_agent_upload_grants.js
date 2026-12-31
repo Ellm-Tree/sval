@@ -150,6 +150,45 @@ add_task(async function always_allow_covers_only_the_folders_it_named() {
 });
 
 /**
+ * "Always allow" answers a waiting upload only when its files are in the
+ * folders it covers.
+ */
+add_task(
+  async function always_allow_leaves_a_waiting_upload_it_does_not_cover() {
+    const { call, tab, many } = await uploadSetup();
+    const a = await filesNamed("a.txt", "a2.txt");
+    const b = await filesNamed("b.txt");
+    const upload = path =>
+      call("upload_file", { tab, ref: many, paths: [path] });
+    const first = upload(a.paths[0]);
+    await alertIn();
+    const covered = upload(a.paths[1]);
+    const outside = upload(b.paths[0]);
+    await TestUtils.waitForCondition(
+      () => pendingAlerts() === 3,
+      "each upload asks"
+    );
+    await choose(await alertIn(), "allow_always");
+    Assert.deepEqual((await first).files, ["a.txt"]);
+    Assert.deepEqual(
+      (await covered).files,
+      ["a2.txt"],
+      "the folder's other file"
+    );
+    Assert.equal(pendingAlerts(), 1, "the file elsewhere still asks");
+    const left = await alertIn();
+    Assert.deepEqual(
+      [...left.querySelectorAll(".sval-request-list li")].map(
+        li => li.textContent
+      ),
+      [resolved(b.paths[0])]
+    );
+    await choose(left, "deny");
+    await Assert.rejects(outside, e => e.code === "policy_denied");
+  }
+);
+
+/**
  * "This folder only" leaves the folders inside it asking; "This folder and
  * the folders inside it" covers them.
  */
