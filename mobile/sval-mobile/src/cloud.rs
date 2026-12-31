@@ -14,35 +14,133 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sval_cloud::cached::Cached;
+use sval_cloud::nextcloud;
 use sval_cloud::onedrive::OneDriveStore;
 use sval_cloud::sign_in::{self, Provider};
+use sval_cloud::webdav::WebDavStore;
 use sval_cloud::{Kind, RemoteError, Store};
 
 use crate::{ConnectorError, FileEntry, Stop};
 
-/// A provider this app reaches through `sval_cloud`.
+/// What this app reaches through `sval_cloud`: a provider, or a server of the
+/// user's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum CloudService {
     OneDrive,
+    Nextcloud,
+    /// Any other WebDAV server.
+    WebDav,
+}
+
+type FolderStore = Cached<Box<dyn Store + Send>>;
+
+/// A folder on a WebDAV server, and the sign-in for it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WebDavLocation {
+    /// `Nextcloud` or `WebDav`.
+    pub service: CloudService,
+    /// With `:port` when the server isn't on HTTPS's own.
+    pub host: String,
+    /// The folder's whole path on the server, `/`-separated.
+    pub path: String,
+    pub username: String,
+    pub password: String,
+}
+
+impl WebDavLocation {
+    fn store(&self) -> FolderStore {
+        let store = WebDavStore::new(&self.host, &self.path, &self.username, &self.password);
+        Cached::new(Box::new(store))
+    }
+}
+
+/// Where a server the user typed is.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ServerAddress {
+    pub host: String,
+    /// What follows the host, decoded, without a `/` at either end.
+    pub path: String,
+}
+
+/// Reads a server's address as the user typed it, or gives none when it
+/// can't be one.
+#[uniffi::export]
+pub fn server_address(typed: String) -> Option<ServerAddress> {
+    let nextcloud::Address { host, path } = nextcloud::address(&typed)?;
+    Some(ServerAddress { host, path })
+}
+
+/// A sign-in to a Nextcloud under way, on the server's own page.
+#[derive(uniffi::Object)]
+pub struct NextcloudSignIn {
+    host: String,
+    begun: nextcloud::SignIn,
+}
+
+#[uniffi::export]
+impl NextcloudSignIn {
+    /// Begins a sign-in. `NotFound` when the server isn't a Nextcloud.
+    #[uniffi::constructor]
+    pub fn begin(address: ServerAddress) -> Result<Arc<Self>, ConnectorError> {
+        let ServerAddress { host, path } = address;
+        let at = nextcloud::Address { host, path };
+        let begun = nextcloud::begin(&at).map_err(|e| CloudService::Nextcloud.error(e))?;
+        let host = at.host;
+        Ok(Arc::new(Self { host, begun }))
+    }
+
+    /// The page to open, where the user allows Sval.
+    pub fn page(&self) -> String {
+        self.begun.page.clone()
+    }
+
+    /// The top of the user's files, with the password the server made for
+    /// Sval, once the user has allowed Sval, or none until then. The server
+    /// gives it once.
+    pub fn finished(&self) -> Result<Option<WebDavLocation>, ConnectorError> {
+        let account = self.begun.finished();
+        let account = account.map_err(|e| CloudService::Nextcloud.error(e))?;
+        Ok(account.map(|account| WebDavLocation {
+            service: CloudService::Nextcloud,
+            host: self.host.clone(),
+            path: account.files,
+            username: account.username,
+            password: account.password,
+        }))
+    }
 }
 
 impl CloudService {
-    fn provider(self) -> Provider {
+    /// How to sign in with OAuth, which only a provider's service does.
+    fn provider(self) -> Result<Provider, ConnectorError> {
         match self {
-            CloudService::OneDrive => sign_in::ONEDRIVE,
+            CloudService::OneDrive => Ok(sign_in::ONEDRIVE),
+            CloudService::Nextcloud | CloudService::WebDav => Err(self.error(RemoteError::Other)),
         }
     }
 
-    fn store(self, refresh_token: &str, root: &str) -> Cached<Box<dyn Store + Send>> {
+    fn store(self, refresh_token: &str, root: &str) -> Result<FolderStore, ConnectorError> {
         let root = root.trim_matches('/');
-        Cached::new(match self {
-            CloudService::OneDrive => Box::new(OneDriveStore::new(refresh_token, root)),
-        })
+        match self {
+            CloudService::OneDrive => {
+                let store = Box::new(OneDriveStore::new(refresh_token, root));
+                Ok(Cached::new(store))
+            }
+            CloudService::Nextcloud | CloudService::WebDav => Err(self.error(RemoteError::Other)),
+        }
     }
 
     fn error(self, error: RemoteError) -> ConnectorError {
         match error {
             RemoteError::NotFound => ConnectorError::NotFound,
+            // A server the user typed a password for is named by its address,
+            // so its failures are an SMB server's.
+            RemoteError::SignIn if self == CloudService::WebDav => ConnectorError::SignIn,
+            RemoteError::Unreachable if self == CloudService::WebDav => {
+                ConnectorError::Unreachable {
+                    message: error.name().into(),
+                }
+            }
             RemoteError::SignIn => ConnectorError::CloudSignIn { service: self },
             RemoteError::Denied => ConnectorError::AccessDenied,
             RemoteError::Unreachable => ConnectorError::CloudUnreachable { service: self },
@@ -72,7 +170,7 @@ pub fn cloud_sign_in(
     service: CloudService,
     redirect: String,
 ) -> Result<CloudSignIn, ConnectorError> {
-    let begun = sign_in::begin(&service.provider(), &redirect).map_err(|e| service.error(e))?;
+    let begun = sign_in::begin(&service.provider()?, &redirect).map_err(|e| service.error(e))?;
     Ok(CloudSignIn {
         url: begun.url,
         state: begun.state,
@@ -89,13 +187,13 @@ pub fn cloud_finish_sign_in(
     code: String,
     redirect: String,
 ) -> Result<String, ConnectorError> {
-    sign_in::finish(&service.provider(), &verifier, &code, &redirect).map_err(|e| service.error(e))
+    sign_in::finish(&service.provider()?, &verifier, &code, &redirect).map_err(|e| service.error(e))
 }
 
 #[derive(uniffi::Object)]
 pub struct CloudFolder {
     service: CloudService,
-    store: Mutex<Cached<Box<dyn Store + Send>>>,
+    store: Mutex<FolderStore>,
 }
 
 #[uniffi::export]
@@ -109,23 +207,13 @@ impl CloudFolder {
         refresh_token: String,
         root: String,
     ) -> Result<Arc<Self>, ConnectorError> {
-        let mut store = service.store(&refresh_token, &root);
-        let mut found = store.kind("");
-        for _ in 0..SET_UP_TRIES {
-            if found != Err(RemoteError::SettingUp) {
-                break;
-            }
-            std::thread::sleep(SET_UP_WAIT);
-            found = store.kind("");
-        }
-        match found.map_err(|e| service.error(e))? {
-            Some(Kind::Dir) => {}
-            _ => return Err(ConnectorError::NotFound),
-        }
-        Ok(Arc::new(Self {
-            service,
-            store: Mutex::new(store),
-        }))
+        Self::open(service, service.store(&refresh_token, &root)?)
+    }
+
+    /// Opens a folder on a WebDAV server.
+    #[uniffi::constructor]
+    pub fn connect_web_dav(location: WebDavLocation) -> Result<Arc<Self>, ConnectorError> {
+        Self::open(location.service, location.store())
     }
 
     /// Called as each pass begins, before any other call: it asks the
@@ -225,7 +313,26 @@ impl CloudFolder {
 }
 
 impl CloudFolder {
-    fn store(&self) -> MutexGuard<'_, Cached<Box<dyn Store + Send>>> {
+    fn open(service: CloudService, mut store: FolderStore) -> Result<Arc<Self>, ConnectorError> {
+        let mut found = store.kind("");
+        for _ in 0..SET_UP_TRIES {
+            if found != Err(RemoteError::SettingUp) {
+                break;
+            }
+            std::thread::sleep(SET_UP_WAIT);
+            found = store.kind("");
+        }
+        match found.map_err(|e| service.error(e))? {
+            Some(Kind::Dir) => {}
+            _ => return Err(ConnectorError::NotFound),
+        }
+        Ok(Arc::new(Self {
+            service,
+            store: Mutex::new(store),
+        }))
+    }
+
+    fn store(&self) -> MutexGuard<'_, FolderStore> {
         self.store.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -244,7 +351,8 @@ const SET_UP_TRIES: usize = 30;
 const SET_UP_WAIT: Duration = Duration::from_secs(3);
 
 /// How long the watch rests between asking what changed. Neither OneDrive
-/// nor Google Drive holds a request until something does.
+/// nor a WebDAV server holds a request until something does, and a WebDAV
+/// server can't say, so each time counts as a change there.
 const ASK_EVERY: Duration = Duration::from_secs(10);
 
 /// A watch on a folder kept with a cloud provider and everything in it.
@@ -264,16 +372,13 @@ impl CloudWatcher {
         refresh_token: String,
         root: String,
     ) -> Result<Arc<Self>, ConnectorError> {
-        let mut store: Box<dyn Store + Send> = Box::new(service.store(&refresh_token, &root));
-        store.changed().map_err(|e| service.error(e))?;
-        // The change notice is told from the ids of the folders seen, so
-        // the ones Sval's files are in are looked at first.
-        see_folders(store.as_mut()).map_err(|e| service.error(e))?;
-        Ok(Arc::new(Self {
-            service,
-            store: Mutex::new(store),
-            stop: Stop::new(),
-        }))
+        Self::start(service, service.store(&refresh_token, &root)?)
+    }
+
+    /// Starts watching a folder on a WebDAV server.
+    #[uniffi::constructor]
+    pub fn watch_web_dav(location: WebDavLocation) -> Result<Arc<Self>, ConnectorError> {
+        Self::start(location.service, location.store())
     }
 
     /// Waits until something in the folder changes, and says true, or false
@@ -295,6 +400,20 @@ impl CloudWatcher {
     /// Ends the wait under way, and every wait after it, with false.
     pub fn cancel(&self) {
         self.stop.stop();
+    }
+}
+
+impl CloudWatcher {
+    fn start(service: CloudService, mut store: FolderStore) -> Result<Arc<Self>, ConnectorError> {
+        store.changed().map_err(|e| service.error(e))?;
+        // The change notice is told from the ids of the folders seen, so
+        // the ones Sval's files are in are looked at first.
+        see_folders(&mut store).map_err(|e| service.error(e))?;
+        Ok(Arc::new(Self {
+            service,
+            store: Mutex::new(Box::new(store)),
+            stop: Stop::new(),
+        }))
     }
 }
 
@@ -331,6 +450,18 @@ mod tests {
             error(RemoteError::NotFound),
             ConnectorError::NotFound
         ));
+    }
+
+    #[test]
+    fn a_typed_servers_failure_is_a_servers() {
+        let error = |e| CloudService::WebDav.error(e);
+        assert!(matches!(error(RemoteError::SignIn), ConnectorError::SignIn));
+        assert!(matches!(
+            error(RemoteError::Unreachable),
+            ConnectorError::Unreachable { .. }
+        ));
+        // It has no page to sign in on.
+        assert!(cloud_sign_in(CloudService::WebDav, "x://y".into()).is_err());
     }
 
     #[test]

@@ -317,3 +317,187 @@ add_task(async function a_page_that_goes_there_by_script_signs_in() {
   });
   Assert.equal(asked.body.get("code"), "c9");
 });
+
+/**
+ * A server that answers as Nextcloud's Login Flow v2 does, below `/cloud`.
+ *
+ * @returns {object} `address`, what the user typed; `allow()`, their consent;
+ *   and `asked`, the requests it took.
+ */
+function nextcloud() {
+  const server = new HttpServer();
+  const asked = [];
+  let allowed = false;
+  const json = (path, answer) =>
+    server.registerPathHandler(path, (request, reply) => {
+      const header = name =>
+        request.hasHeader(name) ? request.getHeader(name) : null;
+      asked.push({
+        path,
+        method: request.method,
+        agent: header("User-Agent"),
+        auth: header("Authorization"),
+      });
+      const body = answer();
+      if (!body) {
+        reply.setStatusLine(request.httpVersion, 404, "Not Found");
+        return;
+      }
+      reply.setHeader("Content-Type", "application/json");
+      // `write` takes a string of bytes.
+      const bytes = new TextEncoder().encode(JSON.stringify(body));
+      reply.write(String.fromCharCode(...bytes));
+    });
+  server.start(-1);
+  const host = `localhost:${server.identity.primaryPort}`;
+  json("/cloud/index.php/login/v2", () => ({
+    poll: { token: "t1", endpoint: `http://${host}/cloud/login/v2/poll` },
+    login: `http://${host}/cloud/login/v2/flow/f1`,
+  }));
+  json("/cloud/login/v2/poll", () =>
+    allowed
+      ? {
+          server: `http://${host}/cloud`,
+          loginName: "zoë@example.com",
+          appPassword: "app password",
+        }
+      : null
+  );
+  json("/cloud/ocs/v2.php/cloud/user", () => ({
+    ocs: { data: { id: "zoe 1" } },
+  }));
+  registerCleanupFunction(() => new Promise(done => server.stop(done)));
+  SvalCloudSignIn._fetch = (...args) => fetch(...args);
+  SvalCloudSignIn._nextcloudScheme = "http";
+  SvalCloudSignIn._nextcloudPollMs = 20;
+  return { host, asked, allow: () => (allowed = true) };
+}
+
+add_task(async function a_nextcloud_gives_sval_a_password_of_its_own() {
+  const opened = fakePage();
+  const { host, asked, allow } = nextcloud();
+  const signedIn = SvalCloudSignIn.signInToNextcloud({
+    host,
+    path: "cloud/index.php/apps/files",
+  });
+  await waitForCondition(() => opened.length, "Nextcloud's page");
+  Assert.equal(opened[0].url, `http://${host}/cloud/login/v2/flow/f1`);
+  const polls = () => asked.filter(({ path }) => path.endsWith("/poll"));
+  await waitForCondition(() => polls().length > 1, "Sval to ask again");
+  Assert.ok(
+    !opened[0].closed,
+    "the page stays open until the user allows Sval"
+  );
+  allow();
+  Assert.deepEqual(await within(signedIn, WAIT_MS, "the password"), {
+    host,
+    base: "cloud/remote.php/dav/files/zoe 1",
+    username: "zoë@example.com",
+    password: "app password",
+  });
+  Assert.ok(opened[0].closed, "the page closes");
+  Assert.equal(asked[0].method, "POST");
+  Assert.equal(asked[0].agent, "Sval", "the server names the password Sval");
+  Assert.equal(asked[0].auth, null);
+  const who = asked.at(-1).auth.replace("Basic ", "");
+  Assert.equal(
+    new TextDecoder().decode(Uint8Array.from(atob(who), c => c.charCodeAt(0))),
+    "zoë@example.com:app password"
+  );
+});
+
+add_task(async function another_sign_in_ends_a_nextclouds() {
+  const opened = fakePage();
+  const { host } = nextcloud();
+  const signedIn = SvalCloudSignIn.signInToNextcloud({ host, path: "cloud" });
+  await waitForCondition(() => opened.length, "Nextcloud's page");
+  // Another sign-in ends this one as a closed page does.
+  const other = SvalCloudSignIn.signIn("dropbox");
+  await Assert.rejects(
+    within(signedIn, WAIT_MS, "the refusal"),
+    err =>
+      err.name === "SignInCancelled" &&
+      SvalCloudSignIn.nextcloudProblem(err, host) === null
+  );
+  Assert.ok(opened[0].closed, "the page closes");
+  await waitForCondition(() => opened.length > 1, "Dropbox's page");
+  const state = new URL(opened[1].url).searchParams.get("state");
+  SvalCloudSignIn.claimRedirect(redirect({ error: "access_denied", state }));
+  await Assert.rejects(other, err => err.name === "SignInCancelled");
+});
+
+add_task(async function an_address_with_no_nextcloud_says_so() {
+  fakePage();
+  const { host } = nextcloud();
+  const problem = async at => {
+    try {
+      await SvalCloudSignIn.signInToNextcloud(at);
+    } catch (err) {
+      return SvalCloudSignIn.nextcloudProblem(err, at.host);
+    }
+    return null;
+  };
+  const elsewhere = await problem({ host, path: "elsewhere" });
+  Assert.ok(elsewhere.includes("can't find a Nextcloud"), elsewhere);
+  // A server that takes the connection and says nothing: `httpd.js` waits
+  // for the rest of what it takes for a request.
+  const { _nextcloudAnswerMs } = SvalCloudSignIn;
+  SvalCloudSignIn._nextcloudAnswerMs = 200;
+  SvalCloudSignIn._nextcloudScheme = "https";
+  const silent = await problem({ host, path: "cloud" });
+  Assert.ok(silent.includes("can't reach"), silent);
+  SvalCloudSignIn._nextcloudAnswerMs = _nextcloudAnswerMs;
+  // Nothing listens on a server that has stopped.
+  const gone = new HttpServer();
+  gone.start(-1);
+  const at = `localhost:${gone.identity.primaryPort}`;
+  await new Promise(done => gone.stop(done));
+  const unanswered = await problem({ host: at, path: "" });
+  Assert.ok(unanswered.includes("can't reach"), unanswered);
+});
+
+add_task(async function only_a_web_page_is_opened_to_sign_in() {
+  SvalCloudSignIn._nextcloudScheme = "https";
+  SvalCloudSignIn._nextcloudPollMs = 20;
+  const asked = [];
+  const signInWith = login => {
+    SvalCloudSignIn._fetch = async url => {
+      asked.push(url);
+      return {
+        ok: asked.length === 1,
+        status: 404,
+        json: async () => ({
+          poll: { token: "t", endpoint: "http://cloud.example/poll" },
+          login,
+        }),
+      };
+    };
+    asked.length = 0;
+    return SvalCloudSignIn.signInToNextcloud({ host: "10.0.0.2", path: "" });
+  };
+  for (const login of [
+    "file:///etc/passwd",
+    "chrome://browser/content/browser.xhtml",
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "/login/v2/flow",
+    null,
+  ]) {
+    const opened = fakePage();
+    await Assert.rejects(signInWith(login), err => err.name === "NotNextcloud");
+    Assert.equal(opened.length, 0, `${login} isn't opened`);
+  }
+
+  // A server behind a proxy names its pages with plain HTTP.
+  const opened = fakePage();
+  const signedIn = signInWith("http://cloud.example/login/v2/flow/f");
+  await waitForCondition(() => asked.length > 1, "the server is asked");
+  Assert.equal(opened[0].url, "https://cloud.example/login/v2/flow/f");
+  Assert.equal(asked[1], "https://cloud.example/poll");
+  const other = SvalCloudSignIn.signIn("dropbox");
+  await Assert.rejects(signedIn, err => err.name === "SignInCancelled");
+  await waitForCondition(() => opened.length > 1, "Dropbox's page");
+  const state = new URL(opened[1].url).searchParams.get("state");
+  SvalCloudSignIn.claimRedirect(redirect({ error: "access_denied", state }));
+  await Assert.rejects(other, err => err.name === "SignInCancelled");
+});

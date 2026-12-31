@@ -18,6 +18,10 @@
  * the load and settles the sign-in from the address.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/first-run.ftl");
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -62,6 +66,20 @@ export const PROVIDERS = Object.freeze({
     tokenFields: { scope: "Files.ReadWrite offline_access" },
   },
 });
+
+/** How often a Nextcloud is asked whether the user has allowed Sval. */
+const NEXTCLOUD_POLL_MS = 2000;
+
+/** How long a Nextcloud may take over one answer. */
+const NEXTCLOUD_ANSWER_MS = 15_000;
+
+/** Thrown when an address has no Nextcloud to sign in to. */
+export class NotNextcloud extends Error {
+  constructor() {
+    super("not a Nextcloud");
+    this.name = "NotNextcloud";
+  }
+}
 
 /** Thrown when the user closes the provider's page or declines to allow Sval. */
 export class SignInCancelled extends Error {
@@ -304,6 +322,170 @@ class PageWatch {
 }
 
 export const SvalCloudSignIn = {
+  // Replaced in tests, whose servers have no certificate.
+  _nextcloudScheme: "https",
+  _nextcloudPollMs: NEXTCLOUD_POLL_MS,
+  _nextcloudAnswerMs: NEXTCLOUD_ANSWER_MS,
+
+  /**
+   * Signs in to a Nextcloud with its Login Flow v2: the server's own page
+   * asks the user, with a second factor where they use one, and gives Sval a
+   * password of its own, which the user can revoke on the server.
+   *
+   * @param {{host: string, path: string}} address Where the server is
+   *   (`serverAddress`). A folder's address there serves too.
+   * @returns {Promise<{host: string, base: string, username: string,
+   *   password: string}>} `base` is where the server keeps the user's files.
+   * @throws {SignInCancelled} when the user closes the page.
+   * @throws {NotNextcloud} when the server offers no such sign-in.
+   */
+  async signInToNextcloud({ host, path }) {
+    pending?.reject(new SignInCancelled());
+    // An address copied from a browser or from Nextcloud's settings goes on
+    // past the server's own.
+    const at = path.replace(
+      /(^|\/)(index\.php|remote\.php|apps|login)(\/.*)?$/,
+      ""
+    );
+    const below = at.split("/").filter(Boolean).map(encodeURIComponent);
+    const server = [`${this._nextcloudScheme}://${host}`, ...below].join("/");
+    // The server names the password it makes after this.
+    const headers = { "User-Agent": "Sval", "OCS-APIRequest": "true" };
+    const ask = (url, init = {}) => {
+      // `AbortSignal.timeout` needs a window, which a system module has none
+      // of. The timer runs on after the answer, whose body it covers too.
+      const late = new AbortController();
+      lazy.setTimeout(() => late.abort(), this._nextcloudAnswerMs);
+      return this._fetch(url, {
+        credentials: "omit",
+        redirect: "error",
+        signal: late.signal,
+        ...init,
+        headers: { ...headers, ...init.headers },
+      });
+    };
+    const begun = await ask(`${server}/index.php/login/v2`, { method: "POST" });
+    const flow = begun.ok ? await begun.json().catch(() => null) : null;
+    // Only a web address is opened or asked. A Nextcloud behind a proxy may
+    // think it is on plain HTTP and name its pages so, and Sval sends nothing
+    // there. The host may be another than the one typed: a server reached by
+    // its address at home names its public one.
+    const secured = url => {
+      const named = typeof url === "string" ? URL.parse(url) : null;
+      if (!["http:", "https:"].includes(named?.protocol)) {
+        return null;
+      }
+      named.protocol = `${this._nextcloudScheme}:`;
+      return named.href;
+    };
+    const { token } = flow?.poll ?? {};
+    const endpoint = secured(flow?.poll?.endpoint);
+    const login = secured(flow?.login);
+    if (typeof token !== "string" || !endpoint || !login) {
+      throw new NotNextcloud();
+    }
+    const given = await this._whileOpen(login, async isOver => {
+      while (!isOver()) {
+        await new Promise(done => lazy.setTimeout(done, this._nextcloudPollMs));
+        // 404 until the user has allowed Sval, then 200 once.
+        const answer = isOver()
+          ? null
+          : await ask(endpoint, {
+              method: "POST",
+              body: new URLSearchParams({ token }),
+            }).catch(() => null);
+        if (answer?.ok) {
+          return answer.json();
+        }
+      }
+      return null;
+    });
+    const username = given?.loginName;
+    const password = given?.appPassword;
+    if (typeof username !== "string" || typeof password !== "string") {
+      throw new Error("Nextcloud gave no password");
+    }
+    // The files are kept by the user's id, which the name they sign in with,
+    // such as an email address, need not be.
+    const basic = btoa(
+      String.fromCharCode(
+        ...new TextEncoder().encode(`${username}:${password}`)
+      )
+    );
+    const who = await ask(`${server}/ocs/v2.php/cloud/user?format=json`, {
+      headers: { Authorization: `Basic ${basic}` },
+    });
+    const id = who.ok ? (await who.json())?.ocs?.data?.id : null;
+    if (typeof id !== "string" || !id) {
+      throw new Error(`Nextcloud didn't name the user: ${who.status}`);
+    }
+    const base = [at, "remote.php/dav/files", id].filter(Boolean).join("/");
+    return { host, base, username, password };
+  },
+
+  /**
+   * Why `signInToNextcloud` failed, for the dialog that asked the address.
+   *
+   * @param {Error} err What it threw.
+   * @param {string} host
+   * @returns {?string} null when the user gave up.
+   */
+  nextcloudProblem(err, host) {
+    if (err?.name === "SignInCancelled") {
+      return null;
+    }
+    lazy.SvalLog.warn(
+      `signing in to nextcloud failed: ${lazy.SvalLog.errorName(err)}`
+    );
+    if (err?.name === "NotNextcloud") {
+      return text("first-run-remote-nextcloud-missing", { host });
+    }
+    // What `fetch` throws when nothing answers, at once or in time.
+    if (["TypeError", "AbortError"].includes(err?.name)) {
+      return text("first-run-remote-webdav-unreachable", { host });
+    }
+    return text("first-run-remote-nextcloud-sign-in-failed");
+  },
+
+  /**
+   * Opens a sign-in page and closes it once `work` is done. The user closing
+   * the page, or another sign-in, ends the wait.
+   *
+   * @param {string} url
+   * @param {Function} work Called with a function that says whether the wait
+   *   is over.
+   * @returns {Promise<*>} what `work` resolved to.
+   * @throws {SignInCancelled}
+   */
+  async _whileOpen(url, work) {
+    let over = false;
+    let win = null;
+    const mine = {};
+    const closed = Promise.withResolvers();
+    mine.reject = err => closed.reject(err);
+    const onClosed = subject => {
+      if (subject === win) {
+        win = null;
+        closed.reject(new SignInCancelled());
+      }
+    };
+    pending = mine;
+    Services.obs.addObserver(onClosed, "domwindowclosed");
+    try {
+      win = this._openPage(url);
+      return await Promise.race([work(() => over), closed.promise]);
+    } finally {
+      over = true;
+      Services.obs.removeObserver(onClosed, "domwindowclosed");
+      if (pending === mine) {
+        pending = null;
+      }
+      if (win && !win.closed) {
+        win.close();
+      }
+    }
+  },
+
   // Replaced in tests.
   _fetch: (...args) => fetch(...args),
   _openPage: url => lazy.SvalPeek.open(Services.io.newURI(url)),
@@ -441,7 +623,7 @@ export const SvalCloudSignIn = {
     } catch {
       return;
     }
-    if (pending && isRedirect(pending.provider, to)) {
+    if (pending?.provider && isRedirect(pending.provider, to)) {
       channel.cancel(Cr.NS_BINDING_ABORTED);
       this.claimRedirect(to);
     }
@@ -455,7 +637,7 @@ export const SvalCloudSignIn = {
    */
   _examineRequest(subject) {
     const channel = subject.QueryInterface(Ci.nsIHttpChannel);
-    if (pending && isRedirect(pending.provider, channel.URI)) {
+    if (pending?.provider && isRedirect(pending.provider, channel.URI)) {
       channel.cancel(Cr.NS_BINDING_ABORTED);
       this.claimRedirect(channel.URI);
     }

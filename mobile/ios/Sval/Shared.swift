@@ -43,6 +43,8 @@ enum Source: Equatable {
     case dropbox(String)
     /// A folder with another cloud provider, by its path there (`Sval`).
     case cloud(CloudService, String)
+    /// A folder on a WebDAV server, a Nextcloud's included.
+    case webDav(WebDavLocation)
 }
 
 /// A folder on an SMB share, through the Rust connector. Each call blocks on
@@ -318,6 +320,8 @@ extension CloudService {
     var name: String {
         switch self {
         case .oneDrive: "OneDrive"
+        case .nextcloud: "Nextcloud"
+        case .webDav: "WebDAV"
         }
     }
 
@@ -325,12 +329,59 @@ extension CloudService {
     var key: String {
         switch self {
         case .oneDrive: "onedrive"
+        case .nextcloud: "nextcloud"
+        case .webDav: "webdav"
         }
     }
 
     init?(key: String) {
-        guard key == Self.oneDrive.key else { return nil }
-        self = .oneDrive
+        guard let service = [Self.oneDrive, .nextcloud, .webDav].first(where: { $0.key == key }) else { return nil }
+        self = service
+    }
+}
+
+extension WebDavLocation {
+    /// The folders from the top of what the user sees to this one. Where a
+    /// Nextcloud keeps a user's files (`remote.php/dav/files/<id>`) is left
+    /// out.
+    var folders: [String] {
+        let parts = path.split(separator: "/").map(String.init)
+        guard service == .nextcloud, let files = parts.firstIndex(of: "remote.php") else { return parts }
+        return Array(parts.dropFirst(files + 4))
+    }
+
+    /// What the top goes by.
+    var topNames: [String] { [service == .nextcloud ? service.name : host] }
+}
+
+/// Where a folder on a WebDAV server is, kept between launches. The password
+/// is kept in the Keychain, apart from the rest.
+enum WebDavSettings {
+    private static let key = "webDavLocation"
+
+    static func save(_ location: WebDavLocation) throws {
+        try Secrets.keychain.storeWebDavPassword(Data(location.password.utf8))
+        let fields = [
+            "service": location.service.key, "host": location.host,
+            "path": location.path, "username": location.username,
+        ]
+        UserDefaults.standard.set(fields, forKey: key)
+    }
+
+    static func load() -> WebDavLocation? {
+        guard let fields = UserDefaults.standard.dictionary(forKey: key) as? [String: String],
+              let service = fields["service"].flatMap(CloudService.init(key:)),
+              let host = fields["host"], let path = fields["path"],
+              let password = Secrets.keychain.webDavPassword()
+        else { return nil }
+        return WebDavLocation(
+            service: service, host: host, path: path, username: fields["username"] ?? "",
+            password: String(decoding: password, as: UTF8.self))
+    }
+
+    static func forget() {
+        UserDefaults.standard.removeObject(forKey: key)
+        Secrets.keychain.forgetWebDavPassword()
     }
 }
 

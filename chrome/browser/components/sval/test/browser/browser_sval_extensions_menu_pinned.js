@@ -56,6 +56,22 @@ async function closeMenu(panel) {
 }
 
 /**
+ * Closes the popup an extension's row opened. The extensions menu can't open
+ * while the popup is up. The popup's page can load before its panel shows,
+ * since a press on the row preloads it.
+ */
+async function closeExtensionPopup() {
+  const popup = () => document.getElementById("customizationui-widget-panel");
+  await TestUtils.waitForCondition(
+    () => popup()?.state === "open",
+    "the extension's popup shows"
+  );
+  const hidden = BrowserTestUtils.waitForPopupEvent(popup(), "hidden");
+  popup().hidePopup();
+  await within(hidden, 10_000, "the extension's popup closing");
+}
+
+/**
  * @param {Element} panel
  * @returns {Element[]} The rows the menu shows, which leave out the buttons
  *   it holds out of sight.
@@ -211,12 +227,7 @@ add_task(async function test_pinned_row_opens_its_popup() {
     10_000,
     "the extension's popup opening"
   );
-  const view = document.getElementById("customizationui-widget-panel");
-  if (view) {
-    const viewHidden = BrowserTestUtils.waitForPopupEvent(view, "hidden");
-    view.hidePopup();
-    await within(viewHidden, 10_000, "the extension's popup closing");
-  }
+  await closeExtensionPopup();
 });
 
 add_task(async function test_pin_button_pins_and_unpins() {
@@ -423,6 +434,7 @@ add_task(async function test_unpinned_row_opens_its_popup() {
     10_000,
     "the extension's popup opening"
   );
+  await closeExtensionPopup();
 });
 
 add_task(async function test_row_shows_what_the_button_shows() {

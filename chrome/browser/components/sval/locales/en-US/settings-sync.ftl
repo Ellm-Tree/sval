@@ -41,6 +41,8 @@ settings-sync-set-up-again-add-device = Add a device…
 settings-sync-sign-in-failed = { -brand-short-name } couldn't sign in to { $service }.
 settings-sync-sign-in-not-saved = { -brand-short-name } couldn't save the { $service } sign-in, so the sync folder didn't change.
 settings-sync-password-not-saved = { -brand-short-name } couldn't save the password, so the sync folder didn't change.
+settings-sync-connect-nextcloud-title = Connect to Nextcloud
+settings-sync-connect-webdav-title = Connect to a WebDAV server
 settings-sync-connecting = Connecting to { $where }…
 settings-sync-browser-title-server = Choose a folder on { $host }
 settings-sync-browser-title-cloud = Choose a { $service } folder
@@ -191,17 +193,19 @@ settings-sync-tailnet-pairing-label = Agent access through Tailscale
 ## sync folder's row and the reminder to back up the sync key.
 
 settings-sync-heading = Sync
-# The four places, each a button. They also fill the dialog that
+# The places, each a button. They also fill the dialog that
 # settings-sync-folder-change opens.
 settings-sync-choose-local = A folder on this device…
 settings-sync-choose-smb = A folder on an SMB server…
+settings-sync-choose-webdav = A folder on a WebDAV server…
+settings-sync-choose-nextcloud = A folder in Nextcloud…
 settings-sync-choose-dropbox = A folder in Dropbox…
 settings-sync-choose-onedrive = A folder in OneDrive…
 settings-sync-folder-label = Sync folder
 settings-sync-folder-change = Change…
 settings-sync-backup-missing = You haven't saved a backup of your sync key.
 settings-sync-backup-save = Save a backup…
-# The title of the dialog that lists the four places.
+# The title of the dialog that lists the places.
 settings-sync-location-title = Where should { -brand-short-name } sync?
 settings-sync-location-cancel = Cancel
 
@@ -220,8 +224,8 @@ settings-sync-browser-back = Back
 settings-sync-browser-cancel = Cancel
 settings-sync-browser-use = Use this folder
 
-## The dialog that connects to an SMB server. A share is a folder the
-## server offers.
+## The dialogs that connect to an SMB server, a WebDAV server or a
+## Nextcloud. A share is a folder an SMB server offers.
 
 settings-sync-server-title = Connect to an SMB server
 settings-sync-server-host = Server address

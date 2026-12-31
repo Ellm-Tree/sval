@@ -26,6 +26,7 @@ import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   isRemoteRoot,
   parseCloudRoot,
+  parseWebDavRoot,
   remoteFolderName,
   remoteFolderPlace,
 } from "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs";
@@ -3956,6 +3957,12 @@ export function lastSyncedLabel(lastSynced, now) {
 }
 
 /**
+ * The servers Sval signs in to with a username and password, by the `via` of
+ * a sync page's location, and what each kind goes by.
+ */
+const SERVER_KINDS = Object.freeze({ smb: "SMB", webdav: "WebDAV" });
+
+/**
  * Cloud folders macOS's File Provider mounts under `~/Library/CloudStorage`,
  * by the prefix of the mount's name, and the name each service goes by.
  */
@@ -4696,9 +4703,16 @@ function pageFor(input) {
   }
 
   let via = "folder";
-  const cloud = parseCloudRoot(sharedRoot);
+  const webDav = parseWebDavRoot(sharedRoot);
+  // What a page of the provider's own signs in to.
+  const cloud =
+    webDav?.service === "nextcloud"
+      ? { service: "nextcloud", name: "Nextcloud" }
+      : parseCloudRoot(sharedRoot);
   if (cloud) {
     via = cloud.service;
+  } else if (webDav) {
+    via = "webdav";
   } else if (isRemoteRoot(sharedRoot)) {
     via = "smb";
   }
@@ -4708,8 +4722,10 @@ function pageFor(input) {
     stopBody = text("panel-sync-stop-body-cloud", {
       service: cloud.name,
     });
-  } else if (via === "smb") {
-    stopBody = text("panel-sync-stop-body-smb");
+  } else if (via in SERVER_KINDS) {
+    stopBody = text("panel-sync-stop-body-server", {
+      server: SERVER_KINDS[via],
+    });
   }
   const keyPresent = state.keyState === "present";
   Object.assign(page, {
@@ -4829,9 +4845,16 @@ function pageFor(input) {
               },
             }
           : {
-              title: text("panel-sync-sign-in-smb-title"),
-              detail: text("panel-sync-sign-in-smb-detail"),
-              primary: act("panel-sync-edit-connection", "chooseSmb"),
+              title: text("panel-sync-sign-in-server-title", {
+                server: SERVER_KINDS[via],
+              }),
+              detail: text("panel-sync-sign-in-server-detail", {
+                server: SERVER_KINDS[via],
+              }),
+              primary: act(
+                "panel-sync-edit-connection",
+                via === "smb" ? "chooseSmb" : `choose:${via}`
+              ),
             }
       );
       break;

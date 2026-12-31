@@ -102,13 +102,14 @@ first-run-question-join-detail = Bring your Workspaces to this device.
 ## Joining another device: choosing the folder the other device syncs to
 ## Variables:
 ##   $name (String) - A cloud service, such as "Dropbox".
-##   $where (String) - A cloud service or an SMB server's address.
+##   $where (String) - A cloud service or a file server's address.
 ##   $host (String) - An SMB server's address, such as "nas.local".
 
 first-run-join-folder-heading = Choose the folder your other device syncs to
 first-run-join-folder-body = { -brand-short-name } looks for your Workspaces in that folder.
 first-run-choose-folder = Choose folder…
 first-run-connect-smb = Connect to SMB server…
+first-run-connect-webdav = Connect to WebDAV server…
 first-run-connect-cloud = Connect to { $name }…
 first-run-setting-up = Setting up sync through { $where }…
 first-run-connecting = Connecting to { $where }…
@@ -125,8 +126,13 @@ first-run-start-syncing-here = Start syncing here
 first-run-folder-empty = No other devices are syncing to this folder.
 first-run-folder-empty-icloud = No other devices are syncing to this folder. If you just set up iCloud Drive on this device, your files may still be downloading.
 
-## Connecting to an SMB server
+## Connecting to an SMB or WebDAV server, or to a Nextcloud. All three use
+## the same labels for their fields.
+## Variables:
+##   $host (String) - The server's address, such as "nas.local".
 
+first-run-webdav-heading = Connect to a WebDAV server
+first-run-nextcloud-heading = Connect to Nextcloud
 first-run-smb-heading = Connect to an SMB server
 first-run-smb-host = Server address
 # The name of a shared folder on the server.
@@ -338,10 +344,10 @@ first-run-card-done = Done
 ## What went wrong with a folder on an SMB server or in a cloud service.
 ## Settings shows these too, where it connects to such a folder.
 ## Variables:
-##   $host (String) - The SMB server's address, such as "nas.local".
+##   $host (String) - The server's address, such as "nas.local".
 ##   $name (String) - The cloud service, such as "Dropbox"; in the
-##     messages about making a folder, the cloud service or the SMB
-##     server's address.
+##     messages about making a folder or about WebDAV, the cloud service or
+##     the server's address.
 ##   $code (String) - The error the service sent back, such as "503".
 
 first-run-remote-smb-sign-in = { $host } didn't accept the username and password you entered.
@@ -359,6 +365,19 @@ first-run-remote-cloud-unreadable = { -brand-short-name } couldn't open your { $
 first-run-remote-cloud-setting-up = { $name } is still setting up your storage. Try again in a few minutes.
 first-run-remote-smb-unreachable = { -brand-short-name } can't reach { $host }. Check the server address and make sure this device is on the same network as the server.
 first-run-remote-cloud-unreachable = { -brand-short-name } can't reach { $name }. Check your internet connection.
+first-run-remote-webdav-sign-in = { $host } didn't accept the username and password you entered.
+first-run-remote-webdav-denied = { $name } doesn't let { -brand-short-name } open the folder.
+first-run-remote-webdav-gone = { -brand-short-name } can't find a WebDAV folder at { $host }. Check the server address.
+# $folder is the folder's name or path on the server.
+first-run-remote-webdav-gone-folder = { -brand-short-name } can't find the folder “{ $folder }” on { $name }.
+first-run-remote-webdav-not-webdav = { $host } doesn't offer WebDAV at the address you entered. Check the server address.
+first-run-remote-webdav-certificate = This device doesn't trust the certificate that { $host } uses.
+first-run-remote-webdav-refused = { -brand-short-name } couldn't open the folder because { $name } sent back an error: { $code }.
+first-run-remote-webdav-unreachable = { -brand-short-name } can't reach { $host } over HTTPS. Check the server address and your network connection.
+first-run-remote-nextcloud-gone = { -brand-short-name } can't find your files on { $name }.
+first-run-remote-nextcloud-not-webdav = { -brand-short-name } couldn't open the folder on Nextcloud.
+first-run-remote-nextcloud-missing = { -brand-short-name } can't find a Nextcloud at { $host }. Check the server address.
+first-run-remote-nextcloud-sign-in-failed = { -brand-short-name } couldn't sign in to Nextcloud.
 first-run-remote-make-refused = { -brand-short-name } couldn't make the folder because { $name } sent back an error: { $code }.
 first-run-remote-make-not-made = { $name } couldn't make a folder with that name. Try a different name.
 first-run-remote-make-denied = { $name } doesn't let { -brand-short-name } make the folder.

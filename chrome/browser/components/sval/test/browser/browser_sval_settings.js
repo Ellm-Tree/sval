@@ -285,6 +285,111 @@ add_task(async function a_folder_on_a_server_is_chosen_with_its_password() {
   Assert.ok(!byId("sval-server-dialog").open, "Cancel closes it");
 });
 
+add_task(async function a_webdav_or_nextcloud_folder_is_chosen() {
+  const { SvalRemoteFolder } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs"
+  );
+  const { SvalCloudSignIn } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
+  );
+  const { SvalSharedFolder } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
+  );
+  await within(SvalPanel.started, 40_000, "the panel's startup");
+  const device = await panelOnAFolder("webdav");
+  atTaskEnd(() => SvalRemoteFolder.keepOnly(null));
+  const run = SvalSharedFolder._run;
+  const signIn = SvalCloudSignIn.signInToNextcloud;
+  let refuses = true;
+  SvalSharedFolder._run = async request => {
+    if (request.op !== "listFolders") {
+      return { reachable: false, reason: "io-error", error: "NetworkError" };
+    }
+    return refuses
+      ? {
+          reachable: false,
+          reason: "io-error",
+          error: "SignInError",
+          failures: "401",
+        }
+      : { reachable: true, folders: [] };
+  };
+  SvalCloudSignIn.signInToNextcloud = async ({ host }) => ({
+    host,
+    base: "remote.php/dav/files/me",
+    username: "me",
+    password: "app password",
+  });
+  atTaskEnd(() => {
+    SvalSharedFolder._run = run;
+    SvalCloudSignIn.signInToNextcloud = signIn;
+  });
+
+  const ui = await openSvalSettings();
+  const byId = id => ui.page.document.getElementById(id);
+  const dialog = byId("sval-webdav-dialog");
+  const browser = byId("sval-cloud-dialog");
+  const uses = async (root, via) => {
+    await TestUtils.waitForCondition(
+      () => browser.open && !byId("sval-cloud-use").disabled,
+      "the folders show"
+    );
+    Assert.ok(!dialog.open, "in place of the form");
+    byId("sval-cloud-use").click();
+    await TestUtils.waitForCondition(
+      () => device.settings.sharedFolder === root && !browser.open,
+      "the folder is chosen"
+    );
+    await TestUtils.waitForCondition(
+      () =>
+        byId("sval-folder-field").dataset.via === via &&
+        BrowserTestUtils.isVisible(ui.els.storageChange) &&
+        !ui.els.storageChange.disabled,
+      "and the page shows it"
+    );
+  };
+
+  byId("sval-storage-webdav").click();
+  Assert.ok(dialog.open, "the form asks where the server is");
+  Assert.ok(BrowserTestUtils.isVisible(byId("sval-webdav-password")));
+  byId("sval-webdav-address").value = "nas.example/dav";
+  byId("sval-webdav-user").value = "me";
+  byId("sval-webdav-password").value = "hunter2";
+  byId("sval-webdav-form").requestSubmit();
+  await TestUtils.waitForCondition(
+    () => byId("sval-webdav-problem").textContent.includes("nas.example"),
+    "a refused sign-in is said"
+  );
+  Assert.ok(dialog.open, "in the form, which stays open");
+  refuses = false;
+  byId("sval-webdav-form").requestSubmit();
+  const root = "webdav://me@nas.example/dav";
+  await uses(root, "webdav");
+  Assert.deepEqual(await SvalRemoteFolder.authFor(root), {
+    password: "hunter2",
+  });
+  Assert.equal(ui.els.folderPath.textContent, "https://nas.example/dav");
+
+  await changeTheWay(ui, "choose:webdav");
+  Assert.equal(byId("sval-webdav-address").value, "nas.example/dav");
+  Assert.equal(byId("sval-webdav-password").value, "", "without its password");
+  byId("sval-webdav-cancel").click();
+
+  await changeTheWay(ui, "choose:nextcloud");
+  Assert.ok(dialog.open, "a Nextcloud's address is asked for");
+  Assert.ok(
+    BrowserTestUtils.isHidden(byId("sval-webdav-password")),
+    "and no password, since its own page signs in"
+  );
+  byId("sval-webdav-address").value = "cloud.example";
+  byId("sval-webdav-form").requestSubmit();
+  await uses(
+    "nextcloud://me@cloud.example/remote.php/dav/files/me",
+    "nextcloud"
+  );
+  Assert.equal(ui.els.folderPath.textContent, "cloud.example");
+});
+
 add_task(async function a_dropbox_folder_is_chosen_after_signing_in() {
   const { SvalRemoteFolder } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs"
@@ -393,7 +498,10 @@ add_task(async function a_onedrive_folder_is_browsed_as_a_dropbox_one_is() {
       asked.push(service);
       return "token";
     },
-    list: () => ({ reachable: true, folders: ["Documents"] }),
+    list: () => ({
+      reachable: true,
+      folders: ["Documents", ...listed.made.map(({ path }) => path)],
+    }),
   });
   const ui = await openSvalSettings();
   const byId = id => ui.page.document.getElementById(id);
@@ -430,8 +538,14 @@ add_task(async function a_onedrive_folder_is_browsed_as_a_dropbox_one_is() {
   byId("sval-cloud-new-name").value = "Tabs";
   byId("sval-cloud-new-create").click();
   await TestUtils.waitForCondition(
-    () => byId("sval-cloud-place").dataset.folder === "Tabs",
-    "the new folder opens"
+    () => listed.length === 2 && !byId("sval-cloud-use").disabled,
+    "the folders are listed again"
+  );
+  Assert.equal(byId("sval-cloud-place").dataset.folder, "", "where they were");
+  Assert.equal(
+    ui.page.document.activeElement.textContent,
+    "Tabs",
+    "with focus on the new folder"
   );
   Assert.deepEqual(
     [listed.made[0].root, listed.made[0].path, listed.made[0].auth],

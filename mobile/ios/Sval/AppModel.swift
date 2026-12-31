@@ -265,6 +265,7 @@ final class AppModel {
                         ?? SmbSettings.load().map(Source.smb)
                         ?? DropboxSettings.load().map(Source.dropbox)
                         ?? CloudSettings.load().map { Source.cloud($0.service, $0.root) }
+                        ?? WebDavSettings.load().map(Source.webDav)
                 },
                 files: { Folder(shared: $0) },
                 blocker: { ContentBlocker(formerStore: .default()) },

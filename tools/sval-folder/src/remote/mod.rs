@@ -2,18 +2,17 @@
 // Copyright 2026 Ellm Tree, Inc.
 
 //! A shared folder the helper reaches over the network: a folder on an SMB
-//! share, in the user's Dropbox (desktop connectors spec §2), or in their
-//! OneDrive (cloud connectors spec §4).
-//! The browser names one by a root of its own form, `smb://`, `dropbox:`
-//! or `onedrive:`,
-//! and sends the sign-in with each request, so a helper that was killed and
+//! share, in the user's Dropbox (desktop connectors spec §2), in their
+//! OneDrive (cloud connectors spec §4), or on a WebDAV server (§8 there).
+//! The browser names one by a root of its own form, `smb://`, `dropbox:`,
+//! `onedrive:` or `webdav://`, and sends the sign-in with each request, so a helper that was killed and
 //! started again needs nothing from the one before.
 
 pub mod smb;
 
 use serde_json::Value;
 use std::collections::HashMap;
-use sval_cloud::{cached::Cached, dropbox, onedrive};
+use sval_cloud::{cached::Cached, dropbox, onedrive, webdav};
 
 pub use sval_cloud::{join, Child, Kind, RemoteError, Result, Store};
 
@@ -33,6 +32,14 @@ pub enum Location {
     Dropbox { path: String },
     /// `onedrive:/folder...`, as `dropbox:` names a folder.
     OneDrive { path: String },
+    /// `webdav://[user@]host[:port][/folder...]`, reached over HTTPS, or
+    /// `nextcloud://` in the same form.
+    WebDav {
+        /// With `:port` when the root names one.
+        host: String,
+        path: String,
+        username: String,
+    },
 }
 
 /// Each `/`-separated segment of `path` percent-decoded, rejoined with `/`,
@@ -101,6 +108,24 @@ impl Location {
                 username,
             });
         }
+        let over_webdav = ["webdav://", "nextcloud://"];
+        if let Some(rest) = over_webdav.iter().find_map(|s| root.strip_prefix(s)) {
+            let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+            let (username, host) = match authority.rsplit_once('@') {
+                Some((user, host)) => (percent_decode(user)?, host),
+                None => (String::new(), authority),
+            };
+            // What is left goes into an address as it is.
+            let named = |b: u8| b.is_ascii_alphanumeric() || b"-._:[]".contains(&b);
+            if host.is_empty() || !host.bytes().all(named) {
+                return None;
+            }
+            return Some(Location::WebDav {
+                host: host.to_owned(),
+                path: decoded_segments(path)?,
+                username,
+            });
+        }
         let (scheme, rest) = root.split_once(':')?;
         if !rest.starts_with('/') {
             return None;
@@ -117,13 +142,13 @@ impl Location {
     }
 }
 
-/// The sign-in a request carries for a remote root, from its `auth`: an SMB
+/// The sign-in a request carries for a remote root, from its `auth`: a server's
 /// password, or a cloud provider's refresh token. None when the field is missing or
 /// does not suit the location.
 pub fn auth_for(location: &Location, request: &Value) -> Option<String> {
     let auth = request.get("auth")?;
     let field = match location {
-        Location::Smb { .. } => "password",
+        Location::Smb { .. } | Location::WebDav { .. } => "password",
         Location::Dropbox { .. } | Location::OneDrive { .. } => "refreshToken",
     };
     auth.get(field)?.as_str().map(str::to_owned)
@@ -197,6 +222,11 @@ fn open(location: &Location, auth: &str) -> Box<dyn Store + Send> {
         Location::OneDrive { path } => {
             Box::new(Cached::new(onedrive::OneDriveStore::new(auth, path)))
         }
+        Location::WebDav {
+            host,
+            path,
+            username,
+        } => Box::new(webdav::WebDavStore::new(host, path, username, auth)),
     }
 }
 
@@ -273,10 +303,41 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_webdav_root() {
+        let at = |host: &str, path: &str, username: &str| {
+            Some(Location::WebDav {
+                host: host.into(),
+                path: path.into(),
+                username: username.into(),
+            })
+        };
+        assert_eq!(
+            Location::parse("webdav://me%40home@cloud.example:8443/remote.php/dav/Sval%20Sync"),
+            at("cloud.example:8443", "remote.php/dav/Sval Sync", "me@home")
+        );
+        assert_eq!(Location::parse("webdav://nas"), at("nas", "", ""));
+        assert_eq!(Location::parse("nextcloud://me@c/a"), at("c", "a", "me"));
+        assert_eq!(
+            Location::parse("webdav://[fe80::1]:5006/a"),
+            at("[fe80::1]:5006", "a", "")
+        );
+        for refused in [
+            "webdav://",
+            "webdav:///a",
+            "webdav://a b/c",
+            "webdav://h?x/c",
+            "webdav://h/a/../b",
+        ] {
+            assert_eq!(Location::parse(refused), None, "{refused:?} is refused");
+        }
+    }
+
+    #[test]
     fn a_remote_root_is_never_a_local_one() {
         assert!(!crate::paths::is_root("smb://host/share"));
         assert!(!crate::paths::is_root("dropbox:/"));
         assert!(!crate::paths::is_root("onedrive:/"));
+        assert!(!crate::paths::is_root("webdav://nas/a"));
     }
 
     #[test]

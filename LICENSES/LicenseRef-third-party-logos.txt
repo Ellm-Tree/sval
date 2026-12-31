@@ -63,10 +63,14 @@ to name those products:
 - chrome/browser/components/sval/community/reddit.svg: Reddit, by
   Reddit, Inc., and chrome/browser/components/sval/community/bluesky.svg:
   Bluesky, by Bluesky Social, PBC, as Simple Icons draws them.
+- chrome/browser/components/sval/sync-services/*.svg: Dropbox, by Dropbox,
+  Inc., Nextcloud, by Nextcloud GmbH, and OneDrive, by Microsoft
+  Corporation, each from its owner's own files.
 
 Sval ships the search engines' logos only to show which search engine is
 which, the browsers' logos only to show which browser it imports from, the
-password managers' logos only to show which password manager is which, ,
+password managers' logos only to show which password manager is which, the
+sync services' logos only to show which service a folder is in,
 the agents' marks only to show which app or model an agent's Workspace
 belongs to, and Reddit's and Bluesky's only to show which service a link
 to Sval's community opens.

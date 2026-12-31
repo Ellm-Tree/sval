@@ -262,22 +262,13 @@
             data-command="chooseLocal"
             data-tone="primary"
           >
-            <span
-              class="sval-choice-title"
-              data-l10n-id="settings-sync-choose-local"
-            ></span>
-          </button>
-          <!-- A folder on an SMB server, which Sval signs in to itself
-               (desktop connectors spec §4). -->
-          <button
-            id="sval-storage-smb"
-            class="sval-choice"
-            data-command="chooseSmb"
-          >
-            <span
-              class="sval-choice-title"
-              data-l10n-id="settings-sync-choose-smb"
-            ></span>
+            <span class="sval-choice-title">
+              <span
+                class="sval-glyph sval-glyph-folder"
+                aria-hidden="true"
+              ></span>
+              <span data-l10n-id="settings-sync-choose-local"></span>
+            </span>
           </button>
           <!-- A folder in the user's Dropbox, which Sval signs in to itself
                (desktop connectors spec §3). -->
@@ -309,6 +300,49 @@
                 alt=""
               />
               <span data-l10n-id="settings-sync-choose-onedrive"></span>
+            </span>
+          </button>
+          <!-- A folder in the user's Nextcloud, whose own page signs them in
+               (cloud connectors spec §8). -->
+          <button
+            id="sval-storage-nextcloud"
+            class="sval-choice"
+            data-command="choose:nextcloud"
+          >
+            <span class="sval-choice-title">
+              <img
+                class="sval-button-brand"
+                src="chrome://browser/content/sval/sync-services/nextcloud.svg"
+                alt=""
+              />
+              <span data-l10n-id="settings-sync-choose-nextcloud"></span>
+            </span>
+          </button>
+          <!-- A folder on an SMB server, which Sval signs in to itself
+               (desktop connectors spec §4). -->
+          <button
+            id="sval-storage-smb"
+            class="sval-choice"
+            data-command="chooseSmb"
+          >
+            <span class="sval-choice-title">
+              <span class="sval-glyph sval-glyph-smb" aria-hidden="true"></span>
+              <span data-l10n-id="settings-sync-choose-smb"></span>
+            </span>
+          </button>
+          <!-- A folder on a WebDAV server, which Sval signs in to itself
+               (cloud connectors spec §8). -->
+          <button
+            id="sval-storage-webdav"
+            class="sval-choice"
+            data-command="choose:webdav"
+          >
+            <span class="sval-choice-title">
+              <span
+                class="sval-glyph sval-glyph-webdav"
+                aria-hidden="true"
+              ></span>
+              <span data-l10n-id="settings-sync-choose-webdav"></span>
             </span>
           </button>
         </div>
@@ -397,16 +431,13 @@
               aria-labelledby="sval-location-dialog-title"
             >
               <button class="sval-choice" data-command="chooseLocal">
-                <span
-                  class="sval-choice-title"
-                  data-l10n-id="settings-sync-choose-local"
-                ></span>
-              </button>
-              <button class="sval-choice" data-command="chooseSmb">
-                <span
-                  class="sval-choice-title"
-                  data-l10n-id="settings-sync-choose-smb"
-                ></span>
+                <span class="sval-choice-title">
+                  <span
+                    class="sval-glyph sval-glyph-folder"
+                    aria-hidden="true"
+                  ></span>
+                  <span data-l10n-id="settings-sync-choose-local"></span>
+                </span>
               </button>
               <button class="sval-choice" data-command="choose:dropbox">
                 <span class="sval-choice-title">
@@ -426,6 +457,34 @@
                     alt=""
                   />
                   <span data-l10n-id="settings-sync-choose-onedrive"></span>
+                </span>
+              </button>
+              <button class="sval-choice" data-command="choose:nextcloud">
+                <span class="sval-choice-title">
+                  <img
+                    class="sval-button-brand"
+                    src="chrome://browser/content/sval/sync-services/nextcloud.svg"
+                    alt=""
+                  />
+                  <span data-l10n-id="settings-sync-choose-nextcloud"></span>
+                </span>
+              </button>
+              <button class="sval-choice" data-command="chooseSmb">
+                <span class="sval-choice-title">
+                  <span
+                    class="sval-glyph sval-glyph-smb"
+                    aria-hidden="true"
+                  ></span>
+                  <span data-l10n-id="settings-sync-choose-smb"></span>
+                </span>
+              </button>
+              <button class="sval-choice" data-command="choose:webdav">
+                <span class="sval-choice-title">
+                  <span
+                    class="sval-glyph sval-glyph-webdav"
+                    aria-hidden="true"
+                  ></span>
+                  <span data-l10n-id="settings-sync-choose-webdav"></span>
                 </span>
               </button>
             </div>
@@ -582,7 +641,7 @@
                 id="sval-server-dialog-title"
                 data-l10n-id="settings-sync-server-title"
               ></h2>
-              <div class="sval-smb-fields">
+              <div class="sval-server-fields">
                 <label
                   class="sval-field-label"
                   for="sval-server-host"
@@ -656,6 +715,84 @@
               <sval-button
                 slot="actions"
                 id="sval-server-connect"
+                type="primary"
+                submit="submit"
+                data-l10n-id="settings-sync-server-connect"
+              ></sval-button>
+            </sval-dialog>
+          </form>
+        </dialog>
+
+        <!-- A WebDAV server's address and sign-in, or a Nextcloud's address
+             alone: its own page asks for the sign-in. -->
+        <dialog
+          id="sval-webdav-dialog"
+          aria-labelledby="sval-webdav-dialog-title"
+        >
+          <form id="sval-webdav-form" method="dialog">
+            <sval-dialog>
+              <h2 slot="title" id="sval-webdav-dialog-title"></h2>
+              <div class="sval-server-fields">
+                <label
+                  class="sval-field-label"
+                  for="sval-webdav-address"
+                  data-l10n-id="settings-sync-server-host"
+                ></label>
+                <sval-field
+                  id="sval-webdav-address"
+                  required=""
+                  spellcheck="false"
+                  autocomplete="off"
+                ></sval-field>
+                <label
+                  class="sval-field-label"
+                  for="sval-webdav-user"
+                  data-l10n-id="settings-sync-server-user"
+                ></label>
+                <sval-field
+                  id="sval-webdav-user"
+                  spellcheck="false"
+                  autocomplete="off"
+                ></sval-field>
+                <label
+                  class="sval-field-label"
+                  for="sval-webdav-password"
+                  data-l10n-id="settings-sync-server-password"
+                ></label>
+                <sval-field
+                  id="sval-webdav-password"
+                  type="password"
+                  autocomplete="off"
+                ></sval-field>
+                <!-- Where the folder this dialog names is being set up, and why
+                     it wasn't: the dialog stays open until Sval reaches it. -->
+                <p
+                  id="sval-webdav-working"
+                  class="sval-storage-working"
+                  role="status"
+                  hidden="hidden"
+                >
+                  <span class="sval-site-spinner" aria-hidden="true"></span>
+                  <span id="sval-webdav-working-text"></span>
+                </p>
+                <p
+                  id="sval-webdav-problem"
+                  class="sval-status-line"
+                  data-status="error"
+                  role="alert"
+                ></p>
+              </div>
+              <sval-button
+                slot="actions"
+                id="sval-webdav-cancel"
+                data-button="cancel"
+                data-l10n-id="settings-sync-server-cancel"
+              ></sval-button>
+              <!-- No `data-button`: the dialog closes once Sval reaches the
+                   server (`_connectWebDav`). -->
+              <sval-button
+                slot="actions"
+                id="sval-webdav-connect"
                 type="primary"
                 submit="submit"
                 data-l10n-id="settings-sync-server-connect"

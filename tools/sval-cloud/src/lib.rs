@@ -11,10 +11,13 @@
 pub mod cached;
 pub mod dropbox;
 mod http;
+pub mod nextcloud;
 pub mod onedrive;
 pub mod sign_in;
+pub mod temporary;
 #[cfg(test)]
 mod test_server;
+pub mod webdav;
 
 /// What a remote store calls an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

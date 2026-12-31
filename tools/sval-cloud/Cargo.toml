@@ -18,6 +18,10 @@ serde_json = "1"
 # The random verifier and the SHA-256 of a sign-in's PKCE. MIT or Apache-2.0.
 getrandom = "0.4"
 sha2 = "0.11"
+# A WebDAV server's sign-in header, and its listings, which are XML. MIT or
+# Apache-2.0.
+base64 = "0.23"
+roxmltree = "0.21"
 
 # HTTPS. MIT or Apache-2.0. Everywhere but Windows it runs on rustls with
 # Mozilla's roots, so nothing links a system TLS library. On Windows it runs
@@ -25,6 +29,11 @@ sha2 = "0.11"
 # cryptography does.
 [target."cfg(not(windows))".dependencies]
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
+
+# A WebDAV server's certificate may come from an authority the user
+# installed, so there the device's own trust decides.
+[target.'cfg(not(any(windows, target_os = "android")))'.dependencies]
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [target."cfg(windows)".dependencies]
 ureq = { version = "3.5.2", default-features = false, features = ["native-tls-no-default"] }

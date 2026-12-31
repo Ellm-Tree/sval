@@ -727,7 +727,7 @@ section[data-connecting] :is(.sval-fr-folder-zone, .sval-fr-actions) {
   font-weight: 700;
 }
 
-.sval-fr-smb-fields {
+.sval-fr-server-fields {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1332,7 +1332,7 @@ section[data-join="landed"] .sval-fr-join::before {
   --sval-button-quiet-hover-border: transparent;
 }
 
-/* The three ways to name the other device's folder, alike: full-width
+/* The ways to name the other device's folder, alike: full-width
  * pills with their words at the start, as Settings' Sync card draws them. */
 .sval-fr-folder-ways > sval-button {
   flex: none;
@@ -1342,7 +1342,7 @@ section[data-join="landed"] .sval-fr-join::before {
   --sval-button-padding-inline: 24px;
 }
 
-.sval-fr-choose-folder > .sval-fr-glyph {
+.sval-fr-folder-ways > sval-button > .sval-fr-glyph {
   width: 16px;
   height: 16px;
   fill: #ffffff;

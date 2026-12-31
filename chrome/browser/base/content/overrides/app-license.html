@@ -802,6 +802,8 @@ affect anyone else's copies.
   <li>concurrent-queue: Apache-2.0 OR MIT</li>
   <li>console_error_panic_hook: Apache-2.0/MIT</li>
   <li>const-oid: Apache-2.0 OR MIT</li>
+  <li>core-foundation: MIT OR Apache-2.0</li>
+  <li>core-foundation-sys: MIT OR Apache-2.0</li>
   <li>cpubits: MIT OR Apache-2.0</li>
   <li>cpufeatures: MIT OR Apache-2.0</li>
   <li>crossbeam-utils: MIT OR Apache-2.0</li>
@@ -931,6 +933,7 @@ affect anyone else's copies.
   <li>num-traits: MIT OR Apache-2.0</li>
   <li>num_enum: BSD-3-Clause OR MIT OR Apache-2.0</li>
   <li>once_cell: MIT OR Apache-2.0</li>
+  <li>openssl-probe: MIT OR Apache-2.0</li>
   <li>p384: Apache-2.0 OR MIT</li>
   <li>parking: Apache-2.0 OR MIT</li>
   <li>parking_lot: MIT OR Apache-2.0</li>
@@ -954,16 +957,21 @@ affect anyone else's copies.
   <li>rand_chacha: MIT OR Apache-2.0</li>
   <li>rand_core: MIT OR Apache-2.0</li>
   <li>rand_xoshiro: MIT OR Apache-2.0</li>
+  <li>roxmltree: MIT OR Apache-2.0</li>
   <li>rsa: MIT OR Apache-2.0</li>
   <li>rustc-hash: Apache-2.0 OR MIT</li>
   <li>rustix: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT</li>
   <li>rustls: Apache-2.0 OR ISC OR MIT</li>
+  <li>rustls-native-certs: Apache-2.0 OR ISC OR MIT</li>
   <li>rustls-pki-types: MIT OR Apache-2.0</li>
+  <li>rustls-platform-verifier: MIT OR Apache-2.0</li>
   <li>rustls-webpki: ISC</li>
   <li>safe_arch: Zlib OR Apache-2.0 OR MIT</li>
   <li>schannel: MIT</li>
   <li>scopeguard: MIT OR Apache-2.0</li>
   <li>sec1: Apache-2.0 OR MIT</li>
+  <li>security-framework: MIT OR Apache-2.0</li>
+  <li>security-framework-sys: MIT OR Apache-2.0</li>
   <li>serde: MIT OR Apache-2.0</li>
   <li>serde_columnar: MIT OR Apache-2.0</li>
   <li>serde_core: MIT OR Apache-2.0</li>
@@ -1348,7 +1356,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
-<h3>arbitrary, arrayvec, async-channel, async-executor, async-fs, async-io, async-lock, async-net, async-process, async-signal, async-task, atomic-waker, base64, bitflags, blocking, cfg-if, concurrent-queue, crossbeam-utils, either, equivalent, errno, event-listener, event-listener-strategy, fastrand, ff, futures-lite, group, hash32, hashbrown, heapless, httparse, itertools, js-sys, lazy_static, leb128, linux-raw-sys, lock_api, log, num, num-bigint, num-bigint-dig, num-complex, num-integer, num-iter, num-rational, num-traits, once_cell, parking, parking_lot, parking_lot_core, percent-encoding, piper, polling, postcard, rsa, rustix, rustls, scopeguard, signal-hook-registry, smallvec, smol, socket2, stable_deref_trait, thread_local, uuid, wasm-bindgen, wasm-bindgen-shared</h3>
+<h3>arbitrary, arrayvec, async-channel, async-executor, async-fs, async-io, async-lock, async-net, async-process, async-signal, async-task, atomic-waker, base64, bitflags, blocking, cfg-if, concurrent-queue, core-foundation, core-foundation-sys, crossbeam-utils, either, equivalent, errno, event-listener, event-listener-strategy, fastrand, ff, futures-lite, group, hash32, hashbrown, heapless, httparse, itertools, js-sys, lazy_static, leb128, linux-raw-sys, lock_api, log, num, num-bigint, num-bigint-dig, num-complex, num-integer, num-iter, num-rational, num-traits, once_cell, openssl-probe, parking, parking_lot, parking_lot_core, percent-encoding, piper, polling, postcard, roxmltree, rsa, rustix, rustls, rustls-native-certs, scopeguard, security-framework, security-framework-sys, signal-hook-registry, smallvec, smol, socket2, stable_deref_trait, thread_local, uuid, wasm-bindgen, wasm-bindgen-shared</h3>
 <pre>Apache License
                         Version 2.0, January 2004
                      http://www.apache.org/licenses/
@@ -2655,7 +2663,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 </pre>
-<h3>cfg-if, js-sys, socket2, wasm-bindgen, wasm-bindgen-shared</h3>
+<h3>cfg-if, js-sys, openssl-probe, socket2, wasm-bindgen, wasm-bindgen-shared</h3>
 <pre>Copyright (c) 2014 Alex Crichton
 
 Permission is hereby granted, free of charge, to any
@@ -2736,7 +2744,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 </pre>
-<h3>cmov, ctutils, flume, github.com/google/btree, ureq, ureq-proto, zeroize</h3>
+<h3>cmov, ctutils, flume, github.com/google/btree, rustls-platform-verifier, ureq, ureq-proto, zeroize</h3>
 <pre>Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -3422,6 +3430,33 @@ DEALINGS IN THE SOFTWARE.
 </pre>
 <h3>const-oid, der</h3>
 <pre>Copyright (c) 2020-2022 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+</pre>
+<h3>core-foundation, core-foundation-sys</h3>
+<pre>Copyright (c) 2012-2013 Mozilla Foundation
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -10147,7 +10182,30 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 </pre>
-<h3>rustls</h3>
+<h3>roxmltree</h3>
+<pre>The MIT License (MIT)
+
+Copyright (c) 2018 Yevhenii Reizner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre>
+<h3>rustls, rustls-native-certs</h3>
 <pre>Copyright (c) 2016 Joseph Birr-Pixton &lt;jpixton@gmail.com&gt;
 
 Permission is hereby granted, free of charge, to any
@@ -10174,7 +10232,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 </pre>
-<h3>rustls</h3>
+<h3>rustls, rustls-native-certs</h3>
 <pre>ISC License (ISC)
 Copyright (c) 2016, Joseph Birr-Pixton &lt;jpixton@gmail.com&gt;
 
@@ -10190,6 +10248,17 @@ DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR
 PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS
 ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
+</pre>
+<h3>rustls-native-certs</h3>
+<pre>Rustls is distributed under the following three licenses:
+
+- Apache License version 2.0.
+- MIT license.
+- ISC license.
+
+These are included as LICENSE-APACHE, LICENSE-MIT and LICENSE-ISC
+respectively.  You may use this software under the terms of any
+of these licenses, at your option.
 </pre>
 <h3>rustls-pki-types</h3>
 <pre>Apache License
@@ -10421,6 +10490,29 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 </pre>
+<h3>rustls-platform-verifier</h3>
+<pre>MIT License
+
+Copyright (c) 2022 1Password
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre>
 <h3>rustls-webpki</h3>
 <pre>Except as otherwise noted, this project is licensed under the following
 (ISC-style) terms:
@@ -10501,6 +10593,28 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+</pre>
+<h3>security-framework, security-framework-sys</h3>
+<pre>The MIT License (MIT)
+
+Copyright (c) 2015 Steven Fackler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 <h3>serde_columnar</h3>
 <pre>MIT License

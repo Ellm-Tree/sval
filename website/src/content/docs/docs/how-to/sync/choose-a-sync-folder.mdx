@@ -47,6 +47,39 @@ and Sval then asks you to sign in to OneDrive again. A work or school
 account's sign-in can end sooner, and your organization may need to approve
 Sval before you can sign in.
 
+<Since v="0.1.0-rc.18">
+
+## Sync through your Nextcloud
+
+1. Open Settings › Sync and devices.
+2. If you already sync through another folder, select **Change…** under Sync.
+3. Select **A folder in Nextcloud…**.
+4. Type the address you use to open Nextcloud in a browser, then select
+   **Connect**.
+5. On Nextcloud's page, sign in and give Sval access.
+6. In the list of folders, open the folder you want to sync through. To make
+   a new folder, select **New folder…**, type a name, then select **Create**.
+   Open the new folder from the list.
+7. Select **Use this folder**.
+
+Nextcloud gives Sval a separate password, which you can revoke under Devices &
+sessions in Nextcloud's Security settings.
+
+## Sync through a WebDAV server
+
+1. Open Settings › Sync and devices.
+2. If you already sync through another folder, select **Change…** under Sync.
+3. Select **A folder on a WebDAV server…**.
+4. Type the server's WebDAV address, your username, and your password, then
+   select **Connect**.
+5. In the list of folders, open the folder you want to sync through, then
+   select **Use this folder**.
+
+Sval connects only over HTTPS because the server gets your password with
+every request.
+
+</Since>
+
 ## Move sync to another folder
 
 1. Open Settings › Sync and devices.
@@ -95,6 +128,12 @@ syncing with the ones that use the same folder.
 - **Sval's files are missing** from the folder. In Settings › Sync and
   devices, select **Set up folder again**, or select **Choose folder…** if
   you moved the folder.
+<Since v="0.1.0-rc.18">
+
+- **This device doesn't trust the certificate** that the WebDAV server uses.
+  Install the certificate on this device, then select **Connect** again.
+
+</Since>
 
 ## Related pages
 

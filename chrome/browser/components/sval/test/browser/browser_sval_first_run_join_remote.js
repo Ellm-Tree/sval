@@ -28,9 +28,10 @@ Services.scriptloader.loadSubScript(
 const { SvalRemoteFolder } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs"
 );
-const { SignInCancelled, SvalCloudSignIn } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
-);
+const { NotNextcloud, SignInCancelled, SvalCloudSignIn } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
+  );
 
 /** The folders the stubbed Dropbox holds, by `/`-separated folder. */
 const DROPBOX_FOLDERS = {
@@ -55,6 +56,7 @@ function stubServers() {
   const real = {
     chooseSharedFolder: SvalPanel.chooseSharedFolder,
     signIn: SvalCloudSignIn.signIn,
+    signInToNextcloud: SvalCloudSignIn.signInToNextcloud,
     listFolders: SvalSharedFolder.listFolders,
     makeDir: SvalSharedFolder.makeDir,
   };
@@ -68,12 +70,25 @@ function stubServers() {
     }
     return signIn.token;
   };
+  SvalCloudSignIn.signInToNextcloud = async ({ host }) => {
+    if (signIn.cancel) {
+      throw new SignInCancelled();
+    }
+    if (signIn.missing) {
+      throw new NotNextcloud();
+    }
+    const base = "remote.php/dav/files/me";
+    return { host, base, username: "me", password: "secret" };
+  };
   const made = [];
+  // Every folder made, by its root.
+  const there = [];
   SvalSharedFolder.makeDir = async ({ root, path }) => {
     if (path.endsWith("?")) {
       return { reachable: false, reason: "io-error", error: "UnknownError" };
     }
     made.push([root, path]);
+    there.push(SvalRemoteFolder.remoteJoin(root, path));
     return { reachable: true };
   };
   SvalSharedFolder.listFolders = async ({ root, auth }) => {
@@ -83,17 +98,24 @@ function stubServers() {
     if (reach.fails) {
       return { reachable: false, reason: "io-error", error: "NetworkError" };
     }
+    const added = there
+      .map(folder => folder.slice(folder.lastIndexOf("/") + 1))
+      .filter(name => there.includes(SvalRemoteFolder.remoteJoin(root, name)));
     const dropbox = SvalRemoteFolder.parseCloudRoot(root);
     if (!dropbox) {
       Assert.equal(auth.password, "secret", "the server is asked as signed in");
-      return { reachable: true, folders: [] };
+      return { reachable: true, folders: added };
     }
     Assert.equal(auth.refreshToken, signIn.token, "listed as signed in");
-    return { reachable: true, folders: DROPBOX_FOLDERS[dropbox.folder] ?? [] };
+    return {
+      reachable: true,
+      folders: [...(DROPBOX_FOLDERS[dropbox.folder] ?? []), ...added],
+    };
   };
   registerCleanupFunction(async () => {
     SvalPanel.chooseSharedFolder = real.chooseSharedFolder;
     SvalCloudSignIn.signIn = real.signIn;
+    SvalCloudSignIn.signInToNextcloud = real.signInToNextcloud;
     SvalSharedFolder.listFolders = real.listFolders;
     SvalSharedFolder.makeDir = real.makeDir;
     await SvalRemoteFolder.keepOnly(null);
@@ -244,7 +266,10 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   dropbox.querySelector(".sval-fr-cloud-new").click();
   dropbox.querySelector(".sval-fr-cloud-new-name").value = "Sval";
   dropbox.querySelector(".sval-fr-cloud-new-create").click();
-  await TestUtils.waitForCondition(browsing("Sval"), "a folder is made there");
+  await TestUtils.waitForCondition(
+    () => browsing("")() && listed(section).includes("Sval"),
+    "a folder is made there"
+  );
   Assert.deepEqual(
     made.pop(),
     [
@@ -257,6 +282,8 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     ],
     "in the share"
   );
+  dropbox.querySelector('.sval-fr-cloud-folder[data-name="Sval"]').click();
+  await TestUtils.waitForCondition(browsing("Sval"), "and opens on a click");
   useInShare.click();
   await TestUtils.waitForCondition(
     () => used.includes(smbRoot) && !button(doc, "continue").disabled,
@@ -398,7 +425,7 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     );
   }
 
-  // A folder is made in the one shown, and opened.
+  // A folder is made in the one shown, which stays open.
   const newFolder = dropbox.querySelector(".sval-fr-cloud-new");
   const naming = dropbox.querySelector(".sval-fr-cloud-new-form");
   const newName = dropbox.querySelector(".sval-fr-cloud-new-name");
@@ -419,16 +446,13 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
   newName.value = "Tabs";
   await keyOn(newName, "KEY_Enter", "the folder's name");
   await TestUtils.waitForCondition(
-    () => place.dataset.folder === "Work/Tabs" && !use.disabled,
-    "the new folder opens"
+    () => listed(section).includes("Tabs") && !use.disabled,
+    "the new folder is listed"
   );
+  Assert.equal(place.dataset.folder, "Work", "in the folder shown");
+  Assert.equal(doc.activeElement.dataset.name, "Tabs", "with focus on it");
   Assert.deepEqual(made.pop(), ["dropbox:/", "Work/Tabs"], "once it's made");
   Assert.ok(naming.hidden, "and the name is put away");
-  up.click();
-  await TestUtils.waitForCondition(
-    () => !use.disabled && listed(section).includes("Sval"),
-    "Back leaves it"
-  );
   const dropboxRoot = SvalRemoteFolder.cloudRoot("dropbox", "Work");
   await failToReach(reach, section, use, used);
   Assert.ok(listed(section).includes("Sval"), "at the folder browsed to");
@@ -454,6 +478,98 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     { refreshToken: "token-1" },
     "the sign-in is kept for the folder"
   );
+
+  // A WebDAV server: its address and sign-in, then its folders.
+  const picks = dropbox.querySelector(".sval-fr-cloud-place");
+  const use2 = dropbox.querySelector(".sval-fr-cloud-use");
+  section.querySelector(".sval-fr-connect-webdav").click();
+  const webDav = section.querySelector(".sval-fr-webdav");
+  const typed = name => webDav.querySelector(`sval-field[name="${name}"]`);
+  Assert.ok(!webDav.hidden, "the WebDAV panel opens");
+  Assert.equal(doc.activeElement, typed("host"), "ready to type");
+  typed("host").value = "https://nas.example/dav/Sval%20Sync/";
+  typed("user").value = "me";
+  typed("password").value = "secret";
+  const connectWebDav = webDav.querySelector(".sval-fr-webdav-connect");
+  await failToReach(reach, section, connectWebDav, used);
+  connectWebDav.click();
+  await TestUtils.waitForCondition(
+    () => !dropbox.hidden && !use2.disabled,
+    "the server's folders show"
+  );
+  Assert.equal(picks.dataset.folder, "", "from the address typed");
+  up.click();
+  Assert.ok(!webDav.hidden, "Back at the top goes back to the panel");
+  Assert.equal(typed("password").value, "secret", "as it was");
+  connectWebDav.click();
+  await TestUtils.waitForCondition(
+    () => !dropbox.hidden && !use2.disabled,
+    "the folders show again"
+  );
+  use2.click();
+  const webDavFolder = "webdav://me@nas.example/dav/Sval%20Sync";
+  await TestUtils.waitForCondition(
+    () => used.includes(webDavFolder) && !button(doc, "continue").disabled,
+    "the WebDAV folder is used"
+  );
+  Assert.equal(typed("password").value, "", "the panel forgets the password");
+  showsChosenThenChange(
+    doc,
+    "Connected to nas.example",
+    "https://nas.example/dav/Sval Sync"
+  );
+  Assert.deepEqual(await SvalRemoteFolder.authFor(webDavFolder), {
+    password: "secret",
+  });
+
+  // A Nextcloud: its address alone, since its own page signs in.
+  const nextcloudButton = section.querySelector(".sval-fr-connect-nextcloud");
+  nextcloudButton.click();
+  const nextcloud = section.querySelector(".sval-fr-nextcloud");
+  Assert.equal(nextcloud.querySelectorAll("sval-field").length, 1);
+  const server = nextcloud.querySelector("sval-field");
+  const connectNextcloud = nextcloud.querySelector(
+    ".sval-fr-nextcloud-connect"
+  );
+  const status = section.querySelector(".sval-fr-status");
+  server.value = "cloud.example";
+  signIn.missing = true;
+  connectNextcloud.click();
+  await TestUtils.waitForCondition(
+    () => status.dataset.said === "nextcloud",
+    "a server that isn't a Nextcloud is said"
+  );
+  delete signIn.missing;
+  signIn.cancel = true;
+  connectNextcloud.click();
+  await TestUtils.waitForCondition(
+    () => !connectNextcloud.disabled && !status.dataset.said,
+    "a sign-in given up says nothing"
+  );
+  Assert.ok(!nextcloud.hidden, "and leaves the panel open");
+  delete signIn.cancel;
+  connectNextcloud.click();
+  await TestUtils.waitForCondition(
+    () => !dropbox.hidden && !use2.disabled,
+    "the Nextcloud's folders show"
+  );
+  Assert.equal(picks.dataset.folder, "", "from the top of the user's files");
+  use2.click();
+  const inNextcloud = "nextcloud://me@cloud.example/remote.php/dav/files/me";
+  await TestUtils.waitForCondition(
+    () => used.includes(inNextcloud) && !button(doc, "continue").disabled,
+    "the Nextcloud folder is used"
+  );
+  showsChosenThenChange(doc, "Connected to Nextcloud", "cloud.example");
+  // Signed in as it is, it opens at its folders.
+  nextcloudButton.click();
+  await TestUtils.waitForCondition(
+    () => !dropbox.hidden && !use2.disabled,
+    "the folder in use opens"
+  );
+  Assert.ok(nextcloud.hidden, "with no address to type");
+  dropbox.querySelector(".sval-fr-cloud-cancel").click();
+  Assert.equal(doc.activeElement, nextcloudButton, "Cancel goes back");
 
   // A folder with no Workspaces has no code to ask for.
   reach.empty = true;

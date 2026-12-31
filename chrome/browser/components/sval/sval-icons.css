@@ -109,6 +109,9 @@
   --sval-icon-blocked: url("chrome://browser/content/sval/icons/shield-ban.svg");
   --sval-icon-page-error: url("chrome://browser/content/sval/icons/shield-off.svg");
   --sval-icon-sync: url("chrome://browser/content/sval/icons/cloud.svg");
+  --sval-icon-sync-to-folder: url("chrome://browser/content/sval/icons/folder.svg");
+  --sval-icon-sync-to-smb: url("chrome://browser/content/sval/icons/server.svg");
+  --sval-icon-sync-to-webdav: url("chrome://browser/content/sval/icons/hard-drive.svg");
   --sval-icon-links: url("chrome://browser/content/sval/icons/route.svg");
   --sval-icon-sites: url("chrome://browser/content/sval/icons/globe.svg");
   --sval-icon-workspaces: url("chrome://browser/content/sval/icons/panel-left.svg");

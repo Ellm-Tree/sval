@@ -9,16 +9,12 @@
 use super::{join, Child, Kind, RemoteError, Result, Store};
 use smb2::{ClientConfig, ErrorKind, RenameOptions, SmbClient, Tree};
 use std::time::{Duration, SystemTime};
+use sval_cloud::temporary;
 
 /// How long a call waits on a server that has stopped answering. Under the
 /// request's own 20 s deadline, so a dead server fails the request with an
 /// answer before the browser gives up on the helper.
 const TIMEOUT: Duration = Duration::from_secs(8);
-
-/// A temporary file older than this belongs to a helper killed between its
-/// write and its rename, as `STALE_TEMPORARY` in `ops.rs` reasons for a
-/// local one.
-const STALE_TEMPORARY: Duration = Duration::from_secs(10 * 60);
 
 /// Where the folder is and the sign-in for it.
 pub struct SmbTarget {
@@ -88,7 +84,7 @@ impl SmbStore {
         };
         let now = SystemTime::now();
         for child in listed {
-            if child.kind != Kind::File || !is_temporary_of(&child.name, name) {
+            if child.kind != Kind::File || !temporary::is_for(&child.name, name) {
                 continue;
             }
             // The version is the change time; a stale file is one whose
@@ -102,30 +98,12 @@ impl SmbStore {
                         .to_system_time()
                         .and_then(|at| now.duration_since(at).ok())
                 })
-                .is_some_and(|age| age > STALE_TEMPORARY);
+                .is_some_and(|age| age > temporary::STALE);
             if stale {
                 let _ = self.remove_file(&join(parent, &child.name));
             }
         }
     }
-}
-
-/// The temporary name a write to `name` goes through: hidden, so the iPhone
-/// app's listing passes it over, with a suffix no listing filter matches.
-fn temporary_name(name: &str) -> String {
-    let mut bytes = [0u8; 8];
-    let _ = getrandom::fill(&mut bytes);
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!(".{name}.{hex}.tmp")
-}
-
-fn is_temporary_of(candidate: &str, name: &str) -> bool {
-    candidate
-        .strip_prefix('.')
-        .and_then(|rest| rest.strip_prefix(name))
-        .and_then(|rest| rest.strip_prefix('.'))
-        .and_then(|rest| rest.strip_suffix(".tmp"))
-        .is_some_and(|hex| hex.len() == 16 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 impl Store for SmbStore {
@@ -217,7 +195,7 @@ impl Store for SmbStore {
     /// would fail every time.
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let temporary = join(parent, &temporary_name(name));
+        let temporary = join(parent, &temporary::name_for(name));
         let (full, full_temporary) = (self.full(path), self.full(&temporary));
         let written = {
             let (t, b) = (full_temporary.clone(), bytes.to_vec());
@@ -374,11 +352,11 @@ mod tests {
 
     #[test]
     fn a_temporary_name_is_hidden_and_known_as_this_files() {
-        let name = temporary_name("me.json");
+        let name = temporary::name_for("me.json");
         assert!(name.starts_with(".me.json."));
-        assert!(is_temporary_of(&name, "me.json"));
-        assert!(!is_temporary_of(&name, "you.json"));
-        assert!(!is_temporary_of(".me.json.writing", "me.json"));
+        assert!(temporary::is_for(&name, "me.json"));
+        assert!(!temporary::is_for(&name, "you.json"));
+        assert!(!temporary::is_for(".me.json.writing", "me.json"));
         assert!(!name.ends_with(".json"));
     }
 

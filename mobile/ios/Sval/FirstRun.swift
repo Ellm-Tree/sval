@@ -47,6 +47,7 @@ struct FirstRunView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
             .frame(maxWidth: horizontalSize == .regular && verticalSize == .regular ? Self.sheetWidth : nil)
+            .footClearsKeyboard()
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
@@ -263,7 +264,7 @@ private struct FirstRunHero<Headline: View, Foot: View>: View {
 
 private struct FolderSteps: View {
     @Environment(AppModel.self) private var model
-    enum Step: Equatable { case welcome, choose, cloud(CloudAccount), server }
+    enum Step: Equatable { case welcome, choose, cloud(CloudAccount), server, webDav(CloudService) }
     @Binding var step: Step
     @State private var picking = false
 
@@ -274,6 +275,7 @@ private struct FolderSteps: View {
             case .choose: choose
             case .cloud(let account): CloudStep(account: account) { step = .choose }
             case .server: ServerStep { step = .choose }
+            case .webDav(let service): WebDavStep(service: service) { step = .choose }
             }
         }
         .animation(Motion.overlay, value: step)
@@ -315,13 +317,16 @@ private struct FolderSteps: View {
                     option(.serviceSymbol("icloud.fill"), title: "iCloud Drive") { picking = true }
                     option(.logo("service-dropbox"), title: "Dropbox") { step = .cloud(.dropbox) }
                     option(.serviceGlyph("service-onedrive"), title: "OneDrive") { step = .cloud(.oneDrive) }
+                    option(.logo("service-nextcloud"), title: "Nextcloud") { step = .webDav(.nextcloud) }
                     option(.symbol("server.rack"), title: "SMB share") { step = .server }
+                    option(.symbol("externaldrive"), title: "WebDAV server") { step = .webDav(.webDav) }
                     option(.symbol("folder"), title: "Other folder") { picking = true }
                 }
                 .listRowBackground(FirstRunStyle.field)
             }
             .scrollContentBackground(.hidden)
             .scrollBounceBehavior(.basedOnSize)
+            .scrollEdgeFade()
             if let message = model.message {
                 WarningBox(title: message, detail: "")
             }
@@ -441,18 +446,14 @@ private struct ServerStep: View {
         FirstRunStep(step: 1, onBack: onBack) {
             Form {
                 Section {
-                    FirstRunStyle.headline("Connect to an SMB share")
-                        .padding(.top, FirstRunStyle.top)
-                        .accessibilityAddTraits(.isHeader)
-                    if let failure { problem(failure) }
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                Section {
                     field("Server", "192.168.1.20", text: $host, mono: true, ringed: ring == .host)
                         .keyboardType(.URL)
                         .focused($serverFocused)
                     field("Share", "Home", text: $share, ringed: ring == .folder)
+                } header: {
+                    FormHeadline(title: "Connect to an SMB share") {
+                        if let failure { problem(failure) }
+                    }
                 }
                 .listRowBackground(FirstRunStyle.field)
                 Section {
@@ -530,6 +531,179 @@ private struct ServerStep: View {
                 failure = error
             }
         }
+    }
+}
+
+/// Where a WebDAV server is and the sign-in for it, or where a Nextcloud is,
+/// whose own page asks for the sign-in. What was typed stays when it fails.
+private struct WebDavStep: View {
+    @Environment(AppModel.self) private var model
+    /// `.nextcloud` or `.webDav`.
+    let service: CloudService
+    let onBack: () -> Void
+
+    @State private var address = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var working = false
+    @State private var problem: Problem?
+    /// The server's folders, once it has let Sval in, and where they are.
+    @State private var browser: (any FolderBrowser)?
+    @State private var top: WebDavLocation?
+    @FocusState private var addressFocused: Bool
+
+    private struct Problem {
+        enum Ring { case none, address, signIn }
+        var title: String
+        var detail = ""
+        var ring = Ring.none
+    }
+
+    private var nextcloud: Bool { service == .nextcloud }
+
+    var body: some View {
+        if let browser, let top {
+            FolderChooser(
+                title: nextcloud ? "Choose a Nextcloud folder" : "Choose a folder on \(top.host)",
+                top: top.topNames + top.folders, browser: browser, onBack: { self.browser = nil }
+            ) { path in
+                var chosen = top
+                chosen.path = [top.path, path].filter { !$0.isEmpty }.joined(separator: "/")
+                return await model.connectWebDav(chosen)
+            }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
+        FirstRunStep(step: 1, onBack: onBack) {
+            Form {
+                Section {
+                    TextField("", text: $address, prompt: Text(nextcloud ? "cloud.example.com" : "nas.example.com/webdav")
+                        .foregroundStyle(FirstRunStyle.prompt))
+                        .font(SvalFont.code(.body))
+                        .keyboardType(.URL)
+                        .focused($addressFocused)
+                        .modifier(FieldRow(label: "Server", ringed: problem?.ring == .address))
+                } header: {
+                    FormHeadline(title: nextcloud ? "Connect to Nextcloud" : "Connect to a WebDAV server") {
+                        if let problem { WarningBox(title: problem.title, detail: problem.detail) }
+                    }
+                }
+                .listRowBackground(FirstRunStyle.field)
+                if !nextcloud { signIn }
+            }
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollEdgeFade()
+            .hidesKeyboard()
+            FirstRunStyle.primary(problem == nil ? "Connect" : "Try Again", busy: working, action: connect)
+                .disabled(working || address.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .onAppear { if address.isEmpty { addressFocused = true } }
+    }
+
+    private var signIn: some View {
+        Section {
+            TextField("", text: $username)
+                .textContentType(.username)
+                .modifier(FieldRow(label: "User name", ringed: problem?.ring == .signIn))
+            SecureField("", text: $password)
+                .textContentType(.password)
+                .modifier(FieldRow(label: "Password", ringed: problem?.ring == .signIn))
+        } header: {
+            SectionCaption("Sign in", color: FirstRunStyle.muted)
+        } footer: {
+            Text("Sval keeps the password encrypted on this device.")
+                .font(.system(.footnote))
+                .foregroundStyle(FirstRunStyle.muted)
+        }
+        .listRowBackground(FirstRunStyle.field)
+    }
+
+    private func connect() {
+        guard let at = serverAddress(typed: address) else {
+            problem = Problem(title: "The server address isn't valid.", ring: .address)
+            return
+        }
+        working = true
+        problem = nil
+        let typed = WebDavLocation(service: .webDav, host: at.host, path: at.path, username: username, password: password)
+        Task {
+            defer { working = false }
+            do {
+                // A sign-in given up leaves the form as it was.
+                guard let location = nextcloud ? try await NextcloudPage.signIn(at) : typed else { return }
+                browser = try await Task.detached { try CloudFolder.connectWebDav(location: location) }.value
+                top = location
+                Diagnostics.log("webdav: signed in")
+            } catch {
+                Diagnostics.log("webdav: connect failed \(Diagnostics.name(error))")
+                problem = said(of: error, host: at.host)
+            }
+        }
+    }
+
+    private func said(of error: Error, host: String) -> Problem {
+        switch error as? ConnectorError {
+        case .Unreachable, .CloudUnreachable:
+            Problem(title: "Can't reach \(host) over HTTPS", detail: "Check the server address and this device's network connection.", ring: .address)
+        case .SignIn:
+            Problem(title: "\(host) didn't accept that user name and password.", ring: .signIn)
+        case .NotFound where nextcloud:
+            Problem(title: "Sval can't find a Nextcloud at \(host).", detail: "Check the server address.", ring: .address)
+        case .Other where nextcloud:
+            Problem(title: "Sval couldn't sign in to Nextcloud.")
+        case .NotFound, .Other:
+            Problem(title: "Sval can't open a WebDAV folder at the address you entered.", detail: "Check the server address.", ring: .address)
+        case .AccessDenied:
+            Problem(title: "This account can't open the files on \(host).", ring: .signIn)
+        default:
+            Problem(title: error.userMessage(or: AppModel.openFailedText))
+        }
+    }
+}
+
+/// A Nextcloud's own sign-in page, in the system's sign-in sheet. The page
+/// never sends the user back: the server is asked until the user has allowed
+/// Sval, and the sheet is closed then.
+@MainActor
+private final class NextcloudPage: NSObject, ASWebAuthenticationPresentationContextProviding {
+    /// How long Sval waits between asking.
+    private static let askEvery: Duration = .seconds(2)
+
+    /// Signs in to the Nextcloud at `address`. Nil when the user closes the
+    /// page.
+    static func signIn(_ address: ServerAddress) async throws -> WebDavLocation? {
+        let begun = try await Task.detached { try NextcloudSignIn.begin(address: address) }.value
+        guard let url = URL(string: begun.page()) else { throw ConnectorError.NotFound }
+        let page = NextcloudPage()
+        var closed = false
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) { _, _ in
+            Task { @MainActor in closed = true }
+        }
+        session.presentationContextProvider = page
+        guard session.start() else { throw ConnectorError.CloudSignIn(service: .nextcloud) }
+        defer { session.cancel() }
+        while true {
+            // Asked once more after the page closes: the user may close it
+            // as soon as they have allowed Sval.
+            let last = closed
+            // Nothing answered while the device changes networks, say, is
+            // asked again.
+            let account = try? await Task.detached { try begun.finished() }.value
+            if let account { return account }
+            if last { return nil }
+            try await Task.sleep(for: askEvery)
+        }
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.compactMap(\.keyWindow).first ?? ASPresentationAnchor()
     }
 }
 
@@ -626,6 +800,8 @@ private struct FolderChooser: View {
     /// New Folder's alert, and the name typed in it.
     @State private var naming = false
     @State private var newName = ""
+    /// The folder just made, for the list to scroll to.
+    @State private var shown: String?
     /// Whether what failed was making a folder.
     @State private var makeFailed = false
     /// The folder whose listing failed, for Try Again.
@@ -652,23 +828,28 @@ private struct FolderChooser: View {
                 if let failure {
                     WarningBox(title: problem(failure), detail: "")
                 }
-                List {
-                    Section {
-                        if let working {
-                            VStack(spacing: Space.rowGap) {
-                                ProgressView().tint(FirstRunStyle.cyan)
-                                line(working)
+                ScrollViewReader { list in
+                    List {
+                        Section {
+                            if let working {
+                                VStack(spacing: Space.rowGap) {
+                                    ProgressView().tint(FirstRunStyle.cyan)
+                                    line(working)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: RowMetrics.chooser)
+                                .accessibilityElement(children: .combine)
+                            } else {
+                                rows
                             }
-                            .frame(maxWidth: .infinity, minHeight: RowMetrics.chooser)
-                            .accessibilityElement(children: .combine)
-                        } else {
-                            rows
                         }
+                        .listRowBackground(FirstRunStyle.field)
                     }
-                    .listRowBackground(FirstRunStyle.field)
+                    .scrollContentBackground(.hidden)
+                    .scrollEdgeFade()
+                    .onChange(of: shown) {
+                        if let shown { list.scrollTo(shown, anchor: .center) }
+                    }
                 }
-                .scrollContentBackground(.hidden)
-                .scrollEdgeFade()
                 FirstRunStyle.primary("Use This Folder", action: use)
                     .disabled(working != nil)
             }
@@ -735,7 +916,8 @@ private struct FolderChooser: View {
         }
     }
 
-    private func load(_ directory: String) {
+    /// Lists the folders in `directory`, scrolled to `made` when it is there.
+    private func load(_ directory: String, showing made: String? = nil) {
         let browser = browser
         working = "Loading…"
         failure = nil
@@ -746,6 +928,7 @@ private struct FolderChooser: View {
             do {
                 folders = try await Task.detached { try browser.folders(directory: directory) }.value
                 path = directory
+                shown = made
             } catch {
                 Diagnostics.log("folders: listing failed \(Diagnostics.name(error))")
                 unlisted = directory
@@ -754,7 +937,8 @@ private struct FolderChooser: View {
         }
     }
 
-    /// Makes the folder named in the one shown, and opens it.
+    /// Makes the folder named in the one shown, which stays open with the
+    /// new folder scrolled to in its list.
     private func makeFolder() {
         let browser = browser
         let name = newName.trimmingCharacters(in: .whitespaces)
@@ -764,7 +948,7 @@ private struct FolderChooser: View {
         Task {
             do {
                 try await Task.detached { try browser.makeFolder(path: made) }.value
-                load(made)
+                load(path, showing: made)
             } catch {
                 Diagnostics.log("folders: making one failed \(Diagnostics.name(error))")
                 makeFailed = true
@@ -782,6 +966,27 @@ private struct FolderChooser: View {
             failure = await choose(path)
             working = nil
         }
+    }
+}
+
+/// A form's headline, with what went wrong under it. It is its first
+/// section's header, since a form clips a section's rows to the section's
+/// rounded corners, which would cut the warning's own.
+private struct FormHeadline<Warning: View>: View {
+    let title: String
+    @ViewBuilder let warning: Warning
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
+            FirstRunStyle.headline(title)
+                .accessibilityAddTraits(.isHeader)
+            warning
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, FirstRunStyle.top)
+        .padding(.bottom, FirstRunStyle.stack)
+        .textCase(nil)
+        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
     }
 }
 

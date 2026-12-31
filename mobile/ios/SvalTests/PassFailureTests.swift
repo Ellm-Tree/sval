@@ -14,7 +14,7 @@ final class UserMessageTests: XCTestCase {
         let errors: [ConnectorError] = [
             .NotFound, .SignIn, .AccessDenied, .Unreachable(message: socket), .DropboxSignIn,
             .DropboxUnreachable(message: socket), .CloudSignIn(service: .oneDrive),
-            .CloudUnreachable(service: .oneDrive), .Other(message: socket),
+            .CloudUnreachable(service: .oneDrive), .CloudSignIn(service: .nextcloud), .Other(message: socket),
         ]
         for error in errors {
             let text = error.userMessage(or: "Try again.")
@@ -23,6 +23,17 @@ final class UserMessageTests: XCTestCase {
         }
         XCTAssertEqual(ConnectorError.DropboxUnreachable(message: socket).userMessage(or: ""),
                        "Can't reach Dropbox. Check that this device is online.")
+    }
+
+    func testANextcloudFolderIsNamedWithoutWhereTheServerKeepsIt() {
+        var at = WebDavLocation(
+            service: .nextcloud, host: "cloud.example", path: "nc/remote.php/dav/files/me/Sync/Sval", username: "me", password: "")
+        XCTAssertEqual(at.topNames + at.folders, ["Nextcloud", "Sync", "Sval"])
+        at.path = "remote.php/dav/files/me"
+        XCTAssertEqual(at.folders, [])
+        at.service = .webDav
+        at.path = "dav/Sval"
+        XCTAssertEqual(at.topNames + at.folders, ["cloud.example", "dav", "Sval"])
     }
 
     func testARenewedSignInIsKeptOnceAWeek() {

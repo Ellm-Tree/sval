@@ -129,6 +129,104 @@ add_task(function a_onedrive_folder_is_named_as_a_dropbox_one_is() {
   }
 });
 
+add_task(function a_server_address_is_read_however_it_is_typed() {
+  const read = SvalRemoteFolder.serverAddress;
+  const at = { host: "nas.example.com:5006", path: "dav/My files" };
+  for (const typed of [
+    "nas.example.com:5006/dav/My files",
+    " https://nas.example.com:5006/dav/My%20files/ ",
+    "HTTPS://NAS.example.com:5006//dav/My%20files?x=1",
+    "davs://nas.example.com:5006/dav/My%20files",
+  ]) {
+    Assert.deepEqual(read(typed), at, typed);
+  }
+  Assert.deepEqual(read("nas"), { host: "nas", path: "" });
+  for (const typed of ["", "   ", "https://", "a b/c", "nas/%zz"]) {
+    Assert.equal(read(typed), null, typed);
+  }
+});
+
+add_task(function a_webdav_folder_is_named_by_its_address() {
+  const root = SvalRemoteFolder.webDavRoot({
+    service: "webdav",
+    host: "nas:5006",
+    folder: "dav/Sval #1",
+    username: "me@home",
+  });
+  Assert.equal(root, "webdav://me%40home@nas:5006/dav/Sval%20%231");
+  Assert.ok(SvalRemoteFolder.isRemoteRoot(root));
+  Assert.deepEqual(SvalRemoteFolder.parseWebDavRoot(root), {
+    service: "webdav",
+    host: "nas:5006",
+    base: "",
+    folder: "dav/Sval #1",
+    username: "me@home",
+  });
+  Assert.equal(friendlyFolderName(root), "Sval #1");
+  Assert.equal(
+    SvalRemoteFolder.remoteFolderPlace(root),
+    "https://nas:5006/dav/Sval #1"
+  );
+  Assert.equal(SvalRemoteFolder.folderTrail(root), "nas:5006 › dav › Sval #1");
+  const parent = SvalRemoteFolder.remoteParent(root);
+  Assert.equal(parent, "webdav://me%40home@nas:5006/dav");
+  Assert.equal(SvalRemoteFolder.remoteJoin(parent, "Sval #1"), root);
+  Assert.equal(SvalRemoteFolder.remoteParent("webdav://nas/"), null);
+  Assert.equal(SvalRemoteFolder.remoteFilename("webdav://nas/"), null);
+});
+
+add_task(function a_nextcloud_folder_leaves_out_where_the_server_keeps_it() {
+  const top = SvalRemoteFolder.webDavRoot({
+    service: "nextcloud",
+    host: "example.com",
+    base: "cloud/remote.php/dav/files/me too",
+    username: "me@example.com",
+  });
+  const root = SvalRemoteFolder.remoteJoin(top, "Sync", "Sval");
+  Assert.equal(
+    root,
+    "nextcloud://me%40example.com@example.com/cloud/remote.php/dav/files/me%20too/Sync/Sval"
+  );
+  Assert.equal(
+    SvalRemoteFolder.remoteFolderPlace(root),
+    "example.com/Sync/Sval"
+  );
+  Assert.equal(SvalRemoteFolder.folderTrail(root), "Nextcloud › Sync › Sval");
+  Assert.equal(friendlyFolderName(root), "Sval");
+  Assert.equal(friendlyFolderName(top), "Nextcloud");
+  Assert.equal(SvalRemoteFolder.remoteParent(top), null);
+  Assert.equal(
+    SvalRemoteFolder.remoteParent(SvalRemoteFolder.remoteJoin(top, "Sync")),
+    top
+  );
+});
+
+add_task(function a_webdav_problem_says_what_to_check() {
+  const said = (root, error, failures) =>
+    SvalRemoteFolder.problemOf(root, { reason: "io-error", error, failures });
+  const nas = "webdav://me@nas/dav";
+  for (const [error, failures, problem] of [
+    ["SignInError", "401", "sign-in"],
+    ["NotAllowedError", "403", "denied"],
+    ["UnknownError", "302", "not-webdav"],
+    ["UnknownError", "405", "not-webdav"],
+    ["UnknownError", "answer_not_multistatus", "not-webdav"],
+    ["NetworkError", "timeout, tls", "certificate"],
+    ["NetworkError", "timeout", "unreachable"],
+    ["UnknownError", "507", "refused"],
+    ["NetworkError", undefined, "unreachable"],
+  ]) {
+    const { problem: found, text } = said(nas, error, failures);
+    Assert.equal(found, problem, `${error} ${failures}`);
+    Assert.ok(text.includes("nas"), "and the text names the server");
+  }
+  const { text } = said(
+    "nextcloud://me@c/remote.php/dav/files/me",
+    "SignInError"
+  );
+  Assert.ok(text.startsWith("Nextcloud "), text);
+});
+
 add_task(function a_folder_below_is_joined_and_taken_apart_again() {
   const inDropbox = SvalRemoteFolder.remoteJoin(
     SvalRemoteFolder.cloudRoot("dropbox", "Apps/Sval Sync"),

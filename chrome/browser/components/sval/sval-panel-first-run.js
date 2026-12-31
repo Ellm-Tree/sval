@@ -522,6 +522,17 @@ Object.assign(SvalPanel, {
           deadline: Date.now() + this._firstRunListingMs,
         }),
       signInToCloud: service => this._modules.SvalCloudSignIn.signIn(service),
+      signInToNextcloud: async address => {
+        const { password, ...where } =
+          await this._modules.SvalCloudSignIn.signInToNextcloud(address);
+        const top = this._modules.SvalRemoteFolder.webDavRoot({
+          service: "nextcloud",
+          ...where,
+        });
+        return { top, auth: { password } };
+      },
+      nextcloudProblem: (err, host) =>
+        this._modules.SvalCloudSignIn.nextcloudProblem(err, host),
       listFolders: (root, auth, settingUp) =>
         this._modules.SvalRemoteFolder.listFolders(
           root,

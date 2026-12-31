@@ -837,8 +837,8 @@ panel-sync-folder-denied-page-title = { -brand-short-name } can't open { $name }
 panel-sync-folder-denied-detail = { -brand-short-name } needs permission to read and write { $name }.
 panel-sync-sign-in-cloud-title = Sign in to { $service } again
 panel-sync-sign-in-cloud-detail = { $service } stopped accepting { -brand-short-name }'s sign-in. This device can't sync until you sign in to { $service } again.
-panel-sync-sign-in-smb-title = The SMB server didn't accept the sign-in
-panel-sync-sign-in-smb-detail = Check the username and password for the SMB server.
+panel-sync-sign-in-server-title = The { $server } server didn't accept the sign-in
+panel-sync-sign-in-server-detail = Check the username and password for the { $server } server.
 panel-sync-too-large-detail = The files in { $name } are too large to sync. Choose a different folder.
 panel-sync-key-gone-title = Sync is off on this device
 panel-sync-key-gone-detail = This device has no sync key for the Workspaces in { $name }. Your Workspaces are safe on this device.
@@ -898,7 +898,7 @@ panel-sync-check-updates = Check for updates…
 panel-sync-stop-label = Stop syncing
 panel-sync-stop-title = Stop syncing with { $name }?
 panel-sync-stop-body = Your Workspaces stay on this device. This device stops syncing until you choose a sync folder again.
-panel-sync-stop-body-smb = Your Workspaces stay on this device. This device stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the sign-in for the SMB server.
+panel-sync-stop-body-server = Your Workspaces stay on this device. This device stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the sign-in for the { $server } server.
 panel-sync-stop-body-cloud = Your Workspaces stay on this device. This device stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the { $service } sign-in.
 
 ## Why { -brand-short-name } could not save the Workspaces on this device.

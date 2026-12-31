@@ -348,6 +348,8 @@ add_task(async function a_required_field_left_empty_stops_a_submit() {
   ui.view.paneElement("sync").querySelector(".sval-card").append(form);
   atTaskEnd(() => form.remove());
   await fieldDrawn(code);
+  // The card can end below the window's bottom, where no click reaches.
+  form.scrollIntoView({ block: "center" });
 
   await clickOn(submit, "the submit");
   Assert.equal(submits.count, 0, "a required field left empty stops a submit");

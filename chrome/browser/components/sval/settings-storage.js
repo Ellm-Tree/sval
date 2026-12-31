@@ -146,6 +146,17 @@
         folderPath: byId("sval-folder-path"),
         folderReveal: byId("sval-folder-reveal"),
         storageSection: byId("sval-storage"),
+        webDavDialog: byId("sval-webdav-dialog"),
+        webDavTitle: byId("sval-webdav-dialog-title"),
+        webDavForm: byId("sval-webdav-form"),
+        webDavAddress: byId("sval-webdav-address"),
+        webDavUser: byId("sval-webdav-user"),
+        webDavPassword: byId("sval-webdav-password"),
+        webDavWorking: byId("sval-webdav-working"),
+        webDavWorkingText: byId("sval-webdav-working-text"),
+        webDavProblem: byId("sval-webdav-problem"),
+        webDavCancel: byId("sval-webdav-cancel"),
+        webDavConnect: byId("sval-webdav-connect"),
         serverDialog: byId("sval-server-dialog"),
         serverForm: byId("sval-server-form"),
         serverHost: byId("sval-server-host"),
@@ -223,6 +234,9 @@
         if (!this._els.serverDialog.open) {
           this._els.serverPassword.value = "";
         }
+        if (!this._els.webDavDialog.open) {
+          this._els.webDavPassword.value = "";
+        }
       });
       this._els.cloudUse.addEventListener("click", () =>
         this._useCloudFolder()
@@ -249,6 +263,10 @@
       this._els.serverForm.addEventListener("submit", event => {
         event.preventDefault();
         this._connectServerFolder();
+      });
+      this._els.webDavForm.addEventListener("submit", event => {
+        event.preventDefault();
+        this._connectWebDav();
       });
       // The panel's own signal, so a pass this page did not ask for still
       // moves the page: spec §6.4 keeps the last-synced time in view.
@@ -422,6 +440,10 @@
         case "choose:onedrive":
           this._els.locationDialog.close();
           return this.chooseCloudFolder(command.slice("choose:".length));
+        case "choose:webdav":
+        case "choose:nextcloud":
+          this._els.locationDialog.close();
+          return this.chooseWebDavFolder(command.slice("choose:".length));
         case "chooseInUse":
           return this.runSyncCommand(
             { folder: "chooseLocal", smb: "chooseSmb" }[via] ?? `choose:${via}`
@@ -828,6 +850,7 @@
       els.serverDialog.close();
       await this._openBrowser({
         service: null,
+        form: "smb",
         top,
         auth,
         folder: same ? inUse.folder : "",
@@ -835,11 +858,180 @@
       });
     },
 
-    /** From the top of a share back to the form that named it. */
+    /** From the top of a server's folders back to the form that named it. */
     _backToServer() {
-      ui._openModal(this._els.serverDialog);
-      this._els.cloudDialog.close();
-      this._els.serverHost.focus();
+      const els = this._els;
+      const webDav = this._cloud?.form === "webdav";
+      ui._openModal(webDav ? els.webDavDialog : els.serverDialog);
+      els.cloudDialog.close();
+      (webDav ? els.webDavAddress : els.serverHost).focus();
+    },
+
+    /**
+     * Asks where a folder on a WebDAV server is and the sign-in for it, or
+     * where a Nextcloud is, filled in with the folder in use when it is one.
+     * A Nextcloud in use opens at its folder, signed in as it is.
+     *
+     * @param {string} service `webdav` or `nextcloud`.
+     */
+    async chooseWebDavFolder(service) {
+      if (isPrivateOnly() || !profilePanel()) {
+        return;
+      }
+      const els = this._els;
+      const chosen = profilePanel().sharedRootSetting();
+      const { parseWebDavRoot, webDavRoot } = lazy.SvalRemoteFolder;
+      const inUse = parseWebDavRoot(chosen);
+      const current = inUse?.service === service ? inUse : null;
+      const nextcloud = service === "nextcloud";
+      const kept =
+        current && nextcloud
+          ? await lazy.SvalRemoteFolder.authFor(chosen).catch(() => null)
+          : null;
+      if (kept) {
+        await this._openBrowser({
+          service,
+          top: webDavRoot({ ...current, folder: "" }),
+          auth: kept,
+          folder: current.folder,
+          title: text("settings-sync-browser-title-cloud", {
+            service: "Nextcloud",
+          }),
+        });
+        return;
+      }
+      els.webDavDialog.dataset.service = service;
+      ui._setText(
+        els.webDavTitle,
+        text(
+          nextcloud
+            ? "settings-sync-connect-nextcloud-title"
+            : "settings-sync-connect-webdav-title"
+        )
+      );
+      for (const field of [els.webDavUser, els.webDavPassword]) {
+        field.hidden = nextcloud;
+        field.previousElementSibling.hidden = nextcloud;
+      }
+      els.webDavAddress.placeholder = nextcloud
+        ? "cloud.example.com"
+        : "nas.example.com/webdav";
+      els.webDavAddress.value = current
+        ? [current.host, !nextcloud && current.folder].filter(Boolean).join("/")
+        : "";
+      els.webDavUser.value = current?.username ?? "";
+      els.webDavPassword.value = "";
+      ui._say(els.webDavProblem, "");
+      ui._openModal(els.webDavDialog);
+      (current && !nextcloud ? els.webDavPassword : els.webDavAddress).focus();
+    },
+
+    /**
+     * Opens the folder browser on the server the WebDAV dialog names, once
+     * the server takes the sign-in. Until then the dialog stays open with
+     * everything typed, and says why it couldn't.
+     */
+    async _connectWebDav() {
+      const els = this._els;
+      const { service } = els.webDavDialog.dataset;
+      const { serverAddress, webDavRoot } = lazy.SvalRemoteFolder;
+      const address = serverAddress(els.webDavAddress.value);
+      if (!address) {
+        els.webDavAddress.focus();
+        return;
+      }
+      const { host, path } = address;
+      let at = null;
+      const reached = await this._workInDialog(
+        "webDav",
+        webDavRoot({ service: "webdav", host }),
+        [
+          els.webDavAddress,
+          els.webDavUser,
+          els.webDavPassword,
+          els.webDavCancel,
+          els.webDavConnect,
+        ],
+        async () => {
+          if (service === "nextcloud") {
+            try {
+              at = await this._signInToNextcloud(address);
+              return null;
+            } catch (err) {
+              return lazy.SvalCloudSignIn.nextcloudProblem(err, host);
+            }
+          }
+          const username = els.webDavUser.value.trim();
+          at = {
+            top: webDavRoot({ service, host, folder: path, username }),
+            auth: { password: els.webDavPassword.value },
+          };
+          return this._unreached(at.top, at.auth);
+        }
+      );
+      // A sign-in given up says nothing, and leaves the dialog as it was.
+      if (!reached || !at) {
+        return;
+      }
+      els.webDavDialog.close();
+      await this._openBrowser({
+        service: service === "nextcloud" ? service : null,
+        form: "webdav",
+        ...at,
+        folder: "",
+        title:
+          service === "nextcloud"
+            ? text("settings-sync-browser-title-cloud", {
+                service: "Nextcloud",
+              })
+            : text("settings-sync-browser-title-server", { host }),
+      });
+    },
+
+    /**
+     * @param {{host: string, path: string}} address The Nextcloud's.
+     * @returns {Promise<{top: string, auth: object}>} the top of the user's
+     *   files there, and the sign-in for it.
+     */
+    async _signInToNextcloud(address) {
+      const { password, ...where } =
+        await lazy.SvalCloudSignIn.signInToNextcloud(address);
+      const top = lazy.SvalRemoteFolder.webDavRoot({
+        service: "nextcloud",
+        ...where,
+      });
+      return { top, auth: { password } };
+    },
+
+    /**
+     * Signs in again to the provider the folder browser shows, whose sign-in
+     * is no longer accepted.
+     *
+     * @param {object} state The browser's.
+     * @returns {Promise<boolean>} whether it is signed in.
+     */
+    async _signInAgain(state) {
+      if (state.service !== "nextcloud") {
+        const refreshToken = await this._signInToCloud(state.service);
+        if (refreshToken) {
+          state.auth = { refreshToken };
+        }
+        return !!refreshToken;
+      }
+      const { host, base } = lazy.SvalRemoteFolder.parseWebDavRoot(state.top);
+      try {
+        Object.assign(
+          state,
+          await this._signInToNextcloud({ host, path: base })
+        );
+        return true;
+      } catch (err) {
+        const message = lazy.SvalCloudSignIn.nextcloudProblem(err, host);
+        if (message) {
+          this._showStorageReport({ message });
+        }
+        return false;
+      }
     },
 
     /**
@@ -861,7 +1053,7 @@
      * reached, holding `controls` meanwhile. What went wrong is said in the
      * dialog, which stays open.
      *
-     * @param {string} kind `server` or `cloud`, which names the dialog's
+     * @param {string} kind `server`, `webDav` or `cloud`, which names the dialog's
      *   lines.
      * @param {string} root The folder.
      * @param {Element[]} controls What the dialog holds while it works.
@@ -875,9 +1067,7 @@
       const working = els[`${kind}Working`];
       const problem = els[`${kind}Problem`];
       ui._say(problem, "");
-      const where =
-        lazy.SvalRemoteFolder.parseCloudRoot(root)?.name ??
-        lazy.SvalRemoteFolder.parseSmbRoot(root)?.host;
+      const where = lazy.SvalRemoteFolder.remoteServerName(root);
       ui._setText(
         els[`${kind}WorkingText`],
         text("settings-sync-connecting", { where })
@@ -956,7 +1146,10 @@
      * Opens the folder browser.
      *
      * @param {object} at What it browses.
-     * @param {?string} at.service A key of `CLOUDS`, or null for a share.
+     * @param {?string} at.service A key of `CLOUDS`, `nextcloud`, or null for
+     *   a server the user typed a sign-in for.
+     * @param {string} [at.form] The form Back goes to from the top, `smb` or
+     *   `webdav`.
      * @param {string} at.top The share, or the top of the user's files.
      * @param {object} at.auth The sign-in for it.
      * @param {string} at.folder Where it opens, `/`-separated below `top`.
@@ -1012,10 +1205,10 @@
         return;
       }
       state.folder = folder;
-      const root = lazy.SvalRemoteFolder.remoteJoin(state.top, folder);
+      let root = lazy.SvalRemoteFolder.remoteJoin(state.top, folder);
       els.cloudPlace.textContent = lazy.SvalRemoteFolder.folderTrail(root);
       els.cloudPlace.dataset.folder = folder;
-      els.cloudUp.disabled = !folder && !!state.service;
+      els.cloudUp.disabled = !folder && !state.form;
       els.cloudUse.disabled = true;
       els.cloudNew.disabled = true;
       els.cloudNewForm.hidden = true;
@@ -1041,12 +1234,11 @@
         state.service &&
         this._cloud === state
       ) {
-        const token = await this._signInToCloud(state.service);
-        if (!token) {
+        if (!(await this._signInAgain(state))) {
           els.cloudDialog.close();
           return;
         }
-        state.auth = { refreshToken: token };
+        root = lazy.SvalRemoteFolder.remoteJoin(state.top, folder);
         answer = await list();
       }
       // A later click, or a closed dialog, has moved on from this listing.
@@ -1121,8 +1313,8 @@
     },
 
     /**
-     * Makes the folder named in the one the browser shows, and opens it. One
-     * by that name already there is opened as it is.
+     * Makes the folder named in the one the browser shows, which stays open
+     * with focus on the new folder in its list.
      */
     async _makeCloudFolder() {
       const els = this._els;
@@ -1154,7 +1346,7 @@
         deadline: Date.now() + LISTING_MS,
       });
       controls.forEach(control => (control.disabled = false));
-      els.cloudUp.disabled = !folder && !!state.service;
+      els.cloudUp.disabled = !folder && !state.form;
       if (this._cloud !== state || state.folder !== folder) {
         return;
       }
@@ -1165,8 +1357,13 @@
         els.cloudNewName.focus();
         return;
       }
-      await this._browseCloud(made);
-      els.cloudUse.focus();
+      await this._browseCloud(folder);
+      if (this._cloud === state && state.folder === folder) {
+        const row = [
+          ...els.cloudFolders.querySelectorAll(".sval-cloud-folder"),
+        ].find(open => open.textContent === name);
+        (row ?? els.cloudNew).focus();
+      }
     },
 
     /**
@@ -1197,7 +1394,7 @@
           (await this._unreached(root, auth)) ??
           (await this._keepSignIn(root, auth, service))
       );
-      els.cloudUp.disabled = !state.folder && !!service;
+      els.cloudUp.disabled = !state.folder && !state.form;
       if (!kept || this._cloud !== state) {
         return;
       }
@@ -1210,7 +1407,7 @@
      *
      * @param {string} root The folder.
      * @param {object} auth Its sign-in (`SvalRemoteFolder.keepSignIn`).
-     * @param {?string} service A key of `CLOUDS`, or null for a share.
+     * @param {?string} service As the folder browser's.
      * @returns {Promise<?string>} why it couldn't be kept, or null.
      */
     async _keepSignIn(root, auth, service) {
@@ -1223,7 +1420,7 @@
         );
         return service
           ? text("settings-sync-sign-in-not-saved", {
-              service: lazy.CLOUDS[service],
+              service: lazy.SvalRemoteFolder.remoteServerName(root),
             })
           : text("settings-sync-password-not-saved");
       }

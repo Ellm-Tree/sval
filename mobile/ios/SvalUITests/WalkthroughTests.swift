@@ -1214,6 +1214,77 @@ final class WalkthroughTests: XCTestCase {
         shot("setup-server")
     }
 
+    /// Setup's Connect stays clear of the keyboard and the bar over it, a
+    /// field at the form's foot shows once it has the keyboard, and Connect
+    /// goes back down once the keyboard hides. The Share field's keyboard has
+    /// a row of suggestions, and a form opened after it is where iOS's own
+    /// layout loses the bar.
+    func testSetupsConnectStaysClearOfTheKeyboard() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "an iPad's screen has room for the form and the keyboard")
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        let start = app.buttons["Set Up Sync"]
+        XCTAssertTrue(start.waitForExistence(timeout: 30), "setup's welcome shows")
+        start.tap()
+        let connect = app.buttons["Connect"]
+        let hide = app.buttons["Hide Keyboard"].firstMatch
+        func open(_ title: String) {
+            let row = app.buttons[title]
+            XCTAssertTrue(app.buttons["iCloud Drive"].waitForExistence(timeout: 10), "the folder choices show")
+            for _ in 0..<3 where !(row.exists && row.isHittable) { app.swipeUp() }
+            row.tap()
+            XCTAssertTrue(connect.waitForExistence(timeout: 10), "\(title)'s form shows")
+        }
+        func isClear(_ name: String) {
+            XCTAssertTrue(keyboardShown, "\(name): the keyboard comes up")
+            waitUntil("\(name): Connect is above the bar over the keyboard") {
+                hide.exists && connect.frame.maxY <= hide.frame.minY
+            }
+        }
+        open("SMB share")
+        isClear("SMB share")
+        app.textFields.element(boundBy: 1).tap()
+        isClear("the Share field")
+        app.buttons["first-run-back"].tap()
+        open("WebDAV server")
+        isClear("WebDAV server")
+        shot("setup-webdav")
+        let password = app.secureTextFields.firstMatch
+        for _ in 0..<3 where !(password.exists && password.isHittable) {
+            app.staticTexts["Server"].firstMatch.press(forDuration: 0.05, thenDragTo: app.buttons["first-run-back"])
+        }
+        password.tap()
+        isClear("the Password field")
+        waitUntil("the Password field shows above Connect") { password.frame.maxY <= connect.frame.minY }
+        shot("setup-webdav-password")
+        hide.tap()
+        waitUntil("Connect goes to the screen's foot") {
+            !self.app.keyboards.firstMatch.exists && connect.frame.maxY > self.app.frame.maxY - 80
+        }
+        shot("setup-webdav-no-keyboard")
+    }
+
+    /// The pairing code's field puts up a bar of its own over the keyboard,
+    /// which would take a tap on a Join under it.
+    func testSetupsJoinStaysClearOfTheKeyboard() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "an iPad's screen has room for the step and the keyboard")
+        app.terminate()
+        app.launchArguments = ["-svalDemo", "-svalDemoFresh", "-svalDemoJoin"]
+        app.launch()
+        let join = app.buttons["Join"]
+        XCTAssertTrue(join.waitForExistence(timeout: 30), "the pairing code is asked for")
+        let hide = app.buttons["Hide Keyboard"].firstMatch
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { app.textFields["Pairing code"].tap() }
+        XCTAssertTrue(keyboardShown, "the keyboard comes up")
+        waitUntil("Join is above the bar over the keyboard") { hide.exists && join.frame.maxY <= hide.frame.minY }
+        shot("setup-code")
+        hide.tap()
+        waitUntil("Join goes to the screen's foot") {
+            !self.app.keyboards.firstMatch.exists && join.frame.maxY > self.app.frame.maxY - 80
+        }
+    }
+
     /// First run ends on the default browser step, however setup ends, and
     /// the step shows on the first setup alone.
     func testFirstRunOffersDefaultBrowser() {

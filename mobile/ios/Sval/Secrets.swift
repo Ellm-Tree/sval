@@ -82,6 +82,19 @@ struct Secrets: Sendable {
         store.delete(account: "smb-password")
     }
 
+    /// The password for the WebDAV server the shared folder is on.
+    func webDavPassword() -> Data? {
+        read(account: "webdav-password")
+    }
+
+    func storeWebDavPassword(_ password: Data) throws {
+        try store.store(password, account: "webdav-password")
+    }
+
+    func forgetWebDavPassword() {
+        store.delete(account: "webdav-password")
+    }
+
     /// Dropbox's refresh token, from signing in to the Dropbox the shared
     /// folder is in.
     func dropboxToken() -> String? {

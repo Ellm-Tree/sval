@@ -1945,8 +1945,8 @@ dialog.sval-tailnet-dialog {
   }
 }
 
-/* The SMB dialog's fields, one column the width of the dialog. */
-dialog .sval-smb-fields {
+/* The server dialogs' fields, one column the width of the dialog. */
+dialog .sval-server-fields {
   display: flex;
   flex-direction: column;
 
@@ -1960,6 +1960,10 @@ dialog .sval-smb-fields {
 
   > .sval-notice {
     margin-block-start: var(--space-xlarge);
+  }
+
+  > .sval-status-line:not(:empty) {
+    margin-block-start: var(--space-medium);
   }
 }
 
@@ -1985,7 +1989,7 @@ dialog .sval-smb-fields {
   --sval-button-gap: var(--space-small);
 }
 
-:is(.sval-pane, dialog) .sval-choice-title:has(> .sval-button-brand) {
+:is(.sval-pane, dialog) .sval-choice-title:has(> :is(.sval-button-brand, .sval-glyph)) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-small);
@@ -1995,6 +1999,23 @@ dialog .sval-smb-fields {
   width: 16px;
   height: 16px;
   border-radius: 4px;
+}
+
+.sval-choice-title > .sval-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.sval-glyph-folder {
+  --sval-glyph-icon: var(--sval-icon-sync-to-folder);
+}
+
+.sval-glyph-smb {
+  --sval-glyph-icon: var(--sval-icon-sync-to-smb);
+}
+
+.sval-glyph-webdav {
+  --sval-glyph-icon: var(--sval-icon-sync-to-webdav);
 }
 
 /* The cloud folder browser: where it is, then the folders there, one per

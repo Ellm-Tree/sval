@@ -104,7 +104,11 @@ const {
   parseSmbRoot,
   remoteFolderPlace,
   remoteJoin,
+  parseWebDavRoot,
+  remoteServerName,
+  serverAddress,
   smbRoot,
+  webDavRoot,
   SvalRemoteFolder,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs"
@@ -153,6 +157,30 @@ const firstRunText = ChromeUtils.importESModule(
 const FIRST_RUN_KEYS_MARK = "\uFFFC";
 
 /**
+ * What each server's panel asks, in order: a field's name, and what sets it
+ * apart. A Nextcloud's own page asks for the sign-in.
+ */
+const SERVER_FIELDS = Object.freeze({
+  smb: {
+    host: { required: "required", placeholder: "nas.local" },
+    share: {
+      required: "required",
+      placeholder: firstRunText("first-run-smb-share-placeholder"),
+    },
+    user: {},
+    password: { type: "password" },
+  },
+  webdav: {
+    host: { required: "required", placeholder: "nas.example.com/webdav" },
+    user: {},
+    password: { type: "password" },
+  },
+  nextcloud: {
+    host: { required: "required", placeholder: "cloud.example.com" },
+  },
+});
+
+/**
  * Every word the page shows, kept as one set. A sentence never names Sval's
  * own terms a new user has not met.
  */
@@ -171,6 +199,7 @@ const STRINGS = Object.freeze({
   progress: firstRunText("first-run-progress"),
   chooseFolder: firstRunText("first-run-choose-folder"),
   connectSmb: firstRunText("first-run-connect-smb"),
+  connectWebDav: firstRunText("first-run-connect-webdav"),
   connectCloud: name => firstRunText("first-run-connect-cloud", { name }),
   settingUp: where => firstRunText("first-run-setting-up", { where }),
   // As Settings' SMB and cloud dialogs say it (`settings-storage.js`).
@@ -181,12 +210,26 @@ const STRINGS = Object.freeze({
     heading: firstRunText("first-run-smb-heading"),
     host: firstRunText("first-run-smb-host"),
     share: firstRunText("first-run-smb-share"),
-    sharePlaceholder: firstRunText("first-run-smb-share-placeholder"),
     user: firstRunText("first-run-smb-user"),
     password: firstRunText("first-run-smb-password"),
     connect: firstRunText("first-run-smb-connect"),
     choose: host => firstRunText("first-run-smb-choose", { host }),
     notKept: firstRunText("first-run-smb-not-kept"),
+  },
+  webdav: {
+    heading: firstRunText("first-run-webdav-heading"),
+    host: firstRunText("first-run-smb-host"),
+    user: firstRunText("first-run-smb-user"),
+    password: firstRunText("first-run-smb-password"),
+    connect: firstRunText("first-run-smb-connect"),
+    choose: host => firstRunText("first-run-smb-choose", { host }),
+  },
+  nextcloud: {
+    heading: firstRunText("first-run-nextcloud-heading"),
+    host: firstRunText("first-run-smb-host"),
+    connect: firstRunText("first-run-smb-connect"),
+    choose: () =>
+      firstRunText("first-run-cloud-heading", { name: "Nextcloud" }),
   },
   cloud: {
     heading: name => firstRunText("first-run-cloud-heading", { name }),
@@ -701,8 +744,9 @@ const SvalFirstRunPage = {
 
   /**
    * What the folder panel browses while it is open: `service`, a key of
-   * `CLOUDS`, or null for an SMB share; `top`, the root of the share or of
-   * the user's files; `auth`, the sign-in for it; and `folder`, the one it
+   * `CLOUDS`, `nextcloud`, or null for a server signed in to by hand; `form`,
+   * the panel Back goes to from the top, when one named the server; `top`,
+   * the root of the share, the server's folder or the user's files; `auth`, the sign-in for it; and `folder`, the one it
    * shows, `/`-separated below `top`.
    */
   _cloud: null,
@@ -1075,25 +1119,34 @@ const SvalFirstRunPage = {
         const ways = htmlElement(document, "div", {
           attrs: { class: "sval-fr-folder-ways" },
         });
-        const choose = this._button("choose-folder");
-        choose.append(this._glyph("choose-folder"), STRINGS.chooseFolder);
+        const way = (command, icon, label) => {
+          const button = this._button(command);
+          button.append(icon, label);
+          return button;
+        };
+        const service = (id, name) =>
+          way(
+            `connect-${id}`,
+            htmlElement(document, "img", {
+              attrs: { class: "sval-fr-brand", src: cloudMark(id), alt: "" },
+            }),
+            STRINGS.connectCloud(name)
+          );
+        // In the order the iPhone's setup lists them.
         ways.append(
-          choose,
-          this._button("connect-smb", STRINGS.connectSmb),
-          ...Object.entries(CLOUDS).map(([service, name]) => {
-            const button = this._button(`connect-${service}`);
-            button.append(
-              htmlElement(document, "img", {
-                attrs: {
-                  class: "sval-fr-brand",
-                  src: cloudMark(service),
-                  alt: "",
-                },
-              }),
-              STRINGS.connectCloud(name)
-            );
-            return button;
-          })
+          way(
+            "choose-folder",
+            this._glyph("sync-to-folder"),
+            STRINGS.chooseFolder
+          ),
+          ...Object.entries(CLOUDS).map(([id, name]) => service(id, name)),
+          service("nextcloud", "Nextcloud"),
+          way("connect-smb", this._glyph("sync-to-smb"), STRINGS.connectSmb),
+          way(
+            "connect-webdav",
+            this._glyph("sync-to-webdav"),
+            STRINGS.connectWebDav
+          )
         );
         // The folder is said as it is shown: the native picker hands focus
         // back with nothing else announced.
@@ -1126,7 +1179,12 @@ const SvalFirstRunPage = {
         });
         working.hidden = true;
         zone.append(chosen, ways, working);
-        content.append(zone, this._buildSmb(), this._buildCloud(), status);
+        content.append(
+          zone,
+          ...Object.keys(SERVER_FIELDS).map(kind => this._buildServer(kind)),
+          this._buildCloud(),
+          status
+        );
         break;
       }
       case STEPS.joinCode: {
@@ -2035,35 +2093,29 @@ const SvalFirstRunPage = {
   },
 
   /**
-   * The SMB server's panel, which takes the folder zone's place while it is
-   * open: where the share is and the sign-in for it, as Settings' dialog
-   * asks (`settings-panes.html`). Connect submits the form, so Enter in a
-   * field connects, and opens the folder panel on the share.
+   * A server's panel, which takes the folder zone's place while it is open:
+   * where the server is and the sign-in for it, as Settings' dialogs ask
+   * (`settings-panes.html`). Connect submits the form, so Enter in a field
+   * connects, and opens the folder panel on the server.
    *
+   * @param {string} kind A key of `SERVER_FIELDS`.
    * @returns {Element} the panel, hidden.
    */
-  _buildSmb() {
-    const words = STRINGS.smb;
+  _buildServer(kind) {
+    const words = STRINGS[kind];
     const panel = htmlElement(document, "form", {
       attrs: {
-        class: "sval-fr-connect sval-fr-smb",
-        "aria-labelledby": "sval-fr-smb-heading",
+        class: `sval-fr-connect sval-fr-server sval-fr-${kind}`,
+        "aria-labelledby": `sval-fr-${kind}-heading`,
       },
     });
+    panel.dataset.server = kind;
     panel.hidden = true;
     const fields = htmlElement(document, "div", {
-      attrs: { class: "sval-fr-smb-fields" },
+      attrs: { class: "sval-fr-server-fields" },
     });
-    for (const [name, attrs] of [
-      ["host", { required: "required", placeholder: "nas.local" }],
-      [
-        "share",
-        { required: "required", placeholder: STRINGS.smb.sharePlaceholder },
-      ],
-      ["user", {}],
-      ["password", { type: "password" }],
-    ]) {
-      const id = `sval-fr-smb-${name}`;
+    for (const [name, attrs] of Object.entries(SERVER_FIELDS[kind])) {
+      const id = `sval-fr-${kind}-${name}`;
       fields.append(
         htmlElement(
           document,
@@ -2083,7 +2135,7 @@ const SvalFirstRunPage = {
         })
       );
     }
-    const connect = this._button("smb-connect", words.connect, {
+    const connect = this._button(`${kind}-connect`, words.connect, {
       type: "primary",
       submit: true,
     });
@@ -2093,14 +2145,14 @@ const SvalFirstRunPage = {
         "h2",
         {
           attrs: {
-            id: "sval-fr-smb-heading",
+            id: `sval-fr-${kind}-heading`,
             class: "sval-fr-connect-heading",
           },
         },
         words.heading
       ),
       fields,
-      this._connectActions("smb", connect)
+      this._connectActions(kind, connect)
     );
     return panel;
   },
@@ -2456,7 +2508,7 @@ const SvalFirstRunPage = {
           working.textContent = doing;
         }
         for (const way of section.querySelectorAll(
-          ".sval-fr-change-folder, .sval-fr-folder-ways > sval-button, .sval-fr-smb :is(sval-field, sval-button)"
+          ".sval-fr-change-folder, .sval-fr-folder-ways > sval-button, .sval-fr-server :is(sval-field, sval-button)"
         )) {
           way.disabled = !!this._working;
         }
@@ -2553,20 +2605,19 @@ const SvalFirstRunPage = {
     const choosing = !folder || this._changingFolder;
     section.querySelector(".sval-fr-folder-ways").hidden = !choosing;
     section.querySelector(".sval-fr-change-folder").hidden = choosing;
-    const smb = parseSmbRoot(folder);
-    const cloud = parseCloudRoot(folder);
+    const service =
+      parseCloudRoot(folder)?.service ??
+      (parseWebDavRoot(folder)?.service === "nextcloud" ? "nextcloud" : null);
+    const server = remoteServerName(folder);
     let name = "";
-    if (cloud || smb) {
-      name = STRINGS.connectedTo(cloud ? cloud.name : smb.host);
+    if (server) {
+      name = STRINGS.connectedTo(server);
     } else if (folder) {
       name = STRINGS.folderChosen;
     }
     section
       .querySelector(".sval-fr-folder-mark")
-      .setAttribute(
-        "src",
-        cloud ? cloudMark(cloud.service) : iconURL("folder")
-      );
+      .setAttribute("src", service ? cloudMark(service) : iconURL("folder"));
     // Written only when the folder changes: the lines are live, and a
     // rewrite would say the same folder again.
     for (const [selector, line] of [
@@ -2813,8 +2864,10 @@ const SvalFirstRunPage = {
         break;
       case "submit":
         event.preventDefault();
-        if (event.target.classList.contains("sval-fr-smb")) {
+        if (event.target.dataset.server === "smb") {
           this._connectSmb();
+        } else if (event.target.dataset.server) {
+          this._connectWebDav(event.target.dataset.server);
         } else if (event.target.classList.contains("sval-fr-cloud-new-form")) {
           this._makeCloudFolder();
         }
@@ -2889,14 +2942,22 @@ const SvalFirstRunPage = {
       case "sval-fr-connect-onedrive":
         this._chooseCloud("onedrive");
         break;
+      case "sval-fr-connect-webdav":
+        this._openWebDav("webdav");
+        break;
+      case "sval-fr-connect-nextcloud":
+        this._openWebDav("nextcloud");
+        break;
       case "sval-fr-smb-cancel":
+      case "sval-fr-webdav-cancel":
+      case "sval-fr-nextcloud-cancel":
       case "sval-fr-cloud-cancel":
         this._closeConnect();
         break;
       case "sval-fr-cloud-up": {
         const folder = this._cloud?.folder ?? "";
         if (!folder) {
-          this._backToSmb();
+          this._backToServer();
           break;
         }
         this._browseCloud(folder.split("/").slice(0, -1).join("/"));
@@ -3022,7 +3083,7 @@ const SvalFirstRunPage = {
       return;
     }
     const onButton = ["sval-button", "button"].includes(event.target.localName);
-    // An open SMB or cloud panel keeps Enter for its own fields and
+    // An open server or cloud panel keeps Enter for its own fields and
     // buttons, and Escape is its Cancel.
     if (this._section(this._step)?.dataset.connecting) {
       if (escape) {
@@ -3367,14 +3428,7 @@ const SvalFirstRunPage = {
    *   connected to, then sync being set up through it.
    */
   _workingLine(root) {
-    const smb = parseSmbRoot(root);
-    let where = "this folder";
-    const cloud = parseCloudRoot(root);
-    if (cloud) {
-      where = cloud.name;
-    } else if (smb) {
-      where = smb.host;
-    }
+    const where = remoteServerName(root) ?? "this folder";
     return this._reaching === root
       ? STRINGS.connecting(where)
       : STRINGS.settingUp(where);
@@ -3388,7 +3442,7 @@ const SvalFirstRunPage = {
    * Keychain's warning on a Mac whose secrets the system store keeps or
    * will, and focus on `focus`.
    *
-   * @param {string} which `smb` or `cloud`.
+   * @param {string} which A key of `SERVER_FIELDS`, or `cloud`.
    * @param {Element} [focus] What takes focus; the panel's first control
    *   otherwise.
    */
@@ -3469,10 +3523,13 @@ const SvalFirstRunPage = {
     delete section.dataset.connecting;
     section.querySelector(`.sval-fr-${which}`).hidden = true;
     this._holdLines(null);
-    const opener = this._cloud?.service ?? "smb";
+    const opener = this._cloud?.service ?? this._cloud?.form ?? which;
     this._cloud = null;
-    section.querySelector('.sval-fr-smb sval-field[name="password"]').value =
-      "";
+    for (const field of section.querySelectorAll(
+      '.sval-fr-server sval-field[name="password"]'
+    )) {
+      field.value = "";
+    }
     if (section.querySelector(".sval-fr-folder-ways").hidden) {
       this._focusStep();
     } else {
@@ -3555,16 +3612,166 @@ const SvalFirstRunPage = {
     const same =
       chosen?.host === host && chosen.port === port && chosen.share === share;
     await this._openPicker(
-      { service: null, top, auth, folder: same ? chosen.folder : "" },
+      {
+        service: null,
+        form: "smb",
+        top,
+        auth,
+        folder: same ? chosen.folder : "",
+      },
       STRINGS.smb.choose(host)
     );
   },
 
-  /** From the top of a share back to the panel that named it. */
-  _backToSmb() {
+  /** From the top of a server's folders back to the panel that named it. */
+  _backToServer() {
+    const { form } = this._cloud;
     this._cloud = null;
-    const panel = this._in(".sval-fr-smb", STEPS.joinFolder);
-    this._openConnect("smb", panel.querySelector('sval-field[name="host"]'));
+    const panel = this._in(`.sval-fr-${form}`, STEPS.joinFolder);
+    this._openConnect(form, panel.querySelector('sval-field[name="host"]'));
+  },
+
+  /**
+   * Asks where a folder on a WebDAV server is and the sign-in for it, or
+   * where a Nextcloud is, filled in with the folder chosen when it is one. A
+   * Nextcloud already signed in to opens at the folder chosen.
+   *
+   * @param {string} service `webdav` or `nextcloud`.
+   */
+  async _openWebDav(service) {
+    if (this._busy) {
+      return;
+    }
+    this._clearFailedJoin();
+    const chosen = this._answers.folder;
+    const at = parseWebDavRoot(chosen);
+    const current = at?.service === service ? at : null;
+    const nextcloud = service === "nextcloud";
+    const kept =
+      current && nextcloud
+        ? await this._actions.signInFor(chosen).catch(() => null)
+        : null;
+    if (kept) {
+      await this._openPicker(
+        {
+          service,
+          top: webDavRoot({ ...current, folder: "" }),
+          auth: kept,
+          folder: current.folder,
+        },
+        STRINGS.nextcloud.choose()
+      );
+      return;
+    }
+    const panel = this._in(`.sval-fr-${service}`, STEPS.joinFolder);
+    const field = name => panel.querySelector(`sval-field[name="${name}"]`);
+    field("host").value = current
+      ? [current.host, !nextcloud && current.folder].filter(Boolean).join("/")
+      : "";
+    if (!nextcloud) {
+      field("user").value = current?.username ?? "";
+      field("password").value = "";
+    }
+    this._openConnect(
+      service,
+      field(current && !nextcloud ? "password" : "host")
+    );
+  },
+
+  /**
+   * Opens the folder panel on the server a WebDAV or Nextcloud panel names,
+   * once the server takes the sign-in. Until then the panel stays open with
+   * what was typed.
+   *
+   * @param {string} service `webdav` or `nextcloud`.
+   */
+  async _connectWebDav(service) {
+    if (this._busy) {
+      return;
+    }
+    const nextcloud = service === "nextcloud";
+    const panel = this._in(`.sval-fr-${service}`, STEPS.joinFolder);
+    const field = name => panel.querySelector(`sval-field[name="${name}"]`);
+    const address = serverAddress(field("host").value);
+    if (!address) {
+      field("host").focus();
+      return;
+    }
+    const { host, path } = address;
+    this._status("", STEPS.joinFolder);
+    this._busy = true;
+    this._working = this._reaching = webDavRoot({ service: "webdav", host });
+    this._sync();
+    this._showLine(".sval-fr-working");
+    let at = null;
+    let problem = null;
+    try {
+      if (nextcloud) {
+        at = await this._actions.signInToNextcloud(address);
+      } else {
+        const username = field("user").value.trim();
+        at = {
+          top: webDavRoot({ service, host, folder: path, username }),
+          auth: { password: field("password").value },
+        };
+        problem = await this._actions.reachProblem(at.top, at.auth);
+      }
+    } catch (err) {
+      const text = this._actions.nextcloudProblem(err, host);
+      problem = text && { problem: "nextcloud", text };
+    } finally {
+      this._busy = false;
+      this._working = this._reaching = null;
+      if (!this._gone) {
+        this._sync();
+      }
+    }
+    if (this._gone || this._step !== STEPS.joinFolder) {
+      return;
+    }
+    if (problem || !at) {
+      if (problem) {
+        this._status(problem.text, STEPS.joinFolder, "warn", problem.problem);
+        this._showLine(".sval-fr-status");
+      }
+      panel.querySelector(`.sval-fr-${service}-connect`).focus();
+      return;
+    }
+    await this._openPicker(
+      { service: nextcloud ? service : null, form: service, ...at, folder: "" },
+      STRINGS[service].choose(host)
+    );
+  },
+
+  /**
+   * Signs in again to the provider the folder panel shows, whose sign-in is
+   * no longer accepted.
+   *
+   * @param {object} state The panel's, as `_cloud` holds it.
+   * @returns {Promise<boolean>} whether it is signed in.
+   */
+  async _signInAgain(state) {
+    if (state.service !== "nextcloud") {
+      const refreshToken = await this._signInToCloud(state.service);
+      if (refreshToken) {
+        state.auth = { refreshToken };
+      }
+      return !!refreshToken;
+    }
+    const { host, base } = parseWebDavRoot(state.top);
+    try {
+      Object.assign(
+        state,
+        await this._actions.signInToNextcloud({ host, path: base })
+      );
+      return true;
+    } catch (err) {
+      const text = this._actions.nextcloudProblem(err, host);
+      if (text) {
+        this._status(text, STEPS.joinFolder, "warn", "cloud-sign-in");
+      }
+      return false;
+    }
   },
 
   /**
@@ -3607,9 +3814,10 @@ const SvalFirstRunPage = {
       SvalLog.warn(
         `first run: keeping a sign-in failed (${SvalLog.errorName(err)})`
       );
-      const cloud = parseCloudRoot(root);
-      const notKept = cloud
-        ? STRINGS.cloud.notKept(cloud.name)
+      const byPage =
+        parseCloudRoot(root) || parseWebDavRoot(root)?.service === "nextcloud";
+      const notKept = byPage
+        ? STRINGS.cloud.notKept(remoteServerName(root))
         : STRINGS.smb.notKept;
       this._status(notKept, STEPS.joinFolder, "warn", "sign-in-not-kept");
       return null;
@@ -3715,12 +3923,11 @@ const SvalFirstRunPage = {
     const use = panel.querySelector(".sval-fr-cloud-use");
     const create = panel.querySelector(".sval-fr-cloud-new");
     state.folder = folder;
-    const root = remoteJoin(state.top, folder);
+    let root = remoteJoin(state.top, folder);
     const place = panel.querySelector(".sval-fr-cloud-place");
     place.textContent = folderTrail(root);
     place.dataset.folder = folder;
-    panel.querySelector(".sval-fr-cloud-up").disabled =
-      !folder && !!state.service;
+    panel.querySelector(".sval-fr-cloud-up").disabled = !folder && !state.form;
     use.disabled = true;
     create.disabled = true;
     panel.querySelector(".sval-fr-cloud-new-form").hidden = true;
@@ -3741,14 +3948,13 @@ const SvalFirstRunPage = {
       state.service &&
       this._cloud === state
     ) {
-      const token = await this._signInToCloud(state.service);
-      if (!token) {
+      if (!(await this._signInAgain(state))) {
         if (this._cloud === state) {
           this._closeConnect();
         }
         return;
       }
-      state.auth = { refreshToken: token };
+      root = remoteJoin(state.top, folder);
       answer = await ask();
     }
     // A later click, or a closed panel, has moved on from this listing.
@@ -3817,8 +4023,8 @@ const SvalFirstRunPage = {
   },
 
   /**
-   * Makes the folder named in the one the panel shows, and opens it. One by
-   * that name already there is opened as it is.
+   * Makes the folder named in the one the panel shows, which stays open with
+   * focus on the new folder in its list.
    */
   async _makeCloudFolder() {
     const state = this._cloud;
@@ -3850,9 +4056,12 @@ const SvalFirstRunPage = {
       field.focus();
       return;
     }
-    await this._browseCloud(made);
-    if (this._cloud === state) {
-      panel.querySelector(".sval-fr-cloud-use").focus();
+    await this._browseCloud(folder);
+    if (this._cloud === state && state.folder === folder) {
+      const row = [...panel.querySelectorAll(".sval-fr-cloud-folder")].find(
+        open => open.dataset.name === name
+      );
+      (row ?? panel.querySelector(".sval-fr-cloud-new")).focus();
     }
   },
 

@@ -208,7 +208,8 @@ of a OneDrive folder synced by its desktop app today.
 - An SMB folder is chosen in the same dialog. The SMB form asks for the
   server, the share and the sign-in, **Connect** opens the dialog on the
   share, and Back at its top returns to the form.
-- **New folder…** makes a folder in the one shown, for every service.
+- **New folder…** makes a folder in the one shown, for every service. The
+  list stays where it is, with the new folder in it, and the user opens it.
 - A first sync that runs out of time shows as syncing for up to five minutes,
   and goes on from what the last step wrote. OneDrive's files are looked up,
   listed and written several at a time. Dropbox refuses commits made at once,
@@ -307,17 +308,39 @@ Google has to answer three things, and any could stop this phase:
 
 - **The root** is `webdav://user@host[:port]/path`, and the sign-in is a
   password. The connection dialog is SMB's, with one address field in place of
-  server, share and folder.
+  server, share and folder. A Nextcloud's root has the scheme `nextcloud://`,
+  so Sval knows to name it and to open its page again when a sign-in ends.
 - **HTTPS only**, because the password travels with each request. The crate
   trusts the certificates the device trusts, so a home server with its own
-  certificate authority works once the device has that authority installed.
-- **Nextcloud** can give each app its own password through its login flow, which
-  also handles two-factor sign-in. When the server is a Nextcloud, Sval opens
-  that page. Any other server uses the form.
-- **Writes** go to a temporary file, then `MOVE` with `Overwrite: T`, as SMB's
-  do, because WebDAV doesn't promise that a `PUT` lands whole. A move that must
-  not replace uses `Overwrite: F`.
-- **A file's version** is its `ETag`, or its size and time when it has none.
+  certificate authority works once the device has that authority installed. On Android
+  the crate trusts only the public authorities until the app hands it the JVM
+  that Android's own check needs.
+- **Redirects aren't followed**, since one could take the password to another
+  host. The exception is a server that wants a `/` after a directory's name.
+- **Nextcloud** gives each app its own password through its login flow, which
+  also handles two-factor sign-in. It's a choice of its own beside the WebDAV
+  one, and asks only for the server's address before that page opens. Telling
+  a Nextcloud by its address instead would swap the form's fields on something
+  the user can't see. ownCloud has no such flow and uses the WebDAV form.
+- **Writes** go to a temporary file, then `MOVE` with `Overwrite: T`, because
+  WebDAV doesn't promise that a `PUT` lands whole. The server deletes the old
+  file before that move (RFC 4918 §9.9.3), so a reader can find none for an
+  instant. A sync passes over a missing file, and a device writes its own
+  again, where a damaged one of its own would stay. A move that must not
+  replace uses `Overwrite: F`.
+- **Nextcloud and ownCloud take a plain `PUT`**, told by `remote.php` in the
+  path. They write it beside the old file and rename it into place themselves.
+- **A server behind a proxy that adds HTTPS** can refuse every move. It knows
+  itself by another scheme and port, so it takes the address a file is moved to
+  for another server's and answers 502. From then on Sval uploads each file to
+  its own name, which Apache stores whole, and moves by a copy and a delete.
+- **Missing directories are made one at a time**, before the files in them. A
+  Nextcloud locks a directory while it's made and refuses every other call for
+  it.
+- **A file's version** is its `ETag`, once the file's last change is more than
+  a second old by the server's clock. Apache and Nextcloud make theirs from
+  the time in whole seconds, so two writes in one second can share one. Until
+  then, and with a weak `ETag` or none, the file is read each time.
 - **`changed()` always says yes**, since WebDAV has no standard way to ask. The
   server is the user's own, so no shared limit applies.
 - The user names the server, so no host joins the allowed list.

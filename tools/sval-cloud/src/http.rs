@@ -35,8 +35,27 @@ const MAX_FAILURES: usize = 8;
 /// The longest wait a provider's `Retry-After` is held to.
 const MAX_WAIT: Duration = Duration::from_secs(60 * 60);
 
-pub fn agent() -> ureq::Agent {
+/// The certificates a connector trusts.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Trust {
+    /// The public authorities, for a provider's own servers.
+    Public,
+    /// What the device trusts, for a server of the user's own, whose
+    /// authority may be one they installed.
+    Device,
+}
+
+pub fn agent(trust: Trust) -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder();
+    // Android's verifier has to be handed the app's JVM first, which the
+    // app doesn't do, so there every server is held to the public ones.
+    #[cfg(not(any(windows, target_os = "android")))]
+    let tls = match trust {
+        Trust::Public => tls,
+        Trust::Device => tls.root_certs(ureq::tls::RootCerts::PlatformVerifier),
+    };
+    #[cfg(any(windows, target_os = "android"))]
+    let _ = trust;
     // SChannel with the roots Windows trusts; elsewhere rustls with
     // Mozilla's, ureq's defaults.
     #[cfg(windows)]
@@ -46,6 +65,7 @@ pub fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(TIMEOUT))
         .http_status_as_error(false)
+        .allow_non_standard_methods(true)
         .tls_config(tls.build())
         .build()
         .new_agent()
@@ -91,6 +111,9 @@ fn unanswered(err: &ureq::Error) -> &'static str {
         ureq::Error::Timeout(_) => "timeout",
         ureq::Error::HostNotFound => "host_not_found",
         ureq::Error::ConnectionFailed => "connection_failed",
+        // What rustls makes of a certificate it refuses, on its way through
+        // the stream.
+        ureq::Error::Io(err) if err.kind() == std::io::ErrorKind::InvalidData => "tls",
         ureq::Error::Io(_) => "connection_lost",
         ureq::Error::TooManyRedirects | ureq::Error::RedirectFailed => "bad_redirect",
         ureq::Error::Tls(_) => "tls",
@@ -161,10 +184,21 @@ pub fn in_parallel<T: Sync, R: Send>(
     out
 }
 
+/// The calls made to one provider or server: the client, how long it asked
+/// Sval to wait, and what failed.
+pub struct Contact {
+    pub agent: ureq::Agent,
+    /// When the provider next takes a call, after it asked Sval to wait.
+    paused_until: Mutex<Option<Instant>>,
+    /// What each call that failed since the last [`Contact::take_failures`]
+    /// came to: [`refusal`], or [`unanswered`].
+    failures: Mutex<Vec<String>>,
+}
+
 /// A signed-in account: its refresh token, and the access tokens got with
 /// it.
 pub struct Account {
-    pub agent: ureq::Agent,
+    contact: Contact,
     token_url: String,
     /// What the token request sends besides the grant and the refresh token.
     fields: Vec<(&'static str, &'static str)>,
@@ -172,11 +206,13 @@ pub struct Account {
     /// The access token and when to renew it, once one is had.
     access: Option<(String, Instant)>,
     renewed: Option<String>,
-    /// When the provider next takes a call, after it asked Sval to wait.
-    paused_until: Mutex<Option<Instant>>,
-    /// What each call that failed since the last [`Account::take_failures`]
-    /// came to: [`refusal`], or [`unanswered`].
-    failures: Mutex<Vec<String>>,
+}
+
+impl std::ops::Deref for Account {
+    type Target = Contact;
+    fn deref(&self) -> &Contact {
+        &self.contact
+    }
 }
 
 impl Account {
@@ -186,14 +222,12 @@ impl Account {
         refresh_token: &str,
     ) -> Self {
         Account {
-            agent: agent(),
+            contact: Contact::new(Trust::Public),
             token_url,
             fields,
             refresh_token: refresh_token.to_owned(),
             access: None,
             renewed: None,
-            paused_until: Mutex::new(None),
-            failures: Mutex::new(Vec::new()),
         }
     }
 
@@ -264,6 +298,16 @@ impl Account {
         let token = self.token(true)?;
         call(&self.agent, &token).map_err(|err| self.unanswered(err))
     }
+}
+
+impl Contact {
+    pub fn new(trust: Trust) -> Self {
+        Contact {
+            agent: agent(trust),
+            paused_until: Mutex::new(None),
+            failures: Mutex::new(Vec::new()),
+        }
+    }
 
     /// The failure `response` means. One that asks Sval to wait holds every
     /// later call back until then.
@@ -318,12 +362,14 @@ impl Account {
 
     /// What each call that failed since this was last asked came to, oldest
     /// first and separated by commas, for the log.
-    pub fn take_failures(&mut self) -> Option<String> {
-        let failures = std::mem::take(self.failures.get_mut().unwrap_or_else(|e| e.into_inner()));
+    pub fn take_failures(&self) -> Option<String> {
+        let failures =
+            std::mem::take(&mut *self.failures.lock().unwrap_or_else(|e| e.into_inner()));
         (!failures.is_empty()).then(|| failures.join(", "))
     }
 
-    fn may_call(&self) -> Result<()> {
+    /// Refuses while the provider's `Retry-After` still runs.
+    pub fn may_call(&self) -> Result<()> {
         match *self.paused_until.lock().unwrap_or_else(|e| e.into_inner()) {
             Some(until) if Instant::now() < until => Err(RemoteError::Unreachable),
             _ => Ok(()),

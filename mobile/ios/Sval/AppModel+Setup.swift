@@ -44,6 +44,7 @@ extension AppModel {
         SmbSettings.forget()
         DropboxSettings.forget()
         CloudSettings.forget()
+        WebDavSettings.forget()
         source = nil
         stage = .chooseFolder
         starting = false
@@ -254,6 +255,14 @@ extension AppModel {
             }
             watcher.start()
             changeWatcher = watcher
+        case .webDav(let location):
+            let watcher = ChangeWatcher(
+                name: location.service.name, open: { try CloudWatcher.watchWebDav(location: location) }
+            ) { [weak self] in
+                self?.folderChanged($0)
+            }
+            watcher.start()
+            changeWatcher = watcher
         case nil:
             break
         }
@@ -286,6 +295,12 @@ extension AppModel {
             }
             let folder = try await Task.detached {
                 try CloudShared(folder: CloudFolder.connect(service: service, refreshToken: token, root: root))
+            }.value
+            connected = folder
+            return folder
+        case .webDav(let location):
+            let folder = try await Task.detached {
+                try CloudShared(folder: CloudFolder.connectWebDav(location: location))
             }.value
             connected = folder
             return folder
@@ -368,6 +383,11 @@ extension AppModel {
             let folders = root.split(separator: "/").map(String.init)
             let parts = [service.name] + folders
             return (parts.joined(separator: " › "), parts.joined(separator: "/"), nil)
+        case .webDav(let location):
+            let short = location.topNames + location.folders
+            let nextcloud = location.service == .nextcloud
+            let full = (nextcloud ? "" : "https://") + ([location.host] + location.folders).joined(separator: "/")
+            return (short.joined(separator: " › "), full, location.username)
         case nil:
             return nil
         }
@@ -519,6 +539,31 @@ extension AppModel {
             return nil
         } catch {
             Diagnostics.log("cloud: connect failed \(Diagnostics.name(error))")
+            return error
+        }
+    }
+
+    /// Keeps a folder on a WebDAV server as the shared folder once it holds
+    /// Sval's data.
+    func connectWebDav(_ picked: WebDavLocation) async -> Error? {
+        clearMessages()
+        let secrets = secrets
+        // As `connectSmb` keeps its path.
+        var location = picked
+        location.path = sharedRootOf(path: picked.path)
+        do {
+            let (folder, look) = try await Task.detached { [location] in
+                let folder = try CloudShared(folder: CloudFolder.connectWebDav(location: location))
+                return (folder, try Self.look(in: folder, secrets: secrets))
+            }.value
+            try WebDavSettings.save(location)
+            source = .webDav(location)
+            connected = folder
+            settle(look)
+            Diagnostics.log("webdav: connected")
+            return nil
+        } catch {
+            Diagnostics.log("webdav: connect failed \(Diagnostics.name(error))")
             return error
         }
     }

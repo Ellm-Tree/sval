@@ -4,7 +4,7 @@
 //! Signing in to a provider with OAuth 2 and PKCE, for the phone apps. The
 //! desktop signs in from the browser (`SvalCloudSignIn.sys.mjs`).
 
-use crate::http::{agent, encoded, read_json, status_error, str_of, transport_error};
+use crate::http::{agent, encoded, read_json, status_error, str_of, transport_error, Trust};
 use crate::{onedrive, RemoteError, Result};
 use sha2::{Digest, Sha256};
 
@@ -90,7 +90,7 @@ fn finish_at(
     code: &str,
     redirect: &str,
 ) -> Result<String> {
-    let mut response = agent()
+    let mut response = agent(Trust::Public)
         .post(url)
         .send_form([
             ("grant_type", "authorization_code"),

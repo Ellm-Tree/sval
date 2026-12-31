@@ -6,8 +6,9 @@
  * the operating system: a folder on an SMB share or with a cloud provider
  * (desktop connectors spec §2, cloud connectors spec §4). The chosen folder is
  * kept as a root string the helper reads (`Location` in `tools/sval-folder/src/remote/mod.rs`):
- * `smb://[user@]host[:port]/share/folder...`, `dropbox:/folder...` or
- * `onedrive:/folder...`, each segment percent-encoded.
+ * `smb://[user@]host[:port]/share/folder...`, `dropbox:/folder...`,
+ * `onedrive:/folder...`, `webdav://[user@]host[:port]/folder...` or
+ * `nextcloud://` in the same form, each segment percent-encoded.
  *
  * **The password or token is kept with the sync key** (`SvalSecretStore`), never in
  * the root or the settings file, and goes to the helper in each request's
@@ -36,6 +37,12 @@ export const SIGN_INS_SECRET = "shared-folder-sign-ins";
 
 const SMB = "smb://";
 
+/** The roots reached over WebDAV: any server, and a Nextcloud. */
+const WEBDAV = /^(webdav|nextcloud):\/\//;
+
+/** Where a Nextcloud keeps a user's files, below its own address. */
+const NEXTCLOUD_FILES = /^(?:.*\/)?remote\.php\/dav\/files\/[^/]+(?=\/|$)/;
+
 /**
  * The cloud providers Sval reaches, by the scheme of their roots, and the
  * name each goes by.
@@ -48,7 +55,7 @@ export const CLOUDS = Object.freeze({
 /**
  * The image of a cloud provider's mark, which its name always stands beside.
  *
- * @param {string} service A key of `CLOUDS`.
+ * @param {string} service A key of `CLOUDS`, or `nextcloud`.
  * @returns {string}
  */
 export function cloudMark(service) {
@@ -63,8 +70,8 @@ export function cloudMark(service) {
  */
 export function folderTrail(root) {
   const smb = parseSmbRoot(root);
-  const top = smb ? [smb.host, smb.share] : [parseCloudRoot(root).name];
-  const { folder } = smb ?? parseCloudRoot(root);
+  const top = [remoteServerName(root), ...(smb ? [smb.share] : [])];
+  const { folder } = smb ?? parseWebDavRoot(root) ?? parseCloudRoot(root);
   return [...top, ...folder.split("/").filter(Boolean)].join(" › ");
 }
 
@@ -91,7 +98,8 @@ let signIns = null;
  */
 export function isRemoteRoot(root) {
   return (
-    typeof root === "string" && (root.startsWith(SMB) || cloudOf(root) !== null)
+    typeof root === "string" &&
+    (root.startsWith(SMB) || WEBDAV.test(root) || cloudOf(root) !== null)
   );
 }
 
@@ -231,6 +239,96 @@ export function smbRoot({ server, share, folder = "", username = "" }) {
 }
 
 /**
+ * The parts of a WebDAV server's root, or null when `root` is not one.
+ *
+ * @param {string} root
+ * @returns {?{service: string, host: string, base: string, folder: string,
+ *   username: string}} `service` is `webdav` or `nextcloud`. `host` ends in
+ *   `:port` when the root names one. `base` is where a Nextcloud's files are
+ *   on it, and empty for any other server. `folder` is below `base`. Both are
+ *   `/`-separated.
+ */
+export function parseWebDavRoot(root) {
+  const service = typeof root === "string" ? WEBDAV.exec(root)?.[1] : null;
+  if (!service) {
+    return null;
+  }
+  const [authority, ...rest] = root.slice(service.length + 3).split("/");
+  const at = authority.lastIndexOf("@");
+  const host = authority.slice(at + 1);
+  try {
+    const username = decodeURIComponent(authority.slice(0, Math.max(at, 0)));
+    const segments = rest.filter(Boolean).map(decodeURIComponent);
+    const path = segments.join("/");
+    const base =
+      (service === "nextcloud" && NEXTCLOUD_FILES.exec(path)?.[0]) || "";
+    const folder = path.slice(base.length).replace(/^\//, "");
+    return host ? { service, host, base, folder, username } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The root for a folder on a WebDAV server.
+ *
+ * @param {object} where As `parseWebDavRoot` gives it.
+ * @param {string} where.service `webdav` or `nextcloud`.
+ * @param {string} where.host
+ * @param {string} [where.base]
+ * @param {string} [where.folder]
+ * @param {string} [where.username]
+ * @returns {string}
+ */
+export function webDavRoot({
+  service,
+  host,
+  base = "",
+  folder = "",
+  username = "",
+}) {
+  const user = username ? `${encodeSegment(username)}@` : "";
+  const segments = `${base}/${folder}`.split("/").filter(Boolean);
+  return `${service}://${user}${host}/${segments.map(encodeSegment).join("/")}`;
+}
+
+/**
+ * The server an address the user typed names, with or without `https://`.
+ *
+ * @param {string} typed
+ * @returns {?{host: string, path: string}} `path` is decoded, without a `/`
+ *   at either end. Null when the text can't be an address.
+ */
+export function serverAddress(typed) {
+  const address = typed.trim().replace(/^(https?|webdavs?|davs?):\/\//i, "");
+  const url = URL.parse(`https://${address}`);
+  if (!address || !url?.host) {
+    return null;
+  }
+  try {
+    const path = url.pathname.split("/").filter(Boolean);
+    return { host: url.host, path: path.map(decodeURIComponent).join("/") };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the server or provider that holds a remote folder goes by: `Dropbox`,
+ * `Nextcloud`, or the address of any other server.
+ *
+ * @param {string} root
+ * @returns {?string} null when `root` is not a remote root.
+ */
+export function remoteServerName(root) {
+  const webDav = parseWebDavRoot(root);
+  if (webDav) {
+    return webDav.service === "nextcloud" ? "Nextcloud" : webDav.host;
+  }
+  return parseCloudRoot(root)?.name ?? parseSmbRoot(root)?.host ?? null;
+}
+
+/**
  * The name the folder goes by: its own name, or the share's.
  *
  * @param {string} root
@@ -241,6 +339,10 @@ export function remoteFolderName(root) {
   if (cloud) {
     return cloud.folder.split("/").at(-1) || cloud.name;
   }
+  const webDav = parseWebDavRoot(root);
+  if (webDav) {
+    return webDav.folder.split("/").at(-1) || remoteServerName(root);
+  }
   const smb = parseSmbRoot(root);
   if (!smb) {
     return root;
@@ -250,7 +352,9 @@ export function remoteFolderName(root) {
 
 /**
  * Where the folder is, as the user would type it to find it again:
- * `smb://server/share/folder`, without the username, or `Dropbox/folder`.
+ * `smb://server/share/folder`, without the username, `Dropbox/folder`, or
+ * the address of a folder on a WebDAV server. A Nextcloud's is the server's
+ * and the folder's, without where the server keeps files.
  *
  * @param {string} root
  * @returns {string}
@@ -259,6 +363,11 @@ export function remoteFolderPlace(root) {
   const cloud = parseCloudRoot(root);
   if (cloud) {
     return [cloud.name, cloud.folder].filter(Boolean).join("/");
+  }
+  const webDav = parseWebDavRoot(root);
+  if (webDav) {
+    const at = webDav.service === "webdav" ? "https://" : "";
+    return at + [webDav.host, webDav.folder].filter(Boolean).join("/");
   }
   const smb = parseSmbRoot(root);
   if (!smb) {
@@ -280,6 +389,10 @@ export function remoteFilename(root) {
   if (cloud) {
     return cloud.folder.split("/").at(-1) || null;
   }
+  const webDav = parseWebDavRoot(root);
+  if (webDav) {
+    return webDav.folder.split("/").at(-1) || null;
+  }
   const smb = parseSmbRoot(root);
   return smb?.folder ? smb.folder.split("/").at(-1) : null;
 }
@@ -297,6 +410,11 @@ export function remoteParent(root) {
     return cloud.folder
       ? cloudRoot(cloud.service, cloud.folder.split("/").slice(0, -1).join("/"))
       : null;
+  }
+  const webDav = parseWebDavRoot(root);
+  if (webDav) {
+    const folder = webDav.folder.split("/").slice(0, -1).join("/");
+    return webDav.folder ? webDavRoot({ ...webDav, folder }) : null;
   }
   const smb = parseSmbRoot(root);
   if (!smb?.folder) {
@@ -323,6 +441,11 @@ export function remoteJoin(root, ...segments) {
   const cloud = parseCloudRoot(root);
   if (cloud) {
     return cloudRoot(cloud.service, [cloud.folder, ...segments].join("/"));
+  }
+  const webDav = parseWebDavRoot(root);
+  if (webDav) {
+    const folder = [webDav.folder, ...segments].join("/");
+    return webDavRoot({ ...webDav, folder });
   }
   const smb = parseSmbRoot(root);
   if (!smb) {
@@ -377,6 +500,10 @@ export const SvalRemoteFolder = {
   smbRoot,
   parseCloudRoot,
   cloudRoot,
+  parseWebDavRoot,
+  webDavRoot,
+  serverAddress,
+  remoteServerName,
   folderTrail,
   remoteFolderName,
   remoteFolderPlace,
@@ -400,7 +527,7 @@ export const SvalRemoteFolder = {
 
   /**
    * Keeps `auth` as the sign-in for the folder at `root`: `{ password }` for
-   * an SMB folder, `{ refreshToken }` for a cloud provider's.
+   * a folder on a server, `{ refreshToken }` for a cloud provider's.
    *
    * @param {string} root
    * @param {{password: string}|{refreshToken: string}} auth
@@ -513,6 +640,10 @@ export const SvalRemoteFolder = {
         problem = kind;
       }
     }
+    const webDav = parseWebDavRoot(root);
+    if (webDav) {
+      return this._webDavProblem(root, webDav, problem, answer);
+    }
     const smb = parseSmbRoot(root);
     const host = smb?.host;
     // An SMB root names a folder in a share, or the share alone.
@@ -534,6 +665,49 @@ export const SvalRemoteFolder = {
       problem,
       text: text(`first-run-remote-${id}`, { host, name, code }),
     };
+  },
+
+  /**
+   * What `problemOf` says of a folder on a WebDAV server.
+   *
+   * @param {string} root
+   * @param {object} webDav Its parts (`parseWebDavRoot`).
+   * @param {string} webDav.service
+   * @param {string} webDav.host
+   * @param {string} webDav.folder
+   * @param {string} problem As `problemOf` names it.
+   * @param {object} answer The helper's unreachable answer.
+   * @returns {{problem: string, text: string}}
+   */
+  _webDavProblem(root, { service, host, folder }, problem, answer) {
+    const nextcloud = service === "nextcloud";
+    const name = remoteServerName(root);
+    const last = (answer.failures ?? "").split(", ").at(-1);
+    // A server that isn't WebDAV's answers a listing as a web page would:
+    // with a page, a redirect, or a refusal of the method.
+    if (/^(30\d|400|405|501|answer_not_multistatus)/.test(last)) {
+      problem = "not-webdav";
+    } else if (last === "tls") {
+      problem = "certificate";
+    }
+    let gone = nextcloud ? "nextcloud-gone" : "webdav-gone";
+    if (folder) {
+      gone = "webdav-gone-folder";
+    }
+    const ids = {
+      "sign-in": nextcloud ? "cloud-sign-in" : "webdav-sign-in",
+      denied: "webdav-denied",
+      gone,
+      "not-webdav": nextcloud ? "nextcloud-not-webdav" : "webdav-not-webdav",
+      certificate: "webdav-certificate",
+      refused: "webdav-refused",
+      unreachable: "webdav-unreachable",
+    };
+    if (!(problem in ids)) {
+      problem = "unreachable";
+    }
+    const args = { host, name, folder, code: last };
+    return { problem, text: text(`first-run-remote-${ids[problem]}`, args) };
   },
 
   /**
@@ -594,7 +768,7 @@ export const SvalRemoteFolder = {
     if (answer.reachable) {
       return null;
     }
-    const name = parseCloudRoot(top)?.name ?? parseSmbRoot(top).host;
+    const name = remoteServerName(top);
     // A provider answers 400 or 409 to a name it won't take. Another code
     // is a fault that a different name wouldn't mend.
     const code = /(?:^|, )(\d{3}[\w ]*)$/.exec(answer.failures ?? "")?.[1];

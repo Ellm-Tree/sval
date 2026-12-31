@@ -95,6 +95,8 @@ art starfield "$here/../../chrome/browser/components/sval/home/starfield-stars-o
 # Dropbox's tab as the desktop draws it, in Dropbox's own colours: its
 # brand rules forbid recolouring it. The size is the folder choice's tile.
 art service-dropbox "$here/../../chrome/browser/components/sval/sync-services/dropbox.svg" 48
+# Nextcloud's logo on its own blue, a tile as Dropbox's is.
+art service-nextcloud "$here/../../chrome/browser/components/sval/sync-services/nextcloud.svg" 48
 # OneDrive's cloud, in Microsoft's own blue, at the size it has on its tile.
 art service-onedrive "$here/../../chrome/browser/components/sval/sync-services/onedrive.svg" 32
 # The marks at the home page's size (DeviceHome.swift, WalkthroughMark),

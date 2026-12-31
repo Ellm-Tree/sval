@@ -131,6 +131,10 @@ export const ICONS = Object.freeze({
 
   // Settings' categories and rows.
   sync: "icons/cloud.svg",
+  // The ways to sync, as the iPhone's setup draws them too.
+  "sync-to-folder": "icons/folder.svg",
+  "sync-to-smb": "icons/server.svg",
+  "sync-to-webdav": "icons/hard-drive.svg",
   links: "icons/route.svg",
   sites: "icons/globe.svg",
   workspaces: "icons/panel-left.svg",
