@@ -237,8 +237,15 @@ function sha256Of(file) {
   const stream = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(
     Ci.nsIFileInputStream
   );
-  stream.init(file, -1, 0, Ci.nsIFileInputStream.CLOSE_ON_EOF);
-  hash.updateFromStream(stream, file.fileSize);
+  stream.init(file, -1, 0, 0);
+  // Closed here, since reading the file's own length never reaches the end
+  // that would close it, and Windows won't move a file that is open: the
+  // add-on manager moves a staged pack once this has hashed it.
+  try {
+    hash.updateFromStream(stream, file.fileSize);
+  } finally {
+    stream.close();
+  }
   return Array.from(hash.finish(false), byte =>
     byte.charCodeAt(0).toString(16).padStart(2, "0")
   ).join("");
